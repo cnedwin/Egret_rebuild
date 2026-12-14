@@ -101,6 +101,10 @@ Validation sends the package for Apple checks. Upload validates a private snapsh
 
 TestFlight acceptance requires real installs. Install build A, save progress and close the game. Upgrade to B in place, check that progress resumes and test offline launch, interruptions, background recovery and storage failures on supported phone and tablet layouts. A development install tests only that distribution route.
 
+## Optional media delivery on iOS
+
+Keep startup content local. Choose later media by project path in `native/ios/asset-packs.json`. After a native build, Wing reports the verified file count and size and leaves the files in `asset-packs/`. Publish only that folder's contents to your configured HTTPS base. Wing never uploads these files automatically. Test offline launch, range resumption and cache recovery before delivery. See the [iOS media and simulator guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md).
+
 ## Verify the game before distribution
 
 Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL, browser plugins and live synthesized music need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. The player evaluates supported GPU particle motion on the CPU and faces the resulting instances toward the main camera. Projected decals retain their geometric offset only. Devices without anisotropic sampling use the available filter. Inspect `game.adaptations` on the native session. Confirm the result visually.

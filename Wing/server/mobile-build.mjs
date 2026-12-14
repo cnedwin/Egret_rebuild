@@ -8,6 +8,7 @@ import { releaseProject, mobileRuntime, syncNative } from './rsdk-project.mjs';
 import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
 import { publishIosEvidence } from './mobile/ios-evidence.mjs';
+import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { iosTools, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
 
@@ -251,7 +252,7 @@ export async function buildMobile(options, { target, format, out, env = process.
     receipt.appId.startsWith('org.example.')
   )
     throw new Error('请先在上架信息中保存正式应用标识');
-  if (confirm) await confirm(receipt, format);
+  if (confirm) await confirm(receipt, format, target === 'ios' && runtime === 'native' && assetSummary(entries));
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-build-'));
   const cwd = path.join(temp, 'game');
   try {
@@ -323,7 +324,7 @@ export async function buildMobile(options, { target, format, out, env = process.
 }
 
 // Always ask outside the renderer. Only fixed local tools can be invoked, and no user string is executable text.
-export async function confirmMobile(receipt, format) {
+export async function confirmMobile(receipt, format, packs) {
   const message =
     'Wing · ' +
     (receipt.runtime === 'native' ? 'RSDK' : 'H5') +
@@ -340,6 +341,7 @@ export async function confirmMobile(receipt, format) {
     ')\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+    (packs ? '\n资源分包 · ' + packs.packCount + ' 个 · 未上传\n' + packs.baseURL : '') +
     (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
     '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
   const env = { ...process.env, WING_CONFIRM_BUILD: message };

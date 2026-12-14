@@ -101,6 +101,10 @@ egret-wing apple distribute "./store-42" --confirm "$REVIEWED_IPA_SHA256" --inte
 
 TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏。覆盖升级到 B，确认继续游戏，再按支持的手机和平板布局验证离线启动、中断、后台恢复和存储失败。开发包覆盖安装只能验证开发分发路径。
 
+## 可选的 iOS 媒体分包
+
+启动资源保留在本地。在 `native/ios/asset-packs.json` 中按项目路径选择后续媒体。原生构建后，Wing 会显示已校验的文件数和大小，并将文件保存在 `asset-packs/`。只将该目录的内容发布到配置好的 HTTPS 基址。Wing 不会自动上传这些文件。发布前测试离线启动、断点续传和缓存恢复。参见 [iOS 媒体与模拟器指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。
+
 ## 发布前验证
 
 逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL、浏览器插件和实时合成配乐需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。播放器在 CPU 上计算支持的 GPU 粒子运动，并使实例朝向主相机。投影贴花仅保留几何偏移。设备不支持各向异性采样时使用可用的过滤方式。可查看原生会话上的 `game.adaptations`，并对照实机画面。

@@ -122,6 +122,66 @@ def verify_effects_board(udid, app, out):
         sim("terminate", udid, bundle)
 
 
+def validate_sample(row, pid, previous=None):
+    """Verify cumulative CPU submission counters without imposing a device-independent FPS target."""
+    import math
+
+    def integer(name, minimum=0, maximum=2**53 - 1):
+        value = row.get(name)
+        return type(value) is int and minimum <= value <= maximum
+
+    if (not isinstance(row, dict) or not integer("schemaVersion", 1, 1) or not integer("pid", pid, pid)
+            or not integer("window", 1, 360) or not integer("intervals", 1)
+            or not integer("frames", 2) or not integer("interruptions")
+            or not integer("thermalState", 0, 3) or not integer("targetHz", 0, 1000)
+            or "footprintBytes" not in row or row["footprintBytes"] is not None and not integer("footprintBytes", 1)
+            or not all(integer(k, 0, 1001) for k in ("p50Ms", "p95Ms", "p99Ms"))
+            or not row["p50Ms"] <= row["p95Ms"] <= row["p99Ms"]
+            or not all(type(row.get(k)) in (int, float) and 0 < row[k] < 10**10
+                       for k in ("activeSeconds", "submissionsPerSecond", "maxMs"))
+            or row["frames"] != row["intervals"] + 1 + row["interruptions"]
+            or row["activeSeconds"] < 10 * row["window"]
+            or not math.isclose(row["intervals"] / row["activeSeconds"], row["submissionsPerSecond"])
+            or row["p99Ms"] > math.ceil(row["maxMs"])):
+        raise RuntimeError("Invalid submission profile or unexpected process")
+    expected = previous["window"] + 1 if previous else 1
+    if row["window"] != expected or previous and (
+            any(row[k] <= previous[k] for k in ("activeSeconds", "intervals", "frames"))
+            or any(row[k] < previous[k] for k in ("interruptions", "maxMs"))):
+        raise RuntimeError("Missing or regressed submission window")
+
+
+def observe_submissions(udid, bundle, out, seconds):
+    docs = Path(sim("get_app_container", udid, bundle, "data")) / "Documents"
+    report = docs / "egret-submissions.json"
+    pid = int(sim("launch", udid, bundle, "--egret-soak").rsplit(":", 1)[1])
+    try:
+        deadline = time.monotonic() + 90
+        previous = None
+        with (out / "submissions.jsonl").open("x", encoding="utf-8") as stream:
+            while time.monotonic() < deadline:
+                if report.is_file():
+                    data = report.read_bytes()
+                    if len(data) > 4096:
+                        raise RuntimeError("Oversized submission profile")
+                    row = json.loads(data)
+                    if row != previous:
+                        validate_sample(row, pid, previous)
+                        stream.write(json.dumps(row, allow_nan=False) + "\n")
+                        stream.flush()
+                        if row["thermalState"] >= 2:
+                            raise RuntimeError("Stopped profiling at serious or critical thermal pressure")
+                        if row["activeSeconds"] >= seconds:
+                            print(json.dumps(row), flush=True)
+                            return
+                        previous = row
+                        deadline = time.monotonic() + 35
+                time.sleep(1)
+        raise RuntimeError("Submission profile is missing or stalled")
+    finally:
+        sim("terminate", udid, bundle)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, required=True)
@@ -136,7 +196,11 @@ def main():
     parser.add_argument("--yard-app", type=Path, help="Run the original two-party yard transition on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
     parser.add_argument("--device-name", help="Exact available iPhone or iPad simulator model name")
+    parser.add_argument("--soak-seconds", type=int, help="Observe normal game submissions instead of fixture checks")
     args = parser.parse_args()
+    if args.soak_seconds is not None and (not 10 <= args.soak_seconds <= 3600 or any(
+            value for name, value in vars(args).items() if name.endswith("_app"))):
+        parser.error("Use --soak-seconds 10 through 3600 with only the selected --app")
     args.out.mkdir(parents=True, exist_ok=False)
     stage = "choose-simulator"
     device = runtime = udid = failure = None
@@ -157,6 +221,10 @@ def main():
         installed = Path(sim("get_app_container", udid, args.id, "app"))
         if not installed.is_absolute() or not installed.is_dir():
             raise RuntimeError("Installed simulator application container is missing")
+        if args.soak_seconds:
+            stage = "submission-profile"
+            observe_submissions(udid, args.id, args.out, args.soak_seconds)
+            return
         stage = "first-launch"
         sim("launch", udid, args.id, "--egret-verify", "--egret-editor-check")
         stage = "first-receipt"

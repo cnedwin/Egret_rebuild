@@ -17,6 +17,7 @@ from xml.sax.saxutils import escape
 if __name__ == "__main__":
     sys.dont_write_bytecode = True  # Leave extracted, digest-verified source kits unchanged.
 
+from ios_asset_packs import pack_paths, verify_asset_packs, verify_pack_paths
 from ios_distribution import (check_distribution_identity, check_grants, check_manifest_copy,
                               inspect_release, store_options)
 from ios_plugins import network_profile, stage_extensions, verify_extensions, verify_service_grants
@@ -121,7 +122,7 @@ def verify_identity(app, bundle, scene, expected_name, named_project, version=No
 
 
 def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expected_name=None, named_project=False,
-               version=None, build_number=None, metal=None, distribution=False):
+               version=None, build_number=None, metal=None, distribution=False, asset_packs=None):
     """Match the application, signing certificate and grants to the embedded profile."""
     def output(*args):
         return subprocess.check_output(args, stderr=log)
@@ -145,7 +146,7 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
         raise ValueError("The signed application has no arm64 device executable.")
     verified = "distributionProfileVerified" if distribution else "developmentProfileVerified"
     return {"displayName": display_name, "signedArm64": True, verified: True,
-            **verify_content(app, scene, rust_notice_sha, metal)}
+            **verify_content(app, scene, rust_notice_sha, metal, asset_packs)}
 
 
 def verify_metal(app, metal):
@@ -155,12 +156,13 @@ def verify_metal(app, metal):
     return len(libraries)
 
 
-def verify_content(app, scene, rust_notice_sha, metal=None):
+def verify_content(app, scene, rust_notice_sha, metal=None, asset_packs=None):
     verify_rust_notice(app, rust_notice_sha)
     check_manifest_copy(scene, app)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
     resources.extend(verify_extensions(scene, app))
+    resources.extend(verify_asset_packs(scene, app, asset_packs))
     if (scene / "network-profile.json").is_file() != (app / "network-profile.json").is_file():
         raise ValueError("The signed game contains an unexpected or missing network profile.")
     if (scene / "network-profile.json").is_file():
@@ -206,10 +208,11 @@ def package(args):
                EGRET_QA_RECEIPT="OFF", EGRET_JS_INSPECTOR="OFF",
                EGRET_ALLOW_PROVISIONING_UPDATES="0", EGRET_IOS_DERIVED_DATA=str(out / "DerivedData"),
                RUSTUP_AUTO_INSTALL="0", RUSTUP_TOOLCHAIN="1.100.0")
-    def step(name, command):
+    def step(name, command, *, payload=None):
         logfile = out / (name + ".log")
         with logfile.open("xb") as log:
-            result = subprocess.run(command, cwd=IOS.parent.parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=IOS.parent.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    input=payload)
         if result.returncode:
             raise ValueError(f"{name} failed ({result.returncode}). See {logfile}. Retry in a new output directory.")
 
@@ -221,9 +224,16 @@ def package(args):
         prepare.extend(["--network", network.resolve(strict=True)])
     if args.app_icon:
         prepare.extend(["--app-icon", args.app_icon.absolute()])
-    step("prepare", prepare)
+    # The validated selection can exceed the command line limit. Only pass
+    # logical keys, never the CDN settings or an output path from the project.
+    remote = pack_paths(project)
+    if remote:
+        prepare.append("--remote-assets-stdin")
+    step("prepare", prepare, payload=json.dumps(remote, separators=(",", ":")).encode() if remote else None)
     stage_metadata(args, scene)
     extensions = stage_extensions(project, scene, args.privacy_manifest)
+    asset_packs = extensions.get("assetPacks")
+    verify_pack_paths(scene, remote)
     kind = "simulator" if args.format == "simulator" else "device"
     step("build", ["/bin/bash", IOS / "build.sh", kind, build, scene])
     product = build / kind / "product/EgretPlayer.app"
@@ -243,7 +253,7 @@ def package(args):
             raise ValueError("Expected a simulator build.")
         save_receipt(out, product, {**identity, "distribution": "simulator", "displayName": name,
                                     "app": product.relative_to(out).as_posix(),
-                                    **verify_content(product, scene, rust_notice_sha, metal)})
+                                    **verify_content(product, scene, rust_notice_sha, metal, asset_packs)})
         return
     env.pop("EGRET_IOS_ARCHIVE_INFO_PLIST", None)
     if args.display_name is None:
@@ -269,7 +279,7 @@ def package(args):
             archived_app = one(archive / "Products/Applications", "*.app")
             checks = (args.bundle_id, args.team_id, scene, scratch, log, rust_notice_sha, name, named,
                       args.version, args.build_number, metal)
-            archive_proof = verify_app(archived_app, *checks)
+            archive_proof = verify_app(archived_app, *checks, asset_packs=asset_packs)
             identity["symbols"] = verify_symbols(archive, archived_app)
             preflight = {**inspect_release(archived_app), "artifact": "archive"}
             identity["releaseCheck"] = preflight
@@ -294,7 +304,7 @@ def package(args):
             ipa = one(exported, "*.ipa")
             subprocess.run(["/usr/bin/ditto", "-x", "-k", ipa, scratch], stdout=log, stderr=log, check=True)
             packaged = one(scratch / "Payload", "*.app")
-            package_proof = verify_app(packaged, *checks, distribution=distribution)
+            package_proof = verify_app(packaged, *checks, distribution=distribution, asset_packs=asset_packs)
             if verify_symbols(archive, packaged) != identity["symbols"]:
                 raise ValueError("Exported symbols differ from the archive.")
             result = {**inspect_release(packaged), "artifact": "exported-ipa"}

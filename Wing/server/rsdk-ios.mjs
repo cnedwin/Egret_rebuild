@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { iosInputs, iosPlugins } from './rsdk-project.mjs';
 import { invalidIosReceipt as fail, iosFailure, readIosRecord, verifyIosEvidence } from './mobile/ios-evidence.mjs';
 import { iosTools, parseIosSettings } from './mobile/ios.mjs';
+import { assetPlan, verifyAssetPacks } from './mobile/ios-asset-packs.mjs';
 
 export function rsdkIosTools({ format, env }) {
   const { missing } = iosTools({ format: ['archive', 'app-store'].includes(format) ? 'ipa' : format, env });
@@ -97,6 +98,12 @@ export async function buildRsdkIos({
       throw new Error('iOS 图标与已确认的游戏不一致。');
     args.push('--app-icon', icon);
   }
+  const packs = assetPlan(inputs);
+  if (
+    packs &&
+    !fs.lstatSync(path.join(rsdkRoot, 'runtime-sdk/ios/ios_asset_packs.py'), { throwIfNoEntry: false })?.isFile()
+  )
+    throw new Error('请安装支持 native/ios/asset-packs.json 的 RSDK 套件，再构建 iOS 分包。');
   try {
     // Xcode's Python interpreter is always absolute. Only local build tools are resolved from PATH.
     await run('/usr/bin/python3', args, { PATH: path.dirname(process.execPath) + path.delimiter + (env.PATH || '') });
@@ -122,11 +129,14 @@ export async function buildRsdkIos({
     result.orientation !== orientation
   )
     fail();
+  await verifyAssetPacks(out, packs, result.assetPacks);
   if (format === 'simulator') {
     if (result.distribution !== 'simulator' || result.app !== 'build/simulator/product/EgretPlayer.app') fail();
+    if (packs) onIosEvidence?.({ dir: out, result, packs });
     return path.join(out, result.app);
   }
   const evidence = await verifyIosEvidence(out, format, result);
-  if (evidence) onIosEvidence?.(evidence);
+  if (packs && !evidence) fail();
+  if (evidence) onIosEvidence?.({ ...evidence, packs });
   return path.join(out, result.ipa ?? result.archive);
 }

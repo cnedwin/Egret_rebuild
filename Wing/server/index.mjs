@@ -57,6 +57,7 @@ import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
 import { mobileSettings } from './mobile-project.mjs';
 import { iosInputs, iosPlugins, nativeExportIssue, releaseZip } from './rsdk-project.mjs';
+import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
 import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
@@ -2580,9 +2581,11 @@ export async function createWingServer(options = {}) {
               parsedUrl.searchParams.get('runtime') === 'native' && ['android', 'ios', 'harmonyos'].includes(target);
             const version = engine.version || engineVersionOfDir(engine.dir);
             const exportIssue = native && nativeExportIssue(target, version);
+            const packs = native && target === 'ios' && assetSummary(iosInputs(projectDir));
             sendJson(res, 200, {
               ...mobileSettings(projectDir),
               ...(exportIssue && { exportIssue }),
+              ...(packs && { iosAssetPlan: packs }),
               engine: version
             });
             return;

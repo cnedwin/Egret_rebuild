@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { verifyAssetPacks } from './ios-asset-packs.mjs';
 
 const receipt = 'package-receipt.json';
 const check = 'release-check.json';
@@ -161,7 +162,7 @@ export async function verifyIosEvidence(dir, format, result) {
 
 // The Rust worker has already published and byte-checked the IPA or Organizer
 // archive. Preserve private reports and symbols outside the distributable app.
-export async function publishIosEvidence({ dir, result }, out, info) {
+export async function publishIosEvidence({ dir, result, packs }, out, info) {
   const { symbols, releaseCheck } = result;
   if (result.ipa && (info.artifactSha256 !== result.ipaSha256 || info.artifactBytes !== result.ipaBytes))
     invalidIosReceipt();
@@ -171,6 +172,13 @@ export async function publishIosEvidence({ dir, result }, out, info) {
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(target, 0o600);
+  }
+  const assetPacks = await verifyAssetPacks(dir, packs, result.assetPacks, out);
+  if (info.format === 'simulator') {
+    if (!assetPacks || result.distribution !== 'simulator') invalidIosReceipt();
+    copy(receipt);
+    if (!isDeepStrictEqual(readIosRecord(out), result)) invalidIosReceipt();
+    return { assetPacks, packageReceiptFile: receipt };
   }
   for (const name of [receipt, check, binding, map]) copy(name);
   if (info.format !== 'archive') {
@@ -189,6 +197,7 @@ export async function publishIosEvidence({ dir, result }, out, info) {
   await matchHash(file(out, dwarf), symbols.dsymSha256);
   await matchHash(file(out, map), symbols.sourceMapSha256);
   return {
+    ...(assetPacks && { assetPacks }),
     distributionSigned: result.distributionSigned,
     uploaded: false,
     appleValidated: false,

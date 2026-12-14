@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "GameAudio.h"
 #import "AssetReads.h"
+#if EGRET_ASSET_PACKS
+#import "AssetPacks.h"
+#endif
 #import "PackedAudio.h"
 #import <AVFoundation/AVFoundation.h>
 #import <math.h>
@@ -9,6 +12,10 @@
 
 @interface EgretVoice : NSObject
 @property(nonatomic,strong) AVAudioPlayerNode *node;
+#if EGRET_ASSET_PACKS
+@property(nonatomic,strong) EgretAssetLease *lease;
+@property(nonatomic,copy) dispatch_block_t ready;
+#endif
 @property(nonatomic,strong) AVAudioPCMBuffer *buffer;
 @property(nonatomic,strong) AVAudioFile *file;
 @property(nonatomic) AVAudioFramePosition startFrame;
@@ -112,13 +119,13 @@
     return [_engine startAndReturnError:&error];
 }
 - (AVAudioPCMBuffer *)buffer:(NSString *)path first:(double)first count:(double)count
-                      stream:(AVAudioFile **)stream {
+                      stream:(AVAudioFile **)stream resolved:(NSURL *)resolved {
     AVAudioPCMBuffer *cached=[_buffers objectForKey:path];
     if (cached && !EgretStreamAudio(cached.frameLength,cached.format.channelCount,
                                     cached.format.sampleRate,first,count)) return cached;
     NSUInteger size=0;
-    NSURL *url=[_assets URLForAsset:path bytes:&size];
-    if (!url || !size || size>16*1024*1024) return nil;
+    NSURL *url=resolved ?: [_assets URLForAsset:path bytes:&size];
+    if (!url || (!resolved && (!size || size>16*1024*1024))) return nil;
     NSError *error=nil;
     AVAudioFile *file=[[AVAudioFile alloc] initForReading:url commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
     AVAudioFormat *format=file.processingFormat;
@@ -183,8 +190,42 @@
     if (_closed || _suspended || _interrupted || _voices.count>=24 || _next>=INT32_MAX || ![path isKindOfClass:NSString.class] ||
         !isfinite(first) || !isfinite(count) || first<0 || count<0 || first!=floor(first) || count!=floor(count) ||
         !isfinite(gain) || gain<0 || gain>1 || !isfinite(pan) || pan< -1 || pan>1) return 0;
+#if EGRET_ASSET_PACKS
+    AVAudioPCMBuffer *cached=[_buffers objectForKey:path];
+    if ([_assets isRemoteAsset:path] && (!cached || EgretStreamAudio(cached.frameLength,cached.format.channelCount,
+                                                                     cached.format.sampleRate,first,count))) {
+        // Reserve the normal handle without starting the audio engine. Gain,
+        // stop and scene suspension still apply while a cue is downloading.
+        NSNumber *key=@(++_next);
+        EgretVoice *pending=[EgretVoice new];
+        pending.gain=gain;
+        _voices[key]=pending;
+        __weak GameAudio *owner=self;
+        pending.lease=[_assets acquireAudio:path completion:^(NSURL *url) {
+            GameAudio *host=owner;
+            if (!host || host->_closed) return;
+            EgretVoice *voice=host->_voices[key];
+            if (!voice) return;
+            if (!url) { host->_refused++;[host stop:key.intValue];return; }
+            dispatch_block_t play=^{
+                GameAudio *current=owner;
+                if (!current || current->_closed || !current->_voices[key]) return;
+                if (![current startVoice:path first:first count:count loop:loop gain:current->_voices[key].gain
+                                     pan:pan key:key resolved:url]) [current stop:key.intValue];
+            };
+            if (host->_suspended || host->_interrupted) voice.ready=play;
+            else play();
+        }];
+        if (!pending.lease) { [_voices removeObjectForKey:key];return 0; }
+        return key.intValue;
+    }
+#endif
+    return [self startVoice:path first:first count:count loop:loop gain:gain pan:pan key:nil resolved:nil];
+}
+- (int)startVoice:(NSString *)path first:(double)first count:(double)count loop:(BOOL)loop gain:(double)gain
+              pan:(double)pan key:(NSNumber *)key resolved:(NSURL *)url {
     AVAudioFile *stream=nil;
-    AVAudioPCMBuffer *pcm=[self buffer:path first:first count:count stream:&stream];
+    AVAudioPCMBuffer *pcm=[self buffer:path first:first count:count stream:&stream resolved:url];
     AVAudioFormat *format=nil;
     AVAudioFramePosition startFrame=0;
     AVAudioFrameCount length=0;
@@ -213,7 +254,11 @@
     [_engine connect:v.node to:_engine.mainMixerNode format:format];
     v.gain=gain;v.node.volume=v.gain*_master;
     v.node.pan=pan;
-    NSNumber *key=@(++_next);
+    if (!key) key=@(++_next);
+#if EGRET_ASSET_PACKS
+    if (stream) v.lease=_voices[key].lease;
+    else if (key) [_voices[key].lease cancel];
+#endif
     _voices[key]=v;
     [self schedule:v key:key];
     if (_meter) {
@@ -235,13 +280,21 @@
     if (!v) return NO;
     v.generation++;
     [_voices removeObjectForKey:key];
-    [v.node stop];
-    [_engine detachNode:v.node];
+    if (v.node) {
+        [v.node stop];
+        [_engine detachNode:v.node];
+    }
+#if EGRET_ASSET_PACKS
+    [v.lease cancel];
+#endif
     return YES;
 }
 - (void)reschedulePendingLoops {
     for (NSNumber *key in _voices.allKeys) {
         EgretVoice *v=_voices[key];
+#if EGRET_ASSET_PACKS
+        if (v.ready) { dispatch_block_t play=v.ready;v.ready=nil;play();continue; }
+#endif
         if (v && v.loop && v.needsReschedule) {
             if (v.queuedSegments && v.node.isPlaying) [self fillStream:v key:key];
             else { [v.node stop]; [self schedule:v key:key]; }
@@ -260,6 +313,9 @@
         if ([self startEngine]) {
             for (NSNumber *key in self->_voices.allKeys) {
                 EgretVoice *v=self->_voices[key];
+#if EGRET_ASSET_PACKS
+                if (!v.node) continue;
+#endif
                 if (v.loop) { [v.node stop]; [self schedule:v key:key]; }
                 else [self stop:key.intValue];
             }

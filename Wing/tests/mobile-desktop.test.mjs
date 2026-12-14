@@ -12,6 +12,12 @@ const id = 'catch-the-moon';
 const mobile = '/api/desktop/mobile/' + id + '/';
 const exportRoute = '/api/projects/' + id + '/export/';
 const marker = 'private-test-setting';
+const packs = {
+  schemaVersion: 1,
+  baseURL: 'https://cdn.example.org/game',
+  budgetBytes: 67108864,
+  packs: [{ id: 'chapter2', assets: ['assets/full-moon-emblem-anim-1796306638315-f0.baked.png'] }]
+};
 
 // The real workbench sees a private game, an offline engine and no usable signing profile.
 async function workbench(t, desktop, inputs = {}, missingKit = false) {
@@ -144,6 +150,18 @@ test('a missing RSDK blocks native export in the project summary, without affect
   assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=h5')).status, 200);
 });
 
+test('only the native iOS mobile summary reports the CDN without disclosing the asset list', async t => {
+  const url = await workbench(t, true, { 'asset-packs.json': JSON.stringify(packs) });
+  const get = async target => (await fetch(url + exportRoute + 'mobile' + target)).json();
+  assert.deepEqual((await get('?target=ios&runtime=native')).iosAssetPlan, {
+    baseURL: packs.baseURL,
+    budgetBytes: packs.budgetBytes,
+    packCount: 1
+  });
+  for (const target of ['', '?target=ios&runtime=h5', '?target=android&runtime=native'])
+    assert.equal((await get(target)).iosAssetPlan, undefined);
+});
+
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to test the built workbench';
 test('native export explains a missing kit without promising a project or switching runtime', { skip }, async t => {
   const url = await workbench(t, true, {}, true);
@@ -176,6 +194,7 @@ test('native export explains a missing kit without promising a project or switch
 
 test('mobile publishing keeps all three project downloads available without signing credentials', { skip }, async t => {
   const url = await workbench(t, true, {
+    'asset-packs.json': JSON.stringify(packs),
     'plugins.json': JSON.stringify({ schemaVersion: 1, signInWithApple: {}, storeKit: { productIDs: [marker] } })
   });
   const { chromium } = await import('playwright-core');
@@ -208,12 +227,15 @@ test('mobile publishing keeps all three project downloads available without sign
     await panel.getByText(/^org\.example\.game[a-f0-9]+$/).waitFor();
     assert.equal(await button('原生发行').getAttribute('aria-pressed'), 'true');
     await button('iOS').click();
+    const delivery = panel.getByTestId('ios-asset-delivery');
+    await delivery.getByText('缓存上限 64 MiB', { exact: false }).waitFor();
     const nativeDownload = page.waitForEvent('download');
     await button('导出工程').click();
     const exported = await nativeDownload;
     const content = unzipSync(fs.readFileSync(await exported.path()));
     assert.equal(JSON.parse(Buffer.from(content['wing-mobile.json'])).runtime, 'native');
     assert.ok(content['game/game.mjs']);
+    assert.deepEqual(JSON.parse(Buffer.from(content['game/native/ios/asset-packs.json'])), packs);
     await exported.delete();
     await panel.getByRole('combobox', { name: '构建格式' }).selectOption('archive');
     assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format archive --runtime native'));
@@ -252,6 +274,16 @@ test('mobile publishing keeps all three project downloads available without sign
         diagnostics: { status: 'pass', issues: [] },
         releaseCheckFile: 'release-check.json',
         packageReceiptFile: 'package-receipt.json',
+        assetPacks: {
+          directory: 'asset-packs',
+          baseURL: packs.baseURL,
+          budgetBytes: packs.budgetBytes,
+          bytes: 2097152,
+          resourceCount: 2,
+          packCount: 1,
+          uploaded: false,
+          manifestSha256: 'c'.repeat(64)
+        },
         symbols: { sourceMap: 'symbols/scene.js.map' }
       }
     };
@@ -259,6 +291,9 @@ test('mobile publishing keeps all three project downloads available without sign
     await panel.getByText('发行签名已核验', { exact: false }).waitFor();
     assert.ok((await panel.textContent()).includes('未上传 · 未经 Apple 验证'));
     assert.ok((await panel.textContent()).includes('symbols/scene.js.map'));
+    assert.match(await delivery.textContent(), /2 个资源文件.*2 MiB.*未上传/);
+    assert.match(await delivery.textContent(), /asset-packs\/.*cdn\.example\.org\/game\//);
+    assert.equal(await delivery.getByRole('button').count(), 0);
     preview = {
       state: 'failed',
       error: '发行预检失败',
@@ -269,6 +304,7 @@ test('mobile publishing keeps all three project downloads available without sign
     assert.equal(await panel.getByText('发行签名已核验', { exact: false }).count(), 0);
     await button('H5 快速打包').click();
     assert.equal(await review.count(), 0);
+    assert.equal(await delivery.count(), 0);
     assert.equal(await panel.locator('option[value="app-store"]').count(), 0);
     await button('编辑上架信息').click();
     const appId = 'com.example.moon';

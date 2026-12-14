@@ -5,6 +5,7 @@ import os
 import plistlib
 import re
 
+from ios_asset_packs import MANIFEST as PACK_MANIFEST, stage_asset_packs
 from ios_distribution import MANIFEST, stage_privacy
 
 CONFIG = "plugins.json"
@@ -33,8 +34,8 @@ def _path(project):
     for item in project.iterdir():
         if item.name == ".DS_Store":
             continue
-        if item.name not in (MANIFEST, CONFIG, "network.json") or item.is_symlink() or not item.is_file():
-            raise ValueError("Only regular plugins.json, network.json and PrivacyInfo.xcprivacy files belong in native/ios.")
+        if item.name not in (MANIFEST, CONFIG, "network.json", PACK_MANIFEST) or item.is_symlink() or not item.is_file():
+            raise ValueError("Only regular plugins.json, network.json, asset-packs.json and PrivacyInfo.xcprivacy belong in native/ios.")
     return project
 
 
@@ -108,7 +109,7 @@ def stage_extensions(project, scene, privacy=None):
             target.write((json.dumps(data, sort_keys=True) + "\n").encode())
         with (scene / "Game.entitlements").open("xb") as target:
             target.write(plistlib.dumps(grants))
-    return {"iosPlugins": plugins, "privacyManifest": privacy is not None}
+    return {"iosPlugins": plugins, "privacyManifest": privacy is not None, **stage_asset_packs(folder, scene)}
 
 
 def verify_extensions(scene, app):

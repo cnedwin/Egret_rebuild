@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "GameHost.h"
+#if TARGET_OS_SIMULATOR || EGRET_JS_INSPECTOR
+#import "SubmissionProfile.h"
+#endif
 #import "ThermalPacing.h"
 #import "MetalFrame.h"
 #import "FrameBuffers.h"
@@ -121,6 +124,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSMutableDictionary *_receipt;
     NSMutableDictionary<NSNumber *,NSNumber *> *_timers;
     NSUInteger _timerGeneration;
+#if TARGET_OS_SIMULATOR || EGRET_JS_INSPECTOR
+    EgretSubmissionProfile *_submissionProfile;
+#endif
     uint32_t _tick;
     NSData *_resizePacket;
     uint32_t _rendererEpoch;
@@ -144,6 +150,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     }
     self.view.backgroundColor = UIColor.blackColor;
     _diagnose = EGRET_QA_RECEIPT || [NSProcessInfo.processInfo.arguments containsObject:@"--egret-verify"];
+#if TARGET_OS_SIMULATOR || EGRET_JS_INSPECTOR
+    if (!_diagnose && [NSProcessInfo.processInfo.arguments containsObject:@"--egret-soak"])
+        _submissionProfile=[EgretSubmissionProfile new];
+#endif
     _receipt = [NSMutableDictionary new];
     _timers = [NSMutableDictionary new];
     // UITouch identity is retained only while that contact is active.
@@ -630,6 +640,21 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host=owner;
         if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
     }];
+#if EGRET_ASSET_PACKS
+    bridge[@"readAssetCache"] = ^BOOL(int identifier, NSString *path, NSString *format, int offset, int length) {
+        GameHost *host=owner;
+        return host && !host->_closed && [host->_assetReads startCached:identifier path:path format:format offset:offset length:length];
+    };
+    bridge[@"assetPackRead"] = ^BOOL(NSString *path, JSValue *hit) {
+        GameHost *host=owner;
+        if (!host || host->_closed || ![host->_assetReads isRemoteAsset:path]) return NO;
+        if (hit.isObject) [host->_assetReads probeCache:path hit:^{
+            GameHost *current=owner;
+            if (current && !current->_closed && !current->_receipt[@"failure"]) [hit callWithArguments:@[]];
+        }];
+        return YES;
+    };
+#endif
     bridge[@"readText"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"text"]; };
     bridge[@"readBytes"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"bytes"]; };
     bridge[@"openChunks"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"chunks"]; };
@@ -1263,6 +1288,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
     }
+#if TARGET_OS_SIMULATOR || EGRET_JS_INSPECTOR
+    if (_submissionProfile) [_submissionProfile submittedAtRate:view.preferredFramesPerSecond];
+#endif
     if (_startup) {
         NSDictionary *stats=[_metalCache statistics];
         os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "First submission",
@@ -1298,6 +1326,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)suspendGame {
     if (_suspended || _closed) return;
     _suspended = YES;
+#if TARGET_OS_SIMULATOR || EGRET_JS_INSPECTOR
+    [_submissionProfile pause];
+#endif
 #if EGRET_APPLE_SERVICES
     [_appleServices setSuspended:YES];
 #endif

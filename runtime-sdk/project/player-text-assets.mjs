@@ -105,7 +105,7 @@ export function createPlayerAssets(native, lifetime) {
     return bytes;
   }
 
-  function read(method, path, signal) {
+  function read(method, path, signal, cacheOnly) {
     return new Promise((resolve, reject) => {
       const id = register(method, path, signal, status => {
         detach(id);
@@ -115,7 +115,10 @@ export function createPlayerAssets(native, lifetime) {
         } catch (error) { reject(error); }
       }, reject);
       try {
-        if (!native[method](id, path)) throw new RangeError('Project asset read limit reached');
+        const accepted = cacheOnly
+          ? native.readAssetCache(id,path,method==='readBytes'?'bytes':'text',0,-1)
+          : native[method](id, path);
+        if (!accepted) throw new RangeError('Project asset read limit reached');
       } catch (error) {
         detach(id);
         reject(error);
@@ -123,7 +126,7 @@ export function createPlayerAssets(native, lifetime) {
     });
   }
 
-  function readChunks(path, signal, range) {
+  function readChunks(path, signal, range, cacheOnly) {
     let id, waiter, error;
     let done = false, failed = false;
 
@@ -165,7 +168,9 @@ export function createPlayerAssets(native, lifetime) {
             let accepted;
             if (id === undefined) {
               id = register(range?'openRangeChunks':'openChunks', path, signal, result, fail);
-              accepted = range?native.openRangeChunks(id,path,range.start,range.length):native.openChunks(id,path);
+              accepted = cacheOnly
+                ? native.readAssetCache(id,path,'chunks',range?.start??0,range?.length??-1)
+                : range?native.openRangeChunks(id,path,range.start,range.length):native.openChunks(id,path);
             } else {
               accepted = native.nextChunk(id);
             }
@@ -188,15 +193,23 @@ export function createPlayerAssets(native, lifetime) {
 
   function textResult(id, status) { pending.get(id)?.result(status); }
 
-  const assets = Object.freeze({
-    readText: (path, signal) => read('readText', path, signal),
-    readBytes: (path, signal) => read('readBytes', path, signal),
-    readChunks,
+  const readers = cacheOnly => ({
+    readText: (path, signal) => read('readText', path, signal, cacheOnly),
+    readBytes: (path, signal) => read('readBytes', path, signal, cacheOnly),
+    readChunks: (path, signal) => readChunks(path, signal, undefined, cacheOnly),
     ...(typeof native.openRangeChunks==='function'&&{readRangeChunks(path,start,length,signal){
       if(!Number.isSafeInteger(start)||start<0||start>0x7fffffff||!Number.isSafeInteger(length)||length<1||length>64*1024*1024||start+length>0x7fffffff)
         throw new RangeError('Invalid packaged asset range');
-      return readChunks(path,signal,{start,length});
+      return readChunks(path,signal,{start,length},cacheOnly);
     }})
   });
-  return { assets, textResult };
+  const assets = readers(false);
+  // Wing bundles a separate copy of its adapters. Keep the private scheduler
+  // discoverable across copies without changing the game's asset methods.
+  if (typeof native.assetPackRead==='function') {
+    const probe = (path,hit)=>native.assetPackRead(path,hit);
+    if (typeof native.readAssetCache==='function') probe.cached=Object.freeze(readers(true));
+    assets[Symbol.for('egret.assetPackRead')]=Object.freeze(probe);
+  }
+  return { assets:Object.freeze(assets), textResult };
 }

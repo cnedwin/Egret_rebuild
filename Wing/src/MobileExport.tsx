@@ -28,8 +28,59 @@ function runtimeFormats(target: Target, runtime: Runtime) {
   }
   return formats;
 }
+type PackPlan = { baseURL: string; budgetBytes: number; packCount: number };
+type PublishedPacks = PackPlan & {
+  directory: 'asset-packs';
+  bytes: number;
+  resourceCount: number;
+  manifestSha256: string;
+  uploaded: false;
+};
+
+function PackDelivery({ plan, built }: { plan?: PackPlan; built?: PublishedPacks }) {
+  if (!plan && !built) return null;
+  const en = document.documentElement.lang.startsWith('en');
+  const size = (bytes: number) =>
+    bytes < 1048576 ? bytes.toLocaleString() + ' B' : Number((bytes / 1048576).toFixed(2)) + ' MiB';
+  return (
+    <div className="store-status mobile-detail" data-testid="ios-asset-delivery">
+      <b>{en ? 'On-demand assets' : '按需资源'}</b>
+      {plan && (
+        <p>
+          {en ? 'Current project' : '当前项目'} · {plan.packCount}{' '}
+          {en ? (plan.packCount === 1 ? 'pack' : 'packs') : '个分包'} · {en ? 'Cache limit' : '缓存上限'}{' '}
+          {size(plan.budgetBytes)} · <code>{plan.baseURL}</code>
+        </p>
+      )}
+      {built ? (
+        <>
+          <p>
+            {en ? 'Last build' : '上次构建'} · {built.resourceCount}{' '}
+            {en ? (built.resourceCount === 1 ? 'file' : 'files') : '个资源文件'} · {size(built.bytes)} ·{' '}
+            {en ? 'Verified locally. No files uploaded.' : '已在本机校验，未上传。'}
+          </p>
+          <p>
+            {en ? 'Deploy only the contents of ' : '请仅将输出目录中 '}
+            <code>{built.directory}/</code>
+            {en ? ' to ' : ' 内的文件部署至 '}
+            <code>{built.baseURL}/</code>
+            {en ? '. Keep the app and debug symbols private.' : '。请勿上传安装包和调试符号。'}
+          </p>
+        </>
+      ) : (
+        <p>
+          {en
+            ? 'The build saves files to asset-packs/ for separate CDN deployment.'
+            : '构建后请单独部署 asset-packs/ 内的文件，Wing 不会自动上传。'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 type Config = {
   exportIssue?: string;
+  iosAssetPlan?: PackPlan;
   name: string;
   appId: string;
   version: string;
@@ -60,6 +111,7 @@ type Result = {
     appleValidated?: boolean;
     releaseCheckFile?: string;
     packageReceiptFile?: string;
+    assetPacks?: PublishedPacks;
     symbols?: { dsym: string; sourceMap: string };
     signature: 'distribution' | 'organizer' | 'verified' | 'debug' | 'unsigned' | 'simulator';
   };
@@ -366,6 +418,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           </div>
         )}
       </div>
+      {native && target === 'ios' && <PackDelivery plan={config?.iosAssetPlan} built={result?.assetPacks} />}
       {release && (
         <StoreReview project={project} key={revision}>
           <b>{store ? 'App Store 发行' : 'Xcode 归档'}</b> · {releaseStatus}

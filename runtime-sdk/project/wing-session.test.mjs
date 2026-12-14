@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import {setMaxListeners} from 'node:events';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {createImageData2D} from '@egret/engine';
 import {encodeProjectFrame} from '../scene/project-frame.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
 import {wingHost} from './wing-assets.mjs';
+import {createPlayerAssets} from './player-text-assets.mjs';
 
 // Resolve exactly the public aliases injected by the standalone game packers.
 // This is a controlled service test, without a platform font renderer or GPU.
@@ -198,6 +200,160 @@ test('Wing shares eight packaged reads and frees chunk permits on early return a
   assert.deepEqual([live,peak,opens],[0,8,28]);
   await assert.rejects(assets.readBytes('missing'),/decode failure/);
   assert.equal(await assets.readText('done'),'done');
+});
+
+test('Wing admits bundled UI and a warm pack during eight stalled remote reads',async()=>{
+  const lifetime=new AbortController(), opened=new Map(), waits=[];
+  let transfer, peak=0;
+  function hold(id,path){
+    opened.set(id,path);
+    peak=Math.max(peak,opened.size);
+    if(path==='music.wav'||path==='hud.txt')waits.push(()=>transfer.textResult(id,''));
+    return true;
+  }
+  const native={
+    assetPackRead(path,hit){
+      if(path==='music.wav'&&hit)queueMicrotask(hit);
+      return path!=='hud.txt';
+    },
+    readAssetCache:hold,openChunks:hold,openRangeChunks:hold,readBytes:hold,readText:hold,
+    nextChunk:()=>true,
+    takeTextResult(id){opened.delete(id);return 'ready';},
+    takeBytesResult(id){return Uint8Array.of(9);},
+    cancelReadText(id){opened.delete(id);}
+  };
+  transfer=createPlayerAssets(native,lifetime.signal);
+  const {assets}=wingHost({signal:lifetime.signal,assets:transfer.assets});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const slow=Array.from({length:8},(_,i)=>assets.readBytes('remote'+i+'.glb'));
+  const canceled=slow.map(p=>assert.rejects(p,{name:'AbortError'}));
+  const pause=new AbortController();
+  const cached=assets.readRangeChunks('music.wav',0,1,pause.signal);
+  const cue=cached.next(), ui=assets.readText('hud.txt');
+  await tick();
+  assert.deepEqual([...opened.values()].sort(),
+    ['hud.txt','music.wav',...Array.from({length:6},(_,i)=>'remote'+i+'.glb')]);
+  for(const ready of waits.splice(0))ready();
+  assert.equal(await ui,'ready');
+  assert.deepEqual((await cue).value,Uint8Array.of(9));
+  // A parked iterator already owns a native slot. Abort must free it even
+  // when its consumer never requests another chunk or calls return().
+  pause.abort();
+  const another=assets.readChunks('music.wav');
+  const next=another.next();
+  await tick();
+  assert.equal(waits.length,1);
+  waits.shift()();
+  assert.equal((await next).done,false);
+  await another.return();
+  const queued=assets.readChunks('late.glb');
+  const first=queued.next(), closed=queued.return();
+  assert.equal((await first).done,true);
+  await closed;
+  assert.equal(peak,8);
+  lifetime.abort();
+  await Promise.all(canceled);
+  assert.equal(opened.size,0);
+});
+
+test('a stale alias cannot turn the seventh Wing permit into another download',async()=>{
+  const lifetime=new AbortController(), live=new Map(), hints=[], checks=[];
+  let transfer, peak=0;
+  function hold(id,path) {
+    live.set(id,path);
+    peak=Math.max(peak,live.size);
+    return true;
+  }
+  const native={
+    assetPackRead(path,hit){
+      if (hit) hints.push(hit);
+      return !path.endsWith('.txt');
+    },
+    readAssetCache(id,path,format,start,length){
+      hold(id,path);
+      checks.push([path,format,start,length]);
+      queueMicrotask(()=>{
+        if (path!=='cue.wav') live.delete(id);
+        transfer.textResult(id,path==='cue.wav'?'':'NotReadableError');
+      });
+      return true;
+    },
+    readText:hold,readBytes:hold,openChunks:hold,openRangeChunks:hold,nextChunk:()=>true,
+    takeTextResult(id){live.delete(id);return 'ready';},
+    takeBytesResult(id){live.delete(id);return Uint8Array.of(42);},
+    cancelReadText(id){live.delete(id);}
+  };
+  transfer=createPlayerAssets(native,lifetime.signal);
+  const {assets}=wingHost({signal:lifetime.signal,assets:transfer.assets});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const downloads=Array.from({length:6},(_,i)=>assert.rejects(assets.readBytes('slow'+i+'.glb'),{name:'AbortError'}));
+  const hud=assets.readText('hud.txt'), score=assets.readText('score.txt');
+  const corrupt=assert.rejects(assets.readRangeChunks('music.wav',17,40).next(),{name:'NotReadableError'});
+  const stale=assert.rejects(assets.readChunks('music-copy.wav').next(),{name:'NotReadableError'});
+  const cue=assets.readBytes('cue.wav');
+  await tick();
+  assert.equal(hints.length,3);
+  for(const hit of hints)hit();
+  assert.deepEqual(checks,[]);
+  for(const [id,path] of live)if(path==='hud.txt')transfer.textResult(id,'');
+  assert.equal(await hud,'ready');
+  await tick();
+  assert.deepEqual(checks,[
+    ['music.wav','chunks',17,40],['music-copy.wav','chunks',0,-1],['cue.wav','bytes',0,-1]
+  ]);
+  await Promise.all([corrupt,stale]);
+  assert.deepEqual(await cue,Uint8Array.of(42));
+  assert.deepEqual([peak,live.size],[8,7]);
+  for(const [id,path] of live)if(path==='score.txt')transfer.textResult(id,'');
+  assert.equal(await score,'ready');
+  lifetime.abort();
+  await Promise.all(downloads);
+  assert.equal(live.size,0);
+});
+
+test('return between pack admission and the first pull never starts the transfer',async()=>{
+  const lifetime=new AbortController();
+  let started=0;
+  const {assets}=wingHost({signal:lifetime.signal,assets:{
+    [Symbol.for('egret.assetPackRead')]:()=>true,
+    async *readChunks(){started++;yield Uint8Array.of(1);},
+    readText(name){return name;},readBytes(){return Uint8Array.of(2);}
+  }});
+  for(let i=0;i<8;i++){
+    const iterator=assets.readChunks('late.glb');
+    const pull=iterator.next(), close=iterator.return();
+    assert.equal((await pull).done,true);
+    await close;
+  }
+  assert.equal(started,0);
+  assert.equal(await assets.readText('next'),'next');
+});
+
+test('packed Wing keeps 512 waiters bounded and return interrupts a pending pull',async()=>{
+  const lifetime=new AbortController(), live=new Set(), hints=[];
+  setMaxListeners(520,lifetime.signal);
+  const transfer=createPlayerAssets({
+    assetPackRead(path,hit){if(hit)hints.push(hit);return true;},
+    readAssetCache(){assert.fail('an obsolete hint started a read');},
+    openChunks(id){live.add(id);return true;},nextChunk:()=>true,
+    readText(id){live.add(id);return true;},takeTextResult(){return '';},
+    cancelReadText(id){live.delete(id);}
+  },lifetime.signal);
+  const {assets}=wingHost({signal:lifetime.signal,assets:transfer.assets});
+  const first=assets.readChunks('pending.glb'), pull=first.next();
+  const holds=Array.from({length:517},()=>assert.rejects(assets.readText('slow'),{name:'AbortError'}));
+  await assert.rejects(assets.readText('overflow'),/queue full/);
+  assert.deepEqual([live.size,hints.length],[6,512]);
+  const closed=first.return();
+  assert.equal((await pull).done,true);
+  await closed;
+  assert.equal(live.size,6);
+  const last=assert.rejects(assets.readText('last'),{name:'AbortError'});
+  await assert.rejects(assets.readText('overflow'),/queue full/);
+  lifetime.abort();
+  for(const hit of hints)hit(); // Stale probes cannot resurrect canceled work.
+  await Promise.all([...holds,last]);
+  assert.equal(live.size,0);
 });
 
 test('Wing refuses a missing lane before setup and rejects mismatched or duplicate launches',async()=>{

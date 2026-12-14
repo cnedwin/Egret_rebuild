@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stage the selected customer entry and its distribution notices into a fresh bundle.
 import {chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import {fingerprintFile} from '../../tools/lib/file-identity.mjs';
+import {fingerprintFile,samePhysicalPath} from '../../tools/lib/file-identity.mjs';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {stageIosAssets} from './prepare-media.mjs';
 import {readProject, writeReferenceAssets} from './packaged-assets.mjs';
 import {prepareAstc} from './prepare-astc.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, 'private-symbols':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, 'private-symbols':{type:'boolean'}, 'remote-assets-stdin':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
 const privateMap=values['private-symbols'];
 if (privateMap && values.sourcemap) throw Error('Choose either private release symbols or an inline development map');
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
@@ -21,7 +22,18 @@ if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-direct
 const network = values.network ? await readNetworkProfile(values.network) : undefined;
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
-const project=values.project ? await readProject(path.resolve(values.project),true) : undefined;
+// esbuild resolves parent aliases on imported modules (notably /var on macOS).
+// Start from the same physical owner and leave exact project-relative validation to readProject.
+const projectRoot=values.project ? await realpath(path.resolve(values.project)) : undefined;
+const project=projectRoot ? await readProject(projectRoot,true) : undefined;
+const remoteAssets=new Set();
+if (values['remote-assets-stdin']) {
+  const paths=JSON.parse(readFileSync(0,'utf8'));
+  const declared=new Set(project?.assets.map(asset=>asset.name));
+  if (!Array.isArray(paths) || !paths.length || paths.length>4096 ||
+      !paths.every(name=>declared.delete(name))) throw Error('Expected unique remote project assets');
+  for (const name of paths) remoteAssets.add(name);
+}
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root,'runtime-sdk/ios/fixture-game.mjs'));
 try { await lstat(target); throw Error('Prepared bundle destination already exists'); }
 catch(error) { if(error.code!=='ENOENT') throw error; }
@@ -79,7 +91,7 @@ try {
     }}]});
   if (project?.capabilities !== undefined || values['capability-report']) {
     const report=analyzeGameCapabilities({target:'ios',required:project?.capabilities,metafile:result.metafile,
-      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(network),enforced:project?.capabilities!==undefined});
+      projectRoot:projectRoot ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(network),enforced:project?.capabilities!==undefined});
     if (project?.capabilities !== undefined) enforceGameCapabilities(report);
     await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');
   }
@@ -98,16 +110,16 @@ try {
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
   const usesNativePages = Object.values(result.metafile.outputs).some(output =>
     Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
-      path.resolve(file)===path.join(root,'runtime-sdk/project/native-world-pages.mjs')));
+      samePhysicalPath(path.resolve(file),path.join(root,'runtime-sdk/project/native-world-pages.mjs'))));
   const usesWingWorld = Object.values(result.metafile.outputs).some(output =>
     Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
-      path.resolve(file)===path.join(path.dirname(gameEntry),'wing-world.mjs')));
+      samePhysicalPath(path.resolve(file),path.join(path.dirname(gameEntry),'wing-world.mjs'))));
   // Older Wing exports have no model declaration or world-only slot guarantee.
   if (!values.entry && !project) await writeReferenceAssets(stage);
   else {
     const cache=process.platform==='darwin' && !!project?.nativeModels && usesNativePages && usesWingWorld;
-    const savings=await stageIosAssets(stage,project?.assets,cache);
-    if (cache) await prepareAstc(stage,savings);
+    const savings=await stageIosAssets(stage,project?.assets,cache,remoteAssets);
+    if (cache) await prepareAstc(stage,savings,remoteAssets);
   }
   // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
   if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');

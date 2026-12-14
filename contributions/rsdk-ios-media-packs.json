@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/mobile/ios-asset-packs.mjs",
+      "originRole": "Validated, content-addressed optional iOS media delivery. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-asset-packs.test.mjs",
+      "originRole": "Local acceptance controls for iOS on-demand media. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetPacks.h",
+      "originRole": "Validated, content-addressed optional iOS media delivery. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/AssetPacks.m",
+      "originRole": "Validated, content-addressed optional iOS media delivery. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/SubmissionProfile.h",
+      "originRole": "Developer-only CPU submission interval and memory sampler. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/ios_asset_packs.py",
+      "originRole": "Validated, content-addressed optional iOS media delivery. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/test-asset-packs.m",
+      "originRole": "Local acceptance controls for iOS on-demand media. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test_ios_asset_packs.py",
+      "originRole": "Local acceptance controls for iOS on-demand media. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-submission-profile.m",
+      "originRole": "Native submission interval lifecycle test. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

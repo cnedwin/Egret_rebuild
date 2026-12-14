@@ -165,7 +165,7 @@ Keep the exact archive, receipt and sibling `symbols/` directory private. The dS
 
 ## Optional Game Center plugin
 
-Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Keep only the reviewed privacy manifest, plugin configuration and optional origin profile there. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
+Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Keep only the reviewed privacy manifest, plugin configuration, optional origin profile and media pack settings there. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
 
 ```json
 {"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}
@@ -334,6 +334,40 @@ bash runtime-sdk/ios/package-device.sh "$OUT/qa-build/device/EgretIosPlayer.xcod
 Use a fresh installation of that QA app on an authorized device via Xcode. It runs the fixed diagnostic on launch and writes `egret-ios-receipt.json` to its Documents folder. With device trust established, copy that file through Apple device file sharing, terminate and reopen the QA app to collect a second receipt, and keep the first under a different name. The QA build enables file sharing for its own Documents; ordinary game builds keep this disabled. The fixed scene diagnostics use controlled native contact objects and stage coordinates. Physical finger gestures, OS background/resume, safe-area rotation and frame time remain separate device checks.
 
 The signer supplies an Apple development/distribution team, certificates and the appropriate device provisioning. Hosted macOS CI can compile an unsigned arm64 archive. It cannot supply those credentials or connect to a local USB iPhone.
+
+## Optional on-demand media
+
+Keep the first playable section and offline fallback inside the app. In `native/ios/asset-packs.json`, select only later content by its exact project path. Without this file the app continues to bundle all its media. Use the Wing native build or `package-game.py` to stage the files.
+
+```json
+{
+  "schemaVersion": 1,
+  "baseURL": "https://cdn.example.org/island",
+  "budgetBytes": 67108864,
+  "packs": [{"id": "chapter-2", "assets": ["music/level2.wav", "models/island.glb"]}]
+}
+```
+
+Use a canonical HTTPS base with a DNS hostname, no credentials, explicit port, trailing slash, query or fragment. Give each of 1–64 groups a unique ID matching `[a-z][a-z0-9-]{0,39}`. List up to 4,096 paths total. Only PNG, JPEG, WAV and self-contained GLB are supported. Include every alias of a physical asset in the same group. Keep at least one local asset. Choose a cache budget of 1 MiB–1 GiB large enough for all simultaneously active files. Test launch and the entire opening section offline.
+
+Only bundled models contribute to the app's ASTC cache. A downloaded GLB can reuse a matching cached texture from a local model, with the original image as a fallback.
+
+With media packs enabled, new Wing exports keep the same eight active reads and 512 waiters. Up to six reads can wait on uncached packs. Wing leaves room for a cache candidate and a bundled asset such as UI or audio. The native host rechecks the file for a reserved cache read. If the file has disappeared or fails validation, the read reports `NotReadableError` and frees its slot without starting or joining a download. The game can retry with a new read. Re-export older Wing projects to use this scheduling. Custom readers still share the eight-read limit.
+
+Publish only the contents of the verified `asset-packs/` folder under the base URL before releasing the app. Serve `asset-<sha256>.data` as immutable unencoded bytes without redirects. Support byte ranges for resumption. A full 200 response restarts the transfer. Preserve files for installed versions. The app reads its own bundled manifest and retrieves individual files on first access. Existing game paths stay the same. The app checks stored size and SHA-256 before atomic promotion and on cache reuse. Pinned files survive eviction. Provide a retry or offline path when a load fails. Group membership helps deployment and does not automatically preload an entire chapter.
+
+This is a publisher-hosted media cache. Apple asset hosting and executable updates are outside its scope. A new manifest requires a new app build. Test your actual endpoint, missing files, interrupted transfers, relaunch and low storage. Keep private symbols, signing files and upload credentials off the media server.
+
+## Observe an extended simulator session
+
+Use a normal simulator build and a fresh results directory. The command creates its own simulator, launches the app with `--egret-soak`, records measurements and removes that simulator on exit.
+
+```bash
+python3 -B runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" \
+  --id "$EGRET_BUNDLE_ID" --out "$OUT/observations" --soak-seconds 600
+```
+
+Choose 10–3,600 seconds. The collector saves a cumulative sample about every ten active seconds in `submissions.jsonl`. Each includes successful CPU submission intervals, their 50th, 95th and 99th percentiles rounded up in milliseconds (1,001 means over one second), the longest gap, target rate, interruptions, thermal state and process footprint when available. It rejects gaps in reporting, process replacement and serious or critical pressure. The measurement omits time in the background. Idle scenes may stop submitting and trigger a stall. Compare matching workloads. This check cannot establish hardware presentation timing, battery drain or physical device temperature. The sampler is excluded from non-inspectable device releases.
 
 ## Frame storage
 

@@ -330,6 +330,60 @@ test('local publication retains matching private evidence and fails closed on ch
   await assert.rejects(buildRsdkIos(options), /回执/);
 });
 
+test('a local store export keeps the CDN upload set separate from the IPA and private symbols', async t => {
+  const { options, proof, ios, dest } = storeFixture(t);
+  const { cwd } = options;
+  const baseURL = 'https://cdn.example.org/game';
+  const budgetBytes = 1048576;
+  const item = 'stored-media';
+  const name = 'asset-' + sha(item) + '.data';
+  const data = JSON.stringify({
+    schemaVersion: 1,
+    baseURL,
+    budgetBytes,
+    resources: { [name]: { pack: 'map2', bytes: item.length, sha256: sha(item) } }
+  });
+  write(cwd, 'runtime-sdk/ios/ios_asset_packs.py', '# fixture');
+  write(
+    cwd,
+    'game/native/ios/asset-packs.json',
+    JSON.stringify({
+      schemaVersion: 1,
+      baseURL,
+      budgetBytes,
+      packs: [{ id: 'map2', assets: ['assets/plate.png', 'assets/alias.png'] }]
+    })
+  );
+  write(ios, 'scene/asset-packs.json', data);
+  write(ios, 'asset-packs/asset-packs.json', data);
+  write(ios, 'asset-packs/' + name, item);
+  proof.assetPacks = {
+    directory: 'asset-packs',
+    manifestSha256: sha(data),
+    packCount: 1,
+    resourceCount: 1,
+    bytes: item.length
+  };
+  let evidence;
+  options.onIosEvidence = value => {
+    evidence = value;
+  };
+  await buildRsdkIos(options);
+  const result = await publishIosEvidence(evidence, dest, {
+    format: 'app-store',
+    artifactBytes: proof.ipaBytes,
+    artifactSha256: proof.ipaSha256
+  });
+  assert.equal(result.distributionSigned, true);
+  assert.equal(result.assetPacks.uploaded, false);
+  assert.equal(result.assetPacks.bytes, item.length);
+  assert.ok(fs.existsSync(path.join(dest, result.symbols.sourceMap)));
+  assert.deepEqual(
+    fs.readdirSync(path.join(dest, result.assetPacks.directory)).sort(),
+    [name, 'asset-packs.json'].sort()
+  );
+});
+
 test('explicit plugins and privacy manifests cannot be silently dropped or exchanged', async t => {
   const { options, proof } = storeFixture(t);
   write(options.cwd, 'game/' + config, '{"schemaVersion":1}');
