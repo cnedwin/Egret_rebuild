@@ -540,14 +540,14 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     void enqueue(PlayerGraphics.Frame frame, long generationNs, long transferNs) {
         if (!isPlaying() || !gpuReady || !busy || frame.epoch != epoch) return;
         if (rejectedWorldFrame != null) {
-            java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(frame.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            java.nio.ByteBuffer rejected = java.nio.ByteBuffer.wrap(rejectedWorldFrame.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            java.nio.ByteBuffer header = frame.packet.view();
+            java.nio.ByteBuffer rejected = rejectedWorldFrame.packet.view();
             if (!WorldProjectPacket.recovers(rejected, header)) {
                 fail("World3D retry must supply the same complete frame");
                 return;
             }
             // Preserve the texture snapshot paired with the rejected draw, even if input changed a page meanwhile.
-            frame = new PlayerGraphics.Frame(epoch, frame.bytes, rejectedWorldFrame.pages, frame.geometryBatches, rejectedWorldFrame.viewport);
+            frame = new PlayerGraphics.Frame(epoch, frame.packet, rejectedWorldFrame.pages, frame.geometryBatches, rejectedWorldFrame.viewport);
             rejectedWorldFrame = null;
         }
         if (usesDynamicViewport()) {
@@ -568,6 +568,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 // but only a real native draw ever advances the GPU delta base.
                 if(project.dynamicViewport)
                     scripts.invoke("EgretPlayerProject.confirmFrame("+Integer.toUnsignedLong(frame.id())+","+frame.epoch+")");
+                frame.packet.retire();
                 retainedFrameSkips++;
                 requestedViewport=null;busy=false;
                 framePacer.unchanged();adaptiveDisplay.update();
@@ -585,7 +586,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         PlayerGraphics.Frame prior=lastPresentation;
         return ready&&graphics.contexts==contextAtLastReady&&stamp.dimensions!=0&&prior!=null&&
             PlayerStaticFrame.matchesOwnership(lastPresentationStamp,stamp,prior.viewport,frame.viewport,prior.pages,frame.pages,
-                prior.epoch,frame.epoch,frame.geometryBatches.length)&&PlayerStaticFrame.sameOpaque2D(prior.bytes,frame.bytes);
+                prior.epoch,frame.epoch,frame.geometryBatches.length)&&PlayerStaticFrame.sameOpaqueViews(prior.packet.view(), frame.packet.view());
     }
     private void invalidatePresentation(){
         pendingPresentation=lastPresentation=null;pendingPresentationStamp=lastPresentationStamp=null;
@@ -644,20 +645,27 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         schedule();
     }
 
-    void drawn(int token, int frameId, PlayerGraphics.SurfaceStamp drawnStamp) {
+    void drawn(PlayerGraphics.Frame submitted, PlayerGraphics.SurfaceStamp drawnStamp) {
+        int token = submitted.epoch;
         if (token != epoch || !isPlaying() || !busy) return;
+        int frameId = submitted.id();
         busy = false;
         requestedViewport = null;
+        PlayerGraphics.Frame previous = lastPresentation;
         if(adaptiveDisplay!=null){
             PlayerGraphics.Frame rendered=pendingPresentation;
-            if(rendered!=null&&rendered.epoch==token&&rendered.id()==frameId&&pendingPresentationStamp==drawnStamp&&drawnStamp==graphics.surfaceStamp()&&
-                !layerSession&&PlayerStaticFrame.opaque(rendered.bytes)){
+            if(rendered==submitted&&pendingPresentationStamp==drawnStamp&&drawnStamp==graphics.surfaceStamp()&&
+                !layerSession&&PlayerStaticFrame.opaqueView(rendered.packet.view())){
                 lastPresentation=rendered;lastPresentationStamp=drawnStamp;
             }else {lastPresentation=null;lastPresentationStamp=null;}
             pendingPresentation=null;pendingPresentationStamp=null;
             if(issuedFrameStartNs!=0)framePacer.complete(SystemClock.elapsedRealtimeNanos()-issuedFrameStartNs);
             adaptiveDisplay.update();
         }
+        // GL finished its borrow before posting this acknowledgement. Only a
+        // retained presentation can still compare these bytes on the UI thread.
+        if (previous != null && previous != lastPresentation) previous.packet.retire();
+        if (submitted != lastPresentation) submitted.packet.retire();
         timing.submitted();
         if (benchmark != null) {
             try { benchmark.drawn(this); }

@@ -229,11 +229,17 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
       await copyFile(sources[index], target);
     }
     const {script, ...manifest} = desc;
-    const manifestText = JSON.stringify(manifest, null, 2) + '\n';
-    if (desc.v8Scripts !== undefined) {
-      if (Buffer.byteLength(manifestText) > 65536) throw new Error('Project manifest exceeds 64 KiB');
-      await checkV8ScriptSizes(temp, scripts);
+    let manifestText = JSON.stringify(manifest, null, 2) + '\n';
+    if (Buffer.byteLength(manifestText) > 65536) throw new Error('Project manifest exceeds 64 KiB');
+    // Use the emitted size. Never push a valid manifest over the Android reader's byte limit.
+    if (manifest.v8CodeCache === undefined && !sourcemap && (await lstat(path.join(temp, 'game.js'))).size >= (256 << 10)) {
+      const cached = JSON.stringify({...manifest, v8CodeCache:true}, null, 2) + '\n';
+      if (Buffer.byteLength(cached) <= 65536) {
+        manifest.v8CodeCache = true;
+        manifestText = cached;
+      }
     }
+    if (desc.v8Scripts !== undefined) await checkV8ScriptSizes(temp, scripts);
     await writeFile(path.join(temp, 'project.json'), manifestText);
     await rename(temp, output);
     return manifest;

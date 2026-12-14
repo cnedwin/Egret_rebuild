@@ -33,6 +33,7 @@ public final class JavetProjectScripts extends ScriptSession {
     private interface Job { void run() throws Exception; }
     private final HandlerThread thread = new HandlerThread("Egret project V8");
     private final Handler worker;
+    private final PlayerFramePacket.Pool packets = new PlayerFramePacket.Pool();
     private final Map<Integer, Runnable> timers = new HashMap<>();
     private final Services services = new Services();
     private final Object interruptLock = new Object();
@@ -192,51 +193,43 @@ public final class JavetProjectScripts extends ScriptSession {
                     owner.ui.post(()->owner.deferredLayerFrame(epoch));return;
                 }
                 long produced = timed ? System.nanoTime() : 0;
-                byte[] bytes = copyFrame(frame);
-                ByteBuffer header = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                PlayerFramePacket packet = copyFrame(frame);
+                ByteBuffer header = packet.view();
                 int batchCount = WorldProjectPacket.batchCount(header);
                 for (int i = 0; i < batchCount; i++) {
                     try (V8Value batch = game.invoke("worldGeometryBatch", epoch, (double)Integer.toUnsignedLong(header.getInt(4)), i)) {
-                        commands(epoch, copyFrame(batch), -1, -1);
+                        packetCommands(epoch, copyFrame(batch), -1, -1);
                     }
                 }
                 long copied = timed ? System.nanoTime() : 0;
-                commands(epoch, bytes, timed ? produced - start : -1, timed ? copied - produced : -1);
+                packetCommands(epoch, packet, timed ? produced - start : -1, timed ? copied - produced : -1);
             }
         }));
     }
 
-    private static byte[] copyFrame(V8Value frame) throws Exception {
+    private PlayerFramePacket copyFrame(V8Value frame) throws Exception {
         if (frame instanceof V8ValueTypedArray) {
             V8ValueTypedArray view = (V8ValueTypedArray) frame;
+            int offset = view.getByteOffset(), length = view.getByteLength();
+            // Read script-visible properties before borrowing V8 memory.
             try (V8ValueArrayBuffer buffer = view.getBuffer()) {
-                return copyRange(buffer, view.getByteOffset(), view.getByteLength());
+                return packets.copy(buffer.getByteBuffer(), offset, length);
             }
         }
         if (frame instanceof V8ValueDataView) {
             V8ValueDataView view = (V8ValueDataView) frame;
+            int offset = view.getByteOffset(), length = view.getByteLength();
+            // Read script-visible properties before borrowing V8 memory.
             try (V8ValueArrayBuffer buffer = view.getBuffer()) {
-                return copyRange(buffer, view.getByteOffset(), view.getByteLength());
+                return packets.copy(buffer.getByteBuffer(), offset, length);
             }
         }
         if (frame instanceof V8ValueArrayBuffer) {
             V8ValueArrayBuffer buffer = (V8ValueArrayBuffer) frame;
-            return copyRange(buffer, 0, buffer.getByteBuffer().capacity());
+            ByteBuffer source = buffer.getByteBuffer();
+            return packets.copy(source, 0, source.capacity());
         }
         throw new IOException("frame() must return a binary command buffer");
-    }
-
-    private static byte[] copyRange(V8ValueArrayBuffer buffer, int offset, int length) throws IOException {
-        ByteBuffer source = buffer.getByteBuffer().duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        source.clear();
-        if (length < 24 || length > WorldProjectPacket.TEXTURED_LIMIT || offset < 0 || offset > source.capacity() - length
-                || length > WorldProjectPacket.byteLimit(source.getInt(offset)))
-            throw new IOException("Invalid frame buffer range");
-        // The GL queue outlives this VM handle; only the visible slice belongs to the frame.
-        byte[] result = new byte[length];
-        source.position(offset);
-        source.get(result);
-        return result;
     }
 
     // EgretPlayerView owns foreground time, frame scheduling and the game's pause/resume calls.

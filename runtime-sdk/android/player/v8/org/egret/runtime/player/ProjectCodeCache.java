@@ -15,7 +15,7 @@ import java.util.Comparator;
 
 /** Private, disposable V8 artifacts. Source in the signed APK remains authoritative. */
 final class ProjectCodeCache {
-    private static final int MAX_RECORD = 1 << 20;
+    private static final int MAX_RECORD = 2 << 20;
     private static final int MAX_BYTES = 8 << 20;
     private static final int MAX_FILES = 96;
     private static final int HEADER = 32;

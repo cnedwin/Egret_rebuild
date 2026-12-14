@@ -270,6 +270,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
 
     static final class Frame {
         final int epoch;
+        final PlayerFramePacket packet;
+        // Non-null for legacy transport, recorded frames and replay.
         final byte[] bytes;
         final Map<Integer, Page> pages;
         final byte[][] geometryBatches;
@@ -281,15 +283,18 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             this(epoch, bytes, pages, geometryBatches, null);
         }
         Frame(int epoch, byte[] bytes, Map<Integer, Page> pages, byte[][] geometryBatches, ProjectViewport viewport) {
+            this(epoch, new PlayerFramePacket(bytes), pages, geometryBatches, viewport);
+        }
+        Frame(int epoch, PlayerFramePacket packet, Map<Integer, Page> pages, byte[][] geometryBatches, ProjectViewport viewport) {
+            this.packet = packet;
             this.geometryBatches = geometryBatches;
             this.viewport = viewport;
             this.epoch = epoch;
-            this.bytes = bytes;
+            this.bytes = packet.heap;
             this.pages = pages;
         }
         int id() {
-            if(bytes[0]=='L'&&bytes[1]=='F'&&bytes[2]=='R'&&bytes[3]=='1')return WorldProjectPacket.frameId(bytes);
-            return (bytes[4]&255)|(bytes[5]&255)<<8|(bytes[6]&255)<<16|bytes[7]<<24;
+            return WorldProjectPacket.frameId(packet.view());
         }
     }
 
@@ -358,21 +363,25 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         try {
             // An older native library must refuse a newer replay or live HUD
             // before changing the resident page or geometry generation.
-            if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectFrameVersion,projectClipVersion,projectTintVersion);
-            if(!projectLayerSupported&&frame.bytes[0]=='L'&&frame.bytes[1]=='F'&&frame.bytes[2]=='R'&&frame.bytes[3]=='1')throw new IllegalArgumentException("Native retained layer profile unavailable");
-            if(projectSrgbBlendVersion<1)WorldProjectPacket.requireSrgbBlend(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),0);
-            if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN),projectLayerVersion);
+            ByteBuffer data = frame.packet.view();
+            if(projectFrameVersion<8||projectClipVersion<1||projectTintVersion<1)WorldProjectPacket.requireProjectExtensions(data,projectFrameVersion,projectClipVersion,projectTintVersion);
+            if(!projectLayerSupported&&data.getInt(0)==WorldProjectPacket.LAYER_FRAME_MAGIC)throw new IllegalArgumentException("Native retained layer profile unavailable");
+            if(projectSrgbBlendVersion<1)WorldProjectPacket.requireSrgbBlend(data,0);
+            if(projectLayerVersion<2)WorldProjectPacket.requireLayeredHud(data,projectLayerVersion);
             syncPages(frame.pages);
             // Stage bounded packets on this GL thread before the single visible draw.
             for (byte[] batch : frame.geometryBatches) {
                 copyCommands(batch);
                 check(PlayerGpu.draw(handle, commands, 0, batch.length, width, height), "stage World3D geometry", frame.id());
             }
-            copyCommands(frame.bytes);
-            WorldProjectPacket.requireAdvancedTransparency(commands,worldComposableVersion);
-            WorldProjectPacket.visitTexturePages(commands, prepareWorldView, prepareDataView);
-            int status = PlayerGpu.draw(handle, commands, 0, frame.bytes.length, width, height);
-            if (status == PlayerGpu.MISSING_WORLD_BASE && WorldProjectPacket.incremental(commands)) {
+            if (frame.bytes != null) {
+                copyCommands(frame.bytes);
+                data = commands;
+            }
+            WorldProjectPacket.requireAdvancedTransparency(data,worldComposableVersion);
+            WorldProjectPacket.visitTexturePages(data, prepareWorldView, prepareDataView);
+            int status = PlayerGpu.draw(handle, data, 0, frame.packet.length, width, height);
+            if (status == PlayerGpu.MISSING_WORLD_BASE && WorldProjectPacket.incremental(data)) {
                 owner.ui.post(() -> owner.missingWorldBase(frame));
                 return;
             }
@@ -398,7 +407,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                 sampledWorldGeometryBytes = PlayerGpu.worldGeometryBytes(handle);
                 if (worldInstanceStatsSupported) {
                     // The successful Rust parse already verified this sidecar length.
-                    int wire = WorldProjectPacket.isInstanceStream(commands.getInt(0)) ? commands.getInt(172) : 0;
+                    int wire = WorldProjectPacket.isInstanceStream(data.getInt(0)) ? data.getInt(172) : 0;
                     long[] sample = PlayerGpu.worldInstanceStats(handle, wire, Integer.toUnsignedLong(frame.id()));
                     if (sample != null && sample.length == 17) {
                         // Sum only explicitly sampled, successfully admitted frames. Saturate the
@@ -414,7 +423,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
                     else worldInstanceStatsSupported = false; // An older mismatched library does not block gameplay.
                 }
             }
-            owner.ui.post(() -> owner.drawn(frame.epoch, frame.id(), drawnStamp));
+            owner.ui.post(() -> owner.drawn(frame, drawnStamp));
         } catch (RuntimeException | LinkageError e) { owner.reportFailure(e.toString()); }
     }
 

@@ -77,6 +77,11 @@ jobs:
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectAudioClipTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectViewportTest
           "$JAVA_HOME/bin/java" -Djava.library.path="$replay_test" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerPcmAudioLazyTest
+          # Check the private cache against its per-record, count and aggregate budgets.
+          "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -d "$replay_test" \
+            runtime-sdk/android/player/v8/org/egret/runtime/player/ProjectCodeCache.java \
+            runtime-sdk/android/player/test/org/egret/runtime/player/ProjectCodeCacheTest.java
+          "$JAVA_HOME/bin/java" -cp "$replay_test" org.egret.runtime.player.ProjectCodeCacheTest
           # Exercise the same JNI entry as the AAR, using the host CPU for this JVM check.
           cargo build --locked --offline --release --manifest-path runtime-sdk/native/Cargo.toml --target-dir "$replay_test/native-host"
           cc -std=c11 -O2 -shared -fPIC -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \

@@ -212,7 +212,9 @@ final class WorldProjectPacket {
     }
 
     static int frameId(byte[] bytes){
-        ByteBuffer data=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        return frameId(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN));
+    }
+    static int frameId(ByteBuffer data){
         int offset=data.getInt(0)==LAYER_FRAME_MAGIC?stageOffset(data):0;
         if(offset<0)throw new IllegalArgumentException("Invalid retained layer foreground header");
         return data.getInt(offset+4);

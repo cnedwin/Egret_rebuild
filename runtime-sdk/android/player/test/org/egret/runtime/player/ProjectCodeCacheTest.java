@@ -29,7 +29,13 @@ public final class ProjectCodeCacheTest {
             byte[] original = {1, 2, 3, 4};
             check(cache.write(key, original));
             check(Arrays.equals(original, cache.read(key)));
-            check(!cache.write(key, new byte[(1 << 20) + 1]));
+            byte[] large = new byte[2 << 20];
+            large[large.length - 1] = 97;
+            check(cache.write(key, large));
+            check(Arrays.equals(large, cache.read(key)));
+            check(!cache.write(key, new byte[large.length + 1]));
+            check(Arrays.equals(large, cache.read(key)));
+            check(cache.write(key, original));
             Path directory = work.resolve("egret-v8-compiled-v1");
             Files.copy(directory.resolve(key + ".bin"), directory.resolve(other + ".bin"));
             check(cache.read(other) == null);
@@ -42,7 +48,7 @@ public final class ProjectCodeCacheTest {
             }
             check(directory.toFile().listFiles((d, name) -> name.endsWith(".bin")).length <= 96);
             for (int i = 0; i < 12; i++)
-                check(cache.write(cache.key("big" + i, source), new byte[1 << 20]));
+                check(cache.write(cache.key("big" + i, source), large));
             File[] files = directory.toFile().listFiles();
             check(Arrays.stream(files).mapToLong(File::length).sum() <= (8 << 20));
             for (int i = 0; i < 64; i++) cache.key("next" + i, source);
