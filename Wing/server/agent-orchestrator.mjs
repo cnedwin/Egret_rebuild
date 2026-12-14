@@ -1888,10 +1888,13 @@ export class AgentOrchestrator {
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
 
     const existingRevs = this.memory.getRevisions(projectId);
-    if (!existingRevs.length) {
+    // Imported projects may be missing just the current entry. Preserve any
+    // original snapshot already recorded under this revision.
+    const baseline = project.revision || 1;
+    if (!existingRevs.some(row => row.revision === baseline)) {
       this.memory.saveRevisionSnapshot(projectId, {
-        revision: project.revision || 1,
-        summary: '初始基线版本',
+        revision: baseline,
+        summary: existingRevs.length ? '编辑前的版本' : '初始基线版本',
         code: currentCode,
         tuning: currentTuning
       });
@@ -2156,7 +2159,7 @@ export class AgentOrchestrator {
     // the edit made of plan.json.
     const built = Boolean(stepRequest) && !result.unchanged && !result.offline;
     const plan = result.unchanged ? project.plan : refreshedPlan(dir, project.plan, built ? step.title : '');
-    const nextRev = (project.revision || 1) + (result.unchanged ? 0 : 1);
+    const nextRev = result.unchanged ? baseline : this.memory.nextRevision(projectId, baseline);
     const nextMeta = result.unchanged
       ? project
       : {
@@ -2487,7 +2490,7 @@ export class AgentOrchestrator {
       projectId,
       spec.tuning ?? { schemaVersion: 1, parameters: [], presets: [] }
     );
-    const nextRev = (project.revision || 1) + 1;
+    const nextRev = this.memory.nextRevision(projectId, project.revision);
     const { plan: _oldPlan, ...kept } = project;
     const nextMeta = {
       ...kept,

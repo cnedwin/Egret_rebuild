@@ -337,15 +337,43 @@ test('Main and comparison frames run games on the read-only origin', {
   try {
     const gamesRoot = path.join(tmpRoot, 'games');
     copyDirRecursive(path.join(FIXTURE_GAMES, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'));
+    fs.mkdirSync(process.env.EGRET_WING_HOME, { recursive: true });
+    fs.writeFileSync(
+      path.join(process.env.EGRET_WING_HOME, 'providers.local.json'),
+      JSON.stringify({ preferredBrain: 'builtin-synth' })
+    );
     app = await createWingServer({ gamesRoot, port: 0 });
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     assert.notEqual(previewOrigin, app.url);
     browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
     const page = await browser.newPage();
+    const seen = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/stage.html' && url.searchParams.has('rev')) seen.push(url.searchParams.get('rev'));
+    });
     await page.goto(app.url);
     await page.getByTestId('project-select').selectOption('catch-the-moon');
     await page.getByTestId('mode-pro').click();
-    await page.getByRole('button', { name: /双版对比/ }).click();
+    const compare = page.getByRole('button', { name: /双版对比/ });
+    await compare.waitFor();
+    assert.ok(await compare.isDisabled());
+    assert.match(await compare.getAttribute('title'), /历史版本/);
+    assert.equal(await page.getByTitle('历史对照版本舞台').count(), 0);
+    assert.deepEqual(seen, []);
+    assert.equal((await fetch(previewOrigin + '/stage.html?project=catch-the-moon&rev=1')).status, 409);
+
+    // A real first edit records the existing revision, which need not start at one.
+    const change = (action, body) =>
+      fetch(app.url + '/api/projects/catch-the-moon/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    const edit = await change('iterate', { prompt: '把接球判定调宽一些' });
+    assert.equal(edit.status, 200);
+    assert.equal((await edit.json()).project.revision, 3);
+    await compare.click();
     for (const title of ['Egret 7 主舞台', '历史对照版本舞台']) {
       const frame = page.frameLocator(`iframe[title="${title}"]`);
       await frame.locator('canvas').first().waitFor({ state: 'visible' });
@@ -359,6 +387,7 @@ test('Main and comparison frames run games on the read-only origin', {
       }, app.url);
       assert.deepEqual(state, { origin: previewOrigin, previewStatus: 404, canReadWorkbench: false });
     }
+    assert.deepEqual(seen, ['2']);
     // An edit from another client must reach the already-running stage through the editor socket.
     const updated = page.waitForRequest(request =>
       request.url().startsWith(previewOrigin + '/games-live/catch-the-moon/assets/seal-hero-upload-')
@@ -381,6 +410,20 @@ test('Main and comparison frames run games on the read-only origin', {
       .frameLocator('[data-testid="main-stage-iframe"]')
       .locator('#inspect-layer.active')
       .waitFor({ state: 'attached' });
+
+    // Editing the older version must not silently replace an existing comparison.
+    await page.close();
+    const history = () =>
+      JSON.parse(fs.readFileSync(path.join(gamesRoot, 'catch-the-moon', '.wing/revisions.json'), 'utf8')).revisions;
+    const kept = history();
+    assert.deepEqual(
+      kept.map(row => row.revision),
+      [2, 3]
+    );
+    assert.equal((await change('rollback', { revision: 2 })).status, 200);
+    const branch = await change('iterate', { prompt: '把接球判定收紧一些' });
+    assert.equal((await branch.json()).project.revision, 4);
+    assert.deepEqual(history().slice(0, 2), kept);
   } finally {
     await browser?.close();
     await app?.close();

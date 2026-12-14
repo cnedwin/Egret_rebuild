@@ -8,6 +8,26 @@ import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
 import { MemoryEngine } from '../server/memory-engine.mjs';
 
+test('after rollback, the next revision follows both the project and its saved history', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-revision-'));
+  const previous = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = root;
+  t.after(() => {
+    if (previous === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const id = 'revision-test';
+  fs.mkdirSync(path.join(root, id));
+  const memory = new MemoryEngine(root);
+  assert.equal(memory.nextRevision(id, 3), 4);
+  memory.saveRevisionSnapshot(id, { revision: 8, code: 'export const score=8;' });
+  memory.saveRevisionSnapshot(id, { revision: 4, code: 'export const score=4;' });
+  assert.equal(memory.nextRevision(id, 4), 9);
+  assert.equal(memory.nextRevision(id, 11), 12);
+  assert.throws(() => memory.nextRevision(id, Number.MAX_SAFE_INTEGER), /修订号/);
+});
+
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the workbench in Chromium';
 
 async function workbench(t, project, source) {

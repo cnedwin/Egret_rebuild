@@ -1272,7 +1272,7 @@ export async function createWingServer(options = {}) {
         if (fs.existsSync(metaPath)) {
           try {
             const projMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-            const nextRev = (Number(projMeta.revision) || 1) + 1;
+            const nextRev = memory.nextRevision(target.id, projMeta.revision);
             projMeta.revision = nextRev;
             projMeta.updatedAt = new Date().toISOString();
             fs.writeFileSync(metaPath, JSON.stringify(projMeta, null, 2) + '\n', 'utf8');

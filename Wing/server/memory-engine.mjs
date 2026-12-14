@@ -493,6 +493,16 @@ export class MemoryEngine {
     return readJsonSafe(file, { revisions: [] }).revisions || [];
   }
 
+  // Rollback moves the current revision back. A new edit must leave the later snapshots available for comparison.
+  nextRevision(projectId, current) {
+    const latest = this.getRevisions(projectId).reduce(
+      (highest, row) => (Number.isSafeInteger(row?.revision) ? Math.max(highest, row.revision) : highest),
+      Number(current) || 1
+    );
+    if (!Number.isSafeInteger(latest + 1) || latest < 1) throw Error('无法分配有效的项目修订号');
+    return latest + 1;
+  }
+
   saveRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
     const file = path.join(this.projectWingDir(projectId), 'revisions.json');
     const doc = readJsonSafe(file, { revisions: [] });

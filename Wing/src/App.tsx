@@ -977,7 +977,7 @@ export default function App() {
 
   // Stage & Direct Canvas Editor state
   const [viewMode, setViewMode] = useState<'landscape' | 'portrait' | 'split'>('landscape');
-  const [compareRev, setCompareRev] = useState<number>(1);
+  const [compareChoice, setCompareChoice] = useState<{ project: string; revision: number } | null>(null);
   const compareReady = useRef(false);
 
   const [stageReloadToken, setStageReloadToken] = useState<number>(1);
@@ -1394,7 +1394,36 @@ export default function App() {
   useEffect(() => {
     setTelemetry({});
   }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token]);
-  const compareRecorded = Boolean(bundle?.revisions?.find((r: any) => r.revision === compareRev)?.recordedAssets);
+  // An imported game can start at any revision and have no stored history at all.
+  // Default to the latest recorded baseline. Keep the creator's choice while the
+  // split is open, and close it if that exact entry goes away.
+  const revisions: { revision: number; recordedAssets: boolean }[] =
+    bundle?.project?.id === activeId && Array.isArray(bundle.revisions) ? bundle.revisions : [];
+  const baselines = revisions
+    .filter(
+      ({ revision }) =>
+        Number.isSafeInteger(revision) &&
+        revision > 0 &&
+        revision !== bundle.project.revision &&
+        revisions.filter(row => row.revision === revision).length === 1
+    )
+    .reverse();
+  const suggested = baselines.find(row => row.recordedAssets) ?? baselines[0];
+  const comparison =
+    viewMode === 'split' && compareChoice?.project === activeId
+      ? baselines.find(row => row.revision === compareChoice.revision)
+      : suggested;
+  const compareRev = comparison?.revision;
+  const compareRecorded = Boolean(comparison?.recordedAssets);
+  function compareWith(revision: number) {
+    setCompareChoice({ project: activeId, revision });
+    setViewMode('split');
+  }
+  useEffect(() => {
+    if (viewMode === 'split' && bundle?.project?.id === activeId && !compareRev) {
+      setViewMode(bundle.project.aspect === '9:16' ? 'portrait' : 'landscape');
+    }
+  }, [viewMode, activeId, bundle?.project?.id, bundle?.project?.aspect, compareRev]);
   useEffect(() => {
     compareReady.current = false;
   }, [compareRev, activeId, previewOrigin, viewMode, stageReloadToken]);
@@ -1908,11 +1937,6 @@ export default function App() {
       setViewMode('portrait');
     } else if (data.project?.aspect === '16:9' && viewMode === 'portrait') {
       setViewMode('landscape');
-    }
-    if (data.revisions?.length > 1) {
-      setCompareRev(data.revisions[0].revision);
-    } else {
-      setCompareRev(1);
     }
     if (reloadCanvas) {
       setStageError('');
@@ -3945,7 +3969,11 @@ export default function App() {
                   <button
                     type="button"
                     className={viewMode === 'split' ? 'active' : ''}
-                    onClick={() => setViewMode('split')}
+                    disabled={!suggested}
+                    title={
+                      suggested ? `与历史版本 r${suggested.revision} 对比` : '还没有可对比的历史版本，保存修改后再试'
+                    }
+                    onClick={() => suggested && compareWith(suggested.revision)}
                   >
                     双版对比
                   </button>
@@ -4108,7 +4136,7 @@ export default function App() {
                 </span>
               </div>
             )}
-            {viewMode === 'split' && (
+            {viewMode === 'split' && compareRev != null && (
               <div className="canvas-frame split">
                 <div className="split-tag">
                   对照基线 r{compareRev}
@@ -5219,10 +5247,10 @@ export default function App() {
                                 <button
                                   type="button"
                                   style={{ padding: '2px 7px', fontSize: 11 }}
+                                  disabled={!baselines.some(row => row.revision === r.revision)}
                                   onClick={() => {
                                     setUiMode('pro');
-                                    setCompareRev(r.revision);
-                                    setViewMode('split');
+                                    compareWith(r.revision);
                                     notify(`已开启 r${r.revision} 与当前 r${bundle?.project?.revision} 同屏对比`);
                                   }}
                                 >
