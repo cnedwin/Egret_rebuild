@@ -53,15 +53,20 @@ try {
     '-ldl','-lm','-o',path.join(jni,'libegret_player.so')]);
   const source = path.join(here,'src/org/egret/runtime/player');
   const sources = dir => readdirSync(dir).filter(file => file.endsWith('.java')).sort().map(file => path.join(dir,file));
-  const javaFiles = [...sources(source), writeHostFactory(work,profile)];
+  const javaFiles = sources(source);
+  let buildId = profile, wasm = true;
   const classpath = [path.join(sdk,'platforms/android-36/android.jar')];
   copyFileSync(path.join(here,'proguard.txt'),path.join(archive,'proguard.txt'));
   if (profile !== 'webview') {
-    classpath.push(await bundleV8({profile, work, archive, jar:java('jar'), run,
+    const bundled = await bundleV8({profile, requirements, work, archive, jar:java('jar'), run,
       cache:path.resolve(values['v8-cache'] ?? path.join(path.dirname(output),'v8-cache')),
-      strip:path.join(ndk,'toolchains/llvm/prebuilt',host,'bin',exe('llvm-strip'))}));
+      strip:path.join(ndk,'toolchains/llvm/prebuilt',host,'bin',exe('llvm-strip'))});
+    classpath.push(bundled.classes);
+    buildId = bundled.id;
+    wasm = bundled.wasm;
     javaFiles.push(...sources(path.join(here,'v8/org/egret/runtime/player')));
   }
+  javaFiles.push(writeHostFactory(work,profile,buildId,wasm));
   const headers = path.join(work, 'headers');
   run(java('javac'), ['-encoding','UTF-8','--release','8','-classpath',classpath.join(path.delimiter),
     '-h',headers,'-d',classes,...javaFiles]);

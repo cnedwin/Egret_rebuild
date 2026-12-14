@@ -22,7 +22,9 @@ node runtime-sdk/android/player/build-aar.mjs --project path/to/game --v8-cache 
 
 An `Intl` requirement selects standard. A WebAssembly-only declaration selects trimmed. With no declaration, trimmed remains the default. You can still request standard explicitly. The builder and the exported Gradle project reject a trimmed AAR for a game that declares `Intl`. Embedded V8 declarations also reject an explicit WebView host. If a game uses the system WebView, qualify that host’s capabilities on the target device.
 
-Both arm64 builds enable pointer compression, WebAssembly and V8’s upstream Temporal support at build time. Their GN settings differ only in internationalization. Review locale-sensitive methods such as `String.localeCompare`, optional WebAssembly decoders, deferred scripts and third-party libraries when declaring requirements. Choose standard when the game’s locale requirements are unknown. The compile cache key includes the actual loaded Javet and V8 versions, VM flags, ABI and profile.
+Wing and the AAR builder automatically look for a reviewed arm64 binary in the V8 cache. A game with no declaration or with a WebAssembly requirement keeps WebAssembly. Only a whole-game declaration of `"requiredV8Features": []` permits the smaller JavaScript-only binary. Gradle and the embedded player also check this restriction when reusing an AAR. Standard builds keep ICU. A cache without a matching build uses the compatible Maven release. A mismatched digest or a missing notice for an installed build stops packaging. Wing looks for feature names in generated game code. When it finds neither name it leaves the declaration absent, so the player keeps WebAssembly. A static scan cannot rule out indirect use.
+
+Both Maven arm64 builds enable pointer compression, WebAssembly and V8’s upstream Temporal support at build time. Their GN settings differ only in internationalization. Review locale-sensitive methods such as `String.localeCompare`, optional WebAssembly decoders, deferred scripts and third-party libraries when declaring requirements. Choose standard when the game’s locale requirements are unknown. The compile cache key includes the actual loaded Javet and V8 versions, VM flags, ABI, profile and the SHA-256 of the selected player VM or Maven archive.
 
 | Signed Release APK | Standard | Trimmed |
 | --- | ---: | ---: |
@@ -30,11 +32,32 @@ Both arm64 builds enable pointer compression, WebAssembly and V8’s upstream Te
 | Compact download, bytes | 23,488,240 | 17,670,631 |
 | VM ELF, bytes | 65,003,920 | 62,039,024 |
 
-The player linker drops unreachable private code and hides archive symbols. Each AAR build compares the exported functions of `libegret_player.so` with JNI headers generated from the Java sources. The pinned Javet binary is unchanged.
+The player linker drops unreachable private code and hides archive symbols. Each AAR build compares the exported functions of `libegret_player.so` with JNI headers generated from the Java sources. The player link step never rewrites the VM. The table above records the original Maven builds.
 
 Wing automatically chooses compact packaging for standalone native Release APKs. Building the exported project in Gradle still defaults to direct loading. For a smaller standalone download run `gradle assembleRelease -PegretApkPackaging=compact`. Both layouts contain one identical VM ELF per profile. On install, compact extracts that ELF and the renderer onto the device. Direct loads the aligned libraries from the APK. Bundle-generated splits keep direct loading in both configurations.
 
 On a Galaxy Z Fold7, all four signed Moon Herbarium builds opened twice, validated WebAssembly, reported the selected `Intl` capability, restored GLES after backgrounding and released four of four game textures. The second open read one validated code-cache record. The four USB installs or updates took 2.43–5.23 s and Android reported Activity start times of 91–117 ms. These single observations include different install histories and do not establish a cold-start advantage; Activity start ends before the game's first frame. [Verified package contents and Fold7 results](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-android-v8-604.json)
+
+### Preparing a kit cache from source
+
+This maintenance step uses [Javet 6.0.4](https://github.com/caoccao/Javet/tree/508ecffee87e3e7d96d38969143cf0d7d9d67b5a) and [V8 15.8.62.52](https://github.com/v8/v8/tree/2b1f2811cb83a138a60920f7e362b31b21e9a1d8). Game builds still use NDK r27c and require no source toolchain for V8. The source build uses an Apple Silicon Mac with Xcode command line tools, Python 3.11+, CMake 4.2, JDK 17, the repository Node and Rust toolchains and the Android arm64 Rust target. In a separate shell, set `JAVA_HOME` and `ANDROID_NDK_HOME` to the JDK and the extracted [NDK r30](https://dl.google.com/android/repository/android-ndk-r30-darwin.zip) (archive SHA-256 `d125634de97b26deb1e1bb1a562f9d839aa5803d1784a1e414485f5ccbe6739f`). This NDK supplies the C++20 atomic operations required by V8.
+
+Run from a checkout without spaces in its path. Use an absolute `EGRET_V8_CACHE` containing the pinned Maven AAR. Set `BASELINE` to the stripped arm64 VM from a trimmed Maven build. Use a fresh build directory per variant. The source index pins archive bytes or a sorted member manifest for tar streams with variable timestamps. Build patches affect private extracted copies only. Keep originals and generated libraries out of Git.
+
+```sh
+recipe=runtime-sdk/android/v8-build
+root="$PWD/work/android-v8-arm64"
+python3 "$recipe/resolve_sources.py" --cache "$PWD/work/v8-inputs" "$root"
+python3 "$recipe/build_android_v8.py" "$root" --jobs 8
+python3 "$recipe/notices.py" "$root" --aar "$EGRET_V8_CACHE/javet-v8-android-6.0.4.aar"
+export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin:$PATH"
+lib=libjavet-v8-android.v.6.0.4.so
+python3 "$recipe/link_controls.py" "$root"
+python3 "$recipe/inspect_lib.py" "$BASELINE" "$root/jni-build/control.so" "$root/jni-build/$lib"
+python3 "$recipe/stage.py" "$root" "$root/jni-build/$lib" --cache "$EGRET_V8_CACHE"
+```
+
+Use a second directory and `--js-size` on the build command for the JavaScript-only variant. The optional `--jni-thinlto` experiment optimizes JNI translation units in `jni-thin`, leaving the V8 static archive unchanged. Compare JNI names, Android API 29, 16 KiB load alignment and library dependencies before game testing. Staging accepts only the exact reviewed binary and notice hashes in `runtime-sdk/android/v8-provenance.json`. Treat differing rebuilds as new candidates. Compare the sources, notices, ELF and signed game independently before changing a pin.
 
 ## Build and run
 

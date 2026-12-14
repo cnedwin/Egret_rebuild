@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Requirements describe the whole game, including scripts loaded later and channel SDKs.
- * Both pinned arm64 VMs include WebAssembly; only standard includes Intl and ICU.
+ * Both Maven AARs include WebAssembly. A verified JS-only build can serve an explicit empty list.
  */
 export function selectV8Profile(requested, requirements = []) {
   if (!Array.isArray(requirements) || requirements.some(feature => feature !== 'Intl' && feature !== 'WebAssembly') ||

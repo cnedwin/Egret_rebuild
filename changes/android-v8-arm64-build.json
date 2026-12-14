@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Smaller Android V8 builds for RSDK",
+    "body": "The Android player can reuse a verified arm64 build from the kit cache. Undeclared games keep WebAssembly, games requiring Intl keep ICU, and the original Maven builds remain available when no reviewed replacement is installed."
+  },
+  "zh": {
+    "title": "RSDK 支持更小的 Android V8 构建",
+    "body": "Android 播放器可自动采用套件缓存中已校验的 arm64 构建。未声明需求的游戏保留 WebAssembly，依赖 Intl 的游戏保留 ICU。没有安装已核准构建时，继续使用原有 Maven 版本。"
+  }
+}

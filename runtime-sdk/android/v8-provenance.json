@@ -9,6 +9,16 @@
     "commit": "2b1f2811cb83a138a60920f7e362b31b21e9a1d8",
     "dependencies": "https://github.com/v8/v8/blob/2b1f2811cb83a138a60920f7e362b31b21e9a1d8/DEPS"
   },
+  "playerBuilds": {
+    "notices": {
+      "sha256": "84ad6957708ee45774cc6094c6c472538d99f3de4744418f97acfe067e59c69b",
+      "bytes": 3432641
+    },
+    "wasm": {
+      "sha256": "781e06bc71d21a40aa4f505d7da420bfef6b1c7ca0d438bdb6e40a30165cee04",
+      "bytes": 33759392
+    }
+  },
   "profiles": {
     "standard": {
       "artifact": "javet-v8-android-i18n",

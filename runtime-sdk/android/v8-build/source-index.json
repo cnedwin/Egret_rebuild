@@ -1,0 +1,324 @@
+[
+  {
+    "name": "javet.tgz",
+    "url": "https://codeload.github.com/caoccao/Javet/tar.gz/508ecffee87e3e7d96d38969143cf0d7d9d67b5a",
+    "to": "src",
+    "format": "github",
+    "sha256": "4caf9db0288cce3c3576357a6e53cedc828a56e9dd757f407e47fef460058004"
+  },
+  {
+    "name": "v8.tgz",
+    "url": "https://codeload.github.com/v8/v8/tar.gz/2b1f2811cb83a138a60920f7e362b31b21e9a1d8",
+    "to": "v8",
+    "format": "github",
+    "sha256": "fa3d4196fc53b554f7ab03b6b3c837bd8362e9ef2873a46087a3549258b406e1"
+  },
+  {
+    "name": "temporal.tgz",
+    "url": "https://codeload.github.com/boa-dev/temporal/tar.gz/refs/tags/v0.2.3",
+    "to": "temporal",
+    "format": "github",
+    "sha256": "f3c26680ca2ec16b09ae750217d7e292d7c0c8efa1afca20be7e02ade45e75b1"
+  },
+  {
+    "name": "build.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/build/+archive/0c1bea50d7016e2c9ca0c736765025d8f2284898.tar.gz",
+    "to": "v8/build",
+    "format": "gitiles",
+    "treeSha256": "cd2f369b896552eef69859fd40c7f67f548911a16606bb17e8218a3312051c65"
+  },
+  {
+    "name": "buildtools.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/buildtools/+archive/2f41b66d4857c8efbfcb2a350f159944f71dbf7e.tar.gz",
+    "to": "v8/buildtools",
+    "format": "gitiles",
+    "treeSha256": "bc65eb99f1b60b2997b0b2d5c3152bfbb773440aa0874694a65979a61a2bc08e"
+  },
+  {
+    "name": "third_party_cpu_features.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/cpu_features/+archive/4974e2063946d9dd2a417c27db139fd982ff447a.tar.gz",
+    "to": "v8/third_party/cpu_features",
+    "format": "gitiles",
+    "treeSha256": "cdc2f43705ebca2ce9062a429666def4b7889712be1fd2cf939b904620572ee2"
+  },
+  {
+    "name": "third_party_cpu_features_src.tgz",
+    "url": "https://codeload.github.com/google/cpu_features/tar.gz/81d13c49649f0714dd41fb56bb246398b6584085",
+    "to": "v8/third_party/cpu_features/src",
+    "format": "github",
+    "sha256": "744ecdadf7aba0fa9225dfd42ef21e5d45731bfe2d407bacdeb6609c9a96e934"
+  },
+  {
+    "name": "third_party_dragonbox_src.tgz",
+    "url": "https://codeload.github.com/jk-jeon/dragonbox/tar.gz/beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44",
+    "to": "v8/third_party/dragonbox/src",
+    "format": "github",
+    "sha256": "2646de322a13cdabeeff52863665a492adbd68242c66b5279a5cfefbaa301e39"
+  },
+  {
+    "name": "third_party_fp16_src.tgz",
+    "url": "https://codeload.github.com/Maratyszcza/FP16/tar.gz/782eea126dc5c755827be751a099eb01826175cf",
+    "to": "v8/third_party/fp16/src",
+    "format": "github",
+    "sha256": "6ca2e8bdb337c80984a3fa2d4900e6957bba4f2a1c15e7a40cc74dce38040741"
+  },
+  {
+    "name": "third_party_fast_float_src.tgz",
+    "url": "https://codeload.github.com/fastfloat/fast_float/tar.gz/42f254836ee416ffcf2f4e6576260003ac33d48c",
+    "to": "v8/third_party/fast_float/src",
+    "format": "github",
+    "sha256": "1e01958d0ca4671d95dea40722003f36003ecb10e164ba595795d71a2128f390"
+  },
+  {
+    "name": "third_party_simdutf.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/simdutf/+archive/f7356eed293f8208c40b3c1b344a50bd70971983.tar.gz",
+    "to": "v8/third_party/simdutf",
+    "format": "gitiles",
+    "treeSha256": "f634091ae3487ae9f722650f5ba2ef57a44084c4372364640f55b7ed693f9e24"
+  },
+  {
+    "name": "third_party_fuzztest.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/fuzztest/+archive/0c2febf9c1f0b11df71c537cb75a2918f9a6ddc6.tar.gz",
+    "to": "v8/third_party/fuzztest",
+    "format": "gitiles",
+    "treeSha256": "f4848d311cd39c90d58e05a5bea0d0a3761c87067d61006bb8539a7c855af1e5"
+  },
+  {
+    "name": "third_party_fuzztest_src.tgz",
+    "url": "https://codeload.github.com/google/fuzztest/tar.gz/a2d3cb097f07a91dd26768db7d9f0898cd42b0f0",
+    "to": "v8/third_party/fuzztest/src",
+    "format": "github",
+    "sha256": "c95f62eca21c3190cbfe7cb7a57f34579678c9f4e4980e977897d2abf8c56008"
+  },
+  {
+    "name": "third_party_googletest_src.tgz",
+    "url": "https://codeload.github.com/google/googletest/tar.gz/0b656495436f57212be8700794a3d5fb14000c5f",
+    "to": "v8/third_party/googletest/src",
+    "format": "github",
+    "sha256": "81044cd050e64dd8335dbb37e6144078c10fc0d0bf58c74996503d50d50a2334"
+  },
+  {
+    "name": "third_party_highway_src.tgz",
+    "url": "https://codeload.github.com/google/highway/tar.gz/2607d3b5b0113992fe84d3848859eae13b3b52c1",
+    "to": "v8/third_party/highway/src",
+    "format": "github",
+    "sha256": "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25"
+  },
+  {
+    "name": "third_party_jinja2.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/jinja2/+archive/c3027d884967773057bf74b957e3fea87e5df4d7.tar.gz",
+    "to": "v8/third_party/jinja2",
+    "format": "gitiles",
+    "treeSha256": "14431dca34032aaf3fc3f27104280868beaede5918850a815ebbcf04bf6e263f"
+  },
+  {
+    "name": "third_party_jsoncpp_source.tgz",
+    "url": "https://codeload.github.com/open-source-parsers/jsoncpp/tar.gz/3347a4b86bb914cb565f0cbda19c06e109513300",
+    "to": "v8/third_party/jsoncpp/source",
+    "format": "github",
+    "sha256": "280422a378cce2fcfb3cc96bdd2676ee35202b614893c0411fdaae11d181b42c"
+  },
+  {
+    "name": "third_party_libc++_src.tgz",
+    "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx/+archive/9ba7713d3a0f1e179904c984bb626748b15e57d6.tar.gz",
+    "to": "v8/third_party/libc++/src",
+    "format": "gitiles",
+    "treeSha256": "df2c7299c25a4e4262275d37882be78f3abc0db883068d3772eb5c18626bb39c"
+  },
+  {
+    "name": "third_party_libc++abi_src.tgz",
+    "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi/+archive/440f88852530ac197479edb1463dda1916692cce.tar.gz",
+    "to": "v8/third_party/libc++abi/src",
+    "format": "gitiles",
+    "treeSha256": "1585182e955094eae309f943ae79c8fd97a472dcd9f17a897c41e3b5aacdf8ca"
+  },
+  {
+    "name": "third_party_llvm-libc_src.tgz",
+    "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libc/+archive/631cc29c6dde5bafcf4b22674af6ecad67147977.tar.gz",
+    "to": "v8/third_party/llvm-libc/src",
+    "format": "gitiles",
+    "treeSha256": "6cb9e893b0c4711908610c62b30e4882455c449b68ac189dd230c49e7aecf544"
+  },
+  {
+    "name": "third_party_markupsafe.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/markupsafe/+archive/4256084ae14175d38a3ff7d739dca83ae49ccec6.tar.gz",
+    "to": "v8/third_party/markupsafe",
+    "format": "gitiles",
+    "treeSha256": "57be9df33a05dc817d932901bec02e567d35aebef2147f00eed288504fbe74a6"
+  },
+  {
+    "name": "third_party_protobuf.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/protobuf/+archive/11b91b7d1a7cb96bb449c9085f338624d1825458.tar.gz",
+    "to": "v8/third_party/protobuf",
+    "format": "gitiles",
+    "treeSha256": "c70f3cbb19c88c421e1f7cf4dc043aa7a2b336405c6bfb430f5abba0303d03e1"
+  },
+  {
+    "name": "third_party_re2_src.tgz",
+    "url": "https://codeload.github.com/google/re2/tar.gz/2da0056814cf180480a19f5cf811e7e1c054bf6d",
+    "to": "v8/third_party/re2/src",
+    "format": "github",
+    "sha256": "64c9f0df861fe9b4119e842980ebc350a61b63a6165934711d10bc79f8a47097"
+  },
+  {
+    "name": "tools_rust.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/tools/rust/+archive/4ee29fc422ce116d176f71b461bf5b035420345b.tar.gz",
+    "to": "v8/tools/rust",
+    "format": "gitiles",
+    "treeSha256": "b6218dc91326ccaebe2f04bc92826542b39da783936a93ce114329c8b581962d"
+  },
+  {
+    "name": "third_party_rust.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/rust/+archive/12f0fa4c0128c109163f306262e5ec3c364c4bd8.tar.gz",
+    "to": "v8/third_party/rust",
+    "format": "gitiles",
+    "treeSha256": "70153088438dd5a6ef3adcf7107f384088c7acc68b7cd18c212659e679a52648"
+  },
+  {
+    "name": "third_party_zlib.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+archive/9f9f52c60a14e8e772fb561029ae0a121fef7609.tar.gz",
+    "to": "v8/third_party/zlib",
+    "format": "gitiles",
+    "treeSha256": "95bba26d796ebc8fd046e18a691d7beb767701301ee2833571db081821abaf66"
+  },
+  {
+    "name": "tools_clang.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/tools/clang/+archive/cc704f55000e327592594bc295abca5fa004ea99.tar.gz",
+    "to": "v8/tools/clang",
+    "format": "gitiles",
+    "treeSha256": "764ab45cb7bb3ab1c62ec2b32747c3c827b7714a2996ff1384671e67f17ff6c5"
+  },
+  {
+    "name": "third_party_abseil-cpp.tgz",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+archive/9a0a43cbad88a77703bd73093011a62bbe0a6740.tar.gz",
+    "to": "v8/third_party/abseil-cpp",
+    "format": "gitiles",
+    "treeSha256": "46a2915178fa660a2afd019424f11787eb50184be053bedc63aa1f1db78f0a82"
+  },
+  {
+    "name": "third_party_fadec_src.tgz",
+    "url": "https://codeload.github.com/aengelke/fadec/tar.gz/c9f78f532b9004de278489019ab2c6c28ae9746e",
+    "to": "v8/third_party/fadec/src",
+    "format": "github",
+    "sha256": "a08644cc8d0920ef395e225a8abdcb064835022ba7f496d721b712fe35732931"
+  },
+  {
+    "name": "third_party_disarm_src.tgz",
+    "url": "https://codeload.github.com/aengelke/disarm/tar.gz/2d960dae4b4fb29dba05cfc48210fbed423f3d2c",
+    "to": "v8/third_party/disarm/src",
+    "format": "github",
+    "sha256": "d2323dbfe19f7d48f0a841140d07b46d02ea33e103c6d1c255f2caa1edcfb769"
+  },
+  {
+    "name": "icu_config.gni",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/config.gni?format=TEXT",
+    "to": "v8/third_party/icu/config.gni",
+    "format": "base64",
+    "sha256": "56f052ff9e1dda412a9e899939f449a8e07cffb835b88619107d8c2abfc53261"
+  },
+  {
+    "name": "icu_BUILD.gn",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/BUILD.gn?format=TEXT",
+    "to": "v8/third_party/icu/BUILD.gn",
+    "format": "base64",
+    "sha256": "5decb2ff44125e6e95d3f6fbc1b3527176d7f2a6536d7fbdd67ff30768268220"
+  },
+  {
+    "name": "icu_sources.gni",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/sources.gni?format=TEXT",
+    "to": "v8/third_party/icu/sources.gni",
+    "format": "base64",
+    "sha256": "768609baea954a074c56376fcc83abe0302b56459cbf1dd39f8c1225d3fee4dd"
+  },
+  {
+    "name": "icu_tzres_zoneinfo64.res",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/tzres/zoneinfo64.res?format=TEXT",
+    "to": "v8/third_party/icu/tzres/zoneinfo64.res",
+    "format": "base64",
+    "sha256": "4c924469542aa1b542711f122455ed2a377462625fd421e58f9d78ea2eb60759"
+  },
+  {
+    "name": "icu_android_icudtl.dat",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/android/icudtl.dat?format=TEXT",
+    "to": "v8/third_party/icu/android/icudtl.dat",
+    "format": "base64",
+    "sha256": "278e1e022a8b9370de99e2bff2bb8d61bfaaaa54122ec782cf6ccd9ac463f0d4"
+  },
+  {
+    "name": "icu_LICENSE",
+    "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/LICENSE?format=TEXT",
+    "to": "v8/third_party/icu/LICENSE",
+    "format": "base64",
+    "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af"
+  },
+  {
+    "name": "catapult_tracing_BUILD.gn",
+    "url": "https://chromium.googlesource.com/catapult/+/f44fbfda510b51755b644a7b76c71d0804aa653e/tracing/BUILD.gn?format=TEXT",
+    "to": "v8/third_party/catapult/tracing/BUILD.gn",
+    "format": "base64",
+    "sha256": "abc894beb965d4ad1ebbbdb29a07589d5ca5f4df1422a66abe82b683c53b804c"
+  },
+  {
+    "name": "catapult_tracing_trace_viewer.gni",
+    "url": "https://chromium.googlesource.com/catapult/+/f44fbfda510b51755b644a7b76c71d0804aa653e/tracing/trace_viewer.gni?format=TEXT",
+    "to": "v8/third_party/catapult/tracing/trace_viewer.gni",
+    "format": "base64",
+    "sha256": "487370ad5af6f37b7e8ad00dcbf5795c20f9c9d824463bc71c5481bafbf065a9"
+  },
+  {
+    "name": "catapult_third_party_vinn_BUILD.gn",
+    "url": "https://chromium.googlesource.com/catapult/+/f44fbfda510b51755b644a7b76c71d0804aa653e/third_party/vinn/BUILD.gn?format=TEXT",
+    "to": "v8/third_party/catapult/third_party/vinn/BUILD.gn",
+    "format": "base64",
+    "sha256": "e131678bf68ea3cbb1285a5061dc03dd8b41fe9aec85faeba99b93bcf60e8bf0"
+  },
+  {
+    "name": "gn.zip",
+    "url": "https://chrome-infra-packages.appspot.com/dl/gn/gn/mac-arm64/+/git_revision:938087829fcbcc8fd87835ee301dd522c7637685",
+    "to": "localbin/gn",
+    "format": "zip",
+    "sha256": "a61b46e5e40a8c7b152c7509defb4194153a1ffa51c257732f892a2968752ce9"
+  },
+  {
+    "name": "ninja.zip",
+    "url": "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/ninja/mac-arm64/+/version:3@1.12.1.chromium.4",
+    "to": "localbin/ninja",
+    "format": "zip",
+    "sha256": "c5e9b4ffab3b2edefbc41849fc81f116c8d047b258906becc061be9ecaf04afd"
+  },
+  {
+    "name": "py.zip",
+    "url": "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/cpython3/mac-arm64/+/version:3@3.11.9.chromium.38",
+    "to": "localbin/py",
+    "format": "zip",
+    "sha256": "cfa6cee19e64c2d934ba1f68c465ce7793bb2f26430279a53be7bcea764b4621"
+  },
+  {
+    "name": "clang.tar.xz",
+    "url": "https://storage.googleapis.com/chromium-browser-clang/Mac_arm64/clang-llvmorg-24-init-14453-ge063be79-1.tar.xz",
+    "to": "v8/third_party/llvm-build/Release+Asserts",
+    "format": "xz",
+    "sha256": "0a8d887534b3153c7f6860265dc7e075d420174521c60ccd52c2c243949ef468"
+  },
+  {
+    "name": "clangandroid.tar.xz",
+    "url": "https://storage.googleapis.com/chromium-browser-clang/Linux_x64/clang-android-runtime-library-llvmorg-24-init-14453-ge063be79-1.tar.xz",
+    "to": "v8/third_party/llvm-build/Release+Asserts",
+    "format": "xz",
+    "sha256": "dd03492cad72f223d7743c2f4af39c405f5bac7f7f342de09697a45b7108ce4e"
+  },
+  {
+    "name": "rust.tar.xz",
+    "url": "https://storage.googleapis.com/chromium-browser-clang/Mac_arm64/rust-toolchain-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz",
+    "to": "v8/third_party/rust-toolchain",
+    "format": "xz",
+    "sha256": "40b95cd2e8ccfa77724058832cc9809bb3aa0c5cf990d8c7b10cf854315ccce5"
+  },
+  {
+    "name": "rustlib.tar.xz",
+    "url": "https://storage.googleapis.com/chromium-browser-clang/Mac_arm64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz",
+    "to": "v8/third_party/llvm-libclang",
+    "format": "xz",
+    "sha256": "3abad0aab3e8f49e2bb596a85cc88c38ee872bfe1dd55c6dc76fcfab9c6f0ba7"
+  }
+]
