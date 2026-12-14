@@ -282,11 +282,11 @@ class PackTests(unittest.TestCase):
             self.assertEqual(command[:2], ["/bin/bash", IOS / "build.sh"])
             raise Prepared
 
-        def prepare(name, remote):
+        def prepare(name, remote, project=None):
             if remote:
                 self.plan.write_text(json.dumps({**self.config, "packs": [{"id": "level", "assets": remote}]}))
             out = self.root / name
-            args = SimpleNamespace(bundle_id="org.example.game", project=self.project, out=out, format="simulator",
+            args = SimpleNamespace(bundle_id="org.example.game", project=project or self.project, out=out, format="simulator",
                                    esbuild=Path(os.environ["EGRET_RSDK_ESBUILD"]), display_name=None, version=None,
                                    build_number=None, orientation=None, network=None, team_id=None, app_icon=None,
                                    privacy_manifest=None)
@@ -305,9 +305,21 @@ class PackTests(unittest.TestCase):
         def pixels(value):
             return hashlib.sha256(bytes([value, value, value, 255]) * (256 * 256)).hexdigest()
 
-        self.assertEqual(hashes(prepare("ordinary", [])), {pixels(72), pixels(92)})
-        self.assertEqual(hashes(prepare("mixed", models[:2])), {pixels(92)})
-        self.assertFalse(list(prepare("remote", models).glob("astc-*")))
+        # macOS often spells the temporary directory /var while the bundler sees /private/var.
+        # Exercise both spellings even when this runner already has a canonical TMPDIR.
+        alias = self.root / "linked-parent"
+        alias.symlink_to(self.root.resolve(), target_is_directory=True)
+        through_alias = alias / self.project.name
+        self.assertEqual(hashes(prepare("ordinary", [], self.project.resolve())), {pixels(72), pixels(92)})
+        self.assertEqual(hashes(prepare("mixed", models[:2], through_alias)), {pixels(92)})
+        self.assertFalse(list(prepare("remote", models, through_alias).glob("astc-*")))
+
+        # An unrelated module with the same basename cannot enable Wing material caching.
+        self.plan.unlink()
+        (self.project / "other").mkdir()
+        (self.project / "wing-world.mjs").rename(self.project / "other/wing-world.mjs")
+        (self.project / "main.mjs").write_text("export {openGame} from './other/wing-world.mjs';\n")
+        self.assertFalse(list(prepare("other", [], through_alias).glob("astc-*")))
 
     def test_real_ios_media_staging_measures_stored_audio(self):
         source = self.root / "sample.wav"
