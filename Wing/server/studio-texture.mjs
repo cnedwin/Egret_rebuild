@@ -19,7 +19,12 @@ export function hasPngManifest(bytes) {
 // Restrict the conversion to a single pre-image manifest on RGB/RGBA8.
 // Do not decode, resample, reinterpret color, remove unknown fields or repair bad CRCs.
 // The texture provider still owns its full structural, color and decoding checks.
-function displayBytes(bytes) {
+// Direct loads must satisfy the game's original limits before removing any bytes.
+export function gameTextureBytes(bytes) {
+  if (bytes.length > 8 * 1024 * 1024) return bytes;
+  return displayBytes(bytes, 1024) ?? bytes;
+}
+function displayBytes(bytes, chunkLimit = 4096) {
   if (
     !hasPngManifest(bytes) ||
     bytes.length < 57 ||
@@ -41,7 +46,7 @@ function displayBytes(bytes) {
     const size = bytes.readUInt32BE(i);
     const next = i + 12 + size;
     if (
-      ++count > 4096 ||
+      ++count > chunkLimit ||
       next > bytes.length ||
       crc32(bytes.subarray(i + 4, next - 4)) !== bytes.readUInt32BE(next - 4)
     )

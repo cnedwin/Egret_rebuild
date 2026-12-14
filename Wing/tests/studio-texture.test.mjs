@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { unzipSync } from 'fflate';
+import { exportPlayableHtml, exportProjectSourceZip } from '../server/exporter.mjs';
 import path from 'node:path';
 import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
@@ -186,7 +190,94 @@ test('both slimming paths leave the original and its large opaque display copy i
   }
 });
 
-test('the 3D stage rejects the original profile and renders the studio runtime copy in a high-quality capture', {
+test('standalone and source exports draw a non-slot PNG through a pinned engine without changing raw assets', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run exports in Chromium'
+}, async t => {
+  const bytes = picture(6, [metadata]),
+    plain = picture(6);
+  const { dir, assets } = fixture(t, {});
+  fs.mkdirSync(path.join(assets, 'art'));
+  fs.writeFileSync(path.join(assets, 'art/direct.png'), bytes);
+  fs.writeFileSync(path.join(assets, 'art/plain.png'), plain);
+  fs.writeFileSync(path.join(assets, 'unused.png'), picture(6, [metadata], [], [31, 7, 3, 255]));
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: previewId, title: 'Paper', mode: '2d', width: 320, height: 180, revision: 1 })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'game.mjs'),
+    `import {wingPlay} from '/runtime/wing-sdk.mjs';
+ // 'assets/unused.png' is not requested.
+ const dynamic=host=>\`\${host}assets/unused.png\`;
+ const variants=extension=>\`assets/unused.png\${extension}\`;
+ wingPlay({width:320,height:180,async setup(game,wing){
+  await game.image('assets/art/direct.png',{x:160,y:90,width:72,height:72});
+  const lease=await game.browser.loadTexture('/games-live/paper/assets/art/direct.png?cache=7');
+  lease.release();
+  const clean=await game.browser.loadTexture('/games-live/paper/assets/art/plain.png?cache=7');
+  clean.release();
+  wing.state({scene:'field'});
+  window.didLoad=true;
+ }});`
+  );
+  const options = {
+    projectDir: dir,
+    vendorDir: fileURLToPath(new URL('../vendor/', import.meta.url)),
+    sdkPath: fileURLToPath(new URL('../public/runtime/wing-sdk.mjs', import.meta.url))
+  };
+  const html = await exportPlayableHtml({ ...options, offlineApp: true });
+  assert.ok(html.includes(plain.toString('base64')));
+  assert.ok(!html.includes('data:image/png;base64,' + picture(6, [], [], [31, 7, 3, 255]).toString('base64')));
+  const files = unzipSync(await exportProjectSourceZip(options));
+  assert.deepEqual(Buffer.from(files['assets/art/direct.png']), bytes);
+  assert.deepEqual(fs.readFileSync(path.join(assets, 'art/direct.png')), bytes);
+  assert.deepEqual(fs.readdirSync(assets).sort(), ['art', 'unused.png']);
+  const server = createServer((request, response) => {
+    const key = new URL(request.url, 'http://localhost').pathname.slice(1);
+    const body = key === 'app.html' ? html : files[key];
+    if (!body) return response.writeHead(404).end();
+    response.writeHead(200, {
+      'Content-Type': key.endsWith('.html')
+        ? 'text/html'
+        : key.endsWith('.png')
+          ? 'image/png'
+          : 'application/javascript'
+    });
+    response.end(body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  try {
+    for (const entry of ['app.html', 'index.html']) {
+      const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => {
+        if (m.type() === 'error') errors.push(m.text().slice(0, 180));
+      });
+      await page.goto('http://127.0.0.1:' + server.address().port + '/' + entry);
+      try {
+        await page.waitForFunction(() => window.didLoad, null, { timeout: 16000 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const { width, height, rgba } = decodePngToRgba(await page.screenshot());
+        const at = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+        assert.ok(rgba[at] > 200 && rgba[at + 1] < 40 && rgba[at + 2] < 40, entry + ' must draw a red PNG');
+      } finally {
+        await page.close();
+        assert.deepEqual(errors, [], entry + ' ' + JSON.stringify(errors));
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the 3D stage handles direct and slot images, leaves raw fetch intact and refuses a damaged PNG', {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
 }, async t => {
   const original = picture(6, [metadata]);
@@ -206,20 +297,31 @@ test('the 3D stage rejects the original profile and renders the studio runtime c
          width:960,height:540,
          async setup(game,wing){
            game.box(1,1,1,0x112233);
-           const url=location.search.includes('original')?'/games-live/paper/assets/leaf.png':wing.asset('leaf');
+           const url=location.search.includes('bad')?'assets/broken.png':location.search.includes('original')?'/games-live/paper/assets/direct.png?wingTexture=0&v=3':wing.asset('leaf');
+           if(location.search.includes('original')){
+             if (Object.keys(game.browser).length < 2) throw Error('browser properties lost');
+             const lease=await game.browser.loadTexture(new URL('/games-live/paper/assets/direct.png',location.href).href);
+             lease.release();
+           }
            await game.image(url,{x:480,y:270,width:64,height:64,layer:game.ui});
            wing.state({scene:'field'});
          }
        });`
     );
     await settleStudioArt(dir, { previewId });
+    fs.writeFileSync(path.join(dir, 'assets/direct.png'), original);
+    fs.writeFileSync(path.join(dir, 'assets/broken.png'), picture(6, [metadata, metadata]));
     app = await createWingServer({ gamesRoot, port: 0 });
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
     const capture = suffix =>
       captureComposition(browser, { url: previewOrigin + '/stage.html?project=paper' + suffix, outDir: home });
-    const refused = await capture('&original=1');
+    const raw = await fetch(previewOrigin + '/games-live/paper/assets/direct.png?v=3');
+    assert.deepEqual(Buffer.from(await raw.arrayBuffer()), original);
+    const direct = await capture('&original=1');
+    assert.ok(direct.shot, direct.skipped);
+    const refused = await capture('&bad=1');
     assert.match(refused.skipped, /WEB_PNG_PROFILE_UNSUPPORTED/);
     const ready = await capture('');
     assert.ok(ready.shot, ready.skipped);

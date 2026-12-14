@@ -10,6 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildSync, transformSync } from 'esbuild';
 import { zipSync, strToU8 } from 'fflate';
+import { tokenizer } from 'acorn';
+import { gameTextureBytes } from './studio-texture.mjs';
+import { createHash } from 'node:crypto';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { slotLevels } from './slot-lod.mjs';
@@ -83,6 +86,29 @@ function browserSlotFile(slot, files) {
   );
 }
 
+// Resolve only complete project-local PNG literals in the built game. Scanning tokens keeps
+// comments from pulling unused pictures into the standalone page.
+function directPngFiles(code, owner, files) {
+  const result = new Set(),
+    root = '/games-live/' + encodeURIComponent(owner) + '/';
+  for (const token of tokenizer(code, { ecmaVersion: 'latest', sourceType: 'module' })) {
+    if (!['string', 'template'].includes(token.type.label) || typeof token.value !== 'string') continue;
+    // Acorn also emits a template token for each fragment of an interpolated URI.
+    if (token.type.label === 'template' && (code[token.start - 1] !== '`' || code[token.end] !== '`')) continue;
+    const value = token.value;
+    const file = (value.startsWith(root) ? value.slice(root.length) : value.replace(/^\.\//, '')).split(/[?#]/, 1)[0];
+    if (!/^assets\/.+\.png$/i.test(file)) continue;
+    let name;
+    try {
+      name = decodeURIComponent(file);
+    } catch {
+      continue;
+    }
+    if (name.split('/').every(validSegment) && files.has(name)) result.add(name);
+  }
+  return result;
+}
+
 export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offlineApp = false }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
@@ -112,7 +138,9 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   const fileDataUrl = relFile => {
     const ext = path.extname(relFile).toLowerCase();
     const mime = inlineMime[ext] || (ext === '.json' ? 'application/json' : 'image/png');
-    return `data:${mime};base64,${fs.readFileSync(path.join(projectDir, relFile)).toString('base64')}`;
+    const original = fs.readFileSync(path.join(projectDir, relFile));
+    const bytes = ext === '.png' ? gameTextureBytes(original) : original;
+    return `data:${mime};base64,${bytes.toString('base64')}`;
   };
   const inlineStageAssetRefs = jsonText =>
     jsonText.replace(/(?:\/games-live\/[^/"]+\/|\.?\/)?(assets\/[^"'\s?#]+)/g, (full, rel) =>
@@ -129,8 +157,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
       } catch {}
       continue;
     }
-    const mime = inlineMime[path.extname(file).toLowerCase()] || 'image/png';
-    inlineSlots[slot.id] = `data:${mime};base64,${fs.readFileSync(path.join(projectDir, file)).toString('base64')}`;
+    inlineSlots[slot.id] = fileDataUrl(file);
   }
 
   const is3D = modular
@@ -156,8 +183,10 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
 
   // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
   const release = readRelease(projectDir);
+  const direct = directPngFiles(standaloneGameCode, project.id, assetFiles);
   const inlineBoot = {
     projectId: project.id,
+    ...(direct.size ? { textureFiles: Object.fromEntries([...direct].map(file => [file, fileDataUrl(file)])) } : {}),
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: inlineSlots,
@@ -1295,8 +1324,21 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   // Its art and sound: a sprite sheet names its frames by the stage's addresses, which here are the page's own.
   const stageAssets = /\/games-live\/[^/"]+\/assets\//g;
   const assetFiles = new Set(filesBelow(projectDir, 'assets'));
+  const textureFiles = Object.create(null);
   for (const name of assetFiles) {
     const bytes = fs.readFileSync(path.join(projectDir, name));
+    if (/\.png$/i.test(name)) {
+      const display = gameTextureBytes(bytes);
+      if (display !== bytes) {
+        const copy = 'assets/wing-display-' + createHash('sha256').update(display).digest('hex') + '.png';
+        if (assetFiles.has(copy) && !fs.readFileSync(path.join(projectDir, copy)).equals(display))
+          throw Error('Conflicting display texture ' + copy);
+        files[copy] = display;
+        textureFiles[name] = './' + copy;
+      } else {
+        textureFiles[name] = './' + name.split('/').map(encodeURIComponent).join('/');
+      }
+    }
     files[name] =
       name.endsWith('.sheet.json') || name.endsWith('.spine.json')
         ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
@@ -1385,6 +1427,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: pageSlots,
+    ...(Object.keys(textureFiles).length ? { textureFiles } : {}),
     kinds: gameSlotKinds(projectDir),
     gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),

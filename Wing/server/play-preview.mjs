@@ -8,6 +8,7 @@ import { parse, tokenizer } from 'acorn';
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { previewReader } from './preview-identity.mjs';
+import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
 import { transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
@@ -764,7 +765,7 @@ export async function previewBoot(dir, projectId, revision) {
       fs.closeSync(fd);
     }
   });
-  return { ...boot, ...levels };
+  return { ...boot, ...levels, previewTextures: true };
 }
 
 function readAddress(file) {
@@ -998,6 +999,24 @@ export async function startPreview({
           }
           if (target && /\.(?:sheet|spine)\.json$/i.test(file)) {
             return sendJson(res, 200, readAssetJson(dir, id, target));
+          }
+          // Only texture requests select the display profile. Raw requests (including
+          // source downloads and integrity checks) keep their exact original bytes.
+          if (
+            target &&
+            asset &&
+            /\.png$/i.test(file) &&
+            url.searchParams.get('wingTexture') === '1' &&
+            fs.statSync(target).size <= 8 * 1024 * 1024
+          ) {
+            const original = fs.readFileSync(target);
+            const bytes = gameTextureBytes(original);
+            res.writeHead(200, {
+              'Content-Type': 'image/png',
+              'Cache-Control': 'no-store',
+              'Content-Length': bytes.length
+            });
+            return res.end(req.method === 'HEAD' ? undefined : bytes);
           }
           if (target) return serveStaticFile(res, target);
         }

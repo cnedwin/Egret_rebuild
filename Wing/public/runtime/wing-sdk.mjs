@@ -1852,6 +1852,42 @@ function createWingController(mode, initialConfig, kit = null) {
     (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '') ||
     'default';
   const assetBase = initialConfig.assetBase === './' ? './' : `/games-live/${encodeURIComponent(projectId)}/`;
+  // A game may still use a pinned engine predating support for PNG manifests.
+  // Only route image reads of this project's own assets, never other origins or raw fetches.
+  const textureFiles = initialConfig.textureFiles;
+  const previewTextures = initialConfig.previewTextures === true;
+  function textureAddress(url) {
+    if (typeof url !== 'string' || (!previewTextures && !textureFiles) || !url.includes('assets/')) return url;
+    const prefix = '/games-live/' + encodeURIComponent(projectId) + '/';
+    let rel = url.startsWith(prefix) ? url.slice(prefix.length) : url.replace(/^\.\//, '');
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        const target = new URL(url),
+          page = new URL(location.href);
+        const root = previewTextures ? prefix : new URL('./', page).pathname;
+        if (target.origin !== page.origin || target.username || target.password || !target.pathname.startsWith(root))
+          return url;
+        rel = target.pathname.slice(root.length) + target.search + target.hash;
+      } catch {
+        return url;
+      }
+    }
+    const name = rel.split(/[?#]/, 1)[0];
+    if (!/^assets\/.+\.png$/i.test(name)) return url;
+    let file;
+    try {
+      file = decodeURIComponent(name);
+    } catch {
+      return url;
+    }
+    if (file.includes('\\') || file.split('/').some(s => !s || s === '.' || s === '..')) return url;
+    if (textureFiles && Object.hasOwn(textureFiles, file)) return textureFiles[file];
+    if (!previewTextures) return url;
+    // Give the display route precedence over a conflicting query value without
+    // normalizing unrelated query bytes or the fragment.
+    const suffix = rel.slice(name.length);
+    return prefix + name + '?wingTexture=1' + (suffix.startsWith('?') ? '&' + suffix.slice(1) : suffix);
+  }
   const tuning = { ...(initialConfig.tuning || {}) };
   const slots = { ...(initialConfig.slots || {}) };
   const tables = Object.assign(Object.create(null), JSON.parse(JSON.stringify(initialConfig.tables || {})));
@@ -5829,6 +5865,18 @@ function createWingController(mode, initialConfig, kit = null) {
     const round = runtime.round;
     const written = new Set();
     givenMethods(rawGame);
+    // BrowserGame is a frozen object. Keep its live getters and methods without
+    // replacing the underlying provider or modifying the engine instance.
+    const browser = rawGame.browser;
+    const textureBrowser =
+      (previewTextures || textureFiles) && typeof browser?.loadTexture === 'function'
+        ? Object.freeze(
+            Object.create(Object.getPrototypeOf(browser), {
+              ...Object.getOwnPropertyDescriptors(browser),
+              loadTexture: { value: url => browser.loadTexture(textureAddress(url)), enumerable: true }
+            })
+          )
+        : browser;
     const wrapped = new Proxy(rawGame, {
       set(target, prop, value) {
         written.add(prop);
@@ -5841,6 +5889,7 @@ function createWingController(mode, initialConfig, kit = null) {
             return target[prop](...args);
           };
         }
+        if (prop === 'browser') return textureBrowser;
         if (prop === 'keys') return interceptor.keysProxy;
         if (prop === 'pointer') return interceptor.pointerProxy;
         if (prop === 'look' && runtime.mode === '3d' && typeof target.look === 'function') {
@@ -5859,7 +5908,7 @@ function createWingController(mode, initialConfig, kit = null) {
                 ? assetBase + url.replace(/^\.\//, '')
                 : url;
             try {
-              const picture = await target.image(address, options);
+              const picture = await target.image(textureAddress(address), options);
               if (runtime.round === asked) return picture;
               try {
                 target.remove(picture);
