@@ -30,7 +30,9 @@ node runtime-sdk/android/player/build-aar.mjs --project path/to/game --v8-cache 
 | 紧凑下载，字节 | 23,488,240 | 17,670,631 |
 | 虚拟机 ELF，字节 | 65,003,920 | 62,039,024 |
 
-导出的工程默认直接加载。要分发较小的独立 APK，运行 `gradle assembleRelease -PegretApkPackaging=compact`。每个档位的两种包只含一个字节相同的虚拟机 ELF。安装紧凑包时，系统会额外解压这个 ELF 和 1,282,304 字节的渲染库；直接加载包从对齐的 APK 原位读取。两种配置的 AAB 所生成的分包均保持直接加载。
+播放器在链接时移除不可达的私有代码并隐藏静态库符号。每次构建 AAR 都会将 `libegret_player.so` 的导出函数与 Java 源码生成的 JNI 头文件逐一核对。锁定的 Javet 二进制文件保持不变。
+
+Wing 自动为原生独立发行 APK 选择紧凑打包。直接用 Gradle 构建导出的工程时仍默认直接加载。要分发较小的独立 APK，运行 `gradle assembleRelease -PegretApkPackaging=compact`。每个档位的两种包只含一个字节相同的虚拟机 ELF。安装紧凑包时，系统会额外解压这个 ELF 和渲染库；直接加载包从对齐的 APK 原位读取。两种配置的 AAB 所生成的分包均保持直接加载。
 
 Galaxy Z Fold7 上，同一款月草图鉴的四个签名发行包均能打开两次、验证 WebAssembly、报告相符的 `Intl` 能力，切后台后恢复 GLES，关闭时四份游戏纹理全部释放。第二次打开均读取一个已校验的编译缓存记录。四次 USB 安装或覆盖升级用时 2.43–5.23 秒，Android 报告的 Activity 启动为 91–117 毫秒。每种组合仅采集一次，安装历史有差异，尚无法比较冷启动优劣；Activity 启动结束时游戏未必已绘制首帧。[包内容与 Fold7 实测记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-android-v8-604.json)
 

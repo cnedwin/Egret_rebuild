@@ -30,7 +30,9 @@ Both arm64 builds enable pointer compression, WebAssembly and V8’s upstream Te
 | Compact download, bytes | 23,488,240 | 17,670,631 |
 | VM ELF, bytes | 65,003,920 | 62,039,024 |
 
-The generated app defaults to direct loading. For a smaller standalone download run `gradle assembleRelease -PegretApkPackaging=compact`. Both layouts contain one identical VM ELF per profile. On install, compact extracts that ELF plus the 1,282,304-byte renderer onto the device. Direct loads the aligned libraries from the APK. Bundle-generated splits keep direct loading in both configurations.
+The player linker drops unreachable private code and hides archive symbols. Each AAR build compares the exported functions of `libegret_player.so` with JNI headers generated from the Java sources. The pinned Javet binary is unchanged.
+
+Wing automatically chooses compact packaging for standalone native Release APKs. Building the exported project in Gradle still defaults to direct loading. For a smaller standalone download run `gradle assembleRelease -PegretApkPackaging=compact`. Both layouts contain one identical VM ELF per profile. On install, compact extracts that ELF and the renderer onto the device. Direct loads the aligned libraries from the APK. Bundle-generated splits keep direct loading in both configurations.
 
 On a Galaxy Z Fold7, all four signed Moon Herbarium builds opened twice, validated WebAssembly, reported the selected `Intl` capability, restored GLES after backgrounding and released four of four game textures. The second open read one validated code-cache record. The four USB installs or updates took 2.43–5.23 s and Android reported Activity start times of 91–117 ms. These single observations include different install histories and do not establish a cold-start advantage; Activity start ends before the game's first frame. [Verified package contents and Fold7 results](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-android-v8-604.json)
 

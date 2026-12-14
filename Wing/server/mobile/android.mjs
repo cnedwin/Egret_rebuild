@@ -91,6 +91,7 @@ export async function buildAndroid({ cwd, format, env, run, rsdk = false }) {
         '--no-daemon',
         '--no-configuration-cache',
         ...(signing ? ['-PegretSignRelease=true'] : []),
+        ...(rsdk && format === 'release-apk' ? ['-PegretApkPackaging=compact'] : []),
         task
       ],
       { JAVA_HOME: jdk, ANDROID_HOME: sdk }

@@ -6,6 +6,8 @@ Use **发布与测试 → 移动应用** with a saved game you trust. **原生�
 
 For an offline game that needs browser APIs, choose **H5 快速打包** or `--runtime h5`. This exports an IDE project that loads the local page in Android WebView, iOS WKWebView or HarmonyOS ArkWeb. The page uses the selected local engine. External requests and store redirects are disabled. Test WebGL, input, storage and sound in that system browser.
 
+Wing automatically compresses native libraries in a standalone Android RSDK `release-apk`. The smaller download uses extra space for extracted libraries at installation. Debug APKs, H5 builds and AAB delivery retain their existing packaging.
+
 ## Prepare the native kit
 
 Use a matching full engine checkout or a [native kit](rsdk-developer-preview.md) containing `runtime-sdk/project/wing-session.mjs`. Verify the extracted kit before installing tools. Set `EGRET_RSDK_ROOT` to its absolute root, or install it under `~/.egret-wing/rsdk/<target>` or `~/.egret-wing/rsdk`. A checkout next to Wing takes precedence over those two locations. An explicit root overrides all three. Use the same engine version in the project and kit. Older published kits may lack the Wing adapter.

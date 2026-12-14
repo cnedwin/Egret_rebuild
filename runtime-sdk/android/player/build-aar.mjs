@@ -46,6 +46,8 @@ try {
   }
   run(path.join(ndk, 'toolchains/llvm/prebuilt', host, 'bin', exe('clang')), [
     '--target=aarch64-linux-android26','-DEGRET_ANDROID_PLAYER','-O2','-fPIC','-shared','-Wl,--no-undefined',
+    // JNIEXPORT keeps the Java entry points visible. Private Rust archive members can be collected.
+    '-fvisibility=hidden','-ffunction-sections','-fdata-sections','-Wl,--exclude-libs,ALL','-Wl,--icf=safe',
     '-Wl,-z,max-page-size=16384','-Wl,--gc-sections','-Wl,-s','-I',path.join(native,'include'),
     path.join(here,'../src/renderer_jni.c'), path.join(here,'../src/chunk_base64.c'), path.join(here,'../src/audio_jni.c'), path.resolve(rust), '-lGLESv3','-landroid','-llog','-laaudio',
     '-ldl','-lm','-o',path.join(jni,'libegret_player.so')]);
@@ -60,8 +62,19 @@ try {
       strip:path.join(ndk,'toolchains/llvm/prebuilt',host,'bin',exe('llvm-strip'))}));
     javaFiles.push(...sources(path.join(here,'v8/org/egret/runtime/player')));
   }
+  const headers = path.join(work, 'headers');
   run(java('javac'), ['-encoding','UTF-8','--release','8','-classpath',classpath.join(path.delimiter),
-    '-d',classes,...javaFiles]);
+    '-h',headers,'-d',classes,...javaFiles]);
+  // Compare the linked surface with the actual Java declarations, including overloaded JNI names.
+  const required = readdirSync(headers).filter(name => name.endsWith('.h')).flatMap(name =>
+    Array.from(readFileSync(path.join(headers, name), 'utf8').matchAll(/JNICALL\s+(Java_\w+)\s*\(/g), match => match[1]));
+  const symbols = execFileSync(path.join(ndk, 'toolchains/llvm/prebuilt', host, 'bin', exe('llvm-nm')),
+    ['--dynamic','--defined-only','--format=posix',path.join(jni,'libegret_player.so')], {encoding:'utf8'});
+  const exported = symbols.trim().split(/\r?\n/).map(line => line.split(/\s+/)[0]);
+  if (!required.length || required.sort().join('\n') !== exported.sort().join('\n')) {
+    throw new Error('Player exports differ from javac JNI headers: missing ' +
+      required.filter(name => !exported.includes(name)) + ', unexpected ' + exported.filter(name => !required.includes(name)));
+  }
   run(java('jar'), ['cf',path.join(archive,'classes.jar'),'-C',classes,'.']);
   const rustNotice = values['rust-notice'] ?? path.join(execFileSync('rustc',['--print','sysroot'],{encoding:'utf8'}).trim(),
     'share/doc/rust/COPYRIGHT-library.html');

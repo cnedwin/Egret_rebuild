@@ -88,6 +88,21 @@ function fixture(t) {
   return { cwd, env, signing, touch };
 }
 
+test('only signed standalone RSDK APKs request compressed native libraries', async t => {
+  const { cwd, env, signing } = fixture(t);
+  for (const rsdk of [false, true]) for (const format of ['apk', 'release-apk', 'aab']) {
+    let packaging;
+    await assert.rejects(buildAndroid({
+      cwd, env: { ...env, ...signing }, format, rsdk,
+      run: async (_, args) => {
+        packaging = args.filter(arg => arg.startsWith('-PegretApkPackaging='));
+        throw new Error('stop at Gradle');
+      }
+    }), /Gradle/);
+    assert.deepEqual(packaging, rsdk && format === 'release-apk' ? ['-PegretApkPackaging=compact'] : []);
+  }
+});
+
 test('Android preflight checks local tools and requires all release credentials before launching a process', async t => {
   const { cwd, env, signing } = fixture(t);
   assert.equal(androidTools({ format: 'apk', env: {} }).ready, false);
