@@ -163,7 +163,7 @@ Keep the exact archive, receipt and sibling `symbols/` directory private. The dS
 
 ## Optional Game Center plugin
 
-Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Keep only the reviewed privacy manifest, plugin configuration and optional origin profile there. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
+Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Keep only the reviewed privacy manifest, plugin configuration, optional origin profile and media pack settings there. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
 
 ```json
 {"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}

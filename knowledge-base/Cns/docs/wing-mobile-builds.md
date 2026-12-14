@@ -76,7 +76,7 @@ egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
 
 ## 从 iOS 原生构建到内部测试
 
-使用桌面端原生构建或已安装的 CLI，并配套对应的 RSDK 套件。准备已登记的应用标识、版本、递增构建号、1024 × 1024 不透明图标、开发和发行证书、私钥及匹配的描述文件。需要隐私声明时，将发行方核实的文件放在 `native/ios/PrivacyInfo.xcprivacy`。用可选的 `native/ios/plugins.json` 选择 Game Center、通过 Apple 登录或 StoreKit 2。使用 EGS 时，在版本 2 的 `native/ios/network.json` 中列出大厅以及已启用的数值更新来源。在已配置的沙盒中验证账号和购买。源项目根目录中的这些文件与游戏元数据一同维护。导出与同步会将其带入 `game/native/ios/`。直接改生成的 Xcode 目标无法持久保留。参见 [iOS 打包指南](../../../runtime-sdk/ios/README.zh-CN.md)。
+使用桌面端原生构建或已安装的 CLI，并配套对应的 RSDK 套件。准备已登记的应用标识、版本、递增构建号、1024 × 1024 不透明图标、开发和发行证书、私钥及匹配的描述文件。需要隐私声明时，将发行方核实的文件放在 `native/ios/PrivacyInfo.xcprivacy`。用可选的 `native/ios/plugins.json` 选择 Game Center、通过 Apple 登录或 StoreKit 2。使用 EGS 时，在版本 2 的 `native/ios/network.json` 中列出大厅以及已启用的数值更新来源。在已配置的沙盒中验证账号和购买。源项目根目录中的这些文件与游戏元数据一同维护。导出与同步会将其带入 `game/native/ios/`。直接改生成的 Xcode 目标无法持久保留。参见 [iOS 打包指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。
 
 ```sh
 egret-wing mobile doctor ios --format app-store
@@ -103,7 +103,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 ## 可选的 iOS 媒体分包
 
-启动资源保留在本地。在 `native/ios/asset-packs.json` 中按项目路径选择后续媒体。原生构建后，Wing 会显示已校验的文件数和大小，并将文件保存在 `asset-packs/`。只将该目录的内容发布到配置好的 HTTPS 基址。Wing 不会自动上传这些文件。发布前测试离线启动、断点续传和缓存恢复。参见 [iOS 媒体与模拟器指南](../../../runtime-sdk/ios/README.zh-CN.md)。
+启动资源保留在本地。在 `native/ios/asset-packs.json` 中按项目路径选择后续媒体。原生构建后，Wing 会显示已校验的文件数和大小，并将文件保存在 `asset-packs/`。只将该目录的内容发布到配置好的 HTTPS 基址。Wing 不会自动上传这些文件。发布前测试离线启动、断点续传和缓存恢复。参见 [iOS 媒体与模拟器指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。
 
 ## 发布前验证
 

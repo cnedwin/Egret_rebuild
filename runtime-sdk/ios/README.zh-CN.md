@@ -163,7 +163,7 @@ python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
 
 ## 可选的 Game Center 插件
 
-将以下数据放在游戏工程根目录的 `native/ios/plugins.json`。省略文件时不链接 GameKit。请使用 App Store Connect 配置的真实标识，并为 App ID 和描述文件启用 Game Center。两个列表都要提供，每个列表最多允许 100 个互不重复、符合 `[A-Za-z0-9][A-Za-z0-9._-]{0,99}` 的标识。空列表会关闭对应面板。打包时重新生成配置、框架选择和权限文件。该目录仅用于核实过的隐私清单、插件配置和可选的网络来源清单，勿放入签名密钥或可执行脚本。工程和 CLI 只选一处提供隐私声明。
+将以下数据放在游戏工程根目录的 `native/ios/plugins.json`。省略文件时不链接 GameKit。请使用 App Store Connect 配置的真实标识，并为 App ID 和描述文件启用 Game Center。两个列表都要提供，每个列表最多允许 100 个互不重复、符合 `[A-Za-z0-9][A-Za-z0-9._-]{0,99}` 的标识。空列表会关闭对应面板。打包时重新生成配置、框架选择和权限文件。该目录仅用于核实过的隐私清单、插件配置、可选的网络来源清单和媒体分包配置，勿放入签名密钥或可执行脚本。工程和 CLI 只选一处提供隐私声明。
 
 ```json
 {"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}

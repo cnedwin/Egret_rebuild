@@ -76,7 +76,7 @@ egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
 
 ## From a native iOS build to internal testing
 
-Use the native desktop build or the installed CLI with a matching RSDK kit. Supply your registered bundle ID, version, incremented build number, opaque 1024 × 1024 icon, development and distribution certificates with private keys and matching profiles. Save the publisher's reviewed declaration at `native/ios/PrivacyInfo.xcprivacy` when required. The optional `native/ios/plugins.json` selects Game Center, Sign in with Apple or StoreKit 2. For EGS, list the lobby and any tuning origin in the version 2 `native/ios/network.json` profile. Verify accounts and purchases in a configured sandbox. Keep these inputs under the source project root, beside the game metadata. Export and sync carry them into `game/native/ios/`. Editing the generated Xcode target does not persist. See the [iOS packaging guide](../../../runtime-sdk/ios/README.md).
+Use the native desktop build or the installed CLI with a matching RSDK kit. Supply your registered bundle ID, version, incremented build number, opaque 1024 × 1024 icon, development and distribution certificates with private keys and matching profiles. Save the publisher's reviewed declaration at `native/ios/PrivacyInfo.xcprivacy` when required. The optional `native/ios/plugins.json` selects Game Center, Sign in with Apple or StoreKit 2. For EGS, list the lobby and any tuning origin in the version 2 `native/ios/network.json` profile. Verify accounts and purchases in a configured sandbox. Keep these inputs under the source project root, beside the game metadata. Export and sync carry them into `game/native/ios/`. Editing the generated Xcode target does not persist. See the [iOS packaging guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md).
 
 ```sh
 egret-wing mobile doctor ios --format app-store
@@ -103,7 +103,7 @@ TestFlight acceptance requires real installs. Install build A, save progress and
 
 ## Optional media delivery on iOS
 
-Keep startup content local. Choose later media by project path in `native/ios/asset-packs.json`. After a native build, Wing reports the verified file count and size and leaves the files in `asset-packs/`. Publish only that folder's contents to your configured HTTPS base. Wing never uploads these files automatically. Test offline launch, range resumption and cache recovery before delivery. See the [iOS media and simulator guide](../../../runtime-sdk/ios/README.md).
+Keep startup content local. Choose later media by project path in `native/ios/asset-packs.json`. After a native build, Wing reports the verified file count and size and leaves the files in `asset-packs/`. Publish only that folder's contents to your configured HTTPS base. Wing never uploads these files automatically. Test offline launch, range resumption and cache recovery before delivery. See the [iOS media and simulator guide](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.md).
 
 ## Verify the game before distribution
 

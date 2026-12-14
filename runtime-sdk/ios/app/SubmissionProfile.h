@@ -28,6 +28,7 @@
     return self;
 }
 - (void)pause {
+    if (!_previous) return;
     _previous=0;
     _interruptions++;
 }
