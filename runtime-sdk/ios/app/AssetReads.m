@@ -167,16 +167,16 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 
 - (EgretAssetLease *)acquireAudio:(NSString *)path completion:(void (^)(NSURL *))completion {
     if (![self isRemoteAsset:path] || [_manifest[path][@"bytes"] unsignedIntegerValue]>16*1024*1024) return nil;
-    return [_packs acquire:_manifest[path][@"resource"] completion:completion];
+    return [_packs acquire:_manifest[path][@"resource"] cacheOnly:NO completion:completion];
 }
 
 // Only a live owner may publish the verified URL. Keeping the lease on the
 // request pins a whole chunk stream, including a worker racing cancellation.
-- (BOOL)resolve:(int)identifier request:(AssetRequest *)request resource:(NSString *)resource {
+- (BOOL)resolve:(int)identifier request:(AssetRequest *)request resource:(NSString *)resource cacheOnly:(BOOL)cacheOnly {
     __weak AssetReads *owner=self;
     __weak AssetRequest *expected=request;
     request.running=YES;
-    request.lease=[_packs acquire:resource completion:^(NSURL *url){
+    request.lease=[_packs acquire:resource cacheOnly:cacheOnly completion:^(NSURL *url){
         AssetReads *host=owner;
         AssetRequest *current=expected;
         if (!host || host->_closed || !current || host->_requests[@(identifier)]!=current) return;
@@ -222,14 +222,25 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     }
     return nil;
 }
+static BOOL validRange(int offset,int length) {
+    return offset>=0 && length>=1 && length<=64*1024*1024 && (int64_t)offset+length<=INT32_MAX;
+}
 - (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format {
-    return [self start:identifier path:path format:format offset:0 length:-1];
+    return [self start:identifier path:path format:format offset:0 length:-1 cacheOnly:NO];
 }
 - (BOOL)startRange:(int)identifier path:(NSString *)path offset:(int)offset length:(int)length {
-    if(offset<0||length<1||length>64*1024*1024||(int64_t)offset+length>INT32_MAX)return NO;
-    return [self start:identifier path:path format:@"chunks" offset:offset length:length];
+    if (!validRange(offset,length)) return NO;
+    return [self start:identifier path:path format:@"chunks" offset:offset length:length cacheOnly:NO];
 }
-- (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format offset:(int)offset length:(int)length {
+#if EGRET_ASSET_PACKS
+- (BOOL)startCached:(int)identifier path:(NSString *)path format:(NSString *)format offset:(int)offset length:(int)length {
+    if (![self isRemoteAsset:path]) return NO;
+    if (length==-1 ? offset!=0 : (![format isEqual:@"chunks"] || !validRange(offset,length))) return NO;
+    return [self start:identifier path:path format:format offset:offset length:length cacheOnly:YES];
+}
+#endif
+- (BOOL)start:(int)identifier path:(NSString *)path format:(NSString *)format offset:(int)offset
+        length:(int)length cacheOnly:(BOOL)cacheOnly {
     if (_closed || identifier<1 || _requests[@(identifier)] || _requests.count>=PendingMaximum ||
         ![path isKindOfClass:NSString.class] || path.length>1024 ||
         ![@[@"text",@"bytes",@"chunks"] containsObject:format]) return NO;
@@ -256,7 +267,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     BOOL started;
 #if EGRET_ASSET_PACKS
     if (remote && ([format isEqual:@"chunks"] || size<=WholeMaximum))
-        started=[self resolve:identifier request:request resource:_manifest[path][@"resource"]];
+        started=[self resolve:identifier request:request resource:_manifest[path][@"resource"] cacheOnly:cacheOnly];
     else
 #endif
         started=[self begin:identifier request:request];

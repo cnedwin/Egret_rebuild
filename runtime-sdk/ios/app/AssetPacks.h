@@ -13,6 +13,6 @@
 - (BOOL)containsResource:(NSString *)resource;
 /// Advisory only. The actual acquisition always rechecks the file and SHA-256.
 - (void)probeCache:(NSString *)resource hit:(dispatch_block_t)hit;
-- (EgretAssetLease *)acquire:(NSString *)resource completion:(void (^)(NSURL *))completion;
+- (EgretAssetLease *)acquire:(NSString *)resource cacheOnly:(BOOL)cacheOnly completion:(void (^)(NSURL *))completion;
 - (void)close;
 @end

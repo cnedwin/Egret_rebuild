@@ -641,6 +641,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
     }];
 #if EGRET_ASSET_PACKS
+    bridge[@"readAssetCache"] = ^BOOL(int identifier, NSString *path, NSString *format, int offset, int length) {
+        GameHost *host=owner;
+        return host && !host->_closed && [host->_assetReads startCached:identifier path:path format:format offset:offset length:length];
+    };
     bridge[@"assetPackRead"] = ^BOOL(NSString *path, JSValue *hit) {
         GameHost *host=owner;
         if (!host || host->_closed || ![host->_assetReads isRemoteAsset:path]) return NO;

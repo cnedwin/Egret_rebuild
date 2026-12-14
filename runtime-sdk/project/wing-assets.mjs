@@ -30,16 +30,19 @@ export function wingHost(host) {
     let cached = false;
     const available = () => free && (!download || remote < (cached ? 7 : 6));
     function take() {
+      // Capture the lane at admission, before the first await. A hint may be
+      // stale by then. The seventh permit can only use the cache-only reader.
+      const source = download && remote===6 ? packed.cached : assets;
       free--;
       if (download) remote++;
       let held = true;
-      return () => {
+      return {source,release() {
         if (!held) return;
         held = false;
         free++;
         if (download) remote--;
         if (!lifetime.aborted) for (const ready of waiting) if (ready()) break;
-      };
+      }};
     }
     if (available()) return take();
     if (waiting.size >= 512) throw RangeError('Wing packaged asset queue full');
@@ -64,7 +67,7 @@ export function wingHost(host) {
       lifetime.addEventListener('abort',cancel,{once:true});
       // This probes metadata asynchronously. The native reader still checks
       // the exact stored bytes and hash before returning anything to the game.
-      if (download) {
+      if (download && packed.cached) {
         try {
           packed(path,()=>{
             if (!waiting.has(ready)) return;
@@ -76,8 +79,8 @@ export function wingHost(host) {
     });
   }
   async function read(method,path,signal) {
-    const release = await acquire(path,signal);
-    try { return await assets[method](path,signal); }
+    const {source,release} = await acquire(path,signal);
+    try { return await source[method](path,signal); }
     finally { release(); }
   }
   function stream(method,params,signal) {
@@ -104,10 +107,11 @@ export function wingHost(host) {
         lifetime.addEventListener('abort',cancel,{once:true});
       }
       try {
-        release = await acquire(params[0],active);
+        const permit = await acquire(params[0],active);
+        release = permit.release;
         // return() can run after admission but before this continuation.
         if (stop?.signal.aborted) throw stop.signal.reason;
-        yield* assets[method](...params,active);
+        yield* permit.source[method](...params,active);
       } catch (error) {
         if (!returning) throw error;
       } finally { detach(); }

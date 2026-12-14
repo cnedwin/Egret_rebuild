@@ -127,6 +127,7 @@ static void run(NSURL *root) {
     }
     assets[@"music.wav"]=@{@"resource":album,@"bytes":@(music.length),@"sha256":sha(music),
         @"codec":@"alac-caf-v1",@"storedBytes":@(packed.length),@"storedSha256":sha(packed)};
+    assets[@"music-copy.wav"]=assets[@"music.wav"];
     NSData *local=[@"hello" dataUsingEncoding:NSUTF8StringEncoding];
     assets[@"local.txt"]=@{@"resource":resource(@"local"),@"bytes":@(local.length),@"sha256":sha(local)};
     CHECK([local writeToURL:child(bundleURL,resource(@"local")) atomically:YES]);
@@ -277,13 +278,45 @@ static void run(NSURL *root) {
     // A size hint grants scheduling priority only. Corruption during the
     // held transfer must release that permit without publishing bytes.
     CHECK([[NSMutableData dataWithLength:packed.length] writeToURL:audio atomically:YES]);
-    CHECK([reads startRange:27 path:@"music.wav" offset:17 length:40]);
+    // Both aliases are scheduled from the same size hint before the first
+    // read discovers the bad digest and deletes their shared file.
+    __block NSUInteger hints=0;
+    for (NSString *path in @[@"music.wav",@"music-copy.wav",@"cue.wav"])
+        [reads probeCache:path hit:^{ hints++; }];
+    waitFor(^BOOL{ return hints==3; });
+    CHECK(![reads startCached:27 path:@"local.txt" format:@"text" offset:0 length:-1]);
+    CHECK(![reads startCached:27 path:@"music.wav" format:@"chunks" offset:-1 length:40]);
+    CHECK(![reads startCached:27 path:@"music.wav" format:@"bytes" offset:17 length:40]);
+    CHECK([reads startCached:27 path:@"music.wav" format:@"chunks" offset:17 length:40]);
     waitFor(^BOOL{ return done[@27]!=nil; });
     CHECK([done[@27] isEqual:@"NotReadableError"] && ![reads takeBytes:27] && !done[@22] && count()==prior+1);
+    CHECK(![manager fileExistsAtPath:audio.path]);
+    CHECK([reads startCached:28 path:@"music-copy.wav" format:@"chunks" offset:17 length:40]);
+    waitFor(^BOOL{ return done[@28]!=nil; });
+    CHECK([done[@28] isEqual:@"NotReadableError"] && ![reads takeBytes:28]);
+    CHECK([reads startCached:29 path:@"cue.wav" format:@"bytes" offset:0 length:-1]);
+    waitFor(^BOOL{ return done[@29]!=nil; });
+    CHECK([done[@29] isEqual:@""] && [[reads takeBytes:29] isEqual:wav]);
+    CHECK(!done[@22] && count()==prior+1 && [reads.diagnostics[@"liveRequests"] unsignedIntegerValue]==1);
+    // The same rule holds without an active writer. A missed hint must
+    // not start its own download, but an ordinary retry remains possible.
+    [reads cancel:22];
+    CHECK([reads startCached:30 path:@"music-copy.wav" format:@"chunks" offset:0 length:-1]);
+    waitFor(^BOOL{ return done[@30]!=nil; });
+    CHECK([done[@30] isEqual:@"NotReadableError"] && count()==prior+1);
+    setMode(@"success");
+    CHECK([reads startRange:31 path:@"music-copy.wav" offset:17 length:40]);
+    waitFor(^BOOL{ return done[@31]!=nil; });
+    CHECK([done[@31] isEqual:@""] && [[reads takeBytes:31] isEqual:[music subdataWithRange:NSMakeRange(17,40)]]);
+    CHECK(count()==prior+2);
+    [reads cancel:31];
+    setMode(@"hold");
+    CHECK([reads startRange:32 path:@"one.glb" offset:0 length:10]);
+    waitFor(^BOOL{ return count()==prior+3; });
     [reads close];
     CHECK(![reads startRange:23 path:@"one.glb" offset:0 length:10]);
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-    CHECK(!done[@22] && ![reads.diagnostics[@"liveRequests"] unsignedIntegerValue]);
+    CHECK(!done[@22] && !done[@32] && ![reads.diagnostics[@"liveRequests"] unsignedIntegerValue]);
 }
 
 int main(void) {

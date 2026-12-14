@@ -232,7 +232,7 @@ static dispatch_queue_t packQueue(void) {
     });
 }
 
-- (EgretAssetLease *)acquire:(NSString *)resource completion:(void (^)(NSURL *))completion {
+- (EgretAssetLease *)acquire:(NSString *)resource cacheOnly:(BOOL)cacheOnly completion:(void (^)(NSURL *))completion {
     if (self.stopped || ![self containsResource:resource] || !completion) return nil;
     EgretAssetLease *lease=[EgretAssetLease new];
     EgretPackRead *read=[EgretPackRead new];
@@ -248,10 +248,10 @@ static dispatch_queue_t packQueue(void) {
     };
     dispatch_async(packQueue(),^{
         if (self->_closed || !read.lease || read.lease.canceled) return;
-        // The active writer has already reserved its full size. A different
-        // cached file can be verified and pinned on this same queue without
-        // waiting for the network or touching the writer's running digest.
-        if (self->_task && ![self->_resource isEqual:read.resource]) {
+        // Validate and pin on the file queue without touching any writer's
+        // running digest. An admitted cache-only read never joins a transfer,
+        // even if another alias invalidated the file after the size probe.
+        if (cacheOnly || (self->_task && ![self->_resource isEqual:read.resource])) {
             NSURL *file=[self cacheCandidate:read.resource];
             NSDictionary *entry=self->_items[read.resource];
             NSUInteger expected=[entry[@"bytes"] unsignedIntegerValue],received=0;
@@ -267,6 +267,7 @@ static dispatch_queue_t packQueue(void) {
                 [self deliver:read result:valid ? file : nil];
                 return;
             }
+            if (cacheOnly) { [self deliver:read result:nil];return; }
         }
         [self->_pending addObject:read];
         [self pump];
