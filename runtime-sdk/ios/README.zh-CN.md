@@ -4,6 +4,14 @@
 
 宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带骨骼动画、分批几何和 2D 界面的索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示两个带贴图角色在同一场景交战。
 
+## Metal 启动
+
+安装 Xcode 的 Metal 编译器后，常规构建按目标 SDK 预编译 Quad、World、水面和薄透射库。模拟器与真机分开生成。打包器核对构建产物、归档和导出应用中的库名与 SHA-256。缺少编译器时保留源码路径。编译失败或库损坏时明确报错。
+
+工程导出器可在 `project.json` 写入纯数据对象 `nativeMetal`。可选数组 `materials` 沿用 [Metal 钩子](../../knowledge-base/Cns/docs/rsdk-native-metal-hooks.md)的 `{shader, variants}` 结构，可选的 `post` 是一段自定义后处理 MSL。《山海·夺天》适配器自动生成这份声明。构建器无需执行游戏来搜索着色器。运行时用完整生成源码匹配，动态着色器没有匹配库时仍可用捕获的源码编译。现有游戏无需修改。
+
+设备热状态正常时，宿主可在加载脚本的同时预热共用四边形管线。首次使用前等待独占权交接，其他管线按实际绘制需求创建。同一游戏在同一设备回到前台时复用编译结果，内存紧张时可释放。在启动前用 Instruments 打开 `org.egret.runtime` 的 `Startup` 分类标记，可区分脚本加载、资源页发布、绘制数据捕获、提交和真机实际显示。模拟器用截图验证。
+
 游戏运行时，Metal 宿主会在系统报告升温时自动限制帧率与适用的 World3D 细节。前台持续稳定降温每满 15 秒放宽一级限制，无需增加工程配置。参阅[温控策略](../../knowledge-base/Cns/docs/rsdk-native-full-runtime.md)。
 
 ## 在 Mac 上构建

@@ -17,6 +17,7 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
+#import <os/signpost.h>
 #import <stdint.h>
 #import <math.h>
 
@@ -97,6 +98,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     BOOL _networkDrainScheduled;
     BOOL _editorDrainScheduled, _editorCheckPending;
     id<MTLDevice> _device;
+    EgretMetalCache *_metalCache;
+    dispatch_block_t _prime;
+    os_log_t _startup;
     MetalFrame *_frame;
     EgretTouchSurface *_surface;
     EgretThermalPacing _thermal;
@@ -123,6 +127,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    os_log_t trace=os_log_create("org.egret.runtime", "Startup");
+    if (os_signpost_enabled(trace)) {
+        _startup=trace;
+        os_signpost_event_emit(trace, OS_SIGNPOST_ID_EXCLUSIVE, "Game view loaded");
+    }
     self.view.backgroundColor = UIColor.blackColor;
     _diagnose = EGRET_QA_RECEIPT || [NSProcessInfo.processInfo.arguments containsObject:@"--egret-verify"];
     _receipt = [NSMutableDictionary new];
@@ -139,6 +148,16 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [self.view addSubview:_label];
     _device = MTLCreateSystemDefaultDevice();
     if (_device) {
+        EgretMetalCache *cache=[[EgretMetalCache alloc] initWithDevice:_device];
+        _metalCache=cache;
+        // Every renderer needs this single pipeline. Overlap it with script loading.
+        // The worker owns the cache exclusively until first use on the main thread.
+        if (NSProcessInfo.processInfo.thermalState==NSProcessInfoThermalStateNominal) {
+            _prime=dispatch_block_create(0, ^{
+                @autoreleasepool { [MetalFrame primeQuad:cache error:NULL]; }
+            });
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), _prime);
+        }
         _surface = [[EgretTouchSurface alloc] initWithFrame:CGRectZero device:_device];
         _surface.multipleTouchEnabled = YES;
         _surface.userInteractionEnabled = !_diagnose;
@@ -544,6 +563,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host=owner;
         return host && host->_frame && [host->_frame releasePage:slot];
     };
+    if (_startup) os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "Scripts begin");
     for (NSString *name in @[@"bootstrap",@"scene"]) {
         NSURL *url = [NSBundle.mainBundle URLForResource:name withExtension:@"js"];
         NSError *error = nil;
@@ -662,14 +682,14 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if(_closed||_suspended||!_device)return NO;
     if(_frame){_layerSession=YES;return YES;}
     NSError *error=nil;++_rendererEpoch;
-    _frame=[[MetalFrame alloc] initWithDevice:_device error:&error];
+    _frame=[[MetalFrame alloc] initWithCache:[self rendererCache] error:&error];
     _layerOpeningRenderer=!_ready&&_frame!=nil;
     if(_frame)_layerSession=YES;return _frame!=nil;
 }
 - (BOOL)restoreRenderer {
     NSError *error = nil;
     BOOL reuse=_layerOpeningRenderer&&_frame!=nil;_layerOpeningRenderer=NO;
-    if(!reuse){++_rendererEpoch;_frame=[[MetalFrame alloc] initWithDevice:_device error:&error];}
+    if(!reuse){++_rendererEpoch;_frame=[[MetalFrame alloc] initWithCache:[self rendererCache] error:&error];}
     JSValue *scene=_context[@"EgretIosScene"];
     BOOL published=_frame&&[[scene invokeMethod:@"publish" withArguments:@[@(!reuse)]] toBool];
     JSValue *restore=[scene valueForProperty:@"restoreLayersSync"];
@@ -688,6 +708,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _stageSize = CGSizeMake(width,height);
     [self.view setNeedsLayout];
     [self.view layoutIfNeeded];
+    if (_startup) os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "Scene ready");
     _ready = YES;
     if (_suspended) return;
     if (!_device) {
@@ -696,6 +717,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         return;
     }
     if (![self restoreRenderer]) return;
+    if (_startup) os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "Pages published");
     _label.hidden = YES;
     if (_diagnose) [self beginDiagnostics];
     else _surface.paused = NO;
@@ -1086,11 +1108,22 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if(!_resizePacket&&_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!drawable) return;
+    if (_startup) {
+        os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "Drawable acquired");
+#if !TARGET_OS_SIMULATOR
+        os_log_t trace=_startup;
+        [drawable addPresentedHandler:^(id<MTLDrawable> result) {
+            if (result.presentedTime>0)
+                os_signpost_event_emit(trace, OS_SIGNPOST_ID_EXCLUSIVE, "First presentation", "at %.6f",result.presentedTime);
+        }];
+#endif
+    }
     BOOL retry = _resizePacket != nil;
     uint32_t index = retry ? _tick - 1 : _tick++;
     NSData *packet = _resizePacket ?: [self residentPacket:index];
     _resizePacket = nil;
     NSError *error = nil;
+    if (_startup) os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "Packet captured");
     if (![self submitPacket:packet target:drawable.texture drawable:drawable recovery:NULL error:&error]) {
         // MTKView owns this drawable until the callback returns. Reuse the
         // capture on the next callback, without replaying input or simulation.
@@ -1104,6 +1137,14 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         }
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
+    }
+    if (_startup) {
+        NSDictionary *stats=[_metalCache statistics];
+        os_signpost_event_emit(_startup, OS_SIGNPOST_ID_EXCLUSIVE, "First submission",
+            "libraries %.3f ms, pipelines %.3f ms, source compiles %u, offline loads %u",
+            [stats[@"libraryMs"] doubleValue], [stats[@"pipelineMs"] doubleValue],
+            [stats[@"sourceCompiles"] unsignedIntValue], [stats[@"libraryLoads"] unsignedIntValue]);
+        _startup=nil;
     }
     if(_layerSession)[scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
     if (_awaitingPresentation) {
@@ -1173,6 +1214,22 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         else { _label.hidden = YES; _surface.paused = NO; }
     }
 }
+- (EgretMetalCache *)rendererCache {
+    if (_prime) {
+        dispatch_block_wait(_prime, DISPATCH_TIME_FOREVER);
+        _prime=nil;
+    }
+    return _metalCache;
+}
+- (void)didReceiveMemoryWarning {
+    [super didReceiveMemoryWarning];
+    if (_prime) {
+        // Never wait for compilation while handling pressure. Abandon the private cache.
+        dispatch_block_cancel(_prime);
+        _prime=nil;
+        _metalCache=[[EgretMetalCache alloc] initWithDevice:_device];
+    } else [_metalCache purge];
+}
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
@@ -1188,6 +1245,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_frame waitForLastScheduledCommand];
     [_frame releasePages];
     _frame = nil;
+    if (_prime) dispatch_block_cancel(_prime);
+    _prime = nil;
+    _metalCache = nil;
+    _startup = nil;
     JSContext *context = _context;
     if (!context) return;
     // A disconnected scene can still be opening. Keep the host, JSC and its timers alive until

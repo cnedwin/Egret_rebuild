@@ -21,6 +21,10 @@ const fragment='float4 customFragment(float4 color,float3 position,float3 normal
 const normal='float3 customNormal(float3 normal,float3 position,float2 uv,constant float4* parameters){return parameters[0].xyz;}';
 const postSource='float3 customPost(float3 color,float2 uv,constant float4* parameters,texture2d<float> scene,depth2d<float> depth,constant float4x4& inverseProjection){float d=sceneDepth(depth,uv,inverseProjection);if(d>20.0f)return sceneColor(scene,uv);return float3(d*.1f*parameters[0].x,sceneColor(scene,uv).g,.05f);}';
 
+// Include one authored caster and depth post in offline tests. The other
+// declarations still exercise exact-source fallback in the same bundle.
+export const fixtureMetalPlan={materials:[{shader:{key:'metal-vertex-shadow',mslVertex:vertex}}],post:postSource};
+
 function profileWriter(dir,kind,initial){
   let current=initial,next=1;
   const cases=[],profile={kind,pages:[],cases};

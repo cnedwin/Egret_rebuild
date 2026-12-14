@@ -1326,6 +1326,47 @@ static BOOL checkSurfaceDifferenceOracle(void){
     return shadowDifference(g,r,0)==0&&surfaceColorDifference(g,r)==1&&
         surfaceColorDifference(g,g)==0&&surfaceColorDifference(g,s)==0;
 }
+static BOOL checkLibraryInputs(EgretMetalCache *cache,NSUInteger total,NSUInteger offlineExpected) {
+    NSDictionary *stats=cache.statistics;
+    NSUInteger loads=getenv("EGRET_TEST_OFFLINE_METAL")?offlineExpected:0;
+    if([stats[@"libraryLoads"] unsignedIntegerValue]!=loads||[stats[@"sourceCompiles"] unsignedIntegerValue]!=total-loads||
+       [stats[@"cachedLibraries"] unsignedIntegerValue]!=total){
+        NSLog(@"Unexpected Metal library inputs: %@",stats);return NO;
+    }
+    return YES;
+}
+
+// Replay the identical full caster packet on a new queue, keeping only
+// compiler products across foreground loss. A purge must force a cold retry.
+static BOOL checkMetalCacheRecovery(EgretMetalCache *cache,NSString *dir,NSString *name,NSUInteger batches,
+                                    id<MTLTexture> target,NSData *expected) {
+    NSError *error=nil;
+    NSData *packet=load(dir,[name stringByAppendingPathExtension:@"bin"]);
+    NSDictionary *before=cache.statistics;
+    for(NSUInteger pass=0;pass<2;pass++){
+        if(pass){
+            [cache purge];
+            NSDictionary *empty=cache.statistics;
+            if([empty[@"cachedLibraries"] unsignedIntegerValue]||[empty[@"cachedPipelines"] unsignedIntegerValue]||
+               [empty[@"purges"] unsignedIntegerValue]!=1)return NO;
+        }
+        MetalFrame *frame=[[MetalFrame alloc] initWithCache:cache error:&error];
+        if(!frame||frame.confirmedFrameId!=-1||frame.residentMeshCount||!stageMixedBatches(frame,dir,name,batches,&error)||
+           ![frame draw:packet target:target drawable:nil error:&error]||![expected isEqual:[frame readback:target]]){
+            NSLog(@"Metal cache replay failed: %@",error);return NO;
+        }
+        NSDictionary *after=cache.statistics;
+        if(!pass){
+            for(NSString *key in @[@"pipelineBuilds",@"libraryLoads",@"sourceCompiles",@"cachedLibraries",@"cachedPipelines"])
+                if(![after[key] isEqual:before[key]])return NO;
+            if([after[@"libraryHits"] unsignedIntegerValue]!=[before[@"libraryHits"] unsignedIntegerValue]+3||
+               [after[@"pipelineHits"] unsignedIntegerValue]<[before[@"pipelineHits"] unsignedIntegerValue]+3)return NO;
+        }else if([after[@"hookPipelineBuilds"] unsignedIntegerValue]!=4||[after[@"cachedLibraries"] unsignedIntegerValue]!=3||
+                 ![after[@"cachedPipelines"] isEqual:before[@"cachedPipelines"]])return NO;
+    }
+    printf("Metal cache: identical cold/warm/purged caster pixels, independent frame ownership and color/depth reuse passed\n");
+    return YES;
+}
 static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString *filename) {
     if(!checkSurfaceDifferenceOracle())return NO;
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,filename) options:0 error:nil];
@@ -1339,7 +1380,16 @@ static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString
     if(!target)return NO;
     for(NSDictionary *profile in profiles){
         NSError *error=nil;
-        MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        EgretMetalCache *cache=[[EgretMetalCache alloc] initWithDevice:device];
+        BOOL prime=[profile[@"kind"] isEqual:@"metal-fragment-rigid"];
+        if(prime&&(![MetalFrame primeQuad:cache error:&error]||!checkLibraryInputs(cache,1,1)||
+           [cache.statistics[@"cachedPipelines"] unsignedIntegerValue]!=1))return NO;
+        MetalFrame *frame=[[MetalFrame alloc] initWithCache:cache error:&error];
+        if(prime){
+            NSDictionary *stats=cache.statistics;
+            if(!checkLibraryInputs(cache,1,1)||[stats[@"pipelineBuilds"] unsignedIntegerValue]!=1||
+               [stats[@"pipelineHits"] unsignedIntegerValue]!=1||[stats[@"libraryHits"] unsignedIntegerValue]!=1)return NO;
+        }
         NSArray *pages=profile[@"pages"],*cases=profile[@"cases"];
         if(!frame||!cases.count)return NO;
         for(NSDictionary *page in pages)if(!uploadIblPage(frame,dir,page,NO))return NO;
@@ -1355,12 +1405,31 @@ static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString
             if([test[@"refuse"] boolValue]){
                 // The real driver failed to compile the structurally valid
                 // authored source; no candidate owner may be published.
-                if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount){
-                    NSLog(@"%@ expected Metal source compilation refusal: %@",name,error);return NO;
+                NSDictionary *stats=cache.statistics;
+                if(accepted||!error||frame.confirmedFrameId!=-1||frame.residentMeshCount||
+                   [stats[@"cachedLibraries"] unsignedIntegerValue]!=2||[stats[@"hookPipelineBuilds"] unsignedIntegerValue]){
+                    NSLog(@"%@ expected Metal source compilation refusal: %@ %@",name,error,stats);return NO;
                 }
                 continue;
             }
             if(!accepted){NSLog(@"%@ surface extension refused: %@",name,error);return NO;}
+            if([name hasPrefix:@"metal-"]){
+                NSDictionary *stats=cache.statistics;
+                // A declared but hidden source needs zero PSOs. Visible rigid
+                // draws need only color, a caster additionally needs depth.
+                NSUInteger expected=NSNotFound;
+                if([name isEqual:@"metal-fragment-rigid-authored"]||[name isEqual:@"metal-vertex-shadow-authored"])expected=0;
+                else if([name isEqual:@"metal-vertex-shadow-hook"])expected=2;
+                // The independent purge replay rebuilt the same two PSOs.
+                else if([name isEqual:@"metal-vertex-shadow-no-shadow"])expected=4;
+                else if([name hasPrefix:@"metal-fragment-rigid-"]||[name isEqual:@"metal-compile-refusal-same-owner-retry"])expected=1;
+                if(expected!=NSNotFound&&[stats[@"hookPipelineBuilds"] unsignedIntegerValue]!=expected){
+                    NSLog(@"%@ unexpected hook PSOs: %@",name,stats);return NO;
+                }
+                if([name isEqual:@"metal-fragment-rigid-authored"]&&!checkLibraryInputs(cache,3,2))return NO;
+                if(([name isEqual:@"metal-vertex-shadow-authored"]||[name isEqual:@"metal-depth-post-depth"])&&
+                   !checkLibraryInputs(cache,3,3))return NO;
+            }
             if([test[@"zeroUpload"] boolValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
             if([test[@"zeroInstanceUpload"] boolValue]&&(frame.uploadedInstanceBytes||frame.copiedInstanceBytes))return NO;
             if(test[@"id"]&&frame.confirmedFrameId!=[test[@"id"] longLongValue])return NO;
@@ -1398,6 +1467,8 @@ static BOOL checkWorldSourceFixtures(NSString *dir,id<MTLDevice> device,NSString
                     frame.confirmedFrameId!=tick||![image isEqual:[frame readback:target]]){
                     NSLog(@"%@ surface recovery failed: %@",name,error);return NO;
                 }
+                if([name isEqual:@"metal-vertex-shadow-hook"]&&
+                   !checkMetalCacheRecovery(cache,dir,full,[test[@"recoveryBatches"] unsignedIntegerValue],target,image))return NO;
                 ++recoveries;
             }
         }
@@ -1420,7 +1491,8 @@ static BOOL checkMetalThin(NSString *dir,id<MTLDevice> device){
     NSArray *profiles=manifest[@"profiles"];if(!width||!height||profiles.count!=4)return NO;
     NSUInteger recovered=0,refused=0,states=0,probes=0;
     for(NSDictionary *profile in profiles){
-        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+        EgretMetalCache *cache=[[EgretMetalCache alloc] initWithDevice:device];
+        NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithCache:cache error:&error];
         id<MTLTexture> target=affineTarget(device,width,height);if(!frame||!target)return NO;
         NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
         for(NSDictionary *test in profile[@"cases"]){
@@ -1435,6 +1507,7 @@ static BOOL checkMetalThin(NSString *dir,id<MTLDevice> device){
             if(!accepted||frame.confirmedFrameId!=[test[@"id"] longLongValue]||frame.sceneCopyTargetBytes!=bytes){
                 NSLog(@"%@ Metal thin draw/target ownership failed (%lu/%lu): %@",name,(unsigned long)frame.sceneCopyTargetBytes,(unsigned long)bytes,error);return NO;
             }
+            if(bytes&&getenv("EGRET_TEST_OFFLINE_METAL")&&[cache.statistics[@"sourceCompiles"] unsignedIntegerValue])return NO;
             if(![test[@"batches"] unsignedIntegerValue]&&(frame.wireGeometryBytes||frame.uploadedGeometryBytes))return NO;
             NSData *image=[frame readback:target];if(image.length!=width*height*4)return NO;
             if(test[@"sameAs"]&&![image isEqual:images[test[@"sameAs"]]]){NSLog(@"%@ thin equality failed %@",name,test[@"sameAs"]);return NO;}
@@ -1475,7 +1548,8 @@ static BOOL checkMetalWater(NSString *dir,id<MTLDevice> device){
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"metal-native-water.json") options:0 error:nil];
     NSUInteger width=[manifest[@"width"] unsignedIntegerValue],height=[manifest[@"height"] unsignedIntegerValue];
     NSArray *cases=manifest[@"cases"];if(!width||!height||cases.count!=14)return NO;
-    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    EgretMetalCache *cache=[[EgretMetalCache alloc] initWithDevice:device];
+    NSError *error=nil;MetalFrame *frame=[[MetalFrame alloc] initWithCache:cache error:&error];
     id<MTLTexture> target=affineTarget(device,width,height);if(!frame||!target)return NO;
     NSMutableDictionary<NSString *,NSData *> *images=[NSMutableDictionary dictionary];
     NSUInteger recovered=0,refused=0;
@@ -1506,6 +1580,7 @@ static BOOL checkMetalWater(NSString *dir,id<MTLDevice> device){
             recovered++;
         }
     }
+    if(!checkLibraryInputs(cache,3,3))return NO;
     // Transparent content behind water cannot enter the opaque snapshot.
     // Changing that same opaque floor must visibly change the resolved water.
     for(NSArray *row in @[@[@"water-original",@"water-steady"],

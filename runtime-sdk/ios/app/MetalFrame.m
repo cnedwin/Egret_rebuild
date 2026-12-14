@@ -41,7 +41,8 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     EgretWorld3D *_worldDecoder;
     MetalWorld *_world;
     MetalProject2D *_project2D;
-    id<MTLLibrary> _shaders;
+    EgretMetalCache *_metalCache;
+    EgretMetalProgram *_quad;
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
     id<MTLCommandBuffer> _lastCommittedCommand;
@@ -61,30 +62,36 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     NSUInteger _pageSerial;
 #endif
 }
++ (id<MTLRenderPipelineState>)quadPipeline:(EgretMetalProgram *)quad cache:(EgretMetalCache *)cache error:(NSError **)error {
+    return [cache pipelineFor:quad slot:0 descriptor:^MTLRenderPipelineDescriptor *(id<MTLLibrary> shaders) {
+        MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
+        desc.vertexFunction = [shaders newFunctionWithName:@"quadVertex"];
+        desc.fragmentFunction = [shaders newFunctionWithName:@"quadFragment"];
+        MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
+        color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+        color.blendingEnabled = YES;
+        color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+        return desc;
+    } error:error];
+}
++ (BOOL)primeQuad:(EgretMetalCache *)cache error:(NSError **)error {
+    EgretMetalProgram *quad=[cache quadProgram:error];
+    return quad&&[self quadPipeline:quad cache:cache error:error]!=nil;
+}
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
+    return [self initWithCache:[[EgretMetalCache alloc] initWithDevice:device] error:error];
+}
+- (instancetype)initWithCache:(EgretMetalCache *)cache error:(NSError **)error {
     if (!(self = [super init])) return nil;
     _confirmedFrameId = -1;
-    _device = device;
-    _queue = [device newCommandQueue];
-    NSURL *shaderURL = [NSBundle.mainBundle URLForResource:@"Quad" withExtension:@"metal.txt"];
-    NSString *source = shaderURL ? [NSString stringWithContentsOfURL:shaderURL encoding:NSUTF8StringEncoding error:error] : nil;
-    if (!source) { if (error) *error = failure(@"Missing bundled Metal shader"); return nil; }
-    id<MTLLibrary> shaders = [device newLibraryWithSource:source options:nil error:error];
-    if (!shaders) return nil;
-    _shaders = shaders;
-    MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
-    desc.vertexFunction = [shaders newFunctionWithName:@"quadVertex"];
-    desc.fragmentFunction = [shaders newFunctionWithName:@"quadFragment"];
-    MTLRenderPipelineColorAttachmentDescriptor *color = desc.colorAttachments[0];
-    color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
-    color.blendingEnabled = YES;
-    color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = MTLBlendFactorOne;
-    color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-    if (!_queue || !desc.vertexFunction || !desc.fragmentFunction) {
-        if (error) *error = failure(@"Metal command queue or bundled shader missing");
-        return nil;
-    }
-    _pipeline = [device newRenderPipelineStateWithDescriptor:desc error:error];
+    _metalCache = cache;
+    _device = cache.device;
+    _queue = [_device newCommandQueue];
+    if (!_queue) { if (error) *error = failure(@"Missing Metal command queue"); return nil; }
+    _quad = [cache quadProgram:error];
+    if (!_quad) return nil;
+    _pipeline = [MetalFrame quadPipeline:_quad cache:cache error:error];
     if (!_pipeline) return nil;
     _decoder = egret_frame2d_create();
     _pages = [NSMutableDictionary new];
@@ -247,7 +254,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     size_t count = 0;
     int status = egret_world3d_stage_batch(_worldDecoder,owned.bytes,owned.length,&geometry,&count);
     if (!status) {
-        if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
+        if (!_world) _world = [[MetalWorld alloc] initWithCache:_metalCache error:error];
         if (_world && [_world stage:geometry count:count error:error]) return YES;
     } else if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
     [self discardBatches];
@@ -299,7 +306,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         width:bake.width height:bake.height mipmapped:NO];
     desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
     id<MTLTexture> candidate=[_device newTextureWithDescriptor:desc];
-    if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+    if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library error:error];
     id<MTLCommandBuffer> command=candidate&&_project2D?[_queue commandBuffer]:nil;
     BOOL accepted=command&&[_project2D encode:&frame decoder:_decoder target:candidate loadExistingColor:NO
         command:command pages:_pages error:error];
@@ -345,12 +352,14 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
 - (BOOL)prepareCodedTargets:(id<MTLTexture>)target world:(BOOL)world error:(NSError **)error{
     if(target.pixelFormat!=MTLPixelFormatBGRA8Unorm_sRGB){if(error)*error=failure(@"Invalid coded UI output target");return NO;}
     if(!_codedResolve){
-        MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
-        desc.vertexFunction=[_shaders newFunctionWithName:@"filterVertex"];
-        desc.fragmentFunction=[_shaders newFunctionWithName:@"codedUiResolve"];
-        desc.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB;
-        if(!desc.vertexFunction||!desc.fragmentFunction)return NO;
-        _codedResolve=[_device newRenderPipelineStateWithDescriptor:desc error:error];if(!_codedResolve)return NO;
+        _codedResolve=[_metalCache pipelineFor:_quad slot:1 descriptor:^MTLRenderPipelineDescriptor *(id<MTLLibrary> library) {
+            MTLRenderPipelineDescriptor *desc=[MTLRenderPipelineDescriptor new];
+            desc.vertexFunction=[library newFunctionWithName:@"filterVertex"];
+            desc.fragmentFunction=[library newFunctionWithName:@"codedUiResolve"];
+            desc.colorAttachments[0].pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB;
+            return desc;
+        } error:error];
+        if(!_codedResolve)return NO;
     }
     if(_codedHud&&(_codedHud.width!=target.width||_codedHud.height!=target.height))[self releaseCodedTargets];
     if(!world)_codedWorld=nil;
@@ -436,7 +445,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if(status){if(error)*error=[NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];return nil;}
         [_project2D releaseTargets];
         if(![self prepareCodedTargets:target world:NO error:error])return nil;
-        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library error:error];
         id<MTLCommandBuffer> command=[_queue commandBuffer];
         if(!_project2D||!command||![_project2D encodeCoded:&project decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
             ![self resolveCoded:target world:NO command:command error:error])return nil;
@@ -455,7 +464,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             if(!layer||layer==target){if(error)*error=failure(@"Missing or feedback retained layer target");return nil;}
             [textures addObject:layer];
         }
-        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library error:error];
         id<MTLCommandBuffer> command=[_queue commandBuffer];
         if(!_project2D||!command||![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command
             pages:_pages layerTextures:textures layerPlacements:placements layerCount:count error:error])return nil;
@@ -470,7 +479,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
             return nil;
         }
-        if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+        if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_quad.library error:error];
         id<MTLCommandBuffer> command = [_queue commandBuffer];
         if (!_project2D || ![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command pages:_pages error:error]) return nil;
         return command;
@@ -545,7 +554,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     color.clearColor = MTLClearColorMake(linear(scene.clear_rgba[0]),linear(scene.clear_rgba[1]),linear(scene.clear_rgba[2]),1);
     id<MTLCommandBuffer> command = [_queue commandBuffer];
     if (isWorld) {
-        if (!_world) _world = [[MetalWorld alloc] initWithDevice:_device error:error];
+        if (!_world) _world = [[MetalWorld alloc] initWithCache:_metalCache error:error];
         MTLClearColor clear = MTLClearColorMake(linear(world.clear_rgba[0]),linear(world.clear_rgba[1]),
                                                 linear(world.clear_rgba[2]),1);
         uint8_t format = ((const uint8_t *)source.bytes)[3];
@@ -568,7 +577,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (projectHUD) {
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
-            if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_shaders error:error];
+            if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_quad.library error:error];
             if(codedWorld){
                 if(!_project2D||![_project2D encodeCoded:projectHUD decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
                     ![self resolveCoded:target world:YES command:command error:error])return nil;

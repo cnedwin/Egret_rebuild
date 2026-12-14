@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #import <MetalKit/MetalKit.h>
 
+/// Thread-confined, one game and one MTLDevice. Never owns frame resources.
+@interface EgretMetalCache : NSObject
+@property(nonatomic,readonly) id<MTLDevice> device;
+- (instancetype)initWithDevice:(id<MTLDevice>)device;
+- (void)purge;
+- (NSDictionary *)statistics;
+@end
+
 /// Thread-confined 2D and indexed World3D renderer. -1 means the next World frame needs a full packet.
 @interface MetalFrame : NSObject
 @property(nonatomic,readonly) int64_t confirmedFrameId;
@@ -17,7 +25,10 @@
 - (NSArray<NSNumber *> *)residentMeshIds;
 - (NSArray<NSNumber *> *)lastDefinitions;
 #endif
+/// The caller owns the cache exclusively until synchronous priming returns.
++ (BOOL)primeQuad:(EgretMetalCache *)cache error:(NSError **)error;
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
+- (instancetype)initWithCache:(EgretMetalCache *)cache error:(NSError **)error;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
     worldColor:(BOOL)worldColor worldData:(BOOL)worldData;
