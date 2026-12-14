@@ -342,7 +342,18 @@ final class WorldProjectPacket {
                 }else if(order==5 && !validMaterialMaps(data,cursor,n,count))return -1;
                 else if(order==6){if(!validPost(data,cursor,n))return -1;postSeen=true;}
                 else if(order==7 && !validSamplers(data,cursor,n,count))return -1;
-                else if(order==8){if(n<16||data.getInt(cursor+4)<1||data.getInt(cursor+4)>16||data.getInt(cursor+8)!=n||data.getInt(cursor+12)!=0)return -1;}
+                else if(order==8){
+                    if(n<16||data.getInt(cursor+8)!=n||data.getInt(cursor+12)!=0)return -1;
+                    int programs=data.getInt(cursor+4);
+                    if(programs<1||programs>28)return -1;
+                    if(programs>16){
+                        // Rust expands and validates the entries before compiling any program.
+                        if(n<32||data.getInt(cursor+16)!=0x31485a4c)return -1;
+                        int raw=data.getInt(cursor+20),packed=data.getInt(cursor+24);
+                        if(raw<20*programs||raw>96*1024||(raw&3)!=0||packed<1||28L+((packed+3L)&~3L)!=n)return -1;
+                        for(int pad=28+packed;pad<n;pad++)if(data.get(cursor+pad)!=0)return -1;
+                    }
+                }
                 else if(order==9&&(n<16||data.getInt(cursor+4)!=count||data.getInt(cursor+8)<0||data.getInt(cursor+8)>count||data.getInt(cursor+12)!=0||16L+72L*data.getInt(cursor+8)!=n))return -1;
                 else if(order==10 && !validTiledLights(data,cursor,n,directCount,reflected))return -1;
                 else if(order==11 && (!postSeen||!validDepthPost(data,cursor,n)))return -1;

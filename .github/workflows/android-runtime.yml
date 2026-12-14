@@ -93,9 +93,16 @@ jobs:
           # The hosted runner can miss Central artifacts which are present on Google's Central mirror.
           cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
           settingsEvaluated { settings ->
-            settings.pluginManagement.repositories.maven {
-              name = 'MavenCentralGoogleMirror'
-              url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            // AGP resolves plugins and release Lint through separate repositories.
+            // Keep Google Maven and the plugin portal, and use the same Central
+            // mirror for both lookups in this runner's isolated Gradle home.
+            [settings.pluginManagement.repositories,
+             settings.dependencyResolutionManagement.repositories].each { repositories ->
+              repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).each { repo ->
+                if (repo.url.host == 'repo.maven.apache.org' && repo.url.path in ['/maven2', '/maven2/']) {
+                  repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                }
+              }
             }
           }
           GRADLE

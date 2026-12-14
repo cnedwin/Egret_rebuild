@@ -1,60 +1,112 @@
 // SPDX-License-Identifier: Apache-2.0
-// Local build step, executed only on the fingerprinted game revision.
-// Native fragment hooks have four uniform vectors, world position, normal,
-// UV and lit color. Share these stage bodies across GLES and Metal.
+// This adapter works only on the byte-verified Shanhai project. Extract
+// literal shader bodies at build time without executing the game.
+export {surfaceColors} from './surface-colors.mjs';
+
+function literal(files,file,name) {
+  const text=files.get('src/'+file+'.mjs')?.toString('utf8');
+  const match=text?.match(new RegExp('\\bconst '+name+'\\s*=\\s*(?:\\w+\\s*\\+\\s*)?`([^`]*)`'));
+  if(!match) throw Error('Missing Shanhai shader '+file+' / '+name);
+  return match[1];
+}
+
+function compact(source) {
+  return source.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,' ').replace(/\s*([,;{}=])\s*/g,'$1').trim();
+}
+
+// These pinned formulae use two-argument atan and nonnegative mod operands.
+// Only the declared stage may receive the four constant vectors.
+function metal(source) {
+  return source.replace(/(\b(?:customSurface|customFragment|customVertex)\([^)]*)\)\{/,
+      '$1,constant float4* parameters){')
+    .replace(/\bvec([234])\b/g,'float$1').replace(/\bmat2\b/g,'float2x2')
+    .replace(/\buCustom\b/g,'parameters').replace(/\batan\(/g,'atan2(')
+    .replace(/\bmod\(/g,'fmod(').replace(/\bdiscard;/g,'discard_fragment();')
+    .replace(/\b(fragment|thread|metal|kernel)\b/g,'local_$1');
+}
+
+// The native transport has literal lanes. Select one of the three lamps
+// locally and leave the rest of the wet paving loop intact. World-space
+// dithering replaces the browser's fragment-coordinate noise.
+export function landShader(key,code,vertex='') {
+  const entry=/vec4 customFragment\(vec4 lit,vec3 p,vec3 n,vec2 uv\)\{/;
+  let source=compact(code);
+  if(!entry.test(source))throw Error('Missing Shanhai surface '+key);
+  source=source.replace(entry,
+    'vec4 customSurface(vec4 lit,vec3 p,vec3 n,vec2 uv,vec4 vColor,vec3 uCameraPosition){vColor.rgb*=16.;')
+    .replaceAll('gl_FragCoord.xy','(p.xy+p.z*vec2(.71,.29))*91.')
+    .replaceAll('uCustom[i]','(i==1?uCustom[1]:i==2?uCustom[2]:uCustom[3])');
+  if(key==='liubo-sky'){
+    source=source.replace('moonPass(vec3 p,vec2 uv){float t=uCustom[3].w;float dawn=uCustom[1].z;float flash=uCustom[0].y;',
+      'moonPass(vec3 p,vec2 uv,vec4 vColor,float t,float dawn,float flash){')
+      .replace('moonPass(p,uv)','moonPass(p,uv,vColor,uCustom[3].w,uCustom[1].z,uCustom[0].y)');
+  }
+  const shader={key};
+  if(vertex){
+    // No extra interpolator is required for atmospheric motes. Evaluate
+    // life from the immutable seed and time, falloff at the displaced point.
+    let motion=compact(vertex);
+    const varying=motion.match(/^out float (\w+);/)?.[1];
+    if(varying){
+      const fade=atmosphereFade[varying];
+      if(!fade)throw Error('Unrecognized atmospheric varying '+varying);
+      source=source.replace('in float '+varying+';','').replace('vColor.rgb*=16.;','vColor.rgb*=16.;'+fade);
+      motion=motion.replace(/^out float \w+;/,'')
+        .replace(/\bv(?:Glow|Power|Petal|Fade)\*?=[^;]+;/g,'')
+        .replace('vec2 gap=p.xz-uCustom[0].zw;','')
+        .replace('power*=smoothstep(2.,8.,uCameraPosition.y);','');
+    }
+    shader.glslVertex=motion.replace('vec4 color){','vec4 color){color.rgb*=16.;');
+    shader.mslVertex=metal(shader.glslVertex);
+  }
+  shader.glsl=source;
+  shader.msl=metal(source);
+  return shader;
+}
+
+const atmosphereFade={
+  vGlow:'float vGlow;{vec2 delta=p.xz-uCustom[0].zw;vGlow=1.-smoothstep(310.,1210.,dot(delta,delta));if(vColor.b<.5){float age=fract(vColor.r+uCustom[0].x*(.09+vColor.g*.11));vGlow*=smoothstep(0.,.24,age)*(1.-smoothstep(.56,1.,age));}}',
+  vPetal:'float vPetal=1.;if(vColor.b<.5){float age=fract(vColor.r+uCustom[0].x*(.097+.13*vColor.g));vPetal=smoothstep(.01,.13,age)*(1.-smoothstep(.82,1.,age));}',
+  vFade:'float vFade=1.;if(vColor.b<.5){float age=fract(vColor.r+uCustom[0].x*(.18+.14*vColor.g));vFade=smoothstep(0.,.19,age)*(1.-smoothstep(.62,1.,age));}',
+  vPower:compact(`
+    float vPower;
+    {
+      vec2 gap=p.xz-uCustom[0].yz;
+      float time=uCustom[0].x;
+      vPower=(1.-smoothstep(200.,414.,dot(gap,gap)))*(1.-.81*uCustom[0].w);
+      if(vColor.b<.5){
+        float age=fract(vColor.r+time*(.27+.31*vColor.g));
+        vPower*=smoothstep(.0,.19,age)*(1.-smoothstep(.31,1.,age))*(1.-.88*uCustom[1].x);
+      }else if(vColor.b<1.5)vPower*=.56+.44*sin((vColor.r*63.+.86*time)*2.1);
+      else vPower*=(.72+.28*sin(vColor.r+time*.68))*smoothstep(2.,8.,uCameraPosition.y);
+    }`)
+};
+
+function landscapes(files) {
+  const read=(file,name)=>literal(files,'land/'+file,name);
+  const weather=read('weather','weather'),response=read('surface-response','responseShader');
+  const gust=read('surface-response','gustShader');
+  const hooks=[];
+  function add(key,source,vertex) {
+    hooks.push({shader:landShader(key,source,vertex),variants:[1]});
+  }
+  const chapter=(prefix,file,parts)=>{
+    for(const [key,body,motion] of parts){
+      const helper=body==='sky'?read('storm','tempest'):['stone','paving','palace'].includes(body)?response:'';
+      const vertex=motion&&read(file,motion).replace('${gustShader}',gust);
+      add(prefix+'-'+key,weather+helper+read(file,body),vertex);
+    }
+  };
+  chapter('liubo','weather',[['sky','sky'],['sea','sea'],['stone','paving'],['relief','relief'],['seal','barrier'],['fire','flame']]);
+  chapter('luwu','cavern-light',[['stone','stone'],['water','water'],['air','air','airVertex']]);
+  chapter('qingqiu','mirror-light',[['lake','water'],['palace','palace'],['echo','echo','echoVertex'],['phantom','ghost'],['petals','petal','petalVertex']]);
+  chapter('realm','frontier-light',[['stone','stone'],['basin','basin'],['air','air','wind']]);
+  const shafts=files.get('src/land/moonlight.mjs').toString('utf8');
+  add('liubo-moonlight',shafts.split('glsl:`')[1].split('`')[0],shafts.split('glslVertex:`')[1].split('`')[0]);
+  return hooks;
+}
+
 const surfaces = [
-  [['liubo-sky'], `
-    vec3 d=normalize(p);
-    float t=uCustom[0].x,flash=uCustom[0].y;
-    vec2 q=vec2(atan(d.x,-d.z),asin(d.y));
-    float moon=length(q-vec2(-.328,.071));
-    float haze=exp(-abs(q.y)*13.);
-    float cloud=sin(24.*q.y+sin(7.*q.x+t*.04)+t*.071)*sin(9.*q.x-12.*q.y-t*.028);
-    vec3 c=mix(vec3(.002,.005,.017),vec3(.043,.12,.19),haze*(.73+.24*cloud));
-    c+=vec3(.26,.56,.84)*(.71*exp(-moon*9.)+.05*cloud*cloud+flash*.44);
-    c+=vec3(1.3,1.19,.74)*(1.-smoothstep(.038,.042,moon));
-    return vec4(c,1.);`],
-  [['liubo-sea','luwu-water','qingqiu-lake','realm-basin'], `
-    float t=uCustom[0].x;
-    float ripple=sin(5.*p.x+11.*p.z+1.3*t)*sin(4.*p.x-9.*p.z-t);
-    float glint=pow(max(0.,ripple),4.);
-    vec3 c=vec3(.008,.041,.065)+vec3(.042,.17,.231)*(.24+.14*ripple+.61*glint);
-    c+=vec3(.19,.32,.48)*max(0.,uCustom[0].y)*glint;
-    c+=vec3(.66,.21,.052)*glint*exp(-abs(p.x+4.)*.55);
-    return vec4(c,color.a);`],
-  [['liubo-stone','luwu-stone','qingqiu-palace','realm-stone'], `
-    float t=uCustom[0].x;
-    vec2 tile=p.xz*vec2(.74,1.12);
-    tile.x+=.5*mod(floor(tile.y),2.);
-    vec2 line=abs(fract(tile)-.5);
-    float grout=smoothstep(.466,.498,max(line.x,line.y));
-    float rain=sin(15.*p.x+9.*p.z+t)*cos(7.*p.x-12.*p.z+.48*t);
-    vec3 c=color.rgb*vec3(.74,.88,1.08)+vec3(.027,.073,.11)*(.76+.13*rain);
-    c+=vec3(.078,.14,.179)*max(0.,uCustom[0].y);
-    return vec4(c*(1.-.53*grout),color.a);`],
-  [['liubo-relief','qingqiu-echo','qingqiu-phantom'], `
-    vec3 c=color.rgb;
-    float lantern=smoothstep(.24,.88,c.r-.31*c.g);
-    c=mix(c*vec3(.41,.49,.62)+vec3(.007,.014,.021),vec3(1.19,.38,.056),lantern);
-    return vec4(c,color.a);`],
-  [['liubo-moonlight','luwu-air','qingqiu-petals','realm-air'], `
-    vec2 q=uv-.5;
-    float t=uCustom[0].x;
-    float falloff=max(0.,1.-4.*dot(q,q));
-    float power=.34+.11*sin(1.43*t+p.x*3.4+p.z);
-    vec3 tint=mix(vec3(.23,.58,.83),vec3(1.41,.47,.12),1.-step(.5,color.b));
-    return vec4(tint*falloff*falloff*power,.37);`],
-  [['liubo-fire'], `
-    vec2 q=uv-.5;
-    float t=uCustom[0].x;
-    float heat=max(0.,1.-3.92*dot(q,q));
-    float flicker=.89+.11*sin(t*7.21+p.x*5.);
-    return vec4(vec3(1.32,.255,.021)*heat*heat*flicker,heat);`],
-  [['liubo-seal'], `
-    vec2 q=uv*vec2(6.,3.6)-vec2(3.,1.3);
-    float seal=1.-smoothstep(.012,.047,abs(length(q)-.81));
-    float curtain=.23+.091*sin(q.x*27.+uCustom[0].x);
-    return vec4(vec3(.088,.52,.97)*(seal+curtain),1.-smoothstep(.64,1.,uv.y));`],
   [['shanhai-bronze-weave','shanhai-silk-weave'], `
     float rim=1.-abs(dot(n,normalize(vec3(.14,.37,1.))));
     vec3 c=color.rgb+vec3(.087,.115,.144)*rim*rim*rim;
@@ -72,13 +124,20 @@ const surfaces = [
     vec3 c=color.rgb*vec3(1.07,1.055,1.066);
     c+=tint*rim*(.12+.59*state.y+.74*state.z+uCustom[3].x);
     c+=power*vec3(1.16,.435,.14)*(.092+.61*rim);
-    return vec4(c*(1.-.67*uCustom[2].y),color.a);`],
-  [['shanhai-far-ridge'], `
-    vec4 mist=uCustom[0];
-    vec3 c=color.rgb*uCustom[1].z;
-    float fog=smoothstep(.48,.72,uv.y);
-    return vec4(mix(mist.rgb,c*(.49+.47*fog),mist.w*(.046+.954*fog)),1.);`]
+    return vec4(c*(1.-.67*uCustom[2].y),color.a);`]
 ];
+
+// The native base sampler has already applied the atlas transform. Recover
+// the original tile UV for fog and edge fading, and reuse the sampled color.
+function ridge(files) {
+  const text=files.get('src/land/skyline.mjs').toString('utf8');
+  const body=text.split('glsl:`')[1]?.split('vec3 ridge=texture(uMap,sampleUV).rgb;')[1]?.split('}`')[0];
+  if(!body||!body.includes('return vec4('))throw Error('Missing Shanhai horizon formula');
+  return [['shanhai-far-ridge'],`
+    vec4 mist=uCustom[0];
+    vec2 a=(uv-uCustom[1].xy)*vec2(1672./544.,941./306.);
+    vec3 ridge=color.rgb;`+body];
+}
 
 // The four combat fragments are the game's exact formulae, including the
 // cadence, glyphs, telegraphs and dodge window. The original instance alpha
@@ -101,21 +160,18 @@ function combat(files) {
 }
 
 export function nativeMaterials(files, onCatalog) {
-  const names={};
-  const hooks=[];
-  for (const [keys,body] of [...surfaces,...combat(files)]) {
-    const source=body.includes('customFragment(') ? body :
-      'vec4 customFragment(vec4 color,vec3 p,vec3 n,vec2 uv){'+body+'}';
-    const glsl=source.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,' ').replace(/\s*([,;{}=])\s*/g,'$1');
-    // These fixed bodies use only two-argument atan and non-negative cues.
-    const msl=glsl.replace('vec2 uv){','vec2 uv,constant float4* parameters){')
-      .replace(/\bvec([234])\b/g,'float$1').replaceAll('uCustom','parameters')
-      .replace(/\batan\(/g,'atan2(').replace(/\bmod\(/g,'fmod(');
-    const shader={key:keys[0],glsl,msl};
+  // All ten maps use the LIT frame (fog or fill light). Only combat uses
+  // instanced hooks. Compile just the variants these draws actually issue.
+  const hooks=landscapes(files);
+  const names=Object.fromEntries(hooks.map(({shader},index)=>[shader.key,index]));
+  for (const [keys,body] of [...surfaces,ridge(files),...combat(files)]) {
+    const instance=body.includes('customFragment(');
+    const glsl=compact(instance?body:'vec4 customFragment(vec4 color,vec3 p,vec3 n,vec2 uv){'+body+'}');
+    const shader={key:keys[0],glsl,msl:metal(glsl)};
     for (const key of keys) names[key]=hooks.length;
-    hooks.push({shader,variants:body.includes('customFragment(')?[2,3]:[0,1]});
+    hooks.push({shader,variants:[instance?3:1]});
   }
-  onCatalog?.(hooks.map(({shader:{key,msl},variants}) => ({shader:{key,msl},variants})));
+  onCatalog?.(hooks.map(({shader:{key,msl,mslVertex},variants}) => ({shader:{key,msl,...(mslVertex&&{mslVertex})},variants})),hooks);
   return `import {createCustomShader3D} from '@egret/engine/world3d';
 const programs=${JSON.stringify(hooks)};
 const byName=${JSON.stringify(names)};

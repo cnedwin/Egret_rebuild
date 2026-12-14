@@ -127,7 +127,9 @@ python3 runtime-sdk/ios/package-game.py --project "$IOS_WORK/game" \
   --display-name "山海·夺天" --version 1.0.0 --build-number 1 --orientation landscape
 ```
 
-The adapter verifies the source and assets together, keeps the campaign and touch controls, and prepares the original music and effects as PCM. It adapts the browser entry, local saves and lifecycle to native services. The native materials use their own lighting and weather effects. Some materials share a program. The native mixer uses fixed playback speed. Check each scene and the audio on target devices. The original rights holder’s game and asset terms apply. Keep prepared files and installations local.
+The adapter verifies the source and assets together, keeps the campaign and touch controls, and prepares the original music and effects as PCM. It adapts the browser entry, local saves and lifecycle to native services. The native mixer uses fixed playback speed.
+
+For this verified revision, the adapter derives native ground, water, stonework, fire and atmospheric shaders from the local game at build time. The [Metal surface hook](../../knowledge-base/en/docs/rsdk-native-metal-hooks.md) receives the camera position and raw tint so the shader can decode terrain tags and calculate wet reflections. This conversion is specific to the pinned game. The mobile preset remains active, atmospheric fades are reconstructed and some character and distant scenery effects use native approximations. Check each scene and the audio on target devices. The original rights holder’s game and asset terms apply. Keep prepared files and installations local.
 
 For your own game, supply your provisioned bundle ID, an opaque 1024 × 1024 PNG icon and an existing signing team. Choose the project’s orientation and a fresh output path.
 
