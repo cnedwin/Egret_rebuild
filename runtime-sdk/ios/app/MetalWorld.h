@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-#import <Metal/Metal.h>
+#import "MetalFrame.h"
 #import "egret_world3d.h"
+
+/// Private compiler interface shared by the Quad and World consumers.
+@interface EgretMetalProgram : NSObject
+@property(nonatomic,readonly) id<MTLLibrary> library;
+@end
+
+@interface EgretMetalCache (Compilation)
+- (EgretMetalProgram *)quadProgram:(NSError **)error;
+- (id<MTLRenderPipelineState>)pipelineFor:(EgretMetalProgram *)program slot:(NSUInteger)slot
+    descriptor:(MTLRenderPipelineDescriptor *(^)(id<MTLLibrary>))make error:(NSError **)error;
+@end
 
 /// World and HUD use the same sRGB color target and command buffer. Only World owns depth.
 @interface MetalWorld : NSObject
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error;
+- (instancetype)initWithCache:(EgretMetalCache *)cache error:(NSError **)error;
 @property(nonatomic,readonly) NSUInteger meshCount, wireGeometryBytes, uploadedGeometryBytes;
 @property(nonatomic,readonly) NSUInteger postTargetCount, postTargetAllocations, waterTargetBytes, sceneCopyTargetBytes;
 @property(nonatomic,readonly) NSUInteger shadowAtlasSize, shadowAtlasAllocations, shadowTileCount, shadowDrawCalls;

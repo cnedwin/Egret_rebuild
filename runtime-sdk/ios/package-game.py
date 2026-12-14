@@ -114,7 +114,7 @@ def verify_identity(app, bundle, scene, expected_name, named_project, version=No
 
 
 def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expected_name=None, named_project=False,
-               version=None, build_number=None):
+               version=None, build_number=None, metal=None):
     """Match the application, signing certificate and grants to the embedded profile."""
     def output(*args):
         return subprocess.check_output(args, stderr=log)
@@ -143,10 +143,17 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
     if "arm64" not in output("/usr/bin/lipo", "-archs", app / info["CFBundleExecutable"]).decode().split():
         raise ValueError("The signed application has no arm64 device executable.")
     return {"displayName": display_name, "signedArm64": True, "developmentProfileVerified": True,
-            **verify_content(app, scene, rust_notice_sha)}
+            **verify_content(app, scene, rust_notice_sha, metal)}
 
 
-def verify_content(app, scene, rust_notice_sha):
+def verify_metal(app, metal):
+    libraries = {file.name: digest(file) for file in app.glob("*.metallib")}
+    if libraries != metal:
+        raise ValueError("The Metal libraries differ from the target build.")
+    return len(libraries)
+
+
+def verify_content(app, scene, rust_notice_sha, metal=None):
     verify_rust_notice(app, rust_notice_sha)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
@@ -164,7 +171,7 @@ def verify_content(app, scene, rust_notice_sha):
     for name in resources:
         if digest(scene / name) != digest(app / name):
             raise ValueError(f"The signed copy of {name} differs from the prepared game.")
-    return {"preparedFilesVerified": len(resources),
+    return {"preparedFilesVerified": len(resources), "metalLibrariesVerified": verify_metal(app, metal or {}),
             "rustLibraryNoticeSha256": rust_notice_sha, "sceneSha256": digest(app / "scene.js"), "assetsManifestSha256": digest(app / "assets.json")}
 
 
@@ -205,6 +212,11 @@ def package(args):
     step("build", ["/bin/bash", IOS / "build.sh", kind, build, scene])
     product = build / kind / "product/EgretPlayer.app"
     rust_notice_sha = digest(build / kind / "rust-library.html")
+    compiled = json.loads((build / kind / "metal.json").read_bytes())
+    if compiled["sdk"] != ("iphonesimulator" if kind == "simulator" else "iphoneos"):
+        raise ValueError("The compiled shader target differs from the selected SDK.")
+    metal = compiled["hashes"]
+    verify_metal(product, metal)
     identity = {"bundleIdentifier": args.bundle_id}
     if args.display_name is not None:
         identity.update(version=args.version, versionCode=args.build_number, orientation=args.orientation)
@@ -215,7 +227,7 @@ def package(args):
             raise ValueError("Expected a simulator build.")
         save_receipt(out, product, {**identity, "distribution": "simulator", "displayName": name,
                                     "app": product.relative_to(out).as_posix(),
-                                    **verify_content(product, scene, rust_notice_sha)})
+                                    **verify_content(product, scene, rust_notice_sha, metal)})
         return
     env.pop("EGRET_IOS_ARCHIVE_INFO_PLIST", None)
     if args.display_name is None:
@@ -239,7 +251,7 @@ def package(args):
         try:
             archived_app = one(archive / "Products/Applications", "*.app")
             checks = (args.bundle_id, args.team_id, scene, scratch, log, rust_notice_sha, name, named,
-                      args.version, args.build_number)
+                      args.version, args.build_number, metal)
             archive_proof = verify_app(archived_app, *checks)
             if args.format == "archive":
                 properties = plistlib.loads((archive / "Info.plist").read_bytes())["ApplicationProperties"]

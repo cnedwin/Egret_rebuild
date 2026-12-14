@@ -25,7 +25,7 @@ export async function readProject(project) {
   }
   const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const nativeFrameRate=readNativeFrameRate(desc.nativeFrameRate);
-  return {entry,assets,orientation,...(nativeFrameRate!==undefined&&{nativeFrameRate}),...(capabilities !== undefined && {capabilities})};
+  return {entry,assets,orientation,...(desc.nativeMetal!==undefined&&{nativeMetal:desc.nativeMetal}),...(nativeFrameRate!==undefined&&{nativeFrameRate}),...(capabilities !== undefined && {capabilities})};
 }
 
 const fileName=name=>'asset-'+createHash('sha256').update(name,'utf8').digest('hex')+'.data';

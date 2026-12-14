@@ -146,7 +146,8 @@ async function stage(files, output) {
     'wing-glyphs.mjs','wing-particles.mjs','player-text-assets.mjs'])
     put(file,readFileSync(path.join(sdk,file)));
 
-  put('native-materials.mjs',nativeMaterials(files));
+  let nativeMetal;
+  put('native-materials.mjs',nativeMaterials(files, materials => { nativeMetal={materials}; }));
   const {compose} = await import(pathToFileURL(path.join(output,'src/audio/score.mjs')));
   const soundSource = files.get('src/audio/sound.mjs').toString('utf8');
   const cues = ['breakCast','caves','hunt','ripple','moon','eclipse','glass'];
@@ -162,7 +163,7 @@ async function stage(files, output) {
   }
   assets.sort();
   const project={name:'山海·夺天',width:1100,height:630,orientation:'landscape',entry:'main.mjs',script:'main.mjs',
-    portableEntry:'game.mjs',pages:[],assets,nativeCapabilities:{required:wingCapabilities('3d')}};
+    portableEntry:'game.mjs',pages:[],assets,nativeMetal,nativeCapabilities:{required:wingCapabilities('3d')}};
   put('project.json',JSON.stringify(project,null,2));
   put('main.mjs',`import { installAndroidPortableProject } from '@egret/android-player-portable';
 import { openGame } from './game.mjs';
