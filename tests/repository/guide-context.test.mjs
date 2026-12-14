@@ -100,3 +100,61 @@ test('resolve both registries and keep Wing mobile questions distinct from API n
   ])
     assert.equal(answer(cards, query).ok, false, query);
 });
+
+test('opening effects, HUD failures and touch setup reach the right card within a single lookup', () => {
+  const queries = [
+    ['camera clipping offscreen sprite budget', 'geometry-budget-2d'],
+    ['滚屏时没入镜的精灵也占绘制预算吗', 'geometry-budget-2d'],
+    ['Can offscreen sprites use up my drawing budget?', 'geometry-budget-2d'],
+    ['横版卷轴远景和发光灯笼导致首帧黑屏', 'geometry-budget-2d'],
+    ['FRAME_BUDGET_EXCEEDED after adding a glowing ring', 'geometry-budget-2d'],
+    ['WEBGL2_GEOMETRY_RANGE', 'hud-geometry-budget'],
+    ['Geometry preparation budget', 'hud-geometry-budget'],
+    ['play3d freezes after my boost HUD appears', 'hud-geometry-budget'],
+    ['赛车开加速后叠加层卡死', 'hud-geometry-budget'],
+    ['3D 赛道上方的 HUD 画面冻结', 'hud-geometry-budget'],
+    ['game.touchButton', 'play-touch-button'],
+    ["g.touchButton('波', { key: 'space' })", 'play-touch-button'],
+    ['a touch button takes its words and { x, y }', 'play-touch-button'],
+    ['触屏按钮缺少坐标', 'play-touch-button'],
+    ['给 3D 游戏加一个触屏技能键', 'play-touch-button'],
+    ['FRAME_BUDGET_EXCEEDED', 'read-engine-errors'],
+    ['game.touchStick', 'floating-stick-area'],
+    ['frame budget', 'frame-budget'],
+    ['createTouchButton', 'touch-controls'],
+    ['game.touchButtonOops', null],
+    // Additional phrasings include nearby tasks that should keep their existing routes.
+    ['横向移动镜头时，屏幕外的大量屋檐怎么从几何预算里移除', 'geometry-budget-2d'],
+    ['A trail of glowing rings pushes the opening over its triangle budget', 'geometry-budget-2d'],
+    ['关卡里把一排发光的路灯藏起来为什么还会三角形超限', 'geometry-budget-2d'],
+    ['Slow frame rate drops on the first level', 'frame-budget'],
+    ['仪表盘卡死，WebGL2 几何准备预算是什么意思', 'hud-geometry-budget'],
+    ['Should we reduce 3D meshes when the HUD freezes on acceleration?', 'hud-geometry-budget'],
+    ['admitTupleComparison throws on a clipped 2D overlay', 'hud-geometry-budget'],
+    ['为什么 play3d 里的技能键只传 key 创建失败', 'play-touch-button'],
+    ['Where do I position a touch button for the pulse ability?', 'play-touch-button'],
+    ['How do I set game.touchButton on a small screen?', 'play-touch-button'],
+    ['在手机上拖摇杆时第二根手指也出现了', 'touch-controls'],
+    ['Do I need to prepare shaders before automatic instancing?', 'auto-instance-programs']
+  ];
+  for (const [query, expected] of queries) {
+    const result = answer(cards, query, 800);
+    assert.deepEqual(result.ids, expected ? [expected] : [], query);
+    assert.ok(estimateTokens(result.text) <= 800);
+  }
+});
+
+test('a single genre recipe carries the preflight even if the agent never follows a link', () => {
+  for (const [kind, checks] of [
+    ['side-scroller', ['65,536', 'offscreen', 'geometry-budget-2d']],
+    ['driving', ['2D HUD', 'hud-geometry-budget', 'restart']],
+    ['action-3d', ['game.touchButton(', 'x:', 'y:', 'play-touch-button']]
+  ]) {
+    const result = run(['--area', 'genre', 'genre-' + kind, '--budget', '800'], cards);
+    assert.equal(result.code, 0);
+    for (const cue of checks) assert.ok(result.text.includes(cue), kind + ' missing ' + cue);
+  }
+  const opening = fs.readFileSync(new URL('../../llms.txt', import.meta.url), 'utf8').split('## Run a minimal game')[0];
+  for (const cue of ['65,536', '2D HUD', 'play-touch-button.txt', 'hud-geometry-budget.txt', 'restart'])
+    assert.ok(opening.includes(cue), cue);
+});

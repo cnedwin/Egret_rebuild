@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/cards/input/play-touch-button.txt",
+      "originRole": "First-party guidance and replay steps based on the cited Egret implementation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/perf/hud-geometry-budget.txt",
+      "originRole": "First-party guidance and replay steps based on the cited Egret implementation. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

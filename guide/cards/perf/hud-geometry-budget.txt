@@ -1,0 +1,25 @@
+---
+id: hud-geometry-budget
+title: Check the 2D overlay when a WebGL2 scene stops drawing
+applies: [play, play3d, engine, web]
+triggers: ["WEBGL2_GEOMETRY_RANGE","Geometry preparation budget","tuple comparisons","admitTupleComparison","HUD freezes","boost HUD","2D overlay budget","HUD effects","叠加层卡死","仪表盘卡死","HUD 画面冻结","几何准备预算","顶点比较","叠加层预算"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/webgl2/WebGL2Host.ts, line: 1318, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/webgl2/sharedWebGL2Options.ts, line: 59, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/texturedPreparationBudget2D.ts, line: 55, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/prepareSharedDraws2D.ts, line: 270, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+engine: 97d7d4b400af984106e7f151ec501597eab96f35
+---
+
+# Check the 2D overlay when a WebGL2 scene stops drawing
+
+A `play3d` game can draw a 2D HUD over its world. A gauge, clipped flash and reward effect may overlap for the first time after a boost. Test that combination while the player can still steer.
+
+1. Read the first error and its cause, including the stack before a wrapper such as `FRAME_RENDER_FAILED`. `WEBGL2_GEOMETRY_RANGE` can also indicate a range or precision problem. Only follow the budget path if the cause identifies a budget.
+2. Keep the world, inputs and camera fixed. Compare the same boost with the HUD detached, then add the gauge, mask and burst back one layer at a time. Check the first changed frame, release, a second input and restart. A counter advancing behind a frozen canvas is a failure.
+3. If the stack stops in `admitTupleComparison`, inspect the 2D geometry being prepared. The WebGL2 default allows 1,048,576 tuple comparisons per frame. Vertex preparation and clipping have separate limits. The 65,536 captured triangles in `geometry-budget-2d` count something else.
+4. Simplify the affected outline or clip. For a large radial flash try the three flat discs in `geometry-budget-2d`, or use a sprite for the decoration. Keep the cue tied to the action. Restore the complete HUD and replay the same route under the original limits.
+
+Record which layer changes the result. An error in overlay preparation alone says nothing about GPU frame time or the cost of a 3D model.

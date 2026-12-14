@@ -91,7 +91,14 @@ test('MG01 every tool is described in English first, and the explain and check t
 // none does, or cards other than those `egret guide` ranks first.
 test('MG02 the guide search answers with the cards egret guide ranks first, and says when no card matches', async () => {
   const mcp = dispatcher(os.tmpdir());
-  for (const query of ['save data private window', 'touch buttons on a phone', 'ASSET_LEASE_RELEASED']) {
+  for (const query of [
+    'save data private window',
+    'touch buttons on a phone',
+    'ASSET_LEASE_RELEASED',
+    'game.touchButton',
+    'camera clipping offscreen sprite budget',
+    'WEBGL2_GEOMETRY_RANGE'
+  ]) {
     const expected = guide.answer(cards, query);
     assert.ok(expected.ok, query);
     const reply = await call(mcp, 'wing_search_egret_guide', { query });

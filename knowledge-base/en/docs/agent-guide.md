@@ -33,6 +33,16 @@ See the [paired first-draft study](first-playable-entry-study.md) for the record
 
 The [Rainstorm Ferry comparison](agent-guide-routing-study.md) records which pages each agent opened on its own and what each unedited opening let the player do.
 
+## Check the first action and restart
+
+The current source guide has 145 cards. In a checkout, run `node tools/egret-guide.mjs --card <id>` for one of these checks.
+
+- `geometry-budget-2d` shows how to build a glow from three flat discs. Try it when capture runs out of triangles as the player scores.
+- `hud-geometry-budget` separates capture from WebGL2 preparation. For `WEBGL2_GEOMETRY_RANGE`, read the cause first. If it identifies a preparation budget, replay with the 2D overlay detached, then add its layers back individually. Check for a fresh picture after each action even if the score keeps changing.
+- `play-touch-button` gives a complete `game.touchButton` call. Supply both centre coordinates in stage units even when testing with keys on desktop.
+
+On 2026-12-14, four diagnostic copies of first drafts used Egret 7.2.5 in Chrome 157 on Windows with WebGL2 through SwiftShader at 960 × 540. Three copies replaced radial glows with flat discs. The fourth supplied the missing button coordinates. Each replayed its original 20-second route without a page error, showed a change on screen and accepted another action after restart. One replay used simulated touch after restart. This checks the suggested edits. The original drafts remain unchanged. New first drafts, physical touch and player preference require separate tests.
+
 ## Run a playtest and retry a project edit
 
 Give the agent a locally built game and a trusted, self-contained scenario module. Use [`verify-game`'s browser player](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/verify-game.mjs) to operate rendered controls. After checking the game's response, record `first-action`, `restart` and `first-action-after-restart` with `player.checkpoint(name)`, in that order. The checkout includes a [small beacon game and scenario](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/agent-playtest). Use the existing [single-file build](single-file.md) to generate its `egret2d.mjs`. Copy the example HTML and game module beside the bundle in a build folder.
@@ -94,11 +104,15 @@ In Wing, send `{"query":"renderer.info.textureResidency","projectId":"lantern"}`
 
 ### Retrieval comparison and release checks
 
-On 2026-12-14 the [paired record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json) compared the first card on the same requests with commit `34299ab1`. The 40 development questions moved from 9 to 40 exact target IDs. The new guide contains 143 cards, including 27 added here. Some target cards did not exist before. On twelve additional phrasings, first-pass matches rose from 2 to 10. The two misses concerned hints after undo and an idle title. After adding those phrases the same twelve matched. Only the first pass measures new wording. These counts combine coverage and ranking. They do not measure generated game quality. The three template rule replays below passed separately.
+On 2026-12-14 the [paired record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json) compared the first card on the same requests with commit `34299ab1`. The 40 development questions moved from 9 to 40 exact target IDs. That revision had 143 cards, including 27 additions. Some target cards did not exist before. On twelve additional phrasings, first-pass matches rose from 2 to 10. The two misses concerned hints after undo and an idle title. After adding those phrases the same twelve matched. Only the first pass measures new wording. These counts combine coverage and ranking. They do not measure generated game quality. The three template rule replays below passed separately.
 
 Run `node --test tests/repository/guide-context.test.mjs` to check the task set. For comparison use the same queries from `tests/repository/guide-requests.json` with each revision's own `answer(loadCards(), query)`. Keep the first ID or a miss. Engine release builds check the index, cards, API reference and commit links in the browser ZIP before publication. Wing checks the bundled guide through MCP and searches each extracted registry archive. Existing shipped bundles keep their original links.
 
 ## What a developer's agent reads
+
+For a public npm install, check the package before asking an agent to read a local file. The modular packages (`@egret/engine`, `runtime`, `contracts`, `project`, `spine`) at 7.2.5 omit the guide. Open the [7.2.5 entry](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt) and [card index](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt) online. Both `@egret/2d` and `@egret/3d` at 7.2.5 include `llms.txt` at their package root with online links pinned to the release commit. Neither includes local cards.
+
+With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/vendor/egret-knowledge/tools/egret-guide.mjs --card first-playable-world`. That archive includes 116 cards. The path is specific to that package layout. Updating the source guide does not change installed copies.
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) routes new and existing games by task, target and host. Search one area with `node tools/egret-guide.mjs --area genre "a life sim"` when choosing a recipe. Use `--area workflow` for Wing, EGS, RSDK, Douyin and Egret 5 migration. An unknown migration diagnostic requires a check against Migrate's own report. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:
 

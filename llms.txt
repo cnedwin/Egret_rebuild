@@ -21,6 +21,13 @@ Browse the [guide index](guide/index.txt). In a built checkout use `node tools/e
 
 If the brief sets a source-size limit and you have file tools, count the final UTF-8 bytes. In a checkout, `node -p "require('node:fs').statSync('main.mjs').size"` reports the bytes for that file. Include each file covered by the limit. If over, trim secondary decoration and verify the first action again.
 
+### Before the first playtest
+
+- Build one playable stretch first. Each 2D capture has a [65,536 mesh triangle limit](guide/cards/perf/geometry-budget-2d.txt). Detach distant scenery. Use a bright centre and a few flat shapes for a glow. Save room for the reward and trail together.
+- In `play3d`, test the [2D HUD over the moving world](guide/cards/perf/hud-geometry-budget.txt). If the canvas freezes at the first boost, compare the same inputs with the overlay detached. Check the first error and its cause before reducing model detail.
+- Only add controls the game needs. [Touch buttons](guide/cards/input/play-touch-button.txt) require finite stage coordinates even on desktop. For a 960 × 540 stage use `game.touchButton('Pulse', { x: 880, y: 460, key: 'space' })` in setup.
+- Verify an actual picture, the first visible change, another input after release and the same action after restart. A live score or a phase flag alone cannot prove the game drew a frame. If you cannot run it, report that gap.
+
 ## Run a minimal game
 
 ```html
@@ -107,7 +114,7 @@ Text: `label.text = 'Score ' + n` changes it, and `label.color` and `label.size`
 | `game.keys.claim('Tab', () => playing)` | Scope a game-owned shortcut to an active state; returns its release. Native modal focus and ordinary page navigation remain available outside the claim |
 | `game.keys.down('space', 'pad:a')` | A gamepad's buttons are keys named `pad:a`, `pad:b`, `pad:x`, `pad:y`, `pad:l1`, `pad:r1`, `pad:l2`, `pad:r2`, `pad:l3`, `pad:r3`, `pad:select`, `pad:start` and `pad:up` … `pad:right` |
 | `game.touchStick()` | A stick on the glass, bottom left unless `{ x, y, radius }`; it counts in `keys.axis()`. It and the buttons below appear once a finger touches the stage, or at once with `always: true`; a mouse does not use them. Make them in `setup`: a restart takes them away. While a modal view is open they hide and take no touch |
-| `game.touchButton('A', { x, y, key: 'space' })` | A round button on the glass that holds that key while a finger is on it |
+| `game.touchButton('A', { x: 410, y: 210, key: 'space' })` | Centre in stage units. Both coordinates are required. Holds the key until release or cancellation. |
 | `game.pointer.x`, `game.pointer.y` | Where the mouse or finger is, in the game's units; it follows the mouse with no button held |
 | `game.toStage(x, y)`, `game.fromStage(x, y)` | A place in the game's units as a place on the stage (as `localToGlobal` gives it), and back; they differ with `fit: 'expand'` |
 | `game.pointer.down`, `.pressed`, `.released` | Whether it is down, went down, or came up. A press on a button or on a sprite with `onTap` is theirs and is not `pressed` |
