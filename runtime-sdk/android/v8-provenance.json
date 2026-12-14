@@ -17,6 +17,10 @@
     "wasm": {
       "sha256": "781e06bc71d21a40aa4f505d7da420bfef6b1c7ca0d438bdb6e40a30165cee04",
       "bytes": 33759392
+    },
+    "js": {
+      "sha256": "c4d29380a221aff038243e13757a8b33d2302ebace1c1dfc0de852185c499472",
+      "bytes": 25857088
     }
   },
   "profiles": {

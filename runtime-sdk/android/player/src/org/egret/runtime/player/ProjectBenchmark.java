@@ -5,7 +5,6 @@ import android.os.Handler;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -43,7 +42,7 @@ final class ProjectBenchmark {
     double elapsedMs() { return frames * 1000.0 / 120.0; }
 
     void enqueued(PlayerGraphics.Frame frame) throws IOException {
-        ByteBuffer header = ByteBuffer.wrap(frame.bytes).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer header = frame.packet.view();
         if (captures() && WorldProjectPacket.isStreamed(header.getInt(0)))
             throw new IOException("Recording streamed World3D geometry is not supported");
         int expected = Math.min(frames, ProjectReplayTape.FRAMES - 1);
@@ -53,7 +52,11 @@ final class ProjectBenchmark {
                 WorldProjectPacket.incremental(header))
             throw new IOException("Benchmark terminal checkpoint requires a complete frame");
         // Warm and timed live frames retain only the terminal packet. The capture pass owns its own snapshots.
-        if (captures() || expected == ProjectReplayTape.FRAMES - 1) pending = frame;
+        if (captures() || expected == ProjectReplayTape.FRAMES - 1) {
+            // Recording and terminal replay outlive GL acknowledgement.
+            pending = frame.bytes != null ? frame : new PlayerGraphics.Frame(frame.epoch,
+                frame.packet.archive(), frame.pages, frame.geometryBatches, frame.viewport);
+        }
     }
 
     void drawn(EgretPlayerView owner) throws IOException {

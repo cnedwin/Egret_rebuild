@@ -246,12 +246,25 @@ public final class ProjectAssetReadsTest {
             check(entered.await(5, TimeUnit.SECONDS), "I/O did not start");
             for (int id = 2; id <= 8; id++) check(reads.start(id, "json", ProjectAssetReads.Format.BYTES), "Queue limit too low");
             check(!reads.start(9, "json", ProjectAssetReads.Format.UTF8) && !reads.start(2, "json", ProjectAssetReads.Format.UTF8), "Limit or duplicate ignored");
-            for (int id = 1; id <= 8; id++) reads.cancel(id);
+            // Cancel queued reads before interrupting the only worker. Otherwise an unrelated
+            // cancelled notification can be first in posts when the worker resumes immediately.
+            for (int id = 8; id >= 1; id--) reads.cancel(id);
             // Reuse the active ID while its cancelled work is still returning from open().
             check(reads.start(1, "empty", ProjectAssetReads.Format.UTF8), "Cancellation did not release capacity");
             resume.countDown();
             next(posts);
             check("1:".equals(observed[0]) && "".equals(reads.take(1)), "Stale result after cancellation");
+
+            check(reads.start(1, "json", ProjectAssetReads.Format.UTF8), "Could not stage old result");
+            Runnable stale = posts.poll(5, TimeUnit.SECONDS);
+            check(stale != null, "Old result did not reach the owner queue");
+            reads.cancel(1);
+            observed[0] = null;
+            check(reads.start(1, "empty", ProjectAssetReads.Format.UTF8), "Cannot reuse posted ID");
+            stale.run();
+            check(observed[0] == null, "Cancelled notification delivered into the next generation");
+            next(posts);
+            check("1:".equals(observed[0]) && "".equals(reads.take(1)), "Reused ID lost its result");
 
             check(reads.start(1, "json", ProjectAssetReads.Format.UTF8), "Could not start close test");
             Runnable late = posts.poll(5, TimeUnit.SECONDS);

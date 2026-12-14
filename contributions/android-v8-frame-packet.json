@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PlayerFramePacket.java",
+      "originRole": "Android player ownership and bounded reuse of direct frame data detached from the script VM. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

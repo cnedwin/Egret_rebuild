@@ -77,6 +77,11 @@ jobs:
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectAudioClipTest
           "$JAVA_HOME/bin/java" -cp "$replay_test:$player_cp" org.egret.runtime.player.ProjectViewportTest
           "$JAVA_HOME/bin/java" -Djava.library.path="$replay_test" -cp "$replay_test:$player_cp" org.egret.runtime.player.PlayerPcmAudioLazyTest
+          # Check the private cache against its per-record, count and aggregate budgets.
+          "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 -d "$replay_test" \
+            runtime-sdk/android/player/v8/org/egret/runtime/player/ProjectCodeCache.java \
+            runtime-sdk/android/player/test/org/egret/runtime/player/ProjectCodeCacheTest.java
+          "$JAVA_HOME/bin/java" -cp "$replay_test" org.egret.runtime.player.ProjectCodeCacheTest
           # Exercise the same JNI entry as the AAR, using the host CPU for this JVM check.
           cargo build --locked --offline --release --manifest-path runtime-sdk/native/Cargo.toml --target-dir "$replay_test/native-host"
           cc -std=c11 -O2 -shared -fPIC -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
@@ -146,6 +151,25 @@ jobs:
               mkdir "$RUNNER_TEMP/local-release"
               cp "$apk" "$RUNNER_TEMP/local-release/game-trimmed-release.apk"
               cp "$aab" "$RUNNER_TEMP/local-release/game-trimmed-release.aab"
+
+              # The selected revision replaces the original game in every variant.
+              revision_source="$RUNNER_TEMP/revision-source"
+              cp -R runtime-sdk/examples/moon-herbarium "$revision_source"
+              stage_revision() {
+                node runtime-sdk/android/player/stage-revision.mjs --project "$revision_source" \
+                  --store "$RUNNER_TEMP/revisions" --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" | jq -er .path
+              }
+              gradle=("$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app")
+              compatible=$(stage_revision)
+              jq '.requiredV8Features = ["Intl"]' runtime-sdk/examples/moon-herbarium/project.json > "$revision_source/project.json"
+              incompatible=$(stage_revision)
+              if "${gradle[@]}" "-PegretGameRevision=$incompatible" collectEgretAssetsDebug > "$RUNNER_TEMP/rejected.log" 2>&1; then
+                echo "A trimmed AAR accepted an Intl revision" >&2
+                exit 1
+              fi
+              grep -F 'AAR cannot satisfy requiredV8Features' "$RUNNER_TEMP/rejected.log"
+              cp "$incompatible/game/project.json" "$app/src/main/assets/game/project.json"
+              "${gradle[@]}" "-PegretGameRevision=$compatible" collectEgretAssetsDebug
             fi
           done
       - name: Check 16 KB page alignment of the Android products

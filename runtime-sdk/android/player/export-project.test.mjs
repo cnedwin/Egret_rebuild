@@ -7,6 +7,51 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { exportProject } from './export-project.mjs';
 
+test('large emitted scripts use V8 code caching unless the game chooses otherwise', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
+}, async t => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'egret-v8-auto-'));
+  t.after(() => rm(project, {recursive:true, force:true}));
+  await writeFile(path.join(project, 'index.html'), '<script src="game.js"></script>');
+  const manifest = {width:64, height:64, entry:'index.html', pages:[]};
+  for (const [name, size, choice, expected] of [
+    ['small', 64, undefined, undefined], ['large', 256 << 10, undefined, true],
+    ['optOut', 256 << 10, false, false], ['optIn', 64, true, true]
+  ]) {
+    const text = JSON.stringify({...manifest, v8CodeCache:choice});
+    await writeFile(path.join(project, 'project.json'), text);
+    await writeFile(path.join(project, 'main.mjs'), 'globalThis.desc="' + 'x'.repeat(size) + '";');
+    const output = path.join(project, name);
+    await exportProject(project, output, process.env.EGRET_PLAYER_ESBUILD);
+    const game = JSON.parse(await readFile(path.join(output, 'project.json'), 'utf8'));
+    assert.equal(game.v8CodeCache, expected);
+    assert.equal(await readFile(path.join(project, 'project.json'), 'utf8'), text);
+  }
+});
+
+test('automatic cache metadata respects the manifest byte limit and source-map builds', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
+}, async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'egret-v8-size-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const game = {width:64, height:64, entry:'index.html', pages:[], name:'山海'};
+  const emit = async (name, options) => {
+    await writeFile(path.join(dir, 'project.json'), JSON.stringify(game));
+    const out = path.join(dir, name);
+    const result = await exportProject(dir, out, process.env.EGRET_PLAYER_ESBUILD, options);
+    assert.equal(result.v8CodeCache, undefined);
+    return readFile(path.join(out, 'project.json'));
+  };
+  await writeFile(path.join(dir, 'index.html'), '<script src="game.js"></script>');
+  await writeFile(path.join(dir, 'main.mjs'), 'globalThis.desc="' + 'x'.repeat(256 << 10) + '";');
+  await emit('debug', {sourcemap:true});
+  game.name += 'x'.repeat(65536 - Buffer.byteLength(JSON.stringify(game, null, 2) + '\n'));
+  assert.equal((await emit('full')).length, 65536);
+  game.name += 'x';
+  await assert.rejects(emit('over'), /manifest exceeds 64 KiB/);
+  await assert.rejects(access(path.join(dir, 'over')), {code:'ENOENT'});
+});
+
 test('Android export lowers Unicode property literals for trimmed V8, not standard V8', {
   skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
 }, async t => {

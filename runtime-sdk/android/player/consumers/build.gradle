@@ -14,12 +14,28 @@ def player = new java.util.zip.ZipFile(file('libs/egret-player.aar')).withClosea
 }
 
 // Also guard a prebuilt AAR: exporting the sources does not select the VM already in this archive.
-def projectAssets = new groovy.json.JsonSlurper().parse(file('src/main/assets/game/project.json'), 'UTF-8')
-def requiredV8 = projectAssets.requiredV8Features ?: []
+// Use the same game directory that revision.gradle will package for every variant.
+def revisionPath = providers.gradleProperty('egretGameRevision')
+def assetRoot = file(revisionPath.orElse('src/main/assets').get())
+def manifest = new File(assetRoot, 'game/project.json')
+if (java.nio.file.Files.isSymbolicLink(manifest.parentFile.toPath()) ||
+        !java.nio.file.Files.isRegularFile(manifest.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+        manifest.length() > 65536) {
+    throw new GradleException('Invalid game/project.json')
+}
+def projectAssets = new groovy.json.JsonSlurper().parse(manifest, 'UTF-8')
+def declared = projectAssets.containsKey('requiredV8Features')
+def requiredV8 = declared ? projectAssets.requiredV8Features : []
+if (!(requiredV8 instanceof List) || requiredV8.any { !(it in ['Intl', 'WebAssembly']) } ||
+        requiredV8.toSet().size() != requiredV8.size()) {
+    throw new GradleException('Invalid requiredV8Features')
+}
 if ((player.host == 'webview' && !requiredV8.empty) ||
         (player.host != 'standard' && 'Intl' in requiredV8) ||
-        (!player.wasm && (!(projectAssets.requiredV8Features instanceof List) || !projectAssets.requiredV8Features.isEmpty()))) {
-    throw new GradleException("Selected ${player.host} AAR cannot satisfy requiredV8Features: ${requiredV8}")
+        (!player.wasm && (!declared || !requiredV8.empty))) {
+    def host = player.wasm ? player.host : 'JavaScript-only'
+    def requested = declared ? requiredV8 : 'undeclared (WebAssembly must remain available)'
+    throw new GradleException("Selected ${host} AAR cannot satisfy requiredV8Features: ${requested}")
 }
 
 // Only configure a release signer from the submitting application's environment.
@@ -117,7 +133,7 @@ dependencies {
     implementation files(channelLibraries)
 }
 
-if (providers.gradleProperty('egretGameRevision').isPresent()) apply from: 'revision.gradle'
+if (revisionPath.isPresent()) apply from: 'revision.gradle'
 apply from: 'device.gradle'
 
 // Applying the guard to packaging tasks also covers aggregate builds and Gradle

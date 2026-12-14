@@ -3,7 +3,6 @@ package org.egret.runtime.player;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /** UI-thread session control. Frame snapshots own their bytes across JS and GL threads. */
 abstract class ScriptSession {
@@ -37,20 +36,24 @@ abstract class ScriptSession {
 
     void timeoutClose() { owner.finishClose(null, "Project close did not complete within 10 seconds"); }
 
-    final synchronized void commands(int epoch, byte[] bytes, long generationNs, long transferNs) {
+    final void commands(int epoch, byte[] bytes, long generationNs, long transferNs) {
+        packetCommands(epoch, new PlayerFramePacket(bytes), generationNs, transferNs);
+    }
+
+    final synchronized void packetCommands(int epoch, PlayerFramePacket packet, long generationNs, long transferNs) {
         if (owner.ending || epoch != owner.epoch) return;
-        if (bytes == null || bytes.length < 24 || bytes.length > WorldProjectPacket.TEXTURED_LIMIT) {
+        if (packet.length < 24 || packet.length > WorldProjectPacket.TEXTURED_LIMIT) {
             owner.reportFailure("Invalid command length on Android bridge");
             return;
         }
-        ByteBuffer header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer header = packet.view();
         byte[][] batches;
         try {
             if (WorldProjectPacket.isBatch(header.getInt(0))) {
-                geometry.add(epoch, header, bytes);
+                geometry.add(epoch, header, packet.archive());
                 geometryBatchPackets++;
-                geometryBatchBridgeBytes += bytes.length;
-                largestGeometryBatchBytes = Math.max(largestGeometryBatchBytes, bytes.length);
+                geometryBatchBridgeBytes += packet.length;
+                largestGeometryBatchBytes = Math.max(largestGeometryBatchBytes, packet.length);
                 return;
             }
             batches = geometry.finish(epoch, header);
@@ -60,17 +63,17 @@ abstract class ScriptSession {
             return;
         }
         int stage = WorldProjectPacket.stageOffset(header);
-        if (bytes.length > WorldProjectPacket.byteLimit(header.getInt(0)) || stage < 0 || !ProjectViewport.validStage(project.dynamicViewport, project.width, project.height,
+        if (packet.length > WorldProjectPacket.byteLimit(header.getInt(0)) || stage < 0 || !ProjectViewport.validStage(project.dynamicViewport, project.width, project.height,
                 header.getInt(stage + 8), header.getInt(stage + 12))) {
             owner.reportFailure("Frame dimensions differ from the project stage");
             return;
         }
         if (WorldProjectPacket.isStreamed(header.getInt(0))) {
             streamedDraws++;
-            streamedDrawBridgeBytes += bytes.length;
-            largestStreamedDrawBytes = Math.max(largestStreamedDrawBytes, bytes.length);
+            streamedDrawBridgeBytes += packet.length;
+            largestStreamedDrawBytes = Math.max(largestStreamedDrawBytes, packet.length);
         }
-        PlayerGraphics.Frame frame = new PlayerGraphics.Frame(epoch, bytes, pages.snapshot(), batches, owner.requestedFrameViewport());
+        PlayerGraphics.Frame frame = new PlayerGraphics.Frame(epoch, packet, pages.snapshot(), batches, owner.requestedFrameViewport());
         owner.ui.post(() -> owner.enqueue(frame, generationNs, transferNs));
     }
 
