@@ -19,7 +19,7 @@ if __name__ == "__main__":
 
 from ios_distribution import (check_distribution_identity, check_grants, check_manifest_copy,
                               inspect_release, store_options)
-from ios_plugins import stage_extensions, verify_extensions, verify_service_grants
+from ios_plugins import network_profile, stage_extensions, verify_extensions, verify_service_grants
 from ios_symbols import verify_symbols
 
 
@@ -216,8 +216,9 @@ def package(args):
     prepare = ["node", IOS / "prepare.mjs", "--project", project, "--esbuild", esbuild, "--out", scene]
     if args.format != "simulator":
         prepare.append("--private-symbols")
-    if args.network:
-        prepare.extend(["--network", args.network.resolve(strict=True)])
+    network = network_profile(project, args.network)
+    if network:
+        prepare.extend(["--network", network.resolve(strict=True)])
     if args.app_icon:
         prepare.extend(["--app-icon", args.app_icon.absolute()])
     step("prepare", prepare)

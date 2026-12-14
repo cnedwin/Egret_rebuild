@@ -36,6 +36,10 @@ async fn lobby(github: Option<GitHub>) -> String {
         }),
         local: Some(Mutex::new(Registry::new(None, logins))),
         github,
+        #[cfg(feature = "apple-services")]
+        apple: None,
+        #[cfg(feature = "apple-services")]
+        storekit: None,
         live: None,
         gates: Mutex::default(),
         saves: None,

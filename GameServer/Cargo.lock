@@ -367,6 +367,7 @@ version = "0.4.2"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "clap",
  "futures-util",
  "hmac 0.12.1",
@@ -374,6 +375,9 @@ dependencies = [
  "hyper-util",
  "rand 0.9.5",
  "reqwest",
+ "ring",
+ "rustls-pki-types",
+ "rustls-webpki",
  "serde",
  "serde_json",
  "sha2 0.10.9",

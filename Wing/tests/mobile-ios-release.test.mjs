@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { iosPlugins as configuredPlugins } from '../server/rsdk-project.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -70,12 +71,19 @@ test('repeated native exports bind only owned iOS declarations and sync addition
   assert.ok(!fs.existsSync(path.join(dir, 'android/game/native')));
   assert.equal((await cli('sync')).changed, false);
   write(source, config, plugins);
+  const network = JSON.stringify({
+    schemaVersion: 2,
+    origins: ['https://game.example.org'],
+    webSocketRedirects: 'reject'
+  });
+  write(source, 'native/ios/network.json', network);
   fs.unlinkSync(path.join(source, manifest));
   const next = await cli('sync');
   assert.equal(next.changed, true);
   assert.notEqual(first.sha256, next.sha256);
   const { entries } = await portable();
   assert.equal(entries['game/' + config].toString(), plugins);
+  assert.equal(entries['game/native/ios/network.json'].toString(), network);
   assert.equal(entries['game/' + manifest], undefined);
   write(out, 'game/' + config, plugins + '\n');
   await assert.rejects(portable(), /已改变/);
@@ -194,6 +202,49 @@ function storeFixture(t) {
   };
   return { options, proof, ipa, artifact, ios, dest };
 }
+
+test('explicit project origins reach legacy and current packagers and must be in the prepared scene', async t => {
+  const { options, ios } = storeFixture(t);
+  const config = path.join(options.cwd, 'game/native/ios/network.json');
+  const profile = {
+    schemaVersion: 2,
+    origins: ['https://studio.example.org', 'wss://room.example.org'],
+    webSocketRedirects: 'reject'
+  };
+  const run = options.run;
+  let received;
+  options.run = async (exe, args) => {
+    received = args.filter((_, i) => args[i - 1] === '--network');
+    await run(exe, args);
+  };
+  const build = () => buildRsdkIos(options);
+  await build();
+  assert.deepEqual(received, []);
+  options.receipt.tuning = { url: 'https://studio.example.org/tuning.json' };
+  await build();
+  assert.deepEqual(received, [path.join(options.cwd, 'network.json')]);
+  write(options.cwd, 'game/native/ios/network.json', JSON.stringify(profile));
+  await assert.rejects(build(), /回执/);
+  assert.deepEqual(received, [config]);
+  write(ios, 'scene/network-profile.json', JSON.stringify({ ...profile, origins: [profile.origins[0]] }));
+  await assert.rejects(build(), /回执/);
+  write(ios, 'scene/network-profile.json', JSON.stringify(profile));
+  await build();
+  assert.deepEqual(received, [config]);
+  options.receipt.tuning.url = 'https://another.example.org/tuning.json';
+  await assert.rejects(build(), /数值更新/);
+  delete options.receipt.tuning;
+  await build();
+  assert.deepEqual(received, [config]);
+  write(
+    options.cwd,
+    'game/native/ios/network.json',
+    '{"origins":["https://old.example.org"],' + JSON.stringify(profile).slice(1)
+  );
+  await assert.rejects(build(), /network.json/);
+  write(options.cwd, 'game/native/ios/network.json', JSON.stringify({ schemaVersion: 1, origins: profile.origins }));
+  await assert.rejects(build(), /network.json/);
+});
 
 test('store receipts bind the local export, both signing stages, IPA bytes and release check', async t => {
   const { options, proof, ios, ipa } = storeFixture(t);
@@ -339,4 +390,21 @@ test('legacy development kits may omit the new reports, never the development gr
   delete proof.distributionSigned;
   delete proof.exportedApp.developmentProfileVerified;
   await assert.rejects(buildRsdkIos(options), /回执/);
+});
+
+test('Apple services use the same bounded project vocabulary as the signed iOS target', () => {
+  const parse = data => configuredPlugins(Buffer.from(JSON.stringify({ schemaVersion: 1, ...data })));
+  assert.deepEqual(parse({ storeKit: { productIDs: ['island.coin'] }, signInWithApple: {} }), [
+    'signInWithApple',
+    'storeKit'
+  ]);
+  assert.throws(() => configuredPlugins(Buffer.from('{"schemaVersion":1,"signInWithApple":{},"signInWithApple":{}}')));
+  for (const bad of [
+    { storeKit: { productIDs: [] } },
+    { storeKit: { productIDs: ['a', 'a'] } },
+    { signInWithApple: null },
+    { signInWithApple: { key: 'x' } },
+    { constructor: {} }
+  ])
+    assert.throws(() => parse(bad));
 });
