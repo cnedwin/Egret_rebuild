@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+使用编程智能体时，请先读发行包根目录的 `llms.txt`。其中的指南链接固定到该版本的源码提交。
+
 白鹭实验性类型包，依据生命周期规格定义 `CancellationSignal`、`Disposable`／`Releasable`、`Diagnostic` 和 `HostAdapter` 合同。没有包依赖或第三方运行时依赖、DOM／Node 环境全局，也没有宿主初始化副作用。
 
 接收者局部内容测量复用已有只读 `Rectangle2D`，见[边界契约](../../knowledge-base/Cns/docs/显示内容边界契约.md)；不新增契约运行时值或几何类。

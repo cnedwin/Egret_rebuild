@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 `@egret/project` provides a synchronous headless project transaction core: immutable authored snapshots, atomic edits, retained-target restore, durable retry through canonical journals and bounded admission. The private workspace package remains version `0.0.0`; project/history/tool protocols remain `1.0`. It depends on `@egret/contracts` and the exact parser dependency described below. Editor, legacy migration and target delivery acceptance remain separate.
 
 ## Optional atlas metadata planning

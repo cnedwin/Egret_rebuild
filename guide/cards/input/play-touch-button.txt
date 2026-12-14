@@ -1,0 +1,27 @@
+---
+id: play-touch-button
+title: Place a Play touch button before the first frame
+applies: [play, play3d, web]
+triggers: ["game.touchButton","touchButton","touch button position","touch button coordinates","touch button takes its words","missing x and y","touch action button","触屏按钮","技能键","触控按钮","缺少坐标","按钮坐标"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playTouch.ts, line: 36, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playTouch.ts, line: 353, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 2769, commit: 97d7d4b400af984106e7f151ec501597eab96f35, pin: 97d7d4b400af984106e7f151ec501597eab96f35 }
+engine: 97d7d4b400af984106e7f151ec501597eab96f35
+---
+
+# Place a Play touch button before the first frame
+
+In `play` or `play3d`, give each button a label and a centre in **stage units**. Both `x` and `y` must be finite numbers. A key alone fails during setup, even on a desktop where the button would stay hidden. A stick can use a default position. A button needs its own.
+
+For a 960 × 540 stage, put this in `setup(game)` and use the same action as the keyboard:
+
+```js
+game.touchButton('Pulse', { x: 880, y: 460, radius: 36, key: 'space' });
+```
+
+In the update, use `game.keys.down('space')` for a hold or `game.keys.pressed('space')` for a single activation. Place the centre inside the safe area with room for the radius. Adapt it to the actual logical stage. CSS dimensions and framebuffer pixels can both differ.
+
+**Replay.** First launch with keys only. Confirm the scene appears and the action works. On a touch screen, hold movement, tap the button, release, then cancel a second press. Confirm the action clears, restart and try again. Record simulated and physical input separately. For independent HTML controls see `touch-controls`.

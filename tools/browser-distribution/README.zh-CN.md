@@ -2,6 +2,8 @@
 
 [English](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/browser-distribution/README.md) | 简体中文
 
+使用编程智能体时，请先读发行包根目录的 `llms.txt`。其中的指南链接固定到该版本的源码提交。
+
 这两个包分发白鹭引擎已构建的浏览器脚本，每个包都带 ES 模块和传统脚本。按需导入 UI、文字、Spine、工程服务或其他子模块的项目，使用五个模块包中的相应入口。需要确认源码版本时，查看已安装包的 `package.json` 版本，再打开对应标签的 GitHub 发行页。[发行历史](https://github.com/cnedwin/Egret_rebuild/releases)
 
 | 游戏需要 | 安装 | 模块入口 | 可直接部署的脚本 |

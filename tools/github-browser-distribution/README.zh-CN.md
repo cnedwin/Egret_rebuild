@@ -2,6 +2,8 @@
 
 [English](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/github-browser-distribution/README.md) | 简体中文
 
+使用编程智能体时，请先读发行包根目录的 `llms.txt`。其中的指南链接固定到该版本的源码提交。
+
 `@cnedwin/egret-browser` 通过 GitHub Packages 将同一版白鹭引擎的四个 2D 和 World3D 浏览器文件作为一个依赖提供。包的版本号对应 [GitHub 发行版](https://github.com/cnedwin/Egret_rebuild/releases)。独立分发的 `@egret/2d`、`@egret/3d` 和五个模块包继续使用公共 npm。
 
 ## 从 GitHub Packages 安装

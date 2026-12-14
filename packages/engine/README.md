@@ -2,7 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Egret's experimental public facade assembles `@egret/runtime` and `@egret/contracts`. It manages logical lifecycle, display/frame access, CPU assets and exclusive surface reservations; hosts manage physical resources and safe return. The root entry remains DOM-free. The two browser Hosts are separate entries, each imported explicitly: `@egret/engine/webgpu` and `@egret/engine/webgl2`. Engine pins `robust-predicates` 3.0.3 for rendering preparation.
+For a browser game, start with `play` from `@egret/engine/play` or `play3d` from `@egret/engine/webgl2/world3d`. Use the DOM-free root entry for direct resource and display lifecycle control and import graphics hosts separately.
+
+Read `llms.txt` in the installed package. From the game root run `node node_modules/@egret/engine/tools/guide-cli.mjs --card first-playable-world` for offline guidance. Replace the arguments with `init` to add local instructions to an existing game. Existing instructions are preserved.
+
+The engineering previews below are historical. Check the installed `package.json` for the current version.
 
 ## Engineering preview 0.56.0 — recoverable Bitmap resource replacement
 

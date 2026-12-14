@@ -47,7 +47,7 @@ npm start
 | 制作 2D 游戏 | [`play`](knowledge-base/Cns/docs/play.md) 负责创建画布和游戏循环。打开[示例](examples/README.zh-CN.md)，试试输入、碰撞和音效。 |
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 搭建可操作的场景，再用 [World3D](knowledge-base/Cns/docs/world3d.md) 加载 glTF 模型、设置灯光和阴影。 |
 | 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
-| 与 AI 编码助手协作 | 让助手先读 [llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)，再演示玩家操作后场景发生了什么变化。 |
+| 与 AI 编码助手协作 | 让助手先读 [llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)，再演示玩家操作后场景发生了什么变化。参见[离线指南与 npm 包覆盖范围](knowledge-base/Cns/docs/agent-guide.md#开发者的智能体读什么)。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |

@@ -33,6 +33,16 @@
 
 [《暴雨渡口》对照](agent-guide-routing-study.md)记录了两组智能体自行读取的资料，以及玩家在未经精修的游戏开场里实际能做的事。
 
+## 核对第一次操作和重开
+
+当前源码指南共 145 张卡。在源码目录执行 `node tools/egret-guide.mjs --card <id>`，可以单独查看下列卡片。
+
+- `geometry-budget-2d` 演示用三个纯色半透明圆叠出光晕。得分时若捕获阶段的三角形超出预算，可先试这个改法。
+- `hud-geometry-budget` 区分场景捕获和 WebGL2 几何准备。遇到 `WEBGL2_GEOMETRY_RANGE`，先查看底层原因。若指向准备预算，先移除 2D 叠加层复跑，再逐层加回。即使分数还在变化，也要看每次操作后画面有没有更新。
+- `play-touch-button` 给出完整的 `game.touchButton` 调用。即使先在桌面上用键盘试玩，也要用舞台坐标填齐按钮中心的横、纵坐标。
+
+2026 年 12 月 14 日，四份首稿副本在 Windows 的 Chrome 157 上使用白鹭 7.2.5 和 SwiftShader WebGL2，画面为 960 × 540。三份把径向光晕换成纯色圆叠加，一份补齐按钮坐标。沿各自原路线回放 20 秒，四份均无页面异常，操作后画面可见变化，重开后再次操作也都生效。其中一份重开后用浏览器模拟触摸。此次验证针对改法，保留了原始首稿。新首稿、真机触控和玩家偏好仍需分别验证。
+
 ## 试玩并在修改工程后复跑
 
 给智能体一份本地构建和一个可信、可独立运行的试玩脚本。用 [`verify-game` 的浏览器操作接口](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/verify-game.mjs) 操作实际呈现的控件。确认游戏反馈后，依次用 `player.checkpoint(name)` 记录 `first-action`、`restart` 和 `first-action-after-restart`。仓库提供[点亮信标的示例和脚本](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/agent-playtest)。用现有[单文件构建](single-file.md)生成 `egret2d.mjs`，再将示例 HTML 和游戏模块复制到同一个构建目录。
@@ -94,18 +104,46 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ### 检索对照与发行检查
 
-2026 年 12 月 14 日的[成对记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json)用相同问题对照了 `34299ab1` 和新版的第一张卡。40 条开发用例从 9 条命中目标编号提高到 40 条。指南新增 27 张卡，共 143 张，部分目标卡在旧版中尚不存在。另取 12 条新问法，首次命中从 2 条提高到 10 条，漏掉了撤销后的提示和静止标题。补充口语表达后复跑，同组 12 条均命中。只有首次结果反映对新问法的识别能力。这些数据同时受覆盖面和排序影响，不能用来评价生成游戏的品质。下文的三项模板规则回放已单独通过。
+2026 年 12 月 14 日的[成对记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json)用相同问题对照了 `34299ab1` 和新版的第一张卡。40 条开发用例从 9 条命中目标编号提高到 40 条。当次修订新增 27 张卡，共 143 张，部分目标卡在旧版中尚不存在。另取 12 条新问法，首次命中从 2 条提高到 10 条，漏掉了撤销后的提示和静止标题。补充口语表达后复跑，同组 12 条均命中。只有首次结果反映对新问法的识别能力。这些数据同时受覆盖面和排序影响，不能用来评价生成游戏的品质。下文的三项模板规则回放已单独通过。
 
 执行 `node --test tests/repository/guide-context.test.mjs` 检查任务集。复做对照时，取 `tests/repository/guide-requests.json` 中的相同问题，分别用各版自己的 `answer(loadCards(), query)`，记录首个编号或未命中。引擎正式发布前检查索引、卡片、API 参考和浏览器压缩包内的提交链接。Wing 通过 MCP 检查随包指南，并从两个解包后的注册表归档中执行检索。已发行版本保留原有链接。
 
 ## 开发者的智能体读什么
+
+### 2026 年 12 月 14 日的已发行包
+
+从公共 npm 安装后，先确认本地包里有什么，再让智能体读取。7.2.5 的五个模块包（`@egret/engine`、`runtime`、`contracts`、`project`、`spine`）均未附指南，可在线查看 [7.2.5 入口](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt)和[卡片索引](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt)。`@egret/2d` 和 `@egret/3d` 的 7.2.5 包根目录都含 `llms.txt`，里面的链接固定到发行提交，卡片需联网读取。
+
+本地安装 `@egret/wing@1.0.6` 后，可运行 `node node_modules/@egret/wing/vendor/egret-knowledge/tools/egret-guide.mjs --card first-playable-world`。该版附带 116 张卡片，此路径对应这个版本的包结构。源码指南更新不会改变已经安装的副本。
+
+### 不使用 Wing 的离线项目
+
+下述流程适用于当前源码构建。上文的公共 7.2.5 包保持原样。请使用经核验且在 `release.json` 中列出 `agentTools` 的引擎发行归档。按包名运行前请先确认官方包已上线。
+
+- 新建项目。安装官方建项工具后，运行 `npm create egret my-game` 创建弹板游戏，或运行 `npm create egret my-game -- --3d` 创建滚球游戏。进入目录，执行 `npm install` 和 `npm start`。工具会固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上离线指南。从该目录打开智能体即可。游戏运行不依赖这些开发文件。
+- 已有项目。如果安装的引擎含 `tools/guide-cli.mjs`，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。旧版引擎可以单独安装 `@egret/guide` 归档作为开发依赖，使用本地 `egret-guide` 命令。两种入口均支持主动执行 `init`，只补缺失的指令文件。已有文件原样保留，若 `.egret` 已存在则在写入前停止。已有自定义指令的项目可以将下面的检索命令加入智能体实际读取的文件。仅安装依赖不会改写游戏。
+- 新构建的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
+
+在已创建或初始化的游戏根目录运行以下命令。案例目录可离线查询，打开原始代码链接需要联网。
+
+```sh
+node .egret/tools/guide-cli.mjs --card first-playable-world
+node .egret/tools/guide-cli.mjs "game.touchButton" --budget 800
+node .egret/tools/guide-cli.mjs --cases
+node .egret/tools/guide-cli.mjs --case cloudlight-watch
+node .egret/tools/guide-cli.mjs --phase content --genre driving
+```
+
+每次发行都将复核后的卡片、案例目录和同一份检索代码一起打包。新经验沿用下文的[复核流程](#循环)。只分发已经纳入仓库的卡片，项目工具不会向引擎团队上传玩法或源文件。
+
+### 阅读引擎源码目录
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 按任务、发布目标和宿主引导新建或修改游戏。选玩法时用 `node tools/egret-guide.mjs --area genre 生活模拟` 限定领域。用 `--area workflow` 查询 Wing、EGS、RSDK、抖音和白鹭 5 迁移。遇到未知迁移诊断码时请核对 Migrate 自身的报告。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：
 
 - [`guide/index.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/index.txt) 列出各个领域，每个领域一行，写明卡片数和它们回答什么问题。`guide/areas/<领域>.txt` 列出一个领域的卡片，每张一行：卡片 id、它适用的引擎用法（`play`、`play3d`、`engine`、`world3d`、`web`），以及它回答什么问题。一个领域就是一个卡片文件夹，所以卡片再多，索引也不会变大；每一层都保持在 150 行和 1,500 个 token 以内。
 - `guide/cards/<area>/<id>.txt` 是一个主题，打印出来不超过 800 个 token：简短的规则、一个最小示例，以及规则所依据的测量结果或总结出它的游戏。
 - `node tools/egret-guide.mjs <问题>` 在预算内（默认 2,500 个 token，用 `--budget` 调整）打印最匹配的至多三张卡片。问题可以是英文或中文的词语、引擎名字、错误码或 devtools 提示 id。`--card <id>` 打印一张卡片，`--list` 打印领域索引，`--list <领域>` 打印一个领域的卡片，`--list all` 打印所有领域。
-- `node tools/egret-guide.mjs --full --out <文件>` 把索引、各领域和所有卡片写成一个文件，供只接受单个文件的工具使用。它是构建产物，不提交到仓库。
+- `node tools/egret-guide.mjs --full --out <文件>` 把索引、各领域和所有卡片写成一个文件，供只接受单个文件的工具使用。请只指定一个新文件。重复指定输出选项或使用已有文件都会被拒绝。导出文件不提交到仓库。
 - `node tools/egret.mjs` 把同一份指南做成给智能体用的一个命令：`guide <问题>`、`card <id>`、`list [<领域> | all]`，以及 `explain <错误码>`：它先打印运行时为这个错误码写的中英文句子，再打印提到这个错误码的卡片。
 - 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。每次刷新副本都会整体替换这部分，指南删掉的卡片也随之消失。`--no-agent-kit` 不带指南。
 - `node vendor/egret.mjs check` 在运行游戏之前读游戏自己的文件（`vendor/` 之外），找智能体用这个引擎时最常犯的错误。它报告：

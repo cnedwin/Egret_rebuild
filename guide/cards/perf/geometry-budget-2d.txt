@@ -1,8 +1,8 @@
 ---
 id: geometry-budget-2d
 title: A 2D frame goes black or freezes when shapes exhaust the geometry budget
-applies: [play, engine, web]
-triggers: ["blank screen after glow", "2d geometry budget", "triangle limit", "too many triangles", "radial gradients", "gradient glow", "2d shapes go black", "三角形超限", "三角形上限", "三角形", "渐变光圈", "径向渐变", "画面黑屏", "几何预算"]
+applies: [play, play3d, engine, web]
+triggers: ["offscreen sprites", "offscreen geometry", "drawing budget", "sprite budget", "glowing ring", "parallax scenery", "滚屏", "屏外精灵", "没入镜", "绘制预算", "卷轴远景", "首帧黑屏", "blank screen after glow", "2d geometry budget", "triangle limit", "too many triangles", "radial gradients", "gradient glow", "2d shapes go black", "三角形超限", "三角形上限", "三角形", "渐变光圈", "径向渐变", "画面黑屏", "几何预算"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/sharedFrameCapture.ts, line: 351, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
@@ -12,11 +12,20 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # A 2D frame goes black or freezes when shapes exhaust the geometry budget
 
-A 2D frame capture allows 65,536 mesh triangles. `FRAME_BUDGET_EXCEEDED` also covers other limits. Read the full error and stack. If the failing budget is triangles, compare the geometry attached before the action with the geometry attached when it succeeds. Check both startup and the first frame with the effect active.
+Before decorating a scrolling level, keep the player, a nearby obstacle and the first reward on stage. Add the next section as it approaches and detach distant scenery. Compare the starting view, a successful first action with overlapping effects, and a second action after release.
 
-In Windlamp Post, three radial fills made up 33,124 of the distant station's 33,593 triangles. The first lantern's new glow alone added 16,384 triangles. The last object refused was an unchanged hidden marker worth 61 triangles. The rejected subtotal describes how far the capture got; it does not include later objects and is not a GPU timing measurement.
+A 2D frame capture allows 65,536 mesh triangles, including a Play3D HUD on that stage. Reusing a mesh saves storage but each occurrence still contributes triangles. `FRAME_BUDGET_EXCEEDED` also covers other limits. Read the full error and stack. If the failing budget is triangles, compare the geometry attached before the action with the geometry attached when it succeeds. For a WebGL2 preparation failure see `hud-geometry-budget`.
 
-- Replace large decorative radial fills with a bright core and a few flat translucent shapes. Build the effect once and switch it on for the action.
+In Windlamp Post, three radial fills made up 33,124 of the distant station's 33,593 triangles. The first lantern's new glow alone added 16,384 triangles. The last object refused was an unchanged hidden marker worth 61 triangles. The rejected subtotal describes how far the capture got. It does not include later objects and is not a GPU timing measurement.
+
+For a glow at `(x, y)` with a positive radius, draw flat discs on the effect's own graphics. Build the graphic once and animate the sprite. Repeating these commands without clearing the graphic accumulates geometry.
+
+```js
+for (const [scale, opacity] of [[1, 0.10], [0.54, 0.22], [0.22, 0.44]]) {
+  graphics.beginFill(color, alpha * opacity).drawCircle(x, y, radius * scale).endFill();
+}
+```
+
 - Attach distant sections as they are needed, and remove them when they leave play. Moving an attached object off camera or hiding it can still leave its geometry in the count.
 - Replay the same action from the same start. Check that the new frame renders, the result stays visible, and the next input still works.
 

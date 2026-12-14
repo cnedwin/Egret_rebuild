@@ -2,6 +2,8 @@
 
 English | [简体中文](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/github-browser-distribution/README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 `@cnedwin/egret-browser` groups the four prebuilt 2D and World3D browser files from one Egret release in a single GitHub Packages dependency. Its package version identifies the matching [GitHub release](https://github.com/cnedwin/Egret_rebuild/releases). The separate `@egret/2d`, `@egret/3d` and five modular packages use the public npm registry.
 
 ## Install from GitHub Packages

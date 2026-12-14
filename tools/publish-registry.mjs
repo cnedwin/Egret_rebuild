@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs]
-//                                        [--trusted] [--dry-run | --verify-only]
+//                                        [--agent-tools] [--trusted] [--dry-run | --verify-only]
 // Publishes the five registry archives of a release to the public npm registry, each after those it depends on. The
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
 // published every archive is held to the size and SHA-256 that release.json records, and its manifest to the release's
@@ -14,6 +14,7 @@
 // With --product, the directory holds a product release record and its archives. RSDK, Egret Migrate and EGS
 // use separate records and the same public registry byte checks.
 import fs from 'node:fs';
+import { AGENT_PACKAGES } from './agent-kit/stage.mjs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
@@ -60,13 +61,22 @@ export function archiveManifest(file) {
  * The registry archives of the release in `directory`, each held to what release.json records. Returns, in the order
  * they are published, each package's name, version, file, tag and the integrity npm will report for it.
  */
-export function checkRegistryRelease(directory) {
+export function checkRegistryRelease(directory, agentTools = false) {
   const release = JSON.parse(fs.readFileSync(path.join(directory, 'release.json'), 'utf8'));
   const { version } = release;
   if (typeof version !== 'string' || !RELEASE_VERSION.test(version))
     throw refuse('REGISTRY_VERSION', 'release.json names no release version');
   const expected = RELEASE_PACKAGES.map(name => '@egret/' + name);
-  const rows = release.registry ?? [];
+  const rows = [...(release.registry ?? [])];
+  if (agentTools) {
+    if (
+      !/^[a-f0-9]{40}$/.test(release.guideCommit) ||
+      (release.sourceCommit !== undefined && release.guideCommit !== release.sourceCommit)
+    )
+      throw refuse('REGISTRY_GUIDE', 'Mismatched guide source commit');
+    expected.push(...AGENT_PACKAGES);
+    rows.push(...(release.agentTools ?? []));
+  }
   if (JSON.stringify(rows.map(row => row.name)) !== JSON.stringify(expected))
     throw refuse('REGISTRY_PACKAGES', 'release.json does not list the registry archives of ' + expected.join(', '));
   return rows.map(row => {
@@ -210,6 +220,7 @@ export function publishRegistry({
   release,
   browser,
   product,
+  agentTools = false,
   trusted = false,
   dryRun = false,
   verifyOnly = false,
@@ -217,9 +228,10 @@ export function publishRegistry({
   inspect = publishedIntegrity
 }) {
   if (verifyOnly && dryRun) throw refuse('REGISTRY_OPTIONS', 'choose either --verify-only or --dry-run');
-  if (product !== undefined && browser !== undefined)
-    throw refuse('REGISTRY_OPTIONS', 'a product release has no browser packages');
-  const packages = product !== undefined ? checkProductRelease(release, product) : checkRegistryRelease(release);
+  if (product !== undefined && (browser !== undefined || agentTools))
+    throw refuse('REGISTRY_OPTIONS', 'a product release has no engine companions');
+  const packages =
+    product !== undefined ? checkProductRelease(release, product) : checkRegistryRelease(release, agentTools);
   if (browser !== undefined) packages.push(...checkBrowserRelease(release, browser));
   // A trusted publisher has no login to show: npm exchanges the job's OIDC token when it publishes.
   if (trusted) assertTrustedPublishing();
@@ -247,12 +259,13 @@ export function publishRegistry({
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const usage =
     'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs]' +
-    ' [--trusted] [--dry-run | --verify-only]';
+    ' [--agent-tools] [--trusted] [--dry-run | --verify-only]';
   const args = process.argv.slice(2),
     options = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--dry-run' && !('dryRun' in options)) options.dryRun = true;
     else if (args[i] === '--verify-only' && !('verifyOnly' in options)) options.verifyOnly = true;
+    else if (args[i] === '--agent-tools' && !('agentTools' in options)) options.agentTools = true;
     else if (args[i] === '--trusted' && !('trusted' in options)) options.trusted = true;
     else if (args[i] === '--browser' && args[i + 1] !== undefined && !('browser' in options))
       options.browser = path.resolve(args[++i]);
