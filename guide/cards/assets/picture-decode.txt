@@ -1,18 +1,21 @@
 ---
 id: picture-decode
-title: Diagnose WebP covers and interrupted picture loads
+title: Diagnose PNG credentials, WebP covers and interrupted loads
 applies: [play, web]
-triggers: ["game.image","webp cover","webp 加载","封面解码","图片解码失败","图片加载取消"]
+triggers: ["game.image","game.loadTexture","PNG caBX","PNG 加载失败","内容凭证","webp cover","webp 加载","封面解码","图片解码失败","图片加载取消"]
 local: []
 evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 60, commit: 6a01409771121aae443c6c4211cb5f18e46acb8d, pin: 6a01409771121aae443c6c4211cb5f18e46acb8d }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 307, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
-engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+engine: 6a01409771121aae443c6c4211cb5f18e46acb8d
 ---
 
-# Diagnose WebP covers and interrupted picture loads
+# Diagnose PNG credentials, WebP covers and interrupted loads
 
-Use `await game.image(url, options)` for a browser picture. Inspect response bytes, size and decoder support before changing the extension. PNG remains strictly checked. Limit concurrent work and expose a retry for unsupported or failed responses.
+Use `await game.image(url, options)` for a browser picture. Inspect response bytes, size and decoder support before changing the extension. Limit concurrent work and expose a retry for unsupported or failed responses.
 
-**Replay.** Try a valid WebP, an HTML error body and cancellation during setup. Relaunch and check exactly one valid image appears, with no late result from the old game.
+For browser game URL textures in 7.2.6, game.loadTexture and Play's game.image accept one nonempty caBX chunk before the first IDAT in a non-interlaced 8-bit RGB or RGBA PNG. Every CRC must pass. The original still counts toward 8 MiB and 1,024 chunks. This displays pixels without authenticating credentials. The strict PNG provider and resource manifest path still reject this chunk. For those paths or 7.2.5, keep the original and export a separate compatible copy. Compare decoded pixels and update the copy's manifest digest.
 
-先检查响应内容与解码能力。关闭后重试不能挂回旧图片。
+**Replay.** Compare a valid PNG with duplicate caBX and bad-CRC controls. Only the valid PNG should load. Try a valid WebP, an HTML error body and cancellation during setup. Relaunch and check exactly one valid image appears, with no late result from the old game.
+
+先核对版本、加载入口和图片内容。7.2.6 的浏览器游戏网址加载可显示非交错的 8 位 RGB 或 RGBA PNG。首个 IDAT 前仅允许一个非空 caBX，所有块的 CRC 都须通过，加载不会验证凭证真伪。严格解码路径请保留原图，另存兼容副本，核对像素并更新摘要。关闭后重试不能挂回旧图片。

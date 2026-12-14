@@ -5,14 +5,17 @@ applies: [engine, web]
 triggers: ["Wing APK","Wing HAP","Wing IPA","Wing mobile runtime","原生应用","离线 H5","原生 APK","鸿蒙打包"]
 local: []
 evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wing-mobile-builds.md, line: 5, commit: 6a01409771121aae443c6c4211cb5f18e46acb8d, pin: 6a01409771121aae443c6c4211cb5f18e46acb8d }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wing-mobile-builds.md, line: 5, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
-engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+engine: 6a01409771121aae443c6c4211cb5f18e46acb8d
 ---
 
 # Choose the mobile host before building a Wing game
 
-Check the installed mobile command for `--runtime native` and `--runtime h5` before choosing a path. The Wing 1.0.6 release and a checkout with newer mobile code can share the same version string. On the dual-runtime CLI, native is the default. Run `egret-wing mobile doctor android --format apk` for a portable game. A missing native kit or incompatible entry is a blocker. For a page depending on the DOM, explicitly select `--runtime h5`. The older offline web exporter does not prove native support.
+Check the installed mobile command for `--runtime native` and `--runtime h5` before choosing a path. Compare the selected engine and installed kit before packaging. On the dual-runtime CLI, native is the default. Run `egret-wing mobile doctor android --format apk` for a portable game. A missing native kit or incompatible entry is a blocker. For a page depending on the DOM, explicitly select `--runtime h5`. The older offline web exporter does not prove native support.
+
+For a native 3D game, run the material and lifecycle checks in the rsdk-portable card before release.
 
 **Replay.** Inspect the receipt and the running host. Start offline, touch a control, background the app and resume. Check the save after relaunch.
 
-先看本机命令支持哪些运行时。原生构建失败要报告，不能悄悄换成网页壳。
+核对本机命令、所选引擎和套件版本。支持双运行时的命令默认原生发行，离线网页需显式选 H5。原生构建失败要报告，不能悄悄换成网页壳。
