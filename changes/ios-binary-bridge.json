@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-13",
+  "date": "2026-12-14",
   "en": {
     "title": "Direct iOS asset transfers and reusable frame storage",
     "body": "The iOS player hands binary reads and decoded image and text pixels directly to JavaScriptCore. Bounded frame buffers reuse CPU snapshots after their last reader and Metal uploads after command completion. Existing games keep the same APIs and the legacy text path."
