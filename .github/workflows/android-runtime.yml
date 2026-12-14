@@ -151,6 +151,25 @@ jobs:
               mkdir "$RUNNER_TEMP/local-release"
               cp "$apk" "$RUNNER_TEMP/local-release/game-trimmed-release.apk"
               cp "$aab" "$RUNNER_TEMP/local-release/game-trimmed-release.aab"
+
+              # The selected revision replaces the original game in every variant.
+              revision_source="$RUNNER_TEMP/revision-source"
+              cp -R runtime-sdk/examples/moon-herbarium "$revision_source"
+              stage_revision() {
+                node runtime-sdk/android/player/stage-revision.mjs --project "$revision_source" \
+                  --store "$RUNNER_TEMP/revisions" --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" | jq -er .path
+              }
+              gradle=("$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app")
+              compatible=$(stage_revision)
+              jq '.requiredV8Features = ["Intl"]' runtime-sdk/examples/moon-herbarium/project.json > "$revision_source/project.json"
+              incompatible=$(stage_revision)
+              if "${gradle[@]}" "-PegretGameRevision=$incompatible" collectEgretAssetsDebug > "$RUNNER_TEMP/rejected.log" 2>&1; then
+                echo "A trimmed AAR accepted an Intl revision" >&2
+                exit 1
+              fi
+              grep -F 'AAR cannot satisfy requiredV8Features' "$RUNNER_TEMP/rejected.log"
+              cp "$incompatible/game/project.json" "$app/src/main/assets/game/project.json"
+              "${gradle[@]}" "-PegretGameRevision=$compatible" collectEgretAssetsDebug
             fi
           done
       - name: Check 16 KB page alignment of the Android products

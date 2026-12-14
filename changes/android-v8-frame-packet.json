@@ -2,10 +2,10 @@
   "date": "2026-12-13",
   "en": {
     "title": "Fewer frame copies and automatic caching for large Android games",
-    "body": "The V8 player can send a detached direct buffer to the renderer after one copy. Large exported scripts automatically use the private compiled-script cache when space permits. The total disk budget stays at 8 MiB."
+    "body": "The V8 player can send a detached direct buffer to the renderer after one copy. Large exported scripts automatically use the private compiled-script cache when space permits. The total disk budget stays at 8 MiB. A reviewed JavaScript-only VM is available for games with an explicit empty feature list. Gradle also checks replacement game revisions."
   },
   "zh": {
     "title": "Android 游戏减少帧数据复制并自动缓存大型脚本",
-    "body": "V8 播放器可在一次复制后将独立的直接缓冲区交给渲染器。空间允许时，导出的大型脚本自动启用私有编译缓存。磁盘总预算保持 8 MiB。"
+    "body": "V8 播放器可在一次复制后将独立的直接缓冲区交给渲染器。空间允许时，导出的大型脚本自动启用私有编译缓存。磁盘总预算保持 8 MiB。明确声明空特征列表的游戏可使用已核准的纯 JavaScript 虚拟机。Gradle 也会核验替换后的游戏修订版。"
   }
 }

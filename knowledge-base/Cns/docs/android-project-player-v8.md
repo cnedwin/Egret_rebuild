@@ -22,7 +22,7 @@ node runtime-sdk/android/player/build-aar.mjs --project path/to/game --v8-cache 
 
 声明 `Intl` 会选择标准版；只声明 WebAssembly 时选择裁剪版。未声明仍默认选择裁剪版，也可明确指定标准版。声明 `Intl` 后，AAR 构建和导出的 Gradle 工程都会拒绝裁剪版。声明内置 V8 能力后也会拒绝显式选择 WebView。采用系统 WebView 的游戏应在目标设备核验它实际提供的能力。
 
-Wing 和 AAR 构建器会自动查找 V8 缓存中已核准的 arm64 二进制文件。未声明需求或要求 WebAssembly 的游戏保留 WebAssembly。只有整个游戏明确声明 `"requiredV8Features": []` 时才能选用更小的纯 JavaScript 版本。复用 AAR 时，Gradle 和嵌入式播放器也会核对这项约束。标准版保留 ICU。缓存中没有匹配的构建时，使用兼容的 Maven 发行版。已安装构建的摘要不符或缺少配套许可声明时，打包会停止。Wing 会在生成的游戏代码中查找特征名称。两项均未发现时，Wing 省略声明，播放器保留 WebAssembly。静态扫描无法排除间接使用。
+Wing 和 AAR 构建器会自动查找 V8 缓存中已核准的 arm64 二进制文件。未声明需求或要求 WebAssembly 的游戏保留 WebAssembly。只有整个游戏明确声明 `"requiredV8Features": []` 时才能选用更小的纯 JavaScript 版本。复用 AAR 时，Gradle 和嵌入式播放器也会核对这项约束。用 `-PegretGameRevision` 替换原游戏时，Gradle 核对所选修订版的清单。标准版保留 ICU。缓存中没有匹配的构建时，使用兼容的 Maven 发行版。已安装构建的摘要不符或缺少配套许可声明时，打包会停止。Wing 会在生成的游戏代码中查找特征名称。两项均未发现时，Wing 省略声明，播放器保留 WebAssembly。静态扫描无法排除间接使用。
 
 两个 Maven arm64 版本都启用指针压缩、WebAssembly 和上游 V8 的 Temporal 编译选项，GN 配置仅在国际化开关上有差异。确定依赖时应检查 `String.localeCompare` 等与语言有关的方法、可选 WebAssembly 解码器、延迟加载脚本和第三方库。语言行为尚未核实时，优先使用标准版。编译缓存身份包含实际加载的 Javet 和 V8 版本、虚拟机参数、ABI、宿主档位及所选虚拟机二进制文件或 Maven 归档的 SHA-256。
 
@@ -34,7 +34,7 @@ Wing 和 AAR 构建器会自动查找 V8 缓存中已核准的 arm64 二进制�
 
 播放器在链接时移除不可达的私有代码并隐藏静态库符号。每次构建 AAR 都会将 `libegret_player.so` 的导出函数与 Java 源码生成的 JNI 头文件逐一核对。播放器的链接步骤不会改写虚拟机。上表记录的是原有 Maven 构建的数据。
 
-保留 WebAssembly 的参考构建将 arm64 虚拟机从 62,039,024 字节缩至 33,759,392 字节。对相同对象文件取消导出限制后重新链接，产物为 61,957,344 字节。精简构建只导出原有的 215 个 JNI 名称。单独为 JNI 启用 ThinLTO 后体积增加至 33,792,176 字节，因此选用常规链接。纯 JavaScript 变体在登记独立摘要前仅用于构建实验。缺少这个变体时，空特征列表仍保留 WebAssembly。
+保留 WebAssembly 的参考构建将 arm64 虚拟机从 62,039,024 字节缩至 33,759,392 字节。对相同对象文件取消导出限制后重新链接，产物为 61,957,344 字节。精简构建只导出原有的 215 个 JNI 名称。单独为 JNI 启用 ThinLTO 后体积增加至 33,792,176 字节，因此选用常规链接。已核准的纯 JavaScript 构建同时采用 `-Os` 并移除 WebAssembly，体积为 25,857,088 字节，导出的 215 个 JNI 名称完全一致。缺少这个变体时，空特征列表仍保留 WebAssembly。
 
 Wing 自动为原生独立发行 APK 选择紧凑打包。直接用 Gradle 构建导出的工程时仍默认直接加载。要分发较小的独立 APK，运行 `gradle assembleRelease -PegretApkPackaging=compact`。每个档位的两种包只含一个字节相同的虚拟机 ELF。安装紧凑包时，系统会额外解压这个 ELF 和渲染库；直接加载包从对齐的 APK 原位读取。两种配置的 AAB 所生成的分包均保持直接加载。
 
