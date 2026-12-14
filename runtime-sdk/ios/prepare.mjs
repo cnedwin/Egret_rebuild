@@ -93,8 +93,6 @@ try {
   // Use the same AbortController contract as the bare Android V8 host. iOS supplies its timer callbacks.
   const bootstrap = await readFile(path.join(root,'runtime-sdk/android/player/v8/project-bootstrap.js'),'utf8');
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
-  if (!values.entry && !project) await writeReferenceAssets(stage);
-  else await stageIosAssets(stage,project?.assets);
   const usesNativePages = Object.values(result.metafile.outputs).some(output =>
     Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
       path.resolve(file)===path.join(root,'runtime-sdk/project/native-world-pages.mjs')));
@@ -102,7 +100,12 @@ try {
     Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
       path.resolve(file)===path.join(path.dirname(gameEntry),'wing-world.mjs')));
   // Older Wing exports have no model declaration or world-only slot guarantee.
-  if (project?.nativeModels && usesNativePages && usesWingWorld) await prepareAstc(stage);
+  if (!values.entry && !project) await writeReferenceAssets(stage);
+  else {
+    const cache=process.platform==='darwin' && !!project?.nativeModels && usesNativePages && usesWingWorld;
+    const savings=await stageIosAssets(stage,project?.assets,cache);
+    if (cache) await prepareAstc(stage,savings);
+  }
   // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
   if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');
   if (project?.nativeMetal !== undefined) {

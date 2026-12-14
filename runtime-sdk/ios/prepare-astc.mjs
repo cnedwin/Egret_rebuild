@@ -5,6 +5,7 @@ import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {deflateRawSync} from 'node:zlib';
 import {MAX_GLB_BYTES} from '../project/glb-container.mjs';
 
 const MiB=1024*1024;
@@ -59,7 +60,7 @@ function compiler(dir) {
 // Originals are still required by the game's image API and recovery. Limit
 // additional distribution bytes and never resample a larger requested page
 // down to a cached size. Wing's distinct smaller bases have separate hashes.
-export async function prepareAstc(stage) {
+export async function prepareAstc(stage,archiveSavings=0) {
   if(process.platform!=='darwin')return;
   const assets=JSON.parse(await readFile(join(stage,'assets.json'),'utf8'));
   const images=new Map(),seen=new Set();
@@ -90,17 +91,21 @@ export async function prepareAstc(stage) {
     // reuse only tails that passed the independent smaller-base quality check.
     const queue=[...images.values()].sort((a,b)=>Number(b.shared)-Number(a.shared)||a.length-b.length);
     const limit=Math.min(10*MiB,Math.max(MiB,Math.floor(scanned/4)))-128*1024;
+    // Already-compressed blocks often survive ZIP almost intact. Reinvest
+    // only part of measured media savings and retain a small model allowance.
+    const archiveLimit=Math.max(MiB,Math.floor(scanned/16),Math.floor(archiveSavings*7/8));
+    let archiveBytes=0;
     const pages={},files=new Map();
     let bytes=0,chains=0,peakRms=0,logicalBytes=0;
     for(const {file,offset,length,hash,shared} of queue) {
-      if(limit-bytes<21872)break;
+      if(limit-bytes<21872||archiveLimit-archiveBytes<21872)break;
       const input=(await readFile(file)).subarray(offset,offset+length);
       if(digest(input)!==hash)throw Error('Staged image identity changed');
-      const budget=Math.min(limit-bytes,queue.length>8&&!shared ? MiB : 8*MiB);
+      const budget=Math.min(limit-bytes,2*(archiveLimit-archiveBytes),queue.length>8&&!shared ? MiB : 8*MiB);
       const result=spawnSync(tool,[String(budget)],{input,timeout:15_000,maxBuffer:9*MiB});
       if(result.status!==0)continue;
       const data=result.stdout;
-      let chain;
+      let chain,cost;
       for(let at=0;at+52<=data.length;) {
         const w=data.readUInt32LE(at), h=data.readUInt32LE(at+4), length=data.readInt32LE(at+8);
         const rms=data.readDoubleLE(at+12), key=data.subarray(at+20,at+52).toString('hex');
@@ -108,19 +113,24 @@ export async function prepareAstc(stage) {
         if(length>0){
           if(length>data.length-at||length>limit-bytes)break;
           chain=data.subarray(at,at+length);
+          cost=undefined;
           at+=length;
         }
         if(!chain||!length||-length>chain.length||!(rms>=0&&rms<=5))break;
-        const group=pages[w+'x'+h]??={};
-        if(Object.hasOwn(group,key))continue;
+        const size=w+'x'+h;
+        if(Object.hasOwn(pages[size]??{},key))continue;
         const start=chain.length-Math.abs(length);
         const owner=digest(chain);
         if(!files.has(owner)){
+          cost??=deflateRawSync(chain).length;
+          if(cost>archiveLimit-archiveBytes)continue;
+          archiveBytes+=cost;
           const id=files.size;
           await writeFile(join(stage,'astc-'+id+'.data'),chain,{flag:'wx'});
           files.set(owner,id);
           bytes+=chain.length;
         }
+        const group=pages[size]??={};
         group[key]=[files.get(owner),start,start ? digest(chain.subarray(start)) : owner];
         logicalBytes+=Math.abs(length);
         chains++;
@@ -128,6 +138,6 @@ export async function prepareAstc(stage) {
       }
     }
     if(chains)await writeFile(join(stage,'astc-pages.json'),JSON.stringify({version:1,pages})+'\n',{flag:'wx'});
-    return {chains,files:files.size,bytes,limit,peakRms,saved:logicalBytes-bytes};
+    return {chains,files:files.size,bytes,limit,archiveBytes,archiveLimit,peakRms,saved:logicalBytes-bytes};
   } finally { await rm(temp,{recursive:true,force:true}); }
 }

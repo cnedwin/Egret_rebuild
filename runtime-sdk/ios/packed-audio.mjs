@@ -36,12 +36,13 @@ function convert(input, output, format, codec) {
 
 // Only the staging copy is replaced. The original manifest size and digest
 // identify the logical WAV, while these additional fields identify its CAF.
-export async function packAudio(staged) {
+export async function packAudio(staged,measure) {
   if (process.platform !== 'darwin') return;
   const file = path.resolve(staged);
   const info = await lstat(file);
   if (!info.isFile() || info.size < 256 || info.size > limit) return;
-  const original = pcm(await readFile(file));
+  const input = await readFile(file);
+  const original = pcm(input);
   if (!original) return;
   const dir = await mkdtemp(path.join(path.dirname(file),'.audio-'));
   try {
@@ -61,6 +62,7 @@ export async function packAudio(staged) {
     if (!check || check.channels !== original.channels || check.rate !== original.rate ||
         !check.samples.equals(original.samples)) return;
     const storedSha256 = createHash('sha256').update(bytes).digest('hex');
+    measure?.(input,bytes);
     await rename(caf,file);
     return {codec:'alac-caf-v1',storedBytes,storedSha256};
   } finally {

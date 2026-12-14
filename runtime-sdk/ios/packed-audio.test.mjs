@@ -6,6 +6,7 @@ import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {deflateRawSync} from 'node:zlib';
 import {packAudio} from './packed-audio.mjs';
 import {stageIosAssets} from './prepare-media.mjs';
 
@@ -69,11 +70,13 @@ test('ALAC assets preserve every WAV byte, native seeks, stream boundaries and p
       await writeFile(source,input);
       const bundle=path.join(dir,'audio-'+input.length);
       await mkdir(bundle);
-      await stageIosAssets(bundle,['cue.wav','copy.wav'].map(name=>({name,source})));
+      const credit=await stageIosAssets(bundle,['cue.wav','copy.wav'].map(name=>({name,source})),true);
       const manifest=JSON.parse(await readFile(path.join(bundle,'assets.json')));
       const cue=manifest['cue.wav'];
       assert.equal(cue.sha256,createHash('sha256').update(input).digest('hex'));
       assert.deepEqual(cue,manifest['copy.wav']);
+      const packed=await readFile(path.join(bundle,cue.resource));
+      assert.equal(credit,deflateRawSync(input).length-deflateRawSync(packed).length);
       assert.deepEqual((await readdir(bundle)).sort(),[cue.resource,'assets.json']);
       execFileSync(check,[source,path.join(bundle,cue.resource),cue.storedSha256]);
       let previous;

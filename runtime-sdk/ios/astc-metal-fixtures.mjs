@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {deflateRawSync} from 'node:zlib';
 import {PNG} from 'pngjs';
 import {Mesh3D,Scene3D,Texture3D,createPlaneGeometry3D,createPerspectiveCamera3D,createUnlitMaterial3D} from '@egret/engine/world3d';
 import {createPortableWorld3D} from '../project/portable-world3d.mjs';
@@ -52,8 +53,13 @@ export async function writeAstcFixtures(dir,resources) {
   }
   await stageAssets(resources,assets);
   const report=await prepareAstc(resources);
+  assert.equal(report.archiveLimit,1024*1024);
+  assert.ok(report.archiveBytes>0&&report.archiveBytes<=report.archiveLimit);
   assert.equal(report.chains,8);
   assert.equal(report.files,5);
+  let archiveBytes=0;
+  for(let i=0;i<report.files;i++)archiveBytes+=deflateRawSync(await readFile(join(resources,'astc-'+i+'.data'))).length;
+  assert.equal(report.archiveBytes,archiveBytes,'shared mip tails incur no extra charge');
   assert.equal(report.saved,3*21872);
   assert.ok(report.bytes<=report.limit && report.peakRms<=5);
   const {pages}=JSON.parse(await readFile(join(resources,'astc-pages.json')));
