@@ -228,7 +228,9 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
       await mkdir(path.dirname(target), {recursive: true});
       await copyFile(sources[index], target);
     }
-    const {script, ...manifest} = desc;
+    // The offline Metal plan belongs to the iOS packager. A shared project can
+    // carry more Metal source than the entire Android runtime manifest allows.
+    const {script, nativeMetal, ...manifest} = desc;
     let manifestText = JSON.stringify(manifest, null, 2) + '\n';
     if (Buffer.byteLength(manifestText) > 65536) throw new Error('Project manifest exceeds 64 KiB');
     // Use the emitted size. Never push a valid manifest over the Android reader's byte limit.

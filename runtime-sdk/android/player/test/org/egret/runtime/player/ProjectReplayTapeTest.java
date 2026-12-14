@@ -1038,6 +1038,18 @@ public final class ProjectReplayTapeTest {
         int length=(hooked.getInt(16)>>>16)+extra;hooked.putInt(16,(length<<16)|4).putInt(start+4,length).putInt(start+8,3);
         hooked.putInt(hud,0x31444b48).putInt(hud+4,16).putInt(hud+8,0x31444b48).putInt(hud+12,4);
         int[] hookViews={0,0};WorldProjectPacket.visitTexturePages(hooked,page->hookViews[0]+=page,page->hookViews[1]+=page);require(hookViews[0]==43&&hookViews[1]==174);
+        // Only the outer framing is visited here. Native admission validates the compressed tokens.
+        int add=8+32,catalog=hud+8;
+        ByteBuffer packed=ByteBuffer.allocate(hooked.limit()+add).order(ByteOrder.LITTLE_ENDIAN);
+        packed.put(hooked.array(),0,hud).position(hud+add);packed.put(hooked.array(),hud,hooked.limit()-hud).position(0);
+        packed.putInt(16,((length+add)<<16)|4).putInt(start+4,length+add).putInt(start+8,4);
+        packed.putInt(hud,0x31534b48).putInt(hud+4,32).putInt(catalog,0x31534b48);
+        packed.putInt(catalog+4,28).putInt(catalog+8,32).putInt(catalog+16,0x31485a4c).putInt(catalog+20,4096).putInt(catalog+24,4);
+        WorldProjectPacket.visitTexturePages(packed,page->{});
+        for(int[] change:new int[][]{{4,29},{16,1},{20,98308},{24,5}}){
+            int pos=catalog+change[0],oldWord=packed.getInt(pos);
+            packed.putInt(pos,change[1]);invalidBatch(()->WorldProjectPacket.visitTexturePages(packed,page->{}));packed.putInt(pos,oldWord);
+        }
         hooked.putInt(hud+12,5);invalidBatch(()->WorldProjectPacket.visitTexturePages(hooked,page->{}));
     }
     private static int[] ordered(int id, int[] first, int[] reversed) { return id % 2 == 0 ? first : reversed; }

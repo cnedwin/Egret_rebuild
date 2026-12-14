@@ -15,6 +15,7 @@ const common = new Set([
   'packages/engine/tsconfig.web.json', 'packages/engine/tsconfig.rendering.json',
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
   'runtime-sdk/examples/shanhai/prepare.mjs', 'runtime-sdk/examples/shanhai/materials.mjs',
+  'runtime-sdk/examples/shanhai/surface-colors.mjs',
   'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
   'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
   'runtime-sdk/native/src/world_water_vertex.glsl', 'runtime-sdk/native/src/world_water_normal.glsl', 'runtime-sdk/native/src/world_water_fragment.glsl',
