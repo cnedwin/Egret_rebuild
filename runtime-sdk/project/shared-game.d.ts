@@ -14,7 +14,7 @@ declare module '@egret/native-game' {
     | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.views' | 'ui.confirm' | 'ui.dragAndDrop' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.spineTintScreen' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableMetalHooks' | 'world3d.composableMetalPost' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry' | 'world3d.composableIbl' | 'world3d.composableAdvancedShadows' | 'world3d.composableUvTransform' | 'world3d.composableBillboards' | 'world3d.composableLinearFog' | 'world3d.composableSkyCube' | 'world3d.composableWater' | 'world3d.composableThinTransmission'
-    | 'host.textEditor' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
+    | 'host.textEditor' | 'host.gameCenter' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
   export const SHARED_GAME_CAPABILITIES: readonly SharedGameCapability[];
 
   export type SharedWorldView = ReturnType<Parameters<typeof createPortableWorld3D>[0]>;
@@ -41,10 +41,22 @@ declare module '@egret/native-game' {
     readonly revision: number;
     whenReady(): Promise<void>;
   }
+  /** Optional iOS service. Check sharedGameCapabilities for host.gameCenter before calling. */
+  export type GameCenterAction =
+    | { readonly operation: 'showLeaderboards' | 'showAchievements' }
+    | { readonly operation: 'submitScore'; readonly leaderboardID: string; readonly score: number }
+    | { readonly operation: 'reportAchievement'; readonly achievementID: string; readonly percentComplete: number };
+  interface GameCenterHost {
+    call(action: 'egret.gameCenter', request: { readonly operation: 'status' | 'authenticate' },
+      signal?: AbortSignal): Promise<{ readonly authenticated: boolean }>;
+    call(action: 'egret.gameCenter', request: GameCenterAction, signal?: AbortSignal): Promise<{ readonly ok: true }>;
+  }
+
   /** Use services only when declared, admitted and present; browser-only APIs are never added. */
-  export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
+  export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'|'host'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
     Pick<PortableHost,'images'|'text'|'audio'> & {
       readonly sharedGameCapabilities: readonly SharedGameCapability[];
+      readonly host: GameCenterHost & PlayerServices['host'];
       readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;

@@ -14,7 +14,7 @@ const exportRoute = '/api/projects/' + id + '/export/';
 const marker = 'private-test-setting';
 
 // The real workbench sees a private game, an offline engine and no usable signing profile.
-async function workbench(t, desktop) {
+async function workbench(t, desktop, inputs = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mobile-desktop-'));
   const gamesRoot = path.join(home, 'games');
   const previous = new Map();
@@ -39,6 +39,11 @@ async function workbench(t, desktop) {
     }
   });
   fs.cpSync(path.join(ROOT_DIR, 'tests/fixtures/games', id), path.join(gamesRoot, id), { recursive: true });
+  for (const [filename, bytes] of Object.entries(inputs)) {
+    const folder = path.join(gamesRoot, id, 'native', 'ios');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, filename), bytes);
+  }
   app = await createWingServer({
     gamesRoot,
     homeDir: home,
@@ -59,6 +64,7 @@ test('a browser session can export mobile projects but cannot probe or invoke th
   assert.ok(files['game/game.mjs']);
   assert.ok(!files['index.html']);
   assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=auto')).status, 400);
+  assert.equal((await fetch(url + mobile + 'ios/app-store')).status, 403);
   const endpoint = url + mobile + 'ios/ipa';
   assert.equal((await fetch(endpoint)).status, 403);
   const res = await fetch(endpoint, { method: 'POST', headers: { origin: url, 'x-wing-mobile': 'build' } });
@@ -94,6 +100,32 @@ test('a desktop build requires the workbench origin and header and refuses missi
   assert.ok(!JSON.stringify(status).includes(marker));
 });
 
+test('store preflight stays local, unavailable to H5 and independent from template availability', async t => {
+  const url = await workbench(t, true);
+  const endpoint = url + mobile + 'ios/app-store';
+  assert.equal((await fetch(endpoint + '?runtime=h5')).status, 400);
+  const check = await (await fetch(endpoint + '?runtime=native')).json();
+  assert.equal(check.ready, false);
+  assert.ok(check.missing.some(text => text.includes('APPLE_TEAM_ID')));
+  const info = await (await fetch(url + '/api/projects/' + id + '/release/originality')).json();
+  assert.equal(info.status, 'incomplete');
+  assert.equal(info.checked, 0);
+  assert.deepEqual(info.ios, { privacyManifest: false, iosPlugins: [] });
+  assert.ok(!JSON.stringify([info, check]).includes(marker));
+  assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=native')).status, 200);
+});
+
+test('the review returns configuration presence without disclosure or a signing operation', async t => {
+  const url = await workbench(t, true, {
+    'PrivacyInfo.xcprivacy': marker,
+    'plugins.json': JSON.stringify({ schemaVersion: 1, gameCenter: { leaderboardIDs: [marker], achievementIDs: [] } })
+  });
+  const response = await fetch(url + '/api/projects/' + id + '/release/originality');
+  const info = await response.json();
+  assert.deepEqual(info.ios, { privacyManifest: true, iosPlugins: ['gameCenter'] });
+  assert.ok(!JSON.stringify(info).includes(marker));
+});
+
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to test the built workbench';
 test('mobile publishing keeps all three project downloads available without signing credentials', { skip }, async t => {
   const url = await workbench(t, true);
@@ -103,10 +135,16 @@ test('mobile publishing keeps all three project downloads available without sign
     const page = await browser.newPage({ viewport: { width: 1360, height: 860 }, acceptDownloads: true });
     const unexpected = [];
     page.on('pageerror', err => unexpected.push(err.message));
+    let preview;
     // Never allow this UI test to prompt for a native build.
-    await page.route('**/api/desktop/mobile/**', route => {
+    await page.route('**/api/desktop/mobile/**', async route => {
       const req = route.request();
-      if (req.method() === 'GET') return route.continue();
+      if (req.method() === 'GET') {
+        if (!preview || !req.url().includes('/ios/app-store?')) return route.continue();
+        const response = await route.fetch();
+        const status = await response.json();
+        return route.fulfill({ response, json: { ...status, job: { format: 'app-store', target: 'ios', ...preview } } });
+      }
       unexpected.push(req.method() + ' ' + req.url());
       return route.abort();
     });
@@ -127,7 +165,44 @@ test('mobile publishing keeps all three project downloads available without sign
     await exported.delete();
     await panel.getByRole('combobox', { name: '构建格式' }).selectOption('archive');
     assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format archive --runtime native'));
+    const review = panel.getByTestId('store-review');
+    await review.getByText('模板对比不完整', { exact: false }).waitFor();
+    const checkedStore = page.waitForResponse(url + mobile + 'ios/app-store?runtime=native');
+    await panel.getByRole('combobox', { name: '构建格式' }).selectOption('app-store');
+    assert.equal((await checkedStore).status(), 200);
+    await panel.getByText('不会上传', { exact: false }).first().waitFor();
+    assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format app-store --runtime native'));
+    assert.ok(await button('本机构建').isDisabled());
+    assert.ok((await panel.textContent()).includes('native/ios/PrivacyInfo.xcprivacy'));
+    assert.ok((await panel.textContent()).includes('plugins.json'));
+    await review.locator('summary').click();
+    await review.getByText('真机复核', { exact: false }).waitFor();
+    assert.equal(await panel.getByRole('button', { name: /上传/ }).count(), 0);
+    // Controlled receipts exercise the labels only. No certificate or IPA is involved.
+    preview = {
+      state: 'complete',
+      result: {
+        version: '1.0.0', versionCode: 1, appId: 'studio.game.moon', out: 'local', file: 'export/fixture.ipa',
+        signature: 'distribution', distributionSigned: true, uploaded: false, appleValidated: false,
+        diagnostics: { status: 'pass', issues: [] },
+        releaseCheckFile: 'release-check.json', packageReceiptFile: 'package-receipt.json',
+        symbols: { sourceMap: 'symbols/scene.js.map' }
+      }
+    };
+    await button('重新检测').click();
+    await panel.getByText('发行签名已核验', { exact: false }).waitFor();
+    assert.ok((await panel.textContent()).includes('未上传 · 未经 Apple 验证'));
+    assert.ok((await panel.textContent()).includes('symbols/scene.js.map'));
+    preview = {
+      state: 'failed', error: '发行预检失败',
+      diagnostics: { status: 'blocked', issues: [{ code: 'privacy', message: '核对清单用途' }] }
+    };
+    await button('重新检测').click();
+    await panel.getByText('核对清单用途', { exact: false }).waitFor();
+    assert.equal(await panel.getByText('发行签名已核验', { exact: false }).count(), 0);
     await button('H5 快速打包').click();
+    assert.equal(await review.count(), 0);
+    assert.equal(await panel.locator('option[value="app-store"]').count(), 0);
     await button('编辑上架信息').click();
     const appId = 'com.example.moon';
     const input = page.getByTestId('release-app-id');

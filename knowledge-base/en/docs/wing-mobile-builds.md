@@ -34,7 +34,7 @@ If esbuild is already installed, set `EGRET_RSDK_ESBUILD` to its absolute module
 | Target | Test locally | Signed output |
 | --- | --- | --- |
 | Android | JDK 17, Gradle 8.11.1, Android SDK 36, Build Tools 35.0.0. Use `apk` for a debug signature. | `release-apk` or `aab` uses the developer's keystore. Verify APK signatures or the signed JAR and alias. |
-| iOS | Use `simulator` with Xcode on macOS for a simulator app. | `ipa` requires an existing Apple development certificate, matching team, profile, app ID and registered device. For distribution use Xcode Organizer. |
+| iOS | Use `simulator` with Xcode on macOS for a simulator app. | `ipa` requires an existing Apple development certificate, matching team, profile, app ID and registered device. Choose Organizer or a native local App Store export for distribution. |
 | HarmonyOS | Open the project in DevEco Studio. `hap` builds an unsigned test archive. | `signed-hap` requires a working local signing configuration and the SDK verification tool. |
 
 Set tool locations and signing settings in the local environment **before** starting Wing. Restart after changing environment variables. Keep keys and passwords out of the project, shared commands, screenshots and logs. An IDE can also sign an exported H5 project directly. SDK dependencies may need a network connection during the build.
@@ -65,7 +65,7 @@ egret-wing mobile export ios "./game" --runtime h5 --out "./web-ios"
 
 Use a new output directory under an existing parent. Run `sync` on a previously exported directory in an Android Studio or DevEco external tool or an Xcode pre-action. Use absolute paths. Native sync updates `game/` and its receipt, and H5 sync updates the page and receipt. Both preserve sibling IDE files. A manual content edit or link stops the update. Export again for a different identity, version, orientation, icon, engine or tuning scope. Call `build` outside that compiler action.
 
-For a trusted portable RSDK directory with `project.json`, call `build` directly. Set `--app-id`, `--version`, `--version-code` and `--icon` for that input. For Wing projects save the same fields in the publish panel. Native iOS `archive` requires a registered ID and an opaque 1024 × 1024 PNG. Open the resulting development archive in Organizer to validate and sign for distribution. Wing uploads nothing.
+For a trusted portable RSDK directory with `project.json`, call `build` directly. Set `--app-id`, `--version`, `--version-code` and `--icon` for that input. For Wing projects save the same fields in the publish panel. Native iOS `archive` requires a registered ID and an opaque 1024 × 1024 PNG. Open the resulting development archive in Organizer to validate and sign for distribution. The build command stays local.
 
 For the full [Shanhai source](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai), check out that revision separately. From the engine root, adapt the original campaign and assets locally. Keep game rights and distribution permissions separate from the engine license.
 
@@ -73,6 +73,33 @@ For the full [Shanhai source](https://github.com/cnedwin/PortedGamesEgret/tree/f
 node runtime-sdk/examples/shanhai/prepare.mjs ../PortedGamesEgret/Shanhai ../shan-game
 egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
 ```
+
+## From a native iOS build to internal testing
+
+Use the native desktop build or the installed CLI with a matching RSDK kit. Supply your registered bundle ID, version, incremented build number, opaque 1024 × 1024 icon, development and distribution certificates with private keys and matching profiles. Save the publisher's reviewed declaration at `native/ios/PrivacyInfo.xcprivacy` when required. The optional `native/ios/plugins.json` selects native services. Keep these inputs under the source project root, beside the game metadata. Export and sync carry them into `game/native/ios/`. Editing the generated Xcode target does not persist. See the [iOS packaging guide](../../../runtime-sdk/ios/README.md).
+
+```sh
+egret-wing mobile doctor ios --format app-store
+egret-wing mobile build ios "./game" --format app-store --out "./store-42"
+egret-wing apple inspect "./store-42"
+```
+
+The desktop checks template reuse when you select a native iOS archive or distribution export. It compares local game logic, level data, UI, media and store identity with the installed examples. The counts describe exact matches in the checked inputs. A budget limit, unreadable file or missing template can leave the comparison incomplete. The shared engine and player are excluded. Review the suggested play path, replace placeholders and describe distinctive mechanics and content in the review notes. Similarity counts cannot predict an Apple decision. The content provider should submit the game and verify rights, privacy disclosures, tracking, encryption, age rating, review access and live services. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality).
+
+`doctor` checks local tools. Actual signing is checked at export. Keep the entire private output together, including the IPA, receipts, dSYM and source maps. A distribution export retains the dSYM subtree only. Choose `archive` separately for a complete Organizer archive. The desktop does not upload. `apple inspect` checks local bindings, which are useful for detecting accidental edits to a trusted build. Use only a private output from your own build machine.
+
+The following commands contact Apple separately. Use Xcode with altool supporting `--validate-app`, `--upload-package` and `--p8-file-path`, a matching App Store Connect app record and a team API key with sufficient access. Set `EGRET_ASC_KEY_ID`, `EGRET_ASC_ISSUER_ID` and `EGRET_ASC_KEY_FILE` (absolute path to a private .p8 with mode 600 outside the project). Review the SHA-256 from inspection and the release identity before setting `REVIEWED_IPA_SHA256`. Never embed credentials in projects or pass key contents on a command line.
+
+```sh
+egret-wing apple validate "./store-42"
+egret-wing apple upload "./store-42" --confirm "$REVIEWED_IPA_SHA256"
+egret-wing apple status "./store-42"
+egret-wing apple distribute "./store-42" --confirm "$REVIEWED_IPA_SHA256" --internal-group "$GROUP_ID"
+```
+
+Validation sends the package for Apple checks. Upload validates a private snapshot again. Check status after an interruption before retrying. Existing Apple-side automatic distribution settings still apply. Status matches bundle, platform, version and build. It reports the available processing, beta and review states. A missing state is unknown. Apple does not return a matching local IPA digest here. `distribute` adds an eligible build to a manually managed internal group of the same app. It neither invites external testers nor submits for review. See [uploading builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), [internal testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) and [the build API](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds).
+
+TestFlight acceptance requires real installs. Install build A, save progress and close the game. Upgrade to B in place, check that progress resumes and test offline launch, interruptions, background recovery and storage failures on supported phone and tablet layouts. A development install tests only that distribution route.
 
 ## Verify the game before distribution
 

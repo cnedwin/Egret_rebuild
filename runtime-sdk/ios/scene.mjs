@@ -4,7 +4,7 @@ import {createGlyphRasterizer} from './glyphs.mjs';
 import {createIosImages} from './images.mjs';
 import {createIosRunRaster} from './raster.mjs';
 import {createNativeEditorMailbox} from '../project/editor-mailbox.mjs';
-import {createNativeNetworkMailbox} from '../project/network-mailbox.mjs';
+import {createNativeNetworkMailbox,createNativeRequestMailbox} from '../project/network-mailbox.mjs';
 import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 
 // Preserve the original iOS entry name and diagnostics while sharing one native scene contract.
@@ -37,15 +37,23 @@ export function createIosScene(bridge,openGame) {
   const editorAdmitted=Number.isInteger(editorVersion) && editorVersion>=1 && typeof bridge.editorWake==='function';
   const networkVersion=typeof bridge.networkVersion==='function' ? bridge.networkVersion() : 0;
   const networkAdmitted=Number.isInteger(networkVersion) && networkVersion>=1 && typeof bridge.networkWake==='function' && typeof bridge.networkClose==='function';
+  const gameCenterAdmitted=typeof bridge.gameCenterVersion==='function' && bridge.gameCenterVersion()===1 &&
+    typeof bridge.gameCenterWake==='function' && typeof bridge.gameCenterClose==='function';
   let scene;
   const mailbox=editorAdmitted ? createNativeEditorMailbox(
     (id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event)) : undefined;
   const network=networkAdmitted ? createNativeNetworkMailbox((id,ok)=>scene.hostResult(id,ok)) : undefined;
-  const native=mailbox || network ? Object.assign(Object.create(bridge),{
+  const gameCenter=gameCenterAdmitted ? createNativeRequestMailbox('egret.gameCenter',(id,ok)=>scene.hostResult(id,ok)) : undefined;
+  const native=mailbox || network || gameCenter ? Object.assign(Object.create(bridge),{
     hostStart(id,action,json){
       if(action==='egret.editText' && mailbox){
         const accepted=mailbox.bridge.hostStart(id,action,json);
         if(accepted)bridge.editorWake();
+        return accepted;
+      }
+      if(action==='egret.gameCenter' && gameCenter){
+        const accepted=gameCenter.bridge.hostStart(id,action,json);
+        if(accepted)bridge.gameCenterWake();
         return accepted;
       }
       if(network){
@@ -57,9 +65,10 @@ export function createIosScene(bridge,openGame) {
     },
     hostCancel(id){
       if(mailbox){mailbox.bridge.hostCancel(id);bridge.editorWake();}
+      if(gameCenter){gameCenter.bridge.hostCancel(id);bridge.gameCenterWake();}
       if(network){network.bridge.hostCancel(id);bridge.networkWake();}
     },
-    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id);}
+    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id);}
   }) : bridge;
   scene=createPortableScene(native,host => {
     const text = createGlyphRasterizer(bridge,host.signal);
@@ -69,12 +78,14 @@ export function createIosScene(bridge,openGame) {
   },'iOS',{advanced2D:true,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,composableAdvancedTransparency:composableWorld3D && composableVersion>=9,composableTiledLights:composableWorld3D && composableVersion>=10,composableSsao:composableWorld3D && composableVersion>=11,composableLargeInstances:composableWorld3D && composableVersion>=12,composableHdrInstances:composableWorld3D && composableVersion>=12,composableIbl:composableWorld3D && composableVersion>=13,composableAdvancedShadows:composableWorld3D && composableVersion>=14,composableUvTransform:composableWorld3D && composableVersion>=15,composableBillboards:composableWorld3D && composableVersion>=16,composableLinearFog:composableWorld3D && composableVersion>=17,composableSkyCube:composableWorld3D && composableVersion>=18,composableMetalHooks:Number.isInteger(metalHooksVersion)&&metalHooksVersion>=1,composableMetalPost:Number.isInteger(metalPostVersion)&&metalPostVersion>=1,composableWater:composableWorld3D && composableVersion>=19,waterRequiresPost:true,composableThinTransmission:composableWorld3D && composableVersion>=20,thinTransmissionRequiresPost:true,compressedEtc2,segmentedGeometry,adaptiveSamplers,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : []),
+    ...(gameCenterAdmitted ? ['host.gameCenter'] : []),
     ...(networkAdmitted ? ['network'] : [])
   ]});
-  if(!mailbox && !network)return scene;
+  if(!mailbox && !network && !gameCenter)return scene;
   let closing;
   return Object.freeze({...scene,
     ...(mailbox && {editorRequests:mailbox.pull,editorResult:mailbox.deliver,editorNativeEvent:mailbox.event}),
+    ...(gameCenter && {gameCenterRequests:gameCenter.pull,gameCenterResult:gameCenter.deliver}),
     ...(network && {networkRequests:network.pull,networkResult:network.deliver}),
     pause(){
       try{mailbox?.pause();}
@@ -86,6 +97,7 @@ export function createIosScene(bridge,openGame) {
         closing=scene.close().finally(()=>mailbox?.close());
         // Native sockets belong to the scene, not the UIViewController. Detach
         // as soon as lifetime aborts, without waiting for slow game cleanup.
+        if(gameCenter){gameCenter.close();bridge.gameCenterClose();}
         if(network){network.close();bridge.networkClose();}
       }
       return closing;

@@ -144,7 +144,7 @@ The local Release archive has a verified development signature. In Xcode Organiz
 
 ## Check a local App Store export
 
-For a game you can distribute, start with the Organizer settings above and a new build number. Use certificates with private keys and matching profiles already on the Mac, first for development and then for App Store distribution with an explicit app ID. Xcode selects them locally. No provisioning updates, uploads or tester invitations run here. Set `PRIVACY_FILE` to the publisher's reviewed PrivacyInfo.xcprivacy file. Omit the option only after confirming the app needs no declaration.
+For a game you can distribute, start with the Organizer settings above and a new build number. Use certificates with private keys and matching profiles already on the Mac, first for development and then for App Store distribution with an explicit app ID. Xcode selects them locally. No provisioning updates, uploads or tester invitations run here. Set `PRIVACY_FILE` to the publisher's reviewed PrivacyInfo.xcprivacy file. Omit that option if the project supplies `native/ios/PrivacyInfo.xcprivacy` or the publisher confirms no declaration is required.
 
 ```bash
 python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
@@ -155,11 +155,36 @@ python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
 python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
 ```
 
-Review `release-check.json` even on failure. Its `artifact` identifies the archive or exported IPA. A passing archive can still fail export. This single-app route checks the SDK (26 or later), icon, launch configuration, secure transport setting and absence of QA file sharing, extensions and bundled debug files. On export it verifies the distribution certificate, team, exact app, profile, signed capability grants and disabled debugger. It conservatively requires the TestFlight beta entitlement in both profile and signature. See [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles). Require a matching IPA digest and a completed `package-receipt.json` with `distributionSigned` and `exportedApp.distributionProfileVerified` both true. Apple validation, processing, installation and review are separate steps.
+Review `release-check.json` if generated, including when export fails. Its `artifact` identifies the archive or exported IPA. A passing archive can still fail export. This single-app route checks the SDK (26 or later), icon, launch configuration, secure transport setting and absence of QA file sharing, extensions and bundled debug files. On export it verifies the distribution certificate, team, exact app, profile, signed capability grants and disabled debugger. It conservatively requires the TestFlight beta entitlement in both profile and signature. See [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles). Require a matching IPA digest and a completed `package-receipt.json` with `distributionSigned` and `exportedApp.distributionProfileVerified` both true. Apple validation, processing, installation and review are separate steps.
 
 The scanner checks selected imports and selectors for file timestamps, boot time, disk space, active keyboards and user defaults per bundle. A missing reason or unreadable image blocks the store route. Static checks can miss dynamic calls or flag unrelated selectors. Check actual uses against [approved reasons](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api), [SDK requirements](https://developer.apple.com/support/third-party-SDK-requirements/) and [privacy disclosures](https://developer.apple.com/app-store/app-privacy-details/). The tool never selects reasons. The iOS release decoder uses Rust core and alloc with system allocation and math. An abort no longer pulls in a device-side backtrace symbolizer and its file metadata access.
 
 Keep the exact archive, receipt and sibling `symbols/` directory private. The dSYM UUID must match the app, with Objective-C and Rust source locations. Both the minified scene and its external source map have SHA-256 bindings. The map can include game source. Never ship it in an app or commit these outputs. Test phone orientation separately from resizable iPad windows. Select an installed tablet explicitly with `verify-simulator.py --device-name "iPad (A16)"` alongside the usual app and output arguments.
+
+## Optional Game Center plugin
+
+Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Only a reviewed privacy manifest and plugin configuration belong in that directory. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
+
+```json
+{"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}
+```
+
+```js
+async function showScores(services, signal) {
+  if (!services.sharedGameCapabilities.includes('host.gameCenter')) return false;
+  try {
+    const call = request => services.host.call('egret.gameCenter', request, signal);
+    const player = await call({ operation: 'authenticate' });
+    if (!player.authenticated) return false;
+    await call({ operation: 'showLeaderboards' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+```
+
+Call this from a player action. Preserve offline play on cancellation or unavailable service. The same channel supports `status`, `showAchievements`, `submitScore` with leaderboardID and a safe integer score, and `reportAchievement` with achievementID and integer percentComplete from 0 through 100. An AbortSignal stops waiting. It cannot reverse a score already sent. Check [Game Center](https://developer.apple.com/game-center/) authentication, system UI and submitted results on a configured account before release.
 
 ## Build a playable development IPA
 

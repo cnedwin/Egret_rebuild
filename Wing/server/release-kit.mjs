@@ -10,6 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { compareTemplates } from './template-originality.mjs';
 
 export const RELEASE_FILE = 'release.json';
 /** Where a game keeps the pictures of its last playtest, for the screenshots of a store. */
@@ -99,6 +100,15 @@ export function readRelease(dir) {
   const project = readJson(path.join(dir, 'wing.project.json'), {});
   const game = readJson(path.join(dir, 'wing.game.json'), {});
   const tables = readJson(path.join(dir, 'tables.json'), {});
+  return releaseFields(doc, project, game, tables);
+}
+
+/** A read-only comparison on demand, independent of every export and signature check. */
+export function releaseOriginality(dir, templatesRoot, templateIds) {
+  return compareTemplates(dir, templatesRoot, templateIds, { listing: releaseFields, iconSlot: ICON_SLOT });
+}
+
+function releaseFields(doc, project, game, tables) {
   const title = rowsOf(tables.strings).find(row => /^(?:game[._-]?)?title$/i.test(String(row?.id ?? ''))) || {};
   const name = both(doc.name, line, LIMITS.name);
   const summary = both(doc.summary, line, LIMITS.summary);

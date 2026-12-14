@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/apple-release.mjs",
+      "originRole": "Local App Store Connect validation, uploads, build status and opt-in internal distribution from the installed Wing CLI. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile/ios-evidence.mjs",
+      "originRole": "Verification, diagnostics and private preservation of Apple distribution receipts, hashes and symbols. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/template-originality.mjs",
+      "originRole": "Local content-level comparison with installed Wing game templates and playtest guidance. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/StoreReview.tsx",
+      "originRole": "Wing native release panel for comparing game content, privacy declarations and shipping checks. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/apple-release.test.mjs",
+      "originRole": "Controlled Apple team key, build, group and local dispatch tests. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/mobile-ios-release.test.mjs",
+      "originRole": "Mobile build configuration, signing and evidence preservation tests. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/originality.test.mjs",
+      "originRole": "Wing template comparison and bounded local input controls. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameCenter.h",
+      "originRole": "Contracts for optional Game Center commands and their local provider. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/GameCenter.m",
+      "originRole": "Player-initiated iOS GameKit authentication, UI and score or achievement operations. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/ios_plugins.py",
+      "originRole": "Data-only iOS plugin configuration, host capabilities and signing entitlement checks. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/game-center.test.mjs",
+      "originRole": "Optional shared game capability, request and cancellation controls. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-game-center-link.sh",
+      "originRole": "Unsigned iOS opt-in and subsequent opt-out linkage and resource checks. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-game-center.m",
+      "originRole": "Controlled Game Center provider, cancellation, lifecycle and request checks. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test_ios_plugins.py",
+      "originRole": "Project capability settings, manifest and signing grant checks. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -18,7 +18,8 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True  # Leave extracted, digest-verified source kits unchanged.
 
 from ios_distribution import (check_distribution_identity, check_grants, check_manifest_copy,
-                              inspect_release, stage_privacy, store_options)
+                              inspect_release, store_options)
+from ios_plugins import stage_extensions, verify_extensions, verify_service_grants
 from ios_symbols import verify_symbols
 
 
@@ -130,6 +131,7 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
     entitlements = plistlib.loads(output("/usr/bin/codesign", "-d", "--entitlements", ":-", app))
     profile = plistlib.loads(output("/usr/bin/security", "cms", "-D", "-i", app / "embedded.mobileprovision"))
     check_grants(profile, entitlements, bundle, team, distribution)
+    verify_service_grants(scene, profile["Entitlements"], entitlements)
     # codesign may succeed without writing a certificate for an ad hoc signature.
     with tempfile.TemporaryDirectory(dir=temporary, prefix="signer-") as certificate_dir:
         prefix = Path(certificate_dir) / "certificate-"
@@ -158,6 +160,7 @@ def verify_content(app, scene, rust_notice_sha, metal=None):
     check_manifest_copy(scene, app)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
+    resources.extend(verify_extensions(scene, app))
     if (scene / "network-profile.json").is_file() != (app / "network-profile.json").is_file():
         raise ValueError("The signed game contains an unexpected or missing network profile.")
     if (scene / "network-profile.json").is_file():
@@ -219,7 +222,7 @@ def package(args):
         prepare.extend(["--app-icon", args.app_icon.absolute()])
     step("prepare", prepare)
     stage_metadata(args, scene)
-    stage_privacy(args.privacy_manifest, scene)
+    extensions = stage_extensions(project, scene, args.privacy_manifest)
     kind = "simulator" if args.format == "simulator" else "device"
     step("build", ["/bin/bash", IOS / "build.sh", kind, build, scene])
     product = build / kind / "product/EgretPlayer.app"
@@ -229,7 +232,7 @@ def package(args):
         raise ValueError("The compiled shader target differs from the selected SDK.")
     metal = compiled["hashes"]
     verify_metal(product, metal)
-    identity = {"bundleIdentifier": args.bundle_id}
+    identity = {"bundleIdentifier": args.bundle_id, **extensions}
     if args.display_name is not None:
         identity.update(version=args.version, versionCode=args.build_number, orientation=args.orientation)
     if kind == "simulator":

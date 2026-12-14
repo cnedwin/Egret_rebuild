@@ -14,6 +14,12 @@ if (!process.env.EGRET_WING_BASE_DIR) {
 
 const args = process.argv.slice(2);
 // The active application may run from a newer OTA slot. Reserve its signing data before starting tooling.
+const appleEnv = Object.create(null);
+for (const key of Object.keys(process.env)) {
+  if (!/^EGRET_ASC_/i.test(key)) continue;
+  if (args[0] === 'apple') appleEnv[key] = process.env[key];
+  delete process.env[key];
+}
 const mobileEnv = { ...process.env };
 for (const key of Object.keys(process.env))
   if (
@@ -60,7 +66,15 @@ async function bootFromRoot(targetRootDir) {
   });
 }
 
-if (args[0] === 'mobile') {
+if (args[0] === 'apple') {
+  try {
+    const { appleCli } = await import('../server/apple-release.mjs');
+    process.stdout.write(JSON.stringify(await appleCli(args.slice(1), appleEnv)) + '\n');
+  } catch (error) {
+    process.stderr.write(JSON.stringify({ error: error.message, diagnostics: error.diagnostics }) + '\n');
+    process.exitCode = 1;
+  }
+} else if (args[0] === 'mobile') {
   try {
     // IDE tasks use the installed toolchain. Only the desktop can confirm an OTA boot.
     const { mobileCli } = await import('../server/mobile-cli.mjs');
@@ -68,7 +82,7 @@ if (args[0] === 'mobile') {
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.ready === false) process.exitCode = 2;
   } catch (error) {
-    process.stderr.write(JSON.stringify({ error: error.message }) + '\n');
+    process.stderr.write(JSON.stringify({ error: error.message, diagnostics: error.diagnostics }) + '\n');
     process.exitCode = 1;
   }
 } else {
