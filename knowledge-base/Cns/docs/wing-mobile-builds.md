@@ -34,7 +34,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 | 平台 | 本地测试 | 签名产物 |
 | --- | --- | --- |
 | Android | JDK 17、Gradle 8.11.1、Android SDK 36、Build Tools 35.0.0。用 `apk` 导出调试签名包。 | `release-apk` 或 `aab` 使用开发者的密钥库，校验 APK 签名或已签名 JAR 和别名。 |
-| iOS | 在 Mac 安装 Xcode，用 `simulator` 生成模拟器应用。 | `ipa` 需要已有的 Apple 开发证书、匹配的团队、描述文件、应用标识及已登记设备。正式分发请用 Xcode Organizer。 |
+| iOS | 在 Mac 安装 Xcode，用 `simulator` 生成模拟器应用。 | `ipa` 需要已有的 Apple 开发证书、匹配的团队、描述文件、应用标识及已登记设备。正式分发可用 Xcode Organizer 或本地导出原生 App Store 包。 |
 | 鸿蒙 | 在 DevEco Studio 打开工程，`hap` 生成未签名测试包。 | `signed-hap` 需要可用的本机签名配置及 SDK 验签工具。 |
 
 启动 Wing 前在本地环境配置工具路径和签名，修改环境变量后重启。密钥和密码不要写入工程、共享命令、截图或日志。也可导出 H5 工程后在 IDE 内签名。构建时下载 SDK 依赖可能需要联网。
@@ -65,7 +65,7 @@ egret-wing mobile export ios "./game" --runtime h5 --out "./web-ios"
 
 在已有的父目录下选择新输出目录。可在 Android Studio、DevEco 的外部工具或 Xcode 的预操作中，使用绝对路径对已导出的目录调用 `sync`。原生模式更新 `game/` 和回执，H5 模式更新网页和回执，两者都保留同级 IDE 文件。内容有手工改动或文件为链接时停止同步。更改应用标识、名称、版本、构建号、方向、图标、引擎或调参范围时请重新导出。在上述编译步骤之外调用 `build`。
 
-可信的 RSDK 可移植目录含 `project.json` 时，可以直接调用 `build`，对这类输入可设 `--app-id`、`--version`、`--version-code` 和 `--icon`。Wing 工程请在发布面板保存相应字段。原生 iOS 的 `archive` 需要正式应用标识和不透明的 1024 × 1024 PNG。在 Organizer 中打开生成的开发归档，验证并重新签名分发。Wing 不会上传应用。
+可信的 RSDK 可移植目录含 `project.json` 时，可以直接调用 `build`，对这类输入可设 `--app-id`、`--version`、`--version-code` 和 `--icon`。Wing 工程请在发布面板保存相应字段。原生 iOS 的 `archive` 需要正式应用标识和不透明的 1024 × 1024 PNG。在 Organizer 中打开生成的开发归档，验证并重新签名分发。构建命令仅在本地执行。
 
 使用[完整版《山海·夺天》源码](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai)时，单独检出指定提交。在引擎根目录执行以下命令，在本机适配原游戏流程与资源。游戏版权及发行授权与引擎许可分开核对。
 
@@ -73,6 +73,33 @@ egret-wing mobile export ios "./game" --runtime h5 --out "./web-ios"
 node runtime-sdk/examples/shanhai/prepare.mjs ../PortedGamesEgret/Shanhai ../shan-game
 egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
 ```
+
+## 从 iOS 原生构建到内部测试
+
+使用桌面端原生构建或已安装的 CLI，并配套对应的 RSDK 套件。准备已登记的应用标识、版本、递增构建号、1024 × 1024 不透明图标、开发和发行证书、私钥及匹配的描述文件。需要隐私声明时，将发行方核实的文件放在 `native/ios/PrivacyInfo.xcprivacy`。用可选的 `native/ios/plugins.json` 选择系统服务。源项目根目录中的这两项与游戏元数据一同维护。导出与同步会将其带入 `game/native/ios/`。直接改生成的 Xcode 目标无法持久保留。参见 [iOS 打包指南](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/ios/README.zh-CN.md)。
+
+```sh
+egret-wing mobile doctor ios --format app-store
+egret-wing mobile build ios "./game" --format app-store --out "./store-42"
+egret-wing apple inspect "./store-42"
+```
+
+选择原生 iOS 归档或发行包时，桌面端会将本地游戏逻辑、关卡数据、界面、素材和上架身份与安装的示例比较。数字表示已检查内容中完全相同的项数。达到预算、文件不可读或模板缺失时检查可能不完整。共享引擎与播放器不参与对比。请按建议路线实测，替换占位内容，在审核备注中说明独特玩法与内容。相同项数量不能预测审核结果。请由内容提供者提交游戏，核实权属、隐私披露、跟踪、加密、年龄分级、审核入口和在线服务。参见 [Apple 审核指南](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality)。
+
+`doctor` 检查本地工具。导出阶段才核验实际签名。请整体私存输出目录中的 IPA、回执、dSYM 和脚本映射。发行导出的归档目录只保留 dSYM 部分，需要完整 Organizer 归档时另选 `archive`。桌面端不上传。用 `apple inspect` 核对本地文件绑定，可发现可信构建遭到误改。只使用自己构建机生成的私有输出。
+
+下面的命令会分别联系 Apple。需要 Xcode 的 altool 支持 `--validate-app`、`--upload-package` 和 `--p8-file-path`，并有匹配的 App Store Connect 应用记录和权限足够的团队 API 密钥。在本机设定 `EGRET_ASC_KEY_ID`、`EGRET_ASC_ISSUER_ID` 和 `EGRET_ASC_KEY_FILE`（工程外权限为 600 的私有 .p8 绝对路径）。核对检查结果中的 SHA-256 及发行身份后再设定 `REVIEWED_IPA_SHA256`。勿把凭证写入项目或把私钥内容放在命令行。
+
+```sh
+egret-wing apple validate "./store-42"
+egret-wing apple upload "./store-42" --confirm "$REVIEWED_IPA_SHA256"
+egret-wing apple status "./store-42"
+egret-wing apple distribute "./store-42" --confirm "$REVIEWED_IPA_SHA256" --internal-group "$GROUP_ID"
+```
+
+验证会将安装包发送给 Apple 检查。上传前还会验证本次私有副本。上传中断先查状态再决定是否重试。Apple 侧已有的自动分发设置仍会生效。状态按应用标识、平台、版本和构建号匹配，返回可获得的处理、测试和审核状态，缺失的状态仍是未知。该查询不返回可与本地 IPA 核对的摘要。`distribute` 只向同一应用的手动管理内部组加入可测试的构建，不邀请外部用户或提交审核。参见[上传构建](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)、[内部测试](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)及[构建查询接口](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds)。
+
+TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏。覆盖升级到 B，确认继续游戏，再按支持的手机和平板布局验证离线启动、中断、后台恢复和存储失败。开发包覆盖安装只能验证开发分发路径。
 
 ## 发布前验证
 

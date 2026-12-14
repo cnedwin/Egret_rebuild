@@ -56,9 +56,9 @@ import { createMcpDispatcher } from './mcp-server.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
 import { mobileSettings } from './mobile-project.mjs';
-import { releaseZip } from './rsdk-project.mjs';
+import { iosInputs, iosPlugins, nativeExportIssue, releaseZip } from './rsdk-project.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
-import { releaseState, writeRelease } from './release-kit.mjs';
+import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
@@ -2344,6 +2344,30 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      // Compare authored content only on request, outside the build and polling paths.
+      const originality = /^\/api\/projects\/([^/]+)\/release\/originality$/.exec(pathname);
+      if (originality && req.method === 'GET') {
+        const dir = resolveProjectDir(originality[1]);
+        let ios;
+        try {
+          const files = iosInputs(dir);
+          ios = {
+            privacyManifest: Boolean(files['game/native/ios/PrivacyInfo.xcprivacy']),
+            iosPlugins: iosPlugins(files['game/native/ios/plugins.json'])
+          };
+        } catch {
+          // A missing or malformed declaration does not suppress the game comparison.
+          ios = { invalid: true };
+        }
+        try {
+          const review = await releaseOriginality(dir, gamesRoot, FEATURED_TEMPLATE_IDS);
+          sendJson(res, 200, { ...review, ios });
+        } catch {
+          sendJson(res, 400, { error: '暂时无法比较项目内容，请检查本地游戏文件。' });
+        }
+        return;
+      }
+
       // The game's release: its store page, version and icon, the ids its platforms gave the creator, and what still
       // keeps it from a store.
       const releaseMatch = /^\/api\/projects\/([^/]+)\/release$/.exec(pathname);
@@ -2551,9 +2575,15 @@ export async function createWingServer(options = {}) {
         }
         try {
           if (mobile[2] === 'mobile') {
+            const target = parsedUrl.searchParams.get('target');
+            const native =
+              parsedUrl.searchParams.get('runtime') === 'native' && ['android', 'ios', 'harmonyos'].includes(target);
+            const version = engine.version || engineVersionOfDir(engine.dir);
+            const exportIssue = native && nativeExportIssue(target, version);
             sendJson(res, 200, {
               ...mobileSettings(projectDir),
-              engine: engine.version || engineVersionOfDir(engine.dir)
+              ...(exportIssue && { exportIssue }),
+              engine: version
             });
             return;
           }

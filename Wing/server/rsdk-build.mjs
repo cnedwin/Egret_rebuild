@@ -47,6 +47,13 @@ export function rsdkTools(target, format, env) {
   const esbuild = rsdkRoot && bundler(env, rsdkRoot);
   if (!rsdkRoot) missing.push(needKit);
   else {
+    if (
+      format === 'app-store' &&
+      !['ios_privacy.py', 'ios_symbols.py', 'ios_distribution.py', 'ios_plugins.py'].every(name =>
+        file(path.join(rsdkRoot, 'runtime-sdk/ios', name))
+      )
+    )
+      missing.push('请安装支持 App Store 本地导出和隐私检查的 RSDK 套件。');
     if (!file(path.join(rsdkRoot, 'packages/engine/dist/index.js')))
       missing.push('请先在 RSDK 根目录安装锁定的依赖，执行 node tools/build.mjs。');
     if (!esbuild)
@@ -108,11 +115,12 @@ export async function networkChannel(dir, root, env) {
 
 // Construct only fixed, locally installed tools. The project cannot supply a
 // command, adapter path or signer. Preparation receives no signing credentials.
-export async function buildRsdk({ cwd, target, format, env, receipt, directDir, run, prepare, runIn }) {
+export async function buildRsdk({ cwd, target, format, env, receipt, directDir, run, prepare, runIn, onIosEvidence }) {
   const { missing, rsdkRoot, esbuild, ndk, sdk, jdk } = rsdkTools(target, format, env);
   if (missing.length) throw new Error(missing.join(' '));
   const projectDir = directDir || path.join(cwd, 'game');
-  if (target === 'ios') return buildRsdkIos({ cwd, format, env, run, rsdkRoot, esbuild, receipt, projectDir });
+  if (target === 'ios')
+    return buildRsdkIos({ cwd, format, env, run, rsdkRoot, esbuild, receipt, projectDir, onIosEvidence });
   const app = path.join(cwd, 'app');
   const { name, appId, version, versionCode, iconSha256, tuning } = receipt;
   const base = [

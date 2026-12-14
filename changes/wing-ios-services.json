@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Prepare native iOS releases in Wing and opt into Game Center",
+    "body": "Wing can check template reuse, build a local distribution IPA and retain private diagnostics. The installed CLI separately validates, uploads, queries and assigns eligible builds to internal TestFlight groups. Wing distinguishes a missing kit from missing signing credentials and keeps H5 packaging an explicit choice. Games can select Game Center in versioned project settings."
+  },
+  "zh": {
+    "title": "在 Wing 准备原生 iOS 发行包并按需启用 Game Center",
+    "body": "Wing 可检查模板复用、在本地导出发行 IPA 并保留私有诊断文件。已安装的 CLI 可分别验证、上传、查询及向 TestFlight 内部组分发合格构建。Wing 会区分缺少构建套件和缺少签名凭据两种情况，保留手动选择 H5 快速打包的入口。游戏可在受版本管理的工程配置中选用 Game Center。"
+  }
+}

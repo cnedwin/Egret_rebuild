@@ -2267,6 +2267,20 @@ input[type="range"] {
  overflow-wrap:anywhere;
 }
 .mobile-detail:empty{display:none}
+.store-review,.store-status {
+  padding:10px 12px;
+  border:1px solid var(--border-subtle);
+  background:var(--bg-modal);
+  border-radius:8px;
+}
+.store-review summary {cursor:pointer;color:var(--text-main);font-weight:600}
+.store-review p,.store-status p {margin:6px 0 0}
+.store-review b,.store-status b {color:var(--text-main)}
+.store-comparison {border-block-start:1px solid var(--border-subtle);padding:8px 0 0;margin-top:6px}
+.store-evidence {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;padding:6px 0}
+.store-evidence b,.store-evidence span {display:block}
+.store-evidence div span {font-size:11.5px}
+@media(max-width:540px){.store-evidence{grid-template-columns:minmax(0,1fr);gap:4px}}
 .mobile-guide{font-size:12.5px;line-height:1.6;color:var(--text-secondary);overflow-wrap:anywhere}
 .mobile-guide summary{cursor:pointer;color:var(--text-main)}
 .mobile-guide p{margin:8px 0 0}

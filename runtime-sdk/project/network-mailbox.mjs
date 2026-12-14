@@ -2,6 +2,11 @@
 // All native JS work belongs to the scene's owning thread. A pulled request remains
 // owned by this session until its reply or cancellation is retired.
 export function createNativeNetworkMailbox(notify) {
+  return createNativeRequestMailbox('network.request',notify);
+}
+
+// Each provider admits exactly one action and owns its own queue and replies.
+export function createNativeRequestMailbox(admittedAction,notify) {
   let closed = false;
   const jobs = new Map();
   const cancels = new Set();
@@ -9,7 +14,7 @@ export function createNativeNetworkMailbox(notify) {
   return {
     bridge: {
       hostStart(id, action, json) {
-        if (closed || action !== 'network.request' || jobs.size + cancels.size >= 32 || jobs.has(id)) return false;
+        if (closed || action !== admittedAction || jobs.size + cancels.size >= 32 || jobs.has(id)) return false;
         jobs.set(id, { id, json, pulled: false });
         return true;
       },

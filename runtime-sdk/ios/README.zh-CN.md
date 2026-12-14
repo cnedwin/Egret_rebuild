@@ -146,7 +146,7 @@ open "$IOS_WORK/organizer/Game.xcarchive"
 
 ## 核验本地 App Store 导出
 
-对拥有发行权的游戏，沿用上面的 Organizer 设置并递增构建号。Mac 上应已安装开发与 App Store 发行证书、对应私钥和描述文件，发行使用明确的 App ID。Xcode 先在本地选择开发签名，再重签为发行包。此流程不修改开发者账户、不上传、不邀请测试员。将 `PRIVACY_FILE` 指向发行方核对过的 PrivacyInfo.xcprivacy 文件。只有确认应用无需声明时才省略该参数。
+对拥有发行权的游戏，沿用上面的 Organizer 设置并递增构建号。Mac 上应已安装开发与 App Store 发行证书、对应私钥和描述文件，发行使用明确的 App ID。Xcode 先在本地选择开发签名，再重签为发行包。此流程不修改开发者账户、不上传、不邀请测试员。将 `PRIVACY_FILE` 指向发行方核对过的 PrivacyInfo.xcprivacy 文件。工程内已有 `native/ios/PrivacyInfo.xcprivacy` 或发行方确认无需声明时，请省略该参数。
 
 ```bash
 python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
@@ -157,11 +157,36 @@ python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
 python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
 ```
 
-即使失败也要查看 `release-check.json` 中的 `artifact`，区分归档与导出的 IPA。归档通过后仍可能导出失败。此流程只支持一个应用，检查 SDK（26 或更新）、图标、启动配置和安全传输设置，排除 QA 文件共享、应用扩展及包内调试文件。导出时核验发行证书、团队、明确的应用身份、描述文件、签名权限和禁止调试设置。工具保守要求描述文件和签名都携带 TestFlight 测试权限。参见 [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)。应核对 IPA 摘要及完整的 `package-receipt.json`，确认 `distributionSigned` 与 `exportedApp.distributionProfileVerified` 均为真。Apple 验证、处理、安装和审核需要分别确认。
+若已生成 `release-check.json`，即使导出失败也要查看其中的 `artifact`，区分归档与导出的 IPA。归档通过后仍可能导出失败。此流程只支持一个应用，检查 SDK（26 或更新）、图标、启动配置和安全传输设置，排除 QA 文件共享、应用扩展及包内调试文件。导出时核验发行证书、团队、明确的应用身份、描述文件、签名权限和禁止调试设置。工具保守要求描述文件和签名都携带 TestFlight 测试权限。参见 [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)。应核对 IPA 摘要及完整的 `package-receipt.json`，确认 `distributionSigned` 与 `exportedApp.distributionProfileVerified` 均为真。Apple 验证、处理、安装和审核需要分别确认。
 
 工具逐包检查文件时间戳、系统启动时间、磁盘空间、活跃键盘和用户默认设置相关的部分导入符号与选择器。缺少理由或无法读取二进制会阻止商店导出。静态扫描可能漏掉动态调用，也可能命中同名方法。请按真实用途核对[获准理由](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)、[第三方 SDK 要求](https://developer.apple.com/support/third-party-SDK-requirements/)和[隐私披露](https://developer.apple.com/app-store/app-privacy-details/)。工具不会代选理由。iOS 发布版解码器使用 Rust core、alloc 及系统内存分配和数学函数，异常终止时无需引入设备端回溯符号解析及其文件元数据访问。
 
 请私下保存本次归档、回执和同级的 `symbols/` 目录。dSYM 的 UUID 必须匹配应用，且包含 Objective-C 与 Rust 源码位置。压缩场景脚本及外置源映射分别绑定 SHA-256。映射可能包含游戏源码，勿打进应用或提交这些产物。请分别验证手机方向和可调整大小的 iPad 窗口。在常规应用和输出参数之外，用 `verify-simulator.py --device-name "iPad (A16)"` 显式指定已安装的平板模拟器。
+
+## 可选的 Game Center 插件
+
+将以下数据放在游戏工程根目录的 `native/ios/plugins.json`。省略文件时不链接 GameKit。请使用 App Store Connect 配置的真实标识，并为 App ID 和描述文件启用 Game Center。两个列表都要提供，每个列表最多允许 100 个互不重复、符合 `[A-Za-z0-9][A-Za-z0-9._-]{0,99}` 的标识。空列表会关闭对应面板。打包时重新生成配置、框架选择和权限文件。该目录仅用于核实过的隐私清单与插件配置，勿放入签名密钥或可执行脚本。工程和 CLI 只选一处提供隐私声明。
+
+```json
+{"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}
+```
+
+```js
+async function showScores(services, signal) {
+  if (!services.sharedGameCapabilities.includes('host.gameCenter')) return false;
+  try {
+    const call = request => services.host.call('egret.gameCenter', request, signal);
+    const player = await call({ operation: 'authenticate' });
+    if (!player.authenticated) return false;
+    await call({ operation: 'showLeaderboards' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+```
+
+由玩家主动操作触发。玩家取消或服务不可用时保留离线玩法。同一通道还支持 `status`、`showAchievements`、带有 leaderboardID 和安全整数 score 的 `submitScore`，以及带有 achievementID 和 0 到 100 整数 percentComplete 的 `reportAchievement`。AbortSignal 可停止等待，无法撤销已经提交的分数。发布前请在配置好的账号上实测 [Game Center](https://developer.apple.com/game-center/) 认证、系统面板及上报结果。
 
 ## 构建可在真机游玩的开发版 IPA
 

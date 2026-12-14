@@ -6,7 +6,7 @@ import { engineVersions } from './engine-versions.mjs';
 import { buildMobile, exportMobile, mobileDoctor } from './mobile-build.mjs';
 
 const usage =
-  'egret-wing mobile <doctor|export|sync|build> <android|ios|harmonyos> [game-directory] [--runtime native|h5] [--format apk|release-apk|aab|simulator|ipa|archive|hap|signed-hap] [--out directory] [RSDK project.json: --app-id id --version semver --version-code number --icon png]';
+  'egret-wing mobile <doctor|export|sync|build> <android|ios|harmonyos> [game-directory] [--runtime native|h5] [--format apk|release-apk|aab|simulator|ipa|archive|app-store|hap|signed-hap] [--out directory] [RSDK project.json: --app-id id --version semver --version-code number --icon png]';
 export async function mobileCli(args, env = process.env) {
   if (args.length === 0 || args[0] === '--help') return { usage };
   const [action, target, ...rest] = args;

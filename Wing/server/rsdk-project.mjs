@@ -102,12 +102,79 @@ function checkVersion(root, selected) {
   if (!version || version !== selected) throw new Error('工程引擎与 RSDK 套件版本不匹配。请切换到配套版本后重试。');
 }
 
+// ZIP export uses the matching local kit even when signing tools are absent.
+export function nativeExportIssue(target, version) {
+  const root = installedKit(target, process.env);
+  if (!root) return needKit;
+  try {
+    checkVersion(root, version);
+  } catch {
+    return '请安装与工程引擎版本匹配的 RSDK 套件后再导出原生工程。';
+  }
+}
+
+// Only declarative inputs cross the Wing / RSDK boundary. Never copy a native
+// source tree, a certificate or an executable from the user's project.
+export function iosInputs(projectDir, portable = false) {
+  const entries = Object.create(null);
+  const fail = () => {
+    throw new Error('请检查 native/ios 下的普通文件和路径大小写。隐私清单最大 1 MiB，插件配置最大 64 KiB。');
+  };
+  function find(dir, name, limit) {
+    const aliases = fs.readdirSync(dir).filter(item => item.toLowerCase() === name.toLowerCase());
+    if (!aliases.length) return;
+    if (aliases.length !== 1 || aliases[0] !== name) fail();
+    const file = path.join(dir, name);
+    const stat = fs.lstatSync(file);
+    if (!limit) {
+      if (!stat.isDirectory()) fail();
+      return file;
+    }
+    if (!stat.isFile() || stat.nlink !== 1 || !stat.size || stat.size > limit) fail();
+    const bytes = fs.readFileSync(file);
+    if (bytes.length !== stat.size) fail();
+    entries['game/native/ios/' + name] = bytes;
+  }
+  if (!fs.lstatSync(projectDir).isDirectory()) fail();
+  const native = find(projectDir, 'native');
+  if (!native) return entries;
+  const ios = find(native, 'ios');
+  if (portable && (fs.readdirSync(native).length !== 1 || !ios)) fail();
+  if (ios) {
+    find(ios, 'PrivacyInfo.xcprivacy', 1048576);
+    find(ios, 'plugins.json', 65536);
+    if (portable && fs.readdirSync(ios).length !== Object.keys(entries).length) fail();
+    const config = entries['game/native/ios/plugins.json'];
+    if (config) iosPlugins(config);
+  }
+  return entries;
+}
+
+// RSDK checks the exact Game Center identifiers and signed entitlements.
+export function iosPlugins(bytes) {
+  if (!bytes) return [];
+  try {
+    const data = JSON.parse(bytes);
+    if (data.schemaVersion === 1 && Object.keys(data).every(key => ['schemaVersion', 'gameCenter'].includes(key))) {
+      if (!Object.hasOwn(data, 'gameCenter')) return [];
+      const { leaderboardIDs, achievementIDs } = data.gameCenter;
+      if (Object.keys(data.gameCenter).length === 2 && Array.isArray(leaderboardIDs) && Array.isArray(achievementIDs))
+        return ['gameCenter'];
+    }
+  } catch {}
+  throw new Error('请检查 native/ios/plugins.json 的格式和 Game Center 设置。');
+}
+
 function readGame(dir, includeNetwork, hasIcon) {
   const entries = Object.create(null);
   function collect(folder, base, depth) {
     if (depth > 16 || !fs.lstatSync(folder).isDirectory()) throw new Error('原生工程目录不可包含链接');
     for (const item of fs.readdirSync(folder, { withFileTypes: true })) {
       if (!validPath(item.name)) throw new Error('无效的 RSDK 输出路径');
+      if (base === 'game' && item.name.toLowerCase() === 'native') {
+        Object.assign(entries, iosInputs(folder, true));
+        continue;
+      }
       const name = base + '/' + item.name;
       if (item.isDirectory()) collect(path.join(folder, item.name), name, depth + 1);
       else if (item.isFile()) entries[name] = fs.readFileSync(path.join(folder, item.name));
@@ -152,6 +219,7 @@ function portableInput({ projectDir, appId, version, versionCode, iconPath }, ta
     settings(record);
     return { entries, receipt: record };
   }
+  if (target === 'ios') iosInputs(projectDir);
   const descriptor = readFile(projectDir, 'project.json');
   const project = JSON.parse(descriptor);
   const manifest = settings({
@@ -194,6 +262,7 @@ export async function releaseProject(options, target, runtime, env = process.env
     if (!validPath(key)) throw new Error('无效的 RSDK 输出路径');
     entries['game/' + key] = value;
   }
+  if (target === 'ios') Object.assign(entries, iosInputs(options.projectDir));
   if (icon) entries['icon.png'] = icon;
   if (tuning) {
     entries['network.json'] = json({

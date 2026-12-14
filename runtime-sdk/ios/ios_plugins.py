@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Translate reviewed, data-only project settings into fixed native capabilities."""
+import json
+import os
+import plistlib
+import re
+
+from ios_distribution import MANIFEST, stage_privacy
+
+CONFIG = "plugins.json"
+RESOURCE = "ios-plugins.json"
+GAME_CENTER = "com.apple.developer.game-center"
+
+
+def _object(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate iOS plugin key.")
+    return data
+
+
+def _path(project):
+    for part in ("native", "ios"):
+        names = os.listdir(project)
+        if any(name != part and name.lower() == part for name in names):
+            raise ValueError("Use exact spelling for native/ios.")
+        if part not in names:
+            return None
+        project = project / part
+        if project.is_symlink() or not project.is_dir():
+            raise ValueError("Expected an unlinked native/ios project directory.")
+    for item in project.iterdir():
+        if item.name == ".DS_Store":
+            continue
+        if item.name not in (MANIFEST, CONFIG) or item.is_symlink() or not item.is_file():
+            raise ValueError("Only regular plugins.json and PrivacyInfo.xcprivacy files belong in native/ios.")
+    return project
+
+
+def _settings(source):
+    if source.stat().st_size > 65536:
+        raise ValueError("iOS plugins.json exceeds 64 KiB.")
+    data = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_object)
+    if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 1
+            or set(data) - {"schemaVersion", "gameCenter"}):
+        raise ValueError("Expected iOS plugin schemaVersion 1 with supported plugins only.")
+    if "gameCenter" in data:
+        settings = data["gameCenter"]
+        if not isinstance(settings, dict) or set(settings) != {"leaderboardIDs", "achievementIDs"}:
+            raise ValueError("Game Center requires leaderboardIDs and achievementIDs.")
+        for values in settings.values():
+            if (not isinstance(values, list) or len(values) > 100 or
+                    any(not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", item)
+                        for item in values) or len(set(values)) != len(values)):
+                raise ValueError("Supply up to 100 unique Game Center IDs in each list.")
+    return data
+
+
+def stage_extensions(project, scene, privacy=None):
+    """Regenerate build inputs only. Never modify the game's source settings."""
+    folder = _path(project)
+    data = {}
+    grants = {}
+    if folder is not None:
+        if (folder / MANIFEST).is_file():
+            if privacy is not None:
+                raise ValueError("Supply only one privacy declaration, in native/ios or via --privacy-manifest.")
+            privacy = folder / MANIFEST
+        if (folder / CONFIG).is_file():
+            data = _settings(folder / CONFIG)
+    stage_privacy(privacy, scene)
+    plugins = sorted(set(data) - {"schemaVersion"})
+    if "gameCenter" in plugins:
+        grants[GAME_CENTER] = True
+    if plugins:
+        with (scene / RESOURCE).open("xb") as target:
+            target.write((json.dumps(data, sort_keys=True) + "\n").encode())
+        with (scene / "Game.entitlements").open("xb") as target:
+            target.write(plistlib.dumps(grants))
+    return {"iosPlugins": plugins, "privacyManifest": privacy is not None}
+
+
+def verify_extensions(scene, app):
+    source, packaged = scene / RESOURCE, app / RESOURCE
+    if (packaged.is_symlink() or packaged.exists() != source.is_file()
+            or (source.is_file() and source.read_bytes() != packaged.read_bytes())):
+        raise ValueError("The iOS plugin configuration differs from the prepared project.")
+    return [RESOURCE] if source.is_file() else []
+
+
+def verify_service_grants(scene, grants, signed):
+    expected = scene / "Game.entitlements"
+    requested = plistlib.loads(expected.read_bytes()) if expected.is_file() else {}
+    if any(grants.get(key) is not value or signed.get(key) is not value for key, value in requested.items()):
+        raise ValueError("Missing iOS service entitlement. Enable the capability for the App ID and refresh profiles.")
+    if GAME_CENTER not in requested and signed.get(GAME_CENTER, False) is not False:
+        raise ValueError("Unexpected Game Center entitlement on a game without the plugin.")

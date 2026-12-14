@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useState } from 'react';
+import { StoreReview } from './StoreReview';
 
 const targets = {
   android: {
@@ -21,10 +22,14 @@ type Runtime = 'native' | 'h5';
 const graphics = { android: 'V8 · OpenGL ES 3', ios: 'JavaScriptCore · Metal', harmonyos: 'JSVM · OpenGL ES 3' };
 function runtimeFormats(target: Target, runtime: Runtime) {
   const formats: Record<string, string> = { ...targets[target].formats };
-  if (target === 'ios' && runtime === 'native') formats.archive = '商店归档 · Xcode';
+  if (target === 'ios' && runtime === 'native') {
+    formats.archive = '商店归档 · Xcode';
+    formats['app-store'] = '发行 IPA · App Store';
+  }
   return formats;
 }
 type Config = {
+  exportIssue?: string;
   name: string;
   appId: string;
   version: string;
@@ -32,11 +37,16 @@ type Config = {
   orientation: string;
   engine: string;
 };
+type Diagnostics = {
+  status: 'pass' | 'blocked';
+  issues: { code: string; message: string }[];
+};
 type Result = {
   state: string;
   format: string;
   target: Target;
   error?: string;
+  diagnostics?: Diagnostics;
   result?: {
     file: string;
     appId: string;
@@ -44,7 +54,14 @@ type Result = {
     versionCode: number;
     out: string;
     artifactSha256?: string;
-    signature: 'organizer' | 'verified' | 'debug' | 'unsigned' | 'simulator';
+    diagnostics?: Diagnostics;
+    distributionSigned?: boolean;
+    uploaded?: boolean;
+    appleValidated?: boolean;
+    releaseCheckFile?: string;
+    packageReceiptFile?: string;
+    symbols?: { dsym: string; sourceMap: string };
+    signature: 'distribution' | 'organizer' | 'verified' | 'debug' | 'unsigned' | 'simulator';
   };
 };
 type Check = {
@@ -63,7 +80,8 @@ function edit() {
   }
 }
 const labels = {
-  organizer: '待 Organizer 分发签名',
+  organizer: '已核验开发签名 · 待 Organizer 分发签名',
+  distribution: '发行签名已核验',
   verified: '签名验证通过',
   unsigned: '未签名',
   debug: '调试签名',
@@ -86,6 +104,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const formats = runtimeFormats(target, runtime);
   function change(newTarget: Target, newRuntime: Runtime) {
     if (newTarget === target && newRuntime === runtime) return;
+    setConfig(undefined);
     setRuntime(newRuntime);
     setTarget(newTarget);
     setFormat(Object.keys(runtimeFormats(newTarget, newRuntime))[0]);
@@ -119,7 +138,8 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     setCheck(undefined);
     async function read() {
       try {
-        const meta = await fetch(route + 'mobile', { cache: 'no-store' });
+        const scope = native ? '?target=' + target + '&runtime=native' : '';
+        const meta = await fetch(route + 'mobile' + scope, { cache: 'no-store' });
         const data = await meta.json();
         if (!active) return;
         if (!meta.ok) {
@@ -176,9 +196,26 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   }
   const job = check?.job?.target === target && check.job.format === format ? check.job : undefined;
   const result = job?.result;
-  const needsId =
-    config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'archive', 'signed-hap'].includes(format);
-  const missing = [...(needsId ? ['请先填写已注册的应用标识。'] : []), ...(check?.missing || [])];
+  const store = desktop && native && target === 'ios' && format === 'app-store';
+  const release = store || (desktop && native && target === 'ios' && format === 'archive');
+  const diagnostics = job?.diagnostics ?? result?.diagnostics;
+  const signed = result?.signature === 'distribution' && result.distributionSigned === true;
+  const releaseStatus = !diagnostics
+    ? '构建时预检'
+    : diagnostics.status === 'pass'
+      ? '上次本地预检通过'
+      : '上次本地预检待处理';
+  const needsId = release
+    ? /^(?:org|com)\.example\.|^org\.egret\.runtime\.ios\.sample$/i.test(config?.appId ?? '')
+    : config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
+  const exportIssue = native ? config?.exportIssue : undefined;
+  const missing = [
+    ...new Set([
+      ...(exportIssue ? [exportIssue] : []),
+      ...(needsId ? ['请先填写已注册的应用标识。'] : []),
+      ...(check?.missing || [])
+    ])
+  ];
   const ready = !!config && check?.ready && !missing.length && !check.busy;
   return (
     <section className="mobile-export" data-testid="mobile-export" aria-label="移动应用">
@@ -230,19 +267,29 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <div className="mobile-row">
         <span className="mobile-detail">
-          {native
-            ? target === 'ios' && format === 'archive'
+          {store
+            ? '本机导出发行 IPA，不会上传或提交 Apple 审核。'
+            : release
               ? '归档后请用 Xcode Organizer 验证和分发。'
-              : '使用游戏源码与本地资源。部分光影效果会简化，请在目标设备上核对。'
-            : '游戏在系统网页容器中离线运行。'}
+              : native
+                ? '使用游戏源码与本地资源。部分光影效果会简化，请在目标设备上核对。'
+                : '游戏在系统网页容器中离线运行。'}
         </span>
         <div className="mobile-actions">
-          <button type="button" disabled={!config || pending} onClick={() => act('project')}>
+          <button type="button" disabled={!config || !!exportIssue || pending} onClick={() => act('project')}>
             导出工程
           </button>
           {desktop && (
             <>
-              <select aria-label="构建格式" value={format} disabled={pending} onChange={e => setFormat(e.target.value)}>
+              <select
+                aria-label="构建格式"
+                value={format}
+                disabled={pending}
+                onChange={e => {
+                  setCheck(undefined);
+                  setFormat(e.target.value);
+                }}
+              >
                 {Object.entries(formats).map(([key, value]) => (
                   <option key={key} value={key}>
                     {value}
@@ -263,18 +310,29 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <div role="status" className="mobile-detail">
         {!desktop
-          ? native
-            ? '导出 RSDK 游戏工程，在 Wing 桌面版或通过命令行构建。'
-            : '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
+          ? exportIssue
+            ? exportIssue + ' 也可手动选择 H5 快速打包。'
+            : native
+              ? '导出 RSDK 游戏工程，在 Wing 桌面版或通过命令行构建。'
+              : '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
           : check?.busy
             ? '正在构建，请留意系统确认窗口。可以关闭面板。'
             : check && !missing.length
-              ? '工具已找到。构建时会核对产物，签名材料留在本机。'
+              ? store
+                ? '本机工具就绪。构建时将核验开发签名和发行签名。'
+                : '工具已找到。构建时会核对产物，签名材料留在本机。'
               : null}
         {desktop && !!missing.length && (
           <div className="mobile-prereq">
             <span>
-              {missing[0]} {native ? '缺少签名时仍可导出工程。没有配套 RSDK 时可选 H5 快速打包。' : '仍可导出工程。'}
+              {missing[0]}{' '}
+              {exportIssue
+                ? '也可手动选择 H5 快速打包。'
+                : release
+                  ? '仍可导出工程，在配好签名的 Mac 上构建。'
+                  : native
+                    ? '缺少签名时仍可导出工程。没有配套 RSDK 时可选 H5 快速打包。'
+                    : '仍可导出工程。'}
             </span>
             <button className="mobile-link" type="button" onClick={() => refresh(n => n + 1)}>
               重新检测
@@ -293,7 +351,13 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           <div className="mobile-result">
             <span>
               上次构建 · {result.appId} · {result.version} ({result.versionCode}) · {result.file} ·{' '}
-              {labels[result.signature]}
+              {store
+                ? signed
+                  ? labels.distribution
+                  : '待核验发行签名'
+                : target === 'ios' && format === 'ipa'
+                  ? '开发签名已核验 · 仅供测试'
+                  : labels[result.signature]}
             </span>
             <button type="button" className="mobile-link" onClick={() => act('show')}>
               打开输出目录
@@ -302,6 +366,30 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           </div>
         )}
       </div>
+      {release && (
+        <StoreReview project={project} key={revision}>
+          <b>{store ? 'App Store 发行' : 'Xcode 归档'}</b> · {releaseStatus}
+          {store && result?.uploaded === false && ' · 未上传'}
+          {store && result?.appleValidated === false && ' · 未经 Apple 验证'}
+          {diagnostics?.issues?.map(({ code, message }, index) => (
+            <p key={index}>
+              {code} · {message}
+            </p>
+          ))}
+          {result?.releaseCheckFile && (
+            <p>
+              核对 {result.releaseCheckFile} 和 {result.packageReceiptFile}。请另行确认隐私用途、内容授权和商店信息。
+            </p>
+          )}
+          {result?.symbols && (
+            <p>请私下保留 dSYM 与 {result.symbols.sourceMap}，用于定位崩溃。源映射可能包含游戏源码。</p>
+          )}
+          <p>
+            {store ? '请先在 Xcode 配好开发和 Apple Distribution 证书、私钥及匹配的描述文件。' : '归档使用开发签名。'}
+            需要正式应用标识和 1024 × 1024 不透明 PNG 图标。
+          </p>
+        </StoreReview>
+      )}
       <details className="mobile-guide">
         <summary>签名准备与命令行</summary>
         {native && (

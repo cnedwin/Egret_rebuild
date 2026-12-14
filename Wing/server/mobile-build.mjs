@@ -7,6 +7,7 @@ import path from 'node:path';
 import { releaseProject, mobileRuntime, syncNative } from './rsdk-project.mjs';
 import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
+import { publishIosEvidence } from './mobile/ios-evidence.mjs';
 import { iosTools, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
 
@@ -27,6 +28,7 @@ const signing = new Map([
   ['release-apk', androidKeys],
   ['ipa', ['APPLE_TEAM_ID']],
   ['archive', ['APPLE_TEAM_ID']],
+  ['app-store', ['APPLE_TEAM_ID']],
   [
     'signed-hap',
     [
@@ -39,17 +41,18 @@ const signing = new Map([
     ]
   ]
 ]);
+// App Store Connect credentials belong to the separate upload command only.
 const keys = new Set([...signing.values()].flat());
+const reserved = key => keys.has(key.toUpperCase()) || /^EGRET_ASC_/i.test(key);
 export function buildEnvironment(env, format) {
   const keep = signing.get(format) || [];
   const filtered = { ...env };
-  for (const key of Object.keys(filtered))
-    if (keys.has(key.toUpperCase()) && !keep.includes(key.toUpperCase())) delete filtered[key];
+  for (const key of Object.keys(filtered)) if (reserved(key) && !keep.includes(key.toUpperCase())) delete filtered[key];
   return filtered;
 }
 export function reserveSigningEnvironment() {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (keys.has(key.toUpperCase())) delete process.env[key];
+  for (const key of Object.keys(env)) if (reserved(key)) delete process.env[key];
   return env;
 }
 
@@ -95,7 +98,7 @@ export function desktopMobile(options) {
       const job = (last = { project, target, format, runtime, state: 'running' });
       buildMobile(input, { target, format, runtime, out, env, confirm: confirmMobile }).then(
         result => Object.assign(job, { state: 'complete', result }),
-        error => Object.assign(job, { state: 'failed', error: error.message })
+        error => Object.assign(job, { state: 'failed', error: error.message, diagnostics: error.diagnostics })
       );
       return job;
     }
@@ -118,7 +121,8 @@ function compiler(env) {
   return {};
 }
 function backend(target, format, runtime) {
-  if (mobileRuntime(runtime) === 'native' && target === 'ios' && format === 'archive') return platforms.get(target);
+  if (mobileRuntime(runtime) === 'native' && target === 'ios' && ['archive', 'app-store'].includes(format))
+    return platforms.get(target);
   const platform = platforms.get(target);
   if (!platform || (format !== undefined && !platform.formats.includes(format)))
     throw new Error('请选择对应平台支持的格式');
@@ -135,7 +139,15 @@ export function mobileDoctor(target, format, env = process.env, runtime = 'nativ
         ? '请完整安装 Wing 1.0.6 或更高版本以获取构建助手，或安装 Rust 并将 rustc 加入 PATH。仅热更新不会安装构建助手。'
         : '请安装 Rust 工具链，确保可从 PATH 运行 rustc。'
     );
-  return { target, format, runtime, ready: missing.length === 0, missing };
+  const status = { target, format, runtime, ready: missing.length === 0, missing };
+  if (format === 'app-store') {
+    status.diagnostics = {
+      status: status.ready ? 'pass' : 'blocked',
+      issues: missing.map(message => ({ code: 'tools', message })),
+      scope: '仅检查本机构建环境。导出时验证开发与发行签名，不会上传或提交 Apple 验证。'
+    };
+  }
+  return status;
 }
 
 function launch(exe, args, cwd, env) {
@@ -230,12 +242,12 @@ export async function exportMobile(options, { action, target, out, runtime = 'na
 export async function buildMobile(options, { target, format, out, env = process.env, confirm, runtime = 'native' }) {
   const { build } = backend(target, format, runtime);
   if (!format) throw new Error('请选择构建格式');
-  const { missing } = mobileDoctor(target, format, env, runtime);
-  if (missing.length) throw new Error(missing.join(' '));
+  const { missing, diagnostics } = mobileDoctor(target, format, env, runtime);
+  if (missing.length) throw Object.assign(new Error(missing.join(' ')), { diagnostics });
   if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
   const { entries, receipt, directDir } = await releaseProject(options, target, runtime, env);
   if (
-    ['release-apk', 'aab', 'ipa', 'archive', 'signed-hap'].includes(format) &&
+    ['release-apk', 'aab', 'ipa', 'archive', 'app-store', 'signed-hap'].includes(format) &&
     receipt.appId.startsWith('org.example.')
   )
     throw new Error('请先在上架信息中保存正式应用标识');
@@ -261,14 +273,20 @@ export async function buildMobile(options, { target, format, out, env = process.
         launch(worker, ['exec', exe, ...args], dir, { ...scoped, ...extra });
     const run = runIn(cwd);
     const prepare = (exe, args) => launch(worker, ['exec', exe, ...args], cwd, clean);
+    let evidence;
+    const onIosEvidence = result => {
+      evidence = result;
+    };
     const built =
       runtime === 'native'
-        ? await buildRsdk({ cwd, format, target, env: scoped, run, runIn, prepare, receipt, directDir })
+        ? await buildRsdk({ cwd, format, target, env: scoped, run, runIn, prepare, receipt, directDir, onIosEvidence })
         : await build({ cwd, format, env: scoped, run });
-    const file = path.basename(built);
+    if (format === 'app-store' && !evidence) throw new Error('发行包缺少本地检查回执。');
+    const file = format === 'app-store' ? evidence.result.ipa : path.basename(built);
     fs.mkdirSync(out, { mode: 0o700 });
     try {
       const dest = path.join(out, file);
+      if (format === 'app-store') fs.mkdirSync(path.dirname(dest), { mode: 0o700 });
       await launch(worker, ['publish', built, dest], cwd, clean);
       const info = {
         ...receipt,
@@ -291,6 +309,8 @@ export async function buildMobile(options, { target, format, out, env = process.
         info.artifactSha256 = digest.digest('hex');
         info.artifactBytes = fs.statSync(dest).size;
       }
+      if (evidence) Object.assign(info, await publishIosEvidence(evidence, out, info));
+      if (format === 'app-store') info.signature = 'distribution';
       fs.writeFileSync(path.join(out, 'wing-build.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' });
       return { ...info, out };
     } catch (err) {
@@ -320,6 +340,7 @@ export async function confirmMobile(receipt, format) {
     ')\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+    (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
     '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
   const env = { ...process.env, WING_CONFIRM_BUILD: message };
   try {
