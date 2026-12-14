@@ -15,7 +15,7 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_
     if flags&15==0 || flags&!(if clip_used.is_empty(){15}else{31})!=0 || !valid_clip(clip, size) { return Err(Error::Invalid); }
     let matrix = if flags & 1 != 0 {
         let values = take(bytes, 80)?;
-        let matrix: [f32; 20] = std::array::from_fn(|i| f32::from_bits(word(values, i * 4)));
+        let matrix: [f32; 20] = core::array::from_fn(|i| f32::from_bits(word(values, i * 4)));
         if matrix.iter().any(|v| !(-65536.0..=65536.0).contains(v)) { return Err(Error::Invalid); }
         Some(matrix)
     } else { None };
@@ -36,8 +36,8 @@ fn effect_descriptor(bytes: &mut &[u8], size: [f32; 2], pages: &[[u32; 2]; PAGE_
     let mask = if flags & 8 != 0 {
         let record = take(bytes, 44)?;
         let page = word(record, 0) as usize;
-        let inverse: [f32; 6] = std::array::from_fn(|i| f32::from_bits(word(record, 4 + 4*i)));
-        let rect: [f32; 4] = std::array::from_fn(|i| f32::from_bits(word(record, 28 + 4*i)));
+        let inverse: [f32; 6] = core::array::from_fn(|i| f32::from_bits(word(record, 4 + 4*i)));
+        let rect: [f32; 4] = core::array::from_fn(|i| f32::from_bits(word(record, 28 + 4*i)));
         let det = f64::from(inverse[0])*f64::from(inverse[3]) - f64::from(inverse[1])*f64::from(inverse[2]);
         if !(1..PAGE_SLOTS).contains(&page) || inverse.iter().chain(&rect).any(|value| !value.is_finite()) ||
             det == 0. || rect[2] <= 0. || rect[3] <= 0. {
@@ -144,7 +144,7 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
                     }
                     if dark {
                         let start=if lit{32}else{16};
-                        let rgb:[f32;3]=std::array::from_fn(|i|f32::from_bits(word(vertex,start+4*i)));
+                        let rgb:[f32;3]=core::array::from_fn(|i|f32::from_bits(word(vertex,start+4*i)));
                         if !rgb.iter().all(|v|(0.0..=1.0).contains(v)){return Err(Error::Invalid);}
                         nonzero_dark |= rgb!=[0.;3];darks.push(EgretDarkColor2D{rgb});
                     }

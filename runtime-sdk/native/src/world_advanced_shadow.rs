@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded SHD2 atlas descriptor; no backend resources or scene ownership.
+use alloc::vec::Vec;
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::Float64;
 
 const MAGIC: u32 = u32::from_le_bytes(*b"SHD2");
 const HEADER: usize = 80;

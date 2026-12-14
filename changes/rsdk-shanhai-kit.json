@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Include the Shanhai surface color helper in all three RSDK kits",
+    "body": "The extracted Android, iOS and HarmonyOS kits can load the Shanhai preparation entry. The packaging test now imports that entry from each extracted kit to catch missing dependencies."
+  },
+  "zh": {
+    "title": "三端 RSDK 套件补齐《山海》地表颜色模块",
+    "body": "解压后的 Android、iOS 和鸿蒙套件可以直接加载《山海》准备入口。打包测试会在每份套件内加载该入口，检查有无遗漏的依赖。"
+  }
+}

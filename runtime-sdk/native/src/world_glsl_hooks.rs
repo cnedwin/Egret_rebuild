@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded trusted GLES hook catalog and immutable draw-local uniform snapshots.
 //! This independently checks the JS wire; it is not shader-language isolation.
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
+// The shared parser uses only array and str from the standard prelude's
+// library. Resolve these paths to core on the allocation-only iOS target.
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use core as std;
 const HEADER:usize=16; const ENTRY:usize=20; const ROW:usize=72;
 const MAX_PLAIN:usize=16; const MAX_SOURCES:usize=28; const MAX_EXPANDED:usize=96*1024; const MAX_VARIANTS:u32=32; const MAX_SOURCE:usize=8192; const MAX_SURFACE:usize=16384; const MAX_BYTES:usize=65532;
 fn word(bytes:&[u8],at:usize)->Option<u32>{Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))}

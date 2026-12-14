@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded, backend-neutral access to the same decoded project quads used on Android.
+use alloc::{boxed::Box, vec::Vec};
 use crate::frame::{self, Batch, Vertex, MAX_DIMENSION, MAX_FRAME_BYTES, PAGE_SLOTS};
-use std::slice;
+use core::slice;
 
 #[path = "project_frame_ffi.rs"]
 mod project;
@@ -39,7 +40,7 @@ pub struct EgretDecoded2D {
 
 #[no_mangle]
 pub extern "C" fn egret_frame2d_create() -> *mut EgretFrame2D {
-    crate::ffi_guard(std::ptr::null_mut(), || {
+    crate::ffi_guard(core::ptr::null_mut(), || {
         Box::into_raw(Box::new(EgretFrame2D {
             pages: [[0; 2]; PAGE_SLOTS],
             world_only: [0; PAGE_SLOTS],

@@ -93,9 +93,16 @@ jobs:
           # The hosted runner can miss Central artifacts which are present on Google's Central mirror.
           cat > "$RUNNER_TEMP/central-mirror.gradle" <<'GRADLE'
           settingsEvaluated { settings ->
-            settings.pluginManagement.repositories.maven {
-              name = 'MavenCentralGoogleMirror'
-              url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+            // AGP resolves plugins and release Lint through separate repositories.
+            // Keep Google Maven and the plugin portal, and use the same Central
+            // mirror for both lookups in this runner's isolated Gradle home.
+            [settings.pluginManagement.repositories,
+             settings.dependencyResolutionManagement.repositories].each { repositories ->
+              repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).each { repo ->
+                if (repo.url.host == 'repo.maven.apache.org' && repo.url.path in ['/maven2', '/maven2/']) {
+                  repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                }
+              }
             }
           }
           GRADLE
@@ -119,7 +126,15 @@ jobs:
             node runtime-sdk/android/player/create-app.mjs "${app_args[@]}" --layout "$layout" --id "org.egret.example.$variant" \
               --aar "$aar" --project runtime-sdk/examples/moon-herbarium \
               --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$app"
-            "$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app" assembleDebug
+            # All four consumers share the same locked build plugins. Warm the
+            # job-local cache once, then avoid probing mirrors for each variant.
+            # Release still resolves its additional tools online before reuse.
+            gradle=("$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app")
+            if [[ "$variant" == standalone ]]; then
+              "${gradle[@]}" assembleDebug
+            else
+              "${gradle[@]}" --offline assembleDebug
+            fi
             cp "$app/build/outputs/apk/debug/EgretGame-debug.apk" "$RUNNER_TEMP/apk/game-$variant.apk"
             if [[ "$variant" == trimmed ]]; then
               # Use an ephemeral CI upload key and verify the same signer on the two delivery formats.
@@ -130,7 +145,7 @@ jobs:
               "$JAVA_HOME/bin/keytool" -genkeypair -storetype PKCS12 -keystore "$EGRET_ANDROID_KEYSTORE" \
                 -alias "$EGRET_ANDROID_KEY_ALIAS" -storepass:env EGRET_ANDROID_STORE_PASSWORD -keypass:env EGRET_ANDROID_KEY_PASSWORD \
                 -keyalg RSA -keysize 2048 -validity 7 -dname "CN=Egret Local Release CI"
-              "$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app" assembleRelease bundleRelease
+              "${gradle[@]}" assembleRelease bundleRelease
               apk="$app/build/outputs/apk/release/EgretGame-release.apk"
               aab="$app/build/outputs/bundle/release/EgretGame-release.aab"
               test -s "$app/build/outputs/mapping/release/mapping.txt"
@@ -159,7 +174,7 @@ jobs:
                 node runtime-sdk/android/player/stage-revision.mjs --project "$revision_source" \
                   --store "$RUNNER_TEMP/revisions" --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" | jq -er .path
               }
-              gradle=("$RUNNER_TEMP/player-tools/gradle-8.11.1/bin/gradle" --init-script "$RUNNER_TEMP/central-mirror.gradle" -p "$app")
+              gradle+=(--offline)
               compatible=$(stage_revision)
               jq '.requiredV8Features = ["Intl"]' runtime-sdk/examples/moon-herbarium/project.json > "$revision_source/project.json"
               incompatible=$(stage_revision)

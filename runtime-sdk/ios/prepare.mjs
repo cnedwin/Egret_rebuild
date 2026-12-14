@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Stage the selected customer entry and its distribution notices into a fresh bundle.
-import {copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {fingerprintFile} from '../../tools/lib/file-identity.mjs';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {stageIosAssets} from './prepare-media.mjs';
 import {readProject, writeReferenceAssets} from './packaged-assets.mjs';
 import {prepareAstc} from './prepare-astc.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, 'private-symbols':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
+const privateMap=values['private-symbols'];
+if (privateMap && values.sourcemap) throw Error('Choose either private release symbols or an inline development map');
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -52,7 +55,7 @@ try {
   modules.set('@egret/spine',path.join(root,'packages/spine/dist/index.js'));
   const spineRequire=createRequire(path.join(root,'packages/spine/package.json'));
   const result = await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
-    bundle:true, minify:true, ...(values.sourcemap && {sourcemap:'inline'}), target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
+    bundle:true, minify:true, sourcemap:privateMap ? 'external' : values.sourcemap ? 'inline' : false, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
     plugins:[{name:'built-egret-modules', setup(builder) {
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
@@ -113,5 +116,19 @@ try {
   }
   if (project?.orientation) await writeFile(path.join(stage,'orientation.txt'),project.orientation+'\n');
   if (project?.nativeFrameRate) await writeFile(path.join(stage,'frame-rate.txt'),String(project.nativeFrameRate)+'\n');
+  if (privateMap) {
+    // Sibling directories preserve esbuild's relative source paths. Keep both
+    // the mapping and its binding to this exact script outside the app.
+    const symbols=path.join(path.dirname(target),'symbols');
+    if (target===symbols) throw Error('The symbols directory cannot be the prepared scene');
+    const owner=await realpath(stage);
+    const sceneSha256=fingerprintFile(owner,'scene.js').sha256;
+    const sourceMapSha256=fingerprintFile(owner,'scene.js.map').sha256;
+    await chmod(path.join(stage,'scene.js.map'),0o600);
+    await mkdir(symbols,{mode:0o700});
+    await rename(path.join(stage,'scene.js.map'),path.join(symbols,'scene.js.map'));
+    await writeFile(path.join(symbols,'source-map.json'),
+      JSON.stringify({schemaVersion:1,sceneSha256,sourceMapSha256})+'\n',{flag:'wx',mode:0o600});
+  }
   await rename(stage,target);
 } finally { await rm(stage,{recursive:true,force:true}); }

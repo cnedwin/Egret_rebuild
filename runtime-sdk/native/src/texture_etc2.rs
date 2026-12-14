@@ -27,7 +27,7 @@ pub unsafe extern "C" fn egret_etc2_page_info(packet:*const u8,length:usize,out:
  crate::ffi_guard(1, || unsafe {
   let Some(out)=out.as_mut()else{return 1};*out=EgretEtc2Info::default();
   if packet.is_null()||!(HEADER..=MAX_PACKET_BYTES).contains(&length){return 1;}
-  let Some(info)=parse(std::slice::from_raw_parts(packet,length))else{return 1};*out=info;0
+  let Some(info)=parse(core::slice::from_raw_parts(packet,length))else{return 1};*out=info;0
  })
 }
 #[cfg(test)]

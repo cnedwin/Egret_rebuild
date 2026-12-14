@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GLES executor for EGR1 baseline, EGR2/EGR3 quads, and EGR4 indexed textured meshes.
 
+#![cfg_attr(all(target_os = "ios", panic = "abort", not(test)), no_std)]
+
+#[cfg_attr(all(target_os = "ios", panic = "abort", not(test)), macro_use)]
+extern crate alloc;
+
+#[cfg(any(all(target_os = "ios", panic = "abort", not(test)), all(target_vendor = "apple", test)))]
+mod ios_runtime;
+
 mod chunk_base64;
 mod texture_etc2;
 #[cfg(any(test, target_env = "ohos"))]
@@ -51,7 +59,17 @@ mod world_instance_upload;
 #[inline]
 #[allow(dead_code)]
 pub(crate) fn ffi_guard<T>(fallback: T, body: impl FnOnce() -> T) -> T {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(fallback)
+    // The iOS player aborts on panic, so there is no unwinding to catch.
+    #[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+    {
+        let result = body();
+        drop(fallback);
+        result
+    }
+    #[cfg(not(all(target_os = "ios", panic = "abort", not(test))))]
+    {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(fallback)
+    }
 }
 
 #[cfg(test)]

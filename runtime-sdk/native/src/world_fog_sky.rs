@@ -22,7 +22,7 @@ fn inverse(matrix:&[f32;16])->Option<[f32;16]>{
         let normalized=a[col];
         for row in 0..4{if row==col{continue;}let factor=a[row][col];for k in 0..8{a[row][k]-=factor*normalized[k];}}
     }
-    let out=std::array::from_fn(|i|a[i%4][4+i/4]as f32);
+    let out=core::array::from_fn(|i|a[i%4][4+i/4]as f32);
     if out.iter().any(|n|!n.is_finite()){return None;}
     // The far/near ray uses the three original oversized full-screen triangle corners.
     for (x,y) in [(-1.,-1.),(3.,-1.),(-1.,3.)]{for z in [-1.,1.]{

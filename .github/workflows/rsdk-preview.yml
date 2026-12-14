@@ -151,6 +151,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/kit"
           node runtime-sdk/preview/verify.mjs
+          if [[ "$RSDK_PREVIEW_PLATFORM" == ios ]]; then
+            python3 runtime-sdk/ios/package-game.py --help
+            node runtime-sdk/preview/verify.mjs
+          fi
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           node tools/build.mjs

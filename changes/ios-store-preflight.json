@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Check iOS privacy, symbols and local distribution exports",
+    "body": "RSDK can export an App Store IPA locally, verify its signing permissions, check selected required-reason APIs and retain matching native and script symbols outside the game. The iOS player avoids on-device backtrace file access and supports resizable iPad orientations."
+  },
+  "zh": {
+    "title": "核验 iOS 隐私清单、调试符号和本地发行包",
+    "body": "RSDK 可在本地导出 App Store IPA，核对签名授权，检查部分必需理由 API，并在游戏包外保存匹配的原生符号与脚本映射。iOS 播放器去除了设备端回溯的文件访问，支持 iPad 多方向窗口。"
+  }
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded native planar reflection descriptor; decoded before any GL allocation.
+use alloc::{collections::BTreeSet, vec::Vec};
 
-use std::collections::BTreeSet;
 
 const HEADER: usize = 128;
 const MAX_DRAWS: usize = 4096;
@@ -42,7 +42,7 @@ fn word(bytes: &[u8], at: usize) -> u32 {
         .map_or(0, u32::from_le_bytes)
 }
 fn vector<const N: usize>(bytes: &[u8], at: usize) -> Option<[f32;N]> {
-    let values=std::array::from_fn(|i| f32::from_bits(word(bytes,at+i*4)));
+    let values=core::array::from_fn(|i| f32::from_bits(word(bytes,at+i*4)));
     values.iter().all(|v| v.is_finite()).then_some(values)
 }
 

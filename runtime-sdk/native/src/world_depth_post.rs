@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! DPT1 owns the exact inverse projection and bounded depth post options.
 //! Custom GLSL is trusted packaged content, not a shader sandbox.
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DepthPostDescriptor {
@@ -219,7 +220,7 @@ impl WorldDepthPost {
         }
         let uniforms = read_floats::<16>(bytes, 96)?;
         let source = if count > 0 {
-            let text = std::str::from_utf8(bytes.get(160..160 + count)?).ok()?;
+            let text = core::str::from_utf8(bytes.get(160..160 + count)?).ok()?;
             if !(if flags&4!=0{crate::world_metal_source::valid_stage(text,3)}else{valid_source(text)}) {
                 return None;
             }

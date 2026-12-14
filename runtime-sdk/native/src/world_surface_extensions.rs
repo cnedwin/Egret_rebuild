@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Sparse UVT1 and BIL1 material descriptors for one immutable final draw table.
+use alloc::vec::Vec;
 
 const MAX_DRAWS:usize=4096;
 const UV_HEADER:usize=12;

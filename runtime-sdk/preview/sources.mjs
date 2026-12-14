@@ -15,6 +15,7 @@ const common = new Set([
   'packages/engine/tsconfig.web.json', 'packages/engine/tsconfig.rendering.json',
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
   'runtime-sdk/examples/shanhai/prepare.mjs', 'runtime-sdk/examples/shanhai/materials.mjs',
+  'runtime-sdk/examples/shanhai/surface-colors.mjs',
   'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
   'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
   'runtime-sdk/native/src/world_water_vertex.glsl', 'runtime-sdk/native/src/world_water_normal.glsl', 'runtime-sdk/native/src/world_water_fragment.glsl',
@@ -81,7 +82,7 @@ const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 
     'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs',
     'portable-audio.mjs', 'prepare-audio.mjs', 'check-portable-audio.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file);
 
-const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'metal-libraries.mjs', 'packed-audio.mjs', 'prepare-media.mjs', 'prepare-model.mjs', 'prepare.mjs', 'entry.mjs',
+const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'ios_distribution.py', 'ios_privacy.py', 'ios_symbols.py', 'metal-libraries.mjs', 'packed-audio.mjs', 'prepare-media.mjs', 'prepare-model.mjs', 'prepare.mjs', 'entry.mjs',
   'scene.mjs', 'glyphs.mjs', 'raster.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs', 'prepare-astc.mjs', 'encode-astc.m'].map(file => 'runtime-sdk/ios/' + file));
 for (const language of ['en','Cns']) ios.add('knowledge-base/'+language+'/docs/rsdk-ios-astc.md');

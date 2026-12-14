@@ -113,6 +113,7 @@ jobs:
       - name: Verify local development packaging and saved yard progression
         run: |
           python3 -B -m unittest discover -s runtime-sdk/ios -p test_package_game.py
+          EGRET_RSDK_ESBUILD="$RUNNER_TEMP/bundler/node_modules/esbuild" python3 -B -m unittest discover -s runtime-sdk/ios -p 'test_ios_*.py'
           node runtime-sdk/examples/snowtemple/check-portable-encounters.mjs "$RUNNER_TEMP/yard-project" "$RUNNER_TEMP/bundler/node_modules/esbuild"
       - name: Prepare the complete SnowTemple game and exercise its playable controls
         run: |
@@ -176,6 +177,8 @@ jobs:
           xcodebuild archive -project "$RUNNER_TEMP/ios/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
             -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ios/player.xcarchive" CODE_SIGNING_ALLOWED=NO
           test -x "$RUNNER_TEMP/ios/player.xcarchive/Products/Applications/EgretPlayer.app/EgretPlayer"
+          xcrun dwarfdump --uuid "$RUNNER_TEMP/ios/player.xcarchive/dSYMs/EgretPlayer.app.dSYM" | grep 'arm64'
+          python3 -B runtime-sdk/ios/ios_privacy.py "$RUNNER_TEMP/ios/player.xcarchive" --json
           ditto -c -k --keepParent "$RUNNER_TEMP/ios/player.xcarchive" "$RUNNER_TEMP/EgretRuntime-iOS-unsigned.xcarchive.zip"
           (cd "$RUNNER_TEMP" && shasum -a 256 EgretRuntime-iOS-unsigned.xcarchive.zip > EgretRuntime-iOS-unsigned.sha256)
           xcodebuild archive -project "$RUNNER_TEMP/qa/device/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \

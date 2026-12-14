@@ -157,7 +157,8 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
                     for item in ("raster.mjs", "app/RunRaster.h", "app/RunRaster.m", "app/RunRasterBindings.m"):
                         self.assertEqual("runtime-sdk/ios/" + item in members, target == "ios")
-                    self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
+                    for module in ("package-game", "ios_distribution", "ios_privacy", "ios_symbols"):
+                        self.assertEqual(f"runtime-sdk/ios/{module}.py" in members, target == "ios")
                     self.assertEqual("runtime-sdk/harmonyos/prepare.mjs" in members, target == "harmonyos")
                     self.assertEqual("runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp" in members,
                                      target == "harmonyos")
@@ -172,6 +173,9 @@ class PreviewKitTest(unittest.TestCase):
                                  (target, VERSION, commit))
                 verify = ["node", "runtime-sdk/preview/verify.mjs"]
                 subprocess.run(verify, cwd=kit, check=True)
+                # A valid digest cannot detect a missing import in the producer's inventory.
+                subprocess.run(["node", "--input-type=module", "--eval",
+                                "await import('./runtime-sdk/examples/shanhai/prepare.mjs')"], cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
                 for field in ("sourceCommit", "engineVersion"):

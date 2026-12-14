@@ -292,7 +292,7 @@ else:
         self.assertNotIn("INFOPLIST_EXPAND_BUILD_SETTINGS=NO", export)
 
     def game(self, out):
-        return subprocess.run([sys.executable, str(IOS / "package-game.py"),
+        return subprocess.run([sys.executable, "-B", str(IOS / "package-game.py"),
                                "--project", str(self.project), "--esbuild", str(self.root),
                                "--out", str(out), "--bundle-id", "org.example.game",
                                "--team-id", "EXAMPLE123"], env=self.env, capture_output=True, text=True)

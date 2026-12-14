@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Optional LIT1 payload between the draw table and the existing transparent HUD.
+use alloc::vec::Vec;
 use super::{floats, radiance, word};
 
 #[derive(Default)]

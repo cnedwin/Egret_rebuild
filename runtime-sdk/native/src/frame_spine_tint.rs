@@ -23,7 +23,7 @@ impl Default for EgretMaterialTint2D {
 pub(super) fn read_material(bytes:&mut &[u8])->Result<EgretMaterialTint2D,Error>{
     let (record,tail)=bytes.split_at_checked(28).ok_or(Error::Invalid)?;
     *bytes=tail;
-    let values:[f32;7]=std::array::from_fn(|i|f32::from_bits(word(record,i*4)));
+    let values:[f32;7]=core::array::from_fn(|i|f32::from_bits(word(record,i*4)));
     if values.iter().any(|v|!(0.0..=1.0).contains(v)){return Err(Error::Invalid);}
     let [r, g, b, a, dr, dg, db] = values;
     let tint = EgretMaterialTint2D {

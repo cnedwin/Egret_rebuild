@@ -37,7 +37,9 @@ else
 fi
 # A device archive is explicitly unsigned. Use the generated Xcode project to choose a team and sign locally.
 export IPHONEOS_DEPLOYMENT_TARGET=16.4
-cargo build --locked --offline --release --manifest-path "$root/runtime-sdk/native/Cargo.toml" \
+# Preserve Rust locations for dsymutil without changing other platforms' release profiles.
+CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=off \
+cargo rustc --crate-type staticlib --locked --offline --release --manifest-path "$root/runtime-sdk/native/Cargo.toml" \
   --target "$target" --target-dir "$output/rust"
 metal_dir=$(node "$root/runtime-sdk/ios/metal-libraries.mjs" "$sdk" "$scene" "$output/$kind")
 cmake -S "$root/runtime-sdk/ios" -B "$output/$kind" -G Xcode \
@@ -47,7 +49,8 @@ cmake -S "$root/runtime-sdk/ios" -B "$output/$kind" -G Xcode \
   -DEGRET_RUST_LIBRARY="$output/rust/$target/release/libegret_runtime_native.a" -DEGRET_SCENE_DIR="$scene" \
   -DEGRET_QA_RECEIPT="${EGRET_QA_RECEIPT:-OFF}" -DEGRET_JS_INSPECTOR="${EGRET_JS_INSPECTOR:-OFF}" \
   -DEGRET_BUNDLE_ID="${EGRET_BUNDLE_ID:-org.egret.runtime.ios.sample}"
+# Let Xcode discard stale generated resources when a staged manifest is removed.
 xcodebuild -project "$output/$kind/EgretIosPlayer.xcodeproj" -scheme EgretPlayer \
   -configuration Release -sdk "$sdk" -destination "generic/platform=$(if [[ $kind == device ]]; then echo 'iOS'; else echo 'iOS Simulator'; fi)" \
-  CONFIGURATION_BUILD_DIR="$output/$kind/product" CODE_SIGNING_ALLOWED=NO build
+  SYMROOT="$output/$kind/product" CONFIGURATION_BUILD_DIR="$output/$kind/product" CODE_SIGNING_ALLOWED=NO build
 test -x "$output/$kind/product/EgretPlayer.app/EgretPlayer"

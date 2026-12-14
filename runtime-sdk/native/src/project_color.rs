@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+use alloc::vec::Vec;
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::Float64;
 
+#[cfg(not(all(target_os = "ios", panic = "abort", not(test))))]
 use std::sync::OnceLock;
 
 pub(crate) fn decode_srgb(code: u8) -> f64 {
@@ -11,22 +15,28 @@ fn encode_srgb(x: f64) -> f64 {
     if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 }
 }
 
+pub(crate) fn build_codes() -> Vec<u8> {
+    let linear: [f64; 256] = core::array::from_fn(|i| decode_srgb(i as u8));
+    let mut lut = Vec::with_capacity(256*256);
+    for alpha in 0..=255 {
+        let a = f64::from(alpha) / 255.;
+        let cap = linear.partition_point(|v| *v <= a) - 1;
+        for &v in &linear {
+            lut.push(((encode_srgb(v*a)*255.).round() as usize).min(cap) as u8);
+        }
+    }
+    lut
+}
+
 /// For each alpha and straight sRGB byte, return the encoded, capped linear-PMA byte.
+#[cfg(not(all(target_os = "ios", panic = "abort", not(test))))]
 pub(crate) fn premultiplied_codes() -> &'static [u8] {
     static TABLE: OnceLock<Vec<u8>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let linear: [f64; 256] = std::array::from_fn(|i| decode_srgb(i as u8));
-        let mut lut = Vec::with_capacity(256*256);
-        for alpha in 0..=255 {
-            let a = f64::from(alpha) / 255.;
-            let cap = linear.partition_point(|v| *v <= a) - 1;
-            for &v in &linear {
-                lut.push(((encode_srgb(v*a)*255.).round() as usize).min(cap) as u8);
-            }
-        }
-        lut
-    })
+    TABLE.get_or_init(build_codes)
 }
+
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+pub(crate) use crate::ios_runtime::shared_codes as premultiplied_codes;
 
 /// Owned canonical bytes for a translucent page; opaque input is already canonical.
 #[cfg(any(test, target_os = "android", target_env = "ohos"))]

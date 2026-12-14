@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! E3D1/2 are self-contained. E3D3/4 add a confirmed predecessor and send
 //! only the changed definitions, with a complete visible draw list and overlay.
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use alloc::{collections::{BTreeMap, BTreeSet}, sync::Arc, vec::Vec};
 #[path = "world_segmented.rs"]
 mod segmented;
 use segmented::{SegmentSequence,SEGMENTED_LIMIT,MAX_SEGMENT_BATCHES};
@@ -299,7 +298,7 @@ fn parse_instance_updates(mut section: &[u8], composable: bool) -> Option<Vec<In
     for _ in 0..groups {
         let (head, tail) = section.split_at_checked(32)?;
         let [group_id, geometry_id, count, flags, matrix_start, matrix_count, color_start, color_count] =
-            std::array::from_fn(|i| word(head,i*4));
+            core::array::from_fn(|i| word(head,i*4));
         // Exclusive mode bits: v5 normalized additive or v9 HDR normal/additive. Only E3DB can use them.
         let mode=flags&6;
         let colored = flags & 1 != 0;
@@ -390,7 +389,7 @@ fn word(bytes: &[u8], offset: usize) -> u32 {
 }
 
 fn floats<const N: usize>(bytes: &[u8], offset: usize) -> Option<[f32; N]> {
-    let values = std::array::from_fn(|i| f32::from_bits(word(bytes, offset + 4 * i)));
+    let values = core::array::from_fn(|i| f32::from_bits(word(bytes, offset + 4 * i)));
     values.iter().all(|f| f.is_finite()).then_some(values)
 }
 
@@ -580,7 +579,7 @@ impl<'a> WorldFrame<'a> {
     /// Validate references and the size of the equivalent full packet before issuing any GL calls.
     #[cfg(test)]
     pub fn validate_delta(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>) -> Result<(), DeltaError> {
-        self.validate_residency(previous, resident_bytes, std::iter::empty())
+        self.validate_residency(previous, resident_bytes, core::iter::empty())
     }
 
     /// A retained delta includes the previous hidden definitions in the same
@@ -2209,7 +2208,7 @@ pub(crate) mod tests {
         assert!(frame.draws[1].transparent);
         assert!((frame.draws[1].opacity - 0.5).abs() < 0.000001);
         assert!(!frame.supports_portable());
-        assert_eq!(frame.validate_portable_resident(None, |_| None, |_| None, std::iter::empty()), Err(1));
+        assert_eq!(frame.validate_portable_resident(None, |_| None, |_| None, core::iter::empty()), Err(1));
         let mut lit = streamed.clone();
         let hud = lit.split_off(lit.len()-24);
         let light_start = lit.len();
@@ -2277,7 +2276,7 @@ pub(crate) mod tests {
         let source="vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c;}";
         let full=effect_packet(true,Some(source),1);let mut scene=WorldFrame::parse(&full).unwrap();
         assert_eq!(scene.format,RESIDENT_MAGIC);
-        assert_eq!(scene.validate_portable_resident(None, |_| None, |_| None, std::iter::empty()), Err(1));
+        assert_eq!(scene.validate_portable_resident(None, |_| None, |_| None, core::iter::empty()), Err(1));
         assert!(scene.resolve_fragments(None));
         let catalog=scene.shader_catalog.unwrap();assert_eq!(scene.shader_draws[0].uniforms[0],0.75);
         let incremental=effect_packet(false,None,1);let mut next=WorldFrame::parse(&incremental).unwrap();

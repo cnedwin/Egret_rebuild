@@ -2,10 +2,11 @@
 //! Apple retained-layer ABI. The GPU owner remains responsible for target
 //! allocation, publication and fence retirement. This ABI does not advertise
 //! a game host capability by itself.
+use alloc::{boxed::Box, vec::Vec};
 use crate::frame::{MAX_FRAME_BYTES,MAX_DIMENSION};
 use crate::frame_ffi::{adopt_layer_frame,EgretFrame2D,EgretProjectFrame2D};
 use crate::project_layers::{self,LayerError,LayerKey,LayerLedger,PhysicalPlacement};
-use std::{ptr,slice};
+use core::{ptr,slice};
 
 #[repr(C)]
 #[derive(Clone,Copy,Default)]

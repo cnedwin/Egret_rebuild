@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Borrowed project draw commands for native backends consuming the shared packet decoder.
+use alloc::vec::Vec;
 use super::{EgretFrame2D, Vertex};
 use crate::{frame::{self, Batch, EgretAffineClip2D, EgretDarkColor2D,EgretMaterialTint2D,ProjectEffect, EFFECT_ENTER, EFFECT_EXIT}, project_target_budget};
-use std::{ptr, slice};
+use core::{ptr, slice};
 
 #[derive(Default)]
 pub(super) struct ProjectBuffers {
@@ -227,7 +228,7 @@ pub unsafe extern "C" fn egret_frame2d_decode_coded_project(
         let Some(out)=out.as_mut()else{return 1;};*out=EgretProjectFrame2D::default();
         let Some(state)=decoder.as_mut()else{return 1;};state.invalidate_project_masks();
         if packet.is_null()||!(48..=24+frame::MAX_FRAME_BYTES).contains(&length){return 1;}
-        let Some(bytes)=crate::coded_color_frame::decode(std::slice::from_raw_parts(packet,length),255)else{return 1;};
+        let Some(bytes)=crate::coded_color_frame::decode(core::slice::from_raw_parts(packet,length),255)else{return 1;};
         decode_project_profile(state,bytes,width,height,false,0,None,None,false,1,out)
     })
 }

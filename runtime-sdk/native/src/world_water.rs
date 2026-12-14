@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! WAT1 describes only the built-in water shader, never arbitrary scene-sampling hooks.
-use std::collections::BTreeMap;
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::Float32;
+use alloc::collections::BTreeMap;
 const HEADER:usize=160;
 const ROW:usize=104;
 const MAX_ROWS:usize=8;
 fn word(bytes:&[u8],at:usize)->u32{bytes.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes)}
 fn floats<const N:usize>(bytes:&[u8],at:usize)->Option<[f32;N]>{
-    let values=std::array::from_fn(|i|f32::from_bits(word(bytes,at+4*i)));
+    let values=core::array::from_fn(|i|f32::from_bits(word(bytes,at+4*i)));
     values.iter().all(|v|v.is_finite()).then_some(values)
 }
 fn bounded(value:f32,lo:f32,hi:f32)->bool{value.is_finite()&&(lo..=hi).contains(&value)}
 fn nonsingular(m:&[f32;16])->bool{
     // A finite but singular descriptor cannot produce the native view-space gap.
-    let mut rows:[[f64;4];4]=std::array::from_fn(|r|std::array::from_fn(|c|f64::from(m[c*4+r])));
+    let mut rows:[[f64;4];4]=core::array::from_fn(|r|core::array::from_fn(|c|f64::from(m[c*4+r])));
     for col in 0..4{
         let Some(pivot)=(col..4).max_by(|&a,&b|rows[a][col].abs().total_cmp(&rows[b][col].abs()))else{return false;};
         if rows[pivot][col]==0.{return false;}rows.swap(col,pivot);

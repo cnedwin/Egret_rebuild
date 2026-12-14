@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded native retained-layer wire and GPU-ownership admission. No CPU
 //! image baking or backend capability is supplied by this module.
+use alloc::{collections::BTreeMap, vec::Vec};
 use crate::frame::{self,Batch,Header,Vertex,Error as FrameError,PAGE_SLOTS,MAX_FRAME_BYTES,ADD,MULTIPLY};
-use std::collections::BTreeMap;
 
 const BAKE:u32=0x314b424c;
 const RELEASE:u32=0x314c524c;
@@ -27,7 +27,7 @@ pub(crate) struct LayerMeta {pub key:LayerKey,pub size:[u32;2],pub bytes:usize}
 pub(crate) enum LayerError {Invalid,MissingPage,MissingLayer,Stale,Pending,Budget}
 impl From<FrameError> for LayerError {fn from(e:FrameError)->Self{match e{FrameError::Invalid=>Self::Invalid,FrameError::MissingPage=>Self::MissingPage}}}
 
-type Result<T>=std::result::Result<T,LayerError>;
+type Result<T>=core::result::Result<T,LayerError>;
 fn word(b:&[u8],at:usize)->u32 {b.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes)}
 fn float(b:&[u8],at:usize)->f32 {f32::from_bits(word(b,at))}
 fn key(b:&[u8],at:usize,allow_empty:bool)->Result<LayerKey>{
@@ -95,13 +95,13 @@ impl LayerPlacement {
     fn decode(row:&[u8])->Result<Self>{
         let layer=key(row,0,false)?;let flags=word(row,8);
         if flags>1||word(row,12)!=0{return Err(LayerError::Invalid);}
-        let rect=std::array::from_fn(|i|float(row,16+4*i));
+        let rect=core::array::from_fn(|i|float(row,16+4*i));
         if !valid_rect(rect){return Err(LayerError::Invalid);}
         let light=if flags==0{
             if row[32..].iter().any(|b|*b!=0){return Err(LayerError::Invalid);}None
         }else{
-            let bounds=std::array::from_fn(|i|float(row,32+4*i));
-            let multiply=std::array::from_fn(|i|float(row,48+4*i));let add=std::array::from_fn(|i|float(row,60+4*i));
+            let bounds=core::array::from_fn(|i|float(row,32+4*i));
+            let multiply=core::array::from_fn(|i|float(row,48+4*i));let add=core::array::from_fn(|i|float(row,60+4*i));
             if !valid_rect(bounds)||multiply.iter().any(|v|!(0.0..=4.0).contains(v))||add.iter().any(|v|!(0.0..=1.0).contains(v))||
                 (multiply==[1.;3]&&add==[0.;3]){return Err(LayerError::Invalid);}
             Some(LayerLight{bounds,multiply,add})
@@ -114,7 +114,7 @@ impl LayerPlacement {
         if logical.iter().any(|n|!n.is_finite()||*n<=0.)||physical.contains(&0){return Err(LayerError::Invalid);}
         let ratio=[f64::from(physical[0])/f64::from(logical[0]),f64::from(physical[1])/f64::from(logical[1])];
         let scale=|r:[f32;4]|->Result<[f64;4]>{
-            let p=std::array::from_fn(|i|f64::from(r[i])*ratio[i%2]);
+            let p=core::array::from_fn(|i|f64::from(r[i])*ratio[i%2]);
             if p.iter().any(|n|!n.is_finite()||n.abs()>MAX_BOUND)||p[2]<=0.||p[3]<=0.||
                 (p[0]+p[2]).abs()>MAX_BOUND||(p[1]+p[3]).abs()>MAX_BOUND{return Err(LayerError::Invalid);}Ok(p)
         };
