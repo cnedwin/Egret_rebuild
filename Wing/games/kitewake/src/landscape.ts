@@ -36,6 +36,56 @@ class PaintMesh {
     return {mesh,dispose(){geo.dispose();material.dispose();}};
   }
 }
+/** The same cedar boards lead from the open workshop to the ferry steps.
+ * Grain, plugs, trim and the inspection ring share one static vertex-colour batch. */
+export function quayFloor(workshop=false) {
+  const deck=new PaintMesh();
+  const shades=workshop?[0x654036,0x563536,0x71483e,0x593839,0x603836]:
+    [0x986046,0x9c6443,0xa16645,0xad704e,0x945941];
+  const plank=(left:number,right:number,z:number,end:number,y:number,color:number,to=color)=>{
+    deck.quad([left,y,z],[left,y,end],[right,y,end],[right,y,z],color,to);
+  };
+  const edge=workshop?8:4.2;
+  plank(-32,32,-32,edge,-.019,0x392532);
+  for(let row=0;row<(workshop?41:18);row++) {
+    const z=edge-.61*(row+1);
+    for(let k=0;k<5;k++){
+      const x=-11+k*4.6+(row%2)*2.3;
+      const tone=shades[(row*7+k*3)%shades.length]!;
+      plank(x,x+4.582,z,z+.592,0,tone,shades[(row+k+2)%shades.length]);
+      plank(x,x+4.582,z+.592,z+.61,-.012,0x553432);
+      // The caulking catches a thin rim of gold where the planks meet.
+      plank(x,x+4.582,z+.572,z+.592,.001,workshop?0x845144:0xca8352);
+      if(workshop && row>21)continue;
+      for(const dx of [.084,4.5])for(const dz of [.1,.45])
+        plank(x+dx,x+dx+.034,z+dz,z+dz+.039,.002,0x382932);
+    }
+  }
+  if(workshop){
+    const arc=(a:number,r:number):V=>[.15+Math.cos(a)*r,.004,.35+Math.sin(a)*r];
+    for(let i=0;i<96;i++){
+      const a=TAU*i/96,b=TAU*(i+1)/96;
+      const band=(r:number,s:number,color:number)=>deck.quad(arc(a,r),arc(b,r),arc(b,s),arc(a,s),color);
+      band(2.09,2.1,0x162b33);
+      band(2.1,2.118,0xfec376);
+      band(2.118,2.17,0x162b33);
+      band(2.17,2.23,i%3===1?0xb15336:0x162b33);
+      band(2.23,2.28,0x162b33);
+      band(2.28,2.302,0xce8849);
+      band(2.302,2.32,0x162b33);
+    }
+  }else{
+    for(let i=0;i<3;i++){
+      const z=edge+i*.75,y=-.29*i;
+      deck.quad([-12,y,z],[11,y,z],[11,y-.3,z],[-12,y-.3,z],0x735047,0x3b373c);
+      if(i<2)plank(-12,11,z,z+.75,y-.29,0x93694e);
+    }
+    plank(-12,11,edge-.225,edge-.07,.005,0x442e30);
+    plank(-12,11,edge-.07,edge,.005,0xe3a25a);
+  }
+  return deck.object(true);
+}
+
 const pt=(theta:number,r:number,y:number):V=>[Math.sin(theta)*r,y,Math.cos(theta)*r];
 function sunsetBearing(course:Course){
   const f=featuresFor(course),lip=sampleLake(course,f.ramp),nose=sampleLake(course,f.landingStart);
@@ -43,7 +93,7 @@ function sunsetBearing(course:Course){
 }
 export function paintSky(course:Course){
   const paint=new PaintMesh(), n=104;
-  const gradient:[number,number][]=[[-45,0xffda91],[0,0xffcf70],[28,0xffb34c],[64,0xfc913b],[115,0xf88937],[185,0xd36a38],[355,0x514b50]];
+  const gradient:[number,number][]=[[-45,0xffd395],[0,0xffdc8c],[28,0xffbd6d],[64,0xf67849],[115,0xda4e39],[185,0x984055],[355,0x363f57]];
   for(let i=0;i<n;i++){
     const a=i*TAU/n,b=(i+1)*TAU/n;
     for(let k=1;k<gradient.length;k++){
@@ -62,41 +112,44 @@ export function paintSky(course:Course){
     }
   };
   // Rotate the sunset diorama into the actual jump heading for this track.
-  disc(-82,67,300,33,0xffaf36);disc(-82,67,299.8,31.4,0xffda64);
+  disc(-82,60,300,33,0xffab4e);disc(-82,60,299.8,31.6,0xffe196);
   // Thin silk-like cloud banks crossing the apricot part of the sky.
   for(let i=0;i<28;i++){
-    const angle=i*2.39996,rad=325,yy=18+(i%6)*9+5*Math.sin(i*11),len=9+(i*7%27);
+    const angle=i*2.39996,rad=287,yy=24+(i%6)*14+5*Math.sin(i*11),len=9+(i*7%27);
     const mid=pt(angle,rad,yy),out:V=[Math.cos(angle),0,-Math.sin(angle)];
     const at=(s:number,h:number):V=>[mid[0]+out[0]*s,yy+h,mid[2]+out[2]*s];
     const width=len*1.85,thick=3.4+i%5;
     paint.quad(at(-width,0),at(-width*.48,thick*.85),at(width*.34,thick),at(width,.6),
-      i%3===0?0xffe19a:0xd77638,i%3===0?0xffcc75:0xffaf53);
+      i%3===0?0xffe1a7:0xef7848,i%3===0?0xffd58c:0xffb369);
     paint.triangle(at(-width*.8,.2),at(width*.53,.7),at(width*.23,-1.3),0xffc876);
   }
   for(let layer=0;layer<3;layer++){
-    const r=270-layer*52,count=150;
-    const palette=[[0xe2ad73,0xb18668],[0x527c7b,0x254851],[0x315861,0x102e38]][layer]!;
+    const r=270-layer*52,count=224;
+    const palette=[[0xaa726d,0xffc88b],[0x4f6372,0xe9a672],[0x173b4b,0x537779]][layer]!;
     function crest(i:number){
       const a=i*TAU/count;
       const waves=Math.abs(Math.sin(a*4+layer))*.51+Math.abs(Math.sin(a*9+layer*1.7))*.26+
         Math.abs(Math.cos(a*16+layer*.77))*.15+Math.abs(Math.sin(a*29))*.08;
-      const ridge=(1.02-waves)*(74-layer*9);
-      return 2+ridge*(.78+.55*Math.pow(Math.cos(a*2.5+.7*layer),4))+(8-layer*2)*(1+Math.cos(a-1.7));
+      // A gap in all three ridges gives the disk a readable outline as the kites unfold.
+      const gap=Math.max(0,Math.cos(a-Math.atan2(-82,300)));
+      const broken=1+.09*Math.sin(a*59)+.045*Math.cos(a*93+layer);
+      const ridge=(1.08-waves)*(78-layer*24)*broken;
+      return (5+ridge*(.78+.37*Math.pow(Math.cos(a*2.5+.7*layer),4)))*(1-.78*gap**19);
     }
     for(let i=0;i<count;i++){
       const a=i*TAU/count,b=(i+1)*TAU/count,ca=crest(i),cb=crest(i+1);
       paint.quad(pt(a,r,-10),pt(b,r,-10),pt(b,r,cb),pt(a,r,ca),palette[1]!,palette[0]!);
       const fold=a-.018-.016*Math.sin(i*2.31+layer);
-      const foot=Math.min(ca,cb)*(.34+.16*Math.sin(i*.81));
+      const foot=Math.min(ca,cb)*(.63+.21*Math.sin(i*.81));
       const sunward=cb>ca && Math.cos(a-.8)>-.35;
-      const lightFace=[0xffc674,0xe4a357,0xbc804e][layer]!;
-      paint.triangle(pt(a,r-.4,ca),pt(b,r-.4,cb),pt(fold,r-5,foot),sunward?lightFace:palette[1]!);
+      const lightFace=[0xfbb06a,0xce8b58,0x91604a][layer]!;
+      paint.triangle(pt(a,r-.4,ca),pt(b,r-.4,cb),pt(fold,r-5,foot),sunward?lightFace:palette[0]!);
       // Broken strata turn across each slope, picking up ochre on the west face.
       if(layer>0 && i%4!==0){
         const cut=a+(b-a)*(.26+.12*Math.sin(i*2.1));
         const crestY=ca+(cb-ca)*(cut-a)/(b-a);
         paint.triangle(pt(cut,r-1,crestY-.4),pt(fold+.009,r-5.2,foot+1.4),
-          pt(fold-.006,r-7,foot*.54),sunward?(layer===1?0xf6ba71:0xca925d):0x254953);
+          pt(fold-.006,r-7,foot*.54),sunward?(layer===1?0xf7bd7d:0xd5965b):0x254953);
       }
       if(i%3===1){
         const spur=pt(fold,r-5,foot);

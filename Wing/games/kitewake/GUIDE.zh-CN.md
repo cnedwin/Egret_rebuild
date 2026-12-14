@@ -7,31 +7,31 @@
 `wing.project.json` 的需求说明写明了必须做到、并在自动试玩里看得到的时刻：最后一圈飞过湖面上的大跳台，纸鸢张开，镜头跟着小车掠过湖面，水面映出整片晚霞和车队；三级漂移加速时车尾喷出彩色火花，镜头视野拉宽、两边的景物拉出速度线；冲线时满天纸鸢升起。
 
 - **湖台飞鸢。** 领先的车跑完倒数第二圈，湖上大台在 1.15 秒内升起。末圈车队沿湖线冲上坡唇，车轮离地即起飞：纸鸢在 0.22 秒内从车背展开到双肩上方，车按真实的固定步沿抛物线飞越湖面，玩家可左右修正落点，栈桥上的黄色空心环标出按当前方向预测的落点。镜头移到临水一侧、拉远升高、视野放宽到 68°，同时框住车手和栈桥，湖面映出晚霞穹顶、落日和整个车队。
-- **三级彩火。** 漂移蓄满 1.85 秒到三级，松手后 1.6 秒内极速乘 1.36、推力加 11：两个后轮各拖出朱红、金黄、苇青三道彩尾，沿真实行驶线展开成扇形，点火时迸出火星；视野加宽 10°，镜头后拉 1.05 米，画面两侧拉出 14 条速度线。
+- **三级彩火。** 漂移蓄满 1.85 秒到三级，松手后 1.6 秒内极速乘 1.36、推力加 11：两个后轮各拖出朱红、金黄、苇青三道彩尾，沿真实行驶线展开成扇形，点火时迸出火星；视野加宽 5.2°，镜头后拉 0.72 米，画面两侧拉出 14 条速度线。
 - **冲线放鸢。** 玩家合法通过最后一道门的那一步，终点两岸 36 只按车手纹样印制的长尾纸鸢依次升空，镜头先停在终点侧的固定机位，2.8 秒后交还追车镜头。
 
 | 环节 | 位置与时机 |
 | --- | --- |
-| 升起湖台 | `crossGate`（`src/rules.ts:23–52`）在任一辆车完成倒数第二圈时记下 `race.rampRaisedAtS`（`:46`），只记一次；`world.ts:260–262` 按经过时间平滑抬起湖台网格（`landscape.ts:401–405` 的 `raiseRamp`），湖线旗随之出现 |
+| 升起湖台 | `crossGate`（`src/rules.ts:23–52`）在任一辆车完成倒数第二圈时记下 `race.rampRaisedAtS`，只记一次；`world.ts` 按经过时间平滑抬起湖台网格（`landscape.ts` 的 `raiseRamp`），湖线旗随之出现 |
 | 进入湖线与起飞 | `updateCourseTriggers`（`src/race-features.ts:51–115`）：末圈在坡唇前 28 米进入湖线 `f.lake`（`:65–68`）；坡脚前 13 米给油时补到 `glideRampMin`（16 米/秒，`:69–71`）；在坡唇上车轮由接地变为离地、车速不低于 `ordinaryGlideMin`（12）时起飞（`:78–89`）。电脑车在坡道上保持动力（`ai.ts:109–110`），与玩家走同一条规则 |
 | 飞行与落点 | `airborneStep`（`race-features.ts:189–227`）：`wingOpen` 在 `glideUnfoldS` 内从 0 到 1；高度为起跳高度加 `glideKick`·t 减 ½·`glideGravity`·t²（2 与 5）；方向按 `glideSideMps`（2.5）横移；累计真实水平航程 `glideDistanceM`；两轮落到栈板即着陆，落到水面以下 1.5 米则回到最近的合法门（`rules.ts:105–107`）。`predictLakeLanding`（`race-features.ts:230–238`）按同样的固定步在副本上重演出落点 |
-| 纸鸢张开 | `createKart`（`src/world.ts:22–117`）为每位车手占用 `kite-folded-<车手>` 和 `kite-open-<车手>` 两个槽（`:40–42`）；`pose` 按 `wingOpen` 切换显示，展开的纸鸢从 0.31 倍放大到原大（`:65–69`）；起飞时车手 `wing.act(…, 'jump')`（`:265`） |
-| 掠湖镜头 | `raceShowcase`（`src/showcase.ts:4–12`）只在末圈的湖线上打开 `lakeCamera`；`world.ts:383–389` 在离坡唇 40 米处开始把 `lakeFraming` 推到 1；镜头转向栈桥方位（`:181`、`:398`），侧移到临水一侧（`:401–402`），拉远（`:404`），升到车上 7.4 米（`:409`），视野插值到 68°（`:422`）；`framePair`（`src/sightline.ts:38–43`）同时框住车手和栈桥鼻（`world.ts:440–442`），飞行中为倒影留出画面（`:443–453`）；泛光随之减弱（`:474`） |
-| 落点环与读数 | 黄色空心环和深色描边（`world.ts:238–251`），只在湖景中显示在预测落点上（`:429–433`）；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:301–310`） |
-| 晚霞与倒影 | `paintSky`（`src/landscape.ts:31–96`）画出朝向本站跳台方位的晚霞穹顶、落日和绢云；`createWater3D` 铺一片 460 米水面，镜像贴图 768 像素（`:344–345`）；自定义 GLSL/WGSL 片元只在落日方向留一条金色碎光带（`:357–377`）；反射强度 0.76，湖景时升到 0.91（`:378–381`、`:407`）；平时每 5 帧重绘一次镜像，湖景时每帧重绘（`:406–411`）。`world.ts` 在画镜像前同步原生相机（`:470–473`），把为看清路面而淡化的对手车恢复为实体，让镜中是整个车队（`:476`），落点环不进入镜像（`:477–480`） |
-| 水花与声音 | 低空飞越湖面时，后轮的 GPU 粒子在水面高度喷出水雾（`world.ts:282–283`、`:293–300`）；离台播放 `silk-glide`，飞行中 `silk-airflow` 循环按车速变调（`scenes/road.ts:210–217`），着陆播放 `silk-land` 和 `silk-spray`（`:218–221`）；末圈纸哨分轨淡入，湖台前和飞行中拍节分轨静音（`road.ts:176–178`；`src/course-music.ts:50–54`） |
+| 纸鸢张开 | `createKart`（`src/world.ts`）为每位车手占用 `kite-folded-<车手>` 和 `kite-open-<车手>` 两个槽；`pose` 在 `spread` 超过 0.01 时显示展鸢，缩放为 `0.31 + 0.69 × spread`；起飞时车手 `wing.act(…, 'jump')` |
+| 掠湖镜头 | `raceShowcase`（`src/showcase.ts:4–12`）只在末圈的湖线上打开 `lakeCamera`；`world.ts` 在离坡唇 40 米处开始把 `lakeFraming` 推到 1；镜头转向栈桥方位，侧移到临水一侧，拉远，升到车上 7.4 米，视野插值到 68°；`framePair`（`src/sightline.ts:38–43`）同时框住车手和栈桥鼻（`world.ts`），飞行中为倒影留出画面；泛光随之减弱 |
+| 落点环与读数 | 黄色空心环和深色描边（`world.ts`），只在湖景中显示在预测落点上；HUD 显示「滑翔 n 米」和「落岸 · 飞过 n 米」（`src/hud.ts:301–310`） |
+| 晚霞与倒影 | `paintSky`（`src/landscape.ts`）画出朝向本站跳台方位的晚霞穹顶、落日和绢云；`createWater3D` 铺一片 460 米水面，镜像贴图 768 像素；自定义 GLSL/WGSL 片元只在落日方向留一条金色碎光带；反射强度 0.76，湖景时升到 0.91；平时每 5 帧重绘一次镜像，湖景时每帧重绘。`world.ts` 在画镜像前同步原生相机，把为看清路面而淡化的对手车恢复为实体，让镜中是整个车队，落点环不进入镜像 |
+| 水花与声音 | 低空飞越湖面时，后轮的 GPU 粒子在水面高度喷出水雾（`world.ts`）；离台播放 `silk-glide`，飞行中 `silk-airflow` 循环按车速变调（`scenes/road.ts:210–217`），着陆播放 `silk-land` 和 `silk-spray`；末圈纸哨分轨淡入，湖台前和飞行中拍节分轨静音（`road.ts:176–178`；`src/course-music.ts:50–54`） |
 | 漂移蓄势 | `driftStep`（`race-features.ts:12–32`）：按住漂移、转向不小于 `driftSteer`（0.25）、车速不低于 `driftMinSpeed`（12 米/秒）、至少两轮着地时累计 `chargeS`，达到 `driftTiers` 的阈值（0.55、1.15、1.85 秒）即为 1、2、3 级；换向清零；松手兑现该级的 `durationS` |
-| 加速 | `boostEnvelope`（`race-features.ts:6–11`）取漂移、顺风带和苇息囊中最大的极速倍率与推力；`advanceVehicle`（`rules.ts:110–118`）把它加进加速度和速度上限。蓄势时后轮抓地乘 `driftRearGrip`（0.68），车身横滑（`rules.ts:121–122`；`physics.ts:114–118`），车身最多倾斜 9°（`world.ts:275`） |
-| 彩尾 | 每级、每个后轮一条 `createTrail3D`，颜色取自 `driftTiers.color`（`world.ts:210–216`）；蓄势时只亮当前一级（`:339`、`:353–356`）；三级释放期间（`showcase.ts:7` 的 `surge`），三种颜色沿 `createSilkWake`（`src/silk-wake.ts`）记下的真实行驶线展开成扇形（`world.ts:342–352`）；点火瞬间两侧各迸一团火星（`:326–334`），之后每 0.12 秒补洒同色火星（`:357–359`） |
-| 视野与后拉 | 视野为 `chaseFov`（57°）加 19°×车速/34，三级释放时再加 10°（`world.ts:421`）；镜头距离为 `cameraDistance`（5.8 米）加 0.69×速度比，三级释放时再加 1.05 米（`:404`） |
+| 加速 | `boostEnvelope`（`race-features.ts:6–11`）取漂移、顺风带和苇息囊中最大的极速倍率与推力；`advanceVehicle`（`rules.ts:110–118`）把它加进加速度和速度上限。蓄势时后轮抓地乘 `driftRearGrip`（0.68），车身横滑（`rules.ts:121–122`；`physics.ts:114–118`），车身最多倾斜 8°（`world.ts`） |
+| 彩尾 | 每级、每个后轮一条 `createTrail3D`，颜色取自 `driftTiers.color`（`world.ts`）；蓄势时只亮当前一级；三级释放期间（`showcase.ts:7` 的 `surge`），三种颜色沿 `createSilkWake`（`src/silk-wake.ts`）记下的真实行驶线展开成扇形（`world.ts`）；点火瞬间两侧各迸一团火星，之后每 0.12 秒补洒同色火星 |
+| 视野与后拉 | `world.ts` 以 56° 视野和 5.1 米镜头距离为起点。车速增加时，视野最多加 10.5°，距离加 0.48 米乘以速度比。三级漂移释放时再加 5.2° 和 0.72 米。追车视野限制在 48–72°。 |
 | 速度线 | HUD 的 14 条斜线（`hud.ts:163–167`）只在 `speedLines` 为真时从画面中心向两边拉出（`:240–248`） |
 | 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:202–209`）；蓄势时 `silk-drift` 循环（`:199–201`）；HUD 的三格火量条（`hud.ts:57–63`、`:222–228`） |
 | 冲线 | `crossGate` 在最后一道门记下 `finishMs`（`rules.ts:47–51`）；`scenes/road.ts:174` 调用 `world.finish(0)`，并播放 `silk-finish`（`:246–250`） |
-| 满天纸鸢 | `finish`（`world.ts:513–541`）：车手 `wing.act(…, 'cheer')`；按场上车手从 `festival-sail-<车手>` 槽取 36 只纸鸢，两岸各四排，顶上四只，终点视角正中留出横幅位置；每只按自己的延迟升起（`:360–381`），速度为滑杆 `festivalLift`（2.8，`:208`） |
-| 终点镜头 | `world.ts:456–464`：先用终点侧的固定机位 `finishEye`、视野 58°，`finishShotS`（2.8 秒）后平滑交还追车镜头 |
+| 满天纸鸢 | `finish`（`world.ts`）：车手 `wing.act(…, 'cheer')`；按场上车手从 `festival-sail-<车手>` 槽取 36 只纸鸢，两岸各四排，顶上四只，终点视角正中留出横幅位置；每只按自己的延迟升起，速度为滑杆 `festivalLift`（2.8） |
+| 终点镜头 | `world.ts`：先用终点侧的固定机位 `finishEye`、视野 58°，`finishShotS`（2.8 秒）后平滑交还追车镜头 |
 | 上报 | `reportRace`（`src/state.ts:124–137`）经 `wing.state` 上报 `lakeGlide`、`lakeAirS`、`openKites`、`glidePhase`、`glideDistanceM`、`lakeRampRaised`、`landings`、`driftTier`、`lastReleasedTier`、`driftChargeS`、`driftBoostS` 和 `finishMs` |
 
-**减少动态效果。** 打开 Wing 的减少动态（`game.reducedMotion`）时，`raceShowcase` 关掉速度线、掠湖镜头和移动的纸鸢（`showcase.ts:10–11`）：湖台直接升起（`world.ts:261`），三级释放只亮当前一级的单条彩尾、不洒火星（`:339`、`:357`），镜头不随车速拉远或放宽视野（`:404`、`:421`），环视幅度减小（`:399`），冲线时只静止显示六分之一的纸鸢，终点保持固定机位（`:363–368`、`:458`、`:533`），碰撞和受击震屏减小（`road.ts:198`、`:228`）。滑翔、落点环和规则不变（`tests/showcase.test.ts`）。
+**减少动态效果。** 打开 Wing 的减少动态（`game.reducedMotion`）时，`raceShowcase` 关掉速度线、掠湖镜头和移动的纸鸢（`showcase.ts:10–11`）：湖台直接升起（`world.ts`），三级释放只亮当前一级的单条彩尾、不洒火星，镜头不随车速拉远或放宽视野，环视幅度减小，冲线时只静止显示六分之一的纸鸢，终点保持固定机位，碰撞和受击震屏减小（`road.ts:198`、`:228`）。滑翔、落点环和规则不变（`tests/showcase.test.ts`）。
 
 **自动试玩。** Wing 自行游玩（`wing.autoplay`）时，`autoplay`（`src/autoplay.ts:57–106`）从标题依次打开赛程图和杯赛绶带，进入整备棚，翻三次车手、各翻一次车架、配件和难度，左右各试转一次前轮，然后发车（`:89–105`）。比赛中玩家的车由 `selfDrive`（`:9–21`）驾驶：它就是电脑车手的 `driveAI`，按标准难度的瞄点和弯速行驶，只在第一次蓄满三级时多按住一会儿漂移。首站平时 8 倍速，第一次蓄火和进入岔路时 2.8 倍，末圈过线、接近坡唇、着陆和拾取风匣时 1 倍，三级释放 0.48 倍，飞湖 0.38 倍，冲线后先以 0.9 倍放完 2.8 秒的终点镜头（`:76–81`）；后两站一律 8 倍速，每帧最多补跑 8 秒的固定步（`:53–56`）。批量快进会恰好停在进入岔路、蓄火、风匣、坡唇、起飞、三级释放和冲线的那一步（`scenes/road.ts:165–171`），让下一帧从动作起点开始显示。成绩页停留 1.35 秒后继续。
 
@@ -85,9 +85,12 @@
 | `src/silk-wake.ts` | `createSilkWake`：记下最近的车身位置，让彩尾沿真实行驶线展开 |
 | `src/world.ts` | `createKart`（车架、前轮、配件、车手、车尾织围、两种纸鸢、绶带尾的槽位与姿势）、`createRaceWorld`（光照、地标、树、芦苇、路障、拖尾、粒子、接地影、落点环）以及每帧的 `render`：车辆姿态、特效、追车镜头、镜像、冲线纸鸢 |
 | `src/landscape.ts` | `createLandscape`：晚霞穹顶、道路与栈桥网格、可升起的湖台、`createWater3D` 湖面、`createTerrain3D` 湖岸 |
-| `src/banks.ts` | `createBanks`：观赛席与林带，用 `InstancedMesh3D` 一次绘制 |
-| `src/models.ts` | 绷竹架、渡板架、前轮、三件配件、折起的纸鸢、八位车手、三种计时门、棚屋、杉和柳的模型 |
-| `src/festival-models.ts` | 每位车手的纸鸢纹样（`paperCuts`）、车尾织围、展翼纸鸢、冲线长尾鸢、自车横签、路障、芦旗、绶带尾、芦苇丛 |
+| `src/banks.ts` | `createBanks` 排布林带与观众。长衫和两种上身姿态分批绘制，同一人的上下身共用位姿。 |
+| `src/models.ts` | 整备棚、码头和比赛共用的模型导出入口 |
+| `src/drivers.ts` | 八位坐姿车手各自的脸型、发饰与工装 |
+| `src/karts.ts` | 两副车架、前后轮、三件配件、车尾织围、自车横签与折起的纸鸢 |
+| `src/riverside.ts` | 柳树、杉树、渡楼、晾绢棚和三种计时门 |
+| `src/festival-models.ts` | 纸鸢纹样（`paperCuts`）、展翼纸鸢（`openSail`）、冲线长尾鸢、路障、芦旗、绶带尾与芦苇丛 |
 | `src/dusk-landmarks.ts` | 归霞杯三站的计时门与地标模型 |
 | `src/item-view.ts` | 风匣与八件道具的模型，`createItemWorld` 每帧画出风匣、飞行中的道具和地面标记 |
 | `src/hud.ts` | `createHud`：名次、圈数、门数、计时、速度表、火量条、道具格、触屏键、岔路提示、来袭方向、小地图、速度线、教学提示、航程读数 |
@@ -99,7 +102,7 @@
 | `src/scenes/cups.ts` | 注册 `courses`（赛程图）、`awards`（杯赛绶带）和 `podium`（领奖台） |
 | `src/scenes/menu-focus.ts` | `createMenuFocus`：触屏、十字键和摇杆共用的菜单焦点 |
 | `src/scenes/road.ts` | 注册 `road`：从累加器推进固定步，把规则的变化转成声音、事件、提示和存档。比赛交给画面的作用域（`wing.scenes.scope`），Wing 在换画面或重新搭建画面时结束它：比赛释放自己直接加进场景的网格、水面、拖尾和粒子，以及配乐、循环音和监听，Wing 的重启再把它们移出场景 |
-| `src/kit/model3d.ts` | Wing 的建模工具（第 2 版）：`defineModel`、部件构建器、`worldLook`；Wing 会把它写进自己的 3D 游戏 |
+| `src/kit/model3d.ts` | Wing 第 4 版建模工具，实体使用 46.5° 的平滑角，放样件保留独立的端面法线。 |
 
 `game.mjs` 只导入 `src/main.ts`。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里。下文的模块路径均从 `src/` 算起。
 
@@ -198,10 +201,10 @@
 
 | 分组 | 键（默认值） | 读取位置 |
 | --- | --- | --- |
-| 驾驶 | `steerResponse`（7，触控转向的跟手速度） | `controls.ts:94` |
-| 镜头 | `chaseFov`（57）、`cameraDistance`（5.8）、`impactShake`（0.2） | `world.ts:421`、`:404`；`scenes/road.ts:228` |
-| 镜头 | `lakeBloom`（0.32，标签「路面泛光」：六站共用的泛光强度，湖景时减弱） | `world.ts:126`、`:474`；`scenes/road.ts:81` |
-| 放鸢礼 | `festivalLift`（2.8，冲线纸鸢升空速度） | `world.ts:208` |
+| 驾驶 | `steerResponse`（9.5，触控转向的跟手速度） | `controls.ts:94` |
+| 镜头 | `chaseFov`（56）、`cameraDistance`（5.1）、`impactShake`（0.2） | `world.ts`；`scenes/road.ts:228` |
+| 镜头 | `lakeBloom`（0.30，标签「路面泛光」：六站共用的泛光强度，湖景时减弱） | `world.ts`；`scenes/road.ts:81` |
+| 放鸢礼 | `festivalLift`（2.8，冲线纸鸢升空速度） | `world.ts` |
 
 **数据从哪里来。** `readRacePackage`（`data.ts:10–21`）取导出包内嵌的启动数据，或游戏在 Wing 实时舞台上运行时的 `boot.json`；`loadData`（`data.ts:23–40`）以这些行为回退向 `wing.table` 索取每张表，并按 id 把在 Wing 中编辑过的行合并上去。测试经 `tests/content.ts` 读同样的 `tables.json` 和 `tuning.json`，走同一个 `loadData`。
 
@@ -213,7 +216,7 @@
 
 1. 在 `tracks` 中加一行（各列见上文「一行赛道」）。`anchors` 按行驶方向排列，首尾自动连成闭环；`gates` 从小到大、最后一个为 1；`branch`、`ramp` 和三处路障不要互相重叠。`loadout.test.ts` 的「新增一行赛道即可入杯并独立发车」检查了这条路径。
 2. 写 `cupId` 即可让它成为该杯赛的一站，位置由它在表中的顺序决定；不写则只作为单站出现在赛程图上。
-3. 布景：给它几行带 `track` 的 `banks`（观众与树）和 `duskSites`（地标）；没有 `duskSites` 时，按 `theme` 使用 `shoreScenery` 的棚屋和 `groves` 的树（`world.ts:144–177`）。计时门可用已有的 `gateModel`，新门要在 `world.ts:137` 的映射里加一个模型。
+3. 布景：给它几行带 `track` 的 `banks`（观众与树）和 `duskSites`（地标）；没有 `duskSites` 时，按 `theme` 使用 `shoreScenery` 的棚屋和 `groves` 的树（`world.ts`）。计时门可用已有的 `gateModel`，新门要在 `world.ts` 的映射里加一个模型。
 4. 素材：赛道图 `map-<art>`，以及 `assets/` 中的 `music-<art>.wav`、`beat-<art>.wav`、`whistle-<art>.wav` 三段四小节分轨，在 `slots.json` 中各加一个槽；分轨按 `tempo` 同步播放，缺文件时由引擎生成配乐（`course-music.ts:9`、`:45–47`）。
 5. 运行 `course-tour.test.ts`：它逐站检查赛程图、沿岸人群和末圈的实际飞湖都对应同一站；再运行 `cup-balance.test.ts` 看分站用时。
 
@@ -227,9 +230,9 @@
 
 ### 新增车架或车手
 
-1. **车手**：在 `drivers` 中加一行。四项数值与已有车手同一量级；`art` 是它的系列槽名。代码里的替身按 id 取外观：`models.ts:139` 的 `uniforms`（衣、饰、发三色）和 `festival-models.ts:10–27` 的 `paperCuts`（纸鸢外形、纹样与颜色），缺行时用穗岚的；要有自己的样子，就在这两处各加一项，或者直接给 `driver-`、`livery-`、`kite-folded-`、`kite-open-`、`festival-sail-<art>` 槽放入模型，给 `portrait-<art>` 放入头像。`driver-<art>` 槽应标 `rig: true`，它会收到 `jump`、`attack`、`hit` 和 `cheer` 的 `wing.act`。
+1. 在 `drivers` 中加一行，填入 `id`、中英文名、四项数值与 `art`。用同一个 `art` 在 `drivers.ts` 的 `driverModel` 中设计脸型、头发和服装，在 `festival-models.ts` 的 `paperCuts` 中设计纸鸢纹样和配色。车尾织围、收鸢、展鸢和冲线放飞的纸鸢都用这份纹样。给 `portrait-<art>` 放入头像。
 2. 场上始终是 `raceRules.fieldSize`（8）辆车：车手多于八位时，玩家之外按表序取前七位；`rivals` 的七行按席位分配驾驶习惯。
-3. **车架或配件**：在 `vehicles` 或 `parts` 中加一行，数值是叠加在车手上的增减。`createKart` 目前按 `art` 区分外形：车架只认 `ferry`，其余用绷竹架（`world.ts:26–29`）；配件认 `fin`、`brace`，其余用平纹箍（`:33–37`）。新外形要在这里加一个分支、一个 `wing.slot3d` 槽和 `models.ts` 中的模型，并给整备棚加 `card-<art>` 或 `badge-<art>` 图片。
+3. 在 `vehicles` 或 `parts` 中加一行，`getStats` 将增减值叠加到车手数值上。新外形在 `karts.ts` 建模，从 `models.ts` 导出，再在 `world.ts` 的 `createKart` 中按 `art` 选择模型槽。车架识别 `ferry`，其余用绷竹架。配件识别 `fin`、`brace`，其余用平纹箍。给整备棚加 `card-<art>` 或 `badge-<art>` 图片。
 4. `loadout.test.ts` 检查三者独立叠加、发车冻结四项数值并保留七个不同对手。
 
 ### 新增道具
@@ -243,7 +246,7 @@
 
 1. 三级的门槛和收益在 `driftTiers`：`thresholdS`（0.55、1.15、1.85 秒）、`durationS`（0.6、1.0、1.6 秒）、`topFactor`（1.12、1.22、1.36）、`extraAccel`（5、8、11）、`color`（彩尾和火星的颜色）。
 2. 何时能漂、漂起来什么手感在 `raceRules`：`driftMinSpeed`（12 米/秒）、`driftSteer`（0.25）、`driftGraceS`（0.18 秒，转向短暂回正时保留蓄势）、`driftRearGrip`（0.68）、`driftSlide`（0.13）。顺风带是 `stripDurationS`、`stripTop`、`stripAccel`；苇息囊是 `items` 中 `reed` 行的 `duration`、`topFactor`、`extraAccel`。三者同时生效时取最大值（`boostEnvelope`）。
-3. 表现：彩尾的宽度、长度和扇形在 `world.ts:336–359`；视野和后拉的加成在 `:404`、`:421`；速度线在 `hud.ts:240–248`。
+3. 表现：彩尾的宽度、长度和扇形在 `world.ts`，视野和后拉也在这里调整；速度线在 `hud.ts:240–248`。
 4. `race-features.test.ts`、`showcase.test.ts` 和 `road-contact.test.ts` 检查蓄势、释放和演出时机；改了门槛之后再看平衡测试的用时。
 
 ### 调整电脑对手与追赶
@@ -264,8 +267,8 @@
 
 ### 替换模型、图片或声音
 
-1. **模型**是 83 个没有文件的 `model3d` 槽：代码里的模型就是槽位的替身（每次 `wing.slot3d` 调用的 `fallback`，在 `world.ts`、`item-view.ts` 和 `banks.ts` 中）。放进槽里的 `.glb` 或 `.gltf` 会替换它，并适配到调用给出的尺寸框中。八个 `driver-` 槽标为 `rig: true`。观赛席 `stand-bank` 和林带 `grove-bank` 一个槽就是一整组；替身用 `InstancedMesh3D` 绘制，换成文件后整组只是一个模型。名字里不带车手的 `kite-folded` 槽是八个 `kite-folded-<车手>` 槽的类槽：放进模型后，凡是自己的槽为空的车手，折起的纸鸢都换成它。
-2. 要在代码里改模型，编辑 `models.ts`、`festival-models.ts`、`dusk-landmarks.ts` 或 `item-view.ts`；部件都用建模工具贴着另一个部件放（`.on`、`.beside`、`.sink`、`m.mirror`），说明在 `kit/model3d.ts` 的开头。每次试玩后，Wing 会把模型画在一张图上（`.wing/shots/6-models.png`）。
+1. **模型**是 83 个没有文件的 `model3d` 槽：代码里的模型就是槽位的替身（每次 `wing.slot3d` 调用的 `fallback`，在 `world.ts`、`item-view.ts` 和 `banks.ts` 中）。放进槽里的 `.glb` 或 `.gltf` 会替换它，按替身包围盒等比缩放。有动画片段的模型按替身高度适配。八个 `driver-` 槽标为 `rig: true`。观赛席 `stand-bank` 和林带 `grove-bank` 一个槽就是一整组；替身用 `InstancedMesh3D` 绘制，换成文件后整组只是一个模型。名字里不带车手的 `kite-folded` 槽是八个 `kite-folded-<车手>` 槽的类槽：放进模型后，凡是自己的槽为空的车手，折起的纸鸢都换成它。
+2. 按上表找到对应模型文件。可用 `kit/model3d.ts` 的具名部件把衣袖贴到手臂上，或用多个截面放样车身。两副车架都要核对车轮中心和双手握点。先在整备棚切换车手，再从追车视角检查收鸢姿态，最后掠湖展翼。试玩后 Wing 把模型画在 `.wing/shots/6-models.png` 上。
 3. **图片**是 47 个 `sprite2d` 槽，文件在 `assets/`：四张背景（`back-grid`、`back-atlas`、`back-ledger`、`back-podium`）和六张赛道图是 JPEG，其余是透明底抠好的 PNG，每张按显示的最大尺寸约两倍保存；`picture`（`art.ts:9–11`）优先用槽位文件，回退到随附的文件。按数据成系列的有 `portrait-<车手>`、`card-<车架>`、`badge-<配件>`、`item-<道具>`、`map-<赛道>`、`swatch-<绶带>` 和两个杯赛纹章；固定的有四张背景（`back-grid`、`back-atlas`、`back-ledger`、`back-podium`）、五个触屏键图、来袭旗、小地图车头和 `icon`。`assets/style.jpg` 是绘制美术所依据的风格图，没有槽位使用它，游戏也从不加载它。
 4. **音效**是 `sounds` 的 43 个配方，用 `game.sfx.define` 定义（`audio.ts:4–8`）；40 个 `audio_sfx` 槽各列出一个配方，槽里放进文件就会替换合成音效，无论游戏是单次播放（`game.sfx.play`）还是循环播放（`game.sfx.loop`）。三个循环音，引擎声 `silk-motor`、漂移侧滑 `silk-drift` 和飞行风声 `silk-airflow`，没有槽位：要改就改 `sounds` 表中的对应行，或加一个列出它们的 `audio_sfx` 槽，让它们可以替换。
 5. **配乐**：每条赛道三个 `audio_bgm` 槽（`music-`、`beat-`、`whistle-<赛道>`，共 18 个），文件随附在 `assets/`，由 `startCourseMusic` 用网页的音频按拍速对齐循环；放进新文件即可替换。菜单曲由引擎按 `menuMusic` 生成。没有主题曲槽（`…-bgm`）：这种槽里的文件会在游戏播放自己音乐（`game.music.play`）的地方播放，代替菜单的生成音乐，到赛道上就停下，由各站分轨播放。
@@ -291,29 +294,29 @@
 | API | 用途 | 位置 |
 | --- | --- | --- |
 | `PhysicsWorld3D`、`TriangleMeshShape3D`、`createVehicle3D`、`raycast` | 载具物理：由赛道样条生成主路、近道、湖线三层可探测的三角面；每辆车一个独立的物理世界，箱形底盘加四个射线车轮（前轮转向、后轮驱动），带悬挂行程、轮胎抓地和侧倾；每个固定步按路面写入每个轮胎的抓地（湿石、草地、漂移时后轮减抓地），再 `vehicle.update` 和 `world.step`；悬挂积分器随存档保存；落点预测用射线探测栈板 | `src/physics.ts:10–41`、`:48–61`、`:73–136`、`:137–141`；`src/rules.ts:155–157` |
-| 规则中的驾驶模型 | 油门、刹车、滑行、超速回落、按抓地和车速限制的转向角速度、漂移横滑、草地减速、撞墙沿墙面反射（保留 0.78 切向、0.28 法向回弹）、车间按质量分配的位置分离与冲量、被道具击中时打转 | `src/rules.ts:95–184`、`:187–225`；`src/race-features.ts:240–243`；`src/ai.ts:9–11`；`src/world.ts:302` |
-| `defineModel`（Wing 的建模工具） | 车架、前轮、配件、八位车手、折起和展开的纸鸢、冲线长尾鸢、车尾织围、计时门、地标、树、观众、路障、风匣和道具，全部在代码中由部件搭成 | `src/models.ts:21–330`；`src/festival-models.ts:28–243`；`src/dusk-landmarks.ts:7–80`；`src/item-view.ts:10–70`；`src/banks.ts:9–24` |
-| `wing.slot3d`、`wing.act` | 每个模型都占一个可替换的槽；车手起飞 `jump`、出手 `attack`、被击中 `hit`、冲线 `cheer` | `src/world.ts:27–44`、`:141`、`:152`、`:265`、`:511–514`、`:532`；`src/item-view.ts:84`；`src/banks.ts:59–60` |
-| `HeightField3D`、`createTerrain3D` | 起伏的湖岸地形：330 米见方的高度场，按高度和坡度着色（卵石、芦苇、石坎）；镜头杆按地形抬高 | `src/landscape.ts:384–397`；`src/shoreline.ts:8–26`；`src/world.ts:416–420` |
-| `createGeometry3D`、`createStandardMaterial3D`、`createUnlitMaterial3D` | 晚霞穹顶、道路、栈桥和湖台网格（顶点色），起伏的山路高度来自锚点 | `src/landscape.ts:11–25`、`:31–96`、`:98`、`:341–343` |
-| `createWater3D` 及其镜像 | 湖面：460 米水面，波纹，镜像贴图 768 像素；自定义 GLSL/WGSL 片元画出落日方向的金色碎光；湖景时加强反射、每帧重绘 | `src/landscape.ts:344–382`、`:406–411`；`src/world.ts:470–480` |
-| `createTrail3D` | 车尾彩尾：三级各一色、每个后轮一条，三级释放时沿行驶线展开成扇形 | `src/world.ts:210–216`、`:336–359` |
-| `createGpuParticles3D` | GPU 粒子：每辆车四个轮下水雾（湿石和飞湖时）和一个后轴尘土（上草时），远车停发 | `src/world.ts:218–227`、`:280–300` |
-| `game.burst` | 撞碎路障的碎片、三级点火和蓄火的火星、碰撞火花 | `src/world.ts:311`、`:333`、`:357`；`src/scenes/road.ts:227` |
-| `renderer.postProcess`（泛光）、`worldLook` | 泛光强度取滑杆 `lakeBloom`，湖景时减弱；建模工具的调色（泛光、环境光遮蔽、暗角、饱和度、对比度） | `src/world.ts:122`、`:474`；`src/scenes/road.ts:81` |
-| `game.look` | 低角度暖色夕阳、天空与地面颜色、雾 | `src/world.ts:120–121` |
-| 接地影、`Mesh3D` | 每辆车下的半透明接地影（不依赖阴影贴图），湖上飞行时隐藏；带光照的网格和人群实例设为接收阴影 | `src/world.ts:231–237`、`:252`、`:303`；`src/landscape.ts:22`；`src/banks.ts:49` |
-| 追车镜头 | 跟随车身方位，车速越快视野越宽、距离越远；车群中抬高；Q/R、右摇杆或拖动环视；末圈掠湖构图；冲线固定机位 | `src/world.ts:383–473`；`src/sightline.ts:5–13`、`:38–43`；`src/controls.ts:86–87` |
-| `Raycaster3D` | 挡住车手、落点或前方车道的对手车临时变成半透明；挡住视线的地标和树隐藏 | `src/world.ts:82–108`、`:229`、`:466–469`、`:481–507` |
-| `InstancedMesh3D` | 观众和树：每组按材质各一次实例化绘制，观众逐个改色 | `src/banks.ts:27–60` |
+| 规则中的驾驶模型 | 油门、刹车、滑行、超速回落、按抓地和车速限制的转向角速度、漂移横滑、草地减速、撞墙沿墙面反射（保留 0.78 切向、0.28 法向回弹）、车间按质量分配的位置分离与冲量、被道具击中时打转 | `src/rules.ts:95–184`、`:187–225`；`src/race-features.ts:240–243`；`src/ai.ts:9–11`；`src/world.ts` |
+| `defineModel`、`wing.slot3d` | 用工具为可替换槽位构建默认模型，后轮随车架选择 | `src/drivers.ts`、`src/karts.ts`、`src/riverside.ts`、`src/festival-models.ts`、`src/dusk-landmarks.ts`、`src/item-view.ts`、`src/banks.ts`、`src/world.ts` |
+| `wing.slot3d`、`wing.act` | 车手、车架等有独立槽位。起飞 `jump`、出手 `attack`、被击中 `hit`、冲线 `cheer` | `src/world.ts`；`src/item-view.ts:84`；`src/banks.ts` |
+| `HeightField3D`、`createTerrain3D` | 起伏的湖岸地形：330 米见方的高度场，按高度和坡度着色（卵石、芦苇、石坎）；镜头杆按地形抬高 | `src/landscape.ts`；`src/shoreline.ts:8–26`；`src/world.ts` |
+| `createGeometry3D`、`createStandardMaterial3D`、`createUnlitMaterial3D` | 晚霞穹顶、道路、栈桥和湖台网格（顶点色），起伏的山路高度来自锚点 | `src/landscape.ts` |
+| `createWater3D` 及其镜像 | 湖面：460 米水面，波纹，镜像贴图 768 像素；自定义 GLSL/WGSL 片元画出落日方向的金色碎光；湖景时加强反射、每帧重绘 | `src/landscape.ts`；`src/world.ts` |
+| `createTrail3D` | 车尾彩尾：三级各一色、每个后轮一条，三级释放时沿行驶线展开成扇形 | `src/world.ts` |
+| `createGpuParticles3D` | GPU 粒子：每辆车四个轮下水雾（湿石和飞湖时）和一个后轴尘土（上草时），远车停发 | `src/world.ts` |
+| `game.burst` | 撞碎路障的碎片、三级点火和蓄火的火星、碰撞火花 | `src/world.ts`；`src/scenes/road.ts:227` |
+| `renderer.postProcess`（泛光）、`worldLook` | 泛光强度取滑杆 `lakeBloom`，湖景时减弱；建模工具的调色（泛光、环境光遮蔽、暗角、饱和度、对比度） | `src/world.ts`；`src/scenes/road.ts:81` |
+| `game.look` | 低角度暖色夕阳、天空与地面颜色、雾 | `src/world.ts` |
+| 接地影、`Mesh3D` | 每辆车下的半透明接地影（不依赖阴影贴图），湖上飞行时隐藏；带光照的网格和人群实例设为接收阴影 | `src/world.ts`；`src/landscape.ts`；`src/banks.ts` |
+| 追车镜头 | 跟随车身方位，车速越快视野越宽、距离越远；车群中抬高；Q/R、右摇杆或拖动环视；末圈掠湖构图；冲线固定机位 | `src/world.ts`；`src/sightline.ts:5–13`、`:38–43`；`src/controls.ts:86–87` |
+| `Raycaster3D` | 挡住车手、落点或前方车道的对手车临时变成半透明；挡住视线的地标和树隐藏 | `src/world.ts` |
+| `InstancedMesh3D` | 每组观众的衣袍和两种助威姿态合计分三批绘制。每组林带只需一批。 | `src/banks.ts` |
 | `game.shake`、`game.hitStop` | 撞墙和撞车时震屏、撞墙停顿 0.045 秒，被道具击中时震屏 | `src/scenes/road.ts:198`、`:225–231` |
 | `game.sfx`、`game.music`、`createBrowserAudio` | 43 个合成音色；引擎循环音（引擎、侧滑、风声）随车速变调、道具出手声按方位声像；三段 WAV 分轨按拍速同步循环，末圈和飞湖时调轨；菜单曲由引擎生成 | `src/audio.ts:4–14`；`src/course-music.ts:7–66`；`src/scenes/road.ts:86`、`:189–224` |
 | `wingPlay3d`（`@egret/wing/runtime`） | 舞台、背景、暂停键、`setup`、`update` | `src/main.ts:12–30` |
-| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:141`、`:240`；`src/scenes/garage.ts:49`；`src/scenes/cups.ts:47`、`:209`、`:291`；`src/scenes/road.ts:63` |
-| `wing.table`、`wing.tune` | 表格与滑杆 | `src/data.ts:23–40`；`src/world.ts:126`、`:208`、`:404`、`:421`；`src/controls.ts:94`；`src/scenes/road.ts:81`、`:228` |
+| `wing.scenes` | 七个画面 | `src/scenes/screens.ts:141`、`:240`；`src/scenes/garage.ts`；`src/scenes/cups.ts:47`、`:209`、`:291`；`src/scenes/road.ts:63` |
+| `wing.table`、`wing.tune` | 表格与滑杆 | `src/data.ts:23–40`；`src/world.ts`；`src/controls.ts:94`；`src/scenes/road.ts:81`、`:228` |
 | `wing.progress`、`wing.save` | 带版本的比赛存档，个人档案与偏好 | `src/session.ts:63–200` |
 | `wing.state`、`wing.emitEvent`、`wing.commercial.track` | 逐帧状态，过门、漂移、滑翔、碰撞、胜负事件，`level_start`、`level_win`、`level_lose`、`tutorial_step`、`tutorial_complete`、`upgrade`、`cup_finish` 统计 | `src/main.ts:22–29`；`src/scenes/road.ts:198–240`；`src/session.ts:28–40`、`:94`、`:170–198` |
-| `wing.tag` | 给玩家的车加标记，并关联镜头滑杆 | `src/world.ts:230` |
+| `wing.tag` | 给玩家的车加标记，并关联镜头滑杆 | `src/world.ts` |
 | `wing.ui`、`game.keys`、指针事件 | 主题、按钮、提示；键盘与手柄；多指触屏 | `src/scenes/screens.ts:27–36`；`src/scenes/road.ts:47`、`:148`；`src/controls.ts:64–107` |
 
 ## 制作过程
@@ -321,3 +324,5 @@
 《霞渡放鸢》由 OpenAI Codex CLI（本机，模型 gpt-6.2-astra）在 Egret Wing 工作室里，按第一方需求（`wing.project.json` 的 `brief`）在 Egret Engine 7 上做出（制作时为 7.0.6，当前引擎版本见 `wing.project.json`，骨架 `driving3d`）。计划 8 个步骤，全部完成（`wing.project.json` 中均标记为完成）。2026-12-07 本机 Codex 沙箱损坏，制作在第 2 步后停下；第 3–8 步于 2026-12-08 在 Codex 的 unelevated 沙箱里用「继续搭建」请求完成，后几步用上了 Wing 在沙箱外借给 AI 的无头浏览器。之后做了一轮整理到模板标准，请求由 Claude Code（Anthropic）撰写；为了当天交付，没有做界面层次整理和独立评审。代码、设计、测试、商店页、图片和模型由该 AI 完成，模型用 Wing 的建模工具在代码中搭成。Claude Code 把风格图压缩为 JPEG（`assets/style.jpg`），并撰写了本导读和设计文档的英文版（`design.md`，中文原文为 `design.zh-CN.md`）。Wing 的试玩截图在 `.wing/shots/`。代码、美术和文字采用 Apache-2.0 许可。
 
 发布前，Claude Code 于 2026-12-08 做了一次只读审查，列出本模板的缺陷，并在当天修好，逐个画面在浏览器里用两种语言和手机尺寸核对：重启后比赛的场景留在下一个画面下面（整备棚里看到的是赛道的地面），比赛再次搭建时被画两遍；画面离开后才到的图片留下灰块；整备棚、绶带页、领奖台和比赛 HUD 上英文重叠或溢出；HUD 的底牌先空着出现；制作名单只有中文；整备棚车架卡和配件徽章的半透明白底（已重新抠图）；电脑上的小窗口一直保留触屏键；Wing 无法兑现的音效槽；以及文档中的名称、数值和引用。图片现按显示尺寸的约两倍保存，两张纸本背景改为 JPEG。
+
+后续美术改版使用 OpenAI Astra 6.3 Ultra 和 Wing 建模工具，参考本作头像、配色与纸鸢纹样，重做了车手、车辆、树木、建筑、路障和观众。几何模型可直接编辑 TypeScript 源码，原有的替换槽位继续可用。

@@ -2,6 +2,7 @@
 // Wing's modeling kit, the file a 3D game is given as src/kit/model3d.ts, and the check Wing makes of a game's models.
 // The kit is run here as a game runs it, against the engine Wing serves: '@egret/3d' is the vendored build.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
@@ -526,6 +527,85 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   fs.writeFileSync(path.join(flat, MODEL_KIT_FILE), "// the game's own\n");
   assert.equal(writeModelKit(flat, { mode: '3d' }), false);
   assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
+});
+
+test("Kitewake keeps eight distinct riders, both karts and the race scenery within the modelling budgets", async () => {
+  const game = path.join(wingDir, 'games', 'kitewake', 'src');
+  const load = name => import(pathToFileURL(path.join(game, name + '.ts')).href);
+  const models = await load('models');
+  const festival = await load('festival-models');
+  const banks = await load('banks');
+  const landmarks = await load('dusk-landmarks');
+  const ids = ['sui', 'yan', 'lin', 'tong', 'xiu', 'ge', 'lu', 'cen'];
+  assert.deepEqual(new Set(Object.keys(festival.paperCuts)), new Set(ids));
+  const riders = ids.map(models.driverModel);
+  const figures = [
+    models.carModel, models.ferryModel, models.steerWheelModel, models.rearWheelModel(false),
+    models.rearWheelModel(true), models.plainModel, models.finModel, models.braceModel, models.wheelTally,
+    models.foldedModel, ...riders, ...ids.flatMap(id => [
+      models.personalLivery(id), models.foldedSail(id, false), models.foldedSail(id, true),
+      festival.openSail(id, false), festival.openSail(id, true)
+    ]),
+    models.gateModel, models.firGate, models.lanternGate, models.shedModel, models.dockModel,
+    models.firModel, models.willowModel, ...Object.values(landmarks), festival.forkFlag, festival.reedClump,
+    ...['basket', 'rack', 'fence'].map(festival.barrierModel),
+    banks.bankCloth, banks.bankGesture(false), banks.bankGesture(true)
+  ];
+  assert.equal(new Set(figures.map(model => model.kind)).size, figures.length);
+  for (const figure of figures) {
+    assert.deepEqual(checked(figure).problems.map(problem => problem.message), [], figure.kind);
+    assert.ok(figure.triangles > 0 && figure.triangles <= 3000, figure.kind);
+  }
+  // Compare the meshes themselves so that palette swaps alone cannot satisfy the roster.
+  const geometry = riders.map(rider => {
+    const hash = createHash('sha256');
+    for (const part of built(rider).parts) hash.update(Float32Array.from(part.positions));
+    return hash.digest('hex');
+  });
+  assert.equal(new Set(geometry).size, ids.length);
+  for (const batch of [banks.bankCloth, banks.bankGesture(false), banks.bankGesture(true)])
+    assert.equal(built(batch).meshes, 1, batch.kind);
+});
+
+test('Kitewake restores all batches together when a camera cut uncovers a stand without a time step', async () => {
+  const root = path.join(wingDir, 'games', 'kitewake');
+  const load = file => import(pathToFileURL(path.join(root, file)).href);
+  const { initialize } = await load('src/session.ts');
+  const { buildCourse } = await load('src/course.ts');
+  const { createBanks } = await load('src/banks.ts');
+  const { data, tables, tuning } = await load('tests/content.ts');
+  const nodes = new Set();
+  const wing = {
+    table: (_, value) => value, save: { get: (_, value) => value },
+    progress: { configure() {}, load: () => null }, slot3d: (_, options) => options.fallback()
+  };
+  const game = {
+    add(root) { const node = { root }; nodes.add(node); return node; },
+    remove(node) { nodes.delete(node); }, reducedMotion: false
+  };
+  initialize(wing, { tables, tuning });
+  const matrices = batch => Array.from({ length: batch.count }, (_, i) =>
+    batch.instanceMatrices.slice(i * 16, i * 16 + 16).toString());
+  for (const track of data.tracks) {
+    const banks = createBanks(game, wing, buildCourse(track), () => 0);
+    try {
+      const stand = [...nodes].find(node => node.root.children.length === 3);
+      assert.ok(stand, track.id);
+      const [robes, fans, wavers] = stand.root.children;
+      const point = { x: stand.x, y: stand.y + 1, z: stand.z };
+      for (const reduced of [false, true]) {
+        game.reducedMotion = reduced;
+        banks.clearView(point, [point], 0, point);
+        assert.equal(Math.hypot(...robes.instanceMatrices.slice(0, 3)), 0, track.id);
+        banks.clearView({ x: 654, y: 1, z: 789 }, [], 0, point);
+        assert.ok(Math.hypot(...robes.instanceMatrices.slice(0, 3)) > 0, track.id);
+        assert.deepEqual(matrices(robes).sort(), [...matrices(fans), ...matrices(wavers)].sort());
+      }
+    } finally {
+      banks.dispose();
+    }
+    assert.equal(nodes.size, 0);
+  }
 });
 
 test("Echoes Beneath Ice's seven figures are sound, those a playtest seldom reaches too", async () => {

@@ -4,9 +4,10 @@ import type { WingContext } from '@egret/wing/runtime';
 import { session, setLoadout, getStats, startNew, equipRibbon, selectedTrack } from '../session.ts';
 import type { Stats } from '../defaults.ts';
 import { createKart, enableDuskShadows } from '../world.ts';
+import { paintSky, quayFloor } from '../landscape.ts';
 import { worldLook } from '../kit/model3d.ts';
 import { gridLoadouts } from '../state.ts';
-import { clamp } from '../course.ts';
+import { buildCourse, clamp } from '../course.ts';
 import { dockModel, gateModel, shedModel, willowModel } from '../models.ts';
 import { playMood } from '../audio.ts';
 
@@ -24,8 +25,8 @@ let testWheel: ((direction:number)=>boolean) | undefined;
 
 /** Frame the hero kart large and crisp in the open right-hand 3D bay while keeping left UI clear. */
 function frameKart(game:Game){
-  const cx=3.05, cy=1.78, cz=4.05;
-  const ax=-1.35, ay=.42, az=-.25;
+  const cx=4.12, cy=2.2, cz=5.8;
+  const ax=-2.38, ay=-.18, az=2.1;
   game.camera.x=cx;game.camera.y=cy;game.camera.z=cz;game.camera.fov=54;
   game.camera.lookAt(ax,ay,az);
   game.camera.node.setPosition(cx,cy,cz);
@@ -47,7 +48,7 @@ export function registerGarage(wing:Wing) {
   let displayTime=0, spinDemo=0;
   let changeRibbon:(()=>void)|undefined, ribbonHeld=false, viewingTail=false;
   let readAngle:PlayText;
-  const displayYaw=-.24;
+  const displayYaw=-.075;
   let viewYaw=displayYaw;
   let highlight:Sprite;
   wing.scenes.register('garage',{
@@ -59,10 +60,18 @@ export function registerGarage(wing:Wing) {
       focused=0; padDirection=0; wheelInput=0; tapDirection=0; tapTime=0;displayTime=0;spinDemo=0;viewYaw=displayYaw;
       confirmHeld=Boolean(game.keys.gamepad()?.value(0)); backHeld=Boolean(game.keys.gamepad()?.value(1));
       playMood(game,'shed');
-      game.look({ background:0xd98a4c,sky:0xffe6c2,ground:0x2b454f,light:.82,sun:0xffcc88,sunFrom:[-4,5,4],sunIntensity:1.85,fog:.009 });
-      worldLook(game,{bloom:.18,occlusion:.42,vignette:.06,saturation:1.08,contrast:1.10});
+      game.look({ background:0xd37a42,sky:0xfff2da,ground:0x586879,light:1.04,sun:0xffd098,sunFrom:[-3,4,4],sunIntensity:1.65,fog:.018 });
+      worldLook(game,{bloom:.13,occlusion:.36,vignette:.07,saturation:1.03,contrast:1.04,
+        rim:{from:[4,2,-3],color:0xc6ebff,intensity:.92}});
       enableDuskShadows(game);
-      game.ground(160,0x8f775d);
+      game.camera.node.far=580;
+      const sky=paintSky(session.course ?? buildCourse(session.data.tracks[0]!));
+      sky.mesh.setRotation(0,.38,0);
+      game.scene.addChild(sky.mesh);
+      w.scenes.scope.use({dispose(){sky.mesh.removeFromParent();sky.dispose();}});
+      const floor=quayFloor(true);
+      game.scene.addChild(floor.mesh);
+      w.scenes.scope.use({dispose(){floor.mesh.removeFromParent();floor.dispose();}});
       const gate=w.slot3d('gate-sails',{width:11.8,height:4.8,depth:.78,fallback:()=>gateModel.add(game)});
       gate.x=-14;gate.z=-18;gate.rotationY=35;
       const shed=w.slot3d('shed-silk',{width:7.45,height:5.14,depth:4.73,fallback:()=>shedModel.add(game)});
@@ -70,7 +79,7 @@ export function registerGarage(wing:Wing) {
       const dock=w.slot3d('dock-house',{width:7.45,height:5.14,depth:4.73,fallback:()=>dockModel.add(game)});
       dock.x=3.8;dock.z=-14.5;dock.rotationY=-18;
       const willow=w.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)});
-      willow.x=-3.2;willow.z=-13.5;willow.scale=1.45;
+      willow.x=-5.4;willow.z=-10;willow.scale=1.45;
       frameKart(game);
 
       function panel(x:number,y:number,width:number,height:number,color:number,alpha=1) {
@@ -82,7 +91,7 @@ export function registerGarage(wing:Wing) {
         return game.text(value,{x,y,size,color,bold,retainLastText:true});
       }
 
-      // Left selection column + sculpted Guofeng Driver Half-Body Portrait Scroll Card & compact bottom stats card!
+      // Keep the rider portrait and comparison panel clear of the kart.
       const chrome=game.sprite(pen=>{
         // Left loadout column backdrop
         pen.beginFill(deep,.92).drawRect(0,0,426,456).endFill();
@@ -96,7 +105,7 @@ export function registerGarage(wing:Wing) {
         pen.lineStyle(1.8,garageGold,.72).drawRoundRect(442,14,166,172,16);
         pen.lineStyle(1,0x7da29c,.32).drawRoundRect(447,19,156,162,13);
 
-        // Floating compact stats comparison scroll card at lower-right (x=442..946, y=344..446), leaving y=14..340 open for the 3D kart!
+        // Leave the middle of the right panel open for the rotating vehicle.
         pen.lineStyle().beginFill(0x0e242b,.82).drawRoundRect(442,344,504,102,14).endFill();
         pen.lineStyle(1.4,garageGold,.48).drawRoundRect(442,344,504,102,14);
       },game.ui);
@@ -150,20 +159,20 @@ export function registerGarage(wing:Wing) {
       }
       highlight=panel(15,70,4,82,garageGold);
 
-      // Steering test controls tucked neatly along top-right of the stats bar without hiding the 3D kart!
-      w.ui.button(w.text('turnLeft'),{x:684,y:48,width:112,height:64,role:'secondary',size:19},()=>garageSteer(-1));
-      w.ui.button(w.text('turnRight'),{x:888,y:48,width:112,height:64,role:'secondary',size:19},()=>garageSteer(1));
-      const steerBadge=panel(744,16,84,64,0x0e242b,.80);
-      void steerBadge;
-      text(w.text('grid.rotate'),752,22,17,garageMuted);
-      readAngle=text('0°',762,45,21,garageGold,true);
+      // Centre the steering angle between the two buttons in both languages.
+      w.ui.button(w.text('turnLeft'),{x:671,y:48,width:102,height:64,role:'secondary',size:19},()=>garageSteer(-1));
+      w.ui.button(w.text('turnRight'),{x:893,y:48,width:102,height:64,role:'secondary',size:19},()=>garageSteer(1));
+      panel(727,16,110,64,0x0e242b,.88);
+      game.text(w.text('grid.rotate'),{x:782,y:22,size:16,color:garageMuted,align:'center'});
+      readAngle=game.text('0°',{x:782,y:45,size:21,color:garageGold,bold:true,align:'center',retainLastText:true});
 
       text(w.text('garage.compare'),458,351,19,garageGold,true);
       text(w.text('garage.before')+' → '+w.text('garage.after'),706,352,17,garageMuted);
       const comparison=statKeys.map((key,i)=>{
-        const x=458+(i%2)*242,y=379+Math.floor(i/2)*32;
-        text(w.text('grid.'+key),x,y,17,garageMuted);
-        return text('',x+86,y,18,garagePaper,true);
+        const x=456+(i%2)*234,y=379+Math.floor(i/2)*32;
+        const english=w.language==='en';
+        text(w.text('grid.'+key),x,y,english?15:17,garageMuted);
+        return text('',x+(english?95:86),y,english?16:18,garagePaper,true);
       });
 
       if(!session.profile.ribbons.length)text(w.text('garage.controls'),236,486,18,garageMuted);
@@ -286,7 +295,7 @@ export function registerGarage(wing:Wing) {
         if(target===0 && wheelInput===0)displayTime+=dt;
         spinDemo+=dt*1.35;
       }
-      const viewTarget=(viewingTail||focused===2) && !target && !wheelInput?2.80:displayYaw;
+      const viewTarget=(viewingTail||focused===2) && !target && !wheelInput?-2.233:displayYaw;
       viewYaw+=(viewTarget-viewYaw)*(game.reducedMotion?1:1-Math.exp(-dt*7));
       preview?.pose(.15,0,.35,viewYaw+.11*Math.sin(displayTime*.45),0,0,0,-wheelInput*maxTurn,[spinDemo,spinDemo,spinDemo*.88,spinDemo*.88],displayTime,4);
     }
