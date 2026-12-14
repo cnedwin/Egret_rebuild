@@ -198,7 +198,7 @@ async function showScores(services, signal) {
 
 连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。命令行工具会自动读取此文件。Wing 还会把同一文件的完整路径传给旧版套件，并核对准备好的来源列表。打包时会拒绝第二份配置。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
 
-使用配套构建的 EGS 客户端。检查 `services.sharedGameCapabilities` 是否提供 `host.signInWithApple` 和 `host.storeKit`。由玩家主动触发登录和购买。已有的 EGS 登录会话也能用于购买。
+使用配套构建的 EGS 客户端。共享游戏需要 EGS 时，在 `requires` 中声明 `network`。创建云客户端前，确认 `services.network` 可用。检查 `services.sharedGameCapabilities` 是否提供 `host.signInWithApple` 和 `host.storeKit`。由玩家主动触发登录和购买。已有的 EGS 登录会话也能用于购买。
 
 ```js
 import { createAppleGameCloud } from '@egret/egs-client/cloud-native';
