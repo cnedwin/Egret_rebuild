@@ -269,7 +269,7 @@ function failure(status, action) {
   return 'INVALID_CLOUD_RESPONSE';
 }
 
-export function createGameCloud(options) {
+export function createGameCloud(options, bindApple) {
   const { url, timeoutMs = 5000, request = post, createSocket = address => new WebSocket(address) } = options ?? {};
   if (!endpoint(url) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000
       || typeof request !== 'function' || typeof createSocket !== 'function') throw new EgretError('INVALID_CLOUD_OPTIONS');
@@ -291,7 +291,8 @@ export function createGameCloud(options) {
   // Invalidate by generation even when an injected adapter ignores abort or returns a late success.
   async function call(action, key, body, current, accept, signal) {
     check(current);
-    if (!key) throw new EgretError('CLOUD_UNAUTHORIZED');
+    if (!key && !(key === null && ['apple/start', 'apple/finish'].includes(action)))
+      throw new EgretError('CLOUD_UNAUTHORIZED');
     if (pending.size >= 16) throw new EgretError('CLOUD_BUSY');
     const controller = new AbortController();
     let cancel;
@@ -315,6 +316,7 @@ export function createGameCloud(options) {
       };
       const reply = await Promise.race([stopped, attempt()]);
       check(current);
+      if (signal?.aborted) throw new EgretError('CLOUD_CANCELLED');
       if (reply.error) {
         // Claim authenticates a one-time code independently of the current session.
         if (reply.error === 'CLOUD_UNAUTHORIZED' && action !== 'claimDevice') {
@@ -351,7 +353,7 @@ export function createGameCloud(options) {
     });
   }
 
-  async function authenticate(action, credential) {
+  async function authenticate(action, credential, signal) {
     check();
     if (action === 'claimLogin') {
       if (!deviceKey(credential)) throw new EgretError('INVALID_LOGIN_CODE');
@@ -379,7 +381,7 @@ export function createGameCloud(options) {
       session = result.session;
       owner = playerId;
       return { playerId, expiresAt, rooms: summaries };
-    });
+    }, signal);
   }
 
   async function service(action, input, signal) {
@@ -529,10 +531,35 @@ export function createGameCloud(options) {
     return Object.freeze({ get isDisposed() { return closed; }, dispose() { stop(); } });
   }
 
+  // A native Apple operation can span system UI and multiple HTTPS calls.
+  // Scope all of them to the initiating session. Never hand the bearer to a game.
+  const apple = typeof bindApple === 'function' && bindApple((anonymous, signal) => {
+    const current = generation;
+    function active() {
+      check(current);
+      if (signal?.aborted) throw new EgretError('CLOUD_CANCELLED');
+    }
+    active();
+    if (anonymous && session) throw new EgretError('CLOUD_ALREADY_SIGNED_IN');
+    if (!anonymous && !session) throw new EgretError('CLOUD_UNAUTHORIZED');
+    return {
+      active,
+      request(action, body = {}) {
+        active();
+        if (!/^(?:apple\/(?:start|finish|account)|storekit\/(?:account|confirm|entitlements|consume|reconcile))$/.test(action))
+          throw new EgretError('INVALID_CLOUD_ACTION');
+        return call(action, anonymous ? null : session, body, current, result => result, signal);
+      },
+      claim(code) { active(); return authenticate('claimLogin', code, signal); },
+      revoked() { if (current === generation) retire(); }
+    };
+  });
+
   const methods = Object.keys(services).map(action => [action, input => service(action, input)]);
   return Object.freeze({
     get isDisposed() { return disposed; },
     ...Object.fromEntries(methods),
+    ...(apple ? { apple } : {}),
     watchSocial,
     login: credential => authenticate('login', credential),
     claimLogin: loginCode => authenticate('claimLogin', loginCode),

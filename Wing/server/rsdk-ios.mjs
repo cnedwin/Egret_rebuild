@@ -58,7 +58,13 @@ export async function buildRsdkIos({
     '--orientation',
     orientation
   ];
-  if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
+  const inputs = fs.existsSync(projectDir) ? iosInputs(projectDir) : {};
+  const profile = inputs['game/native/ios/network.json'];
+  if (receipt.tuning && profile) {
+    const { origins } = JSON.parse(profile.toString('utf8'));
+    if (!Array.isArray(origins) || !origins.includes(new URL(receipt.tuning.url).origin))
+      throw new Error('请将数值更新服务的 HTTPS 来源加入 native/ios/network.json。');
+  } else if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
   if (iconSha256) {
     const icon = path.join(cwd, 'icon.png');
     const stat = fs.lstatSync(icon);
@@ -70,7 +76,6 @@ export async function buildRsdkIos({
       throw new Error('iOS 图标与已确认的游戏不一致。');
     args.push('--app-icon', icon);
   }
-  const inputs = fs.existsSync(projectDir) ? iosInputs(projectDir) : {};
   const packs = assetPlan(inputs);
   if (packs && !fs.lstatSync(path.join(rsdkRoot, 'runtime-sdk/ios/ios_asset_packs.py'),
       { throwIfNoEntry: false })?.isFile())

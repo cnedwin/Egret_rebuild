@@ -6,6 +6,35 @@ This standalone Rust example adds identity, invitations and matchmaking beside [
 
 See [player services](../../docs/player-services.md) for login through a trusted provider, whole-party matching, friends, guilds, messages, notifications, seasonal leaderboards and tournaments. By default each lobby manages its own sessions. See [shared lobbies, GitHub sign-in and live updates](../../docs/live-lobby.md) for cross-process admission and subscriptions.
 
+## Optional Apple services
+
+From `GameServer/`, run `cargo build --locked --features apple-services --example lobby`. Keep the normal lobby settings. Use a TLS gateway with private administrator routes, no body or authorization logging and a request limit large enough for a signed transaction (256 KiB plus the envelope). Leave each feature unconfigured to disable it. See the [iOS client](../../../runtime-sdk/ios/README.md).
+
+**Account binding.** Use `EGS_LOBBY_PROVIDERS` with a pre-existing player, for example `[{"provider":"apple","subject":"verified-sub","playerId":"alice"}]`. Obtain the subject from a verified binding. Never infer it from an email. Set `EGS_LOBBY_APPLE_CLIENT_ID` to the native bundle ID and set `EGS_LOBBY_APPLE_TEAM_ID`, `EGS_LOBBY_APPLE_KEY_ID` and `EGS_LOBBY_APPLE_KEY_FILE` for a private Sign in with Apple key. Restrict the absolute key path to the service user. Optional `EGS_LOBBY_APPLE_DELETION_URL` points directly to your HTTPS deletion flow.
+
+POST `/lobby/apple/start` with action `login` or `revoke`. Pass its state and nonce to Apple. POST `state`, `identityToken` and `authorizationCode` to `/lobby/apple/finish`. Login exchanges the verified result for a one-use login code accepted by `claimLogin`. Revocation needs the same session bearer on both calls and fresh consent for that player. If Apple fails after local session retirement, sign in again to retry. The operator owns account deletion, data retention and pending requests. Present the configured deletion flow from the app. See [token revocation and account deletion](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple).
+
+**StoreKit.** Set `EGS_LOBBY_DATABASE_URL` and `EGS_LOBBY_NAMESPACE` as below. Set `EGS_STOREKIT_CONFIG_FILE` to an absolute private JSON path. Use separate sandbox and production namespaces, the matching In-App Purchase key, the official [Apple Root CA G3](https://www.apple.com/certificateauthority/AppleRootCA-G3.cer) in DER and the app's exact product list. The other supported values are `Production` and `Auto-Renewable Subscription`.
+
+```json
+{
+  "issuerID": "00000000-0000-0000-0000-000000000000",
+  "keyID": "EXAMPLE123",
+  "bundleID": "org.example.island",
+  "environment": "Sandbox",
+  "privateKeyFile": "/srv/keys/in-app-purchase.p8",
+  "rootCertificateFile": "/srv/keys/AppleRootCA-G3.cer",
+  "products": {
+    "island.coin": "Consumable",
+    "island.pass": "Non-Consumable"
+  }
+}
+```
+
+POST under `/lobby/storekit/` with the session bearer. Use the `account` UUID as the purchase's appAccountToken. Send `transactionID`, `productID` and `jws` to `confirm`. EGS checks the signed transaction and retrieves independent [transaction information](https://developer.apple.com/documentation/appstoreserverapi/get-transaction-info). Finish only after durable acknowledgement. Use `entitlements` for active items and balances. Use `consume` with a unique `requestID`, `productID` and integer `quantity` from 1 to 1,000,000. Each consumable transaction credits one unit. Refunds can produce a negative balance after spending.
+
+Check previously recorded orders with `reconcile` (owner) or private `refresh` (administrator) using only transaction and product IDs. Arrange periodic refresh and verification of incoming Apple events separately. No notification receiver or OCSP client is included. Exercise expired subscriptions, refunds, refund reversals and restore in the sandbox. Keep backups and retain the transaction ledger across upgrades.
+
 ## Run the complete example
 
 From `GameServer/`, use the [server prerequisites](../../README.md). The integration tests start an EGS service and a separate lobby on ephemeral loopback ports, generate disposable identities, play through the public GameClient and stop the processes. The example reuses the optional HTTP client enabled by `model-http`. It never calls a model.

@@ -14,7 +14,7 @@ declare module '@egret/native-game' {
     | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.views' | 'ui.confirm' | 'ui.dragAndDrop' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.spineTintScreen' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableMetalHooks' | 'world3d.composableMetalPost' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry' | 'world3d.composableIbl' | 'world3d.composableAdvancedShadows' | 'world3d.composableUvTransform' | 'world3d.composableBillboards' | 'world3d.composableLinearFog' | 'world3d.composableSkyCube' | 'world3d.composableWater' | 'world3d.composableThinTransmission'
-    | 'host.textEditor' | 'host.gameCenter' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
+    | 'host.textEditor' | 'host.gameCenter' | 'host.storeKit' | 'host.signInWithApple' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
   export const SHARED_GAME_CAPABILITIES: readonly SharedGameCapability[];
 
   export type SharedWorldView = ReturnType<Parameters<typeof createPortableWorld3D>[0]>;
@@ -46,7 +46,33 @@ declare module '@egret/native-game' {
     | { readonly operation: 'showLeaderboards' | 'showAchievements' }
     | { readonly operation: 'submitScore'; readonly leaderboardID: string; readonly score: number }
     | { readonly operation: 'reportAchievement'; readonly achievementID: string; readonly percentComplete: number };
-  interface GameCenterHost {
+  export interface StoreKitTransaction {
+    readonly productID: string;
+    readonly transactionID: string;
+    /** Submit the signed data for server verification before delivery and finish. */
+    readonly jws: string;
+  }
+  export interface StoreKitProduct {
+    readonly productID: string;
+    readonly displayName: string;
+    readonly description: string;
+    readonly displayPrice: string;
+    readonly type: string;
+  }
+  interface AppleHost {
+    call(action: 'egret.signInWithApple', request: { readonly operation: 'signIn'; readonly state: string; readonly nonce: string },
+      signal?: AbortSignal): Promise<{ readonly state: string; readonly identityToken: string; readonly authorizationCode: string }>;
+    call(action: 'egret.storeKit', request: { readonly operation: 'products' },
+      signal?: AbortSignal): Promise<{ readonly products: readonly StoreKitProduct[] }>;
+    call(action: 'egret.storeKit', request: { readonly operation: 'purchase'; readonly productID: string; readonly appAccountToken: string },
+      signal?: AbortSignal): Promise<{ readonly status: 'purchased'; readonly transaction: StoreKitTransaction } |
+        { readonly status: 'pending' | 'canceled' }>;
+    call(action: 'egret.storeKit', request: { readonly operation: 'updates' },
+      signal?: AbortSignal): Promise<{ readonly revision: string }>;
+    call(action: 'egret.storeKit', request: { readonly operation: 'unfinished' | 'currentEntitlements'; readonly cursor?: string; readonly appAccountToken?: string },
+      signal?: AbortSignal): Promise<{ readonly transactions: readonly StoreKitTransaction[]; readonly nextCursor?: string }>;
+    call(action: 'egret.storeKit', request: { readonly operation: 'restore' } | { readonly operation: 'finish'; readonly transactionID: string },
+      signal?: AbortSignal): Promise<{ readonly ok: true }>;
     call(action: 'egret.gameCenter', request: { readonly operation: 'status' | 'authenticate' },
       signal?: AbortSignal): Promise<{ readonly authenticated: boolean }>;
     call(action: 'egret.gameCenter', request: GameCenterAction, signal?: AbortSignal): Promise<{ readonly ok: true }>;
@@ -56,7 +82,7 @@ declare module '@egret/native-game' {
   export type SharedGameServices = Omit<PlayerServices,'assets'|'storage'|'host'> & Partial<Pick<PlayerServices,'assets'|'storage'>> &
     Pick<PortableHost,'images'|'text'|'audio'> & {
       readonly sharedGameCapabilities: readonly SharedGameCapability[];
-      readonly host: GameCenterHost & PlayerServices['host'];
+      readonly host: AppleHost & PlayerServices['host'];
       readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;

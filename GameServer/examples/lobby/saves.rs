@@ -106,7 +106,7 @@ impl Saves {
 
     // Discard a session on error or cancellation. After an uncertain write,
     // clients must read the committed version before deciding what to save.
-    async fn run<T>(
+    pub(crate) async fn run<T>(
         &self,
         action: impl AsyncFnOnce(&mut tokio_postgres::Transaction<'_>) -> Result<T>,
     ) -> Result<T, Status> {

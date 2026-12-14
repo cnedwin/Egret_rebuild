@@ -163,7 +163,7 @@ python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
 
 ## 可选的 Game Center 插件
 
-将以下数据放在游戏工程根目录的 `native/ios/plugins.json`。省略文件时不链接 GameKit。请使用 App Store Connect 配置的真实标识，并为 App ID 和描述文件启用 Game Center。两个列表都要提供，每个列表最多允许 100 个互不重复、符合 `[A-Za-z0-9][A-Za-z0-9._-]{0,99}` 的标识。空列表会关闭对应面板。打包时重新生成配置、框架选择和权限文件。该目录仅用于核实过的隐私清单与插件配置，勿放入签名密钥或可执行脚本。工程和 CLI 只选一处提供隐私声明。
+将以下数据放在游戏工程根目录的 `native/ios/plugins.json`。省略文件时不链接 GameKit。请使用 App Store Connect 配置的真实标识，并为 App ID 和描述文件启用 Game Center。两个列表都要提供，每个列表最多允许 100 个互不重复、符合 `[A-Za-z0-9][A-Za-z0-9._-]{0,99}` 的标识。空列表会关闭对应面板。打包时重新生成配置、框架选择和权限文件。该目录仅用于核实过的隐私清单、插件配置和可选的网络来源清单，勿放入签名密钥或可执行脚本。工程和 CLI 只选一处提供隐私声明。
 
 ```json
 {"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}
@@ -185,6 +185,37 @@ async function showScores(services, signal) {
 ```
 
 由玩家主动操作触发。玩家取消或服务不可用时保留离线玩法。同一通道还支持 `status`、`showAchievements`、带有 leaderboardID 和安全整数 score 的 `submitScore`，以及带有 achievementID 和 0 到 100 整数 percentComplete 的 `reportAchievement`。AbortSignal 可停止等待，无法撤销已经提交的分数。发布前请在配置好的账号上实测 [Game Center](https://developer.apple.com/game-center/) 认证、系统面板及上报结果。
+
+## 通过 Apple 登录与 StoreKit 2
+
+在 `native/ios/plugins.json` 中按需选择其中一项或两项服务，可与 `gameCenter` 同时使用。先在对应的苹果账号下配置 App ID、登录能力、匹配的描述文件和商品。商品标识为 1 到 100 个不重复的字符串，拼写规则与排行榜标识一致。打包时只链接所选服务。
+
+```json
+{"schemaVersion":1,"signInWithApple":{},"storeKit":{"productIDs":["island.coin","island.pass"]}}
+```
+
+连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。使用此文件时省略命令行网络参数。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
+
+使用配套构建的 EGS 客户端。检查 `services.sharedGameCapabilities` 是否提供 `host.signInWithApple` 和 `host.storeKit`。由玩家主动触发登录和购买。已有的 EGS 登录会话也能用于购买。
+
+```js
+import { createAppleGameCloud } from '@egret/egs-client/cloud-native';
+
+const cloud = createAppleGameCloud(services, { url: 'https://api.example.org/lobby' });
+const { apple } = cloud;
+await apple.signIn();
+await apple.recover();
+const items = await apple.products();
+const buy = async id => {
+  const order = await apple.purchase(id);
+  if (order.status === 'purchased') return apple.entitlements();
+  return order.status;
+};
+```
+
+显示苹果返回的本地化价格。各操作依次执行。在登录、回到前台或 `await apple.updates()` 返回的版本变化时，调用 `recover()` 并刷新 `entitlements()`。为玩家提供恢复购买按钮并绑定 `restore()`，它还会通过 EGS 复查本机没有列出的既有权益。确认发货失败时重试。禁止凭本地票据、待批准或已取消的购买发货。消费超时后，重试同一次 `consume(productID, quantity, requestID)` 操作应复用原先的唯一请求号。通过 `apple.account()` 获取已配置的账号删除页面。调用 `apple.revoke()` 撤销授权并不会删除账号。结束时调用 `cloud.dispose()`。
+
+发布前在已配置的沙盒中实测同机切换账号、取消、延迟批准、结束交易前中断、退款和恢复。本地受控验证无法证明真实服务资质。参考[未结束的交易](https://developer.apple.com/documentation/storekit/transaction/unfinished)和[通过 Apple 登录](https://developer.apple.com/documentation/signinwithapple/verifying-a-user)。
 
 ## 构建可在真机游玩的开发版 IPA
 

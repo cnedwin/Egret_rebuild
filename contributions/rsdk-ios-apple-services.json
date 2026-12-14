@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/tests/apple-native.test.mjs",
+      "originRole": "Egret controlled tests for optional Apple service bridge using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/apple_login.rs",
+      "originRole": "Egret implementation of Sign in with Apple account binding using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/apple_login_tests.rs",
+      "originRole": "Egret controlled tests for Sign in with Apple account binding using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/apple_tokens.rs",
+      "originRole": "Egret implementation of Sign in with Apple account binding using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/storekit.rs",
+      "originRole": "Egret implementation of StoreKit transaction verification and delivery using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/storekit_crypto.rs",
+      "originRole": "Egret implementation of StoreKit transaction verification and delivery using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/storekit_ledger.rs",
+      "originRole": "Egret implementation of StoreKit transaction verification and delivery using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/storekit_tests.rs",
+      "originRole": "Egret controlled tests for StoreKit transaction verification and delivery using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/AppleServices.swift",
+      "originRole": "Egret implementation of optional Apple service bridge using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/AppleSignIn.swift",
+      "originRole": "Egret implementation of Sign in with Apple account binding using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/AppleStoreKit.swift",
+      "originRole": "Egret implementation of StoreKit transaction verification and delivery using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/apple-services.test.mjs",
+      "originRole": "Egret controlled tests for optional Apple service bridge using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-apple-services-link.sh",
+      "originRole": "Egret controlled tests for optional Apple service bridge using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-apple-services.swift",
+      "originRole": "Egret controlled tests for optional Apple service bridge using Apple platform contracts. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -54,7 +54,14 @@ static NSSet *identifiers(id list) {
 - (instancetype)initWithProfile:(NSData *)data provider:(id<EgretGameCenterProvider>)provider reply:(EgretGameCenterReply)reply {
     if (!(self=[super init])) return nil;
     NSDictionary *profile=objectFromData(data), *center=profile[@"gameCenter"];
-    if (profile.count!=2 || !integerInRange(profile[@"schemaVersion"],1,1) ||
+    NSMutableSet *keys=[NSMutableSet setWithArray:@[@"schemaVersion",@"gameCenter"]];
+#if EGRET_APPLE_SIGN_IN
+    [keys addObject:@"signInWithApple"];
+#endif
+#if EGRET_STORE_KIT
+    [keys addObject:@"storeKit"];
+#endif
+    if (!profile || ![keys isEqualToSet:[NSSet setWithArray:profile.allKeys]] || !integerInRange(profile[@"schemaVersion"],1,1) ||
         ![center isKindOfClass:NSDictionary.class] || center.count!=2) return nil;
     _boards=identifiers(center[@"leaderboardIDs"]);
     _achievements=identifiers(center[@"achievementIDs"]);

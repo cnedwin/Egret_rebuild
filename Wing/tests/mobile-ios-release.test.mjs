@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { iosPlugins as configuredPlugins } from '../server/rsdk-project.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -64,12 +65,15 @@ test('repeated native exports bind only owned iOS declarations and sync addition
   assert.ok(!fs.existsSync(path.join(dir, 'android/game/native')));
   assert.equal((await cli('sync')).changed, false);
   write(source, config, plugins);
+  const network = JSON.stringify({ schemaVersion: 2, origins: ['https://game.example.org'], webSocketRedirects: 'reject' });
+  write(source, 'native/ios/network.json', network);
   fs.unlinkSync(path.join(source, manifest));
   const next = await cli('sync');
   assert.equal(next.changed, true);
   assert.notEqual(first.sha256, next.sha256);
   const { entries } = await portable();
   assert.equal(entries['game/' + config].toString(), plugins);
+  assert.equal(entries['game/native/ios/network.json'].toString(), network);
   assert.equal(entries['game/' + manifest], undefined);
   write(out, 'game/' + config, plugins + '\n');
   await assert.rejects(portable(), /已改变/);
@@ -306,4 +310,13 @@ test('legacy development kits may omit the new reports, never the development gr
   delete proof.distributionSigned;
   delete proof.exportedApp.developmentProfileVerified;
   await assert.rejects(buildRsdkIos(options), /回执/);
+});
+
+test('Apple services use the same bounded project vocabulary as the signed iOS target', () => {
+  const parse = data => configuredPlugins(Buffer.from(JSON.stringify({ schemaVersion: 1, ...data })));
+  assert.deepEqual(parse({ storeKit: { productIDs: ['island.coin'] }, signInWithApple: {} }),
+    ['signInWithApple', 'storeKit']);
+  for (const bad of [{ storeKit: { productIDs: [] } }, { storeKit: { productIDs: ['a', 'a'] } },
+    { signInWithApple: null }, { signInWithApple: { key: 'x' } }, { constructor: {} }])
+    assert.throws(() => parse(bad));
 });

@@ -6,6 +6,35 @@
 
 接入可信身份提供方、整队匹配、好友、公会、聊天、通知、赛季榜和锦标赛，请参阅[玩家服务](../../docs/player-services.zh-CN.md)。各进程默认独立管理会话。跨进程入房和订阅见[共享大厅、GitHub 登录与实时社交](../../docs/live-lobby.zh-CN.md)。
 
+## 可选的苹果服务
+
+在 `GameServer/` 运行 `cargo build --locked --features apple-services --example lobby`，保留大厅的常规设置。将管理路由放在私网，使用 TLS 网关，关闭请求体和授权日志，为签名交易预留足够的请求大小限制（256 KiB 加外层字段）。不配置相应服务即可关闭。参见 [iOS 客户端](../../../runtime-sdk/ios/README.zh-CN.md)。
+
+**账号绑定。** 在 `EGS_LOBBY_PROVIDERS` 中关联已有玩家，例如 `[{"provider":"apple","subject":"verified-sub","playerId":"alice"}]`。主体标识取自已验证的绑定关系，禁止按邮箱推断。将 `EGS_LOBBY_APPLE_CLIENT_ID` 设为原生应用标识。使用 `EGS_LOBBY_APPLE_TEAM_ID`、`EGS_LOBBY_APPLE_KEY_ID` 和 `EGS_LOBBY_APPLE_KEY_FILE` 配置通过 Apple 登录的专用私钥。密钥使用绝对路径，仅允许运行服务的用户读取。可选的 `EGS_LOBBY_APPLE_DELETION_URL` 应直达运营方提供的 HTTPS 账号删除流程。
+
+向 `/lobby/apple/start` POST 操作 `login` 或 `revoke`。将返回的 state 和 nonce 交给苹果。向 `/lobby/apple/finish` POST `state`、`identityToken` 和 `authorizationCode`。登录成功会返回供 `claimLogin` 使用的一次性登录码。撤销授权的两次请求须携带同一会话凭据并由该玩家重新确认。若清退本地会话后苹果服务失败，请重新登录后重试。运营方负责账号删除、数据保留和待处理请求，应用内应提供进入已配置删除流程的入口。参考[令牌撤销与账号删除](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)。
+
+**StoreKit。** 按下文配置 `EGS_LOBBY_DATABASE_URL` 和 `EGS_LOBBY_NAMESPACE`。将 `EGS_STOREKIT_CONFIG_FILE` 指向私有 JSON 文件的绝对路径。沙盒和生产环境使用独立命名空间。提供匹配的 App 内购买密钥、官方 [Apple Root CA G3](https://www.apple.com/certificateauthority/AppleRootCA-G3.cer) 的 DER 文件以及与应用一致的商品清单。环境还支持 `Production`，商品类型还支持 `Auto-Renewable Subscription`。
+
+```json
+{
+  "issuerID": "00000000-0000-0000-0000-000000000000",
+  "keyID": "EXAMPLE123",
+  "bundleID": "org.example.island",
+  "environment": "Sandbox",
+  "privateKeyFile": "/srv/keys/in-app-purchase.p8",
+  "rootCertificateFile": "/srv/keys/AppleRootCA-G3.cer",
+  "products": {
+    "island.coin": "Consumable",
+    "island.pass": "Non-Consumable"
+  }
+}
+```
+
+在 `/lobby/storekit/` 下以 POST 请求并携带会话凭据。将 `account` 返回的 UUID 用作购买时的 appAccountToken。向 `confirm` 提交 `transactionID`、`productID` 和 `jws`。EGS 验证交易签名并独立查询[交易信息](https://developer.apple.com/documentation/appstoreserverapi/get-transaction-info)。收到持久化确认后才结束交易。通过 `entitlements` 查询有效权益与余额。调用 `consume` 时提供唯一的 `requestID`、`productID` 和 1 至 1,000,000 的整数 `quantity`。每笔消耗品交易增加一个单位，使用后退款可能产生负余额。
+
+仅用交易与商品标识，通过 `reconcile`（本人）或私网 `refresh`（管理员）复查已入账订单。运营方需另行安排定期复查，并核验收到的苹果事件。示例未包含通知接收器或 OCSP 客户端。请用沙盒验证订阅到期、退款、退款撤销和恢复购买。做好备份，升级时保留交易账本。
+
 ## 运行完整示例
 
 按[服务端环境要求](../../README.zh-CN.md)准备工具，在 `GameServer/` 目录执行以下命令。集成测试会用临时回环端口分别启动 EGS 服务和大厅，生成一次性测试身份，通过公开 GameClient 进行对局，最后关闭进程。示例复用 `model-http` 开关启用的可选 HTTP 客户端，不会调用模型。

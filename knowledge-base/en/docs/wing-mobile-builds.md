@@ -76,7 +76,7 @@ egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
 
 ## From a native iOS build to internal testing
 
-Use the native desktop build or the installed CLI with a matching RSDK kit. Supply your registered bundle ID, version, incremented build number, opaque 1024 × 1024 icon, development and distribution certificates with private keys and matching profiles. Save the publisher's reviewed declaration at `native/ios/PrivacyInfo.xcprivacy` when required. The optional `native/ios/plugins.json` selects native services. Keep these inputs under the source project root, beside the game metadata. Export and sync carry them into `game/native/ios/`. Editing the generated Xcode target does not persist. See the [iOS packaging guide](../../../runtime-sdk/ios/README.md).
+Use the native desktop build or the installed CLI with a matching RSDK kit. Supply your registered bundle ID, version, incremented build number, opaque 1024 × 1024 icon, development and distribution certificates with private keys and matching profiles. Save the publisher's reviewed declaration at `native/ios/PrivacyInfo.xcprivacy` when required. The optional `native/ios/plugins.json` selects Game Center, Sign in with Apple or StoreKit 2. For EGS, list the lobby and any tuning origin in the version 2 `native/ios/network.json` profile. Verify accounts and purchases in a configured sandbox. Keep these inputs under the source project root, beside the game metadata. Export and sync carry them into `game/native/ios/`. Editing the generated Xcode target does not persist. See the [iOS packaging guide](../../../runtime-sdk/ios/README.md).
 
 ```sh
 egret-wing mobile doctor ios --format app-store

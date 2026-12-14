@@ -23,6 +23,7 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
     env:
       EGS_TEST_DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/egs_test
+      EGS_STOREKIT_TEST_DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/egs_test
       EGS_BROWSER: /usr/bin/google-chrome
       RUSTUP_TOOLCHAIN: 1.100.0
     steps:
@@ -53,6 +54,8 @@ jobs:
           cargo build --locked --features model-http
           cargo build --locked --features model-http --example lobby
           cargo test --locked --features model-http --example lobby -- --include-ignored
+          cargo clippy --locked --features apple-services --example lobby --tests -- -D warnings
+          cargo test --locked --features apple-services --example lobby -- --include-ignored
       - name: Check client contracts, game behavior and recovery
         working-directory: GameServer
         run: |
