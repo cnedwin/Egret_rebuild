@@ -27,6 +27,30 @@ test('explicit Metal source uses the same bounded material variant and immutable
  assert.throws(()=>createComposableMetalRegistry([{shader:{...shader,mslNormal:normal.replace('return normalize','discard_fragment();return normalize')}}]),/discard/);
 });
 
+test('a single extended Metal surface carries raw tint and world eye in the existing fragment slot',()=>{
+ const surface='/* customFragment */ float4 customSurface(float4 c,float3 p,float3 n,float2 uv,float4 tint,float3 eye,constant float4* parameters){if(tint.a<0.5f)discard_fragment();return float4(tint.rgb+eye*parameters[3].x,c.a);}';
+ function registry(msl){
+   const shader=createCustomShader3D({key:'metal-surface',msl,mslNormal:normal,mslVertex:vertex});
+   return createComposableMetalRegistry([{shader}]);
+ }
+ const full=surface.padEnd(16384);
+ const packet=registry(full).catalog();
+ assert.equal(new DataView(packet.buffer).getUint32(24,true),16384);
+ assert.equal(new TextDecoder().decode(packet.subarray(36,36+16384)),full);
+ const legacy='// customSurface\n'+fragment;
+ assert.doesNotThrow(()=>registry(legacy.padEnd(8192)));
+ const local=fragment.replace('{','{float customSurface=1.;');
+ assert.doesNotThrow(()=>registry(local));
+ assert.throws(()=>registry(local.padEnd(8193)),RangeError);
+ for(const invalid of [legacy.padEnd(8193),full+' ',surface+fragment,surface+surface,
+     surface.replace('float4 tint','float3 tint'),surface.replace('float3 eye','float4 eye'),
+     surface.replace('[3]','[4]'),surface.replace('[3]','[i]'),
+     surface.replace('return float4','texture2d<float> other;return float4')]){
+   assert.throws(()=>registry(invalid),RangeError);
+ }
+ assert.throws(()=>createComposableMetalRegistry([{shader:{key:'wrong-stage',mslNormal:surface}}]),RangeError);
+});
+
 test('MSL post is explicit in DPT1, impossible to enter old GLSL source path',()=>{
  const camera=createPerspectiveCamera3D({aspect:1,near:.1,far:20});
  const shader=createCustomPost3D({key:'metal-post',msl:post,uniforms:[.1]});

@@ -29,6 +29,27 @@ test('large emitted scripts use V8 code caching unless the game chooses otherwis
   }
 });
 
+test('Android leaves the offline Metal plan in the shared input and budgets only the shipped manifest', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
+}, async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'egret-android-metal-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const out = path.join(dir, 'out');
+  const game = {width:64, height:64, entry:'index.html', pages:[], options:{nativeMetal:'game data'}};
+  const signature = 'float4 customSurface(float4 c,float3 p,float3 n,float2 uv,float4 tint,float3 eye,constant float4* parameters)';
+  const materials = Array.from({length:20}, (_, i) => ({
+    shader:{key:'surface-' + i, msl:signature + '{return c * .' + i + 'f;}' + ' '.repeat(3300)},
+    variants:[1]
+  }));
+  const source = JSON.stringify({...game, script:'main.mjs', nativeMetal:{materials}});
+  await writeFile(path.join(dir, 'project.json'), source);
+  await writeFile(path.join(dir, 'index.html'), '<script src="game.js"></script>');
+  await writeFile(path.join(dir, 'main.mjs'), 'globalThis.ready=true;');
+  assert.deepEqual(await exportProject(dir, out, process.env.EGRET_PLAYER_ESBUILD), game);
+  assert.deepEqual(JSON.parse(await readFile(path.join(out, 'project.json'), 'utf8')), game);
+  assert.equal(await readFile(path.join(dir, 'project.json'), 'utf8'), source);
+});
+
 test('automatic cache metadata respects the manifest byte limit and source-map builds', {
   skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply esbuild 0.28.2 to export a game.'
 }, async t => {

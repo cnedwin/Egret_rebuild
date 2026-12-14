@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { canonicalTextBytes, fingerprintFile, logicalPath } from '../../../tools/lib/file-identity.mjs';
 import { nativeMaterials } from './materials.mjs';
+import {createComposableGlslRegistry,createComposableMetalRegistry} from '../../project/world3d-glsl-hooks.mjs';
 import { wingCapabilities } from '../../project/wing-profile.mjs';
 
 const revision = 'f35ed3d0a020043eade3468389523bcc8cb8e002';
@@ -102,6 +103,12 @@ function sound(text) {
 }
 const transforms = new Map([
   ['src/main.mjs',main],
+  ['src/land/batch.mjs',text => {
+    const packed=text.replace("surface(material,'color',this.colors,3)",
+      "surface(material,'color',surfaceColors(material,this.colors),3)");
+    if(packed===text)throw Error('Expected Shanhai batch color input');
+    return "import {surfaceColors} from '../../surface-colors.mjs';\n"+packed;
+  }],
   ['src/audio/sound.mjs',sound],
   // The native world and HUD share one output. Place the same tint on the
   // first display layer so it stays above the scenery and below the controls.
@@ -147,7 +154,14 @@ async function stage(files, output) {
     put(file,readFileSync(path.join(sdk,file)));
 
   let nativeMetal;
-  put('native-materials.mjs',nativeMaterials(files, materials => { nativeMetal={materials}; }));
+  put('surface-colors.mjs',readFileSync(new URL('./surface-colors.mjs',import.meta.url)));
+  put('native-materials.mjs',nativeMaterials(files,(materials,programs)=>{
+    // Reject a broken pair before emitting either platform, even if this
+    // invocation only packages one of them.
+    createComposableGlslRegistry(programs);
+    createComposableMetalRegistry(materials);
+    nativeMetal={materials};
+  }));
   const {compose} = await import(pathToFileURL(path.join(output,'src/audio/score.mjs')));
   const soundSource = files.get('src/audio/sound.mjs').toString('utf8');
   const cues = ['breakCast','caves','hunt','ripple','moon','eclipse','glass'];

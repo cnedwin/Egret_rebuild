@@ -308,8 +308,13 @@ void main() {
     }
 #ifdef EGRET_CUSTOM_FRAGMENT
     // Match the browser hook point: shaded linear color before fog and tone mapping.
-    vec4 customized = customFragment(vec4(result, alpha * (blendOpacity < 0.0 ? 1.0 : blendOpacity)),
-                                    worldPosition, normalize(worldNormal), uv);
+    vec4 shaded = vec4(result, alpha * (blendOpacity < 0.0 ? 1.0 : blendOpacity));
+    #ifdef EGRET_CUSTOM_SURFACE
+    // Composable draws always use the tint varying, including instance color.
+    vec4 customized = customSurface(shaded, worldPosition, normalize(worldNormal), uv, tint, eye);
+    #else
+    vec4 customized = customFragment(shaded, worldPosition, normalize(worldNormal), uv);
+    #endif
     result = customized.rgb;
     alpha = clamp(customized.a, 0.0, 1.0);
     #ifdef EGRET_WATER

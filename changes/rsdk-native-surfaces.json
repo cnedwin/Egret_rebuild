@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Native terrain and water shaders for Android and iOS",
+    "body": "World3D surface hooks can read vertex tint and camera position on GLES and Metal. The Shanhai sample preserves its terrain and water formulas and values above one during native export. Large surface catalogs use bounded lossless compression. Existing fragment hooks keep their previous limits."
+  },
+  "zh": {
+    "title": "Android 与 iOS 原生地表和水面着色",
+    "body": "World3D 表面着色器在 GLES 和 Metal 上可以读取顶点颜色和相机位置。《山海·夺天》示例在原生导出时保留地表与水面的计算方式，以及大于 1 的顶点数据。大型表面着色器目录采用有容量上限的无损压缩，原有片元接口沿用此前的限制。"
+  }
+}
