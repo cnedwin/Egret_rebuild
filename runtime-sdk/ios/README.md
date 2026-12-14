@@ -81,6 +81,8 @@ The host offers the shared Android player asset interface:
 - `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* consume bytes */ }` reads lazily in blocks up to 64 KiB; a whole-file read is limited to 256 KiB.
 - At most eight reads or parked streams share capacity. Physical I/O is also bounded; a canceled segment can finish on the background queue but cannot publish a stale result. Aborting, returning a chunk iterator or closing the game retires its request. Missing files, invalid UTF-8, oversized reads and I/O failures reject rather than substitute empty data. The same path can be retried after cancellation completes; an exhausted read limit reports a range error.
 
+The current iOS host reads each binary part directly into fresh storage and hands it to JavaScriptCore as a writable `Uint8Array`. The same ownership rule applies to the final RGBA pixels from image decoding and text painting. You may keep or modify the returned bytes after the next pull. The host never recycles these allocations. Older scenes can still request Base64 through the text channel. The reference fixture checks nine direct transfers and zero Base64 transfers on both launch and restart.
+
 The sample loads a Chinese/emoji level description, uses it to choose the rendered quad's position and color, and checks a 262,147-byte map in five chunks. The default native QA also exercises the bundled file reader, missing and oversized reads, cancellation during a pull and a complete retry.
 
 ## Package an indexed World3D scene
@@ -248,6 +250,12 @@ Use a fresh installation of that QA app on an authorized device via Xcode. It ru
 
 The signer supplies an Apple development/distribution team, certificates and the appropriate device provisioning. Hosted macOS CI can compile an unsigned arm64 archive. It cannot supply those credentials or connect to a local USB iPhone.
 
+## Frame storage
+
+The renderer takes one synchronous copy of each frame packet or geometry batch before re-entering JavaScriptCore. A resize retry keeps the original capture. Two CPU slots of up to 2 MiB each can be reused after the last reader releases the snapshot. No borrowed JS pointer survives the transfer.
+
+The Metal encoder packs project vertices, indices and optional colors into one upload. Legacy vertices and changed World3D instance ranges use the same cache. Confirmed meshes and unchanged instance data keep their existing residency rules. Three upload slots up to 256 KiB each and three up to 2 MiB each grow on demand. A submitted slot becomes reusable only after its command completes. If all suitable slots are busy, or a payload is larger, a temporary allocation avoids blocking. Memory warnings and renderer teardown clear both caches. The limits cover cached payloads only. In-flight commands, temporary allocations and driver overhead are separate.
+
 ## Verify a build
 
 When the app becomes inactive, the iOS host pauses new draws. Before it releases the frame resources and command queue, it waits for Metal to schedule the most recently committed command buffer. Texture uploads, presentation and readback share that queue. The Fodder Yard simulator check requires `gpuWorkScheduled` to be true in the receipt for a system background transition. The earlier process exit on a physical iPhone is tracked in the [device record](../../verification/devices/ios-snowtemple-game-package-20261129.json). [Apple’s Metal backgrounding guidance](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
@@ -257,6 +265,9 @@ The hosted macOS 15 ARM64 gate explicitly pairs Xcode 26.2 with iOS SDK and Simu
 
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/ios/images.test.mjs runtime-sdk/ios/project-2d.test.mjs
+xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+  runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$OUT/check-bridge"
+"$OUT/check-bridge" "$OUT/scene"
 node runtime-sdk/ios/check-metal-project.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"

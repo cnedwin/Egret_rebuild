@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "AssetReads.h"
+#include <errno.h>
+#include <unistd.h>
 
 static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, PendingMaximum = 8;
 
@@ -7,6 +9,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 @property(nonatomic,strong) NSURL *url;
 @property(nonatomic,copy) NSString *format;
 @property(nonatomic,copy) NSString *result;
+@property(nonatomic,strong) NSMutableData *binary;
 @property(nonatomic) unsigned long long bytes, offset;
 @property(nonatomic) BOOL running;
 @end
@@ -23,6 +26,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     NSUInteger _workerOps;
     BOOL _diagnose;
     NSUInteger _chunkStreams, _deliveredParts, _deliveredBytes, _canceledPulls, _lateResults;
+    NSUInteger _binaryTransfers, _base64Transfers;
 }
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int,NSString *))completion {
     if ((self=[super init])) {
@@ -30,7 +34,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
         _diagnose=diagnostics;
         NSURL *manifest=[bundle URLForResource:@"assets" withExtension:@"json"];
         NSData *bytes=manifest ? [NSData dataWithContentsOfURL:manifest] : nil;
-        id parsed=bytes ? [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil] : nil;
+        id parsed=bytes ? [NSJSONSerialization JSONObjectWithData:bytes options:0 error:NULL] : nil;
         _manifest=[parsed isKindOfClass:NSDictionary.class] ? parsed : @{};
         _worker=dispatch_queue_create("org.egret.runtime.ios.assets",DISPATCH_QUEUE_SERIAL);
         _requests=[NSMutableDictionary new];
@@ -39,7 +43,8 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     return self;
 }
 
-- (void)deliver:(int)identifier request:(AssetRequest *)request status:(NSString *)status value:(NSString *)value count:(NSUInteger)count {
+- (void)deliver:(int)identifier request:(AssetRequest *)request status:(NSString *)status value:(NSString *)value
+         binary:(NSMutableData *)binary count:(NSUInteger)count {
     // The dictionary is owner-thread state. A late worker cannot resurrect an aborted request.
     _workerOps--;
     if (_closed || _requests[@(identifier)]!=request) {
@@ -48,6 +53,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     }
     request.running=NO;
     request.result=value;
+    request.binary=binary;
     request.offset+=count;
     if (_diagnose && !status.length && [request.format isEqual:@"chunks"]) {
         _deliveredParts++;
@@ -59,7 +65,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 }
 
 - (BOOL)begin:(int)identifier request:(AssetRequest *)request {
-    if (request.running || request.result || _closed || _workerOps>=PendingMaximum) return NO;
+    if (request.running || request.result || request.binary || _closed || _workerOps>=PendingMaximum) return NO;
     request.running=YES;
     _workerOps++;
     const BOOL chunks=[request.format isEqual:@"chunks"], text=[request.format isEqual:@"text"];
@@ -70,27 +76,35 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     __weak AssetReads *owner=self;
     dispatch_async(_worker,^{
         NSString *status=nil,*value=nil;
-        NSData *bytes=nil;
+        NSMutableData *bytes=nil;
         if (!url) status=@"NotFoundError";
         else if (!chunks && size>WholeMaximum) status=@"RangeError";
         else if (chunks && offset==size) status=@"eof";
         else {
             const NSUInteger wanted=(NSUInteger)MIN(size-offset,chunks ? ChunkMaximum : WholeMaximum);
             NSError *error=nil;
-            if (!wanted) bytes=[NSData data];
-            else {
+            // File bytes land in the final caller-owned allocation, never in a recycled frame slot.
+            bytes=[NSMutableData dataWithLength:wanted];
+            NSUInteger filled=0;
+            if (wanted) {
                 NSFileHandle *file=[NSFileHandle fileHandleForReadingFromURL:url error:&error];
-                if (file && [file seekToOffset:offset error:&error]) bytes=[file readDataUpToLength:wanted error:&error];
+                while (file && bytes && filled<wanted) {
+                    ssize_t n=pread(file.fileDescriptor,(uint8_t *)bytes.mutableBytes+filled,wanted-filled,(off_t)(offset+filled));
+                    if (n<0 && errno==EINTR) continue;
+                    if (n<=0) break;
+                    filled+=(NSUInteger)n;
+                }
                 if (file && ![file closeAndReturnError:&error]) bytes=nil;
             }
-            if (!bytes || bytes.length!=wanted) status=@"NotReadableError";
+            if (!bytes || filled!=wanted) status=@"NotReadableError";
             else if (text) {
                 value=[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
                 if (!value) status=@"TypeError";
-            } else value=[bytes base64EncodedStringWithOptions:0];
+            }
         }
         dispatch_async(dispatch_get_main_queue(),^{
-            [owner deliver:identifier request:request status:status value:value count:status ? 0 : bytes.length];
+            [owner deliver:identifier request:request status:status value:value
+                    binary:(text || status) ? nil : bytes count:status ? 0 : bytes.length];
         });
     });
     return YES;
@@ -107,7 +121,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
             && [size isKindOfClass:NSNumber.class] && size.doubleValue>=0 && size.doubleValue<=9007199254740991.0) {
             NSURL *url=[_bundle URLForResource:resource.stringByDeletingPathExtension withExtension:@"data"];
             id actual=nil;
-            if ([url getResourceValue:&actual forKey:NSURLFileSizeKey error:nil] && [actual isKindOfClass:NSNumber.class] &&
+            if ([url getResourceValue:&actual forKey:NSURLFileSizeKey error:NULL] && [actual isKindOfClass:NSNumber.class] &&
                 [actual unsignedLongLongValue]==size.unsignedLongLongValue) {
                 if (bytes) *bytes=[actual unsignedLongLongValue];
                 return url;
@@ -148,12 +162,29 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     AssetRequest *request=_requests[@(identifier)];
     return request && [request.format isEqual:@"chunks"] && [self begin:identifier request:request];
 }
+- (NSMutableData *)consumeBytes:(int)identifier {
+    AssetRequest *request=_requests[@(identifier)];
+    NSMutableData *result=request.binary;
+    if (!result) return nil;
+    request.binary=nil;
+    if (![request.format isEqual:@"chunks"]) [_requests removeObjectForKey:@(identifier)];
+    return result;
+}
+- (NSMutableData *)takeBytes:(int)identifier {
+    NSMutableData *result=[self consumeBytes:identifier];
+    if (result && _diagnose) _binaryTransfers++;
+    return result;
+}
 - (NSString *)take:(int)identifier {
     AssetRequest *request=_requests[@(identifier)];
-    NSString *result=request.result;
-    request.result=nil;
-    if (request && ![request.format isEqual:@"chunks"]) [_requests removeObjectForKey:@(identifier)];
-    return result;
+    if (request.binary) {
+        // Older packaged scenes still request binary results through the text channel.
+        if (_diagnose) _base64Transfers++;
+        return [[self consumeBytes:identifier] base64EncodedStringWithOptions:0];
+    }
+    if (!request.result) return nil;
+    [_requests removeObjectForKey:@(identifier)];
+    return request.result;
 }
 - (void)cancel:(int)identifier {
     AssetRequest *request=_requests[@(identifier)];
@@ -164,7 +195,8 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     // These counters describe actual named-file work on the owner thread, including stale deliveries.
     return @{@"chunkStreams":@(_chunkStreams),@"deliveredParts":@(_deliveredParts),@"deliveredBytes":@(_deliveredBytes),
              @"canceledPulls":@(_canceledPulls),@"lateResults":@(_lateResults),@"liveRequests":@(_requests.count),
-             @"workerOperations":@(_workerOps)};
+             @"workerOperations":@(_workerOps),@"binaryTransfers":@(_binaryTransfers),
+             @"base64Transfers":@(_base64Transfers)};
 }
 - (void)close {
     _closed=YES;

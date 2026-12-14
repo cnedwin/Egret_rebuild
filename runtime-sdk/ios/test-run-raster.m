@@ -121,6 +121,10 @@ int main(void) {
              "lines.length>=2&&lines.join('')===paragraph&&lines.every(line=>measure(line)<=limit)&&"
              "rows.every((_,i)=>wrapped.pixels.subarray(128*40*4*i,128*40*4*(i+1)).some((alpha,p)=>p%4===3&&alpha>0))"] toBool]);
         REQUIRE(!context.exception);
+        REQUIRE([[context evaluateScript:
+            @"image.pixels.fill(0); const again=bridge.drawTextRuns(310,128,paintInput);"
+             "again.pixels.some(x=>x!==0) && image.pixels.every(x=>x===0)"] toBool]);
+        REQUIRE(!context.exception);
         alive=NO;
         REQUIRE([[context evaluateScript:@"bridge.measureTextRuns(metricsInput)==null&&bridge.drawTextRuns(310,128,paintInput)==null"] toBool]);
         REQUIRE(!context.exception);

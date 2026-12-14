@@ -92,6 +92,11 @@ jobs:
             node runtime-sdk/ios/prepare.mjs --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --project "$RUNNER_TEMP/yard-project" \
               "${observer[@]}" --out "$RUNNER_TEMP/$profile-scene"
           done
+      - name: Verify iOS binary transfers and frame buffer reuse
+        run: |
+          xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+            runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$RUNNER_TEMP/check-bridge"
+          "$RUNNER_TEMP/check-bridge" "$RUNNER_TEMP/scene"
       - name: Verify matched Metal instance frames when the runner exposes a Metal device
         run: |
           metal=$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "unavailable" : "available")')

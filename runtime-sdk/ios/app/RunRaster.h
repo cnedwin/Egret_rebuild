@@ -8,7 +8,7 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *EgretMeasureTextInkRuns(NSString *jso
 // Native Unicode composed-character boundaries, indexed in UTF-16 code units.
 FOUNDATION_EXPORT NSArray<NSNumber *> *EgretTextGraphemeEnds(NSString *text);
 // Owned, top-to-bottom straight sRGB RGBA8 pixels, or nil on refusal.
-FOUNDATION_EXPORT NSData *EgretDrawTextRuns(NSUInteger width,NSUInteger height,NSString *json);
+FOUNDATION_EXPORT NSMutableData *EgretDrawTextRuns(NSUInteger width,NSUInteger height,NSString *json);
 
 @class JSValue;
 // Install the same scoped JavaScriptCore bridge in the player and native tests.

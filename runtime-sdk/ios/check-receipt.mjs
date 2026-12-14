@@ -17,7 +17,18 @@ try {
 } finally { await scene.close(); }
 assert.equal(receipt.releasedAtlases,1);
 const expectedAssets={label:'白鹭😀',bytes:262147,chunks:5,missing:true,oversize:true,canceled:true,interrupted:true,retried:true,nativeRange:true};
-assert.deepEqual(receipt.assetReceipt,expectedAssets);
+function checkAssets(sample) {
+  assert.deepEqual(sample.assetReceipt,expectedAssets);
+  const reads=sample.nativeAssetReads;
+  // One whole file, one part before cancellation, five on retry and two in the range.
+  assert.equal(reads.binaryTransfers,9);
+  assert.equal(reads.base64Transfers,0);
+  assert.equal(reads.canceledPulls,2);
+  assert.equal(reads.lateResults,2);
+  assert.equal(reads.liveRequests,0);
+  assert.equal(reads.workerOperations,0);
+}
+checkAssets(receipt);
 assert.deepEqual(receipt.storageReceipt,{phase:'created',matched:true,missingAfterRemoval:false});
 if (process.argv[3]) {
   const restart=JSON.parse(await readFile(process.argv[3],'utf8'));
@@ -25,7 +36,7 @@ if (process.argv[3]) {
   assert.equal(restart.frame0,receipt.frame0);
   assert.equal(restart.frame7,receipt.frame7);
   assert.equal(restart.releasedAtlases,1);
-  assert.deepEqual(restart.assetReceipt,expectedAssets);
+  checkAssets(restart);
   assert.deepEqual(restart.storageReceipt,{phase:'reopened-and-cleared',matched:true,missingAfterRemoval:true});
 }
 if (receipt.status === 'metal-unavailable') {

@@ -9,6 +9,8 @@
 - (BOOL)startRange:(int)identifier path:(NSString *)path offset:(int)offset length:(int)length;
 - (BOOL)next:(int)identifier;
 - (NSString *)take:(int)identifier;
+/// Transfer the completed whole file or range part once. The caller owns the mutable allocation.
+- (NSMutableData *)takeBytes:(int)identifier;
 - (void)cancel:(int)identifier;
 - (void)close;
 @end

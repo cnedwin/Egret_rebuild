@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalProject2D.h"
+#import "FrameBuffers.h"
 #import <simd/simd.h>
 #include <math.h>
 #include <string.h>
@@ -95,6 +96,8 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     return pipelineWithFormat(device,library,vertex,fragment,blend,MTLPixelFormatBGRA8Unorm_sRGB,error);
 }
 
+static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUInteger)255; }
+
 @interface MetalProject2D ()
 - (BOOL)encode:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     loadExistingColor:(BOOL)loadExistingColor command:(id<MTLCommandBuffer>)command
@@ -102,6 +105,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     layerPlacements:(const EgretLayerPlacement2D *)placements layerCount:(size_t)count codedOutput:(BOOL)coded error:(NSError **)error;
 @end
 @implementation MetalProject2D {
+    EgretFrameBuffers *_buffers;
     id<MTLDevice> _device;
     id<MTLLibrary> _library;
     id<MTLBuffer> _premultipliedCodes;
@@ -109,8 +113,9 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     NSMutableArray<id<MTLTexture>> *_planes;
 }
 
-- (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library error:(NSError **)error {
+- (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library buffers:(EgretFrameBuffers *)buffers error:(NSError **)error {
     if (!(self = [super init])) return nil;
+    _buffers = buffers;
     _device = device; _library = library;
     _premultipliedCodes = [device newBufferWithBytes:egret_frame2d_premultiplied_codes() length:256*256
                                              options:MTLResourceStorageModeShared];
@@ -267,17 +272,23 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         _draw[Screen]=pipeline(_device,_library,@"projectVertex",@"projectFragment",Screen,error);
         if(!_draw[Screen])return NO;
     }
-    id<MTLBuffer> vertices = nil, indices = nil, lights = nil,darks=nil;
-    if(darkSource)darks=[_device newBufferWithBytes:darkSource length:darkCount*sizeof(*darkSource) options:MTLResourceStorageModeShared];
-    if(darkSource&&!darks)return fail(error,@"Cannot allocate project vertex dark colors");
-    if (scene->vertex_count) vertices = [_device newBufferWithBytes:scene->vertices
-        length:scene->vertex_count*sizeof(*scene->vertices) options:MTLResourceStorageModeShared];
-    if (scene->index_count) indices = [_device newBufferWithBytes:scene->indices
-        length:scene->index_count*sizeof(*scene->indices) options:MTLResourceStorageModeShared];
-    if (scene->lights) lights = [_device newBufferWithBytes:scene->lights
-        length:scene->vertex_count*sizeof(*scene->lights) options:MTLResourceStorageModeShared];
-    if ((scene->vertex_count && !vertices) || (scene->index_count && !indices) || (scene->lights && !lights))
-        return fail(error,@"Cannot allocate project geometry");
+    // The Rust decoder bounds all four lanes. Share one command-owned allocation
+    // and align each binding for both Apple GPUs and the simulator.
+    const NSUInteger vertexBytes=scene->vertex_count*sizeof(*scene->vertices);
+    const NSUInteger indexBytes=scene->index_count*sizeof(*scene->indices);
+    const NSUInteger lightBytes=scene->lights ? scene->vertex_count*sizeof(*scene->lights) : 0;
+    const NSUInteger darkBytes=darkSource ? darkCount*sizeof(*darkSource) : 0;
+    const NSUInteger indices=alignLane(vertexBytes);
+    const NSUInteger lights=alignLane(indices+indexBytes);
+    const NSUInteger darks=alignLane(lights+lightBytes);
+    const NSUInteger total=darks+darkBytes;
+    id<MTLBuffer> geometry=total ? [_buffers reserveUpload:total command:command] : nil;
+    if (total && !geometry) return fail(error,@"Cannot allocate project geometry");
+    uint8_t *out=geometry.contents;
+    if (vertexBytes) memcpy(out,scene->vertices,vertexBytes);
+    if (indexBytes) memcpy(out+indices,scene->indices,indexBytes);
+    if (lightBytes) memcpy(out+lights,scene->lights,lightBytes);
+    if (darkBytes) memcpy(out+darks,darkSource,darkBytes);
     double alpha=scene->clear_rgba[3]/255.0;
     MTLClearColor clear = coded?MTLClearColorMake(scene->clear_rgba[0]/255.0*alpha,scene->clear_rgba[1]/255.0*alpha,
         scene->clear_rgba[2]/255.0*alpha,alpha):
@@ -329,18 +340,18 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         }
         if (!draw->scissor[2] || !draw->scissor[3]) continue;
         if (bindGeometry) {
-            uint32_t lit = lights != nil;
-            [encoder setVertexBuffer:vertices offset:0 atIndex:0];
+            uint32_t lit = lightBytes != 0;
+            [encoder setVertexBuffer:geometry offset:0 atIndex:0];
             [encoder setVertexBytes:scene->logical_size length:sizeof(scene->logical_size) atIndex:1];
-            if (lights) [encoder setVertexBuffer:lights offset:0 atIndex:2];
+            if (lightBytes) [encoder setVertexBuffer:geometry offset:lights atIndex:2];
             else {
                 vector_float4 white = {1,1,1,1};
                 [encoder setVertexBytes:&white length:sizeof(white) atIndex:2];
             }
             [encoder setVertexBytes:&lit length:sizeof(lit) atIndex:3];
             if(twoColor){
-                uint32_t hasDark=darks!=nil;
-                if(darks)[encoder setVertexBuffer:darks offset:0 atIndex:4];
+                uint32_t hasDark=darkBytes!=0;
+                if(darkBytes)[encoder setVertexBuffer:geometry offset:darks atIndex:4];
                 else{
                     const EgretDarkColor2D zero={{0,0,0}};
                     [encoder setVertexBytes:&zero length:sizeof(zero) atIndex:4];
@@ -378,7 +389,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
         }
         if (draw->kind == EGRET_2D_INDEXED)
             [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:draw->count indexType:MTLIndexTypeUInt32
-                             indexBuffer:indices indexBufferOffset:draw->first*sizeof(uint32_t)];
+                             indexBuffer:geometry indexBufferOffset:indices+draw->first*sizeof(uint32_t)];
         else [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:draw->first vertexCount:draw->count];
     }
     if (!encoder) return fail(error,@"Cannot encode project render pass");

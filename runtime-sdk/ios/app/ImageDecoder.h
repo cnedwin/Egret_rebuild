@@ -7,5 +7,6 @@
 FOUNDATION_EXPORT NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height);
 FOUNDATION_EXPORT NSDictionary *EgretDecodeImageForJS(NSData *encoded, JSContext *context);
 
-// Shared typed-pixel publication for native image decoding and text painting.
-FOUNDATION_EXPORT NSDictionary *EgretRgbaForJS(NSData *rgba,NSUInteger width,NSUInteger height,JSContext *context);
+// Publish the decoder or text painter's fresh allocation. The producer gives
+// up all access to the bytes on this call.
+FOUNDATION_EXPORT NSDictionary *EgretRgbaForJS(NSMutableData *rgba,NSUInteger width,NSUInteger height,JSContext *context);
