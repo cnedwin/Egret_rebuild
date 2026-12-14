@@ -186,3 +186,21 @@ test('西尺实浪到来前，以相反的锁敌步向退出两侧，遮住落�
         assert.deepEqual(alpha,[1,1,1]);
     }
 });
+
+test('横屏钟殿在补帧后先跟回交锋位置，为两人留出左右操作空间',()=>{
+    const frame=arenaFor('bell').landmarks.find(p=>p.slot==='bell-frame')!;
+    for(const sign of [-1,1])for(const gap of [2,4])for(const leaping of [false,true]){
+        const camera=lockCamera();
+        const aim={hx:0,hz:gap*.5,bx:0,bz:-gap*.5,height:leaping?1:0,yaw:0,pitch:0,title:false,gauge:false,reveal:0,
+            bellOnPhone:true,bell:{...frame,keeperYaw:0,leaping}};
+        camera.follow(aim,1/60,.14);
+        const x=5*sign;
+        const c=camera.follow({...aim,hx:x,bx:x},1/60,.14);
+        const dx=c.focusX-c.x,dz=c.focusZ-c.z,h=Math.hypot(dx,dz);
+        for(const z of [aim.hz,aim.bz]){
+            const depth=(dx*(x-c.x)+dz*(z-c.z))/h;
+            const side=(dx*(z-c.z)-dz*(x-c.x))/h;
+            assert.ok(depth>0 && Math.abs(side/depth)<.43);
+        }
+    }
+});

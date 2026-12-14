@@ -663,6 +663,51 @@ test("Echoes Beneath Ice's seven figures are sound, those a playtest seldom reac
     );
 });
 
+test('Echoes Beneath Ice attaches every carved part to a moving rig and keeps the shoreline in budget', async () => {
+  const game = path.join(wingDir, 'games', 'echoes-beneath-ice', 'src');
+  const fromGame = name => import(pathToFileURL(path.join(game, name + '.ts')).href);
+  const { heroModel, poleModel, carving, pivots } = await fromGame('models');
+  const { guardianModels } = await fromGame('guardians');
+  const { figureBones } = await fromGame('rig');
+  const { createGuardianMotion } = await fromGame('guardianMotion');
+  const { createTravellerMotion } = await fromGame('travellerMotion');
+  const { landmarkModels } = await fromGame('scenery');
+  const { shoreModel, pineModel, plumModel } = await fromGame('shoreline');
+  const scenery = [...Object.values(landmarkModels), shoreModel, pineModel, plumModel];
+  assert.equal(new Set(scenery.map(model => model.kind)).size, 12);
+  for (const model of scenery) {
+    assert.deepEqual(checked(model).problems, [], model.kind);
+    assert.ok(model.triangles <= 3000 && built(model).meshes <= 3, model.kind);
+  }
+  for (const [id, model] of Object.entries({ hero: heroModel, pole: poleModel, ...guardianModels })) {
+    assert.ok(model.triangles > 0 && model.triangles <= 3000, id);
+    const bones = new Map();
+    for (const [joint, { parent, at }] of figureBones(id)) {
+      assert.ok(!parent || bones.has(parent), id + ' / ' + joint);
+      assert.ok(at.length === 3 && at.every(Number.isFinite));
+      bones.set(joint, new E.Bone3D());
+    }
+    const attached = new Set(carving[id].map(part => part.name.split('/')[0]));
+    assert.deepEqual(attached, new Set(bones.keys()), id);
+    const animate = (id === 'hero' || id === 'pole' ? createTravellerMotion : createGuardianMotion)(id, bones);
+    const secondary = new Set([...bones.keys()].filter(joint => !Object.hasOwn(pivots, joint)));
+    assert.ok(secondary.size >= 2, id);
+    let time = 0;
+    for (const pose of ['idle', 'walk', 'light', 'hit']) {
+      for (let step = 0; step < 12; step++) {
+        for (const bone of bones.values()) bone.setQuaternion(0, 0, 0, 1);
+        time += 1 / 60;
+        animate(pose, step / 12, time, 1 / 60, { forward: 2, side: 0.5 }, 0.5);
+        for (const [joint, bone] of bones) {
+          close(Math.hypot(...bone.quaternion), 1, id + ' / ' + joint);
+          if (Math.abs(bone.quaternion[3]) < 0.999999) secondary.delete(joint);
+        }
+      }
+    }
+    assert.deepEqual([...secondary], [], id);
+  }
+});
+
 test("a playtest checks the game's models as it plays and shows them in a sheet", {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
 }, async t => {

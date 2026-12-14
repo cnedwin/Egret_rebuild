@@ -50,7 +50,7 @@ export function riposteIce(game:Play3DGame,slowTime:number){
   for(const item of traces){item.mesh.visible=false;game.scene.addChild(item.mesh);}
   // 在世界空间发出铜星，角色退开后星点仍从原接触点散开。停格仅减慢粒子的物理时间。
   const sparks=new ParticleEmitter3D({capacity:24,rate:0,lifetime:[.32,.68],speed:[1.15,4.8],direction:[0,1,0],spread:1.6,
-    gravity:[0,-5,0],drag:1.25,startSize:.087,endSize:.01,startColor:0xffe5a6,endColor:0xf08637,startOpacity:1,endOpacity:0,
+    gravity:[0,-5,0],drag:1.25,startSize:.052,endSize:.008,startColor:0xffe5a6,endColor:0xf08637,startOpacity:1,endOpacity:0,
     space:'world',blending:'additive',seed:143});
   sparks.name='弹反 · 二十四铜星';game.scene.addChild(sparks);sparks.visible=false;
   const star=iceInk('弹反 · 刃尖铜光',Array.from({length:11},(_,i)=>{

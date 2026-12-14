@@ -100,9 +100,12 @@ function guardianPose(state:GameState,walking:boolean,reeling:boolean,standing:b
 
 export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=state.bossId){
   const arena=arenaFor(bossId),spec=bossFor(bossId), calm=()=>!!(game.reducedMotion||wing.settings.values.calm);
-  // 先设 look，再写渲染器后处理。破晓低角度冷暖侧逆光与高精度级联阴影凸显人物高模衣褶与寒冰反射。
+  // Carry a cold rim through the crossing. The lantern side warms towards the last bell.
+  const chapter=catalog.bosses.indexOf(spec);
+  const dawn=chapter>=4;
   const shadowPrevious={...game.sun.shadow},castPrevious=game.sun.castShadow,fovPrevious=game.camera.fov;
-  game.look({background:0x182a34,sky:0x9ebde1,ground:0x364258,light:.52,sun:0xffe4c4,sunIntensity:1.70,sunFrom:[6.2,2.8,-3.6],fog:.020});
+  game.look({background:dawn?0x876b75:0x26455d,sky:0xc3daef,ground:0x475771,light:.73,
+    sun:dawn?0xffcc99:0xffdaa9,sunIntensity:1.45,sunFrom:[5.6,4.5,-3.6],fog:.018});
   const priorShadows=game.app.renderer.shadowsEnabled;
   const small=game.app.quality==='low';
   game.app.renderer.shadowsEnabled=true;
@@ -110,13 +113,14 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   Object.assign(game.sun.shadow,{cascades:small?1:2,extent:10,mapSize:small?1024:2048,cascadeDistance:26,cascadeLambda:.52,normalBias:.014,radius:1.35});
   const post=game.app.renderer.postProcess;
   const previous={enabled:post.enabled,bloom:post.bloom,bloomThreshold:post.bloomThreshold,bloomIntensity:post.bloomIntensity,ssao:post.ssao,ssaoIntensity:post.ssaoIntensity,dof:post.dof,dofRadius:post.dofRadius,dofRange:post.dofRange,dofFocus:post.dofFocus,saturation:post.saturation,contrast:post.contrast,vignette:post.vignette};
-  worldLook(game,{occlusion:.42,saturation:.98,contrast:1.10,vignette:.22});
+  worldLook(game,{occlusion:.35,saturation:1.025,contrast:1.055,vignette:.15,
+    rim:{from:[-4.3,2.4,1.1],color:0x9eddff,intensity:dawn?.64:.78}});
   Object.assign(post,{enabled:true,bloom:true,bloomThreshold:.84,bloomIntensity:tune(wing,'bladeGlow'),ssao:!small,dof:false});
   landscapePigment(wing.asset('lake-chart')||new URL('../'+slotFile('lake-chart'),import.meta.url).href);
-  const art=winterAir(game,catalog.bosses.indexOf(spec));
+  const art=winterAir(game,chapter);
   // 湖面与浮冰分层。水有真实反射和波纹，低频重绘反射纹理，水形每一显示帧都动。
-  const water=createWater3D({width:106,depth:106,segments:96,color:0x244e73,deepColor:0x112842,amplitude:.029,wavelength:4.8,rippleStrength:.084,rippleLength:.72,roughness:.29,caustics:.014,foamWidth:.13,clarity:.47,reflectionSize:small?320:512,speed:.52});
-  if(!Array.isArray(water.material))water.material.reflectionDistortion=.079;
+  const water=createWater3D({width:106,depth:106,segments:small?56:88,color:0x245965,deepColor:0x112f40,amplitude:.029,wavelength:5.3,rippleStrength:.041,rippleLength:1.18,roughness:.66,caustics:.009,foamWidth:.11,clarity:.41,reflectionSize:small?320:512,speed:.52});
+  if(!Array.isArray(water.material))water.material.reflectionDistortion=.033;
   water.setPosition(0,-.32,0);game.scene.addChild(water);
   const lake=splitLake(game,wing,arena.icePlates,arena.radius,water,arena.halfX,arena.halfZ,arena.shape);
   const tides=surgingWaters(game,arena),mirror=water.reflection;
@@ -238,7 +242,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       if(ev.kind==='phaseRise')wing.act(boss,'idle');
       if(ev.kind==='floodHit'){
         heroFlash=calm()?0:.06;heroHit=.19;wing.act(hero,'hit');
-        game.burst(hx,.28,hz,{color:0x9fe1dc,count:calm()?3:9});
+        game.burst(hx,.28,hz,{color:0x9fe1dc,count:calm()?2:9,size:.046,life:.34,speed:2.1});
       }
       if(ev.kind==='parry'){
         const strikeYaw=Math.atan2(bx-hx,bz-hz);
@@ -248,7 +252,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         wing.act(boss,'hit');
       }
       if(ev.kind==='break'){
-        game.burst(bx,.7,bz,{count:calm()?3:8,color:0xf3c27f});
+        game.burst(bx,.7,bz,{count:calm()?2:8,color:0xf3c27f,size:.056,life:.32,speed:2.3});
       }
       if(ev.kind==='rise'){riseFrames=19;wing.act(boss,'idle');}
       if(ev.kind==='light'||ev.kind==='heavy')wing.act(hero,'attack');
@@ -256,7 +260,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         wing.act(boss,'attack');
         if(ev.tap){
           signs.tap(ev.tap);
-          game.burst(ev.tap.x,.08,ev.tap.z,{color:0xb4e9e3,count:calm()?2:7});
+          game.burst(ev.tap.x,.08,ev.tap.z,{color:0xb4e9e3,count:calm()?2:7,size:.036,speed:1.2,life:.24});
         }
       }
       if(ev.kind==='dodge')wing.act(hero,'jump');
@@ -268,8 +272,8 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         const contactX=victim.x+.37*dx/dist,contactZ=victim.z+.37*dz/dist;
         if(!quiet&&!parryContact)impact.start(contactX,toBoss?1.38:1.18,contactZ,
           postureFalls?1.48:hard?1.25:ev.kind==='block'?.63:.90);
-        if(hard&&!quiet)game.burst(contactX,.09,contactZ,{count:9,color:0x86dbff});
-        game.burst(victim.x+.26*dx/dist,toBoss?1.5:1.18,victim.z+.26*dz/dist,{count:calm()?3:hard?14:8,color:ev.kind==='block'?0xffcc82:toBoss?0xeaf6e6:0xf39c6d});
+        if(hard&&!quiet)game.burst(contactX,.09,contactZ,{count:9,color:0x86dbff,size:.046,speed:2.2,life:.35});
+        game.burst(victim.x+.26*dx/dist,toBoss?1.5:1.18,victim.z+.26*dz/dist,{size:hard?.064:.048,speed:hard?3.3:2.4,life:.29,count:calm()?2:hard?12:8,color:ev.kind==='block'?0xffcc82:toBoss?0xeaf6e6:0xf39c6d});
         if(!calm()&&!parryContact&&!riposte.holding&&(!wing.autoplay||state.bossIndex===0)){
           game.hitStop(tune(wing,hard?'heavyHitStop':'lightHitStop')*
             (ev.kind==='block'?.56:postureFalls?1.20:1));
@@ -396,6 +400,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     impact.dispose();layout.dispose();signs.dispose();riposte.dispose();execution.dispose();ultimate.dispose();contact.forEach(s=>s.dispose());
     tides.dispose();lake.dispose();
     art.dispose();water.removeFromParent();water.dispose();heroRig?.dispose();bossRig?.dispose();
+    worldLook(game,{rim:false});
     Object.assign(post,previous);Object.assign(game.sun.shadow,shadowPrevious);
     game.app.renderer.shadowsEnabled=priorShadows;
     game.sun.castShadow=castPrevious;game.camera.fov=fovPrevious;

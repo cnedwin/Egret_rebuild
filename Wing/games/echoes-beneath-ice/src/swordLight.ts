@@ -41,11 +41,11 @@ export function iceImpact(g:Play3DGame) {
  const positions:number[]=[],colors:number[]=[];
  for(let j=0;j<17;j++){
    const a=j*2.39996,dx=Math.cos(a),dy=Math.sin(a);
-   const reach=j%4===0?.86:j%3===0?.52:.29+Math.sin(j*24)*.12;
-   const stem=.014+(j%4)*.016,half=j%4===0?.033:.019;
+   const reach=j%4===0?.68:j%3===0?.43:.28+Math.sin(j*24)*.12;
+   const stem=.014+(j%4)*.016,half=j%4===0?.021:.012;
    positions.push(dx*stem-dy*half,dy*stem+dx*half,0,dx*reach,dy*reach,0,
                   dx*stem+dy*half,dy*stem-dx*half,0);
-   colors.push(1,.98,.72,1,.41,.09,1,.81,.44);
+   colors.push(1,.91,.58,.95,.29,.046,1,.76,.33);
  }
  const geometry=createGeometry3D({positions,colors});
  const material=createUnlitMaterial3D({vertexColors:true,side:'double',alphaMode:'blend',

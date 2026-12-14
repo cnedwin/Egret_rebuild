@@ -1,10 +1,10 @@
-// Wing's modeling kit: low-poly 3D models built in code, written into a 3D game by Egret Wing as src/kit/model3d.ts.
-// Kit version 3. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
+// Wing's modeling kit for 3D games. Wing gives each game this file as src/kit/model3d.ts.
+// Kit version 4. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
 //
-// A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, faceted rocks and hulls,
-// each one colour, each placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })`
-// builds a kind once and every thing of the kind shares it: a mesh of flat faces coloured part by part for each
-// material it uses, so a hundred soldiers are a hundred or two hundred draws, not a hundred times thirty.
+// Match the silhouette and surface of the subject. Use m.loft for flowing contours, m.extrude for cut shapes
+// and m.hull for facets. Combine them with simple solids, placing each part against another. A part can carry
+// smooth highlights, sharp creases, colour and a material. A model sheet can add painted detail.
+// `defineModel(kind, m => { ... })` builds each kind once. Instances share the meshes grouped by material.
 //
 //   import { defineModel } from '../kit/model3d.ts';
 //
@@ -22,8 +22,9 @@
 //     const skin = 0xf2d3ad, steel = 0xc6d1cf, dark = 0x2b3445;
 //     const leg = m.limb([0.1, 0, 0], [0.1, 0.5, 0], 0.08, dark, { end: 0.07 }).name('leg');
 //     const legs = m.group(leg, m.mirror('x', leg));                         // and the other leg
-//     const body = m.taper(0.24, 0.2, 0.5, cloth).on(legs).sink(0.04).name('body');
-//     const head = m.ball(0.17, skin).on(body).sink().name('head');           // pressed in a fifth of itself
+//     const body = m.loft([[0,0,0,.24,.16],[0,.22,0,.18,.13],[0,.42,0,.22,.16],[0,.5,0,.15,.13]], cloth)
+//       .on(legs).sink(0.04).name('body');
+//     const head = m.ball(0.17, skin).smooth().on(body).sink().name('head');           // pressed in a fifth of itself
 //     m.cone(0.2, 0.18, steel, 8).on(head).sink(0.06).name('helmet');
 //     const arm = m.limb([0.2, 0.92, 0], [0.3, 0.6, 0.05], 0.06, cloth).name('arm');
 //     m.mirror('x', arm);
@@ -51,9 +52,9 @@
 // - Name every part (`.name('helmet')`): Wing checks each model after a playtest and names the part that floats loose,
 //   leaves a crack, hides inside another or sinks the model below its base, and sends a sheet of every model from four
 //   sides. `.apart()` marks a part meant to float, as a halo; `.held()` what a figure holds.
-// - Build to the game's style picture, `assets/style.png`: its colours, its shapes and how its things take the light.
-//   Read it before the first model, and after each playtest compare it with the game beside it in 5-style.png.
-// - A figure, a person, an animal or a creature, is built to its model sheet: a picture of it drawn three times side
+// - Use the game's visual direction for colour, form and lighting. If `assets/style.png` exists, read it before
+//   the first model and compare it with the game in 5-style.png after each playtest.
+// - When a figure has a model sheet, build to its proportions. The sheet shows the figure three times side
 //   by side on a plain background, its front, its left side (facing the picture's left edge) and its back, as tall
 //   as each other with their soles on one line. `kind.paint(wing.asset('<id>-sheet'))` paints the model with the
 //   sheet, as a projector would, so its lines, folds and markings are on the model. Build it in the sheet's pose and
@@ -63,23 +64,31 @@
 //   builds a figure's meshes of its own, as a rig of bones, lays them on the picture with `kind.painting`. A figure
 //   already built keeps its pose, as a rig's moves all turn from it: draw its sheet in the pose Wing draws after each
 //   playtest, `views/<slot>-pose.png` in the folder of 6-models.png, which draws a painted figure painted.
-// - Work from the large to the small: the silhouette in two to five large parts with the proportions exaggerated for
-//   the distance the game is seen from, then limbs and features, then details. Three to five colours and one accent,
-//   taken from the style picture. A window, a door or a mouth is a dark panel sunk into the wall, not a hole.
-// - Stone, cliffs and crystal are cut in facets, as low-poly art draws them: `m.rock(w, h, d, colour, { seed })` for
-//   a stone, `m.hull(corners, colour)` for any solid between corners you give, not a box with its corners left square.
+// - Establish the silhouette from the gameplay camera and the side, then shape joints and smaller details.
+//   Limit accents to the focal points. A recessed dark panel can suggest an opening at a distance.
+// - For a faceted stone, use `m.rock(w, h, d, colour, { seed })`. For a cut crystal, place the outer corners
+//   with `m.hull(corners, colour)`.
 // - `.material('metal')` makes a part shine as brass, iron or gold, `.material('gem')` as glass, ice or crystal; the
-//   rest is matte, told apart by its colour. Each material a model uses is a mesh and a draw for each thing of it:
-//   two or three at most. A model is darker at its foot than at its top, as in a world's light: `{ shade: 0.25 }`
-//   unless given, 0 for none.
+//   rest is matte. Reuse materials to keep the draw count low, especially on repeated objects. A model is
+//   darker at its foot by default (`{ shade: 0.25 }`). Set shade to 0 to turn that gradient off.
 // - `worldLook(game, { bloom, occlusion, vignette, saturation, contrast })`, after `game.look(...)`, draws the world
 //   in the style picture's light: how strongly lamps and crystals glow, how dark the creases are.
-// - Few sides read as low-poly: 5 to 8 round a limb or a post, 8 to 12 round a tower. A model's budget is 3000
-//   triangles unless it says otherwise (`{ budget: 1500 }`); round parts cost the most.
+// - To separate a dark hero from a dark background, put the sun to one side, then add a cooler rim from behind:
+//   game.look({ sunFrom: [-6, 8, 5], sun: 0xffdbac, sky: 0xbad9ff });
+//   worldLook(game, { toneMapping: 'aces', shadowExtent: 8, rim: { from: [4, 3, -6], color: 0x8acbff, intensity: 1.2 } });
+//   Fit shadowExtent to half the play area around the camera target. Keep it wider for a long view.
+// - Use a few finishes. For example, `.material('metal', { roughness: 0.28, metallic: 0.6 })` gives a clean edge
+//   a sharper highlight than worn, rough metal. Parts with the same finish share their mesh.
+// - For curved silhouettes, loft a few ellipses [x, y, z, radiusX, radiusZ] from bottom to top. For example,
+//   `m.loft([[0,0,0,.2,.18],[.05,.4,0,.3,.25],[.3,.9,0,0,0]], brass).material('metal').ground()`.
+//   The sides are smooth by default. Use `{ smooth: false }` for facets or `.smooth(45)` to keep sharper creases.
+// - Choose detail at gameplay distance. Increase loft sides for a rounder silhouette and steps for smoother
+//   bends. A loft enforces its own triangle budget (up to 8192). Wing checks the whole model against 3000
+//   triangles by default. Set a different target in defineModel's third argument, e.g. `{ budget: 4500 }`.
 // - Things of a kind share its colours. A kind that looks different, as each side's soldiers, is a kind of its own
 //   (`soldier(side, TEAM[side])` above): `defineModel` is built once for each name it is given. `.glow()` makes a
 //   part shine with its own colour, as a lamp or a crystal.
-// - A model is one mesh for each material: a part that moves of its own, as a turret that turns or a wheel that
+// - A model is one mesh for each finish: a part that moves of its own, as a turret that turns or a wheel that
 //   spins, is a kind of its own, added as a thing that follows its body.
 import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
 import {
@@ -87,12 +96,30 @@ import {
   Mesh3D,
   Object3D,
   Texture3D,
+  createDirectionalLight3D,
   createGeometry3D,
   createStandardMaterial3D,
-  createUnlitMaterial3D
+  createUnlitMaterial3D,
+  setColor3D
 } from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
+/** Horizontal ellipse, from bottom to top. Two zero radii make a pointed end. */
+export type LoftSection = readonly [x: number, y: number, z: number, radiusX: number, radiusZ: number];
+
+export interface LoftOptions {
+  /** Corners per ellipse, 3–48. Default 16. */
+  readonly sides?: number;
+  /** Vertical intervals between each pair of sections, 1–8. Default 3. */
+  readonly steps?: number;
+  /** Close both ends with flat faces. Default true. */
+  readonly caps?: boolean;
+  /** Smooth the sides across bends of up to 60°. Default true. */
+  readonly smooth?: boolean;
+  /** Hard per-loft triangle limit, 1–8192. Default 8192. The model's separate budget is advisory. */
+  readonly budget?: number;
+}
+
 export type Side = 'left' | 'right' | 'front' | 'back' | '+x' | '-x' | '+z' | '-z';
 export type Axis = 'x' | 'y' | 'z';
 export type Edge = 'min' | 'center' | 'max';
@@ -125,11 +152,34 @@ export interface ModelOptions {
  */
 export type MaterialKind = 'matte' | 'metal' | 'gem';
 
-/**
- * How the world of a 3D game is drawn after its light: the glow round what is bright, the dark of its creases, the
- * corners and the colours. Each is applied where the device draws it: a phone that draws without effects keeps none.
- */
+/** Adjust a preset without changing the base colour, the sheet or the normals. */
+export interface MaterialFinish {
+  /** Width of a highlight, from 0 for polished to 1 for very rough. */
+  readonly roughness?: number;
+  /** 0 for a dielectric such as enamel, 1 for solid metal. */
+  readonly metallic?: number;
+}
+
+/** One extra directional light without shadows. Place it behind the subject as seen by the gameplay camera. */
+export interface RimLight {
+  /** The side it shines from in world space, for example [4, 3, -6] when the camera is towards +z. */
+  readonly from: Vec3;
+  /** RGB as 0xRRGGBB. */
+  readonly color: number;
+  /** 0 removes the light, up to 4. */
+  readonly intensity: number;
+}
+
+/** Set the lighting and grading after game.look(). The quality preset still controls shadows and post-processing. */
 export interface WorldLook {
+  /** Highlight compression, applied by the renderer even without a post-processing pass. */
+  readonly toneMapping?: 'none' | 'reinhard' | 'aces';
+  /** Half the sun's shadow coverage in world units around the camera target, 1–128. Single cascade only. */
+  readonly shadowExtent?: number;
+  /** Sun shadow filter radius in texels, 0–3. Zero uses one sample. */
+  readonly shadowRadius?: number;
+  /** Reapply at setup after a restart or quality change. False removes it. Low quality leaves it out. */
+  readonly rim?: RimLight | false;
   /** How strongly what is bright spills a glow round it, 0 to 1: lamps, crystals, the sun on water. 0 turns it off. */
   readonly bloom?: number;
   /** How dark the creases and the feet of things are, 0 to 1, where the device draws it. */
@@ -169,6 +219,11 @@ interface PartData {
   apart: boolean;
   held: boolean;
   material: MaterialKind;
+  surface?: Required<MaterialFinish>;
+  /** Largest bend in degrees across which to join normals. Absent or zero keeps flat faces. */
+  smoothing?: number;
+  /** Position components before the flat end caps of a loft. */
+  sideLength?: number;
   /** Its triangles' corners, x, y and z in a row, in the model's space. */
   points: number[];
 }
@@ -178,7 +233,7 @@ interface PartData {
 const MODEL3D_KIT = (() => {
 const AXES: Record<Axis, 0 | 1 | 2> = { x: 0, y: 1, z: 2 };
 /** How each material takes the light: its roughness and its metalness. */
-const MATERIALS: Readonly<Record<MaterialKind, { readonly roughness: number; readonly metallic: number }>> = {
+const MATERIALS: Readonly<Record<MaterialKind, Required<MaterialFinish>>> = {
   matte: { roughness: 0.85, metallic: 0 },
   metal: { roughness: 0.35, metallic: 0.8 },
   gem: { roughness: 0.15, metallic: 0 }
@@ -384,6 +439,79 @@ function wedge(w: number, h: number, d: number, back: boolean): number[] {
   else quad(out, [-x, -y, -z], [x, -y, -z], [x, y, ridge], [-x, y, ridge]);
   for (const s of [-1, 1]) tri(out, [s * x, -y, -z], [s * x, -y, z], [s * x, y, ridge]);
   return outward(out);
+}
+
+/** Sample each coordinate as a function of height. At a turn, stop the tangent before it overshoots. */
+function loftSection(rows: readonly LoftSection[], i: number, t: number): LoftSection {
+  const a = rows[i]!;
+  const b = rows[i + 1]!;
+  const dy = b[1] - a[1];
+  const curve = (k: 0 | 2 | 3 | 4): number => {
+    const slope = (p: LoftSection, q: LoftSection): number => (q[k] - p[k]) / (q[1] - p[1]);
+    const join = (u: number, v: number): number => u * v <= 0 ? 0 : 2 * u * v / (u + v);
+    const s = slope(a, b);
+    const left = i === 0 ? s : join(slope(rows[i - 1]!, a), s);
+    const right = i + 2 === rows.length ? s : join(s, slope(b, rows[i + 2]!));
+    return a[k] + t * t * (3 - 2 * t) * (b[k] - a[k]) + dy * t * (1 - t) * ((1 - t) * left - t * right);
+  };
+  return [curve(0), a[1] + t * dy, curve(2), curve(3), curve(4)];
+}
+
+/** Side triangles first, then the flat end faces. Reuse each ring's first point at the seam. */
+function loftSurface(rows: readonly LoftSection[], options: LoftOptions): { points: number[]; sideLength: number } {
+  const { sides = 16, steps = 3, caps = true, smooth = true, budget = 8192 } = options;
+  const integer = (n: number, low: number, high: number): boolean => Number.isInteger(n) && n >= low && n <= high;
+  if (!integer(sides, 3, 48) || !integer(steps, 1, 8)) fail('loft needs 3–48 sides and 1–8 steps per interval');
+  if (typeof caps !== 'boolean' || typeof smooth !== 'boolean') fail('loft caps and smooth must be booleans');
+  if (!integer(budget, 1, 8192)) fail('loft triangle budget must be an integer from 1 to 8192');
+  if (!Array.isArray(rows) || !integer(rows.length, 2, 32)) fail('loft needs 2–32 sections from bottom to top');
+  const last = rows.length - 1;
+  let tips = 0;
+  for (let i = 0; i <= last; i++) {
+    const row: LoftSection = rows[i]!;
+    if (!Array.isArray(row) || row.length !== 5) fail('loft sections are [x, y, z, radiusX, radiusZ]');
+    for (const v of row) if (!Number.isFinite(v) || !Number.isFinite(Math.fround(v))) fail('loft needs finite coordinates');
+    if (i && row[1] <= rows[i - 1]![1]) fail('loft sections must increase in y');
+    if ((i === 0 || i === last) && row[3] === 0 && row[4] === 0) tips++;
+    else if (row[3] <= 0 || row[4] <= 0) fail('loft radii must be positive or both zero at an end');
+  }
+  if (tips === rows.length) fail('loft needs at least one section with positive radii');
+  const triangles = sides * (2 * last * steps - tips + (caps ? 2 - tips : 0));
+  if (triangles > budget) fail(`loft needs ${triangles} triangles, over its budget of ${budget}: reduce sides or steps`);
+
+  const points: number[] = [];
+  const ellipse = ([x, y, z, rx, rz]: LoftSection): Vec3[] => Array.from({ length: sides }, (_, j) => {
+    const a = j * 2 * Math.PI / sides;
+    return [x + rx * Math.cos(a), y, z + rz * Math.sin(a)] as Vec3;
+  });
+  const bottom = ellipse(rows[0]!);
+  let low = bottom;
+  for (let i = 0; i < last; i++) {
+    for (let k = 1; k <= steps; k++) {
+      const high = ellipse(k === steps ? rows[i + 1]! : loftSection(rows, i, k / steps));
+      const startTip = i === 0 && k === 1 && rows[0]![3] === 0;
+      const endTip = i === last - 1 && k === steps && rows[last]![3] === 0;
+      for (let j = 0; j < sides; j++) {
+        const next = (j + 1) % sides;
+        if (!endTip) tri(points, low[j]!, high[j]!, high[next]!);
+        if (!startTip) tri(points, low[j]!, high[next]!, low[next]!);
+      }
+      low = high;
+    }
+  }
+  const sideLength = points.length;
+  if (caps) {
+    const [x, y, z, r] = rows[0]!;
+    const [tx, ty, tz, tr] = rows[last]!;
+    for (let j = 0; j < sides; j++) {
+      const next = (j + 1) % sides;
+      if (r) tri(points, [x, y, z], bottom[j]!, bottom[next]!);
+      if (tr) tri(points, [tx, ty, tz], low[next]!, low[j]!);
+    }
+  }
+  centred(points);
+  for (const v of points) if (!Number.isFinite(Math.fround(v))) fail('loft exceeds the coordinate range');
+  return { points, sideLength };
 }
 
 function lathe(profile: readonly (readonly [number, number])[], sides: number): number[] {
@@ -794,11 +922,29 @@ class ModelPiece {
     return this;
   }
 
-  /** How it takes the light, every part of it: `'metal'` or `'gem'`, or `'matte'` as every part is unless given. */
-  material(kind: MaterialKind): this {
+  /** Set the preset and optional finish for every part. Omitted properties return to the preset. */
+  material(kind: MaterialKind, finish: MaterialFinish = {}): this {
     if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIALS, kind))
       fail(`there is no material ${String(kind)}: matte, metal or gem`);
-    for (const part of this.#parts) part.material = kind;
+    if (!finish || typeof finish !== 'object' || Array.isArray(finish)) fail('a material finish needs an options object');
+    const surface = { ...MATERIALS[kind] };
+    for (const key of ['roughness', 'metallic'] as const) {
+      const value = finish[key];
+      if (value === undefined) continue;
+      if (!Number.isFinite(value) || value < 0 || value > 1) fail(`material needs ${key} from 0 to 1`);
+      surface[key] = value;
+    }
+    for (const part of this.#parts) {
+      part.material = kind;
+      part.surface = surface;
+    }
+    return this;
+  }
+
+  /** Blend normals within each part up to a bend of this many degrees. Zero restores flat faces. */
+  smooth(degrees = 60): this {
+    if (!Number.isFinite(degrees) || degrees < 0 || degrees > 180) fail('smooth needs an angle from 0 to 180 degrees');
+    for (const part of this.#parts) part.smoothing = degrees;
     return this;
   }
 
@@ -924,6 +1070,17 @@ class ModelBuilder {
     return this.#make(points, color, 'limb');
   }
 
+  /**
+   * A curved shell through 2–32 horizontal ellipses, in increasing y. Vary their centres to bend a body,
+   * petal or horn. Like a lathe, the finished shape is centred for placement. Turn it to lay it on its side.
+   */
+  loft(sections: readonly LoftSection[], color: number, options: LoftOptions = {}): ModelPiece {
+    const { points, sideLength } = loftSurface(sections, options);
+    const piece = this.#make(points, color, 'loft');
+    for (const part of piece.partsOf()) part.sideLength = sideLength;
+    return options.smooth === false ? piece : piece.smooth();
+  }
+
   /** A shape turned round the y axis from an outline of [radius, y] pairs, bottom to top: a vase, a bell, a tower. */
   lathe(outline: readonly (readonly [number, number])[], color: number, sides = 8): ModelPiece {
     if (!Array.isArray(outline) || outline.length < 2) fail('a lathe needs an outline of two points or more');
@@ -1003,9 +1160,8 @@ class ModelBuilder {
   tube(points: readonly Vec3[], radius: number, color: number, sides = 5): ModelPiece {
     if (!Array.isArray(points) || points.length < 2) fail('a tube needs two points or more');
     const pieces: ModelPiece[] = [];
-    const jointDetail = sides >= 8 ? 1 : 0;
     for (let i = 0; i + 1 < points.length; i++) pieces.push(this.limb(points[i]!, points[i + 1]!, radius, color, { sides }));
-    for (let i = 1; i + 1 < points.length; i++) pieces.push(this.ball(radius, color, jointDetail).at(...points[i]!));
+    for (let i = 1; i + 1 < points.length; i++) pieces.push(this.ball(radius, color, 0).at(...points[i]!));
     return this.group(...pieces).name('tube');
   }
 
@@ -1091,100 +1247,81 @@ interface Shading {
 const UNSHADED: Shading = { shade: 0, foot: 0, height: 1 };
 
 /**
- * Area-weighted smooth vertex normals across shared positions whose face normals meet within a ~47° crease angle
- * (`cos(47°) ≈ 0.682`). Preserves crisp hard architectural edges while making octagons, spheres, lathes, frustums and
- * curved hulls catch smooth specular highlights.
+ * Corners can share a normal only through a smooth two-face edge of this part. A shared point alone, an
+ * open or non-manifold edge, a sharp crease and a loft's cap keep separate fans. Weight by corner angle
+ * so splitting a quad across a different diagonal does not pull the highlight to one side.
  */
-function smoothNormals(positions: ArrayLike<number>, creaseCos = 0.682): Float32Array {
-  const vertexCount = Math.floor(positions.length / 3);
-  const triCount = Math.floor(vertexCount / 3);
-  const normals = new Float32Array(positions.length);
-  const wx = new Float32Array(triCount);
-  const wy = new Float32Array(triCount);
-  const wz = new Float32Array(triCount);
-  const ux = new Float32Array(triCount);
-  const uy = new Float32Array(triCount);
-  const uz = new Float32Array(triCount);
-  const buckets = new Map<string, number[]>();
-  for (let t = 0; t < triCount; t++) {
-    const i = t * 9;
-    const ax = positions[i + 3]! - positions[i]!;
-    const ay = positions[i + 4]! - positions[i + 1]!;
-    const az = positions[i + 5]! - positions[i + 2]!;
-    const bx = positions[i + 6]! - positions[i]!;
-    const by = positions[i + 7]! - positions[i + 1]!;
-    const bz = positions[i + 8]! - positions[i + 2]!;
-    const cx = ay * bz - az * by;
-    const cy = az * bx - ax * bz;
-    const cz = ax * by - ay * bx;
-    const len = Math.hypot(cx, cy, cz);
-    wx[t] = cx;
-    wy[t] = cy;
-    wz[t] = cz;
-    if (len > 1e-12) {
-      ux[t] = cx / len;
-      uy[t] = cy / len;
-      uz[t] = cz / len;
-    } else {
-      uy[t] = 1;
-    }
-    for (let c = 0; c < 3; c++) {
-      const v = t * 3 + c;
-      const o = v * 3;
-      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
-      const bucket = buckets.get(key);
-      if (bucket) bucket.push(v);
-      else buckets.set(key, [v]);
-    }
+function smoothNormals(part: PartData, normals: Float32Array, start: number): void {
+  const p = part.points;
+  const count = (part.sideLength ?? p.length) / 3;
+  const threshold = Math.cos(part.smoothing! * Math.PI / 180) - 1e-6;
+  const ids = new Map<string, number>();
+  const vertex = new Uint32Array(count);
+  const parent = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    const at = i * 3;
+    const key = p[at] + ',' + p[at + 1] + ',' + p[at + 2];
+    if (!ids.has(key)) ids.set(key, ids.size);
+    vertex[i] = ids.get(key)!;
+    parent[i] = i;
   }
-  for (let t = 0; t < triCount; t++) {
-    const nx0 = ux[t]!;
-    const ny0 = uy[t]!;
-    const nz0 = uz[t]!;
-    for (let c = 0; c < 3; c++) {
-      const v = t * 3 + c;
-      const o = v * 3;
-      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
-      const bucket = buckets.get(key);
-      if (!bucket || bucket.length <= 1) {
-        normals[o] = nx0;
-        normals[o + 1] = ny0;
-        normals[o + 2] = nz0;
-        continue;
-      }
-      let sx = 0;
-      let sy = 0;
-      let sz = 0;
-      for (let k = 0; k < bucket.length; k++) {
-        const t1 = (bucket[k]! / 3) | 0;
-        if (t1 === t || nx0 * ux[t1]! + ny0 * uy[t1]! + nz0 * uz[t1]! >= creaseCos) {
-          sx += wx[t1]!;
-          sy += wy[t1]!;
-          sz += wz[t1]!;
-        }
-      }
-      const sl = Math.hypot(sx, sy, sz);
-      if (sl > 1e-12) {
-        normals[o] = sx / sl;
-        normals[o + 1] = sy / sl;
-        normals[o + 2] = sz / sl;
-      } else {
-        normals[o] = nx0;
-        normals[o + 1] = ny0;
-        normals[o + 2] = nz0;
-      }
+  const root = (i: number): number => {
+    while (i !== parent[i]) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
     }
+    return i;
+  };
+  const next = (i: number): number => i % 3 === 2 ? i - 2 : i + 1;
+  const edges = new Map<number, number>();
+  const mate = new Int32Array(count).fill(-1);
+  for (let i = 0; i < count; i++) {
+    const a = vertex[i]!;
+    const b = vertex[next(i)]!;
+    if (a === b) continue;
+    const edge = Math.min(a, b) * count + Math.max(a, b);
+    const first = edges.get(edge);
+    if (first === undefined) edges.set(edge, i);
+    else mate[first] = mate[first] === -1 ? i : -2;
   }
-  return normals;
+  for (let i = 0; i < count; i++) {
+    const j = mate[i]!;
+    if (j < 0 || vertex[i] !== vertex[next(j)]) continue;
+    const a = start + i * 3;
+    const b = start + j * 3;
+    const dot = normals[a]! * normals[b]! + normals[a + 1]! * normals[b + 1]! + normals[a + 2]! * normals[b + 2]!;
+    if (dot < threshold) continue;
+    parent[root(i)] = root(next(j));
+    parent[root(next(i))] = root(j);
+  }
+  const sums = new Float64Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const a = i * 3;
+    const b = next(i) * 3;
+    const c = next(next(i)) * 3;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!;
+    const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const cross = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const angle = Math.atan2(cross, ux * vx + uy * vy + uz * vz);
+    const r = root(i) * 3;
+    for (let k = 0; k < 3; k++) sums[r + k] = sums[r + k]! + angle * normals[start + a + k]!;
+  }
+  for (let i = 0; i < count; i++) {
+    const r = root(i) * 3;
+    const length = Math.hypot(sums[r]!, sums[r + 1]!, sums[r + 2]!);
+    if (length > 1e-10) for (let k = 0; k < 3; k++) normals[start + i * 3 + k] = sums[r + k]! / length;
+  }
 }
 
-/** One mesh's arrays from parts: corners, crease-smoothed normals and colours, each corner darker the nearer the foot. */
+/** One mesh's arrays from parts: corners, normals and colours, each corner darker the nearer the foot. */
 function arrays(
   parts: readonly PartData[],
-  shading: Shading = UNSHADED
+  shading: Shading = UNSHADED,
+  smooth = true
 ): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
   const total = parts.reduce((sum, part) => sum + part.points.length, 0);
   const positions = new Float32Array(total);
+  const normals = new Float32Array(total);
   const colors = new Float32Array(total);
   const lit = (y: number): number => {
     const up = Math.max(0, Math.min(1, (y - shading.foot) / shading.height));
@@ -1194,25 +1331,46 @@ function arrays(
   for (const part of parts) {
     const rgb = linear(part.color);
     const p = part.points;
-    for (let i = 0; i < p.length; i += 3) {
-      const o = at + i;
-      positions[o] = p[i]!;
-      positions[o + 1] = p[i + 1]!;
-      positions[o + 2] = p[i + 2]!;
-      const light = lit(p[i + 1]!);
-      colors[o] = rgb[0] * light;
-      colors[o + 1] = rgb[1] * light;
-      colors[o + 2] = rgb[2] * light;
+    for (let i = 0; i < p.length; i += 9) {
+      const ux = p[i + 3]! - p[i]!;
+      const uy = p[i + 4]! - p[i + 1]!;
+      const uz = p[i + 5]! - p[i + 2]!;
+      const vx = p[i + 6]! - p[i]!;
+      const vy = p[i + 7]! - p[i + 1]!;
+      const vz = p[i + 8]! - p[i + 2]!;
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      [nx, ny, nz] = [nx / l, ny / l, nz / l];
+      for (let corner = 0; corner < 3; corner++) {
+        const o = at + i + corner * 3;
+        positions[o] = p[i + corner * 3]!;
+        positions[o + 1] = p[i + corner * 3 + 1]!;
+        positions[o + 2] = p[i + corner * 3 + 2]!;
+        normals[o] = nx;
+        normals[o + 1] = ny;
+        normals[o + 2] = nz;
+        const light = lit(p[i + corner * 3 + 1]!);
+        colors[o] = rgb[0] * light;
+        colors[o + 1] = rgb[1] * light;
+        colors[o + 2] = rgb[2] * light;
+      }
     }
+    if (smooth && part.smoothing) smoothNormals(part, normals, at);
     at += p.length;
   }
-  return { positions, normals: smoothNormals(positions), colors };
+  return { positions, normals, colors };
+}
+
+function surfaceOf(part: PartData): Required<MaterialFinish> {
+  return part.surface ?? MATERIALS[part.material];
 }
 
 /** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
 function materialOf(part: PartData): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
-  return createStandardMaterial3D({ vertexColors: true, ...MATERIALS[part.material] });
+  return createStandardMaterial3D({ vertexColors: true, ...surfaceOf(part) });
 }
 
 // ---- Painting from a model sheet ----
@@ -1704,21 +1862,38 @@ class ModelKind {
       foot: whole.box.min[1],
       height: Math.max(1e-6, whole.height)
     };
-    // One mesh for each way the parts take the light: what glows, and each material, apart from what is held, which
+    // One mesh for each way the parts take the light: what glows, and each finish, apart from what is held, which
     // keeps its colours when a sheet paints the rest.
     const groups = new Map<string, PartData[]>();
     for (const part of parts) {
-      const key = part.glow ? 'glow' : (part.held ? 'held ' : '') + part.material;
+      const { roughness, metallic } = surfaceOf(part);
+      const key = part.glow ? 'glow' : `${part.held ? 'held ' : ''}${roughness}:${metallic}`;
       const group = groups.get(key);
       if (group) group.push(part);
       else groups.set(key, [part]);
     }
-    const meshes = [...groups.values()].map(group => ({
-      geometry: createGeometry3D(arrays(group, group[0]!.glow ? UNSHADED : shading)),
-      material: materialOf(group[0]!),
-      parts: group,
-      paintable: !group[0]!.glow && !group[0]!.held
-    }));
+    // Snapshot each part from the finished mesh. The review sees the same normals as the game, and
+    // keeping separate copies prevents the inspector from changing the live model.
+    const inspected = new Map<PartData, { positions: Float32Array; colors: Float32Array; normals?: Float32Array }>();
+    const meshes = [...groups.values()].map(group => {
+      const data = arrays(group, group[0]!.glow ? UNSHADED : shading);
+      let start = 0;
+      for (const part of group) {
+        const end = start + part.points.length;
+        inspected.set(part, {
+          positions: data.positions.slice(start, end),
+          colors: data.colors.slice(start, end),
+          ...(part.smoothing ? { normals: data.normals.slice(start, end) } : {})
+        });
+        start = end;
+      }
+      return {
+        geometry: createGeometry3D(data),
+        material: materialOf(group[0]!),
+        parts: group,
+        paintable: !group[0]!.glow && !group[0]!.held
+      };
+    });
     const triangles = parts.reduce((sum, part) => sum + part.points.length / 9, 0);
     this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth], shading, parts };
     registry().kinds.set(this.kind, {
@@ -1732,9 +1907,8 @@ class ModelKind {
         held: part.held,
         color: part.color,
         material: part.material,
-        surface: MATERIALS[part.material],
-        positions: Float32Array.from(part.points),
-        colors: arrays([part], part.glow ? UNSHADED : shading).colors
+        surface: { ...surfaceOf(part) },
+        ...inspected.get(part)!
       }))
     });
     return this.#built;
@@ -1773,9 +1947,8 @@ class ModelKind {
         );
         for (const mesh of built.meshes) {
           if (!mesh.paintable) continue;
-          const shaded = arrays(mesh.parts, built.shading);
-          const unshaded = arrays(mesh.parts.map(part => ({ ...part, color: 0xffffff })), built.shading);
-          mesh.geometry.setAttribute('uv', new Attribute3D(uvs(shaded.positions), 2));
+          const unshaded = arrays(mesh.parts.map(part => ({ ...part, color: 0xffffff })), built.shading, false);
+          mesh.geometry.setAttribute('uv', new Attribute3D(uvs(unshaded.positions), 2));
           // The drawing carries the colour; the model keeps its light, darker at its foot.
           mesh.geometry.setAttribute('color', new Attribute3D(unshaded.colors, 3));
           mesh.material.map = texture;
@@ -1866,11 +2039,34 @@ function defineModel(kind: string, build: (m: ModelBuilder) => void, options: Mo
   return made;
 }
 
-/**
- * Draws the game's world with a look: a glow round what is bright, dark creases, darker corners, the strength of the
- * colours and the brightness of the frame. It turns no effect on: the device's quality chooses which it draws, so a
- * phone keeps its speed, and this sets how strongly each is drawn; a strength of 0 turns one off.
- */
+// A restart removes a game's own lights. Keep at most one of ours per scene and reattach it only on request.
+const rims = new WeakMap<Play3DGame['scene'], ReturnType<typeof createDirectionalLight3D>>();
+
+function setRim(game: Play3DGame, rim: WorldLook['rim']): void {
+  const scene = game.scene;
+  if (!scene) return;
+  const current = rims.get(scene);
+  if (game.app.quality === 'low' || rim === false || rim?.intensity === 0) {
+    if (current?.parent === scene) current.removeFromParent();
+    rims.delete(scene);
+    return;
+  }
+  if (!rim) return;
+  const { from, color, intensity } = rim;
+  if (!Array.isArray(from) || from.length !== 3 || !from.every(Number.isFinite)) return;
+  const length = Math.hypot(...from);
+  if (!Number.isFinite(length) || length < 1e-6 || !Number.isInteger(color) || color < 0 || color > 0xffffff) return;
+  if (!Number.isFinite(intensity) || intensity < 0) return;
+  const light = current ?? createDirectionalLight3D({ castShadow: false });
+  setColor3D(light.color, color);
+  light.intensity = Math.min(intensity, 4);
+  light.setPosition(from[0] / length, from[1] / length, from[2] / length);
+  light.lookAt(0, 0, 0);
+  if (light.parent !== scene) scene.addChild(light);
+  rims.set(scene, light);
+}
+
+/** Art direction without changing quality, allocating shadow maps or turning on a post-processing pass. */
 function worldLook(game: Play3DGame, look: WorldLook): void {
   const renderer = game?.app?.renderer;
   if (!renderer || !look || typeof look !== 'object') return;
@@ -1878,6 +2074,16 @@ function worldLook(game: Play3DGame, look: WorldLook): void {
     typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
   const within = (value: number | undefined, low: number, high: number): number | undefined =>
     typeof value === 'number' && Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : undefined;
+  if (look.toneMapping === 'aces' || look.toneMapping === 'reinhard' || look.toneMapping === 'none')
+    renderer.toneMapping = look.toneMapping;
+  const shadow = game.sun?.shadow;
+  if (shadow) {
+    const extent = within(look.shadowExtent, 1, 128);
+    if (extent !== undefined && shadow.cascades === 1) shadow.extent = extent;
+    const radius = within(look.shadowRadius, 0, 3);
+    if (radius !== undefined) shadow.radius = radius;
+  }
+  setRim(game, look.rim);
   const exposure = within(look.exposure, 0.2, 4);
   if (exposure !== undefined) renderer.exposure = exposure;
   // Strengths are set even while the device draws no effects, so a quality changed later draws them as given.
@@ -1902,7 +2108,7 @@ function worldLook(game: Play3DGame, look: WorldLook): void {
   if (contrast !== undefined) post.contrast = contrast;
 }
 
-return { ModelPiece, ModelBuilder, ModelKind, defineModel, worldLook, smoothNormals };
+return { ModelPiece, ModelBuilder, ModelKind, defineModel, worldLook };
 })();
 
 /** A part of a model, or several parts moved as one. */
@@ -1918,5 +2124,87 @@ export type ModelKind = InstanceType<typeof MODEL3D_KIT.ModelKind>;
 export const defineModel = MODEL3D_KIT.defineModel;
 /** Draws the world with a look taken from the style picture: see the top of this file. */
 export const worldLook = MODEL3D_KIT.worldLook;
-/** Computes crease-angle area-weighted smooth vertex normals for triangle position arrays. */
-export const smoothNormals = MODEL3D_KIT.smoothNormals;
+
+/** Smooth joint-local buffers and the dynamic water sheet with the original crease threshold. */
+export function smoothNormals(positions: ArrayLike<number>, creaseCos = 0.682): Float32Array {
+  const vertexCount = Math.floor(positions.length / 3);
+  const triCount = Math.floor(vertexCount / 3);
+  const normals = new Float32Array(positions.length);
+  const wx = new Float32Array(triCount);
+  const wy = new Float32Array(triCount);
+  const wz = new Float32Array(triCount);
+  const ux = new Float32Array(triCount);
+  const uy = new Float32Array(triCount);
+  const uz = new Float32Array(triCount);
+  const buckets = new Map<string, number[]>();
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 9;
+    const ax = positions[i + 3]! - positions[i]!;
+    const ay = positions[i + 4]! - positions[i + 1]!;
+    const az = positions[i + 5]! - positions[i + 2]!;
+    const bx = positions[i + 6]! - positions[i]!;
+    const by = positions[i + 7]! - positions[i + 1]!;
+    const bz = positions[i + 8]! - positions[i + 2]!;
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    const len = Math.hypot(cx, cy, cz);
+    wx[t] = cx;
+    wy[t] = cy;
+    wz[t] = cz;
+    if (len > 1e-12) {
+      ux[t] = cx / len;
+      uy[t] = cy / len;
+      uz[t] = cz / len;
+    } else {
+      uy[t] = 1;
+    }
+    for (let c = 0; c < 3; c++) {
+      const v = t * 3 + c;
+      const o = v * 3;
+      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(v);
+      else buckets.set(key, [v]);
+    }
+  }
+  for (let t = 0; t < triCount; t++) {
+    const nx0 = ux[t]!;
+    const ny0 = uy[t]!;
+    const nz0 = uz[t]!;
+    for (let c = 0; c < 3; c++) {
+      const v = t * 3 + c;
+      const o = v * 3;
+      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
+      const bucket = buckets.get(key);
+      if (!bucket || bucket.length <= 1) {
+        normals[o] = nx0;
+        normals[o + 1] = ny0;
+        normals[o + 2] = nz0;
+        continue;
+      }
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      for (let k = 0; k < bucket.length; k++) {
+        const t1 = (bucket[k]! / 3) | 0;
+        if (t1 === t || nx0 * ux[t1]! + ny0 * uy[t1]! + nz0 * uz[t1]! >= creaseCos) {
+          sx += wx[t1]!;
+          sy += wy[t1]!;
+          sz += wz[t1]!;
+        }
+      }
+      const sl = Math.hypot(sx, sy, sz);
+      if (sl > 1e-12) {
+        normals[o] = sx / sl;
+        normals[o + 1] = sy / sl;
+        normals[o + 2] = sz / sl;
+      } else {
+        normals[o] = nx0;
+        normals[o + 1] = ny0;
+        normals[o + 2] = nz0;
+      }
+    }
+  }
+  return normals;
+}

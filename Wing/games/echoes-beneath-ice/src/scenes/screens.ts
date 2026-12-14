@@ -47,7 +47,7 @@ export function registerScreens(w:Wing) {
     const silk=installArt(g,g.ui,w.asset('front-wash'),'front-wash',190,126,293,183);
     silk.alpha=.035;
     const book=g.sprite(p=>{
-      p.beginFill(lacquer,.38).moveTo(18,20).lineTo(362,20).lineTo(362,212)
+      p.beginFill(lacquer,.67).moveTo(18,20).lineTo(362,20).lineTo(362,212)
         .lineTo(338,236).lineTo(18,236).endFill();
       p.lineStyle(1,gilt,.76).moveTo(26,222).lineTo(26,28).lineTo(68,28)
         .moveTo(196,28).lineTo(351,28).lineTo(351,54)

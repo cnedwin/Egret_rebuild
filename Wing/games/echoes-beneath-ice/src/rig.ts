@@ -1,8 +1,10 @@
 import { loadGltfFromUrl3D, AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
-import { carving, heroModel, parentBone, pivots, poleModel, type Joint } from './models.ts';
+import { carving, heroModel, parentBone, pivots, travellerHinges, poleModel, type Joint } from './models.ts';
 import { smoothNormals, type Painting, type Vec3 } from './kit/model3d.ts';
 
 import { guardianModels,backBellCenter,hinges,skeletons,type FigureJoint } from './guardians.ts';
+import { createGuardianMotion } from './guardianMotion.ts';
+import { createTravellerMotion } from './travellerMotion.ts';
 import { printPlate } from './woodcut.ts';
 type Fighter=string;
 export type Pose='lowSleeve'|'lowSweep'|'highSleeve'|'highSweep'|'foldNeck'|'beakStrike'|'idle'|'walk'|'light'|'backhand'|'heavy'|'thrust'|'windSweep'|'windThrust'|'guard'|'dodge'|'hit'|'die'|'windLeap'|'windCharge'|'windShot'|'windGrab'|'drop'|'crush'|'cast'|'clasp'|'kneel'|'rise'|'parried'|'bind'|'sinkReed'|'waterRise'|'leftSet'|'rightSet'|'leftPoint'|'rightPoint'|'iceBalance'|'drawSword'|'finishCut'|'severed'|'ultimate';
@@ -195,17 +197,18 @@ function meetTarget(grip:Bone3D,tip:Object3D,target:NonNullable<MotionCue['focus
 }
 
 const bodyJoints=Object.keys(pivots) as Joint[];
-function figureBones(kind:Fighter){
+export function figureBones(kind:Fighter){
   const anchors=skeletons[kind]??pivots;
   const result=new Map<FigureJoint,{parent?:FigureJoint;at:readonly number[]}>();
+  const additions=kind==='hero'||kind==='pole'?travellerHinges[kind]:hinges[kind]??[];
   for(const id of bodyJoints){
     result.set(id,{parent:id==='head'&&kind==='heron'?'neck':parentBone[id],at:anchors[id]});
-    for(const hinge of hinges[kind]??[])if(hinge.parent===id)result.set(hinge.id,hinge);
+    for(const hinge of additions)if(hinge.parent===id)result.set(hinge.id,hinge);
   }
   return result;
 }
 /** 一个关节上同一种受光、同为手持或不是的部件：一份几何，按设定图上色后另有一份带贴图坐标的几何。 */
-type BankEntry={g:Geometry3D;surface:number;held:boolean;origin:Vec3;positions:number[];normals:number[];painted?:Geometry3D};
+type BankEntry={g:Geometry3D;printColors?:number[];surface:number;held:boolean;origin:Vec3;positions:number[];normals:number[];painted?:Geometry3D};
 const jointMeshes:Partial<Record<Fighter,Map<FigureJoint,BankEntry[]>>>= {};
 function rigColorChannel(n:number){const t=n/255;return t<=.04045?t/12.92:((t+.055)/1.055)**2.4;}
 /** 角色的建模种类：同一次雕刻既是骨骼网格的部件，也是设定图上色与轮廓比对的模型。 */
@@ -250,7 +253,13 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
       }
       if(pos.length){
         const normals=Array.from(smoothNormals(pos));
-        batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
+        // Keep faces and ribbons in their carved colours. The five guardians print across the shell as well.
+        const traveller=kind==='hero'||kind==='pole';
+        const jacket=surface===4||(surface===0&&['root','spine','mantle','armL','armR','elbowL','elbowR','thighL','thighR'].includes(joint));
+        const printable=!held&&surface!==1&&!(kind==='hero'&&joint==='mantle')&&(traveller?jacket:bodyJoints.includes(joint as Joint)||['neck','bellYoke','drum','tilesL','tilesR'].includes(joint));
+        const base=traveller?.32:.76;
+        const printColors=printable?color.map(v=>base+(1-base)*Math.sqrt(v)):undefined;
+        batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,printColors,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
       }
     }
     bank.set(joint,batch);
@@ -258,9 +267,9 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
   jointMeshes[kind]=bank;
   return bank;
 }
-/** 按设定图上色的几何：位置与法线不变，颜色只留明暗交给贴图，贴图坐标按骨骼原点回到模型空间算出。 */
+/** 按设定图上色的几何：位置与法线不变，以雕刻配色调制设定图，贴图坐标按骨骼原点回到模型空间算出。 */
 function paintedGeometry(entry:BankEntry,painting:Painting){
-  entry.painted??=createGeometry3D({positions:entry.positions,normals:entry.normals,colors:new Array(entry.positions.length).fill(1),uvs:painting.uvs(entry.positions,entry.origin)});
+  entry.painted??=createGeometry3D({positions:entry.positions,normals:entry.normals,colors:entry.printColors,uvs:painting.uvs(entry.positions,entry.origin)});
   return entry.painted;
 }
 type CostumeAsset=Awaited<ReturnType<typeof loadGltfFromUrl3D>>;
@@ -314,11 +323,12 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    for(const part of bank.get(id)!){const mesh=new Mesh3D(part.g,palette[part.surface]);mesh.castShadow=true;mesh.receiveShadow=true;joint.addChild(mesh);meshes.push({mesh,entry:part});}
  }
  // 设定图读好后，身体换成带画稿的几何与材质；材质沿用各自的粗糙、金属度与微光，入水变湿、受击泛白也照旧。
+ let disposed=false;
  const model=figureModel(kind),paintedMaterials=new Map<Material3D,Material3D>();
  const paint=()=>{
-   const painting=model.painting;if(!painting)return;
+   const painting=model.painting;if(!painting||disposed)return;
    for(const {mesh,entry} of meshes){
-     if(entry.held||entry.surface===1)continue;
+     if(!entry.printColors)continue;
      const base=palette[entry.surface];
      let material=paintedMaterials.get(base);
      if(!material){material=createStandardMaterial3D({vertexColors:true,map:painting.texture,roughness:base.roughness,metallic:base.metallic});paintedMaterials.set(base,material);litSurfaces.push({mat:material,bounce:litSurfaces.find(s=>s.mat===base)?.bounce??0});}
@@ -336,6 +346,8 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  if(sleeveTip){sleeveTip.setPosition(.12,.12,.53);bones.get('handL')!.addChild(sleeveTip);}
  const machine=createAnimationStateMachine3D(new AnimationMixer3D(root));
  const biped=kind==='hero'||kind==='pole';
+ const secondary=biped?createTravellerMotion(kind,bones):createGuardianMotion(kind,bones);
+ let elapsed=0;
  const stride=strideAnimator(bones,kind==='hero'?1.15:1);
  // Layer a short reaction over a committed wind-up without cancelling the readable tell.
  function leanBack(bone:FigureJoint,degrees:number){
@@ -393,7 +405,6 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  machine.play('idle'); machine.update(0); const thing=g.add(root);
  // A costume follows the combat skeleton, including its hand and foot anchors.
  // Preloaded skins attach synchronously on frame zero so the low-poly stand-in never flashes.
- let disposed=false;
  let costume:CostumeAsset|undefined;
  const links:{from:Bone3D,to:Object3D}[]=[];
  function dress(){
@@ -468,6 +479,8 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      leanBack('head',9*cue.recoil);
      leanBack('armL',-16*cue.recoil);
    }
+   elapsed+=dt;
+   secondary(pose,cue.phase??machine.normalizedTime,elapsed,dt,cue,wet);
    if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
    const ownsCostume=Boolean(costume && costume.scene.parent===root);
    if(ownsCostume)dress();
