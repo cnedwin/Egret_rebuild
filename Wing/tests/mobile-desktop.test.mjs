@@ -14,12 +14,13 @@ const exportRoute = '/api/projects/' + id + '/export/';
 const marker = 'private-test-setting';
 
 // The real workbench sees a private game, an offline engine and no usable signing profile.
-async function workbench(t, desktop, inputs = {}) {
+async function workbench(t, desktop, inputs = {}, missingKit = false) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mobile-desktop-'));
   const gamesRoot = path.join(home, 'games');
   const previous = new Map();
   for (const [key, value] of Object.entries({
     EGRET_WING_HOME: home,
+    EGRET_RSDK_ROOT: missingKit ? path.join(home, 'no-kit') : path.resolve(ROOT_DIR, '..'),
     EGRET_WING_DESKTOP_SHELL: desktop ? '1' : '0',
     EGRET_WING_ENGINE_OFFLINE: '1'
   })) {
@@ -49,7 +50,13 @@ async function workbench(t, desktop, inputs = {}) {
     homeDir: home,
     port: 0,
     getLanHosts: () => [],
-    mobileEnv: { HOME: home, PATH: '', APPLE_TEAM_ID: marker, DEVECO_STUDIO_HOME: path.join(home, 'no-studio') }
+    mobileEnv: {
+      EGRET_RSDK_ROOT: process.env.EGRET_RSDK_ROOT,
+      HOME: home,
+      PATH: '',
+      APPLE_TEAM_ID: marker,
+      DEVECO_STUDIO_HOME: path.join(home, 'no-studio')
+    }
   });
   return app.url;
 }
@@ -126,7 +133,47 @@ test('the review returns configuration presence without disclosure or a signing 
   assert.ok(!JSON.stringify(info).includes(marker));
 });
 
+test('a missing RSDK blocks native export in the project summary, without affecting H5', async t => {
+  const url = await workbench(t, true, {}, true);
+  const get = async target => (await fetch(url + exportRoute + 'mobile' + target)).json();
+  for (const target of ['ios', 'android', 'harmonyos']) {
+    assert.match((await get('?target=' + target + '&runtime=native')).exportIssue, /RSDK/);
+    assert.equal((await get('?target=' + target + '&runtime=h5')).exportIssue, undefined);
+  }
+  assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=native')).status, 400);
+  assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=h5')).status, 200);
+});
+
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to test the built workbench';
+test('native export explains a missing kit without promising a project or switching runtime', { skip }, async t => {
+  const url = await workbench(t, true, {}, true);
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
+  try {
+    const page = await browser.newPage();
+    await page.goto(url);
+    await page.frameLocator('[data-testid="main-stage-iframe"]').locator('canvas').first().waitFor();
+    await page.getByTestId('open-publish-modal').click();
+    const panel = page.getByTestId('mobile-export');
+    const button = name => panel.getByRole('button', { name, exact: true });
+    await button('iOS').click();
+    const pending = page.waitForResponse(url + mobile + 'ios/app-store?runtime=native');
+    await panel.getByRole('combobox', { name: '构建格式' }).selectOption('app-store');
+    await pending;
+    await button('重新检测').waitFor();
+    assert.equal(await button('原生发行').getAttribute('aria-pressed'), 'true');
+    assert.ok(await button('导出工程').isDisabled());
+    assert.doesNotMatch(await panel.textContent(), /仍可导出工程/);
+    assert.match(await panel.textContent(), /找不到适用于 Wing 的 RSDK/);
+    const h5 = page.waitForResponse(url + mobile + 'ios/simulator?runtime=h5');
+    await button('H5 快速打包').click();
+    await h5;
+    assert.ok(await button('导出工程').isEnabled());
+  } finally {
+    await browser.close();
+  }
+});
+
 test('mobile publishing keeps all three project downloads available without signing credentials', { skip }, async t => {
   const url = await workbench(t, true);
   const { chromium } = await import('playwright-core');
