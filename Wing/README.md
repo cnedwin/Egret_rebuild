@@ -8,6 +8,18 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 [Build mobile games](../knowledge-base/en/docs/wing-mobile-builds.md) from the publish panel or an IDE task. Android, iOS and HarmonyOS use a matching native RSDK kit by default. Select **H5 快速打包** for offline games that require browser APIs. Keep signing material outside the project.
 
+## Edit a game directly in Retro
+
+Choose **复古** to the right of **简洁** and **专业**. The first save of a built-in template opens a personal copy. Switching projects, modes or editors asks before discarding edits. The preview has its own temporary game save.
+
+- **UI 布局** opens the real scene. Drag a control onto the stage, select existing text or a button, move it with the arrow keys and edit its properties. For a campaign, add **活动弹窗**, edit the title, body and button, select **关闭弹窗**, and check **运行时默认隐藏**. Add a button with **开关首个弹窗** and click **试玩**. The sample reward actions change the game's coins. Choose them only if that is the intended behavior. Layout changes are stored in `layout.json`. The inspector covers 2D UI in 2D and 3D games. A game can give a control a stable ID with `wing.tag`. Automatic targets must still match their original text and placement. Some dynamic or transformed nodes are read-only.
+- **骨骼动画** opens a local Spine 4.3 JSON slot with its atlas and PNG pages, including a compatible generated character. Select a clip and bone, drag a joint or rotation handle, edit keys and interpolation, play and save. Rotation and separate translation and scale axes are editable. Combined tracks are protected. Creating a base rig offline can fill an empty slot or make a new one. A new slot still needs a game reference such as `const hero = wing.slot2d('hero', { x: 160, y: 240 })`. Substitute the real slot ID. The 2D runtime picks standing and moving clips automatically. Call `wing.act(hero, 'attack')` for an attack. The rig preview needs WebGL. The timeline does not import DragonBones projects.
+- **源代码** edits existing TypeScript modules under `src/`. Wing converts older single-file games in a new personal copy. Type `game.`, `wing.` or `wing.ui.` to see member signatures from the engine and Wing declarations. Use ↑/↓ and Tab to complete a member. Enter continues indentation. Use Tab or Shift+Tab to indent or outdent selected lines. After a short pause the local server checks syntax, transpiles the draft and restarts the game on the right. A syntax error keeps the previous preview visible. This does not check all types. **排版** formats on demand. Ctrl/Cmd+S formats and saves. The preview keeps at most eight draft modules in memory, up to 4 MiB each. The editor loads Prettier 3.6.2 on demand. Its MIT license and third-party notices ship under `vendor/prettier/`.
+
+**AI 换设计**, **AI 调姿势** and **AI 改选区** send a selection and a request to the configured model only when asked. Review and apply the proposed edit to the draft before saving. **AI 对话** takes a description to the professional mode composer for a broader request. The creator sends it.
+
+For an end-to-end check, run `npm run build` and `npm run verify:retro` from Wing. Set `WING_TEST_BROWSER_EXE` to a Chromium executable if needed. The check uses a temporary home, real template copies and simulated AI replies.
+
 ---
 
 ## From a brief to a playable scene

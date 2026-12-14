@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { suggestRetroEdit } from './retro-advice.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,6 +71,14 @@ import {
   WorkspaceManager,
   writeJsonAtomic
 } from './workspace-manager.mjs';
+import {
+  checkTypeScriptEdit,
+  prepareLayout,
+  readRetroRig,
+  RetroError,
+  saveRetroRig,
+  typeScriptMembers
+} from './retro-project.mjs';
 import {
   ENGINE_MINIMUM,
   ENGINE_MINIMUM_REASON,
@@ -783,6 +792,7 @@ export async function createWingServer(options = {}) {
     .update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry]))
     .digest('hex');
   const originDir = path.join(homeDir, 'preview-origins');
+  const drafts = new Map();
   const previewOptions = {
     workbenchPort: port,
     publicDir,
@@ -1231,6 +1241,35 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      if (pathname === '/api/retro-advice' && req.method === 'POST') {
+        sendJson(res, 200, await suggestRetroEdit(await readBodyJson(req).catch(() => null), byok));
+        return;
+      }
+
+      const tsMembers = /^\/api\/projects\/([^/]+)\/ts-members$/.exec(pathname);
+      if (tsMembers && req.method === 'GET') {
+        const { dir } = workspace.requireProject(tsMembers[1]);
+        sendJson(res, 200, { members: typeScriptMembers(dir, engineDirOf(dir)) });
+        return;
+      }
+
+      const tsPreview = /^\/api\/projects\/([^/]+)\/ts-preview$/.exec(pathname);
+      if (tsPreview && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        const source = workspace.requireProject(tsPreview[1]);
+        checkTypeScriptEdit(source, body, false);
+        const previewProjectId = 'retro-ts-' + randomUUID();
+        if (drafts.size >= 8) drafts.delete(drafts.keys().next().value);
+        drafts.set(previewProjectId, {
+          projectId: source.id,
+          dir: fs.realpathSync.native(source.dir),
+          filePath: body.filePath,
+          content: body.content
+        });
+        sendJson(res, 200, { previewProjectId });
+        return;
+      }
+
       const filesMatch = /^\/api\/projects\/([^/]+)\/files$/.exec(pathname);
       if (filesMatch && req.method === 'GET') {
         const projectId = filesMatch[1];
@@ -1244,30 +1283,46 @@ export async function createWingServer(options = {}) {
       }
 
       if (filesMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(filesMatch[1]);
-        const body = await readBodyJson(req);
+        const body = await readBodyJson(req).catch(() => null);
+        if (!body || typeof body !== 'object') throw new RetroError(400, 'MODULE_CONTENT_INVALID', '请提供模块内容。');
+        const source = workspace.requireProject(filesMatch[1]);
+        const guarded = Object.hasOwn(body, 'baseContent');
         const relPath = String(body.filePath || '')
           .replace(/\\/g, '/')
           .replace(/^\/+/, '');
-        if (!relPath || relPath.includes('..')) {
-          sendJson(res, 400, { code: 'MODULE_PATH_INVALID', error: '非法模块文件路径' });
-          return;
-        }
         const content = String(body.content ?? '');
-        if (relPath.endsWith('.ts')) {
-          const check = validateTypeScriptSyntax(relPath, content);
-          if (!check.ok) {
-            sendJson(res, 400, { code: 'MODULE_SYNTAX', error: `TypeScript 语法错误: ${check.errors[0]}` });
-            return;
+        if (guarded) {
+          if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+          checkTypeScriptEdit(source, body, true);
+        } else {
+          const parts = relPath.split('/');
+          const unsafe = parts.some(
+            (part, index) =>
+              !validSegment(part) ||
+              fs
+                .lstatSync(path.join(source.dir, ...parts.slice(0, index + 1)), { throwIfNoEntry: false })
+                ?.isSymbolicLink()
+          );
+          if (unsafe || relPath.includes('..')) throw new RetroError(400, 'MODULE_PATH_INVALID', '非法模块文件路径');
+          if (relPath.endsWith('.ts')) {
+            const check = validateTypeScriptSyntax(relPath, content);
+            if (!check.ok) throw new RetroError(400, 'MODULE_SYNTAX', 'TypeScript 语法错误 ' + check.errors[0]);
           }
         }
+        const target = guarded ? workspace.ensureWritableTarget(source.id) : ensureWritableTarget(source.id);
         const absFile = path.resolve(target.dir, relPath);
         if (!absFile.startsWith(path.resolve(target.dir))) {
           sendJson(res, 400, { code: 'MODULE_PATH_OUTSIDE', error: '越界路径访问被拒绝' });
           return;
         }
         fs.mkdirSync(path.dirname(absFile), { recursive: true });
-        fs.writeFileSync(absFile, content, 'utf8');
+        const temporary = absFile + '.' + randomUUID() + '.tmp';
+        try {
+          fs.writeFileSync(temporary, content, { encoding: 'utf8', flag: 'wx' });
+          fs.renameSync(temporary, absFile);
+        } finally {
+          fs.rmSync(temporary, { force: true });
+        }
         const metaPath = path.join(target.dir, 'wing.project.json');
         if (fs.existsSync(metaPath)) {
           try {
@@ -1289,6 +1344,7 @@ export async function createWingServer(options = {}) {
           } catch {}
         }
         workspace.saveSnapshotBackup(target.id, `手动编辑模块 ${relPath}`);
+        if (guarded && target.autoForked) broadcast('project-created', { projectId: target.id });
         broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: relPath });
         sendJson(res, 200, {
           ok: true,
@@ -2299,19 +2355,37 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const rigMatch = /^\/api\/projects\/([^/]+)\/retro-rig$/.exec(pathname);
+      if (rigMatch && req.method === 'GET') {
+        const source = workspace.requireProject(rigMatch[1]);
+        sendJson(res, 200, readRetroRig(source, parsedUrl.searchParams.get('slotId')));
+        return;
+      }
+      if (rigMatch && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        const result = await saveRetroRig(workspace, rigMatch[1], body, () => jobs.runningFor(rigMatch[1]));
+        const { projectId, slotId, autoForked } = result;
+        if (autoForked) broadcast('project-created', { projectId });
+        const url = projectSlots(workspace.requireProject(projectId).dir, projectId).slots.find(
+          s => s.id === slotId
+        ).url;
+        broadcast('slot-updated', { projectId, slotId, url, spine: true });
+        sendJson(res, 200, { ...result, projects: autoForked ? listAllProjects() : undefined });
+        return;
+      }
+
       const layoutMatch = /^\/api\/projects\/([^/]+)\/layout$/.exec(pathname);
       if (layoutMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(layoutMatch[1]);
+        const body = await readBodyJson(req).catch(() => null);
+        const source = workspace.requireProject(layoutMatch[1]);
+        const nextLayout = prepareLayout(source.dir, body);
+        const guarded = Object.hasOwn(body, 'baseLayout');
+        if (guarded && jobs.runningFor(source.id))
+          throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+        const target = guarded ? workspace.ensureWritableTarget(source.id) : ensureWritableTarget(source.id);
         const projectId = target.id;
-        const body = await readBodyJson(req);
-        const dir = target.dir;
-        const layoutPath = path.join(dir, 'layout.json');
-        const nextLayout = {
-          overrides: body.layout?.overrides || {},
-          props: Array.isArray(body.layout?.props) ? body.layout.props : [],
-          uiWidgets: Array.isArray(body.layout?.uiWidgets) ? body.layout.uiWidgets : []
-        };
-        fs.writeFileSync(layoutPath, JSON.stringify(nextLayout, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(path.join(target.dir, 'layout.json'), nextLayout);
+        if (guarded && target.autoForked) broadcast('project-created', { projectId });
         broadcast('layout-saved', { projectId, layout: nextLayout });
         sendJson(res, 200, {
           projectId,
@@ -2872,6 +2946,7 @@ export async function createWingServer(options = {}) {
         return;
       }
       if (
+        err instanceof RetroError ||
         err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
@@ -2917,7 +2992,15 @@ export async function createWingServer(options = {}) {
     hosts: ['127.0.0.1'],
     originFile: path.join(originDir, instance + '-local.json'),
     // A game an agent is still writing plays under its working name, for Wing's playtests.
-    resolveProject: id => orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir,
+    // Only the local read-only stage can resolve a draft. A workspace switch
+    // must not transplant an edit into a different game with the same name.
+    resolveEdit: id => drafts.get(id),
+    resolveProject(id) {
+      const draft = drafts.get(id);
+      if (!draft) return orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir;
+      const current = workspace.resolveProject(draft.projectId);
+      return current && fs.realpathSync.native(current.dir) === draft.dir ? draft.dir : null;
+    },
     withHistory: true,
     frameAncestors() {
       const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
@@ -2963,6 +3046,7 @@ export async function createWingServer(options = {}) {
     films,
     desktop,
     async close() {
+      drafts.clear();
       jobs.close();
       films.close();
       for (const client of wss.clients) client.terminate();

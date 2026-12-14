@@ -97,7 +97,7 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-async function askOnce(byok, userPrompt) {
+export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM) {
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;
   const unavailable = new TableAdviceError(
@@ -117,7 +117,7 @@ async function askOnce(byok, userPrompt) {
         throw unavailable;
       const dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'wing-table-advice-'));
       try {
-        const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, SYSTEM + '\n\n' + userPrompt, dir, {
+        const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, systemPrompt + '\n\n' + userPrompt, dir, {
           textOnly: true,
           timeoutMs: TIMEOUT_MS,
           sandbox: codexSandboxMode(settings)
@@ -140,7 +140,7 @@ async function askOnce(byok, userPrompt) {
   const provider = byok.pickAvailableLlm();
   if (!provider || (preferredBrain !== 'auto' && provider !== preferredBrain)) throw unavailable;
   const reply = await byok.generateMultimodalText({
-    systemPrompt: SYSTEM,
+    systemPrompt,
     userPrompt,
     attachments: [],
     providerOverride: provider,

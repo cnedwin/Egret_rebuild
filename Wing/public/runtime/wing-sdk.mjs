@@ -1896,6 +1896,11 @@ function createWingController(mode, initialConfig, kit = null) {
     props: Array.isArray(initialConfig.layout?.props) ? initialConfig.layout.props.map(p => ({ ...p })) : [],
     uiWidgets: Array.isArray(initialConfig.layout?.uiWidgets) ? initialConfig.layout.uiWidgets.map(w => ({ ...w })) : []
   };
+  // Only stage.html's isolated editor frame owns a draft and pauses the simulation at setup.
+  const retro = typeof window !== 'undefined' && window.__WING_RETRO_STAGE__ === true && window.parent !== window;
+  const identifyUi = retro || Object.values(layout.overrides).some(patch => patch?.signature);
+  let nextControl = 0;
+  let awaitingControls = false;
   const tuneListeners = new Map();
   const tableListeners = new Map();
   const slotHolders = new Map();
@@ -2468,7 +2473,7 @@ function createWingController(mode, initialConfig, kit = null) {
     fps: 60,
     fpsAccum: 0,
     fpsFrames: 0,
-    pausedByStudio: false,
+    pausedByStudio: retro,
     modalPaused: false,
     lowEndSim: false,
     inspectMode: false,
@@ -2566,6 +2571,8 @@ function createWingController(mode, initialConfig, kit = null) {
     replay.forget();
     runtime.round += 1;
     screenSetUp = false;
+    nextControl = 0;
+    awaitingControls = false;
     endScreenScope();
     // A line said on the screen before ends with it; the screen set up now says its own.
     endLine();
@@ -2581,6 +2588,18 @@ function createWingController(mode, initialConfig, kit = null) {
   /** The setup of the screen has finished: its methods are the game's own again for whoever reads them. */
   function finishRound() {
     screenSetUp = true;
+    if (retro || Object.keys(layout.overrides).length) applyScreenControls(true);
+    // Some games schedule the entire first screen with game.after(0) to wait for the
+    // semantics tree. Let this timer run once, still blocking the game's update.
+    awaitingControls = identifyUi && !nextControl;
+    if (retro && runtime.pausedByStudio) {
+      const game = runtime.rawGame;
+      if (awaitingControls)
+        game.after(0, () => {
+          if (runtime.pausedByStudio) game.pause();
+        });
+      else game.pause();
+    }
   }
 
   /**
@@ -2593,6 +2612,10 @@ function createWingController(mode, initialConfig, kit = null) {
     const g = runtime.rawGame;
     if (!g) return;
     try {
+      if (awaitingControls && nextControl) {
+        awaitingControls = false;
+        applyScreenControls(true);
+      }
       shell.frameEnded(g, { updated, ready: screenSetUp });
     } catch (error) {
       runtime.errors.push(String(error?.message || error));
@@ -2814,10 +2837,96 @@ function createWingController(mode, initialConfig, kit = null) {
     return '#' + (Math.trunc(color) & 0xffffff).toString(16).padStart(6, '0');
   }
 
+  function uiEntity(rec) {
+    if (rec.node.z !== undefined || rec.node.isDisposed || rec.node.removed) return false;
+    for (let n = rec.node; n; n = n.parent) {
+      if (n === runtime.rawGame?.ui) return true;
+      // A menu can also sit inside a scrolling world, for example the market's title screen.
+      if (runtime.mode === '2d' && n === runtime.rawGame?.world && uiText(rec)) return true;
+    }
+    return false;
+  }
+
+  function inkValue(value) {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : undefined;
+  }
+
+  function uiText(rec) {
+    return rec.kind === 'button' ? rec.node.label : rec.kind === 'text' ? rec.node : null;
+  }
+
+  // Generated entity numbers are not durable. Only text and buttons made during setup are candidates.
+  // Bind each edit to the original words, kind and position too, so a later scene revision cannot silently
+  // move the edit to a different control occupying that ordinal. Dynamic objects need a game-supplied id.
+  function identifyControl(rec) {
+    const label = uiText(rec);
+    if (!label?.text || !rec.layoutId || rec.signature || !rec.node.parent?.localToGlobal) return;
+    const n = rec.node;
+    const position = n.parent.localToGlobal(n.x, n.y);
+    const signature = JSON.stringify([rec.kind, label.text, n.x, n.y, Math.round(position.x), Math.round(position.y)]);
+    if (signature.length <= 300) rec.signature = signature;
+  }
+
+  function applyControl(rec) {
+    const n = rec.node;
+    const patch = layoutOverrideFor(rec.layoutId || rec.id);
+    const original = rec.original;
+    if (!patch && !original) return;
+    const guarded = rec.layoutId ? rec.signature && patch?.signature === rec.signature : !patch?.signature;
+    const values = guarded ? patch : null;
+    const field = (node, name, next) => {
+      if (next !== undefined) {
+        if (retro) {
+          rec.original ??= {};
+          rec.original[name] ??= node[name];
+        }
+        if (node[name] !== next) node[name] = next;
+      } else if (original && Object.hasOwn(original, name)) {
+        node[name] = original[name];
+        delete original[name];
+      }
+    };
+    for (const key of ['x', 'y', 'scaleX', 'scaleY'])
+      field(n, key, Number.isFinite(values?.[key]) ? values[key] : undefined);
+    const text = uiText(rec);
+    if (text) {
+      field(text, 'text', typeof values?.text === 'string' ? values.text : undefined);
+      field(text, 'color', inkValue(values?.color));
+      field(text, 'size', values?.fontSize > 0 && values.fontSize <= 256 ? values.fontSize : undefined);
+    }
+  }
+
+  function applyScreenControls(capture = false) {
+    // Capture before a saved transform moves any parent of another control.
+    if (capture && identifyUi) {
+      for (const rec of entities.values()) if (rec.layoutId && uiEntity(rec)) identifyControl(rec);
+    }
+    for (const rec of entities.values()) {
+      if (rec.layoutId ? !rec.signature : /^ent_\d+$/.test(rec.id)) continue;
+      if (rec.isSpawnedProp || !uiEntity(rec)) continue;
+      const text = uiText(rec);
+      if (rec.signature && rec.lastWords !== undefined && rec.lastWords !== text.text) {
+        // The game rewrote this value while playing. An automatic id can no longer edit it.
+        rec.signature = undefined;
+        continue;
+      }
+      applyControl(rec);
+      if (retro && rec.signature) rec.lastWords = text.text;
+    }
+  }
+
   function registerEntity(node, meta = {}) {
     if (!node || typeof node !== 'object') return node;
     const existingId = node.__wingEntityId;
-    const id = meta.id || existingId || `ent_${entitySeq++}`;
+    const layoutId =
+      identifyUi &&
+      (!screenSetUp || awaitingControls) &&
+      !meta.id &&
+      !existingId &&
+      (meta.kind === 'text' || meta.kind === 'button')
+        ? `wing_ui_${++nextControl}`
+        : undefined;
+    const id = meta.id || existingId || (meta.kit && layoutId) || `ent_${entitySeq++}`;
     const prev = existingId ? entities.get(existingId) : null;
     if (existingId && existingId !== id) {
       entities.delete(existingId);
@@ -2825,6 +2934,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const record = {
       id,
       node,
+      layoutId: meta.id ? undefined : layoutId || prev?.layoutId,
       label: meta.label || prev?.label || meta.id || `对象 #${entitySeq - 1}`,
       role: meta.role || prev?.role || 'prop',
       kind: meta.kind || prev?.kind || 'sprite',
@@ -2840,8 +2950,11 @@ function createWingController(mode, initialConfig, kit = null) {
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
       source: meta.source || prev?.source || parseCallerLine()
     };
-    const existingOv = runtime.mode === '2d' ? layoutOverrideFor(id) : null;
-    if (existingOv) {
+    const existingOv = layoutOverrideFor(id);
+    if (existingOv && !existingOv.signature && !record.isSpawnedProp && !/^ent_\d+$/.test(id) && uiEntity(record)) {
+      // Apply after setup, once the game has positioned its controls. Late named controls apply on creation.
+      if (screenSetUp) applyControl(record);
+    } else if (existingOv && !existingOv.signature && runtime.mode === '2d') {
       if (typeof existingOv.x === 'number') node.x = existingOv.x;
       if (typeof existingOv.y === 'number') node.y = existingOv.y;
       if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
@@ -2883,7 +2996,7 @@ function createWingController(mode, initialConfig, kit = null) {
       const x = rect.left + middle.x * scaleX;
       const y = rect.top + middle.y * scaleY;
       if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) continue;
-      out.push({ words: String(rec.label || '').replace(/^按钮: /, ''), x, y });
+      out.push({ words: n.label?.text ?? String(rec.label || '').replace(/^按钮: /, ''), x, y });
     }
     return out;
   }
@@ -3012,6 +3125,162 @@ function createWingController(mode, initialConfig, kit = null) {
       if (thing) out.push({ slotId, thing, count });
     }
     return out;
+  }
+
+  // The layout editor works in the game's design space. Report the actual local bounds (including
+  // text alignment) through every ancestor transform, then convert them to canvas-relative CSS pixels.
+  function retroBoxes(rect) {
+    const sx = rect.width / runtime.designWidth;
+    const sy = rect.height / runtime.designHeight;
+    const boxes = [];
+    for (const rec of entities.values()) {
+      const n = rec.node;
+      if (!uiEntity(rec) || !shownOnStage(n)) continue;
+      // A popup's full-screen dimmer is not the card the user is trying to drag.
+      let bounds = rec.uiSpec
+        ? { x: -rec.approxW / 2, y: -rec.approxH / 2, width: rec.approxW, height: rec.approxH }
+        : n.getBounds?.();
+      if (rec.kind === 'text') {
+        // Select-all then Backspace must not remove the inspector before the new words are typed.
+        if (bounds?.width && bounds.height) rec.lastBounds = bounds;
+        else if (rec.original?.text !== undefined)
+          bounds = rec.lastBounds || { x: 0, y: 0, width: n.size, height: n.size };
+      }
+      if (!bounds || !(bounds.width > 0 && bounds.height > 0)) continue;
+      const { x, y, width, height } = bounds;
+      const corners = [
+        n.localToGlobal(x, y),
+        n.localToGlobal(x + width, y),
+        n.localToGlobal(x, y + height),
+        n.localToGlobal(x + width, y + height)
+      ];
+      const xs = corners.map(point => point.x * sx);
+      const ys = corners.map(point => point.y * sy);
+      const left = Math.min(...xs),
+        top = Math.min(...ys),
+        right = Math.max(...xs),
+        bottom = Math.max(...ys);
+      if (!(right > left && bottom > top)) continue;
+      // Numeric position edits may put a control outside the canvas. Keep its layer available for reset.
+      const onCanvas = right > 0 && bottom > 0 && left < rect.width && top < rect.height;
+      if (!onCanvas && !layoutOverrideFor(rec.layoutId || rec.id)) continue;
+      const origin = n.parent.localToGlobal(0, 0);
+      const px = n.parent.localToGlobal(1, 0);
+      const py = n.parent.localToGlobal(0, 1);
+      // An axis-aligned drag cannot be inverted through a rotated or skewed parent.
+      const aligned = Math.abs(px.y - origin.y) < 1e-6 && Math.abs(py.x - origin.x) < 1e-6;
+      const text = uiText(rec);
+      const spec = rec.uiSpec;
+      const editable = Boolean(rec.isUiWidget || (rec.layoutId ? rec.signature : !/^ent_\d+$/.test(rec.id)));
+      boxes.push({
+        id: rec.layoutId || rec.id,
+        signature: rec.signature,
+        editable: aligned && editable,
+        label: rec.original?.text !== undefined ? text.text || rec.label : rec.label,
+        role: rec.role,
+        kind: rec.kind,
+        slotId: rec.slotId,
+        tunableKeys: rec.tunableKeys,
+        isSpawnedProp: rec.isSpawnedProp,
+        isUiWidget: rec.isUiWidget,
+        uiSpec: spec,
+        source: rec.source,
+        color: hexString(rec.color),
+        cx: (left + right) / 2,
+        cy: (top + bottom) / 2,
+        left,
+        top,
+        width: right - left,
+        height: bottom - top,
+        props: {
+          x: n.x,
+          y: n.y,
+          rotation: n.rotation,
+          scaleX: n.scaleX,
+          scaleY: n.scaleY,
+          alpha: n.alpha,
+          parentScaleX: px.x - origin.x,
+          parentScaleY: py.y - origin.y,
+          text: text?.text ?? spec?.text,
+          color: hexString(text?.color) ?? spec?.color,
+          fontSize: text?.size ?? spec?.fontSize
+        }
+      });
+    }
+    // A large read-only background must not intercept a drag on an editable control.
+    const rank = box => (box.isUiWidget ? 2 : box.editable ? 1 : 0);
+    return boxes.sort((a, b) => rank(a) - rank(b));
+  }
+
+  // A drag can send dozens of snapshots. Reuse the art and its text rasters while only
+  // the coordinates and scale change. Other edits remount the widgets in authored order.
+  function mountDraftWidgets(widgets) {
+    const art = (key, value) => (key === 'x' || key === 'y' || key === 'scale' ? undefined : value);
+    const move = JSON.stringify(layout.uiWidgets, art) === JSON.stringify(widgets, art);
+    layout.uiWidgets = widgets;
+    if (move) {
+      const byId = new Map(widgets.map(item => [item.id, item]));
+      for (const { container, spec } of spawnedUiWidgets) {
+        const next = byId.get(spec.id);
+        Object.assign(spec, { x: next.x, y: next.y, scale: next.scale });
+        const point = resolveUiWidgetCoords(spec);
+        container.x = point.x;
+        container.y = point.y;
+        container.scaleX = container.scaleY = next.scale ?? 1;
+      }
+      return;
+    }
+    for (const { container, spec } of spawnedUiWidgets) {
+      runtime.rawGame.remove(container);
+      entities.delete(spec.id);
+    }
+    spawnedUiWidgets.length = 0;
+    for (const spec of widgets) spawnUiWidgetOnStage(spec);
+  }
+
+  async function applyRetroLayout({ layout: next, playing, sceneId }) {
+    if (sceneId && !sceneDefs.has(sceneId)) throw Error('找不到指定的场景。');
+    const game = runtime.rawGame;
+    const widgets = next?.uiWidgets || [];
+    const switching = sceneId && sceneId !== activeSceneId;
+    const refresh = JSON.stringify(layout.uiWidgets) !== JSON.stringify(widgets);
+    layout.overrides = { ...next?.overrides };
+    if (switching) {
+      layout.uiWidgets = widgets;
+      await wing.scenes.goto(sceneId);
+    } else {
+      if (refresh) mountDraftWidgets(widgets);
+      applyScreenControls();
+    }
+    if (awaitingControls && !playing) {
+      // Give a deferred mount one bounded opportunity to finish loading its first texts.
+      for (let retry = 0; retry < 30; retry++) {
+        if (!awaitingControls && [...entities.values()].some(rec => rec.signature && shownOnStage(rec.node))) break;
+        await new Promise(resolve => setTimeout(resolve, 16));
+      }
+      awaitingControls = false;
+      game.pause();
+    }
+    if (runtime.pausedByStudio !== !playing) {
+      runtime.pausedByStudio = !playing;
+      // While editing, an initially hidden popup must be available for selection.
+      for (const { spec, container } of spawnedUiWidgets) {
+        if (spec.kind === 'popup-panel') container.visible = !playing || !spec.initialHidden;
+      }
+      if (playing) game.resume();
+      else game.pause();
+      followPause();
+    }
+    const { left, top, width, height } = game.canvas.getBoundingClientRect();
+    const rect = { left, top, width, height };
+    return {
+      designWidth: runtime.designWidth,
+      designHeight: runtime.designHeight,
+      rect,
+      currentScene: activeSceneId,
+      scenes: wing.scenes.list(),
+      boxes: retroBoxes(rect)
+    };
   }
 
   function getEntityScreenBoxes() {
@@ -4468,6 +4737,17 @@ function createWingController(mode, initialConfig, kit = null) {
       g.onTap(holder, () => press());
     }
     noteText(holder.label ?? holder, words, size);
+    if (identifyUi && (!screenSetUp || awaitingControls)) {
+      registerEntity(holder, {
+        kind: 'button',
+        kit: true,
+        role: 'ui',
+        layerKind: 'ui',
+        label: `按钮: ${words}`,
+        width,
+        height
+      });
+    }
     const control = {
       role,
       sprite: holder,
@@ -5451,13 +5731,19 @@ function createWingController(mode, initialConfig, kit = null) {
     if (anchor === 'center') {
       return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
     }
+    const clamp = (value, limit, span) => {
+      const margin = Math.min(limit / 2, (span * Math.abs(spec.scale ?? 1)) / 2 + 6);
+      return Math.round(Math.max(margin, Math.min(limit - margin, Number(value ?? limit / 2))));
+    };
     return {
-      x: Math.round(Math.max(w * 0.5 + 6, Math.min(dw - w * 0.5 - 6, Number(spec.x ?? dw * 0.5)))),
-      y: Math.round(Math.max(h * 0.5 + 6, Math.min(dh - h * 0.5 - 6, Number(spec.y ?? dh * 0.5))))
+      x: clamp(spec.x, dw, w),
+      y: clamp(spec.y, dh, h)
     };
   }
 
   function hitTestUiWidget(uw, px, py) {
+    // Plain text and panel art are decoration, even when drawn on top of a button.
+    if (uw?.spec.kind === 'label' || uw?.spec.kind === 'panel') return false;
     if (!uw?.container || uw.container.removed || uw.container.visible === false) return false;
     const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
     const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
@@ -5484,12 +5770,17 @@ function createWingController(mode, initialConfig, kit = null) {
     const g = runtime.rawGame;
     if (!g || (runtime.mode !== '2d' && !g.ui)) return null;
     if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
+    // Do not expand omitted defaults into the draft itself. Comparing a resize with the
+    // previous draft must not remount every widget or lose the state of an open modal.
+    if (retro) widgetSpec = { ...widgetSpec };
 
     const dw = runtime.designWidth || 960;
     const dh = runtime.designHeight || 540;
     const narrow = dw < 620;
 
     const defaults = {
+      label: { width: 180, height: 36, label: '文本', text: '文本', anchor: 'free', action: 'none', badge: '' },
+      panel: { width: 240, height: 120, label: '底板', text: '', anchor: 'free', action: 'none', badge: '' },
       'currency-bar': {
         width: narrow ? 148 : 176,
         height: 38,
@@ -5549,6 +5840,9 @@ function createWingController(mode, initialConfig, kit = null) {
     const uiLayer = g.ui || undefined;
     const container = g.sprite(undefined, uiLayer);
     const pos = resolveUiWidgetCoords(widgetSpec);
+    if (widgetSpec.kind === 'popup-panel' && widgetSpec.initialHidden && !runtime.pausedByStudio) {
+      container.visible = false;
+    }
     container.x = pos.x;
     container.y = pos.y;
     if (typeof widgetSpec.scale === 'number') {
@@ -5559,10 +5853,28 @@ function createWingController(mode, initialConfig, kit = null) {
     let labelNode = null;
     let badgeNode = null;
 
-    // Draw authentic Scale9 beveled commercial UI geometry
+    const decoration = widgetSpec.kind === 'panel' || widgetSpec.kind === 'label';
+    const panel = widgetSpec.kind === 'panel';
+    const background =
+      inkValue(widgetSpec.backgroundColor) ?? (panel ? (inkValue(widgetSpec.color) ?? 0x1e293b) : undefined);
+    const color = panel && !widgetSpec.backgroundColor ? 0xffffff : (inkValue(widgetSpec.color) ?? 0xffffff);
+    const accent = inkValue(widgetSpec.accentColor) ?? 0x65dcd1;
+    const darkInk = (accent >>> 16) * 299 + ((accent >>> 8) & 255) * 587 + (accent & 255) * 114 > 145000;
+    const radius = fallback =>
+      Number.isFinite(widgetSpec.radius)
+        ? Math.max(0, Math.min(widgetSpec.radius, w / 2, h / 2, fallback === 12 ? 18 : 64))
+        : fallback;
+    const fontSize = Math.max(1, Math.min(256, Number(widgetSpec.fontSize) || 0));
+    const size = fallback => (widgetSpec.fontSize ? fontSize : fallback);
+    // Draw the backing art for a panel, or the geometry of a commercial widget.
     g.sprite(gr => {
-      if (widgetSpec.kind === 'currency-bar') {
-        gr.beginFill(0x101820, 0.92)
+      if (widgetSpec.kind === 'label') return;
+      if (widgetSpec.kind === 'panel') {
+        gr.beginFill(background)
+          .drawRect(-w / 2, -h / 2, w, h)
+          .endFill();
+      } else if (widgetSpec.kind === 'currency-bar') {
+        gr.beginFill(background ?? 0x101820, 0.92)
           .drawRoundRect(-w / 2, -h / 2, w, h, 10)
           .endFill();
         gr.lineStyle(1.6, 0x65dcd1, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 10);
@@ -5576,10 +5888,10 @@ function createWingController(mode, initialConfig, kit = null) {
           .drawRoundRect(w / 2 - 30, -h / 2 + 5, 25, h - 10, 6)
           .endFill();
       } else if (widgetSpec.kind === 'hp-bar') {
-        gr.beginFill(0x101820, 0.9)
+        gr.beginFill(background ?? 0x101820, 0.9)
           .drawRoundRect(-w / 2, -h / 2, w, h, 8)
           .endFill();
-        gr.beginFill(0x10b981, 0.95)
+        gr.beginFill(background ?? 0x10b981, 0.95)
           .drawRoundRect(-w / 2 + 3, -h / 2 + 3, (w - 6) * 0.86, h - 6, 6)
           .endFill();
         gr.beginFill(0x6ee7b7, 0.35)
@@ -5592,58 +5904,70 @@ function createWingController(mode, initialConfig, kit = null) {
           .drawRect(-dw, -dh, dw * 2, dh * 2)
           .endFill();
         // Nine-slice modal backdrop & header ribbon
-        gr.beginFill(0x0b141b, 0.96)
-          .drawRoundRect(-w / 2, -h / 2, w, h, 12)
+        gr.beginFill(background ?? 0x0b141b, 0.96)
+          .drawRoundRect(-w / 2, -h / 2, w, h, radius(12))
           .endFill();
-        gr.beginFill(0x007f82, 0.95)
-          .drawRoundRect(-w / 2, -h / 2, w, 38, 12)
+        gr.beginFill(background === undefined ? 0x007f82 : shade(background, 0.12), 0.95)
+          .drawRoundRect(-w / 2, -h / 2, w, 38, radius(12))
           .endFill();
-        gr.lineStyle(2, 0x65dcd1, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 12);
-        // 2x3 Backpack / Gacha Item Slots (responsive to narrow portrait modal width)
-        const cols = 3;
-        const gapX = w < 310 ? 8 : 12;
-        const slotW = Math.min(86, Math.max(56, Math.floor((w - 32 - (cols - 1) * gapX) / cols)));
-        const slotH = 54;
-        const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
-        const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
-        for (let r = 0; r < 2; r++) {
-          for (let c = 0; c < cols; c++) {
-            const sx = startX + c * (slotW + gapX);
-            const sy = -h / 2 + 50 + r * (slotH + 10);
-            gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
-            gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
-            gr.beginFill(itemColors[r * 3 + c], 0.9)
-              .drawCircle(sx + slotW / 2, sy + slotH / 2, 13)
-              .endFill();
+        gr.lineStyle(2, accent, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, radius(12));
+        if (!widgetSpec.bodyText && widgetSpec.action !== 'close-popup') {
+          // 2x3 Backpack / Gacha Item Slots (responsive to narrow portrait modal width)
+          const cols = 3;
+          const gapX = w < 310 ? 8 : 12;
+          const slotW = Math.min(86, Math.max(56, Math.floor((w - 32 - (cols - 1) * gapX) / cols)));
+          const slotH = 54;
+          const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
+          const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < cols; c++) {
+              const sx = startX + c * (slotW + gapX);
+              const sy = -h / 2 + 50 + r * (slotH + 10);
+              gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
+              gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
+              gr.beginFill(itemColors[r * 3 + c], 0.9)
+                .drawCircle(sx + slotW / 2, sy + slotH / 2, 13)
+                .endFill();
+            }
           }
         }
         // Bottom claim CTA button inside modal
-        gr.beginFill(0x65dcd1)
-          .drawRoundRect(-78, h / 2 - 40, 156, 30, 8)
+        gr.beginFill(accent)
+          .drawRoundRect(-78, h / 2 - 40, 156, 30, Math.min(15, radius(8)))
           .endFill();
       } else {
         // Scale9 beveled button (bottom lip + main body + top highlight)
-        gr.beginFill(0x005254)
-          .drawRoundRect(-w / 2, -h / 2 + 3, w, h, 10)
+        gr.beginFill(background === undefined ? 0x005254 : shade(background, -0.35))
+          .drawRoundRect(-w / 2, -h / 2 + 3, w, h, radius(10))
           .endFill();
-        gr.beginFill(0x007f82)
-          .drawRoundRect(-w / 2, -h / 2, w, h - 3, 10)
+        gr.beginFill(background ?? 0x007f82)
+          .drawRoundRect(-w / 2, -h / 2, w, h - 3, radius(10))
           .endFill();
-        gr.beginFill(0x65dcd1, 0.25)
-          .drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, 7)
+        gr.beginFill(accent, 0.25)
+          .drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, Math.min(radius(7), (h - 6) * 0.22))
           .endFill();
-        gr.lineStyle(1.5, 0x65dcd1, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10);
+        gr.lineStyle(1.5, accent, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, radius(10));
       }
     }, container);
 
     // Label text
-    if (widgetSpec.kind === 'currency-bar') {
+    if (decoration) {
+      if (widgetSpec.text) {
+        labelNode = g.text(String(widgetSpec.text), {
+          size: size(24),
+          color,
+          align: 'center',
+          baseline: 'middle',
+          layer: container
+        });
+      }
+    } else if (widgetSpec.kind === 'currency-bar') {
       const coinsVal = wing.save.get('coins', 100);
       labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, {
         x: -4,
-        y: -8,
-        size: 14,
-        color: 0xffffff,
+        y: widgetSpec.fontSize ? -fontSize / 2 : -8,
+        size: size(14),
+        color,
         align: 'center',
         bold: true,
         layer: container
@@ -5652,18 +5976,45 @@ function createWingController(mode, initialConfig, kit = null) {
     } else if (widgetSpec.kind === 'popup-panel') {
       labelNode = g.text(widgetSpec.text, {
         x: 0,
-        y: -h / 2 + 10,
-        size: 15,
-        color: 0xffffff,
+        y: -h / 2 + (widgetSpec.fontSize ? 19 - fontSize / 2 : 10),
+        size: size(15),
+        color,
         align: 'center',
         bold: true,
         layer: container
       });
-      g.text('✨ 点击领取 +88 星币', {
+      if (widgetSpec.bodyText) {
+        const bodySize = Math.min(20, size(15));
+        const columns = Math.max(1, Math.floor((w - 32) / bodySize));
+        const rows = Math.max(1, Math.floor((h - 96) / (bodySize * 1.4)));
+        const lines = [];
+        for (const line of String(widgetSpec.bodyText).split('\n')) {
+          const chars = Array.from(line);
+          for (let start = 0; start < chars.length && lines.length <= rows; start += columns) {
+            lines.push(chars.slice(start, start + columns).join(''));
+          }
+          if (lines.length > rows) break;
+        }
+        if (lines.length > rows)
+          lines[rows - 1] =
+            Array.from(lines[rows - 1])
+              .slice(0, -1)
+              .join('') + '…';
+        g.text(lines.slice(0, rows).join('\n'), {
+          y: -6,
+          size: bodySize,
+          color,
+          align: 'center',
+          baseline: 'middle',
+          layer: container
+        });
+      }
+      const buttonText = widgetSpec.action === 'close-popup' ? '关闭' : '✨ 点击领取 +88 星币';
+      g.text(widgetSpec.buttonText ?? buttonText, {
         x: 0,
         y: h / 2 - 33,
         size: 13,
-        color: 0x0b141b,
+        color: darkInk ? 0x0b141b : 0xffffff,
         align: 'center',
         bold: true,
         layer: container
@@ -5671,9 +6022,9 @@ function createWingController(mode, initialConfig, kit = null) {
     } else {
       labelNode = g.text(widgetSpec.text, {
         x: 0,
-        y: -8,
-        size: widgetSpec.kind === 'hp-bar' ? 12 : 14,
-        color: 0xffffff,
+        y: widgetSpec.fontSize ? -fontSize / 2 : -8,
+        size: size(widgetSpec.kind === 'hp-bar' ? 12 : 14),
+        color,
         align: 'center',
         bold: true,
         layer: container
@@ -5708,7 +6059,7 @@ function createWingController(mode, initialConfig, kit = null) {
       role: 'ui-widget',
       kind: `ui-${widgetSpec.kind}`,
       layerKind: 'ui',
-      color: 0x65dcd1,
+      color: background ?? (decoration ? color : 0x65dcd1),
       width: w,
       height: h,
       isSpawnedProp: true,
@@ -6446,13 +6797,9 @@ function createWingController(mode, initialConfig, kit = null) {
               const modalEntry = spawnedUiWidgets.find(m => m.spec.kind === 'popup-panel');
               if (modalEntry?.container) {
                 modalEntry.container.visible = !modalEntry.container.visible;
-              } else {
-                wing.save.add('coins', 50, 100);
-                wing.juice.popup(uw.container.x, uw.container.y - 26, '+50 🪙 福利已领!', {
-                  color: 0xfde047,
-                  size: 17
-                });
               }
+            } else if (act === 'close-popup') {
+              uw.container.visible = false;
             } else if (act === 'claim-popup') {
               wing.save.add('coins', 88, 100);
               try {
@@ -7033,6 +7380,7 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   };
 
+  if (retro) api.applyRetroLayout = applyRetroLayout;
   if (typeof window !== 'undefined') {
     window.__wingController = api;
   }
@@ -7251,6 +7599,7 @@ export async function wingPlay3d(options) {
       } finally {
         ctrl.settleMusic();
       }
+      ctrl.spawnSavedLevelProps();
       ctrl.shell.afterSetup(g, { pauseButton });
       ctrl.finishRound();
     },

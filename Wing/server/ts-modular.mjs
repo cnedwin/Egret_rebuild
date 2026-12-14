@@ -714,7 +714,7 @@ export function listProjectSourceFiles(projectDir) {
       if (rel === 'types/egret') continue;
       if (entry.isDirectory()) {
         walk(rel);
-      } else if (/\.(ts|mjs|js|json|md)$/i.test(entry.name)) {
+      } else if (entry.isFile() && /\.(ts|mjs|js|json|md)$/i.test(entry.name)) {
         const content = fs.readFileSync(path.join(projectDir, rel), 'utf8');
         results.push({
           path: rel.replace(/\\/g, '/'),

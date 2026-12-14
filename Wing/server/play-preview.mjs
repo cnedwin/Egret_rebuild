@@ -901,6 +901,7 @@ export async function startPreview({
   workbenchPort,
   publicDir,
   resolveProject,
+  resolveEdit = () => undefined,
   withHistory = false,
   frameAncestors = () => [],
   serveStaticFile,
@@ -933,7 +934,7 @@ export async function startPreview({
           res.setHeader('Permissions-Policy', 'payment=()');
           res.setHeader('Content-Security-Policy', res.getHeader('Content-Security-Policy') + '; ' + historyPolicy);
         }
-        const revision = revisionFor(req, url, dir, id, withHistory, history);
+        const revision = revisionFor(req, url, dir, id, withHistory && !resolveEdit(id), history);
         const legacy = revision && !Object.hasOwn(revision, 'previewIdentity');
         const version = dir ? stageEngine(dir) : null;
         if (version || legacy) {
@@ -964,7 +965,8 @@ export async function startPreview({
       if (prefix === 'games-live' && validSegment(id) && parts.every(validSegment)) {
         const dir = resolveProject(id);
         const file = parts.join('/');
-        const revision = revisionFor(req, url, dir, id, withHistory, history);
+        const edit = resolveEdit(id);
+        const revision = revisionFor(req, url, dir, id, withHistory && !edit, history);
         if (dir && file === 'boot.json') {
           return sendJson(res, 200, await previewBoot(dir, id, revision));
         }
@@ -985,14 +987,20 @@ export async function startPreview({
           return;
         }
         const modulePath = dir && publicModule(dir, file);
-        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file));
+        // publicModule returns the physical path. Use the same root for extensionless imports
+        // when the workspace is reached through a directory alias (for example, macOS /var).
+        const moduleRoot = modulePath && fs.realpathSync.native(dir);
+        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(moduleRoot, file));
         const asset =
           parts[0] === 'assets' &&
           /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
-            const code = transpileModuleForLiveStage(target, dir);
+            const code =
+              edit?.filePath === file
+                ? transpileModuleTextForLiveStage(edit.content, target, moduleRoot)
+                : transpileModuleForLiveStage(target, moduleRoot);
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;

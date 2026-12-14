@@ -3491,6 +3491,12 @@ input[type="range"] {
   }
 }
 
+@media (min-width: 761px) and (max-width: 930px) {
+  .topbar-actions { gap: 4px; }
+  .topbar-actions .tb-button { padding-inline: 7px; }
+  .brand-cluster { gap: 6px; }
+  .brand-cluster .project-switcher-select { min-width: 80px; }
+}
 @media (max-width: 980px) {
   .brand-title-group {
     display: none;
@@ -3532,6 +3538,7 @@ input[type="range"] {
 
   .brand-cluster .project-switcher-select {
     flex: 1 1 auto;
+    min-width: 0;
     max-width: none;
   }
 
@@ -3547,7 +3554,10 @@ input[type="range"] {
     display: inline;
   }
 
+  .topbar-actions .tb-button, .topbar-actions .segmented button { padding-inline: 6px; }
   .topbar-actions {
+    gap: 5px;
+    flex-wrap: wrap;
     flex: 1 1 100%;
     justify-content: flex-end;
   }

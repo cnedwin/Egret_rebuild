@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Edit game UI, animation and TypeScript in Wing Retro",
+    "body": "Arrange controls on a live scene, edit Spine 4.3 bone keys and preview TypeScript drafts alongside the game. Check completions against the project engine, format on save and request AI suggestions for the current selection. Templates keep their originals."
+  },
+  "zh": {
+    "title": "Wing 增加复古模式，可视化编辑界面、骨骼动画和 TypeScript",
+    "body": "在实际场景里设计弹窗和按钮，调整 Spine 4.3 骨骼关键帧。源码编辑器按工程版本提示白鹭 API，自动编译并运行 TypeScript 草稿，保存时自动排版。可针对选中内容请求 AI 协助，内置模板保留原件。"
+  }
+}
