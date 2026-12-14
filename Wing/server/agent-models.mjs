@@ -72,7 +72,7 @@ export function defaultModel(kind, phase, models = agentModels(kind)) {
  * the defaults. A model the agent no longer lists, or an effort it does not take, gives way to the default; '' leaves
  * the choice to the agent's own settings.
  */
-export function agentChoice(raw, kind, phase, models = agentModels(kind)) {
+export function agentChoice(raw, kind, phase, models = agentModels(kind), creative = false) {
   const saved = raw?.studioAgents?.[kind]?.[phase] || {};
   const efforts = AGENT_EFFORTS[kind] || [];
   const listed = slug => slug === '' || !models.length || models.some(model => model.slug === slug);
@@ -82,7 +82,11 @@ export function agentChoice(raw, kind, phase, models = agentModels(kind)) {
       : defaultModel(kind, phase, models);
   const offered = models.find(entry => entry.slug === model)?.efforts;
   const takes = effort => efforts.includes(effort) && (!offered?.length || offered.includes(effort));
-  const wanted = typeof saved.effort === 'string' ? saved.effort : DEFAULT_EFFORTS[phase] || '';
+  // Only opt into premium effort when this account advertises it and the turn owns art direction.
+  // A fixed choice, including the CLI's own default (''), takes precedence.
+  const peak =
+    creative && kind === 'codex' && ['plan', 'build', 'review'].includes(phase) && offered?.includes('ultra');
+  const wanted = typeof saved.effort === 'string' ? saved.effort : peak ? 'ultra' : DEFAULT_EFFORTS[phase] || '';
   const effort = wanted === '' || takes(wanted) ? wanted : takes(DEFAULT_EFFORTS[phase]) ? DEFAULT_EFFORTS[phase] : '';
   return { model, effort };
 }

@@ -162,6 +162,10 @@
     #scrub-overlay.visible {
       display: flex;
     }
+    /* Restore the inspection view and its annotations when the private replay ends. */
+    .watching-replay :is(#inspect-layer, #marks-canvas, #scrub-overlay) {
+      visibility: hidden;
+    }
     #scrub-overlay img {
       width: 100%;
       height: 100%;
@@ -254,7 +258,11 @@
     // databases and caches it opens are its own, each under a name of its own; the game's own saves are neither listed,
     // read nor changed, and the game, played as itself, sees none of the draft's. It runs before the game's modules
     // load. A worker the game starts is not covered.
+    // A historical stage holds both forms of Web Storage only in that frame, and scopes
+    // databases and caches to the project and revision. This separates ordinary game
+    // saves on the same preview origin. It is not a sandbox for untrusted code.
     (() => {
+      'use strict';
       const params = new URLSearchParams(location.search);
       // The phone layout test runs the Web game in its own save namespace, apart from agent drafts.
       const preview = params.get('preview');
@@ -269,22 +277,28 @@
           top: 10, right: innerWidth - 12, bottom: 42, left: innerWidth - 99, width: 87, height: 32
         };
       }
-      const draft = phone || params.get('draft') === '1';
+      const compare = params.has('rev');
+      const draft = compare || phone || params.get('draft') === '1';
       const DRAFTS = 'wing-draft:';
       const TESTS = preview === 'douyin' ? 'wing-douyin:' : 'wing-wechat:';
-      const prefix = `${phone ? TESTS : DRAFTS}${params.get('project') || ''}:`;
-      const drafted = name => typeof name === 'string' && (name.startsWith(DRAFTS) || name.startsWith('wing-wechat:') || name.startsWith('wing-douyin:'));
+      const HISTORY = 'wing-compare:';
+      const prefix = compare
+        ? `${HISTORY}${encodeURIComponent(params.get('project') || 'inkfeather-seven')}:${encodeURIComponent(params.get('rev'))}:`
+        : `${phone ? TESTS : DRAFTS}${params.get('project') || ''}:`;
+      const drafted = name => typeof name === 'string' &&
+        [DRAFTS, HISTORY, 'wing-wechat:', 'wing-douyin:'].some(namespace => name.startsWith(namespace));
       // The names the page gives, as they are kept; whether a name kept is the page's own; the name the page gave it.
       const named = draft ? name => prefix + String(name) : name => name;
       const ours = draft ? name => typeof name === 'string' && name.startsWith(prefix) : name => !drafted(name);
       const given = draft ? name => name.slice(prefix.length) : name => name;
-      const earlier = name => !phone && typeof name === 'string' && name.startsWith(DRAFTS) && !name.startsWith(prefix);
+      const earlier = name => !compare && !phone && typeof name === 'string' && name.startsWith(DRAFTS) && !name.startsWith(prefix);
       // IndexedDB and the Cache API are shared by every page of the preview's origin, the game's own and the draft's
       // (`openIndexedDBSaveStorage`, `openBrowserBundleCache`). The draft's databases and caches go by names of its own,
       // and are told to it by the names it gave them; the game's page lists and searches only its own. Those an earlier
       // draft of another copy left are removed when a draft loads: the saves of a version being made are not kept.
       try {
         const factory = window.IDBFactory?.prototype;
+        if (compare && !factory && window.indexedDB) return;
         if (factory) {
           const { open, deleteDatabase, databases } = factory;
           if (draft) {
@@ -313,7 +327,7 @@
                 .call(this)
                 .then(all => all.filter(info => ours(info.name)).map(info => ({ ...info, name: given(info.name) })));
             };
-            if (draft) {
+            if (draft && !compare) {
               databases
                 .call(window.indexedDB)
                 .then(all => all.filter(info => earlier(info.name)))
@@ -322,9 +336,12 @@
             }
           }
         }
-      } catch {}
+      } catch {
+        if (compare) return;
+      }
       try {
         const caches = window.CacheStorage?.prototype;
+        if (compare && !caches && window.caches) return;
         if (caches) {
           const { open, has, keys, match } = caches;
           const drop = caches.delete;
@@ -355,60 +372,74 @@
             }
             return undefined;
           };
-          if (draft && window.caches) {
+          if (draft && !compare && window.caches) {
             keys
               .call(window.caches)
               .then(all => all.filter(earlier).forEach(one => drop.call(window.caches, one).catch(() => {})))
               .catch(() => {});
           }
         }
-      } catch {}
-      if (!draft) return;
-      let store;
-      try {
-        store = window.sessionStorage;
       } catch {
-        return;
+        if (compare) return;
       }
-      const keys = () => {
-        const found = [];
-        for (let at = 0; at < store.length; at++) {
-          const key = store.key(at);
-          if (key !== null && key.startsWith(prefix)) found.push(key.slice(prefix.length));
-        }
-        return found;
-      };
-      const own = {
-        get length() {
-          return keys().length;
-        },
-        key: index => keys()[index] ?? null,
-        getItem: key => store.getItem(prefix + String(key)),
-        setItem: (key, value) => store.setItem(prefix + String(key), String(value)),
-        removeItem: key => store.removeItem(prefix + String(key)),
-        clear: () => keys().forEach(key => store.removeItem(prefix + key))
-      };
-      // Read and written as a Storage is, by its methods or by its keys as properties.
-      const storage = new Proxy(own, {
-        get: (target, name) =>
-          name in target ? target[name] : typeof name === 'string' ? (target.getItem(name) ?? undefined) : undefined,
-        set: (target, name, value) => {
-          if (typeof name === 'string' && !(name in target)) target.setItem(name, value);
-          return true;
-        },
-        deleteProperty: (target, name) => {
-          if (typeof name === 'string') target.removeItem(name);
-          return true;
-        },
-        has: (target, name) => name in target || (typeof name === 'string' && target.getItem(name) !== null),
-        ownKeys: () => keys(),
-        getOwnPropertyDescriptor: (target, name) => {
-          const value = typeof name === 'string' ? target.getItem(name) : null;
-          return value === null ? undefined : { value, enumerable: true, configurable: true, writable: true };
-        }
-      });
+      if (!draft) return;
+      function storageView() {
+        const memory = compare ? new Map() : null;
+        const store = compare ? null : window.sessionStorage;
+        const keys = () => {
+          if (memory) return Array.from(memory.keys());
+          const found = [];
+          for (let at = 0; at < store.length; at++) {
+            const key = store.key(at);
+            if (key !== null && key.startsWith(prefix)) found.push(key.slice(prefix.length));
+          }
+          return found;
+        };
+        const own = {
+          get length() {
+            return keys().length;
+          },
+          key: index => keys()[index] ?? null,
+          getItem: key => memory ? (memory.get(String(key)) ?? null) : store.getItem(prefix + String(key)),
+          setItem(key, value) {
+            if (memory) memory.set(String(key), String(value));
+            else store.setItem(prefix + String(key), String(value));
+          },
+          removeItem(key) {
+            if (memory) memory.delete(String(key));
+            else store.removeItem(prefix + String(key));
+          },
+          clear: () => keys().forEach(key => own.removeItem(key))
+        };
+        // Read and written as a Storage is, by its methods or by its keys as properties.
+        return new Proxy(own, {
+          get: (target, name) =>
+            name in target ? target[name] : typeof name === 'string' ? (target.getItem(name) ?? undefined) : undefined,
+          set: (target, name, value) => {
+            if (typeof name === 'string' && !(name in target)) target.setItem(name, value);
+            return true;
+          },
+          deleteProperty: (target, name) => {
+            if (typeof name === 'string') target.removeItem(name);
+            return true;
+          },
+          has: (target, name) => name in target || (typeof name === 'string' && target.getItem(name) !== null),
+          ownKeys: keys,
+          getOwnPropertyDescriptor: (target, name) => {
+            const value = typeof name === 'string' ? target.getItem(name) : null;
+            return value === null ? undefined : { value, enumerable: true, configurable: true, writable: true };
+          }
+        });
+      }
       try {
-        Object.defineProperty(window, 'localStorage', { configurable: true, get: () => storage });
+        const local = storageView();
+        Object.defineProperty(window, 'localStorage', { configurable: true, get: () => local });
+        if (compare) {
+          const session = storageView();
+          Object.defineProperty(window, 'sessionStorage', { configurable: true, get: () => session });
+          window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
+          Object.defineProperty(window, '__WING_COMPARISON__', { value: true });
+        }
       } catch {}
     })();
   </script>
@@ -871,6 +902,22 @@
       }
     });
 
+    // The preview may install capture listeners for its own pause menu and save buttons.
+    // Block new interactions during playback. Let releases through to clear held controls.
+    window.addEventListener('wing-stage-event', e => {
+      if (e.detail?.type?.startsWith('replay-')) {
+        document.documentElement.classList.toggle('watching-replay', Boolean(window.__wingController?.runtime?.replaying));
+      }
+    });
+    function guardReplay(e) {
+      if (!window.__wingController?.runtime?.replaying) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    for (const type of ['keydown', 'pointerdown', 'pointermove', 'mousedown', 'touchstart', 'click', 'wheel']) {
+      window.addEventListener(type, guardReplay, { capture: true, passive: false });
+    }
+
     window.addEventListener('keydown', (e) => {
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
@@ -1033,24 +1080,19 @@
         ctrl.setPaused(false);
         await ctrl.runtime.rawGame?.restart();
       } else if (msg.type === 'replay-recent') {
-        scrubOverlay.classList.remove('visible');
-        inspectLayer.classList.remove('active', 'placing', 'marking');
-        editTool = 'move';
-        clearMarks();
-        const seconds = msg.seconds || 5;
-        const frames = Math.max(60, Math.min(900, Math.round(seconds * 60)));
-        const exportedInputs = Array.isArray(msg.inputs) && msg.inputs.length > 0
-          ? msg.inputs
-          : ctrl.runtime?.currentRunInputs?.slice(-frames) || [];
-        if (msg.broadcastToCompare && exportedInputs.length > 0) {
+        const seconds = msg.seconds ?? 5;
+        // Never substitute this stage's current run for an old input-only comparison.
+        const requested = Object.hasOwn(msg, 'replay') ? (msg.replay ?? null)
+          : Object.hasOwn(msg, 'inputs') ? null : undefined;
+        const replay = await ctrl.replayRecentInputs(seconds, requested);
+        if (replay && msg.broadcastToCompare) {
           window.parent.postMessage({
             source: 'egret-wing-stage',
             type: 'forward-compare-replay',
             seconds,
-            inputs: exportedInputs
+            replay
           }, '*');
         }
-        await ctrl.replayRecentInputs(seconds, exportedInputs);
       } else if (msg.type === 'marks-undo') {
         drawing = null;
         marks.pop();
@@ -1100,10 +1142,29 @@
       }
     });
 
+    // Loading an agent draft does not mean it has been played. Report one trusted
+    // interaction after boot, with no key, pointer position or other input data.
+    let ready = false;
+    if (params.get('draft') === '1') {
+      const tried = e => {
+        const runtime = window.__wingController?.runtime;
+        if (!ready || !runtime?.rawGame || runtime.pausedByStudio || runtime.replaying || !e.isTrusted) return;
+        if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+        if (['Shift', 'Control', 'Meta', 'Alt', 'Tab'].includes(e.key)) return;
+        window.removeEventListener('keydown', tried, true);
+        window.removeEventListener('pointerdown', tried, true);
+        window.parent.postMessage({ source: 'egret-wing-stage', type: 'draft-input' }, '*');
+      };
+      window.addEventListener('keydown', tried, true);
+      window.addEventListener('pointerdown', tried, true);
+    }
+
     try {
+      if (params.has('rev') && !window.__WING_COMPARISON__) throw Error('无法隔离历史舞台的存档，已停止对照。');
       const query = new URLSearchParams({ v: String(rev) });
       if (params.has('rev')) query.set('rev', params.get('rev'));
       await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
+      ready = true;
     } catch (err) {
       // Every cause down the chain, as an engine error says only that its cause is in `cause`: the innermost names
       // what refused, as a browser's graphics that did not start.

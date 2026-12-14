@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Wing starts a playable draft directly and compares recorded actions",
+    "body": "Start a core game from a brief or choose guided creation. Save a short replay in Echoes Beneath Ice and Kitewake, compare compatible revisions and check framing in 3D playtests. Reuse explicitly approved gameplay checks and review paired benchmark screenshots offline."
+  },
+  "zh": {
+    "title": "Wing 支持直接制作可玩草稿与操作回放对照",
+    "body": "一句描述就能开始制作核心玩法，也可选择分步创作。《冰下还声》和《霞渡放鸢》支持保存操作片段，兼容的版本可以双屏对照。3D 试玩新增取景检查，还可复用经确认的玩法检查，并离线盲评两轮创作的截图。"
+  }
+}

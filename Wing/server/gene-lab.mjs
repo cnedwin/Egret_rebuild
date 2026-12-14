@@ -103,6 +103,7 @@ function forProject(card, context) {
   if (card.id === 'combo-fever' && context.turnBoard)
     return {
       ...card,
+      variant: 'turnBoard',
       action: '只数同一回合里玩家主动完成的连续交换。达到门槛后强化下一次可选行动，自动连消不重复计数。',
       tradeoff: '让玩家可以停下思考。换错只中断连击，不扣除已经拿到的资源。',
       check: '比较一次交换带来的自动连消和两次主动交换。中间暂停思考，核对预览和实际结算，再试一次中断。'
@@ -110,6 +111,7 @@ function forProject(card, context) {
   if (card.id === 'narrow-escape' && context.chargeDash)
     return {
       ...card,
+      variant: 'chargeDash',
       action:
         '按现有闪避充能或冷却结算。临近命中时成功闪开，缩短部分回充时间，每次闪避最多奖励一次。单人局可用短暂慢放反馈，尊重减少动态设置。',
       tradeoff: '空闪和提前闪避维持原有消耗。不得改动生命值、无敌窗口或引入新资源。',
@@ -118,6 +120,7 @@ function forProject(card, context) {
   if (card.id === 'day-weather' && context.mergeMarket)
     return {
       ...card,
+      variant: 'mergeMarket',
       action: '让局内时段改变一项合成或交单取舍，用已有资源显示两种收益。经营操作可以推进时段。',
       tradeoff: '保留首单引导和原有收益。避免让玩家等时钟，天气不能挡住格位、订单或操作。',
       check: '在不同时段完成同一笔合成或交单，比较两次收支。试试不等时段切换能否继续经营。'
@@ -148,6 +151,58 @@ function entry({ id, name }, reason) {
 }
 const bounded = n => Math.max(-3, Math.min(3, Number(n) || 0));
 
+// Each approved question must still describe the decision that was tested. Older trials
+// saved the sentence itself. Accept an exact match, but always emit the built-in wording.
+function trialCardFor(record) {
+  const card = describe(record.id);
+  if (!card) return null;
+  const adapted = forProject(card, { turnBoard: true, chargeDash: true, mergeMarket: true });
+  if (record.variant === undefined && record.check !== undefined)
+    return [card, adapted].find(item => item.check === record.check);
+  const variant = record.variant ?? 'base';
+  if (variant === 'base') return card;
+  return variant === adapted.variant ? adapted : null;
+}
+const lessonId = ({ id, variant = 'base' }) => (variant === 'base' ? id : id + ':' + variant);
+
+// Newest vote first. Repeated comparisons by the same source never provide independent evidence.
+export function playtestLessons(book, genre) {
+  if (!genre || genre === 'unknown') return [];
+  const counts = new Map();
+  for (const vote of Array.isArray(book?.comparisons) ? book.comparisons : []) {
+    if (vote?.genre !== genre || typeof vote.owner !== 'string' || !vote.owner.trim() || typeof vote.keep !== 'boolean')
+      continue;
+    const card = trialCardFor({ id: vote.id, variant: vote.variant });
+    if (!card?.check) continue;
+    const key = lessonId(card);
+    const tally = counts.get(key) ?? { card, votes: new Map() };
+    if (!tally.votes.has(vote.owner)) tally.votes.set(vote.owner, vote.keep);
+    counts.set(key, tally);
+  }
+  return [...counts].flatMap(([id, { card, votes }]) => {
+    if (votes.size < 2 || [...votes.values()].includes(false)) return [];
+    return [
+      {
+        id,
+        name: card.name,
+        check: card.check,
+        count: votes.size,
+        enabled: book?.enabledChecks?.[genre]?.includes(id) === true
+      }
+    ];
+  });
+}
+
+export function lessonBrief(book, genre) {
+  const checks = playtestLessons(book, genre)
+    .filter(item => item.enabled)
+    .slice(0, 2);
+  return checks.length
+    ? 'Optional creator-approved checks only when this game already has the action. Never add the action for a check.\n' +
+        checks.map(item => '- ' + item.check).join('\n')
+    : '';
+}
+
 export function buildGeneLab(input) {
   const { project, sourceFiles = [], tasteProfile = {}, notebook = {} } = input;
   const files = playableFiles(sourceFiles);
@@ -170,12 +225,12 @@ export function buildGeneLab(input) {
   const discoveries = [...detected.values()].filter(d => !learned.some(l => d.id === l.id)).slice(0, 6);
   const digest = signature(input);
   const record = notes.trial;
-  const trialCard = record && describe(record.id);
+  const trialCard = record && trialCardFor(record);
   const trial = trialCard
     ? {
         id: record.id,
         name: trialCard.name,
-        check: record.check || forProject(trialCard, context).check,
+        check: trialCard.check,
         sourceId: record.sourceId,
         sourceScope: record.sourceScope,
         state: record.digest !== digest ? 'stale' : record.state
@@ -183,7 +238,7 @@ export function buildGeneLab(input) {
     : null;
 
   function consider(item, score, reason) {
-    const weight = bounded(preferences[item.id]);
+    const weight = bounded(preferences[lessonId(item)]);
     const latest = notes.lastVariant;
     const retry = latest?.id === item.id && latest.digest === digest ? followUps[latest.state] : undefined;
     ranked.push({
@@ -251,7 +306,9 @@ export function buildGeneLab(input) {
         sourceChanged: notes.lastVariant.digest !== digest
       }
     : null;
+  const lessons = playtestLessons(notebook, genre);
   const version = hash([
+    lessons,
     scope,
     digest,
     project.controls,
@@ -268,6 +325,7 @@ export function buildGeneLab(input) {
     scope,
     digest,
     comparison,
+    lessons,
     sourceId: project.id,
     genre,
     quiet: tasteProfile.proactivityMode === 'quiet',
@@ -308,7 +366,7 @@ export function startGeneTrial(notebook, lab, id, after) {
     sourceId: lab.sourceId,
     sourceScope: lab.scope,
     genre: lab.genre,
-    check: proposal.check,
+    variant: proposal.variant ?? 'base',
     digest: signature(after),
     state: 'pending'
   };
@@ -329,7 +387,10 @@ export function applyGeneFeedback(notebook, lab, action, id, version, compared =
   const inList = list => list.some(item => item.id === id);
   const add = list => [...new Set([...(list || []), id])];
   const remove = list => (list || []).filter(item => item !== id);
-  if (action === 'hide' && inList([...lab.suggestions, ...lab.alternatives])) {
+  if (['use-check', 'drop-check'].includes(action) && inList(lab.lessons)) {
+    const checks = (book.enabledChecks ??= {});
+    checks[lab.genre] = action === 'use-check' ? add(checks[lab.genre]) : remove(checks[lab.genre]);
+  } else if (action === 'hide' && inList([...lab.suggestions, ...lab.alternatives])) {
     notes.hidden = add(notes.hidden);
     notes.restored = remove(notes.restored);
   } else if (action === 'restore' && inList(lab.hidden)) {
@@ -339,7 +400,11 @@ export function applyGeneFeedback(notebook, lab, action, id, version, compared =
     book.learned = add(book.learned);
   } else if (action === 'forget' && inList(lab.learned)) {
     book.learned = remove(book.learned);
-    for (const scores of Object.values(book.affinity || {})) delete scores[id];
+    book.comparisons = (book.comparisons || []).filter(vote => vote.id !== id);
+    for (const genre of Object.keys(book.enabledChecks || {}))
+      book.enabledChecks[genre] = book.enabledChecks[genre].filter(key => key !== id && !key.startsWith(id + ':'));
+    for (const scores of Object.values(book.affinity || {}))
+      for (const key of Object.keys(scores)) if (key === id || key.startsWith(id + ':')) delete scores[key];
     for (const local of Object.values(book.projects)) {
       if (local.hidden) local.hidden = remove(local.hidden);
       if (local.restored) local.restored = remove(local.restored);
@@ -358,8 +423,24 @@ export function applyGeneFeedback(notebook, lab, action, id, version, compared =
     if (recent?.scope === lab.scope) recent.state = notes.trial.state;
     // Exposure problems and failed builds are not votes against the mechanic.
     if (!keep && action !== 'reject') return book;
-    const weights = ((book.affinity ??= {})[notes.trial.genre] ??= {});
-    weights[id] = bounded((weights[id] || 0) + (keep ? 1 : -1));
+    const { sourceScope: owner, genre } = notes.trial;
+    const card = trialCardFor(notes.trial);
+    if (!card) throw new GeneConflict();
+    const key = lessonId(card),
+      variant = card.variant ?? 'base';
+    let delta = keep ? 1 : -1;
+    if (owner && genre && genre !== 'unknown') {
+      const prior = Array.isArray(book.comparisons) ? book.comparisons : [];
+      const same = vote =>
+        vote?.owner === owner && vote.genre === genre && vote.id === id && (vote.variant ?? 'base') === variant;
+      const previous = prior.find(same);
+      if (previous) delta -= previous.keep ? 1 : -1;
+      book.comparisons = [{ id, variant, owner, genre, keep }, ...prior.filter(vote => !same(vote))].slice(0, 128);
+      if (!keep && book.enabledChecks?.[genre])
+        book.enabledChecks[genre] = book.enabledChecks[genre].filter(value => value !== key);
+    }
+    const weights = ((book.affinity ??= {})[genre] ??= {});
+    weights[key] = bounded((weights[key] || 0) + delta);
   } else throw new GeneConflict();
   return book;
 }

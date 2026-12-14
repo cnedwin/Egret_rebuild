@@ -1,4 +1,4 @@
-import type { GameState } from './state.ts';
+import { fresh, restore, snapshot, type GameState } from './state.ts';
 import type { CombatInput, CombatEvent } from './duelInput.ts';
 import { constrain, direction, moveHero } from './footwork.ts';
 import { advanceKeeper, advanceShot, keeperContact, keeperDamage } from './keeper.ts';
@@ -80,4 +80,27 @@ export function step(s: GameState, input: CombatInput = {}): CombatEvent[] {
         closeRiposte(s);
     }
     return events;
+}
+
+/** Reuse the save validator but never load a clip into the player's journey. */
+export function duelReplay(live: GameState) {
+    return {
+        id: 'ice/v1/'+live.bossId,
+        // Save acknowledgements belong to the device. Neither is a combat rule or a replay side effect.
+        capture: (copy = live) => ({ ...snapshot(copy), tutorialDefense:false, victoryRecorded:false }),
+        restore(raw: unknown) {
+            const copy = fresh();
+            if (!restore(raw,copy) || copy.bossId !== live.bossId || copy.practice !== live.practice ||
+                copy.campaignStage !== 'duel' || copy.outcome !== 'playing') throw Error('Incompatible duel checkpoint');
+            return copy;
+        },
+        advance(copy: GameState, input: CombatInput) {
+            if (!input || typeof input !== 'object' || Array.isArray(input) ||
+                !Object.entries(input).every(([key,value]) => key === 'x' || key === 'z'
+                    ? Number.isFinite(value) && Math.abs(value) <= 1.000001
+                    : ['light','heavy','dodge','guard','ultimate','execute'].includes(key) && typeof value === 'boolean'))
+                throw Error('Invalid duel input');
+            return step(copy,input);
+        }
+    };
 }

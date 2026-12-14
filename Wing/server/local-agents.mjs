@@ -746,7 +746,11 @@ export async function tryRunLocalAgentCli(
         try {
           logged = !textOnly && kind === 'codex' ? codexSessionModel(threadId || resume) : null;
         } catch {}
-        const ran = logged || (ranModel || model || effort ? { model: ranModel || model, effort } : null);
+        const ran =
+          logged ||
+          (ranModel || model || effort
+            ? { model: ranModel || model, effort, receipt: ranModel ? 'model-only' : 'requested' }
+            : null);
         return {
           ok: true,
           text,

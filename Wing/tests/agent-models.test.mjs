@@ -91,6 +91,21 @@ test('each phase has its model and effort, the creator may choose others, and wh
   );
 });
 
+test('only eligible art turns spend extra effort and explicit defaults always win', () => {
+  const models = [{ slug: 'artist', description: 'most capable', efforts: ['high', 'medium', 'ultra'] }];
+  assert.equal(agentChoice({}, 'codex', 'build', models, true).effort, 'ultra');
+  assert.equal(agentChoice({}, 'codex', 'build', models, false).effort, 'high');
+  assert.equal(agentChoice({}, 'codex', 'fix', models, true).effort, 'medium');
+  assert.equal(agentChoice({}, 'codex', 'review', models, true).effort, 'ultra');
+  assert.equal(agentChoice({}, 'codex', 'review', [], true).effort, 'high');
+  for (const effort of ['', 'high'])
+    assert.equal(
+      agentChoice({ studioAgents: { codex: { build: { model: 'artist', effort } } } }, 'codex', 'build', models, true)
+        .effort,
+      effort
+    );
+});
+
 test('a choice reaches the agent as its own options, and a deep effort has longer to think', () => {
   assert.deepEqual(agentArgs('codex', { model: 'best', effort: 'xhigh' }), [
     '-c',

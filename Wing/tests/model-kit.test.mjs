@@ -486,7 +486,7 @@ test('the two models the kit shows the agent at its top are sound, and a kind is
 test('a 3D game is given the kit, and every model of the 3D skeletons is sound', async t => {
   const fs = await import('node:fs');
   const os = await import('node:os');
-  const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
+  const { prepareStudioWorkspace, STUDIO_DIR } = await import('../server/game-studio.mjs');
   const { MODEL_KIT_FILE, modelKitSource, writeModelKit } = await import('../server/model-kit.mjs');
   const made = [];
   const samples = {
@@ -501,8 +501,10 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
     const { task } = prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
     assert.equal(fs.readFileSync(path.join(dir, MODEL_KIT_FILE), 'utf8'), modelKitSource(), name);
     // Its model is the slot's: exported into a .glb for the slot, it had been frozen and hidden from the check.
-    assert.match(task, /Do not export it to a\s+`\.glb` for its own slot/, name);
-    assert.match(task, /kit has `loft` and `smooth` before using them/, name);
+    assert.match(task, /\.wing\/studio\/art\.md/, name);
+    const art = fs.readFileSync(path.join(dir, STUDIO_DIR, 'art.md'), 'utf8');
+    assert.match(art, /Do not export it to a\s+`\.glb` for its own slot/, name);
+    assert.match(art, /kit has `loft` and `smooth` before using them/, name);
     const models = await import(pathToFileURL(path.join(dir, 'src', 'models.ts')).href);
     for (const kind of kinds(models)) {
       made.push(kind.kind);

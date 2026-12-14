@@ -25,7 +25,7 @@ import { landscapePigment } from './woodcut.ts';
 import { slotFile } from './hudArt.ts';
 
 const DEG=180/Math.PI;
-type WorldOptions={title?:boolean;yaw?:number;pitch?:number;compact?:boolean};
+type WorldOptions={title?:boolean;replay?:boolean;yaw?:number;pitch?:number;compact?:boolean};
 type ModelRig=ReturnType<typeof makeFighter>;
 function jointPosition(node:ModelRig['shell']){
   if(!node)return;
@@ -238,7 +238,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       if(ev.kind==='executeHit'&&!quiet)impact.start(bx,1.17,bz,1.69);
       if(ev.kind==='execution'||ev.kind==='ultimate')wing.act(hero,'attack');
       if(ev.kind==='executeHit'){if(!cutFall)wing.act(boss,'hit');bossFlash=calm()?0:.074;}
-      if(ev.kind==='phaseBreak'&&!calm())game.shake(tune(wing,'lakeBreakShake'),tune(wing,'lakeShakeSeconds'));
+      if(ev.kind==='phaseBreak'&&!options.replay&&!calm())game.shake(tune(wing,'lakeBreakShake'),tune(wing,'lakeShakeSeconds'));
       if(ev.kind==='phaseRise')wing.act(boss,'idle');
       if(ev.kind==='floodHit'){
         heroFlash=calm()?0:.06;heroHit=.19;wing.act(hero,'hit');
@@ -274,7 +274,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
           postureFalls?1.48:hard?1.25:ev.kind==='block'?.63:.90);
         if(hard&&!quiet)game.burst(contactX,.09,contactZ,{count:9,color:0x86dbff,size:.046,speed:2.2,life:.35});
         game.burst(victim.x+.26*dx/dist,toBoss?1.5:1.18,victim.z+.26*dz/dist,{size:hard?.064:.048,speed:hard?3.3:2.4,life:.29,count:calm()?2:hard?12:8,color:ev.kind==='block'?0xffcc82:toBoss?0xeaf6e6:0xf39c6d});
-        if(!calm()&&!parryContact&&!riposte.holding&&(!wing.autoplay||state.bossIndex===0)){
+        if(!options.replay&&!calm()&&!parryContact&&!riposte.holding&&(!wing.autoplay||state.bossIndex===0)){
           game.hitStop(tune(wing,hard?'heavyHitStop':'lightHitStop')*
             (ev.kind==='block'?.56:postureFalls?1.20:1));
           if(hard||!toBoss||postureFalls)game.shake(tune(wing,'hitShake')*

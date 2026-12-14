@@ -7,6 +7,87 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { MemoryEngine } from '../server/memory-engine.mjs';
+test('local action records expire without deleting thumbnails, leaving originals or leaking to agent briefs', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sparks-'));
+  const prev = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  t.after(() => {
+    if (prev === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = prev;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const game = path.join(home, 'original');
+  fs.mkdirSync(game);
+  const store = new MemoryEngine(home, () => game);
+  const packet = {
+    version: 1,
+    projectId: 'game',
+    id: 'test-1',
+    scene: 'play',
+    stepSeconds: 1 / 60,
+    checkpoint: { name: 'private test state' },
+    actions: [{}],
+    expected: {},
+    skip: 0
+  };
+  const save = replay =>
+    store.captureSpark({ projectId: 'game', replay, text: 'keep', snapshotDataUrl: 'image', revision: 7 }, true);
+  for (const invalid of [
+    { projectId: 'other' },
+    { stepSeconds: 0 },
+    { skip: 1 },
+    { actions: [null] },
+    { actions: [{ n: 'x'.repeat(4097) }] },
+    { checkpoint: JSON.parse('{"__proto__":{}}') },
+    { expected: { n: 'x'.repeat(160000) } }
+  ])
+    save({ ...packet, ...invalid });
+  assert.equal(
+    store.stageSparks('game').some(s => s.replay),
+    false
+  );
+  const first = save(packet);
+  for (let i = 0; i < 4; i++) save(packet);
+  const current = store.stageSparks('game');
+  assert.equal(current.filter(s => s.replay).length, 4);
+  assert.equal(current[0].revision, 7);
+  assert.equal(current.find(s => s.id === first.id).snapshotDataUrl, 'image');
+  assert.equal(current.find(s => s.id === first.id).replay, undefined);
+  assert.equal(
+    store.getSparks('game').some(s => s.replay),
+    false
+  );
+  assert.doesNotMatch(store.buildAgentMemoryBrief('game'), /private test state/);
+  assert.deepEqual(fs.readdirSync(game), []);
+  assert.equal(store.getSparks(null).length, 0);
+  assert.doesNotMatch(store.buildAgentMemoryBrief(null), /\bkeep\b/);
+  store.clearReplays('game');
+  assert.equal(
+    store.stageSparks('game').some(s => s.replay),
+    false
+  );
+  assert.equal(store.stageSparks('game').length, current.length);
+});
+test('a locked tuning control keeps its original domain even when the rewrite drops the parameter', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-pin-'));
+  const prev = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  t.after(() => {
+    if (prev === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = prev;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const store = new MemoryEngine(home, () => home);
+  const size = { key: 'size', value: 5, min: 0, max: 10, step: 1 };
+  fs.writeFileSync(path.join(home, 'tuning.json'), JSON.stringify({ parameters: [size] }));
+  store.setPin('game', { key: 'size', value: 8 });
+  fs.unlinkSync(path.join(home, 'tuning.json'));
+  for (const parameters of [[], [{ key: 'size', value: 0, min: 0, max: 2 }]]) {
+    const result = store.enforcePinsOnTuning('game', { parameters });
+    assert.deepEqual(result.protectedKeys, ['size']);
+    assert.deepEqual(result.tuningDoc.parameters, [{ ...size, value: 8 }]);
+  }
+});
 
 test('a habit is a clause that begins as one, not a word inside a request', t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-habits-'));
@@ -18,6 +99,34 @@ test('a habit is a clause that begins as one, not a word inside a request', t =>
     fs.rmSync(home, { recursive: true, force: true });
   });
   const memory = new MemoryEngine(home, id => path.join(home, id));
+  assert.deepEqual(memory.getTasteProfile().traits, []);
+  assert.doesNotMatch(memory.buildAgentMemoryBrief(null), /偏爱深色|高对比暖光/);
+  const defaults = [
+    {
+      id: 'taste-direct-play',
+      category: '开场节奏',
+      rule: '首屏直入可操作画面，避免冗长新手弹窗打断心流',
+      source: '初始创作者画像',
+      confidence: 0.92,
+      createdAt: '2026-12-03T06:00:00.000Z'
+    },
+    {
+      id: 'taste-contrast-art',
+      category: '视觉审美',
+      rule: '偏爱深色氛围远景 + 高对比暖光主角与清晰预兆信号（三层明度构图）',
+      source: '初始创作者画像',
+      confidence: 0.88,
+      createdAt: '2026-12-03T06:00:00.000Z'
+    }
+  ];
+  const kept = { ...defaults[1], rule: '喜欢明亮的白纸雕塑' };
+  fs.writeFileSync(memory.tasteFile, JSON.stringify({ traits: [defaults[0], kept], rejectedPatterns: [] }));
+  const reloaded = new MemoryEngine(home);
+  assert.deepEqual(reloaded.getTasteProfile().traits, [kept]);
+  assert.match(reloaded.buildAgentMemoryBrief(null), /喜欢明亮/);
+  assert.equal(JSON.parse(fs.readFileSync(memory.tasteFile, 'utf8')).traits.length, 2);
+  assert.deepEqual(memory.learnFromUserPrompt('仅这款游戏，我喜欢日光下的白纸风格'), []);
+
   assert.deepEqual(memory.learnFromUserPrompt('以后所有游戏都不要开场弹窗'), ['所有游戏都不要开场弹窗']);
   assert.deepEqual(memory.learnFromUserPrompt('默认用竖屏，按钮大一点'), ['用竖屏，按钮大一点']);
   assert.deepEqual(memory.learnFromUserPrompt('我喜欢暖色的画面和慢节奏'), ['暖色的画面和慢节奏']);

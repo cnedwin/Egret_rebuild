@@ -2,7 +2,7 @@ import type { Play3DGame } from '@egret/3d';
 import type { WingContext, WingUiButton } from '@egret/wing/runtime';
 import {raceShowcase} from '../showcase.ts';
 import { session, recordLessons, saveRace, settleRace } from '../session.ts';
-import { stepRace,coastAfterRace } from '../rules.ts';
+import { stepRace,coastAfterRace,raceReplay,type Drive } from '../rules.ts';
 import { predictLakeLanding } from '../race-features.ts';
 import { createItemWorld } from '../item-view.ts';
 import { createRaceWorld } from '../world.ts';
@@ -18,6 +18,8 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   let world:ReturnType<typeof createRaceWorld>;
   let tools:ReturnType<typeof createItemWorld>;
   let score:ReturnType<typeof startCourseMusic>;
+  let record:((input:Drive&{look?:number})=>void)|undefined;
+  const idle={throttle:0,brake:0,steer:0};
   let finishAge=0, pendingUse=false;
   let contacts:ReturnType<typeof createVehicleContactProvider>;
   let controls:ReturnType<typeof createControls>;
@@ -51,7 +53,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   }
   function cleanup() {
     if (cleared) return;
-    cleared=true;
+    cleared=true;record=undefined;
     // A restart that comes while the race is still being set up has taken some of these off the stage already; each
     // is taken down on its own.
     for(const end of [()=>score?.dispose(),()=>skipButton?.remove(),()=>hud?.dispose(),()=>controls?.dispose(),
@@ -98,6 +100,18 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       menu();
       // The race steps once the HUD's pictures are in, so none is left loading when Wing sets a scene up again.
       await hud.ready;
+      if(!cleared&&!w.autoplay&&w.replay){
+        const replay=raceReplay(r,session.course,session.data,()=>createVehicleContactProvider(session.course,session.data));
+        const draw=({race,contacts}:ReturnType<typeof replay.restore>,dt:number,look:number)=>{
+          const landing=predictLakeLanding(race.cars[0],session.course,session.data,race.items?.seats[0]?.pendingSpin,contacts.tyreRay);
+          world.render(race.cars,dt,dt,look,landing,race);
+          tools.render(race);hud.draw(race,controls,dt,world.showingFinish,landing);
+        };
+        record=w.replay.bind({...replay,draw,finish(){
+          if(cleared)return;
+          controls.reset();draw({race:r,contacts},0,0);
+        }});
+      }
     },
     update(dt,game,w) {
       if(cleared) return;
@@ -108,7 +122,8 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         // Run the live field to its last crossing or the official time limit, yielding every frame.
         const deadline=performance.now()+8;
         while(race.phase!=='finished') {
-          stepRace(race,session.course,session.data,{throttle:0,brake:0,steer:0},step,contacts);
+          record?.(idle);
+          stepRace(race,session.course,session.data,idle,step,contacts);
           if(performance.now()>=deadline)break;
         }
         if(race.phase==='finished')openResults(game,w);
@@ -131,7 +146,10 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       braking=manual.brake>0.3;
       remainder+=w.autoplay?selfPlayStepTime(dt,game.timeScale):Math.min(dt,1);
       if(race.phase==='finished'){
-        while(remainder+1e-9>=step){coastAfterRace(race,session.course,session.data,step);remainder-=step;}
+        while(remainder+1e-9>=step){
+          record?.(idle);
+          coastAfterRace(race,session.course,session.data,step);remainder-=step;
+        }
       }
       while(remainder+1e-9>=step && race.phase!=='finished') {
         const input=w.autoplay?selfDrive():{...manual,item:pendingUse};
@@ -142,6 +160,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         const warnings=race.items?.seats[0]?.warningSerial??0;
         const cast=race.items?.seats[0]?.lastUseSerial??0;
         const resultBefore=new Set(race.items?.seats[0]?.results?.map(r=>r.serial));
+        record?.(input);
         stepRace(race,session.course,session.data,input,step,contacts);pendingUse=false;
         const warned=race.items?.seats[0];
         if((warned?.noTargetSerial??0)>noTarget){

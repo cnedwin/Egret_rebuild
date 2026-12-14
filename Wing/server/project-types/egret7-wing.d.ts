@@ -326,6 +326,19 @@ export interface WingUi {
 
 /** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */
 export interface WingContext<Game = PlayGame> {
+  /** Bind before the first fixed step of each scene. Record resolved intents before applying them.
+   * Restore and advance an isolated copy only. Drawing the copy must never save, send or mutate live rules. */
+  readonly replay?: {
+    bind<State, Action, Result>(adapter: {
+      id: string;
+      stepSeconds: number;
+      capture(copy?: State): unknown;
+      restore(data: unknown): State;
+      advance(copy: State, intent: Action): Result;
+      draw(copy: State, dt: number, events: Result): void;
+      finish?(): void;
+    }): (intent: Action) => void;
+  };
   readonly mode: '2d' | '3d';
   /**
    * Whether Wing is playing the game by itself to check it (the stage was opened with `autoplay=1`). The game then

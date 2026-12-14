@@ -93,3 +93,25 @@ test('连续渲染暂停不产生任何游戏输入或冷却消耗',()=>{
     assert.equal(JSON.stringify(s),before);
     assert.ok(previewRate(s)>0);
 });
+
+test('种子 8 第五岸不会为等待未抽到的独招而放弃通关',()=>{
+    const s=fresh(8);
+    let waited=false;
+    for(const boss of catalog.bosses){
+        const seen=previewSequence();
+        for(let i=0;i<12000 && s.campaignStage==='duel' && s.outcome==='playing';i++){
+            const beat=step(s,previewInput(s,seen));
+            watchPreviewBeat(s,beat,seen);
+        }
+        assert.equal(s.campaignStage,'reward',boss.id);
+        if(boss.id==='eave'){
+            assert.equal(seen.shoreSignatureSeen,false);
+            assert.equal(seen.lastSignatureImpact,-1);
+            waited=seen.signatureWait>=1200;
+        }
+        assert.ok(chooseForm(s,autoForm(s)));
+        if(s.outcome!=='won')assert.ok(enterNextDuel(s));
+    }
+    assert.ok(waited);
+    assert.equal(s.outcome,'won');
+});

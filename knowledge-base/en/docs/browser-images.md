@@ -9,6 +9,8 @@ There are two routes from a picture to a `Texture`: the strict one in `@egret/en
 | `createBrowserTextureProvider` | PNG only, read with exact options, refused when the browser does not give them | Manifests that pin exact bytes and must look the same everywhere |
 | `decodeBrowserImage`, `textureFromCanvas`, `createBrowserImageTextureProvider` | PNG, JPEG, WebP, GIF and AVIF, whatever the browser can show; canvases the game painted | Everything else: photographs, compressed art, pictures drawn in code |
 
+For a PNG with an embedded `caBX` chunk, [load the picture by URL in a browser game](browser-game.md). The game can omit that chunk for display. Direct calls to `createBrowserTextureProvider` and the strict manifest texture provider still reject it with `WEB_PNG_PROFILE_UNSUPPORTED`.
+
 **What is checked and what is not.** The forgiving route is checked in Node with stand-in canvases and decoders, including the fallback to an image element. In headless Chromium it read a painted canvas, decoded PNG, JPEG and WebP made by that browser with a smaller `maxPixels`, scaled a 5,000 by 1,000 canvas to 4,096 by 819, and decoded through the image element with `createImageBitmap` removed. Safari and phones were not run.
 
 ## Bytes to a texture

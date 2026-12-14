@@ -1,8 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import os from 'node:os';
+import { previewIdentity } from './preview-identity.mjs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+
+function validReplay(clip, projectId) {
+  const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  if (
+    !projectId ||
+    !object(clip) ||
+    clip.projectId !== projectId ||
+    clip.version !== 1 ||
+    ![clip.id, clip.scene].every(name => typeof name === 'string' && name.length > 0 && name.length <= 256) ||
+    !Number.isFinite(clip.stepSeconds) ||
+    clip.stepSeconds < 1 / 240 ||
+    clip.stepSeconds > 1 ||
+    !Array.isArray(clip.actions) ||
+    clip.actions.length > 900 ||
+    !clip.actions.every(object) ||
+    clip.actions.length - clip.skip > Math.round(15 / clip.stepSeconds) ||
+    !Number.isInteger(clip.skip) ||
+    clip.skip < 0 ||
+    clip.skip >= 60 ||
+    clip.skip >= clip.actions.length ||
+    !object(clip.checkpoint) ||
+    !object(clip.expected)
+  )
+    return false;
+  try {
+    const raw = JSON.stringify(clip, (key, value) => {
+      if (
+        ['__proto__', 'prototype', 'constructor'].includes(key) ||
+        (typeof value === 'number' && !Number.isFinite(value))
+      )
+        throw new Error('invalid record');
+      return value;
+    });
+    return (
+      Buffer.byteLength(raw) <= 512 * 1024 &&
+      clip.actions.every(action => Buffer.byteLength(JSON.stringify(action)) <= 4096) &&
+      [clip.checkpoint, clip.expected].every(v => Buffer.byteLength(JSON.stringify(v)) <= 150 * 1024)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function getUserWingHome() {
   const dir = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
@@ -26,7 +69,7 @@ function writeJsonAtomic(filePath, data) {
   fs.renameSync(tmp, filePath);
 }
 
-const DEFAULT_TASTE = {
+const LEGACY_SEEDS = {
   schemaVersion: 1,
   updatedAt: '2026-12-03T06:00:00.000Z',
   proactivityMode: 'timely', // 'quiet' | 'timely' | 'co-create'
@@ -50,6 +93,26 @@ const DEFAULT_TASTE = {
   ],
   rejectedPatterns: []
 };
+
+// The two factory suggestions shipped as user preferences in older installations.
+// Retain edited entries and never rewrite the old file just to read it.
+const DEFAULT_TASTE = { ...LEGACY_SEEDS, traits: [] };
+function userProfile(profile) {
+  const traits = Array.isArray(profile?.traits) ? profile.traits : [];
+  return {
+    ...DEFAULT_TASTE,
+    ...profile,
+    traits: traits.filter(
+      t =>
+        t &&
+        typeof t.rule === 'string' &&
+        !LEGACY_SEEDS.traits.some(
+          seed =>
+            Object.keys(seed).every(key => t[key] === seed[key]) && Object.keys(t).length === Object.keys(seed).length
+        )
+    )
+  };
+}
 
 function collectModularSrcFiles(projectDir) {
   const srcRoot = path.join(projectDir, 'src');
@@ -104,7 +167,7 @@ export class MemoryEngine {
   }
 
   getTasteProfile() {
-    return readJsonSafe(this.tasteFile, DEFAULT_TASTE);
+    return userProfile(readJsonSafe(this.tasteFile, DEFAULT_TASTE));
   }
 
   updateTasteProfile(patch) {
@@ -192,6 +255,13 @@ export class MemoryEngine {
    */
   learnFromUserPrompt(promptText) {
     if (!promptText || typeof promptText !== 'string') return [];
+    // Project-scoped directions must not follow the creator to unrelated games.
+    if (
+      /(?:仅|只对|只在|限于)?这(?:个项目|款游戏|个游戏|一局|次|一版)|本(?:次|作|项目|游戏)|\b(?:only (?:in|for) this|this (?:game|project) only)\b/iu.test(
+        promptText
+      )
+    )
+      return [];
     const learned = [];
     const patterns = [
       {
@@ -226,9 +296,12 @@ export class MemoryEngine {
     const file = path.join(this.projectWingDir(projectId), 'pins.json');
     const doc = readJsonSafe(file, { pins: [] });
     const rest = (doc.pins || []).filter(p => p.key !== key);
+    const tuning = readJsonSafe(path.join(this.resolveBaseProjectDir(projectId), 'tuning.json'), {});
+    const original = Array.isArray(tuning.parameters) ? tuning.parameters.find(p => p?.key === key) : undefined;
     rest.push({
       key,
       value,
+      ...(original ? { parameter: { ...original, value } } : {}),
       reason: reason || '创作者手工锁定手感参数',
       pinnedAt: new Date().toISOString()
     });
@@ -252,18 +325,28 @@ export class MemoryEngine {
     if (!pins.length || !tuningDoc || !Array.isArray(tuningDoc.parameters)) {
       return { tuningDoc, protectedKeys: [] };
     }
-    const pinMap = new Map(pins.map(p => [p.key, p.value]));
+    const pinMap = new Map(pins.map(pin => [pin.key, pin]));
+    const seen = new Set();
     const protectedKeys = [];
-    const nextParams = tuningDoc.parameters.map(param => {
-      if (pinMap.has(param.key)) {
-        const lockedVal = pinMap.get(param.key);
-        if (param.value !== lockedVal) {
-          protectedKeys.push(param.key);
-        }
-        return { ...param, value: lockedVal };
+    const nextParams = [];
+    for (const param of tuningDoc.parameters) {
+      const pin = pinMap.get(param.key);
+      if (!pin) {
+        nextParams.push(param);
+        continue;
       }
-      return param;
-    });
+      if (seen.has(pin.key)) continue;
+      seen.add(pin.key);
+      const restored = pin.parameter?.key === pin.key ? pin.parameter : param;
+      if (pin.value !== param.value || JSON.stringify(restored) !== JSON.stringify(param)) protectedKeys.push(pin.key);
+      nextParams.push({ ...restored, value: pin.value });
+    }
+    for (const pin of pins) {
+      if (!seen.has(pin.key) && pin.parameter?.key === pin.key) {
+        nextParams.push({ ...pin.parameter, value: pin.value });
+        protectedKeys.push(pin.key);
+      }
+    }
     return {
       tuningDoc: { ...tuningDoc, parameters: nextParams },
       protectedKeys
@@ -283,9 +366,29 @@ export class MemoryEngine {
     return content;
   }
 
+  // A private, bounded sidecar keeps game state out of prompts, portable projects and global events.
+  replayFile(projectId) {
+    const owner = fs.realpathSync.native(this.resolveBaseProjectDir(projectId));
+    const key = createHash('sha256')
+      .update(JSON.stringify([owner, projectId]))
+      .digest('hex');
+    return path.join(this.homeDir, 'moments', key + '.json');
+  }
+
+  clearReplays(projectId) {
+    fs.rmSync(this.replayFile(projectId), { force: true });
+  }
+
+  stageSparks(projectId) {
+    const sparks = this.getSparks(projectId);
+    if (!projectId) return sparks;
+    const clips = readJsonSafe(this.replayFile(projectId), {});
+    return sparks.map(s => (validReplay(clips?.[s.id], projectId) ? { ...s, replay: clips[s.id] } : s));
+  }
+
   getSparks(projectId = null) {
     const globalList = readJsonSafe(this.globalSparksFile, { sparks: [] }).sparks || [];
-    if (!projectId) return globalList;
+    if (!projectId) return globalList.filter(s => !s.projectId);
     const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
     const projList = readJsonSafe(projFile, { sparks: [] }).sparks || [];
     const merged = [
@@ -300,7 +403,14 @@ export class MemoryEngine {
     });
   }
 
-  captureSpark({ projectId, text, scene, mediaDataUrl, mediaKind, snapshotDataUrl, momentTime, entityLabel }) {
+  captureSpark(
+    { projectId, text, scene, mediaDataUrl, mediaKind, snapshotDataUrl, momentTime, entityLabel, replay, revision },
+    localOnly = false
+  ) {
+    const replayFile =
+      validReplay(replay, projectId) && fs.existsSync(this.resolveBaseProjectDir(projectId))
+        ? this.replayFile(projectId)
+        : null;
     const spark = {
       id: `spark-${randomUUID().slice(0, 8)}`,
       projectId: projectId || null,
@@ -310,11 +420,12 @@ export class MemoryEngine {
       mediaKind: mediaKind || null,
       snapshotDataUrl: snapshotDataUrl || null,
       momentTime: momentTime ?? null,
+      ...(Number.isSafeInteger(revision) && revision > 0 ? { revision } : {}),
       entityLabel: entityLabel || null,
       status: 'inbox',
       createdAt: new Date().toISOString()
     };
-    if (projectId && fs.existsSync(this.resolveBaseProjectDir(projectId))) {
+    if (!localOnly && projectId && fs.existsSync(this.resolveBaseProjectDir(projectId))) {
       const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
       const doc = readJsonSafe(projFile, { sparks: [] });
       doc.sparks = [spark, ...(doc.sparks || [])];
@@ -323,6 +434,13 @@ export class MemoryEngine {
       const doc = readJsonSafe(this.globalSparksFile, { sparks: [] });
       doc.sparks = [spark, ...(doc.sparks || [])];
       writeJsonAtomic(this.globalSparksFile, doc);
+    }
+    if (replayFile) {
+      const old = readJsonSafe(replayFile, {});
+      const kept = Object.entries(old || {})
+        .filter(([, clip]) => validReplay(clip, projectId))
+        .slice(0, 3);
+      writeJsonAtomic(replayFile, Object.fromEntries([[spark.id, replay], ...kept]));
     }
     return spark;
   }
@@ -375,6 +493,16 @@ export class MemoryEngine {
     return readJsonSafe(file, { revisions: [] }).revisions || [];
   }
 
+  // Rollback moves the current revision back. A new edit must leave the later snapshots available for comparison.
+  nextRevision(projectId, current) {
+    const latest = this.getRevisions(projectId).reduce(
+      (highest, row) => (Number.isSafeInteger(row?.revision) ? Math.max(highest, row.revision) : highest),
+      Number(current) || 1
+    );
+    if (!Number.isSafeInteger(latest + 1) || latest < 1) throw Error('无法分配有效的项目修订号');
+    return latest + 1;
+  }
+
   saveRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
     const file = path.join(this.projectWingDir(projectId), 'revisions.json');
     const doc = readJsonSafe(file, { revisions: [] });
@@ -387,6 +515,7 @@ export class MemoryEngine {
     }
     const snap = {
       revision,
+      previewIdentity: previewIdentity(this.resolveBaseProjectDir(projectId)),
       summary: summary || `修订 r${revision}`,
       code,
       ...(capturedFiles ? { sourceFiles: capturedFiles } : {}),
@@ -411,6 +540,7 @@ export class MemoryEngine {
 
     return [
       '<wing_living_memory>',
+      'Use these as optional context. Follow the creator’s current brief first, then approved decisions in this project. Ignore conflicting style preferences. Keep explicit parameter locks.',
       '## 1. 创作者跨项目偏好 (Creator Taste Profile)',
       ...(taste.traits || []).slice(0, 6).map(t => `- [${t.category}] ${t.rule}`),
       ...(taste.rejectedPatterns?.length

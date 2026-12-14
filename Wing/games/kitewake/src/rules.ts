@@ -1,7 +1,7 @@
 import {wetSurface,featuresFor,finishDrive,sampleBank,sampleRoute,projectRoute} from './course-features.ts';
 import {wallVelocity,driftStep,boostEnvelope,featureWidth,airborneStep,tyreHeights,updateCourseTriggers,resolvePackObstacles,type TyreRay} from './race-features.ts';
-import {stepItems} from './items.ts';
-import type {CarState,RaceState,WheelContact} from './state.ts';
+import {itemBoxLayout,stepItems} from './items.ts';
+import {restoreRace,serializeRace,type CarState,type RaceState,type WheelContact} from './state.ts';
 import type {RaceData} from './defaults.ts';
 import {angleDelta,clamp,projectCourse,sampleCourse,wrap,type Course} from './course.ts';
 import {driveAI,maxYawRate,rivalDriveFactor} from './ai.ts';
@@ -265,4 +265,39 @@ export function stepRace(race:RaceState,course:Course,data:RaceData,drive:Drive,
     race.phase='finished';
     race.outcome=race.cars[0].finishMs!==null&&race.cars[0].position<=data.raceRules[0].podiumRank?'won':'lost';
   }
+}
+
+/** Rehydrate each playback with its own wheel integrators. Only the course and rule tables are shared. */
+export function raceReplay<T extends ContactProvider|undefined>(live:RaceState,course:Course,data:RaceData,contacts:()=>T){
+  type Copy={race:RaceState;contacts:T};
+  const stepSeconds=data.raceRules[0].fixedStepS;
+  const layout=(r:RaceState)=>JSON.stringify([r.trackId,r.difficultyId,r.routeLayout.gates,r.routeLayout.branchBarriers,
+    r.lakeReachM,r.lapGoal,r.limitS,r.cars.map(c=>[c.driverId,c.vehicleId,c.partId])]);
+  return {
+    id:'kite/v1/'+live.trackId+'/'+live.difficultyId,
+    stepSeconds,
+    capture:(copy?:Copy)=>serializeRace(copy?.race??live),
+    restore(raw:unknown):Copy{
+      const race=restoreRace(raw,data);
+      const items=race?.items;
+      if(!race||layout(race)!==layout(live)||(race.phase==='finished')!==(race.outcome!=='playing')||
+        !items||!Array.isArray(items.seats)||items.seats.length!==live.cars.length||
+        !Array.isArray(items.boxes)||items.boxes.length!==itemBoxLayout(course,data).length||
+        !items.boxes.every(Number.isFinite)||!Array.isArray(items.active)||
+        !items.active.every(t=>Number.isInteger(t?.owner)&&race.cars[t.owner]&&data.items.some(row=>row.id===t.id)))
+        throw Error('Incompatible race checkpoint');
+      return {race,contacts:contacts()};
+    },
+    advance(copy:Copy,input:Drive&{look?:number}){
+      if(!input||typeof input!=='object'||Array.isArray(input)||
+        ![input.throttle,input.brake].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||
+        !Number.isFinite(input.steer)||Math.abs(input.steer)>1||
+        !Object.entries(input).every(([key,v])=>key==='look'?Number.isFinite(v)&&Math.abs(v)<=1:
+          key==='item'||key==='drift'?typeof v==='boolean':['throttle','brake','steer'].includes(key)))
+        throw Error('Invalid race input');
+      if(copy.race.phase==='finished')coastAfterRace(copy.race,course,data,stepSeconds);
+      else stepRace(copy.race,course,data,input,stepSeconds,copy.contacts);
+      return input.look??0;
+    }
+  };
 }

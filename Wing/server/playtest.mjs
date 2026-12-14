@@ -14,6 +14,8 @@ import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { graphicsInfo, graphicsLine } from './graphics-info.mjs';
 import { collectModels, compositionLines, inspectModels, modelLines } from './model-check.mjs';
 import { uiFindings, uiLines } from './ui-design.mjs';
+import { readFrame, reviewShot } from './visual-review.mjs';
+export { linkVisualRetest } from './visual-review.mjs';
 
 /**
  * A playtest picture made small for the creator to see while the agent works: a PNG data address `width` wide, each
@@ -179,21 +181,38 @@ export async function reviewComposition({ browserPath = findBrowser(), ...option
   }
 }
 
-/** Runs on the isolated page. A query alone cannot tell us if the game accepted high quality or drew any geometry. */
-function compositionState() {
+/** Observe on either side of an existing picture. Missing optional editor data must not lose the picture. */
+async function reviewPicture(page, shot, targets = []) {
+  const observe = () => page.evaluate(readFrame, { targets }).catch(() => null);
+  const before = await observe();
+  const png = await page.screenshot({ path: shot.file });
+  return reviewShot(shot, png, before, await observe());
+}
+
+/** Only the isolated camera review may hold a frame. Leave the ordinary playthrough and timing samples alone. */
+function holdComposition(expectedSlots) {
   const controller = window.__wingController;
   const runtime = controller?.runtime;
-  const app = runtime?.rawGame?.app;
-  const { ready = [], pending = [] } = controller?.getModelStatus?.() || {};
-  return {
-    mode: runtime?.mode,
-    quality: app?.quality,
-    drawn: app?.renderer?.info?.triangles > 0,
-    state: runtime?.latestState || {},
-    ready,
-    pending,
-    error: runtime?.errors?.[0] && String(runtime.errors[0])
-  };
+  const state = runtime?.latestState || {};
+  if (runtime?.mode !== '3d' || runtime.errors?.length) return true;
+  if (
+    !(runtime.frameCount >= 72) ||
+    !(runtime.rawGame?.app?.renderer?.info?.triangles > 0) ||
+    /^(?:loading|title|menu|intro)$/i.test(state.phase || state.scene || '')
+  )
+    return false;
+  // For automatic reviews, prefer a registered screen of play over a loadout or a gallery. A requested
+  // replacement may intentionally be shown only in one of those other rooms.
+  if (!expectedSlots.length) {
+    const screens = controller.sceneMeta?.() ?? [];
+    const here = screens.find(s => s.id === (controller.wing?.scenes?.current || state.scene));
+    if (here?.front || (here?.pause === false && screens.some(s => s.pause && !s.front))) return false;
+  }
+  const { ready = [], pending = [] } = controller.getModelStatus?.() || {};
+  if (pending.length || (expectedSlots.length && !ready.some(id => expectedSlots.includes(id)))) return false;
+  controller.setPaused?.(true);
+  // Let the renderer apply the held camera before taking the first witness.
+  return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
 }
 
 /**
@@ -203,7 +222,7 @@ function compositionState() {
  */
 export async function captureComposition(
   browser,
-  { url, outDir, width = 960, height = 540, timeoutMs = 30000, expectedSlots = [] }
+  { url, outDir, width = 960, height = 540, timeoutMs = 30000, expectedSlots = [], figures = [] }
 ) {
   let page;
   const errors = [];
@@ -224,8 +243,12 @@ export async function captureComposition(
       /^(?:loading|title|menu|intro)$/i.test(frame.state.phase || frame.state.scene || '');
     const deadline = Date.now() + Math.min(timeoutMs, 8000);
     // Allow autoplay to leave the opening screen and async assets to appear. A late load is an explicit gap.
-    await page.waitForTimeout(Math.min(1200, timeoutMs));
-    let state = await page.evaluate(compositionState);
+    // Aim for the same tick on later reviews. A slow stage can continue to settle on the existing deadline.
+    await page
+      .waitForFunction(holdComposition, expectedSlots, { timeout: Math.max(1, Math.min(4200, timeoutMs)) })
+      .catch(() => {});
+    const targets = expectedSlots.concat(figures);
+    let state = await page.evaluate(readFrame, { targets });
     while (
       state.mode === '3d' &&
       state.quality === 'high' &&
@@ -235,7 +258,7 @@ export async function captureComposition(
       Date.now() < deadline
     ) {
       await page.waitForTimeout(250);
-      state = await page.evaluate(compositionState);
+      state = await page.evaluate(readFrame, { targets });
     }
     function problem(frame) {
       if (frame.error || errors.length) return String(frame.error || errors[0]).split('\n')[0];
@@ -249,7 +272,7 @@ export async function captureComposition(
     const beforeIssue = problem(state);
     if (beforeIssue) return { skipped: beforeIssue, pending: state.pending };
     const png = await page.screenshot({ type: 'png' });
-    const after = await page.evaluate(compositionState);
+    const after = await page.evaluate(readFrame, { targets });
     const ready = state.ready.filter(id => after.ready.includes(id));
     const afterIssue = problem(after);
     if (afterIssue || !wanted(ready)) return { skipped: afterIssue || '模型在截图时已离场', pending: after.pending };
@@ -257,16 +280,18 @@ export async function captureComposition(
     const file = path.join(outDir, name);
     fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(file, png);
-    return {
-      ready,
-      pending: [],
-      shot: {
+    const shot = reviewShot(
+      {
         name,
         file,
         label: '3D 高画质构图',
         says: '3D composition at high quality on a separate autoplay run, outside the performance sample'
-      }
-    };
+      },
+      png,
+      state,
+      after
+    );
+    return { ready, pending: [], projected: shot.visual.projected, shot };
   } catch (error) {
     return { skipped: String(error?.message || error).split('\n')[0] };
   } finally {
@@ -331,8 +356,7 @@ export async function playtestGame({
     const art = new Map();
     const shoot = async index => {
       const file = path.join(outDir, PLAYTEST_SHOTS[index].name);
-      await page.screenshot({ path: file });
-      shots.push({ ...PLAYTEST_SHOTS[index], file });
+      shots.push(await reviewPicture(page, { ...PLAYTEST_SHOTS[index], file }, figures));
       await readWords(page, { overlaps, promised, art }, PLAYTEST_SHOTS[index].name);
     };
     const hold = async (key, ms) => {
@@ -442,16 +466,7 @@ export async function playtestGame({
                 }
               ]
             : []),
-          ...(walked.phone?.file
-            ? [
-                {
-                  name: walked.phone.name,
-                  label: '手机',
-                  says: `the screen \`${walked.phone.on}\` on a phone held ${walked.phone.held === 'landscape' ? 'across' : 'upright'}, ${walked.phone.size.width}×${walked.phone.size.height} CSS pixels`,
-                  file: walked.phone.file
-                }
-              ]
-            : [])
+          ...(walked.phone?.picture ? [walked.phone.picture] : [])
         ]
       : [];
     // A few seconds of the game playing itself, for the creator to watch the build grow (`build-film.mjs`).
@@ -462,7 +477,7 @@ export async function playtestGame({
       : null;
     const composition =
       checkComposition && seen.mode === '3d'
-        ? await captureComposition(browser, { url, outDir, width, height, timeoutMs })
+        ? await captureComposition(browser, { url, outDir, width, height, timeoutMs, figures })
         : null;
     return {
       ...(composition ? { composition } : {}),
@@ -842,7 +857,12 @@ async function onAPhone(page, { outDir, scenes, goto }) {
   await page.waitForTimeout(900);
   const name = '9-phone.png';
   const file = path.join(outDir, name);
-  await page.screenshot({ path: file });
+  const picture = await reviewPicture(page, {
+    name,
+    file,
+    label: '手机',
+    says: `the screen \`${play?.id ?? null}\` on a phone held ${held === 'landscape' ? 'across' : 'upright'}, ${PHONE[held].width}×${PHONE[held].height} CSS pixels`
+  });
   let fps = null;
   let session = null;
   try {
@@ -859,7 +879,7 @@ async function onAPhone(page, { outDir, scenes, goto }) {
     await session?.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
     if (own) await page.setViewportSize(own).catch(() => {});
   }
-  return { held, size: PHONE[held], on: play?.id ?? null, name, file, fps, slowdown: LOW_END_SLOWDOWN };
+  return { picture, held, size: PHONE[held], on: play?.id ?? null, name, file, fps, slowdown: LOW_END_SLOWDOWN };
 }
 
 async function selfPlay(

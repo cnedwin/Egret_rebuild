@@ -10,11 +10,14 @@ import type { CombatInput, CombatEvent } from './duelInput.ts';
 
 /** 只记录镜头已看到的动作，战斗与存档无须读取。 */
 export function previewSequence() {
-    return {secondThrust:false,learnedHitAt:-1,shoreSignatureSeen:false,lastSignatureImpact:-1};
+    return {secondThrust:false,learnedHitAt:-1,shoreSignatureSeen:false,lastSignatureImpact:-1,signatureWait:0};
 }
 type PreviewSequence = ReturnType<typeof previewSequence>;
 
 export function watchPreviewBeat(s:GameState, events:CombatEvent[], seen:PreviewSequence) {
+    // 只计出水后的规则步。某些种子下对手会一直消耗体力，未必能使出独招。
+    if(!seen.shoreSignatureSeen && s.bossIndex>=2 && s.bossPhase===2 && s.bossStage!=='submerged')
+        seen.signatureWait++;
     if(!seen.shoreSignatureSeen && events.some(e=>e.kind==='bossStrike' && e.tap && e.tap.beat+1===enemyMove(e.move!)?.beats?.length)){
         seen.shoreSignatureSeen=true;
         seen.lastSignatureImpact=s.frame;
@@ -115,7 +118,8 @@ function readingRoll(seed:number, start:number, index:number) {
 export function previewInput(s: GameState,seen?:PreviewSequence): CombatInput {
     const crossRecovery = enemyMove(s.bossMoveId)?.motion === 'crossedThrust' && s.bossStage === 'recover';
     const intent = chooseInput(s, s.bossIndex >= 2 || crossRecovery);
-    if(seen && !seen.shoreSignatureSeen && s.bossPhase===2 && s.bossStage!=='submerged' &&
+    // 等待上限只影响演示意图。未见末拍时仍保留未展示标记，正常出招和过关。
+    if(seen && !seen.shoreSignatureSeen && seen.signatureWait<1200 && s.bossPhase===2 && s.bossStage!=='submerged' &&
         s.bossIndex>=2){
         // 留在可起独招的中距，观察到最后一拍再近身。只走步，不影响守关者的抽招。
         const d=direction(s);

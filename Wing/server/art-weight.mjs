@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { hasPngManifest, displayTextureName, displayTextureMatches } from './studio-texture.mjs';
 import { decodePngToRgba } from './atlas-baker.mjs';
 import { findBrowser } from './playtest.mjs';
 
@@ -148,9 +149,22 @@ function assetFiles(dir) {
 export function shippedAssets(dir) {
   const files = assetFiles(dir);
   const named = new Set();
-  for (const doc of [readJson(path.join(dir, 'wing.game.json')), readJson(path.join(dir, 'slots.json'))]) {
+  const current = readJson(path.join(dir, 'slots.json'));
+  // A signed input remains available in the source project. Count its display copy
+  // for the slot and still include the source if a different consumer names it.
+  const prepared = new Map();
+  for (const slot of Array.isArray(current?.slots) ? current.slots : []) {
+    const match = typeof slot?.url === 'string' && /^\/games-live\/[^/]+\/assets\/([^/]+)$/.exec(slot.url);
+    if (match && typeof slot.file === 'string' && !slot.cutout && displayTextureMatches(dir, match[1], slot.file))
+      prepared.set(slot.id, slot.file);
+  }
+  const sources = new Set();
+  const slotDocs = new Set([path.join(dir, 'wing.game.json'), path.join(dir, 'slots.json')]);
+  for (const doc of [readJson(path.join(dir, 'wing.game.json')), current]) {
     for (const slot of Array.isArray(doc?.slots) ? doc.slots : []) {
-      for (const value of [slot?.file, slot?.url]) {
+      const original = slot && typeof slot.file === 'string' && prepared.get(slot.id) === slot.file;
+      if (original) sources.add(slot.file.replace(/^(?:\.\/)?assets\//, ''));
+      for (const value of [original ? null : slot?.file, slot?.url]) {
         const at = typeof value === 'string' ? value.split(/[?#]/)[0].split('/assets/') : [];
         if (at.length > 1) named.add(at.at(-1));
         else if (typeof value === 'string' && value.startsWith('assets/')) named.add(value.slice(7));
@@ -158,18 +172,25 @@ export function shippedAssets(dir) {
     }
   }
   // What the game's code and data say, outside its tests and documents.
-  const said = textFiles(dir)
+  const text = textFiles(dir)
     .filter(file => !/[\\/]tests?[\\/]|\.md$/i.test(file))
-    .map(file => fs.readFileSync(file, 'utf8'))
-    .join('\n');
+    .map(file => [file, fs.readFileSync(file, 'utf8')]);
+  const said = text.map(([, s]) => s).join('\n');
+  const outsideSlots = sources.size
+    ? text
+        .filter(([file]) => !slotDocs.has(file))
+        .map(([, s]) => s)
+        .join('\n')
+    : '';
   return new Set(
     files.filter(file => {
       if (projectOnly(file)) return false;
       if (named.has(file)) return true;
       const base = path.basename(file);
+      const used = sources.has(file) ? outsideSlots : said;
       const stem = base.replace(/\.[^.]+$/, '');
       return (
-        said.includes(base) || new RegExp(`['"\`/]${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`.]`).test(said)
+        used.includes(base) || new RegExp(`['"\`/]${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`.]`).test(used)
       );
     })
   );
@@ -232,6 +253,10 @@ export function artWeight(dir, { width = 960, height = 540 } = {}) {
         .join(', ')}): store them as JPEGs`
     );
   }
+  if (heavyPng.some(p => displayTextureName(p.name)))
+    advice.push(
+      'For a generated wing-display texture, optimise a separate source copy and assign it to the slot. Keep the original with its credentials and leave the generated file intact.'
+    );
   const large = pictures.filter(p => Math.max(p.width, p.height) > longest);
   if (large.length) {
     findings.push(
@@ -433,7 +458,14 @@ export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
       const file = path.join(assets, name);
       const stem = name.slice(0, -4);
       const bytes = fs.readFileSync(file);
-      if (bytes.length <= OPAQUE_PNG_MAX_BYTES || kept.has(name) || projectOnly(name)) continue;
+      if (
+        bytes.length <= OPAQUE_PNG_MAX_BYTES ||
+        kept.has(name) ||
+        projectOnly(name) ||
+        displayTextureName(name) ||
+        hasPngManifest(bytes)
+      )
+        continue;
       if (fs.existsSync(path.join(assets, `${stem}.jpg`)) || !opaquePng(bytes)) continue;
       const jpeg = await toJpeg(bytes, JPEG_QUALITY);
       if (!jpeg?.length || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg.length >= bytes.length) continue;
@@ -461,6 +493,7 @@ export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
       if (projectOnly(name)) continue;
       const file = path.join(assets, name);
       const bytes = fs.readFileSync(file);
+      if (displayTextureName(name) || hasPngManifest(bytes)) continue;
       let png = null;
       try {
         png = recompressedPng(bytes);

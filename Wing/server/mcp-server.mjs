@@ -485,7 +485,7 @@ export function createMcpDispatcher({
       const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
       const curTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
       const { tuningDoc, protectedKeys } = memory.enforcePinsOnTuning(projectId, args.tuning || curTuning);
-      const nextRev = (project.revision || 1) + 1;
+      const nextRev = memory.nextRevision(projectId, project.revision);
       const nextMeta = { ...project, revision: nextRev, updatedAt: new Date().toISOString() };
       fs.writeFileSync(codePath, args.gameMjs, 'utf8');
       fs.writeFileSync(tuningPath, JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');

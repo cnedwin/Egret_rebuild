@@ -4,7 +4,15 @@ import fs from 'node:fs';
 import { listProjectSourceFiles } from '../server/ts-modular.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGeneLab, applyGeneFeedback, startGeneTrial, gameplayDigest, trialMadeEdit } from '../server/gene-lab.mjs';
+import {
+  playtestLessons,
+  lessonBrief,
+  buildGeneLab,
+  applyGeneFeedback,
+  startGeneTrial,
+  gameplayDigest,
+  trialMadeEdit
+} from '../server/gene-lab.mjs';
 
 const files = content => [{ path: 'src/main.ts', content }];
 const input = {
@@ -12,6 +20,39 @@ const input = {
   sourceFiles: files('function turn(car){car.steer++; car.drift=true;}')
 };
 const has = (list, id) => list.some(item => item.id === id);
+test('two different sources unlock an optional check, a rejection withdraws it', () => {
+  let book = {};
+  const id = 'drift-release';
+  function compare(source, variant, action = 'keep') {
+    const item = { ...input, project: { ...input.project, id: source } };
+    const lab = buildGeneLab({ ...item, notebook: book });
+    const after = {
+      ...input,
+      project: { ...input.project, id: variant, revision: 2 },
+      sourceFiles: files('if(car.drift && car.charge)car.boost=1')
+    };
+    book = startGeneTrial(book, lab, id, after);
+    const vote = buildGeneLab({ ...after, notebook: book });
+    book = applyGeneFeedback(book, vote, action, id, vote.version, true);
+  }
+  compare('first', 'v1');
+  compare('first', 'v2');
+  assert.equal(book.affinity.driving[id], 1);
+  assert.deepEqual(playtestLessons(book, 'driving'), []);
+  compare('second', 'v3');
+  assert.equal(lessonBrief(book, 'driving'), '');
+  const lab = buildGeneLab({ ...input, notebook: book });
+  assert.equal(lab.lessons[0].count, 2);
+  book = applyGeneFeedback(book, lab, 'use-check', id, lab.version);
+  assert.equal(lessonBrief(book, 'puzzle'), '');
+  assert.match(lessonBrief(book, 'driving'), /同速进同一弯/);
+  assert.doesNotMatch(lessonBrief(book, 'driving'), /car\.|first|second|v3/);
+  compare('third', 'v4', 'reject');
+  assert.equal(lessonBrief(book, 'driving'), '');
+  compare('third', 'v5');
+  assert.equal(lessonBrief(book, 'driving'), '');
+});
+
 test('gene fit uses actual controls, checks missing prerequisites and does not repeat mechanics', () => {
   const lab = buildGeneLab(input);
   assert.ok(has(lab.suggestions, 'drift-release'));
@@ -256,5 +297,70 @@ test('indeterminate trials guide another attempt without teaching a genre prefer
         /上次/
       );
     }
+  }
+});
+
+test('a vote repeated in an older notebook counts once and never brings its own text into lessons', () => {
+  const keep = { id: 'drift-release', genre: 'driving', owner: 'original', keep: true, check: 'private words' };
+  const book = { comparisons: [keep, { ...keep }, { ...keep, owner: '' }] };
+  assert.deepEqual(playtestLessons(book, 'driving'), []);
+  book.comparisons.push({ ...keep, owner: 'another' });
+  const [lesson] = playtestLessons(book, 'driving');
+  assert.equal(lesson.count, 2);
+  assert.doesNotMatch(lesson.check, /private words/);
+  book.comparisons.unshift({ ...keep, keep: false });
+  assert.deepEqual(playtestLessons(book, 'driving'), []);
+});
+
+test('the two comparisons and opt-in refer to the same decision, even if the trial changed its controls', () => {
+  for (const [id, variant, gameGenre, controls, source] of [
+    ['combo-fever', 'turnBoard', 'match-cards', '', 'function swap(s){s.swapsLeft--;s.score++;s.turn++;}'],
+    [
+      'narrow-escape',
+      'chargeDash',
+      'survivors',
+      '羽闪',
+      'function fight(enemy,actor){actor.damage++;actor.dashCharges--;actor.dashRechargeAt=2;}'
+    ],
+    ['day-weather', 'mergeMarket', 'management', '合成点心', 'function prepare(s){s.streetMs++;s.energy--;s.orders++;}']
+  ]) {
+    const make = (name, notebook) =>
+      buildGeneLab({ project: { id: name, gameGenre, controls }, sourceFiles: files(source), notebook });
+    const original = make('first', {}),
+      idea = findProposal(original, id),
+      genre = original.genre;
+    const compare = (owner, notebook, legacy = false, action = 'keep') => {
+      const after = {
+        project: { id: 'variant-' + owner, gameGenre },
+        sourceFiles: files('function applied(){return true}')
+      };
+      const trial = startGeneTrial(notebook, make(owner, notebook), id, after);
+      const pending = buildGeneLab({ ...after, notebook: trial });
+      if (legacy) {
+        delete trial.projects[pending.scope].trial.variant;
+        trial.projects[pending.scope].trial.check = idea.check;
+      }
+      const vote = buildGeneLab({ ...after, notebook: trial });
+      assert.equal(vote.trial.check, idea.check);
+      return applyGeneFeedback(trial, vote, action, id, vote.version, true);
+    };
+    let book = compare('first', {});
+    assert.equal(book.comparisons[0].variant, variant);
+    book.comparisons.push({ id, genre, owner: 'unrelated', variant: 'base', keep: true });
+    assert.deepEqual(playtestLessons(book, genre), []);
+    book = compare('second', book, true);
+    const lab = make('next', book);
+    const [lesson] = lab.lessons;
+    assert.notEqual(lesson.id, id);
+    assert.equal(lesson.count, 2);
+    assert.equal(lesson.check, idea.check);
+    assert.throws(() => applyGeneFeedback(book, lab, 'use-check', id, lab.version));
+    book = applyGeneFeedback(book, lab, 'use-check', lesson.id, lab.version);
+    assert.ok(lessonBrief(book, genre).includes(idea.check));
+    assert.doesNotMatch(lessonBrief(book, genre), /主动停顿|private words/);
+    book = compare('first', book, false, 'reject');
+    assert.equal(lessonBrief(book, genre), '');
+    book = compare('first', book);
+    assert.equal(lessonBrief(book, genre), '');
   }
 });

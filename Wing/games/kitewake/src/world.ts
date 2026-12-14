@@ -287,7 +287,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   game.camera.node.far=595;
   const landscape=createLandscape(game,course);
   const banks=createBanks(game,wing,course,landscape.height);
-  const roadBloom=wing.tune('lakeBloom',session.tuning.lakeBloom);
   const props:PlayThing3D[]=[];
   const scenery:{actor:PlayThing3D;box:SceneryBox}[]=[];
   function place(thing:PlayThing3D,station:number,offset:number,turn=0,size=1,atRoad=true){
@@ -424,9 +423,16 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   let seenRelease=cars[0].feature.driftReleased,lastX=cars[0].x,lastZ=cars[0].z;
   const launched=cars.map(c=>c.feature.lastLaunchLap);
 
-  function render(now:CarState[],dt:number,realDt=dt,look=0,landing?:LakeLanding){
+  let displayed=cars;
+  function render(now:CarState[],dt:number,realDt=dt,look=0,landing?:LakeLanding,race=session.race){
+    if(displayed!==now){
+      fresh=true;displayed=now;
+      seenRelease=now[0].feature.driftReleased;
+      lastX=now[0].x;lastZ=now[0].z;
+      now.forEach((c,i)=>{prevSpeed[i]=c.speedMps;launched[i]=c.feature.lastLaunchLap;});
+    }
     worldClock+=Math.max(0,realDt);
-    const race=session.race,show=raceShowcase(race,game.reducedMotion);
+    const show=raceShowcase(race,game.reducedMotion);
     const lift=race.rampRaisedAtS===undefined?0:clamp((race.elapsedS-race.rampRaisedAtS)/1.15,0,1);
     const deckY=landscape.raiseRamp(game.reducedMotion?Number(race.rampRaisedAtS!==undefined):lift*lift*(3-2*lift));
     for(const {flag,y} of lakeFlags){flag.y=y+deckY;flag.visible=lift>0;}
@@ -476,7 +482,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
 
       const bounce=Math.sin(kick[i]!*39)*kick[i]!*.13;
       const y=Math.max(road.y-.05,c.y)+(0.06-compression)*.45+bounce;
-      const spin=session.race.items?.seats[i]?.spinS??0;
+      const spin=race.items?.seats[i]?.spinS??0;
       const fx=wheelEffects[i]!,near=Math.hypot(c.x-now[0]!.x,c.z-now[0]!.z)<34;
       const ground=near&&!f.gliding&&Math.abs(c.speedMps)>3&&c.wheels.some(w=>w.grounded);
       const wake=near&&f.gliding&&f.lake&&f.airS>rules.glideKick/rules.glideGravity&&
@@ -518,7 +524,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const c=now[0]!,speed=clamp(Math.abs(c.speedMps)/c.top,0,1.15);
     const full=show.speedLines, flying=!!c.feature?.gliding;
     obstacles.forEach((o,i)=>{
-      const broken=session.race.brokenObstacles.includes(layout.obstacles[i]!.id);
+      const broken=race.brokenObstacles.includes(layout.obstacles[i]!.id);
       if(!fresh&&o.visible&&broken&&Math.hypot(o.x+c.x,o.z-c.z)<40){
         game.burst(o.x,o.y+.53,o.z,{color:0xdca246,count:12,size:.12,speed:3.3,life:.39});
       }
@@ -592,7 +598,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const a=fresh?1:1-Math.exp(-Math.max(0,dt)*8.5);
     const lakeShot=show.finalLake;
     const local=((c.stationM%course.lengthM)+course.lengthM)%course.lengthM;
-    const approachingLake=c.finishMs===null && c.completedLaps===session.race.lapGoal-1 && local<layout.ramp;
+    const approachingLake=c.finishMs===null && c.completedLaps===race.lapGoal-1 && local<layout.ramp;
     const approach=clamp((local-layout.ramp+40)/23,0,1);
     const framing=!show.lakeCamera?0:approachingLake?approach:lakeShot&&(flying||c.feature.lastLaunchLap!==c.completedLaps)?1:0;
     lakeFraming+=(framing-lakeFraming)*(fresh?1:1-Math.exp(-Math.max(0,dt)*5.5));
@@ -700,7 +706,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     banks.clearView(game.camera,targets,realDt,{x:-c.x,z:c.z});
     game.camera.node.setPosition(game.camera.x,game.camera.y,game.camera.z);
     game.camera.node.lookAt(aimX,aimY,aimZ);
-    game.app.renderer.postProcess.bloomIntensity=roadBloom*(1-lakeFraming);
+    game.app.renderer.postProcess.bloomIntensity=wing.tune('lakeBloom',session.tuning.lakeBloom)*(1-lakeFraming);
     for(let i=1;i<now.length;i++)team[i]!.showSolid();
     const showSight=sight.visible;
     sight.visible=false;

@@ -48,7 +48,7 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   const iceMirror=new PlanarReflection3D(game.app.quality==='low'?{width:320,height:240}:{width:512,height:384});
   iceMirror.shadows=false;
   // Use the scene mirror for reflections. Frost scatters the directional highlight across the plate.
-  const reflectionStrength=tune(wing,'iceReflection')*.90;
+  let reflectionStrength=tune(wing,'iceReflection')*.90;
   const iceMap=printPlate('ice'),iceNormals=iceNormalPlate();
   const applyIceSurface=(thing:ReturnType<typeof wing.slot3d>,cx:number,cz:number)=>{
     thing.node.traverse(node=>{if(node instanceof Mesh3D)for(const mat of Array.isArray(node.material)?node.material:[node.material]){
@@ -132,6 +132,14 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   glazeMaterial.reflectionStrength=reflectionStrength*.82;
   glazeMaterial.reflectionDistortion=.007;
   glazeMaterial.touch();
+  // Ice at rest skips its transform update. Apply edits to both reflective layers immediately.
+  const stopReflection=wing.onTune('iceReflection',value=>{
+    if(typeof value!=='number'||!Number.isFinite(value))return;
+    reflectionStrength=value*.90;
+    for(const mat of materials){mat.reflectionStrength=reflectionStrength;mat.touch();}
+    glazeMaterial.reflectionStrength=reflectionStrength*.82;
+    glazeMaterial.touch();
+  });
   const glaze=new Mesh3D(glazeGeometry,glazeMaterial);
   glaze.name='板间新凝的青冰';glaze.receiveShadow=true;glaze.visible=false;game.scene.addChild(glaze);
   // 主冰片下沉时，脚下原地裂出一片浮冰，托住剑手滑往复位岸标。
@@ -186,7 +194,7 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
     water.setPosition(0,-.32+(quiet?.05:.13)*heave,0);
   }
   return {iceMirror,glaze,floes:[...floes.map(f=>f.thing),foothold],seam:lightning.mesh,draw,dispose(){
-    glaze.removeFromParent();glazeGeometry.dispose();glazeMaterial.dispose();
+    stopReflection();glaze.removeFromParent();glazeGeometry.dispose();glazeMaterial.dispose();
     lightning.dispose();floes.forEach(f=>f.grain.dispose());for(const m of materials){m.reflectionMap=undefined;m.normalMap=undefined;m.roughness=.8;m.touch();}
     iceMirror.dispose();
   }};

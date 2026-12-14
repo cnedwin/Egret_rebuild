@@ -34,6 +34,16 @@ test('each test file runs in one part, and the studio file is shared out test by
   assert.ok(Math.max(...seconds) - Math.min(...seconds) <= 40, JSON.stringify(seconds));
 });
 
+test('software rendering budgets separate the four long workbench browser journeys', () => {
+  const journeys = ['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs', 'asset-slots.test.mjs'];
+  for (const total of [1, 2, 3, 4, 6]) {
+    const parts = planParts(total);
+    const owners = journeys.map(file => parts.findIndex(part => part.units.some(unit => unit.file === file)));
+    assert.ok(owners.every(owner => owner >= 0));
+    assert.equal(new Set(owners).size, Math.min(total, journeys.length), JSON.stringify(owners));
+  }
+});
+
 test('the part with the rest of the studio file leaves out only the long tests of the other parts', () => {
   const parts = planParts(4);
   const studioRuns = parts.map((_, index) =>
