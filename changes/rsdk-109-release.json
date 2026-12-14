@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Match the RSDK 1.0.9 kits to Engine 7.2.6",
+    "body": "Android, HarmonyOS and iOS source kits use the same engine version as Wing's Studio profile. Android and iOS adjust rendering under thermal pressure. iOS adds media preparation, on-demand delivery and distribution checks. Use a matching kit and verify signing and optional services on the intended target."
+  },
+  "zh": {
+    "title": "RSDK 1.0.9 构建套件对齐引擎 7.2.6",
+    "body": "Android、鸿蒙和 iOS 源码套件与 Wing 内置的 Studio 引擎版本一致。Android 和 iOS 可随设备热状态调整渲染，iOS 增加了媒体预处理、按需交付与发行检查。请使用配套工具包，并在目标环境核对签名及选用的服务。"
+  }
+}

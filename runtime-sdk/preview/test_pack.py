@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.0.8"
+VERSION = "1.0.9"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -171,6 +171,15 @@ class PreviewKitTest(unittest.TestCase):
                 self.assertEqual(manifest["engineVersion"], json.loads(studio.read_bytes())["version"])
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
+                for language in ("en", "Cns"):
+                    guide = (kit / "knowledge-base" / language / "docs" / "rsdk-developer-preview.md")
+                    instructions = guide.read_text(encoding="utf-8")
+                    self.assertIn("rsdk-v" + VERSION, instructions)
+                    self.assertIn(manifest["engineVersion"], instructions)
+                    self.assertIn("egret-rsdk-$PLATFORM-" + VERSION + ".zip", instructions)
+                    for name in ("@egret/rsdk", "@egret/rsdk-build-tools", "@cnedwin/egret-rsdk",
+                                 "@cnedwin/egret-rsdk-build-tools"):
+                        self.assertIn(name + "@" + VERSION, instructions)
                 verify = ["node", "runtime-sdk/preview/verify.mjs"]
                 subprocess.run(verify, cwd=kit, check=True)
                 # A valid digest cannot detect a missing import in the producer's inventory.
