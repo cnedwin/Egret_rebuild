@@ -83,7 +83,8 @@ public final class JavetProjectScripts extends ScriptSession {
                 .executeBoolean()) throw new IOException("WebAssembly unavailable in the selected V8 build");
         String version = runtime.getVersion();
         if (project.codeCache) {
-            String environment = "Javet-" + host.getJavetVersion() + "|" + version + "|" + profile + "|" + android.os.Build.SUPPORTED_ABIS[0]
+            String environment = "Javet-" + host.getJavetVersion() + "|" + version + "|" + profile + "|" + BundledScripts.VM_BUILD
+                + "|" + android.os.Build.SUPPORTED_ABIS[0]
                 + "|" + V8RuntimeOptions.V8_FLAGS.toString() + "|scriptMode=" + (project.strictScripts ? "strict" : "classic");
             cache = new ProjectCodeCache(context.getCodeCacheDir(), environment);
         }

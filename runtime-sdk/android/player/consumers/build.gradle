@@ -4,7 +4,11 @@ plugins { id 'com.android.application' version '8.9.1' }
 def game = new groovy.json.JsonSlurper().parse(file('egret-app.json'), 'UTF-8')
 def player = new java.util.zip.ZipFile(file('libs/egret-player.aar')).withCloseable { aar ->
     def marker = aar.getEntry('assets/egret-player-host.txt')
-    [minApi: marker == null ? 26 : 29,
+    def nativeBuild = aar.getEntry('assets/egret-player-v8/native-build.json')
+    def wasm = nativeBuild == null || aar.getInputStream(nativeBuild).withCloseable {
+        new groovy.json.JsonSlurper().parse(it, 'UTF-8').wasm == true
+    }
+    [minApi: marker == null ? 26 : 29, wasm: wasm,
      host: marker == null ? 'webview' : aar.getInputStream(marker).withCloseable { it.getText('UTF-8').trim() },
      systemBack: aar.getEntry('assets/egret-player-features/system-back-v1') != null]
 }
@@ -12,7 +16,9 @@ def player = new java.util.zip.ZipFile(file('libs/egret-player.aar')).withClosea
 // Also guard a prebuilt AAR: exporting the sources does not select the VM already in this archive.
 def projectAssets = new groovy.json.JsonSlurper().parse(file('src/main/assets/game/project.json'), 'UTF-8')
 def requiredV8 = projectAssets.requiredV8Features ?: []
-if ((player.host == 'webview' && !requiredV8.empty) || (player.host != 'standard' && 'Intl' in requiredV8)) {
+if ((player.host == 'webview' && !requiredV8.empty) ||
+        (player.host != 'standard' && 'Intl' in requiredV8) ||
+        (!player.wasm && (!(projectAssets.requiredV8Features instanceof List) || !projectAssets.requiredV8Features.isEmpty()))) {
     throw new GradleException("Selected ${player.host} AAR cannot satisfy requiredV8Features: ${requiredV8}")
 }
 

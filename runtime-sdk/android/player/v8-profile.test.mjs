@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { selectPlayerBuild } from './bundle-v8.mjs';
 import { createHash } from 'node:crypto';
 import { selectV8Profile } from './v8-profile.mjs';
 
@@ -15,6 +18,37 @@ test('embedded V8 selection considers declared transitive capabilities and expli
   assert.throws(() => selectV8Profile('webview', ['WebAssembly']), /embedded V8/);
   for (const input of [null, 'Intl', ['intl'], ['Intl', 'Intl'], ['DOM']])
     assert.throws(() => selectV8Profile(undefined, input), /requiredV8Features/);
+});
+
+test('only verified builds may replace the packaged VM and undeclared games retain WebAssembly', t => {
+  const cache = mkdtempSync(path.join(os.tmpdir(), 'egret VM '));
+  t.after(() => rmSync(cache, {recursive:true, force:true}));
+  const pin = value => ({
+    bytes: value.length, sha256: createHash('sha256').update(value).digest('hex')
+  });
+  const lock = { wasm:pin('full'), js:pin('lite'), notices:pin('legal') };
+  const choose = (features, profile = 'trimmed') => selectPlayerBuild(profile, features, cache, lock);
+  const save = (id, text) => writeFileSync(path.join(cache, 'egret-' + lock[id].sha256), text);
+  assert.equal(choose([]), undefined);
+  save('wasm','full');
+  assert.throws(() => choose(), /notice/i);
+  save('notices','legal');
+  assert.equal(choose([]).wasm, true);
+  save('js','lite');
+  assert.equal(choose().wasm, true);
+  assert.equal(choose(['WebAssembly']).wasm, true);
+  assert.equal(choose(['Intl'], 'standard'), undefined);
+  assert.equal(choose(undefined,'webview'), undefined);
+  const result = choose([]);
+  assert.equal(result.wasm, false);
+  assert.equal(result.sha256, lock.js.sha256);
+  assert.equal(result.binary.toString(), 'lite');
+  assert.equal(result.notices.toString(), 'legal');
+  save('js','FAKE');
+  assert.throws(() => choose([]), /digest/);
+  assert.equal(choose(['WebAssembly']).wasm, true);
+  save('notices','bad');
+  assert.throws(() => choose(), /size/);
 });
 
 test('the packaged notice preserves every pinned source byte and the ICU license', () => {

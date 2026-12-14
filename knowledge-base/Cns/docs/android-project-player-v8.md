@@ -22,7 +22,9 @@ node runtime-sdk/android/player/build-aar.mjs --project path/to/game --v8-cache 
 
 声明 `Intl` 会选择标准版；只声明 WebAssembly 时选择裁剪版。未声明仍默认选择裁剪版，也可明确指定标准版。声明 `Intl` 后，AAR 构建和导出的 Gradle 工程都会拒绝裁剪版。声明内置 V8 能力后也会拒绝显式选择 WebView。采用系统 WebView 的游戏应在目标设备核验它实际提供的能力。
 
-两个 arm64 版本都启用指针压缩、WebAssembly 和上游 V8 的 Temporal 编译选项，GN 配置仅在国际化开关上有差异。确定依赖时应检查 `String.localeCompare` 等与语言有关的方法、可选 WebAssembly 解码器、延迟加载脚本和第三方库。语言行为尚未核实时，优先使用标准版。编译缓存身份包含实际加载的 Javet 和 V8 版本、虚拟机参数、ABI 及宿主档位。
+Wing 和 AAR 构建器会自动查找 V8 缓存中已核准的 arm64 二进制文件。未声明需求或要求 WebAssembly 的游戏保留 WebAssembly。只有整个游戏明确声明 `"requiredV8Features": []` 时才能选用更小的纯 JavaScript 版本。复用 AAR 时，Gradle 和嵌入式播放器也会核对这项约束。标准版保留 ICU。缓存中没有匹配的构建时，使用兼容的 Maven 发行版。已安装构建的摘要不符或缺少配套许可声明时，打包会停止。Wing 会在生成的游戏代码中查找特征名称。两项均未发现时，Wing 省略声明，播放器保留 WebAssembly。静态扫描无法排除间接使用。
+
+两个 Maven arm64 版本都启用指针压缩、WebAssembly 和上游 V8 的 Temporal 编译选项，GN 配置仅在国际化开关上有差异。确定依赖时应检查 `String.localeCompare` 等与语言有关的方法、可选 WebAssembly 解码器、延迟加载脚本和第三方库。语言行为尚未核实时，优先使用标准版。编译缓存身份包含实际加载的 Javet 和 V8 版本、虚拟机参数、ABI、宿主档位及所选虚拟机二进制文件或 Maven 归档的 SHA-256。
 
 | 已签名 Release APK | 标准版 | 裁剪版 |
 | --- | ---: | ---: |
@@ -30,11 +32,34 @@ node runtime-sdk/android/player/build-aar.mjs --project path/to/game --v8-cache 
 | 紧凑下载，字节 | 23,488,240 | 17,670,631 |
 | 虚拟机 ELF，字节 | 65,003,920 | 62,039,024 |
 
-播放器在链接时移除不可达的私有代码并隐藏静态库符号。每次构建 AAR 都会将 `libegret_player.so` 的导出函数与 Java 源码生成的 JNI 头文件逐一核对。锁定的 Javet 二进制文件保持不变。
+播放器在链接时移除不可达的私有代码并隐藏静态库符号。每次构建 AAR 都会将 `libegret_player.so` 的导出函数与 Java 源码生成的 JNI 头文件逐一核对。播放器的链接步骤不会改写虚拟机。上表记录的是原有 Maven 构建的数据。
+
+保留 WebAssembly 的参考构建将 arm64 虚拟机从 62,039,024 字节缩至 33,759,392 字节。对相同对象文件取消导出限制后重新链接，产物为 61,957,344 字节。精简构建只导出原有的 215 个 JNI 名称。单独为 JNI 启用 ThinLTO 后体积增加至 33,792,176 字节，因此选用常规链接。纯 JavaScript 变体在登记独立摘要前仅用于构建实验。缺少这个变体时，空特征列表仍保留 WebAssembly。
 
 Wing 自动为原生独立发行 APK 选择紧凑打包。直接用 Gradle 构建导出的工程时仍默认直接加载。要分发较小的独立 APK，运行 `gradle assembleRelease -PegretApkPackaging=compact`。每个档位的两种包只含一个字节相同的虚拟机 ELF。安装紧凑包时，系统会额外解压这个 ELF 和渲染库；直接加载包从对齐的 APK 原位读取。两种配置的 AAB 所生成的分包均保持直接加载。
 
 Galaxy Z Fold7 上，同一款月草图鉴的四个签名发行包均能打开两次、验证 WebAssembly、报告相符的 `Intl` 能力，切后台后恢复 GLES，关闭时四份游戏纹理全部释放。第二次打开均读取一个已校验的编译缓存记录。四次 USB 安装或覆盖升级用时 2.43–5.23 秒，Android 报告的 Activity 启动为 91–117 毫秒。每种组合仅采集一次，安装历史有差异，尚无法比较冷启动优劣；Activity 启动结束时游戏未必已绘制首帧。[包内容与 Fold7 实测记录](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/measurements/fold7-android-v8-604.json)
+
+### 从源码准备套件缓存
+
+这项维护工作采用 [Javet 6.0.4](https://github.com/caoccao/Javet/tree/508ecffee87e3e7d96d38969143cf0d7d9d67b5a) 和 [V8 15.8.62.52](https://github.com/v8/v8/tree/2b1f2811cb83a138a60920f7e362b31b21e9a1d8)。游戏仍用 NDK r27c 构建，开发者无需准备 V8 源码工具链。源码构建使用 Apple 芯片 Mac、Xcode 命令行工具、Python 3.11 及以上版本、CMake 4.2、JDK 17、仓库指定的 Node 和 Rust 以及 Android arm64 Rust 目标。在单独的终端里将 `JAVA_HOME` 和 `ANDROID_NDK_HOME` 指向 JDK 和解压后的 [NDK r30](https://dl.google.com/android/repository/android-ndk-r30-darwin.zip)，归档 SHA-256 为 `d125634de97b26deb1e1bb1a562f9d839aa5803d1784a1e414485f5ccbe6739f`。此版 NDK 提供 V8 所需的 C++20 原子操作。
+
+在路径不含空格的仓库根目录执行。将 `EGRET_V8_CACHE` 设为包含锁定 Maven AAR 的绝对路径，`BASELINE` 指向 Maven 裁剪版本去符号后的 arm64 虚拟机库。每个变体使用全新的构建目录。源码索引固定归档原始字节的摘要，对于时间戳变化的 tar 流则核对排序后的成员清单。构建补丁只处理私有解压副本。请勿把归档和生成的库提交到 Git。
+
+```sh
+recipe=runtime-sdk/android/v8-build
+root="$PWD/work/android-v8-arm64"
+python3 "$recipe/resolve_sources.py" --cache "$PWD/work/v8-inputs" "$root"
+python3 "$recipe/build_android_v8.py" "$root" --jobs 8
+python3 "$recipe/notices.py" "$root" --aar "$EGRET_V8_CACHE/javet-v8-android-6.0.4.aar"
+export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin:$PATH"
+lib=libjavet-v8-android.v.6.0.4.so
+python3 "$recipe/link_controls.py" "$root"
+python3 "$recipe/inspect_lib.py" "$BASELINE" "$root/jni-build/control.so" "$root/jni-build/$lib"
+python3 "$recipe/stage.py" "$root" "$root/jni-build/$lib" --cache "$EGRET_V8_CACHE"
+```
+
+构建纯 JavaScript 版本时另用一个目录，在构建命令中增加 `--js-size`。可选的 `--jni-thinlto` 实验只优化 `jni-thin` 中的 JNI 编译单元，保留 V8 静态库。先核对 JNI 名称、Android API 29、16 KiB 加载对齐和库依赖，再测试游戏。缓存写入工具只接受与 `runtime-sdk/android/v8-provenance.json` 审定的二进制文件和许可声明摘要完全一致的构建。重建结果有差异时作为新候选处理，分别复核源码、许可、ELF 和签名游戏，再更新锁定值。
 
 ## 构建与运行
 

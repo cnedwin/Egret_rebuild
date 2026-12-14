@@ -58,6 +58,8 @@ final class ProjectAssets {
                     throw new IOException("Invalid requiredV8Features");
             }
         }
+        if (BundledScripts.JS_ONLY && (!manifest.has("requiredV8Features") || !required.isEmpty()))
+            throw new IOException("This JavaScript-only AAR requires an explicit empty requiredV8Features list");
         if ((!required.isEmpty() && "webview".equals(BundledScripts.PROFILE))
                 || (required.contains("Intl") && !"standard".equals(BundledScripts.PROFILE)))
             throw new IOException("The selected host cannot provide the game's declared V8 features");

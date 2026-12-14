@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/android/v8-build/resolve_sources.py",
+      "originRole": "Parallel acquisition of source inputs with archive and unpacked-file verification. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/source-index.json",
+      "originRole": "Exact source and host tool identities for the Android arm64 player build. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/build_android_v8.py",
+      "originRole": "Internal cross-build with isolated temporary source adjustments, native export restrictions and optional JNI ThinLTO. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/notices.py",
+      "originRole": "Byte-preserving assembly of notices for the source-built runtime and its transitive dependencies. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/inspect_lib.py",
+      "originRole": "ELF, page alignment, JNI export and runtime dependency checks for reviewed builds. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/link_controls.py",
+      "originRole": "Controlled relinking of a shared set of Android objects to measure only linker changes. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    },
+    {
+      "path": "runtime-sdk/android/v8-build/stage.py",
+      "originRole": "Atomic staging of approved player binaries and their matching original notices into a kit cache. Independently prepared with AI assistance under Apache-2.0. Upstream project and toolchain versions are recorded in the build index and V8 provenance file."
+    }
+  ],
+  "documents": []
+}

@@ -68,7 +68,7 @@ async function pinnedFile(cache, input) {
   return target;
 }
 
-export async function prepareV8({profile, cache, working, jar, strip, run}) {
+export async function prepareV8({profile, cache, working, jar, strip, run, playerBinary}) {
   if (!Object.hasOwn(profiles, profile)) throw new Error('--v8-profile must be standard or trimmed');
   const {artifact, sha256} = profiles[profile];
   const name = artifact + '-' + javet + '.aar';
@@ -79,7 +79,7 @@ export async function prepareV8({profile, cache, working, jar, strip, run}) {
   const licenses = ['LICENSE', 'LICENSE.node', 'LICENSE.v8'];
   const extracted = working('javet');
   await mkdir(extracted);
-  run(jar, ['xf', aar, 'classes.jar', 'proguard.txt', upstreamLib, ...licenses.map(f => 'META-INF/' + f)], {cwd: extracted});
+  run(jar, ['xf', aar, 'classes.jar', 'proguard.txt', ...(playerBinary ? [] : [upstreamLib]), ...licenses.map(f => 'META-INF/' + f)], {cwd: extracted});
   const entries = [];
   async function asset(from, relative) {
     await copyFile(from, working(relative));
@@ -97,8 +97,9 @@ export async function prepareV8({profile, cache, working, jar, strip, run}) {
     entries.push('assets/icu-sha256.txt');
   }
   const libraryEntry = 'lib/arm64-v8a/' + lib;
-  // Maven archives retain debugging sections. Apply the same release stripping to both profiles.
-  run(strip, ['--strip-unneeded', '-o', working(libraryEntry), path.join(extracted, upstreamLib)]);
+  // Reviewed player binaries are already stripped. Avoid extracting another 100 MiB of native code.
+  if (playerBinary) await writeFile(working(libraryEntry), playerBinary);
+  else run(strip, ['--strip-unneeded', '-o', working(libraryEntry), path.join(extracted, upstreamLib)]);
   await writeFile(working('assets/v8-profile.txt'), profile + '\n');
   return {classes: path.join(extracted, 'classes.jar'), consumerRules: path.join(extracted, 'proguard.txt'), entries: [...entries, libraryEntry, 'assets/v8-profile.txt']};
 }
