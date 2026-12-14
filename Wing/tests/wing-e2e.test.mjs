@@ -1833,7 +1833,18 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       await feed.fill(feedOrigin + '/@egret/wing');
       await page.getByTestId('btn-check-ota').click();
       await apply.click();
-      await page.getByTestId('btn-rollback-ota').click();
+      // Separate the real rollback transaction from the five-second UI deadline.
+      const [rollback] = await Promise.all([
+        page.waitForResponse(
+          response =>
+            response.url() === new URL('/api/desktop/rollback-update', app.url).href &&
+            response.request().method() === 'POST',
+          { timeout: 30000 }
+        ),
+        page.getByTestId('btn-rollback-ota').click()
+      ]);
+      assert.equal(rollback.status(), 200);
+      assert.equal(await rollback.finished(), null);
       await banner.waitFor({ state: 'hidden', timeout: 5000 });
       assert.equal(resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir }).isOtaSlot, false);
     } finally {

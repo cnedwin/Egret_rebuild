@@ -90,15 +90,36 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   await page.frameLocator('[data-testid="main-stage-iframe"]').locator('canvas').first().waitFor();
   await page.getByTestId('open-publish-modal').click();
   await page.getByTestId('wechat-play').waitFor();
+  // The main stage has booted. The two actual phone frames own the remaining
+  // checks, so release the unrelated background software renderer.
+  const stage = page.getByTestId('main-stage-iframe');
+  await stage
+    .contentFrame()
+    .locator('canvas')
+    .first()
+    .evaluate(() => window.__wingController.setPaused(true));
+  await stage.evaluate(frame => {
+    frame.src = 'about:blank';
+  });
+  await stage.contentFrame().locator('canvas').first().waitFor({ state: 'detached' });
   await page.getByTestId('douyin-tab').click();
   const panel = page.getByRole('region', { name: '抖音小游戏调试' });
   await panel.getByTestId('douyin-play').click();
   const frame = panel.getByTestId('douyin-frame');
   const phone = frame.contentFrame();
-  await phone.locator('canvas').first().waitFor();
   assert.equal(new URL(await frame.getAttribute('src'), app.url).searchParams.get('project'), id);
   assert.equal(new URL(await frame.getAttribute('src'), app.url).searchParams.get('preview'), 'douyin');
-  await phone.locator('body').evaluate(() => localStorage.setItem('isolated', 'test-douyin'));
+  assert.equal(
+    await phone
+      .locator('canvas')
+      .filter({ visible: true })
+      .first()
+      .evaluate(() => {
+        localStorage.setItem('isolated', 'test-douyin');
+        return localStorage.getItem('isolated');
+      }),
+    'test-douyin'
+  );
   assert.match(await panel.innerText(), /网页模拟/);
   await panel.getByTestId('douyin-pause').click();
   await panel.getByRole('button', { name: '继续试玩' }).waitFor();
@@ -151,7 +172,13 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   assert.equal(await page.getByTestId('wechat-cli').inputValue(), '');
   await page.getByTestId('wechat-play').click();
   const wechat = page.getByTestId('wechat-frame').contentFrame();
-  await wechat.locator('canvas').first().waitFor();
-  assert.equal(await wechat.locator('body').evaluate(() => localStorage.getItem('isolated')), null);
+  assert.equal(
+    await wechat
+      .locator('canvas')
+      .filter({ visible: true })
+      .first()
+      .evaluate(() => localStorage.getItem('isolated')),
+    null
+  );
   assert.deepEqual(failures, []);
 });
