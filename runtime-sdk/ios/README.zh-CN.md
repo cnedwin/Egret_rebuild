@@ -196,7 +196,7 @@ async function showScores(services, signal) {
 {"schemaVersion":1,"signInWithApple":{},"storeKit":{"productIDs":["island.coin","island.pass"]}}
 ```
 
-连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。使用此文件时省略命令行网络参数。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
+连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。命令行工具会自动读取此文件。Wing 还会把同一文件的完整路径传给旧版套件，并核对准备好的来源列表。打包时会拒绝第二份配置。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
 
 使用配套构建的 EGS 客户端。检查 `services.sharedGameCapabilities` 是否提供 `host.signInWithApple` 和 `host.storeKit`。由玩家主动触发登录和购买。已有的 EGS 登录会话也能用于购买。
 
@@ -215,7 +215,7 @@ const buy = async id => {
 };
 ```
 
-显示苹果返回的本地化价格。各操作依次执行。在登录、回到前台或 `await apple.updates()` 返回的版本变化时，调用 `recover()` 并刷新 `entitlements()`。为玩家提供恢复购买按钮并绑定 `restore()`，它还会通过 EGS 复查本机没有列出的既有权益。确认发货失败时重试。禁止凭本地票据、待批准或已取消的购买发货。消费超时后，重试同一次 `consume(productID, quantity, requestID)` 操作应复用原先的唯一请求号。通过 `apple.account()` 获取已配置的账号删除页面。调用 `apple.revoke()` 撤销授权并不会删除账号。结束时调用 `cloud.dispose()`。
+显示苹果返回的本地化价格。各操作依次执行。在登录、回到前台或 `await apple.updates()` 返回的版本变化时，调用 `recover()` 并刷新 `entitlements()`。为玩家提供恢复购买按钮并绑定 `restore()`，它还会通过 EGS 复查本机没有列出的既有权益。确认发货失败时重试。禁止凭本地票据、待批准或已取消的购买发货。消费超时后，重试同一次 `consume(productID, quantity, requestID)` 操作应复用原先的唯一请求号。通过 `apple.account()` 获取已配置的账号删除页面。调用 `apple.revoke()` 撤销授权会保留账号。若因 Apple 身份不符而在撤销前被 EGS 拒绝，当前会话仍然有效。若最终应答丢失，请重新登录。结束时调用 `cloud.dispose()`。
 
 发布前在已配置的沙盒中实测同机切换账号、取消、延迟批准、结束交易前中断、退款和恢复。本地受控验证无法证明真实服务资质。参考[未结束的交易](https://developer.apple.com/documentation/storekit/transaction/unfinished)和[通过 Apple 登录](https://developer.apple.com/documentation/signinwithapple/verifying-a-user)。
 
@@ -349,6 +349,10 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 ```
 
 使用带 DNS 主机名的规范 HTTPS 基址，省略凭据、显式端口、末尾斜杠、查询串和片段。设置 1 至 64 个资源组，每组标识唯一且符合 `[a-z][a-z0-9-]{0,39}`。合计最多 4,096 个路径，仅支持 PNG、JPEG、WAV 和自包含 GLB。同一物理资源的所有别名须放入同组。至少保留一份本地资源。缓存预算设为 1 MiB 至 1 GiB，应能容纳同时使用的全部文件。请断网测试启动和首段完整玩法。
+
+只有随应用打包的模型参与生成 ASTC 缓存。下载的 GLB 可复用本地模型中匹配的缓存贴图，未命中时使用原图。
+
+启用媒体分包后，Wing 新导出的工程仍最多同时读取 8 项、排队 512 项。最多 6 个读取名额用于等待未缓存的分包，其余名额可供缓存候选文件及随包界面、音频等本地资源使用。缓存提示只影响调度，即使另一个下载停滞，原生宿主仍会在使用前重新校验缓存文件。已有 Wing 工程需要重新导出才能采用这套调度。自定义读取仍共用 8 个名额。
 
 发布应用前，仅将已核验的 `asset-packs/` 目录内容放到基址下。`asset-<sha256>.data` 按原始字节提供，保持不可变，禁用重定向和传输转码。支持字节范围以便续传。收到完整的 200 响应时从头下载。保留已安装版本所需的文件。应用读取包内清单，在首次使用时逐个取文件。游戏仍使用原来的路径。缓存文件在原子写入前和复用时核对存储字节数及 SHA-256。正在使用的文件不会被淘汰。加载失败时提供重试或离线入口。分组便于部署，不会自动预加载整个章节。
 

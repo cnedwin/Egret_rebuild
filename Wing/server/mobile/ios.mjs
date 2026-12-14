@@ -3,6 +3,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// Native project declarations share one bounded JSON grammar.
+export function parseIosSettings(bytes) {
+  if (bytes.length > 1024 * 1024) throw new Error();
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  // Match the packager's integer grammar. Count keys in the already valid
+  // JSON so duplicate properties cannot be collapsed by JSON.parse.
+  let keys = 0;
+  const data = JSON.parse(text, (_, value, context) => {
+    if (typeof value === 'number' && !/^\d+$/.test(context.source)) throw new Error();
+    if (value && typeof value === 'object' && !Array.isArray(value)) keys += Object.keys(value).length;
+    return value;
+  });
+  const syntax = text.replace(/"(?:\\.|[^"\\])*"/g, '');
+  if ((syntax.match(/:/g)?.length ?? 0) !== keys) throw new Error();
+  return data;
+}
+
 // Xcode reads these files directly. Only validated identifiers enter its build settings.
 export function iosProject({ appId, name, version, versionCode, orientation, html, iconPng }) {
   if (

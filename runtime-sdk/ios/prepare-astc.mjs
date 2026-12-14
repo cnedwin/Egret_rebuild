@@ -60,12 +60,15 @@ function compiler(dir) {
 // Originals are still required by the game's image API and recovery. Limit
 // additional distribution bytes and never resample a larger requested page
 // down to a cached size. Wing's distinct smaller bases have separate hashes.
-export async function prepareAstc(stage,archiveSavings=0) {
+export async function prepareAstc(stage,archiveSavings=0,remoteAssets) {
   if(process.platform!=='darwin')return;
   const assets=JSON.parse(await readFile(join(stage,'assets.json'),'utf8'));
   const images=new Map(),seen=new Set();
   let scanned=0;
   for(const [name,{resource,bytes,sha256}] of Object.entries(assets)) {
+    // Filter before scanning or deduplicating. A local GLB still contributes
+    // a shared image even if the remote model occurs first in the manifest.
+    if(remoteAssets?.has(name))continue;
     if(!/\.glb$/i.test(name)||bytes>MAX_GLB_BYTES||bytes<28||scanned+bytes>256*MiB||
         !/^asset-[a-f0-9]{64}\.data$/.test(resource)||seen.has(resource))continue;
     seen.add(resource);

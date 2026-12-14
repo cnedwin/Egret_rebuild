@@ -7,6 +7,7 @@
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics cache:(NSURL *)cache
                   configuration:(NSURLSessionConfiguration *)configuration completion:(void (^)(int,NSString *))completion;
 - (BOOL)isRemoteAsset:(NSString *)path;
+- (void)probeCache:(NSString *)path hit:(dispatch_block_t)hit;
 - (EgretAssetLease *)acquireAudio:(NSString *)path completion:(void (^)(NSURL *))completion;
 #endif
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int, NSString *))completion;

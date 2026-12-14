@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 import wave
 import zlib
 
@@ -89,6 +91,22 @@ class PackTests(unittest.TestCase):
         (self.app / NAME).write_text("{}")
         with self.assertRaises(ValueError):
             self.verify(None)
+
+    def test_changed_selection_cannot_leave_an_unrelated_astc_cache(self):
+        original = game.pack_paths(self.project)
+        self.assertEqual(original, [])
+        game.verify_pack_paths(self.scene, original)
+        self.add("boss.glb", model())
+        self.plan.write_text(json.dumps(self.config))
+        selected = game.pack_paths(self.project)
+        self.assertEqual(selected, ["level/map.PNG"])
+        with self.assertRaisesRegex(ValueError, "selection changed"):
+            game.verify_pack_paths(self.scene, selected)
+        self.stage(packs=[{"id": "boss", "assets": ["boss.glb"]}])
+        for stale in (original, selected):
+            with self.assertRaisesRegex(ValueError, "selection changed"):
+                game.verify_pack_paths(self.scene, stale)
+        game.verify_pack_paths(self.scene, game.pack_paths(self.project))
 
     def test_real_partition_keeps_logical_names_and_exact_upload_receipt(self):
         self.add("alias.png", image())
@@ -231,6 +249,66 @@ class PackTests(unittest.TestCase):
         self.copy()
         self.verify(receipt)
 
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("EGRET_RSDK_ESBUILD"),
+                         "requires the Mac texture encoder, built workspace and pinned esbuild")
+    def test_local_astc_budget_excludes_remote_only_models_and_keeps_shared_pixels(self):
+        # Different GLBs can embed the same image. Change a UV without changing the pixels.
+        make = """
+          import {writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {model} from './astc-metal-fixtures.mjs';
+          for (const [key, value] of [['remote',72],['shared',92],['local',92]]) {
+            const {file} = model(value);
+            if (key==='shared') file.writeFloatLE(.25,28+file.readUInt32LE(12)+56);
+            writeFileSync(join(process.argv[1],key+'.glb'),file);
+          }
+        """
+        subprocess.run(["node", "--input-type=module", "-e", make, self.project], cwd=IOS, check=True)
+        (self.project / "intro.bin").write_bytes(b"intro")
+        (self.project / "main.mjs").write_text("export {openGame} from './wing-world.mjs';\n")
+        (self.project / "wing-world.mjs").write_text(
+            "import {createNativeWorldPageRegistry} from '@egret/native-world-pages';\n"
+            "export function openGame(){return createNativeWorldPageRegistry();}\n")
+        models = ["remote.glb", "shared.glb", "local.glb"]
+        (self.project / "project.json").write_text(json.dumps({"assets": ["intro.bin", *models], "nativeModels": models}))
+
+        class Prepared(Exception):
+            pass
+
+        # Use the actual package CLI's preparation and partitioning, stopping before Xcode.
+        def before_build(command, **kwargs):
+            if command[0] == "node":
+                return subprocess.run(command, **kwargs)
+            self.assertEqual(command[:2], ["/bin/bash", IOS / "build.sh"])
+            raise Prepared
+
+        def prepare(name, remote):
+            if remote:
+                self.plan.write_text(json.dumps({**self.config, "packs": [{"id": "level", "assets": remote}]}))
+            out = self.root / name
+            args = SimpleNamespace(bundle_id="org.example.game", project=self.project, out=out, format="simulator",
+                                   esbuild=Path(os.environ["EGRET_RSDK_ESBUILD"]), display_name=None, version=None,
+                                   build_number=None, orientation=None, network=None, team_id=None, app_icon=None,
+                                   privacy_manifest=None)
+            with patch.object(game, "subprocess", SimpleNamespace(run=before_build, STDOUT=subprocess.STDOUT)):
+                with self.assertRaises(Prepared):
+                    game.package(args)
+            scene = out / "scene"
+            assets = json.loads((scene / "assets.json").read_bytes())
+            for path in models:
+                self.assertEqual((scene / assets[path]["resource"]).exists(), path not in remote)
+            return scene
+
+        def hashes(scene):
+            return set(json.loads((scene / "astc-pages.json").read_bytes())["pages"]["256x256"])
+
+        def pixels(value):
+            return hashlib.sha256(bytes([value, value, value, 255]) * (256 * 256)).hexdigest()
+
+        self.assertEqual(hashes(prepare("ordinary", [])), {pixels(72), pixels(92)})
+        self.assertEqual(hashes(prepare("mixed", models[:2])), {pixels(92)})
+        self.assertFalse(list(prepare("remote", models).glob("astc-*")))
+
     def test_real_ios_media_staging_measures_stored_audio(self):
         source = self.root / "sample.wav"
         with wave.open(str(source), "wb") as stream:
@@ -239,7 +317,9 @@ class PackTests(unittest.TestCase):
         script = """
           import {stageIosAssets} from './prepare-media.mjs';
           const [target, file, local] = process.argv.slice(1);
-          await stageIosAssets(target, [{name:'intro.bin',source:local},{name:'music/level2.wav',source:file}]);
+          const remote=new Set(['music/level2.wav']);
+          const credit=await stageIosAssets(target, [{name:'intro.bin',source:local},{name:'music/level2.wav',source:file}],true,remote);
+          if (credit!==0) throw Error('Remote audio changed the local ASTC budget');
         """
         local = self.root / "intro.bin"
         local.write_bytes(b"local")

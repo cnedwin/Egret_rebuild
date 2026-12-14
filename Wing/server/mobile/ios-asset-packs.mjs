@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { parseIosSettings } from './ios.mjs';
 
 const folder = 'asset-packs';
 const manifest = 'asset-packs.json';
@@ -23,22 +24,6 @@ function validURL(value) {
   );
 }
 
-function read(bytes) {
-  if (bytes.length > limit) throw new Error();
-  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  // Match the packager's integer grammar. Count keys in the already valid
-  // JSON so duplicate properties cannot be collapsed by JSON.parse.
-  let keys = 0;
-  const data = JSON.parse(text, (_, value, context) => {
-    if (typeof value === 'number' && !/^\d+$/.test(context.source)) throw new Error();
-    if (record(value)) keys += Object.keys(value).length;
-    return value;
-  });
-  const syntax = text.replace(/"(?:\\.|[^"\\])*"/g, '');
-  if ((syntax.match(/:/g)?.length ?? 0) !== keys) throw new Error();
-  return data;
-}
-
 function invalid(reason) {
   throw new Error('请检查 native/ios/asset-packs.json。' + reason);
 }
@@ -50,7 +35,7 @@ export function assetPlan(entries, exported = false) {
   if (!bytes) return;
   let data;
   try {
-    data = read(bytes);
+    data = parseIosSettings(bytes);
   } catch {
     invalid('请使用 UTF-8 JSON 文件。');
   }
@@ -164,7 +149,7 @@ export async function verifyAssetPacks(root, plan, receipt, out) {
     fail();
   let data;
   try {
-    data = read(bytes);
+    data = parseIosSettings(bytes);
   } catch {
     fail();
   }

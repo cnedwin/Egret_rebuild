@@ -196,7 +196,7 @@ Select one or both services in `native/ios/plugins.json`. The optional `gameCent
 {"schemaVersion":1,"signInWithApple":{},"storeKit":{"productIDs":["island.coin","island.pass"]}}
 ```
 
-For EGS, include the lobby origin in `native/ios/network.json`, for example `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`. Omit the CLI network flag when using this file. Include any Wing tuning origin too. Configure the [EGS lobby](../../GameServer/examples/lobby/README.md) separately. Keep private keys, tokens and signed orders out of project files, logs and saves.
+For EGS, include the lobby origin in `native/ios/network.json`, for example `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`. The CLI discovers this file. Wing also passes its exact path to older kits and verifies the prepared origins. A second profile is rejected. Include any Wing tuning origin too. Configure the [EGS lobby](../../GameServer/examples/lobby/README.md) separately. Keep private keys, tokens and signed orders out of project files, logs and saves.
 
 Use the matching EGS client build. Check `services.sharedGameCapabilities` for `host.signInWithApple` and `host.storeKit`. Call sign-in and purchase from player actions. An existing EGS login also works for purchases.
 
@@ -215,7 +215,7 @@ const buy = async id => {
 };
 ```
 
-Display Apple's localized prices. Serialize operations. On login, foreground return and a changed `await apple.updates()` revision, call `recover()` and refresh `entitlements()`. Bind a player-visible restore button to `restore()`. It also checks previously granted items missing on this device against EGS. Retry failed confirmations. Never grant from a local receipt or a pending or canceled purchase. After a timeout, reuse the same unique request ID for the same `consume(productID, quantity, requestID)` action. Use `apple.account()` to obtain the configured account deletion page. Distinguish `apple.revoke()` from deletion. Call `cloud.dispose()` on shutdown.
+Display Apple's localized prices. Serialize operations. On login, foreground return and a changed `await apple.updates()` revision, call `recover()` and refresh `entitlements()`. Bind a player-visible restore button to `restore()`. It also checks previously granted items missing on this device against EGS. Retry failed confirmations. Never grant from a local receipt or a pending or canceled purchase. After a timeout, reuse the same unique request ID for the same `consume(productID, quantity, requestID)` action. Use `apple.account()` to obtain the configured account deletion page. `apple.revoke()` leaves the account intact. If EGS rejects a mismatched Apple identity before revocation, the current session remains active. If the final reply is lost, sign in again. Call `cloud.dispose()` on shutdown.
 
 Exercise two accounts on one device, cancellation, delayed approval, interruption before finish, refunds and restoration in a configured sandbox before release. Controlled local checks do not prove service eligibility. See [unfinished transactions](https://developer.apple.com/documentation/storekit/transaction/unfinished) and [Sign in with Apple](https://developer.apple.com/documentation/signinwithapple/verifying-a-user).
 
@@ -349,6 +349,10 @@ Keep the first playable section and offline fallback inside the app. In `native/
 ```
 
 Use a canonical HTTPS base with a DNS hostname, no credentials, explicit port, trailing slash, query or fragment. Give each of 1–64 groups a unique ID matching `[a-z][a-z0-9-]{0,39}`. List up to 4,096 paths total. Only PNG, JPEG, WAV and self-contained GLB are supported. Include every alias of a physical asset in the same group. Keep at least one local asset. Choose a cache budget of 1 MiB–1 GiB large enough for all simultaneously active files. Test launch and the entire opening section offline.
+
+Only bundled models contribute to the app's ASTC cache. A downloaded GLB can reuse a matching cached texture from a local model, with the original image as a fallback.
+
+With media packs enabled, new Wing exports keep the same eight active reads and 512 waiters. Up to six reads can wait on uncached packs. Wing leaves room for a cache candidate and a bundled asset such as UI or audio. A cache hint only affects scheduling. The native host checks the file again before use, even while another download is stalled. Re-export older Wing projects to use this scheduling. Custom readers still share the eight-read limit.
 
 Publish only the contents of the verified `asset-packs/` folder under the base URL before releasing the app. Serve `asset-<sha256>.data` as immutable unencoded bytes without redirects. Support byte ranges for resumption. A full 200 response restarts the transfer. Preserve files for installed versions. The app reads its own bundled manifest and retrieves individual files on first access. Existing game paths stay the same. The app checks stored size and SHA-256 before atomic promotion and on cache reuse. Pinned files survive eviction. Provide a retry or offline path when a load fails. Group membership helps deployment and does not automatically preload an entire chapter.
 

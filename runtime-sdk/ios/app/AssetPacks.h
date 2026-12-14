@@ -11,6 +11,8 @@
 - (instancetype)initWithProfile:(NSData *)profile assets:(NSDictionary *)assets
                           cache:(NSURL *)directory configuration:(NSURLSessionConfiguration *)configuration;
 - (BOOL)containsResource:(NSString *)resource;
+/// Advisory only. The actual acquisition always rechecks the file and SHA-256.
+- (void)probeCache:(NSString *)resource hit:(dispatch_block_t)hit;
 - (EgretAssetLease *)acquire:(NSString *)resource completion:(void (^)(NSURL *))completion;
 - (void)close;
 @end

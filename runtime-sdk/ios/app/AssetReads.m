@@ -161,6 +161,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     return [entry isKindOfClass:NSDictionary.class] && [_packs containsResource:entry[@"resource"]];
 }
 
+- (void)probeCache:(NSString *)path hit:(dispatch_block_t)hit {
+    if ([self isRemoteAsset:path]) [_packs probeCache:_manifest[path][@"resource"] hit:hit];
+}
+
 - (EgretAssetLease *)acquireAudio:(NSString *)path completion:(void (^)(NSURL *))completion {
     if (![self isRemoteAsset:path] || [_manifest[path][@"bytes"] unsignedIntegerValue]>16*1024*1024) return nil;
     return [_packs acquire:_manifest[path][@"resource"] completion:completion];

@@ -55,6 +55,11 @@ export function StoreReview({ project, children }: { project: string; children: 
           ? '发行信息待复核'
           : '未发现完全相同的检查项';
   const inputs = report?.ios;
+  const services = [
+    inputs?.iosPlugins?.includes('gameCenter') && 'Game Center',
+    inputs?.iosPlugins?.includes('signInWithApple') && '通过 Apple 登录',
+    inputs?.iosPlugins?.includes('storeKit') && 'StoreKit 2'
+  ].filter(Boolean);
   return (
     <>
       <div className="store-status mobile-detail" aria-label="发行核对">
@@ -73,7 +78,7 @@ export function StoreReview({ project, children }: { project: string; children: 
             <>
               {inputs.privacyManifest ? '已找到隐私清单，请核对用途' : '未提供隐私清单，请核对实际用途'}
               {' · '}
-              {inputs.iosPlugins?.includes('gameCenter') ? '已声明 Game Center，请核对签名权限' : '未声明可选插件'}
+              {services.length ? '已声明 ' + services.join('、') + '，请核对服务设置与签名权限' : '未声明可选插件'}
             </>
           )}
         </p>

@@ -228,6 +228,23 @@ def _receipt(encoded, resources):
             "bytes": sum(item["bytes"] for item in resources.values())}
 
 
+def pack_paths(project):
+    """Read only the selection, after network_profile checked the native/ios directory."""
+    source = project / "native" / "ios" / MANIFEST
+    return sorted(_plan(source)[1]) if source.is_file() else []
+
+
+def verify_pack_paths(scene, expected):
+    """Fail before Xcode if the pack selection changed during media preparation."""
+    index = scene / MANIFEST
+    resources = _json(index.read_bytes())["resources"] if index.is_file() else {}
+    if not resources and not expected:
+        return
+    actual = sorted(name for name, entry in _assets(scene).items() if entry["resource"] in resources)
+    if actual != expected:
+        raise ValueError("Asset pack selection changed during preparation.")
+
+
 def stage_asset_packs(folder, scene):
     """Validate everything before moving any blob. Keep the logical asset index unchanged."""
     if folder is None or MANIFEST not in os.listdir(folder):

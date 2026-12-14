@@ -2,10 +2,10 @@
   "date": "2026-12-14",
   "en": {
     "title": "Use Sign in with Apple and StoreKit 2 with EGS",
-    "body": "Select native services in Wing or RSDK. Bind existing players, verify purchases independently on the server, retry unfinished orders and restore purchases. Live validation requires matching Apple credentials and products."
+    "body": "Select native services in Wing or RSDK. Bind existing players, verify purchases independently on the server, retry unfinished orders and restore purchases. Wing verifies the network origins in the staged game. EGS keeps the player signed in when it rejects a mismatched account before revocation. Live validation requires matching Apple credentials and products."
   },
   "zh": {
     "title": "通过 Apple 登录并使用 StoreKit 2 对接 EGS",
-    "body": "在 Wing 或 RSDK 中按需启用原生服务。支持绑定已有玩家、服务端独立核验交易、补发未完成的订单和恢复购买。实测需配套的苹果凭据与商品。"
+    "body": "在 Wing 或 RSDK 中按需启用原生服务。支持绑定已有玩家、服务端独立核验交易、补发未完成的订单和恢复购买。Wing 会核对打包时的网络来源。撤销前若 EGS 发现账号不符，会保留当前玩家的登录状态。实测需配套的苹果凭据与商品。"
   }
 }

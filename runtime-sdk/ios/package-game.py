@@ -17,7 +17,7 @@ from xml.sax.saxutils import escape
 if __name__ == "__main__":
     sys.dont_write_bytecode = True  # Leave extracted, digest-verified source kits unchanged.
 
-from ios_asset_packs import verify_asset_packs
+from ios_asset_packs import pack_paths, verify_asset_packs, verify_pack_paths
 from ios_distribution import (check_distribution_identity, check_grants, check_manifest_copy,
                               inspect_release, store_options)
 from ios_plugins import network_profile, stage_extensions, verify_extensions, verify_service_grants
@@ -208,10 +208,11 @@ def package(args):
                EGRET_QA_RECEIPT="OFF", EGRET_JS_INSPECTOR="OFF",
                EGRET_ALLOW_PROVISIONING_UPDATES="0", EGRET_IOS_DERIVED_DATA=str(out / "DerivedData"),
                RUSTUP_AUTO_INSTALL="0", RUSTUP_TOOLCHAIN="1.100.0")
-    def step(name, command):
+    def step(name, command, *, payload=None):
         logfile = out / (name + ".log")
         with logfile.open("xb") as log:
-            result = subprocess.run(command, cwd=IOS.parent.parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=IOS.parent.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    input=payload)
         if result.returncode:
             raise ValueError(f"{name} failed ({result.returncode}). See {logfile}. Retry in a new output directory.")
 
@@ -223,10 +224,16 @@ def package(args):
         prepare.extend(["--network", network.resolve(strict=True)])
     if args.app_icon:
         prepare.extend(["--app-icon", args.app_icon.absolute()])
-    step("prepare", prepare)
+    # The validated selection can exceed the command line limit. Only pass
+    # logical keys, never the CDN settings or an output path from the project.
+    remote = pack_paths(project)
+    if remote:
+        prepare.append("--remote-assets-stdin")
+    step("prepare", prepare, payload=json.dumps(remote, separators=(",", ":")).encode() if remote else None)
     stage_metadata(args, scene)
     extensions = stage_extensions(project, scene, args.privacy_manifest)
     asset_packs = extensions.get("assetPacks")
+    verify_pack_paths(scene, remote)
     kind = "simulator" if args.format == "simulator" else "device"
     step("build", ["/bin/bash", IOS / "build.sh", kind, build, scene])
     product = build / kind / "product/EgretPlayer.app"

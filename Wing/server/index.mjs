@@ -56,7 +56,7 @@ import { createMcpDispatcher } from './mcp-server.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
 import { mobileSettings } from './mobile-project.mjs';
-import { iosInputs, iosPlugins, releaseZip } from './rsdk-project.mjs';
+import { iosInputs, iosPlugins, nativeExportIssue, releaseZip } from './rsdk-project.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
 import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
@@ -2576,14 +2576,17 @@ export async function createWingServer(options = {}) {
         }
         try {
           if (mobile[2] === 'mobile') {
-            const packs =
-              parsedUrl.searchParams.get('target') === 'ios' &&
-              parsedUrl.searchParams.get('runtime') === 'native' &&
-              assetSummary(iosInputs(projectDir));
+            const target = parsedUrl.searchParams.get('target');
+            const native =
+              parsedUrl.searchParams.get('runtime') === 'native' && ['android', 'ios', 'harmonyos'].includes(target);
+            const version = engine.version || engineVersionOfDir(engine.dir);
+            const exportIssue = native && nativeExportIssue(target, version);
+            const packs = native && target === 'ios' && assetSummary(iosInputs(projectDir));
             sendJson(res, 200, {
               ...mobileSettings(projectDir),
+              ...(exportIssue && { exportIssue }),
               ...(packs && { iosAssetPlan: packs }),
-              engine: engine.version || engineVersionOfDir(engine.dir)
+              engine: version
             });
             return;
           }

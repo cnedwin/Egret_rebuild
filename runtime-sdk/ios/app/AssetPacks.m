@@ -80,6 +80,25 @@ static NSString *digest(CC_SHA256_CTX state) {
     return value;
 }
 
+static BOOL hashFile(NSURL *url,NSUInteger expected,CC_SHA256_CTX *hash,NSUInteger *received,BOOL (^active)(void)) {
+    CC_SHA256_Init(hash);
+    *received=0;
+    int file=open(url.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if (file<0) return errno==ENOENT;
+    unsigned char buffer[65536];
+    BOOL valid=NO;
+    while (active()) {
+        ssize_t count=read(file,buffer,sizeof(buffer));
+        if (count<0 && errno==EINTR) continue;
+        if (!count) { valid=YES;break; }
+        if (count<0 || (NSUInteger)count>expected - *received) break;
+        CC_SHA256_Update(hash,buffer,(CC_LONG)count);
+        *received+=(NSUInteger)count;
+    }
+    close(file);
+    return valid;
+}
+
 // A shared file queue protects pins during scene handover. It never executes
 // JS, ordinary package reads or synchronous HTTP requests.
 static NSCountedSet *pins;
@@ -127,7 +146,7 @@ static dispatch_queue_t packQueue(void) {
     NSDictionary *_items;
     NSURL *_root;
     NSURLSession *_session;
-    NSUInteger _budget;
+    NSUInteger _budget, _pendingProbes;
     NSMutableArray<EgretPackRead *> *_pending;
     NSMutableArray<NSString *> *_recent;
     BOOL _closed, _accepted;
@@ -175,6 +194,44 @@ static dispatch_queue_t packQueue(void) {
     return [resource isKindOfClass:NSString.class] && _items[resource]!=nil;
 }
 
+- (void)deliver:(EgretPackRead *)read result:(NSURL *)result {
+    if (result) {
+        [_recent removeObject:result.path];
+        [_recent addObject:result.path];
+        if (_recent.count>4096) [_recent removeObjectAtIndex:0];
+        read.pin=result.path;
+        [pins addObject:read.pin];
+    }
+    void (^completion)(NSURL *)=read.completion;
+    read.completion=nil;
+    dispatch_async(dispatch_get_main_queue(),^{ if (!self.stopped && read.lease && !read.lease.canceled) completion(result); });
+}
+
+- (NSURL *)cacheCandidate:(NSString *)resource {
+    NSDictionary *entry=_items[resource];
+    NSURL *url=[_root URLByAppendingPathComponent:[entry[@"sha256"] stringByAppendingString:@".data"]];
+    NSNumber *link=nil;
+    if (![_root getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:NULL] || link.boolValue) return nil;
+    NSDictionary *info=[url resourceValuesForKeys:@[NSURLFileSizeKey,NSURLIsRegularFileKey,NSURLIsSymbolicLinkKey] error:NULL];
+    if (![info[NSURLIsRegularFileKey] boolValue] || [info[NSURLIsSymbolicLinkKey] boolValue] ||
+        ![info[NSURLFileSizeKey] isEqual:entry[@"bytes"]]) return nil;
+    return url;
+}
+
+- (void)probeCache:(NSString *)resource hit:(dispatch_block_t)hit {
+    // The owner counts outstanding hints, including callbacks canceled in
+    // JavaScript before this worker runs. Never exceed Wing's waiting bound.
+    if (self.stopped || ![self containsResource:resource] || !hit || _pendingProbes>=512) return;
+    _pendingProbes++;
+    dispatch_async(packQueue(),^{
+        BOOL found=!self.stopped && [self cacheCandidate:resource]!=nil;
+        dispatch_async(dispatch_get_main_queue(),^{
+            self->_pendingProbes--;
+            if (!self.stopped && found) hit();
+        });
+    });
+}
+
 - (EgretAssetLease *)acquire:(NSString *)resource completion:(void (^)(NSURL *))completion {
     if (self.stopped || ![self containsResource:resource] || !completion) return nil;
     EgretAssetLease *lease=[EgretAssetLease new];
@@ -191,6 +248,26 @@ static dispatch_queue_t packQueue(void) {
     };
     dispatch_async(packQueue(),^{
         if (self->_closed || !read.lease || read.lease.canceled) return;
+        // The active writer has already reserved its full size. A different
+        // cached file can be verified and pinned on this same queue without
+        // waiting for the network or touching the writer's running digest.
+        if (self->_task && ![self->_resource isEqual:read.resource]) {
+            NSURL *file=[self cacheCandidate:read.resource];
+            NSDictionary *entry=self->_items[read.resource];
+            NSUInteger expected=[entry[@"bytes"] unsignedIntegerValue],received=0;
+            CC_SHA256_CTX hash;
+            if (file) {
+                BOOL valid=hashFile(file,expected,&hash,&received,^BOOL{
+                    return !self.stopped && read.lease && !read.lease.canceled;
+                }) && received==expected && [entry[@"sha256"] isEqual:digest(hash)];
+                if (self.stopped || !read.lease || read.lease.canceled) return;
+                // An invalid candidate must not strand the reserved permit
+                // behind the slow download. A later pull can fetch it again.
+                if (!valid && ![pins containsObject:file.path]) unlink(file.fileSystemRepresentation);
+                [self deliver:read result:valid ? file : nil];
+                return;
+            }
+        }
         [self->_pending addObject:read];
         [self pump];
     });
@@ -209,21 +286,10 @@ static dispatch_queue_t packQueue(void) {
     _fd=-1;
     if (_resource) [writers removeObject:_root.path];
     NSURL *result=success ? _file : nil;
-    if (success) {
-        [_recent removeObject:_file.path];
-        [_recent addObject:_file.path];
-        if (_recent.count>4096) [_recent removeObjectAtIndex:0];
-    }
     for (EgretPackRead *read in [_pending copy]) {
         if (![read.resource isEqual:_resource]) continue;
         [_pending removeObject:read];
-        if (result) {
-            read.pin=result.path;
-            [pins addObject:read.pin];
-        }
-        void (^completion)(NSURL *)=read.completion;
-        read.completion=nil;
-        dispatch_async(dispatch_get_main_queue(),^{ if (!self.stopped && read.lease && !read.lease.canceled) completion(result); });
+        [self deliver:read result:result];
     }
     _resource=nil;
     if (_pending.count) dispatch_async(packQueue(),^{ [self pump]; });
@@ -275,22 +341,7 @@ static dispatch_queue_t packQueue(void) {
 }
 
 - (BOOL)hashPrefix:(NSURL *)url {
-    CC_SHA256_Init(&_hash);
-    _received=0;
-    int file=open(url.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
-    if (file<0) return errno==ENOENT;
-    unsigned char buffer[65536];
-    BOOL valid=NO;
-    while ([self hasReader]) {
-        ssize_t count=read(file,buffer,sizeof(buffer));
-        if (count<0 && errno==EINTR) continue;
-        if (!count) { valid=YES;break; }
-        if (count<0 || (NSUInteger)count>_expected-_received) break;
-        CC_SHA256_Update(&_hash,buffer,(CC_LONG)count);
-        _received+=(NSUInteger)count;
-    }
-    close(file);
-    return valid;
+    return hashFile(url,_expected,&_hash,&_received,^BOOL{ return [self hasReader]; });
 }
 
 - (void)commit {

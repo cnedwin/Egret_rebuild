@@ -18,6 +18,9 @@ on:
       - 'runtime-sdk/project/portable-*.mjs'
       - 'runtime-sdk/project/player-storage.mjs'
       - 'runtime-sdk/project/player-text-assets.mjs'
+      - 'runtime-sdk/project/wing-assets.mjs'
+      - 'runtime-sdk/project/wing-session.mjs'
+      - 'runtime-sdk/project/wing-session.test.mjs'
       - 'runtime-sdk/project/input-files.mjs'
       - '.github/workflows/ios-runtime.yml'
   workflow_dispatch:
@@ -108,7 +111,7 @@ jobs:
           "$RUNNER_TEMP/asset-packs"
           xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework QuartzCore runtime-sdk/ios/test-submission-profile.m -o "$RUNNER_TEMP/submission-profile"
           "$RUNNER_TEMP/submission-profile"
-          node --test runtime-sdk/ios/game-center.test.mjs runtime-sdk/ios/apple-services.test.mjs
+          node --test runtime-sdk/ios/game-center.test.mjs runtime-sdk/ios/apple-services.test.mjs runtime-sdk/project/wing-session.test.mjs
           xcrun swiftc -parse-as-library -swift-version 5 -warnings-as-errors runtime-sdk/ios/app/AppleServices.swift \
             runtime-sdk/ios/test-apple-services.swift -o "$RUNNER_TEMP/apple-services"
           "$RUNNER_TEMP/apple-services"

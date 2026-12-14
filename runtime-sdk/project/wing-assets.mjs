@@ -16,12 +16,32 @@ export function wingHost(host) {
   const {assets,signal:lifetime} = host;
   if (!assets || !['readText','readBytes','readChunks'].every(key => typeof assets[key] === 'function'))
     return host;
+  // Only a host with a pack manifest supplies this hint. Keep the eight
+  // permits and one queue. New downloads cannot claim the last two slots.
+  // One admits a cache candidate and one is always available to bundled UI.
+  const hint = assets[Symbol.for('egret.assetPackRead')];
+  const packed = typeof hint === 'function' ? hint : undefined;
   const waiting = new Set();
-  let free = 8;
-  function acquire(signal) {
+  let free = 8, remote = 0;
+  function acquire(path,signal) {
     if (lifetime.aborted) throw lifetime.reason;
     if (signal?.aborted) throw signal.reason;
-    if (free) { free--; return; }
+    const download = packed?.(path,null) === true;
+    let cached = false;
+    const available = () => free && (!download || remote < (cached ? 7 : 6));
+    function take() {
+      free--;
+      if (download) remote++;
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        free++;
+        if (download) remote--;
+        if (!lifetime.aborted) for (const ready of waiting) if (ready()) break;
+      };
+    }
+    if (available()) return take();
     if (waiting.size >= 512) throw RangeError('Wing packaged asset queue full');
     return new Promise((resolve,reject) => {
       function remove() {
@@ -34,28 +54,71 @@ export function wingHost(host) {
         reject(lifetime.aborted ? lifetime.reason : signal.reason);
       }
       function ready() {
+        if (!available()) return false;
         remove();
-        resolve();
+        resolve(take());
+        return true;
       }
       waiting.add(ready);
       signal?.addEventListener('abort',cancel,{once:true});
       lifetime.addEventListener('abort',cancel,{once:true});
+      // This probes metadata asynchronously. The native reader still checks
+      // the exact stored bytes and hash before returning anything to the game.
+      if (download) {
+        try {
+          packed(path,()=>{
+            if (!waiting.has(ready)) return;
+            cached = true;
+            ready();
+          });
+        } catch (error) { remove(); reject(error); }
+      }
     });
   }
-  function release() {
-    const ready = waiting.values().next().value;
-    if (ready) ready();
-    else free++;
-  }
   async function read(method,path,signal) {
-    await acquire(signal);
+    const release = await acquire(path,signal);
     try { return await assets[method](path,signal); }
     finally { release(); }
   }
-  async function* stream(method,params,signal) {
-    await acquire(signal);
-    try { yield* assets[method](...params,signal); }
-    finally { release(); }
+  function stream(method,params,signal) {
+    // A generator's return() normally waits behind a pending next(). Interrupt
+    // a queued or downloading pull and retire even a parked permit on abort.
+    const stop = packed && new AbortController();
+    let returning = false, release;
+    function detach() {
+      if (stop) {
+        signal?.removeEventListener('abort',cancel);
+        lifetime.removeEventListener('abort',cancel);
+      }
+      release?.();
+    }
+    function cancel() {
+      stop.abort(lifetime.aborted ? lifetime.reason : signal?.reason);
+      detach();
+    }
+    async function* iterate() {
+      const active = stop?.signal ?? signal;
+      if (stop) {
+        if (signal?.aborted) throw signal.reason;
+        signal?.addEventListener('abort',cancel,{once:true});
+        lifetime.addEventListener('abort',cancel,{once:true});
+      }
+      try {
+        release = await acquire(params[0],active);
+        // return() can run after admission but before this continuation.
+        if (stop?.signal.aborted) throw stop.signal.reason;
+        yield* assets[method](...params,active);
+      } catch (error) {
+        if (!returning) throw error;
+      } finally { detach(); }
+    }
+    const iterator = iterate();
+    if (!stop) return iterator;
+    return {
+      [Symbol.asyncIterator](){return this;},
+      next(){return iterator.next();},
+      return(value){returning=true;cancel();return iterator.return(value);}
+    };
   }
   return {...host,assets:{
     readText:(path,signal)=>read('readText',path,signal),

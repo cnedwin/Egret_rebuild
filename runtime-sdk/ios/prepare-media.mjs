@@ -11,7 +11,7 @@ async function commitManifest(target,entries) {
   await writeFile(path.join(target,'assets.json'),JSON.stringify(Object.fromEntries(entries),null,2)+'\n');
 }
 
-export async function stageIosAssets(target,assets=[],estimateArchive=false) {
+export async function stageIosAssets(target,assets=[],estimateArchive=false,remoteAssets) {
   // Estimate the ZIP credit only once per physical replacement. Bound the
   // additional build work even for games with a very large audio library.
   let remaining=estimateArchive ? 256*1024*1024 : 0, savings=0;
@@ -26,7 +26,9 @@ export async function stageIosAssets(target,assets=[],estimateArchive=false) {
       // binary resources and models with a topology-bound LOD remain exact.
       let credit=0;
       const measure=(input,output)=>{
-        if(input.length>remaining)return;
+        // Remote media still gets the same GLB and ALAC processing, but cannot
+        // pay for local ASTC pages or consume the archive measurement budget.
+        if(remoteAssets?.has(name)||input.length>remaining)return;
         remaining-=input.length;
         credit=deflateRawSync(input).length-deflateRawSync(output).length;
       };

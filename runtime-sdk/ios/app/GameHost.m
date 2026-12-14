@@ -640,6 +640,17 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host=owner;
         if (host && !host->_closed) [host->_context[@"EgretIosScene"] invokeMethod:@"textResult" withArguments:@[@(identifier),status]];
     }];
+#if EGRET_ASSET_PACKS
+    bridge[@"assetPackRead"] = ^BOOL(NSString *path, JSValue *hit) {
+        GameHost *host=owner;
+        if (!host || host->_closed || ![host->_assetReads isRemoteAsset:path]) return NO;
+        if (hit.isObject) [host->_assetReads probeCache:path hit:^{
+            GameHost *current=owner;
+            if (current && !current->_closed && !current->_receipt[@"failure"]) [hit callWithArguments:@[]];
+        }];
+        return YES;
+    };
+#endif
     bridge[@"readText"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"text"]; };
     bridge[@"readBytes"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"bytes"]; };
     bridge[@"openChunks"] = ^BOOL(int identifier, NSString *path) { GameHost *host=owner; return host && [host->_assetReads start:identifier path:path format:@"chunks"]; };

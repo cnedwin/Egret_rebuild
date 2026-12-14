@@ -9,6 +9,7 @@ import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile
 import { validateMobileIdentity } from './release-kit.mjs';
 import { nativeProject, validateMetadata } from './native-project.mjs';
 import { tuningSpec } from './rsdk-tuning.mjs';
+import { parseIosSettings } from './mobile/ios.mjs';
 import { assetPlan } from './mobile/ios-asset-packs.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -103,6 +104,17 @@ function checkVersion(root, selected) {
   if (!version || version !== selected) throw new Error('工程引擎与 RSDK 套件版本不匹配。请切换到配套版本后重试。');
 }
 
+// ZIP export uses the matching local kit even when signing tools are absent.
+export function nativeExportIssue(target, version) {
+  const root = installedKit(target, process.env);
+  if (!root) return needKit;
+  try {
+    checkVersion(root, version);
+  } catch {
+    return '请安装与工程引擎版本匹配的 RSDK 套件后再导出原生工程。';
+  }
+}
+
 // Only declarative inputs cross the Wing / RSDK boundary. Never copy a native
 // source tree, a certificate or an executable from the user's project.
 export function iosInputs(projectDir, portable = false) {
@@ -165,7 +177,7 @@ export function iosPlugins(bytes) {
     signInWithApple: data => hasKeys(data, [])
   };
   try {
-    const data = JSON.parse(bytes);
+    const data = parseIosSettings(bytes);
     const plugins = Object.keys(data)
       .filter(key => key !== 'schemaVersion')
       .sort();

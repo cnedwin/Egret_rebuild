@@ -79,6 +79,7 @@ function PackDelivery({ plan, built }: { plan?: PackPlan; built?: PublishedPacks
 }
 
 type Config = {
+  exportIssue?: string;
   iosAssetPlan?: PackPlan;
   name: string;
   appId: string;
@@ -155,6 +156,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const formats = runtimeFormats(target, runtime);
   function change(newTarget: Target, newRuntime: Runtime) {
     if (newTarget === target && newRuntime === runtime) return;
+    setConfig(undefined);
     setRuntime(newRuntime);
     setTarget(newTarget);
     setFormat(Object.keys(runtimeFormats(newTarget, newRuntime))[0]);
@@ -188,7 +190,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     setCheck(undefined);
     async function read() {
       try {
-        const scope = native && target === 'ios' ? '?target=ios&runtime=native' : '';
+        const scope = native ? '?target=' + target + '&runtime=native' : '';
         const meta = await fetch(route + 'mobile' + scope, { cache: 'no-store' });
         const data = await meta.json();
         if (!active) return;
@@ -258,7 +260,14 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const needsId = release
     ? /^(?:org|com)\.example\.|^org\.egret\.runtime\.ios\.sample$/i.test(config?.appId ?? '')
     : config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
-  const missing = [...(needsId ? ['请先填写已注册的应用标识。'] : []), ...(check?.missing || [])];
+  const exportIssue = native ? config?.exportIssue : undefined;
+  const missing = [
+    ...new Set([
+      ...(exportIssue ? [exportIssue] : []),
+      ...(needsId ? ['请先填写已注册的应用标识。'] : []),
+      ...(check?.missing || [])
+    ])
+  ];
   const ready = !!config && check?.ready && !missing.length && !check.busy;
   return (
     <section className="mobile-export" data-testid="mobile-export" aria-label="移动应用">
@@ -319,7 +328,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
                 : '游戏在系统网页容器中离线运行。'}
         </span>
         <div className="mobile-actions">
-          <button type="button" disabled={!config || pending} onClick={() => act('project')}>
+          <button type="button" disabled={!config || !!exportIssue || pending} onClick={() => act('project')}>
             导出工程
           </button>
           {desktop && (
@@ -353,9 +362,11 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <div role="status" className="mobile-detail">
         {!desktop
-          ? native
-            ? '导出 RSDK 游戏工程，在 Wing 桌面版或通过命令行构建。'
-            : '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
+          ? exportIssue
+            ? exportIssue + ' 也可手动选择 H5 快速打包。'
+            : native
+              ? '导出 RSDK 游戏工程，在 Wing 桌面版或通过命令行构建。'
+              : '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
           : check?.busy
             ? '正在构建，请留意系统确认窗口。可以关闭面板。'
             : check && !missing.length
@@ -367,11 +378,13 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           <div className="mobile-prereq">
             <span>
               {missing[0]}{' '}
-              {release
-                ? '仍可导出工程，在配好签名的 Mac 上构建。'
-                : native
-                  ? '缺少签名时仍可导出工程。没有配套 RSDK 时可选 H5 快速打包。'
-                  : '仍可导出工程。'}
+              {exportIssue
+                ? '也可手动选择 H5 快速打包。'
+                : release
+                  ? '仍可导出工程，在配好签名的 Mac 上构建。'
+                  : native
+                    ? '缺少签名时仍可导出工程。没有配套 RSDK 时可选 H5 快速打包。'
+                    : '仍可导出工程。'}
             </span>
             <button className="mobile-link" type="button" onClick={() => refresh(n => n + 1)}>
               重新检测

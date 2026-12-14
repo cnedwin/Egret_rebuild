@@ -258,6 +258,28 @@ static void run(NSURL *root) {
     prior=count();
     CHECK([reads startRange:22 path:@"one.glb" offset:0 length:10]);
     waitFor(^BOOL{ return count()==prior+1; });
+    // Neither the warmed ALAC stream nor a local UI read should wait for the
+    // held GLB transfer. Both consume the same paths used in the player.
+    __block BOOL hit=NO;
+    [reads probeCache:@"local.txt" hit:^{ CHECK(NO); }];
+    [reads probeCache:@"one.glb" hit:^{ CHECK(NO); }];
+    [reads probeCache:@"music.wav" hit:^{ CHECK(NSThread.isMainThread); hit=YES; }];
+    audio=nil;
+    lease=[reads acquireAudio:@"music.wav" completion:^(NSURL *url){ audio=url; }];
+    CHECK(lease && [reads startRange:25 path:@"music.wav" offset:17 length:40]);
+    CHECK([reads start:26 path:@"local.txt" format:@"text"]);
+    waitFor(^BOOL{ return hit && audio && done[@25] && done[@26]; });
+    CHECK([[reads take:26] isEqual:@"hello"] && !done[@22] && count()==prior+1);
+    CHECK([[reads takeBytes:25] isEqual:[music subdataWithRange:NSMakeRange(17,40)]]);
+    CHECK([[NSData dataWithContentsOfURL:audio] isEqual:packed]);
+    [lease cancel];
+    [reads cancel:25];
+    // A size hint grants scheduling priority only. Corruption during the
+    // held transfer must release that permit without publishing bytes.
+    CHECK([[NSMutableData dataWithLength:packed.length] writeToURL:audio atomically:YES]);
+    CHECK([reads startRange:27 path:@"music.wav" offset:17 length:40]);
+    waitFor(^BOOL{ return done[@27]!=nil; });
+    CHECK([done[@27] isEqual:@"NotReadableError"] && ![reads takeBytes:27] && !done[@22] && count()==prior+1);
     [reads close];
     CHECK(![reads startRange:23 path:@"one.glb" offset:0 length:10]);
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];

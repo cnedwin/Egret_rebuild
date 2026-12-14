@@ -189,6 +189,11 @@ export function createPlayerAssets(native, lifetime) {
   function textResult(id, status) { pending.get(id)?.result(status); }
 
   const assets = Object.freeze({
+    // Wing exports copy their own modules. A private scheduling hint must also
+    // work across that copy without changing the public asset methods.
+    ...(typeof native.assetPackRead==='function' && {
+      [Symbol.for('egret.assetPackRead')]:(path,hit)=>native.assetPackRead(path,hit)
+    }),
     readText: (path, signal) => read('readText', path, signal),
     readBytes: (path, signal) => read('readBytes', path, signal),
     readChunks,

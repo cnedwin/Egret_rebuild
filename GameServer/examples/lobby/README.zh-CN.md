@@ -10,7 +10,11 @@
 
 在 `GameServer/` 运行 `cargo build --locked --features apple-services --example lobby`，保留大厅的常规设置。将管理路由放在私网，使用 TLS 网关，关闭请求体和授权日志，为签名交易预留足够的请求大小限制（256 KiB 加外层字段）。不配置相应服务即可关闭。参见 [iOS 客户端](../../../runtime-sdk/ios/README.zh-CN.md)。
 
-**账号绑定。** 在 `EGS_LOBBY_PROVIDERS` 中关联已有玩家，例如 `[{"provider":"apple","subject":"verified-sub","playerId":"alice"}]`。主体标识取自已验证的绑定关系，禁止按邮箱推断。将 `EGS_LOBBY_APPLE_CLIENT_ID` 设为原生应用标识。使用 `EGS_LOBBY_APPLE_TEAM_ID`、`EGS_LOBBY_APPLE_KEY_ID` 和 `EGS_LOBBY_APPLE_KEY_FILE` 配置通过 Apple 登录的专用私钥。密钥使用绝对路径，仅允许运行服务的用户读取。可选的 `EGS_LOBBY_APPLE_DELETION_URL` 应直达运营方提供的 HTTPS 账号删除流程。
+已有游戏可以继续关闭「通过 Apple 登录」。游客在本地游玩无需 EGS 会话，通过 EGS 购买 StoreKit 商品可沿用已有的 EGS 登录。iOS 上切换账号后，相同的本地存档键仍指向同一份数据。登录不会自动合并本地与云端存档。建议为游客和每位玩家分别设置存档键，导入游客进度前先征得玩家同意。
+
+设置 `EGS_LOBBY_SHARED=1` 时，启用或停用「通过 Apple 登录」、更换其开发团队或应用标识、调整玩家绑定都会改变共享登记表的签名。修改已有命名空间的这些配置前，请先停止所有副本接收新请求，待现有请求结束后[统一迁移登记表](../../docs/live-lobby.zh-CN.md)，再用一致的配置重启。新命名空间不会继承原有存档或设备注册记录。
+
+**账号绑定。** 在 `EGS_LOBBY_PROVIDERS` 中关联已有玩家，例如 `[{"provider":"apple","subject":"verified-sub","playerId":"alice"}]`。主体标识取自已验证的绑定关系，禁止按邮箱推断。将 `EGS_LOBBY_APPLE_CLIENT_ID` 设为原生应用标识。使用 `EGS_LOBBY_APPLE_TEAM_ID`、`EGS_LOBBY_APPLE_KEY_ID` 和 `EGS_LOBBY_APPLE_KEY_FILE` 配置通过 Apple 登录的专用私钥。密钥使用绝对路径，仅允许运行服务的用户读取。可选的 `EGS_LOBBY_APPLE_DELETION_URL` 依赖上述登录凭据，仅提供直达运营方 HTTPS 账号删除流程的链接。撤销授权不会删除账号。
 
 向 `/lobby/apple/start` POST 操作 `login` 或 `revoke`。将返回的 state 和 nonce 交给苹果。向 `/lobby/apple/finish` POST `state`、`identityToken` 和 `authorizationCode`。登录成功会返回供 `claimLogin` 使用的一次性登录码。撤销授权的两次请求须携带同一会话凭据并由该玩家重新确认。若清退本地会话后苹果服务失败，请重新登录后重试。运营方负责账号删除、数据保留和待处理请求，应用内应提供进入已配置删除流程的入口。参考[令牌撤销与账号删除](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)。
 
