@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/app/BinaryBridge.h",
+      "originRole": "Exclusive storage transfer from iOS binary readers and pixel producers to JavaScriptCore. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/FrameBuffers.h",
+      "originRole": "Internal iOS frame snapshot and Metal staging cache contract. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/FrameBuffers.m",
+      "originRole": "Bounded iOS frame staging with exact packet lifetimes and command completion ownership. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-binary-bridge.m",
+      "originRole": "Native JavaScriptCore and Metal regression checks for asset transfer, cancellation, replay and buffer reuse. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

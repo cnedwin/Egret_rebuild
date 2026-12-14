@@ -237,7 +237,7 @@ static void drawLine(CGContextRef bitmap,CTLineRef line) {
     CTLineDraw(line,bitmap);
 }
 
-NSData *EgretDrawTextRuns(NSUInteger width,NSUInteger height,NSString *json) {
+NSMutableData *EgretDrawTextRuns(NSUInteger width,NSUInteger height,NSString *json) {
     if(!width||!height||width>4096||height>4096||width*height>MaxPixels)return nil;
     NSArray *runs=runsFromJSON(json,YES);
     if(!runs)return nil;

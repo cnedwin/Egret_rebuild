@@ -19,7 +19,7 @@ void EgretInstallRunRaster(JSValue *bridge,BOOL (^available)(void)) {
         double width=widthValue.toDouble,height=heightValue.toDouble;
         if(!isfinite(width)||!isfinite(height)||width<1||height<1||width>4096||height>4096||
            floor(width)!=width||floor(height)!=height)return nil;
-        NSData *rgba=EgretDrawTextRuns((NSUInteger)width,(NSUInteger)height,runs.toString);
+        NSMutableData *rgba=EgretDrawTextRuns((NSUInteger)width,(NSUInteger)height,runs.toString);
         // Use the invocation context rather than retaining the game context
         // inside a block owned by that same context.
         return EgretRgbaForJS(rgba,(NSUInteger)width,(NSUInteger)height,JSContext.currentContext);

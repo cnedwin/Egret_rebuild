@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Direct iOS asset transfers and reusable frame storage",
+    "body": "The iOS player hands binary reads and decoded image and text pixels directly to JavaScriptCore. Bounded frame buffers reuse CPU snapshots after their last reader and Metal uploads after command completion. Existing games keep the same APIs and the legacy text path."
+  },
+  "zh": {
+    "title": "iOS 资源二进制直传与帧缓冲复用",
+    "body": "iOS 播放器把二进制读取结果、图像解码和文字绘制输出的像素直接交给 JavaScriptCore。帧缓冲按需分配并限制缓存容量，CPU 快照在最后一个读取方释放后复用，Metal 上传缓冲在命令完成后复用。现有游戏保留原接口和旧版文本通道。"
+  }
+}
