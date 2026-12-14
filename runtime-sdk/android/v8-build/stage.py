@@ -41,6 +41,8 @@ def main():
     variant = variants[(root / 'profile').read_text(encoding='utf-8').strip()]
     ledger = Path(__file__).resolve().parents[1] / 'v8-provenance.json'
     pins = json.loads(ledger.read_text(encoding='utf-8'))['playerBuilds']
+    if variant not in pins:
+        raise ValueError(f'No reviewed {variant} player build in this kit')
     cache = args.cache.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     # Publish the binary only after the matching attribution is safely present.
