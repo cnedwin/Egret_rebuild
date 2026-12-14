@@ -197,8 +197,11 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const release = store || (desktop && native && target === 'ios' && format === 'archive');
   const diagnostics = job?.diagnostics ?? result?.diagnostics;
   const signed = result?.signature === 'distribution' && result.distributionSigned === true;
-  const releaseStatus = !diagnostics ? '构建时预检'
-    : diagnostics.status === 'pass' ? '上次本地预检通过' : '上次本地预检待处理';
+  const releaseStatus = !diagnostics
+    ? '构建时预检'
+    : diagnostics.status === 'pass'
+      ? '上次本地预检通过'
+      : '上次本地预检待处理';
   const needsId = release
     ? /^(?:org|com)\.example\.|^org\.egret\.runtime\.ios\.sample$/i.test(config?.appId ?? '')
     : config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
@@ -303,7 +306,9 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           : check?.busy
             ? '正在构建，请留意系统确认窗口。可以关闭面板。'
             : check && !missing.length
-              ? store ? '本机工具就绪。构建时将核验开发签名和发行签名。' : '工具已找到。构建时会核对产物，签名材料留在本机。'
+              ? store
+                ? '本机工具就绪。构建时将核验开发签名和发行签名。'
+                : '工具已找到。构建时会核对产物，签名材料留在本机。'
               : null}
         {desktop && !!missing.length && (
           <div className="mobile-prereq">
@@ -332,8 +337,13 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           <div className="mobile-result">
             <span>
               上次构建 · {result.appId} · {result.version} ({result.versionCode}) · {result.file} ·{' '}
-              {store ? signed ? labels.distribution : '待核验发行签名'
-                : target === 'ios' && format === 'ipa' ? '开发签名已核验 · 仅供测试' : labels[result.signature]}
+              {store
+                ? signed
+                  ? labels.distribution
+                  : '待核验发行签名'
+                : target === 'ios' && format === 'ipa'
+                  ? '开发签名已核验 · 仅供测试'
+                  : labels[result.signature]}
             </span>
             <button type="button" className="mobile-link" onClick={() => act('show')}>
               打开输出目录
@@ -347,11 +357,19 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           <b>{store ? 'App Store 发行' : 'Xcode 归档'}</b> · {releaseStatus}
           {store && result?.uploaded === false && ' · 未上传'}
           {store && result?.appleValidated === false && ' · 未经 Apple 验证'}
-          {diagnostics?.issues?.map(({ code, message }, index) => <p key={index}>{code} · {message}</p>)}
+          {diagnostics?.issues?.map(({ code, message }, index) => (
+            <p key={index}>
+              {code} · {message}
+            </p>
+          ))}
           {result?.releaseCheckFile && (
-            <p>核对 {result.releaseCheckFile} 和 {result.packageReceiptFile}。请另行确认隐私用途、内容授权和商店信息。</p>
+            <p>
+              核对 {result.releaseCheckFile} 和 {result.packageReceiptFile}。请另行确认隐私用途、内容授权和商店信息。
+            </p>
           )}
-          {result?.symbols && <p>请私下保留 dSYM 与 {result.symbols.sourceMap}，用于定位崩溃。源映射可能包含游戏源码。</p>}
+          {result?.symbols && (
+            <p>请私下保留 dSYM 与 {result.symbols.sourceMap}，用于定位崩溃。源映射可能包含游戏源码。</p>
+          )}
           <p>
             {store ? '请先在 Xcode 配好开发和 Apple Distribution 证书、私钥及匹配的描述文件。' : '归档使用开发签名。'}
             需要正式应用标识和 1024 × 1024 不透明 PNG 图标。

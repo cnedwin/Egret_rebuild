@@ -40,10 +40,16 @@ test('the store route is explicit, native-only and scoped to the signing team', 
   assert.equal(status.diagnostics.status, 'blocked');
   await assert.rejects(mobileCli([...args, '--runtime', 'h5'], env), /格式/);
   await assert.rejects(mobileCli(['doctor', 'android', '--format', 'app-store'], env), /格式/);
-  const scoped = buildEnvironment({
-    APPLE_TEAM_ID: 'TEAM012345', EGRET_ANDROID_KEY_ALIAS: 'hidden',
-    EGRET_ASC_KEY_ID: 'unused', EGRET_ASC_ISSUER_ID: 'unused', EGRET_ASC_KEY_FILE: 'unused'
-  }, 'app-store');
+  const scoped = buildEnvironment(
+    {
+      APPLE_TEAM_ID: 'TEAM012345',
+      EGRET_ANDROID_KEY_ALIAS: 'hidden',
+      EGRET_ASC_KEY_ID: 'unused',
+      EGRET_ASC_ISSUER_ID: 'unused',
+      EGRET_ASC_KEY_FILE: 'unused'
+    },
+    'app-store'
+  );
   assert.deepEqual(scoped, { APPLE_TEAM_ID: 'TEAM012345' });
 });
 
@@ -82,7 +88,10 @@ test('custom RSDK source stays in place and invalid paths are rejected before si
   write(projectDir, 'project.json', JSON.stringify({ name: '自有游戏', portableEntry: 'game.mjs' }));
   write(projectDir, config, plugins);
   assert.equal((await load()).directDir, projectDir);
-  for (const [name, limit] of [[config, 65536], [manifest, 1048576]]) {
+  for (const [name, limit] of [
+    [config, 65536],
+    [manifest, 1048576]
+  ]) {
     write(projectDir, name, Buffer.alloc(limit + 1));
     await assert.rejects(load(), /native\/ios/);
     fs.unlinkSync(path.join(projectDir, name));
@@ -115,34 +124,68 @@ function storeFixture(t) {
     sceneSha256: sha('game')
   };
   const receipt = {
-    name: '测试', appId: 'dev.egret.example', version: '1.2.3', versionCode: 7,
-    orientation: 'portrait', iconSha256: sha(icon)
+    name: '测试',
+    appId: 'dev.egret.example',
+    version: '1.2.3',
+    versionCode: 7,
+    orientation: 'portrait',
+    iconSha256: sha(icon)
   };
   const releaseCheck = {
-    artifact: 'exported-ipa', ok: true, status: 'pass', issues: [], appleValidated: false,
-    privacy: { ok: true, status: 'pass', issues: [] }, manualReview: ['content rights']
+    artifact: 'exported-ipa',
+    ok: true,
+    status: 'pass',
+    issues: [],
+    appleValidated: false,
+    privacy: { ok: true, status: 'pass', issues: [] },
+    manualReview: ['content rights']
   };
   const signed = { signedArm64: true, sceneSha256: symbols.sceneSha256, displayName: receipt.name };
   const proof = {
-    bundleIdentifier: receipt.appId, displayName: receipt.name, version: '1.2.3', versionCode: 7, orientation: 'portrait',
-    archive: 'Game.xcarchive', distribution: 'app-store-connect', distributionSigned: true, uploaded: false,
-    method: 'xcodebuild -exportArchive', destination: 'export', ipa, ipaSha256: sha(artifact), ipaBytes: Buffer.byteLength(artifact),
+    bundleIdentifier: receipt.appId,
+    displayName: receipt.name,
+    version: '1.2.3',
+    versionCode: 7,
+    orientation: 'portrait',
+    archive: 'Game.xcarchive',
+    distribution: 'app-store-connect',
+    distributionSigned: true,
+    uploaded: false,
+    method: 'xcodebuild -exportArchive',
+    destination: 'export',
+    ipa,
+    ipaSha256: sha(artifact),
+    ipaBytes: Buffer.byteLength(artifact),
     archivedApp: { ...signed, developmentProfileVerified: true },
     exportedApp: { ...signed, distributionProfileVerified: true },
-    iosPlugins: [], privacyManifest: false, symbols, releaseCheck
+    iosPlugins: [],
+    privacyManifest: false,
+    symbols,
+    releaseCheck
   };
   fs.mkdirSync(path.join(cwd, 'game'));
   write(cwd, 'icon.png', icon);
   write(ios, ipa, artifact);
   write(ios, symbols.sourceMap, 'map');
-  write(ios, 'symbols/source-map.json', JSON.stringify({
-    schemaVersion: 1, sceneSha256: symbols.sceneSha256, sourceMapSha256: symbols.sourceMapSha256
-  }));
+  write(
+    ios,
+    'symbols/source-map.json',
+    JSON.stringify({
+      schemaVersion: 1,
+      sceneSha256: symbols.sceneSha256,
+      sourceMapSha256: symbols.sourceMapSha256
+    })
+  );
   write(ios, symbols.dsym + '/Contents/Info.plist', 'plist');
   write(ios, symbols.dsym + '/Contents/Resources/DWARF/EgretPlayer', 'dwarf');
   write(ios, 'release-check.json', JSON.stringify(releaseCheck));
   const options = {
-    cwd, format: 'app-store', env: {}, rsdkRoot: cwd, esbuild: 'bundler', receipt,
+    cwd,
+    format: 'app-store',
+    env: {},
+    rsdkRoot: cwd,
+    esbuild: 'bundler',
+    receipt,
     async run(exe, args) {
       assert.equal(exe, '/usr/bin/python3');
       assert.equal(args[args.indexOf('--format') + 1], options.format);
@@ -157,14 +200,20 @@ test('store receipts bind the local export, both signing stages, IPA bytes and r
   const original = structuredClone(proof);
   assert.equal(await buildRsdkIos(options), path.join(ios, ipa));
   for (const change of [
-    { ipa: 'export/../Game.ipa' }, { ipaBytes: 1000 }, { ipaSha256: '0'.repeat(64) },
-    { distribution: 'debugging' }, { distributionSigned: false }, { uploaded: true }, { destination: 'upload' },
+    { ipa: 'export/../Game.ipa' },
+    { ipaBytes: 1000 },
+    { ipaSha256: '0'.repeat(64) },
+    { distribution: 'debugging' },
+    { distributionSigned: false },
+    { uploaded: true },
+    { destination: 'upload' },
     { exportedApp: { ...proof.exportedApp, distributionProfileVerified: false } },
     { archivedApp: { ...proof.archivedApp, signedArm64: false } },
     { releaseCheck: { ...proof.releaseCheck, artifact: 'archive' } },
     { releaseCheck: { ...proof.releaseCheck, appleValidated: true } },
     { releaseCheck: { ...proof.releaseCheck, privacy: { ok: false } } },
-    { symbols: { ...proof.symbols, sourceMap: '../.map' } }, { symbols: undefined }
+    { symbols: { ...proof.symbols, sourceMap: '../.map' } },
+    { symbols: undefined }
   ]) {
     Object.assign(proof, original, change);
     await assert.rejects(buildRsdkIos(options), /回执/);
@@ -177,10 +226,17 @@ test('store receipts bind the local export, both signing stages, IPA bytes and r
 test('failed preflight diagnostics are readable without exposing build logs or returning archive success', async t => {
   const { options, ios } = storeFixture(t);
   options.run = async () => {
-    write(ios, 'release-check.json', JSON.stringify({
-      artifact: 'archive', status: 'blocked', ok: false, issues: [{ code: 'privacy', message: 'Review privacy' }],
-      privacy: { issues: [{ code: 'missing-reason', path: 'EgretPlayer', message: 'Review _fstat' }] }
-    }));
+    write(
+      ios,
+      'release-check.json',
+      JSON.stringify({
+        artifact: 'archive',
+        status: 'blocked',
+        ok: false,
+        issues: [{ code: 'privacy', message: 'Review privacy' }],
+        privacy: { issues: [{ code: 'missing-reason', path: 'EgretPlayer', message: 'Review _fstat' }] }
+      })
+    );
     throw new Error('private build details');
   };
   await assert.rejects(buildRsdkIos(options), error => {
@@ -194,7 +250,9 @@ test('failed preflight diagnostics are readable without exposing build logs or r
 test('local publication retains matching private evidence and fails closed on changed output', async t => {
   const { options, proof, ios, dest, ipa } = storeFixture(t);
   let evidence;
-  options.onIosEvidence = value => { evidence = value; };
+  options.onIosEvidence = value => {
+    evidence = value;
+  };
   await buildRsdkIos(options);
   const info = { format: 'app-store', artifactBytes: proof.ipaBytes, artifactSha256: proof.ipaSha256 };
   await assert.rejects(publishIosEvidence(evidence, dest, { ...info, artifactBytes: 1 }), /回执/);
@@ -203,8 +261,13 @@ test('local publication retains matching private evidence and fails closed on ch
   assert.equal(result.uploaded, false);
   assert.equal(result.appleValidated, false);
   assert.equal(result.diagnostics.status, 'pass');
-  for (const name of [result.packageReceiptFile, result.releaseCheckFile, result.symbols.sourceMap,
-    'symbols/source-map.json', result.symbols.dsym + '/Contents/Resources/DWARF/EgretPlayer']) {
+  for (const name of [
+    result.packageReceiptFile,
+    result.releaseCheckFile,
+    result.symbols.sourceMap,
+    'symbols/source-map.json',
+    result.symbols.dsym + '/Contents/Resources/DWARF/EgretPlayer'
+  ]) {
     assert.deepEqual(fs.readFileSync(path.join(dest, name)), fs.readFileSync(path.join(ios, name)));
   }
   assert.equal(ipa, proof.ipa);
@@ -246,11 +309,16 @@ test('a working preflight is not proof of a successful export', async t => {
   });
 });
 
-test('the packager cannot substitute symlinked IPA or source map evidence', { skip: process.platform === 'win32' }, async t => {
+test('the packager cannot substitute symlinked IPA or source map evidence', {
+  skip: process.platform === 'win32'
+}, async t => {
   for (const key of ['ipa', 'sourceMap', 'receipt']) {
     const { options, ios, ipa, proof } = storeFixture(t);
     await buildRsdkIos(options);
-    const src = path.join(ios, key === 'ipa' ? ipa : key === 'sourceMap' ? proof.symbols.sourceMap : 'package-receipt.json');
+    const src = path.join(
+      ios,
+      key === 'ipa' ? ipa : key === 'sourceMap' ? proof.symbols.sourceMap : 'package-receipt.json'
+    );
     fs.renameSync(src, src + '.real');
     fs.symlinkSync(src + '.real', src);
     await assert.rejects(buildRsdkIos(options), /回执/);

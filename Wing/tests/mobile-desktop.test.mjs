@@ -143,7 +143,10 @@ test('mobile publishing keeps all three project downloads available without sign
         if (!preview || !req.url().includes('/ios/app-store?')) return route.continue();
         const response = await route.fetch();
         const status = await response.json();
-        return route.fulfill({ response, json: { ...status, job: { format: 'app-store', target: 'ios', ...preview } } });
+        return route.fulfill({
+          response,
+          json: { ...status, job: { format: 'app-store', target: 'ios', ...preview } }
+        });
       }
       unexpected.push(req.method() + ' ' + req.url());
       return route.abort();
@@ -171,7 +174,9 @@ test('mobile publishing keeps all three project downloads available without sign
     await panel.getByRole('combobox', { name: '构建格式' }).selectOption('app-store');
     assert.equal((await checkedStore).status(), 200);
     await panel.getByText('不会上传', { exact: false }).first().waitFor();
-    assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format app-store --runtime native'));
+    assert.ok(
+      (await panel.locator('.mobile-guide code').textContent()).includes('--format app-store --runtime native')
+    );
     assert.ok(await button('本机构建').isDisabled());
     assert.ok((await panel.textContent()).includes('native/ios/PrivacyInfo.xcprivacy'));
     assert.ok((await panel.textContent()).includes('plugins.json'));
@@ -182,10 +187,18 @@ test('mobile publishing keeps all three project downloads available without sign
     preview = {
       state: 'complete',
       result: {
-        version: '1.0.0', versionCode: 1, appId: 'studio.game.moon', out: 'local', file: 'export/fixture.ipa',
-        signature: 'distribution', distributionSigned: true, uploaded: false, appleValidated: false,
+        version: '1.0.0',
+        versionCode: 1,
+        appId: 'studio.game.moon',
+        out: 'local',
+        file: 'export/fixture.ipa',
+        signature: 'distribution',
+        distributionSigned: true,
+        uploaded: false,
+        appleValidated: false,
         diagnostics: { status: 'pass', issues: [] },
-        releaseCheckFile: 'release-check.json', packageReceiptFile: 'package-receipt.json',
+        releaseCheckFile: 'release-check.json',
+        packageReceiptFile: 'package-receipt.json',
         symbols: { sourceMap: 'symbols/scene.js.map' }
       }
     };
@@ -194,7 +207,8 @@ test('mobile publishing keeps all three project downloads available without sign
     assert.ok((await panel.textContent()).includes('未上传 · 未经 Apple 验证'));
     assert.ok((await panel.textContent()).includes('symbols/scene.js.map'));
     preview = {
-      state: 'failed', error: '发行预检失败',
+      state: 'failed',
+      error: '发行预检失败',
       diagnostics: { status: 'blocked', issues: [{ code: 'privacy', message: '核对清单用途' }] }
     };
     await button('重新检测').click();
