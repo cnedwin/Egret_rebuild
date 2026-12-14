@@ -1489,10 +1489,53 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   };
   const copies = () => fs.readdirSync(path.join(tmpRoot, 'home', 'projects'));
 
+  // Keep a real click. A software-rendered stage can occupy the renderer while
+  // input is being dispatched. Bound the complete click + POST once, and log
+  // the separate milestones even if Playwright never acknowledges that click.
+  async function generateSelectSound(projectId) {
+    const endpoint = '/api/projects/' + encodeURIComponent(projectId) + '/slots/sfx-select/generate';
+    const isGeneration = request => request.method() === 'POST' && new URL(request.url()).pathname === endpoint;
+    const began = performance.now();
+    const elapsed = () => Math.round(performance.now() - began);
+    const calls = [];
+    const record = request => {
+      if (isGeneration(request)) calls.push(elapsed());
+    };
+    const timeout = 90_000;
+    let sent, answered;
+    page.on('request', record);
+    try {
+      const [response] = await Promise.all([
+        page
+          .waitForResponse(r => isGeneration(r.request()), { timeout })
+          .then(r => {
+            answered = elapsed();
+            return r;
+          }),
+        page
+          .getByTestId('btn-gen-sfx-select')
+          .click({ timeout })
+          .then(() => {
+            sent = elapsed();
+          })
+      ]);
+      assert.equal(response.status(), 200);
+      const result = await response.json();
+      assert.equal(calls.length, 1, 'one click issues exactly one sound generation request');
+      assert.match(result.url, /\.wav$/);
+      return result;
+    } finally {
+      page.off('request', record);
+      t.diagnostic(
+        `Select sound (ms): POST ${calls.join(',') || 'missing'}, response ${answered ?? 'missing'}, click acknowledged ${sent ?? 'missing'}.`
+      );
+    }
+  }
+
   await select.selectOption('five-lanterns');
   await stageRuns('five-lanterns');
   await page.getByTestId('dock-tab-assets').click();
-  await page.getByTestId('btn-gen-sfx-select').click();
+  const generated = await generateSelectSound('five-lanterns');
 
   // The protected template is left as it was; the workbench moves to the one copy that holds the change.
   await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'five-lanterns');
@@ -1500,13 +1543,20 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   const copyDir = path.join(tmpRoot, 'home', 'projects', copy);
   await stageRuns(copy);
   const firstSound = await slotChanged(copyDir, 'sfx-select');
+  assert.equal(firstSound, generated.url);
   assert.match(firstSound, new RegExp(`^/games-live/${copy}/assets/sfx-select-studio-\\d+\\.wav$`));
   assert.equal(fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'slots.json'), 'utf8'), templateSlots);
   assert.deepEqual(copies(), [copy]);
 
   // A second change goes to the same copy.
-  await page.getByTestId('btn-gen-sfx-select').click();
-  await slotChanged(copyDir, 'sfx-select', firstSound);
+  const changed = await generateSelectSound(copy);
+  const secondSound = await slotChanged(copyDir, 'sfx-select', firstSound);
+  assert.equal(secondSound, changed.url);
+  await page.waitForFunction(
+    url => window.__slotApplied.some(message => message.slotId === 'sfx-select' && message.url === url),
+    changed.stageUrl ?? secondSound,
+    { timeout: 60_000 }
+  );
   assert.equal(await select.inputValue(), copy);
   assert.deepEqual(copies(), [copy]);
 

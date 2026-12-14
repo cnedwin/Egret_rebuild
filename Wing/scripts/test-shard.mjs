@@ -29,7 +29,8 @@ const FILE_SECONDS = {
   'build-queue.test.mjs': 21,
   'ui-design.test.mjs': 19,
   'templates.test.mjs': 205,
-  'asset-slots.test.mjs': 12,
+  // The sound slot journey also runs the template, its copy and two more games.
+  'asset-slots.test.mjs': 82,
   // Budget in comparable units for software rendering. In #853 a replay took 212 s
   // on Windows, phone preview 142 s and signed updates 76 s. These estimates only
   // distribute work. They do not change deadlines, assertions or which tests run.
@@ -46,7 +47,12 @@ const FILE_SECONDS = {
   'engine-versions.test.mjs': 27
 };
 const OTHER_FILE_SECONDS = 4;
-const RENDER_JOURNEYS = new Set(['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs']);
+const RENDER_JOURNEYS = new Set([
+  'replay-workbench.test.mjs',
+  'douyin-panel.test.mjs',
+  'wing-e2e.test.mjs',
+  'asset-slots.test.mjs'
+]);
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
