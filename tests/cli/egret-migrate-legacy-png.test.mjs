@@ -80,6 +80,48 @@ test('PNG validation checks framing, all CRCs, boundaries, image data order and 
     rejects(bytes);
 });
 
+test('caBX stays intact only for a displayable target PNG with one nonempty pre-image chunk', () => {
+  const credential = chunk('caBX', Buffer.from('test payload'));
+  const sample = withMetadata(credential, srgb(0));
+  const original = Buffer.from(sample);
+  assert.equal(normalizeLegacyPng(sample, key), sample);
+  assert.deepEqual(sample, original);
+  const rgb = PNG.sync.write({ width: 3, height: 1, data: pixels }, { colorType: 2, inputColorType: 6 });
+  const taggedRgb = Buffer.concat([rgb.subarray(0, 33), srgb(1), credential, rgb.subarray(33)]);
+  assert.equal(normalizeLegacyPng(taggedRgb, key, { engineVersion: '7.2.6' }), taggedRgb);
+  for (const engineVersion of ['7.2.5', '7.2.6-beta.1'])
+    assert.throws(() => normalizeLegacyPng(sample, key, { engineVersion }), { code: 'MIGRATE_RES_UNSUPPORTED' });
+
+  const bad = Buffer.from(credential);
+  bad[8] ^= 1;
+  const gray = PNG.sync.write({ width: 3, height: 1, data: pixels }, { colorType: 0, inputColorType: 6 });
+  const text = chunk('tEXt', Buffer.from('Name\0Tiny'));
+  const empty = chunk('IDAT', Buffer.alloc(0));
+  const limit = Array(1020).fill(empty);
+  const many = Buffer.concat([header, credential, ...limit, image, end]);
+  assert.equal(normalizeLegacyPng(many, key), many);
+  const maximumPayload = 8 * 1024 * 1024 - png.length - 12;
+  const full = withMetadata(chunk('caBX', Buffer.alloc(maximumPayload)));
+  assert.equal(normalizeLegacyPng(full, key), full);
+  const wide = PNG.sync.write({ width: 4097, height: 1, data: Buffer.alloc(4097 * 4) });
+  for (const bytes of [
+    withMetadata(bad),
+    withMetadata(chunk('caBX', Buffer.alloc(0))),
+    withMetadata(credential, credential),
+    withMetadata(credential, text),
+    withMetadata(text, credential),
+    withMetadata(credential, srgb(5)),
+    withMetadata(credential, chunk('caBY', Buffer.from('unknown'))),
+    Buffer.concat([header, image, credential, end]),
+    Buffer.concat([header, empty, credential, image, end]),
+    Buffer.concat([gray.subarray(0, 33), credential, gray.subarray(33)]),
+    Buffer.concat([header, credential, empty, ...limit, image, end]),
+    Buffer.concat([wide.subarray(0, 33), credential, wide.subarray(33)]),
+    withMetadata(chunk('caBX', Buffer.alloc(maximumPayload + 1)))
+  ])
+    rejects(bytes);
+});
+
 test('iCCP names are not authority and malformed or oversized metadata cannot opt into sRGB', () => {
   const unknown = Buffer.alloc(3144);
   unknown.writeUInt32BE(unknown.length);

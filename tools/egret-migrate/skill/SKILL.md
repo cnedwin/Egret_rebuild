@@ -1,23 +1,24 @@
 ---
 name: egret-migrate
-description: Diagnose, convert, verify, and upgrade classic Egret 5 Web 2D games to Egret 7.2.5 using the local Egret Migrate CLI.
+description: Diagnose, convert, verify, and upgrade classic Egret 5 Web 2D games to Egret 7.2.6 using the local Egret Migrate CLI.
 ---
 
 # Egret 5 → Egret 7 Agent Migration & Experience Synthesis
 
 Read the installed English or Chinese Egret Migrate guide for the selected CLI version. Resolve the source folder and a fresh output folder.
 
-Default to Egret 7.2.5 for new projects. Read `engine.version` and `engine.sha256` from `doctor`. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.2.5. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. If the target is missing, install `@egret/2d@7.2.5` or supply a matching bundle. Match both values against `target.version` and `target.sha256` in `conversion.json` after conversion. `rebuild` keeps the pinned engine. Preserve previous results and rerun the same scenario and save checks on the new engine.
+Default to Egret 7.2.6 for new projects. Read `engine.version` and `engine.sha256` from `doctor`. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.2.6. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. If the target is missing, install `@egret/2d@7.2.6` or supply a matching bundle. Match both values against `target.version` and `target.sha256` in `conversion.json` after conversion. `rebuild` keeps the pinned engine. Preserve previous results and rerun the same scenario and save checks on the new engine.
 
 Start by checking environment readiness with `egret-migrate doctor` (which looks for local `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright`, and `qrcode-generator` and checks for export names associated with `--with migrate-full` optional subsystems). When an original browser release exists, play a complete route first and record how to reach it, the input that changes the outcome, the visible result, and what persists after reopening.
 
 For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--profile eraser-lobby` route with the unmodified repository root. Compare two browser sessions on the original server. Record the actual selected room, join action and server-confirmed match start. For a playable two-seat table choose `--profile eraser-table`, compare per-seat moves and HP through the server's winner announcement and next deal, and report disconnection behavior separately.
 
-## Prepare a classic project with Migrate 1.1.1
+## Prepare a classic project with Migrate 1.1.2
 
 - Check `adapters` in `gap-report` for modules and repeated calls needing host work. Resolve them before strict conversion. For semantic checks use the original `lib/typescript.js` from a separate `typescript@5.9.3` installation. The CLI verifies its SHA-256 before loading.
 - If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, pass `--auto-source-order` with `--typescript` to `gap-report`, `inspect` and `convert`. Check `sourceOrderPlan.ordered` against actual startup. For a cycle or ambiguous order, switch to an explicit `--source-order <order.json>`.
 - Test inline skin parts before stage entry and creation callbacks after entry. With `--typescript`, use anonymous EXML literals or same-file constants for recognized EUI `.skinName` assignments. Adapt interpolated or fetched XML separately.
+- For a PNG carrying `caBX`, check the 7.2.6 Web texture limits. A displayable PNG may have one nonempty `caBX` before its first `IDAT` and must pass all chunk CRC checks. Compare the SHA-256 of the source, editable and Web copies. Display success does not authenticate credentials. Handle older targets and images needing re-encoding separately.
 - Review `issues.assets` before opting into `--allow-legacy-srgb` on `gap-report` and `convert`. Only recognized historical sRGB profiles qualify. Re-export other unsupported profiles, compare colors and retain `resourceTransforms`. Rebuilds and upgrades keep recorded order inference, strict checks and historical sRGB approval.
 
 ## Convert and verify
@@ -34,7 +35,7 @@ For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--prof
 
 Query `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` with the actual version and API. Check the required modules and host features. For alias-heavy sources pass `--typescript <trusted typescript@5.9.3 lib/typescript.js>` to gap-report, inspect and convert. Read diagnostics and selected script findings separately. Repeat the flag for rebuild and upgrade. Strict API checks persist. Verify TabBar and ViewStack selection after inserting or removing a page. Compare the unmodified project and each adapted copy separately. Retain the full browser inventory, including `legacy-layout.json` when present. Report external SDKs, source edits and the last verified gameplay step.
 
-For a 7.2.5 target, confirm the exact bundle and its optional ports. Use `convert --strict-api` to stop on reported API or engine gaps. To update an earlier conversion, use `upgrade --engine <egret2d.mjs> --engine-version 7.2.5` with the source and a fresh output directory. Omit visual flags to preserve its settings. Check project ID, both digests and live saves. Capture one named picture per checkpoint in the shared scenario. Review `comparison.json` and use `verify --old <index.html> --max-changed <0..1>` only with a reviewed threshold. Report untested or missing functionality.
+For a 7.2.6 target, confirm the exact bundle and its optional ports. Use `convert --strict-api` to stop on reported API or engine gaps. To update an earlier conversion, use `upgrade --engine <egret2d.mjs> --engine-version 7.2.6` with the source and a fresh output directory. Omit visual flags to preserve its settings. Check project ID, both digests and live saves. Capture one named picture per checkpoint in the shared scenario. Review `comparison.json` and use `verify --old <index.html> --max-changed <0..1>` only with a reviewed threshold. Report untested or missing functionality.
 
 A successful migration delivers an editable Egret 7 project, a zero-dependency Web build, verified gameplay checkpoints, and optional Egret 7 experience upgrades. If a dependency, source, permission, or external server is unavailable, retain existing artifacts and report the exact stopping point. Keep sources and reports local unless the user authorizes distribution.
 
