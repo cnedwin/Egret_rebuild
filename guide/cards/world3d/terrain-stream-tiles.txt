@@ -2,14 +2,15 @@
 id: terrain-stream-tiles
 title: Placing things on streamed terrain tiles: centred fields, per-tile scatter
 applies: [world3d, play3d]
-triggers: [createTerrainStream3D, createHeightField3D, createNavMesh3D, heightAt, "trees floating", "objects floating above terrain", "scatter plants on terrain", "terrain tiles", "open world terrain", "streamed terrain", "地形分块", "树悬空", "撒草木", "开放世界地形", "地块加载"]
+triggers: [createTerrainStream3D, createHeightField3D, createNavMesh3D, heightAt, "trees floating", "objects floating above terrain", "scatter plants on terrain", "terrain tiles", "open world terrain", "streamed terrain", "地形分块", "树悬空", "撒草木", "开放世界地形", "地块加载", "大地图分区加载", "近远景切换", "地图缩放"]
 local: [tile, cx, cz, size, plantTile, dropTile, groundAt, heightsFor, ground]
 evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/world3d/regionStream3D.ts, line: 23, commit: 6a01409771121aae443c6c4211cb5f18e46acb8d, pin: 6a01409771121aae443c6c4211cb5f18e46acb8d }
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/floraPlan.mjs, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/land.mjs, line: 70, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 109, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 46, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
-engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+engine: 6a01409771121aae443c6c4211cb5f18e46acb8d
 ---
 
 # Placing things on streamed terrain tiles: centred fields, per-tile scatter
@@ -39,3 +40,7 @@ Rules:
 - The stream's terrain changes detail inside the engine and tells the game nothing; plants need their own distance switch. One instanced mesh per tile for near shapes and one for far shapes, swapped by distance each frame, took Low quality from 6.3 million triangles a frame to 0.4 million.
 - A navigation mesh is not made from the terrain for you: lay a grid of ground heights for the area that needs it (an ambush, a camp), build it with `createNavMesh3D`, and switch off the triangles under water and obstacles.
 - Load heights in a worker when they are computed; keep `loadsPerUpdate` small so a tile's arrival is not one long frame.
+
+**Replay.** In game code, separate loading, decoding and uploading. The terrain loader receives a cancellation signal. Only the separate region stream offers a stage scheduler. Keep the low-detail tile visible until its replacement is ready. Cancel work for departed regions and discard late results. Zoom in and out across a boundary, then return. Compare the selected landmark, path and shoreline at both distances. Check that resident tile counts settle after travel stops.
+
+由游戏分步加载，先显示远景，再分批解码和上传近景。往返跨区并缩放，确认点选、寻路和水岸边界一致，过期结果不会覆盖当前地块，停止移动后驻留数量趋稳。

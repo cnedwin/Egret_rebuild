@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/guide-release-726.json",
+      "originRole": "First-party bilingual changelog entry for Agent guide checks for picture decoding, terrain and native packaging. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

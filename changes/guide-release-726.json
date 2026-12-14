@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Check PNG input, streamed maps and native materials before expanding a game",
+    "body": "The guide now distinguishes browser URL textures with content credentials from strict PNG decoding. It adds repeatable checks for changing terrain detail, releasing tiles and trying a real instanced material with the selected native kit."
+  },
+  "zh": {
+    "title": "先验证 PNG 加载、大地图分区和原生材质，再扩充场景",
+    "body": "指南区分了浏览器游戏网址加载与严格 PNG 解码对内容凭证的处理，补充了远近景切换、地块释放和用配套原生套件测试实例化材质的操作。"
+  }
+}
