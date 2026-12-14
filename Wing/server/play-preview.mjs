@@ -7,9 +7,23 @@ import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
+import { previewReader } from './preview-identity.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
 import { transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
+
+// Historical code may read local runtime and asset files, but cannot start workers, embed other pages or pay.
+const historyPolicy = [
+  "default-src 'self' data: blob:",
+  "connect-src 'self' data: blob:",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'none'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'"
+].join('; ');
 
 const stageFiles = new Set([
   'stage.html',
@@ -72,6 +86,10 @@ export function publicModule(dir, file) {
  * literal name. A module that does not parse imports nothing, so nothing beyond it becomes reachable.
  */
 export function importedSpecifiers(code) {
+  return inspectSpecifiers(code);
+}
+
+function inspectSpecifiers(code, note) {
   let program;
   try {
     program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
@@ -98,7 +116,10 @@ export function importedSpecifiers(code) {
     else if (node.type === 'ImportExpression') name = literal(node.source);
     else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'require')
       name = literal(node.arguments[0]);
-    if (name !== undefined) names.push(name);
+    if (name !== undefined) {
+      names.push(name);
+      if (node.source) note?.(node.source, name);
+    }
     for (const key of Object.keys(node)) if (key !== 'type' && typeof node[key] === 'object') visit(node[key]);
   };
   visit(program);
@@ -498,11 +519,15 @@ function gameCode(dir, revision) {
       texts.push(fs.readFileSync(file, 'utf8'));
     } catch {}
   };
-  if (revision?.code) texts.push(String(revision.code));
-  else {
-    const entry = projectFile(dir, 'game.mjs');
-    if (entry) read(entry);
+  if (revision) {
+    if (revision.sourceFiles)
+      return Object.entries(revision.sourceFiles)
+        .filter(([file]) => snapshotModule(file))
+        .map(([, source]) => source);
+    return revision.code ? [revision.code] : [];
   }
+  const entry = projectFile(dir, 'game.mjs');
+  if (entry) read(entry);
   try {
     const src = path.join(dir, 'src');
     if (fs.existsSync(src) && fs.lstatSync(src).isDirectory()) {
@@ -525,12 +550,92 @@ export function slotSoundMap(slots) {
   );
 }
 
-function readRevision(dir, rev) {
-  if (!rev) return undefined;
-  const file = projectFile(dir, '.wing/revisions.json');
-  if (!file) return undefined;
-  const { revisions = [] } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return revisions.find(r => r.revision === Number(rev));
+class HistoryError extends Error {}
+
+function snapshotModule(file) {
+  return (
+    file.startsWith('src/') &&
+    moduleExtension.test(file) &&
+    !/\.d\.ts$/i.test(file) &&
+    file.split('/').every(p => validSegment(p) && !/^(?:private|node_modules|backups|assets)$/i.test(p))
+  );
+}
+
+/** A browser drops the query on a relative URL. An import or resource made by a historical stage stays historical. */
+function revisionFor(req, url, dir, id, enabled, history) {
+  let tags = url.searchParams.getAll('rev');
+  if (url.pathname !== '/stage.html' && req.headers.referer) {
+    const from = URL.parse(req.headers.referer);
+    if (
+      from?.origin === 'http://' + req.headers.host &&
+      ((from.pathname === '/stage.html' && from.searchParams.get('project') === id) ||
+        from.pathname.startsWith('/games-live/' + encodeURIComponent(id) + '/'))
+    ) {
+      const previous = from.searchParams.getAll('rev');
+      if (previous.length && tags.length && previous[0] !== tags[0])
+        throw new HistoryError('历史版本发生变化，已停止对照。');
+      if (previous.length && !tags.length) tags = previous;
+    }
+  }
+  if (!tags.length) return null;
+  const [tag] = tags;
+  let revision;
+  if (dir && enabled && tags.length === 1 && /^[1-9]\d*$/.test(tag) && Number.isSafeInteger(Number(tag))) {
+    try {
+      const file = projectFile(dir, '.wing/revisions.json');
+      // A project can load hundreds of files. Keep only the requested row while the history file is unchanged.
+      const { dev, ino, size, mtimeNs, ctimeNs } = fs.statSync(file, { bigint: true });
+      const stamp = [file, tag, dev, ino, size, mtimeNs, ctimeNs].join('\0');
+      if (history.stamp !== stamp) {
+        const stored = JSON.parse(fs.readFileSync(file, 'utf8')).revisions.filter(row => row.revision === Number(tag));
+        history.revision = stored.length === 1 ? stored[0] : null;
+        history.stamp = stamp;
+      }
+      revision = history.revision;
+    } catch {}
+  }
+  if (!revision) throw new HistoryError('无法找到指定的历史版本，请刷新版本列表后再试。');
+  const files = revision.sourceFiles;
+  const entry = files ? files['src/main.ts'] : revision.code;
+  if (typeof entry !== 'string' || !entry.trim()) {
+    throw new HistoryError('历史版本缺少入口代码，已停止对照。');
+  }
+  if (Object.hasOwn(revision, 'previewIdentity')) {
+    if (!revision.previewIdentity) throw new HistoryError('历史版本没有可核对的资源记录，已停止对照。');
+    if (revision.previewIdentity !== history.identity(dir))
+      throw new HistoryError('资源、槽位、布局或数值表已变化或无法核对，已停止对照。');
+  }
+  return revision;
+}
+
+/** Keep the revision on static imports, re-exports and literal dynamic imports, including imports with a query. */
+function snapshotCode(dir, file, revision) {
+  const { sourceFiles: files, revision: tag } = revision;
+  let code;
+  if (file === 'game.mjs') {
+    if (files) return `import './src/main.ts?rev=${tag}';\n`;
+    code = revision.code;
+    if (/\bglobalThis\.Egret\b/.test(code)) {
+      const url = code.includes('wingPlay3d') ? '/vendor/egret/egret3d.mjs' : '/vendor/egret/egret2d.mjs';
+      code = `globalThis.Egret ??= await import('${url}');\n` + code;
+    }
+  } else {
+    if (!snapshotModule(file) || typeof files?.[file] !== 'string')
+      throw new HistoryError('历史版本未保存此模块，已停止对照。');
+    code = transpileModuleTextForLiveStage(files[file], path.join(dir, file), dir, files, String(tag));
+  }
+  const changes = [];
+  inspectSpecifiers(code, ({ start, end }, name) => {
+    if (!/^\.\.?\//.test(name)) return;
+    const url = new URL(name, 'http://preview/' + file);
+    let relative = name.split(/[?#]/, 1)[0];
+    const key = decodeURIComponent(url.pathname.slice(1));
+    if (files && !Object.hasOwn(files, key) && Object.hasOwn(files, key + '.ts')) relative += '.ts';
+    url.searchParams.set('rev', String(tag));
+    changes.push({ start, end, text: JSON.stringify(relative + url.search + url.hash) });
+  });
+  for (const { start, end, text } of changes.reverse()) code = code.slice(0, start) + text + code.slice(end);
+  return code;
 }
 
 /**
@@ -617,7 +722,7 @@ export function projectBoot(dir, projectId, revision) {
     const file = projectFile(dir, name);
     return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback;
   }
-  const tuning = revision?.tuning ?? read('tuning.json', {});
+  const tuning = revision ? (revision.tuning ?? {}) : read('tuning.json', {});
   const slots = projectSlots(dir, projectId);
   const layoutFile = projectFile(dir, 'layout.json');
   return {
@@ -803,6 +908,7 @@ export async function startPreview({
   stageEngine = () => null,
   engineFile = () => null
 }) {
+  const history = { identity: previewReader() };
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
@@ -822,9 +928,21 @@ export async function startPreview({
         // The stage reads `inkfeather-seven`, the first official template, when no game is named, as the page itself does.
         const id = url.searchParams.get('project') || 'inkfeather-seven';
         const dir = validSegment(id) ? resolveProject(id) : null;
+        if (url.searchParams.has('rev')) {
+          res.setHeader('Permissions-Policy', 'payment=()');
+          res.setHeader('Content-Security-Policy', res.getHeader('Content-Security-Policy') + '; ' + historyPolicy);
+        }
+        const revision = revisionFor(req, url, dir, id, withHistory, history);
+        const legacy = revision && !Object.hasOwn(revision, 'previewIdentity');
         const version = dir ? stageEngine(dir) : null;
-        if (version) {
-          const html = stagePageFor(fs.readFileSync(path.join(publicDir, route), 'utf8'), version);
+        if (version || legacy) {
+          let html = fs.readFileSync(path.join(publicDir, route), 'utf8');
+          if (version) html = stagePageFor(html, version);
+          if (legacy)
+            html = html.replace(
+              '<body>',
+              '<body><aside role="status" style="position:fixed;top:0;left:0;z-index:101;background:#17213d;color:white;padding:6px;font:13px sans-serif;pointer-events:none">历史代码参考 · 资源和数值表使用当前版本，不能直接对照</aside>'
+            );
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(req.method === 'HEAD' ? undefined : html);
           return;
@@ -845,12 +963,9 @@ export async function startPreview({
       if (prefix === 'games-live' && validSegment(id) && parts.every(validSegment)) {
         const dir = resolveProject(id);
         const file = parts.join('/');
+        const revision = revisionFor(req, url, dir, id, withHistory, history);
         if (dir && file === 'boot.json') {
-          return sendJson(
-            res,
-            200,
-            await previewBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev')))
-          );
+          return sendJson(res, 200, await previewBoot(dir, id, revision));
         }
         // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
         const preview = parts.length === 2 && parts[0] === 'motionforge' && /^(.+).html$/.exec(parts[1]);
@@ -862,54 +977,21 @@ export async function startPreview({
             return;
           }
         }
-        const revision = withHistory && readRevision(dir, url.searchParams.get('rev'));
-        const revModularFiles =
-          revision?.sourceFiles && typeof revision.sourceFiles === 'object' ? revision.sourceFiles : null;
-        const modulePath =
-          dir &&
-          (publicModule(dir, file) ||
-            (revModularFiles && Object.hasOwn(revModularFiles, file) ? path.join(dir, file) : null));
-        const gameModule =
-          modulePath &&
-          (file === 'game.mjs' ||
-            parts[0] === 'src' ||
-            (revModularFiles && Object.hasOwn(revModularFiles, file)) ||
-            importsModule(dir, file, revision?.code));
+        if (revision && moduleExtension.test(file)) {
+          const code = snapshotCode(dir, file, revision);
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+          res.end(req.method === 'HEAD' ? undefined : code);
+          return;
+        }
+        const modulePath = dir && publicModule(dir, file);
+        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file));
         const asset =
           parts[0] === 'assets' &&
           /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
-          if (gameModule && revModularFiles) {
-            const revQuery = url.searchParams.get('rev') || '';
-            if (file === 'game.mjs') {
-              const entryImport = revQuery
-                ? `import './src/main.ts?rev=${encodeURIComponent(revQuery)}';\n`
-                : "import './src/main.ts';\n";
-              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-              res.end(entryImport);
-              return;
-            }
-            if (Object.hasOwn(revModularFiles, file)) {
-              const tmpText = String(revModularFiles[file]);
-              const code = transpileModuleTextForLiveStage(
-                tmpText,
-                path.join(dir, file),
-                dir,
-                revModularFiles,
-                revQuery
-              );
-              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-              res.end(code);
-              return;
-            }
-          }
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
-            let code = (file === 'game.mjs' && revision?.code) || transpileModuleForLiveStage(target, dir);
-            if (file === 'game.mjs' && revision?.code && /\bglobalThis\.Egret\b/.test(code)) {
-              const bundleUrl = code.includes('wingPlay3d') ? '/vendor/egret/egret3d.mjs' : '/vendor/egret/egret2d.mjs';
-              code = `globalThis.Egret ??= await import('${bundleUrl}');\n` + code;
-            }
+            const code = transpileModuleForLiveStage(target, dir);
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;
@@ -921,7 +1003,11 @@ export async function startPreview({
         }
       }
       res.writeHead(404).end();
-    } catch {
+    } catch (error) {
+      if (error instanceof HistoryError) {
+        res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' }).end(error.message);
+        return;
+      }
       res.writeHead(400).end();
     }
   });

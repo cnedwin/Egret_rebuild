@@ -609,6 +609,7 @@ export async function createWingServer(options = {}) {
       const entry = {
         expectedSlots,
         ready,
+        projected: ready.filter(id => review.projected?.includes(id)),
         at: Date.now(),
         ...(review.shot && ready.length
           ? { image: 'data:image/png;base64,' + fs.readFileSync(review.shot.file, 'base64') }
@@ -662,12 +663,15 @@ export async function createWingServer(options = {}) {
       : fs.readFileSync(path.join(dir, 'game.mjs'), 'utf8');
     const sourceFiles = listProjectSourceFiles(dir);
     const pins = memory.getPins(projectId);
-    const sparks = memory.getSparks(projectId);
+    const sparks = memory.stageSparks(projectId);
     const bible = memory.getBible(projectId);
     const chat = memory.getChatHistory(projectId);
-    const revisions = memory
-      .getRevisions(projectId)
-      .map(({ revision, summary, savedAt }) => ({ revision, summary, savedAt }));
+    const revisions = memory.getRevisions(projectId).map(({ revision, summary, savedAt, previewIdentity }) => ({
+      revision,
+      summary,
+      savedAt,
+      recordedAssets: Boolean(previewIdentity)
+    }));
     const lastAudit = audits.get(projectId) || null;
     const tasteProfile = memory.getTasteProfile();
     const genes = memory.getProjectGenes(projectId);
@@ -2643,9 +2647,25 @@ export async function createWingServer(options = {}) {
 
       if (pathname === '/api/sparks' && req.method === 'POST') {
         const body = await readBodyJson(req);
-        const spark = memory.captureSpark(body);
+        const owner = body.projectId && typeof body.projectId === 'string' && workspace.resolveProject(body.projectId);
+        if (body.projectId && !owner) {
+          sendJson(res, 404, { error: '找不到记录瞬间的项目' });
+          return;
+        }
+        const spark = memory.captureSpark(body, Boolean(owner?.isTemplate));
         broadcast('spark-captured', { spark });
-        sendJson(res, 200, { spark, sparks: memory.getSparks(body.projectId || null) });
+        sendJson(res, 200, { spark, sparks: memory.stageSparks(body.projectId || null) });
+        return;
+      }
+
+      if (pathname === '/api/sparks/clear-replays' && req.method === 'POST') {
+        const { projectId } = await readBodyJson(req);
+        if (!projectId || typeof projectId !== 'string' || !workspace.resolveProject(projectId)) {
+          sendJson(res, 404, { error: '找不到项目' });
+          return;
+        }
+        memory.clearReplays(projectId);
+        sendJson(res, 200, { sparks: memory.getSparks(projectId) });
         return;
       }
 
@@ -2653,7 +2673,7 @@ export async function createWingServer(options = {}) {
       if (sparkStatusMatch && req.method === 'POST') {
         const body = await readBodyJson(req);
         const updated = memory.updateSparkStatus(body.projectId || null, sparkStatusMatch[1], body.status);
-        sendJson(res, 200, { spark: updated, sparks: memory.getSparks(body.projectId || null) });
+        sendJson(res, 200, { spark: updated, sparks: memory.stageSparks(body.projectId || null) });
         return;
       }
 

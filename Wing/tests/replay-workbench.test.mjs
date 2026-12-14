@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+// Follow an actual workbench click through the stage, local moment storage, reload and a new round.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createWingServer } from '../server/index.mjs';
+import { MemoryEngine } from '../server/memory-engine.mjs';
+
+const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the workbench in Chromium';
+
+async function workbench(t, project, source) {
+  const { chromium } = await import('playwright-core');
+  const previous = process.env.EGRET_WING_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-replay-'));
+  const gamesRoot = path.join(home, 'games');
+
+  let app, browser;
+  t.after(async () => {
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await app?.close();
+      } finally {
+        if (previous === undefined) delete process.env.EGRET_WING_HOME;
+        else process.env.EGRET_WING_HOME = previous;
+        fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    }
+  });
+  process.env.EGRET_WING_HOME = home;
+  fs.cpSync(path.join(import.meta.dirname, source, project), path.join(gamesRoot, project), { recursive: true });
+  app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  return { app, page, gamesRoot, errors };
+}
+
+test('a saved moment survives reload, refuses a different scene and replays without advancing the paused round', {
+  skip
+}, async t => {
+  const project = 'echoes-beneath-ice';
+  const { app, page, errors } = await workbench(t, project, '../games');
+  const get = id => page.getByTestId(id);
+  const status = get('replay-status');
+  async function stage() {
+    const frame = await (await get('main-stage-iframe').elementHandle()).contentFrame();
+    await frame.waitForURL(url => url.searchParams.get('project') === project);
+    await frame.waitForFunction(() => window.__wingController?.runtime.latestState?.scene === 'title');
+    return frame;
+  }
+  async function play(frame) {
+    await get('main-stage-iframe').focus();
+    await page.keyboard.press('Enter', { delay: 120 });
+    await frame.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'arena');
+    await page.keyboard.down('l');
+    await frame.waitForFunction(() => window.__wingController.runtime.latestState.frame >= 40);
+    await page.keyboard.up('l');
+  }
+
+  await page.goto(app.url);
+  await get('project-hub').waitFor();
+  await get('project-select').selectOption(project);
+  await get('project-hub').waitFor({ state: 'hidden' });
+  const first = await stage();
+  await play(first);
+  await get('open-quick-spark').click();
+  await page
+    .getByText(/保存画面和操作/)
+    .first()
+    .waitFor();
+  await get('quick-spark-input').fill('留住这次格挡');
+  const saving = page.waitForResponse(r => r.url().endsWith('/api/sparks') && r.request().method() === 'POST');
+  await get('quick-spark-save').click();
+  const { spark, sparks } = await (await saving).json();
+  assert.equal(spark.replay, undefined);
+  const clip = sparks.find(s => s.id === spark.id).replay;
+  assert.equal(clip.scene, 'arena');
+  assert.ok(clip.actions.length > 0);
+  await get('review-last').click();
+  await status.filter({ hasText: '终点状态一致' }).waitFor();
+
+  await page.reload();
+  const second = await stage();
+  await get('open-quick-spark').click();
+  await get('spark-replay').click();
+  await status.filter({ hasText: /场景|关卡/ }).waitFor();
+  assert.equal(await second.evaluate(() => window.__wingController.wing.scenes.current), 'title');
+  await get('mode-pro').click();
+  await get('dock-tab-memory').click();
+  const item = page.locator('.spark-item').filter({ hasText: '留住这次格挡' });
+  await item.getByAltText('试玩瞬间快照').waitFor();
+  const replay = item.getByRole('button', { name: '复看操作' });
+  await play(second);
+  await get('btn-pause-resume').click();
+  await second.waitForFunction(() => window.__wingController.runtime.pausedByStudio);
+  const live = () =>
+    second.evaluate(() => {
+      const { runtime } = window.__wingController;
+      return [runtime.round, runtime.frameCount, runtime.latestState, JSON.stringify(localStorage)];
+    });
+  const before = await live();
+  await replay.click();
+  await status.filter({ hasText: '终点状态一致' }).waitFor();
+  assert.deepEqual(await live(), before);
+  assert.deepEqual(errors, []);
+});
+
+test('a comparison stage keeps the live game’s Web Storage, databases, caches and ad bridge untouched', {
+  skip
+}, async t => {
+  const project = 'catch-the-moon';
+  const { app, page, gamesRoot, errors } = await workbench(t, project, 'fixtures/games');
+  const memory = new MemoryEngine(gamesRoot);
+  const code = fs.readFileSync(path.join(gamesRoot, project, 'game.mjs'), 'utf8');
+  for (const revision of [91, 92, 93])
+    memory.saveRevisionSnapshot(project, { revision, code, tuning: { parameters: [] } });
+  const url = app.orchestrator.previewOrigin + '/stage.html?project=' + project;
+  await page.addInitScript(() => {
+    if (new URLSearchParams(location.search).get('rev') === '93')
+      Object.defineProperty(window, 'localStorage', { configurable: false, value: window.localStorage });
+  });
+  await page.goto(url);
+  const wait = frame =>
+    frame.waitForFunction(() => window.__wingController?.runtime.rawGame || window.__stageBootError);
+  await wait(page);
+  const write = async (frame, where) =>
+    frame.evaluate(async value => {
+      localStorage.best = value;
+      sessionStorage.setItem('best', value + '-tab');
+      window.__wingController.wing.save.set('where', value);
+      await new Promise((resolve, reject) => {
+        const r = indexedDB.open(value, 1);
+        r.onerror = () => reject(r.error);
+        r.onsuccess = () => {
+          r.result.close();
+          resolve();
+        };
+      });
+      const cache = await caches.open(value);
+      await cache.put('/cover', new Response(value));
+    }, where);
+  const read = frame =>
+    frame.evaluate(async () => [
+      localStorage.getItem('best'),
+      sessionStorage.best,
+      window.__wingController.wing.save.get('where', null),
+      (await indexedDB.databases())
+        .map(db => db.name)
+        .filter(n => ['live', 'history'].includes(n) || n.startsWith('wing-compare:')),
+      (await caches.keys()).filter(n => ['live', 'history'].includes(n) || n.startsWith('wing-compare:')),
+      await (await caches.match('/cover'))?.text()
+    ]);
+  const open = async revision => {
+    const name = 'revision-' + revision;
+    await page.evaluate(
+      ({ src, name }) => {
+        const frame = document.createElement('iframe');
+        frame.name = name;
+        frame.src = src;
+        document.body.appendChild(frame);
+      },
+      { src: url + '&rev=' + revision, name }
+    );
+    const frame = await (await page.locator('iframe[name="' + name + '"]').elementHandle()).contentFrame();
+    await frame.waitForURL(url => url.searchParams.has('rev'));
+    await wait(frame);
+    return frame;
+  };
+  const ad = frame =>
+    frame.evaluate(() => {
+      let called = false;
+      window.__WING_WEAPP_REWARDED_AD__ = () => {
+        called = true;
+      };
+      window.__wingController.wing.commercial.rewardedAd();
+      return called;
+    });
+  await write(page, 'live');
+  const before = await read(page);
+  assert.deepEqual(before, ['live', 'live-tab', 'live', ['live'], ['live'], 'live']);
+  assert.equal(await ad(page), true);
+  const previous = await open(91);
+  const empty = [null, undefined, null, [], [], undefined];
+  assert.deepEqual(await read(previous), empty);
+  await write(previous, 'history');
+  assert.deepEqual(await read(previous), ['history', 'history-tab', 'history', ['history'], ['history'], 'history']);
+  assert.equal(await ad(previous), false);
+  const another = await open(92);
+  assert.deepEqual(await read(another), empty);
+  await previous.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  const blocked = await open(93);
+  assert.match(await blocked.evaluate(() => window.__stageBootError), /隔离历史舞台/);
+  assert.equal(await blocked.evaluate(() => window.__wingController), undefined);
+  assert.deepEqual(await read(page), before);
+  assert.deepEqual(errors, []);
+});
