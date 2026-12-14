@@ -4,6 +4,8 @@
 
 ## Choose what you need
 
+- In a generated game run `node .egret/tools/guide-cli.mjs --card first-playable-world`. With only `@egret/engine` installed look for `node_modules/@egret/engine/tools/guide-cli.mjs` and run it with Node. If absent, use the linked cards for this release. Read the [setup guide](knowledge-base/en/docs/agent-guide.md) before adding instructions to an existing project.
+
 - [Create the first 2D interaction](guide/cards/game/first-playable-world.txt). Name a target, the player's action and the visible change it causes. Compare [a success with a near miss](guide/cards/game/action-body-feedback.txt) from the same camera before adding content.
 - [Start a 3D scene](knowledge-base/en/docs/play3d.md) with a controllable object, a camera and a goal. Try the [rolling ball](examples/play/roll3d.mjs).
 - [Work on an existing game](guide/cards/entries/choose-entry.txt). Check its [public entries](knowledge-base/en/docs/entry-points.md) and [release](knowledge-base/en/docs/release-archives.md). Development builds may have newer APIs.

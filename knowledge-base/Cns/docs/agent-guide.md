@@ -110,9 +110,33 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ## 开发者的智能体读什么
 
+### 2026 年 12 月 14 日的已发行包
+
 从公共 npm 安装后，先确认本地包里有什么，再让智能体读取。7.2.5 的五个模块包（`@egret/engine`、`runtime`、`contracts`、`project`、`spine`）均未附指南，可在线查看 [7.2.5 入口](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt)和[卡片索引](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt)。`@egret/2d` 和 `@egret/3d` 的 7.2.5 包根目录都含 `llms.txt`，里面的链接固定到发行提交，卡片需联网读取。
 
 本地安装 `@egret/wing@1.0.6` 后，可运行 `node node_modules/@egret/wing/vendor/egret-knowledge/tools/egret-guide.mjs --card first-playable-world`。该版附带 116 张卡片，此路径对应这个版本的包结构。源码指南更新不会改变已经安装的副本。
+
+### 不使用 Wing 的离线项目
+
+下述流程适用于当前源码构建。上文的公共 7.2.5 包保持原样。请使用经核验且在 `release.json` 中列出 `agentTools` 的引擎发行归档。按包名运行前请先确认官方包已上线。
+
+- 新建项目。安装官方建项工具后，运行 `npm create egret my-game` 创建弹板游戏，或运行 `npm create egret my-game -- --3d` 创建滚球游戏。进入目录，执行 `npm install` 和 `npm start`。工具会固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上离线指南。从该目录打开智能体即可。游戏运行不依赖这些开发文件。
+- 已有项目。如果安装的引擎含 `tools/guide-cli.mjs`，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。旧版引擎可以单独安装 `@egret/guide` 归档作为开发依赖，使用本地 `egret-guide` 命令。两种入口均支持主动执行 `init`，只补缺失的指令文件。已有文件原样保留，若 `.egret` 已存在则在写入前停止。已有自定义指令的项目可以将下面的检索命令加入智能体实际读取的文件。仅安装依赖不会改写游戏。
+- 新构建的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
+
+在已创建或初始化的游戏根目录运行以下命令。案例目录可离线查询，打开原始代码链接需要联网。
+
+```sh
+node .egret/tools/guide-cli.mjs --card first-playable-world
+node .egret/tools/guide-cli.mjs "game.touchButton" --budget 800
+node .egret/tools/guide-cli.mjs --cases
+node .egret/tools/guide-cli.mjs --case cloudlight-watch
+node .egret/tools/guide-cli.mjs --phase content --genre driving
+```
+
+每次发行都将复核后的卡片、案例目录和同一份检索代码一起打包。新经验沿用下文的[复核流程](#循环)。只分发已经纳入仓库的卡片，项目工具不会向引擎团队上传玩法或源文件。
+
+### 阅读引擎源码目录
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 按任务、发布目标和宿主引导新建或修改游戏。选玩法时用 `node tools/egret-guide.mjs --area genre 生活模拟` 限定领域。用 `--area workflow` 查询 Wing、EGS、RSDK、抖音和白鹭 5 迁移。遇到未知迁移诊断码时请核对 Migrate 自身的报告。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：
 

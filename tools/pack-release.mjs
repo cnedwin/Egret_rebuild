@@ -10,6 +10,8 @@
 // with the tag v<version>. Build first.
 import fs from 'node:fs';
 import os from 'node:os';
+import { singleFileGuide } from './pack-single-file.mjs';
+import { AGENT_PACKAGES, stageAgentTool, stageGuide } from './agent-kit/stage.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -53,7 +55,8 @@ export function releaseManifest(manifest, version, baseUrl, names) {
     out[key] = key === 'version' ? version : value;
   }
   if (out.license === undefined) out.license = RELEASE_LICENSE;
-  out.files = ['dist', 'README.md', 'README.zh-CN.md', 'LICENSE', 'NOTICE'];
+  out.files = ['dist', 'README.md', 'README.zh-CN.md', 'LICENSE', 'NOTICE', 'llms.txt'];
+  if (manifest.name === '@egret/engine') out.files.push('guide', 'tools', 'engine-version.json');
   out.repository = { type: 'git', url: 'git+https://github.com/cnedwin/Egret_rebuild.git' };
   if (manifest.dependencies !== undefined) {
     out.dependencies = {};
@@ -99,26 +102,31 @@ export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), n
     JSON.parse(fs.readFileSync(path.join(root, 'packages', directory, 'package.json'), 'utf8'))
   );
   const names = new Set(manifests.map(manifest => manifest.name));
+  const guide = singleFileGuide();
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-release-'));
   fs.mkdirSync(out, { recursive: true });
   const packages = [],
-    registry = [];
+    registry = [],
+    agentTools = [];
   /** Packs the staged package with this manifest into `destination`, and returns the archive's path. */
   const pack = (staged, written, destination) => {
     fs.writeFileSync(path.join(staged, 'package.json'), JSON.stringify(written, null, 2) + '\n');
     fs.mkdirSync(destination, { recursive: true });
-    const packed = spawnSync(npm, ['pack', '--ignore-scripts', '--pack-destination', destination], {
+    const packed = spawnSync(npm, ['pack', '--ignore-scripts'], {
       cwd: staged,
       encoding: 'utf8',
       shell: process.platform === 'win32'
     });
-    const file = path.join(destination, archiveName(written.name, version));
+    const file = path.join(staged, archiveName(written.name, version));
     if (packed.status !== 0 || !fs.existsSync(file))
       throw refuse(
         'RELEASE_PACK',
         'packing ' + written.name + ' failed: ' + String(packed.stderr || packed.error).slice(0, 400)
       );
-    return file;
+    const target = path.join(destination, path.basename(file));
+    fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+    fs.unlinkSync(file);
+    return target;
   };
   try {
     RELEASE_PACKAGES.forEach((directory, index) => {
@@ -131,6 +139,8 @@ export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), n
       for (const file of ['README.md', 'README.zh-CN.md'])
         if (fs.existsSync(path.join(source, file))) fs.copyFileSync(path.join(source, file), path.join(staged, file));
       for (const file of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(root, file), path.join(staged, file));
+      if (directory === 'engine') stageGuide(staged, version, guide);
+      else fs.writeFileSync(path.join(staged, 'llms.txt'), guide.bytes);
       const written = releaseManifest(manifest, version, baseUrl, names);
       // Every entry the manifest names is in the archive.
       const targets = [];
@@ -157,10 +167,26 @@ export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), n
         tag: registryTag(version)
       });
     });
+    for (const name of AGENT_PACKAGES) {
+      const staged = path.join(stage, archiveName(name, version) + '-tool');
+      const manifest = stageAgentTool(staged, name, version, guide);
+      const file = registryArchiveName(name, version);
+      const packed = pack(staged, manifest, path.join(stage, 'registry'));
+      fs.copyFileSync(packed, path.join(out, file), fs.constants.COPYFILE_EXCL);
+      agentTools.push({ name, file, ...fingerprint(packed), tag: registryTag(version) });
+    }
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
-  const record = { schemaVersion: 1, version, baseUrl, packages, registry };
+  const record = {
+    schemaVersion: 1,
+    version,
+    baseUrl,
+    packages,
+    registry,
+    agentTools,
+    guideCommit: guide.sourceCommit
+  };
   fs.writeFileSync(path.join(out, 'release.json'), JSON.stringify(record, null, 2) + '\n');
   return record;
 }
@@ -182,7 +208,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     );
   options.out = path.resolve(options.out);
   const record = packRelease(options);
-  for (const item of [...record.packages, ...record.registry])
+  for (const item of [...record.packages, ...record.registry, ...record.agentTools])
     console.log(item.file + '  ' + item.bytes + ' bytes  sha256 ' + item.sha256);
   console.log(
     'Install the engine with: npm install ' + record.packages.find(item => item.name === '@egret/engine').install

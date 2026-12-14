@@ -110,9 +110,33 @@ Run `node --test tests/repository/guide-context.test.mjs` to check the task set.
 
 ## What a developer's agent reads
 
+### Published packages on 2026-12-14
+
 For a public npm install, check the package before asking an agent to read a local file. The modular packages (`@egret/engine`, `runtime`, `contracts`, `project`, `spine`) at 7.2.5 omit the guide. Open the [7.2.5 entry](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt) and [card index](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt) online. Both `@egret/2d` and `@egret/3d` at 7.2.5 include `llms.txt` at their package root with online links pinned to the release commit. Neither includes local cards.
 
 With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/vendor/egret-knowledge/tools/egret-guide.mjs --card first-playable-world`. That archive includes 116 cards. The path is specific to that package layout. Updating the source guide does not change installed copies.
+
+### Offline projects without Wing
+
+The following describes the source build. The public 7.2.5 packages above remain unchanged. Use the archives from a verified engine release that includes `agentTools` in `release.json`. Check that the official packages are available before using registry commands.
+
+- New game. With the official initializer installed, run `npm create egret my-game` for a paddle game or `npm create egret my-game -- --3d` for a rolling ball. In the new directory run `npm install` and `npm start`. The initializer pins the engine, creates `AGENTS.md` and `CLAUDE.md` in the game root, and supplies a local guide under `.egret`. Open the agent in that directory. The game runs independently of those development files.
+- Existing game. If the installed engine contains `tools/guide-cli.mjs`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For an older engine, install the separate `@egret/guide` archive as a development dependency and run the local `egret-guide` command. Both support `init` as an explicit step. It adds missing instruction files, leaves existing ones alone and stops before changing any file if `.egret` already exists. With custom instructions, add the local query below to the file your agent reads. Installing a dependency alone never edits the game.
+- Every modular and standalone npm distribution carries a pinned `llms.txt` in the new build. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
+
+In a generated or initialized game, run the following from its root. The case catalog is local. Its links open the original sources online.
+
+```sh
+node .egret/tools/guide-cli.mjs --card first-playable-world
+node .egret/tools/guide-cli.mjs "game.touchButton" --budget 800
+node .egret/tools/guide-cli.mjs --cases
+node .egret/tools/guide-cli.mjs --case cloudlight-watch
+node .egret/tools/guide-cli.mjs --phase content --genre driving
+```
+
+Each release packages the reviewed cards and case catalog alongside the same search code. To add a lesson, follow the [review loop](#the-loop) below. Only checked-in cards enter the packages. The project tools never send gameplay or source files back to the engine team.
+
+### Reading the engine checkout
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) routes new and existing games by task, target and host. Search one area with `node tools/egret-guide.mjs --area genre "a life sim"` when choosing a recipe. Use `--area workflow` for Wing, EGS, RSDK, Douyin and Egret 5 migration. An unknown migration diagnostic requires a check against Migrate's own report. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:
 

@@ -20,6 +20,12 @@ The previous stable releases [7.2.4](https://github.com/cnedwin/Egret_rebuild/re
 
 On November 22, 2026, GitHub returned 404 for the tags and release downloads of two earlier versions. For historical builds, use the [7.0.1-rc.2 source](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c), [0.1.0-preview.1 source](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) or [7.0.1-rc.1 browser-build record](https://github.com/cnedwin/Egret_rebuild/pull/367).
 
+## Agent archives in the next source build
+
+The release job verifies the two additional npm archives listed under `agentTools` in `release.json`. Both use the engine version. Compare their SHA-256 values with the release record before installing a local archive. See the [offline workflow](agent-guide.md#offline-projects-without-wing). The published 7.2.5 release predates these archives.
+
+Maintainers must first establish ownership and trusted publishing for both `@egret/guide` and `create-egret` under the existing `npm-publish.yml` workflow and `npm` environment. Set the repository variable `EGRET_AGENT_PACKAGES=true` only after both packages have valid registry tags. The normal engine workflow then includes them in version checks, publication, empty-project verification and `next` synchronization. Until then the GitHub release still includes the archives and the original seven npm packages can ship independently. Never run an unverified initializer by name.
+
 ## What's new in 7.2.5
 
 - [Automatic quality](world3d-app.md) chooses its starting tier independently of canvas dimensions. During play, it separates slow game updates from rendering pressure and reverses ineffective trials. Explicit choices still take priority.

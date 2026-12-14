@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 Egret's experimental type package defines `CancellationSignal`, `Disposable`/`Releasable`, `Diagnostic` and `HostAdapter` contracts from the lifecycle specification. It has no package or third-party runtime dependencies, DOM/Node environment globals, or host-initialization side effects.
 
 The existing readonly `Rectangle2D` is reused by receiver-local content measurement. Read the [bounds contract](../../knowledge-base/en/docs/display-content-bounds-contract.md); no additional contract value or geometry class is introduced.

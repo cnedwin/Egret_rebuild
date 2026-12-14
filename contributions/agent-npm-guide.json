@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/agent-kit/create.mjs",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/guide-cli.mjs",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/index.html",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/install.mjs",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/README.md",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/README.zh-CN.md",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tools/agent-kit/stage.mjs",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tests/repository/guide-kit.test.mjs",
+      "originRole": "First-party offline guide, project initialization and repository game starter distribution. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "tools/agent-kit/README.md",
+      "zh": "tools/agent-kit/README.zh-CN.md"
+    }
+  ]
+}

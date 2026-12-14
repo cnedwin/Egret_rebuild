@@ -14,6 +14,8 @@ import {
   RELEASE_VERSION
 } from './pack-release.mjs';
 
+import { AGENT_PACKAGES } from './agent-kit/stage.mjs';
+
 const scripts = ['egret2d.js', 'egret2d.mjs', 'egret3d.js', 'egret3d.mjs'];
 const downloads = [...scripts, 'egret-browser.zip', 'egret-first-game.zip'];
 
@@ -54,10 +56,23 @@ export function recordReleaseAssets(directory, browserReport, version, sourceCom
     assert.equal(row.tag, registryTag(version));
   }
 
+  assert.equal(release.guideCommit, sourceCommit, 'Module and guide source commit');
+  assert.deepEqual(
+    release.agentTools.map(row => row.name),
+    AGENT_PACKAGES
+  );
+  for (const row of release.agentTools) {
+    assert.equal(row.file, registryArchiveName(row.name, version));
+    assert.equal(row.tag, registryTag(version));
+    const file = fingerprintFile(directory, row.file);
+    assert.equal(row.sha256, file.sha256);
+    assert.equal(row.bytes, file.bytes);
+  }
   const expected = [
     'release.json',
     ...release.packages.map(row => row.file),
     ...release.registry.map(row => row.file),
+    ...release.agentTools.map(row => row.file),
     ...downloads
   ];
   assert.deepEqual(fs.readdirSync(directory).sort(), expected.sort());

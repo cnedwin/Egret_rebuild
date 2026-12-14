@@ -20,6 +20,12 @@
 
 GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发行下载返回 404。研究历史版本请使用 [7.0.1-rc.2 的源码](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c)、[0.1.0-preview.1 的源码](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) 和 [7.0.1-rc.1 浏览器构建记录](https://github.com/cnedwin/Egret_rebuild/pull/367)。
 
+## 下次源码构建的智能体工具归档
+
+发行任务会核验 `release.json` 的 `agentTools` 新增的两份 npm 归档，二者与引擎同版。使用本地归档前，先与发行记录中的 SHA-256 核对。参见[离线工作流](agent-guide.md#不使用-wing-的离线项目)。已经发布的 7.2.5 不含这两份归档。
+
+维护者需先确认 `@egret/guide` 与 `create-egret` 两个包的归属，按现有 `npm-publish.yml` 工作流和 `npm` 环境配置受信发布。两个包的注册表标签均有效后，再设置仓库变量 `EGRET_AGENT_PACKAGES=true`。此后引擎的版本检查、发布、空工程验证和 `next` 同步会同时覆盖这两个包。启用之前，GitHub 发行版仍附带归档，原有七个 npm 包可以独立发布。请勿按名称直接运行未经确认的建项工具。
+
 ## 7.2.5 更新内容
 
 - [自动画质](world3d-app.md)选择初始档位时不依赖画布尺寸。运行中区分游戏逻辑耗时与绘制压力，撤回无效的试调。开发者明确指定的设置仍然优先。
