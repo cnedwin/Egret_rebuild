@@ -67,6 +67,16 @@ test('a saved moment survives reload, refuses a different scene and replays with
   const { app, page, errors } = await workbench(t, project, '../games');
   const get = id => page.getByTestId(id);
   const status = get('replay-status');
+  async function replayResult(button) {
+    await button.click();
+    // Keep the usual deadline for the first response. A five-second clip can take over 30 seconds on
+    // software rendering. Only a running replay needs more time. Report refusals or mismatches immediately.
+    const report = status.locator('span');
+    await report.waitFor();
+    const result = report.filter({ hasNotText: '正在复看' });
+    await result.waitFor({ timeout: 90_000 });
+    return result.innerText();
+  }
   async function stage() {
     const frame = await (await get('main-stage-iframe').elementHandle()).contentFrame();
     await frame.waitForURL(url => url.searchParams.get('project') === project);
@@ -78,7 +88,10 @@ test('a saved moment survives reload, refuses a different scene and replays with
     await page.keyboard.press('Enter', { delay: 120 });
     await frame.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'arena');
     await page.keyboard.down('l');
-    await frame.waitForFunction(() => window.__wingController.runtime.latestState.frame >= 40);
+    await frame.waitForFunction(() => {
+      const { runtime } = window.__wingController;
+      return runtime.latestState.frame >= 40 && runtime.currentRunInputs.at(-1)?.held.includes('l');
+    });
     await page.keyboard.up('l');
   }
 
@@ -88,6 +101,9 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await get('project-hub').waitFor({ state: 'hidden' });
   const first = await stage();
   await play(first);
+  // Review the move while it is still recent. The live game keeps recording during the save dialog,
+  // and on a slow renderer each display frame advances at most 0.1 seconds of the replay.
+  assert.equal(await replayResult(get('review-last')), '当前 · 终点状态一致');
   await get('open-quick-spark').click();
   await page
     .getByText(/保存画面和操作/)
@@ -100,15 +116,14 @@ test('a saved moment survives reload, refuses a different scene and replays with
   assert.equal(spark.replay, undefined);
   const clip = sparks.find(s => s.id === spark.id).replay;
   assert.equal(clip.scene, 'arena');
-  assert.ok(clip.actions.length > 0);
-  await get('review-last').click();
-  await status.filter({ hasText: '终点状态一致' }).waitFor();
+  assert.ok(clip.actions.some(action => action.guard));
 
   await page.reload();
   const second = await stage();
   await get('open-quick-spark').click();
-  await get('spark-replay').click();
-  await status.filter({ hasText: /场景|关卡/ }).waitFor();
+  assert.match(await replayResult(get('spark-replay')), /场景|关卡/);
+  await status.getByRole('button', { name: '收起回放结果' }).click();
+  await status.waitFor({ state: 'hidden' });
   assert.equal(await second.evaluate(() => window.__wingController.wing.scenes.current), 'title');
   await get('mode-pro').click();
   await get('dock-tab-memory').click();
@@ -124,8 +139,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
       return [runtime.round, runtime.frameCount, runtime.latestState, JSON.stringify(localStorage)];
     });
   const before = await live();
-  await replay.click();
-  await status.filter({ hasText: '终点状态一致' }).waitFor();
+  assert.equal(await replayResult(replay), '当前 · 终点状态一致');
   assert.deepEqual(await live(), before);
   assert.deepEqual(errors, []);
 });
