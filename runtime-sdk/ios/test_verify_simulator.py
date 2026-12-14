@@ -78,11 +78,22 @@ class SimulatorReadinessTests(unittest.TestCase):
             with patch.object(verify, "sim", side_effect=replies) as sim, patch.object(verify.time, "sleep"):
                 verify.wait_boot_ready("fresh-device", out)
                 self.assertEqual(sim.call_count, 3)
+                self.assertEqual([c.kwargs["timeout"] for c in sim.call_args_list], [15, 45, 15])
                 self.assertEqual(sim.call_args.args, ("spawn", "fresh-device", "launchctl", "list"))
                 self.assertEqual(sim.call_args.kwargs["timeout"], 15)
             evidence = out.read_text(encoding="utf-8")
             self.assertIn("timed out", evidence)
             self.assertIn("121", evidence)
+
+    def test_slow_probes_keep_the_deadline_and_refuse_missing_live_pid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "launchd.txt"
+            with patch.object(verify, "sim", side_effect=subprocess.TimeoutExpired(["simctl"], 45)) as sim, \
+                    patch.object(verify.time, "sleep"):
+                with self.assertRaisesRegex(RuntimeError, "SpringBoard"):
+                    verify.wait_boot_ready("fresh-device", out)
+                self.assertEqual([c.kwargs["timeout"] for c in sim.call_args_list], [15, 45, 45, 45, 45, 45])
+            self.assertEqual(out.read_text(encoding="utf-8").count("timed out"), 6)
 
     def test_boot_readiness_is_bounded_and_never_substitutes_a_fixture_pass(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -52,10 +52,14 @@ def wait_boot_ready(udid, evidence):
     # Boot status may complete before SpringBoard is live. Only poll this preflight;
     # each app installation and launch is still attempted once. The existing screen wait is unchanged.
     with evidence.open("w", encoding="utf-8") as report:
+        # Slow runners can spend the entire first probe starting launchctl.
+        # Give the next call time to finish, without skipping the live PID check.
+        probe_timeout = 15
         for attempt in range(1, 7):
             report.write(f"attempt {attempt}\n")
             try:
-                services = sim("spawn", udid, "launchctl", "list", timeout=15)
+                services = sim("spawn", udid, "launchctl", "list", timeout=probe_timeout)
+                probe_timeout = 15
                 report.write(services + "\n")
                 for line in services.splitlines():
                     parts = line.split()
@@ -64,6 +68,8 @@ def wait_boot_ready(udid, evidence):
                         print(f"SpringBoard ready (attempt {attempt})", flush=True)
                         return
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                if isinstance(error, subprocess.TimeoutExpired):
+                    probe_timeout = 45
                 report.write(str(error) + "\n")
             report.flush()
             if attempt < 6:
