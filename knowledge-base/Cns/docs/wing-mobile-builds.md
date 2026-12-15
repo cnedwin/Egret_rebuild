@@ -2,7 +2,7 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-本页适用于 [Wing 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.7)。使用内置的引擎 7.2.6 时，请安装对应平台的 [RSDK 1.0.9 套件](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9)。已有项目保留锁定的引擎。打包前请核对 `kit.json` 中的 `engineVersion` 是否与项目一致。
+本页适用于 [Wing 1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.8)。使用内置的引擎 7.2.6 时，请安装对应平台的 [RSDK 1.0.9 套件](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9)。已有项目保留锁定的引擎。打包前请核对 `kit.json` 中的 `engineVersion` 是否与项目一致。
 
 在 **发布与测试 → 移动应用** 选择已保存且可信的游戏。面板和 CLI 默认使用 **原生发行**。Wing 将入口、模块、布局、素材、调参值和数据表打进可移植的 RSDK 工程。iOS 使用 JavaScriptCore 和 Metal，Android 使用 V8 和 OpenGL ES，鸿蒙使用 JSVM 和 OpenGL ES。原生构建失败时会报错停止，不会自动切换到网页容器。
 

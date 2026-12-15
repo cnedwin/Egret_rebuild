@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/git-cli.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/git-copies.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/git-files.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/git-project.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/git-versions.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/git.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/GitVersions.tsx",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/git-editor.ts",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/git-versions.css",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/git-copies.test.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/git-environment.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/git-routes.test.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/git-versions.test.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/git-workbench.test.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

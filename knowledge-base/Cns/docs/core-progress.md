@@ -9,9 +9,9 @@
 | 指南 | 从哪里开始 |
 | --- | --- |
 | [白鹭引擎 7.2.6](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
-| [Egret Wing 1.0.7](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.2.6。默认导出的原生工程需要配套的 RSDK 1.0.9 工具包。依赖浏览器接口的离线游戏可选 H5。 |
+| [Egret Wing 1.0.8](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.2.6。默认导出的原生工程需要配套的 RSDK 1.0.9 工具包。依赖浏览器接口的离线游戏可选 H5。 |
 | [RSDK 1.0.9](rsdk-developer-preview.md) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
-| [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。已发布的 0.4.2 客户端固定使用引擎 7.2.4。 |
+| [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。0.4.3 客户端固定使用引擎 7.2.6。可选启用 Apple 登录和 StoreKit 验单。 |
 | [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.1.2/tools/egret-migrate/README.zh-CN.md) | 白鹭 5 Web 2D 工程首次迁移时默认选择本地引擎 7.2.6。用 `rebuild` 保留锁定的引擎，用 `upgrade` 更换引擎。 |
 
 选择目标平台时，以下三项仍需留意。

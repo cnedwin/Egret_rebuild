@@ -21,7 +21,7 @@ function observeRequests(app) {
       !(
         endpoint === '/api/memory/bible' ||
         endpoint === '/api/sparks' ||
-        /^\/api\/projects\/[^/]+\/(?:iterate|slots\/[^/]+\/generate)$/.test(endpoint)
+        /^\/api\/projects\/[^/]+\/(?:iterate|slots\/[^/]+\/generate|git\/(?:save|play|restore))$/.test(endpoint)
       )
     )
       return;

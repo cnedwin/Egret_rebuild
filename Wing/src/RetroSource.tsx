@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { useVersionWriter } from './workbench/git-editor';
 import { workbenchFetch as fetch } from './workbench/request';
 import { workFetch } from './WorkProgress';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -438,6 +439,7 @@ function TypeScriptEditor({
       wait(false);
     }
   }
+  useVersionWriter(save);
   async function save() {
     if (!dirty || busy || !file) return;
     wait(true);
@@ -474,7 +476,7 @@ function TypeScriptEditor({
       const batch = changes(prepared);
       if (!batch.edits.length && !batch.creates.length && !batch.renames.length) {
         updateDocs(prepared);
-        return;
+        return { projectId: project.id, projectKey: project.projectKey };
       }
       const simple = batch.edits.length === 1 && !batch.creates.length && !batch.renames.length;
       const url = '/api/projects/' + encodeURIComponent(project.id);
@@ -520,6 +522,7 @@ function TypeScriptEditor({
       checkpoint(null);
       updateDocs(savedFiles.filter(f => editable(f.path)).map(fromDisk));
       onSaved({ ...data, filePath: file.path });
+      return data;
     } catch (err) {
       fail(err instanceof Error ? err.message : '无法保存源码');
     } finally {

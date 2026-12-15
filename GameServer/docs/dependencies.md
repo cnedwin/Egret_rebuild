@@ -2,7 +2,7 @@
 
 English | [简体中文](dependencies.zh-CN.md) · [Project](../README.md) · [Models and WebAssembly](compute-and-models.md)
 
-**Source review on 13 December 2026. Client engine rechecked on 15 December 2026.** The two first-party crates are `egret-game-server` 0.4.2 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules and the CLI launcher have no npm dependencies. The published EGS 0.4.2 client pins `@egret/engine` 7.2.4. New client builds take the exact version from the same commit’s [Wing 2D package](../../Wing/vendor/egret2d/package.json), currently 7.2.6.
+**Source review on 13 December 2026. Client engine rechecked on 15 December 2026.** The two first-party crates are `egret-game-server` 0.4.3 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules and the CLI launcher have no npm dependencies. The published EGS 0.4.2 client pins `@egret/engine` 7.2.4. The 0.4.3 client takes the exact version from the same commit’s [Wing 2D package](../../Wing/vendor/egret2d/package.json), currently 7.2.6.
 
 ## Rust packages
 

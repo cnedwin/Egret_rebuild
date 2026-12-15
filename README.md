@@ -17,11 +17,11 @@ Try placing the first house in a [riverside village](https://cnedwin.github.io/P
 
 ### Play a template in Egret Wing
 
-- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.7/EgretWing-Setup-1.0.7-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.7/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
+- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.8/EgretWing-Setup-1.0.8-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.8/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
 - **macOS or Windows with npm** · Use Node.js 26.7.0 in an empty folder. Keep optional dependencies enabled. Open the local address printed by the second command.
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.0.7
+npm install --ignore-scripts --save-exact @egret/wing@1.0.8
 npx --no-install egret-wing --no-open
 ```
 
@@ -75,9 +75,9 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | Release | Highlights |
 | --- | --- |
 | [Egret Engine 7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) | Create a 2D or 3D game with an offline guide. Browser games can load supported PNG textures with embedded content credentials. |
-| [Egret Wing 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.7) | All 12 offline templates use Engine 7.2.6. Replay recorded actions in Echoes Beneath Ice and Kitewake to compare the final game state. Mobile exports default to native RSDK projects. |
+| [Egret Wing 1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.8) | Save local Git versions, play earlier versions or restore a new copy. Edit UI, TypeScript and Egret Bones animations in Retro mode. All 12 offline templates use Engine 7.2.6. |
 | [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
-| [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
+| [Egret Game Server (EGS) 0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | Optionally enable Sign in with Apple and StoreKit transaction verification. The client uses Engine 7.2.6. [Install and upgrade](GameServer/release/README.md) |
 | [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.2) | New conversions of supported Egret 5 Web 2D projects select a local 7.2.6 engine by default. Supported PNGs with content credentials keep their original bytes. `rebuild` preserves the pinned engine. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)

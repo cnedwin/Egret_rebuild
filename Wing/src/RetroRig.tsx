@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { useVersionWriter } from './workbench/git-editor';
 import { workbenchFetch as fetch } from './workbench/request';
 import { beginWork } from './WorkProgress';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -254,6 +255,7 @@ function RigProject({
           autoForked: result.autoForked,
           projects: result.projects
         });
+        return result;
       }
     } catch (e) {
       if (!abort.signal.aborted) setError(message(e));
@@ -369,7 +371,11 @@ function RigProject({
           initialCursor={savedCursor.current}
           onSave={(animations, cursor, commands, history) => {
             savedCursor.current = cursor;
-            void send(source.slotId, { slotId: source.slotId, version: source.version, animations, commands }, history);
+            return send(
+              source.slotId,
+              { slotId: source.slotId, version: source.version, animations, commands },
+              history
+            );
           }}
         />
       ) : !slot ? (
@@ -469,7 +475,12 @@ function RigEditor({
   busy: boolean;
   onDirty: (value: boolean) => void;
   memory?: Props['memory'];
-  onSave: (data: Animations, cursor: Cursor, commands?: RigCommand[], history?: RigHistory) => void;
+  onSave: (
+    data: Animations,
+    cursor: Cursor,
+    commands?: RigCommand[],
+    history?: RigHistory
+  ) => Promise<import('./workbench/git-editor').SaveReceipt | undefined>;
   onContext?: Props['onContext'];
   initialCursor?: Cursor;
 }) {
@@ -720,10 +731,11 @@ function RigEditor({
       typing.current = fromInput;
     }
   }
+  useVersionWriter(save);
   function save() {
     if (!dirty || writeLocked || drag.current) return;
     setPlaying(false);
-    onSave(
+    return onSave(
       data,
       cursor,
       snapshot.commands,

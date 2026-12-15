@@ -178,7 +178,7 @@ The [device integration tests](../../tests/devices.test.mjs) use two independent
 
 ## Limits
 
-EGS 0.4.1 counts all 128 retained rooms against one limit. EGS 0.4.2 counts active rooms separately. Set the following optional limits at startup using positive decimal integers without leading zeros. Invalid settings prevent startup.
+EGS 0.4.1 counts all 128 retained rooms against one limit. Since 0.4.2, EGS counts active rooms separately. Set the following optional limits at startup using positive decimal integers without leading zeros. Invalid settings prevent startup.
 
 | Variable | Default | Maximum | Scope |
 | --- | ---: | ---: | --- |

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Wing 1.0.8 adds local Git versions, Retro mode and Egret Bones editing",
+    "body": "Save a local Git version in one click, try an earlier version and restore it as a new game. Design interfaces and edit TypeScript in Retro mode. Both editors share a searchable code tree. Bind a PNG character, transfer actions and export Egret Bones animations. Keep working while long file operations show progress. All 12 offline templates retain Egret Engine 7.2.6."
+  },
+  "zh": {
+    "title": "Wing 1.0.8 支持本地 Git 版本、复古模式和龙骨动画编辑",
+    "body": "一键保存本地 Git 版本，试玩旧版或恢复为新工程。在复古模式中设计界面、编辑 TypeScript，两种编辑模式共用可搜索的代码树。为 PNG 角色绑定骨骼、迁移动作并导出龙骨动画。大文件操作显示进度，等待期间可以继续编辑。12 款离线模板继续使用白鹭引擎 7.2.6。"
+  }
+}

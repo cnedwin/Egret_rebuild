@@ -137,6 +137,14 @@ The CLI and desktop still start the same local server. No database daemon or add
 
 Run `node --test tests/workbench-boundaries.test.mjs` under `Wing/` after moving a module. This checks the browser import graph and the low-level services. The regular suite also exercises real file changes and browser interactions. Keep new UI logic out of the server entry and new file operations out of the view.
 
+### Local Git versions
+
+Ordinary saves and Wing snapshots remain independent of Git. An explicit **保存为版本** waits for editor drafts, then sends the project ID and its workspace key to the local service. The first save of a template creates a personal game. If a draft is invalid or multiple drafts cannot be saved into the same copy, resolve them before retrying. The CLI uses the same version service with files already saved to disk.
+
+Only use repositories you trust. Wing invokes system Git with local hooks and signing settings. A private HEAD and index isolate the candidate commit. Wing checks the parent and file tree before advancing the original branch with its expected previous value. Hooks see the same branch name in a private copy of the refs. A post-commit hook can run before the real branch update and any external effects it creates cannot be rolled back by Wing. If the effective configuration changes or a file is partially staged, finish the commit in Git. Wing never requests a push. Keep secrets outside the game and review ignore rules. Filename exclusions cannot detect secrets embedded in sources.
+
+**历史** lists up to 50 recent first-parent commits for this project. A trial reads committed files into a temporary copy on a separate local origin. Up to two trials can run for 30 minutes each. Restore creates a new personal game and leaves the current branch and working files in place. Each version must fit the workspace input budget with at most 50,000 files, each smaller than 100 MiB. A Git LFS pointer cannot supply the asset bytes needed for a trial.
+
 ## 2. Key Architectural Decisions
 
 1. **Copy-on-Write Template Isolation**: Built-in projects under `games/` are guarded (`protectTemplates: true`). Any mutation via the UI or MCP triggers `ensureWritableTarget()`, automatically forking a writable modular TypeScript copy into the user's workspace.

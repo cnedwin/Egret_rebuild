@@ -24,6 +24,8 @@ npm install @cnedwin/egret-wing
 npx --no-install egret-wing --no-open
 ```
 
+如需保存本地版本，请先安装 Git 并设置提交姓名和邮箱。在可信的游戏工程中，点击「保存为版本」，以后可通过「历史」试玩旧版或恢复为独立副本。普通保存不会创建提交，Wing 不会自动推送。个人游戏工程保存到磁盘后，也可运行 `npx --no-install egret-wing git save --project ./my-game` 保存版本，或运行 `npx --no-install egret-wing git history --project ./my-game` 查看历史。请将示例路径替换为游戏目录。
+
 工作台启动后，可从微信或抖音小游戏入口列出已保存游戏，或在本机检查某款游戏的导出结果。
 
 ```sh
