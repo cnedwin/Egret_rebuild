@@ -82,6 +82,7 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
     first = true;
   let previous,
     fade = 0,
+    fadeTime = 0,
     skin = rig.initialSkin ?? 'default',
     disposed = false;
   // A skin may lack a previously selected item. Keep the choice so switching
@@ -96,6 +97,7 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
   let local = 0;
   const position = () => Math.fround(local);
   let layers, constraints, springs;
+  const currentMix = () => (previous ? { ...previous, alpha: 1 - fadeTime / fade } : undefined);
   function sample(expression, validate = false, overlay = layers, rules = constraints, drivers) {
     if (dirty) {
       attachments = choices.size ? Object.create(null) : undefined;
@@ -104,7 +106,7 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
       }
       dirty = false;
     }
-    const mix = previous && elapsed < fade ? { ...previous, alpha: 1 - elapsed / fade } : undefined;
+    const mix = currentMix();
     const options = { animation: clip ?? undefined, time: position(), skin, mix, attachments, expression };
     if (overlay) options.layers = overlay;
     if (rules) options.constraints = rules;
@@ -226,14 +228,21 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
       if (disposed || !durations.has(name)) throw new Error('Unavailable animation: ' + name);
       if (!restart && name === clip && loop === repeat) return;
       if (!Number.isFinite(mix) || mix < 0) throw new RangeError('Invalid blend duration');
-      previous = mix && clip ? { animation: clip, time: position() } : undefined;
+      const resetSprings = !clip || !mix || (restart && name === clip);
+      // Only an interruption needs a snapshot. Fading normally still stores
+      // just a name and a frozen time, regardless of how long the clip is.
+      if (!mix || !clip) previous = undefined;
+      else if (previous && rig.captureMix)
+        previous = { snapshot: rig.captureMix(clip, position(), currentMix(), constraints) };
+      else previous = { animation: clip, time: position() };
+      fadeTime = 0;
       fade = mix;
       clip = name;
       loop = repeat;
       duration = durations.get(name);
       first = true;
       elapsed = local = 0;
-      if (springs) updateSprings(0);
+      if (springs && resetSprings) updateSprings(0);
     },
     setLayers(list) {
       return replaceControls('layers', list);
@@ -323,12 +332,15 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
       local = sample;
       elapsed = loop ? elapsed + seconds : local;
       first = false;
-      if (elapsed >= fade) previous = undefined;
+      // A held pose can reach its last key before the transition finishes.
+      // Keep marker windows tied to clip time and finish the fade on game time.
+      if (previous && (fadeTime += seconds) >= fade) previous = undefined;
       if (springs && seconds > 1e-9) updateSprings(seconds);
       return events.map(event => ({ ...event, clip }));
     },
     dispose() {
       disposed = true;
+      previous = undefined;
       choices.clear();
       layers = constraints = springs = undefined;
       expression = undefined;

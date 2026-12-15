@@ -283,6 +283,7 @@ function compileRig(skeletonJson, atlas, native) {
     setup,
     eventDefinitions,
     expressions,
+    snapshots: native ? new WeakMap() : null,
     initialSkin
   };
 
@@ -325,6 +326,15 @@ function compileRig(skeletonJson, atlas, native) {
               [...skin.values()].some(slot => [...slot.values()].some(record => record.binding))
             ),
           renderPose: (options = {}) => evaluatePose(context, options, undefined, true),
+          // Flatten only the base of an interrupted fade. Keeping a token instead
+          // of exposing the channels makes it reusable only on the originating rig.
+          captureMix(animation, time, mix, constraints) {
+            const clip = findAnimation(context, animation, 'rig.captureMix');
+            if (!Number.isFinite(time)) throw new TypeError('Expected a finite sample time');
+            const snapshot = Object.freeze({});
+            context.snapshots.set(snapshot, mixedBase(context, clip, time, mix, constraints));
+            return snapshot;
+          },
           expressions: deepFreeze([...expressions.keys()]),
           // Sample only the requested parent frames. No slot, deform or skinning pass.
           driverFrames(options, parents) {
@@ -1540,6 +1550,43 @@ function poseOverflow(guard) {
   throw Object.assign(new RangeError('Expression exceeds the float32 pose range'), { code: 'EXPRESSION_OVERFLOW' });
 }
 
+function mixedBase(context, animation, time, mix, constraints) {
+  const where = 'rig.pose';
+  // Local bone values, optionally blended toward a second animation.
+  const locals = animatedLocals(context, animation, time);
+  if (mix !== undefined) {
+    if (!isPlainObject(mix)) throw new TypeError(`${where}: "mix" must be an object`);
+    const frozen = context.snapshots && mix.snapshot !== undefined;
+    const mixAnimation = frozen ? null : findAnimation(context, mix.animation, `${where} mix`);
+    const mixTime = finiteOption(mix, 'time', 0, `${where} mix`);
+    const alpha = finiteOption(mix, 'alpha', 0, `${where} mix`);
+    if (alpha < 0 || alpha > 1) throw new RangeError(`${where}: mix "alpha" must be within 0..1`);
+    const other = frozen ? context.snapshots.get(mix.snapshot) : animatedLocals(context, mixAnimation, mixTime);
+    if (!other) throw new TypeError('Unknown animation snapshot for this rig');
+    if (frozen && alpha === 1) {
+      locals.set(other);
+      return locals;
+    }
+    // A numerical joint limit distinguishes e.g. -170 and +190. Respect
+    // that interval through a fade, including the pose captured on interruption.
+    let limited;
+    if (Array.isArray(constraints) && constraints.length <= 32) {
+      for (const rule of constraints)
+        if (rule?.type === 'limit' && rule.weight !== 0) {
+          limited ??= new Set();
+          limited.add(context.boneIndex.get(rule.bone) * CHANNELS + ROTATION);
+        }
+    }
+    for (let i = 0; i < locals.length; i++) {
+      let delta = other[i] - locals[i];
+      if (i % CHANNELS === ROTATION && !limited?.has(i)) delta -= 360 * Math.round(delta / 360);
+      locals[i] += delta * alpha;
+    }
+  }
+
+  return locals;
+}
+
 function evaluatePose(context, options, drivers, render = false) {
   const where = 'rig.pose';
   if (!isPlainObject(options)) throw new TypeError(`${where}: options must be an object`);
@@ -1557,23 +1604,7 @@ function evaluatePose(context, options, drivers, render = false) {
   const defaultSkin = skins.get('default') ?? null;
   const resolve = (slot, key) => skin?.get(slot)?.get(key) ?? defaultSkin?.get(slot)?.get(key) ?? null;
 
-  // Local bone values, optionally blended toward a second animation.
-  const locals = animatedLocals(context, animation, time);
-  if (options.mix !== undefined) {
-    const mix = options.mix;
-    if (!isPlainObject(mix)) throw new TypeError(`${where}: "mix" must be an object`);
-    const mixAnimation = findAnimation(context, mix.animation, `${where} mix`);
-    const mixTime = finiteOption(mix, 'time', 0, `${where} mix`);
-    const alpha = finiteOption(mix, 'alpha', 0, `${where} mix`);
-    if (alpha < 0 || alpha > 1) throw new RangeError(`${where}: mix "alpha" must be within 0..1`);
-    const other = animatedLocals(context, mixAnimation, mixTime);
-    for (let i = 0; i < locals.length; i++) {
-      let delta = other[i] - locals[i];
-      if (i % CHANNELS === ROTATION) delta -= 360 * Math.round(delta / 360);
-      locals[i] += delta * alpha;
-    }
-  }
-
+  const locals = mixedBase(context, animation, time, options.mix, options.constraints);
   if (options.layers !== undefined) applyLayers(context, locals, options.layers, time);
   // Apply after clip blending so a facial gesture follows the moving head.
   const expression = context.expressions?.get(options.expression);
