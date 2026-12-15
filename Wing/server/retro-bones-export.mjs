@@ -39,6 +39,26 @@ const guide = [
   'const markers = actor.update(1 / 60);',
   'const pose = actor.pose();',
   'actor.dispose();',
+  '',
+  '// Optional WebGL preview on a dedicated canvas. Load decoded images in rig.pages order.',
+  '// 可选的 WebGL 预览使用独立画布，按 rig.pages 的顺序准备解码后的图片。',
+  "import { createBonesSurface } from './runtime/skin-gl.mjs';",
+  'const images = await Promise.all(rig.pages.map(async p => { const img=new Image(); img.src=p.name; await img.decode(); return img; }));',
+  "const canvas=document.createElement('canvas'); document.body.append(canvas);",
+  'const surface=createBonesSurface(canvas,images,rig.pages);',
+  'if(surface){',
+  '  const player=createBonesPlayer(rig,{gpu:true});',
+  '  let l=Infinity,b=Infinity,r=-Infinity,t=-Infinity;',
+  '  for(const {positions:p} of rig.pose().draws) for(let i=0;i<p.length;i+=2){',
+  '    l=Math.min(l,p[i]); r=Math.max(r,p[i]); b=Math.min(b,p[i+1]); t=Math.max(t,p[i+1]);',
+  '  }',
+  '  if(l<=r && b<=t){',
+  '    const scale=0.9*Math.min(canvas.width/Math.max(1,r-l),canvas.height/Math.max(1,t-b));',
+  '    const sx=2*scale/canvas.width, sy=2*scale/canvas.height;',
+  '    surface.draw(player.pose(),sx,sy,-(l+r)*sx/2,-(b+t)*sy/2);',
+  '  }',
+  '  player.dispose(); surface.dispose();',
+  '}',
   '// pose.draws[i].page indexes rig.pages. 贴图文件名为 rig.pages[draw.page].name。',
   '',
   'MotionForge preview and pose code · Apache-2.0 · LICENSE, NOTICE',
@@ -60,6 +80,7 @@ const fixed = [
   'LICENSE',
   'NOTICE'
 ];
+const renderer = 'runtime/skin-gl.mjs';
 const kitFiles = ['bones.guide.json', 'runtime/egret-bones.mjs', 'runtime/motionforge/pose.mjs'];
 const invalid = message => {
   throw Error(message);
@@ -159,7 +180,7 @@ export function writeBonesZip({ document, atlasText, slotId, pages: images }) {
     // Preserve the player's relative import and keep a single copy of the evaluator.
     { name: kitFiles[2], data: "export {createBonesRig} from '../pose.mjs';\n" }
   ];
-  for (const name of ['pose.mjs', 'atlas.mjs'])
+  for (const name of ['pose.mjs', 'atlas.mjs', 'skin-gl.mjs'])
     files.push({ name: 'runtime/' + name, data: readFileSync(new URL('./motionforge/lib/' + name, import.meta.url)) });
   const notices = engineNotices();
   for (const name of ['LICENSE', 'NOTICE']) files.push({ name, data: notices['vendor/egret/' + name] });
@@ -194,7 +215,7 @@ export function readBonesZip(input, parse) {
   if (zip.length > maxArchive || zip.toString('base64') !== encoded) invalid('角色包编码无效或超过 48 MiB。');
   let files;
   try {
-    files = readZip(zip, { maxEntries: 42 + kitFiles.length, maxTotalBytes: maxExpanded });
+    files = readZip(zip, { maxEntries: 43 + kitFiles.length, maxTotalBytes: maxExpanded });
   } catch {
     invalid('角色包损坏、过大或包含不安全的路径。');
   }
@@ -207,6 +228,7 @@ export function readBonesZip(input, parse) {
   const hashes = record.files;
   // Earlier data-only snapshots have no portable player. A partial kit is invalid.
   const required = kitFiles.some(name => files.has(name)) ? [...fixed, ...kitFiles] : fixed;
+  if (files.has(renderer) && required !== fixed) required.push(renderer);
   const expected = new Set([...required, ...Array.from(files.keys()).filter(name => /\.png$/i.test(name))]);
   if (!Array.isArray(hashes) || hashes.length !== expected.size || files.size !== expected.size + 2)
     invalid('角色包文件清单不匹配。');

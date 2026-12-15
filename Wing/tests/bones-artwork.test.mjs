@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import test from 'node:test';
-import { generateArtworkCharacter } from '../server/bones-artwork.mjs';
+import { generateArtworkCharacter, previewArtwork } from '../server/bones-artwork.mjs';
 import { generateAgentBonesCharacter } from '../server/bones-character.mjs';
 import { createBonesRig } from '../public/runtime/egret-bones.mjs';
-import { encodePng } from '../server/motionforge/lib/png.mjs';
+import { silhouettePlan } from '../server/bones-silhouette.mjs';
+import { decodePng, encodePng } from '../server/motionforge/lib/png.mjs';
 import { alphaComposite, createRaster } from '../server/motionforge/lib/raster.mjs';
 
 function project(t) {
@@ -162,4 +163,115 @@ test('malformed files, aliases, references outside the selection and incorrect l
     await assert.rejects(generateArtworkCharacter(options, bad));
     assert.deepEqual(fs.readdirSync(options.projectDir), []);
   }
+});
+
+test('a gap between two layer contacts puts the inferred hinge inside the thicker overlap and preserves explicit pivots', async t => {
+  const options = project(t);
+  const source = createRaster(80, 80),
+    shirt = createRaster(52, 40),
+    face = createRaster(52, 27);
+  for (let i = 0; i < shirt.data.length; i += 4) shirt.data.set([60, 80, 160, 255], i);
+  for (let y = 0; y < 27; y++)
+    for (let x = 0; x < 52; x++) {
+      // The neck and a stray tassel touch the coat in two separate places.
+      if (y < 20 || (x >= 10 && x < 17) || (x >= 44 && x < 47)) face.data.set([225, 180, 110, 255], 4 * (y * 52 + x));
+    }
+  alphaComposite(source, shirt, 14, 30);
+  alphaComposite(source, face, 14, 10);
+  const generate = pivot =>
+    generateArtworkCharacter(options, [
+      item('source/character.png', encodePng(source)),
+      item('parts/manifest.json', {
+        width: 80,
+        height: 80,
+        parts: [
+          { name: 'body', file: 'shirt.png', left: 14, top: 30, width: 52, height: 40, pivot: [40, 50] },
+          { name: 'head', parent: 'body', file: 'face.png', left: 14, top: 10, width: 52, height: 27, pivot }
+        ]
+      }),
+      item('parts/shirt.png', encodePng(shirt)),
+      item('parts/face.png', encodePng(face))
+    ]);
+  const head = result => {
+    const bone = load(options, result).bones.find(b => b.name === 'head');
+    return [bone.x, bone.y];
+  };
+  const inferred = await generate();
+  assert.deepEqual(head(inferred), [-12.5, 16.5]);
+  assert.deepEqual(inferred.qa.artwork.pivotCorrections, [
+    { name: 'head', reason: 'overlap-gap', from: [37.1, 33.5], to: [27.5, 33.5] }
+  ]);
+  const authored = await generate([37, 34]);
+  assert.deepEqual(head(authored), [-3, 16]);
+  assert.equal(authored.qa.artwork.pivotCorrections, undefined);
+});
+
+function tunic(plainLeft = false) {
+  const image = createRaster(190, 302);
+  function fill(x0, x1, top, bottom, color = [40, 120, 174, 255]) {
+    for (let y = top; y < bottom; y++) for (let x = x0; x < x1; x++) image.data.set(color, 4 * (y * 190 + x));
+  }
+  fill(71, 119, 10, 60);
+  fill(89, 101, 60, 78);
+  fill(69, 121, 78, 210);
+  fill(72, 92, 210, 285);
+  fill(98, 118, 210, 285);
+  const sleeve = [92, 130, 175, 255];
+  fill(53, 69, 78, 195, plainLeft ? undefined : sleeve);
+  fill(121, 137, 78, 195, sleeve);
+  // Short bright embroidery crosses the elbow. The actual seam continues past it.
+  fill(61, 63, 137, 148, [255, 255, 255, 255]);
+  fill(127, 129, 137, 148, [255, 255, 255, 255]);
+  return item('source/character.png', encodePng(image));
+}
+
+test('sleeve suggestions follow persistent edges across elbow decorations and keep manual edits', async t => {
+  const file = tunic();
+  const { guides, joints, reviewSides } = await previewArtwork([file]);
+  assert.deepEqual(guides.left[2], [69, 142]);
+  assert.ok(guides.left.every(([x]) => x === 69));
+  assert.ok(guides.right.every(([x]) => x === 121));
+  assert.deepEqual(guides.right[2], [121, 142]);
+  assert.deepEqual(reviewSides, []);
+  const options = project(t);
+  await assert.rejects(generateArtworkCharacter(options, [file]));
+  joints.elbow[0] += 1;
+  guides.right[2][0] += 1;
+  const result = await generateArtworkCharacter(options, [file, item('joints.json', { joints, guides })]);
+  assert.deepEqual(result.qa.artwork.joints.elbow, joints.elbow);
+  assert.equal(result.qa.passed, true);
+});
+
+test('a short decoration alone does not qualify as a visible seam', async () => {
+  const { reviewSides } = await previewArtwork([tunic(true)]);
+  assert.deepEqual(reviewSides, ['left']);
+});
+
+test('the confirmed sleeve width drives the elbow blend and mesh spacing independently on each side', async () => {
+  const file = tunic();
+  const { guides, joints } = await previewArtwork([file]);
+  guides.right = guides.right.map(([, y]) => [125, y]);
+  guides.left = guides.left.map(([, y]) => [69, y]);
+  const { plan } = silhouettePlan(decodePng(Buffer.from(file.data, 'base64')), { guides, joints });
+  const joint = name => plan.parts.find(p => p.name === name).mesh_joint;
+  assert.equal(joint('arm_front').transition, 12 * 1.35);
+  assert.equal(joint('arm_front').grid, 3);
+  assert.equal(joint('arm_back').transition, 16 * 1.35);
+  assert.equal(joint('arm_back').grid, 4);
+});
+
+test('a circular pad can move the hinge off the limb midpoint, while a stripe on the other sleeve cannot', async () => {
+  const source = decodePng(Buffer.from(tunic().data, 'base64'));
+  for (let y = 127; y <= 139; y++)
+    for (let x = 123; x <= 135; x++) {
+      if ((x - 129) ** 2 + (y - 133) ** 2 <= 36) source.data.set([14, 35, 60, 255], 4 * (y * source.width + x));
+    }
+  const { joints, guides } = await previewArtwork([item('source/character.png', encodePng(source))]);
+  assert.ok(Math.hypot(joints.elbow[0] - 129, joints.elbow[1] - 133) <= 1);
+  assert.deepEqual(joints.back_elbow, [61, 142]);
+  // A previously valid hand edit near the old midpoint must still load.
+  const handEdit = { guides, joints: { ...joints, elbow: [129, 181] } };
+  assert.doesNotThrow(() => silhouettePlan(source, handEdit));
+  handEdit.joints.elbow = [129, 192];
+  assert.throws(() => silhouettePlan(source, handEdit), /校正点/);
 });

@@ -148,11 +148,14 @@ test('the exported player, rig and name guide work in an empty folder with no Wi
     'runtime/egret-bones.mjs',
     'runtime/motionforge/pose.mjs',
     'runtime/pose.mjs',
-    'runtime/atlas.mjs'
+    'runtime/atlas.mjs',
+    'runtime/skin-gl.mjs'
   ]) {
     fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
     fs.writeFileSync(path.join(out, file), files[file]);
   }
+  const { createBonesSurface } = await import(pathToFileURL(path.join(out, 'runtime/skin-gl.mjs')).href);
+  assert.equal(createBonesSurface({ getContext: () => null }, [], []), null);
   const kit = await import(pathToFileURL(path.join(out, 'runtime/egret-bones.mjs')).href);
   const rig = kit.createBonesRig(
     JSON.parse(strFromU8(files['character.bones.json'])),
@@ -248,6 +251,20 @@ function revise(files, edit) {
   return dataUrl(files);
 }
 
+test('portable kits written before the WebGL module still import, incomplete runtimes do not', async t => {
+  const { post, archive, document } = await setup(t);
+  const files = await archive();
+  const without = name =>
+    revise(files, (files, manifest) => {
+      delete files[name];
+      manifest.files = manifest.files.filter(row => row.path !== name);
+    });
+  const old = without('runtime/skin-gl.mjs');
+  const result = await post({ create: true, bonesArchive: old });
+  assert.deepEqual(result.document.animations, document.animations);
+  await post({ create: true, bonesArchive: without('runtime/egret-bones.mjs') }, 400);
+});
+
 test('ZIP import reconstructs a new slot from data only, without copying or running the included viewer', async t => {
   const { post, archive, dir, document, version, png, get, url, owner } = await setup(t);
   const before = version();
@@ -255,6 +272,7 @@ test('ZIP import reconstructs a new slot from data only, without copying or runn
   const bonesArchive = revise(files, f => {
     f['preview.html'] = strToU8('<b>untrusted preview</b>');
     f['runtime/pose.mjs'] = strToU8('throw Error("never evaluate imported code");');
+    f['runtime/skin-gl.mjs'] = strToU8('throw Error("never evaluate imported code");');
   });
   await post({ create: true, bonesArchive, slotId: 'face' }, 409);
   await post({ create: true, bonesArchive }, 400, null);
@@ -283,6 +301,7 @@ test('ZIP import reconstructs a new slot from data only, without copying or runn
   const regenerated = unzipSync(new Uint8Array(await reexport.arrayBuffer()));
   assert.doesNotMatch(strFromU8(regenerated['preview.html']), /untrusted preview/);
   assert.doesNotMatch(strFromU8(regenerated['runtime/pose.mjs']), /never evaluate imported code/);
+  assert.doesNotMatch(strFromU8(regenerated['runtime/skin-gl.mjs']), /never evaluate imported code/);
   assert.deepEqual(regenerated['character.bones.json'], files['character.bones.json']);
   assert.equal((await get(before)).status, 200);
 });

@@ -38,7 +38,21 @@ type Transform = Basis &
     scaleX: number;
     scaleY: number;
   };
+type Surface = {
+  draw: (
+    pose: ReturnType<Playback['pose']>,
+    sx: number,
+    sy: number,
+    ox: number,
+    oy: number,
+    alpha: number,
+    clear: boolean
+  ) => boolean;
+  dispose: () => void;
+};
 export type Playback = {
+  hasWeightedMeshes?: boolean;
+  renderPose?: Playback['pose'];
   pages: { name: string; filter: string[]; pma: boolean }[];
   animations: { name: string; duration: number }[];
   attach?: (images: HTMLImageElement[]) => void;
@@ -202,7 +216,15 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   player.attach?.(images);
   let currentDoc = source.document;
   let current = source.document.animations;
-  const display = stage(canvas, images, player.pages);
+  let surface: Surface | null = null;
+  if (player.hasWeightedMeshes && player.renderPose) {
+    const url = '/runtime/motionforge/skin-gl.mjs';
+    const renderer = await import(/* @vite-ignore */ url).catch(() => null);
+    signal.throwIfAborted();
+    surface = renderer?.createBonesSurface(canvas, images, player.pages) ?? null;
+  }
+  const display = surface ? null : stage(canvas, images, player.pages);
+  canvas.dataset.skinning = surface ? 'palette' : 'cpu';
   let x0 = Infinity,
     x1 = -Infinity,
     y0 = Infinity,
@@ -221,11 +243,16 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
     for (const b of setup.bones) include(b.worldX, b.worldY);
     if (!Number.isFinite(x0 + x1 + y0 + y1)) throw new Error('无法确定骨架范围。');
   } catch (error) {
-    display.dispose();
+    dispose();
     throw error;
   }
+  function dispose() {
+    surface?.dispose();
+    display?.dispose();
+    delete canvas.dataset.skinning;
+  }
   return {
-    dispose: display.dispose,
+    dispose,
     review(clip: string, skin: string) {
       if (!load) throw Error('仅白鹭龙骨支持动作检查。');
       return sampleMotion(player, clip, skin || undefined);
@@ -263,7 +290,8 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       let clear = true;
       function paint(seconds: number, alpha: number) {
         // Keep the two actions at the same normalized phase, including the last frame.
-        const pose = player.pose({
+        const sample = (surface && player.renderPose) || player.pose;
+        const pose = sample({
           animation: clip,
           time: sampleTime(seconds),
           skin: skin || undefined,
@@ -273,15 +301,17 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
               ? { ...mix, time: sampleTime(duration > 0 ? (seconds * other.duration) / duration : seconds) }
               : undefined
         });
-        display.draw(
-          pose.draws,
+        const view: [number, number, number, number, number, boolean] = [
           (2 * scale) / width,
           (2 * scale) / height,
           (2 * ox) / width - 1,
           1 - (2 * oy) / height,
           alpha,
           clear
-        );
+        ];
+        if (surface) {
+          if (!surface.draw(pose, ...view)) throw Error('预览画布暂不可用，正在等待图形上下文恢复。');
+        } else display!.draw(pose.draws, ...view);
         clear = false;
         return pose;
       }
@@ -310,7 +340,18 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       });
       const meshes = rendered.draws.flatMap(d =>
         d.type === 'mesh' && d.slot && d.attachment
-          ? [{ slot: d.slot, attachment: d.attachment, positions: d.positions, triangles: d.triangles }]
+          ? [
+              {
+                slot: d.slot,
+                attachment: d.attachment,
+                get positions() {
+                  return d.positions;
+                },
+                get triangles() {
+                  return d.triangles;
+                }
+              }
+            ]
           : []
       );
       return { joints, scale, origin: { x: ox, y: oy }, meshes, duration: Math.round(animation.duration * 1e6) / 1e6 };

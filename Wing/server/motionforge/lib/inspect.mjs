@@ -30,7 +30,14 @@ const PALETTE = [
 function blendOver(target, i, r, g, b, a, additive) {
   if (a <= 0) return;
   const d = target.data;
-  if (additive) {
+  // On an opaque review sheet, blend the source colour before alpha compositing.
+  if (additive === 'multiply' || additive === 'screen') {
+    const mix = (src, dst) => (additive === 'multiply' ? (src * dst) / 255 : src + dst - (src * dst) / 255);
+    r = mix(r, d[i]);
+    g = mix(g, d[i + 1]);
+    b = mix(b, d[i + 2]);
+  }
+  if (additive === true || additive === 'additive') {
     d[i] = Math.min(255, d[i] + r * a);
     d[i + 1] = Math.min(255, d[i + 1] + g * a);
     d[i + 2] = Math.min(255, d[i + 2] + b * a);
@@ -76,10 +83,17 @@ function sample(page, u, v) {
 }
 
 /** One textured triangle, positions in pixels with y down. */
-function fillTriangle(target, page, p, uv, color, additive) {
+export function fillTriangle(target, page, p, uv, color, additive, halfOpen = false) {
   const [x0, y0, x1, y1, x2, y2] = p;
   const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
   if (Math.abs(area) < 1e-9) return;
+  // Opt in for motion sheets. Top-left ownership makes a shared edge belong to
+  // one triangle, including reversed winding. Legacy captures retain their tolerance.
+  const topLeft = (ax, ay, bx, by) =>
+    area > 0 ? by < ay || (by === ay && bx > ax) : by > ay || (by === ay && bx < ax);
+  const edge0 = halfOpen && topLeft(x1, y1, x2, y2),
+    edge1 = halfOpen && topLeft(x2, y2, x0, y0),
+    edge2 = halfOpen && topLeft(x0, y0, x1, y1);
   const left = Math.max(0, Math.floor(Math.min(x0, x1, x2))),
     right = Math.min(target.width - 1, Math.ceil(Math.max(x0, x1, x2)));
   const top = Math.max(0, Math.floor(Math.min(y0, y1, y2))),
@@ -90,8 +104,11 @@ function fillTriangle(target, page, p, uv, color, additive) {
         py = y + 0.5;
       const w0 = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) / area,
         w1 = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) / area,
-        w2 = 1 - w0 - w1;
-      if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+        w2 = halfOpen ? ((x0 - px) * (y1 - py) - (x1 - px) * (y0 - py)) / area : 1 - w0 - w1;
+      if (halfOpen) {
+        if (w0 < 0 || w1 < 0 || w2 < 0 || (!edge0 && w0 === 0) || (!edge1 && w1 === 0) || (!edge2 && w2 === 0))
+          continue;
+      } else if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
       const [r, g, b, a] = sample(page, w0 * uv[0] + w1 * uv[2] + w2 * uv[4], w0 * uv[1] + w1 * uv[3] + w2 * uv[5]);
       blendOver(target, (y * target.width + x) * 4, r * color[0], g * color[1], b * color[2], a * color[3], additive);
     }
