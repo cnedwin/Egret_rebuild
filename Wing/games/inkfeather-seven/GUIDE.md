@@ -73,6 +73,10 @@ The title is the lakeshore. *Enter the island* starts a run with the saved sword
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. The game was built on the `action3d` skeleton (`skeleton` in `wing.project.json`), and its kind is `survivors` (`gameGenre`). As an official template, `exampleOf` in its `wing.project.json` names the skeleton it is the example of. When a new game starts from that skeleton, Wing gives its agent this template's `src/`, `tests/`, both editions of the design and of this guide, `plan.json`, `tables.json` and `release.json` as the worked example, but not its art; where several templates are examples of one skeleton, it takes the one whose own kinds come first among the kinds it reads in the new brief (`templateFit` and `copyTemplateExample` in Wing's `server/game-studio.mjs`).
 
+### Direct the existing GLB
+
+Use the five embedded clips for the hero. In `src/combatFeel.ts`, a hit takes priority over a simultaneous attack. A dash folds the wings without requesting a slash. Inspect the first dash frame, the apex and the compression and rebound on landing. In `src/wingMotionView.ts`, keep the contact shadow on the ground. Repeat with reduced motion and the fallback character. These offsets have no authority over collision or damage.
+
 ## Architecture map
 
 | Module | What it holds |

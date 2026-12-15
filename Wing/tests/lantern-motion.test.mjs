@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readRetroRig, exportBonesZip } from '../server/retro-project.mjs';
+import { createBonesRig, createBonesPlayer } from '../public/runtime/egret-bones.mjs';
+import { strFromU8, unzipSync } from 'fflate';
+
+test('Azhao is editable, playable and exportable from the same joint atlas', () => {
+  const project = { id: 'five-lanterns', dir: fileURLToPath(new URL('../games/five-lanterns/', import.meta.url)) };
+  const source = readRetroRig(project, 'actor-keeper');
+  const rig = createBonesRig(source.document, source.atlasText);
+  assert.deepEqual(Object.keys(source.pages), ['actor-joints.png']);
+  for (const name of ['idle', 'attack', 'hurt', 'block', 'cheer', 'die'])
+    assert.ok(
+      rig.animations.some(clip => clip.name === name && clip.duration > 0),
+      name
+    );
+  const actor = createBonesPlayer(rig);
+  actor.play('attack', { loop: false });
+  assert.deepEqual(actor.update(0.23), []);
+  assert.deepEqual(
+    actor.update(0.38).map(e => e.name),
+    ['ignite', 'settled']
+  );
+  assert.deepEqual(actor.update(1), []);
+  assert.equal(actor.complete, true);
+  actor.dispose();
+
+  const pose = time => {
+    const { bones, draws } = rig.pose({ animation: 'attack', time });
+    assert.equal(draws.length, 8);
+    return Object.fromEntries(bones.map(b => [b.name, b]));
+  };
+  const rest = pose(0);
+  for (const time of [0.24, 0.26, 0.28]) {
+    const { wrist, head, lantern, hip } = pose(time);
+    assert.ok(wrist.worldY > rest.wrist.worldY + 8);
+    assert.ok(lantern.worldX > head.worldX + 55);
+    assert.equal(hip.worldY, rest.hip.worldY);
+  }
+  const end = pose(0.56);
+  assert.ok(Math.abs(end.arm.rotation - rest.arm.rotation) < 0.01);
+  const files = unzipSync(exportBonesZip(project, source.slotId, source.version));
+  const standalone = createBonesRig(
+    JSON.parse(strFromU8(files['character.bones.json'])),
+    strFromU8(files['character.atlas'])
+  );
+  assert.deepEqual(standalone.animations, rig.animations);
+  assert.equal(standalone.pose({ animation: 'attack', time: 0.24 }).draws.length, 8);
+  const page = standalone.pages[0].name;
+  assert.equal('data:image/png;base64,' + Buffer.from(files[page]).toString('base64'), source.pages[page]);
+  assert.equal(Object.keys(files).filter(f => f.endsWith('.png')).length, 1);
+});

@@ -20,8 +20,9 @@
       "label": "守灯人阿照",
       "kind": "spine2d",
       "prompt": "朱衣绾髻的守灯人，手挑铜灯，可替换骨骼槽。",
-      "url": "/games-live/five-lanterns/assets/actor-keeper.png",
-      "file": "assets/actor-keeper.png"
+      "url": "/games-live/five-lanterns/assets/actor-keeper.bones.json",
+      "file": "assets/actor-keeper.bones.json",
+      "animated": true
     },
     {
       "id": "actor-smith",

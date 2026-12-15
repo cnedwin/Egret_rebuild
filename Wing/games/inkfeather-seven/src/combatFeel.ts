@@ -1,3 +1,4 @@
+import type { Run } from './state.ts';
 import type { Content } from './content.ts';
 import type { CombatEvent } from './combat.ts';
 
@@ -14,6 +15,47 @@ export function turnMoyu(current: number, target: number, dt: number, dash: bool
   if (dash) return target;
   const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
   return current + delta * (1 - Math.exp(-26 * dt));
+}
+
+/** One upper-body clip per frame. A dash is a wing fold, never a weapon swing. */
+export function heroGesture(primaryDart: boolean) {
+  let braceUntil = 0;
+  return (events: readonly CombatEvent[], time: number) => {
+    let jump = false, strike = false;
+    for (const { kind } of events) {
+      if (kind === 'hurt') {
+        braceUntil = time + .14;
+        return 'hit';
+      }
+      if (kind === 'takeoff') jump = true;
+      if (kind === 'slash' || kind === 'returnSlash' || (primaryDart && kind === 'dart')) strike = true;
+    }
+    if (time < braceUntil) return;
+    if (jump) return 'jump';
+    if (strike) return 'attack';
+  };
+}
+
+/** Reuse one pose per actor. Sample in movement time so a render with several steps
+ * leaves the same wing trails as separate frames. No offsets enter the hit box. */
+export function flightResponse(c: Content) {
+  const pose = { pitch: 0, load: 0, landing: 0, dive: 0 };
+  const hold = Math.max(1, c.mobility.holdSeconds * c.rules.ticksPerSecond);
+  let aloft = false, sinceContact = Infinity;
+  return (r: Readonly<Run>, dt: number, calm: boolean) => {
+    const lift = Math.min(1, r.altitude / c.mobility.glideHeight);
+    const dash = r.tick < r.dashUntil;
+    const blend = 1 - Math.exp(-26 * dt);
+    pose.dive += ((dash ? 1 : 0) - pose.dive) * blend;
+    pose.load += (Math.min(1, r.glideHoldTicks / hold) - pose.load) * blend;
+    if (aloft && !lift) sinceContact = 0;
+    aloft = lift > 0;
+    sinceContact = calm || dash || aloft ? Infinity : sinceContact + dt;
+    pose.landing = sinceContact < .38 ? 1.75 * Math.sin(28 * sinceContact) * Math.exp(-14 * sinceContact) : 0;
+    pose.pitch = (25 * pose.dive + (1 - pose.dive) * (15 * lift + 8 * pose.load) + 8 * pose.landing)
+      * (calm ? .45 : 1);
+    return pose;
+  };
 }
 
 export function strikeWindows(seconds: number) {

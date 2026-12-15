@@ -73,6 +73,10 @@
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」、「导读」（就是这份文档）和「克隆为我的项目」。克隆会生成一个属于你的项目，模板本身保持不变。这款游戏基于 `action3d` 骨架搭建（`wing.project.json` 的 `skeleton`），类型是 `survivors`（`gameGenre`）。作为官方模板，它的 `wing.project.json` 用 `exampleOf` 写明自己是哪个骨架的范例。新游戏从这个骨架开始时，Wing 会把这款模板的 `src/`、`tests/`、两种语言的设计文档和这份导读、`plan.json`、`tables.json` 和 `release.json` 交给代理作为范例，但不包括美术；同一骨架有多个范例模板时，取自身类型在新需求说明的类型排序中最靠前的那一个（Wing 的 `server/game-studio.mjs` 中的 `templateFit` 和 `copyTemplateExample`）。
 
+### 调度现有 GLB 动作
+
+主角使用模型内的五个片段。在 `src/combatFeel.ts` 里，同一时刻受击优先于攻击。冲刺时收翼，不额外触发挥击。依次检查冲刺首帧、腾空最高点、落地压缩和回弹。在 `src/wingMotionView.ts` 里，接触阴影要留在地面。再分别开启减少动态效果和换用后备角色复测。动作偏移只参与演出，碰撞和伤害仍由规则计算。
+
 ## 架构图
 
 | 模块 | 内容 |

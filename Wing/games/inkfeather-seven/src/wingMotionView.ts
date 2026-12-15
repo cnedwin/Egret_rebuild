@@ -3,7 +3,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { Content } from './content.ts';
 import type { Run } from './state.ts';
 import type { CombatEvent } from './rules.ts';
-import { turnMoyu } from './combatFeel.ts';
+import { flightResponse, turnMoyu } from './combatFeel.ts';
 import { nibPressure, trailClock } from './brushRules.ts';
 function featherBrush() {
   const width = 96, height = 32, data = new Uint8Array(width * height * 4);
@@ -57,12 +57,15 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
   const scope = w.scenes.scope;
   const calm = () => g.reducedMotion || w.settings.values.calm;
   // The kit fallback has a shoulder joint per wing. Slot replacements retain
-  // their own rig and receive Wing's jump / attack clips in event().
+  // their own rig and receive the selected action clip in combatView.
   const joints = [hero.node.getObjectByName('pinion-left'), hero.node.getObjectByName('pinion-right')];
   const moyu = c.characters[run.characterId].model === 'hero-moyu';
   let rig: ReturnType<typeof bindMoyu> | undefined;
   let fold = .31, flap = .16, yaw = run.facing;
-  let landing = 0, recoil = 0, cutSide = 1, tuck = 0, shoulderTurn = 0;
+  const respond = flightResponse(c);
+  let flight = respond(run, 0, calm());
+  let recoil = 0, cutSide = 1, tuck = 0, shoulderTurn = 0;
+  let flinch = 0, hitSide = 0;
   const tip = [0,0,0], offset = [0,0,0];
   function followSlot() {
     if (!moyu) return;
@@ -76,7 +79,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     const airborne = run.altitude / c.mobility.glideHeight;
     const opened = run.glideActive ? Math.min(1, airborne * 2) : airborne * .7;
     // Lean back to cut the air, fan out on lift, then let the upstroke settle.
-    const targetFold = dash ? .97 : .31 - opened * .44;
+    const targetFold = dash ? .97 : .31 - opened * .44 + flight.load * .18 - flight.landing * .17;
     const stride = Math.min(1, Math.hypot(run.vx, run.vz) / c.characters[run.characterId].speed);
     const breathing = calm() ? 0 : (1 - opened) * (.032 * Math.sin(run.tick * .044)
       + .072 * stride * Math.sin(run.tick * 12 / c.rules.ticksPerSecond));
@@ -90,7 +93,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     const ease = calm() ? .25 : 1;
     const sweep = .10 + fold * 1.16;
     const downstroke = Math.sin(run.tick * 8.4 / c.rules.ticksPerSecond);
-    const fan = -.30 + (flap - .16 + opened * .22 * downstroke) * ease - opened * .09 + landing * .24;
+    const fan = -.30 + (flap - .16 + opened * .22 * downstroke) * ease - opened * .09 + flight.landing * .24;
     rig.left.fold?.setRotation(0, -sweep, -fan);
     rig.right.fold?.setRotation(0, sweep, fan);
     tuck += ((dash ? 1.12 : airborne * 1.32) - tuck) * blend;
@@ -114,7 +117,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     const side = Math.max(-1, Math.min(1, (e.x - run.x) / 4));
     g.sfx.play('land', { volume: .34 + power * .29, pan: side * .6, pitch: 1.37 - power * .44 });
     if (calm()) return;
-    if (Math.hypot(e.x - run.x, e.z - run.z) <= c.blade.range + .4)
+    if (flinch < .16 && Math.hypot(e.x - run.x, e.z - run.z) <= c.blade.range + .4)
       recoil = .58 + power * .42;
     flash = 1;
     spark.mesh.setPosition(e.x, .56, e.z);
@@ -156,6 +159,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     lastCharge = run.dashCount;
     lastFlight = run.glideActive;
     followSlot();
+    flight = respond(run, elapsed, calm());
     pose(dash, Math.min(.1, elapsed));
     if (!dash && !run.glideActive)
       return;
@@ -190,23 +194,32 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
         y = 1.25 + dx * Math.sin(a) + dy * Math.cos(a);
         z = -.06 - spread * Math.sin(b) + dz * Math.cos(b);
       }
-      const pitch = (dash ? 25 : 15 * run.altitude / c.mobility.glideHeight) * Math.PI / 180;
+      const pitch = flight.pitch * Math.PI / 180;
       const ahead = y * Math.sin(pitch) + z * Math.cos(pitch);
       f.trail.push(run.x + x * cz + ahead * sx, run.altitude + y * Math.cos(pitch) - z * Math.sin(pitch),
         run.z - x * sx + ahead * cz);
     }
   }
   function event(e: CombatEvent) {
+    if (e.kind === 'hurt') {
+      // Read the contact in the actor's frame. A projectile may outlive its
+      // owner, in which case only the symmetric brace should remain.
+      const source = run.enemies.find(enemy => enemy.id === e.id);
+      const dx = source ? source.x - run.x : 0, dz = source ? source.z - run.z : 0;
+      hitSide = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(.01, Math.hypot(dx, dz));
+      flinch = calm() ? 0 : 1;
+      // Preserve a simultaneous cut's direction even when the hit owns the clip.
+      recoil = 0;
+    }
     if (e.kind === 'slash' || e.kind === 'returnSlash') {
       cutSide = e.kind === 'returnSlash' ? -1 : 1;
       // An auto-attack may reach behind a strafing player. Never point
       // the feet away from the direction a neutral dash will actually take.
       const delta = Math.atan2(Math.sin(e.angle - yaw), Math.cos(e.angle - yaw));
-      shoulderTurn = calm() ? 0 : Math.max(-.48, Math.min(.48, delta));
+      shoulderTurn = calm() ? 0 : Math.max(-.48, Math.min(.48, delta + .21 * cutSide));
     }
     if (e.kind === 'dash') {
       g.sfx.play('dash', { volume: .68, pan: Math.sin(run.dashAngle) * .42 });
-      w.act(hero, 'attack');
       if (!calm()) {
         // Shed a short split plume at the launch point, leaving the landing clear.
         const dx = Math.cos(run.dashAngle), dz = -Math.sin(run.dashAngle);
@@ -218,12 +231,10 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
       g.burst(e.x, .93 + run.altitude, e.z, { color: 0x65dcd1, count: calm() ? 3 : 7, speed: 2.1, gravity: 3, life: .24, size: .07 });
     }
     else if (e.kind === 'takeoff') {
-      w.act(hero, 'jump');
       g.sfx.play('glide', { volume: .65 });
       g.burst(e.x, .24, e.z, { color: 0x737b78, count: calm() ? 3 : 7, speed: 2, gravity: 4, life: .33, size: .078 });
     }
     else if (e.kind === 'land') {
-      landing = calm() ? 0 : 1;
       g.sfx.play('land', { volume: .53 });
       g.burst(e.x, .10, e.z, { color: 0x7b807e, count: calm() ? 2 : 6, speed: 2.4, gravity: 5, life: .23, size: .083 });
     }
@@ -248,14 +259,22 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     bank += (targetBank - bank) * (1 - Math.exp(-16 * dt));
     hero.x = run.x;
     hero.z = run.z;
-    hero.y = run.altitude + (dive ? 0 : Math.abs(Math.sin(clock * 12)) * .07 * speed * (1 - lift));
-    hero.rotationX = dive ? 25 : lift * 15;
+    const stride = calm() ? 0 : speed * (1 - lift) * (1 - flight.dive) * (1 - flight.load);
+    hero.y = run.altitude + Math.abs(Math.sin(clock * 12)) * .07 * stride;
+    hero.rotationX = flight.pitch;
     hero.rotationY = yaw * 180 / Math.PI;
-    hero.rotationZ = bank + Math.sin(clock * 12) * 2.6 * speed * (1 - lift);
+    hero.rotationZ = bank + Math.sin(clock * 12) * 2.6 * stride;
+    if (hero.node.visible) {
+      // A kit stand-in has no action clips or mantle. Keep its feet in place.
+      hero.rotationX += 6 * recoil - 12 * flinch;
+      hero.rotationZ += 11 * hitSide * flinch - 9 * shoulderTurn;
+    }
     if (rig?.keel) {
       // Compress through the hips on touchdown, then open into the next step.
-      rig.mantle?.setRotation(.16 * landing - recoil * .105, shoulderTurn - .12 * cutSide * recoil, .04 * cutSide * recoil);
-      rig.keel.setScale(1, 1 - .11 * landing, 1);
+      const compression = flight.landing + (calm() ? 0 : flight.load * .78);
+      rig.mantle?.setRotation(.16 * compression - .12 * recoil - .32 * flinch,
+        shoulderTurn - .12 * cutSide * recoil, .04 * cutSide * recoil + .29 * hitSide * flinch);
+      rig.keel.setScale(1, 1 - .11 * compression, 1);
     }
     spark.mesh.visible = flash > 0 && !calm();
     if (spark.mesh.visible) {
@@ -266,7 +285,7 @@ export function wingMotionView(g: Play3DGame, w: WingContext<Play3DGame>, c: Con
     flash = Math.max(0, flash - dt / .115);
     shoulderTurn *= Math.exp(-dt * 13);
     recoil *= Math.exp(-dt * 23);
-    landing *= Math.exp(-dt * 17);
+    flinch *= Math.exp(-dt * 13);
     shadow.mesh.setPosition(run.x, .061, run.z);
     shadow.mesh.setScale(1 + lift * .48, 1, 1 + lift * .34);
     shadow.mat.opacity = .22 - .09 * lift;

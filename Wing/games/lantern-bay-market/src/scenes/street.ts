@@ -3,6 +3,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { stallFacade, stallRate } from '../rules.ts';
+import { residentMotion } from '../resident-motion.ts';
 import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
 
 const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void}>();
@@ -97,9 +98,15 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const patrons=game.sprite(undefined,scene);
   const keeperRoot=game.sprite(undefined,patrons);
   keeperRoot.x=sx-30;keeperRoot.y=sy+10;
-  const keeper=art(wing,keeperRoot,data.keeper.slot,0,-25,42,53);
-  type GuestActor={root:Sprite;pose:Sprite;body:Sprite;parcel:Sprite;visit:number;phase:string;step:number;lastFoot:number};
+  const keeperPose=game.sprite(undefined,keeperRoot);
+  const keeper=art(wing,keeperPose,data.keeper.slot,0,-23,42,53);
+  type GuestActor={root:Sprite;pose:Sprite;body:Sprite;parcel:Sprite;joy:Sprite;visit:number;phase:string;step:number;lastFoot:number};
   const people=new Map<string,GuestActor>();
+  // Keep replacement clips. A single painted PNG already has its own pose
+  // below, and Wing's default action pulse would make it jump in size.
+  function playClip(slot:string,actor:Sprite,action:string) {
+    if(/\.(bones|spine|sheet)\.json(?:[?#]|$)/i.test(wing.asset(slot)??''))wing.act(actor,action);
+  }
   streetLayers.set(game,{fronts:facades,scene,decor,lookUp:()=>{
     wing.act(keeper,'cheer');
     for(const person of people.values()){
@@ -147,6 +154,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       print.age+=dt;print.mark.visible=print.age<.55;
       if(print.mark.visible)print.mark.alpha=(1-print.age/.55)*(calm?.35:.8);
     }
+    let keeperBow=0;
     const depth=[{key:'keeper',root:keeperRoot,y:keeperRoot.y}];
     const present=new Set<string>();
     for(const guest of state.guests) {
@@ -154,29 +162,51 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       present.add(id);
       let person=people.get(id);
       if(!person) {
-        const root=game.sprite(undefined,patrons),pose=game.sprite(undefined,root);
+        const root=game.sprite(undefined,patrons);
         game.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
+        const pose=game.sprite(undefined,root);
         const body=art(wing,pose,data.residents[id].slot,0,-21,29,45);
-        const parcel=art(wing,pose,'ui-parcel',-8,-16,15,15);
+        const parcel=game.sprite(undefined,root);
+        art(wing,parcel,'ui-parcel',0,0,15,15);
+        const joy=game.sprite(g=>{
+          g.lineStyle(1.2,0x692934).beginFill(0xff8263).moveTo(0,4)
+            .curveTo(-8,-1,-3,-4).curveTo(-1.5,-5,0,-2.5)
+            .curveTo(1.5,-5,3,-4).curveTo(8,-1,0,4).endFill();
+          star(g,-2,-2,1.3,1.6,0xffedbe);
+        },root);
         wing.tag(body,{id:'guest-'+id,role:'customer',label:data.residents[id][wing.language]});
-        person={root,pose,body,parcel,visit:-1,phase:'',step:0,lastFoot:0};people.set(id,person);
+        person={root,pose,body,parcel,joy,visit:-1,phase:'',step:0,lastFoot:0};people.set(id,person);
       }
       const fresh=person.visit!==visit;
       const moved=fresh?0:Math.hypot(x-person.root.x,y+50-person.root.y);
       const walking=phase!=='waiting';
+      if(fresh)person.step=person.lastFoot=0;
       if(fresh||phase!==person.phase) {
-        if(phase==='leaving'&&!fresh){wing.act(person.body,'cheer');if(guest.stall===stall.id)wing.act(keeper,'cheer');}
-        else wing.act(person.body,walking?'walk':'idle');
+        if(!calm) {
+          const received=phase==='leaving'&&!fresh;
+          playClip(data.residents[id].slot,person.body,received?'cheer':walking?'walk':'idle');
+          if(received&&guest.stall===stall.id)playClip(data.keeper.slot,keeper,'cheer');
+        }
         person.phase=phase;person.visit=visit;
       }
       person.root.visible=true;person.root.x=x;person.root.y=50+y;
       person.step+=walking?Math.min(16,moved):0;
-      const stride=person.step*Math.PI/6, sway=Math.sin(clock*2.35+visit);
-      const facing=phase==='waiting'?-1:direction;
-      person.pose.scaleX=-facing;
-      person.pose.y=walking?-(calm?.45:1.85)*Math.abs(Math.sin(stride)):sway*(calm?.15:.58);
-      person.pose.rotation=calm?0:walking?Math.cos(stride)*2.8:sway*.9;
-      person.parcel.visible=phase==='leaving';
+      const motion=residentMotion(guest,state.streetMs,clock,data.economy.walkSpeed,calm);
+      person.pose.scaleX=motion.facing;
+      person.pose.y=-motion.lift;
+      person.pose.rotation=motion.angle;
+      person.parcel.visible=motion.parcelAlpha>0;
+      person.parcel.alpha=motion.parcelAlpha;
+      person.parcel.x=motion.parcelX;person.parcel.y=motion.parcelY;
+      person.parcel.rotation=motion.parcelAngle;
+      person.joy.visible=motion.joy>0;
+      if(person.joy.visible) {
+        // Let the small heart rise from the counter while the guest walks down to the road.
+        person.joy.alpha=motion.joy;
+        person.joy.x=14;
+        person.joy.y=(guest.path[0]?.[1]??y)-y-39-motion.joyLift;
+      }
+      if(guest.stall===stall.id)keeperBow=Math.max(keeperBow,motion.keeperBow);
       if(walking&&person.step-person.lastFoot>=6&&x>2&&x<448) {
         person.lastFoot=person.step;
         const {mark}=footprints[footIndex];
@@ -191,8 +221,8 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     depth.sort((a,b)=>a.y-b.y||a.key.localeCompare(b.key));
     const order=depth.map(a=>a.key).join('|');
     if(order!==depthOrder){for(const a of depth)game.toFront(a.root);depthOrder=order;}
-    keeper.y=-23+(calm?0:Math.sin(clock*2.3)*1.05);
-    keeper.rotation=calm?0:Math.sin(clock*1.65)*1.4;
+    keeperPose.rotation=calm?0:Math.sin(clock*1.65)*1.1+keeperBow*5;
+    keeperPose.y=keeperBow*.6;
     for(const id of state.installedDecorIds){
       const row=data.decorations[id];let anchor=decor.get(id);
       if(!anchor){
