@@ -48,6 +48,28 @@ test('the browser can use only the portable Wing game helpers, with no native or
   }
 });
 
+test('measuring workspace inputs does not load the compiler, exporters or project manager', async () => {
+  const entry = 'server/workspace-worker.mjs';
+  const modules = await graph([entry], 'node');
+  const eager = new Set([entry]);
+  for (const file of eager) {
+    for (const edge of modules[file].imports) {
+      if (edge.kind === 'dynamic-import') continue;
+      assert.notEqual(edge.path, 'sucrase', file);
+      if (!edge.external) eager.add(edge.path);
+    }
+  }
+  for (const name of [
+    'workspace-manager',
+    'ts-modular',
+    'engine-versions',
+    'exporter',
+    'rsdk-project',
+    'weapp-delivery'
+  ])
+    assert.ok(!eager.has('server/' + name + '.mjs'), name);
+});
+
 test('the commit journal, work scheduler and live transport have no dependency on each other or the UI', async () => {
   const roots = [
     'server/project/commit.mjs',

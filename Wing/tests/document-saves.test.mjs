@@ -96,11 +96,11 @@ async function openEditor(t, projectId = id, service = app) {
   return { page, input, button, card, toast, title, waitTitle, read, rename, checkStage };
 }
 
-async function bounded(promise, label) {
+async function bounded(promise, label, milliseconds = 14000) {
   let timer;
   try {
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Error('Timed out waiting for ' + label)), 14000);
+      timer = setTimeout(() => reject(Error('Timed out waiting for ' + label)), milliseconds);
     });
     return await Promise.race([promise, timeout]);
   } finally {
@@ -394,9 +394,24 @@ test('returning to the old text during a delayed save survives switching away an
 });
 
 // The server has already committed to disk. Drop just the reply, then observe the client's actual verification read.
-async function loseReply(editor, endpoint, text, whileHeld) {
+async function loseReply(editor, endpoint, text, whileHeld, fork) {
   const { page, input, button, toast } = editor;
+  const received = Promise.withResolvers();
+  const saving = Promise.withResolvers();
+  // Use the existing asset journey budget only between receipt of this template POST and the text writer.
+  // The click, ordinary saves, response after the copy and verification keep their own short deadlines.
+  const copyBudget = 90_000;
+  const stop = fork?.server.onTiming(event => {
+    if (event.endpoint !== '/api/memory/bible') return;
+    if (event.phase === 'request') received.resolve(event);
+    if (event.phase === 'saving') saving.resolve(event);
+  });
   const ready = Promise.withResolvers();
+  // A successful HTTP reply can overtake either IPC notification. Only a failed fetch ends both waits.
+  ready.promise.catch(() => {
+    received.resolve(null);
+    saving.resolve(null);
+  });
   const resume = Promise.withResolvers();
   const requests = [];
   const observe = r => {
@@ -407,7 +422,7 @@ async function loseReply(editor, endpoint, text, whileHeld) {
     endpoint,
     async route => {
       try {
-        const response = await route.fetch();
+        const response = await route.fetch(fork ? { timeout: copyBudget + 2 * 14000 } : {});
         assert.equal(response.status(), 200);
         ready.resolve(await response.json());
         await resume.promise;
@@ -421,7 +436,23 @@ async function loseReply(editor, endpoint, text, whileHeld) {
   );
   try {
     await input.fill(text);
+    const clicked = performance.timeOrigin + performance.now();
     await button.click();
+    if (fork) {
+      const started = await bounded(received.promise, 'template POST');
+      const writing = await bounded(saving.promise, 'template copy and backup', copyBudget);
+      if (!started || !writing) return await ready.promise;
+      assert.equal(writing.id, started.id);
+      fork.t.diagnostic(
+        'Template click to POST ' +
+          Math.round(started.at - clicked) +
+          ' ms, POST to writer ' +
+          Math.round(writing.at - started.at) +
+          ' ms.'
+      );
+      assert.ok(started.at - clicked < 14000, 'late template POST');
+      assert.ok(writing.at - started.at < copyBudget, 'late template copy and backup');
+    }
     const result = await bounded(ready.promise, 'committed response');
     await whileHeld(result);
     resume.resolve();
@@ -439,6 +470,7 @@ async function loseReply(editor, endpoint, text, whileHeld) {
     return result;
   } finally {
     resume.resolve();
+    stop?.();
     page.off('request', observe);
   }
 }
@@ -503,10 +535,16 @@ test('a lost first template receipt follows only the operation’s copy and keep
   await pauseGame(editor.page);
   const first = '首次保存模板',
     next = '在副本中继续';
-  const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
-    assert.ok(committed.autoForked);
-    await editor.input.fill(next);
-  });
+  const result = await loseReply(
+    editor,
+    template.url + '/api/memory/bible',
+    first,
+    async committed => {
+      assert.ok(committed.autoForked);
+      await editor.input.fill(next);
+    },
+    { server: template, t }
+  );
   await editor.waitTitle(result.bundle.project.title);
   assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
   assert.equal(await editor.input.inputValue(), next);

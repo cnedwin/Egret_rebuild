@@ -18,7 +18,11 @@ function observeRequests(app) {
     const endpoint = req.url.split('?')[0];
     if (
       req.method !== 'POST' ||
-      !(endpoint === '/api/sparks' || /^\/api\/projects\/[^/]+\/(?:iterate|slots\/[^/]+\/generate)$/.test(endpoint))
+      !(
+        endpoint === '/api/memory/bible' ||
+        endpoint === '/api/sparks' ||
+        /^\/api\/projects\/[^/]+\/(?:iterate|slots\/[^/]+\/generate)$/.test(endpoint)
+      )
     )
       return;
     const requestId = ++id;
@@ -31,6 +35,13 @@ function observeRequests(app) {
   });
   // Only this test instance is wrapped. Keep the real generator, arguments,
   // return value and exceptions, and attribute concurrent jobs by HTTP request.
+  // A first save can fork and verify a whole template before it reaches the ordinary text writer.
+  const saveBible = app.memory?.saveBible;
+  if (saveBible)
+    app.memory.saveBible = function (...args) {
+      requests.getStore()?.('saving');
+      return saveBible.apply(this, args);
+    };
   const generate = app.byok.generateSlotAsset;
   app.byok.generateSlotAsset = async function (...args) {
     const mark = requests.getStore();

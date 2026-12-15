@@ -9,7 +9,15 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { createHash, randomUUID } from 'node:crypto';
 import { workspaceFiles, subscribe } from './workspace/budget.mjs';
-import { archive, excluded, inputs, assertSame, digest } from './workspace/input.mjs';
+import {
+  archive,
+  excluded,
+  inputs,
+  assertSame,
+  digest,
+  copyDirRecursiveSync,
+  snapshotBytes
+} from './workspace/input.mjs';
 import { forkIntent, rememberBackup } from './workspace/ownership.mjs';
 import { workspaceRequest } from './workbench/lifecycle.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
@@ -111,25 +119,7 @@ export function writeJsonAtomic(filePath, data) {
  * thread.
  */
 export const COPY_LEAVES_OUT = excluded;
-
-/**
- * Copies the folder `src` into `dest`, but the folders named in `skipNames` wherever they lie and the paths of
- * `leaveOut`, from `src` with forward slashes.
- */
-export function copyDirRecursiveSync(src, dest, skipNames = new Set(), leaveOut = COPY_LEAVES_OUT, at = '') {
-  fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const rel = at ? `${at}/${entry.name}` : entry.name;
-    if (skipNames.has(entry.name) || leaveOut.has(rel)) continue;
-    const s = path.join(src, entry.name);
-    const d = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDirRecursiveSync(s, d, skipNames, leaveOut, rel);
-    } else if (entry.isFile()) {
-      fs.copyFileSync(s, d);
-    }
-  }
-}
+export { copyDirRecursiveSync, snapshotBytes };
 
 /** How long a deleted project waits in the recycle bin before it is emptied. */
 export const TRASH_DAYS = 30;
@@ -964,10 +954,6 @@ function snapshotDirectory(dir) {
   }
 
   return backupsDir;
-}
-
-export function snapshotBytes(dir, projectId, label, baseline) {
-  return archive(dir, { projectId, label, createdAt: new Date().toISOString() }, baseline);
 }
 
 export function saveBackup(dir, projectId, label, home) {

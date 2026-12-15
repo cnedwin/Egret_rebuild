@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawn } from 'node:child_process';
 import { rememberBackup } from './workspace/ownership.mjs';
-import { archive, inputs, assertSame, digest, fileDigest } from './workspace/input.mjs';
+import {
+  archive,
+  inputs,
+  assertSame,
+  digest,
+  fileDigest,
+  copyDirRecursiveSync,
+  snapshotBytes
+} from './workspace/input.mjs';
 import { projectSequence } from './project/commit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData as job } from 'node:worker_threads';
-import { copyDirRecursiveSync, prepareCopy, saveBackup, snapshotBytes } from './workspace-manager.mjs';
-import { projectEngineDir } from './engine-versions.mjs';
-import { ENGINE_DECLARATIONS, upgradeProjectToModularTs } from './ts-modular.mjs';
 
 function enter() {
   if (Atomics.compareExchange(job.phase, 0, 0, 2) !== 0) throw new Error('任务已停止。');
@@ -46,6 +51,11 @@ if (job.op === 'measure') {
   check(job.dir, job.baseline);
   parentPort.postMessage(true);
 } else if (job.op === 'copy') {
+  // Only a new project can require TypeScript scaffolding. Keep the compiler off the input measurement,
+  // snapshot, frozen copy and rotation paths, which each run in a fresh worker.
+  const { prepareCopy, saveBackup } = await import('./workspace-manager.mjs');
+  const { projectEngineDir } = await import('./engine-versions.mjs');
+  const { ENGINE_DECLARATIONS, upgradeProjectToModularTs } = await import('./ts-modular.mjs');
   const base = process.env.EGRET_WING_BASE_DIR || path.join(import.meta.dirname, '..');
   const binary = path.resolve(
     base,

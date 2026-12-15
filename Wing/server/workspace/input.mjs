@@ -98,3 +98,26 @@ export function archive(dir, meta, expected) {
   }
   return packed;
 }
+
+/**
+ * Copies the folder `src` into `dest`, but the folders named in `skipNames` wherever they lie and the paths of
+ * `leaveOut`, from `src` with forward slashes.
+ */
+export function copyDirRecursiveSync(src, dest, skipNames = new Set(), leaveOut = excluded, at = '') {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const rel = at ? `${at}/${entry.name}` : entry.name;
+    if (skipNames.has(entry.name) || leaveOut.has(rel)) continue;
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursiveSync(s, d, skipNames, leaveOut, rel);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+
+export function snapshotBytes(dir, projectId, label, baseline) {
+  return archive(dir, { projectId, label, createdAt: new Date().toISOString() }, baseline);
+}
