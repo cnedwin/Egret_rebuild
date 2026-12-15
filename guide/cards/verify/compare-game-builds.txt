@@ -6,7 +6,7 @@ triggers: ["compare game builds", "compare game versions", "game iteration", "pe
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: guide/cards/verify/verify-end-to-end.txt, line: 24, commit: e70f140398010c98dbbeaabfe8df1e6f79f5ada9, pin: e70f140398010c98dbbeaabfe8df1e6f79f5ada9 }
-  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/QUALITY.md, line: 19, commit: fe7ea9ecb1826fa28ae001faf7ea1fffdf871e5a, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
+  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/QUALITY.md, line: 19, commit: 65a901fe29e3aa19bda970780122e5d492be2a32, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
 engine: e70f140398010c98dbbeaabfe8df1e6f79f5ada9
 ---
 

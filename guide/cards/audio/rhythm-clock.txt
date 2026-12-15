@@ -8,7 +8,7 @@ evidence:
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 140, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/main.mjs, line: 276, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 43, commit: fe7ea9ecb1826fa28ae001faf7ea1fffdf871e5a, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 43, commit: 65a901fe29e3aa19bda970780122e5d492be2a32, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
 engine: e70f140398010c98dbbeaabfe8df1e6f79f5ada9
 ---
 
