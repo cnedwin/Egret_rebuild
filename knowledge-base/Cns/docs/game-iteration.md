@@ -53,7 +53,7 @@
 1. **资产。** 固定一个姿势，在纯色背景上单独看模型，核对变换、蒙皮权重和材质槽，再放回场景。
 2. **生命周期。** 记录每个可见实例属于哪个场景。在解码中途离开并立即返回，故意让旧请求最后完成。[《山海·夺天》的测试](https://github.com/cnedwin/PortedGamesEgret/blob/main/Shanhai/test/creatures.test.mjs)检查迟到资源是否丢弃、退出的网格和贴图是否释放。只看到双重轮廓，不能判定重复挂载。
 3. **渲染。** 确认只有一个实例后，分开比较主通道、阴影和后处理。原生端偏色时，对照同一顶点打包前和解码后的值。《山海》将 0–16 的地表 RGB 标记除以 16 传输，在 [GLSL](rsdk-native-glsl-hooks.md) 和 [Metal](rsdk-native-metal-hooks.md) 路径恢复倍率。[同一共享材质连续测试两次](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/project/shanhai-surfaces.test.mjs)，防止重复放大。这一编码仅适用于该适配器。
-4. **开销。** 给新特效设定容量和寿命。[《茶马古道》](https://github.com/cnedwin/PortedGamesEgret/blob/main/TeaHorseRoad/src/play/wake.mjs)让车队共用一张尾迹网格，每车四条轨迹，每条 24 个槽位。[检查](https://github.com/cnedwin/PortedGamesEgret/blob/main/TeaHorseRoad/test/wake.test.mjs)泡沫是否向外扩散、停车消退、倒车仍可见、复位后清空。另在同一浅滩统计提交量和耗时。
+4. **开销。** 给新特效设定容量和寿命。[《茶马古道》](https://github.com/cnedwin/PortedGamesEgret/blob/main/TeaHorseRoad/src/play/wake.mjs)让车队共用一张尾迹网格和一个循环池，池容量按车辆数 × 4 条轨迹 × 24 个槽位计算。[检查](https://github.com/cnedwin/PortedGamesEgret/blob/main/TeaHorseRoad/test/wake.test.mjs)泡沫是否向外扩散、停车消退、倒车仍可见、复位后清空。另在同一浅滩统计提交量和耗时。
 
 [《风雪山神庙》#330](https://github.com/cnedwin/PortedGamesEgret/pull/330) 拆出了浏览器页面、资源和音频适配器，并记录[原生源码清单](https://github.com/cnedwin/PortedGamesEgret/blob/main/SnowTemple/native/source-lock.json)。规则和数据可共用。采用[可移植原生入口](native-portable-project.md)时，核实目标端的材质、声音和存档桥接能力。按项目涉及的平台，在浏览器、离线网页壳和原生运行时对照同一批检查点，注明实际宿主。Safari 中的引擎原生 UI 仍属于浏览器测试。
 
