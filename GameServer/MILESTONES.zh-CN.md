@@ -2,6 +2,8 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
+**0.4.3** 为[示例大厅](examples/lobby/README.zh-CN.md)增加可选的 Apple 登录与撤销授权、StoreKit 交易校验和权益核对。RSDK 客户端通过 `createAppleGameCloud` 对接这些服务。默认构建保持原有登录方式。
+
 **0.4.2** 在 CLI 中加入[本机节点池](deploy/README.zh-CN.md#本机节点池)。新房按负载分配，已有对局保留原节点。管理员可查询容量、排空节点或开启自动扩缩。示例大厅核实完局后释放活跃名额。
 
 **0.4.1** 从同一提交生成[源码套件、CLI 和客户端](release/README.zh-CN.md)。各分发渠道的归档分别校验。在空目录安装后创建项目并自动运行两局，升级时继续遵循 [0.4 迁移规则](docs/stability.zh-CN.md)。

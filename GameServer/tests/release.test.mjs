@@ -131,12 +131,18 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
         for (const path of Object.values(entry)) assert.ok(fingerprintFile(pkg, path.slice(2)).bytes);
       }
       assert.deepEqual(read(pkg, 'cloud-native.mjs'), original);
+      assert.deepEqual(read(pkg, 'cloud-native.d.mts'), read(repo, 'GameServer/client/cloud-native.d.mts'));
+      assert.match(read(pkg, 'cloud-native.d.mts').toString(), /export declare function createAppleGameCloud\(/);
       assert.equal(existsSync(join(pkg, 'source')), false);
       assert.equal(existsSync(join(pkg, 'tests')), false);
     } else {
       assert.deepEqual(manifest.bin, { egs: 'launcher.mjs' });
       assert.equal(manifest.dependencies, undefined);
       assert.deepEqual(read(pkg, 'source/' + clientFile), original);
+      for (const name of ['apple_login', 'apple_tokens', 'storekit', 'storekit_crypto', 'storekit_ledger']) {
+        const lobby = 'GameServer/examples/lobby/' + name + '.rs';
+        assert.deepEqual(read(pkg, 'source/' + lobby), read(repo, lobby));
+      }
       assert.equal(run(process.execPath, ['launcher.mjs', '--version'], pkg, {
         env: { ...process.env, PATH: '' }
       }).trim(), 'egret-game-server ' + version);

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Egret Game Server 0.4.3",
+    "body": "RSDK clients can sign in with Apple and reconcile StoreKit purchases through createAppleGameCloud. Enable the optional apple-services feature in the example lobby for account binding, transaction verification and durable entitlement tracking. The client pins Egret Engine 7.2.6. Rebuild existing deployments in a new directory."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.4.3",
+    "body": "RSDK 客户端可通过 createAppleGameCloud 使用 Apple 登录并核对 StoreKit 购买记录。示例大厅可选启用 apple-services，提供账号绑定、交易验证和权益持久化。客户端固定依赖白鹭引擎 7.2.6。已有部署请重新构建到新目录。"
+  }
+}
