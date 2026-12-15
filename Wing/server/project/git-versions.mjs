@@ -107,8 +107,16 @@ function title(files, message) {
   return '更新' + [...tags].join('、') + '（' + files.length + ' 个文件）';
 }
 
+// Wait for sibling readers to release their files before cleaning up a failed
+// candidate. In particular, an open Git handle can prevent removal on Windows.
+async function readTogether(reads) {
+  const results = await Promise.allSettled(reads);
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map(result => result.value);
+}
+
 async function state({ root, meta }) {
-  const branch = await gitText(root, ['symbolic-ref', '-q', 'HEAD'], { optional: true });
   const markers = [
     'MERGE_HEAD',
     'CHERRY_PICK_HEAD',
@@ -118,17 +126,19 @@ async function state({ root, meta }) {
     'sequencer',
     'BISECT_START'
   ];
-  if (
-    !branch?.startsWith('refs/heads/') ||
-    (await Promise.all(markers.map(name => maybeStat(path.join(meta, name))))).some(Boolean) ||
-    (await git(root, ['ls-files', '-u', '-z'])).length
-  )
+  const [branch, conflicts, head, index, ...active] = await readTogether([
+    gitText(root, ['symbolic-ref', '-q', 'HEAD'], { optional: true }),
+    git(root, ['ls-files', '-u', '-z']),
+    currentHead(root),
+    maybeStat(path.join(meta, 'index')),
+    ...markers.map(name => maybeStat(path.join(meta, name)))
+  ]);
+  if (!branch?.startsWith('refs/heads/') || active.some(Boolean) || conflicts.length)
     throw failure('GIT_CONFLICT', '请先切回分支并处理已有的合并、变基或冲突。');
-  const index = await maybeStat(path.join(meta, 'index'));
   if (index && (!index.isFile() || index.nlink !== 1)) throw unsafe();
   return {
     branch,
-    head: await currentHead(root),
+    head,
     stamp: index && [index.ino, index.mtimeMs, index.ctimeMs, index.size].join('/')
   };
 }
@@ -137,6 +147,24 @@ async function paths({ cwd, prefix }) {
   const seen = new Set();
   const check = measure();
   const selected = [];
+  const batch = [];
+  async function inspectBatch() {
+    const sizes = await readTogether(
+      batch.map(async ({ file, xy }) => {
+        const target = path.join(cwd, file);
+        const info = await maybeStat(target);
+        if (info) {
+          if (!info.isFile() || info.nlink !== 1 || (await fs.realpath(target)) !== target) throw unsafe();
+        } else if (!xy.includes('D')) throw changed();
+        return info?.size ?? 0;
+      })
+    );
+    for (const [i, { file }] of batch.entries()) {
+      check(file, sizes[i]);
+      selected.push(file);
+    }
+    batch.length = 0;
+  }
   const status = await git(cwd, [
     'status',
     '--porcelain=v1',
@@ -164,14 +192,10 @@ async function paths({ cwd, prefix }) {
     if (seen.has(file) || (xy !== '??' && !xy.includes(' ')))
       throw failure('GIT_PARTIAL', '同一文件已有部分暂存的修改。请先在 Git 中处理，再保存版本。');
     seen.add(file);
-    const info = await maybeStat(path.join(cwd, file));
-    if (info) {
-      if (!info.isFile() || info.nlink !== 1 || (await fs.realpath(path.join(cwd, file))) !== path.join(cwd, file))
-        throw unsafe();
-    } else if (!xy.includes('D')) throw changed();
-    check(file, info?.size ?? 0);
-    selected.push(file);
+    batch.push({ file, xy });
+    if (batch.length === 16) await inspectBatch();
   }
+  if (batch.length) await inspectBatch();
   return selected;
 }
 
@@ -207,7 +231,11 @@ async function unchanged(repo, expected) {
 // copy of the refs. A hook changing the candidate cannot advance the real branch.
 // Share the object store and use the repository's own hooks and signing settings.
 async function candidate({ root, meta }, initial, dir, index, message, tree) {
-  const common = path.resolve(root, await gitText(root, ['rev-parse', '--git-common-dir']));
+  const [commonPath, refs] = await readTogether([
+    gitText(root, ['rev-parse', '--git-common-dir']),
+    git(root, ['for-each-ref', '--format=%(objectname) %(refname)'])
+  ]);
+  const common = path.resolve(root, commonPath);
   for (const [base, name] of [
     [common, 'config'],
     [meta, 'config.worktree']
@@ -218,23 +246,23 @@ async function candidate({ root, meta }, initial, dir, index, message, tree) {
     if (!info.isFile() || info.size > 1024 * 1024) throw unsafe();
     await fs.copyFile(config, path.join(dir, name));
   }
-  const refs = await git(root, ['for-each-ref', '--format=%(objectname) %(refname)']);
   await fs.mkdir(path.join(dir, 'refs'));
   await fs.writeFile(path.join(dir, 'packed-refs'), refs, { flag: 'wx' });
   await fs.writeFile(path.join(dir, 'HEAD'), 'ref: ' + initial.branch + '\n', { flag: 'wx' });
   const options = { index, privateDir: dir, objects: path.join(common, 'objects') };
   const configArgs = ['config', '--list', '--null', '--includes'];
-  const [original, effective] = await Promise.all([git(root, configArgs), git(root, configArgs, options)]);
+  const [original, effective, branch, head, configured] = await readTogether([
+    git(root, configArgs),
+    git(root, configArgs, options),
+    gitText(root, ['symbolic-ref', 'HEAD'], options),
+    gitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], { ...options, optional: true }),
+    gitText(root, ['config', '--get', 'core.hooksPath'], { optional: true })
+  ]);
   // Relative includes and gitdir conditions might resolve differently. Never
   // silently drop a signing or hook policy in that case.
   if (!original.equals(effective))
     throw failure('GIT_CONFIG_CHANGED', '当前分支使用独立 Git 配置。为保留签名和钩子，请使用终端提交。');
-  if (
-    (await gitText(root, ['symbolic-ref', 'HEAD'], options)) !== initial.branch ||
-    (await gitText(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], { ...options, optional: true })) !== initial.head
-  )
-    throw changed();
-  const configured = await gitText(root, ['config', '--get', 'core.hooksPath'], { optional: true });
+  if (branch !== initial.branch || head !== initial.head) throw changed();
   const hooks = configured === null ? path.join(common, 'hooks').split(path.sep).join('/') : undefined;
   await git(root, ['commit', '--quiet', '--no-status', '-m', message], { ...options, hooks });
   const [hash, actual, ...parents] = (

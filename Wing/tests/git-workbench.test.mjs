@@ -7,6 +7,11 @@ import path from 'node:path';
 import test from 'node:test';
 import { isolateGit } from './git-environment.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
+import { watchWorkbench } from './workbench-interaction.mjs';
+
+// Keep the short click-to-request deadline. Windows can take longer to start
+// Git, hash a complete template and build the new copy on a cold filesystem.
+const diskDeadline = process.platform === 'win32' ? 90_000 : 30_000;
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
@@ -51,11 +56,26 @@ async function openGame(t, { template = false } = {}) {
     if (r.url().includes('/git/')) requests.push(r);
   });
   const id = name => page.getByTestId(name);
-  const save = async () => {
-    const [response] = await Promise.all([
-      page.waitForResponse(r => r.url().endsWith('/git/save')),
-      id('save-version').click()
+  const interaction = await watchWorkbench(t, page, app);
+  const post = async (action, button) => {
+    const endpoint = '/api/projects/' + project + '/git/' + action;
+    const [request, gesture] = await Promise.allSettled([
+      page.waitForRequest(r => r.method() === 'POST' && r.url() === app.url + endpoint),
+      interaction.click(button, {
+        label: 'Git ' + action,
+        endpoint,
+        timeout: diskDeadline,
+        testId: action === 'save' ? 'save-version' : undefined
+      })
     ]);
+    if (gesture.status === 'rejected') throw gesture.reason;
+    if (request.status === 'rejected') throw request.reason;
+    const { response } = gesture.value;
+    assert.equal(response.request(), request.value);
+    return response;
+  };
+  const save = async () => {
+    const response = await post('save', id('save-version'));
     const result = await response.json();
     assert.equal(response.status(), 200, result.error);
     await page.locator('[data-testid="save-version"]:enabled').waitFor();
@@ -70,13 +90,13 @@ async function openGame(t, { template = false } = {}) {
     .locator('.section-card')
     .filter({ hasText: 'bible.md' })
     .locator('textarea:enabled:not([readonly])');
-  return { page, id, input, save, git, requests, errors, dir, home, project, app };
+  return { page, id, input, save, post, git, requests, errors, dir, home, project, app };
 }
 
 test('one click saves the draft, isolated history plays and restores without overwriting the current game', {
   skip
 }, async t => {
-  const { page, id, input, save, git, requests, errors, dir, home, project, app } = await openGame(t);
+  const { page, id, input, save, post, git, requests, errors, dir, home, project, app } = await openGame(t);
   // A desktop window must still expose the existing shortcuts alongside version controls.
   for (const control of ['open-mobile-qr', 'open-quick-spark', 'save-version', 'git-history'])
     assert.ok(await id(control).isVisible(), control);
@@ -97,10 +117,7 @@ test('one click saves the draft, isolated history plays and restores without ove
   const rows = id('git-version-row');
   await rows.nth(1).waitFor();
   assert.equal(await rows.count(), 2);
-  const [play] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/git/play')),
-    rows.nth(1).getByRole('button', { name: '试玩', exact: true }).click()
-  ]);
+  const play = await post('play', rows.nth(1).getByRole('button', { name: '试玩', exact: true }));
   const preview = await play.json();
   assert.equal(play.status(), 200, preview.error);
   await id('git-preview').contentFrame().locator('canvas').first().waitFor();
@@ -113,10 +130,7 @@ test('one click saves the draft, isolated history plays and restores without ove
   await id('close-git-history').click();
   assert.equal(await input.inputValue(), '尚未保存的第三稿');
   await id('git-history').click();
-  const [response] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/git/restore')),
-    rows.nth(1).getByRole('button', { name: '恢复为副本', exact: true }).click()
-  ]);
+  const response = await post('restore', rows.nth(1).getByRole('button', { name: '恢复为副本', exact: true }));
   const restored = await response.json();
   assert.equal(response.status(), 200, restored.error);
   assert.notEqual(restored.projectId, project);
@@ -192,7 +206,7 @@ test('typing a newer Bible draft during a tuning write cancels the pending versi
 });
 
 test('publishing a template version keeps a newer Retro layout draft open', { skip }, async t => {
-  const { page, id, project, dir, home, errors } = await openGame(t, { template: true });
+  const { page, id, project, dir, home, errors, app } = await openGame(t, { template: true });
   await id('mode-retro').click();
   await id('retro-add-popup-panel').waitFor();
   assert.equal(await id('project-select').inputValue(), project);
@@ -205,19 +219,42 @@ test('publishing a template version keeps a newer Retro layout draft open', { sk
     },
     { times: 1 }
   );
-  const save = request => request.url().endsWith('/git/save');
+  const endpoint = '/api/projects/' + project + '/git/save';
+  const save = request => request.url() === app.url + endpoint;
+  const phases = [];
+  const stop = app.onTiming(event => {
+    if (event.endpoint === endpoint) phases.push(event);
+  });
+  t.after(stop);
   let published;
   try {
     await Promise.all([page.waitForRequest(save), id('save-version').click()]);
     await id('retro-add-popup-panel').click();
     await id('retro-text').fill('未保存的新品活动');
     assert.ok(await id('retro-save').isEnabled());
-    published = page.waitForResponse(save);
+    published = page.waitForResponse(save, { timeout: diskDeadline });
   } finally {
     gate.resolve();
   }
-  const response = await published;
-  const result = await response.json();
+  const released = performance.now();
+  let response, result;
+  try {
+    response = await published;
+    result = await response.json();
+    await app.serviceLag();
+  } finally {
+    t.diagnostic(
+      'Template Git response after release (ms) ' +
+        Math.round(performance.now() - released) +
+        ' ' +
+        JSON.stringify(phases)
+    );
+  }
+  assert.deepEqual(
+    phases.map(p => p.phase),
+    ['request', 'finish']
+  );
+  assert.equal(phases[0].id, phases[1].id);
   assert.equal(response.status(), 200, result.error);
   assert.ok(result.autoForked && result.created && result.projectId !== project);
   assert.ok(fs.existsSync(path.join(home, 'projects', result.projectId, '.git')));

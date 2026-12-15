@@ -111,6 +111,8 @@ export async function watchWorkbench(t, page, app) {
         label + ' trusted target'
       );
       if (endpoint) {
+        // A restored project can stream a full bundle after the response headers.
+        if (endpoint.endsWith('/git/restore')) await network.value.finished();
         // The round trip also drains earlier timing events from this IPC channel.
         lag = await app.serviceLag(timeout - (now() - start));
         assert.equal(requests.length, 1, label + ' issues exactly one POST');
