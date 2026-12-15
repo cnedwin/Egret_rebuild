@@ -27,7 +27,7 @@ async function fixture(t, cards = false, prepare) {
   });
   for (const id of [a, b])
     fs.cpSync(path.join(import.meta.dirname, 'fixtures/games', id), path.join(gamesRoot, id), { recursive: true });
-  const tuning = id => path.join(gamesRoot, id, 'tuning.json');
+  const tuning = (id) => path.join(gamesRoot, id, 'tuning.json');
   const doc = JSON.parse(fs.readFileSync(tuning(a)));
   delete doc.presets[1].values.ballFallSpeed;
   fs.writeFileSync(tuning(a), JSON.stringify(doc));
@@ -39,7 +39,7 @@ async function fixture(t, cards = false, prepare) {
   const project = app.url + '/api/projects/' + a;
   await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: a } });
   if (cards)
-    await page.route(project, async route => {
+    await page.route(project, async (route) => {
       const response = await route.fetch();
       const json = await response.json();
       json.coDirectorCards = [
@@ -57,26 +57,26 @@ async function fixture(t, cards = false, prepare) {
   if (prepare) await prepare({ page, project, dir: path.dirname(tuning(a)) });
   await page.goto(app.url);
   await page.getByTestId('mode-pro').click();
-  const switchTo = async id => {
+  const switchTo = async (id) => {
     await page.getByTestId('project-select').selectOption(id);
     const { title } = JSON.parse(fs.readFileSync(path.join(gamesRoot, id, 'wing.project.json')));
-    await page.waitForFunction(text => document.querySelector('.stage-subbar strong')?.textContent === text, title);
+    await page.waitForFunction((text) => document.querySelector('.stage-subbar strong')?.textContent === text, title);
   };
   await switchTo(a);
   return { page, project, switchTo, tuning };
 }
 
-test('a preset keeps other pending slider edits and cannot write through a project switch', { skip }, async t => {
+test('a preset keeps other pending slider edits and cannot write through a project switch', { skip }, async (t) => {
   const { page, project, switchTo, tuning } = await fixture(t);
   const other = fs.readFileSync(tuning(b));
   await page.getByTestId('dock-tab-tuning').click();
   const sliders = page.locator('.slider-row input[type=range]');
   const writes = [];
-  page.on('request', r => {
+  page.on('request', (r) => {
     if (r.url().endsWith('/tuning') && r.method() === 'POST') writes.push(r.url());
   });
   const saved = page.waitForResponse(
-    r => r.url() === project + '/tuning' && r.request().postDataJSON().values.telegraphLeadSec === 0.95
+    (r) => r.url() === project + '/tuning' && r.request().postDataJSON().values.telegraphLeadSec === 0.95
   );
   await sliders.nth(1).press('ArrowRight');
   await sliders.first().press('ArrowRight');
@@ -86,7 +86,7 @@ test('a preset keeps other pending slider edits and cannot write through a proje
   // Observe the previous trailing timer even if the preset completed immediately.
   await page.waitForTimeout(400);
   assert.ok(
-    writes.every(url => url === project + '/tuning'),
+    writes.every((url) => url === project + '/tuning'),
     writes.join(' ')
   );
   assert.deepEqual(fs.readFileSync(tuning(b)), other);
@@ -98,10 +98,10 @@ test('a preset keeps other pending slider edits and cannot write through a proje
 test(
   'suggestions never carry private attachments and cancelled sends retain their original drafts',
   { skip },
-  async t => {
+  async (t) => {
     const { page, project, switchTo } = await fixture(t, true);
     const chat = page.getByTestId('chat-input');
-    const add = name =>
+    const add = (name) =>
       page
         .locator('.composer-input-row input[type=file]')
         .setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from('private fixture') });
@@ -109,7 +109,7 @@ test(
     await add('private.png');
     await page.locator('.att-chip').waitFor();
     const route = project + '/iterate';
-    await page.route(route, r => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
+    await page.route(route, (r) => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
     const [suggestion] = await Promise.all([
       page.waitForResponse(route),
       page.getByTestId('build-next-milestone').click()
@@ -129,13 +129,13 @@ test(
 
 async function saved(page, url, button, status = 200) {
   const [response] = await Promise.all([
-    page.waitForResponse(r => r.url() === url && r.request().method() === 'POST'),
+    page.waitForResponse((r) => r.url() === url && r.request().method() === 'POST'),
     page.getByTestId(button).click()
   ]);
   assert.equal(response.status(), status);
   if (status === 200 && button.startsWith('retro-'))
     await page.waitForFunction(
-      button =>
+      (button) =>
         document.querySelector('[data-testid="' + button + '"]')?.disabled &&
         !document.querySelector('[data-testid=retro-tab-layout]')?.disabled,
       button
@@ -143,16 +143,16 @@ async function saved(page, url, button, status = 200) {
   return response;
 }
 
-test('rig save preserves undo across editor tabs and rejects an external parent change', { skip }, async t => {
+test('rig save preserves undo across editor tabs and rejects an external parent change', { skip }, async (t) => {
   let rigPath;
   const { page, project } = await fixture(t, false, async ({ page, project, dir }) => {
     const setup = await page.request.post(project + '/retro-rig', { data: { create: true } });
     assert.ok(setup.ok());
     const { slotId } = await setup.json();
     const { slots } = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json')));
-    rigPath = path.join(dir, 'assets', path.basename(slots.find(s => s.id === slotId).url));
+    rigPath = path.join(dir, 'assets', path.basename(slots.find((s) => s.id === slotId).url));
   });
-  const id = x => page.getByTestId(x);
+  const id = (x) => page.getByTestId(x);
   await id('mode-retro').click();
   await id('retro-tab-rig').click();
   await id('retro-bone-head').click();
@@ -179,8 +179,8 @@ test('rig save preserves undo across editor tabs and rejects an external parent 
   await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2 + 20, { steps: 4 });
   const original = fs.readFileSync(rigPath);
   const rig = JSON.parse(original);
-  const head = rig.bones.find(b => b.name === 'head');
-  const parent = rig.bones.find(b => b.name === head.parent);
+  const head = rig.bones.find((b) => b.name === 'head');
+  const parent = rig.bones.find((b) => b.name === head.parent);
   parent.x = (parent.x ?? 0) + 3;
   const external = JSON.stringify(rig);
   fs.writeFileSync(rigPath, external);
@@ -194,7 +194,7 @@ test('rig save preserves undo across editor tabs and rejects an external parent 
   assert.equal(await angle.inputValue(), draft);
   await page.waitForFunction(() => !document.querySelector('[data-testid=retro-rig-save]').disabled);
   const other = JSON.parse(original);
-  other.bones = other.bones.map(b => (b.name === 'head' ? { ...b, x: (b.x ?? 0) + 15 } : b));
+  other.bones = other.bones.map((b) => (b.name === 'head' ? { ...b, x: (b.x ?? 0) + 15 } : b));
   const replaced = JSON.stringify(other);
   fs.writeFileSync(rigPath, replaced);
   const second = await saved(page, project + '/retro-rig', 'retro-rig-save', 409);
@@ -203,12 +203,12 @@ test('rig save preserves undo across editor tabs and rejects an external parent 
   assert.equal(await angle.inputValue(), draft);
 });
 
-test('layout and TypeScript checkpoints follow their documents across editor switches', { skip }, async t => {
+test('layout and TypeScript checkpoints follow their documents across editor switches', { skip }, async (t) => {
   const { page, project } = await fixture(t, false, async ({ page, project }) => {
     const setup = await page.request.post(project + '/upgrade-modular', { data: {} });
     assert.ok(setup.ok());
   });
-  const id = x => page.getByTestId(x);
+  const id = (x) => page.getByTestId(x);
   await id('mode-retro').click();
   await id('retro-add-popup-panel').click();
   await id('retro-text').fill('立夏');
@@ -237,13 +237,13 @@ test('layout and TypeScript checkpoints follow their documents across editor swi
   assert.ok(await id('retro-source-save').isDisabled());
 });
 
-test('reverting a saved value is a reviewable table draft, never an implicit disk update', { skip }, async t => {
+test('reverting a saved value is a reviewable table draft, never an implicit disk update', { skip }, async (t) => {
   let file;
   const { page, project } = await fixture(t, false, ({ dir }) => {
     file = path.join(dir, 'tables.json');
     fs.writeFileSync(file, JSON.stringify({ cards: { rows: [{ id: 'card', value: 2 }] } }));
   });
-  const id = x => page.getByTestId(x);
+  const id = (x) => page.getByTestId(x);
   await id('dock-tab-tuning').click();
   await id('subtab-tables').click();
   const cell = id('cell-cards-0-value');
@@ -262,10 +262,10 @@ test('reverting a saved value is a reviewable table draft, never an implicit dis
   assert.equal(await cell.inputValue(), '9');
 });
 
-test('a slow manual send cannot clear a newer attachment with the same name', { skip }, async t => {
+test('a slow manual send cannot clear a newer attachment with the same name', { skip }, async (t) => {
   const { page, project } = await fixture(t);
   const chat = page.getByTestId('chat-input');
-  const add = data =>
+  const add = (data) =>
     page
       .locator('.composer-input-row input[type=file]')
       .setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(data) });
@@ -273,10 +273,10 @@ test('a slow manual send cannot clear a newer attachment with the same name', { 
   const route = project + '/iterate';
   const bundle = await (await page.request.get(project)).json();
   let resume;
-  const hold = new Promise(resolve => {
+  const hold = new Promise((resolve) => {
     resume = resolve;
   });
-  await page.route(route, async r => {
+  await page.route(route, async (r) => {
     await hold;
     await r.fulfill({ json: { projectId: a, project: bundle.project, bundle } });
   });
@@ -293,11 +293,11 @@ test('a slow manual send cannot clear a newer attachment with the same name', { 
     await page.waitForFunction(() => document.querySelector('[data-testid=chat-input]')?.value === '');
     assert.equal(await chips.count(), 1);
     await page.unroute(route);
-    await page.route(route, r => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
+    await page.route(route, (r) => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
     await chat.fill('第二次');
     const [retry] = await Promise.all([page.waitForRequest(route), page.getByTestId('chat-send').click()]);
     assert.deepEqual(
-      retry.postDataJSON().attachments.map(x => x.dataUrl),
+      retry.postDataJSON().attachments.map((x) => x.dataUrl),
       ['data:image/png;base64,' + Buffer.from('two').toString('base64')]
     );
   } finally {
@@ -305,12 +305,12 @@ test('a slow manual send cannot clear a newer attachment with the same name', { 
   }
 });
 
-test('remote tuning and tables reach the active editor while a table draft keeps its own base', { skip }, async t => {
-  const cells = value => ({ cards: { rows: [{ id: 'card', value }] } });
+test('remote tuning and tables reach the active editor while a table draft keeps its own base', { skip }, async (t) => {
+  const cells = (value) => ({ cards: { rows: [{ id: 'card', value }] } });
   const { page, project } = await fixture(t, false, ({ dir }) =>
     fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(cells(3)))
   );
-  const id = x => page.getByTestId(x);
+  const id = (x) => page.getByTestId(x);
   const bundle = await (await page.request.get(project)).json();
   const write = async (name, data) => {
     const response = await page.request.post(project + '/' + name, {
@@ -325,7 +325,7 @@ test('remote tuning and tables reach the active editor while a table draft keeps
   await cell.fill('12');
   await write('tables', { baseTables: cells(3), tables: cells(8) });
   const key = 'telegraphLeadSec';
-  const current = bundle.tuning.parameters.find(p => p.key === key).value;
+  const current = bundle.tuning.parameters.find((p) => p.key === key).value;
   await write('tuning', { baseValues: { [key]: current }, values: { [key]: 0.95 } });
   assert.equal(await cell.inputValue(), '12');
   const reply = await saved(page, project + '/tables', 'table-save', 409);
@@ -336,4 +336,46 @@ test('remote tuning and tables reach the active editor while a table draft keeps
   assert.equal(await cell.inputValue(), '12');
   await id('table-discard').click();
   assert.equal(await cell.inputValue(), '8');
+});
+
+test('the professional editor never clears a draft on reselection, cancel or a late save', { skip }, async (t) => {
+  const { page, project } = await fixture(t);
+  const id = (name) => page.getByTestId(name);
+  await id('open-more-menu').click();
+  await id('open-code-modal').click();
+  const field = id('module-editor-textarea');
+  const original = await field.inputValue();
+  const draft = original + '\n// My work';
+  await field.fill(draft);
+  await id('tree-file-game.mjs').click();
+  assert.equal(await field.inputValue(), draft);
+  const close = id('modular-code-modal').locator('.modal-header button');
+  await close.click();
+  await id('confirm-cancel').click();
+  assert.equal(await field.inputValue(), draft);
+  const sent = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  await page.route(project + '/files', async (route) => {
+    const response = await route.fetch();
+    sent.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    await id('btn-save-module').click();
+    await sent.promise;
+    assert.ok(await close.isDisabled());
+    await field.fill(draft + ' continued');
+  } finally {
+    release.resolve();
+  }
+  await page.waitForFunction(() => !document.querySelector('[data-testid=btn-save-module]').disabled);
+  await close.click();
+  await id('confirm-cancel').click();
+  assert.equal(await field.inputValue(), draft + ' continued');
+  await close.click();
+  await id('confirm-ok').click();
+  await id('open-more-menu').click();
+  await id('open-code-modal').click();
+  assert.equal((await field.inputValue()).trim(), draft.trim());
 });

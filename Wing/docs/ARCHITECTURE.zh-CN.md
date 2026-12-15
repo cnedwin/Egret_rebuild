@@ -122,7 +122,7 @@ Wing/
 | 用户操作 | 模块职责与边界 | 优先运行的 `Wing/tests/` 回归 |
 |---|---|---|
 | 创建游戏、查看里程碑 | `src/creation/` 管理分步创作和路线图。`App.tsx` 负责选择工程和装配面板。 | `game-studio.test.mjs` |
-| 编辑文档、附图 | `src/workbench/` 管理窗口状态和本次选定的操作。`project-documents.ts` 处理读取顺序。`useBibleDocument.ts` 核对已存正文。草稿跟随实际工程目录。标签页存储可用时，页面重载最多可恢复 8 份设定集草稿，合计不超过 256 Ki 个 UTF-16 码元。 | `editor-isolation.test.mjs` 和 `document-saves.test.mjs` |
+| 编辑文档、附图 | `src/workbench/` 管理窗口状态和本次选定的操作。`project-documents.ts` 处理读取顺序。`useBibleDocument.ts` 核对已存正文。草稿跟随实际工程目录。标签页存储可用时，页面重载最多可恢复 8 份设定集草稿，连同原文及 JSON 元数据合计不超过 262,144 个 UTF-16 码元。 | `editor-isolation.test.mjs` 和 `document-saves.test.mjs` |
 | 替换素材 | `server/workbench/` 管理 HTTP 辅助函数、工作台私有连接、音效操作回执和实时交付。`public/stage.html` 把一个版本应用到对应的游戏。`server/play-preview.mjs` 提供只读手机预览。 | `sound-receipt.test.mjs` 和 `slot-delivery.test.mjs` |
 | 提交或撤销编辑 | `server/project/` 管理有条件的变更、恢复、历史覆盖范围和最近一组可撤销的 Agent 修改。HTTP、制作流程和独立 MCP 应核对同一个物理工程。 | `project-commit.test.mjs` 和 `studio-concurrent.test.mjs` |
 | 复制、导出、重启 | `server/workspace/` 管理文件任务容量、固定输入和归属记录。`workspace-worker.mjs` 处理文件操作，可调用 Rust 复制工具。`server/workbench/lifecycle.mjs` 核对任务状态和窗口是否可以关闭。 | `workspace-budget.test.mjs` 和 `workspace-delivery.test.mjs` |
@@ -480,7 +480,7 @@ Wing 做出的游戏画面可能看起来完成了，却仍让玩家去猜：订
 - **搭建留下的痕迹**（`leftoverFindings`）。从未发布过的游戏（没有商店链接、没有平台 ID、版本是 1.0.0，见 `hasShipped`）里的存档迁移（`migrateV1`、`v1ToV2`）和一级级比较存档版本的代码；与替代字段并存的 `legacy`、`deprecated`、`obsolete` 字段，以及在同一模块里与替代字段一起定义的 `old` 字段；以里程碑或步骤命名的文件、测试辅助函数和测试标题；`src/` 里只有测试用到的导出（游戏自己在 `tools/`、`checks/` 或 `scripts/` 下的工具用到的，或者被整个导入后以 `m.name` 读取的，都算用到）；以及 TODO 和 FIXME。最后一个里程碑的请求会要求 Agent 一个都不要留下（`LEFTOVERS_RULE`）。
 - **原创性。** `server/originality-terms.json` 用中英两种语言列出 42 个知名游戏和系列的名字、角色、地名和标志性词语，其中包括《小丑牌》（它的 “mult”、“chips × mult”、Boss 盲注、星球牌和幻灵牌，以及与之同时出现的小丑、底注、盲注和塔罗牌）、《愤怒的小鸟》（弹弓和鸟同时出现）、宝可梦、马力欧、塞尔达、俄罗斯方块、我的世界、漫威、DC、哈利·波特、星球大战、鱿鱼游戏、原神、崩坏、英雄联盟、吸血鬼幸存者、空洞骑士、黑暗之魂与艾尔登法环、哈迪斯、星露谷物语、Among Us、植物大战僵尸、糖果传奇、部落冲突与皇室战争、Peggle 与 Peglin、怪物猎人、最终幻想、勇者斗恶龙、街头霸王、拳皇、合金弹头、星之卡比、索尼克、守望先锋和堡垒之夜。强词出现在哪里都标出。弱词同时也是普通词语，比如小丑也是一张扑克牌：只有和同一系列的强词一起出现，或者同一系列有足够多的弱词同时出现时才算数，而且只在数据指定的语境里算数，《小丑牌》的弱词只在卡牌游戏里算。同一个词的中英两种写法只算一次。英文词按整词匹配，去掉重音、把全角字母转成半角，并允许复数 `s`；中文词在出现的地方直接匹配，但不算它只是其中一部分的更长词语（`还原神态` 里没有“原神”）。Wing 读取数据表（包括 strings）、release.json、plan.json、design.md、wing.game.json 的标签和提示词、调参的标签以及素材的文件名，并说明每处命中在哪里。任务说明要求 Agent 一个都不要用，并列出这些系列。官方模板里一个都没有。
 - **上线准备的建议。** “原创性”和“开发遗留清理”列在上线准备各项之后，附上查到的内容。它们不计入已具备的项数和总项数，也从不在补齐上线准备的那一轮里要求，而是交给一致性检查。回复把它们列为“建议检查”，游戏体检也会列出。它们读过的内容按文件夹缓存，直到其中某个文件改变，因为项目主页会读取每个游戏的上线准备。在官方模板里，它们查到了逐级比较的存档版本、一个旧字段和只给测试用的导出，这些都只作为建议保留。
-- **`.wing/`。** 任务说明要求 Agent 把临时工作放在 `.wing/scratch/`。搭建或修改结束时，Wing 删掉这个文件夹，以及 Agent 留在 `.wing/` 其他地方的脚本、图片、声音、视频和日志，还有它安装的工具文件夹（`cleanWingFolder`）。Wing 自己写的都会保留：`studio/`、`shots/`（最后一轮试玩的前 24 张截图）、`backups/`（最新的 10 个快照）、`live/`、`journal.md`、`health.json`、`revisions.json`，以及记忆用的 `bible.md`、`chat.json`、`genes.json`、`pins.json` 和 `sparks.json`。其他数据，无论是 JSON 还是 Markdown，都原样保留。
+- **`.wing/`。** 任务说明要求 Agent 把临时工作放在 `.wing/scratch/`。搭建或修改结束时，Wing 删掉这个文件夹，以及 Agent 留在 `.wing/` 其他地方的脚本、图片、声音、视频和日志，还有它安装的工具文件夹（`cleanWingFolder`）。Wing 自己写的都会保留：`studio/`、`shots/`（最后一轮试玩的前 24 张截图）、`backups/`（通常保留最新的 10 份可核验自动快照，手动及无法核实的归档保留）、`live/`、`journal.md`、`health.json`、`revisions.json`，以及记忆用的 `bible.md`、`chat.json`、`genes.json`、`pins.json` 和 `sparks.json`。其他数据，无论是 JSON 还是 Markdown，都原样保留。
 
 ### 玩家下载的内容
 

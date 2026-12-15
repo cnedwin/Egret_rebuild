@@ -1187,6 +1187,27 @@ export default function App() {
     else setByokDraft((prev: any) => ({ ...prev, byokMode: 'local-cli-hub' }));
   }
 
+  function leaveModule(action: () => void) {
+    if (savingModule) return;
+    const editor = editingModule.current;
+    if (!editor || editor.base === sourceEditorDraft) return action();
+    setConfirmRequest({
+      title: '放弃未保存的源码修改？',
+      body: `${editor.path} 中的修改还没有保存。取消后可继续编辑。`,
+      confirmLabel: '放弃修改',
+      danger: true,
+      onConfirm: () => {
+        if (editor !== editingModule.current || editor.projectKey !== openBundle.current?.project?.projectKey) return;
+        setSourceEditorDraft(editor.base);
+        action();
+      }
+    });
+  }
+
+  function closeModule() {
+    leaveModule(() => setCodeModal(false));
+  }
+
   async function handleUpgradeModularTs() {
     const res = await workFetch(
       '正在整理 TypeScript 模块并备份',
@@ -1214,6 +1235,7 @@ export default function App() {
     const original = editingModule.current;
     if (!original || original.path !== codeFileTab || original.projectKey !== bundle?.project?.projectKey)
       return notify('项目已切换，请先保留草稿，再重新打开文件。');
+    const session = projectReads.current;
     setSavingModule(true);
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/files`, {
@@ -1228,12 +1250,14 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '保存模块失败');
-      if (editingModule.current === original)
-        editingModule.current = {
-          ...original,
-          projectKey: data.bundle?.project?.projectKey ?? original.projectKey,
-          base: data.bundle?.sourceFiles?.find((f: any) => f.path === original.path)?.content ?? sourceEditorDraft
-        };
+      if (editingModule.current !== original || activeIdRef.current !== activeId ||
+          openBundle.current?.project?.projectKey !== original.projectKey || projectReads.current !== session) return;
+      const target = data.bundle?.project;
+      const saved = data.bundle?.sourceFiles?.find((f: any) => f.path === original.path);
+      if (!target?.projectKey || typeof saved?.content !== 'string' || target.id !== data.projectId ||
+          (data.autoForked ? !bundle.project.isTemplate || target.id === activeId : target.projectKey !== original.projectKey))
+        throw new Error('无法确认文件保存结果，已保留草稿。');
+      editingModule.current = { ...original, projectKey: target.projectKey, base: saved.content };
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
       }
@@ -7386,7 +7410,7 @@ export default function App() {
 
       {/* MODAL 4: Multi-File TypeScript Modular Explorer & Live Editor (P0-2) */}
       {codeModal && (
-        <div className="modal-backdrop" onClick={() => setCodeModal(false)}>
+        <div className="modal-backdrop" onClick={closeModule}>
           <div
             className="modal-card"
             style={{ width: 'min(980px, 100%)' }}
@@ -7395,7 +7419,7 @@ export default function App() {
           >
             <div className="modal-header">
               <h2>源码 · 《{bundle?.project?.title}》</h2>
-              <button type="button" onClick={() => setCodeModal(false)}>
+              <button type="button" disabled={savingModule} onClick={closeModule}>
                 ✕
               </button>
             </div>
@@ -7427,7 +7451,8 @@ export default function App() {
                     type="button"
                     data-testid="btn-upgrade-modular"
                     className="btn-spark"
-                    onClick={() => void handleUpgradeModularTs()}
+                    disabled={savingModule}
+                    onClick={() => leaveModule(() => void handleUpgradeModularTs())}
                   >
                     一键拆分为多模块 TS 架构 (scenes / entities / ui / systems)
                   </button>
@@ -7452,9 +7477,13 @@ export default function App() {
                     type="button"
                     data-testid={`tree-file-${sf.path}`}
                     className={`module-tree-item ${codeFileTab === sf.path ? 'active' : ''}`}
+                    disabled={savingModule}
                     onClick={() => {
-                      setCodeFileTab(sf.path);
-                      startModule(sf, bundle.project.projectKey);
+                      if (codeFileTab === sf.path) return;
+                      leaveModule(() => {
+                        setCodeFileTab(sf.path);
+                        startModule(sf, bundle.project.projectKey);
+                      });
                     }}
                   >
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
