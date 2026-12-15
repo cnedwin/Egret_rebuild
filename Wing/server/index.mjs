@@ -574,9 +574,11 @@ export async function createWingServer(options = {}) {
     }
   });
 
-  function ensureWritableTarget(projectId) {
-    return workspace.ensureWritableTarget(projectId, (sourceId, forked) =>
-      broadcast('project-forked', { sourceId, forked })
+  function ensureWritableTarget(projectId, options) {
+    return workspace.writableProject(
+      projectId,
+      (sourceId, forked) => broadcast('project-forked', { sourceId, forked }),
+      options
     );
   }
 
@@ -781,7 +783,10 @@ export async function createWingServer(options = {}) {
     try {
       if (byok.getPublicStatus().preferredBrain === 'builtin-synth')
         throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
-      const variant = workspace.forkProject({ sourceId, newTitle: source.project.title + ' · 试做' + idea.name });
+      const variant = await workspace.duplicateProject({
+        sourceId,
+        newTitle: source.project.title + ' · 试做' + idea.name
+      });
       const id = variant.id;
       const targetScope = geneScope(variant);
       checkGeneTarget(id, targetScope);
@@ -800,7 +805,7 @@ export async function createWingServer(options = {}) {
         throw new WingAiError('GENE_UNCHANGED', '没有检测到玩法代码变化，未记录试做。原作保持不变。', []);
       }
       memory.saveGeneNotebook(startGeneTrial(memory.getGeneNotebook(), lab, idea.id, after));
-      workspace.saveSnapshotBackup(id, '试做' + idea.name);
+      await workspace.snapshotProject(id, '试做' + idea.name);
       broadcast('project-created', { project: after.project });
       const catalog = workspace.listCatalog();
       return {
@@ -1147,7 +1152,7 @@ export async function createWingServer(options = {}) {
           if (fs.existsSync(path.join(earlier.checkpoint.dir, 'plan.json'))) jobs.markResumed(id, '');
           throw error;
         }
-        workspace.saveSnapshotBackup(out.project.id, '接管中断的制作');
+        await workspace.snapshotProject(out.project.id, '接管中断的制作');
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: out.project });
         sendJson(res, 200, {
@@ -1214,11 +1219,11 @@ export async function createWingServer(options = {}) {
         const sourceId = forkMatch[1];
         const body = await readBodyJson(req);
         if (owner !== undefined) editorProject(workspace, sourceId, owner);
-        const forked = workspace.forkProject({
+        const forked = await workspace.duplicateProject({
           sourceId,
           newTitle: body.title || '',
           targetParentDir: body.targetParentDir || '',
-          onScaffoldModular: (destDir, nextMeta) => upgradeProjectToModularTs(destDir, nextMeta)
+          modular: true
         });
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: forked });
@@ -1251,7 +1256,7 @@ export async function createWingServer(options = {}) {
       if (backupSaveMatch && req.method === 'POST') {
         const projectId = backupSaveMatch[1];
         const body = await readBodyJson(req);
-        const snap = workspace.saveSnapshotBackup(projectId, body.label || '手动快照');
+        const snap = await workspace.snapshotProject(projectId, body.label || '手动快照');
         sendJson(res, 200, { ok: Boolean(snap), snapshot: snap, workspace: workspace.listCatalog() });
         return;
       }
@@ -1259,7 +1264,7 @@ export async function createWingServer(options = {}) {
       const exportBackupMatch = /^\/api\/projects\/([^/]+)\/export\/backup\.zip$/.exec(pathname);
       if (exportBackupMatch && req.method === 'GET') {
         const projectId = exportBackupMatch[1];
-        const zipBuf = workspace.exportProjectBackupBuffer(projectId);
+        const zipBuf = await workspace.exportBackup(projectId);
         res.writeHead(200, {
           'Content-Type': 'application/zip',
           'Content-Disposition': `attachment; filename="${projectId}-snapshot-backup.zip"`
@@ -1270,9 +1275,9 @@ export async function createWingServer(options = {}) {
 
       const upgradeModMatch = /^\/api\/projects\/([^/]+)\/upgrade-modular$/.exec(pathname);
       if (upgradeModMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(upgradeModMatch[1]);
+        const target = await ensureWritableTarget(upgradeModMatch[1]);
         const upg = upgradeProjectToModularTs(target.dir);
-        workspace.saveSnapshotBackup(target.id, '升级为多模块 TypeScript 架构');
+        await workspace.snapshotProject(target.id, '升级为多模块 TypeScript 架构');
         broadcast('project-updated', { projectId: target.id, reason: 'upgraded-modular' });
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
@@ -1383,7 +1388,7 @@ export async function createWingServer(options = {}) {
 
       const bakeAtlasMatch = /^\/api\/projects\/([^/]+)\/bake-atlas$/.exec(pathname);
       if (bakeAtlasMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(bakeAtlasMatch[1]);
+        const target = await ensureWritableTarget(bakeAtlasMatch[1]);
         const baked = bakeProjectTextureAtlas(target.dir, target.id);
         sendJson(res, 200, {
           ok: true,
@@ -1404,7 +1409,7 @@ export async function createWingServer(options = {}) {
 
       const importAssetsMatch = /^\/api\/projects\/([^/]+)\/assets\/import$/.exec(pathname);
       if (importAssetsMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(importAssetsMatch[1]);
+        const target = await ensureWritableTarget(importAssetsMatch[1]);
         const body = await readBodyJson(req, 60 * 1024 * 1024);
         checkModelWrite(target, String(body.targetSlotId || ''));
         const imported = importLocalDroppedAssets({
@@ -1414,7 +1419,7 @@ export async function createWingServer(options = {}) {
           targetSlotId: String(body.targetSlotId || ''),
           dropStagePos: body.dropStagePos || null
         });
-        workspace.saveSnapshotBackup(target.id, `拖入 ${imported.importedCount} 项本地资产`);
+        await workspace.snapshotProject(target.id, `拖入 ${imported.importedCount} 项本地资产`);
         broadcast('project-updated', { projectId: target.id, reason: 'assets-imported' });
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
@@ -1431,8 +1436,8 @@ export async function createWingServer(options = {}) {
       const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-(spine|bones)$/.exec(pathname);
       if (genSpineMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = genSpineMatch;
-        const target = ensureWritableTarget(rawProjectId);
         const body = await readBodyJson(req);
+        const target = await ensureWritableTarget(rawProjectId, { share: true });
         const slotsPath = path.join(target.dir, 'slots.json');
         const prior = projectSlots(target.dir, target.id).slots.find(s => s.id === slotId);
         if (prior?.kind === 'model3d') throw new ModelDesignError(400, '三维槽位不能替换成二维骨骼。');
@@ -1511,7 +1516,7 @@ export async function createWingServer(options = {}) {
             }),
           made => ({ projectId: made.id, title: made.title })
         );
-        workspace.saveSnapshotBackup(created.id, '灵感新建基线');
+        await workspace.snapshotProject(created.id, '灵感新建基线');
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: created });
         sendJson(res, 200, {
@@ -1598,7 +1603,7 @@ export async function createWingServer(options = {}) {
               () => guided.build(draftId),
               made => ({ projectId: made.id, title: made.title })
             );
-            workspace.saveSnapshotBackup(created.id, '分步创作新建基线');
+            await workspace.snapshotProject(created.id, '分步创作新建基线');
             const catalog = workspace.listCatalog();
             broadcast('project-created', { project: created });
             sendJson(res, 200, {
@@ -1624,7 +1629,7 @@ export async function createWingServer(options = {}) {
           memory
         });
         upgradeProjectToModularTs(resolveProjectDir(migrated.project.id), migrated.project);
-        workspace.saveSnapshotBackup(migrated.project.id, '白鹭 5 迁移基线');
+        await workspace.snapshotProject(migrated.project.id, '白鹭 5 迁移基线');
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: migrated.project });
         sendJson(res, 200, {
@@ -1640,7 +1645,7 @@ export async function createWingServer(options = {}) {
       if (autoHealMatch && req.method === 'POST') {
         const busy = jobs.runningFor(autoHealMatch[1]);
         if (busy) throw new BuildBusy(jobs.get(busy.id));
-        const target = ensureWritableTarget(autoHealMatch[1]);
+        const target = await ensureWritableTarget(autoHealMatch[1]);
         const body = await readBodyJson(req);
         const job = jobs.start({ id: body.buildId, kind: 'heal', projectId: target.id, title: '修复舞台报错' });
         const healed = await jobs.run(job, () =>
@@ -1786,7 +1791,7 @@ export async function createWingServer(options = {}) {
           sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '项目不存在' });
           return;
         }
-        const target = ensureWritableTarget(engineMatch[1]);
+        const target = await ensureWritableTarget(engineMatch[1]);
         const reply = (status, extra) =>
           sendJson(res, status, {
             projectId: target.id,
@@ -1871,7 +1876,7 @@ export async function createWingServer(options = {}) {
           sendJson(res, 200, await tryGene(iterateMatch[1], body));
           return;
         }
-        const target = ensureWritableTarget(iterateMatch[1]);
+        const target = await ensureWritableTarget(iterateMatch[1]);
         const request = {
           projectId: target.id,
           prompt,
@@ -1883,10 +1888,15 @@ export async function createWingServer(options = {}) {
           marks
         };
         // A game made anew keeps the whole project as it was in a snapshot first.
-        if (regenerationOf(request)) workspace.saveSnapshotBackup(target.id, '重新生成前');
         const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: target.id, title: prompt || '按批注修改' });
-        const out = await jobs.run(job, () => orchestrator.iterateProject(request));
-        workspace.saveSnapshotBackup(target.id, `${out.regenerated ? '重新生成' : '迭代'} r${out.project.revision}`);
+        const out = await jobs.run(job, async () => {
+          if (regenerationOf(request)) {
+            await workspace.snapshotProject(target.id, '重新生成前');
+            job.controller.signal.throwIfAborted();
+          }
+          return orchestrator.iterateProject(request);
+        });
+        await workspace.snapshotProject(target.id, `${out.regenerated ? '重新生成' : '迭代'} r${out.project.revision}`);
         broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
@@ -1904,7 +1914,7 @@ export async function createWingServer(options = {}) {
 
       const tuningMatch = /^\/api\/projects\/([^/]+)\/tuning$/.exec(pathname);
       if (tuningMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(tuningMatch[1]);
+        const target = await ensureWritableTarget(tuningMatch[1]);
         const projectId = target.id;
         const body = await readBodyJson(req);
         const dir = target.dir;
@@ -1937,7 +1947,7 @@ export async function createWingServer(options = {}) {
       // The creator changes the game's roadmap: skips a milestone, moves one, or adds one at the end.
       const roadmapMatch = /^\/api\/projects\/([^/]+)\/roadmap$/.exec(pathname);
       if (roadmapMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(roadmapMatch[1]);
+        const target = await ensureWritableTarget(roadmapMatch[1]);
         const body = await readBodyJson(req);
         const metaPath = path.join(target.dir, 'wing.project.json');
         const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
@@ -1954,7 +1964,7 @@ export async function createWingServer(options = {}) {
 
       const pinMatch = /^\/api\/projects\/([^/]+)\/pins$/.exec(pathname);
       if (pinMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(pinMatch[1]);
+        const target = await ensureWritableTarget(pinMatch[1]);
         const projectId = target.id;
         const body = await readBodyJson(req);
         let pins;
@@ -1980,7 +1990,7 @@ export async function createWingServer(options = {}) {
 
       const rollbackMatch = /^\/api\/projects\/([^/]+)\/rollback$/.exec(pathname);
       if (rollbackMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(rollbackMatch[1]);
+        const target = await ensureWritableTarget(rollbackMatch[1]);
         const projectId = target.id;
         const body = await readBodyJson(req);
         const targetRev = Number(body.revision);
@@ -2042,7 +2052,7 @@ export async function createWingServer(options = {}) {
           });
           return;
         }
-        const target = ensureWritableTarget(addSlotMatch[1]);
+        const target = await ensureWritableTarget(addSlotMatch[1], { share: true });
         const dir = target.dir;
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);
@@ -2118,9 +2128,9 @@ export async function createWingServer(options = {}) {
       const slotGenMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate$/.exec(pathname);
       if (slotGenMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = slotGenMatch;
-        const target = ensureWritableTarget(rawProjectId);
-        const projectId = target.id;
         const body = await readBodyJson(req);
+        const target = await ensureWritableTarget(rawProjectId, { share: true });
+        const projectId = target.id;
         const dir = target.dir;
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);
@@ -2271,9 +2281,9 @@ export async function createWingServer(options = {}) {
       const slotUploadMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/upload$/.exec(pathname);
       if (slotUploadMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = slotUploadMatch;
-        const target = ensureWritableTarget(rawProjectId);
-        const projectId = target.id;
         const body = await readBodyJson(req);
+        const target = await ensureWritableTarget(rawProjectId, { share: true });
+        const projectId = target.id;
         const dir = target.dir;
         const slotsPath = path.join(dir, 'slots.json');
         const slotsDoc = projectSlots(target.dir, target.id);
@@ -2512,7 +2522,7 @@ export async function createWingServer(options = {}) {
         const guarded = Object.hasOwn(body, 'baseLayout');
         if (guarded && jobs.runningFor(source.id))
           throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
-        const target = guarded ? workspace.ensureWritableTarget(source.id) : ensureWritableTarget(source.id);
+        const target = guarded ? workspace.ensureWritableTarget(source.id) : await ensureWritableTarget(source.id);
         const projectId = target.id;
         writeJsonAtomic(path.join(target.dir, 'layout.json'), nextLayout);
         if (guarded && target.autoForked) broadcast('project-created', { projectId });
@@ -2585,7 +2595,7 @@ export async function createWingServer(options = {}) {
         return;
       }
       if (releaseMatch && req.method === 'PUT') {
-        const target = ensureWritableTarget(releaseMatch[1]);
+        const target = await ensureWritableTarget(releaseMatch[1]);
         const body = await readBodyJson(req);
         let release;
         try {
@@ -2907,7 +2917,7 @@ export async function createWingServer(options = {}) {
 
       if (pathname === '/api/memory/bible' && req.method === 'POST') {
         const body = await readBodyJson(req);
-        const target = body.projectId ? ensureWritableTarget(body.projectId) : null;
+        const target = body.projectId ? await ensureWritableTarget(body.projectId) : null;
         const targetId = target ? target.id : body.projectId;
         const saved = memory.saveBible(targetId, body.content);
         if (target?.autoForked) {

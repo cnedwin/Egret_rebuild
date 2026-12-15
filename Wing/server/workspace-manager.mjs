@@ -6,6 +6,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import { randomUUID } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
@@ -156,7 +158,7 @@ function slugifyId(prefix = 'wing-proj') {
   return `${clean}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function collectFilesForBackup(dir, relPrefix = '', out = {}) {
+function collectFilesForBackup(dir, relPrefix = '', out = Object.create(null)) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'backups' || entry.name === 'node_modules') continue;
@@ -167,13 +169,64 @@ function collectFilesForBackup(dir, relPrefix = '', out = {}) {
     if (entry.isDirectory()) {
       collectFilesForBackup(full, rel, out);
     } else if (entry.isFile()) {
-      out[rel] = fs.readFileSync(full);
+      const bytes = fs.readFileSync(full);
+      // Keep standard ZIP entries. Store media directly. Even PCM music can be expensive to deflate for little gain.
+      if (/\.(?:png|jpe?g|webp|avif|wav|ogg|mp[34]|m4a|webm|zip|gz|woff2)$/i.test(rel))
+        out[rel] = [bytes, { level: 0 }];
+      else if (/\.glb$/i.test(rel)) out[rel] = [bytes, { level: 1 }];
+      else out[rel] = bytes;
     }
   }
   return out;
 }
 
+function runFileJob(workerData) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./workspace-worker.mjs', import.meta.url), { workerData, execArgv: [] });
+    let result;
+    worker.once('message', value => {
+      result = value;
+    });
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code || result === undefined) reject(new Error('工作区后台任务未完成'));
+      else resolve(result);
+    });
+  });
+}
+
 export class WorkspaceManager {
+  // Serialize large filesystem tasks per server. No idle thread, watcher or retained ZIP.
+  #files = Promise.resolve();
+  #pendingCopies = new Map();
+
+  #enqueue(action) {
+    const task = this.#files.then(action);
+    this.#files = task.then(
+      () => {},
+      () => {}
+    );
+    return task;
+  }
+
+  async writableProject(projectId, onFork, { share = false, modular = true } = {}) {
+    const project = this.requireProject(projectId);
+    if (!project.isTemplate) return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
+    const key = JSON.stringify([projectId, project.dir, this.getUserWorkspaceRoot(), modular]);
+    if (share && this.#pendingCopies.has(key)) return this.#pendingCopies.get(key);
+    const task = this.duplicateProject({ sourceId: projectId, modular }).then(forked => {
+      onFork?.(projectId, forked);
+      return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
+    });
+    if (!share) return task;
+    this.#pendingCopies.set(key, task);
+    try {
+      return await task;
+    } finally {
+      this.#pendingCopies.delete(key);
+    }
+  }
+
   constructor({ templatesRoot, protectTemplates = true }) {
     this.templatesRoot = path.resolve(templatesRoot);
     this.protectTemplates = protectTemplates;
@@ -408,11 +461,11 @@ export class WorkspaceManager {
   /**
    * Forks an official template (or existing project) into the user workspace or a custom parent folder on disk.
    */
-  forkProject({ sourceId, newTitle = '', targetParentDir = '', onScaffoldModular = null }) {
-    const srcInfo = this.resolveProject(sourceId);
-    if (!srcInfo) throw new Error(`未找到源项目或模板: ${sourceId}`);
+  #planFork({ sourceId, newTitle = '', targetParentDir = '' }) {
+    const srcInfo = this.requireProject(sourceId);
 
-    const srcMeta = JSON.parse(fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'), 'utf8'));
+    const manifest = fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'));
+    const srcMeta = JSON.parse(manifest.toString('utf8'));
     const parentRoot = targetParentDir ? path.resolve(String(targetParentDir).trim()) : this.getUserWorkspaceRoot();
     // Resolve the nearest existing parent before creating a directory. A junction back into
     // the source would make a recursive fork copy its own destination.
@@ -432,12 +485,6 @@ export class WorkspaceManager {
     const newId = slugifyId(sourceId);
     const destDir = path.join(parentRoot, newId);
     if (fs.existsSync(destDir)) throw new Error('目标工程目录已存在，请重试。');
-    copyDirRecursiveSync(srcInfo.dir, destDir);
-    // A template carries its design in English for the repository's readers and the original in Chinese; the copy
-    // works on the original, which Wing's studio reads and keeps.
-    const chineseDesign = path.join(destDir, DESIGN_CHINESE_FILE);
-    if (fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, path.join(destDir, DESIGN_FILE));
-
     const now = new Date().toISOString();
     const cleanBaseTitle = String(srcMeta.title || sourceId).replace(/\s*·\s*副本.*$/, '');
     const nextMeta = {
@@ -450,26 +497,94 @@ export class WorkspaceManager {
       createdAt: now,
       updatedAt: now
     };
-    fs.writeFileSync(path.join(destDir, 'wing.project.json'), JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
+    return {
+      sourceId,
+      manifest,
+      srcDir: fs.realpathSync(srcInfo.dir),
+      parentRoot,
+      realParent,
+      destDir,
+      nextMeta,
+      external: Boolean(targetParentDir),
+      workspaceRoot: this.getUserWorkspaceRoot()
+    };
+  }
 
+  #registerFork({ parentRoot, destDir, external, nextMeta }) {
+    const newId = nextMeta.id;
     // If forked into an arbitrary external folder outside userWorkspaceRoot, register it!
     if (path.resolve(parentRoot) !== path.resolve(this.getUserWorkspaceRoot())) {
       const cfg = this.getConfig();
       cfg.externalProjects = [
-        { id: newId, path: destDir, addedAt: now },
+        { id: newId, path: destDir, addedAt: nextMeta.createdAt },
         ...cfg.externalProjects.filter(e => e.id !== newId)
       ];
       this.saveConfig(cfg);
     }
 
-    if (typeof onScaffoldModular === 'function') {
-      try {
-        onScaffoldModular(destDir, nextMeta);
-      } catch {}
-    }
+    return this.decorateMeta(destDir, external ? 'external' : 'workspace', false);
+  }
 
-    this.saveSnapshotBackup(newId, '初始克隆基线');
-    return this.decorateMeta(destDir, targetParentDir ? 'external' : 'workspace', false);
+  #checkFork({ srcDir, sourceId, manifest, workspaceRoot, parentRoot, realParent, destDir, nextMeta }) {
+    if (
+      workspaceRoot !== this.getUserWorkspaceRoot() ||
+      fs.realpathSync(this.requireProject(sourceId).dir) !== srcDir ||
+      !fs.readFileSync(path.join(srcDir, 'wing.project.json')).equals(manifest) ||
+      fs.realpathSync(parentRoot) !== realParent ||
+      this.resolveProject(nextMeta.id) ||
+      fs.existsSync(destDir)
+    )
+      throw new Error('工作区或源项目已更改，请重试。');
+  }
+
+  #stageFork(plan) {
+    this.#checkFork(plan);
+    // The catalog scans direct children. Keep the manifest one level deeper until the backup is complete.
+    const scratch = fs.mkdtempSync(path.join(plan.realParent, '.wing-copy-'));
+    return { scratch, staging: path.join(scratch, plan.nextMeta.id) };
+  }
+
+  #publishFork(plan, staging) {
+    this.#checkFork(plan);
+    fs.renameSync(staging, plan.destDir);
+    try {
+      return this.#registerFork(plan);
+    } catch (error) {
+      fs.renameSync(plan.destDir, staging);
+      throw error;
+    }
+  }
+
+  forkProject(options) {
+    const plan = this.#planFork(options);
+    const { scratch, staging } = this.#stageFork(plan);
+    try {
+      copyDirRecursiveSync(plan.srcDir, staging);
+      prepareCopy(staging, plan.nextMeta, options.onScaffoldModular);
+      saveBackup(staging, plan.nextMeta.id, '初始克隆基线');
+      return this.#publishFork(plan, staging);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  async duplicateProject(options) {
+    const plan = this.#planFork(options);
+    return this.#enqueue(async () => {
+      const { scratch, staging } = this.#stageFork(plan);
+      try {
+        await runFileJob({
+          op: 'copy',
+          srcDir: plan.srcDir,
+          staging,
+          nextMeta: plan.nextMeta,
+          modular: options.modular
+        });
+        return this.#publishFork(plan, staging);
+      } finally {
+        await fs.promises.rm(scratch, { recursive: true, force: true, maxRetries: 3 });
+      }
+    });
   }
 
   renameProject({ projectId, newTitle }) {
@@ -689,47 +804,116 @@ export class WorkspaceManager {
   saveSnapshotBackup(projectId, label = '自动快照') {
     const info = this.resolveProject(projectId);
     if (!info || info.isTemplate) return null;
-    const backupsDir = path.join(info.dir, '.wing', 'backups');
-    fs.mkdirSync(backupsDir, { recursive: true });
+    return saveBackup(info.dir, projectId, label);
+  }
 
-    const files = collectFilesForBackup(info.dir);
-    files['BACKUP_META.json'] = strToU8(
-      JSON.stringify(
-        {
-          projectId,
-          label,
-          createdAt: new Date().toISOString()
-        },
-        null,
-        2
-      )
-    );
+  async snapshotProject(projectId, label = '自动快照') {
+    const info = this.resolveProject(projectId);
+    if (!info || info.isTemplate) return null;
+    return this.#archive(info, { op: 'snapshot', label });
+  }
 
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const fileName = `snapshot-${stamp}.zip`;
-    const zipBuf = Buffer.from(zipSync(files, { level: 6 }));
-    fs.writeFileSync(path.join(backupsDir, fileName), zipBuf);
+  async exportBackup(projectId) {
+    return this.#archive(this.requireProject(projectId), { op: 'export' });
+  }
 
-    // Keep latest 10 snapshots so disk usage stays tiny
-    const allSnaps = fs
-      .readdirSync(backupsDir)
-      .filter(f => f.endsWith('.zip'))
-      .sort();
-    while (allSnaps.length > 10) {
-      const oldest = allSnaps.shift();
-      if (oldest) {
-        try {
-          fs.unlinkSync(path.join(backupsDir, oldest));
-        } catch {}
+  #archive(info, job) {
+    const dir = fs.realpathSync(info.dir);
+    const current = () => {
+      const project = this.requireProject(info.id);
+      if (project.dir !== info.dir || project.isTemplate !== info.isTemplate || fs.realpathSync(project.dir) !== dir) {
+        throw new Error('工作区已更改，请重试。');
       }
-    }
-    return { fileName, bytes: zipBuf.length };
+    };
+    return this.#enqueue(async () => {
+      current();
+      const result = await runFileJob({ ...job, dir, projectId: info.id });
+      current();
+      if (job.op === 'export') return result;
+      // Only rotate the user's backups once this request still owns the project.
+      const tmp = path.join(snapshotDirectory(dir), randomUUID() + '.tmp');
+      try {
+        await fs.promises.writeFile(tmp, result, { flag: 'wx' });
+        current();
+        return publishBackup(dir, tmp, result.byteLength);
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
+    });
   }
 
   exportProjectBackupBuffer(projectId) {
-    const info = this.resolveProject(projectId);
-    if (!info) throw new Error(`未找到工程: ${projectId}`);
-    const files = collectFilesForBackup(info.dir);
-    return Buffer.from(zipSync(files, { level: 6 }));
+    return Buffer.from(backupBytes(this.requireProject(projectId).dir));
   }
+}
+
+export function prepareCopy(dir, nextMeta, scaffold) {
+  const chineseDesign = path.join(dir, DESIGN_CHINESE_FILE);
+  if (fs.existsSync(chineseDesign)) fs.renameSync(chineseDesign, path.join(dir, DESIGN_FILE));
+  writeJsonAtomic(path.join(dir, 'wing.project.json'), nextMeta);
+  if (scaffold) scaffold(dir, nextMeta);
+}
+
+export function backupBytes(dir) {
+  return zipSync(collectFilesForBackup(dir), { level: 6 });
+}
+
+function snapshotDirectory(dir) {
+  const backupsDir = path.join(dir, '.wing', 'backups');
+  for (const folder of [path.join(dir, '.wing'), backupsDir]) {
+    const entry = fs.lstatSync(folder, { throwIfNoEntry: false });
+    if (entry && !entry.isDirectory()) throw new Error('快照目录不可用。');
+    if (!entry) fs.mkdirSync(folder);
+  }
+
+  return backupsDir;
+}
+
+export function snapshotBytes(dir, projectId, label) {
+  const files = collectFilesForBackup(dir);
+  files['BACKUP_META.json'] = strToU8(
+    JSON.stringify(
+      {
+        projectId,
+        label,
+        createdAt: new Date().toISOString()
+      },
+      null,
+      2
+    )
+  );
+
+  return zipSync(files, { level: 6 });
+}
+
+export function saveBackup(dir, projectId, label) {
+  const tmp = path.join(snapshotDirectory(dir), randomUUID() + '.tmp');
+  const bytes = snapshotBytes(dir, projectId, label);
+  try {
+    fs.writeFileSync(tmp, bytes, { flag: 'wx' });
+    return publishBackup(dir, tmp, bytes.byteLength);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function publishBackup(dir, tmp, bytes) {
+  const backupsDir = snapshotDirectory(dir);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const fileName = `snapshot-${stamp}.zip`;
+  fs.renameSync(tmp, path.join(backupsDir, fileName));
+  // Keep latest 10 snapshots so disk usage stays tiny
+  const allSnaps = fs
+    .readdirSync(backupsDir)
+    .filter(f => f.endsWith('.zip'))
+    .sort();
+  while (allSnaps.length > 10) {
+    const oldest = allSnaps.shift();
+    if (oldest) {
+      try {
+        fs.unlinkSync(path.join(backupsDir, oldest));
+      } catch {}
+    }
+  }
+  return { fileName, bytes };
 }

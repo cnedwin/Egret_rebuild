@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { unzipSync } from 'fflate';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -210,6 +211,11 @@ for (const transport of ['HTTP', 'stdio']) {
       assert.notEqual(written.projectId, templateId);
       assert.deepEqual(tree(template), original);
       const fork = path.join(personal, written.projectId);
+      const backups = path.join(fork, '.wing/backups');
+      const [first] = fs.readdirSync(backups).sort();
+      const initial = unzipSync(fs.readFileSync(path.join(backups, first)));
+      if (transport === 'stdio') assert.deepEqual(Buffer.from(initial['game.mjs']), original['game.mjs']);
+      else assert.ok(initial['src/main.ts']);
       assert.deepEqual(fs.readFileSync(path.join(fork, 'assets', 'sprite.png')), original.assets['sprite.png']);
       assert.equal(
         (await call('wing_get_project', { projectId: written.projectId })).gameMjs,
@@ -222,6 +228,8 @@ for (const transport of ['HTTP', 'stdio']) {
       assert.equal(revisions.at(-1).revision, written.revision);
       assert.equal(revisions.at(-1).code, 'export const edited = 1;');
 
+      // Some standalone clients carry a partial vendor tree, without engine declarations.
+      if (transport === 'stdio') fs.mkdirSync(path.join(root, 'vendor'), { recursive: true });
       const patch = await call('wing_patch_tuning', { projectId: templateId, values: { speed: 4 } });
       assert.equal(patch.autoForked, true);
       assert.notEqual(patch.projectId, written.projectId);
