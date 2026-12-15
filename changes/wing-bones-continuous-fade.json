@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Keep bone motion continuous when another action interrupts a fade",
+    "body": "Wing players now start an interrupted transition from the current blended base pose. A short or static destination can finish blending after its last key without repeating markers. The standalone character player uses the same behavior."
+  },
+  "zh": {
+    "title": "修复白鹭龙骨连续切换动作时的骨骼跳变",
+    "body": "打断过渡时，Wing 从当前混合后的基础姿势继续切换。短动作和静态动作到达末帧后仍能完成过渡，且不会重发事件。独立角色播放器使用同一实现。"
+  }
+}

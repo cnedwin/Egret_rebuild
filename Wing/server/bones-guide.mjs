@@ -89,6 +89,7 @@ export const bonesGuide = {
     },
     rig: [
       'renderPose(options) for the optional surface. Reading positions materializes CPU vertices.',
+      'captureMix(animation,time,mix,constraints?) returns an opaque snapshot for mix:{snapshot,alpha} on this rig only. Prefer player.play for automatic interruption handling.',
       'pose({animation,time,skin,expression,mix,attachments,layers,constraints})',
       'events({animation,from,to,loop})',
       'canSetAttachment(slot,key,skin)'
@@ -104,6 +105,8 @@ export const bonesGuide = {
       'pose()',
       'dispose()'
     ],
+    transitions:
+      'play with a positive mix fades from the current base. On interruption the player keeps one local base pose and applies live layers, expressions and constraints once. A held clip can finish before the transition. wing.act returns to automatic selection at clip completion. Use setAnimationState to hold. Limited joints interpolate numeric angles, other turns follow the shortest arc. Only the new clip emits markers. Attachments, colors, draw order and mesh deforms follow that clip immediately.',
     inspect:
       'pose.bones contains name, local rotation in degrees and worldX, worldY. pose.draws contains slot and attachment. rig.events(query) returns markers without a clip field. player.update(seconds) adds clip to each marker.',
     draw: 'Call update once per tick for markers and spring motion, then pose(). Each draw supplies a page index, positions, triangle indices, UVs, blend and color. Supply a renderer or open preview.html.',

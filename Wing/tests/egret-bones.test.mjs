@@ -173,3 +173,146 @@ test('only Egret Bones overrides win over attachment keys, preserving legacy tim
   assert.equal(bones.pose(options).draws.length, 0);
   assert.throws(() => bones.pose({ ...options, attachments: { part: 'absent' } }), /not defined/);
 });
+
+function transitions() {
+  const constant = (x, rotation, duration = 1) => ({
+    bones: {
+      root: {
+        translatex: duration ? [{ value: x }, { time: duration, value: x }] : [{ value: x }],
+        rotate: [{ value: rotation }]
+      }
+    },
+    events: [{ name: 'start' }, ...(duration ? [{ name: 'contact', time: duration }] : [])]
+  });
+  return player.createBonesRig(
+    {
+      ...doc,
+      animations: {
+        a: constant(0, 0),
+        b: constant(100, 90),
+        c: constant(-40, -40),
+        short: constant(100, 90, 0.125),
+        still: constant(100, 90, 0),
+        layer: constant(12, 4)
+      }
+    },
+    atlas
+  );
+}
+
+test('interrupt a fade from the currently mixed base without baking live layers or constraints', () => {
+  const rig = transitions();
+  const actor = player.createBonesPlayer(rig);
+  actor.play('a');
+  actor.play('b', { mix: 1 });
+  actor.update(0.25);
+  assert.equal(actor.pose().bones[0].rotation, 22.5);
+  assert.equal(actor.pose().bones[0].x, 25);
+  actor.play('c', { mix: 1 });
+  assert.equal(actor.pose().bones[0].x, 25);
+  assert.equal(actor.pose().bones[0].rotation, 22.5);
+  assert.deepEqual(
+    actor.update(0).map(e => [e.clip, e.name]),
+    [['c', 'start']]
+  );
+  actor.update(0.001);
+  assert.ok(Math.abs(actor.pose().bones[0].rotation - 22.4375) < 1e-8);
+  assert.ok(actor.setLayers([{ animation: 'layer', additive: true }]));
+  assert.ok(actor.setConstraints([{ type: 'offset', bone: 'root', x: 4 }]));
+  const base = actor.pose().bones[0].x - 16;
+  for (let i = 0; i < 256; i++) {
+    actor.play(i % 2 ? 'a' : 'b', { mix: 0.5 });
+    assert.ok(Math.abs(actor.pose().bones[0].x - base - 16) < 1e-8);
+  }
+  actor.setConstraints(null);
+  actor.setLayers(null);
+  assert.ok(Math.abs(actor.pose().bones[0].x - base) < 1e-8);
+  actor.update(0.5);
+  assert.equal(actor.pose().bones[0].x, 0);
+  actor.dispose();
+});
+for (const name of ['short', 'still'])
+  test('a completed ' + name + ' action can finish its fade without repeating events', () => {
+    const actor = player.createBonesPlayer(transitions(), { gpu: true });
+    actor.play('a');
+    actor.update(0.25);
+    actor.play(name, { mix: 0.5, loop: false });
+    const end = name === 'short' ? 0.125 : 0;
+    assert.deepEqual(
+      actor.update(0.125).map(e => e.name),
+      end ? ['start', 'contact'] : ['start']
+    );
+    assert.equal(actor.time, end);
+    assert.equal(actor.complete, true);
+    assert.equal(actor.pose().bones[0].x, 25);
+    assert.deepEqual(actor.update(0.125), []);
+    assert.equal(actor.pose().bones[0].x, 50);
+    assert.deepEqual(actor.update(1), []);
+    assert.equal(actor.pose().bones[0].x, 100);
+    assert.equal(actor.time, end);
+    actor.play('c', { mix: 0 });
+    assert.equal(actor.pose().bones[0].x, -40);
+    actor.dispose();
+  });
+
+test('an interrupted mix snapshot is isolated to one immutable rig without exposing mutable channels', () => {
+  const rig = transitions(),
+    another = transitions();
+  const snapshot = rig.captureMix('b', 0, { animation: 'a', time: 0, alpha: 0.75 });
+  const options = { animation: 'c', mix: { snapshot, alpha: 1 } };
+  assert.ok(Object.isFrozen(snapshot));
+  assert.deepEqual(Object.keys(snapshot), []);
+  const sampled = rig.pose(options);
+  sampled.bones[0].x = -1;
+  assert.equal(rig.renderPose(options).bones[0].x, 25);
+  assert.throws(() => another.pose(options), /snapshot/);
+  assert.throws(() => rig.pose({ animation: 'c', mix: { snapshot: {}, alpha: 0.25 } }), /snapshot/);
+  assert.throws(() => rig.captureMix('b', NaN), /finite/);
+  rig.pose({ ...options, layers: [{ animation: 'layer', weight: 1 }] });
+  assert.equal(rig.pose(options).bones[0].x, 25);
+});
+
+test('a limited joint follows its numeric interval during an interrupted turn across 180 degrees', () => {
+  const turn = value => ({ bones: { root: { rotate: [{ value }, { time: 1, value }] } } });
+  const rig = player.createBonesRig({ ...doc, animations: { a: turn(160), b: turn(180), c: turn(-165) } }, atlas);
+  const a = player.createBonesPlayer(rig);
+  a.play('a');
+  a.setConstraints([{ type: 'limit', bone: 'root', min: -75, max: 75 }]);
+  a.play('b', { mix: 1 });
+  a.update(0.25);
+  assert.equal(a.pose().bones[0].rotation, 75);
+  a.play('c', { mix: 1 });
+  let prev = a.pose().bones[0].rotation;
+  for (let i = 0; i < 100; i++) {
+    a.update(0.01);
+    const next = a.pose().bones[0].rotation;
+    assert.ok(Math.abs(next - prev) < 4, prev + ' -> ' + next);
+    prev = next;
+    if (i === 49) a.play('c', { mix: 0.5, restart: true });
+  }
+  assert.equal(prev, -75);
+  const free = rig.pose({ animation: 'b', mix: { animation: 'c', alpha: 0.5 } });
+  assert.equal(free.bones[0].rotation, 187.5);
+});
+test('a running spring keeps its lag on a continuous switch and resets on a hard cut', () => {
+  const rig = player.createBonesRig(
+    { ...doc, bones: [{ name: 'root' }, { name: 'tip', parent: 'root' }], animations: transitionsDoc() },
+    atlas
+  );
+  function transitionsDoc() {
+    const make = value => ({ bones: { root: { rotate: [{ value }, { time: 1, value }] } } });
+    return { a: make(0), b: make(90), c: make(-40) };
+  }
+  const a = player.createBonesPlayer(rig);
+  a.play('a');
+  a.setConstraints([{ type: 'spring', bone: 'tip', frequency: 1, damping: 0.25, strength: 1, limit: 70 }]);
+  a.play('b', { mix: 1 });
+  a.update(0.25);
+  const angle = a.pose().bones[1].rotation;
+  assert.ok(Math.abs(angle) > 1);
+  a.play('c', { mix: 1 });
+  a.update(0);
+  assert.equal(a.pose().bones[1].rotation, angle);
+  a.play('a', { mix: 0 });
+  assert.equal(a.pose().bones[1].rotation, 0);
+});
