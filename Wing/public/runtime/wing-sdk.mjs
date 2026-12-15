@@ -3580,6 +3580,8 @@ function createWingController(mode, initialConfig, kit = null) {
   async function showSlot2D(slotId, url, source = slotId) {
     const holders = slotHolders.get(slotId);
     if (!holders || !holders.size || !runtime.rawGame) return;
+    // A hot replacement of the same slot must never join its previous read.
+    if (bonesBatch.get(url)?.slots.has(slotId)) bonesBatch.delete(url);
     await Promise.all([...holders].map(holder => showHolder2D(holder, slotId, url, source)));
   }
 
@@ -3648,6 +3650,48 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  // Share work only within the current synchronous group of slot creations.
+  // Clear before awaiting any I/O so later retries and hot edits see fresh bytes.
+  const bonesBatch = new Map();
+  function loadBonesBatch(slotId, url, game) {
+    let batch = bonesBatch.get(url);
+    if (!batch || batch.round !== runtime.round || batch.game !== game) {
+      if (!bonesBatch.size) Promise.resolve().then(() => bonesBatch.clear());
+      batch = { slots: new Set(), round: runtime.round, game, read: readBonesAsset(url, game) };
+      bonesBatch.set(url, batch);
+    }
+    batch.slots.add(slotId);
+    return batch.read;
+  }
+
+  async function readSkeleton(url) {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw Error('Skeleton HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function readAtlas(url) {
+    const reply = await fetch(url, { cache: 'no-store' });
+    if (!reply.ok) throw Error('Atlas HTTP ' + reply.status);
+    return reply.text();
+  }
+
+  async function readBonesAsset(url, game) {
+    const spineDoc = await readSkeleton(url);
+    const meta = spineDoc._wingBonesMeta;
+    if (!meta?.atlasUrl || typeof kit?.Mesh2D?.createBinding !== 'function' || !game.engine)
+      throw Error('白鹭龙骨需要图集和支持 Mesh2D 的引擎。');
+    const [module, atlasText] = await Promise.all([import('./bones-player.mjs'), readAtlas(meta.atlasUrl)]);
+    const { _wingSpineMeta, ...skeleton } = spineDoc;
+    return { spineDoc, mount: module.prepareBones(skeleton, atlasText) };
+  }
+
+  async function prepareSpine(spineDoc, atlasUrl) {
+    const [module, atlasText] = await Promise.all([import('./spine-player.mjs'), readAtlas(atlasUrl)]);
+    const { _wingSpineMeta, ...skeleton } = spineDoc;
+    return options => module.mountSpine({ ...options, skeleton, atlasText });
+  }
+
   async function showHolder2D(holder, slotId, url, source = slotId) {
     const g = runtime.rawGame;
     if (!holder || !g || holder.container?.isDisposed || holder.container?.removed) return;
@@ -3692,9 +3736,8 @@ function createWingController(mode, initialConfig, kit = null) {
       // Standalone HTML marks an inlined descriptor with a URL fragment.
       const bones = isBonesUrl(url);
       if (bones || (typeof url === 'string' && /\.spine\.json(?:[?#]|$)/i.test(url))) {
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) throw Error('Skeleton HTTP ' + res.status);
-        const spineDoc = await res.json();
+        const batch = bones ? await loadBonesBatch(slotId, url, g) : undefined;
+        const spineDoc = batch ? batch.spineDoc : await readSkeleton(url);
         const meta = (bones ? spineDoc._wingBonesMeta : spineDoc._wingSpineMeta) || {};
         if (
           (bones || /^4\.3\./.test(String(spineDoc.skeleton?.spine ?? ''))) &&
@@ -3702,29 +3745,19 @@ function createWingController(mode, initialConfig, kit = null) {
           typeof kit?.Mesh2D?.createBinding === 'function' &&
           g.engine
         ) {
-          const [module, atlasText] = await Promise.all([
-            bones ? import('./bones-player.mjs') : import('./spine-player.mjs'),
-            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => {
-              if (!reply.ok) throw Error('Atlas HTTP ' + reply.status);
-              return reply.text();
-            })
-          ]);
+          const mount = batch ? batch.mount : await prepareSpine(spineDoc, meta.atlasUrl);
           if (stale()) return;
-          const { _wingSpineMeta, ...skeleton } = spineDoc;
-          const skelH = Number(skeleton.skeleton?.height) || 144;
+          const skelH = Number(spineDoc.skeleton?.height) || 144;
           const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
           rootNode.scaleX = rootNode.scaleY = rigScale;
           let player;
           try {
-            const mount = bones ? module.mountBones : module.mountSpine;
             player = await mount({
               egret: kit,
               engine: g.engine,
               nativeTextures: typeof window !== 'undefined' && window.__WING_NATIVE__ ? g.browser : undefined,
               parent: rootNode,
-              skeleton,
-              atlasText,
               initialize: bones ? actor => !stale() && applyWardrobe(holder, actor) : undefined,
               pageUrl: name =>
                 meta.pageUrls?.[name] ??

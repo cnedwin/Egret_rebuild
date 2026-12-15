@@ -3,9 +3,10 @@
 // lightweight native texture port counts geometry work, not GPU submissions.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createSharedGeometry2D } from '../vendor/egret2d/egret2d.mjs';
-import { mountBones } from '../public/runtime/bones-player.mjs';
+import { mountBones, prepareBones } from '../public/runtime/bones-player.mjs';
 import { expressionFixture } from './retro-expression-fixture.mjs';
 
 function harness(fixture) {
@@ -56,14 +57,14 @@ function harness(fixture) {
     document.animations.idle.events = [{ time: 0.25, name: 'beat' }];
   }
   const engine = {};
-  async function spawn(owner = engine, custom = document) {
+  async function spawn(owner = engine, custom = document, mount = mountBones) {
     const lease = {
       release() {
         released++;
       }
     };
     const parent = new Container();
-    const player = await mountBones({
+    const player = await mount({
       egret: kit,
       engine: owner,
       parent,
@@ -82,6 +83,7 @@ function harness(fixture) {
   return {
     kit,
     spawn,
+    atlasText,
     document,
     engine,
     get builds() {
@@ -116,6 +118,26 @@ test('aligned actors share immutable geometry but not clocks, overlays, override
   b.player.update(0.01);
   assert.notEqual(a.lease.data.vertexCount, b.lease.data.vertexCount);
   a.player.dispose();
+  a.player.dispose();
+  assert.equal(h.released, 1);
+  assert.equal(b.player.update(1)[0].name, 'beat');
+});
+
+test('actors prepared from one response keep separate clocks, poses and texture leases', async t => {
+  const h = harness();
+  const mount = prepareBones(h.document, h.atlasText);
+  const [a, b, c] = await Promise.all([h.engine, h.engine, {}].map(owner => h.spawn(owner, h.document, mount)));
+  t.after(() => [a, b, c].forEach(actor => actor.player.dispose()));
+  assert.equal(a.player.update(0.25)[0].name, 'beat');
+  assert.deepEqual(b.player.update(0.125), []);
+  assert.equal(b.player.update(0.125)[0].name, 'beat');
+  assert.equal(c.player.update(0.25)[0].name, 'beat');
+  assert.equal(a.lease.data, b.lease.data);
+  assert.notEqual(a.lease.data, c.lease.data);
+  a.player.setAttachment('mouth', null);
+  a.player.update(0.01);
+  b.player.update(0.01);
+  assert.notEqual(a.lease.data.vertexCount, b.lease.data.vertexCount);
   a.player.dispose();
   assert.equal(h.released, 1);
   assert.equal(b.player.update(1)[0].name, 'beat');
@@ -514,4 +536,68 @@ test('Wing chooses ordinary crowd loops automatically, keeping the hero, tagged 
   const sparse = measure();
   assert.ok(sparse.slice(0, 7).every(n => n === 12));
   assert.ok(sparse.slice(7).every(n => n === 0));
+
+  // All holders share one pending request. The same URL may name new bytes
+  // on the next hot replacement, even before the first response arrives.
+  let docs = 0,
+    atlases = 0,
+    broken = false,
+    hold = false;
+  const waiting = Promise.withResolvers();
+  const within = promise =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(Error('hot reload timed out')), 6000).unref())
+    ]);
+  const server = createServer((req, res) => {
+    if (req.url === '/unit.bones.json') {
+      docs++;
+      if (hold) {
+        waiting.resolve(res);
+        return;
+      }
+      if (broken) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.end(
+        JSON.stringify({ ...document, _wingBonesMeta: { ...document._wingBonesMeta, atlasUrl: base + '/unit.atlas' } })
+      );
+    } else if (req.url === '/unit.atlas') {
+      atlases++;
+      res.end(atlasText);
+    } else res.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const load = () =>
+    Promise.all(
+      actors
+        .slice(0, 12)
+        .map((_, i) => globalThis.window.__wingController.setSlot('unit-' + i, base + '/unit.bones.json'))
+    );
+  await load();
+  assert.deepEqual([docs, atlases, leases.length], [1, 1, 28]);
+  broken = true;
+  await load();
+  assert.deepEqual([docs, atlases, leases.length], [2, 1, 28]);
+  broken = false;
+  await load();
+  assert.deepEqual([docs, atlases, leases.length], [3, 2, 40]);
+  hold = true;
+  const old = globalThis.window.__wingController.setSlot('unit-0', base + '/unit.bones.json');
+  const reply = await within(waiting.promise);
+  hold = false;
+  const fresh = globalThis.window.__wingController.setSlot('unit-0', base + '/unit.bones.json');
+  await within(fresh);
+  reply.end(JSON.stringify(document));
+  await old;
+  assert.deepEqual([docs, atlases, leases.length], [5, 3, 41]);
+  const replace = () => globalThis.window.__wingController.setSlot('unit-0', base + '/unit.bones.json');
+  await within(Promise.all([replace(), replace()]));
+  assert.deepEqual([docs, atlases, leases.length], [7, 5, 42]);
 });

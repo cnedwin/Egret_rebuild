@@ -8,11 +8,8 @@ const groupsByEngine = new WeakMap();
 // Per engine, keep up to eight small rigs with four recent exact poses each.
 // Match authored values and atlas, never just a URL (hot reload may reuse it).
 // A group owns neither textures nor bindings; leases stay with each actor.
-function joinGroup(engine, kit, skeleton, atlas) {
-  if (!engine || typeof engine !== 'object' || typeof atlas !== 'string' || atlas.length > 524288) return;
-  const { _wingBonesMeta, ...fields } = skeleton;
-  const source = JSON.stringify(fields);
-  if (source.length + atlas.length > 524288) return;
+function joinGroup(engine, kit, source, atlas) {
+  if (!engine || typeof engine !== 'object' || !source) return;
   let pool = groupsByEngine.get(engine);
   if (!pool) groupsByEngine.set(engine, (pool = new Set()));
   for (const group of pool) {
@@ -126,9 +123,13 @@ function geometry(egret, row) {
       const dest = offset + i;
       positions[dest * 2] = draw.positions[i * 2];
       positions[dest * 2 + 1] = -draw.positions[i * 2 + 1];
-      lightColors.set(draw.color, dest * 4);
+      const start = dest * 4;
+      lightColors[start] = draw.color[0];
+      lightColors[start + 1] = draw.color[1];
+      lightColors[start + 2] = draw.color[2];
+      lightColors[start + 3] = draw.color[3];
     }
-    for (const n of draw.triangles) indices[index++] = n + offset;
+    for (let i = 0; i < draw.triangles.length; i++) indices[index++] = draw.triangles[i] + offset;
     offset += draw.vertexCount;
   }
   return egret.createSharedGeometry2D({
@@ -220,8 +221,25 @@ function fitCrowdMesh(mesh, previous, draws, view, size) {
   return true;
 }
 
-export async function mountBones({ egret, engine, nativeTextures, parent, skeleton, atlasText, pageUrl, initialize }) {
+export async function mountBones(options) {
+  return prepareBones(options.skeleton, options.atlasText)(options);
+}
+
+// The SDK prepares one validated response for the actors created together.
+// Never infer that an arbitrary second document is valid from its JSON key.
+export function prepareBones(skeleton, atlasText) {
   const rig = createBonesRig(skeleton, atlasText);
+  let source;
+  if (typeof atlasText === 'string' && atlasText.length <= 524288) {
+    const { _wingBonesMeta, ...fields } = skeleton;
+    const candidate = JSON.stringify(fields);
+    if (candidate.length + atlasText.length <= 524288) source = candidate;
+  }
+  const size = { width: skeleton.skeleton?.width, height: skeleton.skeleton?.height };
+  return options => mountPrepared(options, rig, source, atlasText, size);
+}
+
+async function mountPrepared({ egret, engine, nativeTextures, parent, pageUrl, initialize }, rig, source, atlasText, size) {
   let group, sampled;
   let drawing = false,
     ordinary,
@@ -334,7 +352,7 @@ export async function mountBones({ egret, engine, nativeTextures, parent, skelet
     ) {
       credit += dt * (view.busy ? 24 : 30);
       if (credit >= 1) credit -= 1;
-      else if (fitCrowdMesh(bindings[0].node, held.pose.draws, pose.draws, view, skeleton.skeleton)) {
+      else if (fitCrowdMesh(bindings[0].node, held.pose.draws, pose.draws, view, size)) {
         fitted = true;
         return;
       } else credit = 0;
@@ -380,7 +398,7 @@ export async function mountBones({ egret, engine, nativeTextures, parent, skelet
     }
   }
   try {
-    group = joinGroup(engine, egret, skeleton, atlasText);
+    group = joinGroup(engine, egret, source, atlasText);
     // Distribute refreshes rather than rebuilding every character together.
     credit = ((group?.refs ?? 0) % 2) / 2;
     for (const page of rig.pages) {
