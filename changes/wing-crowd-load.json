@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Load shared character rigs once per batch in Wing",
+    "body": "Wing shares the skeleton read, atlas read and rig preparation when several actors use the same Egret Bones file in one batch. Each actor keeps its own animation state. Mesh assembly also spends less work copying colors and indices."
+  },
+  "zh": {
+    "title": "Wing 批量创建角色时只加载一次相同的龙骨资源",
+    "body": "同一批创建的角色使用同一份白鹭龙骨文件时，Wing 仅读取一次骨架和图集，编译一次骨架。每个角色仍有独立的动画状态。组装网格时也减少了复制颜色和索引的开销。"
+  }
+}

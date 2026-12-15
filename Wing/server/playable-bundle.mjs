@@ -217,7 +217,7 @@ export async function bundlePlayableProject({
           onLoad({ filter: /.*/, namespace: 'wing-bones' }, ({ path: file }) => ({
             contents: bones
               ? fs.readFileSync(path.join(path.dirname(sdkPath), file), 'utf8')
-              : "export async function mountBones(){throw Error('No bones in this project')}",
+              : "export function prepareBones(){throw Error('No bones in this project')}",
             loader: 'js'
           }));
 
