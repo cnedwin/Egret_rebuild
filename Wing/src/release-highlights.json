@@ -28,8 +28,8 @@
         "zh": "对照配表中的整列数值，批量调参后直接试玩。"
       },
       {
-        "en": "Rotate GLB previews, refine individual parts and undo changes.",
-        "zh": "旋转预览 GLB 模型，逐个部件精修，随时撤销。"
+        "en": "Rotate GLB previews and refine parts. Undo a replacement within 20 minutes if that part remains unchanged.",
+        "zh": "旋转预览 GLB 模型，按部件精修。若该部件未再次替换，20 分钟内可撤销替换。"
       },
       {
         "en": "Track automatic 3D quality changes in the performance panel.",

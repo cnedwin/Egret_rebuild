@@ -7,7 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { synthesizeDeepPlayableFromSpark } from '../server/gameplay-dna-library.mjs';
-import { createWingServer, uploadExtension } from '../server/index.mjs';
+import { uploadExtension } from '../server/index.mjs';
+import { startWorkbenchServer } from './workbench-server.mjs';
+import { filterWorkbenchSlot, watchWorkbench } from './workbench-interaction.mjs';
 import {
   normalizeSlot,
   playsMusic,
@@ -1412,16 +1414,19 @@ test('a template slot change lands in one copy, and a model and a sound reach th
 }, async t => {
   const { chromium } = await import('playwright-core');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-slots-browser-'));
-  const previousHome = process.env.EGRET_WING_HOME;
-  process.env.EGRET_WING_HOME = path.join(tmpRoot, 'home');
+  const home = path.join(tmpRoot, 'home');
   let app;
   let browser;
   t.after(async () => {
-    await browser?.close();
-    await app?.close();
-    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
-    else process.env.EGRET_WING_HOME = previousHome;
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await app?.close();
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    }
   });
   // An official template, and two games of the creator's own beside it.
   const gamesRoot = path.join(tmpRoot, 'games');
@@ -1430,12 +1435,11 @@ test('a template slot change lands in one copy, and a model and a sound reach th
     fs.cpSync(path.join(fixtureGames, id), path.join(gamesRoot, id), { recursive: true });
   }
   const templateSlots = fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'slots.json'), 'utf8');
-  app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
-  // Keep the route independent of the local machine's installed CLI and credentials.
-  const settings = app.byok.loadRawConfig();
-  app.byok.loadRawConfig = () => ({ ...settings, preferred3dProvider: 'agent', preferredBrain: 'builtin-synth' });
+  app = await startWorkbenchServer({ gamesRoot, home, slotFixtures: true });
+  assert.notEqual(app.pid, process.pid);
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
+  const input = await watchWorkbench(t, page, app);
   // Start on the protected template. Otherwise Wing boots the most recently
   // updated 3D fixture just as the test switches to the 2D game.
   const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: 'five-lanterns' } });
@@ -1444,8 +1448,12 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   await page.evaluate(() => {
     window.__slotApplied = [];
     window.addEventListener('message', event => {
-      if (event.data?.source === 'egret-wing-stage' && event.data.type === 'slot-applied') {
-        window.__slotApplied.push(event.data);
+      if (
+        event.source === document.querySelector('[data-testid="main-stage-iframe"]')?.contentWindow &&
+        event.data?.source === 'egret-wing-stage' &&
+        event.data.type === 'slot-applied'
+      ) {
+        window.__slotApplied.push({ ...event.data, appliedAt: performance.timeOrigin + performance.now() });
       }
     });
   });
@@ -1495,59 +1503,43 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   };
   const copies = () => fs.readdirSync(path.join(tmpRoot, 'home', 'projects'));
 
-  // Keep a real click. A software-rendered stage can occupy the renderer while
-  // input is being dispatched. Bound the complete click + POST once, and log
-  // the separate milestones even if Playwright never acknowledges that click.
   async function generateSelectSound(projectId) {
-    const endpoint = '/api/projects/' + encodeURIComponent(projectId) + '/slots/sfx-select/generate';
-    const isGeneration = request => request.method() === 'POST' && new URL(request.url()).pathname === endpoint;
-    const began = performance.now();
-    const elapsed = () => Math.round(performance.now() - began);
-    const calls = [];
-    const record = request => {
-      if (isGeneration(request)) calls.push(elapsed());
-    };
-    const timeout = 90_000;
-    let sent, answered;
-    page.on('request', record);
-    try {
-      const [response] = await Promise.all([
-        page
-          .waitForResponse(r => isGeneration(r.request()), { timeout })
-          .then(r => {
-            answered = elapsed();
-            return r;
-          }),
-        page
-          .getByTestId('btn-gen-sfx-select')
-          .click({ timeout })
-          .then(() => {
-            sent = elapsed();
-          })
-      ]);
-      assert.equal(response.status(), 200);
-      const result = await response.json();
-      assert.equal(calls.length, 1, 'one click issues exactly one sound generation request');
-      assert.match(result.url, /\.wav$/);
-      return result;
-    } finally {
-      page.off('request', record);
-      t.diagnostic(
-        `Select sound (ms): POST ${calls.join(',') || 'missing'}, response ${answered ?? 'missing'}, click acknowledged ${sent ?? 'missing'}.`
-      );
-    }
+    // Use the visible filter like a creator. A template switch resets it, and
+    // distant cards need not have mounted their controls before they are wanted.
+    const started = performance.now();
+    await filterWorkbenchSlot(page, 'sfx-select', 90_000);
+    const filtered = performance.now() - started;
+    t.diagnostic('Select sound filter took ' + Math.round(filtered) + ' ms.');
+    assert.ok(filtered < 90_000, 'filter used the entire sound generation budget');
+    const testId = 'btn-gen-sfx-select';
+    const { response, elapsed } = await input.click(page.getByTestId(testId), {
+      label: projectId === 'five-lanterns' ? 'Select sound (template)' : 'Select sound (copy)',
+      testId,
+      endpoint: '/api/projects/' + encodeURIComponent(projectId) + '/slots/sfx-select/generate',
+      timeout: 90_000 - filtered
+    });
+    const data = await response.json();
+    assert.match(data.url, /\.wav$/);
+    return { data, elapsed };
   }
+
+  const stageSound = () => stage.locator('body').evaluate(() => window.__wingController.wing.slots['sfx-select']);
 
   await stageRuns('five-lanterns');
   assert.equal(await select.inputValue(), 'five-lanterns');
   await page.getByTestId('dock-tab-assets').click();
-  const generated = await generateSelectSound('five-lanterns');
+  const { data: generated, elapsed: firstElapsed } = await generateSelectSound('five-lanterns');
+  assert.equal(generated.autoForked, true);
 
   // The protected template is left as it was; the workbench moves to the one copy that holds the change.
   await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'five-lanterns');
   const copy = await select.inputValue();
+  assert.equal(copy, generated.projectId);
+  t.diagnostic('Template switched to copy after ' + firstElapsed() + ' ms.');
   const copyDir = path.join(tmpRoot, 'home', 'projects', copy);
   await stageRuns(copy);
+  assert.equal(await stageSound(), generated.stageUrl ?? generated.url);
+  t.diagnostic('Copy running with the generated sound after ' + firstElapsed() + ' ms.');
   const firstSound = await slotChanged(copyDir, 'sfx-select');
   assert.equal(firstSound, generated.url);
   assert.match(firstSound, new RegExp(`^/games-live/${copy}/assets/sfx-select-studio-\\d+\\.wav$`));
@@ -1555,14 +1547,18 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   assert.deepEqual(copies(), [copy]);
 
   // A second change goes to the same copy.
-  const changed = await generateSelectSound(copy);
+  const { data: changed, elapsed: copyElapsed } = await generateSelectSound(copy);
+  assert.equal(changed.projectId, copy);
+  assert.equal(changed.autoForked, false);
   const secondSound = await slotChanged(copyDir, 'sfx-select', firstSound);
   assert.equal(secondSound, changed.url);
-  await page.waitForFunction(
-    url => window.__slotApplied.some(message => message.slotId === 'sfx-select' && message.url === url),
+  const applied = await page.waitForFunction(
+    url => window.__slotApplied.find(message => message.slotId === 'sfx-select' && message.url === url)?.appliedAt,
     changed.stageUrl ?? secondSound,
     { timeout: 60_000 }
   );
+  assert.equal(await stageSound(), changed.stageUrl ?? secondSound);
+  t.diagnostic('Copy applied the new sound after ' + copyElapsed(await applied.jsonValue()) + ' ms.');
   assert.equal(await select.inputValue(), copy);
   assert.deepEqual(copies(), [copy]);
 
@@ -1570,17 +1566,7 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   await select.selectOption('snow-shrine-3d');
   await stageRuns('snow-shrine-3d');
   await page.getByTestId('dock-tab-assets').click();
-  app.byok.loadRawConfig = () => ({
-    ...settings,
-    preferred3dProvider: 'agent',
-    preferredBrain: 'openai',
-    openai: { apiKey: 'fixture' }
-  });
-  let generation = 0;
-  app.byok.generateMultimodalText = async () => ({
-    provider: 'fixture',
-    text: JSON.stringify({ parts: [{ shape: 'sphere', color: ++generation === 1 ? '#df8422' : '#23a3bf' }] })
-  });
+  await app.enableModelFixture();
   async function replaceModel() {
     await page.getByTestId('btn-gen-lantern-bearer-3d').click();
     const dialog = page.getByRole('dialog', { name: /Agent 建模/ });
@@ -1599,7 +1585,7 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   await replaceModel();
   const secondModel = await modelOnStage('snow-shrine-3d');
   assert.notEqual(secondModel, firstModel);
-  assert.equal(generation, 2);
+  assert.equal(app.modelCalls, 2);
   assert.equal(await select.inputValue(), 'snow-shrine-3d');
   assert.deepEqual(copies(), [copy]);
   const saved = JSON.parse(fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8'));

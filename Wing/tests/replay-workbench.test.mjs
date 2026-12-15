@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createWingServer } from '../server/index.mjs';
+import { startWorkbenchServer } from './workbench-server.mjs';
+import { watchWorkbench } from './workbench-interaction.mjs';
 import { MemoryEngine } from '../server/memory-engine.mjs';
 
 test('after rollback, the next revision follows both the project and its saved history', t => {
@@ -26,6 +27,20 @@ test('after rollback, the next revision follows both the project and its saved h
   assert.equal(memory.nextRevision(id, 4), 9);
   assert.equal(memory.nextRevision(id, 11), 12);
   assert.throws(() => memory.nextRevision(id, Number.MAX_SAFE_INTEGER), /修订号/);
+});
+
+test('the workbench server reaps a slow child before reporting a startup deadline', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-startup-'));
+  const gamesRoot = path.join(home, 'games');
+  fs.mkdirSync(gamesRoot);
+  let app;
+  t.after(async () => {
+    await app?.close();
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+  await assert.rejects(async () => {
+    app = await startWorkbenchServer({ gamesRoot, home, startupTimeoutMs: 1 });
+  }, /Wing test server startup timed out/);
 });
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the workbench in Chromium';
@@ -52,7 +67,8 @@ async function workbench(t, project, source) {
   });
   process.env.EGRET_WING_HOME = home;
   fs.cpSync(path.join(import.meta.dirname, source, project), path.join(gamesRoot, project), { recursive: true });
-  app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  app = await startWorkbenchServer({ gamesRoot, home });
+  assert.notEqual(app.pid, process.pid);
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
   const errors = [];
@@ -67,9 +83,10 @@ test('a saved moment survives reload, refuses a different scene and replays with
   const { app, page, errors } = await workbench(t, project, '../games');
   const get = id => page.getByTestId(id);
   const status = get('replay-status');
-  async function replayResult(button) {
+  const input = await watchWorkbench(t, page, app);
+  async function replayResult(button, label, liveFrame) {
     const started = performance.now();
-    await button.click();
+    await input.click(button, { label });
     // Keep the usual deadline for the first response. A five-second clip can take over 30 seconds on
     // software rendering. Only a running replay needs more time. Report refusals or mismatches immediately.
     const report = status.locator('span');
@@ -77,8 +94,17 @@ test('a saved moment survives reload, refuses a different scene and replays with
     const acknowledged = performance.now();
     const result = report.filter({ hasNotText: '正在复看' });
     try {
-      await result.waitFor({ timeout: 90_000 });
-      return await result.innerText();
+      const budget = 90_000;
+      await result.waitFor({ timeout: budget });
+      const message = await result.innerText();
+      if (liveFrame && message === '当前 · 终点状态一致') {
+        // replay-finished restores the rules before a frame of the live arena
+        // has been drawn. Capture the live scene, never the replay's last pose.
+        const remaining = budget - (performance.now() - acknowledged);
+        assert.ok(remaining > 0, 'no time left for the live arena');
+        await renderedScene(liveFrame, 'Restored', 'arena', remaining);
+      }
+      return message;
     } finally {
       t.diagnostic(
         `Replay acknowledged after ${Math.round(acknowledged - started)} ms. Result wait ${Math.round(performance.now() - acknowledged)} ms.`
@@ -88,78 +114,87 @@ test('a saved moment survives reload, refuses a different scene and replays with
   async function stage(label) {
     const frame = await (await get('main-stage-iframe').elementHandle()).contentFrame();
     await frame.waitForURL(url => url.searchParams.get('project') === project);
-    // Echoes reports its scene in update. Its setup already has a game, and neither step
-    // guarantees that the animated shore and its title UI have reached their renderers.
+    await renderedScene(frame, label, 'title', 30_000);
+    return frame;
+  }
+  // Echoes reports its scene in update. Only the next submitted frame proves
+  // both the 3D scene and the overlay have reached their renderers.
+  async function renderedScene(frame, label, scene, budget) {
     const started = performance.now();
-    const budget = 30_000;
-    let phase = 'title';
+    let phase = scene;
     try {
       const marker = await frame.waitForFunction(
-        () => {
+        expected => {
           if (window.__stageBootError) throw Error(window.__stageBootError);
           const runtime = window.__wingController?.runtime;
           const game = runtime?.rawGame;
-          if (!game || runtime.latestState?.scene !== 'title') return;
+          if (!game || runtime.replaying || runtime.latestState?.scene !== expected) return;
           const { lastSerial, pendingFrames } = game.browser.host.getStatus();
           return { frame: game.app.renderer.info.frame, lastSerial, pendingFrames };
         },
-        undefined,
+        scene,
         { timeout: budget }
       );
-      const title = await marker.jsonValue();
+      const initial = await marker.jsonValue();
       const elapsed = performance.now() - started;
-      t.diagnostic(`${label} title after ${Math.round(elapsed)} ms: ${JSON.stringify(title)}`);
-      phase = 'title rendering';
-      assert.ok(elapsed < budget, `${label} title used the entire render budget`);
+      t.diagnostic(`${label} ${scene} after ${Math.round(elapsed)} ms: ${JSON.stringify(initial)}`);
+      phase = scene + ' rendering';
+      assert.ok(elapsed < budget, `${label} ${scene} used the entire render budget`);
       const rendered = await frame.waitForFunction(
-        async initial => {
+        ({ scene, initial }) => {
           const { runtime } = window.__wingController;
           const game = runtime.rawGame;
           const { frame, drawCalls } = game.app.renderer.info;
           const { host } = game.browser;
           const { lastSerial, pendingFrames } = host.getStatus();
           if (
-            runtime.latestState.scene === 'title' &&
+            !runtime.replaying &&
+            runtime.latestState.scene === scene &&
             frame > initial.frame &&
             drawCalls > 0 &&
             lastSerial > initial.lastSerial
           ) {
-            // Wait for the UI work already submitted, even while later frames keep arriving.
-            await host.whenIdle();
-            return { frame, drawCalls, lastSerial, pendingAtSubmit: pendingFrames };
+            // Only a match can return a promise. Playwright accepts a promise
+            // immediately, even if an async predicate resolves to undefined.
+            return host.whenIdle().then(() => ({ frame, drawCalls, lastSerial, pendingAtSubmit: pendingFrames }));
           }
         },
-        title,
+        { scene, initial },
         { timeout: budget - elapsed }
       );
       const draw = await rendered.jsonValue();
+      assert.ok(draw?.frame > initial.frame && draw.drawCalls > 0 && draw.lastSerial > initial.lastSerial);
       t.diagnostic(
-        `${label} title rendered after ${Math.round(performance.now() - started)} ms: ${JSON.stringify(draw)}`
+        `${label} ${scene} rendered after ${Math.round(performance.now() - started)} ms: ${JSON.stringify(draw)}`
       );
-      return frame;
     } catch (error) {
       t.diagnostic(`${label} ${phase} failed after ${Math.round(performance.now() - started)} ms.`);
       throw error;
     }
   }
   async function openSpark(label) {
-    const started = performance.now();
-    try {
-      await get('open-quick-spark').click();
-    } finally {
-      t.diagnostic(`${label} quick spark click took ${Math.round(performance.now() - started)} ms.`);
-    }
+    const testId = 'open-quick-spark';
+    return input.click(get(testId), { label: label + ' quick spark', testId });
   }
   async function play(frame) {
     await get('main-stage-iframe').focus();
-    await page.keyboard.press('Enter', { delay: 120 });
-    await frame.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'arena');
+    // A software-rendered frame may outlast an entire key tap. Release
+    // only after the running game has received the real key.
+    await page.keyboard.down('Enter');
+    try {
+      await frame.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'arena');
+    } finally {
+      await page.keyboard.up('Enter');
+    }
     await page.keyboard.down('l');
-    await frame.waitForFunction(() => {
-      const { runtime } = window.__wingController;
-      return runtime.latestState.frame >= 40 && runtime.currentRunInputs.at(-1)?.held.includes('l');
-    });
-    await page.keyboard.up('l');
+    try {
+      await frame.waitForFunction(() => {
+        const { runtime } = window.__wingController;
+        return runtime.latestState.frame >= 40 && runtime.currentRunInputs.at(-1)?.held.includes('l');
+      });
+    } finally {
+      await page.keyboard.up('l');
+    }
   }
 
   await page.goto(app.url);
@@ -170,16 +205,20 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await play(first);
   // Review the move while it is still recent. The live game keeps recording during the save dialog,
   // and on a slow renderer each display frame advances at most 0.1 seconds of the replay.
-  assert.equal(await replayResult(get('review-last')), '当前 · 终点状态一致');
-  await openSpark('Save');
+  assert.equal(await replayResult(get('review-last'), 'Review current round', first), '当前 · 终点状态一致');
+  const capture = await openSpark('Save');
   await page
     .getByText(/保存画面和操作/)
     .first()
     .waitFor();
+  t.diagnostic('Capture with replay shown after ' + capture.elapsed() + ' ms.');
   await get('quick-spark-input').fill('留住这次格挡');
-  const saving = page.waitForResponse(r => r.url().endsWith('/api/sparks') && r.request().method() === 'POST');
-  await get('quick-spark-save').click();
-  const { spark, sparks } = await (await saving).json();
+  const { response } = await input.click(get('quick-spark-save'), {
+    label: 'Save moment',
+    testId: 'quick-spark-save',
+    endpoint: '/api/sparks'
+  });
+  const { spark, sparks } = await response.json();
   assert.equal(spark.replay, undefined);
   const clip = sparks.find(s => s.id === spark.id).replay;
   assert.equal(clip.scene, 'arena');
@@ -188,7 +227,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await page.reload();
   const second = await stage('Reload');
   await openSpark('Reload');
-  assert.match(await replayResult(get('spark-replay')), /场景|关卡/);
+  assert.match(await replayResult(get('spark-replay'), 'Reject different scene'), /场景|关卡/);
   await status.getByRole('button', { name: '收起回放结果' }).click();
   await status.waitFor({ state: 'hidden' });
   assert.equal(await second.evaluate(() => window.__wingController.wing.scenes.current), 'title');
@@ -206,7 +245,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
       return [runtime.round, runtime.frameCount, runtime.latestState, JSON.stringify(localStorage)];
     });
   const before = await live();
-  assert.equal(await replayResult(replay), '当前 · 终点状态一致');
+  assert.equal(await replayResult(replay, 'Replay saved moment'), '当前 · 终点状态一致');
   assert.deepEqual(await live(), before);
   assert.deepEqual(errors, []);
 });
@@ -220,7 +259,7 @@ test('a comparison stage keeps the live game’s Web Storage, databases, caches 
   const code = fs.readFileSync(path.join(gamesRoot, project, 'game.mjs'), 'utf8');
   for (const revision of [91, 92, 93])
     memory.saveRevisionSnapshot(project, { revision, code, tuning: { parameters: [] } });
-  const url = app.orchestrator.previewOrigin + '/stage.html?project=' + project;
+  const url = app.previewOrigin + '/stage.html?project=' + project;
   await page.addInitScript(() => {
     if (new URLSearchParams(location.search).get('rev') === '93')
       Object.defineProperty(window, 'localStorage', { configurable: false, value: window.localStorage });

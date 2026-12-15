@@ -31,6 +31,10 @@ const FILE_SECONDS = {
   'templates.test.mjs': 205,
   // The sound slot journey also runs the template, its copy and two more games.
   'asset-slots.test.mjs': 82,
+  // Estimates pending runner data. The asset list samples a live stage and switches games.
+  // The download check holds two real three-second waits, even on a fast machine.
+  'asset-window.test.mjs': 28,
+  'work-progress.test.mjs': 16,
   // Budget in comparable units for software rendering. In #853 a replay took 212 s
   // on Windows, phone preview 142 s and signed updates 76 s. These estimates only
   // distribute work. They do not change deadlines, assertions or which tests run.
@@ -51,7 +55,9 @@ const RENDER_JOURNEYS = new Set([
   'replay-workbench.test.mjs',
   'douyin-panel.test.mjs',
   'wing-e2e.test.mjs',
-  'asset-slots.test.mjs'
+  'asset-slots.test.mjs',
+  'asset-window.test.mjs',
+  'work-progress.test.mjs'
 ]);
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -92,8 +98,9 @@ export function planParts(total, files = fs.readdirSync(path.join(wing, 'tests')
   const parts = Array.from({ length: total }, () => ({ seconds: 0, units: [] }));
   const assigned = new Set();
   for (const unit of [...units].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))) {
-    // Keep long interactive journeys on distinct runners while there are enough parts.
-    const separate = RENDER_JOURNEYS.has(unit.file) && assigned.size < total;
+    // Give each runner one interactive journey before starting the next round.
+    if (assigned.size === total) assigned.clear();
+    const separate = RENDER_JOURNEYS.has(unit.file);
     const eligible = separate ? parts.filter(part => !assigned.has(part)) : parts;
     const part = eligible.reduce((least, part) => (part.seconds < least.seconds ? part : least));
     if (separate) assigned.add(part);

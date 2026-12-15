@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Trace Wing sound edits and replay captures through the running game",
+    "body": "Wing's browser tests run the workbench server in a separate process. They distinguish trusted input, server receipt, sound generation, response and the moment the game picks up the file. A failed click and a missing response retain separate diagnostics. Replay checks now wait for the restored arena and its overlay to render before saving the moment."
+  },
+  "zh": {
+    "title": "Wing 分段记录音效编辑和回放画面保存过程",
+    "body": "浏览器测试将工作台服务放到独立进程，分别记录可信输入、服务端收件、音效生成、响应及游戏实际使用新文件的时刻。点击失败和未收到响应各自保留诊断信息。回放测试会等恢复后的战场和界面完成绘制，再保存试玩瞬间。"
+  }
+}
