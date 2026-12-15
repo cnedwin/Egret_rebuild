@@ -470,6 +470,11 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
     const selected = recommend?.(cards, { genre: recipe?.id, phase, query }) || [];
     const checks = [];
     let text = api;
+    // Props can need local movement without naming a clip or animation workflow.
+    if (mode === '3d' && !motion && !task && /模型|\b(?:glb|gltf|model)\b/i.test(edit || brief)) {
+      text +=
+        '\n\nCheck models.guide.json and types/egret7-wing.d.ts. Use wing.slot3d for a model and wing.act only for verified clips. With no clips, inspect the moving parts and animate their transforms.';
+    }
     let taskText = '';
     if (task && !['polish', 'genre'].includes(task.area) && (mode === '3d' || !task.applies.includes('world3d'))) {
       const notice = tools.projectNotice(task, {
@@ -480,8 +485,8 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
       if (motion) {
         const look =
           mode === '3d'
-            ? 'Check models.guide.json when available, world3d.md and actual skins and clips. Use wing.slot3d and wing.act. Keep existing rigs. Check for joints before moving limbs.'
-            : 'Check types/egret7-wing.d.ts and bones.guide.json when available. Use wing.slot2d. Check joint names before wing.setAnimationLayers. Keep existing Spine assets on their own player.';
+            ? 'Check models.guide.json, types/egret7-wing.d.ts and world3d.md. Use wing.slot3d for a model and wing.act(actor, clipName) once for an existing action. Movement selects locomotion. Keep existing rigs. Check for joints before moving limbs.'
+            : 'Check types/egret7-wing.d.ts and bones.guide.json when available. Use wing.slot2d. Check joint names before wing.setAnimationLayers. For existing Spine 4.3 use its own player via wing.slot2d and wing.act(actor, clipName). Never apply Egret Bones layer or expression controls to Spine.';
         text +=
           '\n\n' +
           look +

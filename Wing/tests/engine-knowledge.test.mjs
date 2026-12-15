@@ -201,6 +201,7 @@ test('automatic character direction reaches creation and editing without crossin
   for (const opts of [
     { brief: '小狐狸边跑边招手，脚底不要滑' },
     { request: '让我跑步时也能抬头、眨眼和换装' },
+    { request: '保留当前主角并播放已有的受击动作。' },
     { brief: '动作游戏', animation: 'bones' }
   ]) {
     for (const { text } of Object.values(studioGuidance({ ...opts, mode: '2d' }))) {
@@ -209,7 +210,11 @@ test('automatic character direction reaches creation and editing without crossin
       assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
     }
   }
-  for (const options of [{ brief: '主角使用 GLB 自带的跑步动作' }, { request: '调整 3D 人物跑步动作' }]) {
+  for (const options of [
+    { brief: '主角使用 GLB 自带的跑步动作' },
+    { request: '调整 3D 人物跑步动作' },
+    { request: '3D 模型 hero-moyu 走动中要起跳再做空中转身，按当前资产设计。' }
+  ]) {
     for (const { text } of Object.values(studioGuidance({ ...options, mode: '3d' }))) {
       assert.match(text, /wing\.slot3d/);
       assert.match(text, /<egret_task_card id="model-in-code">/);
@@ -264,4 +269,13 @@ test('a declined rig and unrelated edits do not inherit a creative brief’s cha
       assert.doesNotMatch(text, /<egret_task_card id="(?:wing-bones|model-in-code)">/, request);
     }
   }
+});
+
+test('a 3D model edit can find slot APIs even for a prop that has no authored animations', () => {
+  const { text } = studioGuidance({ mode: '3d', request: '3D 模型 city-belltower 需要在整点敲钟。' }).content;
+  assert.match(text, /models\.guide\.json/);
+  assert.match(text, /wing\.slot3d/);
+  assert.match(text, /wing\.act/);
+  assert.doesNotMatch(text, /wing-bones/);
+  assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
 });

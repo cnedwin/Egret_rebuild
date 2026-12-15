@@ -66,6 +66,9 @@ test('use the active character dimension and keep application-specific routes', 
   assert.equal(characterMotionGuide('边跑边招手', '3d'), 'model-in-code');
   assert.equal(characterMotionGuide('角色动画', '3d'), 'model-in-code');
   assert.equal(characterMotionGuide('如何播放 GLB 里的动作'), 'model-in-code');
+  assert.equal(characterMotionGuide('3D 模型 hero-moyu 走动中要起跳再做空中转身'), 'model-in-code');
+  assert.equal(characterMotionGuide('Make the GLB jump and turn in midair'), 'model-in-code');
+  assert.equal(characterMotionGuide('保留主角的受击动作'), 'wing-bones');
   assert.equal(characterMotionGuide('主角待机跑步跳跃，刀砍到敌人那一下出火花，还要换衣服'), 'wing-bones');
   assert.equal(characterMotionGuide('让角色按住蓄力，松手挥拳，命中再冒火花'), 'wing-bones');
   assert.equal(answer(cards, 'Wing 角色眨眼换装后怎么导出 Android APK').ids[0], 'wing-mobile-runtime');

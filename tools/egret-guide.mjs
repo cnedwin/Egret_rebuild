@@ -404,7 +404,9 @@ export function characterMotionGuide(query, mode) {
     text
   );
   const movement =
-    /边跑|奔跑|跑步|走路|行走|待机|跳跃|滑步|\b(?:runs?|running|walks?|walking|idle|jumps?|jumping)\b/.test(text);
+    /边跑|奔跑|跑步|走路|行走|走动|待机|跳跃|滑步|起跳|转身|落地|受击|\b(?:runs?|running|walks?|walking|idle|jumps?|jumping)\b/.test(
+      text
+    );
   const layered = Number(gesture) + Number(face) + Number(wardrobe) + Number(movement) >= 2;
   const acting =
     actor &&
@@ -413,9 +415,13 @@ export function characterMotionGuide(query, mode) {
       wardrobe ||
       (movement && /动作|动画|步态|切换|过渡/.test(text)) ||
       /角色动画|人物动画|主角动画|做动作|动起来|滑步|\b(?:animate|rigging|animation)\b/.test(text));
+  // A model can be asked to perform a move without the word “animation”.
+  const assetMove =
+    /模型|\b(?:glb|gltf|model)\b/.test(text) && (movement || /\b(?:turns?|turning|lands?|landing)\b/.test(text));
   const clips =
     model &&
-    (/\bwing\.act\b/.test(text) ||
+    (assetMove ||
+      /\bwing\.act\b/.test(text) ||
       ((actor || /模型|\b(?:glb|gltf|model)\b/.test(text)) && /动作|动画|\b(?:clips?|animations?)\b/.test(text)));
   if (explicit || acting || layered || clips) return model ? 'model-in-code' : 'wing-bones';
 }
