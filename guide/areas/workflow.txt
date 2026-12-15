@@ -13,3 +13,4 @@
 - [wing-model-review](../cards/workflow/wing-model-review.txt) · engine web · Inspect a model in its playable camera before adopting it.
 - [wing-template-copy](../cards/workflow/wing-template-copy.txt) · engine web · Preserve the original when editing a built-in game.
 - [wing-mobile-signing](../cards/workflow/wing-mobile-signing.txt) · engine web · Separate a signed phone build from store publication.
+- [wing-bones](../cards/workflow/wing-bones.txt) · engine web · Direct, refine and export one Wing skeletal character.

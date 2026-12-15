@@ -2,13 +2,23 @@
 // A response belongs only to the active rig revision. Closing the dialog
 // cancels the preview and cannot leave a late action in another project.
 import React, { useEffect, useRef, useState } from 'react';
+import type { MotionReport } from '../server/retro-motion-sample.mjs';
 import type { Animations } from './retro-rig-model';
 
-export type MotionDraft = { name: string; animation: Animations[string]; version: string; summary: string };
+export type MotionDraft = {
+  reference?: string;
+  review?: MotionReport;
+  name: string;
+  animation: Animations[string];
+  version: string;
+  summary: string;
+};
 export function MotionPanel({
   source,
   projectKey,
   bone,
+  clip,
+  seconds,
   attached,
   apply,
   close
@@ -16,6 +26,8 @@ export function MotionPanel({
   source: { projectId: string; slotId: string; version: string; document: { animations: Animations } };
   projectKey: string;
   bone: string;
+  clip: string;
+  seconds: number;
   attached: boolean;
   apply: (draft: MotionDraft) => void;
   close: () => void;
@@ -28,7 +40,8 @@ export function MotionPanel({
   const [issue, setIssue] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const ai = mode === 'ai';
+  const refine = mode === 'refine';
+  const ai = mode === 'ai' || refine;
   useEffect(() => {
     dialog.current?.showModal();
     return () => pending.current?.abort();
@@ -56,16 +69,22 @@ export function MotionPanel({
           slotId: source.slotId,
           version: source.version,
           name: action,
-          mode,
+          mode: refine ? 'ai' : mode,
           bone,
-          duration: Number(duration),
+          duration: refine ? Math.max(0.2, seconds) : Number(duration),
+          ...(refine ? { reference: clip } : {}),
           ...(ai ? { prompt: prompt.trim() } : {})
         })
       });
       const result = await reply.json();
       if (request.signal.aborted) return;
       if (!reply.ok) throw Error(result.error || '生成动作失败。');
-      if (result.version !== source.version || result.name !== action || !result.animation?.bones)
+      if (
+        result.version !== source.version ||
+        result.name !== action ||
+        result.reference !== (refine ? clip : undefined) ||
+        !result.animation?.bones
+      )
         throw Error('当前角色已变化，请重新打开。');
       apply(result);
     } catch (error) {
@@ -111,6 +130,9 @@ export function MotionPanel({
             }}
           >
             <option value="ai">AI · 按描述编排</option>
+            <option value="refine" disabled={!clip || seconds < 0.2 - 1e-6 || seconds > 12}>
+              AI · 精修当前骨骼的旋转
+            </option>
             <option value="nod">本地 · 点头</option>
             <option value="swing">本地 · 摆动</option>
             <option value="jump">本地 · 弹跳</option>
@@ -125,8 +147,8 @@ export function MotionPanel({
             min="0.2"
             max="12"
             step="0.01"
-            disabled={waiting}
-            value={duration}
+            disabled={waiting || refine}
+            value={refine ? seconds.toFixed(3) : duration}
             onChange={e => setDuration(e.target.value)}
           />
         </label>
@@ -143,13 +165,24 @@ export function MotionPanel({
                   value={prompt}
                   maxLength={1000}
                   onChange={e => setPrompt(e.target.value)}
-                  placeholder="例如，先微微低头，再抬起手臂挥两下，最后轻轻回到站姿。"
+                  placeholder={
+                    refine
+                      ? '例如，手臂起势提前些，停顿后再轻轻放下。'
+                      : '例如，先微微低头，再抬起手臂挥两下，最后轻轻回到站姿。'
+                  }
                 />
               </label>
             </div>
             <small>
-              以「{bone}
-              」为重点，允许多根骨骼联动。将描述、时长、角色高度、全部骨骼的名称、层级、初始位置和旋转交给当前助手，原画留在本机。
+              {refine ? (
+                <>
+                  复制「{clip}」，只重采样「{bone}」的旋转轨道，保留其他轨道与事件。额外发送该骨骼的 13
+                  个角度样本和检测提示。
+                </>
+              ) : (
+                <>以「{bone}」为重点，允许多根骨骼联动。</>
+              )}
+              将描述、时长、角色高度、全部骨骼的名称、层级、初始位置和旋转交给当前助手，原画留在本机。
             </small>
           </>
         ) : (
@@ -170,6 +203,59 @@ export function MotionPanel({
         </button>
         <small>可撤销、逐帧修改。点击「保存动画」才会写入项目。</small>
       </form>
+    </dialog>
+  );
+}
+
+const issues: Record<string, string> = {
+  'angular-speed': '快速旋转',
+  'joint-speed': '关节突移',
+  inversion: '网格翻转',
+  collapse: '网格塌陷',
+  stretch: '网格拉伸'
+};
+export const motionIssue = (kind: string) => issues[kind] ?? kind;
+export function MotionReview({
+  clip,
+  report,
+  close,
+  seek
+}: {
+  clip: string;
+  report: MotionReport;
+  close: () => void;
+  seek: (bone: string, time: number) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={dialog} className="rr-panel rr-transfer" aria-label="动作检查" onCancel={close}>
+      <header>
+        <strong>动作检查 · {clip}</strong>
+        <button aria-label="关闭动作检查" type="button" onClick={close}>
+          ×
+        </button>
+      </header>
+      <p>
+        {report.complete ? '抽检' : '部分抽检'} {report.samples} 帧 · {report.triangles.toLocaleString()} 次三角形对比
+      </p>
+      <small>局部旋转峰值 {report.peakDegreesPerSecond.toFixed(1)}°/秒。只比较与初始姿势相同的附件。</small>
+      {report.issues.length === 0 ? (
+        <p>抽样中未发现速度或网格异常。</p>
+      ) : (
+        <>
+          <small>点击定位首个异常帧。刻意设计的快速运动、挤压或镜像也可能触发提示。</small>
+          {report.issues.map((p, i) => (
+            <button key={i} type="button" onClick={() => seek(p.bone, p.time)}>
+              {p.time.toFixed(2)} 秒 · {p.bone}
+              {p.slot ? ' / ' + p.slot : ''} · {motionIssue(p.kind)}
+            </button>
+          ))}
+        </>
+      )}
+      <small>请在游戏镜头下复核脚底接触、遮挡关系和动作衔接。</small>
     </dialog>
   );
 }

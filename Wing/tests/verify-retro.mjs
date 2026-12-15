@@ -359,6 +359,11 @@ try {
   await click('retro-motion-submit');
   await page.waitForFunction(() => document.querySelector('[data-testid=retro-rig-clip]')?.value === '轻轻点头');
   assert.ok((await keys.count()) >= 5);
+  assert.ok(await id('retro-export-bones').isDisabled());
+  await click('retro-motion-review');
+  const report = page.getByRole('dialog', { name: '动作检查' });
+  assert.match(await report.innerText(), /三角形对比/);
+  await report.getByRole('button', { name: '关闭动作检查' }).click();
   await page.locator('.rr-editor button[title^="撤销"]').click();
   assert.equal(await id('retro-rig-clip').inputValue(), oldAction);
   await page.locator('.rr-editor').getByRole('button', { name: '重做', exact: true }).click();

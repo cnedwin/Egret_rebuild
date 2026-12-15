@@ -238,6 +238,22 @@ test('a backup failure restores source files, manifest and revision state', asyn
   assert.equal((await request('/files', draft)).bundle.project.revision, 2);
 });
 
+test('rolling back sibling modules removes only new subfolders in child-first order', async t => {
+  const { dir, request } = await fixture(t);
+  const backups = path.join(dir, '.wing', 'backups');
+  fs.mkdirSync(path.dirname(backups), { recursive: true });
+  fs.writeFileSync(backups, 'unavailable');
+  fs.mkdirSync(path.join(dir, 'src', 'existing'));
+  const creates = ['src/tools/menu/one.ts', 'src/tools/panel/two.ts', 'src/existing/hud/three.ts'].map(filePath => ({
+    filePath,
+    content: 'export const name="label";'
+  }));
+  await request('/ts-files', { creates }, 500);
+  assert.equal(fs.existsSync(path.join(dir, 'src', 'tools')), false);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'src', 'existing')), []);
+  assert.equal(fs.readFileSync(path.join(dir, 'src', 'ui', 'index.ts'), 'utf8'), label);
+});
+
 test('an editor keeps lazy dependencies on its playing alias across failed replacement frames', async t => {
   const { request, stage } = await fixture(t);
   const filePath = 'src/preview-only.ts';

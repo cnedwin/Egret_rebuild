@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Egret Bones uses the same offline player as the game. The preview only accepts
 // local data pages and the bundled runtimes, never project scripts or remote URLs.
+import { sampleMotion } from '../server/retro-motion-sample.mjs';
 import { nativeRig, sampleTime } from './retro-rig-model';
 import type { Animations, Basis, Channel, Document } from './retro-rig-model';
 
@@ -225,6 +226,10 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   }
   return {
     dispose: display.dispose,
+    review(clip: string, skin: string) {
+      if (!load) throw Error('仅白鹭龙骨支持动作检查。');
+      return sampleMotion(player, clip, skin || 'default');
+    },
     show(
       animations: Animations,
       clip: string,

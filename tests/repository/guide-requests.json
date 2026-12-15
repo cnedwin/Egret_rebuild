@@ -1,4 +1,6 @@
 [
+  ["星港来信", "Wing 骨骼动画如何只精修一根手臂并导出角色包", "wing-bones"],
+  ["星港来信", "wing.setAnimationLayers", "wing-bones"],
   ["五营争锋", "石门关转镜头卡顿，树林首次合批", "auto-instance-programs"],
   ["风雪山神庙", "水面反射复用时如何预热？", "mirror-refresh"],
   ["风雪山神庙", "雪花实例矩阵一直动，颜色不变", "instance-streams"],

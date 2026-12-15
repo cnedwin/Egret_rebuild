@@ -1038,7 +1038,7 @@ export default function App() {
   const [chatText, setChatText] = useState<string>('');
   const [chatAttachments, setChatAttachments] = useState<AttachmentItem[]>([]);
   const [iterating, setIterating] = useState<boolean>(false);
-  const [auditing, setAuditing] = useState<boolean>(false);
+  const [auditBlocked, setAuditBlocked] = useState(true);
   // Marks on the paused stage; the stage keeps the strokes and pins, the workbench the note of each pin.
   const [marks, setMarks] = useState<StageMarks>(NO_MARKS);
   const [markNotes, setMarkNotes] = useState<Record<string, string>>({});
@@ -1428,7 +1428,8 @@ export default function App() {
   // The previous stage's measurements must not stand in for a new project or preview.
   useEffect(() => {
     setTelemetry({});
-  }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token]);
+    setAuditBlocked(true);
+  }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token, inRetro]);
   // An imported game can start at any revision and have no stored history at all.
   // Default to the latest recorded baseline. Keep the creator's choice while the
   // split is open, and close it if that exact entry goes away.
@@ -2378,6 +2379,8 @@ export default function App() {
       }
       if (d.type === 'ready') {
         setStageError('');
+        // A scene can be selected before its asynchronous setup installs the audit player.
+        setAuditBlocked(false);
         // A stage that has just loaded has nothing drawn on it.
         setMarks(NO_MARKS);
         setMarkNotes({});
@@ -2487,7 +2490,8 @@ export default function App() {
           setStageError(errMsg);
         }
       } else if (d.type === 'audit-completed' || d.type === 'audit-result') {
-        setAuditing(false);
+        setAuditBlocked(!!d.reloading);
+        if (!d.report) notify('本次试玩检查未完成，请等舞台就绪后重试。');
         if (d.reloading) {
           const view = stageViewRef.current;
           if (view.paused || view.safeGuide) pendingForkUiRestoreRef.current = { ...view };
@@ -3977,15 +3981,15 @@ export default function App() {
                   type="button"
                   role="menuitem"
                   className="popover-item"
-                  disabled={auditing || inRetro}
+                  disabled={auditBlocked || inRetro}
                   title={inRetro ? '请在简洁或专业模式进行整局试玩检查' : undefined}
                   onClick={() => {
                     setMoreMenuOpen(false);
-                    setAuditing(true);
+                    setAuditBlocked(true);
                     postToStage({ type: 'run-audit', requestId: `manual-${Date.now()}` });
                   }}
                 >
-                  快速试玩检查
+                  快速试玩检查{!inRetro && auditBlocked ? '（等待舞台就绪）' : ''}
                 </button>
                 <button
                   type="button"

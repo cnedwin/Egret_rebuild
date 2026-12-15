@@ -16,7 +16,7 @@ import { MeshOverlay, type MeshSelection } from './retro-rig-mesh';
 import { RetroRigPanel, type RigPanel } from './retro-rig-panel';
 import { SpringPanel } from './retro-rig-spring';
 import { ExpressionPanel } from './retro-rig-expression';
-import { MotionPanel, type MotionDraft } from './retro-rig-motion';
+import { MotionPanel, MotionReview, motionIssue, type MotionDraft } from './retro-rig-motion';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 import {
@@ -152,6 +152,43 @@ function RigProject({
     if (!source) onContext?.('');
   }, [source, onContext]);
 
+  async function downloadBones() {
+    if (!source || !nativeRig(source.document) || dirty || busy) return;
+    const abort = new AbortController();
+    request.current = abort;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      const params = new URLSearchParams({ slotId: source.slotId, version: source.version });
+      const response = await fetch('/api/projects/' + encodeURIComponent(projectId) + '/export/bones.zip?' + params, {
+        signal: abort.signal,
+        headers: { 'x-wing-project-key': projectKey }
+      });
+      if (!response.ok) throw Error((await response.json()).error || '导出失败，请重新载入。');
+      if (!response.headers.get('content-type')?.startsWith('application/zip'))
+        throw Error('未收到角色文件，请检查 Wing 服务。');
+      const archive = await response.blob();
+      if (abort.signal.aborted) return;
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(archive);
+      try {
+        link.href = url;
+        link.download = source.slotId + '-bones.zip';
+        document.body.appendChild(link);
+        link.click();
+        setNotice('解压后打开 preview.html');
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+    } catch (e) {
+      if (!abort.signal.aborted) setError(message(e));
+    } finally {
+      if (!abort.signal.aborted) setBusy(false);
+    }
+  }
+
   async function send(slotId: string, body?: object) {
     request.current?.abort();
     const abort = new AbortController();
@@ -245,6 +282,16 @@ function RigProject({
           <button onClick={() => choose(slot)} disabled={busy}>
             <Icon name="reload" />
             重新载入
+          </button>
+        )}
+        {source && nativeRig(source.document) && (
+          <button
+            data-testid="retro-export-bones"
+            title={dirty ? '请先保存动画' : '导出骨架、图集、PNG 和离线预览'}
+            disabled={busy || dirty}
+            onClick={() => void downloadBones()}
+          >
+            导出角色包
           </button>
         )}
         {onUseSlot && source && nativeRig(source.document) && (
@@ -409,6 +456,7 @@ function RigEditor({
   const [mixAmount, setMixAmount] = useState(0.5);
   const [mesh, setMesh] = useState<MeshSelection | null>(null);
   const [retarget, setRetarget] = useState(false);
+  const [review, setReview] = useState<MotionDraft['review']>();
   const [motion, setMotion] = useState(false);
   const [spring, setSpring] = useState(false);
   const [creatingClip, setCreatingClip] = useState<'empty' | 'copy' | null>(null);
@@ -644,11 +692,17 @@ function RigEditor({
   function applyMotion(draft: MotionDraft) {
     if (!motion || dirty || writeLocked || source.version !== draft.version)
       throw Error('当前角色已更改，请重新打开。');
-    const command: RigCommand = { type: 'clip', name: draft.name };
+    const command: RigCommand = {
+      type: 'clip',
+      name: draft.name,
+      ...(draft.reference ? { source: draft.reference } : {})
+    };
     const rig = editRig({ ...doc, animations: data }, command);
     rig.animations[draft.name] = draft.animation;
     const tracks = draft.animation.bones ?? {};
-    const axis = channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
+    const axis = draft.reference
+      ? 'rotate'
+      : channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
     if (!axis) throw Error('当前骨骼没有得到有效的动作，请重试。');
     remember(snapshot);
     resetClipTools();
@@ -659,7 +713,17 @@ function RigEditor({
       commands: [command],
       cursor: { clip: draft.name, bone, channel: axis, time: 0 }
     });
-    setHint(draft.summary + ' 播放中，可撤销或保存。');
+    const review = draft.review;
+    const note = review?.issues[0];
+    setHint(
+      (note
+        ? '请复核 ' + note.bone + ' · ' + note.time.toFixed(2) + ' 秒 · ' + motionIssue(note.kind) + '。'
+        : review
+          ? (review.complete ? '抽检' : '部分抽检') + review.samples + ' 帧。'
+          : '') +
+        draft.summary +
+        ' 播放中，可撤销或保存。'
+    );
     setPlaying(true);
   }
   function applyRetarget({ animations, events, warnings, command }: RetargetResult) {
@@ -965,11 +1029,24 @@ function RigEditor({
           }}
         />
       )}
+      {review && (
+        <MotionReview
+          clip={clip}
+          report={review}
+          close={() => setReview(undefined)}
+          seek={(bone, time) => {
+            setReview(undefined);
+            select({ bone, time, channel: 'rotate' });
+          }}
+        />
+      )}
       {motion && (
         <MotionPanel
           source={source}
           projectKey={projectKey}
           bone={bone}
+          clip={clip}
+          seconds={frame?.duration ?? 0}
           attached={drivesArtwork(doc, bone, skin)}
           close={() => setMotion(false)}
           apply={applyMotion}
@@ -1334,6 +1411,23 @@ function RigEditor({
       <aside className="rr-inspector">
         <div className="rr-heading">
           <strong>姿势</strong>
+          {!readOnly && (
+            <button
+              type="button"
+              data-testid="retro-motion-review"
+              disabled={disabled || mixing || !view || !!preview}
+              onClick={() => {
+                setPlaying(false);
+                try {
+                  setReview(view?.review(clip, skin));
+                } catch (error) {
+                  setHint(message(error));
+                }
+              }}
+            >
+              检查
+            </button>
+          )}
           {!readOnly && (
             <button onClick={() => open('mesh')} disabled={writeLocked}>
               蒙皮

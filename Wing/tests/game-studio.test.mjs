@@ -178,6 +178,51 @@ async function startWing(t, providers) {
   return { app, call, gamesRoot };
 }
 
+test('local agents receive skeletal calls and actual character names without any binary assets in the guide', async t => {
+  const dir = tempDir(t, 'studio-bones');
+  const copy = tempDir(t, 'studio-bones-copy');
+  const { expressionFixture } = await import('./retro-expression-fixture.mjs');
+  const { slot, files } = expressionFixture('studio-bones');
+  const guide = folder =>
+    JSON.parse(fs.readFileSync(path.join(folder, STUDIO_DIR, 'engine', 'bones.guide.json'), 'utf8'));
+  const { task } = prepareStudioWorkspace({ dir, brief: 'animate an actor' });
+  assert.match(task, /bones\.guide\.json/);
+  assert.equal(guide(dir).schema, 'egret.bones.guide/1');
+  assert.equal(Object.keys(guide(dir).api).length, 9);
+  for (const [file, bytes] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), bytes);
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [slot] }));
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'studio-bones', mode: '2d', revision: 1 })
+  );
+  await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'bones-copy',
+    projectId: 'studio-bones',
+    request: 'smile',
+    slots: [slot]
+  });
+  const { readRetroMotionSource, readRetroRig } = await import('../server/retro-project.mjs');
+  const project = { id: 'studio-bones', dir };
+  const metadata = readRetroMotionSource(project, slot.id);
+  assert.equal(Object.hasOwn(metadata, 'pages'), false);
+  assert.equal(metadata.validatedRig.bones.length, 5);
+  const full = readRetroRig(project, slot.id);
+  assert.match(full.pages['face.png'], /^data:image\/png/);
+  assert.equal(full.version, metadata.version);
+  const catalog = guide(copy);
+  assert.equal(catalog.characters[0].version, metadata.version);
+  const png = path.join(dir, 'assets', 'face.png');
+  const bytes = fs.readFileSync(png);
+  bytes.writeUInt32BE(24, 16);
+  fs.writeFileSync(png, bytes);
+  assert.throws(() => readRetroMotionSource(project, slot.id), /尺寸/);
+  assert.equal(catalog.characters[0].slotId, 'face');
+  assert.deepEqual(catalog.characters[0].expressions, ['blink', 'smile']);
+  assert.doesNotMatch(JSON.stringify(catalog), /data:image|projectKey|pageUrls|games-live/);
+});
+
 test('the studio folder holds the task, the engine to read, the genes, the types and a starting entry', t => {
   const dir = tempDir(t, 'studio-folder');
   const reference = path.join(tempDir(t, 'studio-reference'), 'ref.png');
@@ -309,6 +354,7 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
   assert.doesNotMatch(task, /The main character, which the creator may replace/);
   for (const guide of [task, studioEditTask({ mode: '3d', request: 'Refine a figure' })]) {
+    assert.doesNotMatch(guide, /bones\.guide\.json/);
     assert.match(guide, /finished model in code/);
     assert.match(guide, /m\.loft\(\[\[x, y, z, rx, rz\]/);
     assert.match(guide, /\.smooth\(60\)/);
@@ -3807,6 +3853,14 @@ test('the last picture of a self-play that ended waits for the end screen to set
 test('a playtest keeps three pictures of a game played as a new player would', { skip }, async t => {
   const wing = await startWing(t);
   const { previewOrigin } = await wing.call('/api/bootstrap');
+  // The default seed opens with three right-hand cues. If a slow capture lands on another cue,
+  // the moon, hint and resting seal can match the opening even after several misses. Choose a
+  // left opening followed by twelve right-hand cues in this test's copy, keeping the real game clock.
+  const entry = path.join(wing.gamesRoot, 'catch-the-moon', 'game.mjs');
+  const game = fs.readFileSync(entry, 'utf8');
+  const seeded = game.replace('await wingPlay({', 'await wingPlay({\n  seed: 7953,');
+  assert.ok(seeded !== game, 'the timing game accepts the playtest seed');
+  fs.writeFileSync(entry, seeded);
   const out = tempDir(t, 'playtest');
   const seen = await playtestGame({ url: `${previewOrigin}/stage.html?project=catch-the-moon`, outDir: out });
   assert.equal(seen.skipped, undefined);
@@ -3818,6 +3872,9 @@ test('a playtest keeps three pictures of a game played as a new player would', {
   for (const shot of seen.shots) assert.ok(fs.statSync(shot.file).size > 5000, shot.name);
   assert.ok(seen.fps > 0);
   // Catch the Moon is a game of timing: the player answers the moon, and the game says so in its events.
+  t.diagnostic(
+    `Catch the Moon: ${seen.changed * 100}% changed, ${seen.fps} fps, ${seen.state.phase} on ${seen.state.chosenSide}, ${seen.state.whiffs} misses`
+  );
   assert.ok(seen.changed >= 0.01, 'the picture changes while it is played');
   assert.ok(
     seen.events.some(event => / (miss|hit|cue) /.test(event)),

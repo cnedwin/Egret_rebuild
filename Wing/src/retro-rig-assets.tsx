@@ -8,9 +8,9 @@ import { nativeRig, readableRig, type Animations, type Document } from './retro-
 
 import { SingleArtwork } from './retro-rig-joints';
 import { portraitArtwork, portraitReady, type Prepared } from './retro-rig-portrait';
-import { readArtwork, readBundle, selectArtwork, type Bundle, type Artwork } from './retro-rig-import';
+import { base64, readArtwork, readBundle, selectArtwork, type Bundle, type Artwork } from './retro-rig-import';
 
-type CreateMode = 'generate' | 'dragonBones' | 'artwork' | 'single';
+type CreateMode = 'archive' | 'generate' | 'dragonBones' | 'artwork' | 'single';
 type Role = { id: string; label?: string };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const label = (s: Role) => (s.label && s.label !== s.id ? s.label + ' · ' + s.id : s.id);
@@ -24,13 +24,21 @@ export function CreateRig({
   busy: boolean;
   create: (
     target: string,
-    body: { create: true; slotId?: string; prompt?: string; dragonBones?: Bundle; artwork?: Artwork }
+    body: {
+      create: true;
+      slotId?: string;
+      prompt?: string;
+      bonesArchive?: string;
+      dragonBones?: Bundle;
+      artwork?: Artwork;
+    }
   ) => void;
 }) {
   const [target, setTarget] = useState('');
   const [mode, setMode] = useState<CreateMode>('generate');
   const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const single = mode === 'single',
+  const archive = mode === 'archive',
+    single = mode === 'single',
     legacy = mode === 'dragonBones',
     artwork = mode === 'artwork';
   const [prompt, setPrompt] = useState('');
@@ -57,8 +65,17 @@ export function CreateRig({
     setError('');
     try {
       setReading(true);
-      const body =
-        single && prepared
+      if (
+        archive &&
+        (files.length !== 1 ||
+          !files[0].size ||
+          files[0].size > 48 * 1024 * 1024 ||
+          !files[0].name.toLowerCase().endsWith('.zip'))
+      )
+        throw Error('请选择一个 48 MiB 以内的白鹭龙骨角色包。');
+      const body = archive
+        ? { bonesArchive: 'data:application/zip;base64,' + (await base64(files[0])) }
+        : single && prepared
           ? { artwork: portraitArtwork(prepared.data, prepared.joints, prepared.guides) }
           : artwork
             ? { artwork: await readArtwork(files) }
@@ -136,8 +153,47 @@ export function CreateRig({
         >
           旧版 DragonBones
         </button>
+        <button
+          type="button"
+          disabled={reading || busy}
+          data-testid="retro-import-archive"
+          aria-pressed={archive}
+          onClick={() => choose('archive')}
+        >
+          角色包
+        </button>
       </div>
-      {single ? (
+      {archive ? (
+        <label
+          className="rr-drop"
+          key="archive"
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => {
+            e.preventDefault();
+            if (!busy && !reading) {
+              setFiles(Array.from(e.dataTransfer.files));
+              setError('');
+            }
+          }}
+        >
+          选择或拖入白鹭龙骨 ZIP
+          <input
+            type="file"
+            accept=".zip"
+            data-testid="retro-bones-archive"
+            disabled={busy || reading}
+            onChange={e => {
+              setFiles(Array.from(e.target.files ?? []));
+              setError('');
+            }}
+          />
+          <small>
+            {files.length
+              ? files.map(f => f.name).join(' · ')
+              : '选择「导出角色包」生成的文件，最大 48 MiB。只导入骨架、动作与图集素材。'}
+          </small>
+        </label>
+      ) : single ? (
         <SingleArtwork prepared={prepared} update={setPrepared} busy={reading || busy} />
       ) : artwork ? (
         <label className="rr-drop" key="artwork">
@@ -235,7 +291,15 @@ export function CreateRig({
           className="btn-primary"
           disabled={busy || reading || (single ? !portraitReady(prepared) : mode !== 'generate' && !files.length)}
         >
-          {reading || busy ? '处理中…' : artwork || single ? '用原画创建骨架' : legacy ? '转换并导入' : '创建基础骨架'}
+          {reading || busy
+            ? '处理中…'
+            : artwork || single
+              ? '用原画创建骨架'
+              : archive
+                ? '导入角色包'
+                : legacy
+                  ? '转换并导入'
+                  : '创建基础骨架'}
         </button>
       </div>
       {error && (

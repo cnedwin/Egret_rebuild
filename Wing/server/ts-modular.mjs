@@ -59,6 +59,7 @@ export const ENGINE_DECLARATIONS = [
  * declarations, so that an agent declared `wing.ui` itself and the next Wing refused the game's code.
  */
 const WRITTEN_WING_DTS = new Set([
+  '3a02e651d894b316b9c8b7cf57514f39f754d01888f809dddbc2ffadfdadbfc5',
   '433330d37a8dc2c629b03d3670d352925383aea27ee84c25b508de4d1b7d730e',
   '8368bf7d213f9694015b9f689e8f2a32306ffeb03ba8a6ce560befb07e1b7a00',
   'd07529ae5689fff1cb924c7731094667e202932fee31016a8e5c03280669d041',

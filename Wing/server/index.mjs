@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from 'node:crypto';
 import { suggestRetroEdit } from './retro-advice.mjs';
+import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { previewArtwork } from './bones-artwork.mjs';
+import { reviewMotion } from './retro-motion-review.mjs';
 import { proposeMotion } from './retro-motion.mjs';
 import {
   commitSources,
@@ -86,7 +88,9 @@ import { generateAgentBonesCharacter } from './bones-character.mjs';
 import {
   previewRetarget,
   prepareLayout,
+  exportBonesZip,
   readRetroRig,
+  readRetroMotionSource,
   RetroError,
   saveRetroRig,
   typeScriptMembers
@@ -2392,12 +2396,12 @@ export async function createWingServer(options = {}) {
         if (typeof body?.slotId !== 'string') throw new RetroError(400, 'MOTION_INVALID', '请先选择角色。');
         const project = editorProject(workspace, motionMatch[1], owner);
         const key = projectKey(project);
-        const rig = readRetroRig(project, body.slotId);
+        const rig = readRetroMotionSource(project, body.slotId);
         await retroPreview(res, async signal => {
           const draft = await proposeMotion(body, rig, byok, signal);
           if (body.mode === 'ai') {
             const current = editorProject(workspace, project.id, key);
-            if (readRetroRig(current, body.slotId).version !== rig.version)
+            if (readRetroMotionSource(current, body.slotId).version !== rig.version)
               throw new RetroError(409, 'RIG_CONFLICT', '等待时角色已改变，请重新载入。');
           }
           return draft;
@@ -2410,14 +2414,50 @@ export async function createWingServer(options = {}) {
         sendJson(res, 200, previewRetarget(editorProject(workspace, retargetMatch[1], owner), body));
         return;
       }
+      if (pathname === '/api/bones/guide' && req.method === 'GET') {
+        sendJson(res, 200, bonesGuide);
+        return;
+      }
+      const bonesExport = /^\/api\/projects\/([^/]+)\/export\/bones\.zip$/.exec(pathname);
+      if (bonesExport && req.method === 'GET') {
+        if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内导出角色。');
+        const project = editorProject(workspace, bonesExport[1], owner);
+        const params = parsedUrl.searchParams;
+        const bytes = exportBonesZip(project, params.get('slotId'), params.get('version'));
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': bytes.byteLength,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="character-bones.zip"'
+        });
+        res.end(bytes);
+        return;
+      }
       const rigMatch = /^\/api\/projects\/([^/]+)\/retro-rig$/.exec(pathname);
       if (rigMatch && req.method === 'GET') {
-        const source = workspace.requireProject(rigMatch[1]);
-        sendJson(res, 200, readRetroRig(source, parsedUrl.searchParams.get('slotId')));
+        const view = parsedUrl.searchParams.get('view');
+        const guide = view === 'guide' || view === 'review';
+        if (guide && !owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内读取角色。');
+        const source = guide ? editorProject(workspace, rigMatch[1], owner) : workspace.requireProject(rigMatch[1]);
+        const rig = (guide ? readRetroMotionSource : readRetroRig)(source, parsedUrl.searchParams.get('slotId'));
+        if (view === 'review') {
+          const clip = parsedUrl.searchParams.get('clip');
+          if (!clip || rig.document.format !== 'egret.bones/1' || !Object.hasOwn(rig.document.animations, clip))
+            throw new RetroError(400, 'MOTION_INVALID', '请选择已保存的白鹭龙骨动作。');
+          sendJson(res, 200, { version: rig.version, clip, review: reviewMotion(rig, rig.document.animations[clip]) });
+          return;
+        }
+        sendJson(res, 200, guide ? describeBones(rig) : rig);
         return;
       }
       if (rigMatch && req.method === 'POST') {
-        const body = await readBodyJson(req).catch(() => null);
+        // Allow a 48 MiB ZIP with base64 and JSON overhead only on this endpoint.
+        const limit = (owner ? 65 : 25) * 1024 * 1024;
+        if (Number(req.headers['content-length']) > limit)
+          throw new RetroError(413, 'RIG_TOO_LARGE', '请求过大，独立角色包不能超过 48 MiB。');
+        const body = await readBodyJson(req, limit).catch(() => null);
+        if (body?.bonesArchive !== undefined && !owner)
+          throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内导入角色。');
         const source = editorProject(workspace, rigMatch[1], owner);
         const key = projectKey(source);
         const result = await saveRetroRig(workspace, source.id, body, () => {

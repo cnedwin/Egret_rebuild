@@ -1158,8 +1158,14 @@
         // The stage's storage is put back as it was, and the page loads again, so the game is where it was left.
         const kept = keptStorage();
         let report = null;
+        let reloading = true;
         try {
-          report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne);
+          // The stage owns the one result, after restoring storage and with the reload marker.
+          report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne, { notify: false });
+          // Refused before simulation (e.g. a replay in progress): leave the live game alone.
+          reloading = !!report;
+        } catch (error) {
+          console.warn('Stage audit failed', error);
         } finally {
           restoreStorage(kept);
         }
@@ -1168,9 +1174,9 @@
           type: 'audit-result',
           requestId: msg.requestId,
           report,
-          reloading: true
+          reloading
         }, '*');
-        location.reload();
+        if (reloading) location.reload();
       }
     });
 

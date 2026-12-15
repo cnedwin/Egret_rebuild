@@ -47,6 +47,27 @@ For an Egret Bones character, use `wing.setAttachment(hero, slotName, key)` to o
 2. Select a child bone on a moving chain and choose **物理跟随**. Adjust frequency, damping, inertia and the angle limit. Baking replaces that rotation track with editable keys. Duplicate the clip first to keep both versions. Playback needs no physics plug-in.
 3. Open **面部表情**. Combine existing eye and mouth attachments with local bone offsets. Choose **添加表情** or **更新表情**, then **保存动画**. With definitions named `blink` and `smile`, use `wing.setExpression(hero, 'blink', 0.14)` for a timed blink, `wing.setExpression(hero, 'smile')` to hold a smile and `wing.setExpression(hero, null)` to release it. The underlying animation keeps playing. A flat portrait needs separate facial parts or bones for independent features.
 
+### Direct a performance and hand off the character
+
+1. Select a saved action and a bone. In **生成动作** choose **AI · 精修当前骨骼的旋转** and name the copy. Describe the anticipation, contact and recovery. The assistant also receives 13 samples of the selected rotation and any sampled warnings for that joint. The copy keeps the other tracks and events. Corrections are limited to ±45° per key on continuous tracks of 0.2–12 seconds. Wing samples at 60 Hz and keeps the original and correction key times, coalescing keys within one microsecond. Reducing intermediate samples allows up to 0.025° of error at those samples.
+2. Choose **姿势 → 检查**. Select a warning to visit the affected joint and time. The check compares matching attachments against their setup winding, samples angular and position changes and flags collapsed or stretched triangles. It inspects up to 181 poses and shows at most 12 warnings. Check foot contact, overlaps and the loop by eye. A mirror or a fast gesture can legitimately trigger a warning.
+3. Use **用于场景** for TypeScript. Start from actual rig names. The example below assumes an idle clip, a wave and two named bones. The base clip owns events, attachments and deformation. Up to eight bone layers run before facial expressions and up to 32 ordered constraints. Skeleton Y points up. Angles are degrees and time is seconds.
+
+```ts
+const actor = wing.slot2d('hero', { x: 200, y: 350, width: 140, height: 210 });
+wing.setAnimationState(actor, 'idle', { mix: 0.12 });
+wing.setAnimationLayers(actor, [{ animation: 'wave', mask: ['arm'], weight: 0.8 }]);
+wing.setBoneConstraints(actor, [{ type: 'spring', bone: 'sleeve', frequency: 3, damping: 0.65 }]);
+```
+
+Pass null to clear each override. A live spring follows parent rotation. Use baking for timeline edits. Compatible actors can share bounded exact-pose geometry. Hiding a parent skips drawing while clocks advance.
+
+4. Save, then choose **导出角色包**. Extract the ZIP and open `preview.html` offline. It contains the saved snapshot. Keep `character.bones.json`, `character.atlas` and the PNG pages together. The manifest and SHA-256 checksums identify the files. Read `bones.guide.json` for the character’s names and API examples. The bundled `runtime/egret-bones.mjs` provides the pose evaluator and animation clock without a Wing installation. Supply a renderer to draw the resulting triangles. In another project choose **新建 / 导入 → 角色包** and select the ZIP. Wing validates the package and imports only character data and images. An empty animation set gets an editable idle clip. The archive limit is 48 MiB compressed and 80 MiB unpacked.
+
+Wing writes `.wing/studio/engine/bones.guide.json` beside the selected engine documentation when preparing a local 2D creation or edit. An edit includes names from up to eight readable rigs within a 64 KiB metadata budget. Use the local query below for other characters.
+
+**For agents** run `node tools/egret-guide.mjs --card wing-bones` from the repository. The local editor exposes a JSON reference with examples at `GET /api/bones/guide`. With the editor project key in the request header, use `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` for names, durations and markers, or `&view=review&clip=idle` for a saved clip report. Keep keys out of prompts. Check the installed declarations before using these methods. The character format is Egret Bones 1. Legacy Spine files remain read-only.
+
 ### Work in TypeScript
 
 - In **源代码**, filter, create or move TypeScript modules under `src/`. Wing converts older single-file projects in a new copy. Type `game.`, `wing.` or `wing.ui.` to see members and press Tab to complete. F12 opens a definition, Shift+F12 finds references and F2 renames a symbol. Ctrl/Cmd+I shows type information and Ctrl/Cmd+Shift+Space shows parameters. These actions are also in **导航**.

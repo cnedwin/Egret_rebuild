@@ -359,3 +359,31 @@ test('motion drafts become normal editable keys only after a versioned save', as
   for (const [k, v] of Object.entries(document.animations)) assert.deepEqual(result[k], v);
   await request('retro-motion', body, 409);
 });
+
+test('a local agent can enumerate actual clip and skin names without receiving artwork or event payloads', async t => {
+  const { request, url } = await project(t, false);
+  const { slotId, version, document } = await request('retro-rig', { create: true });
+  const guide = await (await fetch(new URL('/api/bones/guide', url()))).json();
+  assert.equal(guide.schema, 'egret.bones.guide/1');
+  const endpoint = url() + '/retro-rig?slotId=' + slotId + '&view=guide';
+  const { project: current } = await (await fetch(url())).json();
+  const response = await fetch(endpoint, { headers: { 'x-wing-project-key': current.projectKey } });
+  assert.equal(response.status, 200);
+  const card = await response.json();
+  assert.equal(card.version, version);
+  const inspect = name =>
+    fetch(endpoint.replace('view=guide', 'view=review&clip=' + encodeURIComponent(name)), {
+      headers: { 'x-wing-project-key': current.projectKey }
+    });
+  const report = await (await inspect('idle')).json();
+  assert.equal(report.version, version);
+  assert.ok(report.review.samples > 1 && report.review.triangles > 0);
+  assert.equal((await inspect('__proto__')).status, 400);
+  assert.deepEqual(card.clips.map(c => c.name).sort(), Object.keys(document.animations).sort());
+  assert.deepEqual(
+    card.bones.map(b => b.name),
+    document.bones.map(b => b.name)
+  );
+  assert.ok(card.skins.some(s => s.name === 'default'));
+  assert.doesNotMatch(JSON.stringify(card), /_wing|data:image|pageUrls|atlasUrl|triangles|games-live|projectKey/);
+});

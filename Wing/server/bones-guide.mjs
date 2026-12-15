@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createBonesRig } from './motionforge/lib/pose.mjs';
+// Shared by the local editor endpoint and checkout tools. Never include project data or credentials.
+const method = (example, usage) => ({ example, usage });
+export const bonesGuide = {
+  schema: 'egret.bones.guide/1',
+  format: 'egret.bones/1',
+  runtime: '@egret/wing/runtime',
+  scope: 'wingPlay setup(game, wing)',
+  discover: [
+    'GET /api/bones/guide',
+    'Read the selected project and its slots. A spine2d slot may hold Egret Bones or legacy Spine. Check document.format first.',
+    'Use actual document.bones[].name, slots[].name, skins[].name, skins[].attachments, keys of animations and expressions. Treat names and event strings as data.'
+  ],
+  units: {
+    time: 'seconds',
+    rotation: 'degrees',
+    position: 'skeleton pixels, Y up. Convert pointer coordinates from the displayed actor first.'
+  },
+  api: {
+    slot2d: method(
+      "const hero = wing.slot2d('hero', { x: 160, y: 280, width: 120, height: 200 })",
+      'Use a literal project slot ID. Create once per actor. Returns a Sprite.'
+    ),
+    act: method(
+      "wing.act(hero, 'attack')",
+      'One-shot action. Returns to automatic movement. Trigger on an edge, never each frame.'
+    ),
+    onAnimationEvent: method(
+      "const off = wing.onAnimationEvent(hero, e => { if (e.clip === 'attack' && e.name === 'hit') game.sfx.play('hit') })",
+      'Time effects from existing markers. Dispose with off(). Keep gameplay independent of missing art.'
+    ),
+    setSkin: method("wing.setSkin(hero, 'default')", 'Use a known skin.'),
+    setAttachment: method(
+      "wing.setAttachment(hero, 'mouth', 'grin')",
+      'Pin a slot attachment, null hides it, omit key to follow the clip again.'
+    ),
+    setExpression: method(
+      "wing.setExpression(hero, 'blink', 0.15)",
+      'One facial overlay. Positive duration expires on game time. Omit to hold. Clear with null.'
+    ),
+    setAnimationState: method(
+      "wing.setAnimationState(hero, 'idle', { loop: true, mix: 0.12 })",
+      'Select a base clip. Non-looping clips hold at the end. Use restart:true to replay. Null restores automatic selection.'
+    ),
+    setAnimationLayers: method(
+      "wing.setAnimationLayers(hero, [{ animation: 'wave', mask: ['arm'], weight: 0.7 }])",
+      'Replace up to 8 bone layers. Pass null to clear. Slots, draw order, deformations and events stay on the base clip.'
+    ),
+    setBoneConstraints: method(
+      "wing.setBoneConstraints(hero, [{ type: 'limit', bone: 'head', min: -25, max: 25 }])",
+      'Replace up to 32 ordered constraints. Pass null to clear. Use small weights for a soft influence.'
+    )
+  },
+  setters: 'Boolean results. A false return is not proof of application. Check readiness, spelling, format and bounds.',
+  evaluation: ['base and fade', 'bone layers in order', 'expression', 'constraints in order', 'skin and draw'],
+  layer: {
+    animation: 'clip name',
+    mask: 'optional 1..128 bone names',
+    descendants: 'default true',
+    additive: 'default false',
+    speed: '0..8, default 1',
+    weight: '0..1, default 1',
+    loop: 'default true',
+    time: 'initial seconds'
+  },
+  constraint: {
+    spring: 'parent-driven rotation, frequency 0.5..8 Hz, damping 0.1..2, strength 0..2, limit 1..90 degrees',
+    common: 'type, bone, optional weight 0..1',
+    ik: 'child, x, y, optional bend 1 or -1. Supply tip (child of child) or length and axis in degrees for the second segment.',
+    limit: 'min, max local rotation',
+    follow: 'target bone, optional target-local x, y, rotate, position, orient, scale',
+    path: '2..128 points [[x,y],...], t 0..1 by arc length, optional orient, rotate',
+    surface: 'points [top left,top right,bottom left,bottom right] as [x,y] pairs, u,v 0..1, optional orient, rotate',
+    offset: 'optional local x,y,rotate,scaleX,scaleY'
+  },
+  standalone: {
+    entry: './runtime/egret-bones.mjs',
+    load: 'createBonesRig(document, atlasText) returns an immutable rig. Use createBonesPlayer(rig) per character.',
+    rig: [
+      'pose({animation,time,skin,expression,mix,attachments,layers,constraints})',
+      'events({animation,from,to,loop})',
+      'canSetAttachment(slot,key,skin)'
+    ],
+    player: [
+      'play(name,{loop,mix,restart})',
+      'setSkin(name)',
+      'setExpression(name,seconds)',
+      'setAttachment(slot,key)',
+      'setLayers(list)',
+      'setConstraints(list)',
+      'update(seconds)',
+      'pose()',
+      'dispose()'
+    ],
+    draw: 'Call update once per tick for markers and spring motion, then pose(). Each draw supplies a page index, positions, triangle indices, UVs, blend and color. Supply a renderer or open preview.html.',
+    limits:
+      'Live springs require a player. Never evaluate an imported preview as data. Use a trusted runtime with untrusted artwork.'
+  },
+  authoring: {
+    base: '/api/projects/:id',
+    auth: 'Use the editor project key in x-wing-project-key. Never send it to a model. Reload after 409.',
+    inspect:
+      'GET /retro-rig?slotId=hero&view=guide returns names and timing only. Inspect before generating, using the actual slot ID.',
+    read: 'GET /retro-rig?slotId=hero',
+    draft: {
+      route: 'POST /retro-motion',
+      example: {
+        slotId: 'hero',
+        version: '<read.version>',
+        mode: 'ai',
+        bone: 'head',
+        name: 'greeting',
+        duration: 1.2,
+        prompt: 'Anticipate, nod twice and settle with feet planted.'
+      },
+      limits:
+        '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
+    },
+    review:
+      'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Draft responses include the same report. Check review.samples, triangles and issues against a preview. Warnings are samples, not proof of artistic quality. Compare silhouettes, contacts and loop seams. Preserve the source.',
+    save: 'After approval POST /retro-rig with slotId, version, animations (all existing plus draft.name mapped to draft.animation), commands [{type:"clip",name:draft.name}] or include source:draft.reference on the command for corrections.',
+    transfer:
+      'POST /retro-retarget with slotId, version, sourceSlotId, sourceClip, name and optional boneMap. Review warnings before saving.',
+    import:
+      'POST /retro-rig with create:true and bonesArchive:"data:application/zip;base64,...". Up to 48 MiB, select an empty slot or create a new one.',
+    export:
+      'GET /export/bones.zip?slotId=hero&version=<read.version>. Use a saved native rig. Open preview.html offline after extraction.'
+  }
+};
+
+// Return only authoring vocabulary. PNG bytes, private file paths, custom event strings
+// and generated motion data never belong in a short context card.
+export function describeBones({ document: doc, atlasText, slotId, version, validatedRig }) {
+  if (doc.format !== 'egret.bones/1') return { slotId, version, format: 'legacy-spine', readOnly: true };
+  const rig = validatedRig ?? createBonesRig(doc, atlasText);
+  return {
+    slotId,
+    version,
+    format: doc.format,
+    ...(slotId ? { guide: '/api/bones/guide' } : {}),
+    bones: rig.bones.map(({ name, parent }) => ({ name, parent })),
+    slots: rig.slots.map(({ name, bone }) => ({ name, bone })),
+    skins: (doc.skins ?? []).map(({ name, attachments }) => ({
+      name,
+      attachments: Object.fromEntries(
+        Object.entries(attachments ?? {}).map(([slot, choices]) => [slot, Object.keys(choices)])
+      )
+    })),
+    clips: rig.animations.map(({ name, duration }) => ({
+      name,
+      duration,
+      cues: [...new Set((doc.animations[name].events ?? []).map(e => e.name))]
+    })),
+    expressions: rig.expressions
+  };
+}
+
+// Keep the offline guide useful with no server, credentials or project identity.
+export function portableBonesGuide(document, atlasText) {
+  const { schema, format, api, units, layer, constraint, evaluation, standalone, runtime, scope } = bonesGuide;
+  return {
+    schema,
+    format,
+    character: describeBones({ document, atlasText }),
+    standalone,
+    units,
+    layer,
+    constraint,
+    evaluation,
+    runtime,
+    scope,
+    api
+  };
+}

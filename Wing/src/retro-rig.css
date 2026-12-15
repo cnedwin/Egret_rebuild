@@ -547,7 +547,7 @@
 }
 
 .rr-shell .rr-create {
-  width: min(500px, 94%);
+  width: min(580px, 94%);
   max-width: 100%;
   align-items: stretch;
   gap: 14px;
@@ -726,6 +726,9 @@
   }
 }
 
+.rr-create .rr-create-modes {
+  flex-wrap: wrap;
+}
 .rr-create .rr-create-modes button {
   flex: 1 1 auto;
 }

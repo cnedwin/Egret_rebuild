@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Generate key poses only. The same MotionForge compiler handles the easing
 // and rest keys of local gestures, agent drafts and generated characters.
+import { correctionPlan, reviewMotion } from './retro-motion-review.mjs';
 import { compileMotion } from './motionforge/lib/motion.mjs';
 import { askOnce, TableAdviceError } from './table-advice.mjs';
 
@@ -10,6 +11,7 @@ const instruction = [
   'Use the supplied b-number IDs. Use 2-16 strictly increasing normalized times between 0 and 1 excluding endpoints.',
   'Local offsets from setup: rotate in degrees (-180..180), x and y in fractions of character height (-0.5..0.5), y up. Use only these channels.',
   'MotionForge inserts rest poses at both ends and interpolates each channel separately. Ease into each pose with smooth, in, out, linear or sharp.',
+  'When reference is present EDIT ONLY THE FOCUS ROTATION. Its rotation array holds local offsets at 13 equally spaced instants, including both endpoints. Return small additive corrections (rotate only, up to 45 degrees in magnitude, no other bone). Do not repeat the existing angles. Respect contacts, preserve timing and soften any warning near the indicated time in seconds. All other motion is preserved.',
   'Give the focus bone a clear gesture. Use anticipation, a readable main pose, follow-through and a small settle.',
   'Coordinate parents and children with slight timing offsets. Keep planted feet steady unless the action calls for movement. Omit unchanged channels.'
 ].join(' ');
@@ -112,7 +114,7 @@ export async function proposeMotion(request, source, byok, signal) {
   signal?.throwIfAborted();
   const doc = source.document;
   if (
-    !only(request, ['slotId', 'version', 'mode', 'name', 'duration', 'bone', 'prompt']) ||
+    !only(request, ['slotId', 'version', 'mode', 'name', 'duration', 'bone', 'prompt', 'reference']) ||
     request.slotId !== source.slotId ||
     doc.format !== 'egret.bones/1'
   )
@@ -136,6 +138,8 @@ export async function proposeMotion(request, source, byok, signal) {
     throw invalid();
   const height = doc.skeleton.height;
   if (!Number.isFinite(height) || height <= 0 || height > 100000) throw invalid();
+  if (request.reference !== undefined && mode !== 'ai') throw invalid();
+  const plan = request.reference === undefined ? null : correctionPlan(source, request.reference, bone, duration);
   let summary, keys;
   if (mode === 'ai') {
     // IDs prevent model output from inventing bone names or addressing another asset.
@@ -153,7 +157,7 @@ export async function proposeMotion(request, source, byok, signal) {
     try {
       const response = await askOnce(
         byok,
-        JSON.stringify({ bones, focus: ids.get(bone), height, duration, prompt }),
+        JSON.stringify({ bones, focus: ids.get(bone), height, duration, prompt, reference: plan?.context }),
         instruction,
         [],
         signal
@@ -162,6 +166,17 @@ export async function proposeMotion(request, source, byok, signal) {
       if (typeof response !== 'string' || response.length > 32768) throw failed();
       const data = JSON.parse(response.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
       keys = checkKeys(data, bones, ids.get(bone));
+      if (
+        plan &&
+        keys.some(
+          ({ pose }) =>
+            Object.keys(pose).length !== 1 ||
+            !Object.hasOwn(pose, bone) ||
+            !only(pose[bone], ['rotate']) ||
+            Math.abs(pose[bone].rotate) > 45
+        )
+      )
+        throw failed();
       summary = data.summary.trim();
     } catch (error) {
       signal?.throwIfAborted();
@@ -177,5 +192,14 @@ export async function proposeMotion(request, source, byok, signal) {
     { clips: [{ name, duration, keys }] },
     { height, bones: doc.bones.map(b => b.name), slots: {} }
   );
-  return { name, animation: animations[name], summary, version: source.version };
+  const animation = plan ? plan.apply(animations[name]) : animations[name];
+  const review = reviewMotion(source, animation);
+  return {
+    name,
+    animation,
+    summary,
+    version: source.version,
+    review,
+    ...(plan ? { reference: request.reference } : {})
+  };
 }

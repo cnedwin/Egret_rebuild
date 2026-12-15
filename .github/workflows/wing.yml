@@ -36,21 +36,26 @@ jobs:
 
   test:
     if: github.ref_type != 'tag' && !inputs.tag && !inputs.source_commit
-    name: Wing tests (${{ matrix.os }}, part ${{ matrix.part }} of 4)
+    name: Wing tests (${{ matrix.os }}, part ${{ matrix.part }} of ${{ matrix.total }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # The tests run in four parts at once, shared out by how long each took (`Wing/scripts/test-shard.mjs`).
-        part: [1, 2, 3, 4]
+        # Keep one browser process per test file. Windows software rendering
+        # can take over six minutes for the studio replay alone.
+        part: [1, 2, 3, 4, 5, 6]
+        exclude:
+          - { os: ubuntu-latest, part: 5 }
+          - { os: ubuntu-latest, part: 6 }
         include:
-          # The browser cases skip themselves without a browser, so each runner names the one it has.
           - os: ubuntu-latest
+            total: 4
             browser: /usr/bin/google-chrome
           - os: windows-latest
+            total: 6
             browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
     runs-on: ${{ matrix.os }}
-    # A Windows runner's browser tests may take twice as long as on its last run: a part has about twice its usual time.
+    # Keep the same job deadline and run the full suite on each OS.
     timeout-minutes: 20
     defaults:
       run:
@@ -74,7 +79,7 @@ jobs:
       - run: test -f "$WING_TEST_BROWSER_EXE"
       # The runner's browser version, WebGL renderer and WebGPU, for a log to tell a runner without a GPU from a fault.
       - run: node scripts/browser-info.mjs
-      - run: node scripts/test-shard.mjs ${{ matrix.part }}/4
+      - run: node scripts/test-shard.mjs ${{ matrix.part }}/${{ matrix.total }}
 
   windows-installer:
     if: (github.ref_type != 'tag' || github.repository == 'cnedwin/Egret_rebuild') && !inputs.tag && !inputs.source_commit

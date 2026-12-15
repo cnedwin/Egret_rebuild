@@ -277,9 +277,19 @@ export function commitSources(target, { files, added }, workspace, memory, bundl
       remember(file);
       if (content === null) fs.unlinkSync(file);
       else {
-        const created = fs.mkdirSync(path.dirname(file), { recursive: true });
-        if (created) {
-          for (let p = path.dirname(file); p !== path.dirname(created); p = path.dirname(p)) made.push(p);
+        // Walk the validated project-relative components once. A recursive
+        // mkdir can return a Windows namespaced path. Walking up to that
+        // spelling from an ordinary drive path would never leave the root.
+        let parent = dir;
+        for (const part of name.split('/').slice(0, -1)) {
+          parent = path.join(parent, part);
+          const stat = fs.lstatSync(parent, { throwIfNoEntry: false });
+          if (stat) {
+            if (!stat.isDirectory()) invalid(name);
+            continue;
+          }
+          fs.mkdirSync(parent);
+          made.push(parent);
         }
         replace(file, content, before.get(file)?.mode);
       }
@@ -310,7 +320,7 @@ export function commitSources(target, { files, added }, workspace, memory, bundl
           failed.push(path.relative(dir, file));
         }
       }
-      for (const directory of made) {
+      for (const directory of made.reverse()) {
         try {
           fs.rmdirSync(directory);
         } catch {}

@@ -4,6 +4,41 @@
 import type { CancellationSignal, DisplayObject, Graphics, PlayGame, PlayOptions, Scope, Sprite } from '@egret/2d';
 import type { Play3DGame, Play3DOptions, PlayThing3D } from '@egret/3d';
 
+/** One masked bone overlay on an Egret Bones actor. Clocks are in seconds. */
+export interface WingAnimationLayer {
+  readonly animation: string;
+  /** Omit to affect all bones. Named roots include descendants unless explicitly disabled. */
+  readonly mask?: readonly string[];
+  readonly descendants?: boolean;
+  readonly weight?: number;
+  readonly additive?: boolean;
+  readonly loop?: boolean;
+  readonly speed?: number;
+  readonly time?: number;
+}
+
+export type WingBonePoint = readonly [number, number];
+/** Skeleton coordinates have Y up. Angles are degrees and weights are in [0, 1]. */
+export type WingBoneConstraint = Readonly<{ bone: string; weight?: number }> &
+  (
+    | Readonly<{ type: 'offset'; x?: number; y?: number; rotate?: number; scaleX?: number; scaleY?: number }>
+    | Readonly<{ type: 'limit'; min: number; max: number }>
+    | Readonly<{ type: 'spring'; frequency?: number; damping?: number; strength?: number; limit?: number }>
+    | (Readonly<{ type: 'ik'; child: string; x: number; y: number; bend?: -1 | 1 }> &
+        (Readonly<{ tip: string; length?: never; axis?: never }> | Readonly<{ tip?: never; length?: number; axis?: number }>))
+    | Readonly<{ type: 'follow'; target: string; x?: number; y?: number; rotate?: number; position?: boolean; orient?: boolean; scale?: boolean }>
+    | Readonly<{ type: 'path'; points: readonly WingBonePoint[]; t: number; orient?: boolean; rotate?: number }>
+    | Readonly<{ type: 'surface'; points: readonly [WingBonePoint, WingBonePoint, WingBonePoint, WingBonePoint]; u: number; v: number; orient?: boolean; rotate?: number }>
+  );
+
+export interface WingAnimationStateOptions {
+  /** Defaults to true. A non-looping state holds its final frame until changed or cleared. */
+  readonly loop?: boolean;
+  /** Transition duration in seconds. Defaults to 0.12. */
+  readonly mix?: number;
+  readonly restart?: boolean;
+}
+
 /** A value a tuning parameter holds. */
 export type WingTuneValue = number | string | boolean;
 
@@ -408,6 +443,16 @@ export interface WingContext<Game = PlayGame> {
    * Returns true when applied. The last request during loading is held and returns false.
    */
   setExpression(thing: Sprite, name?: string | null, durationSeconds?: number): boolean;
+  /**
+   * Replace up to 32 ordered constraints, or clear with null. Path and IK targets use skeleton space.
+   * Surface corners are top left, top right, bottom left, bottom right. Follow offsets use target-local axes.
+   * This and the animation controls return true on application. During loading the last request is held and returns false.
+   */
+  setBoneConstraints(thing: Sprite, list: readonly WingBoneConstraint[] | null): boolean;
+  /** Replace up to eight masked bone layers. Null clears them. Base actions own events and attachments. */
+  setAnimationLayers(thing: Sprite, list: readonly WingAnimationLayer[] | null): boolean;
+  /** Hold an exact base clip. Null restores automatic locomotion. Calling act also leaves this state. */
+  setAnimationState(thing: Sprite, clip: string | null, options?: WingAnimationStateOptions): boolean;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

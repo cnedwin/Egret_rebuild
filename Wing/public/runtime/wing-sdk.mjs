@@ -1922,6 +1922,7 @@ function createWingController(mode, initialConfig, kit = null) {
     holder.spineRig = null;
     holder.wantedAttachments?.clear();
     holder.wantedExpression = undefined;
+    holder.controls = holder.animationState = undefined;
   }
   function* eachSlotHolder() {
     for (const group of slotHolders.values()) {
@@ -3584,6 +3585,40 @@ function createWingController(mode, initialConfig, kit = null) {
 
   const isBonesUrl = url => typeof url === 'string' && /\.bones\.json(?:[?#]|$)/i.test(url);
 
+  // Only the last request per type survives loading. Bound and copy nested
+  // masks and points so later game mutations cannot edit a pending request.
+  function setRigControls(thing, method, list, max) {
+    const h = actorHolders.get(thing);
+    if (!h || thing.isDisposed || thing.removed || (list !== null && (!Array.isArray(list) || list.length > max)))
+      return false;
+    const player = h.spineRig?.player;
+    if (player?.[method]) return player[method](list);
+    if (h.spineRig || !isBonesUrl(slotFile(h.slotId, false))) return false;
+    if (!list?.length) {
+      if (h.controls) delete h.controls[method];
+      return false;
+    }
+    let remaining = 16384;
+    function copy(value, depth) {
+      if (--remaining < 0 || depth > 4) throw Error();
+      if (Number.isFinite(value) || typeof value === 'boolean') return value;
+      if (typeof value === 'string' && value.length <= 256) return value;
+      if (Array.isArray(value) && value.length <= 128) return value.map(item => copy(item, depth + 1));
+      if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value)))
+        throw Error();
+      const keys = Object.keys(value);
+      if (keys.length > 16 || keys.some(key => key.length > 32 || Object.hasOwn(Object.prototype, key))) throw Error();
+      return Object.fromEntries(keys.map(key => [key, copy(value[key], depth + 1)]));
+    }
+    try {
+      const snapshot = copy(list, 0);
+      (h.controls ??= {})[method] = snapshot;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
   // Resolve early requests once the actual atlas is known, before the first mesh is drawn.
   function applyWardrobe(holder, actor) {
     if (holder.wantedSkin && actor.setSkin) {
@@ -3591,6 +3626,15 @@ function createWingController(mode, initialConfig, kit = null) {
         actor.setSkin(holder.wantedSkin);
       } catch {
         holder.wantedSkin = null;
+      }
+    }
+    if (actor.setLayers) {
+      for (const [method, list] of Object.entries(holder.controls ?? {})) actor[method](list);
+      holder.controls = undefined;
+      const state = holder.animationState;
+      if (state) {
+        if (actor.clips.includes(state.name)) actor.play(state.name, state.options);
+        else holder.animationState = undefined;
       }
     }
     if (holder.wantedExpression && actor.setExpression) {
@@ -3698,7 +3742,7 @@ function createWingController(mode, initialConfig, kit = null) {
               return;
             }
             const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
-            if (idleClip) player.play(idleClip, { mix: 0 });
+            if (idleClip && !(bones && holder.animationState)) player.play(idleClip, { mix: 0 });
             if (!bones) applyWardrobe(holder, player);
           } catch (error) {
             player?.dispose();
@@ -5265,6 +5309,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       for (const h of eachSlotHolder()) {
         if (h.container !== thing) continue;
+        h.animationState = undefined;
         h.pendingClip = name;
         if (moveKind(name) === 'hit') h.hurtTimer = 0.3;
         else h.actionTimer = 0.28;
@@ -5290,6 +5335,44 @@ function createWingController(mode, initialConfig, kit = null) {
         return false;
       }
       return false;
+    },
+    setBoneConstraints(thing, list) {
+      return setRigControls(thing, 'setConstraints', list, 32);
+    },
+    setAnimationLayers(thing, list) {
+      return setRigControls(thing, 'setLayers', list, 8);
+    },
+    setAnimationState(thing, name, options = {}) {
+      const h = actorHolders.get(thing);
+      if (
+        !h ||
+        thing.isDisposed ||
+        thing.removed ||
+        (name !== null && (typeof name !== 'string' || !name || name.length > 256))
+      )
+        return false;
+      const player = h.spineRig?.player;
+      if (h.spineRig ? !player?.setLayers : !isBonesUrl(slotFile(h.slotId, false))) return false;
+      if (
+        !options ||
+        typeof options !== 'object' ||
+        Array.isArray(options) ||
+        Object.keys(options).some(k => !['mix', 'restart', 'loop'].includes(k))
+      )
+        return false;
+      const { loop = true, restart = false, mix = 0.12 } = options;
+      if (typeof loop !== 'boolean' || typeof restart !== 'boolean' || !Number.isFinite(mix) || mix < 0) return false;
+      if (name !== null) {
+        const settings = { loop, restart, mix };
+        if (player) {
+          if (!player.clips.includes(name)) return false;
+          player.play(name, settings);
+        }
+        h.animationState = { name, options: settings };
+      } else h.animationState = undefined;
+      h.pendingClip = null;
+      if (h.spineRig) h.spineRig.playing = false;
+      return Boolean(player);
     },
     setExpression(thing, name, seconds) {
       const h = actorHolders.get(thing);
@@ -6834,7 +6917,8 @@ function createWingController(mode, initialConfig, kit = null) {
           if (rig.player) {
             const player = rig.player;
             const pick = names => matchClipKey(player.clips, names);
-            const action = h.pendingClip;
+            const manual = Boolean(player.setLayers && h.animationState);
+            const action = manual ? null : h.pendingClip;
             h.pendingClip = null;
             if (action) {
               const exact =
@@ -6853,7 +6937,7 @@ function createWingController(mode, initialConfig, kit = null) {
                 rig.playing = kind !== 'idle';
               }
             }
-            if (!rig.playing) {
+            if (!manual && !rig.playing) {
               const steady =
                 (isMoving ? pick(['move', 'run', 'walk']) : null) ??
                 pick(['idle', 'stand', 'wait', 'rest']) ??
@@ -7533,7 +7617,7 @@ function createWingController(mode, initialConfig, kit = null) {
     async replayRecentInputs(seconds = 5, clip) {
       return replay.start(seconds, clip);
     },
-    async runAutomatedAudit(stepCallback) {
+    async runAutomatedAudit(stepCallback, { notify = true } = {}) {
       // Runs a deterministic 4-persona rapid probe over ~150 frames
       if (!runtime.rawGame || !stepCallback || runtime.replaying) return null;
       const wasStudioPaused = runtime.pausedByStudio;
@@ -7699,7 +7783,7 @@ function createWingController(mode, initialConfig, kit = null) {
         personas: results,
         capturedAt: new Date().toISOString()
       };
-      postToWorkbench('audit-completed', { report });
+      if (notify) postToWorkbench('audit-completed', { report });
       return report;
     }
   };

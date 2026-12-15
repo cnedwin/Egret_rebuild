@@ -48,6 +48,27 @@ wing.act(hero, 'attack')
 2. 在运动中的骨骼链上选一根子骨骼，打开「物理跟随」，调整弹性频率、阻尼、惯性和偏转上限。烘焙后会替换该骨骼的旋转轨道，关键帧仍可编辑。要保留两个版本，先复制动作。播放时无需物理插件。
 3. 打开「面部表情」，把眼、嘴等已有附件与局部骨骼偏移组合起来。先点「添加表情」或「更新表情」，再点「保存动画」。假设已定义 `blink` 和 `smile`，用 `wing.setExpression(hero, 'blink', 0.14)` 短暂眨眼，用 `wing.setExpression(hero, 'smile')` 保持微笑，用 `wing.setExpression(hero, null)` 清除。原动作会持续播放。整张头像需要先准备独立的五官部件或骨骼，才能分别控制。
 
+### 精修动作并独立交付角色
+
+1. 选中已保存的动作和一根骨骼，在「生成动作」中选「AI · 精修当前骨骼的旋转」，为副本命名。可以描述起势、接触和收势。助手会额外收到该骨骼的 13 个旋转样本和抽检提示。副本保留其他轨道与事件。支持 0.2 到 12 秒的连续旋转轨道，每个修正关键帧最多增减 45°。按 60 Hz 采样，保留原关键帧与修正关键帧的时间点，合并相差不足一微秒的时间点。精简中间关键帧时，采样点的角度误差不超过 0.025°。
+2. 点「姿势 → 检查」，选择提示即可定位骨骼和时间。检查会比较相同附件与初始姿势的三角形朝向，抽查旋转与位移速度、网格塌陷与拉伸。最多抽检 181 个姿势，显示 12 条提示。请再检查脚底接触、遮挡和动作衔接。刻意设计的镜像或快速动作也可能触发提示。
+3. 点「用于场景」插入 TypeScript。下面的例子假设角色已有待机、挥手动作和两根指定骨骼，请按实际名称替换。主动作控制事件、附件和网格变形，随后依次计算最多 8 层骨骼动画、表情和最多 32 个约束。骨架 Y 轴向上，角度用度，时间用秒。
+
+```ts
+const actor = wing.slot2d('hero', { x: 200, y: 350, width: 140, height: 210 });
+wing.setAnimationState(actor, 'idle', { mix: 0.12 });
+wing.setAnimationLayers(actor, [{ animation: 'wave', mask: ['arm'], weight: 0.8 }]);
+wing.setBoneConstraints(actor, [{ type: 'spring', bone: 'sleeve', frequency: 3, damping: 0.65 }]);
+```
+
+给对应方法传 null 可解除覆盖。实时弹簧跟随父骨骼旋转，想在时间轴上调整时可选择烘焙。同骨架同姿势的角色可以共享有容量上限的几何缓存。隐藏父节点会跳过绘制，动作时钟继续推进。
+
+4. 保存以后点「导出角色包」，解压 ZIP，离线打开 `preview.html` 查看保存快照。保留同一目录中的 `character.bones.json`、`character.atlas` 和所有 PNG。清单和 SHA-256 文件可以核对内容。`bones.guide.json` 含角色实际名称和接口示例。随包的 `runtime/egret-bones.mjs` 提供姿势求值与播放时钟，无需安装 Wing。接入自己的渲染器即可绘制输出的三角形。在另一工程点「新建 / 导入 → 角色包」，选择 ZIP。Wing 校验文件后只导入角色数据和贴图。没有动作的角色会补上可编辑的空待机动作。压缩包上限 48 MiB，展开后合计最多 80 MiB。
+
+为本地 Agent 准备 2D 创作或编辑工作区时，Wing 会在所选引擎的文档旁写入 `.wing/studio/engine/bones.guide.json`。编辑时还会在 64 KiB 预算内附上最多八个可读取角色的名称表。其余角色可按下文单独查询。
+
+**Agent 用法**可在仓库运行 `node tools/egret-guide.mjs --card wing-bones`。向本地编辑器请求 `GET /api/bones/guide` 获取 JSON 参考和示例。在请求头中带上编辑器项目密钥，访问 `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` 获取角色名称表、时长和事件标记，或用 `&view=review&clip=idle` 获取已保存动作的检查报告。密钥不要放入提示词。使用接口前请核对当前安装的类型声明。角色包采用白鹭龙骨 1 格式，旧 Spine 文件仍为只读。
+
 ### 直接改 TypeScript
 
 - 在「源代码」中筛选、新建或移动 `src/` 下的 TypeScript 模块。旧单文件工程会先转换到新副本。输入 `game.`、`wing.` 或 `wing.ui.` 查看成员，按 Tab 补全。F12 跳到定义，Shift+F12 查引用，F2 重命名符号。Ctrl/Cmd+I 看类型，Ctrl/Cmd+Shift+空格看参数。也可以用「导航」菜单。

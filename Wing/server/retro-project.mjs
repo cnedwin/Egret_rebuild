@@ -4,6 +4,7 @@ import { createBonesRig } from './motionforge/lib/pose.mjs';
 import { adaptRetarget, planRetarget } from './retro-retarget.mjs';
 import { generateAgentBonesCharacter, retargetBonesAnimation } from './bones-character.mjs';
 import { generateArtworkCharacter } from './bones-artwork.mjs';
+import { readBonesZip, writeBonesZip } from './retro-bones-export.mjs';
 import { importDragonBones } from './dragonbones-import.mjs';
 import { decodePng } from './motionforge/lib/png.mjs';
 import { editRig } from './retro-rig-edit.mjs';
@@ -163,7 +164,7 @@ function slotOf(data, id) {
 
 // Copies can still refer to their template's URL. Like the stage, resolve all of
 // their assets locally, never by following the old project or fetching a URL.
-function rigFor(project, slot) {
+function rigFor(project, slot, includePages = true) {
   const { dir, id } = project;
   const fork = parse(readBytes(dir, 'wing.project.json', 4 * MiB)).forkedFrom;
   const hash = createHash('sha256').update(JSON.stringify(slot));
@@ -218,14 +219,40 @@ function rigFor(project, slot) {
     if (!area || area > pixels) invalid('图集贴图尺寸超出预览范围。');
     pixels -= area;
     remaining -= png.length;
-    pages[name] = 'data:image/png;base64,' + png.toString('base64');
+    if (includePages) pages[name] = 'data:image/png;base64,' + png.toString('base64');
   }
-  const result = { projectId: id, slotId: slot.id, document, atlasText, pages, version: hash.digest('hex') };
+  const result = {
+    projectId: id,
+    slotId: slot.id,
+    document,
+    atlasText,
+    ...(includePages ? { pages } : { validatedRig: rig }),
+    version: hash.digest('hex')
+  };
   return { relative, result };
 }
 
 export function readRetroRig(project, slotId) {
   return rigFor(project, slotOf(slotsOf(project.dir), slotId)).result;
+}
+
+// Motion tools need identical asset validation and versioning, but no encoded textures.
+// Keep the evaluated rig local to the server and reuse it for brief character cards.
+export function readRetroMotionSource(project, slotId) {
+  return rigFor(project, slotOf(slotsOf(project.dir), slotId), false).result;
+}
+
+export function exportBonesZip(project, slotId, version) {
+  if (!/^[0-9a-f]{64}$/.test(version)) invalid('请提供已保存的骨骼版本。');
+  const saved = readRetroRig(project, slotId);
+  if (saved.version !== version) stale();
+  if (saved.document.format !== 'egret.bones/1' || saved.document.skeleton?.spine || !saved.document._wingBonesMeta)
+    invalid('独立角色包仅支持白鹭龙骨。');
+  try {
+    return writeBonesZip(saved);
+  } catch (error) {
+    invalid(error.message);
+  }
 }
 
 const channels = new Set(['rotate', 'translatex', 'translatey', 'scalex', 'scaley']);
@@ -363,6 +390,45 @@ function importLegacy(input, scratch) {
   };
 }
 
+// Only the validated rig, atlas text and page bytes enter the scratch directory.
+// Allocate new physical names here, keeping the original atlas lookup keys.
+function importArchive(input, scratch) {
+  const { document, atlasText, pages } = readBonesZip(input, parse);
+  const assets = path.join(scratch, 'assets');
+  const stem = 'bones-' + randomUUID();
+  const base = '/games-live/retro-base/assets/' + stem;
+  const pageUrls = {};
+  const previewUrl = base + '-0.png';
+  fs.mkdirSync(assets);
+  let index = 0;
+  for (const [name, data] of pages) {
+    const suffix = '-' + index++ + '.png';
+    fs.writeFileSync(path.join(assets, stem + suffix), data, { flag: 'wx' });
+    pageUrls[name] = base + suffix;
+  }
+  const animations = Object.keys(document.animations);
+  document._wingBonesMeta = {
+    ...document._wingBonesMeta,
+    generator: 'archive',
+    atlasUrl: base + '.atlas',
+    pageUrls,
+    textureUrl: previewUrl,
+    previewUrl
+  };
+  const text = JSON.stringify(document) + '\n';
+  if (Buffer.byteLength(text) > 8 * MiB) invalid('导入后的骨架超过 8 MiB。');
+  fs.writeFileSync(path.join(assets, stem + '.atlas'), atlasText, { flag: 'wx' });
+  fs.writeFileSync(path.join(assets, stem + '.bones.json'), text, { flag: 'wx' });
+  return {
+    url: base + '.bones.json',
+    previewUrl,
+    animations,
+    boneCount: document.bones.length,
+    provider: 'Egret Bones ZIP',
+    runtime: 'Egret Bones 1'
+  };
+}
+
 function retarget(project, result, command) {
   if (
     !record(command) ||
@@ -437,15 +503,14 @@ async function createRig(workspace, source, body, busy) {
       prompt: body.prompt?.trim() || prior?.prompt || prior?.label || '基础角色',
       byok: null
     };
-    if (body.dragonBones !== undefined && body.artwork !== undefined) invalid('请选择一种导入方式。');
+    if ([body.bonesArchive, body.dragonBones, body.artwork].filter(input => input !== undefined).length > 1)
+      invalid('请选择一种导入方式。');
     let rig;
     try {
-      rig =
-        body.dragonBones !== undefined
-          ? importLegacy(body.dragonBones, scratch)
-          : body.artwork !== undefined
-            ? await generateArtworkCharacter(options, body.artwork)
-            : await generateAgentBonesCharacter(options);
+      if (body.bonesArchive !== undefined) rig = importArchive(body.bonesArchive, scratch);
+      else if (body.dragonBones !== undefined) rig = importLegacy(body.dragonBones, scratch);
+      else if (body.artwork !== undefined) rig = await generateArtworkCharacter(options, body.artwork);
+      else rig = await generateAgentBonesCharacter(options);
     } catch (error) {
       invalid(error.message);
     }
@@ -461,7 +526,7 @@ async function createRig(workspace, source, body, busy) {
       text.replaceAll('/games-live/retro-base/', () => '/games-live/' + encodeURIComponent(target.id) + '/');
     const slot = matches[0] ?? {
       id: slotId,
-      label: body.dragonBones ? '龙骨角色' : body.artwork ? '原画角色' : '基础角色',
+      label: body.bonesArchive ? '独立角色' : body.dragonBones ? '龙骨角色' : body.artwork ? '原画角色' : '基础角色',
       prompt: body.prompt?.trim() || ''
     };
     if (!prior) latest.slots.push(slot);
@@ -474,18 +539,30 @@ async function createRig(workspace, source, body, busy) {
       spineMeta: {
         animations: rig.animations,
         boneCount: rig.boneCount,
-        generator: body.dragonBones ? 'dragonbones' : 'motionforge',
+        generator: body.bonesArchive ? 'archive' : body.dragonBones ? 'dragonbones' : 'motionforge',
         runtime: rig.runtime,
         ...(rig.motionforgePreview ? { preview: rebase(rig.motionforgePreview) } : {})
       }
     });
+    if (Buffer.byteLength(JSON.stringify(latest, null, 2)) + 1 > 8 * MiB) invalid('槽位文件过大。');
     fs.mkdirSync(assets, { recursive: true });
     const created = [];
     try {
       for (const name of fs.readdirSync(path.join(scratch, 'assets'))) {
         const bytes = fs.readFileSync(path.join(scratch, 'assets', name));
         const dest = path.join(assets, name);
-        fs.writeFileSync(dest, name.endsWith('.bones.json') ? rebase(bytes.toString('utf8')) : bytes, { flag: 'wx' });
+        let output = bytes;
+        if (name.endsWith('.bones.json')) {
+          if (body.bonesArchive) {
+            // User-authored labels and event text are never workspace references.
+            const doc = parse(bytes);
+            const meta = doc._wingBonesMeta;
+            for (const key of ['atlasUrl', 'textureUrl', 'previewUrl']) meta[key] = rebase(meta[key]);
+            for (const key of Object.keys(meta.pageUrls)) meta.pageUrls[key] = rebase(meta.pageUrls[key]);
+            output = JSON.stringify(doc) + '\n';
+          } else output = rebase(bytes.toString('utf8'));
+        }
+        fs.writeFileSync(dest, output, { flag: 'wx' });
         created.push(dest);
       }
       const { result } = rigFor(target, slot);
@@ -524,7 +601,7 @@ function saveRigAndSummary(file, document, dir, slots) {
 export async function saveRetroRig(workspace, id, body, busy) {
   const allowed =
     body?.create === true
-      ? ['create', 'slotId', 'prompt', 'dragonBones', 'artwork']
+      ? ['create', 'slotId', 'prompt', 'dragonBones', 'artwork', 'bonesArchive']
       : ['slotId', 'version', 'animations', 'commands'];
   if (!record(body) || Object.keys(body).some(key => !allowed.includes(key))) invalid('请检查骨骼编辑参数。');
   if (busy()) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
@@ -553,7 +630,8 @@ export async function saveRetroRig(workspace, id, body, busy) {
     invalid(error.message);
   }
   applyAnimations(next, body.animations);
-  if (next._wingBonesMeta?.generator === 'motionforge') next._wingBonesMeta.clips = Object.keys(next.animations);
+  if (['motionforge', 'archive'].includes(next._wingBonesMeta?.generator))
+    next._wingBonesMeta.clips = Object.keys(next.animations);
   validateBones(next, result.atlasText);
   if (Buffer.byteLength(JSON.stringify(next, null, 2)) + 1 > 8 * MiB) invalid('骨骼文件过大，请减少关键帧。');
   const target = workspace.ensureWritableTarget(id);

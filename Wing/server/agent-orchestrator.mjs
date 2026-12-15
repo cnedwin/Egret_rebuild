@@ -633,7 +633,7 @@ export function creatorChoices(choices = {}) {
     orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
     orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
     animation === 'bones' &&
-      `主角使用白鹭龙骨动画，${hero}。兼容槽位 kind 为 spine2d。MotionForge 生成 idle、move、attack、hit。用 wing.act(actor,'attack') 启动一次攻击，以 wing.onAnimationEvent(actor, event=>{...}) 的 attack / hit 标记同步接触特效。移动和待机自动切换，避免逐帧重启动作。需要换装时仅使用骨架中已知的插槽和附件键调用 wing.setAttachment(actor,slotName,key)，传 null 隐藏，省略 key 恢复动画控制。表情只调用角色已有定义，wing.setExpression(actor,name,seconds) 到时自动恢复，传 null 可立即清除。重定向或烘焙跟随后用 wing.act 播放已有动作。保留可玩占位与游戏规则，不依赖美术资源决定胜负。`,
+      `主角使用白鹭龙骨动画，${hero}。兼容槽位 kind 为 spine2d。MotionForge 生成 idle、move、attack、hit。用 wing.act(actor,'attack') 启动一次攻击，以 wing.onAnimationEvent(actor, event=>{...}) 的 attack / hit 标记同步接触特效。移动和待机自动切换，避免逐帧重启动作。需要换装时仅使用骨架中已知的插槽和附件键调用 wing.setAttachment(actor,slotName,key)，传 null 隐藏，省略 key 恢复动画控制。表情只调用角色已有定义，wing.setExpression(actor,name,seconds) 到时自动恢复，传 null 可立即清除。重定向或烘焙跟随后用 wing.act 播放已有动作。按当前工程类型定义，持续姿态用 wing.setAnimationState，局部叠加用 wing.setAnimationLayers 并限定 mask，实时 IK、角度限制或物理跟随用 wing.setBoneConstraints。用 null 释放覆盖。先检查角色实际拥有的动作和骨骼名，面向镜头检查动作轮廓、触地与收势。保留可玩占位与游戏规则，不依赖美术资源决定胜负。`,
     animation === 'spine' &&
       `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 用 MotionForge 为它生成骨骼，游戏用官方 Spine 运行时播放，不要自己写 Spine 播放代码。`,
     animation === 'frames' && `主角有序列帧动画：${hero}，kind 为 sprite2d；Wing 会为它生成待机、行走和动作的四态帧。`,

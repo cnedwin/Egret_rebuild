@@ -1,0 +1,22 @@
+---
+id: wing-bones
+title: Direct, refine and export one Wing skeletal character
+applies: [engine, web]
+triggers: ["动作精修","白鹭龙骨","骨骼动画","导出角色包","动作迁移","Egret Bones","Wing skeletal animation","wing.slot2d","wing.act","wing.onAnimationEvent","wing.setSkin","wing.setAttachment","wing.setExpression","wing.setBoneConstraints","wing.setAnimationState","wing.setAnimationLayers"]
+local: [wing]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/README.zh-CN.md, line: 28, commit: 016c3f826778b486d47eb228853287e2399c0671, pin: 016c3f826778b486d47eb228853287e2399c0671 }
+engine: 016c3f826778b486d47eb228853287e2399c0671
+---
+
+# Direct, refine and export one Wing skeletal character
+
+Check Wing's installed runtime declarations. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Legacy Spine has a separate runtime.
+
+Create one actor with `const hero = wing.slot2d('hero')`. Trigger `wing.act(hero, 'wave')` once. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Never invent a name.
+
+If supported, use `wing.setAnimationState` for a base clip, `wing.setAnimationLayers` to mask the wave to an arm and `wing.setBoneConstraints` for a reach target. Angles are degrees, time is seconds and skeleton Y points up. Clear each override with null.
+
+In Retro, copy a saved move, select one joint and describe anticipation, contact and recovery. Inspect the sampled warnings, both feet, the hand silhouette and the loop seam. Save only the accepted copy. Export its character ZIP, open preview.html offline and import the ZIP in a fresh slot.
+
+先查当前骨架，再限定修改部位。比较原动作和副本，检查触地、穿帮与回环。
