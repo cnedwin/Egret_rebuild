@@ -82,7 +82,14 @@ async function openGame(t, { template = false } = {}) {
     return result;
   };
   await page.goto(app.url);
-  if (!template) {
+  if (template) {
+    // A fresh workspace with only bundled templates opens the hub asynchronously.
+    // Select the game there before driving the editor underneath it.
+    const hub = id('project-hub');
+    await hub.waitFor();
+    await id('project-select').selectOption(project);
+    await hub.waitFor({ state: 'hidden' });
+  } else {
     await id('mode-pro').click();
     await id('dock-tab-memory').click();
   }
