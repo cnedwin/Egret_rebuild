@@ -293,6 +293,7 @@ export async function forgeCharacter(
     pageUrls,
     textureUrl: Object.values(pageUrls)[0],
     previewUrl: base + stem + '-preview.png',
+    ...(native && artwork?.report?.input === 'silhouette' ? { profile: 'front-standing' } : {}),
     clips: names
   };
   if (native) document._wingBonesMeta = meta;

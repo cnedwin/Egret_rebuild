@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/bones-silhouette.mjs",
+      "originRole": "First-party Wing Egret Bones single-image character import and joint correction. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-motion.mjs",
+      "originRole": "First-party Wing Egret Bones editable motion drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-joints.tsx",
+      "originRole": "First-party Wing Egret Bones single-image character import and joint correction. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-motion.tsx",
+      "originRole": "First-party Wing Egret Bones editable motion drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-portrait.ts",
+      "originRole": "First-party Wing Egret Bones single-image character import and joint correction. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-silhouette.test.mjs",
+      "originRole": "First-party Wing Egret Bones regression tests for single-image import. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-bones-editor-portrait.test.mjs",
+      "originRole": "First-party Wing Egret Bones regression tests for single-image import. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-motion.test.mjs",
+      "originRole": "First-party Wing Egret Bones regression tests for motion drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

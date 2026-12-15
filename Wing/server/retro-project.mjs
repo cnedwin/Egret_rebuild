@@ -452,7 +452,7 @@ async function createRig(workspace, source, body, busy) {
       text.replaceAll('/games-live/retro-base/', () => '/games-live/' + encodeURIComponent(target.id) + '/');
     const slot = matches[0] ?? {
       id: slotId,
-      label: body.dragonBones ? '龙骨角色' : '基础角色',
+      label: body.dragonBones ? '龙骨角色' : body.artwork ? '原画角色' : '基础角色',
       prompt: body.prompt?.trim() || ''
     };
     if (!prior) latest.slots.push(slot);

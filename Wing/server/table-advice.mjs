@@ -97,7 +97,8 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = []) {
+export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = [], signal) {
+  signal?.throwIfAborted();
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;
   const unavailable = new TableAdviceError(
@@ -125,6 +126,7 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachmen
       try {
         const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, systemPrompt + '\n\n' + userPrompt, dir, {
           textOnly: true,
+          signal,
           timeoutMs: TIMEOUT_MS,
           sandbox: codexSandboxMode(settings)
         });
@@ -151,7 +153,7 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachmen
     attachments,
     providerOverride: provider,
     strictProvider: true,
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
   });
   if (!reply) throw unavailable;
   return reply.text;

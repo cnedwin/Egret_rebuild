@@ -310,3 +310,52 @@ test('editing an existing multi-page template rig preserves unsupported tracks i
   assert.deepEqual(copy.animations, animations);
   assert.equal(copy._wingBonesMeta.atlasUrl, '/games-live/' + saved.projectId + '/assets/player.atlas');
 });
+
+test('single-image analysis is read-only and rejects job files and arbitrary paths', async t => {
+  const { url, copies } = await project(t);
+  const endpoint = new URL('/api/retro/artwork-preview', url());
+  for (const artwork of [
+    null,
+    [],
+    [{ path: '../character.png', data: 'QQ==' }],
+    [{ path: 'source/character.png', data: 'QQ==' }],
+    [
+      { path: 'source/character.png', data: 'QQ==' },
+      { path: 'job.json', data: 'e30=' }
+    ]
+  ]) {
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ artwork })
+    });
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).code, 'ARTWORK_PREVIEW');
+  }
+  assert.deepEqual(fs.readdirSync(copies), []);
+});
+
+test('motion drafts become normal editable keys only after a versioned save', async t => {
+  const { request } = await project(t, false);
+  const { slotId, version, document } = await request('retro-rig', { create: true });
+  const body = { slotId, version, mode: 'nod', duration: 1.25, bone: 'head', name: '问候' };
+  const generated = await request('retro-motion', body);
+  assert.equal(generated.name, body.name);
+  assert.ok(generated.animation.bones.head.rotate.some(k => k.value > 0));
+  const read = () => request('retro-rig?slotId=' + slotId);
+  assert.equal((await read()).version, version);
+  await request('retro-motion', { ...body, name: 'idle' }, 400);
+  await request('retro-motion', { ...body, version: 'stale' }, 409);
+  generated.animation.bones.head.rotate[1].value = 17;
+  const saved = await request('retro-rig', {
+    slotId,
+    version,
+    commands: [{ type: 'clip', name: body.name }],
+    animations: { ...document.animations, [body.name]: generated.animation }
+  });
+  assert.notEqual(saved.version, version);
+  const result = (await read()).document.animations;
+  assert.deepEqual(result[body.name], generated.animation);
+  for (const [k, v] of Object.entries(document.animations)) assert.deepEqual(result[k], v);
+  await request('retro-motion', body, 409);
+});

@@ -1920,6 +1920,7 @@ function createWingController(mode, initialConfig, kit = null) {
     if (!group?.size) slotHolders.delete(holder.slotId);
     holder.spineRig?.player?.dispose();
     holder.spineRig = null;
+    holder.wantedAttachments?.clear();
   }
   function* eachSlotHolder() {
     for (const group of slotHolders.values()) {
@@ -3580,6 +3581,24 @@ function createWingController(mode, initialConfig, kit = null) {
     await Promise.all([...holders].map(holder => showHolder2D(holder, slotId, url, source)));
   }
 
+  const isBonesUrl = url => typeof url === 'string' && /\.bones\.json(?:[?#]|$)/i.test(url);
+
+  // Resolve early requests once the actual atlas is known, before the first mesh is drawn.
+  function applyWardrobe(holder, actor) {
+    if (holder.wantedSkin && actor.setSkin) {
+      try {
+        actor.setSkin(holder.wantedSkin);
+      } catch {
+        holder.wantedSkin = null;
+      }
+    }
+    if (holder.wantedAttachments && actor.setAttachment) {
+      for (const [slot, key] of holder.wantedAttachments) {
+        if (!actor.setAttachment(slot, key)) holder.wantedAttachments.delete(slot);
+      }
+    }
+  }
+
   async function showHolder2D(holder, slotId, url, source = slotId) {
     const g = runtime.rawGame;
     if (!holder || !g || holder.container?.isDisposed || holder.container?.removed) return;
@@ -3622,7 +3641,7 @@ function createWingController(mode, initialConfig, kit = null) {
     }
     try {
       // Standalone HTML marks an inlined descriptor with a URL fragment.
-      const bones = typeof url === 'string' && /\.bones\.json(?:[?#]|$)/i.test(url);
+      const bones = isBonesUrl(url);
       if (bones || (typeof url === 'string' && /\.spine\.json(?:[?#]|$)/i.test(url))) {
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw Error('Skeleton HTTP ' + res.status);
@@ -3657,6 +3676,7 @@ function createWingController(mode, initialConfig, kit = null) {
               parent: rootNode,
               skeleton,
               atlasText,
+              initialize: bones ? actor => !stale() && applyWardrobe(holder, actor) : undefined,
               pageUrl: name =>
                 meta.pageUrls?.[name] ??
                 meta.textureUrl ??
@@ -3674,13 +3694,7 @@ function createWingController(mode, initialConfig, kit = null) {
             }
             const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
             if (idleClip) player.play(idleClip, { mix: 0 });
-            if (holder.wantedSkin && player.setSkin) {
-              try {
-                player.setSkin(holder.wantedSkin);
-              } catch {
-                holder.wantedSkin = null;
-              }
-            }
+            if (!bones) applyWardrobe(holder, player);
           } catch (error) {
             player?.dispose();
             if (!rootNode.isDisposed) g.remove(rootNode);
@@ -5271,6 +5285,18 @@ function createWingController(mode, initialConfig, kit = null) {
         return false;
       }
       return false;
+    },
+    setAttachment(thing, slotName, attachmentName) {
+      const h = actorHolders.get(thing);
+      if (!h || thing.isDisposed || thing.removed || typeof slotName !== 'string' || !slotName) return false;
+      if (attachmentName != null && (typeof attachmentName !== 'string' || !attachmentName)) return false;
+      const player = h.spineRig?.player;
+      if (player?.setAttachment) {
+        if (!player.setAttachment(slotName, attachmentName)) return false;
+      } else if (!isBonesUrl(slotFile(h.slotId, false))) return false;
+      if (attachmentName === undefined) h.wantedAttachments?.delete(slotName);
+      else (h.wantedAttachments ??= new Map()).set(slotName, attachmentName);
+      return Boolean(player?.setAttachment);
     },
     onUiEvent(name, listener, options) {
       return subscribe(uiListeners, name, listener, options);

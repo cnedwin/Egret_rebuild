@@ -218,6 +218,21 @@ function compileRig(skeletonJson, atlas, native) {
       }))
     ),
     skins: deepFreeze([...skins.keys()]),
+    // Check a wardrobe choice against compiled lookups without sampling a whole pose.
+    ...(native
+      ? {
+          canSetAttachment(slotName, key, skin = 'default') {
+            const slot = slotIndex.get(slotName);
+            return (
+              slot !== undefined &&
+              (key === undefined ||
+                key === null ||
+                skins.get(skin)?.get(slot)?.has(key) === true ||
+                skins.get('default')?.get(slot)?.has(key) === true)
+            );
+          }
+        }
+      : {}),
     animations: deepFreeze(
       [...animations.values()].map(animation => ({ name: animation.name, duration: animation.duration }))
     ),
@@ -1131,7 +1146,8 @@ function evaluatePose(context, options) {
     };
   }
 
-  // Slot state: setup, caller overrides, then the animation.
+  // Legacy poses let the timeline replace the setup choice. In Egret Bones,
+  // an explicit wardrobe choice pins only that slot until the actor clears it.
   const attachments = slots.map(slot => slot.attachment);
   if (options.attachments !== undefined) {
     if (!isPlainObject(options.attachments)) throw new TypeError(`${where}: "attachments" must be an object`);
@@ -1154,6 +1170,8 @@ function evaluatePose(context, options) {
   if (animation) {
     for (const timeline of animation.attachmentTimelines) {
       if (time < timeline.times[0]) continue;
+      if (context.info.format && options.attachments && Object.hasOwn(options.attachments, slots[timeline.slot].name))
+        continue;
       attachments[timeline.slot] = timeline.names[keyIndex(timeline.times, time)];
     }
     const values = new Float64Array(4);

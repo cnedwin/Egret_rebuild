@@ -2,6 +2,7 @@
 // A marker after the old 280 ms cutoff must survive a frame skip, a restart and a blend.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRig } from '../public/runtime/motionforge/pose.mjs';
 import * as player from '../public/runtime/egret-bones.mjs';
 
 const atlas = 'bird.png\nsize: 16, 16\nwing\nbounds: 0,0,16,16\n';
@@ -98,4 +99,77 @@ test('a long frame at a decimal loop boundary delivers the same markers as short
   assert.deepEqual(run(0.9), run(0.3, 0.3, 0.3));
   assert.deepEqual(run(0.5999, 0.0001), run(0.6));
   assert.deepEqual(run(0.5999), ['start', 'contact', 'start']);
+});
+
+function wardrobe() {
+  const source = structuredClone(doc);
+  const region = { path: 'wing', width: 16, height: 16 };
+  Object.assign(source.skins[0].attachments.part, { scarf: region, boots: region });
+  Object.assign(source.skins[1].attachments.part, {
+    scarf: { ...region, color: '00ff00ff' },
+    crown: region
+  });
+  source.animations.leap.slots = { part: { attachment: [{ name: 'wing' }, { time: 0.4, name: null }] } };
+  return source;
+}
+
+test('attachment overrides are local to one actor and survive clips, hides, skin changes and invalid requests', () => {
+  const rig = player.createBonesRig(wardrobe(), atlas);
+  const first = player.createBonesPlayer(rig);
+  const second = player.createBonesPlayer(rig);
+  const draw = () => first.pose().draws[0];
+  assert.equal(first.setAttachment('part', 'scarf'), true);
+  first.play('leap');
+  second.play('leap');
+  assert.equal(draw().attachment, 'scarf');
+  assert.equal(second.pose().draws[0].attachment, 'wing');
+  for (const [slot, key] of [
+    ['part', 'crown'],
+    ['part', 1],
+    ['missing', null],
+    ['missing', undefined]
+  ]) {
+    assert.equal(first.setAttachment(slot, key), false);
+    assert.equal(draw().attachment, 'scarf');
+  }
+  first.setSkin('red');
+  assert.deepEqual(draw().color, [0, 1, 0, 1]);
+  assert.equal(first.setAttachment('part', 'boots'), true);
+  assert.equal(draw().attachment, 'boots');
+  assert.equal(first.setAttachment('part', 'crown'), true);
+  first.setSkin('default');
+  assert.equal(draw().attachment, 'wing');
+  first.setSkin('red');
+  assert.equal(draw().attachment, 'crown');
+  assert.deepEqual(
+    first.update(0.45).map(e => e.name),
+    ['start', 'contact']
+  );
+  assert.equal(draw().attachment, 'crown');
+  assert.equal(first.setAttachment('part', undefined), true);
+  assert.equal(draw(), undefined);
+  first.play('idle');
+  assert.equal(draw().attachment, 'wing');
+  assert.equal(first.setAttachment('part', null), true);
+  first.play('leap');
+  first.update(0.12);
+  assert.equal(draw(), undefined);
+  first.setSkin('default');
+  assert.equal(draw(), undefined);
+  assert.equal(first.setAttachment('part', undefined), true);
+  assert.equal(draw().attachment, 'wing');
+  assert.equal(first.time, 0.12);
+  first.dispose();
+  assert.equal(first.setAttachment('part', 'scarf'), false);
+  assert.equal(second.pose().draws[0].attachment, 'wing');
+});
+
+test('only Egret Bones overrides win over attachment keys, preserving legacy timeline precedence', () => {
+  const { format, ...source } = wardrobe();
+  const legacy = createRig({ ...source, skeleton: { ...source.skeleton, spine: '4.3.13' } }, atlas);
+  const bones = player.createBonesRig({ format, ...source }, atlas);
+  const options = { animation: 'leap', time: 0.1, attachments: { part: null } };
+  assert.equal(legacy.pose(options).draws[0].attachment, 'wing');
+  assert.equal(bones.pose(options).draws.length, 0);
+  assert.throws(() => bones.pose({ ...options, attachments: { part: 'absent' } }), /not defined/);
 });

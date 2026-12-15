@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
 import { unzipSync, strFromU8 } from 'fflate';
-import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { exportPlayableHtml, exportWechatMiniGameZip } from '../server/exporter.mjs';
 import { nativeProject } from '../server/native-project.mjs';
 import { verifyWeappBundleInJsvmSandbox } from '../server/weapp-adapter.mjs';
@@ -33,13 +33,19 @@ function fixture(t, modular = true) {
     bones: [{ name: 'root' }],
     slots: [{ name: 'part', bone: 'root', attachment: 'wing' }],
     skins: [
-      { name: 'default', attachments: { part: { wing: { width: 16, height: 16 } } } },
+      {
+        name: 'default',
+        attachments: {
+          part: { wing: { width: 16, height: 16 }, scarf: { path: 'wing', width: 16, height: 16, color: '0000ffff' } }
+        }
+      },
       { name: 'red', attachments: { part: { wing: { width: 16, height: 16, color: 'ff0000ff' } } } }
     ],
     events: { contact: {}, finish: {} },
     animations: {
       idle: { bones: { root: { rotate: [{}, { time: 1 }] } } },
       leap: {
+        slots: { part: { attachment: [{ name: 'wing' }] } },
         bones: { root: { rotate: [{}, { time: 0.6, value: 90 }] } },
         events: [
           { time: 0.3, name: 'contact' },
@@ -62,7 +68,13 @@ function fixture(t, modular = true) {
     wing.onAnimationEvent(actor,e=>markers.push(e.clip+'/'+e.name));
     wing.onAnimationEvent(other,e=>markers.push('wrong actor'));
     wing.act(actor,'leap');
-    window.checkBones={markers,again:()=>wing.act(actor,'leap'),red:()=>wing.setSkin(actor,'red'),drop:()=>{game.remove(actor);return wing.setSkin(actor,'red')}};
+    const wear=name=>wing.setAttachment(actor,'part',name);
+    const early=wear('scarf');
+    wing.setAttachment(actor,'missing',null);
+    wing.setAttachment(other,'part',null);
+    wing.setAttachment(other,'part',undefined);
+    window.checkBones={markers,early,wear,again:()=>wing.act(actor,'leap'),red:()=>wing.setSkin(actor,'red'),
+      drop:()=>{game.remove(actor);return [wing.setSkin(actor,'red'),wear('scarf')]}};
   }});`
   );
   return {
@@ -223,6 +235,16 @@ for (const modular of [true, false])
           .waitForFunction(n => window.checkBones?.markers.length >= n, count, { timeout: 8000 })
           .catch(e => assert.fail(errors.join(' | ') || e.message));
       await wait(2);
+      // Sample the real, exported canvas after the new pose has reached the display.
+      const pixels = async () => {
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const { width, rgba } = decodePngToRgba(await page.screenshot());
+        const rgb = (x, y) => [...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+        assert.deepEqual(rgb(40, 40), [255, 255, 255], 'the other actor stays white');
+        return { actor: rgb(160, 200), background: rgb(120, 200) };
+      };
+      assert.equal(await page.evaluate(() => window.checkBones.early), false);
+      assert.deepEqual((await pixels()).actor, [0, 0, 255], 'pending attachment reached the actor');
       assert.equal(await page.evaluate(() => window.checkBones.red()), true);
       await page.evaluate(() => window.checkBones.again());
       await wait(4);
@@ -232,7 +254,14 @@ for (const modular of [true, false])
         'leap/contact',
         'leap/finish'
       ]);
-      assert.equal(await page.evaluate(() => window.checkBones.drop()), false);
+      assert.equal(await page.evaluate(() => window.checkBones.wear('missing')), false);
+      assert.deepEqual((await pixels()).actor, [0, 0, 255]);
+      assert.equal(await page.evaluate(() => window.checkBones.wear(null)), true);
+      const hidden = await pixels();
+      assert.deepEqual(hidden.actor, hidden.background);
+      assert.equal(await page.evaluate(() => window.checkBones.wear(undefined)), true);
+      assert.deepEqual((await pixels()).actor, [255, 0, 0]);
+      assert.deepEqual(await page.evaluate(() => window.checkBones.drop()), [false, false]);
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

@@ -20,9 +20,13 @@ Choose **复古** to the right of **简洁** and **专业**. All three editors w
 
 ### Pose a character and use it in a scene
 
-In **复古 → 骨骼动画**, choose **新建 / 导入**. Generate a local character, import a MotionForge folder, or convert a DragonBones 5.x export. A folder normally contains `source/character.png` and either `parts/manifest.json` with the layer PNGs or `cut-plan.json`. Conversion takes skeleton JSON, atlas JSON and one PNG. It covers one armature with local transforms, a default skin and image attachments. Binary files, editor projects, nested rigs, constraints and mesh deformation are outside this importer. Keep the originals.
+In **复古 → 骨骼动画**, choose **新建 / 导入**. Choose **单张原画** for a single front-facing, standing character on a transparent PNG. Leave space between arms and torso and between the legs. Drag the ten joint markers or nudge them with the arrow keys. Check the neck, shoulders and hips before creating the rig. Wing extends nearby colours across seams. For crossed limbs, a long cloak or hidden detail, supply separate layers.
+
+You can also generate a local character, import a MotionForge folder, or convert a DragonBones 5.x export. A folder normally contains `source/character.png` and either `parts/manifest.json` with the layer PNGs or `cut-plan.json`. Conversion takes skeleton JSON, atlas JSON and one PNG. It covers one armature with local transforms, a default skin and image attachments. Binary files, editor projects, nested rigs, constraints and mesh deformation are outside this importer. Keep the originals.
 
 With WebGL preview, drag joints and mesh vertices, adjust weights, compare poses with onion skins and edit Bézier curves or event keys. Two-bone IK writes rotation keys. Create or duplicate an action, blend poses and bake the current pose, or retarget bone tracks and events from a compatible hierarchy. Attachments and meshes are edited on the default skin. Save the animation and preview a skin. Choose **用于场景** to review the TypeScript insertion, which applies the selected skin through `wing.setSkin`. Saving an animation leaves the default skin unchanged.
+
+After saving, select a bone and choose **生成动作**. Give the new clip a name and a duration. Try a nod on the head or a jump on the root. The four local gestures work offline. **AI · 按描述编排** sends the description, duration, focus bone, character height and all bone names, parent links, local positions and rotations in the setup pose to the configured assistant. The artwork stays local. Preview, undo or edit the draft. **保存动画** writes it to the project.
 
 ```ts
 // In setup, for a hero slot with a hit marker in its attack clip
@@ -34,6 +38,8 @@ wing.act(hero, 'attack')
 ```
 
 Use `wing.setSkin(hero, name)` with a skin defined by the rig. Call `off()` to remove the listener. Each actor has its own clock. The game plays the named clip through its final key. Existing Spine 4.3 slots are read-only in Retro and keep their original game player.
+
+For an Egret Bones character, use `wing.setAttachment(hero, slotName, key)` to override one part on this actor. Use the slot name in the skeleton and an attachment key defined for that slot. Pass `null` to hide it, or omit the key to return control to the animation. While loading, Wing keeps only the last choice per slot and returns `false`. Omit the key to clear that choice. The call returns `true` only when applied immediately.
 
 ### Work in TypeScript
 

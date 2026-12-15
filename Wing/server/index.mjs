@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from 'node:crypto';
 import { suggestRetroEdit } from './retro-advice.mjs';
+import { previewArtwork } from './bones-artwork.mjs';
+import { proposeMotion } from './retro-motion.mjs';
 import {
   commitSources,
   createDraft,
@@ -213,6 +215,22 @@ function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
     });
     req.on('error', reject);
   });
+}
+
+// A closed dialog should release the image worker or model request immediately.
+async function retroPreview(res, run) {
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once('close', cancel);
+  try {
+    const result = await run(controller.signal);
+    if (!controller.signal.aborted) sendJson(res, 200, result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off('close', cancel);
+  }
 }
 
 function sendJson(res, status, payload) {
@@ -2358,6 +2376,34 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      if (pathname === '/api/retro/artwork-preview' && req.method === 'POST') {
+        const body = await readBodyJson(req, 17 * 1024 * 1024).catch(() => null);
+        try {
+          if (!body || Object.keys(body).length !== 1) throw Error('请选择一张透明背景的角色 PNG。');
+          await retroPreview(res, signal => previewArtwork(body.artwork, signal));
+        } catch (error) {
+          throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
+        }
+        return;
+      }
+      const motionMatch = /^\/api\/projects\/([^/]+)\/retro-motion$/.exec(pathname);
+      if (motionMatch && req.method === 'POST') {
+        const body = await readBodyJson(req, 8192).catch(() => null);
+        if (typeof body?.slotId !== 'string') throw new RetroError(400, 'MOTION_INVALID', '请先选择角色。');
+        const project = editorProject(workspace, motionMatch[1], owner);
+        const key = projectKey(project);
+        const rig = readRetroRig(project, body.slotId);
+        await retroPreview(res, async signal => {
+          const draft = await proposeMotion(body, rig, byok, signal);
+          if (body.mode === 'ai') {
+            const current = editorProject(workspace, project.id, key);
+            if (readRetroRig(current, body.slotId).version !== rig.version)
+              throw new RetroError(409, 'RIG_CONFLICT', '等待时角色已改变，请重新载入。');
+          }
+          return draft;
+        });
+        return;
+      }
       const retargetMatch = /^\/api\/projects\/([^/]+)\/retro-retarget$/.exec(pathname);
       if (retargetMatch && req.method === 'POST') {
         const body = await readBodyJson(req).catch(() => null);

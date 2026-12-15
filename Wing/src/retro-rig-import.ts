@@ -3,9 +3,16 @@ export type Bundle = { skeleton: object; atlas: object; png: string };
 export type Artwork = { path: string; data: string }[];
 const mb = 1024 * 1024;
 
-async function base64(file: File) {
+export async function base64(file: File, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
+    if (signal) {
+      const cancel = () => reader.abort();
+      signal.addEventListener('abort', cancel, { once: true });
+      reader.onabort = () => reject(signal.reason);
+      reader.onloadend = () => signal.removeEventListener('abort', cancel);
+    }
     reader.onerror = () => reject(Error('无法读取 ' + file.name));
     reader.onload = () => {
       const url = String(reader.result);

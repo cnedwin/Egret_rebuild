@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
+import { drivesArtwork, editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
 import {
   bakeMix,
   copyKeys,
@@ -14,6 +14,7 @@ import {
 import { ClipCreator, CreateRig, RetargetPanel, type RetargetResult } from './retro-rig-assets';
 import { MeshOverlay, type MeshSelection } from './retro-rig-mesh';
 import { RetroRigPanel, type RigPanel } from './retro-rig-panel';
+import { MotionPanel, type MotionDraft } from './retro-rig-motion';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 import {
@@ -78,6 +79,19 @@ const labels = new Map(
     leg_back: '后腿'
   })
 );
+// Keep screen left and right consistent with the portrait import overlay.
+const portraitLabels = new Map<string, string>([
+  ...labels,
+  ['ground_shadow', '地面投影'],
+  ['arm_back', '左上臂'],
+  ['back_hand', '左前臂'],
+  ['arm_front', '右上臂'],
+  ['front_hand', '右前臂'],
+  ['leg_back', '左大腿'],
+  ['back_shin', '左小腿'],
+  ['leg_front', '右大腿'],
+  ['front_shin', '右小腿']
+]);
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 const display = (value: number) => String(Math.round(value * 1000) / 1000);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -393,6 +407,7 @@ function RigEditor({
   const [mixAmount, setMixAmount] = useState(0.5);
   const [mesh, setMesh] = useState<MeshSelection | null>(null);
   const [retarget, setRetarget] = useState(false);
+  const [motion, setMotion] = useState(false);
   const [creatingClip, setCreatingClip] = useState<'empty' | 'copy' | null>(null);
   const [panel, setPanel] = useState<RigPanel | null>(null);
   const [anchor, setAnchor] = useState<Cursor | null>(null);
@@ -614,6 +629,27 @@ function RigEditor({
     setHint(command.type === 'clip' ? '已创建动作「' + command.name + '」，编辑后请保存。' : '');
     setAnchor(null);
     setPanel(null);
+  }
+  function applyMotion(draft: MotionDraft) {
+    if (!motion || dirty || writeLocked || source.version !== draft.version)
+      throw Error('当前角色已更改，请重新打开。');
+    const command: RigCommand = { type: 'clip', name: draft.name };
+    const rig = editRig({ ...doc, animations: data }, command);
+    rig.animations[draft.name] = draft.animation;
+    const tracks = draft.animation.bones ?? {};
+    const axis = channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
+    if (!axis) throw Error('当前骨骼没有得到有效的动作，请重试。');
+    remember(snapshot);
+    resetClipTools();
+    setMotion(false);
+    setSnapshot({
+      data: rig.animations,
+      rig,
+      commands: [command],
+      cursor: { clip: draft.name, bone, channel: axis, time: 0 }
+    });
+    setHint(draft.summary + ' 播放中，可撤销或保存。');
+    setPlaying(true);
   }
   function applyRetarget({ animations, events, warnings, command }: RetargetResult) {
     if (dirty || writeLocked || !retarget) return;
@@ -879,6 +915,7 @@ function RigEditor({
   const handles = frame?.joints.filter(j => j !== joint) ?? [];
   if (joint) handles.push(joint);
   const angle = joint ? Math.atan2(-joint.basis.c, joint.basis.a) : 0;
+  const boneLabels = doc._wingBonesMeta?.profile === 'front-standing' ? portraitLabels : labels;
   const parentByName = new Map(doc.bones.map(b => [b.name, b.parent]));
   const depth = (name: string) => {
     let n = 0,
@@ -899,6 +936,16 @@ function RigEditor({
   }
   return (
     <div className="rr-editor" onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+      {motion && (
+        <MotionPanel
+          source={source}
+          projectKey={projectKey}
+          bone={bone}
+          attached={drivesArtwork(doc, bone, skin)}
+          close={() => setMotion(false)}
+          apply={applyMotion}
+        />
+      )}
       {retarget && (
         <RetargetPanel
           roles={roles}
@@ -952,7 +999,7 @@ function RigEditor({
                 <path d="M4 9L12.5 2.5L7 12L4 9Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
                 <circle cx="4.5" cy="11.5" r="2.8" fill="currentColor" />
               </svg>
-              <span>{labels.get(b.name) ?? b.name}</span>
+              <span>{boneLabels.get(b.name) ?? b.name}</span>
             </button>
           ))}
         </div>
@@ -989,6 +1036,17 @@ function RigEditor({
               </button>
             </div>
             <div className="rr-row rr-structure">
+              <button
+                data-testid="retro-motion"
+                disabled={writeLocked || dirty}
+                title={dirty ? '请先保存动画' : '按描述或本地预设生成新动作'}
+                onClick={() => {
+                  setPlaying(false);
+                  setMotion(true);
+                }}
+              >
+                生成动作
+              </button>
               <button
                 data-testid="retro-retarget"
                 disabled={writeLocked || dirty}

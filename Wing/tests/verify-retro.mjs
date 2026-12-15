@@ -329,6 +329,58 @@ try {
   assert.ok(await keys.nth(1).evaluate(el => document.activeElement === el));
   await keys.nth(1).press('ArrowLeft');
   assert.ok(await keys.first().evaluate(el => document.activeElement === el));
+
+  const oldAction = await id('retro-rig-clip').inputValue();
+  await click('retro-motion');
+  await id('retro-motion-name').fill('轻轻点头');
+  assert.equal(await id('retro-motion-unbound').count(), 0);
+  // A provider refusal keeps the editor draft intact and leaves the local tools available.
+  let requestBody;
+  const refuse = async route => {
+    requestBody = route.request().postDataJSON();
+    await route.fulfill({ status: 502, json: { error: '动作服务暂时不可用' } });
+  };
+  await page.route('**/retro-motion', refuse);
+  try {
+    await id('retro-motion-kind').selectOption('ai');
+    await id('retro-motion-prompt').fill('低头看看脚边，再抬头');
+    await click('retro-motion-submit');
+    const alert = page.getByRole('dialog', { name: '生成动作' }).getByRole('alert');
+    await alert.waitFor();
+    assert.equal(await alert.textContent(), '动作服务暂时不可用');
+    assert.equal(requestBody.bone, 'head');
+    assert.equal(requestBody.mode, 'ai');
+    assert.equal(await id('retro-rig-clip').inputValue(), oldAction);
+  } finally {
+    await page.unroute('**/retro-motion', refuse);
+  }
+  await id('retro-motion-kind').selectOption('nod');
+  await shot('03-motion');
+  await click('retro-motion-submit');
+  await page.waitForFunction(() => document.querySelector('[data-testid=retro-rig-clip]')?.value === '轻轻点头');
+  assert.ok((await keys.count()) >= 5);
+  await page.locator('.rr-editor button[title^="撤销"]').click();
+  assert.equal(await id('retro-rig-clip').inputValue(), oldAction);
+  await page.locator('.rr-editor').getByRole('button', { name: '重做', exact: true }).click();
+  assert.equal(await id('retro-rig-clip').inputValue(), '轻轻点头');
+  const savedMotion = page.waitForResponse(r => r.url().endsWith('/retro-rig') && r.request().method() === 'POST');
+  await click('retro-rig-save');
+  const response = await savedMotion;
+  assert.equal(response.status(), 200);
+  assert.ok((await response.json()).document.animations['轻轻点头'].bones.head.rotate.length >= 5);
+  await page.waitForFunction(() => document.querySelector('[data-testid=retro-rig-save]')?.disabled);
+  await page.getByRole('button', { name: '＋ 子骨骼', exact: true }).click();
+  await page.getByLabel('骨骼名称', { exact: true }).fill('helper');
+  await page.getByRole('button', { name: '应用到草稿', exact: true }).click();
+  const savedBone = page.waitForResponse(r => r.url().endsWith('/retro-rig') && r.request().method() === 'POST');
+  await click('retro-rig-save');
+  assert.equal((await savedBone).status(), 200);
+  await click('retro-bone-helper');
+  await click('retro-motion');
+  await id('retro-motion-unbound').waitFor();
+  assert.ok(await id('retro-motion-submit').isEnabled());
+  await page.getByRole('button', { name: '取消生成', exact: true }).click();
+  console.log('Motion draft, undo, redo, save and helper bone hint OK');
   await click('retro-tab-layout');
   await page.locator('.rw-layer').filter({ hasText: '仲夏游园会' }).first().click();
   await page.locator('.rw-box.active').waitFor();

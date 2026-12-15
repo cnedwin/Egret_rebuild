@@ -16,6 +16,7 @@ export type Bone = {
   scaleY?: number;
 };
 export type Document = {
+  _wingBonesMeta?: { profile?: string };
   format?: string;
   skeleton: { spine?: string; fps?: number };
   bones: Bone[];

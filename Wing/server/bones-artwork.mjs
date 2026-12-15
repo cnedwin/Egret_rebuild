@@ -58,26 +58,43 @@ function decodeFiles(files) {
 }
 
 /** Untrusted cut plans run with a bounded lifetime, away from the server event loop. Only publish a completed bundle. */
-export async function generateArtworkCharacter({ projectId, projectDir, slotId, actions }, files) {
-  const input = decodeFiles(files);
+async function processArtwork(input, options, preview, signal) {
+  signal?.throwIfAborted();
   const worker = new Worker(new URL('./bones-artwork-worker.mjs', import.meta.url), {
-    workerData: { input, options: { projectId, slotId, actions } },
+    workerData: { input, options, preview },
     execArgv: [],
     resourceLimits: { maxOldGenerationSizeMb: 192 }
   });
-  let timer;
+  let timer, cancel;
   try {
-    const bundle = await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
+      cancel = () => reject(signal.reason);
+      signal?.addEventListener('abort', cancel, { once: true });
       timer = setTimeout(() => reject(new Error('切图或绑骨用时过长，请减少图层或动作数量。')), 30000);
       worker.once('message', msg => (msg.error ? reject(new Error(msg.error)) : resolve(msg.bundle)));
       worker.once('error', reject);
       worker.once('exit', () => reject(new Error('分层文件处理提前结束。')));
     });
-    return publishCharacter(projectDir, bundle);
   } finally {
+    signal?.removeEventListener('abort', cancel);
     clearTimeout(timer);
     await worker.terminate();
   }
+}
+
+// No project handle, directory lookup or generation is available to the preview.
+export async function previewArtwork(files, signal) {
+  signal?.throwIfAborted();
+  if (!Array.isArray(files) || files.length !== 1 || files[0]?.path !== 'source/character.png')
+    throw Error('请选择一张透明背景的角色 PNG。');
+  const input = decodeFiles(files);
+  if (input.get('source/character.png').length > 12 * 1024 * 1024) throw Error('角色 PNG 不能超过 12 MiB。');
+  return processArtwork(input, {}, true, signal);
+}
+
+export async function generateArtworkCharacter({ projectId, projectDir, slotId, actions }, files) {
+  const bundle = await processArtwork(decodeFiles(files), { projectId, slotId, actions }, false);
+  return publishCharacter(projectDir, bundle);
 }
 
 /** Trusted local automation only. Network requests must supply bytes to generateArtworkCharacter instead. */

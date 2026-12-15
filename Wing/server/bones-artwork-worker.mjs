@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parentPort, workerData } from 'node:worker_threads';
+import * as silhouette from './bones-silhouette.mjs';
 import { artworkPath } from './bones-artwork.mjs';
 import { prepareNativeCharacter } from './bones-character.mjs';
 import { widthProbes } from './motionforge/lib/forearm.mjs';
@@ -32,7 +33,7 @@ function parse(bytes) {
   return json;
 }
 
-function decodeInput(input) {
+function decodeInput(input, single) {
   const files = new Map();
   let pixels = 0;
   for (const [file, bytes] of input) {
@@ -45,6 +46,11 @@ function decodeInput(input) {
     const width = view.getUint32(16),
       height = view.getUint32(20);
     pixels += width * height;
+    if (single)
+      requireInput(
+        bytes.length <= 12 * 1024 * 1024 && pixels <= 2048 * 2048,
+        '单张透明 PNG 不能超过 12 MiB 或 4194304 像素。'
+      );
     requireInput(
       width <= 4096 && height <= 4096 && pixels <= 16 * 1024 * 1024,
       '图层边长不能超过 4096，所有图片合计最多 1600 万像素。'
@@ -54,8 +60,12 @@ function decodeInput(input) {
   return files;
 }
 
-function readArtwork(input) {
-  const files = decodeInput(input);
+function readArtwork(input, preview) {
+  const single =
+    input.has('source/character.png') && (input.size === 1 || (input.size === 2 && input.has('joints.json')));
+  requireInput(!input.has('joints.json') || single, '关节点校正只能用于单张透明 PNG。');
+  requireInput(!preview || (single && input.size === 1), '请选择单张透明 PNG。');
+  const files = decodeInput(input, single);
   const get = (name, suffix) => {
     requireInput(artworkPath(name).toLowerCase().endsWith(suffix) && files.has(name), '分层目录缺少文件：' + name);
     return files.get(name);
@@ -85,9 +95,11 @@ function readArtwork(input) {
   const source = get(job.art ?? 'source/character.png', '.png');
   const box = alphaBBox(source);
   requireInput(box, '角色原画没有可见像素。');
+  if (preview) return silhouette.estimateSilhouette(source);
+  const auto = single ? silhouette.silhouettePlan(source, files.get('joints.json'), workerData.options.actions) : null;
   const file =
     job.partsManifest ?? job.cutPlan ?? (files.has('parts/manifest.json') ? 'parts/manifest.json' : 'cut-plan.json');
-  const layers = get(file, '.json');
+  const layers = auto?.plan ?? get(file, '.json');
   const cutting = job.cutPlan !== undefined || (job.partsManifest === undefined && file === 'cut-plan.json');
   const prefix = file.slice(0, file.lastIndexOf('/') + 1);
   requireInput(
@@ -111,7 +123,7 @@ function readArtwork(input) {
       );
     }
   const { manifest, images } = separateParts(source, cutting ? { cutPlan: layers } : { manifest: layers }, name =>
-    get(prefix + artworkPath(name), '.png')
+    auto && name === 'ground.png' ? auto.groundPatch : get(prefix + artworkPath(name), '.png')
   );
   const parts = manifest.parts;
   let vertices = 0;
@@ -126,7 +138,7 @@ function readArtwork(input) {
     }
   }
   requireInput(vertices <= 65535, '关节网格过密，请增大 grid。');
-  const brief = job.motion !== undefined ? get(job.motion, '.json') : files.get('motion-brief.json');
+  const brief = auto?.brief ?? (job.motion !== undefined ? get(job.motion, '.json') : files.get('motion-brief.json'));
   requireInput(
     !files.has('motion-plan.json') && !brief?.animations && !brief?.headYaw,
     '分层导入只支持 motion-brief.json 关键姿态。'
@@ -185,20 +197,23 @@ function readArtwork(input) {
     facing: arm?.mesh_joint && arm.mesh_joint.pivot[0] < arm.pivot[0] ? -1 : 1,
     brief: brief?.clips?.length ? { ...brief, roles } : undefined,
     widthChecks: widthProbes(parts, name => images.get(name), settings),
-    report: {
-      input: cutting ? 'cut-plan' : 'layers',
-      layers: parts.length,
-      estimatedPivots: parts.filter(p => p.pivotSource === 'alpha-overlap').map(p => p.name)
-    }
+    report: auto
+      ? auto.report(images)
+      : {
+          input: cutting ? 'cut-plan' : 'layers',
+          layers: parts.length,
+          estimatedPivots: parts.filter(p => p.pivotSource === 'alpha-overlap').map(p => p.name)
+        }
   };
 }
 
 // Loading this module outside the worker is harmless for tooling that enumerates the server.
 if (parentPort && workerData?.input instanceof Map)
   try {
-    const artwork = readArtwork(workerData.input);
-    const bundle = await prepareNativeCharacter(workerData.options, artwork);
+    const preview = workerData.preview === true;
+    const artwork = readArtwork(workerData.input, preview);
+    const bundle = preview ? artwork : await prepareNativeCharacter(workerData.options, artwork);
     parentPort.postMessage({ bundle });
   } catch (error) {
-    parentPort.postMessage({ error: '分层导入失败。' + String(error.message).slice(0, 300) });
+    parentPort.postMessage({ error: '原画处理失败。' + String(error.message).slice(0, 300) });
   }

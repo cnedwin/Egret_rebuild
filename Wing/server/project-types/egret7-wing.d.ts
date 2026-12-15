@@ -396,6 +396,12 @@ export interface WingContext<Game = PlayGame> {
   onAnimationEvent(thing: Sprite, listener: (event: { name: string; clip: string | null; time: number; int: number; float: number; string: string }) => void, options?: WingSubscriptionOptions): () => void;
   /** Choose a skin. Returns true when applied. An early request is held until the rig loads. */
   setSkin(thing: Sprite, name: string): boolean;
+  /**
+   * Pin an Egret Bones attachment on this actor, overriding the slot's display keys. Use null to hide it,
+   * or undefined to resume the current animation. Looks in the selected skin, then the default skin.
+   * Returns true when applied. Requests during loading are held and return false.
+   */
+  setAttachment(thing: Sprite, slotName: string, attachmentName?: string | null): boolean;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

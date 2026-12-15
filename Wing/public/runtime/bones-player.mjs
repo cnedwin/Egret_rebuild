@@ -100,7 +100,7 @@ function geometry(egret, row) {
   });
 }
 
-export async function mountBones({ egret, engine, nativeTextures, parent, skeleton, atlasText, pageUrl }) {
+export async function mountBones({ egret, engine, nativeTextures, parent, skeleton, atlasText, pageUrl, initialize }) {
   const rig = createBonesRig(skeleton, atlasText);
   const actor = createBonesPlayer(rig);
   const leases = [],
@@ -164,6 +164,7 @@ export async function mountBones({ egret, engine, nativeTextures, parent, skelet
         leases.push(await nativeTextures.textureFromPixels(image.width, image.height, image.pixels));
       } else leases.push(await pageLease(engine, egret, page, url));
     }
+    initialize?.(actor);
     draw();
     parent.addChild(node);
     return {
@@ -171,6 +172,7 @@ export async function mountBones({ egret, engine, nativeTextures, parent, skelet
       clips: actor.clips,
       play: actor.play,
       setSkin: actor.setSkin,
+      setAttachment: actor.setAttachment,
       dispose,
       get complete() {
         return actor.complete;

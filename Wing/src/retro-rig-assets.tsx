@@ -4,8 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { RigCommand } from '../server/retro-rig-edit.mjs';
 import { nativeRig, readableRig, type Animations, type Document } from './retro-rig-model';
 
+import { SingleArtwork } from './retro-rig-joints';
+import { portraitArtwork, type Prepared } from './retro-rig-portrait';
 import { readArtwork, readBundle, selectArtwork, type Bundle, type Artwork } from './retro-rig-import';
 
+type CreateMode = 'generate' | 'dragonBones' | 'artwork' | 'single';
 type Role = { id: string; label?: string };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const label = (s: Role) => (s.label && s.label !== s.id ? s.label + ' · ' + s.id : s.id);
@@ -23,8 +26,10 @@ export function CreateRig({
   ) => void;
 }) {
   const [target, setTarget] = useState('');
-  const [mode, setMode] = useState<'generate' | 'dragonBones' | 'artwork'>('generate');
-  const legacy = mode === 'dragonBones',
+  const [mode, setMode] = useState<CreateMode>('generate');
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const single = mode === 'single',
+    legacy = mode === 'dragonBones',
     artwork = mode === 'artwork';
   const [prompt, setPrompt] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -37,23 +42,27 @@ export function CreateRig({
       mounted.current = false;
     };
   }, []);
-  function choose(next: 'generate' | 'dragonBones' | 'artwork') {
+  function choose(next: CreateMode) {
     if (next === mode) return;
     setMode(next);
+    setPrepared(null);
     setError('');
     setFiles([]);
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reading || busy) return;
+    if (reading || busy || (single && !prepared)) return;
     setError('');
     try {
       setReading(true);
-      const body = artwork
-        ? { artwork: await readArtwork(files) }
-        : legacy
-          ? { dragonBones: await readBundle(files) }
-          : { prompt: prompt.trim() || undefined };
+      const body =
+        single && prepared
+          ? { artwork: portraitArtwork(prepared.data, prepared.joints) }
+          : artwork
+            ? { artwork: await readArtwork(files) }
+            : legacy
+              ? { dragonBones: await readBundle(files) }
+              : { prompt: prompt.trim() || undefined };
       if (mounted.current) create(target, { create: true, slotId: target || undefined, ...body });
     } catch (error) {
       setError(message(error));
@@ -62,7 +71,7 @@ export function CreateRig({
     }
   }
   return (
-    <form className="rr-welcome rr-create" onSubmit={submit}>
+    <form className="rr-welcome rr-create" data-single={single} onSubmit={submit}>
       <div className="rr-brand">
         <svg viewBox="0 0 84 72" aria-hidden="true">
           <path
@@ -89,7 +98,7 @@ export function CreateRig({
           <small>2D 角色 · 骨骼与动作</small>
         </div>
       </div>
-      <div className="rr-row">
+      <div className="rr-row rr-create-modes">
         <button
           type="button"
           disabled={reading || busy}
@@ -97,6 +106,15 @@ export function CreateRig({
           onClick={() => choose('generate')}
         >
           生成角色
+        </button>
+        <button
+          type="button"
+          disabled={reading || busy}
+          data-testid="retro-import-single"
+          aria-pressed={single}
+          onClick={() => choose('single')}
+        >
+          单张原画
         </button>
         <button
           type="button"
@@ -117,7 +135,9 @@ export function CreateRig({
           旧版 DragonBones
         </button>
       </div>
-      {artwork ? (
+      {single ? (
+        <SingleArtwork prepared={prepared} update={setPrepared} busy={reading || busy} />
+      ) : artwork ? (
         <label className="rr-drop" key="artwork">
           选择 MotionForge 角色文件夹
           <input
@@ -211,9 +231,9 @@ export function CreateRig({
         <button
           data-testid="retro-create-rig"
           className="btn-primary"
-          disabled={busy || reading || (mode !== 'generate' && !files.length)}
+          disabled={busy || reading || (single ? !prepared : mode !== 'generate' && !files.length)}
         >
-          {reading || busy ? '处理中…' : artwork ? '用原画创建骨架' : legacy ? '转换并导入' : '创建基础骨架'}
+          {reading || busy ? '处理中…' : artwork || single ? '用原画创建骨架' : legacy ? '转换并导入' : '创建基础骨架'}
         </button>
       </div>
       {error && (

@@ -13,6 +13,11 @@ export function createBonesPlayer(rig) {
     fade = 0,
     skin = 'default',
     disposed = false;
+  // A skin may lack a previously selected item. Keep the choice so switching
+  // back restores it. Rebuild the active set only when the wardrobe changes.
+  const choices = new Map();
+  let attachments;
+  let dirty = false;
   // Keys are float32. Keep accumulated time in doubles, rounding only the local
   // sample and event endpoints. At an exact end, start a new local clock.
   let local = 0;
@@ -41,12 +46,28 @@ export function createBonesPlayer(rig) {
       elapsed = local = 0;
     },
     setSkin(name) {
-      if (!rig.skins.includes(name)) throw new Error('Unknown skin: ' + name);
+      if (disposed || !rig.skins.includes(name)) throw new Error('Unknown skin: ' + name);
+      if (skin !== name && choices.size) dirty = true;
       skin = name;
     },
+    setAttachment(slot, key) {
+      if (disposed || !rig.canSetAttachment(slot, key, skin)) return false;
+      if (choices.get(slot) === key) return true;
+      if (key === undefined) choices.delete(slot);
+      else choices.set(slot, key);
+      dirty = true;
+      return true;
+    },
     pose() {
+      if (dirty) {
+        attachments = choices.size ? Object.create(null) : undefined;
+        for (const [slot, key] of choices) {
+          if (rig.canSetAttachment(slot, key, skin)) attachments[slot] = key;
+        }
+        dirty = false;
+      }
       const mix = previous && elapsed < fade ? { ...previous, alpha: 1 - elapsed / fade } : undefined;
-      return rig.pose({ animation: clip ?? undefined, time: position(), skin, mix });
+      return rig.pose({ animation: clip ?? undefined, time: position(), skin, mix, attachments });
     },
     update(seconds) {
       if (disposed || !clip || !Number.isFinite(seconds) || seconds < 0) return [];
@@ -76,6 +97,8 @@ export function createBonesPlayer(rig) {
     },
     dispose() {
       disposed = true;
+      choices.clear();
+      attachments = undefined;
     }
   };
 }

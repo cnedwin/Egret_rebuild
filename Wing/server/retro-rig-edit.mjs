@@ -16,7 +16,10 @@ const defaultSkin = doc => doc.skins?.find(s => s.name === 'default');
 const attachmentOf = (doc, slot, name) => own(own(defaultSkin(doc)?.attachments, slot), name);
 
 export function weightedVertices(doc, slot, attachment) {
-  const mesh = attachmentOf(doc, slot, attachment);
+  return meshWeights(doc, attachmentOf(doc, slot, attachment));
+}
+
+function meshWeights(doc, mesh) {
   const { vertices, uvs } = mesh ?? {};
   if (mesh?.type !== 'mesh' || !Array.isArray(vertices) || !Array.isArray(uvs) || vertices.length === uvs.length)
     return [];
@@ -35,6 +38,23 @@ export function weightedVertices(doc, slot, attachment) {
     points.push(group);
   }
   return points.length * 2 === uvs.length ? points : [];
+}
+
+// Generated clips have no slot timeline. Resolve the active setup attachments,
+// including meshes influenced by a bone other than the slot's parent.
+export function drivesArtwork(doc, bone, skin = '') {
+  const parts = skin ? doc.skins?.find(s => s.name === skin)?.attachments : undefined;
+  // The runtime requires parents before children.
+  const linked = new Set([bone]);
+  for (const child of doc.bones) if (linked.has(child.parent)) linked.add(child.name);
+  return (doc.slots ?? []).some(slot => {
+    if (!slot.attachment) return false;
+    const item = own(own(parts, slot.name), slot.attachment) ?? attachmentOf(doc, slot.name, slot.attachment);
+    if (!item) return false;
+    const groups = meshWeights(doc, item);
+    if (!groups.length) return linked.has(slot.bone);
+    return groups.some(group => group.some(({ bone, weight }) => weight > 0 && linked.has(doc.bones[bone].name)));
+  });
 }
 
 export function editRig(source, command, options = {}) {

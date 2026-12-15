@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editRig, weightedVertices } from '../server/retro-rig-edit.mjs';
+import { drivesArtwork, editRig, weightedVertices } from '../server/retro-rig-edit.mjs';
 import { copyKeys, pasteKeys, poseContext, slotSnippet, solveIK } from '../src/retro-rig-actions.ts';
 
 const arm = {
@@ -31,6 +31,27 @@ const initial = {
   ],
   animations: { idle: { bones: { arm } }, move: {} }
 };
+
+test('motion draft hints follow the setup skin, descendants and nonzero mesh weights', () => {
+  const rig = structuredClone(initial);
+  rig.bones.push({ name: 'helper', parent: 'root' });
+  assert.equal(drivesArtwork(rig, 'helper'), false);
+  assert.equal(drivesArtwork(rig, 'root'), true);
+  assert.equal(drivesArtwork(rig, 'hand'), false);
+  const mesh = { type: 'mesh', vertices: [2, 2, 0, 0, 1, 3, 0, 0, 0], uvs: [0, 0] };
+  rig.skins.push({ name: 'glove', attachments: { wrist: { a: mesh } } }, { name: 'snow' });
+  assert.equal(drivesArtwork(rig, 'hand', 'glove'), true);
+  assert.equal(drivesArtwork(rig, 'arm', 'glove'), true);
+  assert.equal(drivesArtwork(rig, 'helper', 'glove'), false);
+  assert.equal(drivesArtwork(rig, 'hand', 'snow'), false);
+  assert.equal(drivesArtwork(rig, 'arm', 'snow'), true);
+  rig.slots[0].attachment = 'b';
+  rig.slots[0].bone = 'hand';
+  assert.equal(drivesArtwork(rig, 'arm', 'glove'), true);
+  assert.equal(drivesArtwork(rig, 'hand', 'glove'), true);
+  rig.slots[0].attachment = null;
+  assert.equal(drivesArtwork(rig, 'hand', 'glove'), false);
+});
 
 test('hierarchy commands update all references without changing mesh indices, and reject unsafe edits', () => {
   const added = editRig(initial, { type: 'add', name: 'finger', parent: 'hand', x: 5, y: 4 });
