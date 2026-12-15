@@ -6,15 +6,16 @@ import { readFileSync } from 'node:fs';
 const SOURCES = ['atlas.mjs', 'pose.mjs'].map(file => new URL('./' + file, import.meta.url));
 
 /** The evaluator's modules as one classic script that defines `MotionForgePose`. */
-export function evaluatorScript() {
-  const bodies = SOURCES.map(url =>
+export function evaluatorScript(gpu = true) {
+  const sources = gpu ? [...SOURCES, new URL('./skin-gl.mjs', import.meta.url)] : SOURCES;
+  const bodies = sources.map(url =>
     readFileSync(url, 'utf8')
       .replace(/^\/\/ SPDX-License-Identifier:.*$/m, '')
       .replace(/^import [^;]+;\s*$/gm, '')
       .replace(/^export (?=(?:async )?function |const |class |let )/gm, '')
       .replace(/^export \{[^}]*\};?\s*$/gm, '')
   );
-  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig, createBonesRig };\n})();`;
+  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig, createBonesRig${gpu ? ', createBonesSurface' : ''} };\n})();`;
 }
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const escape = text =>
@@ -73,7 +74,7 @@ label{display:flex;justify-content:space-between;gap:8px;align-items:center}inpu
 </aside>
 </main>
 <script>
-${evaluatorScript()}
+${evaluatorScript(data.skeleton.format === 'egret.bones/1')}
 const DATA = ${json(data)};
 const canvas = document.getElementById('stage'), context = canvas.getContext('2d');
 const atlas = MotionForgePose.parseAtlas(DATA.atlas);
@@ -81,6 +82,20 @@ const nativeBones = DATA.skeleton.format === 'egret.bones/1';
 const rig = nativeBones ? MotionForgePose.createBonesRig(DATA.skeleton, atlas) : MotionForgePose.createRig(DATA.skeleton, atlas);
 const pages = atlas.pages.map(page => { const image = new Image(); image.src = DATA.images[page.name]; return image; });
 const clips = rig.animations;
+let layer, surface;
+function skinSurface(w,h){
+  if(!rig.hasWeightedMeshes||ui('mesh').checked)return null;
+  if(surface===undefined&&pages.every(page=>page.complete&&page.naturalWidth)){
+    layer=document.createElement('canvas');
+    surface=MotionForgePose.createBonesSurface(layer,pages,rig.pages);
+    layer.addEventListener('webglcontextlost',invalidate);
+    layer.addEventListener('webglcontextrestored',invalidate);
+  }
+  if(!surface)return null;
+  if(layer.width!==w)layer.width=w;
+  if(layer.height!==h)layer.height=h;
+  return surface;
+}
 let clip = clips.find(c => c.name === DATA.idle) ?? clips[0] ?? { name: '', duration: 0 }, time = 0, playing = true, last = performance.now(), log = [];
 const ui = id => document.getElementById(id);
 ui('summary').textContent = rig.bones.length + ' bones · ' + clips.length + ' clips · ' + (nativeBones ? 'Egret Bones 1' : 'Spine ' + (DATA.skeleton.skeleton?.spine ?? ''));
@@ -178,7 +193,8 @@ function draw() {
   const options = { animation: clip.name || undefined, time: Math.fround(time), skin: skin.value || undefined };
   let pose;
   try {
-    pose = rig.pose({ ...options, expression: expression.value || undefined });
+    const sample=skinSurface(canvas.width,canvas.height)?rig.renderPose:rig.pose;
+    pose = sample({ ...options, expression: expression.value || undefined });
   } catch (error) {
     if (error.code !== 'EXPRESSION_OVERFLOW') throw error;
     expression.value = '';
@@ -189,7 +205,9 @@ function draw() {
   context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h);
   const cx = w / 2 - bounds.x * fit * (ui('mirror').checked ? -1 : 1), cy = h / 2 + bounds.y * fit;
   const sx = fit * (ui('mirror').checked ? -1 : 1), sy = -fit;
-  for (const item of pose.draws) {
+  if(surface&&!ui('mesh').checked&&surface.draw(pose,2*sx/w,-2*sy/h,2*cx/w-1,1-2*cy/h)){
+    context.drawImage(layer,0,0);
+  } else for (const item of pose.draws) {
     const page = pages[item.page]; if (!page.complete || !page.naturalWidth) continue;
     context.globalAlpha = item.color[3]; context.globalCompositeOperation = blends[item.blend] ?? 'source-over';
     const p = item.positions, uv = item.uvs, t = item.triangles, pw = page.naturalWidth, ph = page.naturalHeight;
@@ -229,7 +247,13 @@ function draw() {
   ui('scrub').value = String(clip.duration > 0 ? Math.round(time / clip.duration * 1000) : 0);
   ui('events').textContent = log.slice(-4).join(' · ');
 }
+// Do not keep the display awake for a paused character or a static setup.
+let tick=null;
+function invalidate(){
+  if(tick===null)tick=requestAnimationFrame(frame);
+}
 function frame(now) {
+  tick=null;
   const delta = Math.min(0.1, (now - last) / 1000) * Number(ui('speed').value); last = now;
   if (playing) {
     if (clip.duration <= 0) {
@@ -242,15 +266,18 @@ function frame(now) {
       if (log.length > 4) log = log.slice(-4);
     }
   }
-  draw(); requestAnimationFrame(frame);
+  draw();
+  if(playing && clip.duration>0) invalidate();
 }
-ui('play').onclick = () => { playing = !playing; if (playing && time >= clip.duration) time = 0; ui('play').textContent = playing ? 'Pause' : 'Play'; };
+ui('play').onclick = () => { last=performance.now(); playing = !playing; if (playing && time >= clip.duration) time = 0; ui('play').textContent = playing ? 'Pause' : 'Play'; };
 ui('step').onclick = () => { playing = false; ui('play').textContent = 'Play'; time = Math.min(clip.duration, time + 1 / 60); };
 ui('step-back').onclick = () => { playing = false; ui('play').textContent = 'Play'; time = Math.max(0, time - 1 / 60); };
 ui('scrub').oninput = event => { playing = false; ui('play').textContent = 'Play'; time = event.target.value / 1000 * clip.duration; };
 ui('capture').onclick = () => { const link = document.createElement('a'); link.download = (clip.name || 'setup') + '-' + time.toFixed(3) + '.png'; link.href = canvas.toDataURL('image/png'); link.click(); };
-globalThis.__motionforge = { rig, seek(name, seconds) { clip = clips.find(c => c.name === name) ?? clip; time = seconds; playing = false; select(); draw(); }, clips: clips.map(c => c.name) };
-requestAnimationFrame(frame);
+globalThis.__motionforge = { rig, surfaceStats:()=>surface?.stats(), seek(name, seconds) { clip = clips.find(c => c.name === name) ?? clip; time = seconds; playing = false; ui('play').textContent='Play';select();if(tick!==null)cancelAnimationFrame(tick);tick=null;draw(); }, clips: clips.map(c => c.name) };
+for(const image of pages)image.addEventListener('load',invalidate);
+for(const event of ['input','change','click','resize'])addEventListener(event,invalidate);
+invalidate();
 </script>
 </body>
 </html>

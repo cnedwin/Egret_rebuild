@@ -319,6 +319,12 @@ function compileRig(skeletonJson, atlas, native) {
     ...(native
       ? {
           initialSkin,
+          hasWeightedMeshes:
+            bones.length <= 60 &&
+            [...skins.values()].some(skin =>
+              [...skin.values()].some(slot => [...slot.values()].some(record => record.binding))
+            ),
+          renderPose: (options = {}) => evaluatePose(context, options, undefined, true),
           expressions: deepFreeze([...expressions.keys()]),
           // Sample only the requested parent frames. No slot, deform or skinning pass.
           driverFrames(options, parents) {
@@ -655,6 +661,7 @@ function readAttachment(map, { skin, slot, key, id, boneCount, regionsByName, pa
   const starts = new Uint32Array(vertexCount + 1);
   const influenceBones = [];
   const influenceValues = [];
+  let compatible = boneCount <= 60;
   let cursor = 0;
   for (let vertex = 0; vertex < vertexCount; vertex++) {
     starts[vertex] = influenceBones.length;
@@ -664,6 +671,7 @@ function readAttachment(map, { skin, slot, key, id, boneCount, regionsByName, pa
       fail(where, `vertex ${vertex} has an invalid influence count ${count}`);
     }
     if (cursor + count * 4 > vertices.length) fail(where, `weighted vertices end inside vertex ${vertex}`);
+    if (count > 4) compatible = false;
     for (let k = 0; k < count; k++) {
       const bone = vertices[cursor];
       if (!Number.isInteger(bone) || bone < 0 || bone >= boneCount) {
@@ -676,7 +684,7 @@ function readAttachment(map, { skin, slot, key, id, boneCount, regionsByName, pa
   }
   starts[vertexCount] = influenceBones.length;
   if (cursor !== vertices.length) fail(where, `weighted vertices hold ${vertices.length - cursor} extra values`);
-  return {
+  const record = {
     ...common,
     type: 'mesh',
     vertexCount,
@@ -689,6 +697,31 @@ function readAttachment(map, { skin, slot, key, id, boneCount, regionsByName, pa
     uvs,
     triangles
   };
+  // Only offer a GPU binding when the complete set fits, without dropping
+  // or renormalizing any weights. Bound both factors before float32 math.
+  if (compatible && record.influenceValues.every(value => Math.abs(value) <= 1e7)) record.binding = meshBinding(record);
+  return record;
+}
+
+function meshBinding(record) {
+  // No mutable view of the compiled rig escapes to the uploader or inspectors.
+  const { starts, influenceValues: values, influenceBones, vertexCount, uvs, triangles } = record;
+  return Object.freeze({
+    bytes: vertexCount * 64 + uvs.byteLength + triangles.byteLength,
+    buffers() {
+      const influences = new Float32Array(vertexCount * 16);
+      for (let i = 0; i < vertexCount; i++) {
+        let target = i * 16;
+        for (let j = starts[i]; j < starts[i + 1]; j++) {
+          influences[target++] = values[j * 3];
+          influences[target++] = values[j * 3 + 1];
+          influences[target++] = values[j * 3 + 2];
+          influences[target++] = influenceBones[j];
+        }
+      }
+      return { influences, uvs: uvs.slice(), triangles: triangles.slice() };
+    }
+  });
 }
 
 /**
@@ -1507,7 +1540,7 @@ function poseOverflow(guard) {
   throw Object.assign(new RangeError('Expression exceeds the float32 pose range'), { code: 'EXPRESSION_OVERFLOW' });
 }
 
-function evaluatePose(context, options, drivers) {
+function evaluatePose(context, options, drivers, render = false) {
   const where = 'rig.pose';
   if (!isPlainObject(options)) throw new TypeError(`${where}: options must be an object`);
   const { bones, slots, skins } = context;
@@ -1675,6 +1708,7 @@ function evaluatePose(context, options, drivers) {
 
   // Releasing an expression reveals the current wardrobe or animation again.
   if (expression) for (const [slot, key] of expression.switches) attachments[slot] = key;
+  const palette = render && bones.length <= 60 && world.every(value => Math.abs(value) <= 1e7);
   const draws = [];
   for (let position = 0; position < slots.length; position++) {
     const slotIndex = order === null ? position : order[position];
@@ -1686,12 +1720,41 @@ function evaluatePose(context, options, drivers) {
     const slotColor = colors[slotIndex];
     const drawColor = [0, 1, 2, 3].map(k => clamp01(slotColor[k]) * record.color[k]);
     if (drawColor[3] <= 0) continue;
+    const timeline = animation ? animation.deformTimelines.get(record.id) : undefined;
+    if (palette && record.binding && (!timeline || time < timeline.times[0])) {
+      let points, tex, indices;
+      draws.push({
+        slot: slot.name,
+        attachment: key,
+        type: record.type,
+        vertexCount: record.vertexCount,
+        page: record.page,
+        binding: record.binding,
+        color: drawColor,
+        blend: slot.blend,
+        // Hit tests and the selected mesh overlay can still request exact CPU data.
+        get positions() {
+          if (!points) {
+            points = new Float32Array(record.vertexCount * 2);
+            skinWeighted(record, world, null, points, guard);
+          }
+          return points;
+        },
+        get uvs() {
+          return (tex ??= record.uvs.slice());
+        },
+        get triangles() {
+          return (indices ??= record.triangles.slice());
+        }
+      });
+      continue;
+    }
     const positions = new Float32Array(record.vertexCount * 2);
     if (record.type === 'region') {
       const w = slot.bone * 6;
       transformPoints(record.local, world, w, positions, guard);
     } else {
-      const deformTimeline = animation ? animation.deformTimelines.get(record.id) : undefined;
+      const deformTimeline = timeline;
       let deform = null;
       if (deformTimeline && time >= deformTimeline.times[0]) {
         deform = new Float64Array(record.deformLength);

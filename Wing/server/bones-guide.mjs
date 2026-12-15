@@ -79,7 +79,16 @@ export const bonesGuide = {
   standalone: {
     entry: './runtime/egret-bones.mjs',
     load: 'createBonesRig(document, atlasText) returns an immutable rig. Use createBonesPlayer(rig) per character.',
+    surface: {
+      entry: './runtime/skin-gl.mjs',
+      load: 'createBonesSurface(canvas, images, rig.pages) uses a dedicated WebGL canvas and decoded images in page order. A null result needs a different renderer.',
+      render:
+        'Use createBonesPlayer(rig,{gpu:true}) and surface.draw(player.pose(),sx,sy,ox,oy,alpha=1,clear=true). Scale and offset map skeleton XY into clip space. A false result means the surface is unavailable. Call surface.dispose() when finished.',
+      limits:
+        'Up to 60 bones and 4 influences per vertex. Active deforms and unsupported meshes keep full CPU weights. Inspect surface.stats() for bytes, uploads, gpuDraws, cpuDraws and lost. This surface is independent of wing.slot2d.'
+    },
     rig: [
+      'renderPose(options) for the optional surface. Reading positions materializes CPU vertices.',
       'pose({animation,time,skin,expression,mix,attachments,layers,constraints})',
       'events({animation,from,to,loop})',
       'canSetAttachment(slot,key,skin)'
@@ -105,7 +114,7 @@ export const bonesGuide = {
     base: '/api/projects/:id',
     auth: 'Use the editor project key in x-wing-project-key. Never send it to a model. Reload after 409.',
     inspect:
-      'GET /retro-rig?slotId=hero&view=guide returns names and timing only. Inspect before generating, using the actual slot ID.',
+      'GET /retro-rig?slotId=hero&view=guide returns the version, names, clip timing and character-specific examples. Inspect before generating, using the actual slot ID.',
     read: 'GET /retro-rig?slotId=hero',
     draft: {
       route: 'POST /retro-motion',
@@ -117,6 +126,14 @@ export const bonesGuide = {
         name: 'greeting',
         duration: 1.2,
         prompt: 'Anticipate, nod twice and settle with feet planted.'
+      },
+      visual: {
+        preview:
+          'Use mode "ai", reference set to the saved clip name, its duration in seconds, an unused name for the copy, the selected bone, prompt, version and slotId. Set visual to "preview" and optionally set skin. Display the local 8-frame sheet, recipient and request to the creator. No model runs at this step.',
+        confirm:
+          'Only after consent repeat the same request changing just visual to the returned digest. Never send the project key to a model. A changed target, clip or prompt requires a fresh preview.',
+        compare:
+          'Inspect comparison.sheet, frames and clipped beside the original. Only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
       },
       limits:
         '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'

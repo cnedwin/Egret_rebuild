@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Review a motion sheet before asking Wing to refine a joint",
+    "body": "Check uncertain sleeves and joint placements before binding. Preview eight poses locally, choose whether to share them with the selected assistant and compare a correction with the saved motion. Retro and the standalone viewer can use WebGL skinning. Wing games can reuse a mesh for small background loops while preserving animation timing and indexed bounds."
+  },
+  "zh": {
+    "title": "白鹭龙骨支持八帧样张精修、WebGL 蒙皮与背景角色网格复用",
+    "body": "绑定前可检查不确定的袖线和关节位置。先在本机预览八帧姿势，再决定是否交给所选助手精修，并与已保存的动作对比。复古编辑器和独立预览支持 WebGL 蒙皮。Wing 游戏可在保留动作时序与索引顶点外包框的前提下，为小型背景角色的循环动作复用网格。"
+  }
+}

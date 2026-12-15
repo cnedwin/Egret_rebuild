@@ -4629,6 +4629,8 @@ function createWingController(mode, initialConfig, kit = null) {
     entities.clear();
     for (const holder of eachSlotHolder()) retireActor(holder);
     slotHolders.clear();
+    visibleRigs = 0;
+    crowdActive = crowdBusy = false;
     for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
     modelHolders.clear();
     announced.clear();
@@ -6833,6 +6835,26 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  // Use the last completed tick's visible workload. Enter and leave at
+  // different thresholds so actors crossing the boundary do not thrash.
+  let visibleRigs = 0,
+    crowdActive = false,
+    crowdBusy = false;
+  const featuredActor = /hero|player|boss|protagonist|主角|玩家|首领|^main$/i;
+  function backgroundLoop(h) {
+    const id = h.container.__wingEntityId;
+    return (
+      !h.actionTimer &&
+      !h.hurtTimer &&
+      !tapCallbacks.has(h.container) &&
+      !h.container.hitArea &&
+      !featuredActor.test(h.role) &&
+      !featuredActor.test(h.slotId) &&
+      !featuredActor.test(id) &&
+      !featuredActor.test(entities.get(id)?.role)
+    );
+  }
+
   function stepInstrumentation(dt) {
     if (Number.isFinite(dt) && dt > 0) feelSeconds += dt;
     if (!runtime.inFrame) {
@@ -6871,6 +6893,13 @@ function createWingController(mode, initialConfig, kit = null) {
     if (runtime.mode === '2d' && slotHolders.size > 0) {
       const stepDt = dt > 0 ? dt : 1 / 60;
       const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
+      crowdActive = visibleRigs >= (crowdActive ? 9 : 12);
+      crowdBusy = runtime.fps < (crowdBusy ? 54 : 48);
+      const screen = crowdActive && !runtime.replaying && runtime.rawGame?.screen;
+      const crowd = screen
+        ? { width: screen.width, height: screen.height, actors: visibleRigs, busy: crowdBusy }
+        : undefined;
+      visibleRigs = 0;
       for (const h of eachSlotHolder()) {
         // A slot whose sprite a change of screen ended is not moved: its parts can no longer be changed.
         if (!h.container || h.container.removed || h.container.isDisposed) {
@@ -6944,7 +6973,10 @@ function createWingController(mode, initialConfig, kit = null) {
                 player.clips[0];
               if (steady) player.play(steady, { loop: true });
             }
-            const events = player.update(Number.isFinite(dt) && dt >= 0 ? dt : 0);
+            const view =
+              crowd && player.setLayers && !manual && !action && !rig.playing && backgroundLoop(h) ? crowd : undefined;
+            const events = player.update(Number.isFinite(dt) && dt >= 0 ? dt : 0, view);
+            if (player.visibleRig) visibleRigs++;
             if (player.complete) rig.playing = false;
             for (const event of events) {
               for (const listener of [...(animationListeners.get(h.container) ?? [])]) listener({ ...event });

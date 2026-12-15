@@ -73,7 +73,7 @@ function makeSpring(rig, row) {
   };
 }
 
-export function createBonesPlayer(rig, { samplePose } = {}) {
+export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
   const durations = new Map(rig.animations.map(a => [a.name, a.duration]));
   let clip = null,
     loop = true,
@@ -110,7 +110,7 @@ export function createBonesPlayer(rig, { samplePose } = {}) {
     if (rules) options.constraints = rules;
     if (drivers) return rig.driverFrames(options, drivers);
     if (!validate && !overlay && !rules && samplePose) return samplePose(rig, options);
-    return rig.pose(options);
+    return !validate && gpu && rig.renderPose ? rig.renderPose(options) : rig.pose(options);
   }
   function updateSprings(seconds) {
     if (!seconds || seconds > 1) for (const state of springs) state.output.rotate = 0;

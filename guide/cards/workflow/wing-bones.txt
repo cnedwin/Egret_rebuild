@@ -2,7 +2,7 @@
 id: wing-bones
 title: Direct, refine and export one Wing skeletal character
 applies: [engine, web]
-triggers: ["动作精修","白鹭龙骨","骨骼动画","导出角色包","动作迁移","Egret Bones","Wing skeletal animation","wing.slot2d","wing.act","wing.onAnimationEvent","wing.setSkin","wing.setAttachment","wing.setExpression","wing.setBoneConstraints","wing.setAnimationState","wing.setAnimationLayers"]
+triggers: ["按画面精修","动作样张","Egret Bones WebGL","动作精修","白鹭龙骨","骨骼动画","导出角色包","动作迁移","Egret Bones","Wing skeletal animation","wing.slot2d","wing.act","wing.onAnimationEvent","wing.setSkin","wing.setAttachment","wing.setExpression","wing.setBoneConstraints","wing.setAnimationState","wing.setAnimationLayers"]
 local: [wing]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: Wing/README.zh-CN.md, line: 28, commit: 016c3f826778b486d47eb228853287e2399c0671, pin: 016c3f826778b486d47eb228853287e2399c0671 }
@@ -17,6 +17,8 @@ Create one actor with `const hero = wing.slot2d('hero')`. Trigger `wing.act(hero
 
 If supported, use `wing.setAnimationState` for a base clip, `wing.setAnimationLayers` to mask the wave to an arm and `wing.setBoneConstraints` for a reach target. Angles are degrees, time is seconds and skeleton Y points up. Clear each override with null.
 
-In Retro, copy a saved move, select one joint and describe anticipation, contact and recovery. Inspect the sampled warnings, both feet, the hand silhouette and the loop seam. Save only the accepted copy. Export its character ZIP, open preview.html offline and import the ZIP in a fresh slot.
+In Retro, copy a saved move, select one joint and describe anticipation, contact and recovery. For visual refinement, show the local eight-frame sheet and destination. Only after consent send the matching digest. Compare both sheets at the same scale. Inspect the sampled warnings, both feet, the hand silhouette and the loop seam. Save only the accepted copy. Export its character ZIP, open preview.html offline and import the ZIP in a fresh slot.
 
-先查当前骨架，再限定修改部位。比较原动作和副本，检查触地、穿帮与回环。
+The ZIP includes a dedicated WebGL preview module in newer builds. Check bones.guide.json for standalone.surface. Use createBonesSurface only on its own canvas. Keep wing.slot2d in the game. Background mesh reuse is automatic.
+
+先查骨架，再限定关节。按画面精修须先由创作者确认样张和接收方。对比副本的触地、穿帮与回环。

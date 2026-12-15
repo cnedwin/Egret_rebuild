@@ -43,6 +43,7 @@ const stageFiles = new Set([
   'runtime/bones-player.mjs',
   'runtime/egret-bones.mjs',
   'runtime/motionforge/pose.mjs',
+  'runtime/motionforge/skin-gl.mjs',
   'runtime/motionforge/atlas.mjs',
   'vendor/spine/spine-core-4.3.13.min.mjs',
   'vendor/egret/egret2d.mjs',
