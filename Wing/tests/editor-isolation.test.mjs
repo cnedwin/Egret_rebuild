@@ -10,7 +10,7 @@ const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to test the built editor';
 const a = 'catch-the-moon',
   b = 'mist-ferry';
-async function fixture(t, cards = false, prepare) {
+async function fixture(t, cards = false, prepare, template) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-intent-')));
   const gamesRoot = path.join(root, 'games');
   let browser, app;
@@ -31,13 +31,18 @@ async function fixture(t, cards = false, prepare) {
   const doc = JSON.parse(fs.readFileSync(tuning(a)));
   delete doc.presets[1].values.ballFallSpeed;
   fs.writeFileSync(tuning(a), JSON.stringify(doc));
-  app = await startWorkbenchServer({ gamesRoot, home: path.join(root, 'home'), protectTemplates: false });
+  const current = template ?? a;
+  if (template)
+    fs.cpSync(path.join(import.meta.dirname, '../games', template), path.join(gamesRoot, template), {
+      recursive: true
+    });
+  app = await startWorkbenchServer({ gamesRoot, home: path.join(root, 'home'), protectTemplates: !!template });
   const { chromium } = await import('playwright-core');
   browser = await chromium.launch({ executablePath, headless: true });
   const page = await browser.newPage({ viewport: { width: 1420, height: 880 } });
   page.setDefaultTimeout(14000);
-  const project = app.url + '/api/projects/' + a;
-  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: a } });
+  const project = app.url + '/api/projects/' + current;
+  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: current } });
   if (cards)
     await page.route(project, async route => {
       const response = await route.fetch();
@@ -62,7 +67,7 @@ async function fixture(t, cards = false, prepare) {
     const { title } = JSON.parse(fs.readFileSync(path.join(gamesRoot, id, 'wing.project.json')));
     await page.waitForFunction(text => document.querySelector('.stage-subbar strong')?.textContent === text, title);
   };
-  await switchTo(a);
+  await switchTo(current);
   return { page, project, switchTo, tuning };
 }
 
@@ -383,4 +388,153 @@ test('the professional editor never clears a draft on reselection, cancel or a l
   await id('open-more-menu').click();
   await id('open-code-modal').click();
   assert.equal((await field.inputValue()).trim(), draft.trim());
+});
+
+async function professionalEditor(t, template) {
+  const { page, project, tuning } = await fixture(t, false, undefined, template);
+  const id = name => page.getByTestId(name);
+  await id('open-more-menu').click();
+  await id('open-code-modal').click();
+  const modal = id('modular-code-modal');
+  const field = id('module-editor-textarea');
+  await field.waitFor();
+  const close = modal.locator('.modal-header button');
+  const read = file => fs.readFileSync(path.join(path.dirname(tuning(template ?? a)), file), 'utf8');
+  return { page, project, id, modal, field, close, read };
+}
+
+async function whileSaving(page, url, button, check) {
+  const ready = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  await page.route(
+    url,
+    async route => {
+      try {
+        const response = await route.fetch();
+        ready.resolve({ request: route.request(), response });
+        await release.promise;
+        await route.fulfill({ response });
+      } catch (error) {
+        ready.reject(error);
+      }
+    },
+    { times: 1 }
+  );
+
+  try {
+    await button.click();
+    const { request, response } = await ready.promise;
+    assert.equal(response.status(), 200);
+    return await check(request, response);
+  } finally {
+    release.resolve();
+  }
+}
+test('a professional upgrade freezes the captured source until the new main module is ready', {
+  skip,
+  timeout: 40000
+}, async t => {
+  const { page, project, id, field, close, read } = await professionalEditor(t);
+  const base = read('game.mjs');
+  const { project: owner } = await (await page.request.get(project)).json();
+  const url = project + '/upgrade-modular';
+  await whileSaving(page, url, id('btn-upgrade-modular'), async request => {
+    assert.equal(await field.evaluate(el => el.readOnly), true);
+    assert.ok(await close.isDisabled());
+    assert.ok(await id('btn-save-module').isDisabled());
+    assert.ok(await id('tree-file-wing.project.json').isDisabled());
+    assert.equal(await field.inputValue(), base.replace(/\r\n?/g, '\n'));
+    assert.equal(request.headers()['x-wing-project-key'], owner.projectKey);
+    assert.equal(request.headers()['content-type'], 'application/json');
+    assert.deepEqual(request.postDataJSON(), { filePath: 'game.mjs', baseContent: base });
+  });
+  await page.locator('[data-testid="tree-file-src/main.ts"].active').waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-testid=module-editor-textarea]')?.readOnly);
+  assert.equal(await field.inputValue(), read('src/main.ts').replace(/\r\n?/g, '\n'));
+  assert.ok(await field.isEditable());
+  assert.ok(await close.isEnabled());
+  assert.ok(await id('tree-file-wing.project.json').isEnabled());
+});
+
+test('a professional project JSON save displays the committed revision and closes without a discard prompt', {
+  skip
+}, async t => {
+  const { page, project, id, modal, field, close, read } = await professionalEditor(t);
+  const file = 'wing.project.json';
+  await id('tree-file-' + file).click();
+  const original = JSON.parse(await field.inputValue());
+  const submitted = JSON.stringify({ ...original, subtitle: '工程设置已调整' });
+  await field.fill(submitted);
+  const [response] = await Promise.all([page.waitForResponse(project + '/files'), id('btn-save-module').click()]);
+  assert.equal(response.status(), 200);
+  const committed = (await response.json()).bundle.sourceFiles.find(f => f.path === file).content;
+  assert.ok(JSON.parse(committed).revision > original.revision);
+  assert.equal(JSON.parse(committed).subtitle, '工程设置已调整');
+  assert.equal(committed, read(file));
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid=modular-code-modal] .modal-header button').disabled
+  );
+  assert.equal(await field.inputValue(), committed.replace(/\r\n?/g, '\n'));
+  await close.click();
+  assert.equal(await id('confirm-ok').count(), 0);
+  assert.equal(await modal.count(), 0);
+});
+
+test('the professional discard confirmation blocks the save shortcut until cancelled', { skip }, async t => {
+  const { page, project, id, field, close, read } = await professionalEditor(t);
+  const initial = read('game.mjs');
+  const draft = (await field.inputValue()) + '\n// Pending confirmation';
+  await field.fill(draft);
+  await close.click();
+  await id('confirm-cancel').waitFor();
+  const files = project + '/files';
+  const writes = [];
+  page.on('request', r => {
+    if (r.url() === files && r.method() === 'POST') writes.push(r);
+  });
+  await page.keyboard.press('ControlOrMeta+s');
+  // Let requests initiated by the key reach the server before checking the on-disk file.
+  await page.evaluate(url => fetch(url).then(response => response.json()), project);
+  assert.equal(writes.length, 0);
+  assert.equal(read('game.mjs'), initial);
+  await id('confirm-cancel').click();
+  assert.equal(await field.inputValue(), draft);
+  const [response] = await Promise.all([page.waitForResponse(files), page.keyboard.press('ControlOrMeta+s')]);
+  assert.equal(response.status(), 200);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].postDataJSON().content, draft);
+  assert.equal(read('game.mjs'), draft);
+});
+
+test('a professional template manifest save locks its identity until the personal copy is selected', {
+  skip,
+  timeout: 40000
+}, async t => {
+  const template = 'five-lanterns';
+  const { page, project, id, field, close, read } = await professionalEditor(t, template);
+  const file = 'wing.project.json';
+  const original = read(file);
+  await id('tree-file-' + file).click();
+  const draft = JSON.stringify({ ...JSON.parse(original), subtitle: '新副本' });
+  await field.fill(draft);
+  const copy = await whileSaving(page, project + '/files', id('btn-save-module'), async (request, response) => {
+    assert.equal(await field.evaluate(el => el.readOnly), true);
+    assert.equal(request.postDataJSON().baseContent, original);
+    const result = await response.json();
+    assert.ok(result.autoForked);
+    assert.notEqual(result.projectId, template);
+    return result;
+  });
+  await page.waitForFunction(
+    key => document.querySelector('[data-testid=project-select]')?.value === key,
+    copy.projectId
+  );
+  const saved = copy.bundle.sourceFiles.find(f => f.path === file).content;
+  assert.equal(JSON.parse(saved).id, copy.projectId);
+  assert.equal(JSON.parse(saved).subtitle, '新副本');
+  assert.equal(read(file), original);
+  assert.equal(await field.inputValue(), saved.replace(/\r\n?/g, '\n'));
+  assert.ok(await field.isEditable());
+  await close.click();
+  assert.equal(await id('confirm-ok').count(), 0);
 });

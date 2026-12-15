@@ -15,6 +15,7 @@ import {
   editorProject,
   planProfessionalFile,
   planSources,
+  upgradeEditorEntry,
   projectKey
 } from './retro-sources.mjs';
 import { queryLanguage, closeLanguage } from './retro-language.mjs';
@@ -1211,13 +1212,26 @@ export async function createWingServer(options = {}) {
 
       const upgradeModMatch = /^\/api\/projects\/([^/]+)\/upgrade-modular$/.exec(pathname);
       if (upgradeModMatch && req.method === 'POST') {
-        const target = await ensureWritableTarget(upgradeModMatch[1]);
-        const upg = upgradeProjectToModularTs(target.dir);
+        const body = await readBodyJson(req);
+        const guarded =
+          owner !== undefined ||
+          !body ||
+          Array.isArray(body) ||
+          typeof body !== 'object' ||
+          Object.keys(body).length > 0;
+        const id = upgradeModMatch[1];
+        const { target, result: upg } = guarded
+          ? await upgradeEditorEntry(workspace, id, owner, body, projectId => jobs.runningFor(projectId))
+          : { target: await ensureWritableTarget(id) };
+        const upgraded = upg ?? upgradeProjectToModularTs(target.dir);
+        const key = projectKey(target);
         await workspace.snapshotProject(target.id, '升级为多模块 TypeScript 架构');
+        editorProject(workspace, target.id, key);
+        if (guarded && target.autoForked) broadcast('project-created', { projectId: target.id });
         broadcast('project-updated', { projectId: target.id, reason: 'upgraded-modular' });
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
-          ...upg,
+          ...upgraded,
           projectId: target.id,
           autoForked: target.autoForked,
           bundle: loadProjectBundle(target.id),

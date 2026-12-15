@@ -123,7 +123,12 @@ export default function App() {
   const [tuningSubTab, setTuningSubTab] = useState<'sliders' | 'tables'>('sliders');
   const [codeFileTab, setCodeFileTab] = useState<string>('src/main.ts');
   const [sourceEditorDraft, setSourceEditorDraft] = useState<string>('');
-  const [savingModule, setSavingModule] = useState<boolean>(false);
+  const [moduleAction, setModuleAction] = useState<'save' | 'upgrade' | null>(null);
+  const moduleBusy = useRef(false);
+  const savingModule = moduleAction !== null;
+  const moduleReadOnly =
+    moduleAction === 'upgrade' ||
+    (savingModule && codeFileTab === 'wing.project.json' && !!bundle?.project?.isTemplate);
 
   // P0-1: Project Hub & Workspace Isolation state
   const [projectHubOpen, setProjectHubOpen] = useState<boolean>(false);
@@ -1212,7 +1217,7 @@ export default function App() {
   }
 
   function leaveModule(action: () => void) {
-    if (savingModule) return;
+    if (moduleBusy.current) return;
     const editor = editingModule.current;
     if (!editor || editor.base === sourceEditorDraft) return action();
     setConfirmRequest({
@@ -1232,77 +1237,96 @@ export default function App() {
     leaveModule(() => setCodeModal(false));
   }
 
-  async function handleUpgradeModularTs() {
-    const res = await workFetch(
-      '正在整理 TypeScript 模块并备份',
-      `/api/projects/${encodeURIComponent(activeId)}/upgrade-modular`,
-      { method: 'POST' }
-    );
-    const data = await res.json();
-    if (res.ok) {
-      if (!syncAutoFork(data)) {
-        if (data.bundle) setBundle(data.bundle);
-        if (data.projects) setProjects(data.projects);
-      }
-      setCodeFileTab('src/main.ts');
-      const mainFile = (data.bundle?.sourceFiles || []).find((f: any) => f.path === 'src/main.ts');
-      if (mainFile) startModule(mainFile, data.bundle.project.projectKey);
-      setStageReloadToken(t => t + 1);
-      notify('已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！');
-    } else {
-      notify(`${data.error || '模块拆分失败'}`);
-    }
-  }
-
-  async function handleSaveModuleFile() {
-    if (!codeFileTab || savingModule) return;
+  async function writeModule(action: 'save' | 'upgrade') {
+    if (!codeFileTab || moduleBusy.current || !moduleEditor.current.visible || confirmRequest) return;
     const original = editingModule.current;
-    if (!original || original.path !== codeFileTab || original.projectKey !== bundle?.project?.projectKey)
+    if (
+      !original ||
+      original.path !== codeFileTab ||
+      original.projectKey !== bundle?.project?.projectKey ||
+      activeIdRef.current !== activeId ||
+      bundle.project.id !== activeId
+    )
       return notify('项目已切换，请先保留草稿，再重新打开文件。');
+    const upgrade = action === 'upgrade';
     const session = projectReads.current;
-    setSavingModule(true);
+    const current = () =>
+      moduleEditor.current.visible &&
+      editingModule.current === original &&
+      activeIdRef.current === activeId &&
+      openBundle.current?.project?.projectKey === original.projectKey &&
+      projectReads.current === session;
+    const headers = { 'Content-Type': 'application/json', 'x-wing-project-key': original.projectKey };
+    const path = '/api/projects/' + encodeURIComponent(activeId);
+    const submitted = sourceEditorDraft;
+    moduleBusy.current = true;
+    setModuleAction(action);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/files`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': original.projectKey },
-        body: JSON.stringify({
-          filePath: codeFileTab,
-          content: sourceEditorDraft,
-          baseContent: original.base,
-          ...(/^src\/.+\.ts$/.test(codeFileTab) && !codeFileTab.endsWith('.d.ts') ? {} : { legacy: true })
-        })
-      });
+      let res: Response;
+      if (upgrade) {
+        // The conversion reads game.mjs, regardless of the selected tab.
+        const baseContent =
+          original.path === 'game.mjs'
+            ? original.base
+            : bundle.sourceFiles?.find((f: any) => f.path === 'game.mjs')?.content;
+        if (typeof baseContent !== 'string') throw Error('未能核实 game.mjs，请重新打开工程后再拆分。');
+        res = await workFetch('正在整理 TypeScript 模块并备份', path + '/upgrade-modular', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ filePath: 'game.mjs', baseContent })
+        });
+      } else {
+        res = await fetch(path + '/files', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            filePath: codeFileTab,
+            content: submitted,
+            baseContent: original.base,
+            ...(/^src\/.+\.ts$/.test(codeFileTab) && !codeFileTab.endsWith('.d.ts') ? {} : { legacy: true })
+          })
+        });
+      }
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '保存模块失败');
-      if (
-        editingModule.current !== original ||
-        activeIdRef.current !== activeId ||
-        openBundle.current?.project?.projectKey !== original.projectKey ||
-        projectReads.current !== session
-      )
-        return;
+      if (!current()) return;
+      if (!res.ok) throw Error(data.error || (upgrade ? '模块拆分失败' : '保存模块失败'));
       const target = data.bundle?.project;
-      const saved = data.bundle?.sourceFiles?.find((f: any) => f.path === original.path);
+      const file = upgrade ? 'src/main.ts' : original.path;
+      const saved = data.bundle?.sourceFiles?.find((f: any) => f.path === file);
       if (
         !target?.projectKey ||
+        !target.id ||
         typeof saved?.content !== 'string' ||
         target.id !== data.projectId ||
         (data.autoForked
           ? !bundle.project.isTemplate || target.id === activeId
-          : target.projectKey !== original.projectKey)
+          : target.projectKey !== original.projectKey || target.id !== activeId)
       )
-        throw new Error('无法确认文件保存结果，已保留草稿。');
-      editingModule.current = { ...original, projectKey: target.projectKey, base: saved.content };
+        throw Error('无法确认工程写入结果，已保留当前文件。');
+      if (upgrade) {
+        setCodeFileTab(file);
+        startModule(saved, target.projectKey);
+      } else {
+        editingModule.current = { ...original, projectKey: target.projectKey, base: saved.content };
+        // A manifest can acquire a new identity on its first save. Ordinary typing may continue.
+        setSourceEditorDraft(draft => (draft === submitted ? saved.content : draft));
+      }
       if (!syncAutoFork(data)) {
-        if (data.bundle) setBundle(data.bundle);
+        setBundle(data.bundle);
+        if (upgrade && data.projects) setProjects(data.projects);
       }
       setStageReloadToken(t => t + 1);
-      notify(`模块 ${codeFileTab} 已通过 TypeScript 语法校验并实时热重载上台！`);
+      notify(upgrade ? '已拆分为多模块 TypeScript 工程，正在刷新舞台。' : `${file} 已保存，正在刷新舞台。`);
     } catch (err: any) {
-      notify(`${err?.message || '保存失败'}`);
+      if (current()) notify(err?.message || '未能确认工程写入结果');
     } finally {
-      setSavingModule(false);
+      moduleBusy.current = false;
+      setModuleAction(null);
     }
+  }
+
+  function handleSaveModuleFile() {
+    return writeModule('save');
   }
 
   async function handleGenerateBonesSlot(slotId: string, prompt: string) {
@@ -1934,7 +1958,15 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (modeRef.current === 'retro' && !moduleEditor.current.visible) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (moduleEditor.current.visible) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyS') {
+          e.preventDefault();
+          if (!e.repeat) void moduleEditor.current.save();
+        }
+        return;
+      }
+      if (modeRef.current === 'retro') return;
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
         openQuickSparkCapture();
@@ -1949,9 +1981,6 @@ export default function App() {
           postToStage({ type: 'set-paused', paused: next, inspect: next });
           return next;
         });
-      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && moduleEditor.current.visible) {
-        e.preventDefault();
-        void moduleEditor.current.save();
       }
     };
 
@@ -7526,7 +7555,7 @@ export default function App() {
                     data-testid="btn-upgrade-modular"
                     className="btn-spark"
                     disabled={savingModule}
-                    onClick={() => leaveModule(() => void handleUpgradeModularTs())}
+                    onClick={() => leaveModule(() => void writeModule('upgrade'))}
                   >
                     一键拆分为多模块 TS 架构 (scenes / entities / ui / systems)
                   </button>
@@ -7538,7 +7567,7 @@ export default function App() {
                   disabled={savingModule}
                   onClick={() => void handleSaveModuleFile()}
                 >
-                  {savingModule ? '正在检查并保存…' : '保存（检查语法后重新加载舞台）'}
+                  {moduleAction === 'upgrade' ? '正在拆分模块…' : savingModule ? '正在保存…' : '保存并刷新舞台'}
                 </button>
               </div>
             </div>
@@ -7585,6 +7614,7 @@ export default function App() {
                 <textarea
                   data-testid="module-editor-textarea"
                   className="module-code-editor"
+                  readOnly={moduleReadOnly}
                   spellCheck={false}
                   value={sourceEditorDraft}
                   onChange={e => setSourceEditorDraft(e.target.value)}

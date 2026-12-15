@@ -8,7 +8,13 @@ import { commitProjectSync, projectBytes, projectJson, readProject } from './pro
 import path from 'node:path';
 import { projectFile, publicModule, resolveModule, validSegment } from './project-modules.mjs';
 import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
-import { bundleModularTsProject, runtimeImports, validateTypeScriptSyntax } from './ts-modular.mjs';
+import {
+  bundleModularTsProject,
+  ENGINE_DECLARATIONS,
+  runtimeImports,
+  upgradeProjectToModularTs,
+  validateTypeScriptSyntax
+} from './ts-modular.mjs';
 
 const MiB = 1024 * 1024;
 const own = Object.hasOwn;
@@ -27,6 +33,54 @@ export function editorProject(workspace, id, key) {
       fail(409, 'PROJECT_CHANGED', '当前工作区已变更，请先保留草稿，再打开原工程。');
   }
   return workspace.requireProject(id);
+}
+
+// This action always converts game.mjs, even if another file is open in the editor.
+export async function upgradeEditorEntry(workspace, id, owner, body, busy) {
+  const entry = 'game.mjs';
+  if (!owner || body?.filePath !== entry || typeof body.baseContent !== 'string' || !body.baseContent.isWellFormed())
+    fail(400, 'MODULE_BASE_REQUIRED', '请从原工程读取 game.mjs 后再拆分。', entry);
+  const original = Buffer.from(body.baseContent);
+  const check = (projectId, key) => {
+    const project = editorProject(workspace, projectId, key);
+    if (busy(projectId)) fail(409, 'PROJECT_BUSY', '请等待当前制作完成后再拆分。');
+    if (!projectBytes(project.dir, entry)?.equals(original) || projectBytes(project.dir, 'src/main.ts') !== null)
+      fail(409, 'MODULE_STALE', '工程入口已在其他地方更改，请先保留草稿并重新载入。', entry);
+    return project;
+  };
+  const source = editorProject(workspace, id, owner);
+  // Stage only the migration inputs. Keep the scaffold's handling of customized tooling files.
+  const inputs = ['wing.project.json', 'tsconfig.json', 'types/egret7-wing.d.ts'];
+  const prepare = dir => {
+    using stage = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'wing-modular-'));
+    const files = Object.create(null);
+    fs.mkdirSync(path.join(stage.path, 'types'), { recursive: true });
+    for (const name of [entry, ...inputs]) {
+      const before = name === entry ? original : projectBytes(dir, name);
+      if (before !== null) fs.writeFileSync(path.join(stage.path, name), before);
+      files[name] = { before, after: before };
+    }
+    const result = upgradeProjectToModularTs(stage.path);
+    const types = ENGINE_DECLARATIONS.map(file => 'types/egret/' + path.basename(file));
+    for (const name of [entry, ...result.filesCreated, ...types]) {
+      const before = own(files, name) ? files[name].before : projectBytes(dir, name);
+      if (name.startsWith('src/') && before !== null) conflict(name);
+      files[name] = { before, after: projectBytes(stage.path, name) };
+    }
+    return { result, files };
+  };
+  const plan = readProject(source.dir, () => prepare(check(id, owner).dir));
+  // The regular template copy already converts the entry. Keep it untouched until checked again.
+  const target = await workspace.writableProject(id, undefined, { modular: false });
+  const key = target.autoForked ? target.forkedProject.projectKey : owner;
+  const verify = () => {
+    if (target.autoForked) check(id, owner);
+    if (!key || check(target.id, key).isTemplate) fail(409, 'PROJECT_CHANGED', '只能拆分个人工程。');
+  };
+  verify();
+  const { result, files } = target.autoForked ? readProject(target.dir, () => prepare(target.dir)) : plan;
+  commitProjectSync(target.dir, { kind: 'upgrade-modular', changes: files, verify });
+  return { target, result };
 }
 
 function safePath(dir, file) {

@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
 import { suggestRetroEdit } from '../server/retro-advice.mjs';
 
-async function sourceProject(t) {
+async function sourceProject(t, protectTemplates = true) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-retro-edit-'));
   const previous = process.env.EGRET_WING_HOME;
   let app;
@@ -42,9 +42,84 @@ async function sourceProject(t) {
   fs.mkdirSync(path.join(template, 'src/ui'));
   fs.writeFileSync(path.join(template, 'src/ui/label.ts'), labelSource);
   fs.writeFileSync(path.join(template, 'src/other.js'), 'export const js = true;');
-  app = await createWingServer({ gamesRoot, protectTemplates: true, port: 0, getLanHosts: () => ['127.0.0.1'] });
+  app = await createWingServer({ gamesRoot, protectTemplates, port: 0, getLanHosts: () => ['127.0.0.1'] });
   return { id, app, template, copies, filePath, baseContent, content, labelSource };
 }
+
+test('modular upgrade checks the actual entry and owner before forking and converts only the copy', async t => {
+  const { id, app, template, copies, labelSource } = await sourceProject(t);
+  fs.unlinkSync(path.join(template, 'src/main.ts'));
+  const filePath = 'game.mjs';
+  const baseContent = 'await wingPlay({ width: 741, height: 540 });\r\n';
+  const game = path.join(template, filePath);
+  fs.writeFileSync(game, baseContent);
+  const url = app.url + '/api/projects/' + id;
+  const { project } = await (await fetch(url)).json();
+  const upgrade = async (body, owner, status, endpoint = url) => {
+    const response = await fetch(endpoint + '/upgrade-modular', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(owner ? { 'x-wing-project-key': owner } : {}) },
+      body: JSON.stringify(body)
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, data.error ?? 'Unexpected modular upgrade result');
+    return data;
+  };
+  const draft = { filePath, baseContent };
+  const key = project.projectKey;
+  assert.equal((await upgrade(draft, 'another-owner', 409)).code, 'PROJECT_CHANGED');
+  assert.equal((await upgrade({ ...draft, baseContent: baseContent.trim() }, key, 409)).code, 'MODULE_STALE');
+  await upgrade({ ...draft, filePath: 'src/ui/label.ts', baseContent: labelSource }, key, 400);
+  await upgrade({ filePath }, key, 400);
+  await upgrade(draft, undefined, 400);
+  const reserved = path.join(template, 'src/ui/hud.ts');
+  fs.writeFileSync(reserved, 'export const mine = 1;');
+  await upgrade(draft, key, 409);
+  assert.equal(fs.readFileSync(reserved, 'utf8'), 'export const mine = 1;');
+  fs.unlinkSync(reserved);
+  assert.deepEqual(fs.readdirSync(copies), []);
+  const result = await upgrade(draft, key, 200);
+  assert.equal(result.autoForked, true);
+  assert.notEqual(result.bundle.project.projectKey, key);
+  const copy = path.join(copies, result.projectId);
+  assert.match(fs.readFileSync(path.join(copy, 'src/scenes/stage.scene.ts'), 'utf8'), /width: 741/);
+  assert.equal(fs.readFileSync(path.join(copy, 'src/ui/label.ts'), 'utf8'), labelSource);
+  assert.equal(fs.readFileSync(game, 'utf8'), baseContent);
+  assert.ok(!fs.existsSync(path.join(template, 'src/main.ts')));
+  const next = app.url + '/api/projects/' + result.projectId;
+  await upgrade(draft, result.bundle.project.projectKey, 409, next);
+  assert.equal((await upgrade(undefined, undefined, 200, next)).alreadyModular, true);
+  assert.equal((await upgrade({}, undefined, 200, next)).alreadyModular, true);
+});
+
+test('a replacement project at the same path cannot inherit an upgrade addressed to the old directory', async t => {
+  const { id, app, template, copies } = await sourceProject(t, false);
+  fs.unlinkSync(path.join(template, 'src/main.ts'));
+  const filePath = 'game.mjs';
+  const baseContent = 'await wingPlay({ width: 504, height: 900 });\n';
+  fs.writeFileSync(path.join(template, filePath), baseContent);
+  const url = app.url + '/api/projects/' + id;
+  const key = async () => (await (await fetch(url)).json()).project.projectKey;
+  const upgrade = owner =>
+    fetch(url + '/upgrade-modular', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-wing-project-key': owner },
+      body: JSON.stringify({ filePath, baseContent })
+    });
+  const prior = await key();
+  fs.renameSync(template, template + '-original');
+  fs.cpSync(template + '-original', template, { recursive: true });
+  assert.equal((await upgrade(prior)).status, 409);
+  assert.equal(fs.readFileSync(path.join(template, filePath), 'utf8'), baseContent);
+  const current = await key();
+  const response = await upgrade(current);
+  const result = await response.json();
+  assert.equal(response.status, 200, result.error);
+  assert.equal(result.bundle.project.projectKey, current);
+  assert.equal(result.autoForked, false);
+  assert.match(fs.readFileSync(path.join(template, 'src/scenes/stage.scene.ts'), 'utf8'), /width: 504/);
+  assert.deepEqual(fs.readdirSync(copies), []);
+});
 
 test('project completions use the active dimensionality, including the 3D overrides of play methods', async t => {
   const { id, app, template, copies } = await sourceProject(t);
