@@ -12,6 +12,23 @@ function conflict(message) {
   throw Object.assign(new Error(message), { code: 'PROJECT_CONFLICT', status: 409 });
 }
 
+// Order short journal sections by physical project, including aliases. The provider runs
+// outside this queue. SQLite still arbitrates other processes and checks the exact baseline.
+const journals = new Map();
+async function withSoundJournal(dir, work) {
+  const key = fs.realpathSync.native(dir);
+  const previous = journals.get(key);
+  const { promise, resolve } = Promise.withResolvers();
+  journals.set(key, promise);
+  try {
+    if (previous) await previous;
+    return await work();
+  } finally {
+    if (journals.get(key) === promise) journals.delete(key);
+    resolve();
+  }
+}
+
 // Only the local file publication can be retried. A provider may already have charged for its answer.
 export async function generateSound({ target, slot, body, byok, operationId = randomUUID(), verifyOwner }) {
   const { id: projectId, dir } = target;
@@ -21,7 +38,10 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
   const requestHash = createHash('sha256')
     .update(JSON.stringify(['audio', projectId, slotId, body.prompt ?? null, body.provider ?? null]))
     .digest('hex');
-  const prior = await reserveProjectOperation(dir, operationId, requestHash);
+  const prior = await withSoundJournal(dir, () => {
+    verifyOwner();
+    return reserveProjectOperation(dir, operationId, requestHash);
+  });
   if (prior.state === 'pending') conflict('该操作已提交，结果仍待核实。请勿重复生成。');
   if (prior.state === 'committed') return prior;
 
@@ -47,37 +67,39 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
     if (!audio.length) conflict('音频文件为空。');
     const url = '/games-live/' + projectId + '/assets/' + name;
     const result = { projectId, slotId, url, stageUrl: url, provider: gen.provider, kind: slot.kind, animated: false };
-    for (let attempt = 0; ; attempt++) {
-      verifyOwner();
-      const { before, after } = readProject(dir, () => {
-        const before = fs.readFileSync(path.join(dir, 'slots.json'));
-        const doc = projectSlots(dir, projectId);
-        const actual = doc.slots.find(row => row.id === slotId);
-        if (!isDeepStrictEqual(slot, actual)) conflict('生成期间音频槽位已更改，未覆盖新内容。');
-        Object.assign(actual, {
-          prompt,
-          lastProvider: gen.provider || slot.lastProvider || null,
-          url,
-          animated: false,
-          previewUrl: null,
-          glbUrl: null
+    return await withSoundJournal(dir, async () => {
+      for (let attempt = 0; ; attempt++) {
+        verifyOwner();
+        const { before, after } = readProject(dir, () => {
+          const before = fs.readFileSync(path.join(dir, 'slots.json'));
+          const doc = projectSlots(dir, projectId);
+          const actual = doc.slots.find(row => row.id === slotId);
+          if (!isDeepStrictEqual(slot, actual)) conflict('生成期间音频槽位已更改，未覆盖新内容。');
+          Object.assign(actual, {
+            prompt,
+            lastProvider: gen.provider || slot.lastProvider || null,
+            url,
+            animated: false,
+            previewUrl: null,
+            glbUrl: null
+          });
+          return { before, after: JSON.stringify(doc, null, 2) + '\n' };
         });
-        return { before, after: JSON.stringify(doc, null, 2) + '\n' };
-      });
-      try {
-        return await commitProject(dir, {
-          operationId,
-          requestHash,
-          claim: prior.claim,
-          kind: 'sound',
-          key: slotId,
-          result,
-          changes: { ['assets/' + name]: { before: null, after: audio }, 'slots.json': { before, after } }
-        });
-      } catch (error) {
-        if (attempt >= 3 || error.code !== 'PROJECT_CONFLICT') throw error;
+        try {
+          return await commitProject(dir, {
+            operationId,
+            requestHash,
+            claim: prior.claim,
+            kind: 'sound',
+            key: slotId,
+            result,
+            changes: { ['assets/' + name]: { before: null, after: audio }, 'slots.json': { before, after } }
+          });
+        } catch (error) {
+          if (attempt >= 3 || error.code !== 'PROJECT_CONFLICT') throw error;
+        }
       }
-    }
+    });
   } finally {
     await fs.promises.rm(base, { recursive: true, force: true, maxRetries: 3 });
   }

@@ -52,7 +52,7 @@ export async function watchWorkbench(t, page, app) {
     }
   });
 
-  async function click(button, { label, testId, endpoint, timeout = 30_000 }) {
+  async function click(button, { label, testId, endpoint, opens, timeout = 30_000 }) {
     const input = [],
       requests = [],
       server = [];
@@ -66,7 +66,7 @@ export async function watchWorkbench(t, page, app) {
       if (e.endpoint === endpoint) server.push({ ...e, at: elapsed(e.at) });
     });
     active = ({ at, ...event }) => input.push({ ...event, at: elapsed(at) });
-    let acknowledged, answered, browserStart, lag;
+    let acknowledged, answered, browserStart, lag, dialogVisible;
     if (endpoint) page.on('request', posted);
     try {
       // Register the response first. Both deadlines run concurrently. A response
@@ -81,18 +81,24 @@ export async function watchWorkbench(t, page, app) {
             if (startTime > 0) browserStart = elapsed(startTime);
             return r;
           });
-      const gesture = button.click({ timeout }).then(() => {
+      // A dialog opens in the current document. Its visible control is the
+      // acknowledgement we need, not completion of a navigation in the stage.
+      const dialog = opens?.waitFor({ state: 'visible', timeout }).then(() => {
+        dialogVisible = elapsed();
+      });
+      const gesture = button.click(opens ? { timeout, noWaitAfter: true } : { timeout }).then(() => {
         acknowledged = elapsed();
       });
-      const [action, network] = await Promise.allSettled([gesture, reply]);
+      const outcomes = await Promise.allSettled([gesture, reply, dialog]);
+      const network = outcomes[1];
       const errors = [];
-      for (const outcome of [action, network]) {
+      for (const outcome of outcomes) {
         if (outcome.status === 'rejected') {
           t.diagnostic(label + ' ' + outcome.reason.message);
           errors.push(outcome.reason);
         }
       }
-      if (errors.length > 1) throw new AggregateError(errors, label + ' click and response both failed');
+      if (errors.length > 1) throw new AggregateError(errors, label + ' interaction failed');
       if (errors.length) throw errors[0];
 
       assert.deepEqual(
@@ -129,6 +135,7 @@ export async function watchWorkbench(t, page, app) {
       stop?.();
       if (endpoint) page.off('request', posted);
       const trace = { input, clickAcknowledged: acknowledged ?? 'missing' };
+      if (opens) trace.dialogVisible = dialogVisible ?? 'missing';
       if (endpoint)
         Object.assign(trace, {
           browserStart,

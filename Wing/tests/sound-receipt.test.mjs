@@ -10,6 +10,54 @@ import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { serveRangedFile, serveStaticFile } from '../server/workbench/http.mjs';
+import { generateSound } from '../server/workbench/sound-operation.mjs';
+
+test('sounds in one physical project share a journal worker while their providers overlap', {
+  timeout: 30000
+}, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sound-race-'));
+  const dir = path.join(root, 'project');
+  const alias = path.join(root, 'alias');
+  const home = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+  const previous = process.env[home];
+  const workers = new Set();
+  const observe = worker => workers.add(worker);
+  t.after(() => {
+    process.off('worker', observe);
+    if (previous === undefined) delete process.env[home];
+    else process.env[home] = previous;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  });
+  process.env[home] = root;
+  fs.mkdirSync(dir);
+  fs.symlinkSync(dir, alias, 'junction');
+  const slots = ['select', 'return'].map(id => ({ id, kind: 'audio_sfx', prompt: id }));
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }));
+  const ready = Promise.withResolvers();
+  const calls = [];
+  const byok = {
+    async generateSlotAsset({ slotId, projectDir }) {
+      calls.push(slotId);
+      if (calls.length === slots.length) ready.resolve();
+      await ready.promise;
+      const name = slotId + '.wav';
+      fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(projectDir, 'assets', name), slotId);
+      return { url: '/assets/' + name, provider: 'test' };
+    }
+  };
+  process.on('worker', observe);
+  const receipts = await Promise.all(
+    slots.map((slot, index) =>
+      generateSound({ target: { id: 'game', dir: index ? alias : dir }, slot, body: {}, byok, verifyOwner() {} })
+    )
+  );
+  assert.equal(workers.size, 1);
+  assert.deepEqual(calls.sort(), ['return', 'select']);
+  assert.deepEqual(receipts.map(row => row.seq).sort(), [1, 2]);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  for (const { id, url } of saved.slots) assert.equal(url, '/games-live/game/assets/' + id + '.wav');
+});
 
 for (const ranged of [false, true]) {
   test('aborting a ' + (ranged ? 'ranged' : 'static') + ' response releases the open preview file', async t => {

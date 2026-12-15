@@ -177,7 +177,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
   }
   async function openSpark(label) {
     const testId = 'open-quick-spark';
-    return input.click(get(testId), { label: label + ' quick spark', testId });
+    return input.click(get(testId), { label: label + ' quick spark', testId, opens: get('quick-spark-input') });
   }
   async function play(frame) {
     await get('main-stage-iframe').focus();
