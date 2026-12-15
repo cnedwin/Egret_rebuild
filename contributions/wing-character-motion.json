@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/character-motion.mjs",
+      "originRole": "First-party Wing local lead selection, animation direction and portrait binding. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/creation-format.mjs",
+      "originRole": "First-party Wing shared character format and game dimension selection. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/creation-format.d.mts",
+      "originRole": "First-party Wing TypeScript declarations for character format and game dimension selection. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

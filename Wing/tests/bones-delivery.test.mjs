@@ -9,12 +9,13 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { unzipSync, strFromU8 } from 'fflate';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
-import { exportPlayableHtml, exportWechatMiniGameZip } from '../server/exporter.mjs';
+import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from '../server/exporter.mjs';
+import { projectUsesBones } from '../server/playable-bundle.mjs';
 import { nativeProject } from '../server/native-project.mjs';
 import { verifyWeappBundleInJsvmSandbox } from '../server/weapp-adapter.mjs';
 
 const wing = path.resolve(import.meta.dirname, '..');
-function fixture(t, modular = true) {
+function fixture(t, modular = true, roles = ['blue.bones.json']) {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-egret-bones-'));
   t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
   function put(name, data) {
@@ -24,7 +25,13 @@ function fixture(t, modular = true) {
   }
   const base = '/games-live/bird/assets/';
   put('wing.project.json', { id: 'bird', title: 'Bird', mode: '2d', width: 320, height: 400, revision: 1 });
-  put('slots.json', { slots: [{ id: 'hero', kind: 'spine2d', url: base + 'blue.bones.json' }] });
+  put('slots.json', {
+    slots: roles.map((name, i) => ({
+      id: i ? 'companion' : 'hero',
+      kind: name === 'wing.png' ? 'sprite2d' : 'spine2d',
+      url: base + name
+    }))
+  });
   put('layout.json', { props: [], uiWidgets: [] });
   put('tuning.json', { parameters: [] });
   put('assets/blue.bones.json', {
@@ -63,7 +70,7 @@ function fixture(t, modular = true) {
     `import {wingPlay} from '/runtime/wing-sdk.mjs';
   await wingPlay({width:320,height:400,pauseButton:false,setup(game,wing){
     const actor=wing.slot2d('hero',{x:160,y:200,width:80,height:80});
-    const other=wing.slot2d('hero',{x:40,y:40,width:40,height:40});
+    const other=wing.slot2d('${roles.length > 1 ? 'companion' : 'hero'}',{x:40,y:40,width:40,height:40});
     const markers=[];
     wing.onAnimationEvent(actor,e=>markers.push(e.clip+'/'+e.name));
     wing.onAnimationEvent(other,e=>markers.push('wrong actor'));
@@ -84,6 +91,93 @@ function fixture(t, modular = true) {
     rsdkRoot: path.dirname(wing)
   };
 }
+
+// Inspect the actual archive and the player-specific texture types in embedded code.
+// The shared SDK names both formats even if neither player ships.
+for (const { scenario, roles, bones = false, spine = false, stale = false } of [
+  { scenario: 'plain sprites', roles: ['wing.png'] },
+  { scenario: 'Egret Bones', roles: ['blue.bones.json'], bones: true },
+  { scenario: 'Spine after replacing Bones', roles: ['red.SpInE.JsOn'], spine: true, stale: true },
+  { scenario: 'both players', roles: ['bird.BoNeS.JsOn', 'red.SpInE.JsOn'], bones: true, spine: true },
+  { scenario: 'sprite after replacing Bones', roles: ['wing.png'], stale: true }
+]) {
+  test('2D exports include only the selected players for ' + scenario, async t => {
+    const options = fixture(t, true, roles);
+    const asset = name => path.join(options.projectDir, 'assets', name);
+    const blue = asset('blue.bones.json');
+    if (spine) {
+      const doc = JSON.parse(fs.readFileSync(blue));
+      delete doc.format;
+      doc.skeleton.spine = '4.3.13';
+      doc._wingSpineMeta = doc._wingBonesMeta;
+      delete doc._wingBonesMeta;
+      fs.writeFileSync(asset('red.SpInE.JsOn'), JSON.stringify(doc));
+    }
+    if (!bones && !stale) fs.unlinkSync(blue);
+    if (roles.includes('bird.BoNeS.JsOn')) fs.renameSync(blue, asset('bird.BoNeS.JsOn'));
+
+    const files = unzipSync(await exportProjectSourceZip(options));
+    if (stale) assert.ok(files['assets/blue.bones.json'], 'the source project retains its recovery asset');
+    const players = ['runtime/wing-sdk.mjs'];
+    if (bones)
+      players.push(
+        'runtime/bones-player.mjs',
+        'runtime/egret-bones.mjs',
+        'runtime/motionforge/pose.mjs',
+        'runtime/motionforge/atlas.mjs'
+      );
+    if (spine)
+      players.push('runtime/spine-player.mjs', 'vendor/spine/spine-core-4.3.13.min.mjs', 'vendor/spine/LICENSE');
+    assert.deepEqual(
+      Object.keys(files)
+        .filter(name => /^(runtime|vendor\/spine)\//.test(name))
+        .sort(),
+      players.sort()
+    );
+    const html = await exportPlayableHtml(options);
+    const mini = unzipSync(exportWechatMiniGameZip(options));
+    for (const code of [html, strFromU8(mini['wing-bundle.js'])]) {
+      assert.equal(code.includes('wing-egret-bones'), bones);
+      assert.equal(code.includes('wing-spine-page-'), spine);
+    }
+    assert.equal(Boolean(mini['vendor/spine/LICENSE']), spine);
+    for (const role of roles) {
+      if (role === 'wing.png') continue;
+      const meta = JSON.parse(strFromU8(files['assets/' + role]));
+      const format = role === 'red.SpInE.JsOn' ? 'spine' : 'bones';
+      assert.equal((meta._wingSpineMeta || meta._wingBonesMeta).atlasUrl, './assets/blue.atlas');
+      assert.ok(html.includes('#role.' + format + '.json'));
+    }
+    if (spine) await assert.rejects(nativeProject(options, 'ios'), /Spine/);
+    else {
+      const { entries } = await nativeProject(options, 'ios');
+      assert.equal(entries['game.mjs'].includes('wing-egret-bones'), bones);
+    }
+  });
+}
+
+test('Bones selection respects references outside slots, legacy projects and file identity', t => {
+  const { projectDir } = fixture(t, false);
+  const slots = path.join(projectDir, 'slots.json');
+  const assets = path.join(projectDir, 'assets');
+  fs.writeFileSync(slots, '{"slots":[]}');
+  const code = path.join(projectDir, 'game.mjs');
+  const table = path.join(projectDir, 'tables.json');
+  fs.mkdirSync(path.join(assets, 'cast'));
+  fs.renameSync(path.join(assets, 'blue.bones.json'), path.join(assets, 'cast/bird.BONES.JSON'));
+  assert.equal(projectUsesBones(projectDir), false);
+  fs.writeFileSync(table, '{"hero":"assets/cast/bird.BONES.JSON"}');
+  assert.equal(projectUsesBones(projectDir), true);
+  fs.unlinkSync(table);
+  fs.writeFileSync(code, "fetch('/assets/cast/bird.BONES.JSON');");
+  assert.equal(projectUsesBones(projectDir), true);
+  fs.writeFileSync(code, '');
+  fs.unlinkSync(slots);
+  assert.equal(projectUsesBones(projectDir), true);
+  fs.unlinkSync(path.join(assets, 'cast/bird.BONES.JSON'));
+  fs.mkdirSync(path.join(assets, 'backup.bones.json'));
+  assert.equal(projectUsesBones(projectDir), false);
+});
 
 test('RSDK entries resolve every page locally on Android, iOS and HarmonyOS', async t => {
   const options = fixture(t);
@@ -217,7 +311,11 @@ test('mini-game page graph ships and resolves the skeleton, atlas and pixels', a
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE for real offline rendering';
 for (const modular of [true, false])
   test('offline HTML displays an animated mesh and restarts a named clip, modular=' + modular, { skip }, async t => {
-    const options = fixture(t, modular);
+    const options = fixture(t, modular, [modular ? 'blue.bones.json' : 'bird.BoNeS.JsOn']);
+    if (!modular) {
+      const assets = path.join(options.projectDir, 'assets');
+      fs.renameSync(path.join(assets, 'blue.bones.json'), path.join(assets, 'bird.BoNeS.JsOn'));
+    }
     const html = await exportPlayableHtml({ ...options, offlineApp: true });
     assert.ok(!html.includes('Includes the Spine Runtimes'));
     const file = path.join(options.projectDir, 'index.html');

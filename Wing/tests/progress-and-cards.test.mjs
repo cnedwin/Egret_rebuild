@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createWingServer } from '../server/index.mjs';
+import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
@@ -262,6 +263,67 @@ async function runningStage(page, projectId) {
   throw new Error('the stage never ran ' + projectId);
 }
 
+test('the creation form keeps explicit Spine separate from automatic 3D motion in both submission paths', {
+  skip
+}, async t => {
+  const page = await openWing(t);
+  await page.getByTestId('open-new-spark').click();
+  const brief = page.getByTestId('new-spark-textarea');
+  const spine = page.getByTestId('spark-choice-animation-spine');
+  const hint = page.getByTestId('spark-animation-hint');
+  const dimension = page.getByTestId('spark-dimension-hint');
+  assert.equal(await spine.count(), 1);
+  await brief.fill('用 Spine 4.3 制作主角');
+  assert.match(await hint.innerText(), /独立播放器.*授权.*RSDK.*入口/);
+  await brief.fill('不要用 Spine，改用白鹭龙骨');
+  assert.doesNotMatch(await hint.innerText(), /Spine/);
+  await spine.click();
+  assert.equal(await spine.getAttribute('aria-checked'), 'true');
+  assert.match(await hint.innerText(), /独立播放器.*授权.*RSDK.*入口/);
+
+  // In a narrow window wrapped choices stay in the option column, above the explanation.
+  await page.setViewportSize({ width: 480, height: 840 });
+  const first = await page.getByTestId('spark-choice-animation-auto').boundingBox();
+  const wrapped = await spine.boundingBox();
+  assert.ok(wrapped.x >= first.x - 1);
+  assert.ok((await hint.boundingBox()).y >= wrapped.y + wrapped.height - 1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  for (const [text, is3d] of [
+    ['雪山 glTF 角色', true],
+    ['世界里的二维小人', false],
+    ['2d 山谷探险', false],
+    ['让小鸟飞起来，模型为 bird.GLB', true]
+  ]) {
+    await brief.fill(text);
+    assert.equal(inferRichGameBlueprint(text).is3D, is3d);
+    assert.equal(await spine.isDisabled(), is3d);
+    assert.equal(await spine.getAttribute('aria-checked'), String(!is3d));
+    assert.match(await dimension.innerText(), is3d ? /3D/ : /2D/);
+    assert.match(await hint.innerText(), is3d ? /GLB.*glTF.*动作/ : /Spine/);
+  }
+  const requests = [];
+  for (const endpoint of ['/api/projects/spark-create', '/api/guided']) {
+    await page.route('**' + endpoint, route => {
+      requests.push(route.request().postDataJSON().choices);
+      return route.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } });
+    });
+  }
+  await Promise.all([
+    page.waitForResponse('**/api/projects/spark-create'),
+    page.getByTestId('new-spark-submit').click()
+  ]);
+  await page.waitForFunction(() => !document.querySelector('[data-testid=new-spark-submit]')?.disabled);
+  assert.equal(requests[0].animation, 'auto');
+  await page.getByTestId('spark-choice-dimension-2d').click();
+  assert.equal(await spine.getAttribute('aria-checked'), 'true');
+  assert.match(await hint.innerText(), /Spine/);
+  await page.getByTestId('spark-options').click();
+  await Promise.all([page.waitForResponse('**/api/guided'), page.getByTestId('spark-mode-guided').click()]);
+  assert.equal(requests[1].dimension, '2d');
+  assert.equal(requests[1].animation, 'spine');
+});
+
 test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { skip }, async t => {
   const page = await openWing(t, undefined, 'snow-shrine-3d');
   // The new-game window: picking 3D turns the main-character animation off and says why; 2D turns it back on.
@@ -269,7 +331,7 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   const spine = page.getByTestId('spark-choice-animation-bones');
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);
-  await page.getByText('3D 游戏用 3D 模型，没有 2D 序列帧和骨骼').waitFor();
+  assert.match(await page.getByTestId('spark-animation-hint').innerText(), /GLB.*glTF.*动作/);
   // A code model can carry the game on its own without a 3D service.
   await page
     .getByTestId('spark-model-service')

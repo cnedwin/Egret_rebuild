@@ -3,13 +3,15 @@ id: model-in-code
 title: Model 3D creatures, props and buildings as smooth fields, not stacked boxes
 applies: [world3d, play3d]
 triggers: [createSdfGeometry3D, createSdfRig3D, "让模型动起来", sdfUnion, sdfSubtract, sdfMirror, sdfCapsule, sdfPattern, sdfLathe, simplifyGeometry3D, exportGlb3D, createGeometryBuilder3D, "model preview", "model looks bad", "models look like boxes", "low quality 3d model", "procedural model", "make a character in code", "too many triangles", "模型很丑", "模型质量差", "代码建模", "像积木", "程序化模型", "面数太多"]
-local: [fur, body, head, face, eyes, critter, material, scene, shape, mesh]
+local: [wing, fur, body, head, face, eyes, critter, material, scene, shape, mesh]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/models/buildings.mjs, line: 80, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
 engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Model 3D creatures, props and buildings as smooth fields, not stacked boxes
+
+Already have a GLB character? Check its rig, clips and installed types. In Wing move a `wing.slot3d` actor for walking. Call `wing.act` once with a real clip name for another action. For layered motion see `AnimationMixer3D` in `world3d.md`. A static mesh needs rigging for joint motion.
 
 Merged boxes show seams. Build a distance field and mesh it with `createSdfGeometry3D` for rounded joins, blended colours and shaded creases.
 
@@ -37,6 +39,6 @@ const critter = new Mesh3D(
 );
 ```
 
-The material needs `vertexColors: true`; the colours and the baked shade are in the vertices. A mesh is capped at 8000 triangles unless `triangles` says otherwise: 1500 to 4000 for a prop, 8000 to 15000 for a hero. A part thinner than two cells of `resolution` (64 along the longest side) disappears: raise it, or split the model. Make models while the level loads, or bake them with `tools/bake-models.mjs`. To make it move: `createSdfRig3D`, as the villager and fox do.
+Use `vertexColors: true` for vertex colour and baked shade. Set `triangles` (default 8000) to 1500–4000 per prop or 8000–15000 per hero. Parts thinner than two cells disappear. Raise `resolution` (64 along the longest side) or split the model. Build on level load or bake with `tools/bake-models.mjs`. Rig with `createSdfRig3D` as in the villager and fox.
 
-For a model generated elsewhere or bought, `simplifyGeometry3D(geometry, { triangles })` brings it down to the same budget and keeps its texture seams and materials.
+For imported models `simplifyGeometry3D(geometry, { triangles })` keeps texture seams and materials.

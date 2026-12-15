@@ -1170,21 +1170,26 @@ input[type="range"] {
 }
 
 .spark-choice-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
   gap: 6px;
   font-size: 12px;
 }
 
 .spark-choice-label {
-  width: 4.5em;
-  flex-shrink: 0;
+  padding-top: 4px;
   color: var(--text-secondary);
 }
 
+.spark-choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .spark-choice {
-  padding: 3px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
@@ -1205,9 +1210,21 @@ input[type="range"] {
   opacity: 0.45;
 }
 
+.spark-choice.active:disabled {
+  opacity: 1;
+}
+
+.spark-choice-dimension,
 .spark-choice-hint {
-  font-size: 11px;
   color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.spark-choice-hint {
+  flex-basis: 100%;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* How a new game is made: in one go, or step by step. */
