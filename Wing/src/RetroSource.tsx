@@ -7,7 +7,25 @@ import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 import type { EditorProps } from './RetroWorkspace';
 
-export type SourceFile = { path: string; content: string };
+import { RetroExplorer } from './RetroExplorer';
+import {
+  editable,
+  fromDisk,
+  modified,
+  changes,
+  applyChanges,
+  lf,
+  requestHeaders,
+  language,
+  offset,
+  useProblems,
+  useRecovery,
+  type Document as SourceDocument,
+  type Position,
+  type SourceFile
+} from './retro-documents';
+import './retro-source.css';
+export type { SourceFile } from './retro-documents';
 
 // The transparent textarea preserves native input, IME and undo. Never interpret game source as HTML.
 function highlight(code: string) {
@@ -36,7 +54,13 @@ function highlight(code: string) {
   );
 }
 
-type SourceProps = EditorProps & { files: SourceFile[]; initialFile?: string; origin: string; layout: Layout };
+type SourceProps = EditorProps & {
+  files: SourceFile[];
+  initialFile?: string;
+  jump?: { path: string; line: number; code?: string };
+  origin: string;
+  layout: Layout;
+};
 
 export function RetroSource(props: SourceProps) {
   const { project, onState, onSaved, onContext } = props;
@@ -55,7 +79,7 @@ export function RetroSource(props: SourceProps) {
     try {
       const response = await fetch('/api/projects/' + encodeURIComponent(project.id) + '/fork', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: requestHeaders(project.projectKey),
         body: JSON.stringify({ title: project.title + ' · TypeScript' })
       });
       const data = await response.json();
@@ -85,11 +109,6 @@ export function RetroSource(props: SourceProps) {
   );
 }
 
-// Textarea offsets count LF only. Preserve the exact source separately for optimistic writes.
-function editorText(text: string) {
-  return text.replace(/\r\n?/g, '\n');
-}
-
 function TypeScriptEditor({
   project,
   files,
@@ -97,22 +116,209 @@ function TypeScriptEditor({
   onContext,
   onSaved,
   initialFile,
+  jump,
   origin,
   layout,
   onRefresh
 }: SourceProps) {
   const [preview, showPreview] = useState(true);
-  const sources = files.filter(f => /^src\/.+\.ts$/.test(f.path) && !f.path.endsWith('.d.ts'));
-  const [file, choose] = useState(() => sources.find(f => f.path === initialFile) ?? sources[0]);
-  const [code, edit] = useState(() => editorText(file?.content ?? ''));
-  const [query, filter] = useState('');
+  const [docs, updateDocs] = useState<SourceDocument[]>(() => files.filter(f => editable(f.path)).map(fromDisk));
+  const latestDocs = useRef(docs);
+  latestDocs.current = docs;
+  const firstFile = docs.find(d => d.path === initialFile) ?? docs[0];
+  const [current, choose] = useState(firstFile?.path ?? '');
+  const [tabs, setTabs] = useState([current]);
+  const file = docs.find(d => d.path === current) ?? docs[0];
+  const code = file?.content ?? '';
   const [search, find] = useState('');
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const [conflict, setConflict] = useState<SourceFile>();
   const [range, select] = useState([0, 0]);
+  const [locations, showResults] = useState<Position[]>([]);
+  const [info, describe] = useState('');
+  const [panel, showPanel] = useState<'issues' | 'locations' | 'info' | ''>('');
+  const [conflict, setConflict] = useState<SourceFile>();
+  const [breaks, setBreaks] = useState<Record<string, number[]>>({});
+  const [pendingCode, snippet] = useState(jump?.code);
+  const request = useRef(0);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const hints = useMembers(project.id, ref);
+  const count = docs.filter(modified).length,
+    dirty = count > 0;
+  const recovery = useRecovery(project.projectKey, docs);
+  const { items, status } = useProblems(project, docs, current);
+  const hints = useMembers(project.id, ref, project.projectKey, (value, at) =>
+    language(
+      project,
+      docs.map(d => (d.path === current ? { ...d, content: value } : d)),
+      current,
+      'completion',
+      at
+    )
+  );
+  const activeIssues = items.filter(d => d.path === current);
+  const history = useRef<Position[]>([]);
+  const scrollPositions = useRef(new Map<string, [number, number, number]>());
+  const latest = conflict ?? files.find(f => f.path === file?.base?.path);
+  const codeBase = file?.base?.content;
+  const external = !!latest && codeBase !== undefined && latest.content !== codeBase;
+  const actionRef = useRef<HTMLDialogElement>(null);
+  const [action, intent] = useState<'new' | 'move' | 'rename'>('new');
+  const [name, setName] = useState('');
+  const [actionError, explain] = useState('');
+  const [previous, checkpoint] = useState<{ docs: SourceDocument[]; path: string; next: SourceDocument[] } | null>(
+    null
+  );
+  function edit(text: string) {
+    request.current++;
+    updateDocs(prev => prev.map(d => (d.path === current ? { ...d, content: text } : d)));
+    describe('');
+    if (panel === 'locations' || panel === 'info') showPanel('');
+  }
+  function place(path: string, start: number, end = start, scroll?: number) {
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el || el.dataset.path !== path) return;
+      el.focus();
+      el.setSelectionRange(start, end);
+      select([start, end]);
+      const line = el.value.slice(0, start).split('\n').length;
+      el.scrollTop = scroll ?? Math.max(0, (line - 5) * 22);
+      el.scrollLeft = 0;
+      sync();
+    });
+  }
+  function changeFile(path: string, area?: Position) {
+    if (busy) return;
+    const next = docs.find(f => f.path === path);
+    if (!next) return;
+    const el = ref.current;
+    if (el) scrollPositions.current.set(current, [el.selectionStart, el.selectionEnd, el.scrollTop]);
+    request.current++;
+    hints.close();
+    choose(path);
+    setConflict(undefined);
+    fail('');
+    setTabs(old => (old.includes(path) ? old : [...old, path]));
+    if (area)
+      place(
+        path,
+        offset(next.content, area.line, area.character),
+        offset(next.content, area.endLine ?? area.line, area.endCharacter ?? area.character)
+      );
+    else {
+      const [a, b, top] = scrollPositions.current.get(path) ?? [0, 0, 0];
+      place(path, a, b, top);
+    }
+  }
+  function navigate(area: Position, remember = true) {
+    if (remember) history.current.push({ path: current, line: row - 1, character: column - 1 });
+    changeFile(area.path, area);
+  }
+  useLayoutEffect(() => {
+    if (jump?.line && file) place(file.path, offset(code, jump.line - 1, 0));
+  }, []);
+  function insertSnippet() {
+    if (!pendingCode) return;
+    const match =
+      /\bsetup\s*(?:[:=]\s*)?(?:async\s+)?\(\s*game\s*(?::[^,)]*)?,\s*wing\s*(?::[^)]*)?\)\s*(?:=>\s*)?\{/m.exec(code);
+    if (!match) {
+      fail('请在需要插入代码的 setup(game, wing) 函数体内放置光标，再点「插入到光标」。');
+      return;
+    }
+    const at = match.index + match[0].length;
+    replace('\n    ' + pendingCode + '\n', at, at);
+    snippet(undefined);
+    scrollToLine(at);
+  }
+  function begin(op: typeof action) {
+    if (busy) return;
+    intent(op);
+    const suggested = code.slice(range[0], range[1]);
+    setName(op === 'rename' ? (suggested.length < 60 ? suggested : '') : op === 'move' ? current : 'src/');
+    explain('');
+    actionRef.current?.showModal();
+  }
+  async function submitAction() {
+    if (busy) return;
+    wait(true);
+    explain('');
+    try {
+      const to = name.trim();
+      if (action !== 'rename') {
+        if (
+          !/^src\/(?:[^./\\:]+\/)*[^./\\:][^/\\:]*\.ts$/.test(to) ||
+          !editable(to) ||
+          to.split('/').some(s => /^(?:assets|private|backups|node_modules)$/i.test(s) || /[?*"<>|]/.test(s))
+        )
+          throw Error('请输入 src/ 下的文件名，如 src/ui/rewards.ts');
+        if (docs.some(d => d.path === to || d.base?.path === to)) throw Error('这个文件名已使用。');
+      }
+      let next: SourceDocument[];
+      const target = action === 'rename' ? current : to;
+      if (action === 'new') {
+        next = [...docs, { path: to, content: 'export {};\n' }];
+      } else {
+        const result = await language(
+          project,
+          docs,
+          current,
+          action,
+          range[0],
+          action === 'move' ? { to } : { name: to }
+        );
+        next = applyChanges(docs, result.edits, action === 'move' ? { from: current, to } : undefined);
+      }
+      checkpoint({ docs, path: current, next });
+      request.current++;
+      updateDocs(next);
+      choose(target);
+      fail('');
+      showPanel('');
+      setTabs(old => Array.from(new Set([...old.filter(t => action !== 'move' || t !== current), target])));
+      actionRef.current?.close();
+      place(target, action === 'rename' ? range[0] : 0);
+    } catch (err) {
+      explain(err instanceof Error ? err.message : '操作失败');
+    } finally {
+      wait(false);
+    }
+  }
+  async function inspect(op: 'hover' | 'signatureHelp' | 'definition' | 'references') {
+    const round = ++request.current;
+    const pos = ref.current?.selectionStart ?? range[0];
+    try {
+      const answer = await language(project, docs, current, op, pos);
+      if (round !== request.current) return;
+      if (op === 'definition' && answer.locations?.length) navigate(answer.locations[0]);
+      else if (op === 'references' && answer.locations?.length) {
+        showResults(answer.locations);
+        showPanel('locations');
+      } else {
+        let text = answer.info;
+        if (!text && op === 'definition') text = (await language(project, docs, current, 'hover', pos)).info;
+        if (round !== request.current) return;
+        describe(text || '这里没有找到相关信息，请把光标放在符号或函数参数上。');
+        showPanel('info');
+      }
+    } catch (err) {
+      if (round === request.current) fail(err instanceof Error ? err.message : '类型服务不可用');
+    }
+  }
+  function restore() {
+    if (!recovery.offer || dirty || busy) return;
+    const drafts = recovery.offer.drafts;
+    if (drafts.some(d => !d.base && docs.some(existing => existing.path === d.path)))
+      return fail('磁盘已有与新建草稿同名的文件，请先改名后再恢复。');
+    const byOriginal = new Map(drafts.map(d => [d.base?.path ?? d.path, d]));
+    const next = docs.map(d => byOriginal.get(d.path) ?? d);
+    for (const d of drafts) if (!next.includes(d)) next.push(d);
+    if (new Set(next.map(d => d.path)).size !== next.length)
+      return fail('恢复时文件名存在冲突，请先处理磁盘中的同名文件。');
+    updateDocs(next);
+    choose(drafts[0].path);
+    setTabs([drafts[0].path]);
+    recovery.accept();
+  }
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -132,15 +338,14 @@ function TypeScriptEditor({
   const mirror = useRef<HTMLPreElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
-  const initialCode = useMemo(() => editorText(file?.content ?? ''), [file]);
-  const dirty = !!file && code !== initialCode;
   const lines = code.split('\n').length;
   const before = code.slice(0, range[0]);
   const row = before.split('\n').length;
   const column = range[0] - before.lastIndexOf('\n');
   const fragment = code.slice(range[0], range[1]);
+  const sourceRows = useMemo(() => code.split('\n'), [code]);
   const rendered = useMemo(() => highlight(code), [code]);
-  const numbers = useMemo(() => Array.from({ length: lines }, (_, i) => i + 1).join('\n'), [lines]);
+  const numbers = useMemo(() => Array.from({ length: lines }, (_, i) => i + 1), [lines]);
   useLayoutEffect(() => {
     onState(dirty, busy);
   }, [dirty, busy, onState]);
@@ -158,16 +363,6 @@ function TypeScriptEditor({
     }
   }
   useLayoutEffect(sync, [code]);
-  function changeFile(next: SourceFile) {
-    if (busy || (dirty && !window.confirm('放弃该文件尚未保存的修改？'))) return;
-    choose(next);
-    if (conflict) onRefresh();
-    setConflict(undefined);
-    edit(editorText(next.content));
-    fail('');
-    select([0, 0]);
-    if (ref.current) ref.current.scrollTop = ref.current.scrollLeft = 0;
-  }
   async function formatCode() {
     const [{ formatWithCursor }, ts, estree] = await Promise.all([
       import('prettier/standalone'),
@@ -183,6 +378,7 @@ function TypeScriptEditor({
       singleQuote: true,
       trailingComma: 'none'
     });
+    if (latestDocs.current !== docs) throw Error('草稿已变更，请重新排版。');
     if (formatted !== code) {
       edit(formatted);
       select([cursorOffset, cursorOffset]);
@@ -206,23 +402,70 @@ function TypeScriptEditor({
     wait(true);
     fail('');
     try {
-      const formatted = await formatCode();
-      const response = await fetch('/api/projects/' + encodeURIComponent(project.id) + '/files', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filePath: file.path, baseContent: file.content, content: formatted })
-      });
-      const data = await response.json();
-      if (response.status === 409 && data.code === 'MODULE_STALE') {
-        const fresh = await fetch('/api/projects/' + encodeURIComponent(project.id) + '/files');
-        if (fresh.ok) {
-          const current = await fresh.json();
-          setConflict(current.files.find((f: SourceFile) => f.path === file.path));
+      const [{ format }, ts, estree] = await Promise.all([
+        import('prettier/standalone'),
+        import('prettier/plugins/typescript'),
+        import('prettier/plugins/estree')
+      ]);
+      const prepared: SourceDocument[] = [];
+      for (const doc of docs) {
+        if (!modified(doc)) {
+          prepared.push(doc);
+          continue;
+        }
+        try {
+          const content =
+            doc === file
+              ? await formatCode()
+              : await format(doc.content, {
+                  parser: 'typescript',
+                  plugins: [ts.default, estree.default],
+                  printWidth: 110,
+                  tabWidth: 2,
+                  singleQuote: true,
+                  trailingComma: 'none'
+                });
+          prepared.push({ ...doc, content });
+        } catch {
+          throw Error(doc.path + ' 语法尚未完成，其他文件也未写入。请先修正问题。');
         }
       }
-      if (!response.ok) throw Error(data.error || '无法保存源码');
+      const batch = changes(prepared);
+      if (!batch.edits.length && !batch.creates.length && !batch.renames.length) {
+        updateDocs(prepared);
+        return;
+      }
+      const simple = batch.edits.length === 1 && !batch.creates.length && !batch.renames.length;
+      const url = '/api/projects/' + encodeURIComponent(project.id);
+      const response = await fetch(url + (simple ? '/files' : '/ts-files'), {
+        method: 'POST',
+        headers: requestHeaders(project.projectKey),
+        body: JSON.stringify(simple ? batch.edits[0] : batch)
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (data.code === 'MODULE_STALE') {
+          const fresh = await fetch(url + '/files', { headers: requestHeaders(project.projectKey) });
+          if (fresh.ok) {
+            const currentFiles = await fresh.json();
+            const disk = currentFiles.files.find((f: SourceFile) => f.path === (data.filePath || file.base?.path));
+            if (disk) {
+              const target = docs.find(d => d.base?.path === disk.path);
+              if (target) {
+                choose(target.path);
+                setTabs(old => Array.from(new Set([...old, target.path])));
+                setConflict(disk);
+              }
+            }
+          }
+        }
+        throw Error((data.filePath ? data.filePath + ' · ' : '') + (data.error || '无法保存源码'));
+      }
+      recovery.clear();
       setConflict(undefined);
-      choose({ path: file.path, content: formatted });
+      checkpoint(null);
+      const savedFiles: SourceFile[] = data.bundle.sourceFiles;
+      updateDocs(savedFiles.filter(f => editable(f.path)).map(fromDisk));
       onSaved({ ...data, filePath: file.path });
     } catch (err) {
       fail(err instanceof Error ? err.message : '无法保存源码');
@@ -286,15 +529,35 @@ function TypeScriptEditor({
     el.setSelectionRange(line, line + shifted.length);
   }
   if (!file) return <p>在 src 目录中没有找到可编辑的 TypeScript 模块。</p>;
-  const language = 'TypeScript';
-  const latest = conflict ?? sources.find(f => f.path === file.path);
   return (
     <div
       className={'rs-work' + (preview ? '' : ' collapsed')}
       data-testid="retro-source"
       onKeyDown={e => {
         if (e.target instanceof Element && e.target.closest('dialog')) return;
+        if (!busy) {
+          if (e.key === 'F12') {
+            e.preventDefault();
+            void inspect(e.shiftKey ? 'references' : 'definition');
+            return;
+          }
+          if (e.key === 'F2') {
+            e.preventDefault();
+            begin('rename');
+            return;
+          }
+        }
         if (e.ctrlKey || e.metaKey) {
+          if (e.key.toLowerCase() === 'i') {
+            e.preventDefault();
+            void inspect('hover');
+            return;
+          }
+          if (e.shiftKey && e.code === 'Space') {
+            e.preventDefault();
+            void inspect('signatureHelp');
+            return;
+          }
           if (e.key.toLowerCase() === 's') {
             e.preventDefault();
             void save();
@@ -306,38 +569,136 @@ function TypeScriptEditor({
         }
       }}
     >
-      <aside className="rw-pane rs-tree">
-        <h3>
-          <Icon name="layers" />
-          工程资源管理器 <small>{sources.length}</small>
-        </h3>
-        <input aria-label="筛选源码" placeholder="筛选文件…" value={query} onChange={e => filter(e.target.value)} />
-        <nav>
-          {sources
-            .filter(f => f.path.toLowerCase().includes(query.toLowerCase()))
-            .map(f => (
+      <RetroExplorer
+        docs={docs}
+        busy={busy}
+        active={current}
+        open={changeFile}
+        create={() => begin('new')}
+        move={() => begin('move')}
+      />
+      <dialog
+        ref={actionRef}
+        className="retro-advice"
+        aria-label="文件与符号"
+        onCancel={e => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            void submitAction();
+          }}
+        >
+          <h3>{action === 'new' ? '新建 TypeScript 文件' : action === 'move' ? '重命名文件' : '重命名符号'}</h3>
+          <p>
+            {action === 'rename'
+              ? '输入新名称，检查修改后再保存。'
+              : '支持 src/ 下的子目录。引用与文件改动将一起保存。'}
+          </p>
+          <input
+            autoFocus
+            value={name}
+            aria-label="新名称"
+            data-testid="retro-filename"
+            onChange={e => setName(e.target.value)}
+            disabled={busy}
+          />
+          {actionError && <p role="alert">{actionError}</p>}
+          <footer>
+            <button type="button" disabled={busy} onClick={() => actionRef.current?.close()}>
+              取消
+            </button>
+            <button
+              type="submit"
+              data-testid="retro-file-accept"
+              className="retro-primary"
+              disabled={busy || !name.trim()}
+            >
+              确认文件操作
+            </button>
+          </footer>
+        </form>
+      </dialog>
+      <section className="rs-editor">
+        <nav className="rs-tabs" aria-label="已打开文件">
+          {tabs.map(path => (
+            <span key={path} className={path === current ? 'current' : ''}>
               <button
                 type="button"
-                key={f.path}
-                title={f.path}
+                aria-pressed={path === current}
+                title={path}
                 disabled={busy}
-                aria-pressed={file.path === f.path}
-                onClick={() => {
-                  if (file.path !== f.path) changeFile(f);
-                }}
+                onClick={() => changeFile(path)}
               >
-                <b>TS</b>
-                <span>{f.path}</span>
+                {docs.some(d => d.path === path && modified(d)) ? '● ' : ''}
+                {path.split('/').pop()}
               </button>
-            ))}
+              {tabs.length > 1 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={'关闭标签 ' + path}
+                  title="关闭标签，保留草稿"
+                  onClick={() => {
+                    const keep = tabs.filter(t => t !== path);
+                    if (current === path) changeFile(keep[keep.length - 1]);
+                    setTabs(keep);
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
         </nav>
-      </aside>
-      <section className="rs-editor">
         <div className="rw-tools">
-          <strong>
-            {dirty ? '● ' : ''}
-            {file.path}
-          </strong>
+          <button
+            type="button"
+            title="跳回上个位置"
+            disabled={busy}
+            onClick={() => {
+              const at = history.current.pop();
+              if (at) navigate(at, false);
+            }}
+          >
+            ←
+          </button>
+          <details className="rs-fns">
+            <summary>导航 ▾</summary>
+            <div
+              onClick={e => {
+                e.currentTarget.closest('details')?.removeAttribute('open');
+              }}
+            >
+              <button type="button" onClick={() => void inspect('definition')}>
+                跳到定义　 F12
+              </button>
+              <button type="button" onClick={() => void inspect('references')}>
+                查找引用　 ⇧ F12
+              </button>
+              <button type="button" onClick={() => void inspect('hover')}>
+                类型说明　 ⌘ I
+              </button>
+              <button type="button" onClick={() => void inspect('signatureHelp')}>
+                参数提示　 ⌘ ⇧ 空格
+              </button>
+              <button type="button" onClick={() => begin('rename')}>
+                重命名符号　F2
+              </button>
+            </div>
+          </details>
+          <button
+            type="button"
+            className={items.length ? 'rs-count' : ''}
+            data-testid="retro-problems"
+            onClick={() => showPanel(panel === 'issues' ? '' : 'issues')}
+            aria-pressed={panel === 'issues'}
+          >
+            {status}
+          </button>
+          <div className="rw-gap" />
           <input
             ref={searchBox}
             aria-label="查找代码"
@@ -360,6 +721,20 @@ function TypeScriptEditor({
           <RetroAssistant
             kind="source"
             selection={{ path: file.path, code: fragment, row }}
+            context={{
+              around:
+                code.slice(Math.max(0, range[0] - 640), range[0]) + ' [选区] ' + code.slice(range[1], range[1] + 640),
+              types:
+                info ||
+                code
+                  .split('\n')
+                  .filter(line => /^\s*(?:import (?:type )?|(?:export )?(?:interface|type) )/.test(line))
+                  .join('\n')
+                  .slice(0, 2200),
+              issues: activeIssues.length
+                ? activeIssues.slice(0, 8).map(d => ({ line: d.line + 1, code: d.code, message: d.message }))
+                : undefined
+            }}
             disabled={busy || !fragment.trim() || fragment.length > 12000}
             onApply={patch => replace(patch.replacement)}
           />
@@ -371,20 +746,102 @@ function TypeScriptEditor({
             disabled={busy || !dirty}
           >
             <Icon name="save" />
-            {busy ? '保存中…' : project.isTemplate ? '保存为副本' : '保存'}
+            {busy ? '保存中…' : project.isTemplate ? '保存为副本' : count > 1 ? '全部保存' : '保存'}
           </button>
         </div>
+        {recovery.offer && !dirty && (
+          <div className="rs-note">
+            发现 {recovery.offer.drafts.length} 份本地草稿
+            <button type="button" disabled={busy} onClick={restore}>
+              恢复草稿
+            </button>
+            <button type="button" disabled={busy} onClick={recovery.dismiss}>
+              忽略
+            </button>
+          </div>
+        )}
+        {recovery.failed && (
+          <div role="alert" className="rw-error">
+            浏览器无法暂存草稿，请及时保存。
+          </div>
+        )}
+        {previous && previous.next === docs && (
+          <div className="rs-note">
+            文件操作已暂存，还没有写入项目。
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                updateDocs(previous.docs);
+                choose(previous.path);
+                setTabs([previous.path]);
+                checkpoint(null);
+              }}
+            >
+              撤销文件操作
+            </button>
+          </div>
+        )}
+        {pendingCode && (
+          <div className="rs-snippet">
+            <code>{pendingCode}</code>
+            <button type="button" className="retro-primary" disabled={busy} onClick={insertSnippet}>
+              插入 setup
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                replace(pendingCode);
+                snippet(undefined);
+              }}
+            >
+              插入到光标
+            </button>
+            <button type="button" onClick={() => snippet(undefined)}>
+              取消
+            </button>
+          </div>
+        )}
         <div className="rs-buffer">
-          <div ref={gutter} aria-hidden="true" className="rs-lines">
-            {numbers}
+          <div ref={gutter} className="rs-lines" aria-label="行号与临时断点">
+            {numbers.map(n => (
+              <button
+                type="button"
+                key={n}
+                tabIndex={-1}
+                className={
+                  (activeIssues.some(d => d.line === n - 1) ? 'rs-line-bad ' : '') +
+                  (breaks[current]?.includes(n) ? 'rs-stop' : '')
+                }
+                title={'第 ' + n + ' 行 · 在独立语句前设置临时断点，需打开浏览器开发者工具'}
+                aria-pressed={!!breaks[current]?.includes(n)}
+                onClick={() => {
+                  const list = breaks[current] ?? [];
+                  setBreaks({ ...breaks, [current]: list.includes(n) ? list.filter(m => m !== n) : [...list, n] });
+                }}
+              >
+                {n}
+              </button>
+            ))}
           </div>
           <pre ref={mirror} aria-hidden="true">
+            {activeIssues.slice(0, 120).map((d, i) => (
+              <span key={'error' + i} className="rs-wave" aria-hidden="true" style={{ top: 13 + d.line * 22 }}>
+                {sourceRows[d.line]?.slice(0, d.character)}
+                <i>
+                  {sourceRows[d.line]?.slice(d.character, d.endLine === d.line ? d.endCharacter : undefined) || ' '}
+                </i>
+              </span>
+            ))}
             {rendered}
             {'\n'}
           </pre>
           <textarea
             ref={ref}
+            data-path={file.path}
             aria-label="编辑源代码"
+            aria-describedby="retro-typing-guide"
             data-testid="retro-source-editor"
             value={code}
             readOnly={busy}
@@ -410,20 +867,97 @@ function TypeScriptEditor({
             {error}
           </div>
         )}
-        <div className="rw-status">
-          <span>
-            {language}　行 {row}，列 {column}　
-            {fragment ? '已选 ' + fragment.length + ' 字符' : '输入 game. 或 wing. 查看 API'}
-          </span>
-          {latest && latest.content !== file.content && (
-            <button type="button" onClick={() => changeFile(latest)}>
+        {panel && (
+          <div className="rs-console">
+            <header>
+              <strong>{panel === 'issues' ? '问题列表' : panel === 'locations' ? '符号引用' : '类型说明'}</strong>
+              <button type="button" onClick={() => showPanel('')} aria-label="关闭信息">
+                ×
+              </button>
+            </header>
+            {panel === 'info' ? (
+              <pre>{info}</pre>
+            ) : panel === 'locations' ? (
+              locations.map((at, i) => (
+                <button key={i} type="button" onClick={() => navigate(at)}>
+                  {at.path} ({at.line + 1},{at.character + 1})　
+                  {docs
+                    .find(d => d.path === at.path)
+                    ?.content.split('\n')
+                    [at.line]?.trim()
+                    .slice(0, 82)}
+                </button>
+              ))
+            ) : items.length ? (
+              items.map((d, i) => (
+                <button key={i} type="button" onClick={() => navigate(d)}>
+                  <strong>TS{d.code}</strong> {d.path} ({d.line + 1},{d.character + 1})　{d.message}
+                </button>
+              ))
+            ) : (
+              <p>{status}</p>
+            )}
+          </div>
+        )}
+        {Object.values(breaks).some(lines => lines.length > 0) && (
+          <div className="rs-note">
+            已启用预览断点 · 打开开发者工具查看局部变量和调用栈
+            <button type="button" onClick={() => setBreaks({})}>
+              清除断点
+            </button>
+          </div>
+        )}
+        {external && (
+          <div className="rs-note">
+            磁盘文件已变化，草稿仍保留。
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (modified(file) && !window.confirm('用磁盘文件替换当前草稿？其他文件的修改将保留。')) return;
+                setConflict(undefined);
+                updateDocs(old => old.map(d => (d.path === current ? fromDisk(latest!) : d)));
+                choose(latest!.path);
+                setTabs(old => old.map(t => (t === current ? latest!.path : t)));
+                fail('');
+                onRefresh();
+              }}
+            >
               重新读取文件
             </button>
-          )}
-          <span>{dirty ? '尚未保存' : '已载入'}　UTF-8</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('确认已核对外部修改？保留草稿，下一次保存将覆盖该文件。')) {
+                  updateDocs(old => old.map(d => (d.path === current ? { ...d, base: latest! } : d)));
+                  fail('');
+                }
+              }}
+            >
+              保留我的稿件
+            </button>
+          </div>
+        )}
+        <div className="rw-status">
+          <span id="retro-typing-guide" title="Tab 缩进，Shift + Tab 在无选区时退出编辑区">
+            {current}　{row}:{column}　
+            {fragment ? '已选 ' + fragment.length + ' 字符' : 'F12 定义 · F2 重命名 · 无选区时 ⇧Tab 离开'}
+          </span>
+          <span>{dirty ? count + ' 份草稿' : '已载入'}　UTF-8</span>
         </div>
       </section>
-      {preview && <RetroPreview id={project.id} origin={origin} filePath={file.path} content={code} layout={layout} />}
+      {preview && (
+        <RetroPreview
+          id={project.id}
+          projectKey={project.projectKey}
+          origin={origin}
+          docs={docs}
+          layout={layout}
+          breaks={breaks}
+          jump={(path, line) => navigate({ path, line: line - 1, character: 0 })}
+        />
+      )}
     </div>
   );
 }

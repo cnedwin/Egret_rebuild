@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
+import { copyKeys, pasteKeys, poseContext, slotSnippet, solveIK, type KeyGroup } from './retro-rig-actions';
+import { RetroRigPanel, type RigPanel } from './retro-rig-panel';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 import {
@@ -13,7 +16,7 @@ import {
   sameTime,
   tracksOf
 } from './retro-rig-model';
-import type { Animations, Channel, Cursor } from './retro-rig-model';
+import type { Animations, Channel, Cursor, Document } from './retro-rig-model';
 import { createRigView, type Frame, type Joint, type Point, type RigSource } from './retro-rig-view';
 import './retro-rig.css';
 
@@ -32,6 +35,8 @@ type Saved = { projectId: string; slotId: string; autoForked?: boolean; projects
 type Loaded = RigSource & Saved & { version: string };
 type Props = {
   projectId: string;
+  projectKey: string;
+  onUseSlot?: (slotId: string, code: string) => void;
   slots: Slot[];
   isTemplate: boolean;
   initialSlotId?: string;
@@ -69,7 +74,17 @@ export function RetroRig(props: Props) {
   return <RigProject key={props.projectId} {...props} />;
 }
 
-function RigProject({ projectId, slots, isTemplate, initialSlotId, onSaved, onState, onContext }: Props) {
+function RigProject({
+  projectId,
+  projectKey,
+  onUseSlot,
+  slots,
+  isTemplate,
+  initialSlotId,
+  onSaved,
+  onState,
+  onContext
+}: Props) {
   const usable = slots.filter(s => s.kind === 'spine2d' && /\.spine\.json$/.test(s.url || ''));
   const empty = slots.filter(
     s => s.kind === 'spine2d' && !s.file && !s.url && !s.previewUrl && !s.glbUrl && !s.taskId && !s.spineMeta
@@ -105,7 +120,8 @@ function RigProject({ projectId, slots, isTemplate, initialSlotId, onSaved, onSt
       const endpoint = '/api/projects/' + encodeURIComponent(projectId) + '/retro-rig';
       const response = await fetch(endpoint + (body ? '' : '?slotId=' + encodeURIComponent(slotId)), {
         signal: abort.signal,
-        ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
+        headers: { 'x-wing-project-key': projectKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { method: 'POST', body: JSON.stringify(body) } : {})
       });
       const result = await response.json();
       if (abort.signal.aborted) return;
@@ -180,6 +196,16 @@ function RigProject({ projectId, slots, isTemplate, initialSlotId, onSaved, onSt
             重新载入
           </button>
         )}
+        {onUseSlot && source && (
+          <button
+            data-testid="retro-use-slot"
+            disabled={busy || dirty}
+            title={dirty ? '先保存动画' : '在源代码编辑器中插入当前槽位的角色代码'}
+            onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId))}
+          >
+            用于场景
+          </button>
+        )}
         <span role="status" className="rr-status">
           {busy ? '处理中…' : dirty ? '未保存' : notice || 'Spine 4.3'}
         </span>
@@ -198,9 +224,9 @@ function RigProject({ projectId, slots, isTemplate, initialSlotId, onSaved, onSt
           onDirty={setDirty}
           onContext={onContext}
           initialCursor={savedCursor.current}
-          onSave={(animations, cursor) => {
+          onSave={(animations, cursor, commands) => {
             savedCursor.current = cursor;
-            void send(source.slotId, { slotId: source.slotId, version: source.version, animations });
+            void send(source.slotId, { slotId: source.slotId, version: source.version, animations, commands });
           }}
         />
       ) : !slot ? (
@@ -303,10 +329,10 @@ function PoseField({
   );
 }
 
-type Snapshot = { data: Animations; cursor: Cursor };
+type Snapshot = { data: Animations; cursor: Cursor; rig?: Document; commands?: RigCommand[] };
 type Drag = { pointer: number; start: Point; initial: Snapshot } & (
   | { mode: 'pan'; origin: Point }
-  | { mode: 'move' | 'rotate'; joint: Joint; parent?: Joint; scale: number }
+  | { mode: 'move' | 'rotate' | 'ik'; joint: Joint; parent?: Joint; scale: number; joints: Joint[] }
   | { mode: 'key'; left: number; width: number; duration: number }
 );
 
@@ -321,24 +347,32 @@ function RigEditor({
   source: Loaded;
   busy: boolean;
   onDirty: (value: boolean) => void;
-  onSave: (data: Animations, cursor: Cursor) => void;
+  onSave: (data: Animations, cursor: Cursor, commands?: RigCommand[]) => void;
   onContext?: Props['onContext'];
   initialCursor?: Cursor;
 }) {
-  const doc = source.document;
-  const fps = clamp(doc.skeleton.fps || 30, 1, 240);
+  const original = source.document;
+  const fps = clamp(original.skeleton.fps || 30, 1, 240);
   const [snapshot, setSnapshot] = useState<Snapshot>({
-    data: doc.animations,
+    data: original.animations,
     cursor: initialCursor ?? {
-      clip: Object.keys(doc.animations)[0],
-      bone: doc.bones.find(b => b.name === 'head')?.name ?? doc.bones[0].name,
+      clip: Object.keys(original.animations)[0],
+      bone: original.bones.find(b => b.name === 'head')?.name ?? original.bones[0].name,
       channel: 'rotate',
       time: 0
     }
   });
   const { data, cursor } = snapshot;
   const { bone, clip, time, channel } = cursor;
-  const dirty = data !== doc.animations;
+  const doc = snapshot.rig ?? original;
+  const dirty = !!snapshot.rig || data !== original.animations;
+  const [onion, showOnion] = useState(false);
+  const [ik, setIk] = useState(false);
+  const [skin, setSkin] = useState('');
+  const [panel, setPanel] = useState<RigPanel | null>(null);
+  const [anchor, setAnchor] = useState<Cursor | null>(null);
+  const [clipboard, setClipboard] = useState<KeyGroup>([]);
+  const [hint, setHint] = useState('');
   const past = useRef<Snapshot[]>([]),
     future = useRef<Snapshot[]>([]);
   const typing = useRef(false);
@@ -350,11 +384,18 @@ function RigEditor({
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [problem, setProblem] = useState('');
-  const [frame, setFrame] = useState<Frame | null>(null);
+  const [baseline, setFrame] = useState<Frame | null>(null);
+  const [preview, setPreview] = useState<Record<string, unknown> | null>(null);
+  const [comparison, setComparison] = useState<Frame | null>(null);
+  const frame = preview ? (comparison ?? baseline) : baseline;
+  const selectedPose = baseline?.joints.find(b => b.name === bone)?.values;
   const [view, setView] = useState<Awaited<ReturnType<typeof createRigView>> | null>(null);
   const joint = frame?.joints.find(b => b.name === bone);
   const tracks = tracksOf(data, cursor);
   const currentKey = tracks[channel]?.find(k => sameTime(at(k), time));
+  const selected = anchor && anchor.clip === clip && anchor.bone === bone ? anchor.time : undefined;
+  const keyGroup = copyKeys(data, cursor, selected);
+  const events = data[clip]?.events ?? [];
   const duration = Math.max(frame?.duration || 1, time);
   const disabled = busy || !!problem || !joint;
   const blocked = locked(tracks, channel);
@@ -399,13 +440,21 @@ function RigEditor({
   useLayoutEffect(() => {
     if (!view) return;
     try {
-      setFrame(view.show(data, clip, time, zoom, pan));
+      // AI comparisons temporarily replace only the draw commands and the overlay.
+      // Keep the sampled selection stable for the proposal's stale-selection check.
+      const pose = preview ? applyPose(data, cursor, preview) : data;
+      const rendered = view.show(pose, clip, time, zoom, pan, doc, onion && !playing ? step * 2 : 0, skin);
+      if (preview) setComparison(rendered);
+      else {
+        setFrame(rendered);
+        setComparison(null);
+      }
       setProblem('');
     } catch (e) {
       setProblem(message(e));
       setPlaying(false);
     }
-  }, [view, clip, data, time, zoom, pan, dimensions]);
+  }, [view, clip, data, time, zoom, pan, dimensions, doc, onion, playing, step, skin, preview]);
 
   useEffect(() => {
     if (!playing || busy) return;
@@ -427,7 +476,9 @@ function RigEditor({
     if (playing) select({ time: nearestFrame(time) });
     else setPlaying(true);
   }
-  function select(change: Partial<Cursor>) {
+  function select(change: Partial<Cursor>, extend = false) {
+    setHint('');
+    if (!extend) setAnchor(null);
     setPlaying(false);
     setSnapshot(s => ({ ...s, cursor: { ...s.cursor, ...change } }));
   }
@@ -440,20 +491,22 @@ function RigEditor({
     if (next === data || busy) return;
     setPlaying(false);
     remember(snapshot);
-    setSnapshot({ cursor: target, data: next });
+    setSnapshot({ ...snapshot, cursor: target, data: next });
   }
   function history(redo = false) {
     if (busy || drag.current) return;
     const next = (redo ? future : past).current.pop();
     if (!next) return;
     setPlaying(false);
+    setHint('');
+    setAnchor(null);
     (redo ? past : future).current.push(snapshot);
     setSnapshot(next);
   }
   function setValue(which: Channel, value: number, fromInput = false) {
     const target = { ...cursor, channel: which };
     const next = editTrack(data, target, { type: 'set', value: round(value) });
-    if (fromInput && typing.current) setSnapshot({ data: next, cursor: target });
+    if (fromInput && typing.current) setSnapshot({ ...snapshot, data: next, cursor: target });
     else if (next !== data) {
       commit(next, target);
       typing.current = fromInput;
@@ -462,7 +515,40 @@ function RigEditor({
   function save() {
     if (!dirty || disabled || drag.current) return;
     setPlaying(false);
-    onSave(data, cursor);
+    onSave(data, cursor, snapshot.commands);
+  }
+  function applyCommand(command: RigCommand) {
+    if (disabled) return;
+    const commands = [...(snapshot.commands ?? []), command];
+    if (commands.length > 128) throw Error('请先保存已有的骨架修改。');
+    const rig = editRig({ ...doc, animations: data }, command);
+    const next = command.type === 'add' || command.type === 'rename' ? { ...cursor, bone: command.name } : cursor;
+    remember(snapshot);
+    setSnapshot({ rig, data: rig.animations, cursor: next, commands });
+    setHint('');
+    setAnchor(null);
+    setPanel(null);
+  }
+  function copy() {
+    if (!keyGroup.length || keyGroup.length > 1024) return;
+    setClipboard(keyGroup);
+    setHint('已复制 ' + keyGroup.length + ' 个关键帧。移动时间指针后粘贴。');
+  }
+  function paste() {
+    if (!clipboard.length) return;
+    const next = pasteKeys(data, cursor, clipboard);
+    if (next === data) {
+      setHint('目标帧已占用或超出轨道范围，未粘贴。');
+      return;
+    }
+    commit(next);
+    setAnchor(null);
+    setHint('已粘贴 ' + clipboard.length + ' 个关键帧');
+  }
+  function open(panel: RigPanel) {
+    setPlaying(false);
+    setHint('');
+    setPanel(panel);
   }
   function commitField() {
     const active = document.activeElement;
@@ -484,7 +570,8 @@ function RigEditor({
     select(selection);
     drag.current = {
       ...base,
-      mode: rotate ? 'rotate' : 'move',
+      mode: rotate ? 'rotate' : ik ? 'ik' : 'move',
+      joints: frame.joints,
       joint: j,
       scale: frame.scale,
       parent: frame.joints.find(b => b.name === j.parent),
@@ -498,6 +585,12 @@ function RigEditor({
     const key = (e.target as HTMLElement).closest<HTMLElement>('[data-key-time]');
     const tick = key ? Number(key.dataset.keyTime) : nearestFrame(((e.clientX - left) / width) * duration);
     const next = { ...cursor, channel: targetChannel, time: tick };
+    if (e.shiftKey) {
+      e.preventDefault();
+      setAnchor(anchor ?? cursor);
+      select(next, true);
+      return;
+    }
     select(next);
     if (!key || locked(tracks, targetChannel)) return;
     e.preventDefault();
@@ -506,7 +599,7 @@ function RigEditor({
       mode: 'key',
       pointer: e.pointerId,
       start: { x: e.clientX, y: e.clientY },
-      initial: { data, cursor: next },
+      initial: { ...snapshot, data, cursor: next },
       left,
       width,
       duration
@@ -533,6 +626,19 @@ function RigEditor({
         );
         next = editTrack(next, target, { type: 'move', time: tick });
         if (next !== initial.data) target = { ...target, time: tick };
+      } else if (move.mode === 'ik') {
+        const result = solveIK(move.joints, move.joint, { x: dx, y: dy });
+        if (!result) {
+          setHint('两段 IK 需要三个不同位置的连续关节和均匀缩放。');
+          return;
+        }
+        for (const item of result)
+          next = editTrack(
+            next,
+            { ...target, bone: item.bone, channel: 'rotate' },
+            { type: 'set', value: round(item.value) }
+          );
+        setHint('已将两段 IK 写入 ' + result.map(item => item.bone).join('、') + ' 的旋转轨道');
       } else if (move.mode === 'rotate') {
         const basis = move.parent?.basis;
         const angle = Math.atan2(move.joint.basis.c, move.joint.basis.a);
@@ -560,7 +666,7 @@ function RigEditor({
         target = { ...target, channel: Math.abs(delta.x) > Math.abs(delta.y) ? 'translatex' : 'translatey' };
       }
     }
-    setSnapshot({ cursor: target, data: next });
+    setSnapshot({ ...initial, cursor: target, data: next });
   }
   function endDrag(e: React.PointerEvent) {
     const gesture = drag.current;
@@ -574,13 +680,25 @@ function RigEditor({
   }
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || busy || drag.current || document.querySelector('dialog[open]')) return;
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        busy ||
+        drag.current ||
+        document.querySelector('dialog[open], [role="alertdialog"], .modal-backdrop')
+      )
+        return;
       const editing = (e.target as Element)?.closest?.('input,select,textarea,[contenteditable="true"]');
       if (e.metaKey || e.ctrlKey) {
         const k = e.key.toLowerCase();
         if (k === 's') {
           e.preventDefault();
           save();
+        }
+        if (!editing && !playing && !disabled && (k === 'c' || k === 'v')) {
+          e.preventDefault();
+          if (k === 'c') copy();
+          else paste();
         }
         if (k === 'z' && !editing) {
           e.preventDefault();
@@ -602,6 +720,8 @@ function RigEditor({
     return () => window.removeEventListener('keydown', keydown);
   });
   const jointByName = new Map(frame?.joints.map(j => [j.name, j]));
+  const handles = frame?.joints.filter(j => j !== joint) ?? [];
+  if (joint) handles.push(joint);
   const angle = joint ? Math.atan2(-joint.basis.c, joint.basis.a) : 0;
   const parentByName = new Map(doc.bones.map(b => [b.name, b.parent]));
   const depth = (name: string) => {
@@ -616,6 +736,25 @@ function RigEditor({
   const frameNumber = Math.round(time * fps);
   return (
     <div className="rr-editor" onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+      {panel && (
+        <RetroRigPanel
+          panel={panel}
+          doc={{ ...doc, animations: data }}
+          cursor={cursor}
+          skin={skin}
+          onSkin={setSkin}
+          close={() => setPanel(null)}
+          onCommand={applyCommand}
+          onCurve={curve => {
+            commit(editTrack(data, cursor, { type: 'handles', curve }));
+            setPanel(null);
+          }}
+          onSeek={time => {
+            select({ time });
+            setPanel(null);
+          }}
+        />
+      )}
       <aside className="rr-tree">
         <div className="rr-heading">
           <strong>骨骼层级</strong>
@@ -640,6 +779,14 @@ function RigEditor({
             </button>
           ))}
         </div>
+        <div className="rr-row rr-structure">
+          <button disabled={disabled} onClick={() => open('add')}>
+            ＋ 子骨骼
+          </button>
+          <button disabled={disabled} onClick={() => open('rename')}>
+            重命名
+          </button>
+        </div>
         <small className="rr-help">Spine 4.3　·　{fps} FPS</small>
       </aside>
       <section className="rr-work">
@@ -655,6 +802,22 @@ function RigEditor({
           <button aria-pressed={showBones} onClick={() => setShowBones(b => !b)}>
             <Icon name="rig" />
             骨架
+          </button>
+          <button
+            disabled={disabled}
+            aria-pressed={ik}
+            onClick={() => setIk(!ik)}
+            title="拖动末端关节，生成上两级骨骼的旋转关键帧"
+          >
+            IK
+          </button>
+          <button
+            disabled={disabled}
+            aria-pressed={onion}
+            onClick={() => showOnion(!onion)}
+            title="暂停时显示前后两帧的半透明姿势"
+          >
+            洋葱皮
           </button>
           <div className="rr-space" />
           <button onClick={() => setZoom(z => Math.max(0.25, z - 0.25))} aria-label="缩小">
@@ -693,7 +856,7 @@ function RigEditor({
                 );
               })}
             {showBones &&
-              frame?.joints.map(j => (
+              handles.map(j => (
                 <g
                   key={j.name}
                   className={'rr-pin' + (j.name === bone ? ' current' : '')}
@@ -728,11 +891,19 @@ function RigEditor({
             <div className="rr-warning">正在读取图集…</div>
           ) : null}
         </div>
-        <small className="rr-caption">拖动关节移位 · 拖动圆环手柄旋转 · 拖动空白处平移</small>
+        <small className="rr-caption" role="status">
+          {hint ||
+            (ik
+              ? '拖动末端关节 · 将 IK 解算结果写入上两级旋转帧'
+              : '拖关节移位 · 拖手柄旋转 · Shift 点击时间轴选取多帧')}
+        </small>
       </section>
       <aside className="rr-inspector">
         <div className="rr-heading">
           <strong>姿势</strong>
+          <button onClick={() => open('mesh')} disabled={disabled}>
+            蒙皮
+          </button>
           <span>{bone}</span>
         </div>
         <div className="rr-fields">
@@ -778,15 +949,17 @@ function RigEditor({
         </div>
         <div className="rr-actions">
           <RetroAssistant
+            context={poseContext(doc, data, cursor)}
+            previewPatch={setPreview}
             kind="pose"
             disabled={disabled || playing || !!tracks.translate}
             selection={{
               bone,
               clip,
               time,
-              rotate: joint?.values.rotate,
-              x: joint?.values.translatex,
-              y: joint?.values.translatey
+              rotate: selectedPose?.rotate,
+              x: selectedPose?.translatex,
+              y: selectedPose?.translatey
             }}
             onApply={patch => commit(applyPose(data, cursor, patch))}
           />
@@ -831,6 +1004,19 @@ function RigEditor({
             {frameNumber} / {Math.round(duration * fps)} 帧
           </output>
           <div className="rr-space" />
+          <button
+            disabled={disabled || playing || !keyGroup.length || keyGroup.length > 1024}
+            onClick={copy}
+            title="Shift 点击时间轴可跨轨道选取多帧 · ⌘/Ctrl C"
+          >
+            复制{selected !== undefined ? ' ' + keyGroup.length : ''}
+          </button>
+          <button disabled={disabled || playing || !clipboard.length} onClick={paste} title="粘贴到当前时间 · ⌘/Ctrl V">
+            粘贴
+          </button>
+          <button disabled={disabled} onClick={() => open('events')}>
+            事件{events.length ? ' ' + events.length : ''}
+          </button>
           <select
             aria-label="关键帧插值"
             disabled={disabled || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
@@ -846,6 +1032,12 @@ function RigEditor({
             <option value="stepped">阶梯</option>
             <option value="ease">缓入缓出</option>
           </select>
+          <button
+            onClick={() => open('curve')}
+            disabled={disabled || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
+          >
+            曲线
+          </button>
           <button
             data-testid="retro-key-add"
             disabled={disabled || blocked || playing || !!currentKey}
@@ -863,21 +1055,33 @@ function RigEditor({
         </div>
         <div className="rr-grid">
           <output>{time.toFixed(3)} s</output>
-          <input
-            aria-label="动作时间（秒）"
-            data-testid="retro-rig-time"
-            type="range"
-            min={0}
-            max={duration}
-            step="any"
-            value={time}
-            onChange={e => select({ time: nearestFrame(e.currentTarget.valueAsNumber) })}
-            onKeyDown={e => {
-              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-              e.preventDefault();
-              select({ time: nearestFrame(time + (e.key === 'ArrowLeft' ? -step : step)) });
-            }}
-          />
+          <div className="rr-scrub">
+            <input
+              aria-label="动作时间（秒）"
+              data-testid="retro-rig-time"
+              type="range"
+              min={0}
+              max={duration}
+              step="any"
+              value={time}
+              onChange={e => select({ time: nearestFrame(e.currentTarget.valueAsNumber) })}
+              onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                select({ time: nearestFrame(time + (e.key === 'ArrowLeft' ? -step : step)) });
+              }}
+            />
+            {events.map((ev, i) => (
+              <button
+                key={i}
+                className="rr-event"
+                title={ev.name + ' · ' + (ev.time ?? 0) + ' s'}
+                aria-label={'定位事件 ' + ev.name}
+                style={{ left: (100 * (ev.time ?? 0)) / duration + '%' }}
+                onClick={() => select({ time: ev.time ?? 0 })}
+              />
+            ))}
+          </div>
           {channels.map(c => (
             <React.Fragment key={c}>
               <button className="rr-track-label" aria-pressed={channel === c} onClick={() => select({ channel: c })}>
@@ -893,8 +1097,31 @@ function RigEditor({
                   <span
                     key={i}
                     className="rr-diamond"
+                    role="button"
+                    aria-label={trackNames[c] + ' · ' + Math.round(at(key) / step) + ' 帧'}
+                    aria-disabled={disabled}
+                    tabIndex={disabled ? -1 : 0}
+                    onKeyDown={e => {
+                      if (disabled) return;
+                      const delta = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+                      if (!delta && e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      const point = (tracks[c] ?? [])[i + delta];
+                      if (!point) return;
+                      if (e.shiftKey) setAnchor(anchor ?? cursor);
+                      select({ channel: c, time: at(point) }, e.shiftKey);
+                      if (delta)
+                        e.currentTarget.parentElement
+                          ?.querySelectorAll<HTMLElement>('[data-key-time]')
+                          [i + delta]?.focus();
+                    }}
                     data-key-time={at(key)}
-                    data-active={sameTime(at(key), time)}
+                    data-active={
+                      sameTime(at(key), time) ||
+                      (selected !== undefined &&
+                        at(key) >= Math.min(selected, time) &&
+                        at(key) <= Math.max(selected, time))
+                    }
                     title={trackNames[c] + ' · ' + at(key) + ' s，拖动调整时间'}
                     style={{ left: (100 * at(key)) / duration + '%' }}
                   />

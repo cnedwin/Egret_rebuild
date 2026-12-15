@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { createWingServer } from '../server/index.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
@@ -25,6 +26,7 @@ await (mode3d ? wingPlay3d : wingPlay)({
       title.x = 24;
       window.titleNode = title;
       window.buttonNode = game.button('Play', { x: 230, y: 215 }, () => {});
+      game.button('Behind', { x: 95, y: 299, width: 120 }, () => { window.leakedTap = true; });
       window.counter = game.text('Lives', { x: 150, y: 55 });
       wing.ui.button('Help', { x: 440, y: 210 }, () => {});
       if (mode3d) wing.tag(game.box(1, 1, 1, 0xff0000), { id: 'cube' });
@@ -38,6 +40,14 @@ await (mode3d ? wingPlay3d : wingPlay)({
     wing.scenes.register('deferred', { label: 'Deferred', setup() {
       game.after(0, () => game.text('Deferred title', { x: 120, y: 44 }));
     } });
+    wing.scenes.register('hidden', { setup() {
+      game.after(0, () => {
+        const text = game.text('Async title', { x: 115, y: 55 });
+        text.visible = false;
+        window.hiddenCount=(window.hiddenCount||0)+1;
+        setTimeout(() => { text.visible = true; }, 120);
+      });
+    } });
     await wing.scenes.start('intro', game);
   },
   update(dt, game) {
@@ -46,7 +56,7 @@ await (mode3d ? wingPlay3d : wingPlay)({
   }
 });`;
 
-async function bridge(t) {
+async function bridge(t, modular = false) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-retro-stage-'));
   const gamesRoot = path.join(home, 'games');
   const dir = path.join(gamesRoot, 'retro-game');
@@ -64,7 +74,22 @@ async function bridge(t) {
   });
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'wing.project.json'), '{"id":"retro-game","title":"Game","mode":"2d","revision":1}');
-  fs.writeFileSync(path.join(dir, 'game.mjs'), fixture);
+  if (modular) {
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'game.mjs'), "import './src/main.ts';");
+    fs.writeFileSync(
+      path.join(dir, 'src/main.ts'),
+      `import { wingPlay } from '@egret/wing/runtime';
+      await wingPlay({
+        width:640,height:360,pauseButton:false,
+        async setup(game, wing) {
+          wing.scenes.register('intro',{label:'Intro'});
+          wing.scenes.register('menu',{label:'Menu'});
+          await wing.scenes.start('intro',game);
+        }
+      });`
+    );
+  } else fs.writeFileSync(path.join(dir, 'game.mjs'), fixture);
   fs.writeFileSync(path.join(dir, 'tuning.json'), '{"parameters":[]}');
   const save = layout => fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify(layout));
   app = await createWingServer({ gamesRoot, homeDir: home, protectTemplates: false, port: 0 });
@@ -123,7 +148,7 @@ async function bridge(t) {
     assert.equal(response.error, undefined);
     return response;
   };
-  return { load, apply, save };
+  return { load, apply, save, page, home, url: app.url + '/api/projects/retro-game' };
 }
 
 test('the isolated layout frame edits a paused game, restores setup, and reopens the same UI in play', {
@@ -151,7 +176,7 @@ test('the isolated layout frame edits a paused game, restores setup, and reopens
   assert.deepEqual([first.designWidth, first.designHeight, first.currentScene], [640, 360, 'intro']);
   assert.deepEqual(
     first.scenes.map(s => s.id),
-    ['intro', 'menu', 'deferred']
+    ['intro', 'menu', 'deferred', 'hidden']
   );
   assert.ok(first.rect.left > 0);
   const heading = find(first, 'title');
@@ -313,4 +338,242 @@ test('a 3D game exposes its UI only and mounts saved controls on an ordinary boo
     await play.evaluate(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'label')),
     true
   );
+});
+
+test('first frame waits for visible controls and restoring live text keeps its current value', {
+  skip,
+  timeout: 25000
+}, async t => {
+  const { load, apply } = await bridge(t);
+  const frame = await load();
+  await apply({}, { sceneId: 'hidden' });
+  // The second request follows a frame that registered the entities while their art was loading.
+  await apply({}, { sceneId: 'intro' });
+  await frame.evaluate(() => window.__wingController.wing.scenes.goto('hidden'));
+  await frame.waitForFunction(() => window.hiddenCount === 2);
+  const presented = await apply({});
+  assert.ok(presented.boxes.find(b => b.props.text === 'Async title')?.editable);
+  const original = await apply({}, { sceneId: 'intro' });
+  const counter = original.boxes.find(b => b.props.text === 'Lives');
+  const layout = {
+    overrides: {
+      ['intro:' + counter.id]: { signature: counter.signature, text: 'Modified', x: 111, color: '#112233' }
+    }
+  };
+  await apply(layout, { playing: true });
+  await frame.waitForFunction(() => window.steps > 1);
+  const stopped = await apply(layout);
+  const reading = stopped.boxes.find(b => b.id === counter.id);
+  assert.equal(reading.editable, false);
+  assert.equal(reading.dynamic, true);
+  const reset = (await apply({})).boxes.find(b => b.id === counter.id);
+  assert.equal(reset.props.text, 'Live counter');
+  assert.equal(reset.props.x, counter.props.x);
+  assert.equal(reset.props.color, counter.props.color);
+});
+
+test('layout-only visibility, a selected popup, live data and UI actions survive the stage bridge', {
+  skip,
+  timeout: 25000
+}, async t => {
+  const { load, apply, save } = await bridge(t);
+  const button = {
+    id: 'show',
+    kind: 'scale9-btn',
+    text: 'Open',
+    anchor: 'free',
+    x: 95,
+    y: 299,
+    action: 'open-popup',
+    scale: 0.75,
+    popupId: 'second'
+  };
+  const popup = { id: 'first', kind: 'popup-panel', text: 'Gift', initialHidden: true, action: 'close-popup' };
+  const label = {
+    id: 'score',
+    kind: 'label',
+    text: 'Score {value}',
+    dataSource: 'state',
+    dataKey: 'score',
+    anchor: 'bottom-center-safe',
+    height: 24
+  };
+  const modal = { uiWidgets: [button, popup, { ...popup, id: 'second', text: 'Mail' }, label] };
+  const frame = await load();
+  const find = (result, id) => result.boxes.find(b => b.id === id);
+  const preview = await apply(modal, { hidden: ['first'] });
+  assert.equal(
+    await frame.evaluate(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'first')),
+    false
+  );
+  assert.equal(find(preview, 'second').props.text, 'Mail');
+  assert.equal(find(preview, 'score').props.x, 320);
+  assert.equal(find(preview, 'score').props.y, 330);
+  assert.equal(preview.picture, undefined);
+  const crop = await apply(modal, { captureId: 'second' });
+  assert.match(crop.picture, /^data:image\/png;base64,/);
+  const canvas = frame.locator('canvas:not([data-wing-overlay])').first();
+  const click = box => canvas.click({ position: { x: box.cx, y: box.cy } });
+  await frame.evaluate(() => window.__wingController.wing.state({ score: 12 }));
+  const playing = await apply(modal, { playing: true });
+  await frame.waitForFunction(
+    () =>
+      window.__wingController.runtime.rawGame.ui.getChildAt(0) &&
+      Array.from({ length: window.__wingController.runtime.rawGame.ui.numChildren }, (_, i) =>
+        window.__wingController.runtime.rawGame.ui.getChildAt(i)
+      ).some(n => n.__wingEntityId === 'score' && n.getChildAt(1).text === 'Score 12')
+  );
+  await click(find(playing, 'show'));
+  assert.equal(await frame.evaluate(() => !!window.leakedTap), false);
+  await frame.waitForFunction(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'second'));
+  assert.equal(
+    await frame.evaluate(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'first')),
+    false
+  );
+  await click(find(preview, 'second'));
+  const clickedAt = await frame.evaluate(() => window.steps);
+  await frame.waitForFunction(n => window.steps > n + 20, clickedAt);
+  const afterOpen = await apply(modal, { playing: true });
+  assert.equal(find(afterOpen, 'show').props.scaleX, 0.75);
+  await frame.waitForFunction(() => !window.__wingController.getEntityScreenBoxes().some(b => b.id === 'second'));
+  await frame.evaluate(() => {
+    const w = window.__wingController.wing;
+    w.onUiEvent('read', event => (window.read = event), { signal: w.scenes.scope.signal });
+  });
+  const events = await apply(
+    { uiWidgets: [{ ...button, action: 'emit-event', eventName: 'read' }] },
+    { playing: true }
+  );
+  await click(find(events, 'show'));
+  await frame.waitForFunction(() => window.read);
+  assert.deepEqual(await frame.evaluate(() => window.read), { widgetId: 'show', sceneId: 'intro' });
+  const toMenu = { uiWidgets: [{ ...button, action: 'goto-scene', sceneTarget: 'menu' }] };
+  const router = await apply(toMenu, { playing: true });
+  await click(find(router, 'show'));
+  await frame.waitForFunction(() => window.__wingController.wing.scenes.current === 'menu');
+  save(modal);
+  const normal = await load('');
+  await normal.waitForFunction(() => window.steps > 1);
+  await normal
+    .locator('canvas:not([data-wing-overlay])')
+    .first()
+    .click({ position: { x: find(playing, 'show').cx, y: find(playing, 'show').cy } });
+  await normal.waitForFunction(() => window.__wingController.getEntityScreenBoxes().some(b => b.id === 'second'));
+});
+
+test('two independently wired popups keep their targets through save, scene changes, restart and offline HTML', {
+  skip,
+  timeout: 45000
+}, async t => {
+  const { load, apply, page, home, url } = await bridge(t, true);
+  const popup = (id, text) => ({
+    id,
+    kind: 'popup-panel',
+    sceneId: 'intro',
+    text,
+    bodyText: text + ' details',
+    buttonText: 'Close ' + id,
+    initialHidden: true,
+    action: 'close-popup'
+  });
+  const button = (id, x, action) => ({
+    id,
+    kind: 'scale9-btn',
+    sceneId: 'intro',
+    anchor: 'free',
+    text: id,
+    x,
+    y: 295,
+    width: 148,
+    height: 44,
+    action
+  });
+  const initial = {
+    uiWidgets: [
+      popup('first', 'First event'),
+      popup('second', 'Event draft'),
+      { ...button('A', 105, 'open-popup'), popupId: 'first' },
+      { ...button('B', 320, 'open-popup'), popupId: 'first' },
+      { ...button('Menu', 535, 'goto-scene'), sceneTarget: 'menu' },
+      { ...button('Return', 320, 'goto-scene'), sceneTarget: 'intro', sceneId: 'menu' }
+    ]
+  };
+  const project = await (await fetch(url)).json();
+  const save = async (layout, baseLayout) => {
+    const response = await fetch(url + '/layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-wing-project-key': project.project.projectKey },
+      body: JSON.stringify({ layout, baseLayout })
+    });
+    const saved = await response.json();
+    assert.equal(response.status, 200, saved.error);
+    return saved.layout;
+  };
+  const before = await save(initial, project.layout);
+  const editor = await load();
+  const edited = {
+    ...before,
+    uiWidgets: before.uiWidgets.map(w =>
+      w.id === 'B' ? { ...w, popupId: 'second' } : w.id === 'second' ? { ...w, text: 'Second event' } : w
+    )
+  };
+  const draft = await apply(edited);
+  assert.equal(draft.boxes.find(b => b.id === 'second').props.text, 'Second event');
+  const saved = await save(edited, before);
+  assert.deepEqual(saved, edited);
+  async function verify(frame) {
+    const visible = () =>
+      frame.evaluate(() =>
+        window.__wingController
+          .getEntityScreenBoxes()
+          .filter(b => b.kind === 'ui-popup-panel')
+          .map(b => b.uiSpec.text)
+      );
+    const click = async id => {
+      const point = await frame.evaluate(id => {
+        const ctrl = window.__wingController;
+        const box = ctrl.getEntityScreenBoxes().find(b => b.id === id);
+        const canvas = ctrl.runtime.rawGame.canvas.getBoundingClientRect();
+        const offset =
+          box.kind === 'ui-popup-panel'
+            ? ((box.uiSpec.height / 2 - 25) * canvas.height) / ctrl.runtime.designHeight
+            : 0;
+        return { x: box.cx, y: box.cy + offset };
+      }, id);
+      await frame.locator('canvas:not([data-wing-overlay])').first().click({ position: point });
+    };
+    const waitFor = id =>
+      frame.waitForFunction(name => window.__wingController?.getEntityScreenBoxes().some(b => b.id === name), id);
+    async function cycle(trigger, id, title) {
+      assert.deepEqual(await visible(), []);
+      await click(trigger);
+      await waitFor(id);
+      assert.deepEqual(await visible(), [title]);
+      await click(id);
+      await frame.waitForFunction(
+        () => !window.__wingController.getEntityScreenBoxes().some(b => b.kind === 'ui-popup-panel')
+      );
+      assert.deepEqual(await visible(), []);
+    }
+    await waitFor('B');
+    await cycle('B', 'second', 'Second event');
+    await cycle('A', 'first', 'First event');
+    await click('Menu');
+    await waitFor('Return');
+    assert.deepEqual(await visible(), []);
+    await click('Return');
+    await waitFor('B');
+    await cycle('B', 'second', 'Second event');
+    assert.equal(await frame.evaluate(() => window.__wingController.wing.save.get('coins', 100)), 100);
+  }
+  await apply(edited, { playing: true });
+  await verify(editor);
+  await verify(await load(''));
+  const result = await fetch(url + '/export/playable.html');
+  assert.equal(result.status, 200);
+  const file = path.join(home, 'playable.html');
+  fs.writeFileSync(file, new Uint8Array(await result.arrayBuffer()));
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  await verify(page);
 });

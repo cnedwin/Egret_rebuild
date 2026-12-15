@@ -910,6 +910,19 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [bundle, setBundle] = useState<any>(null);
+  const openBundle = useRef<any>(null);
+  openBundle.current = bundle;
+  const pendingLayouts = useRef<{
+    key: string;
+    baseline: any;
+    active: boolean;
+    next?: { layout: any; reset: boolean };
+  } | null>(null);
+  const editingModule = useRef<{ projectKey: string; path: string; base: string } | null>(null);
+  function startModule(file: { path: string; content: string }, projectKey: string) {
+    editingModule.current = { projectKey, path: file.path, base: file.content };
+    setSourceEditorDraft(file.content);
+  }
   const [tasteProfile, setTasteProfile] = useState<any>(null);
   const [byokStatus, setByokStatus] = useState<any>(null);
   const [mcpEndpoint, setMcpEndpoint] = useState<string>('');
@@ -1090,6 +1103,9 @@ export default function App() {
   >({});
 
   const [codeModal, setCodeModal] = useState<boolean>(false);
+  // WebSocket and keyboard listeners outlive a particular editor render.
+  const moduleEditor = useRef({ visible: codeModal, save: handleSaveModuleFile });
+  moduleEditor.current = { visible: codeModal, save: handleSaveModuleFile };
   const [mobileModal, setMobileModal] = useState<boolean>(false);
   const [qrInfo, setQrInfo] = useState<{
     projectId: string;
@@ -1869,7 +1885,7 @@ export default function App() {
       }
       setCodeFileTab('src/main.ts');
       const mainFile = (data.bundle?.sourceFiles || []).find((f: any) => f.path === 'src/main.ts');
-      if (mainFile) setSourceEditorDraft(mainFile.content);
+      if (mainFile) startModule(mainFile, data.bundle.project.projectKey);
       setStageReloadToken(t => t + 1);
       notify('已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！');
     } else {
@@ -1879,15 +1895,29 @@ export default function App() {
 
   async function handleSaveModuleFile() {
     if (!codeFileTab || savingModule) return;
+    const original = editingModule.current;
+    if (!original || original.path !== codeFileTab || original.projectKey !== bundle?.project?.projectKey)
+      return notify('项目已切换，请先保留草稿，再重新打开文件。');
     setSavingModule(true);
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/files`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filePath: codeFileTab, content: sourceEditorDraft })
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': original.projectKey },
+        body: JSON.stringify({
+          filePath: codeFileTab,
+          content: sourceEditorDraft,
+          baseContent: original.base,
+          ...(/^src\/.+\.ts$/.test(codeFileTab) && !codeFileTab.endsWith('.d.ts') ? {} : { legacy: true })
+        })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '保存模块失败');
+      if (editingModule.current === original)
+        editingModule.current = {
+          ...original,
+          projectKey: data.bundle?.project?.projectKey ?? original.projectKey,
+          base: data.bundle?.sourceFiles?.find((f: any) => f.path === original.path)?.content ?? sourceEditorDraft
+        };
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
       }
@@ -2012,13 +2042,21 @@ export default function App() {
       }
     }
     if (activeIdRef.current !== id) return false;
+    if (
+      ((modeRef.current === 'retro' && retroOccupied.current) || moduleEditor.current.visible) &&
+      openBundle.current?.project?.id === id &&
+      openBundle.current.project.projectKey !== data.project.projectKey
+    ) {
+      notify('工作目录已切换。当前草稿保留在原项目，请先恢复原工作目录。');
+      return false;
+    }
     setBundle(data);
     setBibleDraft(data.bible || '');
     const files: any[] = data.sourceFiles || [];
     const preferredFile = files.find(f => f.path === 'src/main.ts') || files[0];
-    if (preferredFile) {
+    if (preferredFile && !moduleEditor.current.visible) {
       setCodeFileTab(preferredFile.path);
-      setSourceEditorDraft(preferredFile.content);
+      startModule(preferredFile, data.project.projectKey);
     }
     if (reloadCanvas) {
       setAtlasPreview(null);
@@ -2394,29 +2432,9 @@ export default function App() {
         }
       } else if (d.type === 'layout-updated') {
         if (d.layout && activeId) {
-          setBundle((prev: any) => (prev ? { ...prev, layout: d.layout } : prev));
           if (d.entity) setSelectedEntity(d.entity);
           setEditTool('move');
-          fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ layout: d.layout })
-          })
-            .then(r => r.json())
-            .then(data => {
-              if (data?.autoForked) {
-                pendingForkUiRestoreRef.current = { paused: true, safeGuide: safeGuideVisible };
-                syncAutoFork(data);
-              }
-            })
-            .catch(() => {});
-          if (typeof d.placedKind === 'string' && d.placedKind.startsWith('ui:')) {
-            notify('已将 UI 预制件放入舞台并绑定安全区锚点！按「继续玩」可直接点击交互');
-          } else if (d.placedKind) {
-            notify('已将新机关放置到舞台并自动写入 layout.json！按「继续玩」即可触发碰撞交互');
-          } else {
-            notify('已保存舞台拖拽/UI 布局（重启与后续 AI 改码均永久保留）');
-          }
+          void persistStageLayout(d.layout);
         }
       } else if (d.type === 'pause-changed') {
         setPaused(!!d.paused);
@@ -2492,7 +2510,7 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (modeRef.current === 'retro' && !codeModal) return;
+      if (modeRef.current === 'retro' && !moduleEditor.current.visible) return;
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
         openQuickSparkCapture();
@@ -2507,9 +2525,9 @@ export default function App() {
           postToStage({ type: 'set-paused', paused: next, inspect: next });
           return next;
         });
-      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && codeModal) {
+      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && moduleEditor.current.visible) {
         e.preventDefault();
-        void handleSaveModuleFile();
+        void moduleEditor.current.save();
       }
     };
 
@@ -2547,7 +2565,8 @@ export default function App() {
             void loadBootstrap();
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
             void loadBootstrap().then(() => {
-              if (activeIdRef.current === curId && modeRef.current !== 'retro') setActiveId(msg.forked.id);
+              if (activeIdRef.current === curId && modeRef.current !== 'retro' && !moduleEditor.current.visible)
+                setActiveId(msg.forked.id);
             });
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             void loadProject(curId, msg.reason !== 'tuning-updated');
@@ -3041,19 +3060,59 @@ export default function App() {
     }
   }
 
+  // Serialize stage gestures against the last acknowledged document. A later drag
+  // must not win by silently replacing another editor's newer layout.
+  async function persistStageLayout(layout: any, reset = false) {
+    const loaded = openBundle.current;
+    if (loaded?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    const key = loaded.project.projectKey;
+    if (!key) return notify('请重新打开项目，再保存布局。');
+    let lane = pendingLayouts.current;
+    if (!lane || lane.key !== key || !lane.active) {
+      lane = { key, baseline: loaded.layout, active: false };
+      pendingLayouts.current = lane;
+    }
+    lane.next = { layout, reset };
+    if (lane.active) return;
+    lane.active = true;
+    try {
+      while (lane.next && lane === pendingLayouts.current) {
+        const job = lane.next;
+        lane.next = undefined;
+        const res = await fetch('/api/projects/' + encodeURIComponent(activeId) + '/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': key },
+          body: JSON.stringify({ baseLayout: lane.baseline, layout: job.layout })
+        });
+        const result = await res.json();
+        if (activeIdRef.current !== activeId || openBundle.current?.project?.projectKey !== key) return;
+        if (!res.ok) throw Error(result.error || '未能保存布局');
+        if (result.autoForked) {
+          pendingForkUiRestoreRef.current = { paused: true, safeGuide: safeGuideVisible };
+          syncAutoFork(result);
+          return;
+        }
+        lane.baseline = result.layout;
+        const latest = { ...openBundle.current, layout: result.layout };
+        openBundle.current = latest;
+        setBundle((prev: any) => (prev?.project?.projectKey === key ? { ...prev, layout: result.layout } : prev));
+        if (job.reset) {
+          postToStage({ type: 'reset-layout' });
+          setSelectedEntity(null);
+        }
+        if (!lane.next) notify(job.reset ? '已还原初始布局' : '已保存舞台布局');
+      }
+    } catch (error) {
+      if (activeIdRef.current === activeId && openBundle.current?.project?.projectKey === key) {
+        notify(error instanceof Error ? error.message : '保存布局失败，请检查连接。');
+        if (modeRef.current !== 'retro') void loadProject(activeId, true);
+      }
+    } finally {
+      lane.active = false;
+    }
+  }
   async function handleResetLayout() {
-    postToStage({ type: 'reset-layout' });
-    setSelectedEntity(null);
-    const emptyLayout = { overrides: {}, props: [], uiWidgets: [] };
-    setBundle((prev: any) => (prev ? { ...prev, layout: emptyLayout } : prev));
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ layout: emptyLayout })
-    });
-    const data = await res.json().catch(() => null);
-    syncAutoFork(data);
-    notify('已清空自定义摆放机关与 UI 组件，还原初始布局');
+    await persistStageLayout({ overrides: {}, props: [], uiWidgets: [] }, true);
   }
 
   async function togglePin(param: TuningParam, isPinned: boolean) {
@@ -3965,7 +4024,7 @@ export default function App() {
         <React.Suspense fallback={<main role="status">正在打开复古工作区…</main>}>
           {bundle?.project?.id === activeId && previewOrigin ? (
             <RetroWorkspace
-              key={activeId}
+              key={bundle.project.projectKey ?? activeId}
               project={bundle.project}
               slots={bundle.slots ?? []}
               layout={bundle.layout}
@@ -5092,7 +5151,7 @@ export default function App() {
                               const found = (bundle?.sourceFiles || []).find((sf: any) => sf.path === pf.file);
                               if (found) {
                                 setCodeFileTab(found.path);
-                                setSourceEditorDraft(found.content);
+                                startModule(found, bundle.project.projectKey);
                               }
                               setCodeModal(true);
                             }}
@@ -7938,7 +7997,7 @@ export default function App() {
                     className={`module-tree-item ${codeFileTab === sf.path ? 'active' : ''}`}
                     onClick={() => {
                       setCodeFileTab(sf.path);
-                      setSourceEditorDraft(sf.content);
+                      startModule(sf, bundle.project.projectKey);
                     }}
                   >
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

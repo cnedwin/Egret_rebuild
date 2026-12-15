@@ -12,11 +12,15 @@ const options = {
 export function RetroAssistant({
   kind,
   selection,
+  context,
+  previewPatch,
   onApply,
   disabled = false
 }: {
   kind: keyof typeof options;
   selection: Record<string, unknown>;
+  context?: Record<string, unknown>;
+  previewPatch?: (patch: Record<string, any> | null) => void;
   onApply: (patch: Record<string, any>) => void;
   disabled?: boolean;
 }) {
@@ -26,6 +30,19 @@ export function RetroAssistant({
   const [pending, wait] = useState(false);
   const [error, fail] = useState('');
   const [answer, setAnswer] = useState<Suggestion | null>(null);
+  const [enabled, enable] = useState<string[]>([]);
+  const [image, picture] = useState('');
+  const [previewing, preview] = useState(false);
+  const labels: Record<string, string> = {
+    tree: '周围控件与位置',
+    style: '场景配色',
+    picture: '控件画面',
+    chain: '父子骨骼链',
+    nearby: '相邻关键帧',
+    around: '上下文代码',
+    types: '类型与参数',
+    issues: '文件诊断'
+  };
   const controller = useRef<AbortController | null>(null);
   const sent = useRef('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -34,14 +51,51 @@ export function RetroAssistant({
     if (open) dialog.current?.showModal();
   }, [open]);
 
+  function resetAnswer() {
+    if (previewing) previewPatch?.(null);
+    preview(false);
+    setAnswer(null);
+  }
   function close() {
     controller.current?.abort();
+    resetAnswer();
+    enable([]);
+    picture('');
     show(false);
     wait(false);
     fail('');
     setAnswer(null);
   }
+  async function toggle(key: string, checked: boolean) {
+    resetAnswer();
+    fail('');
+    if (!checked) {
+      enable(prev => prev.filter(k => k !== key));
+      if (key === 'picture') picture('');
+      return;
+    }
+    if (key === 'picture') {
+      wait(true);
+      const request = new AbortController();
+      controller.current = request;
+      try {
+        const capture = context?.picture;
+        if (typeof capture !== 'function') throw Error();
+        const result = await capture();
+        if (request.signal.aborted) return;
+        picture(result);
+      } catch {
+        if (!request.signal.aborted) fail('暂时无法读取选中控件的画面。');
+        return;
+      } finally {
+        if (!request.signal.aborted) wait(false);
+      }
+    }
+    enable(prev => [...prev, key]);
+  }
   async function ask() {
+    resetAnswer();
+    const included = Object.fromEntries(enabled.map(key => [key, key === 'picture' ? image : context?.[key]]));
     const request = new AbortController();
     controller.current = request;
     sent.current = JSON.stringify(selection);
@@ -52,7 +106,7 @@ export function RetroAssistant({
       const response = await fetch('/api/retro-advice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, selection, prompt }),
+        body: JSON.stringify({ kind, selection, prompt, ...(enabled.length ? { context: included } : {}) }),
         signal: request.signal
       });
       const result = await response.json();
@@ -80,9 +134,39 @@ export function RetroAssistant({
       </button>
       {open &&
         createPortal(
-          <dialog ref={dialog} className="retro-advice" aria-label={title} onCancel={close}>
+          <dialog
+            ref={dialog}
+            className={'retro-advice' + (kind === 'pose' ? ' rs-pose-advice' : '')}
+            aria-label={title}
+            onCancel={close}
+          >
             <h3>{title}</h3>
-            <p>只将{scope}和下面的要求发给已配置的模型。接受后仍可撤销。</p>
+            <p>发送范围为{scope}、你的要求和勾选的参考内容。接受后仍可撤销。</p>
+            <details className="rs-scope">
+              <summary>检查发送范围 · {enabled.length} 项额外参考</summary>
+              <pre>{JSON.stringify(selection, null, 2)}</pre>
+              {Object.entries(context ?? {})
+                .filter(([, value]) => !!value)
+                .map(([key, value]) => (
+                  <div key={key}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={pending}
+                        checked={enabled.includes(key)}
+                        onChange={e => void toggle(key, e.target.checked)}
+                      />{' '}
+                      {labels[key] ?? key}
+                    </label>
+                    {enabled.includes(key) &&
+                      (key === 'picture' ? (
+                        <img alt="待发送的局部画面" src={image} />
+                      ) : (
+                        <pre>{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>
+                      ))}
+                  </div>
+                ))}
+            </details>
             <textarea
               autoFocus
               aria-label="调整要求"
@@ -92,13 +176,54 @@ export function RetroAssistant({
               placeholder={example}
               onChange={e => {
                 setPrompt(e.target.value);
-                setAnswer(null);
+                resetAnswer();
               }}
             />
             {error && <p role="alert">{error}</p>}
             {answer && (
               <section>
                 <p>{answer.summary}</p>
+                {!changed && kind === 'widget' && (
+                  <div className="rs-examples">
+                    {[selection, { ...selection, ...answer.patch }].map((style: any, i) => (
+                      <div key={i}>
+                        <small>{i ? '建议样式' : '原样式'}</small>
+                        <div
+                          style={{
+                            color: style.color,
+                            backgroundColor: style.backgroundColor || '#18232c',
+                            borderColor: style.accentColor,
+                            borderRadius: style.radius,
+                            fontSize: Math.min(style.fontSize || 16, 32)
+                          }}
+                        >
+                          {style.text || '示例'}
+                          {style.bodyText && <p>{style.bodyText}</p>}
+                          {style.buttonText && <b style={{ color: style.accentColor }}>{style.buttonText}</b>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!changed && !!previewPatch && (
+                  <button
+                    type="button"
+                    aria-pressed={previewing}
+                    onClick={() => {
+                      previewPatch(previewing ? null : answer.patch);
+                      preview(!previewing);
+                    }}
+                  >
+                    {previewing ? '查看原姿势' : '试放建议姿势'}
+                  </button>
+                )}
+                {kind === 'source' && !!Object.keys(answer.patch).length && (
+                  <>
+                    <small>原选区</small>
+                    <pre>{String(selection.code)}</pre>
+                    <small>替换为</small>
+                  </>
+                )}
                 {changed ? (
                   <p role="alert">选择已变化，请重新获取建议。</p>
                 ) : (

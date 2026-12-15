@@ -1484,6 +1484,10 @@ export function packAppLayerHotUpdate(
   walkFolder('server', rel => /\.(?:mjs|ts|json)$/.test(rel) || rel === 'server/mobile/worker.rs');
   addFile('dist/index.html');
   addFile('dist/runtime/wing-sdk.mjs');
+  // The lightweight update inherits dist/vendor as a unit from the installed
+  // engine. Keep these notices with the new formatter without shadowing it.
+  for (const name of ['LICENSE.txt', 'THIRD-PARTY-NOTICES.md'])
+    addFile('dist/notices/prettier/' + name, path.join(root, 'dist/vendor/prettier', name));
   walkFolder('dist/assets', rel => /\.(?:js|css)$/.test(rel));
   addFile('public/stage.html');
   addFile('public/mobile-play.html');

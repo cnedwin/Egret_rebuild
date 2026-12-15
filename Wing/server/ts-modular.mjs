@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
+import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
 
@@ -58,6 +59,7 @@ export const ENGINE_DECLARATIONS = [
  * declarations, so that an agent declared `wing.ui` itself and the next Wing refused the game's code.
  */
 const WRITTEN_WING_DTS = new Set([
+  '8368bf7d213f9694015b9f689e8f2a32306ffeb03ba8a6ce560befb07e1b7a00',
   'd07529ae5689fff1cb924c7731094667e202932fee31016a8e5c03280669d041',
   '1f8084cbe02bbc9cd362f9491487be5375d15651673d3db71aa5a90854f2f9c3',
   '0e645629a5caffc74b1dc6531c454a9ef54b6f1b1eb17130885837bc69d3ffec',
@@ -451,89 +453,99 @@ function transpileOrReport(sourceText, filePath, projectRootDir) {
   }
 }
 
-/**
- * Transpiles a `.ts` or `.mjs` module on-the-fly for live browser ES-module loading,
- * appending `?t=<mtimeMs>` to local relative imports so hot-reload never hits stale browser cache!
- */
-export function transpileModuleTextForLiveStage(rawSource, filePath, projectRootDir, virtualFiles = null, revTag = '') {
-  let jsCode = rawSource;
-  if (filePath.endsWith('.ts') || filePath.endsWith('.tsx')) {
-    jsCode = transpileOrReport(rawSource, filePath, projectRootDir);
-  }
-  const baseDir = path.dirname(filePath);
-  jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
-    let target = path.resolve(baseDir, relSpec);
-    let relFromRoot = path.relative(projectRootDir, target).replace(/\\/g, '/');
-    const hasFile = p =>
-      (virtualFiles && Object.hasOwn(virtualFiles, p)) || fs.existsSync(path.join(projectRootDir, p));
-    if (!hasFile(relFromRoot) && hasFile(relFromRoot + '.ts')) {
-      relSpec += '.ts';
-      target += '.ts';
-      relFromRoot += '.ts';
-    }
-    if (target.startsWith(projectRootDir) && hasFile(relFromRoot)) {
-      if (revTag) return `${pre}${relSpec}?rev=${encodeURIComponent(revTag)}${post}`;
-      if (fs.existsSync(target)) {
-        const mtime = Math.floor(fs.statSync(target).mtimeMs);
-        return `${pre}${relSpec}?t=${mtime}${post}`;
+function stageImports(code, filePath, dir, files, revTag) {
+  const importer = path.relative(dir, filePath).split(path.sep).join('/');
+  const changes = [];
+  inspectSpecifiers(code, ({ start, end }, name) => {
+    let value;
+    if (isEngineSpecifier(name) || name === '@egret/wing/runtime') {
+      value = SERVED_MODULES[name] ?? SERVED_MODULES[projectIs3d(dir) ? '@egret/3d' : '@egret/2d'];
+    } else {
+      const match = resolveModule(dir, importer, name, files, Boolean(revTag));
+      if (!match) return;
+      const relative = path.posix
+        .relative(path.posix.dirname(importer), match.file)
+        .split('/')
+        .map(encodeURIComponent)
+        .join('/');
+      const url = new URL('http://preview/' + match.suffix);
+      if (revTag) url.searchParams.set('rev', revTag);
+      else if (!files || !Object.hasOwn(files, match.file)) {
+        const stat = fs.statSync(path.join(dir, match.file), { throwIfNoEntry: false });
+        if (stat) url.searchParams.set('t', String(Math.floor(stat.mtimeMs)));
       }
-      return `${pre}${relSpec}${post}`;
+      value = (relative.startsWith('../') ? relative : './' + relative) + url.search + url.hash;
     }
-    return full;
+    const text = code[start] === "'" ? "'" + value.replaceAll("'", "\\'") + "'" : JSON.stringify(value);
+    changes.push({ start, end, text });
   });
-  jsCode = jsCode.replace(
-    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d|engine(?:\/[\w./-]+)?))(['"])/g,
-    (full, pre, name, post) =>
-      pre +
-      (SERVED_MODULES[name] ??
-        (projectIs3d(projectRootDir) ? SERVED_MODULES['@egret/3d'] : SERVED_MODULES['@egret/2d'])) +
-      post
-  );
-  return jsCode;
+  for (const { start, end, text } of changes.reverse()) code = code.slice(0, start) + text + code.slice(end);
+  return code;
 }
 
-export function transpileModuleForLiveStage(filePath, projectRootDir) {
-  const stat = fs.statSync(filePath);
-  const cacheKey = `${filePath}:${stat.mtimeMs}`;
-  const rawSource = fs.readFileSync(filePath, 'utf8');
-
-  let jsCode = rawSource;
-  if (filePath.endsWith('.ts') || filePath.endsWith('.tsx')) {
-    if (transpileCache.has(cacheKey)) {
-      jsCode = transpileCache.get(cacheKey);
-    } else {
-      jsCode = transpileOrReport(rawSource, filePath, projectRootDir);
-      transpileCache.set(cacheKey, jsCode);
+// A debugger statement is safe only between statements. Never splice text into
+// literals, expressions, directives or the unbraced body of an if or loop.
+function pauseBeforeStatements(code, marks) {
+  if (!marks?.length) return code;
+  const pending = new Set(marks);
+  const offsets = [];
+  const todo = [parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true })];
+  while (todo.length && pending.size) {
+    const node = todo.pop();
+    const list =
+      node.type === 'Program' || node.type === 'BlockStatement'
+        ? node.body
+        : node.type === 'SwitchCase'
+          ? node.consequent
+          : [];
+    for (const item of list) {
+      if (item.directive !== undefined || item.type === 'ImportDeclaration' || !pending.has(item.loc.start.line))
+        continue;
+      if (code.slice(code.lastIndexOf('\n', item.start - 1) + 1, item.start).trim()) continue;
+      offsets.push(item.start);
+      pending.delete(item.loc.start.line);
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) {
+        for (const member of child) if (member?.type) todo.push(member);
+      } else if (child?.type) todo.push(child);
     }
   }
+  for (const at of offsets.sort((a, b) => b - a)) code = code.slice(0, at) + 'debugger; ' + code.slice(at);
+  return code;
+}
 
-  // Rewrite relative local imports (`from './...'` or `import './...'`) with fresh mtime query param
-  const baseDir = path.dirname(filePath);
-  jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
-    let target = path.resolve(baseDir, relSpec);
-    if (!fs.existsSync(target) && fs.existsSync(target + '.ts')) {
-      relSpec += '.ts';
-      target += '.ts';
+/** Handle imports, re-exports and literal import() calls without changing comments or unrelated strings. */
+export function transpileModuleTextForLiveStage(
+  rawSource,
+  filePath,
+  projectRootDir,
+  virtualFiles = null,
+  revTag = '',
+  breakpoints
+) {
+  const code = /\.tsx?$/.test(filePath) ? transpileOrReport(rawSource, filePath, projectRootDir) : rawSource;
+  return stageImports(pauseBeforeStatements(code, breakpoints), filePath, projectRootDir, virtualFiles, revTag);
+}
+
+export function transpileModuleForLiveStage(filePath, projectRootDir, virtualFiles = null) {
+  const source = fs.readFileSync(filePath, 'utf8');
+  let code = source;
+  if (/\.tsx?$/.test(filePath)) {
+    const cached = transpileCache.get(filePath);
+    if (cached?.source === source) code = cached.code;
+    else {
+      code = transpileOrReport(source, filePath, projectRootDir);
+      if (transpileCache.size >= 256) transpileCache.delete(transpileCache.keys().next().value);
+      transpileCache.set(filePath, { source, code });
     }
-    if (target.startsWith(projectRootDir) && fs.existsSync(target)) {
-      const mtime = Math.floor(fs.statSync(target).mtimeMs);
-      return `${pre}${relSpec}?t=${mtime}${post}`;
-    }
-    return full;
-  });
+  }
+  return stageImports(code, filePath, projectRootDir, virtualFiles, '');
+}
 
-  // A bare name a module still imports for a value is loaded from Wing's own copy. `@egret/engine` and its entries are
-  // loaded from the one file of the game's mode, which holds them all: one engine, whichever name a module uses.
-  jsCode = jsCode.replace(
-    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d|engine(?:\/[\w./-]+)?))(['"])/g,
-    (full, pre, name, post) =>
-      pre +
-      (SERVED_MODULES[name] ??
-        (projectIs3d(projectRootDir) ? SERVED_MODULES['@egret/3d'] : SERVED_MODULES['@egret/2d'])) +
-      post
-  );
-
-  return jsCode;
+export function runtimeImports(file, source) {
+  const code = /\.tsx?$/.test(file) ? transpileOrReport(source, file, '.') : source;
+  return inspectSpecifiers(code);
 }
 
 /**
@@ -643,10 +655,9 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
           sdkAliases.push(`const ${am[2]} = ${am[1]};`);
         }
       } else if (spec.startsWith('.')) {
-        let dep = path.resolve(path.dirname(norm), spec);
-        if (!fs.existsSync(dep) && fs.existsSync(dep + '.ts')) dep += '.ts';
-        if (!fs.existsSync(dep) && fs.existsSync(dep + '.mjs')) dep += '.mjs';
-        visit(dep);
+        const owner = path.relative(projectDir, norm).split(path.sep).join('/');
+        const dep = resolveModule(projectDir, owner, spec);
+        if (dep) visit(path.join(projectDir, dep.file));
       }
     }
 

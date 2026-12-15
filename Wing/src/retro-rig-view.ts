@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The editor asks the same packaged Spine Core 4.3.13 as the game for bone transforms and
 // textured triangles. No project scripts, external atlases or user-supplied modules run here.
+import { sampleTime } from './retro-rig-model';
 import type { Animations, Basis, Channel, Document } from './retro-rig-model';
 
 export type RigSource = { document: Document; atlasText: string; pages: Record<string, string> };
@@ -53,12 +54,12 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
     varying vec2 uv;
     varying vec4 tint, shade;
     uniform sampler2D page;
-    uniform float pma;
+    uniform float pma, opacityFactor;
     void main(){
       vec4 tex = texture2D(page, uv);
       // Match the game: use straight page colors for two-color tint, then composite premultiplied.
       vec3 rgb = clamp(tex.rgb / mix(1., max(tex.a, 1./255.), pma), 0., 1.);
-      float opacity = tex.a*tint.a;
+      float opacity = tex.a*tint.a*opacityFactor;
       gl_FragColor = vec4(((1.-rgb)*shade.rgb + rgb*tint.rgb)*opacity, opacity);
     }`
   );
@@ -69,6 +70,7 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
   }
   gl.useProgram(program);
   const view = gl.getUniformLocation(program, 'view');
+  const opacity = gl.getUniformLocation(program, 'opacityFactor');
   const pma = gl.getUniformLocation(program, 'pma');
   const buffers: WebGLBuffer[] = [];
   const attribute = (name: string, size: number) => {
@@ -104,9 +106,10 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
   const renderer = new spine.SkeletonRendererCore();
   return {
     commands: (skeleton: unknown): Draw | null => renderer.render(skeleton, false, undefined, 2),
-    draw(first: Draw | null, sx: number, sy: number, ox: number, oy: number) {
+    draw(first: Draw | null, sx: number, sy: number, ox: number, oy: number, alpha: number, clear: boolean) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (clear) gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(opacity, alpha);
       gl.uniform4f(view, sx, sy, ox, oy);
       for (let c = first; c; c = c.next) {
         const mode = c.blendMode;
@@ -155,15 +158,16 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
     Object.assign(page, { index, setWraps() {}, setFilters() {}, dispose() {} });
     atlas.pages[index].setTexture(page);
   }
+  let currentDoc = source.document;
   let current = source.document.animations;
-  function load(animations: Animations) {
+  function load(animations: Animations, document: Document) {
     const loader = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas));
-    const skeleton = new spine.Skeleton(loader.readSkeletonData({ ...source.document, animations }));
+    const skeleton = new spine.Skeleton(loader.readSkeletonData({ ...document, animations }));
     skeleton.setupPose();
     skeleton.updateWorldTransform(spine.Physics.reset);
     return skeleton;
   }
-  let skeleton = load(current);
+  let skeleton = load(current, currentDoc);
   const display = stage(canvas, images, atlas, spine);
   let x0 = Infinity,
     x1 = -Infinity,
@@ -187,17 +191,25 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   }
   return {
     dispose: display.dispose,
-    show(animations: Animations, clip: string, time: number, zoom: number, pan: Point): Frame {
-      if (current !== animations) {
-        skeleton = load(animations);
+    show(
+      animations: Animations,
+      clip: string,
+      time: number,
+      zoom: number,
+      pan: Point,
+      doc = source.document,
+      ghost = 0,
+      skin = ''
+    ): Frame {
+      if (current !== animations || currentDoc !== doc) {
+        skeleton = load(animations, doc);
+        currentDoc = doc;
         current = animations;
       }
       const animation = skeleton.data.findAnimation(clip);
       if (!animation) throw new Error('没有可播放的动作。');
-      skeleton.setupPose();
-      // Seek from setup every time for deterministic jumps, including backwards scrubbing.
-      animation.apply(skeleton, -1, time, false, [], 1, spine.MixFrom.setup, false, false, false);
-      skeleton.updateWorldTransform(spine.Physics.none);
+      if (skin) skeleton.setSkin(skeleton.data.findSkin(skin));
+      else if (skeleton.skin) skeleton.setSkin(null);
       const width = Math.max(1, canvas.clientWidth),
         height = Math.max(1, canvas.clientHeight);
       const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -206,14 +218,29 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       const scale = Math.min(width / Math.max(1, x1 - x0), height / Math.max(1, y1 - y0)) * zoom * 0.78;
       const ox = width / 2 - ((x0 + x1) * scale) / 2 + pan.x;
       const oy = height / 2 + ((y0 + y1) * scale) / 2 + pan.y;
-      display.draw(
-        display.commands(skeleton),
-        (2 * scale) / width,
-        (2 * scale) / height,
-        (2 * ox) / width - 1,
-        1 - (2 * oy) / height
-      );
-      const joints: Joint[] = source.document.bones.map((bone, i) => {
+      let clear = true;
+      function paint(seconds: number, alpha: number) {
+        skeleton.setupPose();
+        // Seek from setup every time for deterministic jumps, including backwards scrubbing.
+        animation.apply(skeleton, -1, sampleTime(seconds), false, [], 1, spine.MixFrom.setup, false, false, false);
+        skeleton.updateWorldTransform(spine.Physics.none);
+        display.draw(
+          display.commands(skeleton),
+          (2 * scale) / width,
+          (2 * scale) / height,
+          (2 * ox) / width - 1,
+          1 - (2 * oy) / height,
+          alpha,
+          clear
+        );
+        clear = false;
+      }
+      if (ghost > 0) {
+        if (time >= ghost) paint(time - ghost, 0.23);
+        if (time + ghost <= animation.duration) paint(time + ghost, 0.23);
+      }
+      paint(time, 1);
+      const joints: Joint[] = doc.bones.map((bone, i) => {
         const { pose, appliedPose } = skeleton.bones[i];
         const { a, b, c, d, worldX, worldY } = appliedPose;
         return {

@@ -1494,6 +1494,11 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   const publisherKey = generateOtaSigningKeyPair();
   const wrongKey = generateOtaSigningKeyPair();
 
+  const notices = ['LICENSE.txt', 'THIRD-PARTY-NOTICES.md'];
+  const noticeDir = path.join(baseInstallDir, 'dist/vendor/prettier');
+  fs.mkdirSync(noticeDir, { recursive: true });
+  for (const name of notices) fs.writeFileSync(path.join(noticeDir, name), name + '\n');
+
   // Verify `packAppLayerHotUpdate` packs lightweight app-layer (<5MB) and excludes heavy games/node_modules!
   const packed = packAppLayerHotUpdate(baseInstallDir, {
     version: '1.1.0',
@@ -1504,6 +1509,12 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   assert.equal(verifySignedOtaManifest(packed.manifest, [wrongKey.publicKeyPem]).ok, false);
   assert.equal(
     packed.manifest.files.some(f => f.path.startsWith('games/') || f.path.startsWith('node_modules/')),
+    false
+  );
+
+  for (const name of notices) assert.ok(packed.manifest.files.some(f => f.path === 'dist/notices/prettier/' + name));
+  assert.equal(
+    packed.manifest.files.some(f => f.path.startsWith('dist/vendor/')),
     false
   );
 

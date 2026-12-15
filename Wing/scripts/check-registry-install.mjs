@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { verifyInstalledLanguage } from './verify-desktop-engine.mjs';
 
 const [directory, name, version, payloadSha256, integrity, registry] = process.argv.slice(2);
 assert.ok(['@egret/wing', '@cnedwin/egret-wing'].includes(name));
@@ -132,6 +133,7 @@ try {
       id
     );
   }
+  await verifyInstalledLanguage(installed, url);
   const port = new URL(url).port;
   for (const host of ['wechat', 'douyin']) {
     const command = 'wing-' + host;

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+import { at, channels, editTrack, localDelta, locked, sameTime, tracksOf } from './retro-rig-model.ts';
+import type { Animations, Channel, Cursor, Document, Key } from './retro-rig-model.ts';
+import type { Joint, Point } from './retro-rig-view.ts';
+
+export const slotSnippet = (slot: string) => {
+  const variable = 'actor_' + slot.replace(/[^a-zA-Z0-9_]/g, '_');
+  return (
+    'const ' +
+    variable +
+    ' = wing.slot2d(' +
+    JSON.stringify(slot) +
+    ', { x: 160, y: 240, width: 110, height: 160, role: "hero" });'
+  );
+};
+
+export function poseContext(doc: Document, data: Animations, cursor: Cursor) {
+  const parents = new Map(doc.bones.map(b => [b.name, b.parent]));
+  const chain: string[] = [];
+  let name: string | undefined = cursor.bone;
+  while (name && chain.length < 12 && !chain.includes(name)) {
+    chain.unshift(name);
+    name = parents.get(name);
+  }
+  const tracks = tracksOf(data, cursor);
+  const nearby = channels.flatMap(channel => {
+    const keys = tracks[channel] ?? [];
+    const left = [...keys].reverse().find(k => at(k) < cursor.time - 1e-6);
+    const right = keys.find(k => at(k) > cursor.time + 1e-6);
+    return [left, right].flatMap(k =>
+      k ? [{ channel, time: at(k), value: k.value ?? (channel.startsWith('scale') ? 1 : 0) }] : []
+    );
+  });
+  return { chain, nearby };
+}
+
+export type KeyGroup = { channel: Channel; key: Key }[];
+export function copyKeys(data: Animations, target: Cursor, from?: number): KeyGroup {
+  const tracks = tracksOf(data, target);
+  const lo = Math.min(from ?? target.time, target.time),
+    hi = Math.max(from ?? target.time, target.time);
+  return channels.flatMap(channel => {
+    if (locked(tracks, channel) || (from === undefined && channel !== target.channel)) return [];
+    return (tracks[channel] ?? []).filter(k => at(k) >= lo - 1e-6 && at(k) <= hi + 1e-6).map(key => ({ channel, key }));
+  });
+}
+
+// Shift as a unit and never partially overwrite the destination. Preserve handles
+// only on segments whose two keys were copied, including the outgoing tangent.
+export function pasteKeys(data: Animations, target: Cursor, group: KeyGroup) {
+  if (!group.length || group.length > 1024) return data;
+  const tracks = tracksOf(data, target);
+  const delta = target.time - Math.min(...group.map(item => at(item.key)));
+  const shift = (time: number) => Math.round((time + delta) * 1e6) / 1e6;
+  let next = data;
+  for (const { channel, key } of group) {
+    const time = shift(at(key));
+    if (locked(tracks, channel) || (tracks[channel] ?? []).some(k => sameTime(at(k), time))) return data;
+    const updated = editTrack(
+      next,
+      { ...target, channel, time },
+      { type: 'set', value: key.value ?? (channel.startsWith('scale') ? 1 : 0) }
+    );
+    if (updated === next) return data;
+    next = updated;
+  }
+  for (const [index, { channel, key }] of group.entries()) {
+    if (group[index + 1]?.channel !== channel) continue;
+    const time = shift(at(key));
+    const keys = tracksOf(next, target)[channel]!;
+    const after = keys.find(k => at(k) > time);
+    if (!after || !sameTime(at(after), shift(at(group[index + 1].key)))) continue;
+    const curve = key.curve;
+    next = editTrack(
+      next,
+      { ...target, channel, time },
+      Array.isArray(curve)
+        ? { type: 'handles', curve: [shift(curve[0]), curve[1], shift(curve[2]), curve[3]] }
+        : { type: 'curve', mode: curve ?? 'linear' }
+    );
+  }
+  return next;
+}
+
+// An interactive two-segment solve baked to ordinary rotation keys. The endpoint
+// follows a screen-space drag; lengths and elbow orientation come from this pose.
+export function solveIK(joints: Joint[], end: Joint, delta: Point) {
+  const middle = joints.find(j => j.name === end.parent);
+  const root = middle && joints.find(j => j.name === middle.parent);
+  if (!root || !middle) return null;
+  const parent = joints.find(j => j.name === root.parent);
+  const local = (p: Point) => localDelta(parent?.basis, p.x - root.x, root.y - p.y);
+  const elbow = local(middle),
+    tip = local(end),
+    target = local({ x: end.x + delta.x, y: end.y + delta.y });
+  if (!elbow || !tip || !target) return null;
+  const { a, b, c, d } = root.basis;
+  const xAxis = localDelta(parent?.basis, a, c),
+    yAxis = localDelta(parent?.basis, b, d);
+  if (!xAxis || !yAxis) return null;
+  const scale = Math.hypot(xAxis.x, xAxis.y);
+  if (
+    scale < 1e-6 ||
+    Math.abs(scale - Math.hypot(yAxis.x, yAxis.y)) > scale * 0.001 ||
+    Math.abs(xAxis.x * yAxis.x + xAxis.y * yAxis.y) > scale * scale * 0.001
+  )
+    return null;
+  const u = Math.hypot(elbow.x, elbow.y),
+    v = Math.hypot(tip.x - elbow.x, tip.y - elbow.y);
+  const dist = Math.hypot(target.x, target.y);
+  if (Math.min(u, v, dist) < 1e-4) return null;
+  const sign = elbow.x * tip.y - elbow.y * tip.x < 0 ? -1 : 1;
+  const hinge = sign * Math.acos(Math.max(-1, Math.min(1, (dist * dist - u * u - v * v) / (2 * u * v))));
+  const heading = Math.atan2(target.y, target.x) - Math.atan2(v * Math.sin(hinge), u + v * Math.cos(hinge));
+  const start = Math.atan2(elbow.y, elbow.x);
+  const child = Math.atan2(tip.y - elbow.y, tip.x - elbow.x) - start;
+  const diff = (radians: number) => (Math.atan2(Math.sin(radians), Math.cos(radians)) * 180) / Math.PI;
+  const parity = xAxis.x * yAxis.y - xAxis.y * yAxis.x < 0 ? -1 : 1;
+  return [
+    { bone: root.name, value: root.values.rotate + diff(heading - start) },
+    { bone: middle.name, value: middle.values.rotate + parity * diff(hinge - child) }
+  ];
+}

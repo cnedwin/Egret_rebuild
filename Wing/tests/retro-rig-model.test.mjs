@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as spine from '../public/vendor/spine/spine-core-4.3.13.min.mjs';
-import { applyPose, at, editTrack, localDelta, readableRig, tracksOf } from '../src/retro-rig-model.ts';
+import { applyPose, at, editTrack, localDelta, readableRig, sampleTime, tracksOf } from '../src/retro-rig-model.ts';
 
 const cursor = { clip: 'idle', bone: 'arm', channel: 'rotate', time: 0.5 };
 const bones = [{ name: 'root' }, { name: 'arm', parent: 'root', rotation: 5, x: 10, scaleX: 2 }];
@@ -23,7 +23,9 @@ function pose(animations, time) {
   const data = loader.readSkeletonData(source);
   const skeleton = new spine.Skeleton(data);
   skeleton.setupPose();
-  data.findAnimation('idle').apply(skeleton, -1, time, false, [], 1, spine.MixFrom.setup, false, false, false);
+  data
+    .findAnimation('idle')
+    .apply(skeleton, -1, sampleTime(time), false, [], 1, spine.MixFrom.setup, false, false, false);
   skeleton.updateWorldTransform(spine.Physics.none);
   return skeleton.bones[1].pose;
 }
@@ -113,4 +115,38 @@ test('motion is mapped into the rotated and scaled parent frame, singular transf
   assert.deepEqual(localDelta(undefined, 8, -3), { x: 8, y: -3 });
   assert.deepEqual(localDelta({ a: 0, b: -2, c: 3, d: 0 }, 8, -3), { x: -1, y: -4 });
   assert.equal(localDelta({ a: 0, b: 0, c: 0, d: 1 }, 8, -3), null);
+});
+
+test('first and stepped keys are visible at their exact decimal frame in Spine', () => {
+  for (let frame = 1; frame <= 17; frame++) {
+    const time = Math.round((frame / 30) * 1e6) / 1e6;
+    const key = { time, value: 47 };
+    for (const rotate of [[key], [{ value: 1, curve: 'stepped' }, key]]) {
+      assert.equal(pose({ idle: { bones: { arm: { rotate } } } }, time).rotation, 52, 'frame ' + frame);
+    }
+  }
+});
+
+test('deleting an inserted key restores the original attack curve, even across a JSON round-trip', () => {
+  const original = {
+    idle: {
+      bones: {
+        arm: {
+          rotate: [
+            { time: 0, value: 0, curve: [0.021, 78, 0.105, 130] },
+            { time: 0.21, value: 130 }
+          ]
+        }
+      }
+    }
+  };
+  const target = { ...cursor, time: 0.1 };
+  const added = editTrack(original, target, { type: 'set', value: pose(original, target.time).rotation - 5 });
+  for (const data of [added, JSON.parse(JSON.stringify(added))]) {
+    const restored = editTrack(data, target, { type: 'remove' });
+    for (let frame = 0; frame <= 6; frame++) {
+      const t = frame / 30;
+      assert.ok(Math.abs(pose(original, t).rotation - pose(restored, t).rotation) < 1e-4);
+    }
+  }
 });

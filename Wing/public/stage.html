@@ -963,7 +963,18 @@
         const apply = async () => {
           const response = { source: 'egret-wing-stage', type: 'retro-frame', requestId: msg.requestId };
           try {
+            const firstTick = ctrl.runtime.frameCount;
             Object.assign(response, await ctrl.applyRetroLayout(msg));
+            if (msg.playing && params.get('resume') === '1' && projectId.startsWith('retro-ts-')) {
+              // Applying a layout only resumes the game. Wait until update and its
+              // frame have returned before handing off from the previous player.
+              do {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                if (ctrl.runtime.errors.length) throw Error(ctrl.runtime.errors[0]);
+              } while (ctrl.runtime.frameCount === firstTick && !ctrl.runtime.modalPaused &&
+                       !ctrl.runtime.shellPaused && !ctrl.runtime.rawGame?.paused);
+              response.saveData = ctrl.wing.save.all();
+            }
           } catch (err) {
             response.error = err?.message || String(err);
           }
@@ -1181,6 +1192,29 @@
 
     try {
       if (retro && !window.__WING_RETRO_STAGE__) throw Error('无法隔离编辑舞台的存档，已停止预览。');
+      // The TypeScript workbench may carry an in-memory game save across a
+      // successful recompilation. Never read the player's normal storage.
+      if (retro && params.get('resume') === '1' && projectId.startsWith('retro-ts-')) {
+        await new Promise(resolve => {
+          const end = () => {
+            clearTimeout(timeout);
+            window.removeEventListener('message', receive);
+            resolve();
+          };
+          const receive = e => {
+            if (e.source !== window.parent || e.data?.target !== 'egret-wing-stage' || e.data.type !== 'retro-resume') return;
+            const saved = e.data.saved;
+            if (saved && typeof saved === 'object') {
+              const text = JSON.stringify(saved);
+              if (text.length <= 1024 * 1024) localStorage.setItem('wing_save_' + projectId, text);
+            }
+            end();
+          };
+          const timeout = setTimeout(end, 1500);
+          window.addEventListener('message', receive);
+          window.parent.postMessage({source:'egret-wing-stage', type:'retro-restore'}, '*');
+        });
+      }
       if (params.has('rev') && !window.__WING_COMPARISON__) throw Error('无法隔离历史舞台的存档，已停止对照。');
       const query = new URLSearchParams({ v: String(rev) });
       if (params.has('rev')) query.set('rev', params.get('rev'));

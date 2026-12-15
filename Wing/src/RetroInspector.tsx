@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react';
-import type { Box, Override, Size, Widget } from './retro-layout';
+import {
+  popupTargets,
+  type Box,
+  type Override,
+  type Size,
+  type Widget,
+  type Frame,
+  type SourceLink
+} from './retro-layout';
+import type { LayerFlag } from './RetroLayers';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 
@@ -10,12 +19,17 @@ const anchors = {
   'top-left-safe': '左上安全区',
   'top-center-safe': '顶部居中',
   'top-right-capsule-safe': '右上避让胶囊',
+  'left-center-safe': '左侧居中',
+  'right-center-safe': '右侧居中',
+  'bottom-center-safe': '底部居中',
   'bottom-left-safe': '左下安全区',
   'bottom-right-safe': '右下安全区'
 };
 const actions = {
   none: '无动作',
-  'open-popup': '开关首个弹窗',
+  'open-popup': '打开弹窗',
+  'goto-scene': '切换场景',
+  'emit-event': '发送 UI 事件',
   'close-popup': '关闭弹窗',
   'claim-popup': '示例 · 领取 88 星币',
   'rewarded-ad': '示例 · 激励广告',
@@ -77,8 +91,36 @@ export function Inspector({
   restore,
   duplicate,
   remove,
-  reorder
+  reorder,
+  frame,
+  widgets,
+  align,
+  link,
+  onOpenSource,
+  mask,
+  unlock,
+  group,
+  groups,
+  assignGroup,
+  copyStyle,
+  pasteStyle,
+  reuse,
+  context
 }: {
+  frame: Frame | null;
+  widgets: Widget[];
+  align: (edge: string) => void;
+  link?: SourceLink;
+  onOpenSource: (path: string, line: number, code?: string) => void;
+  mask?: LayerFlag;
+  unlock: () => void;
+  group: string;
+  groups: string[];
+  assignGroup: (group: string) => void;
+  copyStyle: () => void;
+  pasteStyle?: () => void;
+  reuse: () => void;
+  context?: { style: string; tree: string; picture: () => Promise<string> };
   title?: string;
   item?: Widget;
   box?: Box;
@@ -116,6 +158,10 @@ export function Inspector({
       </div>
     );
   const props = box?.props;
+  const targets = popupTargets(widgets, item?.sceneId);
+  const scenes = frame?.scenes ?? [];
+  const defaultScene = scenes.find(s => s.id !== frame?.currentScene)?.id ?? scenes[0]?.id;
+  const dataKeys = item?.dataSource ? (frame?.dataKeys?.[item.dataSource] ?? []) : [];
   const kind = item?.kind ?? box?.kind;
   const popup = kind === 'popup-panel';
   const supportsText = !!item || typeof props?.text === 'string';
@@ -151,12 +197,80 @@ export function Inspector({
         {title}
       </h3>
       <code>{item?.id ?? box?.id}</code>
+      {link && (
+        <button
+          type="button"
+          className="rw-open-source"
+          data-testid="retro-open-source"
+          disabled={locked}
+          title={link.path + ' · ' + link.line}
+          onClick={() => onOpenSource(link.path, link.line, link.code)}
+        >
+          <Icon name="source" size={14} />
+          {link.code ? '插入事件监听…' : '前往源码'} · {link.path.split('/').pop()}:{link.line}
+        </button>
+      )}
+      {(mask?.locked || mask?.hidden) && (
+        <button type="button" className="rw-open-source" onClick={unlock}>
+          显示并解锁此图层
+        </button>
+      )}
       {!editable ? (
-        <p>这是游戏动态生成或变换的节点。请在源代码中编辑。</p>
+        <>
+          <p>
+            {box?.dynamic
+              ? '游戏运行中接管了这段文字。还原会移除已保存的场景覆盖，保留游戏中的实时数值。'
+              : '这是游戏动态生成或变换的节点。请在源代码中编辑。'}
+          </p>
+          {changed && (
+            <button type="button" className="rw-open-source" disabled={locked} onClick={restore}>
+              还原场景设置
+            </button>
+          )}
+        </>
       ) : (
         <fieldset disabled={locked}>
-          {supportsText && <RetroAssistant kind="widget" selection={selection} onApply={patch} disabled={locked} />}
+          {supportsText && (
+            <RetroAssistant kind="widget" context={context} selection={selection} onApply={patch} disabled={locked} />
+          )}
+          <label>
+            分组
+            <input
+              aria-label="图层分组"
+              placeholder="本次编辑 · 可新建"
+              maxLength={28}
+              list="retro-groups"
+              value={group}
+              onChange={e => assignGroup(e.target.value)}
+            />
+          </label>
+          <datalist id="retro-groups">
+            {groups.map(name => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
           <h4>位置与尺寸</h4>
+          <div className="rw-align">
+            {[
+              ['left', '左'],
+              ['middle-x', '水平居中'],
+              ['right', '右'],
+              ['top', '上'],
+              ['middle-y', '垂直居中'],
+              ['bottom', '下']
+            ].map(([edge, label]) => (
+              <button
+                type="button"
+                key={edge}
+                disabled={!box}
+                title={label + '对齐画布'}
+                data-testid={'retro-align-' + edge}
+                onClick={() => align(edge)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="rw-pair">
             <Numeric title="X" id="x" value={x ?? size.width / 2} update={x => patch({ x, y })} />
             <Numeric title="Y" id="y" value={y ?? size.height / 2} update={y => patch({ x, y })} />
@@ -216,9 +330,28 @@ export function Inspector({
               </select>
             </label>
           )}
+          {item && (
+            <Numeric
+              title="整体缩放"
+              id="scale"
+              value={item.scale ?? 1}
+              min={0.05}
+              max={8}
+              step={0.05}
+              update={scale => patch({ scale })}
+            />
+          )}
           {supportsText && (
             <>
               <h4>外观</h4>
+              <div className="rw-row">
+                <button type="button" onClick={copyStyle}>
+                  复制样式
+                </button>
+                <button type="button" disabled={!pasteStyle} onClick={pasteStyle}>
+                  粘贴样式
+                </button>
+              </div>
               {skin && (
                 <div className="rw-row">
                   {[
@@ -325,6 +458,43 @@ export function Inspector({
                   <input maxLength={20} value={item.badge ?? ''} onChange={e => patch({ badge: e.target.value })} />
                 </label>
               )}
+              <h4>数据绑定</h4>
+              <label>
+                来源
+                <select
+                  data-testid="retro-data-source"
+                  value={item.dataSource ?? ''}
+                  onChange={e =>
+                    patch({ dataSource: (e.target.value || undefined) as Widget['dataSource'], dataKey: undefined })
+                  }
+                >
+                  <option value="">固定文字</option>
+                  <option value="state">游戏状态 · state</option>
+                  <option value="save">存档 · save</option>
+                  <option value="tuning">调参 · tune</option>
+                </select>
+              </label>
+              {item.dataSource && (
+                <>
+                  <label>
+                    键名
+                    <input
+                      data-testid="retro-data-key"
+                      value={item.dataKey ?? ''}
+                      placeholder="选择或填入键名"
+                      maxLength={100}
+                      list="retro-data-keys"
+                      onChange={e => patch({ dataKey: e.target.value })}
+                    />
+                  </label>
+                  <datalist id="retro-data-keys">
+                    {dataKeys.map(k => (
+                      <option value={k} key={k} />
+                    ))}
+                  </datalist>
+                  <small>可在文字中放入 {'{value}'} 指定数值位置。未就绪时显示「—」。</small>
+                </>
+              )}
               {kind !== 'panel' && kind !== 'label' && (
                 <>
                   <h4>交互</h4>
@@ -333,17 +503,72 @@ export function Inspector({
                     <select
                       data-testid="retro-action"
                       value={item.action || 'none'}
-                      onChange={e => patch({ action: e.target.value })}
+                      onChange={e => {
+                        const action = e.target.value;
+                        patch({
+                          action,
+                          popupId: action === 'open-popup' ? targets[0]?.id : undefined,
+                          sceneTarget: action === 'goto-scene' ? defaultScene : undefined,
+                          eventName: action === 'emit-event' ? 'tap_' + item.id : undefined
+                        });
+                      }}
                     >
                       {Object.entries(actions)
                         .filter(([id]) => (popup ? id !== 'open-popup' : id !== 'close-popup'))
                         .map(([id, label]) => (
-                          <option key={id} value={id}>
+                          <option key={id} value={id} disabled={id === 'goto-scene' && !scenes.length}>
                             {label}
                           </option>
                         ))}
                     </select>
                   </label>
+                  {item.action === 'open-popup' && (
+                    <label>
+                      目标
+                      <select
+                        data-testid="retro-popup-id"
+                        value={item.popupId ?? ''}
+                        onChange={e => patch({ popupId: e.target.value || undefined })}
+                      >
+                        <option value="">{targets.length ? '首个弹窗（自动）' : '请先添加弹窗'}</option>
+                        {targets.map(target => (
+                          <option key={target.id} value={target.id}>
+                            {target.text || '弹窗'} · {target.id.slice(-5)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {item.action === 'goto-scene' && (
+                    <label>
+                      目标
+                      <select
+                        data-testid="retro-scene-target"
+                        value={item.sceneTarget ?? ''}
+                        onChange={e => patch({ sceneTarget: e.target.value })}
+                      >
+                        {scenes.map(target => (
+                          <option key={target.id} value={target.id}>
+                            {target.label || target.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {item.action === 'emit-event' && (
+                    <>
+                      <label>
+                        事件名
+                        <input
+                          data-testid="retro-event-name"
+                          value={item.eventName ?? ''}
+                          maxLength={100}
+                          onChange={e => patch({ eventName: e.target.value })}
+                        />
+                      </label>
+                      <small>保存后可在上方跳转到 TypeScript，通过 wing.onUiEvent 接收。</small>
+                    </>
+                  )}
                   {popup && (
                     <label>
                       <input
@@ -363,6 +588,9 @@ export function Inspector({
               </div>
               <div className="rw-row">
                 <button onClick={duplicate}>复制</button>
+                <button onClick={reuse} title="保留本次编辑中的组件，可切换场景后再次添加">
+                  存为组件
+                </button>
                 <button onClick={remove}>删除</button>
               </div>
             </>

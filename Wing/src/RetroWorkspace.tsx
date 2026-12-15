@@ -12,6 +12,7 @@ type Tab = keyof typeof tabs;
 export type EditorProps = {
   project: {
     id: string;
+    projectKey: string;
     title: string;
     isTemplate?: boolean;
     isModularTs?: boolean;
@@ -47,6 +48,12 @@ type Props = Omit<EditorProps, 'onContext'> & {
 export default function RetroWorkspace(props: Props) {
   const { tab, project, onState, onSaved } = props;
   const [context, setContext] = useState('');
+  const [jump, go] = useState<{ path: string; line: number; code?: string }>();
+  function openSource(path: string, line: number, code?: string) {
+    if (changed || locked) return window.alert('请先保存当前修改，再前往源代码。');
+    go({ path, line, code });
+    props.onTab('source');
+  }
   const [changed, setChanged] = useState(false);
   const [locked, setLocked] = useState(false);
   const report = useCallback(
@@ -79,7 +86,10 @@ export default function RetroWorkspace(props: Props) {
               data-testid={'retro-tab-' + key}
               aria-pressed={tab === key}
               disabled={locked}
-              onClick={() => props.onTab(key)}
+              onClick={() => {
+                if (key === 'source' && key !== tab) go(undefined);
+                props.onTab(key);
+              }}
             >
               <Icon name={key} size={17} />
               {tabs[key]}
@@ -110,10 +120,18 @@ export default function RetroWorkspace(props: Props) {
         </button>
       </div>
       {tab === 'layout' ? (
-        <RetroLayout {...common} origin={props.origin} layout={props.layout} />
+        <RetroLayout
+          files={props.files}
+          onOpenSource={openSource}
+          {...common}
+          origin={props.origin}
+          layout={props.layout}
+        />
       ) : tab === 'rig' ? (
         <RetroRig
           projectId={project.id}
+          projectKey={project.projectKey}
+          onUseSlot={(_slot: string, code: string) => openSource('src/main.ts', 1, code)}
           slots={props.slots}
           isTemplate={!!project.isTemplate}
           initialSlotId={props.slotId}
@@ -125,7 +143,8 @@ export default function RetroWorkspace(props: Props) {
         <RetroSource
           {...common}
           files={props.files}
-          initialFile={props.initialFile}
+          initialFile={jump?.path ?? props.initialFile}
+          jump={jump}
           origin={props.origin}
           layout={props.layout}
         />

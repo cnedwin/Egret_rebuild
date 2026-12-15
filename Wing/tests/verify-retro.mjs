@@ -71,6 +71,10 @@ try {
   await page.locator('.rw-box.active').waitFor();
   await page.getByRole('button', { name: '朱砂' }).click();
   await page.frameLocator('[data-testid=retro-stage]').locator('#egret-boot-splash').waitFor({ state: 'detached' });
+  // The template supplies its own footer, even before the first update.
+  const layers = page.locator('.rw-layer');
+  for (const caption of ['设置', '制作名单'])
+    assert.equal(await layers.filter({ hasText: caption }).count(), 1, caption);
   await shot('01-layout');
   const bounds = await page.locator('.rw-box.active').boundingBox();
   const before = Number(await id('retro-y').inputValue());
@@ -230,6 +234,85 @@ try {
   assert.equal(requests, 3);
   await page.setViewportSize({ width: 1440, height: 900 });
   console.log('Live TypeScript OK');
+  // Keep a playable preview on both runtime and compiler failures.
+  const previous = await editor.inputValue();
+  const playing = async () => (await id('retro-source-preview').elementHandle()).contentFrame();
+  const atFile = path =>
+    page.waitForFunction(
+      expected => document.querySelector('[data-testid=retro-source-editor]')?.dataset.path === expected,
+      path
+    );
+  await editor.fill("const price: number = '限时';\n" + previous);
+  assert.equal(await editor.inputValue(), "const price: number = '限时';\n" + previous);
+  await id('retro-problems').filter({ hasText: '问题' }).waitFor();
+  await click('retro-problems');
+  await page.locator('.rs-console button').filter({ hasText: 'TS2322' }).first().click();
+  await status('运行中');
+  await shot('05-issues');
+  await click('retro-problems');
+  const stable = await id('retro-source-preview').getAttribute('src');
+  await editor.fill("throw Error('deliberate test');\n" + previous);
+  await status('运行出错');
+  assert.equal(await id('retro-source-preview').getAttribute('src'), stable);
+  const failedTick = previous.replace(/update\(dt, game, wing\) \{/, "$& throw Error('first update failed');");
+  assert.notEqual(failedTick, previous);
+  await editor.fill(failedTick);
+  await page.locator('.rs-preview [role="alert"]').filter({ hasText: 'first update failed' }).waitFor();
+  await status('运行出错');
+  assert.equal(await id('retro-source-preview').getAttribute('src'), stable);
+  await editor.fill("import './missing-retro.ts';\n" + previous);
+  await status('编译失败');
+  assert.equal(await id('retro-source-preview').getAttribute('src'), stable);
+  await editor.fill(previous);
+  await status('运行中');
+  await (await playing()).evaluate(() => window.__wingController.wing.save.set('retroTest', 44));
+  await editor.fill(previous + "\ndocument.title = String(window.__wingController.wing.save.get('retroTest',0));");
+  await status('运行中');
+  assert.equal(await (await playing()).title(), '44');
+  console.log('Runtime rollback and save handoff OK');
+  const submitName = async text => {
+    await id('retro-filename').fill(text);
+    await click('retro-file-accept');
+    await id('retro-file-accept').waitFor({ state: 'hidden' });
+  };
+  const openMain = () => page.locator('.rs-tree').getByRole('button', { name: 'src/main.ts', exact: true }).click();
+  await click('retro-file-add');
+  await submitName('src/ui/retro-price.ts');
+  await atFile('src/ui/retro-price.ts');
+  await editor.fill('export const bonus:number = 99;');
+  await openMain();
+  await editor.fill("import {bonus} from './ui/retro-price.ts';\n" + previous + '\ndocument.title = String(bonus);');
+  await status('运行中');
+  assert.equal(await (await playing()).title(), '99');
+  await editor.evaluate(el => {
+    const pos = el.value.lastIndexOf('bonus');
+    el.focus();
+    el.setSelectionRange(pos, pos);
+  });
+  await editor.press('F12');
+  await atFile('src/ui/retro-price.ts');
+  await editor.press('F2');
+  await submitName('scoreBump');
+  assert.match(await editor.inputValue(), /scoreBump/);
+  await click('retro-file-move');
+  await submitName('src/ui/retro-bonus.ts');
+  await atFile('src/ui/retro-bonus.ts');
+  await openMain();
+  await atFile('src/main.ts');
+  assert.match(await editor.inputValue(), /scoreBump.*retro-bonus/);
+  await status('运行中');
+  assert.equal(await (await playing()).title(), '99');
+  await shot('06-studio');
+  const batchSaved = page.waitForResponse(r => r.url().endsWith('/ts-files') && r.request().method() === 'POST');
+  await click('retro-source-save');
+  assert.equal((await batchSaved).status(), 200);
+  await page.waitForFunction(() => document.querySelector('[data-testid=retro-source-save]').disabled);
+  const afterBatch = (await getProject()).sourceFiles;
+  assert.ok(!afterBatch.some(f => f.path === 'src/ui/retro-price.ts'));
+  assert.match(afterBatch.find(f => f.path === 'src/ui/retro-bonus.ts').content, /scoreBump: number = 99/);
+  assert.match(afterBatch.find(f => f.path === 'src/main.ts').content, /scoreBump.*retro-bonus/);
+  console.log('Cross-file navigation, rename, move and save OK');
+
   await click('retro-tab-rig');
   await click('retro-create-rig');
   await click('retro-bone-head');
@@ -240,16 +323,84 @@ try {
   assert.equal((await rigSaved).status(), 200);
   await page.locator('.toast-banner').waitFor({ state: 'detached' });
   await shot('03-rig');
+  const keys = page.locator('.rr-rail[data-channel="rotate"] .rr-diamond');
+  await keys.first().focus();
+  await keys.first().press('ArrowRight');
+  assert.ok(await keys.nth(1).evaluate(el => document.activeElement === el));
+  await keys.nth(1).press('ArrowLeft');
+  assert.ok(await keys.first().evaluate(el => document.activeElement === el));
   await click('retro-tab-layout');
   await page.locator('.rw-layer').filter({ hasText: '仲夏游园会' }).first().click();
   await page.locator('.rw-box.active').waitFor();
   await click('mode-pro');
   await id('main-stage-iframe').waitFor();
+  await click('badge-modular-ts');
+  await click('tree-file-src/ui/retro-bonus.ts');
+  const professional = id('module-editor-textarea');
+  const professionalDraft = (await professional.inputValue()) + '\n// keep active draft';
+  await professional.fill(professionalDraft);
+  const api = app.url + '/api/projects/' + encodeURIComponent(copy);
+  const base = await getProject();
+  const main = base.sourceFiles.find(f => f.path === 'src/main.ts');
+  const refresh = page.waitForResponse(r => r.url() === api && r.request().method() === 'GET');
+  const other = await fetch(api + '/files', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-wing-project-key': base.project.projectKey },
+    body: JSON.stringify({
+      filePath: main.path,
+      baseContent: main.content,
+      content: main.content + '\n// external update\n'
+    })
+  });
+  assert.equal(other.status, 200);
+  await refresh;
+  const proSave = page.waitForResponse(r => r.url() === api + '/files' && r.request().method() === 'POST');
+  await professional.press('ControlOrMeta+s');
+  assert.equal((await proSave).status(), 200);
+  assert.equal(
+    (await getProject()).sourceFiles.find(f => f.path === 'src/ui/retro-bonus.ts').content,
+    professionalDraft
+  );
+  await id('modular-code-modal').locator('.modal-header button').click();
+  console.log('Professional draft survived background update OK');
   await click('mode-simple');
   await click('mode-retro');
   await click('retro-tab-source');
   assert.match(await editor.inputValue(), /const testScore: number = 21 \* 2;/);
   console.log('Rig and modes OK');
+  const diskText = await editor.inputValue();
+  const unsaved = diskText + '\n// unsaved local edit';
+  await editor.fill(unsaved);
+  await page.waitForFunction(() =>
+    Object.keys(localStorage).some(
+      key => key.startsWith('wing-retro-src:') && localStorage.getItem(key).includes('unsaved local edit')
+    )
+  );
+  page.once('dialog', dialog => dialog.accept());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await id('project-select')
+    .locator('option[value="' + copy + '"]')
+    .waitFor({ state: 'attached' });
+  await id('project-select').selectOption(copy);
+  await click('mode-retro');
+  await click('retro-tab-source');
+  const recover = page.getByRole('button', { name: '恢复草稿', exact: true });
+  await recover.waitFor();
+  // The formatter must not race with restoring a local buffer.
+  await page.evaluate(() => {
+    const restore = [...document.querySelectorAll('button')].find(el => el.textContent === '恢复草稿');
+    document.querySelector('[data-testid=retro-format]').click();
+    restore.click();
+  });
+  await page.waitForFunction(() => !document.querySelector('[data-testid=retro-format]').disabled);
+  if (await recover.isVisible()) await recover.click();
+  assert.equal(await editor.inputValue(), unsaved);
+  assert.ok(
+    !(await getProject()).sourceFiles.find(f => f.path === 'src/main.ts').content.includes('unsaved local edit')
+  );
+  await editor.fill(diskText);
+  await page.waitForFunction(() => document.querySelector('[data-testid=retro-source-save]').disabled);
+  console.log('Draft recovery without disk writes OK');
   await id('project-select').selectOption('catch-the-moon');
   const old = path.join(games, 'catch-the-moon');
   const beforeUpgrade = fs.readFileSync(path.join(old, 'game.mjs'));

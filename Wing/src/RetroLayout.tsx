@@ -3,10 +3,20 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorProps } from './RetroWorkspace';
 import { Icon } from './RetroIcon';
 import { Inspector } from './RetroInspector';
+import { RetroLayers, type Masks, type LayerFlag } from './RetroLayers';
+import './retro-layers.css';
 import {
   advance,
   components,
-  fitWidget,
+  alignBox,
+  applyBrush,
+  assistantContext,
+  brushFor,
+  placeCopy,
+  removeWidget,
+  sourceLink,
+  type Brush,
+  type Source,
   moveBy,
   newWidget,
   patchLayout,
@@ -23,16 +33,37 @@ import {
 
 const transferKey = 'application/x-wing-component';
 type Drag = { pointer: number; box: Box; frame: Frame; start: Position; next: Layout; resize: boolean };
-type Props = EditorProps & { layout: Layout; origin: string };
+type Props = EditorProps & {
+  layout: Layout;
+  origin: string;
+  files: Source[];
+  onOpenSource: (path: string, line: number, code?: string) => void;
+};
+const devices = ['390×844', '360×640', '768×1024', '844×390', '1280×720', '1920×1080'];
 
-export function RetroLayout({ project, layout, origin, onState, onContext, onSaved, onRefresh }: Props) {
+export function RetroLayout({
+  project,
+  layout,
+  origin,
+  files,
+  onOpenSource,
+  onState,
+  onContext,
+  onSaved,
+  onRefresh
+}: Props) {
   const [base, setBase] = useState(layout);
   const [history, update] = useState(() => startHistory(layout));
   const [transient, show] = useState<Layout | null>(null);
   const draft = transient ?? history.draft;
   const [selected, select] = useState('');
   const [conflicted, conflict] = useState(false);
-  const [frame, render] = useState<Frame | null>(null);
+  const [raw, render] = useState<Frame | null>(null);
+  const [device, setDevice] = useState('');
+  const [sets, setLayers] = useState<Record<string, Masks>>({});
+  const [library, stash] = useState<Widget[]>([]);
+  const [brush, remember] = useState<Brush>();
+  const [switching, transition] = useState(false);
   const [playing, play] = useState(false);
   const [snap, grid] = useState(false);
   const [zoom, magnify] = useState(1);
@@ -46,17 +77,38 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
   const viewport = useRef<HTMLDivElement>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
   const sequence = useRef(0);
+  const cropSequence = useRef(0);
+  const lastScene = useRef<string | undefined>(undefined);
   const drag = useRef<Drag | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(base);
-  const scene = frame?.currentScene;
-  const size = { width: frame?.designWidth || project.width, height: frame?.designHeight || project.height };
-  const fit = Math.max(0.01, Math.min((area.width - 48) / size.width, (area.height - 48) / size.height));
+  const scene = raw?.currentScene;
+  const size = { width: raw?.designWidth || project.width, height: raw?.designHeight || project.height };
+  const [vw, vh] = device ? device.split('×').map(Number) : [size.width, size.height];
+  const fit = Math.max(0.01, Math.min((area.width - 48) / vw, (area.height - 48) / vh));
   const scale = fit * zoom;
+  // Set the iframe's actual CSS viewport to the device resolution. Only shrink its presentation.
+  const screenScale = device ? scale : 1;
+  const projectRect = (rect: Frame['rect']) => ({
+    width: rect.width * screenScale,
+    height: rect.height * screenScale,
+    left: rect.left * screenScale,
+    top: rect.top * screenScale
+  });
+  const frame =
+    raw &&
+    (!device ? raw : { ...raw, rect: projectRect(raw.rect), boxes: raw.boxes.map(b => ({ ...b, ...projectRect(b) })) });
+  const masks = sets[scene || ''] ?? {};
+  function setMask(ids: string[], changes: LayerFlag) {
+    const next = { ...masks };
+    for (const id of ids) next[id] = { ...next[id], ...changes };
+    setLayers({ ...sets, [scene || '']: next });
+  }
+  const blocked = (id: string) => masks[id]?.locked || masks[id]?.hidden;
   // The iframe reports geometry asynchronously. Controlled inputs and arrow keys need the
   // most recent local value even when several edits arrive in a single animation frame.
   const boxes = (frame?.boxes ?? [])
-    .filter(b => b.isUiWidget || b.editable || !!b.props.text)
+    .filter(b => b.isUiWidget || b.editable || b.dynamic || !!b.props.text)
     .map(b => {
       if (!b.editable || b.isSpawnedProp || b.isUiWidget) return b;
       const patch = draft.overrides?.[sceneKey(scene, b.id)] ?? draft.overrides?.[b.id];
@@ -68,7 +120,8 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
   const box = boxes.find(b => b.id === selected);
   const editable = !!item || !!(box?.editable && !box.isUiWidget && !box.isSpawnedProp);
   const key = sceneKey(scene, selected);
-  const locked = busy || playing || !frame;
+  const locked = busy || playing || !frame || switching;
+  const link = selected ? sourceLink(files, item, box) : undefined;
   const name = item ? widgetName(item.kind) : box?.label || box?.id;
   useLayoutEffect(() => {
     onState(dirty, busy);
@@ -97,6 +150,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
       if (d.type === 'ready') start(true);
       if (d.type === 'runtime-error') warn(String(d.message || '舞台加载失败'));
       if (d.type !== 'retro-frame' || d.requestId !== sequence.current) return;
+      transition(false);
       if (d.error) return warn(String(d.error));
       if (
         !(d.rect?.width > 0 && d.rect.height > 0 && d.designWidth > 0 && d.designHeight > 0) ||
@@ -105,6 +159,8 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
       )
         return;
       warn('');
+      if (lastScene.current !== undefined && lastScene.current !== d.currentScene) select('');
+      lastScene.current = d.currentScene;
       render(d);
     }
     window.addEventListener('message', receive);
@@ -118,6 +174,8 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
         type: 'retro-apply',
         layout: draft,
         playing,
+        hidden: Object.keys(masks).filter(id => masks[id].hidden),
+        hiddenScene: scene,
         requestId: ++sequence.current,
         sceneId
       },
@@ -128,7 +186,51 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     if (!ready) return;
     const tick = requestAnimationFrame(() => send());
     return () => cancelAnimationFrame(tick);
-  }, [draft, ready, playing, scale, origin]);
+  }, [draft, ready, playing, scale, origin, sets, scene, device]);
+
+  // A game's icons can arrive after the title even when its simulation is paused.
+  // Retry at fixed offsets from scene entry, using the current draft, never an old snapshot.
+  const refresh = useRef(() => {});
+  useLayoutEffect(() => {
+    refresh.current = () => {
+      if (!locked && !drag.current) send();
+    };
+  });
+  useEffect(() => {
+    if (!ready || playing) return;
+    const timers = [350, 950, 2700].map(ms => window.setTimeout(() => refresh.current(), ms));
+    return () => timers.forEach(n => window.clearTimeout(n));
+  }, [scene, ready, playing]);
+
+  function picture(): Promise<string> {
+    const target = iframe.current?.contentWindow;
+    const id = --cropSequence.current;
+    return new Promise((resolve, reject) => {
+      const finish = (png?: string) => {
+        clearTimeout(timer);
+        window.removeEventListener('message', receive);
+        if (typeof png === 'string' && png.startsWith('data:image/png;base64,') && png.length <= 900000) resolve(png);
+        else reject(Error('无法截取当前控件，请取消附图或稍后重试。'));
+      };
+      const receive = (event: MessageEvent) => {
+        const msg = event.data;
+        if (
+          event.source === target &&
+          event.origin === origin &&
+          msg?.source === 'egret-wing-stage' &&
+          msg.type === 'retro-frame' &&
+          msg.requestId === id
+        )
+          finish(msg.picture);
+      };
+      const timer = window.setTimeout(() => finish(), 4000);
+      window.addEventListener('message', receive);
+      target?.postMessage(
+        { target: 'egret-wing-stage', type: 'retro-apply', requestId: id, captureId: selected },
+        origin
+      );
+    });
+  }
   useEffect(() => {
     if (frame || stageError) return;
     const t = window.setTimeout(() => warn('舞台未就绪，可重新载入或检查工程代码。'), 16000);
@@ -141,7 +243,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     update(prev => advance(prev, next));
   }
   function patch(values: Partial<Widget> & Override) {
-    if (!editable) return;
+    if (!editable || blocked(selected) || locked) return;
     commit(patchLayout(history.draft, size, scene, selected, values, box));
   }
   function add(kind: string, point?: Position) {
@@ -151,30 +253,31 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     select(entry.id);
     filter('');
   }
-  function duplicate() {
-    if (!item || locked) return;
-    const copy = fitWidget(
-      {
-        ...item,
-        id: newWidget('label', size).id,
-        anchor: 'free',
-        x: (box?.props.x ?? item.x) + 16,
-        y: (box?.props.y ?? item.y) + 16
-      },
-      size
-    );
+  function reuse(source: Widget, clicked?: Box) {
+    if (locked) return;
+    const copy = placeCopy(source, widgets, size, scene, clicked);
     commit({ ...draft, uiWidgets: [...widgets, copy] });
     select(copy.id);
+    filter('');
+  }
+  function duplicate() {
+    if (item && !blocked(selected)) reuse(item, box);
   }
   function remove() {
-    if (!item || locked) return;
-    commit({ ...draft, uiWidgets: widgets.filter(widget => widget.id !== selected) });
+    if (!item || locked || blocked(selected)) return;
+    const connected = widgets.filter(w => w.popupId === selected);
+    if (
+      connected.length &&
+      !window.confirm('删除此弹窗会同时取消 ' + connected.length + ' 个按钮的打开动作，确定删除？')
+    )
+      return;
+    commit({ ...draft, uiWidgets: removeWidget(widgets, selected) });
     select('');
   }
   function reorder(delta: number) {
     if (!item) return;
     const peer = visible[visible.indexOf(item) + delta];
-    if (!peer) return;
+    if (!peer || masks[peer.id]?.locked) return;
     const list = [...widgets];
     list[widgets.indexOf(item)] = peer;
     list[widgets.indexOf(peer)] = item;
@@ -189,9 +292,17 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     if (busy || (dirty && !window.confirm('这会放弃未保存的布局草稿，载入磁盘上的版本。继续吗？'))) return;
     wait(true);
     try {
-      const response = await fetch('/api/projects/' + encodeURIComponent(project.id));
+      const response = await fetch('/api/projects/' + encodeURIComponent(project.id), {
+        headers: { 'x-wing-project-key': project.projectKey }
+      });
       const data = await response.json();
-      if (!response.ok || data?.project?.id !== project.id || !data.layout) throw Error('无法载入项目布局');
+      if (
+        !response.ok ||
+        data?.project?.id !== project.id ||
+        !data.layout ||
+        data.project?.projectKey !== project.projectKey
+      )
+        throw Error('无法载入项目布局');
       setBase(data.layout);
       update(startHistory(data.layout));
       onRefresh();
@@ -211,7 +322,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     try {
       const response = await fetch('/api/projects/' + encodeURIComponent(project.id) + '/layout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': project.projectKey },
         body: JSON.stringify({ layout: draft, baseLayout: base })
       });
       const data = await response.json();
@@ -277,7 +388,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     if (event.button !== 0 || locked || !frame || drag.current || !overlay.current) return;
     select(target.id);
     event.currentTarget.focus({ preventScroll: true });
-    if (!target.editable || (target.isSpawnedProp && !target.isUiWidget)) return;
+    if (blocked(target.id) || !target.editable || (target.isSpawnedProp && !target.isUiWidget)) return;
     // A control can disappear from the clipped stage during a drag. Its owner must outlive it.
     overlay.current.setPointerCapture(event.pointerId);
     drag.current = {
@@ -323,23 +434,6 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
     show(null);
     if (action && !cancel) commit(action.next);
   }
-  const layer = (id: string, title: string, icon: string, readonly: boolean) =>
-    (title + id).toLowerCase().includes(query.toLowerCase()) && (
-      <button
-        type="button"
-        key={id}
-        className="rw-layer"
-        data-testid={'retro-layer-' + id}
-        aria-pressed={id === selected}
-        title={title + ' · ' + id}
-        onClick={() => select(id)}
-      >
-        <Icon name={icon} size={15} />
-        <span>{title}</span>
-        {readonly && <small>只读</small>}
-      </button>
-    );
-
   return (
     <div className="rw-work" data-testid="retro-layout">
       <aside className="rw-pane rw-left">
@@ -364,17 +458,28 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
             </button>
           ))}
         </div>
+        {!!library.length && (
+          <details open className="rw-library">
+            <summary>复用组件 · 本次编辑</summary>
+            {library.map(w => (
+              <div key={w.id}>
+                <button disabled={locked} title="添加到当前场景" onClick={() => reuse(w)}>
+                  ＋ {w.text || widgetName(w.kind)}
+                </button>
+                <button aria-label="移出复用组件" onClick={() => stash(library.filter(row => row.id !== w.id))}>
+                  ×
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
         <h3>
           <Icon name="layers" />
           显示列表 <small>{visible.length + boxes.filter(b => !b.isUiWidget).length}</small>
         </h3>
         <input placeholder="筛选图层…" aria-label="筛选图层" value={query} onChange={e => filter(e.target.value)} />
         <nav aria-label="显示列表">
-          {[...visible].reverse().map(w => layer(w.id, w.text || widgetName(w.kind), w.kind, false))}
-          {boxes.some(b => !b.isUiWidget) && <h4>场景控件</h4>}
-          {boxes
-            .filter(b => !b.isUiWidget)
-            .map(b => layer(b.id, b.props.text || b.label || b.id, 'cursor', !b.editable))}
+          <RetroLayers widgets={visible} disabled={locked} {...{ boxes, masks, setMask, selected, select, query }} />
           {frame && !visible.length && !boxes.length && <p>当前场景未注册 UI，可从组件库添加。</p>}
         </nav>
       </aside>
@@ -388,6 +493,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
               value={scene || ''}
               onChange={e => {
                 select('');
+                transition(true);
                 send(e.target.value);
               }}
             >
@@ -407,6 +513,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
             onClick={() => {
               sequence.current++;
               start(false);
+              transition(false);
               play(false);
               render(null);
               warn('');
@@ -430,7 +537,7 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
           <button
             type="button"
             data-testid="retro-play"
-            disabled={!frame || busy}
+            disabled={!frame || busy || switching}
             aria-pressed={playing}
             onClick={() => play(!playing)}
           >
@@ -439,13 +546,15 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
           </button>
         </div>
         <div className="rw-viewport" ref={viewport}>
-          <div
-            className="rw-page"
-            style={{ width: Math.round(size.width * scale), height: Math.round(size.height * scale) }}
-          >
+          <div className="rw-page" style={{ width: Math.round(vw * scale), height: Math.round(vh * scale) }}>
             {area.width > 0 && (
               <iframe
                 ref={iframe}
+                style={
+                  device
+                    ? { width: vw, height: vh, transformOrigin: 'top left', transform: 'scale(' + scale + ')' }
+                    : undefined
+                }
                 key={reload}
                 title="复古 UI 舞台"
                 data-testid="retro-stage"
@@ -482,35 +591,39 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
                   });
                 }}
               >
-                {boxes.map(b => (
-                  <div
-                    role="button"
-                    key={b.id}
-                    tabIndex={0}
-                    aria-label={b.label || b.id}
-                    data-testid={'retro-box-' + b.id}
-                    className={'rw-box' + (b.id === selected ? ' active' : '')}
-                    style={{
-                      left: b.left,
-                      top: b.top,
-                      width: b.width,
-                      height: b.height,
-                      cursor: b.editable ? 'move' : 'pointer',
-                      pointerEvents: b.editable ? 'auto' : 'none'
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') select(b.id);
-                    }}
-                    onPointerDown={e => begin(e, b, false)}
-                  >
-                    {b.id === selected && (
-                      <>
-                        <span>{name}</span>
-                        {item && <div className="rw-handle" onPointerDown={e => begin(e, b, true)} />}
-                      </>
-                    )}
-                  </div>
-                ))}
+                {boxes
+                  .filter(b => !masks[b.id]?.hidden)
+                  .map(b => (
+                    <div
+                      role="button"
+                      key={b.id}
+                      tabIndex={blocked(b.id) ? -1 : 0}
+                      aria-label={b.label || b.id}
+                      data-testid={'retro-box-' + b.id}
+                      className={'rw-box' + (b.id === selected ? ' active' : '')}
+                      style={{
+                        left: b.left,
+                        top: b.top,
+                        width: b.width,
+                        height: b.height,
+                        cursor: b.editable ? 'move' : 'pointer',
+                        pointerEvents: b.editable && !blocked(b.id) ? 'auto' : 'none'
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') select(b.id);
+                      }}
+                      onPointerDown={e => begin(e, b, false)}
+                    >
+                      {b.id === selected && (
+                        <>
+                          <span>{name}</span>
+                          {item && !blocked(b.id) && (
+                            <div className="rw-handle" onPointerDown={e => begin(e, b, true)} />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
               </div>
             )}
           </div>
@@ -525,6 +638,18 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
             {size.width} × {size.height}　{project.mode.toUpperCase()}
           </span>
           <span>{playing ? '试玩中 · 使用临时存档' : dirty ? '● 尚未保存' : '布局编辑'}</span>
+          <select
+            aria-label="预览分辨率"
+            title="改变试玩视口，保留工程设计尺寸"
+            data-testid="retro-device"
+            value={device}
+            onChange={e => setDevice(e.target.value)}
+          >
+            <option value="">设计尺寸</option>
+            {devices.map(d => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
           <span>{Math.round(scale * 100)}%</span>
         </div>
       </section>
@@ -574,7 +699,42 @@ export function RetroLayout({ project, layout, origin, onState, onContext, onSav
         )}
         <Inspector
           key={selected}
-          {...{ box, item, patch, duplicate, remove, reorder, restore, editable, locked, size }}
+          {...{
+            box,
+            item,
+            patch,
+            duplicate,
+            remove,
+            reorder,
+            restore,
+            editable,
+            size,
+            link,
+            onOpenSource,
+            frame,
+            widgets
+          }}
+          group={masks[selected]?.group ?? ''}
+          groups={Array.from(
+            new Set(
+              Object.values(masks)
+                .map(x => x.group?.trim())
+                .filter((name): name is string => !!name)
+            )
+          )}
+          assignGroup={group => setMask([selected], { group })}
+          locked={locked || !!blocked(selected)}
+          mask={masks[selected]}
+          unlock={() => setMask([selected], { hidden: false, locked: false })}
+          align={edge => {
+            if (frame && box) patch(alignBox(box, frame, edge));
+          }}
+          reuse={() => {
+            if (item) stash([item, ...library.filter(w => w.id !== item.id)].slice(0, 16));
+          }}
+          copyStyle={() => remember(brushFor(item, box))}
+          pasteStyle={brush ? () => patch(applyBrush(brush, item)) : undefined}
+          context={frame && box ? { ...assistantContext(frame, box, widgets), picture } : undefined}
           title={name}
           changed={!!draft.overrides?.[key]}
         />

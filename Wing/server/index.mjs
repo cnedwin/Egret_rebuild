@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from 'node:crypto';
 import { suggestRetroEdit } from './retro-advice.mjs';
+import {
+  commitSources,
+  createDraft,
+  editorProject,
+  planProfessionalFile,
+  planSources,
+  projectKey
+} from './retro-sources.mjs';
+import { queryLanguage, closeLanguage } from './retro-language.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -71,14 +80,7 @@ import {
   WorkspaceManager,
   writeJsonAtomic
 } from './workspace-manager.mjs';
-import {
-  checkTypeScriptEdit,
-  prepareLayout,
-  readRetroRig,
-  RetroError,
-  saveRetroRig,
-  typeScriptMembers
-} from './retro-project.mjs';
+import { prepareLayout, readRetroRig, RetroError, saveRetroRig, typeScriptMembers } from './retro-project.mjs';
 import {
   ENGINE_MINIMUM,
   ENGINE_MINIMUM_REASON,
@@ -658,7 +660,10 @@ export async function createWingServer(options = {}) {
     if (!fs.existsSync(metaFile)) return null;
     // A modular project written by an earlier Wing gets the current engine declarations and types.
     if (!resolved.isTemplate) refreshTsToolingFiles(dir);
-    const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
+    const project = {
+      ...workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate),
+      projectKey: projectKey(resolved)
+    };
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
@@ -823,6 +828,9 @@ export async function createWingServer(options = {}) {
         res.writeHead(400).end();
         return;
       }
+      const owner = req.headers['x-wing-project-key'];
+      const ownerMatch = /^\/api\/projects\/([^/]+)/.exec(pathname);
+      if (owner !== undefined && ownerMatch) editorProject(workspace, ownerMatch[1], owner);
       // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
       // game previews. Opening the page there moves it to localhost on the same port, the same loopback server.
       if (req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document' && req.headers.host.startsWith('[')) {
@@ -1144,6 +1152,11 @@ export async function createWingServer(options = {}) {
       if (pathname === '/api/workspace/config' && req.method === 'POST') {
         const body = await readBodyJson(req);
         const out = workspace.setUserWorkspaceRoot(body.userWorkspaceRoot);
+        // A closed editor in the previous workspace can no longer release its preview using its old key.
+        for (const [alias, draft] of drafts) {
+          const current = workspace.resolveProject(draft.projectId);
+          if (!current || projectKey(current) !== draft.key) drafts.delete(alias);
+        }
         sendJson(res, 200, out);
         return;
       }
@@ -1169,6 +1182,7 @@ export async function createWingServer(options = {}) {
       if (forkMatch && req.method === 'POST') {
         const sourceId = forkMatch[1];
         const body = await readBodyJson(req);
+        if (owner !== undefined) editorProject(workspace, sourceId, owner);
         const forked = workspace.forkProject({
           sourceId,
           newTitle: body.title || '',
@@ -1248,30 +1262,40 @@ export async function createWingServer(options = {}) {
 
       const tsMembers = /^\/api\/projects\/([^/]+)\/ts-members$/.exec(pathname);
       if (tsMembers && req.method === 'GET') {
-        const { dir } = workspace.requireProject(tsMembers[1]);
+        const { dir } = editorProject(workspace, tsMembers[1], owner);
         sendJson(res, 200, { members: typeScriptMembers(dir, engineDirOf(dir)) });
         return;
       }
 
-      const tsPreview = /^\/api\/projects\/([^/]+)\/ts-preview$/.exec(pathname);
-      if (tsPreview && req.method === 'POST') {
+      const language = /^\/api\/projects\/([^/]+)\/ts-language$/.exec(pathname);
+      if (language && req.method === 'POST') {
         const body = await readBodyJson(req).catch(() => null);
-        const source = workspace.requireProject(tsPreview[1]);
-        checkTypeScriptEdit(source, body, false);
-        const previewProjectId = 'retro-ts-' + randomUUID();
-        if (drafts.size >= 8) drafts.delete(drafts.keys().next().value);
-        drafts.set(previewProjectId, {
-          projectId: source.id,
-          dir: fs.realpathSync.native(source.dir),
-          filePath: body.filePath,
-          content: body.content
-        });
-        sendJson(res, 200, { previewProjectId });
+        const source = editorProject(workspace, language[1], owner);
+        const key = projectKey(source);
+        const response = await queryLanguage({ key, dir: source.dir, engineDir: engineDirOf(source.dir), body });
+        editorProject(workspace, source.id, key);
+        sendJson(res, 200, response);
         return;
       }
 
-      const filesMatch = /^\/api\/projects\/([^/]+)\/files$/.exec(pathname);
-      if (filesMatch && req.method === 'GET') {
+      const tsPreview = /^\/api\/projects\/([^/]+)\/ts-preview(?:\/([^/]+))?$/.exec(pathname);
+      if (tsPreview && !tsPreview[2] && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        const source = editorProject(workspace, tsPreview[1], owner);
+        sendJson(res, 200, { previewProjectId: createDraft(drafts, source, body) });
+        return;
+      }
+      if (tsPreview && tsPreview[2] && req.method === 'DELETE') {
+        const source = editorProject(workspace, tsPreview[1], owner);
+        if (drafts.get(tsPreview[2])?.key !== projectKey(source))
+          throw new RetroError(404, 'PREVIEW_UNKNOWN', '草稿预览已关闭。');
+        drafts.delete(tsPreview[2]);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      const filesMatch = /^\/api\/projects\/([^/]+)\/(files|ts-files)$/.exec(pathname);
+      if (filesMatch && filesMatch[2] === 'files' && req.method === 'GET') {
         const projectId = filesMatch[1];
         const dir = resolveProjectDir(projectId);
         sendJson(res, 200, {
@@ -1285,16 +1309,21 @@ export async function createWingServer(options = {}) {
       if (filesMatch && req.method === 'POST') {
         const body = await readBodyJson(req).catch(() => null);
         if (!body || typeof body !== 'object') throw new RetroError(400, 'MODULE_CONTENT_INVALID', '请提供模块内容。');
-        const source = workspace.requireProject(filesMatch[1]);
-        const guarded = Object.hasOwn(body, 'baseContent');
-        const relPath = String(body.filePath || '')
-          .replace(/\\/g, '/')
-          .replace(/^\/+/, '');
-        const content = String(body.content ?? '');
+        const source = editorProject(workspace, filesMatch[1], owner);
+        const batch = filesMatch[2] === 'ts-files';
+        const guarded = batch || owner !== undefined || Object.hasOwn(body, 'baseContent');
+        let plan;
         if (guarded) {
           if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
-          checkTypeScriptEdit(source, body, true);
+          plan =
+            !batch && owner !== undefined && body.legacy === true
+              ? planProfessionalFile(source, body)
+              : planSources(source, batch ? body : { edits: [body] });
         } else {
+          const relPath = String(body.filePath || '')
+            .replace(/\\/g, '/')
+            .replace(/^\/+/, '');
+          const content = String(body.content ?? '');
           const parts = relPath.split('/');
           const unsafe = parts.some(
             (part, index) =>
@@ -1308,51 +1337,16 @@ export async function createWingServer(options = {}) {
             const check = validateTypeScriptSyntax(relPath, content);
             if (!check.ok) throw new RetroError(400, 'MODULE_SYNTAX', 'TypeScript 语法错误 ' + check.errors[0]);
           }
+          plan = { files: { [relPath]: content }, added: new Set() };
         }
-        const target = guarded ? workspace.ensureWritableTarget(source.id) : ensureWritableTarget(source.id);
-        const absFile = path.resolve(target.dir, relPath);
-        if (!absFile.startsWith(path.resolve(target.dir))) {
-          sendJson(res, 400, { code: 'MODULE_PATH_OUTSIDE', error: '越界路径访问被拒绝' });
-          return;
+        const target = workspace.ensureWritableTarget(source.id);
+        const result = commitSources(target, plan, workspace, memory, loadProjectBundle);
+        if (target.autoForked) {
+          if (guarded) broadcast('project-created', { projectId: target.id });
+          else broadcast('project-forked', { sourceId: source.id, forked: target.forkedProject });
         }
-        fs.mkdirSync(path.dirname(absFile), { recursive: true });
-        const temporary = absFile + '.' + randomUUID() + '.tmp';
-        try {
-          fs.writeFileSync(temporary, content, { encoding: 'utf8', flag: 'wx' });
-          fs.renameSync(temporary, absFile);
-        } finally {
-          fs.rmSync(temporary, { force: true });
-        }
-        const metaPath = path.join(target.dir, 'wing.project.json');
-        if (fs.existsSync(metaPath)) {
-          try {
-            const projMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-            const nextRev = memory.nextRevision(target.id, projMeta.revision);
-            projMeta.revision = nextRev;
-            projMeta.updatedAt = new Date().toISOString();
-            fs.writeFileSync(metaPath, JSON.stringify(projMeta, null, 2) + '\n', 'utf8');
-            const tuningFile = path.join(target.dir, 'tuning.json');
-            const tuningDoc = fs.existsSync(tuningFile)
-              ? JSON.parse(fs.readFileSync(tuningFile, 'utf8'))
-              : { parameters: [] };
-            memory.saveRevisionSnapshot(target.id, {
-              revision: nextRev,
-              summary: `编辑模块 ${relPath}`,
-              code: bundleModularTsProject(target.dir),
-              tuning: tuningDoc
-            });
-          } catch {}
-        }
-        workspace.saveSnapshotBackup(target.id, `手动编辑模块 ${relPath}`);
-        if (guarded && target.autoForked) broadcast('project-created', { projectId: target.id });
-        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: relPath });
-        sendJson(res, 200, {
-          ok: true,
-          projectId: target.id,
-          autoForked: target.autoForked,
-          bundle: loadProjectBundle(target.id),
-          projects: listAllProjects()
-        });
+        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: body.filePath });
+        sendJson(res, 200, result);
         return;
       }
 
@@ -2363,7 +2357,12 @@ export async function createWingServer(options = {}) {
       }
       if (rigMatch && req.method === 'POST') {
         const body = await readBodyJson(req).catch(() => null);
-        const result = await saveRetroRig(workspace, rigMatch[1], body, () => jobs.runningFor(rigMatch[1]));
+        const source = editorProject(workspace, rigMatch[1], owner);
+        const key = projectKey(source);
+        const result = await saveRetroRig(workspace, source.id, body, () => {
+          editorProject(workspace, source.id, key);
+          return jobs.runningFor(source.id);
+        });
         const { projectId, slotId, autoForked } = result;
         if (autoForked) broadcast('project-created', { projectId });
         const url = projectSlots(workspace.requireProject(projectId).dir, projectId).slots.find(
@@ -2377,7 +2376,10 @@ export async function createWingServer(options = {}) {
       const layoutMatch = /^\/api\/projects\/([^/]+)\/layout$/.exec(pathname);
       if (layoutMatch && req.method === 'POST') {
         const body = await readBodyJson(req).catch(() => null);
-        const source = workspace.requireProject(layoutMatch[1]);
+        const source = editorProject(workspace, layoutMatch[1], owner);
+        // Browser editors use compare-and-set. Older non-browser tools use the original full-replacement route.
+        if ((owner !== undefined || req.headers.origin !== undefined) && !Object.hasOwn(body ?? {}, 'baseLayout'))
+          throw new RetroError(400, 'LAYOUT_BASE_REQUIRED', '请提供原始布局。');
         const nextLayout = prepareLayout(source.dir, body);
         const guarded = Object.hasOwn(body, 'baseLayout');
         if (guarded && jobs.runningFor(source.id))
@@ -2953,7 +2955,11 @@ export async function createWingServer(options = {}) {
         err instanceof CanvasMarksError ||
         err instanceof RoadmapError
       ) {
-        sendJson(res, err.status, { code: err.code, error: err.message });
+        sendJson(res, err.status, {
+          code: err.code,
+          error: err.message,
+          filePath: err instanceof RetroError ? err.filePath : undefined
+        });
         return;
       }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
@@ -2999,7 +3005,7 @@ export async function createWingServer(options = {}) {
       const draft = drafts.get(id);
       if (!draft) return orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir;
       const current = workspace.resolveProject(draft.projectId);
-      return current && fs.realpathSync.native(current.dir) === draft.dir ? draft.dir : null;
+      return current && projectKey(current) === draft.key ? draft.dir : null;
     },
     withHistory: true,
     frameAncestors() {
@@ -3047,6 +3053,7 @@ export async function createWingServer(options = {}) {
     desktop,
     async close() {
       drafts.clear();
+      await closeLanguage();
       jobs.close();
       films.close();
       for (const client of wss.clients) client.terminate();

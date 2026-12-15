@@ -4,14 +4,22 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 type Member = { owner: string; name: string; signature: string };
 type Hint = { row: number; column: number; prefix: string; items: Member[] };
 
-export function useMembers(projectId: string, editor: RefObject<HTMLTextAreaElement | null>) {
+export function useMembers(
+  projectId: string,
+  editor: RefObject<HTMLTextAreaElement | null>,
+  projectKey: string,
+  complete: (value: string, at: number) => Promise<{ members: Member[] }>
+) {
   const [members, setMembers] = useState<Member[]>([]);
   const [hint, offer] = useState<Hint | null>(null);
   const [at, point] = useState(0);
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const ctrl = new AbortController();
-    fetch('/api/projects/' + encodeURIComponent(projectId) + '/ts-members', { signal: ctrl.signal })
+    fetch('/api/projects/' + encodeURIComponent(projectId) + '/ts-members', {
+      signal: ctrl.signal,
+      headers: { 'x-wing-project-key': projectKey }
+    })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (!ctrl.signal.aborted && Array.isArray(data?.members)) setMembers(data.members);
@@ -20,17 +28,44 @@ export function useMembers(projectId: string, editor: RefObject<HTMLTextAreaElem
         /* Typing and preview remain available without the declarations. */
       });
     return () => ctrl.abort();
-  }, [projectId]);
+  }, [projectId, projectKey]);
   useEffect(() => {
     selected.current?.scrollIntoView({ block: 'nearest' });
   }, [hint, at]);
 
+  const delay = useRef<number>(0);
+  useEffect(() => () => clearTimeout(delay.current), []);
   function suggest() {
+    clearTimeout(delay.current);
     const el = editor.current;
     if (!el || el.selectionStart !== el.selectionEnd) return offer(null);
     const start = el.value.slice(0, el.selectionStart);
     const match = /(?:^|[^\w$.])((?:wing|game)(?:\.\w+)?)\.(\w*)$/.exec(start);
-    if (!match) return offer(null);
+    if (!match) {
+      offer(null);
+      const typed = /([\w$]+)\.(\w*)$/.exec(start);
+      if (!typed) return;
+      const text = el.value,
+        anchor = el.selectionStart;
+      delay.current = window.setTimeout(async () => {
+        try {
+          const reply = await complete(text, anchor);
+          if (el.value !== text || document.activeElement !== el || el.selectionStart !== anchor) return;
+          const items = reply.members
+            .filter(m => m.name.toLowerCase().startsWith(typed[2].toLowerCase()) && /^[\w$]+$/.test(m.name))
+            .map(m => ({ ...m, owner: typed[1] }));
+          if (!items.length) return;
+          point(0);
+          offer({
+            row: start.split('\n').length,
+            column: start.slice(start.lastIndexOf('\n') + 1).length,
+            prefix: typed[2],
+            items
+          });
+        } catch {}
+      }, 180);
+      return;
+    }
     const [, owner, prefix] = match;
     const items = members.filter(m => m.owner === owner && m.name.toLowerCase().startsWith(prefix.toLowerCase()));
     if (!items.length) return offer(null);
@@ -48,7 +83,7 @@ export function useMembers(projectId: string, editor: RefObject<HTMLTextAreaElem
   }
   function handle(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return false;
-    if (e.ctrlKey && e.code === 'Space') {
+    if (e.ctrlKey && !e.shiftKey && e.code === 'Space') {
       e.preventDefault();
       suggest();
       return true;

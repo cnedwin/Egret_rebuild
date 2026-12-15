@@ -115,3 +115,48 @@ test('undo and redo restore exact drafts, skip identical snapshots, and bound re
   assert.equal(current.draft.overrides.title.x, 10);
   assert.equal(current.future.length, 60);
 });
+
+test('alignment undoes the parent transform and copied controls never redirect a missing popup', async () => {
+  const { alignBox, placeCopy, removeWidget, sourceLink, assistantContext } = await import('../src/retro-layout.ts');
+  const frame = { designWidth: 640, designHeight: 360, rect: { width: 320, height: 180 } };
+  const box = { ...title, left: 40, top: 10, width: 40, height: 20, props: { ...title.props, parentScaleX: 2 } };
+  assert.deepEqual(alignBox(box, frame, 'middle-x'), { x: 112, y: 18 });
+  assert.deepEqual(alignBox(box, frame, 'bottom'), { x: 12, y: 318 });
+  const popup = { kind: 'popup-panel', id: 'inbox', sceneId: 'menu' };
+  const open = {
+    kind: 'scale9-btn',
+    id: 'read',
+    popupId: 'inbox',
+    action: 'open-popup',
+    sceneId: 'menu',
+    width: 80,
+    height: 44,
+    x: 80,
+    y: 28
+  };
+  const moved = placeCopy(open, [popup], size, 'intro');
+  assert.equal(moved.action, 'none');
+  assert.equal(moved.popupId, undefined);
+  assert.equal(moved.sceneId, 'intro');
+  assert.notEqual(moved.id, open.id);
+  const cloned = placeCopy(open, [popup], size, 'menu');
+  assert.equal(cloned.popupId, 'inbox');
+  assert.equal(removeWidget([open, popup], 'inbox')[0].action, 'none');
+  assert.equal(removeWidget([open, popup], 'read')[0], popup);
+  const files = [
+    { path: 'src/main.ts', content: 'await wingPlay({\n async setup(g, wing) {\n  wing.state({score:0});\n }\n});' }
+  ];
+  const event = sourceLink(files, { ...open, action: 'emit-event', eventName: 'see' });
+  assert.equal(event.path, 'src/main.ts');
+  assert.equal(event.line, 2);
+  assert.match(event.code, /wing\.onUiEvent\("see"/);
+  const link = sourceLink(files, undefined, { ...box, source: 'src/main.ts:3' });
+  assert.equal(link.line, 3);
+  const context = assistantContext(
+    { ...frame, boxes: [{ ...box, props: { ...box.props, text: 'Private text', color: '#ffddee' } }] },
+    box,
+    []
+  );
+  assert.ok(!JSON.stringify(context).includes('Private text'));
+  assert.match(context.style, /#ffddee/);
+});

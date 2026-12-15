@@ -117,7 +117,12 @@ export interface WingScene<Game = PlayGame> {
    * The game's front, its title: Wing adds Settings and Credits along its foot, and Continue when a save exists and
    * `resume` says how to go back into it, as `{ resume: (game, wing) => { load(wing.progress.load('auto')); void wing.scenes.goto('map'); } }`.
    */
-  readonly front?: boolean | { readonly y?: number; resume?(game: Game, wing: WingContext<Game>): void };
+  readonly front?: boolean | {
+    readonly y?: number;
+    /** The game supplies its own settings, credits and optional continue buttons, including their callbacks. */
+    readonly customControls?: boolean;
+    resume?(game: Game, wing: WingContext<Game>): void;
+  };
   setup?(game: Game, wing: WingContext<Game>): void | Promise<void>;
   update?(seconds: number, game: Game, wing: WingContext<Game>): void;
 }
@@ -354,6 +359,8 @@ export interface WingContext<Game = PlayGame> {
    */
   asset(slotId: string): string | null;
   tune<T extends WingTuneValue = number>(key: string, fallback?: T): T;
+  /** Subscribe to a named event emitted by an authored UI control. */
+  onUiEvent(name: string, listener: (event: { widgetId: string; sceneId: string | null }) => void, options?: WingSubscriptionOptions): () => void;
   onTune(key: string, listener: (value: WingTuneValue) => void, options?: WingSubscriptionOptions): () => void;
   table<Row = Record<string, unknown>>(tableId: string, fallbackRows?: Row[]): Row[];
   onTable<Row = Record<string, unknown>>(

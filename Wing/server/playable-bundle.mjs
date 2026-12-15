@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse, tokenizer } from 'acorn';
 import { build, transformSync } from 'esbuild';
-import { importedSpecifiers, publicModule } from './play-preview.mjs';
+import { importedSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
 
@@ -40,22 +40,8 @@ function engineBindings(engineModulePath, externalEngineUrl) {
 }
 
 function resolveProjectModule(projectDir, importer, specifier) {
-  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null;
-  const encoded = specifier.split(/[?#]/, 1)[0];
-  let relative;
-  try {
-    relative = decodeURIComponent(encoded);
-  } catch {
-    return null;
-  }
-  if (relative.includes('\\')) return null;
-  const ownerPath = path.posix.join(path.posix.dirname(importer), relative);
-  for (const extension of ['', '.ts', '.mjs']) {
-    const candidate = ownerPath + extension;
-    if (!publicModule(projectDir, candidate)) continue;
-    return { path: candidate, namespace: 'wing-project', suffix: specifier.slice(encoded.length) };
-  }
-  return null;
+  const match = resolveModule(projectDir, importer, specifier);
+  return match && { path: match.file, namespace: 'wing-project', suffix: match.suffix };
 }
 
 function projectLoader(ownerPath) {

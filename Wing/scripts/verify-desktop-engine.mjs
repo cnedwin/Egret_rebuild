@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const wing = path.resolve(import.meta.dirname, '..');
 const legal = ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE'];
@@ -60,8 +63,75 @@ export function verifyDesktopEngine(root, version, installed = false) {
       assert.ok(read(name).equals(fs.readFileSync(path.join(wing, name))), name);
     }
     assert.ok(read('dist/runtime/wing-sdk.mjs').equals(read('public/runtime/wing-sdk.mjs')));
+    // The Windows payload owns a Node runtime. The npm staging tree is checked after installation in a consumer.
+    const runtime = path.resolve(root, 'runtime/node.exe');
+    if (fs.existsSync(runtime)) {
+      execFileSync(runtime, [import.meta.filename, '--installed-language'], {
+        cwd: root,
+        env: { ...process.env, NODE_PATH: '' },
+        windowsHide: true,
+        stdio: 'inherit',
+        timeout: 90000
+      });
+    }
   }
   return receipt.sourceCommit;
+}
+
+/** Exercise a real edit against the installed language service without writing to a template. */
+export async function verifyInstalledLanguage(root, url) {
+  const route = url + '/api/projects/five-lanterns';
+  const bundle = await fetch(route, { signal: AbortSignal.timeout(30000) });
+  assert.equal(bundle.status, 200, 'Installed template');
+  const { project } = await bundle.json();
+  // Recovery jobs can verify a published version that predates the TypeScript editor.
+  if (!project.projectKey && !fs.existsSync(path.join(root, 'server/retro-language.mjs'))) return;
+  assert.ok(project.projectKey, 'Installed editor project identity');
+  const diagnostics = async value => {
+    const filePath = 'src/main.ts';
+    const files = [{ path: filePath, content: 'export const score: number = ' + value + ';' }];
+    const response = await fetch(route + '/ts-language', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-wing-project-key': project.projectKey },
+      body: JSON.stringify({ op: 'diagnostics', filePath, files }),
+      signal: AbortSignal.timeout(30000)
+    });
+    assert.equal(response.status, 200, 'Installed TypeScript language server');
+    return (await response.json()).issues;
+  };
+  assert.ok(
+    (await diagnostics("'one'")).some(d => d.path === 'src/main.ts' && d.code === 2322),
+    'Expected TS2322'
+  );
+  assert.deepEqual(await diagnostics('1'), [], 'The corrected draft should have no diagnostics');
+  console.log('Installed TypeScript language service reported and cleared TS2322');
+}
+
+async function checkBundledLanguage() {
+  const root = process.cwd();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-installed-language-'));
+  let app;
+  try {
+    process.env.EGRET_WING_HOME = home;
+    process.env.EGRET_WING_ENGINE_OFFLINE = '1';
+    const { createWingServer } = await import(pathToFileURL(path.join(root, 'server/index.mjs')).href);
+    app = await createWingServer({ port: 0, protectTemplates: true });
+    await verifyInstalledLanguage(root, app.url);
+  } finally {
+    try {
+      await app?.close();
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+}
+
+if (import.meta.main && process.argv[2] === '--installed-language') {
+  // The desktop server handles uncaught exceptions. A failed installation check must still fail the child.
+  await checkBundledLanguage().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }
 
 const repository = 'cnedwin/Egret_rebuild';

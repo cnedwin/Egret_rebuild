@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/project-modules.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-language.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-rig-edit.d.mts",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-rig-edit.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-sources.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroExplorer.tsx",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroLayers.tsx",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-documents.ts",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-layers.css",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-actions.ts",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-panel.tsx",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-source.css",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-context.test.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-language.test.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-project.test.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-rig-actions.test.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-rig-store.test.mjs",
+      "originRole": "First-party Wing Retro project editing, preview, TypeScript and skeletal animation tools and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

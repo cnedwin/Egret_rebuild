@@ -380,6 +380,19 @@
   background: var(--text-secondary);
   border: 1px solid var(--bg-obsidian);
 }
+.rr-diamond::before {
+  content: "";
+  position: absolute;
+  width: 21px;
+  height: 23px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.rr-diamond:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 3px;
+}
 .rr-diamond[data-active="true"],
 .rr-diamond:hover {
   background: var(--gold-pin);
@@ -402,5 +415,133 @@
   }
   .rr-caption {
     padding-block: 3px;
+  }
+}
+
+.rr-panel {
+  width: min(374px, 92vw);
+  max-height: 82vh;
+  overflow: auto;
+  margin: auto;
+  padding: 16px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 20px 60px #0005;
+}
+.rr-panel::backdrop {
+  background: #08131d77;
+}
+.rr-panel[open],
+.rr-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rr-panel header,
+.rr-panel label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rr-panel input,
+.rr-panel select {
+  flex: 1;
+  width: 100%;
+}
+.rr-panel :is(select, option) {
+  max-width: 234px;
+}
+.rr-panel p {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.rr-panel .rr-row > * {
+  min-width: 0;
+  flex: 1;
+}
+.rr-panel .rr-row button {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.rr-panel input[type="range"] {
+  accent-color: var(--accent-text);
+}
+.rr-panel .rr-curve {
+  width: 100%;
+  user-select: none;
+  touch-action: none;
+  color: var(--accent-text);
+  background:
+    repeating-linear-gradient(to right, var(--border-subtle) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(to bottom, var(--border-subtle) 0 1px, transparent 1px 10%), var(--bg-obsidian);
+}
+.rr-curve circle {
+  cursor: move;
+  fill: var(--gold-pin);
+}
+.rr-structure {
+  padding: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+.rr-structure button {
+  font-size: 12px;
+  flex: 1;
+  padding-inline: 4px;
+}
+.rr-heading strong {
+  white-space: nowrap;
+}
+.rr-heading button {
+  margin-left: auto;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+.rr-scrub {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rr-scrub .rr-event {
+  position: absolute;
+  top: 0;
+  min-height: 0;
+  width: 10px;
+  height: 11px;
+  padding: 0;
+  border: 0;
+  background: var(--gold-pin);
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%);
+}
+.rr-work .rr-tools {
+  overflow-x: auto;
+}
+.rr-row.rr-transport {
+  overflow-x: auto;
+}
+.rr-row.rr-transport :is(button, select, output),
+.rr-work .rr-tools button {
+  flex: none;
+}
+.rr-row.rr-transport output {
+  white-space: nowrap;
+}
+@container (max-width:1050px) {
+  .rr-row.rr-transport :is(button, select) {
+    padding-inline: 4px;
+  }
+  .rr-row.rr-transport select:first-child {
+    width: 98px;
+  }
+}
+@container (max-width:920px) {
+  .rr-tools button svg {
+    display: none;
+  }
+  .rr-tools button {
+    padding-inline: 5px;
   }
 }

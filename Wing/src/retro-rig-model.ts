@@ -4,7 +4,7 @@ export const channels = ['rotate', 'translatex', 'translatey', 'scalex', 'scaley
 export type Channel = (typeof channels)[number];
 export type Key = { time?: number; value?: number; curve?: 'stepped' | number[] };
 export type Tracks = Partial<Record<Channel | 'translate' | 'scale', Key[]>>;
-export type Animations = Record<string, { bones?: Record<string, Tracks> }>;
+export type Animations = Record<string, { bones?: Record<string, Tracks>; events?: { time?: number; name: string }[] }>;
 export type Cursor = { clip: string; bone: string; channel: Channel; time: number };
 export type Bone = {
   name: string;
@@ -19,12 +19,27 @@ export type Document = {
   skeleton: { spine: string; fps?: number };
   bones: Bone[];
   animations: Animations;
+  slots?: { name: string; bone: string; attachment?: string }[];
+  skins?: { name: string; attachments?: Record<string, Record<string, unknown>> }[];
 };
 
 // Check what the controls read before Spine starts loading the atlas asynchronously.
 // Other timelines stay opaque and are round-tripped intact.
 export function readableRig(doc: Document) {
   if (!Array.isArray(doc?.bones) || !doc.bones.length || !Object.keys(doc.animations ?? {}).length) return false;
+  if (
+    doc.slots !== undefined &&
+    (!Array.isArray(doc.slots) ||
+      doc.slots.some(
+        slot =>
+          typeof slot?.name !== 'string' ||
+          typeof slot.bone !== 'string' ||
+          (slot.attachment != null && typeof slot.attachment !== 'string')
+      ))
+  )
+    return false;
+  if (doc.skins !== undefined && (!Array.isArray(doc.skins) || doc.skins.some(skin => typeof skin?.name !== 'string')))
+    return false;
   const names = new Set<string>();
   for (const bone of doc.bones) {
     if (typeof bone?.name !== 'string' || !bone.name || names.has(bone.name)) return false;
@@ -32,6 +47,18 @@ export function readableRig(doc: Document) {
   }
   for (const clip of Object.values(doc.animations)) {
     if (!clip || typeof clip !== 'object') return false;
+    if (
+      clip.events !== undefined &&
+      (!Array.isArray(clip.events) ||
+        clip.events.some(
+          e =>
+            !e ||
+            typeof e !== 'object' ||
+            (e.name !== undefined && typeof e.name !== 'string') ||
+            !Number.isFinite(e.time ?? 0)
+        ))
+    )
+      return false;
     for (const tracks of Object.values(clip.bones ?? {})) {
       if (!tracks || typeof tracks !== 'object') return false;
       for (const channel of channels) {
@@ -51,6 +78,9 @@ export function readableRig(doc: Document) {
   return true;
 }
 
+// Timeline times in the Spine runtime are float32. Sample on that same clock,
+// otherwise a first or stepped key at 0.1 s is evaluated one frame too early.
+export const sampleTime = Math.fround;
 export const at = (key: Key) => key.time ?? 0;
 export const sameTime = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 export const tracksOf = (animations: Animations, { clip, bone }: Pick<Cursor, 'clip' | 'bone'>): Tracks => {
@@ -65,7 +95,8 @@ type Edit =
   | { type: 'set'; value: number }
   | { type: 'remove' }
   | { type: 'move'; time: number }
-  | { type: 'curve'; mode: 'linear' | 'stepped' | 'ease' };
+  | { type: 'curve'; mode: 'linear' | 'stepped' | 'ease' }
+  | { type: 'handles'; curve: number[] };
 
 // Spine stores absolute time/value handles. Split both axes at the same Bezier parameter,
 // so adding a key at the sampled pose preserves the tangents of the existing motion.
@@ -104,6 +135,33 @@ function splitSegment(keys: Key[], index: number, key: Key, fallback: number, li
   key.curve = [Math.max(at(key), nx), shift(ny), Math.max(at(key), rx), ry];
 }
 
+// Invert the subdivision using the two tangents at the inserted key. Validate
+// the reconstruction against both halves so unrelated hand-authored handles
+// are never "restored" by guessing. This also works after a save and reload.
+function joinSegment(keys: Key[], index: number, fallback: number, limit: number) {
+  const a = keys[index - 1],
+    middle = keys[index],
+    b = keys[index + 1];
+  if (!a || !b || !Array.isArray(a.curve) || !Array.isArray(middle.curve)) return;
+  const left = a.curve,
+    right = middle.curve;
+  const t = (at(middle) - left[2]) / (right[0] - left[2]);
+  if (!(t > 0 && t < 1)) return;
+  const extend = (x: number, p: number, u: number) => x + (p - x) / u;
+  const curve = [
+    extend(at(a), left[0], t),
+    extend(a.value ?? fallback, left[1], t),
+    extend(at(b), right[2], 1 - t),
+    extend(b.value ?? fallback, right[3], 1 - t)
+  ];
+  if (!curve.every((v, i) => Number.isFinite(v) && (i % 2 ? Math.abs(v) <= limit : v >= at(a) && v <= at(b)))) return;
+  const probe = [{ ...a, curve }, b],
+    key = { ...middle };
+  splitSegment(probe, 1, key, fallback, limit);
+  const same = (x: number[], y: number[]) => x.every((v, i) => Math.abs(v - y[i]) < 1e-6);
+  if (same(probe[0].curve as number[], left) && same(key.curve as number[], right)) keys[index - 1] = { ...a, curve };
+}
+
 // Stretch the two neighbouring curves with their segments when a key slides within them.
 function retime(key: Key, pivot: number, start: number, end: number): Key {
   if (!Array.isArray(key.curve)) return key;
@@ -136,8 +194,10 @@ export function editTrack(data: Animations, target: Cursor, edit: Edit): Animati
       keys[i] = { ...keys[i], value: edit.value };
     }
   } else if (i < 0) return data;
-  else if (edit.type === 'remove') keys.splice(i, 1);
-  else if (edit.type === 'move') {
+  else if (edit.type === 'remove') {
+    joinSegment(keys, i, fallback, limit);
+    keys.splice(i, 1);
+  } else if (edit.type === 'move') {
     if (!Number.isFinite(edit.time) || edit.time < 0 || edit.time > 3600 || keys.some(k => sameTime(at(k), edit.time)))
       return data;
     const prev = keys[i - 1],
@@ -151,7 +211,16 @@ export function editTrack(data: Animations, target: Cursor, edit: Edit): Animati
   } else {
     if (i === keys.length - 1) return data;
     keys[i] = { ...keys[i] };
-    if (edit.mode === 'stepped') keys[i].curve = 'stepped';
+    if (edit.type === 'handles') {
+      if (
+        edit.curve.length !== 4 ||
+        !edit.curve.every(
+          (v, j) => Number.isFinite(v) && (j % 2 ? Math.abs(v) <= limit : v >= at(keys[i]) && v <= at(keys[i + 1]))
+        )
+      )
+        return data;
+      keys[i].curve = [...edit.curve];
+    } else if (edit.mode === 'stepped') keys[i].curve = 'stepped';
     else if (edit.mode === 'ease') {
       const start = at(keys[i]),
         end = at(keys[i + 1]),

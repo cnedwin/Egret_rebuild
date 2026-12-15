@@ -4,14 +4,24 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { parse, tokenizer } from 'acorn';
+import { tokenizer } from 'acorn';
+import {
+  importedSpecifiers,
+  inspectSpecifiers,
+  moduleExtension,
+  projectFile,
+  publicModule,
+  resolveModule,
+  validSegment
+} from './project-modules.mjs';
+export { importedSpecifiers, publicModule, validSegment };
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { previewReader } from './preview-identity.mjs';
 import { gameTextureBytes } from './studio-texture.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
-import { transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
+import { runtimeImports, transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
 
 // Historical code may read local runtime and asset files, but cannot start workers, embed other pages or pay.
 const historyPolicy = [
@@ -48,114 +58,39 @@ export function acceptsAuthority(req, hosts, ports = [req.socket.localPort]) {
   );
 }
 
-export function validSegment(value) {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    !value.startsWith('.') &&
-    !/[. ]$/.test(value) &&
-    !/[<>:"/\\|?*\x00-\x1f]/.test(value) &&
-    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value)
-  );
-}
-
-// Resolve every game read under the selected physical directory, including boot metadata.
-function projectFile(dir, relative) {
-  const root = fs.realpathSync.native(dir);
-  const candidate = path.join(root, relative);
-  if (!fs.existsSync(candidate) || fs.realpathSync.native(candidate) !== candidate || !fs.statSync(candidate).isFile())
-    return null;
-  return candidate;
-}
-
-const moduleExtension = /\.(?:[cm]?js|tsx?)$/i;
-
-export function publicModule(dir, file) {
-  if (!moduleExtension.test(file) || /\.d\.ts$/i.test(file)) return null;
-  const parts = file.split('/');
-  if (!parts.every(validSegment) || parts.some(p => /^(?:private|node_modules|backups|assets)$/i.test(p))) return null;
-  let parent = dir;
-  for (const part of parts.slice(0, -1)) {
-    parent = path.join(parent, part);
-    if (fs.existsSync(path.join(parent, 'wing.project.json'))) return null;
-  }
-  return projectFile(dir, file);
-}
-
-/**
- * The module names a JavaScript module imports: static imports and re-exports, `import()` and `require()` of a
- * literal name. A module that does not parse imports nothing, so nothing beyond it becomes reachable.
- */
-export function importedSpecifiers(code) {
-  return inspectSpecifiers(code);
-}
-
-function inspectSpecifiers(code, note) {
-  let program;
-  try {
-    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
-  } catch {
-    return [];
-  }
-  const names = [];
-  const literal = node =>
-    node?.type === 'Literal' && typeof node.value === 'string'
-      ? node.value
-      : node?.type === 'TemplateLiteral' && node.expressions.length === 0
-        ? node.quasis[0].value.cooked
-        : undefined;
-  const visit = node => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!node || typeof node.type !== 'string') return;
-    let name;
-    if (
-      node.type === 'ImportDeclaration' ||
-      node.type === 'ExportAllDeclaration' ||
-      node.type === 'ExportNamedDeclaration'
-    )
-      name = literal(node.source);
-    else if (node.type === 'ImportExpression') name = literal(node.source);
-    else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'require')
-      name = literal(node.arguments[0]);
-    if (name !== undefined) {
-      names.push(name);
-      if (node.source) note?.(node.source, name);
-    }
-    for (const key of Object.keys(node)) if (key !== 'type' && typeof node[key] === 'object') visit(node[key]);
-  };
-  visit(program);
-  return names;
-}
-
 // Other project directories expose only runtime modules reachable from the entry.
-function importsModule(dir, requested, entryCode) {
+function importsModule(dir, requested, files) {
   const pending = ['game.mjs'];
   const visited = new Set();
   while (pending.length) {
     const file = pending.pop();
     if (visited.has(file)) continue;
     visited.add(file);
-    const target = publicModule(dir, file);
-    if (!target) continue;
+    // Follow the exact module graph of this player, including newly created draft modules.
+    const virtual = files && Object.hasOwn(files, file);
+    const target = virtual ? null : publicModule(dir, file);
+    if (virtual ? typeof files[file] !== 'string' : !target) continue;
     if (file === requested) return true;
-    const code = (file === 'game.mjs' && entryCode) || transpileModuleForLiveStage(target, dir);
-    for (const fileName of importedSpecifiers(code)) {
-      if (!fileName.startsWith('./') && !fileName.startsWith('../')) continue;
-      const relative = decodeURIComponent(fileName.split(/[?#]/, 1)[0]);
-      pending.push(path.posix.join(path.posix.dirname(file), relative));
+    const source = virtual ? files[file] : fs.readFileSync(target, 'utf8');
+    for (const name of runtimeImports(file, source)) {
+      const match = resolveModule(dir, file, name, files);
+      if (match) pending.push(match.file);
     }
   }
   return false;
 }
 
-function readAssetJson(dir, projectId, target) {
+function readAssetJson(dir, projectId, target, draftOwner) {
   const meta = projectFile(dir, 'wing.project.json');
   const forked = meta && JSON.parse(fs.readFileSync(meta, 'utf8')).forkedFrom;
   const text = fs.readFileSync(target, 'utf8');
-  if (!forked) return JSON.parse(text);
+  if (!forked && !draftOwner) return JSON.parse(text);
   // Older copies and copies of copies may still name the original asset owner.
   return JSON.parse(text, (_, value) =>
-    typeof value === 'string'
+    typeof value === 'string' &&
+    (forked ||
+      value.startsWith('/games-live/' + draftOwner + '/assets/') ||
+      value.startsWith('/games-live/' + encodeURIComponent(draftOwner) + '/assets/'))
       ? value.replace(
           /^\/games-live\/[^/]+\/assets\//,
           () => '/games-live/' + encodeURIComponent(projectId) + '/assets/'
@@ -164,10 +99,10 @@ function readAssetJson(dir, projectId, target) {
   );
 }
 
-export function projectSlots(dir, projectId) {
+export function projectSlots(dir, projectId, draftOwner) {
   const file = projectFile(dir, 'slots.json');
   if (!file) return { slots: [] };
-  const doc = readAssetJson(dir, projectId, file);
+  const doc = readAssetJson(dir, projectId, file, draftOwner);
   const meta = projectFile(dir, 'wing.project.json');
   const mode = meta ? JSON.parse(fs.readFileSync(meta, 'utf8')).mode : undefined;
   return { ...doc, slots: normalizeSlots(doc.slots, mode) };
@@ -513,7 +448,7 @@ export function gamePlaysMusic(dir, revision) {
  * The code of a game as written: `game.mjs`, or the revision's own, and its modules under `src/`, each on its own.
  * Links are not followed out of the project, and a file that goes while an agent works is passed over.
  */
-function gameCode(dir, revision) {
+function gameCode(dir, revision, files) {
   const texts = [];
   const read = file => {
     try {
@@ -534,11 +469,13 @@ function gameCode(dir, revision) {
     if (fs.existsSync(src) && fs.lstatSync(src).isDirectory()) {
       for (const item of fs.readdirSync(src, { recursive: true, withFileTypes: true })) {
         if (item.isFile() && /\.(?:[cm]?js|m?ts)$/i.test(item.name) && !/\.d\.ts$/i.test(item.name)) {
-          read(path.join(item.parentPath ?? item.path, item.name));
+          const file = path.join(item.parentPath ?? item.path, item.name);
+          if (!files || !Object.hasOwn(files, path.relative(dir, file).split(path.sep).join('/'))) read(file);
         }
       }
     }
   } catch {}
+  if (files) for (const value of Object.values(files)) if (typeof value === 'string') texts.push(value);
   return texts;
 }
 
@@ -718,13 +655,14 @@ export function projectTables(dir) {
   return tables;
 }
 
-export function projectBoot(dir, projectId, revision) {
+export function projectBoot(dir, projectId, revision, edit) {
   function read(name, fallback) {
     const file = projectFile(dir, name);
     return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback;
   }
   const tuning = revision ? (revision.tuning ?? {}) : read('tuning.json', {});
-  const slots = projectSlots(dir, projectId);
+  const slots = projectSlots(dir, projectId, edit?.projectId);
+  const texts = gameCode(dir, revision, edit?.files);
   const layoutFile = projectFile(dir, 'layout.json');
   return {
     projectId,
@@ -732,19 +670,19 @@ export function projectBoot(dir, projectId, revision) {
     slots: Object.fromEntries(
       (slots.slots || []).filter(slot => slotStageUrl(slot)).map(slot => [slot.id, slotStageUrl(slot)])
     ),
-    kinds: gameSlotKinds(dir, revision),
-    gameMusic: gamePlaysMusic(dir, revision),
+    kinds: [...new Set(texts.flatMap(slotKinds))],
+    gameMusic: texts.some(playsMusic),
     sounds: slotSoundMap(slots.slots),
     tables: projectTables(dir),
-    layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
-    seed: 'wing-' + projectId,
+    layout: layoutFile ? readAssetJson(dir, projectId, layoutFile, edit?.projectId) : { overrides: {}, props: [] },
+    seed: 'wing-' + (edit?.projectId ?? projectId),
     ...bootMeta(dir, slots.slots)
   };
 }
 
 /** Resolve only GLBs already visible in this project's stage. Never follow a slot into another project. */
-export async function previewBoot(dir, projectId, revision) {
-  const boot = projectBoot(dir, projectId, revision);
+export async function previewBoot(dir, projectId, revision, edit) {
+  const boot = projectBoot(dir, projectId, revision, edit);
   const levels = await slotLevels(boot.slots, (_id, url) => {
     const prefix = '/games-live/' + encodeURIComponent(projectId) + '/';
     const file = decodeURIComponent(url.startsWith(prefix) ? url.slice(prefix.length) : url.replace(/^\.\//, '')).split(
@@ -968,7 +906,7 @@ export async function startPreview({
         const edit = resolveEdit(id);
         const revision = revisionFor(req, url, dir, id, withHistory && !edit, history);
         if (dir && file === 'boot.json') {
-          return sendJson(res, 200, await previewBoot(dir, id, revision));
+          return sendJson(res, 200, await previewBoot(dir, id, revision, edit));
         }
         // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
         const preview = parts.length === 2 && parts[0] === 'motionforge' && /^(.+).html$/.exec(parts[1]);
@@ -986,27 +924,36 @@ export async function startPreview({
           res.end(req.method === 'HEAD' ? undefined : code);
           return;
         }
-        const modulePath = dir && publicModule(dir, file);
+        const virtual = edit && Object.hasOwn(edit.files, file);
+        const modulePath =
+          dir && (virtual ? typeof edit.files[file] === 'string' && path.join(dir, file) : publicModule(dir, file));
         // publicModule returns the physical path. Use the same root for extensionless imports
         // when the workspace is reached through a directory alias (for example, macOS /var).
         const moduleRoot = modulePath && fs.realpathSync.native(dir);
-        const gameModule = modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(moduleRoot, file));
+        const gameModule =
+          modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(moduleRoot, file, edit?.files));
         const asset =
           parts[0] === 'assets' &&
           /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
-            const code =
-              edit?.filePath === file
-                ? transpileModuleTextForLiveStage(edit.content, target, moduleRoot)
-                : transpileModuleForLiveStage(target, moduleRoot);
+            const code = virtual
+              ? transpileModuleTextForLiveStage(
+                  edit.files[file],
+                  target,
+                  moduleRoot,
+                  edit.files,
+                  '',
+                  edit.breakpoints?.[file]
+                )
+              : transpileModuleForLiveStage(target, moduleRoot, edit?.files);
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;
           }
           if (target && /\.(?:sheet|spine)\.json$/i.test(file)) {
-            return sendJson(res, 200, readAssetJson(dir, id, target));
+            return sendJson(res, 200, readAssetJson(dir, id, target, edit?.projectId));
           }
           // Only texture requests select the display profile. Raw requests (including
           // source downloads and integrity checks) keep their exact original bytes.

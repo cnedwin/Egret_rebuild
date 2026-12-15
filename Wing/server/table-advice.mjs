@@ -97,7 +97,7 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM) {
+export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = []) {
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;
   const unavailable = new TableAdviceError(
@@ -109,6 +109,12 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM) {
   if (preferredBrain === 'local-cli' || preferredBrain === 'auto') {
     const [cli] = byok.resolveLocalClis(settings);
     if (cli) {
+      if (attachments.length)
+        throw new TableAdviceError(
+          400,
+          'IMAGE_UNSUPPORTED',
+          '当前本机助手只接收文字。请取消勾选画面或选择支持图片的主模型。'
+        );
       if (
         !['codex', 'claude'].includes(cli.id) ||
         !cli.binaryPath ||
@@ -142,7 +148,7 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM) {
   const reply = await byok.generateMultimodalText({
     systemPrompt,
     userPrompt,
-    attachments: [],
+    attachments,
     providerOverride: provider,
     strictProvider: true,
     signal: AbortSignal.timeout(TIMEOUT_MS)

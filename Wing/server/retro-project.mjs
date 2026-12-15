@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Retro edits the same layout and Spine files the stage and exporters read.
+import { editRig } from './retro-rig-edit.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -111,7 +112,30 @@ export function prepareLayout(dir, body) {
       !widget.kind.trim()
     )
       invalid('界面组件需要类型和唯一标识。');
+    for (const key of ['popupId', 'dataKey', 'eventName', 'sceneTarget']) {
+      const value = widget[key];
+      if (
+        value != null &&
+        (typeof value !== 'string' || value.length > 300 || ['__proto__', 'prototype', 'constructor'].includes(value))
+      )
+        invalid('控件绑定无效。');
+    }
+    if (widget.dataSource && !['save', 'state', 'tuning'].includes(widget.dataSource)) invalid('请检查数据源。');
     ids.add(widget.id);
+  }
+  for (const widget of uiWidgets) {
+    if (
+      widget.popupId &&
+      !uiWidgets.some(
+        other =>
+          other.id === widget.popupId &&
+          other.kind === 'popup-panel' &&
+          (!other.sceneId || other.sceneId === widget.sceneId)
+      )
+    )
+      invalid('目标弹窗已移除或不在当前场景，请重新选择。');
+    if (widget.action === 'goto-scene' && !widget.sceneTarget?.trim()) invalid('请选择目标场景。');
+    if (widget.action === 'emit-event' && !widget.eventName?.trim()) invalid('请填写事件名称。');
   }
   return { ...base, overrides, props, uiWidgets };
 }
@@ -335,7 +359,7 @@ async function createRig(workspace, source, body, busy) {
 }
 
 export async function saveRetroRig(workspace, id, body, busy) {
-  const allowed = body?.create === true ? ['create', 'slotId'] : ['slotId', 'version', 'animations'];
+  const allowed = body?.create === true ? ['create', 'slotId'] : ['slotId', 'version', 'animations', 'commands'];
   if (!record(body) || Object.keys(body).some(key => !allowed.includes(key))) invalid('请检查骨骼编辑参数。');
   if (busy()) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
   const source = workspace.requireProject(id);
@@ -343,11 +367,45 @@ export async function saveRetroRig(workspace, id, body, busy) {
   if (typeof body.version !== 'string' || !body.version) invalid('缺少骨骼版本，请重新载入。');
   const { relative, result } = rigFor(source, slotOf(slotsOf(source.dir), body.slotId));
   if (result.version !== body.version) stale();
-  const next = result.document;
+  let next = result.document;
+  const commands = body.commands ?? [];
+  if (!Array.isArray(commands) || commands.length > 128 || !portable(commands))
+    invalid('单次最多修改 128 项骨架结构，请分批保存。');
+  try {
+    for (const command of commands) next = editRig(next, command, { inPlace: true });
+  } catch (error) {
+    invalid(error.message);
+  }
   applyAnimations(next, body.animations);
   if (Buffer.byteLength(JSON.stringify(next, null, 2)) + 1 > 8 * MiB) invalid('骨骼文件过大，请减少关键帧。');
   const target = workspace.ensureWritableTarget(id);
-  writeJsonAtomic(path.join(target.dir, relative), next);
+  const slots = slotsOf(target.dir);
+  const selected = slotOf(slots, body.slotId);
+  const shared = slots.slots.some(
+    slot =>
+      slot !== selected &&
+      typeof slot?.url === 'string' &&
+      slot.url.replace(/^\/games-live\/[^/]+\//, '').split(/[?#]/)[0] === relative
+  );
+  if (shared) {
+    // Copy only the writable animation document. The original rig, its read-only
+    // textures and atlas remain valid for all the other actors that use them.
+    const stem = 'rig-' + randomUUID();
+    const file = path.join(checkAssets(target.dir), stem + '.spine.json');
+    const base = '/games-live/' + encodeURIComponent(target.id) + '/';
+    selected.url = base + 'assets/' + stem + '.spine.json';
+    if (selected.spineMeta?.generator === 'motionforge') {
+      selected.spineMeta.preview = base + 'motionforge/' + stem + '.html';
+    }
+    fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n', { flag: 'wx' });
+    try {
+      rigFor(target, selected);
+      writeJsonAtomic(path.join(target.dir, 'slots.json'), slots);
+    } catch (error) {
+      fs.rmSync(file, { force: true });
+      throw error;
+    }
+  } else writeJsonAtomic(path.join(target.dir, relative), next);
   return { ...readRetroRig(target, body.slotId), autoForked: target.autoForked };
 }
 
