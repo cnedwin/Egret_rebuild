@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bonesGuide } from '../server/bones-guide.mjs';
+import { expressionFixture } from './retro-expression-fixture.mjs';
+import { bonesGuide, portableBonesGuide } from '../server/bones-guide.mjs';
 import { ensureTsToolingFiles } from '../server/ts-modular.mjs';
 
 test('a new Wing project accepts rig controls and rejects malformed IK or masks', t => {
@@ -53,6 +54,24 @@ export function setup(game: PlayGame, wing: WingContext) {
   ${examples};
 }
 `
+  );
+  const { document, atlasText } = expressionFixture();
+  const clip = '问候 "晴" </script>\n';
+  document.events = { chime: {} };
+  document.animations[clip] = {
+    ...document.animations.idle,
+    events: [{ name: 'chime', time: 0.5, string: 'private recording' }]
+  };
+  const guide = portableBonesGuide(document, atlasText);
+  const selected = Object.values(guide.api)
+    .map(v => v.example)
+    .join(';\n');
+  assert.doesNotMatch(selected, /<\/script>|private recording/);
+  assert.match(selected, /chime/);
+  assert.match(selected, /问候/);
+  fs.writeFileSync(
+    path.join(dir, 'src/selected.ts'),
+    "import type { WingContext } from '@egret/wing/runtime';\ndeclare const wing: WingContext;\n" + selected
   );
   const tsc = path.resolve(import.meta.dirname, '../node_modules/typescript/bin/tsc');
   const result = spawnSync(process.execPath, [tsc, '-p', dir, '--strict', '--noEmit', '--pretty', 'false'], {

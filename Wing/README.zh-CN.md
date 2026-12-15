@@ -63,11 +63,11 @@ wing.setBoneConstraints(actor, [{ type: 'spring', bone: 'sleeve', frequency: 3, 
 
 给对应方法传 null 可解除覆盖。实时弹簧跟随父骨骼旋转，想在时间轴上调整时可选择烘焙。同骨架同姿势的角色可以共享有容量上限的几何缓存。隐藏父节点会跳过绘制，动作时钟继续推进。
 
-4. 保存以后点「导出角色包」，解压 ZIP，离线打开 `preview.html` 查看保存快照。保留同一目录中的 `character.bones.json`、`character.atlas` 和所有 PNG。清单和 SHA-256 文件可以核对内容。`bones.guide.json` 含角色实际名称和接口示例。随包的 `runtime/egret-bones.mjs` 提供姿势求值与播放时钟，无需安装 Wing。接入自己的渲染器即可绘制输出的三角形。在另一工程点「新建 / 导入 → 角色包」，选择 ZIP。Wing 校验文件后只导入角色数据和贴图。没有动作的角色会补上可编辑的空待机动作。压缩包上限 48 MiB，展开后合计最多 80 MiB。
+4. 保存以后点「导出角色包」，解压 ZIP，离线打开 `preview.html` 查看保存快照。保留同一目录中的 `character.bones.json`、`character.atlas` 和所有 PNG。清单和 SHA-256 文件可以核对内容。`bones.guide.json` 按角色的实际名称生成各项调用示例。请把示例中的工程槽位 `hero` 换成目标槽位。示例为 `null` 表示角色缺少适合该调用的数据。随包的 `runtime/egret-bones.mjs` 提供姿势求值与播放时钟，无需安装 Wing。接入自己的渲染器即可绘制输出的三角形。在另一工程点「新建 / 导入 → 角色包」，选择 ZIP。Wing 校验文件后只导入角色数据和贴图。没有动作的角色会补上可编辑的空待机动作。压缩包上限 48 MiB，展开后合计最多 80 MiB。
 
 为本地 Agent 准备 2D 创作或编辑工作区时，Wing 会在所选引擎的文档旁写入 `.wing/studio/engine/bones.guide.json`。编辑时还会在 64 KiB 预算内附上最多八个可读取角色的名称表。其余角色可按下文单独查询。
 
-**Agent 用法**可在仓库运行 `node tools/egret-guide.mjs --card wing-bones`。向本地编辑器请求 `GET /api/bones/guide` 获取 JSON 参考和示例。在请求头中带上编辑器项目密钥，访问 `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` 获取角色名称表、时长和事件标记，或用 `&view=review&clip=idle` 获取已保存动作的检查报告。密钥不要放入提示词。使用接口前请核对当前安装的类型声明。角色包采用白鹭龙骨 1 格式，旧 Spine 文件仍为只读。
+**Agent 用法**可在仓库运行 `node tools/egret-guide.mjs --card wing-bones`。向本地编辑器请求 `GET /api/bones/guide` 获取 JSON 参考和示例。在请求头中带上编辑器项目密钥，访问 `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` 获取角色名称表、时长、事件标记和当前槽位的 `examples` 调用示例，或用 `&view=review&clip=idle` 获取已保存动作的检查报告。密钥不要放入提示词。使用接口前请核对当前安装的类型声明。角色包采用白鹭龙骨 1 格式，旧 Spine 文件仍为只读。
 
 ### 直接改 TypeScript
 

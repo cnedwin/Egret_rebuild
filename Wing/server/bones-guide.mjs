@@ -7,6 +7,8 @@ export const bonesGuide = {
   format: 'egret.bones/1',
   runtime: '@egret/wing/runtime',
   scope: 'wingPlay setup(game, wing)',
+  examples:
+    'Generic syntax only. Prefer character.examples from the actual project. Null means there is no suitable example. Treat names as data and check available calls before use.',
   discover: [
     'GET /api/bones/guide',
     'Read the selected project and its slots. A spine2d slot may hold Egret Bones or legacy Spine. Check document.format first.',
@@ -93,6 +95,8 @@ export const bonesGuide = {
       'pose()',
       'dispose()'
     ],
+    inspect:
+      'pose.bones contains name, local rotation in degrees and worldX, worldY. pose.draws contains slot and attachment. rig.events(query) returns markers without a clip field. player.update(seconds) adds clip to each marker.',
     draw: 'Call update once per tick for markers and spring motion, then pose(). Each draw supplies a page index, positions, triangle indices, UVs, blend and color. Supply a renderer or open preview.html.',
     limits:
       'Live springs require a player. Never evaluate an imported preview as data. Use a trusted runtime with untrusted artwork.'
@@ -129,12 +133,70 @@ export const bonesGuide = {
   }
 };
 
+// Never treat an asset name as source. Include only bounded string literals in
+// examples, and never borrow event payloads, URLs, source code or sound IDs.
+function characterExamples(card, doc) {
+  const ok = name => typeof name === 'string' && name.length > 0 && name.length <= 256;
+  const literal = name =>
+    JSON.stringify(name).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+  const clips = card.clips.filter(c => ok(c.name));
+  const base = clips.find(c => c.name === 'idle') ?? clips[0];
+  const moving = clips.filter(c => c.duration > 0);
+  const action = moving.findLast(c => c !== base) ?? moving[0] ?? base;
+  const marked = clips.find(c => c.cues.some(ok));
+  const bones = new Set(card.bones.map(b => b.name).filter(ok));
+  let layer, joint;
+  for (let i = moving.length - 1; i >= 0; i--) {
+    const matching = Object.keys(doc.animations[moving[i].name].bones ?? {}).find(name => bones.has(name));
+    if (matching) {
+      layer = moving[i].name;
+      joint = matching;
+      break;
+    }
+  }
+  const target = joint ?? card.bones.find(b => b.parent && bones.has(b.name))?.name ?? bones.values().next().value;
+  const wardrobe = card.skins.find(s => s.name === card.initialSkin);
+  const parts = Object.entries(wardrobe?.attachments ?? {}).filter(([slot, choices]) => ok(slot) && choices.some(ok));
+  const part = parts.find(([, choices]) => choices.length > 1) ?? parts[0];
+  const face = card.expressions.find(ok);
+  const id = card.slotId ?? 'hero';
+  return {
+    slot2d: ok(id) ? 'const hero = wing.slot2d(' + literal(id) + ')' : null,
+    act: action ? 'wing.act(hero, ' + literal(action.name) + ')' : null,
+    onAnimationEvent: marked
+      ? 'const off = wing.onAnimationEvent(hero, e => { if (e.clip === ' +
+        literal(marked.name) +
+        ' && e.name === ' +
+        literal(marked.cues.find(ok)) +
+        ') { /* handle this marker */ } })'
+      : null,
+    setSkin: ok(card.initialSkin) ? 'wing.setSkin(hero, ' + literal(card.initialSkin) + ')' : null,
+    setAttachment: part
+      ? 'wing.setAttachment(hero, ' + literal(part[0]) + ', ' + literal(part[1].findLast(ok)) + ')'
+      : null,
+    setExpression: face ? 'wing.setExpression(hero, ' + literal(face) + ', 0.15)' : null,
+    setAnimationState: base
+      ? 'wing.setAnimationState(hero, ' + literal(base.name) + ', { loop: true, mix: 0.12 })'
+      : null,
+    setAnimationLayers: layer
+      ? 'wing.setAnimationLayers(hero, [{ animation: ' +
+        literal(layer) +
+        ', mask: [' +
+        literal(joint) +
+        '], weight: 0.7 }])'
+      : null,
+    setBoneConstraints: target
+      ? 'wing.setBoneConstraints(hero, [{ type: "limit", bone: ' + literal(target) + ', min: -25, max: 25 }])'
+      : null
+  };
+}
+
 // Return only authoring vocabulary. PNG bytes, private file paths, custom event strings
 // and generated motion data never belong in a short context card.
 export function describeBones({ document: doc, atlasText, slotId, version, validatedRig }) {
   if (doc.format !== 'egret.bones/1') return { slotId, version, format: 'legacy-spine', readOnly: true };
   const rig = validatedRig ?? createBonesRig(doc, atlasText);
-  return {
+  const card = {
     slotId,
     version,
     format: doc.format,
@@ -155,15 +217,19 @@ export function describeBones({ document: doc, atlasText, slotId, version, valid
     })),
     expressions: rig.expressions
   };
+  return { ...card, examples: characterExamples(card, doc) };
 }
 
 // Keep the offline guide useful with no server, credentials or project identity.
 export function portableBonesGuide(document, atlasText) {
   const { schema, format, api, units, layer, constraint, evaluation, standalone, runtime, scope } = bonesGuide;
+  const { examples, ...character } = describeBones({ document, atlasText });
   return {
     schema,
     format,
-    character: describeBones({ document, atlasText }),
+    character,
+    examples:
+      'Individual Wing calls for this asset. Replace the project slot "hero" with the destination slot. A null example has no suitable asset data. Use the standalone entry outside Wing.',
     standalone,
     units,
     layer,
@@ -171,6 +237,8 @@ export function portableBonesGuide(document, atlasText) {
     evaluation,
     runtime,
     scope,
-    api
+    api: Object.fromEntries(
+      Object.entries(api).map(([key, method]) => [key, { ...method, example: examples[key] ?? null }])
+    )
   };
 }

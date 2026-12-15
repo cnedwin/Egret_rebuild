@@ -138,6 +138,10 @@ test('the exported player, rig and name guide work in an empty folder with no Wi
   assert.ok(guide.character.clips.some(c => c.name === 'idle'));
   assert.deepEqual(guide.character.expressions, ['blink', 'smile']);
   assert.ok(guide.api.setAnimationLayers.example);
+  assert.match(guide.api.setAnimationLayers.example, /"jump".*"head"/);
+  assert.match(guide.api.setExpression.example, /"blink"/);
+  assert.equal(guide.api.onAnimationEvent.example, null);
+  assert.doesNotMatch(JSON.stringify(guide.api), /'wave'|'attack'|'arm'/);
   assert.doesNotMatch(JSON.stringify(guide), /games-live|projectKey|slotId|pageUrls/);
   const out = fs.mkdtempSync(path.join(home, 'isolated-'));
   for (const file of [
@@ -335,6 +339,8 @@ test('the guide describes actual names without exposing files, and legacy Spine 
   const guide = await (
     await fetch(url + '/retro-rig?slotId=face&view=guide', { headers: { 'x-wing-project-key': owner } })
   ).json();
+  assert.ok(guide.examples.slot2d.includes('wing.slot2d("face"'));
+  assert.match(guide.examples.setAnimationLayers, /"jump".*"head"/);
   assert.deepEqual(guide.expressions, ['blink', 'smile']);
   assert.deepEqual(
     guide.clips.map(c => c.name),
@@ -363,6 +369,10 @@ test('a static package opens as an editable rest pose without changing its geome
   refresh();
   const files = await archive();
   assert.deepEqual(JSON.parse(strFromU8(files['manifest.json'])).clips, []);
+  const { api } = JSON.parse(strFromU8(files['bones.guide.json']));
+  for (const key of ['act', 'setAnimationLayers', 'setAnimationState', 'onAnimationEvent'])
+    assert.equal(api[key].example, null);
+  assert.ok(api.setExpression.example);
   const result = await post({ create: true, bonesArchive: dataUrl(files) });
   const { readableRig } = await import('../src/retro-rig-model.ts');
   assert.ok(readableRig(result.document));

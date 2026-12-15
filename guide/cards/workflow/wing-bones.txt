@@ -13,7 +13,7 @@ engine: 016c3f826778b486d47eb228853287e2399c0671
 
 Check Wing's installed runtime declarations. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Legacy Spine has a separate runtime.
 
-Create one actor with `const hero = wing.slot2d('hero')`. Trigger `wing.act(hero, 'wave')` once. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Never invent a name.
+Create one actor with `const hero = wing.slot2d('hero')`. Trigger `wing.act(hero, 'wave')` once. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Read the selected character’s examples. Skip null examples. Replace the portable guide’s example project slot with the destination slot. Never invent a name.
 
 If supported, use `wing.setAnimationState` for a base clip, `wing.setAnimationLayers` to mask the wave to an arm and `wing.setBoneConstraints` for a reach target. Angles are degrees, time is seconds and skeleton Y points up. Clear each override with null.
 

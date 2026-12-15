@@ -219,6 +219,8 @@ test('local agents receive skeletal calls and actual character names without any
   fs.writeFileSync(png, bytes);
   assert.throws(() => readRetroMotionSource(project, slot.id), /尺寸/);
   assert.equal(catalog.characters[0].slotId, 'face');
+  assert.match(catalog.characters[0].examples.slot2d, /"face"/);
+  assert.match(catalog.characters[0].examples.setAnimationLayers, /"idle".*"head"/);
   assert.deepEqual(catalog.characters[0].expressions, ['blink', 'smile']);
   assert.doesNotMatch(JSON.stringify(catalog), /data:image|projectKey|pageUrls|games-live/);
 });

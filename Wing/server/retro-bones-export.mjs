@@ -28,6 +28,8 @@ const guide = [
   '',
   'ES modules · 模块示例（HTTP / HTTPS）',
   'Read bones.guide.json for actual names and player calls. 角色名表和调用示例见 bones.guide.json。',
+  'In Wing replace "hero" with your destination slot. A null example has no matching data.',
+  '在 Wing 中把示例槽位 "hero" 替换为实际目标槽位。示例为 null 表示没有匹配的数据。',
   "import { createBonesRig,createBonesPlayer } from './runtime/egret-bones.mjs';",
   "const doc = await (await fetch('./character.bones.json')).json();",
   "const atlas = await (await fetch('./character.atlas')).text();",
