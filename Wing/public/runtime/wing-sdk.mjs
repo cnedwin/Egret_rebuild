@@ -2743,6 +2743,8 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /** Waits for the next animation frame, whose callbacks run after the engine has drawn it. */
   function afterNextFrame() {
+    // The browser may have discarded the drawing buffer of a retained frame.
+    runtime.rawGame?.invalidate?.();
     return new Promise(resolve =>
       typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : resolve()
     );
@@ -7919,6 +7921,10 @@ export async function wingPlay(options) {
   );
   // Wing's own options, which the engine does not take.
   const { pauseButton, ...playOptions } = options;
+  if (ctrl.applyRetroLayout && playOptions.renderMode === undefined && !playOptions.beforeRender &&
+      new URLSearchParams(window.location.search).get('resume') !== '1') {
+    playOptions.renderMode = 'on-demand';
+  }
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
   if (playOptions.semantics === undefined) {
     const tree = wingSemanticsTree(ctrl.kit);

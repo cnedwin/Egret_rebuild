@@ -410,6 +410,20 @@ test('layout-only visibility, a selected popup, live data and UI actions survive
   assert.equal(find(preview, 'score').props.x, 320);
   assert.equal(find(preview, 'score').props.y, 330);
   assert.equal(preview.picture, undefined);
+  // A paused editor must keep ticking without resubmitting unchanged frames.
+  // A skipped submission (GPU backpressure) is not a retained frame.
+  const idle = await frame.evaluate(async () => {
+    const game = window.__wingController.runtime.rawGame;
+    let before = game.browser.loop.snapshot();
+    for (let i = 0; i < 24; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const next = game.browser.loop.snapshot();
+      if (next.frames !== before.frames || next.skipped !== before.skipped) before = next;
+      if (next.frames && next.steps >= before.steps + 3) return next;
+    }
+    return null;
+  });
+  assert.ok(idle, 'the static layout must retain its last frame');
   const crop = await apply(modal, { captureId: 'second' });
   assert.match(crop.picture, /^data:image\/png;base64,/);
   const canvas = frame.locator('canvas:not([data-wing-overlay])').first();
