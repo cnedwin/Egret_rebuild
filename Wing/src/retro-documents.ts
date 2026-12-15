@@ -5,7 +5,28 @@ export type Document = SourceFile & { base?: SourceFile };
 export type Position = { path: string; line: number; character: number; endLine?: number; endCharacter?: number };
 export type Problem = Position & { message: string; code: number; severity: number };
 export type Change = Position & { text: string };
-export const editable = (path: string) => /^src\/.+\.ts$/.test(path) && !path.endsWith('.d.ts');
+const legacyModule = (path: string) => /^src\/.+\.ts$/.test(path) && !path.endsWith('.d.ts');
+const protectedName =
+  /^(?:private|secrets?|assets|backups?|node_modules|vendor|third[-_]party|__tests__|tests?|specs?)$/i;
+export const editable = (path: string) =>
+  legacyModule(path) &&
+  !/\.(?:d|test|spec)\.ts$/i.test(path) &&
+  path
+    .split('/')
+    .every(
+      part =>
+        part &&
+        !protectedName.test(part) &&
+        !part.startsWith('.') &&
+        !/[. ]$/.test(part) &&
+        !/[<>:"\\|?*\x00-\x1f]/.test(part) &&
+        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)
+    );
+
+export const settingsFile = (path: string) => /\.(json|md)$/i.test(path);
+
+export const professionalFile = (path: string, modular: boolean) =>
+  settingsFile(path) || (modular ? editable(path) : path === 'game.mjs');
 export const lf = (text: string) => text.replace(/\r\n?/g, '\n');
 export const fromDisk = (f: SourceFile): Document => ({
   path: f.path,
@@ -84,7 +105,11 @@ export async function language(
       filePath: name,
       line: before.split('\n').length - 1,
       character: before.length - before.lastIndexOf('\n') - 1,
-      files: files.map(({ path, content }) => ({ path, content })),
+      files: files.map(({ path, content, base }) => ({
+        path,
+        content,
+        ...(base && base.path !== path ? { basePath: base.path } : {})
+      })),
       ...params
     })
   });
@@ -120,23 +145,33 @@ export function useProblems(project: { id: string; projectKey: string }, docs: D
   return { items, status };
 }
 
-function recovered(key: string): Document[] {
+// Old versions allowed tests in the same recovery record as game modules. Never discard either half.
+function recovered(key: string) {
   try {
-    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    const original = localStorage.getItem(key);
+    if (!original) return;
+    const list: Document[] = JSON.parse(original);
     if (
       !Array.isArray(list) ||
       !list.every(
         (d: Document) =>
           typeof d?.path === 'string' &&
-          editable(d.path) &&
+          legacyModule(d.path) &&
           typeof d.content === 'string' &&
-          (!d.base || (typeof d.base.path === 'string' && editable(d.base.path) && typeof d.base.content === 'string'))
+          (!d.base ||
+            (typeof d.base.path === 'string' && legacyModule(d.base.path) && typeof d.base.content === 'string'))
       )
     )
-      return [];
-    return list;
+      return;
+    const drafts: Document[] = [];
+    const references: Document[] = [];
+    for (const doc of list) {
+      const writable = editable(doc.path) && (!doc.base || editable(doc.base.path));
+      (writable ? drafts : references).push(doc);
+    }
+    return { key, original, drafts, references };
   } catch {
-    return [];
+    return;
   }
 }
 
@@ -145,7 +180,8 @@ function recovered(key: string): Document[] {
 export function useRecovery(projectKey: string, docs: Document[]) {
   const prefix = 'wing-retro-src:' + projectKey + ':';
   const owner = useRef('');
-  const [offer, show] = useState<{ key: string; drafts: Document[] } | null>(null);
+  const [offer, show] = useState<ReturnType<typeof recovered> | null>(null);
+  const [references, keep] = useState<Document[]>([]);
   useEffect(() => {
     // Avoid offering (or deleting) a draft that another live tab still owns.
     let active = true;
@@ -166,16 +202,19 @@ export function useRecovery(projectKey: string, docs: Document[]) {
           .sort()
           .reverse();
         let match;
+        const retained: Document[] = [];
         for (const k of found) {
           if (k === key || busy.has(k)) continue;
           if (now - Number(k.slice(prefix.length).split(':')[0]) > 7 * 86400000) {
             localStorage.removeItem(k);
             continue;
           }
-          if (match) continue;
-          const drafts = recovered(k);
-          if (drafts.length) match = { key: k, drafts };
+          const record = recovered(k);
+          if (!record) continue;
+          if (!match && record.drafts.length) match = record;
+          for (const doc of record.references) retained.push(doc);
         }
+        keep(retained);
         show(match ?? null);
       } catch {}
     }
@@ -192,7 +231,9 @@ export function useRecovery(projectKey: string, docs: Document[]) {
   function forget(record: typeof offer) {
     if (record)
       try {
-        if (localStorage.getItem(record.key) === JSON.stringify(record.drafts)) localStorage.removeItem(record.key);
+        if (localStorage.getItem(record.key) !== record.original) return;
+        if (record.references.length) localStorage.setItem(record.key, JSON.stringify(record.references));
+        else localStorage.removeItem(record.key);
       } catch {}
   }
   function clear() {
@@ -240,6 +281,7 @@ export function useRecovery(projectKey: string, docs: Document[]) {
   useEffect(() => () => clear(), []);
   return {
     offer,
+    references,
     failed,
     accept,
     dismiss,

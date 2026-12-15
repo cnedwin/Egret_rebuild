@@ -9,7 +9,7 @@ import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
 import type { EditorProps } from './RetroWorkspace';
 
-import { RetroExplorer } from './RetroExplorer';
+import CodeExplorer, { CodeReader } from './RetroExplorer';
 import {
   editable,
   fromDisk,
@@ -105,18 +105,21 @@ export function RetroSource(props: SourceProps) {
     }
   }
   return (
-    <div className="rw-pane">
-      <h3>转换为 TypeScript 工程</h3>
-      <p>
-        这个旧项目还没有 TypeScript 源码。转换后可从 src/main.ts 开始编辑。 Wing 会在新副本里生成 TypeScript
-        模块，原项目保持不变。
-      </p>
-      <div className="rw-row">
-        <button type="button" disabled={busy} className="retro-primary" onClick={upgrade}>
-          {busy ? '转换中…' : '转换为 TypeScript'}
-        </button>
+    <div className="rs-work collapsed">
+      <CodeExplorer key={project.projectKey} project={project} busy={busy} active="" />
+      <div className="rw-pane">
+        <h3>转换为 TypeScript 工程</h3>
+        <p>
+          这个旧项目还没有 TypeScript 源码。转换后可从 src/main.ts 开始编辑。 Wing 会在新副本里生成 TypeScript
+          模块，原项目保持不变。
+        </p>
+        <div className="rw-row">
+          <button type="button" disabled={busy} className="retro-primary" onClick={upgrade}>
+            {busy ? '转换中…' : '转换为 TypeScript'}
+          </button>
+        </div>
+        {message && <p role="alert">{message}</p>}
       </div>
-      {message && <p role="alert">{message}</p>}
     </div>
   );
 }
@@ -165,6 +168,7 @@ function TypeScriptEditor({
   const count = docs.filter(modified).length,
     dirty = count > 0;
   const recovery = useRecovery(project.projectKey, docs);
+  const [reference, showReference] = useState<SourceDocument>();
   const { items, status } = useProblems(project, docs, current);
   const hints = useMembers(project.id, ref, project.projectKey, (value, at) =>
     language(
@@ -577,7 +581,13 @@ function TypeScriptEditor({
     replace(shifted, line, stop);
     el.setSelectionRange(line, line + shifted.length);
   }
-  if (!file) return <p>在 src 目录中没有找到可编辑的 TypeScript 模块。</p>;
+  if (!file)
+    return (
+      <div className="rs-work collapsed">
+        <CodeExplorer key={project.projectKey} project={project} busy={busy} active="" />
+        <p>在 src 目录中没有找到可编辑的 TypeScript 模块。可在左侧查阅工程代码。</p>
+      </div>
+    );
   return (
     <div
       className={'rs-work' + (preview ? '' : ' collapsed')}
@@ -618,8 +628,10 @@ function TypeScriptEditor({
         }
       }}
     >
-      <RetroExplorer
-        docs={docs}
+      <CodeExplorer
+        key={project.projectKey}
+        project={project}
+        drafts={docs}
         busy={busy}
         active={current}
         open={changeFile}
@@ -809,6 +821,34 @@ function TypeScriptEditor({
             {busy ? '保存中…' : project.isTemplate ? '保存为副本' : count > 1 ? '全部保存' : '保存'}
           </button>
         </div>
+        {recovery.references.length > 0 && (
+          <div className="rs-note">
+            旧版只读草稿
+            {recovery.references.map((draft, i) => (
+              <button
+                type="button"
+                key={i}
+                title={draft.path}
+                data-testid="retro-recovery-reference"
+                onClick={() => showReference(draft)}
+              >
+                {draft.path}
+              </button>
+            ))}
+          </div>
+        )}
+        {reference && (
+          <CodeReader
+            project={project}
+            entry={{
+              path: reference.path,
+              editable: false,
+              reason: '这是旧版暂存的草稿，未写入工程。请及时复制所需内容。'
+            }}
+            draft={reference.content}
+            close={() => showReference(undefined)}
+          />
+        )}
         {recovery.offer && !dirty && (
           <div className="rs-note">
             发现 {recovery.offer.drafts.length} 份本地草稿

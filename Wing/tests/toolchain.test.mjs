@@ -328,6 +328,36 @@ test('a guarded template bible save identifies the copy without redirecting othe
   assert.ok(!events.some(e => e.event === 'project-forked'));
 });
 
+test('a template receipt can still confirm a saved document when the playable copy cannot load', async t => {
+  const { app, draft, projects } = await bibleFixture(t);
+  const endpoint = app.url + '/api/memory/bible';
+  const headers = {
+    'x-wing-projection': 'receipt',
+    'x-wing-project-key': draft.projectKey,
+    'x-wing-operation': 'save-test',
+    'Content-Type': 'application/json'
+  };
+  const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(draft) });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.equal(saved.copy.id, saved.projectId);
+  assert.equal(saved.copy.projectKey, saved.projectKey);
+  assert.equal(saved.operation, 'save-test');
+  assert.equal(saved.sourceKey, draft.projectKey);
+  assert.equal(saved.bible, draft.content);
+  assert.deepEqual(fs.readdirSync(projects), [saved.projectId]);
+  const tuning = path.join(projects, saved.projectId, 'tuning.json');
+  fs.writeFileSync(tuning, '{');
+  const broken = await fetch(app.url + '/api/projects/' + saved.projectId);
+  assert.ok(!broken.ok);
+  const url = endpoint + '?projectId=' + draft.projectId;
+  const verify = await fetch(url, { headers });
+  assert.equal(verify.status, 200);
+  assert.deepEqual(await verify.json(), saved);
+  for (const field of ['bundle', 'projects', 'workspace']) assert.ok(!Object.hasOwn(saved, field));
+  assert.equal((await fetch(url, { headers: { ...headers, 'x-wing-operation': 'different' } })).status, 404);
+});
+
 test('a stale bible draft cannot overwrite an external edit or the same ID in another directory', async t => {
   const { save, draft, file, read, projects } = await bibleFixture(t, 'story');
   const saved = await save(draft, 200);

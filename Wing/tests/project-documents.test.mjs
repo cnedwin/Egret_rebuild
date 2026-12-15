@@ -71,5 +71,25 @@ test('save receipts must confirm the exact target and content or a matching sepa
     bundle: { project: copy, bible: base.bible }
   };
   assert.equal(savedTarget(base, fork), 'other');
+  const projection = {
+    ...receipt,
+    autoForked: true,
+    projectId: copy.id,
+    projectKey: copy.projectKey,
+    copy,
+    operation: 'same-write',
+    sourceKey: base.projectKey
+  };
+  assert.equal(savedTarget(base, projection, 'same-write'), 'other');
+  assert.equal(savedTarget(base, projection), undefined);
+  for (const wrong of [
+    { ...projection, operation: 'another' },
+    { ...projection, sourceKey: 'elsewhere' },
+    { ...projection, copy: { ...copy, projectKey: 'replacement' } },
+    { ...projection, copy: { ...copy, id: base.id } },
+    { ...projection, bundle: fork.bundle },
+    { ...projection, bible: 'wrong' }
+  ])
+    assert.equal(savedTarget(base, wrong, 'same-write'), undefined);
   assert.equal(savedTarget(base, { ...fork, bundle: { project: document, bible: 'disk' } }), undefined);
 });

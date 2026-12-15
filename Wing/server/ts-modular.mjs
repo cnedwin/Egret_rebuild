@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { inspectSpecifiers, resolveModule } from './project-modules.mjs';
+import { localDependency, readSource, sourceLocation, sourceEntries } from './project/source-files.mjs';
 import { transform } from 'sucrase';
 import { projectEngineDir } from './engine-versions.mjs';
 
@@ -715,32 +716,53 @@ export function bundleModularTsProject(projectDir, includedFiles = null) {
   );
 }
 
-/**
- * Lists all editable project source & config files for the Multi-File Explorer.
- */
-export function listProjectSourceFiles(projectDir) {
-  const results = [];
-  function walk(subDir) {
-    const abs = path.join(projectDir, subDir);
-    if (!fs.existsSync(abs)) return;
-    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
-      if (entry.name === '.wing' || entry.name === 'assets' || entry.name === 'node_modules') continue;
-      const rel = subDir ? `${subDir}/${entry.name}` : entry.name;
-      if (rel === 'types/egret') continue;
-      if (entry.isDirectory()) {
-        walk(rel);
-      } else if (entry.isFile() && /\.(ts|mjs|js|json|md)$/i.test(entry.name)) {
-        const content = fs.readFileSync(path.join(projectDir, rel), 'utf8');
-        results.push({
-          path: rel.replace(/\\/g, '/'),
-          lines: content.split('\n').length,
-          bytes: Buffer.byteLength(content, 'utf8'),
-          content
-        });
-      }
+// Some older games import local libraries from src/vendor. Follow runtime
+// edges in the candidate (including unsaved changes), never the whole library.
+export function runtimeDependencies(dir, files) {
+  const pending = [Object.hasOwn(files, 'src/main.ts') ? 'src/main.ts' : 'game.mjs'];
+  const seen = new Set();
+  const extra = new Map();
+  const names = new Map();
+  while (pending.length) {
+    const file = pending.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    let content = files[file];
+    if (localDependency(file)) {
+      const location = sourceLocation(dir, file, names, true);
+      content = location?.info && readSource(location);
+      if (typeof content !== 'string') throw new Error('无法确认本地依赖 ' + file);
+      extra.set(file, content);
+    }
+    if (typeof content !== 'string') continue;
+    for (const spec of runtimeImports(file, content)) {
+      const dep = resolveModule(dir, file, spec, files);
+      if (dep?.file.startsWith('src/')) pending.push(dep.file);
     }
   }
-  walk('');
+  return extra;
+}
+
+// Preserve the old format set for existing exports and prompt selection.
+export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, archive = false) {
+  const results = [];
+  const libraries = archive ? { declarations: true } : null;
+  const add = (file, content) => {
+    results.push({
+      path: file,
+      lines: content.split('\n').length,
+      bytes: Buffer.byteLength(content, 'utf8'),
+      content
+    });
+  };
+  for (const { file, absolute, info } of sourceEntries(projectDir, /\.(?:ts|mjs|js|json|md)$/i, false, libraries)) {
+    if (info.size > maxCodeBytes && !/\.(?:json|md)$/i.test(file)) continue;
+    add(file, fs.readFileSync(absolute, 'utf8'));
+  }
+  if (libraries?.found) {
+    const sources = Object.fromEntries(results.map(row => [row.path, row.content]));
+    for (const [name, text] of runtimeDependencies(projectDir, sources)) add(name, text);
+  }
   results.sort((a, b) => {
     const rank = p => (p === 'src/main.ts' ? 0 : p.startsWith('src/') ? 1 : p.startsWith('types/') ? 2 : 3);
     return rank(a.path) - rank(b.path) || a.path.localeCompare(b.path);

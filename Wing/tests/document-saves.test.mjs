@@ -401,8 +401,10 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
   // Use the existing asset journey budget only between receipt of this template POST and the text writer.
   // The click, ordinary saves, response after the copy and verification keep their own short deadlines.
   const copyBudget = 90_000;
+  const times = {};
   const stop = fork?.server.onTiming(event => {
     if (event.endpoint !== '/api/memory/bible') return;
+    times[event.phase] = event.at;
     if (event.phase === 'request') received.resolve(event);
     if (event.phase === 'saving') saving.resolve(event);
   });
@@ -424,7 +426,10 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
       try {
         const response = await route.fetch(fork ? { timeout: copyBudget + 2 * 14000 } : {});
         assert.equal(response.status(), 200);
-        ready.resolve(await response.json());
+        times.response = performance.timeOrigin + performance.now();
+        const body = await response.json();
+        times.decoded = performance.timeOrigin + performance.now();
+        ready.resolve(body);
         await resume.promise;
       } catch (error) {
         ready.reject(error);
@@ -472,9 +477,14 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
       assert.equal(status, 200);
       const copy = await reply.json();
       assert.equal(copy.projectKey, result.projectKey);
-      assert.equal(copy.bundle.project.id, result.projectId);
-      assert.equal(copy.bundle.bible, text);
-      assert.ok(!Object.hasOwn(copy, 'projects') && !Object.hasOwn(copy, 'workspace'));
+      for (const receipt of [result, copy]) {
+        assert.equal(receipt.copy.id, result.projectId);
+        assert.equal(receipt.copy.projectKey, result.projectKey);
+        assert.equal(receipt.bible, text);
+        assert.equal(receipt.operation, requests[0].headers()['x-wing-operation']);
+        assert.equal(receipt.sourceKey, requests[0].postDataJSON().projectKey);
+        for (const field of ['projects', 'workspace', 'bundle']) assert.ok(!Object.hasOwn(receipt, field));
+      }
     }
     const operation = requests[0].headers()['x-wing-operation'];
     assert.ok(operation);
@@ -486,6 +496,15 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
   } finally {
     resume.resolve();
     stop?.();
+    if (fork && times.saving) {
+      const phases = ['committed', 'finish', 'response', 'decoded'];
+      fork.t.diagnostic(
+        'Milliseconds since entering saveBible: ' +
+          phases
+            .map(phase => phase + '=' + (times[phase] ? Math.round(times[phase] - times.saving) : 'pending'))
+            .join(', ')
+      );
+    }
     page.off('request', observe);
   }
 }
@@ -543,6 +562,44 @@ test('a later remote edit cannot confirm an ambiguous save', { skip }, async t =
   await editor.checkStage();
 });
 
+test('a replaced copy cannot take the stage or discard the original draft', { skip }, async t => {
+  const gamesRoot = path.join(root, 'replaced-templates');
+  const home = path.join(root, 'replaced-home');
+  const official = 'five-lanterns';
+  const dir = path.join(gamesRoot, official);
+  fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'games', id), dir, { recursive: true });
+  const manifest = path.join(dir, 'wing.project.json');
+  const meta = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  fs.writeFileSync(manifest, JSON.stringify({ ...meta, id: official }));
+  const template = await startWorkbenchServer({ gamesRoot, home, protectTemplates: true });
+  let editor;
+  try {
+    editor = await openEditor(t, official, template);
+  } finally {
+    t.after(() => template.close());
+  }
+  const text = '核对前保留这份原稿';
+  await editor.input.fill(text);
+  await editor.page.route(template.url + '/api/projects/*', async route => {
+    const url = new URL(route.request().url());
+    const copyId = url.pathname.split('/').pop();
+    if (copyId === official) return route.continue();
+    await route.fulfill({ status: 200, json: { project: { id: copyId, projectKey: 'replaced' }, bible: text } });
+  });
+  const [response] = await Promise.all([
+    editor.page.waitForResponse(template.url + '/api/memory/bible'),
+    editor.button.click()
+  ]);
+  const result = await response.json();
+  assert.equal(result.bible, text);
+  assert.equal(fs.readFileSync(path.join(home, 'projects', result.projectId, '.wing', 'bible.md'), 'utf8'), text);
+  await editor.toast.filter({ hasText: '无法打开副本' }).waitFor();
+  assert.equal(await editor.page.getByTestId('project-select').inputValue(), official);
+  assert.equal(await editor.input.inputValue(), text);
+  assert.match(await editor.card.innerText(), /未保存/);
+  await editor.checkStage();
+});
+
 async function pauseGame(page) {
   const stage = await (await page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
   await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 0);
@@ -573,21 +630,45 @@ test('a lost first template receipt follows only the operation’s copy and keep
   const refreshes = [];
   editor.page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (path === '/api/bootstrap' || path === '/api/workspace') refreshes.push(path);
+    if (path === '/api/bootstrap' || path === '/api/workspace' || path.startsWith('/api/projects/'))
+      refreshes.push(path);
   });
   const first = '首次保存模板',
     next = '在副本中继续';
+  const opening = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  t.after(() => resume.resolve());
   const result = await loseReply(
     editor,
     template.url + '/api/memory/bible',
     first,
     async committed => {
       assert.ok(committed.autoForked);
-      await editor.input.fill(next);
+      await editor.page.route(
+        template.url + '/api/projects/' + committed.projectId,
+        async route => {
+          opening.resolve(route.request());
+          await resume.promise;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      await editor.input.fill('正在输入');
     },
     { server: template, t }
   );
-  await editor.waitTitle(result.bundle.project.title);
+  try {
+    const request = await bounded(opening.promise, 'opening the saved copy');
+    assert.equal(request.headers()['x-wing-project-key'], result.projectKey);
+    assert.equal(await editor.page.getByTestId('project-select').inputValue(), official);
+    await editor.checkStage();
+    assert.equal(await editor.input.inputValue(), '正在输入');
+    await editor.input.fill(next);
+  } finally {
+    resume.resolve();
+  }
+  await editor.waitTitle(result.copy.title);
+  assert.equal(refreshes.filter(path => path === '/api/projects/' + result.projectId).length, 1);
   assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
   assert.equal(await editor.input.inputValue(), next);
   assert.match(await editor.card.innerText(), /未保存/);

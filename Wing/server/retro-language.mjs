@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { validSegment } from './play-preview.mjs';
 import { EGRET7_WING_DTS, ENGINE_DECLARATIONS, tsconfigFor, projectIs3d } from './ts-modular.mjs';
 import { RetroError } from './retro-project.mjs';
+import { editableModule, moduleLimit, sourceEntries, sourceLocation, readSource } from './project/source-files.mjs';
 
 const require = createRequire(import.meta.url);
 const operations = new Set([
@@ -32,8 +33,17 @@ const moduleName = s =>
   s.endsWith('.ts') &&
   s.length <= 480 &&
   s.split('/').every(validSegment);
-function check(body) {
-  if (!body || !operations.has(body.op) || !Array.isArray(body.files) || body.files.length > 1200) reject();
+const maxModules = 1200;
+const maxBytes = 16 * 1024 * 1024;
+function readOnly(file) {
+  const message = editableModule(file)
+    ? '重构涉及尚未载入的文件 ' + file + '，请重新打开工程。'
+    : '重构需要修改只读文件 ' + file + '。';
+  throw Object.assign(new RetroError(409, 'LANGUAGE_READ_ONLY', message + '未应用任何更改。'), { filePath: file });
+}
+
+function check(body, dir) {
+  if (!body || !operations.has(body.op) || !Array.isArray(body.files) || body.files.length > maxModules) reject();
   const modules = new Map();
   let size = 0;
   for (const entry of body.files) {
@@ -41,11 +51,11 @@ function check(body) {
       !moduleName(entry?.path) ||
       modules.has(entry.path) ||
       typeof entry.content !== 'string' ||
-      entry.content.length > 4194304
+      entry.content.length > moduleLimit
     )
       reject();
     size += Buffer.byteLength(entry.content);
-    if (size > 16 * 1024 * 1024) reject();
+    if (size > maxBytes) reject();
     modules.set(entry.path, entry.content);
   }
   const { op, filePath, line = 0, character = 0, name, to } = body;
@@ -71,7 +81,49 @@ function check(body) {
     )
       reject();
   }
-  return modules;
+  if (op !== 'rename' && op !== 'move') return { modules };
+  if (op === 'move' && !editableModule(to)) readOnly(to);
+  // The disk still contains the original name of each pending move. It
+  // must not reappear as a second consumer of the same symbol.
+  const moved = new Set();
+  for (const { path: file, basePath } of body.files) {
+    if (!editableModule(file)) readOnly(file);
+    if (basePath === undefined) continue;
+    if (
+      !moduleName(basePath) ||
+      !editableModule(basePath) ||
+      basePath === 'src/main.ts' ||
+      moved.has(basePath) ||
+      modules.has(basePath) ||
+      !sourceLocation(dir, basePath)?.info ||
+      !sourceLocation(dir, file)?.missing
+    )
+      reject();
+    moved.add(basePath);
+  }
+
+  // Permissions belong to this request, even when its complete text matches
+  // a cached language session opened with a different set of writable drafts.
+  const writable = new Set(modules.keys());
+  for (const target of sourceEntries(dir, /\.ts$/, false)) {
+    const { file, info } = target;
+    if (/\.d\.ts$/i.test(file)) continue;
+    if (op === 'move' && file === to) reject();
+    const included = writable.has(file) || moved.has(file);
+    if (
+      info.size > moduleLimit ||
+      file.length > 480 ||
+      (!included && (modules.size >= maxModules || size + info.size > maxBytes))
+    )
+      throw new RetroError(413, 'LANGUAGE_LIMIT', '文件 ' + file + ' 超出类型分析容量，无法安全重构。');
+    if (included) continue;
+    const content = readSource(target);
+    if (content === null)
+      throw new RetroError(409, 'LANGUAGE_STALE', '无法确认文件 ' + file + ' 的内容，请重新读取后再试。');
+    modules.set(file, content);
+    size += info.size;
+  }
+  return { modules, writable };
 }
 
 function transport(root) {
@@ -174,7 +226,12 @@ async function open({ key, engineDir, dir }, modules) {
     await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 4 }).catch(() => {});
   }
   try {
-    write('tsconfig.json', JSON.stringify(tsconfigFor(projectIs3d(dir))));
+    const config = tsconfigFor(projectIs3d(dir));
+    // Keep external callers (for example tests/rules.test.ts) in the same
+    // TypeScript project as src without opening any other files on disk.
+    const external = [...modules.keys()].filter(file => !file.startsWith('src/'));
+    if (external.length) config.files = external;
+    write('tsconfig.json', JSON.stringify(config));
     for (const entry of ENGINE_DECLARATIONS)
       write('types/egret/' + path.basename(entry), fs.readFileSync(path.join(engineDir, entry)));
     write('types/egret7-wing.d.ts', EGRET7_WING_DTS);
@@ -216,7 +273,7 @@ async function open({ key, engineDir, dir }, modules) {
       if (!name || !range) return null;
       return { path: name, ...range.start, endLine: range.end.line, endCharacter: range.end.character };
     };
-    async function run({ op, filePath, line = 0, character = 0, name, to }) {
+    async function run({ op, filePath, line = 0, character = 0, name, to }, writable) {
       const textDocument = { uri: uri(filePath) },
         position = { line, character };
       if (op === 'diagnostics') {
@@ -255,7 +312,9 @@ async function open({ key, engineDir, dir }, modules) {
           ...Object.entries(r?.changes ?? {}),
           ...(r?.documentChanges ?? []).map(d => [d.textDocument?.uri, d.edits])
         ]) {
-          if (!moduleFor(url) || !Array.isArray(changes)) reject();
+          const file = moduleFor(url);
+          if (!file || !Array.isArray(changes)) reject();
+          if (changes.length && !writable.has(file)) readOnly(file);
           for (const change of changes) edits.push({ ...mapped(url, change.range), text: change.newText });
         }
         if (!edits.length && op === 'rename') reject();
@@ -309,7 +368,7 @@ export async function closeLanguage() {
   await release();
 }
 export async function queryLanguage(options) {
-  const modules = check(options.body),
+  const { modules, writable } = check(options.body, options.dir),
     generation = epoch;
   const operation = queue.then(async () => {
     clearTimeout(idle);
@@ -329,7 +388,7 @@ export async function queryLanguage(options) {
         session = await open(options, modules);
         if (epoch !== generation) throw unavailable();
       }
-      const result = await session.run(options.body);
+      const result = await session.run(options.body, writable);
       idle = setTimeout(release, 90000);
       idle.unref();
       return result;

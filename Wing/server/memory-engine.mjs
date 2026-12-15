@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { commitProjectSync, projectBytes, projectJson } from './project/commit.mjs';
 import { previewIdentity } from './preview-identity.mjs';
+import { runtimeDependencies } from './ts-modular.mjs';
+import { historicalFormat, sourceEntries, sourceKind } from './project/source-files.mjs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 
@@ -115,25 +117,27 @@ function userProfile(profile) {
   };
 }
 
-export function collectModularSrcFiles(projectDir) {
-  const srcRoot = path.join(projectDir, 'src');
-  if (!fs.existsSync(path.join(srcRoot, 'main.ts'))) return null;
-  if (fs.lstatSync(srcRoot).isSymbolicLink()) throw new Error('不能为链接目录保存源码历史。');
+export function collectModularSrcFiles(projectDir, changes = {}) {
+  const kind = sourceKind(projectDir);
+  if (kind === 'single') return null;
+  if (kind !== 'modular') throw new Error('不能为链接目录或其他工程保存源码历史。');
   const out = {};
-  function walk(dir) {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const abs = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(abs);
-      else if (ent.isFile() && /\.(?:ts|tsx|mts|mjs|js|json)$/i.test(ent.name)) {
-        const rel = path.relative(projectDir, abs).replace(/\\/g, '/');
-        const raw = fs.readFileSync(abs);
-        out[rel] = raw.toString('utf8');
-        if (!raw.equals(Buffer.from(out[rel]))) throw new Error('无法无损保存非 UTF-8 源码。');
-      }
-    }
+  const libraries = {};
+  for (const { file, absolute } of sourceEntries(projectDir, historicalFormat, true, libraries)) {
+    const raw = fs.readFileSync(absolute);
+    out[file] = raw.toString('utf8');
+    if (!raw.equals(Buffer.from(out[file]))) throw new Error('无法无损保存非 UTF-8 源码。');
   }
-  walk(srcRoot);
-  return Object.keys(out).length ? out : null;
+  for (const [file, content] of Object.entries(changes)) {
+    if (!file.startsWith('src/')) continue;
+    if (content === null) delete out[file];
+    else out[file] = content;
+  }
+  if (libraries.found) {
+    for (const [file, content] of runtimeDependencies(projectDir, out)) out[file] = content;
+  }
+  if (!Object.hasOwn(out, 'src/main.ts')) throw new Error('无法确认源码历史中的工程入口。');
+  return out;
 }
 
 export const revisionCoverage = snap =>

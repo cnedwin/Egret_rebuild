@@ -57,7 +57,7 @@ export function useBibleDocument(
     let uncertain = false;
     try {
       const operation = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
-      const headers = { 'x-wing-operation': operation, 'x-wing-project-key': key };
+      const headers = { 'x-wing-operation': operation, 'x-wing-project-key': key, 'x-wing-projection': 'receipt' };
       let response: Response | undefined;
       try {
         response = await fetch('/api/memory/bible', {
@@ -70,7 +70,7 @@ export function useBibleDocument(
         // Only transport failure is ambiguous. An explicit rejection never becomes a success by readback.
         if ((response && !response.ok) || !(error instanceof TypeError)) throw error;
         uncertain = true;
-        // One read may also have to assemble the first playable copy. Never retry the write.
+        // Check this operation against the saved file. Never retry the write.
         const work = beginWork('正在核实设定集保存结果');
         try {
           response = await fetch('/api/memory/bible?projectId=' + encodeURIComponent(sent.id) + '&view=project', {
@@ -82,7 +82,7 @@ export function useBibleDocument(
         } finally {
           work.finish();
         }
-        if (!response.ok || result?.operation !== operation || !savedTarget(sent, result))
+        if (!response.ok || result?.operation !== operation || !savedTarget(sent, result, operation))
           throw Error('未能核实保存结果，请先检查工程内容。');
       }
       if (
@@ -93,18 +93,49 @@ export function useBibleDocument(
       )
         conflict = result.currentBible;
       if (!response.ok) throw Error(result?.error || 'HTTP ' + response.status);
-      destination = savedTarget(sent, result);
+      destination = savedTarget(sent, result, operation);
       if (!destination) throw Error('未能核实保存结果，请先检查工程内容。');
     } catch (error) {
       if (current()) notify('设定集保存失败，草稿已保留。' + (error instanceof Error ? error.message : ''));
     }
 
-    const attached = current();
+    // Loading the playable game is independent from confirming the write. Until its directory
+    // matches, keep the original stage, input and pending draft in place, including later typing.
+    let openFailed = false;
+    if (destination && destination !== key && result.copy && current()) {
+      notify('已自动为你克隆独立副本，设定集已保存。正在打开副本…');
+      const work = beginWork('正在打开已保存的副本');
+      try {
+        const copy = await fetch('/api/projects/' + encodeURIComponent(result.projectId), {
+          headers: { 'x-wing-project-key': destination },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(14000)
+        });
+        const bundle = await copy.json();
+        if (
+          !copy.ok ||
+          bundle?.project?.id !== result.projectId ||
+          bundle.project.projectKey !== destination ||
+          bundle.bible !== value
+        ) {
+          throw Error('副本已更改或暂时无法打开。');
+        }
+        result = { ...result, bundle };
+      } catch {
+        openFailed = true;
+        if (current())
+          notify('设定集已保存，但无法打开副本。草稿已保留，请从项目列表核对「' + result.copy.title + '」。');
+      } finally {
+        work.finish();
+      }
+    }
+    const attached = current() && !openFailed;
     const follow = attached && destination && destination !== key;
     setDrafts(previous => {
       const pending = previous.get(key);
       if (!pending?.saving) return previous;
       const next = new Map(previous);
+      if (openFailed) return next.set(key, { ...pending, saving: false });
       next.delete(key);
       // Only move continued typing to a new copy when this window is still following the original save.
       const target = follow && destination && !previous.has(destination) ? destination : key;

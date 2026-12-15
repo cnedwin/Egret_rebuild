@@ -79,17 +79,27 @@ export function finishSave(draft: BibleDraft, saved?: string): BibleDraft | unde
   return editDraft(undefined, saved ?? draft.base, draft.text);
 }
 
-export function savedTarget(sent: Bible, result: any): string | undefined {
+export function savedTarget(sent: Bible, result: any, operation?: string): string | undefined {
   if (typeof result?.projectKey !== 'string' || !result.projectKey || result.bible !== sent.bible) return;
   if (result.autoForked === true) {
-    const copy = result.bundle?.project;
+    const projected = Object.hasOwn(result, 'copy');
     if (
-      !copy?.id ||
+      projected &&
+      (!operation ||
+        result.operation !== operation ||
+        result.sourceKey !== sent.projectKey ||
+        result.bundle !== undefined)
+    )
+      return;
+    const copy = projected ? result.copy : result.bundle?.project;
+    if (
+      typeof copy?.id !== 'string' ||
+      !copy.id ||
       copy.id === sent.id ||
       copy.id !== result.projectId ||
       copy.projectKey !== result.projectKey ||
       copy.projectKey === sent.projectKey ||
-      result.bundle.bible !== sent.bible
+      (!projected && result.bundle.bible !== sent.bible)
     )
       return;
   } else if (result.projectId !== sent.id || result.projectKey !== sent.projectKey) return;

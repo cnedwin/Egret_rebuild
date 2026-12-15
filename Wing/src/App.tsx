@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { AboutWing } from './AboutWing';
 import { ProjectHistory } from './workbench/ProjectHistory';
+import { professionalFile, settingsFile } from './retro-documents';
 import { ProjectReads } from './project-documents';
 import { useBibleDocument } from './useBibleDocument';
 import { useComposer } from './workbench/useComposer';
@@ -71,6 +72,7 @@ import {
   checkedWhen
 } from './workbench/presentation';
 
+const CodeExplorer = React.lazy(() => import('./RetroExplorer'));
 const RetroWorkspace = React.lazy(() => import('./RetroWorkspace'));
 type WingMode = 'simple' | 'pro' | 'retro';
 
@@ -121,12 +123,22 @@ export default function App() {
   const [publishModal, setPublishModal] = useState<boolean>(false);
   const [createModalTab, setCreateModalTab] = useState<'spark' | 'egret5'>('spark');
   const [tuningSubTab, setTuningSubTab] = useState<'sliders' | 'tables'>('sliders');
+  const [referenceFile, setReferenceFile] = useState<string>();
   const [codeFileTab, setCodeFileTab] = useState<string>('src/main.ts');
   const [sourceEditorDraft, setSourceEditorDraft] = useState<string>('');
   const [moduleAction, setModuleAction] = useState<'save' | 'upgrade' | null>(null);
   const moduleBusy = useRef(false);
   const savingModule = moduleAction !== null;
+  // The stage can keep playing while another project loads. Its files must not appear in the new editor.
+  const moduleBundle = bundle?.project?.id === activeId ? bundle : null;
+  const moduleDirty = !!editingModule.current && editingModule.current.base !== sourceEditorDraft;
+  const canWriteModule =
+    !!moduleBundle &&
+    editingModule.current?.projectKey === moduleBundle.project.projectKey &&
+    editingModule.current?.path === codeFileTab &&
+    professionalFile(codeFileTab, moduleBundle.project.isModularTs);
   const moduleReadOnly =
+    !canWriteModule ||
     moduleAction === 'upgrade' ||
     (savingModule && codeFileTab === 'wing.project.json' && !!bundle?.project?.isTemplate);
 
@@ -293,8 +305,8 @@ export default function App() {
 
   const [codeModal, setCodeModal] = useState<boolean>(false);
   // WebSocket and keyboard listeners outlive a particular editor render.
-  const moduleEditor = useRef({ visible: codeModal, save: handleSaveModuleFile });
-  moduleEditor.current = { visible: codeModal, save: handleSaveModuleFile };
+  const moduleEditor = useRef({ visible: codeModal, dirty: moduleDirty, save: handleSaveModuleFile });
+  moduleEditor.current = { visible: codeModal, dirty: moduleDirty, save: handleSaveModuleFile };
   const [mobileModal, setMobileModal] = useState<boolean>(false);
   const [qrInfo, setQrInfo] = useState<{
     projectId: string;
@@ -598,7 +610,7 @@ export default function App() {
     retroStatus.busy ||
     agentRunning ||
     projectBusy ||
-    (codeModal && editingModule.current?.base !== sourceEditorDraft) ||
+    (codeModal && moduleDirty) ||
     marks.strokes ||
     marks.pins.length
   );
@@ -1242,11 +1254,36 @@ export default function App() {
   }
 
   function closeModule() {
-    leaveModule(() => setCodeModal(false));
+    leaveModule(() => {
+      setReferenceFile(undefined);
+      setCodeModal(false);
+    });
+  }
+
+  function selectModule(path: string) {
+    if (
+      (path === codeFileTab && canWriteModule) ||
+      !moduleBundle ||
+      !professionalFile(path, moduleBundle.project.isModularTs)
+    )
+      return;
+    const file = moduleBundle.sourceFiles?.find((item: { path: string }) => item.path === path);
+    if (!file) return notify('当前快照中没有此文件，请保留草稿并重新载入工程。');
+    leaveModule(() => {
+      setCodeFileTab(path);
+      startModule(file, moduleBundle.project.projectKey);
+    });
   }
 
   async function writeModule(action: 'save' | 'upgrade') {
-    if (!codeFileTab || moduleBusy.current || !moduleEditor.current.visible || confirmRequest) return;
+    if (
+      (action === 'save' && !canWriteModule) ||
+      !codeFileTab ||
+      moduleBusy.current ||
+      !moduleEditor.current.visible ||
+      confirmRequest
+    )
+      return;
     const original = editingModule.current;
     if (
       !original ||
@@ -1479,10 +1516,23 @@ export default function App() {
     }
     setBundle(session.reconcile(read, data));
     const files: any[] = data.sourceFiles || [];
-    const preferredFile = files.find(f => f.path === 'src/main.ts') || files[0];
-    if (preferredFile && !moduleEditor.current.visible) {
-      setCodeFileTab(preferredFile.path);
-      startModule(preferredFile, data.project.projectKey);
+    const preferredFile = files.find(f => f.path === (data.project.isModularTs ? 'src/main.ts' : 'game.mjs'));
+    // Opening during a switch can leave a clean buffer from the previous project.
+    // A template save already adopted the copy's key. Keep that buffer and its selection on the follow-up GET.
+    const editor = moduleEditor.current;
+    if (
+      !editor.visible ||
+      !editingModule.current ||
+      (!editor.dirty && editingModule.current.projectKey !== data.project.projectKey)
+    ) {
+      if (preferredFile) {
+        setCodeFileTab(preferredFile.path);
+        startModule(preferredFile, data.project.projectKey);
+      } else {
+        editingModule.current = null;
+        setCodeFileTab('');
+        setSourceEditorDraft('');
+      }
     }
     if (reloadCanvas) {
       setAtlasPreview(null);
@@ -4733,11 +4783,8 @@ export default function App() {
                             className="patch-diff-chip"
                             data-testid={`patch-chip-${pf.file}`}
                             onClick={() => {
-                              const found = (bundle?.sourceFiles || []).find((sf: any) => sf.path === pf.file);
-                              if (found) {
-                                setCodeFileTab(found.path);
-                                startModule(found, bundle.project.projectKey);
-                              }
+                              if (professionalFile(pf.file, bundle.project.isModularTs)) selectModule(pf.file);
+                              else setReferenceFile(pf.file);
                               setCodeModal(true);
                             }}
                             title="点击在多文件 TypeScript 模块编辑器中查看该模块"
@@ -7554,7 +7601,7 @@ export default function App() {
             data-testid="modular-code-modal"
           >
             <div className="modal-header">
-              <h2>源码 · 《{bundle?.project?.title}》</h2>
+              <h2>{moduleBundle ? `源码 · 《${moduleBundle.project.title}》` : '正在载入工程…'}</h2>
               <button type="button" disabled={savingModule} onClick={closeModule}>
                 ✕
               </button>
@@ -7574,15 +7621,24 @@ export default function App() {
               }}
             >
               <div
-                style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-secondary)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0,
+                  flex: '1 1 200px'
+                }}
+                title={moduleBundle?.project?.diskPath}
               >
-                本地工程路径（可直接用 Cursor / VS Code 打开，自带 <code>types/egret7-wing.d.ts</code> 类型补全）：
+                本地工程
                 <code style={{ marginLeft: 6, color: 'var(--accent-text)' }}>
-                  {bundle?.project?.diskPath || `games/${activeId}`}
+                  {moduleBundle?.project?.diskPath || `games/${activeId}`}
                 </code>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                {!bundle?.project?.isModularTs && (
+                {moduleBundle && !moduleBundle.project.isModularTs && (
                   <button
                     type="button"
                     data-testid="btn-upgrade-modular"
@@ -7597,7 +7653,7 @@ export default function App() {
                   type="button"
                   data-testid="btn-save-module"
                   className="btn-primary"
-                  disabled={savingModule}
+                  disabled={savingModule || !canWriteModule}
                   onClick={() => void handleSaveModuleFile()}
                 >
                   {moduleAction === 'upgrade' ? '正在拆分模块…' : savingModule ? '正在保存…' : '保存并刷新舞台'}
@@ -7606,28 +7662,48 @@ export default function App() {
             </div>
 
             <div className="module-explorer-split">
-              <div className="module-tree-list" role="tablist" aria-label="工程源码目录树">
-                {(bundle?.sourceFiles || []).map((sf: any) => (
-                  <button
-                    key={sf.path}
-                    type="button"
-                    data-testid={`tree-file-${sf.path}`}
-                    className={`module-tree-item ${codeFileTab === sf.path ? 'active' : ''}`}
-                    disabled={savingModule}
-                    onClick={() => {
-                      if (codeFileTab === sf.path) return;
-                      leaveModule(() => {
-                        setCodeFileTab(sf.path);
-                        startModule(sf, bundle.project.projectKey);
-                      });
-                    }}
-                  >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {sf.path}
-                    </span>
-                    <span style={{ fontSize: 10, opacity: 0.65 }}>{sf.lines}L</span>
-                  </button>
-                ))}
+              <div className="module-tree-list">
+                {moduleBundle?.project && (
+                  <React.Suspense fallback={<div role="status">正在打开工程代码…</div>}>
+                    <CodeExplorer
+                      key={moduleBundle.project.projectKey}
+                      project={moduleBundle.project}
+                      snapshot={moduleBundle.sourceFiles}
+                      busy={savingModule}
+                      active={codeFileTab}
+                      open={selectModule}
+                      initialRead={referenceFile}
+                    />
+                  </React.Suspense>
+                )}
+                <details className="module-settings" open={settingsFile(codeFileTab)}>
+                  <summary>配置与说明</summary>
+                  {(moduleBundle?.sourceFiles || [])
+                    .filter((sf: { path: string }) => settingsFile(sf.path) && sf.path !== 'wing.project.json')
+                    .map((sf: { path: string }) => (
+                      <button
+                        key={sf.path}
+                        type="button"
+                        data-testid={'tree-file-' + sf.path}
+                        title={sf.path}
+                        className={'module-tree-item' + (codeFileTab === sf.path ? ' active' : '')}
+                        disabled={savingModule}
+                        onClick={() => selectModule(sf.path)}
+                      >
+                        <span>{sf.path}</span>
+                      </button>
+                    ))}
+                </details>
+                <button
+                  type="button"
+                  data-testid="tree-file-wing.project.json"
+                  title="wing.project.json"
+                  className={'module-tree-item' + (codeFileTab === 'wing.project.json' ? ' active' : '')}
+                  disabled={savingModule || !moduleBundle}
+                  onClick={() => selectModule('wing.project.json')}
+                >
+                  工程设置 <small>wing.project.json</small>
+                </button>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
@@ -7640,16 +7716,17 @@ export default function App() {
                   }}
                 >
                   <span>
-                    当前编辑：<code>{codeFileTab}</code>
+                    当前编辑　<code>{(moduleBundle && codeFileTab) || '请选择文件'}</code>
                   </span>
-                  <span>AI 对话迭代时仅检索相关模块并注入局部 Search-Replace 补丁</span>
+                  <span>只读文件在独立窗口查看，保留当前草稿</span>
                 </div>
                 <textarea
                   data-testid="module-editor-textarea"
                   className="module-code-editor"
                   readOnly={moduleReadOnly}
+                  placeholder={moduleBundle?.project ? '请从工程代码中选择可编辑文件' : '正在载入工程…'}
                   spellCheck={false}
-                  value={sourceEditorDraft}
+                  value={moduleBundle ? sourceEditorDraft : ''}
                   onChange={e => setSourceEditorDraft(e.target.value)}
                 />
               </div>

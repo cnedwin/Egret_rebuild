@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/project/source-files.mjs",
+      "originRole": "First-party Wing project code explorer, file access boundaries and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/code-explorer.css",
+      "originRole": "First-party Wing project code explorer, file access boundaries and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/code-explorer-browser.test.mjs",
+      "originRole": "First-party Wing project code explorer, file access boundaries and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/code-explorer.test.mjs",
+      "originRole": "First-party Wing project code explorer, file access boundaries and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}
