@@ -455,12 +455,27 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
     }
     const result = await bounded(ready.promise, 'committed response');
     await whileHeld(result);
+    const verification = performance.now();
     resume.resolve();
     await toast.filter({ hasText: /保存失败|已保存|已自动为你克隆/ }).waitFor();
     assert.deepEqual(
       requests.map(r => r.method()),
       ['POST', 'GET']
     );
+    if (fork) {
+      const reply = await requests[1].response();
+      const status = reply?.status() ?? requests[1].failure()?.errorText ?? 'no response';
+      fork.t.diagnostic(
+        'Copy verification ' + status + ' after ' + Math.round(performance.now() - verification) + ' ms.'
+      );
+      assert.match(await toast.innerText(), /已自动为你克隆/);
+      assert.equal(status, 200);
+      const copy = await reply.json();
+      assert.equal(copy.projectKey, result.projectKey);
+      assert.equal(copy.bundle.project.id, result.projectId);
+      assert.equal(copy.bundle.bible, text);
+      assert.ok(!Object.hasOwn(copy, 'projects') && !Object.hasOwn(copy, 'workspace'));
+    }
     const operation = requests[0].headers()['x-wing-operation'];
     assert.ok(operation);
     assert.equal(requests[1].headers()['x-wing-operation'], operation);
@@ -487,6 +502,28 @@ test('a lost receipt verifies the saved text without resubmission or clearing la
   assert.match(await editor.card.innerText(), /未保存/);
   assert.equal(await editor.input.inputValue(), next);
   assert.equal((await saveAndRead(editor, next)).baseBible, first);
+  await editor.checkStage();
+});
+
+test('a slow verification read preserves later typing and resolves without repeating the write', { skip }, async t => {
+  const editor = await openEditor(t);
+  const text = '落盘后再核实一次';
+  const next = '核实期间也能编辑';
+  await editor.page.route(
+    save + '?*',
+    async route => {
+      await delay(4300);
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await loseReply(editor, save, text, async () => {
+    assert.equal(disk(), text);
+    await editor.input.fill(next);
+  });
+  assert.match(await editor.toast.innerText(), /已保存上一稿/);
+  assert.equal(await editor.input.inputValue(), next);
+  assert.equal((await saveAndRead(editor, next)).baseBible, text);
   await editor.checkStage();
 });
 
@@ -533,6 +570,11 @@ test('a lost first template receipt follows only the operation’s copy and keep
   // Keep the full game and its backup. Let the real preview finish loading, then pause it so software
   // rendering and the initial asset requests don't compete with the copy or its verification read.
   await pauseGame(editor.page);
+  const refreshes = [];
+  editor.page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/bootstrap' || path === '/api/workspace') refreshes.push(path);
+  });
   const first = '首次保存模板',
     next = '在副本中继续';
   const result = await loseReply(
@@ -565,6 +607,8 @@ test('a lost first template receipt follows only the operation’s copy and keep
   assert.equal(stored.status(), 200);
   assert.equal(stored.request().postDataJSON().baseBible, first);
   assert.equal(fs.readFileSync(copy, 'utf8'), next);
+  assert.ok(!refreshes.includes('/api/bootstrap'), 'a copy announcement must not bootstrap the editor again');
+  assert.ok(refreshes.includes('/api/workspace'), 'other windows need a catalog refresh');
 });
 
 test('a malformed success and an unavailable verification endpoint both leave the draft intact', { skip }, async t => {

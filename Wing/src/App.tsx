@@ -393,6 +393,14 @@ export default function App() {
     () => openBundle.current?.project?.projectKey,
     (result, continued) => {
       if (result.autoForked) {
+        // A verified readback already contains the playable copy, even if the catalog is still in flight.
+        if (!result.projects && result.bundle?.project) {
+          const copy = result.bundle.project;
+          const include = (items: ProjectMeta[]) => [copy, ...items.filter(item => item.id !== copy.id)];
+          setProjects(include);
+          setWorkspaceCatalog(previous => ({ ...previous, userProjects: include(previous.userProjects) }));
+          if (modeRef.current !== 'retro') preparedProject.current = result.bundle;
+        }
         syncAutoFork(result);
         return;
       }
@@ -1421,7 +1429,7 @@ export default function App() {
     }
   }
 
-  const geneSwitch = useRef<any>(null);
+  const preparedProject = useRef<any>(null);
   async function openGeneVersion(id: string, scope: string) {
     if (!id || !scope || projectBusy) return;
     setGeneBusy(true);
@@ -1431,7 +1439,7 @@ export default function App() {
       const data = await res.json();
       if (activeIdRef.current !== activeId) return;
       if (data?.geneLab?.scope !== scope || data?.project?.id !== id) throw new Error('工程身份有变化，已取消切换。');
-      geneSwitch.current = data;
+      preparedProject.current = data;
       setBundle(data);
       setActiveId(id);
     } catch (err: any) {
@@ -1445,8 +1453,8 @@ export default function App() {
     const session = projectReads.current;
     const read = session.begin();
     const current = () => activeIdRef.current === id && session === projectReads.current && session.current(read);
-    let data = geneSwitch.current;
-    geneSwitch.current = null;
+    let data = preparedProject.current;
+    preparedProject.current = null;
     if (data?.project?.id !== id) {
       try {
         const res = await fetch('/api/projects/' + encodeURIComponent(id));
@@ -1999,6 +2007,31 @@ export default function App() {
     let unmounted = false;
     let reconnectTimer: number | null = null;
     let currentWs: WebSocket | null = null;
+    let catalogRequest = 0;
+
+    // Announcements in other windows update the list only. A late list must never navigate this editor.
+    const refreshCatalog = async (ws: WebSocket) => {
+      const request = ++catalogRequest;
+      const session = projectReads.current;
+      try {
+        const response = await fetch('/api/workspace', { cache: 'no-store' });
+        if (!response.ok) return;
+        const catalog = await response.json();
+        if (unmounted || wsRef.current !== ws || request !== catalogRequest || projectReads.current !== session) return;
+        const listed: ProjectMeta[] = catalog.allProjects;
+        const active = activeIdRef.current;
+        const owner = openBundle.current?.project;
+        if (
+          !Array.isArray(listed) ||
+          (active && !listed.some(p => p.id === active && (owner?.id !== active || p.projectKey === owner.projectKey)))
+        )
+          return;
+        setProjects(listed);
+        setWorkspaceCatalog(catalog);
+      } catch {
+        // A directory refresh is best effort. A save is confirmed only by its own result.
+      }
+    };
 
     const connect = () => {
       if (unmounted) return;
@@ -2056,7 +2089,7 @@ export default function App() {
           if (msg.event === 'download-work') {
             downloads?.receive(msg.id, msg.label);
           } else if (msg.event === 'project-created' || (msg.event === 'project-forked' && msg.follow === false)) {
-            void loadBootstrap();
+            void refreshCatalog(ws);
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
             // Only the generation response identifies the copy that received this slot.
             const generating = pendingSlots.current.some(job => job.source === curId);

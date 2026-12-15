@@ -2957,15 +2957,14 @@ export async function createWingServer(options = {}) {
           const bible = memory.getBible(target.id);
           const saved = { projectId: target.id, projectKey: key, bible, operation };
           if (!source.isTemplate) return saved;
-          const workspaceData = workspace.listCatalog();
-          return {
-            ...saved,
-            autoForked: true,
-            bundle: loadProjectBundle(target.id),
-            workspace: workspaceData,
-            projects: workspaceData.allProjects
-          };
+          // Use the already verified directory under this read. Do not resolve it a second time.
+          return { ...saved, autoForked: true, bundle: readBundle(target.id, target) };
         });
+        // Older clients expect the catalog too. Never enumerate unrelated folders under a document lock.
+        if (source.isTemplate && parsedUrl.searchParams.get('view') !== 'project') {
+          const catalog = workspace.listCatalog();
+          Object.assign(result, { workspace: catalog, projects: catalog.allProjects });
+        }
         res.setHeader('Cache-Control', 'no-store');
         sendJson(res, 200, result);
         return;

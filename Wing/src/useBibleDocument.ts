@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { workbenchFetch as fetch } from './workbench/request';
+import { beginWork } from './WorkProgress';
 import { useBibleRecovery } from './workbench/bible-recovery';
 import { useRef, useState, type RefObject } from 'react';
 import { editDraft, finishSave, savedTarget, type BibleDraft, type ProjectReads } from './project-documents';
@@ -69,12 +70,18 @@ export function useBibleDocument(
         // Only transport failure is ambiguous. An explicit rejection never becomes a success by readback.
         if ((response && !response.ok) || !(error instanceof TypeError)) throw error;
         uncertain = true;
-        response = await fetch('/api/memory/bible?projectId=' + encodeURIComponent(sent.id), {
-          headers,
-          cache: 'no-store',
-          signal: AbortSignal.timeout(4000)
-        });
-        result = await response.json();
+        // One read may also have to assemble the first playable copy. Never retry the write.
+        const work = beginWork('正在核实设定集保存结果');
+        try {
+          response = await fetch('/api/memory/bible?projectId=' + encodeURIComponent(sent.id) + '&view=project', {
+            headers,
+            cache: 'no-store',
+            signal: AbortSignal.timeout(12000)
+          });
+          result = await response.json();
+        } finally {
+          work.finish();
+        }
         if (!response.ok || result?.operation !== operation || !savedTarget(sent, result))
           throw Error('未能核实保存结果，请先检查工程内容。');
       }
