@@ -6918,7 +6918,10 @@ function createWingController(mode, initialConfig, kit = null) {
       if (runtime.ring.length > RING_FRAMES) runtime.ring.shift();
     }
 
-    if (runtime.frameCount % SNAPSHOT_STRIDE === 0 && runtime.rawGame?.canvas) {
+    // Only Wing's asset dock requests less automatic readback and reporting.
+    // Keep every game tick, replay sample and requested capture at full fidelity.
+    const studioStride = runtime.browsingAssets && !runtime.replaying && !runtime.pausedByStudio ? 3 : 1;
+    if (runtime.frameCount % (SNAPSHOT_STRIDE * studioStride) === 0 && runtime.rawGame?.canvas) {
       captureThumb(null);
     }
 
@@ -7305,7 +7308,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
     }
 
-    if (runtime.frameCount % 12 === 0) {
+    if (runtime.frameCount % (12 * studioStride) === 0) {
       const holderCount = countSlotHolders();
       const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + holderCount);
       const vramMb = Number((6.4 + svgRasterCache.size * 0.28 + holderCount * 0.35 + entities.size * 0.04).toFixed(1));

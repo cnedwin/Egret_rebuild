@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { beginWork } from './WorkProgress';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { drivesArtwork, editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
 import {
@@ -159,6 +160,7 @@ function RigProject({
     setBusy(true);
     setNotice('');
     setError('');
+    const work = beginWork('正在打包骨骼动画');
     try {
       const params = new URLSearchParams({ slotId: source.slotId, version: source.version });
       const response = await fetch('/api/projects/' + encodeURIComponent(projectId) + '/export/bones.zip?' + params, {
@@ -185,6 +187,7 @@ function RigProject({
     } catch (e) {
       if (!abort.signal.aborted) setError(message(e));
     } finally {
+      work.finish();
       if (!abort.signal.aborted) setBusy(false);
     }
   }

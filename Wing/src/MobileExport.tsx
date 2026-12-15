@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { beginWork } from './WorkProgress';
 import React, { useEffect, useState } from 'react';
 import { StoreReview } from './StoreReview';
 
@@ -218,6 +219,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     };
   }, [route, task, retry, desktop, revision]);
   async function act(kind: 'project' | 'build' | 'show') {
+    const work = kind === 'project' ? beginWork('正在打包移动端项目') : null;
     setPending(true);
     setProblem('');
     try {
@@ -243,6 +245,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     } catch (err) {
       setProblem((err as Error).message);
     } finally {
+      work?.finish();
       setPending(false);
     }
   }

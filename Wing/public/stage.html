@@ -999,6 +999,8 @@
         await ctrl.grantTestSave(msg.patch || { coins: 1000 });
       } else if (msg.type === 'reset-save') {
         await ctrl.resetSave();
+      } else if (msg.type === 'asset-workspace' && window.parent !== window) {
+        ctrl.runtime.browsingAssets = msg.active === true;
       } else if (msg.type === 'set-lowend-sim') {
         ctrl.setLowEndSim(Boolean(msg.enabled));
       } else if (msg.type === 'slot-update') {

@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.work-progress {
+  position: fixed;
+  z-index: 2100;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-panel) 89%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 40px rgb(0 14 24 / 20%);
+  color: var(--text-main);
+  pointer-events: none;
+  user-select: none;
+}
+
+.work-progress-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.work-progress-heading svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.work-progress-heading span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.work-progress-heading small {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.work-progress-heading strong {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.work-progress-track {
+  height: 5px;
+  margin-top: 13px;
+  overflow: hidden;
+  background: var(--cyan-glow);
+  border-radius: 5px;
+}
+
+.work-progress-track > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-fill);
+}
+
+.work-progress-track:not([aria-valuenow]) > div {
+  width: 36%;
+  animation: work-progress-sweep 1.25s ease-in-out infinite alternate;
+}
+
+@keyframes work-progress-sweep {
+  to {
+    transform: translateX(177.77%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-progress-track:not([aria-valuenow]) > div {
+    animation: none;
+    width: 100%;
+    background: repeating-linear-gradient(120deg, var(--accent-fill) 0 3px, transparent 3px 8px);
+  }
+}

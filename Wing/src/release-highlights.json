@@ -1,0 +1,107 @@
+[
+  {
+    "version": "1.0.7",
+    "points": [
+      {
+        "en": "Start with a playable draft from one prompt or follow a guided workflow.",
+        "zh": "一句话生成可玩的初版，也可以分步制作。"
+      },
+      {
+        "en": "Replay inputs and check the final state in Echoes Beneath the Ice and Kitewake.",
+        "zh": "《冰下还声》和《霞渡放鸢》支持操作回放和终点状态检查。"
+      },
+      {
+        "en": "Mobile exports default to native RSDK projects. Offline H5 remains available.",
+        "zh": "移动端默认导出 RSDK 原生工程，也可选择离线 H5。"
+      },
+      {
+        "en": "Check camera framing during 3D playtests.",
+        "zh": "3D 试玩时可以检查镜头取景。"
+      }
+    ]
+  },
+  {
+    "version": "1.0.6",
+    "points": [
+      {
+        "en": "Compare values across columns, edit them in batches and playtest the result.",
+        "zh": "对照配表中的整列数值，批量调参后直接试玩。"
+      },
+      {
+        "en": "Rotate GLB previews, refine individual parts and undo changes.",
+        "zh": "旋转预览 GLB 模型，逐个部件精修，随时撤销。"
+      },
+      {
+        "en": "Track automatic 3D quality changes in the performance panel.",
+        "zh": "性能面板可查看 3D 画质的自动调整。"
+      },
+      {
+        "en": "Prepare Android, HarmonyOS and iOS projects on desktop.",
+        "zh": "在桌面端准备 Android、鸿蒙和 iOS 工程。"
+      }
+    ]
+  },
+  {
+    "version": "1.0.5",
+    "points": [
+      {
+        "en": "All twelve templates now use Egret Engine 7.2.4.",
+        "zh": "12 款模板全部升级到白鹭引擎 7.2.4。"
+      },
+      {
+        "en": "Custom touch controls can switch fingers and resume dragging after a pinch.",
+        "zh": "自定义触控支持中途换指，双指缩放后可继续拖动。"
+      },
+      {
+        "en": "Record and replay touch input frame by frame.",
+        "zh": "可录制触控轨迹，逐帧回放操作。"
+      },
+      {
+        "en": "Add soft contact shadows and align the feet of 3D characters with slopes.",
+        "zh": "3D 角色可使用接触软阴影，双脚可贴合坡面。"
+      }
+    ]
+  },
+  {
+    "version": "1.0.4",
+    "points": [
+      {
+        "en": "Update the desktop app without downloading the full installer.",
+        "zh": "桌面端可单独更新应用内容，无需重新下载整个安装包。"
+      },
+      {
+        "en": "Wing rolls back automatically after two failed launches of an update.",
+        "zh": "更新后连续两次启动失败，自动回退到上一版本。"
+      },
+      {
+        "en": "Improved support for importing Spine animations and texture atlases.",
+        "zh": "改进 Spine 动画和图集的导入。"
+      },
+      {
+        "en": "Use new UI prefabs for portrait games.",
+        "zh": "新增适合竖屏游戏的界面预制件。"
+      }
+    ]
+  },
+  {
+    "version": "1.0.3",
+    "points": [
+      {
+        "en": "Restore TypeScript modules from project snapshots.",
+        "zh": "恢复项目快照时一并还原 TypeScript 模块。"
+      },
+      {
+        "en": "Replacing a shared texture updates every character using that slot.",
+        "zh": "更换一处共享贴图，使用该槽位的角色同步更新。"
+      },
+      {
+        "en": "Lanterns of the Five responds to live edits to card data and player health.",
+        "zh": "《五行照夜》可实时预览卡牌配表和体力调整。"
+      },
+      {
+        "en": "All twelve offline templates now use Egret Engine 7.2.2.",
+        "zh": "12 款离线模板全部升级到白鹭引擎 7.2.2。"
+      }
+    ]
+  }
+]

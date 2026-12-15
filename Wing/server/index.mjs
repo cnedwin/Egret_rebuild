@@ -864,6 +864,21 @@ export async function createWingServer(options = {}) {
         res.writeHead(400).end();
         return;
       }
+      const downloadId = parsedUrl.searchParams.get('wingWork');
+      if (
+        req.method === 'GET' &&
+        /^[0-9a-f]{24}-\d{1,12}$/.test(downloadId || '') &&
+        /^\/api\/projects\/[^/]+\/export\/(?:[\w-]+\.zip|playable\.html)$/.test(pathname)
+      ) {
+        const label = pathname.endsWith('/backup.zip')
+          ? '正在压缩项目备份'
+          : pathname.endsWith('.zip')
+            ? '正在打包导出文件'
+            : '正在生成单文件试玩包';
+        // The response closes on success, rejection and interrupted native downloads.
+        res.once('close', () => broadcast('download-work', { id: downloadId, label: '' }));
+        broadcast('download-work', { id: downloadId, label });
+      }
       const owner = req.headers['x-wing-project-key'];
       const ownerMatch = /^\/api\/projects\/([^/]+)/.exec(pathname);
       if (owner !== undefined && ownerMatch) editorProject(workspace, ownerMatch[1], owner);

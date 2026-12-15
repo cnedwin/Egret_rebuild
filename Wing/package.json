@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "node server/index.mjs --dev",
     "start": "node bin/egret-wing.mjs",
-    "build": "vite build",
+    "build": "vite build && node scripts/release-highlights.mjs",
+    "release:highlight": "node scripts/release-highlights.mjs --add",
     "build:desktop": "node scripts/build-desktop.mjs",
     "pack:ota": "node scripts/pack-ota.mjs",
     "typecheck": "tsc --noEmit",

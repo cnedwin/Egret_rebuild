@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/src/AssetWindow.tsx",
+      "originRole": "First-party Egret Wing asset panel components for measured card heights, visible media and focused controls, with one observer for the desktop or narrow layout. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/asset-window.test.mjs",
+      "originRole": "First-party Egret Wing headless browser regression using an isolated template copy, an offline MotionForge character, controlled pending requests and a local review receipt to check preview lifetime, interaction and workbench reporting. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

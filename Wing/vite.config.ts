@@ -12,6 +12,15 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      name: 'wing-release-highlights',
+      apply: 'build',
+      async transformIndexHtml() {
+        const { readHighlights, highlightsId } = await import('./scripts/release-highlights.mjs');
+        const rows = readHighlights(import.meta.dirname);
+        return [{ tag: 'meta', attrs: { name: 'wing-highlights', content: highlightsId(rows) }, injectTo: 'head' }];
+      }
+    },
+    {
       name: 'egret-distribution-notices',
       // Snapshot notices in `configResolved` BEFORE Vite's `emptyOutDir: true` wipes `dist/vendor/...`.
       async configResolved() {

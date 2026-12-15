@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Browse large Wing asset collections with fewer live previews",
+    "body": "Wing loads nearby images and animation previews, releases them as you scroll away and retains focused controls and provider choices. Generation status follows each project and slot. The asset tab reduces automatic timeline capture and performance reporting while preserving game updates and input recording."
+  },
+  "zh": {
+    "title": "Wing 资产面板按需加载预览",
+    "body": "滚动浏览大量资产时，Wing 只在卡片附近加载图片和动画，滚远后释放预览，保留正在操作的表单和已选服务。各项目的槽位分别显示生成状态。资产面板打开时减少自动截图和性能上报，游戏更新与输入记录照常进行。"
+  }
+}

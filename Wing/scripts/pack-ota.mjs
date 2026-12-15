@@ -10,6 +10,7 @@
  * Signing key:
  *   Reads Ed25519 PKCS#8 PEM from `WING_OTA_SIGNING_KEY` or `WING_OTA_SIGNING_KEY_FILE`.
  */
+import { readHighlights, verifyBuiltHighlights } from './release-highlights.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,13 +43,17 @@ const privateKeyPem = keyFile ? fs.readFileSync(path.resolve(keyFile), 'utf8') :
 
 const pkg = JSON.parse(fs.readFileSync(path.join(WING_ROOT, 'package.json'), 'utf8'));
 const targetVersion = version || pkg.version;
+const history = readHighlights(WING_ROOT);
+if (channel === 'stable' && targetVersion !== history[0].version)
+  throw Error('Stable OTA version must match Wing release highlights.');
+verifyBuiltHighlights(WING_ROOT, history);
 const zipFileName = `EgretWing-OTA-${targetVersion}.zip`;
 const patchUrl = readArg('--patch-url', `./${zipFileName}`);
 
 const built = packAppLayerHotUpdate(WING_ROOT, {
   version: targetVersion,
   channel,
-  notes,
+  notes: notes || (channel === 'stable' ? history[0].points.map(point => '• ' + point.zh).join('\n') : ''),
   privateKeyPem,
   patchUrl
 });

@@ -74,6 +74,8 @@ export async function packSnapshot(source, provenance, output, stage) {
   assert.equal(process.version, 'v' + manifest.engines.node);
   npm(wing, ['run', 'build']);
   const load = relative => import(pathToFileURL(path.join(wing, relative)).href);
+  const { verifyBuiltHighlights } = await load('scripts/release-highlights.mjs');
+  verifyBuiltHighlights(wing);
   const { OFFICIAL_TEMPLATE_IDS } = await load('server/workspace-manager.mjs');
   const { packEngineKnowledge } = await load('server/engine-knowledge.mjs');
   const { verifyDesktopEngine } = await load('scripts/verify-desktop-engine.mjs');
