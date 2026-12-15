@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
+import { useBibleRecovery } from './workbench/bible-recovery';
 import { useRef, useState, type RefObject } from 'react';
 import { editDraft, finishSave, savedTarget, type BibleDraft, type ProjectReads } from './project-documents';
 
@@ -19,6 +21,7 @@ export function useBibleDocument(
   const latest = useRef(drafts);
   latest.current = drafts;
   const key = source?.project?.projectKey;
+  useBibleRecovery(key, source?.bible, drafts, setDrafts, notify);
   const draft = key ? drafts.get(key) : undefined;
   const value = draft?.text ?? source?.bible ?? '';
 
@@ -27,8 +30,8 @@ export function useBibleDocument(
     setDrafts(previous => {
       const next = new Map(previous);
       const edit = editDraft(previous.get(key), source.bible, text);
+      next.delete(key);
       if (edit) next.set(key, edit);
-      else next.delete(key);
       return next;
     });
   }
@@ -50,13 +53,31 @@ export function useBibleDocument(
     setDrafts(previous => new Map(previous).set(key, { text: value, base, saving: true }));
     const current = () => reads.current === session && currentKey() === key;
     let result, destination: string | undefined, conflict: string | undefined;
+    let uncertain = false;
     try {
-      const response = await fetch('/api/memory/bible', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: sent.id, projectKey: key, baseBible: base, content: value })
-      });
-      result = await response.json().catch(() => null);
+      const operation = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const headers = { 'x-wing-operation': operation, 'x-wing-project-key': key };
+      let response: Response | undefined;
+      try {
+        response = await fetch('/api/memory/bible', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId: sent.id, projectKey: key, baseBible: base, content: value })
+        });
+        result = await response.json();
+      } catch (error) {
+        // Only transport failure is ambiguous. An explicit rejection never becomes a success by readback.
+        if ((response && !response.ok) || !(error instanceof TypeError)) throw error;
+        uncertain = true;
+        response = await fetch('/api/memory/bible?projectId=' + encodeURIComponent(sent.id), {
+          headers,
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000)
+        });
+        result = await response.json();
+        if (!response.ok || result?.operation !== operation || !savedTarget(sent, result))
+          throw Error('未能核实保存结果，请先检查工程内容。');
+      }
       if (
         response.status === 409 &&
         result?.code === 'BIBLE_CONFLICT' &&
@@ -82,7 +103,9 @@ export function useBibleDocument(
       const target = follow && destination && !previous.has(destination) ? destination : key;
       const confirmed = destination === target ? value : undefined;
       const remaining =
-        conflict === undefined ? finishSave(pending, confirmed) : { ...pending, saving: false, conflict };
+        conflict !== undefined || (uncertain && confirmed === undefined)
+          ? { ...pending, saving: false, conflict }
+          : finishSave(pending, confirmed);
       if (remaining) next.set(target, remaining);
       return next;
     });

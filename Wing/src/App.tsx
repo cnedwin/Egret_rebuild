@@ -2,8 +2,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { AboutWing } from './AboutWing';
+import { ProjectHistory } from './workbench/ProjectHistory';
 import { ProjectReads } from './project-documents';
 import { useBibleDocument } from './useBibleDocument';
+import { useComposer } from './workbench/useComposer';
+import { useTuningDraft } from './workbench/useTuningDraft';
+import { workbenchFetch as fetch, voteForRestart, resumeWindow } from './workbench/request';
+import { useStageDelivery } from './workbench/useStageDelivery';
 import { downloadWork } from './download-work';
 import { WorkProgress, workFetch, beginWork } from './WorkProgress';
 import { ModelDesign } from './ModelDesign';
@@ -30,898 +35,48 @@ import { ServicesCard } from './ServicesCard';
 import { FrameReportPanel } from './FrameReportPanel';
 import { qualityLines, telemetryValue } from './frameReport';
 
+import {
+  type TuningParam,
+  type ProjectMeta,
+  type PinEntry,
+  type SparkEntry,
+  type CoDirectorCard,
+  type SelectedEntity,
+  type AttachmentItem,
+  type MarkPin,
+  type StageMarks,
+  NO_MARKS,
+  type MarkedFrame,
+  fileToAttachment,
+  type PendingBuild,
+  type StageDraft,
+  type BuildContext
+} from './workbench/documents';
+import {
+  type SparkChoices,
+  SPARK_CHOICE_GROUPS,
+  ANIMATION_HINTS,
+  type GuidedDraft,
+  GUIDED_STEPS,
+  GuidedWizard
+} from './creation/GuidedWizard';
+import { RoadmapEditor } from './creation/RoadmapEditor';
+import {
+  plainText,
+  newBuildId,
+  wasStopped,
+  slotKindFor,
+  mainModelNotice,
+  requestFailure,
+  checkedWhen
+} from './workbench/presentation';
+
 const RetroWorkspace = React.lazy(() => import('./RetroWorkspace'));
 type WingMode = 'simple' | 'pro' | 'retro';
 
 // Unmount the active game and its tools while the retro editors own the preview.
 function StageAndDesk({ active, children }: { active: boolean; children: React.ReactNode }) {
   return active ? <main className="wing-main">{children}</main> : null;
-}
-
-interface TuningParam {
-  key: string;
-  label: string;
-  group?: string;
-  min: number;
-  max: number;
-  step: number;
-  value: number;
-}
-
-interface TuningDoc {
-  schemaVersion: number;
-  parameters: TuningParam[];
-  presets?: Array<{ id: string; label: string; values: Record<string, number> }>;
-}
-
-interface ProjectMeta {
-  id: string;
-  projectKey?: string;
-  updatedAt?: string;
-  title: string;
-  subtitle: string;
-  mode: '2d' | '3d';
-  aspect: '16:9' | '9:16';
-  width: number;
-  height: number;
-  controls: string;
-  brief: string;
-  revision: number;
-  synthesizedBy?: string;
-  migratedFrom?: string;
-  forkedFrom?: string;
-  isTemplate?: boolean;
-  readOnly?: boolean;
-  storageSource?: string;
-  diskPath?: string;
-  isModularTs?: boolean;
-  backupCount?: number;
-  /** Of an official template: with a reading guide; with a picture of its play. */
-  hasGuide?: boolean;
-  hasCover?: boolean;
-  /** Of an official template: its wow moment, and the skeleton it is the example of. */
-  wow?: { zh?: string; en?: string };
-  exampleOf?: string;
-}
-
-interface PinEntry {
-  key: string;
-  value: number | string | boolean;
-  reason: string;
-  pinnedAt: string;
-}
-
-interface SparkEntry {
-  replay?: Record<string, unknown>;
-  revision?: number;
-  id: string;
-  projectId?: string | null;
-  text: string;
-  scene: string;
-  snapshotDataUrl?: string | null;
-  mediaDataUrl?: string | null;
-  momentTime?: number | null;
-  entityLabel?: string | null;
-  status: 'inbox' | 'adopted' | 'archived';
-  createdAt: string;
-}
-
-interface CoDirectorCard {
-  id: string;
-  kind: string;
-  badge: string;
-  title: string;
-  reason: string;
-  actionPrompt?: string;
-  sparkId?: string;
-  /** The index in the game's plan of the milestone a roadmap card builds. */
-  milestone?: number;
-  /** The gameplay gene a gene card offers. */
-  geneId?: string;
-  pinSuggestion?: { key: string; value: number; label: string };
-}
-
-interface SelectedEntity {
-  id: string;
-  label: string;
-  role: string;
-  kind: string;
-  source: string;
-  tunableKeys?: string[];
-  props?: Record<string, number>;
-  isUiWidget?: boolean;
-  uiSpec?: Record<string, any>;
-}
-
-interface AttachmentItem {
-  name: string;
-  mimeType: string;
-  dataUrl: string;
-}
-
-/** A numbered pin the creator put on the paused stage; `x`, `y` are stage design coordinates. */
-interface MarkPin {
-  id: string;
-  n: number;
-  x: number;
-  y: number;
-  entity: { id?: string; label: string; source?: string; role?: string } | null;
-}
-
-/** What is drawn on the paused stage: how many strokes, and the pins in the order they are numbered. */
-interface StageMarks {
-  strokes: number;
-  pins: MarkPin[];
-}
-
-const NO_MARKS: StageMarks = { strokes: 0, pins: [] };
-
-/** The frame the stage captured with the marks drawn into it. */
-interface MarkedFrame {
-  image: string;
-  width: number;
-  height: number;
-  time: number;
-}
-
-function fileToAttachment(file: File): Promise<AttachmentItem> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve({
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        dataUrl: String(reader.result || '')
-      });
-    reader.onerror = () => reject(new Error('读取文件失败'));
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
- * A request this workbench sent that starts a build: the build's id, which the server takes, and when it was sent,
- * for the clock before the server tells of the build.
- */
-interface PendingBuild {
-  id: string;
-  startedAt: number;
-}
-
-/**
- * The version a build is still making, as the stage plays it (制作中): the build, the copy it works in as it was when
- * the creator switched to it or last refreshed it, and when that was.
- */
-interface StageDraft {
-  owner: string;
-  buildId: string;
-  studioId: string;
-  loadedAt: number;
-  token: number;
-}
-
-/** The kinds of request that start a build, one of each at a time from this workbench. */
-type BuildContext = 'create' | 'guided' | 'edit' | 'heal';
-
-/** Words Wing shows in its own chrome, without the picture characters some of them arrive with. */
-function plainText(text: string) {
-  return String(text ?? '')
-    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-/** A new build's id, which the server takes for its own. */
-function newBuildId() {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `build-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  }
-}
-
-/** The answer of a request stopped by the creator: no failure, the game as it was. */
-function wasStopped(status: number, data: any) {
-  return status === 409 && data?.code === 'BUILD_STOPPED';
-}
-
-/** What the creator picks for a new game; `auto` leaves it to the description. */
-interface SparkChoices {
-  dimension: 'auto' | '2d' | '3d';
-  orientation: 'auto' | 'landscape' | 'portrait';
-  animation: 'auto' | 'static' | 'frames' | 'bones' | 'spine';
-  /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
-  build: 'core' | 'whole';
-}
-
-/** The picks the new-game window offers, as groups of buttons. */
-const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [string, string][] }[] = [
-  {
-    key: 'dimension',
-    label: '维度',
-    options: [
-      ['auto', '自动'],
-      ['2d', '2D'],
-      ['3d', '3D']
-    ]
-  },
-  {
-    key: 'orientation',
-    label: '画面',
-    options: [
-      ['auto', '自动'],
-      ['landscape', '横屏 16:9'],
-      ['portrait', '竖屏 9:16']
-    ]
-  },
-  {
-    key: 'animation',
-    label: '主角动画',
-    options: [
-      ['auto', '自动'],
-      ['static', '静态图'],
-      ['frames', '四态序列帧'],
-      ['bones', '白鹭龙骨'],
-      ['spine', 'Spine（第三方）']
-    ]
-  },
-  {
-    key: 'build',
-    label: '搭建',
-    options: [
-      ['core', '先做核心玩法'],
-      ['whole', '一次做完整个游戏']
-    ]
-  }
-];
-
-const ANIMATION_HINTS: Record<SparkChoices['animation'], string> = {
-  auto: '由 Agent 按玩法选择。动作丰富、需要换装或表情的角色，建议选白鹭龙骨。',
-  static: '主角使用一张静态图，适合只需平移、旋转或缩放的角色。',
-  frames: '按待机、移动等状态切换序列帧，适合逐帧绘制的角色。',
-  bones: '白鹭龙骨支持动作叠加、表情和换装，可在「复古」模式继续编辑。',
-  spine: 'Spine 4.3 使用独立播放器。请核对授权。RSDK 原生打包须另配游戏入口。'
-};
-
-/** The steps of a guided creation, as the workbench shows them; the last writes the game. */
-type GuidedStepKey = 'doc' | 'style' | 'hero' | 'cast' | 'mode' | 'music' | 'build';
-type GuidedOptionStep = 'style' | 'hero' | 'cast' | 'mode' | 'music';
-
-interface GuidedOption {
-  id: string;
-  name: string;
-  desc: string;
-  imageUrl?: string;
-  audioUrl?: string;
-  palette?: string[];
-  rules?: string;
-  controls?: string;
-  upload?: boolean;
-}
-
-interface GuidedStepState {
-  options: GuidedOption[];
-  uploads: GuidedOption[];
-  picked: string | null;
-  notes: string;
-}
-
-interface GuidedPerson {
-  name: string;
-  desc: string;
-}
-
-/** A guided creation as the server describes it: what is settled, what each step offers and what is still missing. */
-interface GuidedDraft {
-  id: string;
-  brief: string;
-  doc: { title: string; text: string; hero: GuidedPerson; others: GuidedPerson[] } | null;
-  docConfirmed: boolean;
-  docNotes: string;
-  docUploads: GuidedOption[];
-  briefUploads: GuidedOption[];
-  steps: Record<GuidedOptionStep, GuidedStepState>;
-  skipped: string[];
-  missing: string[];
-  ready: boolean;
-}
-
-const GUIDED_STEPS: { key: GuidedStepKey; label: string; title: string; hint: string; wait: string }[] = [
-  {
-    key: 'doc',
-    label: '设定文档',
-    title: '游戏设定文档',
-    hint: '读一读 AI 写的设定，可以直接修改；也可以写下补充要求，让 AI 按它重写。',
-    wait: 'AI 正在写游戏设定文档，通常要一两分钟。'
-  },
-  {
-    key: 'style',
-    label: '美术风格',
-    title: '选择美术风格',
-    hint: '选一种美术风格，它的样图会作为后面所有画面的参考。也可以上传你自己的风格参考图并选它。',
-    wait: 'AI 正在构思 5 种美术风格并逐张画出样图，通常要几分钟。'
-  },
-  {
-    key: 'hero',
-    label: '主角',
-    title: '选择主角设定',
-    hint: '三版主角都按选定的美术风格画出。2D 游戏里，透明背景的主角图会直接成为游戏中的主角。',
-    wait: 'AI 正在按选定的风格画 3 版主角，通常要几分钟。'
-  },
-  {
-    key: 'cast',
-    label: '其他角色',
-    title: '选择其他主要角色',
-    hint: '每一版都把其他主要角色画在一起，比例和主角一致。',
-    wait: 'AI 正在按选定的风格和主角画 3 版其他主要角色，通常要几分钟。'
-  },
-  {
-    key: 'mode',
-    label: '核心玩法',
-    title: '选择核心玩法',
-    hint: '第一种是设定文档里的玩法，其余是它的不同做法。',
-    wait: 'AI 正在构思 3 到 5 种核心玩法，通常要一两分钟。'
-  },
-  {
-    key: 'music',
-    label: '音乐',
-    title: '选择音乐风格',
-    hint: '试听后选一种，它会成为游戏的背景音乐，游戏打开后自动循环播放。',
-    wait: 'AI 正在构思 3 种音乐风格并谱写试听小样，通常要一两分钟。'
-  },
-  {
-    key: 'build',
-    label: '生成游戏',
-    title: '按你的选择生成游戏',
-    hint: '确认下面的设定。AI 会按它们编写可玩的游戏，选定的图片和音乐都会用上。',
-    wait: 'AI 正在按你选定的设定编写游戏，通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。'
-  }
-];
-
-const GUIDED_ORDER = GUIDED_STEPS.map(step => step.key);
-
-/** The first step a guided creation has not settled: where the creator comes back to it. */
-function firstOpenGuidedStep(draft: GuidedDraft): GuidedStepKey {
-  return GUIDED_ORDER.find(step => draft.missing.includes(step)) ?? 'build';
-}
-
-/** The step after or before `step`, past a step the draft skips. */
-function guidedNeighbour(step: GuidedStepKey, draft: GuidedDraft, by: 1 | -1): GuidedStepKey {
-  let at = GUIDED_ORDER.indexOf(step) + by;
-  while (GUIDED_ORDER[at] && draft.skipped.includes(GUIDED_ORDER[at])) at += by;
-  return GUIDED_ORDER[Math.max(0, Math.min(GUIDED_ORDER.length - 1, at))];
-}
-
-/** The option a step has settled on, one of the creator's own pictures included. */
-function guidedChosen(draft: GuidedDraft, step: GuidedOptionStep) {
-  const state = draft.steps[step];
-  return [...state.options, ...state.uploads].find(option => option.id === state.picked) ?? null;
-}
-
-/**
- * A guided creation, step by step: the design document, then a pick from what the AI offers for the art style, the
- * main character, the other main characters, the core play and the music, then the game. At each step the creator may
- * write what they want changed or add pictures and have the AI offer again. `call` sends a request, showing `running`
- * while the AI works when it is given what the creator waits for.
- */
-function GuidedWizard({
-  draft,
-  busy,
-  running,
-  call,
-  onBuilt,
-  onDiscard
-}: {
-  draft: GuidedDraft;
-  busy: boolean;
-  running: React.ReactNode;
-  call: (path: string, body: unknown, wait?: string) => Promise<any>;
-  onBuilt: (data: any) => void;
-  onDiscard: () => void;
-}) {
-  const opening = firstOpenGuidedStep(draft);
-  const [view, setView] = useState<GuidedStepKey>(opening);
-  const [selected, setSelected] = useState<string | null>(
-    opening === 'doc' || opening === 'build' ? null : draft.steps[opening].picked
-  );
-  const [notes, setNotes] = useState(
-    opening === 'doc' ? draft.docNotes : opening === 'build' ? '' : draft.steps[opening].notes
-  );
-  const [docTitle, setDocTitle] = useState(draft.doc?.title ?? '');
-  const [docText, setDocText] = useState(draft.doc?.text ?? '');
-  const [error, setError] = useState('');
-  // A picture the creator opened to look at closely.
-  const [zoomed, setZoomed] = useState<GuidedOption | null>(null);
-  useEffect(() => {
-    if (!zoomed) return;
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && setZoomed(null);
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [zoomed]);
-  const base = `/api/guided/${draft.id}`;
-  const step = GUIDED_STEPS.find(item => item.key === view)!;
-  const optionStep = view !== 'doc' && view !== 'build' ? (view as GuidedOptionStep) : null;
-  const state = optionStep ? draft.steps[optionStep] : null;
-  const pictureStep = view === 'style' || view === 'hero' || view === 'cast';
-  const furthest = GUIDED_ORDER.indexOf(firstOpenGuidedStep(draft));
-
-  // What a step shows when it is opened or offered anew: its pick, the creator's words and the document.
-  const show = (next: GuidedStepKey, from: GuidedDraft) => {
-    setView(next);
-    setSelected(next === 'doc' || next === 'build' ? null : from.steps[next].picked);
-    setNotes(next === 'doc' ? from.docNotes : next === 'build' ? '' : from.steps[next].notes);
-    setDocTitle(from.doc?.title ?? '');
-    setDocText(from.doc?.text ?? '');
-    setError('');
-  };
-  const send = async (path: string, body: unknown, wait?: string) => {
-    setError('');
-    try {
-      return await call(path, body, wait);
-    } catch (err: any) {
-      setError(err?.message || '请求失败');
-      return null;
-    }
-  };
-  const offerAgain = async () => {
-    const doc = view === 'doc' ? { doc: { title: docTitle, text: docText } } : {};
-    const data = await send(`${base}/generate`, { step: view, notes, ...doc }, step.wait);
-    if (data) show(view, data.draft);
-  };
-  const goOn = async () => {
-    let next = draft;
-    if (view === 'doc') {
-      const data = await send(`${base}/pick`, { step: 'doc', doc: { title: docTitle, text: docText } });
-      if (!data) return;
-      next = data.draft;
-    } else if (optionStep) {
-      const data = await send(`${base}/pick`, { step: optionStep, option: selected });
-      if (!data) return;
-      next = data.draft;
-    }
-    const following = guidedNeighbour(view, next, 1);
-    show(following, next);
-    if (following !== 'build' && following !== 'doc' && !next.steps[following].options.length) {
-      const wait = GUIDED_STEPS.find(item => item.key === following)!.wait;
-      const data = await send(`${base}/generate`, { step: following }, wait);
-      if (data) show(following, data.draft);
-    }
-  };
-  const addPictures = async (files: File[]) => {
-    if (!files.length) return;
-    const attachments = await Promise.all(files.map(fileToAttachment));
-    await send(`${base}/upload`, { step: view, attachments });
-  };
-  const build = async () => {
-    const data = await send(`${base}/build`, {}, step.wait);
-    if (data) onBuilt(data);
-  };
-
-  const card = (option: GuidedOption) => {
-    const active = selected === option.id;
-    const pick = () => !busy && setSelected(option.id);
-    return (
-      <div
-        key={option.id}
-        role="radio"
-        tabIndex={0}
-        aria-checked={active}
-        data-testid={`guided-option-${option.id}`}
-        className={`guided-option ${active ? 'active' : ''} ${pictureStep ? 'pictured' : ''}`}
-        onClick={pick}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            pick();
-          }
-        }}
-      >
-        {pictureStep &&
-          (option.imageUrl ? (
-            <span className="guided-option-picture">
-              <img src={option.imageUrl} alt={option.name} onDoubleClick={() => setZoomed(option)} />
-              <button
-                type="button"
-                className="guided-zoom-button"
-                aria-label={`放大查看${option.name}`}
-                title="放大查看"
-                onClick={e => {
-                  e.stopPropagation();
-                  setZoomed(option);
-                }}
-              >
-                放大
-              </button>
-            </span>
-          ) : (
-            <div className="guided-option-blank">没有画出样图</div>
-          ))}
-        <strong>
-          {active ? '✓ ' : ''}
-          {option.name}
-        </strong>
-        {option.desc && <span>{option.desc}</span>}
-        {option.palette && option.palette.length > 0 && (
-          <span className="guided-swatches" aria-label="配色">
-            {option.palette.map(color => (
-              <i key={color} style={{ background: color }} />
-            ))}
-          </span>
-        )}
-        {option.rules && <span>玩法：{option.rules}</span>}
-        {option.controls && <span>操作：{option.controls}</span>}
-        {view === 'music' &&
-          (option.audioUrl ? (
-            <audio controls preload="none" src={option.audioUrl} onClick={e => e.stopPropagation()} />
-          ) : (
-            <span className="guided-option-blank">没有生成试听</span>
-          ))}
-      </div>
-    );
-  };
-
-  const summary = (label: string, chosen: GuidedOption | null, extra?: React.ReactNode) => (
-    <div className="guided-summary-row">
-      <span className="guided-summary-label">{label}</span>
-      {chosen?.imageUrl && <img src={chosen.imageUrl} alt={chosen.name} />}
-      <span>
-        <strong>{chosen?.name ?? '—'}</strong>
-        {chosen?.desc ? `：${chosen.desc}` : ''}
-      </span>
-      {extra}
-    </div>
-  );
-
-  const references = view === 'doc' ? draft.docUploads : !pictureStep && state ? state.uploads : [];
-
-  return (
-    <div className="guided" data-testid="guided">
-      <ol className="guided-steps">
-        {GUIDED_STEPS.map((item, index) => {
-          const skipped = draft.skipped.includes(item.key);
-          const settled = !skipped && item.key !== 'build' && !draft.missing.includes(item.key);
-          const reachable = !skipped && index <= furthest && !busy;
-          return (
-            <li
-              key={item.key}
-              className={`${item.key === view ? 'active' : ''} ${settled ? 'done' : ''} ${skipped ? 'skipped' : ''}`}
-            >
-              <button type="button" disabled={!reachable} onClick={() => show(item.key, draft)}>
-                {skipped ? '–' : settled ? '✓' : index + 1} {item.label}
-                {skipped ? '（无）' : ''}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="guided-head">
-        <h3>{step.title}</h3>
-        <p>{step.hint}</p>
-      </div>
-
-      {busy ? (
-        running
-      ) : (
-        <>
-          {view === 'doc' && draft.doc && (
-            <div className="guided-doc">
-              <input
-                data-testid="guided-doc-title"
-                className="field-input"
-                value={docTitle}
-                maxLength={24}
-                onChange={e => setDocTitle(e.target.value)}
-                aria-label="游戏名"
-              />
-              <textarea
-                data-testid="guided-doc-text"
-                className="field-textarea"
-                rows={14}
-                value={docText}
-                onChange={e => setDocText(e.target.value)}
-                aria-label="设定文档"
-              />
-              <div className="guided-cast-line">
-                主角：{draft.doc.hero.name || '—'}
-                {draft.doc.others.length
-                  ? `；其他主要角色：${draft.doc.others.map(other => other.name).join('、')}`
-                  : '；没有其他主要角色，将跳过「其他角色」这一步'}
-              </div>
-            </div>
-          )}
-
-          {state && (
-            <div
-              className={`guided-options ${pictureStep ? 'pictured' : ''}`}
-              role="radiogroup"
-              aria-label={step.title}
-            >
-              {state.options.map(card)}
-              {pictureStep && state.uploads.map(card)}
-              {!state.options.length && (
-                <div className="guided-empty">
-                  这一步还没有可选的内容。
-                  <button type="button" onClick={offerAgain}>
-                    让 AI 给出选项
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {view === 'build' && (
-            <div className="guided-summary" data-testid="guided-summary">
-              <div className="guided-summary-row">
-                <span className="guided-summary-label">游戏名</span>
-                <strong>《{draft.doc?.title}》</strong>
-              </div>
-              {summary('美术风格', guidedChosen(draft, 'style'))}
-              {summary('主角', guidedChosen(draft, 'hero'))}
-              {!draft.skipped.includes('cast') && summary('其他角色', guidedChosen(draft, 'cast'))}
-              {summary('核心玩法', guidedChosen(draft, 'mode'))}
-              {summary(
-                '音乐',
-                guidedChosen(draft, 'music'),
-                guidedChosen(draft, 'music')?.audioUrl && (
-                  <audio controls preload="none" src={guidedChosen(draft, 'music')!.audioUrl} />
-                )
-              )}
-            </div>
-          )}
-
-          {references.length > 0 && (
-            <div className="guided-references">
-              你附上的参考图：
-              {references.map(option => (
-                <img key={option.id} src={option.imageUrl} alt={option.desc} title={option.desc} />
-              ))}
-            </div>
-          )}
-
-          {view !== 'build' && (
-            <div className="guided-extra">
-              <textarea
-                data-testid="guided-notes"
-                className="field-textarea"
-                rows={2}
-                placeholder={
-                  view === 'doc'
-                    ? '补充要求（可选）：比如「加一个灯塔」「节奏再紧张一些」'
-                    : '补充要求（可选）：比如「主角换成女孩」「颜色再明亮一些」'
-                }
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-              />
-              <div className="guided-extra-actions">
-                <label className="guided-upload">
-                  上传参考图
-                  <input
-                    type="file"
-                    hidden
-                    multiple
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    data-testid="guided-upload"
-                    onChange={async e => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      await addPictures(files);
-                    }}
-                  />
-                </label>
-                <button type="button" data-testid="guided-again" onClick={offerAgain}>
-                  {view === 'doc' ? '按补充重写' : '按补充重新生成'}
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {error && !busy && (
-        <div className="guided-error" role="alert" data-testid="guided-error">
-          {error}
-        </div>
-      )}
-
-      {zoomed?.imageUrl && (
-        <div
-          className="guided-zoom"
-          role="dialog"
-          aria-label={zoomed.name}
-          data-testid="guided-zoom"
-          onClick={() => setZoomed(null)}
-        >
-          <img src={zoomed.imageUrl} alt={zoomed.name} />
-          <span>
-            {zoomed.name}
-            {zoomed.desc ? `：${zoomed.desc}` : ''}（点击任意处或按 Esc 关闭）
-          </span>
-        </div>
-      )}
-
-      <div className="guided-nav">
-        <button
-          type="button"
-          disabled={busy || view === 'doc'}
-          onClick={() => show(guidedNeighbour(view, draft, -1), draft)}
-        >
-          ← 上一步
-        </button>
-        <button type="button" className="guided-discard" disabled={busy} onClick={onDiscard}>
-          放弃分步创作
-        </button>
-        {view === 'build' ? (
-          <button
-            type="button"
-            className="btn-primary"
-            data-testid="guided-build"
-            disabled={busy || !draft.ready}
-            onClick={build}
-          >
-            按这些设定生成游戏
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn-primary"
-            data-testid="guided-next"
-            disabled={busy || (view === 'doc' ? !docText.trim() : !selected)}
-            onClick={goOn}
-          >
-            确认，下一步 →
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The kind of a new slot as the game can use it: a 3D game takes models and pictures for its interface, a 2D game
- * pictures. A kind not picked, or one the game cannot show, becomes the game's usual one.
- */
-function slotKindFor(kind: string, is3d: boolean) {
-  if (kind.startsWith('audio')) return kind;
-  if (is3d) return kind === 'sprite2d' ? 'sprite2d' : 'model3d';
-  return 'sprite2d';
-}
-
-/** A milestone of a game's roadmap as the co-director's desk shows it. */
-interface RoadmapMilestone {
-  title: string;
-  build?: string;
-  done?: boolean;
-}
-
-/** How many steps a game's roadmap holds; Wing joins any more into the last. */
-/** The server's guard against a broken plan, not a size a game should feel. */
-const ROADMAP_MAX_STEPS = 500;
-
-/**
- * What the creator is told of the main model, the model with an API key that writes when no local agent does: that
- * there is none, that it has not been tested, or that its last test failed. Nothing when it works or when AI Center
- * asks for the offline templates.
- */
-function mainModelNotice(status: any): { kind: 'missing' | 'untested' | 'failed'; text: string } | null {
-  const main = status?.mainModel;
-  if (!main) return null;
-  if (!main.configured) {
-    return main.offline
-      ? null
-      : {
-          kind: 'missing',
-          text: '还没有设置主模型。主模型是一个大模型的 API 密钥（如 DeepSeek、通义千问、OpenAI、Gemini）：本机 AI 不在或失败时由它来写游戏，分步创作、美术和音效也会用到它。'
-        };
-  }
-  if (!main.checked) return { kind: 'untested', text: `主模型 ${main.name} 还没有测试过，测一下能不能用。` };
-  if (!main.checked.ok) {
-    return { kind: 'failed', text: `主模型 ${main.name} 上次测试没有通过：${main.checked.message || '没有回应'}` };
-  }
-  return null;
-}
-
-/**
- * Why a request to Wing failed, in the creator's words. A request that never got an answer ("Failed to fetch") lost
- * its connection: Wing was closed or restarted while it worked, and what it was doing stopped with it.
- */
-function requestFailure(err: any, fallback: string) {
-  const message = String(err?.message || '');
-  if (err instanceof TypeError && /fetch|network|load failed/i.test(message)) {
-    return '与 Wing 的连接断开了：Wing 在处理时被关闭或重启，这次没有完成。等 Wing 重新运行后再试一次。';
-  }
-  return message || fallback;
-}
-
-/** When a test was, in the creator's words. */
-function checkedWhen(at: string) {
-  const time = new Date(at);
-  return Number.isNaN(time.getTime())
-    ? ''
-    : time.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-/**
- * The game's roadmap under its next-step card: each milestone, built or to come, with the steps to come moved up or
- * down or skipped, and a new one added at the end. `onEdit` sends the change.
- */
-function RoadmapEditor({
-  milestones,
-  busy,
-  onEdit
-}: {
-  milestones: RoadmapMilestone[];
-  busy: boolean;
-  onEdit: (change: { action: string; index?: number; title?: string }) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  return (
-    <div className="roadmap" data-testid="roadmap">
-      <button type="button" className="roadmap-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-        路线图 {open ? '▴' : '▾'}
-      </button>
-      {open && (
-        <>
-          <ol className="roadmap-steps">
-            {milestones.map((milestone, index) => (
-              <li key={`${index}-${milestone.title}`} className={milestone.done ? 'done' : ''}>
-                <span>
-                  {milestone.done ? '✓' : '○'} {milestone.title}
-                </span>
-                {!milestone.done && (
-                  <span className="roadmap-actions">
-                    <button type="button" disabled={busy} title="提前" onClick={() => onEdit({ action: 'up', index })}>
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      title="推后"
-                      onClick={() => onEdit({ action: 'down', index })}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      title="跳过这一步"
-                      data-testid={`roadmap-skip-${index}`}
-                      onClick={() => onEdit({ action: 'skip', index })}
-                    >
-                      ✕
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-          {milestones.length < ROADMAP_MAX_STEPS ? (
-            <form
-              className="roadmap-add"
-              onSubmit={event => {
-                event.preventDefault();
-                if (!title.trim()) return;
-                onEdit({ action: 'add', title: title.trim() });
-                setTitle('');
-              }}
-            >
-              <input
-                value={title}
-                onChange={event => setTitle(event.target.value)}
-                placeholder="加一步，例如：外交与结盟"
-                aria-label="新的一步"
-              />
-              <button type="submit" disabled={busy || !title.trim()}>
-                添加
-              </button>
-            </form>
-          ) : (
-            <p className="roadmap-full">路线图最多 {ROADMAP_MAX_STEPS} 步；更多的改动可以直接用一句话告诉 AI。</p>
-          )}
-        </>
-      )}
-    </div>
-  );
 }
 
 export default function App() {
@@ -1055,8 +210,9 @@ export default function App() {
 
   // Right Dock state
   const [dockTab, setDockTab] = useState<'chat' | 'health' | 'tuning' | 'memory' | 'assets'>('chat');
-  const [chatText, setChatText] = useState<string>('');
-  const [chatAttachments, setChatAttachments] = useState<AttachmentItem[]>([]);
+  const editorKey = bundle?.project?.id === activeId ? bundle.project.projectKey : undefined;
+  const composer = useComposer(editorKey);
+  const { chatText, setChatText, chatAttachments, setChatAttachments } = composer;
   const [iterating, setIterating] = useState<boolean>(false);
   const [auditBlocked, setAuditBlocked] = useState(true);
   // Marks on the paused stage; the stage keeps the strokes and pins, the workbench the note of each pin.
@@ -1393,22 +549,43 @@ export default function App() {
 
   const mainIframeRef = useRef<HTMLIFrameElement>(null);
   const compareIframeRef = useRef<HTMLIFrameElement>(null);
-  const tuningSaveTimer = useRef<number | null>(null);
+  const sliderGesture = useRef<HTMLInputElement | null>(null);
+  function applySection(name: 'tuning' | 'tables', key: string, fields: Record<string, unknown>) {
+    projectReads.current.changed(name, key, fields);
+    setBundle((prev: any) => prev?.project?.projectKey === key ? { ...prev, ...fields } : prev);
+  }
+  const tuningDraft = useTuningDraft(editorKey, projectReads, (result, version) => {
+    if (openBundle.current?.project?.projectKey !== editorKey || syncAutoFork(result)) return;
+    if (version === projectReads.current.sectionVersion('tuning'))
+      applySection('tuning', result.projectKey, { tuning: result.tuning, pins: result.pins });
+    else setBundle((prev: any) => prev?.project?.projectKey === editorKey ? { ...prev, pins: result.pins } : prev);
+  });
   const [tableDrafts, setTableDrafts] = useState(() => new Map<string, Draft>());
+  const [tablePoint, setTablePoint] = useState<{ key: string; draft: Draft }>();
+  const tableUndo = useMemo(() => {
+    if (!tablePoint || tablePoint.key !== editorKey) return;
+    const saved = tablePoint.draft;
+    return saved.base === bundle?.tables || JSON.stringify(saved.base) === JSON.stringify(bundle?.tables)
+      ? saved
+      : undefined;
+  }, [tablePoint, editorKey, bundle?.tables]);
   const editableTables = useMemo(
     () => ({ ...bundle?.discovered, ...bundle?.tables }),
     [bundle?.discovered, bundle?.tables]
   );
   const [savingTables, setSavingTables] = useState(false);
+  const hasEditorWork = !!(tableDrafts.size || bible.hasDrafts || savingTables || savingModule || tuningDraft.pending ||
+    composer.pending || retroStatus.dirty || retroStatus.busy || agentRunning || projectBusy ||
+    (codeModal && editingModule.current?.base !== sourceEditorDraft) || marks.strokes || marks.pins.length);
   useEffect(() => {
-    if (!tableDrafts.size && !bible.hasDrafts) return;
+    if (!hasEditorWork) return;
     const leave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = true;
     };
     window.addEventListener('beforeunload', leave);
     return () => window.removeEventListener('beforeunload', leave);
-  }, [tableDrafts.size, bible.hasDrafts]);
+  }, [hasEditorWork]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string>(activeId);
@@ -1489,6 +666,13 @@ export default function App() {
   };
 
   const [previewOrigin, setPreviewOrigin] = useState('');
+  const shutdownDirty = useRef(hasEditorWork);
+  shutdownDirty.current = hasEditorWork;
+  const stageDelivery = useStageDelivery({
+    project: activeId, origin: previewOrigin, revision: stageReloadToken, view: editorKey ?? '',
+    socket: wsRef, iframe: mainIframeRef, enabled: !stageDraft && !inRetro, report: notify
+  });
+  const liveStage = stageDelivery.current.stage;
   // The previous stage's measurements must not stand in for a new project or preview.
   useEffect(() => {
     setTelemetry({});
@@ -1526,7 +710,7 @@ export default function App() {
   }, [viewMode, activeId, bundle?.project?.id, bundle?.project?.aspect, compareRev]);
   useEffect(() => {
     compareReady.current = false;
-  }, [compareRev, activeId, previewOrigin, viewMode, stageReloadToken]);
+  }, [compareRev, activeId, previewOrigin, viewMode]);
   const [draftProgress, setDraftProgress] = useState<'loading' | 'ready' | 'tried'>('loading');
   const [replayReport, setReplayReport] = useState({ main: '', compare: '' });
   useEffect(() => {
@@ -1674,10 +858,12 @@ export default function App() {
    * the AI to see with their next request. A picture of another game's build waits for that game to be opened.
    */
   async function askAboutPicture(picture: AskedPicture, projectId: string | null) {
-    if (!projectId || projectId !== activeIdRef.current) {
+    if (!editorKey || !projectId || projectId !== activeIdRef.current) {
       notify('这张截图属于另一个游戏：先打开那个游戏，再把它发到对话里');
       return;
     }
+    const session = projectReads.current;
+    composer.startReading();
     try {
       const response = await fetch(picture.url);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1688,6 +874,7 @@ export default function App() {
         reader.onerror = () => reject(new Error('读取截图失败'));
         reader.readAsDataURL(blob);
       });
+      if (openBundle.current?.project?.projectKey !== editorKey || session !== projectReads.current) return;
       setChatAttachments(list =>
         list.some(item => item.name === picture.name)
           ? list
@@ -1700,7 +887,9 @@ export default function App() {
           : '已放进导播台的附图，写一句要改什么再发出去'
       );
     } catch {
-      notify('没能把这张截图放进导播台');
+      if (session === projectReads.current) notify('没能把这张截图放进导播台');
+    } finally {
+      composer.endReading();
     }
   }
 
@@ -2075,9 +1264,9 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || '骨骼生成失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
-        postToStage({ type: 'slot-update', slotId, url: data.url });
+        if (data.delivery) stageDelivery.current.inbox.receive(data.delivery);
       }
-      notify('白鹭龙骨角色已上场，可在复古模式中编辑动作。');
+      notify('白鹭龙骨角色已保存，可在复古模式中编辑动作。');
     } catch (err: any) {
       notify(`${err?.message || '角色合成失败'}`);
     } finally {
@@ -2258,6 +1447,10 @@ export default function App() {
     activeIdRef.current = activeId;
     projectReads.current = new ProjectReads();
     hubReads.current.clear();
+    sliderGesture.current = null;
+    setSelectedEntity(null);
+    setMarks(NO_MARKS);
+    setMarkNotes({});
   }, [activeId]);
 
   useEffect(() => {
@@ -2457,7 +1650,10 @@ export default function App() {
   }, [bundle?.chat?.length, activeBuild?.detail]);
 
   async function triggerSilentAutoHeal(projectId: string, errText: string, manual = false) {
-    if (!projectId || autoHealingRef.current) return;
+    const owner = openBundle.current?.project;
+    const session = projectReads.current;
+    if (!projectId || owner?.id !== projectId || !owner?.projectKey || autoHealingRef.current) return;
+    const current = () => session === projectReads.current && openBundle.current?.project?.projectKey === owner.projectKey;
     autoHealingRef.current = true;
     setAutoHealing(true);
     const buildId = beginBuild('heal');
@@ -2467,11 +1663,12 @@ export default function App() {
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/auto-heal`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': owner.projectKey },
         body: JSON.stringify({ errorMessage: errText, buildId })
       });
       const data = await res.json();
-      if (res.ok && data.bundle) {
+      if (!current()) return;
+      if (res.ok && data.bundle?.project?.projectKey === owner.projectKey) {
         setBundle(data.bundle);
         setStageError('');
         setStageReloadToken(t => t + 1);
@@ -2481,7 +1678,7 @@ export default function App() {
         setStageError(errText);
       }
     } catch {
-      setStageError(errText);
+      if (current()) setStageError(errText);
     } finally {
       autoHealingRef.current = false;
       setAutoHealing(false);
@@ -2497,6 +1694,7 @@ export default function App() {
       if (!compare && e.source !== mainIframeRef.current?.contentWindow) return;
       const d = e.data;
       if (!d || d.source !== 'egret-wing-stage') return;
+      if (!compare && d.stage && d.stage !== liveStage) return;
       if (compare && d.type === 'ready') compareReady.current = true;
       if (compare && d.type === 'runtime-error') compareReady.current = false;
       if (!stageDraftRef.current && ['replay-started', 'replay-finished', 'replay-unavailable'].includes(d.type)) {
@@ -2532,7 +1730,14 @@ export default function App() {
         }
         return;
       }
+      if (d.type === 'slot-delivery' && d.stage === liveStage) {
+        if (!stageDelivery.current.inbox.acknowledge(liveStage, d.slotId, d.operationId)) return;
+        if (d.state === 'partial' || d.state === 'failed')
+          notify('素材已保存，舞台未能完整应用。可重新载入预览。');
+        return;
+      }
       if (d.type === 'ready') {
+        if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -2697,7 +1902,7 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets]);
+  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets, liveStage]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {
@@ -2716,17 +1921,52 @@ export default function App() {
       ws.onopen = () => {
         if (unmounted) return;
         downloads = downloadWork();
+        stageDelivery.current.subscribe();
         if (activeIdRef.current) {
           ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
         }
       };
       ws.onmessage = ev => {
         try {
+          if (unmounted || wsRef.current !== ws) return;
           const msg = JSON.parse(ev.data);
           const curId = activeIdRef.current;
+          if (msg.event === 'shutdown-check') return voteForRestart(ws, msg.nonce, shutdownDirty.current);
+          if (msg.event === 'shutdown-resume') return resumeWindow(ws, msg.nonce);
+          if (msg.projectId === curId && ['slot-snapshot', 'slot-updated', 'slot-watermark'].includes(msg.event)) {
+            const owner = openBundle.current?.project;
+            if (msg.projectKey && owner?.id === curId && owner.projectKey !== msg.projectKey) return;
+            const { inbox } = stageDelivery.current;
+            if (msg.event === 'slot-watermark') return inbox.watermark(msg.epoch, msg.seq);
+            if (msg.event === 'slot-snapshot') {
+              if (!inbox.snapshot(msg)) return;
+            } else if (!inbox.receive(msg)) return;
+            const rows = new Map<string, any>((msg.slots ?? [msg]).map((item: any) => [item.slotId, item]));
+            setBundle((prev: any) => {
+              if (prev?.project?.id !== curId || (msg.projectKey && prev.project.projectKey !== msg.projectKey)) return prev;
+              let changed = false;
+              const slots = prev.slots.map((slot: any) => {
+                const update = rows.get(slot.id);
+                if (!update || (slot.url === update.url && (slot.glbUrl ?? slot.url) === update.stageUrl)) return slot;
+                changed = true;
+                return { ...slot, url: update.url, glbUrl: update.stageUrl === update.url ? null : update.stageUrl };
+              });
+              return changed ? { ...prev, slots } : prev;
+            });
+            return;
+          }
+          if (msg.projectId === curId && (msg.event === 'tuning-saved' || msg.event === 'tables-saved')) {
+            // Overlay the persisted values only. Drafts still compare against the original on-disk base.
+            if (!msg.projectKey || openBundle.current?.project?.projectKey !== msg.projectKey) return;
+            if (msg.event === 'tuning-saved' && msg.tuning)
+              applySection('tuning', msg.projectKey, { tuning: msg.tuning });
+            if (msg.event === 'tables-saved' && msg.tables)
+              applySection('tables', msg.projectKey, { tables: msg.tables, discovered: {} });
+            return;
+          }
           if (msg.event === 'download-work') {
             downloads?.receive(msg.id, msg.label);
-          } else if (msg.event === 'project-created') {
+          } else if (msg.event === 'project-created' || (msg.event === 'project-forked' && msg.follow === false)) {
             void loadBootstrap();
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
             // Only the generation response identifies the copy that received this slot.
@@ -2753,8 +1993,6 @@ export default function App() {
             if (msg.slot.taskError) notify(msg.slot.taskError, 8000);
           } else if (msg.event === 'model-review' && msg.projectId === curId) {
             setBundle((prev: any) => (prev?.project?.id === curId ? { ...prev, modelReview: msg.review } : prev));
-          } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
-            postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
           } else if (msg.event === 'engine-progress' && msg.job?.version) {
             setEngineEvent({ job: msg.job, at: Date.now() });
           } else if (msg.event === 'ota-progress' && msg.detail) {
@@ -2781,6 +2019,7 @@ export default function App() {
         } catch {}
       };
       ws.onclose = () => {
+        resumeWindow(ws);
         downloads?.dispose();
         if (wsRef.current === ws) wsRef.current = null;
         if (!unmounted) {
@@ -2885,6 +2124,8 @@ export default function App() {
     });
   }
 
+  const marked = useRef({ marks, markNotes });
+  marked.current = { marks, markNotes };
   const hasMarks = marks.strokes > 0 || marks.pins.length > 0;
   const hasMarkNote = marks.pins.some(pin => (markNotes[pin.id] || '').trim());
 
@@ -2956,22 +2197,27 @@ export default function App() {
   async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string, milestone?: number) {
     const prompt = (customPrompt ?? chatText).trim();
     // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
-    const withMarks = customPrompt === undefined && hasMarks;
-    if ((!prompt && !(withMarks && hasMarkNote)) || projectBusy || !activeId) return;
+    const direct = customPrompt === undefined;
+    const withMarks = direct && hasMarks;
+    if ((!prompt && !(withMarks && hasMarkNote)) || projectBusy || !editorKey || (direct && composer.reading)) return;
+    const session = projectReads.current;
+    const current = () => session === projectReads.current && openBundle.current?.project?.projectKey === editorKey;
+    const sameMarks = () => marked.current.marks === marks && marked.current.markNotes === markNotes;
     setIterating(true);
     setDockTab('chat');
     const buildId = beginBuild('edit');
-    if (!customPrompt) setChatText('');
     try {
       const frame = withMarks ? await captureMarkedFrame() : null;
+      if (!current()) return;
+      if (frame && !sameMarks()) throw Error('批注已变化，请确认后重新发送');
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/iterate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
         body: JSON.stringify({
           prompt,
           buildId,
-          selectedEntity: geneId ? null : selectedEntity,
-          attachments: geneId ? [] : chatAttachments,
+          selectedEntity: direct ? selectedEntity : null,
+          attachments: direct ? chatAttachments : [],
           geneVersion: geneId ? bundle?.geneLab?.version : undefined,
           sparkId: sparkId || null,
           geneId: geneId || null,
@@ -2993,17 +2239,20 @@ export default function App() {
         })
       });
       const data = await res.json();
+      if (!current()) return;
       if (wasStopped(res.status, data)) {
-        // The creator stopped it: the game is as it was, and what they typed comes back for another try.
-        if (!customPrompt) setChatText(prompt);
         notify('已停止，游戏保持修改前的样子');
         return;
       }
       if (res.status === 409 && geneId) await refreshGeneLab(activeId);
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
       if (data.notice) notify(data.notice, 12000);
-      if (!geneId) setChatAttachments([]);
-      if (frame) {
+      const target = data.bundle?.project;
+      if (!target?.projectKey || (data.autoForked
+        ? !bundle.project.isTemplate || target.id !== data.projectId || target.projectKey === editorKey
+        : target.projectKey !== editorKey)) throw Error('无法核实迭代结果，输入已保留');
+      if (direct) composer.confirmed();
+      if (frame && sameMarks()) {
         postToStage({ type: 'marks-clear' });
         setMarkNotes({});
       }
@@ -3022,9 +2271,7 @@ export default function App() {
         notify(`已更新到 r${data.project.revision}`);
       }
     } catch (err: any) {
-      // The request was not carried out, so the creator keeps what they typed.
-      if (!customPrompt) setChatText(prompt);
-      notify(requestFailure(err, '请求出错'), 12000);
+      if (current()) notify(requestFailure(err, '请求出错'), 12000);
     } finally {
       setIterating(false);
       endBuild('edit');
@@ -3141,58 +2388,22 @@ export default function App() {
     }
   }
 
-  function handleSliderChange(key: string, numVal: number) {
-    if (!bundle?.tuning) return;
-    // 1. Instant 0ms push to live Egret 7 stage + Mobile Companion over WebSocket!
-    postToStage({ type: 'tuning-patch', patch: { [key]: numVal } });
+  function changeTuning(values: Record<string, number>, preset = false) {
+    if (!editorKey || activeIdRef.current !== activeId || !bundle.tuning) return;
+    const patch = Object.fromEntries(bundle.tuning.parameters
+      .filter((p: TuningParam) => Object.hasOwn(values, p.key))
+      .map((p: TuningParam) => [p.key, values[p.key]]));
+    if (!Object.keys(patch).length) return;
+    if (!stageDraftRef.current) postToStage({ type: 'tuning-patch', patch });
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ event: 'tuning-live', projectId: activeId, patch: { [key]: numVal } }));
+      wsRef.current.send(JSON.stringify({ event: 'tuning-live', projectId: activeId, projectKey: editorKey, patch }));
     }
-
-    // 2. Optimistic UI update
-    const nextParams = bundle.tuning.parameters.map((p: TuningParam) => (p.key === key ? { ...p, value: numVal } : p));
-    setBundle({ ...bundle, tuning: { ...bundle.tuning, parameters: nextParams } });
-
-    // 3. Debounced disk persistence
-    if (tuningSaveTimer.current) window.clearTimeout(tuningSaveTimer.current);
-    tuningSaveTimer.current = window.setTimeout(() => {
-      const targetProjectId = activeIdRef.current || activeId;
-      fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tuning`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: { [key]: numVal }, authorDirect: true })
-      })
-        .then(r => r.json())
-        .then(saved => {
-          if (!syncAutoFork(saved) && saved.pins) {
-            setBundle((prev: any) => (prev ? { ...prev, pins: saved.pins } : prev));
-          }
-        })
-        .catch(() => {});
-    }, 260);
+    tuningDraft.edit(bundle.project, bundle.tuning, patch, preset, !!sliderGesture.current);
   }
 
-  function applyPreset(values: Record<string, number>) {
-    postToStage({ type: 'tuning-patch', patch: values });
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ event: 'tuning-live', projectId: activeId, patch: values }));
-    }
-    const nextParams = (bundle?.tuning?.parameters || []).map((p: TuningParam) =>
-      Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p
-    );
-    setBundle({ ...bundle, tuning: { ...bundle.tuning, parameters: nextParams } });
-    const targetProjectId = activeIdRef.current || activeId;
-    fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tuning`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values, authorDirect: true })
-    })
-      .then(r => r.json())
-      .then(saved => {
-        syncAutoFork(saved);
-      })
-      .catch(() => {});
-    notify('已切换手感预设，电脑和手机上同时生效');
+  function finishSlider() {
+    sliderGesture.current = null;
+    tuningDraft.finish();
   }
 
   function updateTablesDraft(id: string, draft?: Draft) {
@@ -3203,29 +2414,40 @@ export default function App() {
       return next;
     });
   }
-  async function applyTableDraft(id: string, tables: Tables, baseTables: Tables) {
-    if (activeIdRef.current !== id || savingTables || projectBusy) throw Error('项目已切换或仍在处理，草稿已保留');
+  async function applyTableDraft(id: string, tables: Tables, baseTables: Tables, inverse?: Record<string, string>) {
+    if (!editorKey || activeIdRef.current !== id || savingTables || projectBusy)
+      throw Error('项目已切换或仍在处理，草稿已保留');
+    const session = projectReads.current;
+    const version = session.sectionVersion('tables');
     setSavingTables(true);
     try {
       const response = await fetch('/api/projects/' + encodeURIComponent(id) + '/tables', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': editorKey },
         body: JSON.stringify({ tables, baseTables })
       });
       const data = await response.json();
-      if (!response.ok || !data?.tables || (!data.autoForked && data.projectId !== id)) {
+      if (!response.ok || !data?.tables || (data.autoForked
+        ? !bundle.project.isTemplate || !data.projectId || data.projectId === id
+        : data.projectId !== id)) {
         const error = Error(data?.error || '保存失败，草稿已保留');
         error.name = data?.code || 'SAVE_FAILED';
         throw error;
       }
-      updateTablesDraft(id);
-      if (activeIdRef.current !== id) {
+      updateTablesDraft(editorKey);
+      if (inverse && !data.autoForked)
+        setTablePoint({ key: editorKey, draft: {
+          source: data.tables, base: data.tables, edits: inverse, additions: []
+        } });
+      else setTablePoint(point => point?.key === editorKey ? undefined : point);
+      if (activeIdRef.current !== id || openBundle.current?.project?.projectKey !== editorKey || projectReads.current !== session) {
         if (Array.isArray(data.projects)) setProjects(data.projects);
         notify('已保存上一项目的配表。');
         return;
       }
       if (!syncAutoFork(data)) {
-        setBundle((prev: any) => (prev?.project?.id === id ? { ...prev, tables: data.tables, discovered: {} } : prev));
+        if (version === session.sectionVersion('tables'))
+          applySection('tables', editorKey, { tables: data.tables, discovered: {} });
         setStageReloadToken(t => t + 1);
         setPaused(false);
         setStageError('');
@@ -3442,7 +2664,7 @@ export default function App() {
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': bundle.project.projectKey },
           body: JSON.stringify({ prompt, provider, animate, resume })
         }
       );
@@ -3462,6 +2684,8 @@ export default function App() {
       }
       const forked = current === activeId && syncAutoFork(data);
       if (!forked) {
+        if (data.recovered) stageDelivery.current.subscribe();
+        if (data.delivery && !stageDelivery.current.inbox.receive(data.delivery)) return;
         // Another completion may already have updated a different slot.
         const updated = data.slots?.find((slot: any) => slot.id === slotId);
         if (updated)
@@ -3470,16 +2694,15 @@ export default function App() {
               ? { ...prev, slots: prev.slots.map((slot: any) => (slot.id === slotId ? updated : slot)) }
               : prev
           );
-        if (data.url) postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
       }
       const where = forked ? '（官方模板受保护，已放进你的副本并切换过去）' : '';
       if (data.url) {
         notify(
           data.animated
-            ? `四态动态序列帧已合成并替换上场${where}`
+            ? `四态动态序列帧已合成并保存${where}`
             : /内置/.test(data.provider || '')
-              ? `没有连接生成素材的 AI，${data.provider}按名称做了一份示意素材并替换上场${where}。在「AI 模型中心」连接后可按描述生成。`
-              : `已通过 ${data.provider} 生成并替换上场${where}`,
+              ? `没有连接生成素材的 AI，${data.provider}按名称做了一份示意素材并保存${where}。在「AI 模型中心」连接后可按描述生成。`
+              : `已通过 ${data.provider} 生成并保存${where}`,
           8000
         );
       } else {
@@ -3538,7 +2761,7 @@ export default function App() {
       }
       if (!syncAutoFork(data)) {
         setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
-        postToStage({ type: 'slot-update', slotId, url: null });
+        if (data.delivery) stageDelivery.current.inbox.receive(data.delivery);
       }
       notify('已恢复程序化原生默认资产');
       return;
@@ -3565,9 +2788,9 @@ export default function App() {
       const forked = syncAutoFork(data);
       if (!forked) {
         setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
-        postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+        if (data.delivery) stageDelivery.current.inbox.receive(data.delivery);
       }
-      notify(`已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
+      notify(`已保存「${file.name}」${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
     } finally {
       work.finish();
     }
@@ -3748,10 +2971,10 @@ export default function App() {
     for (const p of (bundle?.tuning?.parameters || []) as TuningParam[]) {
       const g = p.group || '核心参数';
       if (!groups[g]) groups[g] = [];
-      groups[g].push(p);
+      groups[g].push(Object.hasOwn(tuningDraft.values, p.key) ? { ...p, value: tuningDraft.values[p.key] } : p);
     }
     return Object.entries(groups);
-  }, [bundle?.tuning]);
+  }, [bundle?.tuning, tuningDraft.version, editorKey]);
 
   const filteredCatalog = useMemo(() => {
     const list: any[] = byokStatus?.catalog || [];
@@ -4597,7 +3820,7 @@ export default function App() {
                   sandbox="allow-scripts allow-same-origin"
                   src={
                     previewOrigin
-                      ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}&t=${stageReloadToken}`
+                      ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&rev=${compareRev}`
                       : undefined
                   }
                 />
@@ -4688,7 +3911,7 @@ export default function App() {
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`
-                      : `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}`
+                      : `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}&wingStage=${liveStage}`
                 }
               />
             </div>
@@ -5137,7 +4360,7 @@ export default function App() {
                 onClick={() => setDockTab(key)}
               >
                 {label}
-                {key === 'tuning' && tableDrafts.has(activeId) ? ' •' : ''}
+                {key === 'tuning' && tableDrafts.has(editorKey) ? ' •' : ''}
               </button>
             ))}
           </div>
@@ -5519,7 +4742,7 @@ export default function App() {
                         : '说一句修改想法，或记住一条跨项目习惯（如“以后所有游戏都不要开场弹窗”）…'
                     }
                     value={chatText}
-                    disabled={projectBusy}
+                    disabled={!editorKey || projectBusy}
                     onChange={e => setChatText(e.target.value)}
                     onKeyDown={e => {
                       // Enter that picks a word of an input method is not a request to send: Chinese is typed that
@@ -5553,8 +4776,15 @@ export default function App() {
                         onChange={async e => {
                           const files = Array.from(e.target.files || []);
                           e.target.value = '';
-                          const items = await Promise.all(files.map(fileToAttachment));
-                          setChatAttachments(prev => [...prev, ...items]);
+                          composer.startReading();
+                          try {
+                            const items = await Promise.all(files.map(fileToAttachment));
+                            setChatAttachments(prev => [...prev, ...items]);
+                          } catch {
+                            if (openBundle.current?.project?.projectKey === editorKey) notify('读取附件失败');
+                          } finally {
+                            composer.endReading();
+                          }
                         }}
                       />
                     </label>
@@ -5562,7 +4792,7 @@ export default function App() {
                       type="button"
                       data-testid="chat-send"
                       className="btn-primary"
-                      disabled={projectBusy || (!chatText.trim() && !(hasMarks && hasMarkNote))}
+                      disabled={!editorKey || projectBusy || !!composer.reading || (!chatText.trim() && !(hasMarks && hasMarkNote))}
                       onClick={() => void handleSendIterate()}
                     >
                       {projectBusy ? '构建中…' : hasMarks ? '提交批注' : '发送'}
@@ -5594,7 +4824,7 @@ export default function App() {
                     className={tuningSubTab === 'tables' ? 'active' : ''}
                     onClick={() => setTuningSubTab('tables')}
                   >
-                    数值配表 ({Object.keys(editableTables).length}){tableDrafts.has(activeId) ? ' · 待确认' : ''}
+                    数值配表 ({Object.keys(editableTables).length}){tableDrafts.has(editorKey) ? ' · 待确认' : ''}
                   </button>
                 </div>
 
@@ -5605,10 +4835,19 @@ export default function App() {
                       ，后续 AI 改码将强制保留你的手调值。
                     </div>
 
+                    {tuningDraft.status && (
+                      <div role="status">
+                        {tuningDraft.status}
+                        {tuningDraft.failed && <button type="button" onClick={() => {
+                          tuningDraft.discard();
+                          void loadProject(activeId, true);
+                        }}>放弃本次调整并重载</button>}
+                      </div>
+                    )}
                     {(bundle?.tuning?.presets || []).length > 0 && (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {bundle.tuning.presets.map((pr: any) => (
-                          <button key={pr.id} type="button" onClick={() => applyPreset(pr.values)}>
+                          <button key={pr.id} type="button" onClick={() => changeTuning(pr.values, true)}>
                             {pr.label}
                           </button>
                         ))}
@@ -5648,7 +4887,11 @@ export default function App() {
                                 max={param.max}
                                 step={param.step}
                                 value={param.value}
-                                onChange={e => handleSliderChange(param.key, Number(e.target.value))}
+                                onPointerDown={e => { sliderGesture.current = e.currentTarget; }}
+                                onPointerUp={finishSlider}
+                                onPointerCancel={finishSlider}
+                                onBlur={finishSlider}
+                                onChange={e => changeTuning({ [param.key]: Number(e.target.value) })}
                               />
                             </div>
                           );
@@ -5659,91 +4902,45 @@ export default function App() {
                 ) : (
                   bundle?.project?.id === activeId && (
                     <TableEditor
-                      key={activeId}
+                      key={editorKey}
                       projectId={activeId}
                       template={Boolean(bundle.project.isTemplate)}
                       blocked={projectBusy || savingTables}
                       tables={editableTables}
                       disk={bundle.tables ?? {}}
-                      draft={tableDrafts.get(activeId)}
-                      update={d => updateTablesDraft(activeId, d)}
-                      save={(tables, base) => applyTableDraft(activeId, tables, base)}
+                      draft={tableDrafts.get(editorKey)}
+                      revert={tableUndo}
+                      update={d => updateTablesDraft(editorKey, d)}
+                      save={(tables, base, inverse) => applyTableDraft(activeId, tables, base, inverse)}
                       reload={() => loadProject(activeId, true)}
                     />
                   )
                 )}
 
-                {/* Revisions & Split-Compare selector (Shown in Pro Mode or when >1 revisions exist) */}
-                {(uiMode === 'pro' || (bundle?.revisions || []).length > 1) && (
-                  <div className="section-card">
-                    <div className="section-title">
-                      <span>可回溯版本历史</span>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        共 {(bundle?.revisions || []).length} 个快照
-                      </span>
-                    </div>
-                    {(bundle?.revisions || [])
-                      .slice()
-                      .reverse()
-                      .map((r: any) => (
-                        <div key={r.revision} className="taste-tag">
-                          <div>
-                            <strong style={{ color: 'var(--accent-text)' }}>r{r.revision}</strong> · {r.summary}
-                          </div>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            {r.revision !== bundle?.project?.revision && (
-                              <>
-                                <button
-                                  type="button"
-                                  style={{ padding: '2px 7px', fontSize: 11 }}
-                                  disabled={!baselines.some(row => row.revision === r.revision)}
-                                  onClick={() => {
-                                    setUiMode('pro');
-                                    compareWith(r.revision);
-                                    notify(`已开启 r${r.revision} 与当前 r${bundle?.project?.revision} 同屏对比`);
-                                  }}
-                                >
-                                  对比
-                                </button>
-                                <button
-                                  type="button"
-                                  style={{ padding: '2px 7px', fontSize: 11 }}
-                                  onClick={async () => {
-                                    const session = projectReads.current;
-                                    const read = session.begin();
-                                    const res = await workFetch(
-                                      '正在还原项目快照',
-                                      `/api/projects/${encodeURIComponent(activeId)}/rollback`,
-                                      {
-                                        method: 'POST',
-                                        headers: {
-                                          'Content-Type': 'application/json',
-                                          'x-wing-project-key': bundle.project.projectKey
-                                        },
-                                        body: JSON.stringify({ revision: r.revision })
-                                      }
-                                    );
-                                    const d = await res.json();
-                                    if (session !== projectReads.current) return;
-                                    if (!res.ok || d.bundle?.project?.projectKey !== bundle.project.projectKey) {
-                                      notify(d.error || '未能确认回退结果');
-                                      return;
-                                    }
-                                    if (session.current(read)) {
-                                      setBundle(session.reconcile(read, d.bundle));
-                                      setStageReloadToken(t => t + 1);
-                                    }
-                                    notify(`已回退至 r${r.revision}，请核对工程文件`);
-                                  }}
-                                >
-                                  回退
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
+                {editorKey && (uiMode === 'pro' || bundle?.revisions?.length > 1 || bundle?.agentChange) && (
+                  <ProjectHistory
+                    key={'history-' + editorKey}
+                    id={activeId}
+                    owner={editorKey}
+                    revision={bundle.project.revision}
+                    revisions={bundle.revisions ?? []}
+                    group={bundle.agentChange}
+                    dirty={hasEditorWork}
+                    current={() => activeIdRef.current === activeId && openBundle.current?.project?.projectKey === editorKey}
+                    canCompare={revision => baselines.some(row => row.revision === revision)}
+                    compare={revision => {
+                      setUiMode('pro');
+                      compareWith(revision);
+                      notify('已开启 r' + revision + ' 与当前版本同屏对比');
+                    }}
+                    confirm={setConfirmRequest}
+                    saved={data => {
+                      if (syncAutoFork(data)) return;
+                      void loadProject(activeId, true);
+                      notify('工程修改已保存');
+                    }}
+                    notify={notify}
+                  />
                 )}
               </div>
             </div>

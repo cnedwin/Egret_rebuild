@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 type Project = { id: string; projectKey: string; title?: string; updatedAt?: string };
 type Bible = Project & { bible: string };
-type Read = { load: number; saved: number; title: number };
+type Read = { load: number; saved: number; title: number; update: number };
+type Section = 'tables' | 'tuning';
+type Patch = { projectKey: string; version: number; fields: Record<string, unknown> };
 
 /** One instance per open session, even when the user returns to the same project. */
 export class ProjectReads {
@@ -11,9 +13,19 @@ export class ProjectReads {
   private renamed = 0;
   private rename?: Pick<Project, 'projectKey' | 'title' | 'updatedAt'>;
   private stored?: Bible;
+  private update = 0;
+  private sections = new Map<Section, Patch>();
+
+  sectionVersion(name: Section) {
+    return this.sections.get(name)?.version ?? 0;
+  }
+
+  changed(name: Section, projectKey: string, fields: Record<string, unknown>) {
+    this.sections.set(name, { projectKey, version: ++this.update, fields });
+  }
 
   begin(): Read {
-    return { load: ++this.load, saved: this.save, title: this.beginTitle() };
+    return { load: ++this.load, saved: this.save, title: this.beginTitle(), update: this.update };
   }
 
   current(read: Read) {
@@ -47,6 +59,8 @@ export class ProjectReads {
     if (this.rename?.projectKey === key && read.title < this.renamed)
       bundle = { ...bundle, project: { ...bundle.project, ...this.rename } };
     if (this.stored?.projectKey === key && read.saved < this.save) bundle = { ...bundle, bible: this.stored.bible };
+    for (const patch of this.sections.values())
+      if (patch.projectKey === key && patch.version > read.update) bundle = { ...bundle, ...patch.fields };
     return bundle;
   }
 }

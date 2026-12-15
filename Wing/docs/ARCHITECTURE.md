@@ -26,6 +26,9 @@ Wing/
 │   ├── egret-wing.mjs            # CLI entry point (--port / --no-open)
 │   └── egret-wing-mcp.mjs        # Stdio MCP server entry point
 ├── server/
+│   ├── workbench/                # HTTP, WebSocket, sound delivery and shutdown
+│   ├── project/                  # Commit, undo, recovery and history scope
+│   ├── workspace/                # File scheduling, ownership and delivery inputs
 │   ├── index.mjs                 # Core HTTP + WebSocket + MCP server & router
 │   ├── build-queue.mjs           # Every build of the home in one list: game, state, step, times and latest note
 │   ├── workspace-manager.mjs     # Project Hub, Copy-on-Write template isolation & ZIP backups
@@ -80,6 +83,8 @@ Wing/
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC dispatcher
 │   └── qr-svg.mjs                # Zero-dependency LAN QR SVG generator
 ├── src/
+│   ├── creation/                 # Guided creation and roadmap
+│   ├── workbench/                # Window state, history and preview synchronization
 │   ├── App.tsx                   # React theater UI (stage, co-director's desk, director's desk, hub, desktop modal)
 │   ├── ReleasePanel.tsx          # The publish panel's store page, version, icon and platform ids
 │   ├── BuildQueue.tsx            # The build queue across projects, and the notices of builds that end or stall
@@ -88,7 +93,7 @@ Wing/
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
 │   ├── stage.html                # Isolated WebGL2 stage host (reticles, marks, safe-area guide, scrub overlay)
-│   ├── mobile-play.html          # Mobile scan-to-play companion (0ms WebSocket slider sync)
+│   ├── mobile-play.html          # Mobile scan-to-play companion (WebSocket tuning and resource sync)
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   ├── runtime/spine-player.mjs  # Spine 4.3 characters on the official Spine Core 4.3.13, drawn through Mesh2D
 │   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
@@ -111,6 +116,24 @@ Wing/
 ```
 
 ---
+
+### Where a change belongs
+
+| User action | Owners and boundary | First regression to run under `Wing/tests/` |
+|---|---|---|
+| Create a game, review a milestone | `src/creation/` owns the guided choices and roadmap. `App.tsx` selects the project and connects the panels. | `game-studio.test.mjs` |
+| Edit a document or attach a picture | `src/workbench/` holds window state and sends the selected operation. `project-documents.ts` orders reads. `useBibleDocument.ts` checks the saved text. Keep a draft with its physical project. When tab storage is available, a reload can recover up to eight project notes within 256 Ki UTF-16 units. | `editor-isolation.test.mjs` and `document-saves.test.mjs` |
+| Replace a resource | `server/workbench/` owns HTTP helpers, the private socket, operation receipts for sounds and live delivery. `public/stage.html` applies a version to one live game. `server/play-preview.mjs` supplies the read-only phone view. | `sound-receipt.test.mjs` and `slot-delivery.test.mjs` |
+| Commit or undo an edit | `server/project/` owns conditional changes, recovery, revision scope and one reversible agent edit. HTTP, the studio and standalone MCP must use the same project identity. | `project-commit.test.mjs` and `studio-concurrent.test.mjs` |
+| Copy, export or restart | `server/workspace/` owns file capacity, frozen inputs and ownership records. `workspace-worker.mjs` handles file work with the optional Rust copy helper. `server/workbench/lifecycle.mjs` checks work and window readiness. | `workspace-budget.test.mjs` and `workspace-delivery.test.mjs` |
+
+The CLI and desktop still start the same local server. No database daemon or additional port is required. The current game remains a folder of editable files. For participating writers, Node SQLite in `~/.egret-wing/commits-v1/` coordinates preparation, recovery and receipts by physical project. Keep those records private and available during recovery. If the current bytes match neither side of an interrupted write, preserve the folder and its records and inspect the conflict before writing again. An external editor can ignore Wing's lock. An interrupted process test does not establish power-loss durability.
+
+- **Local and global changes.** Renaming updates the title. Saving a table can restart the live game because setup may have copied the rows. A historical frame keeps its selected revision. A sound generation uses one `x-wing-operation`. After a lost reply, read `GET /api/projects/{id}/operations/{operation}`. A pending or unknown answer must not trigger another paid request. A stage can register a sound before a game plays it.
+- **Recovery.** Use `POST /api/projects/{id}/rollback` with `preview: true` to see the scope. The confirmation carries the returned baseline. Legacy history without a complete coverage record requires a copy. Invalid history is refused. For the last supported agent edit, `POST /api/projects/{id}/agent-change` requires the project key, operation, direction and sequence. One group is limited to 256 files and 8 MiB of change data. The tree check covers at most 4,096 entries and 32 MiB. Larger edits can still be saved, without group undo. A conflict disables the change until reviewed.
+- **File work.** The heavy file queue admits two concurrent stages and 24 waiters. Its input budget is 5% of physical memory, bounded to 64–768 MiB. A staged export keeps its verified inputs through delivery. Only backups with matching Wing ownership records can rotate. A normal desktop restart requires every connected workbench to acknowledge the same request.
+
+Run `node --test tests/workbench-boundaries.test.mjs` under `Wing/` after moving a module. This checks the browser import graph and the low-level services. The regular suite also exercises real file changes and browser interactions. Keep new UI logic out of the server entry and new file operations out of the view.
 
 ## 2. Key Architectural Decisions
 

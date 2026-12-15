@@ -43,7 +43,7 @@ before(async () => {
   browser = await chromium.launch({ executablePath, headless: true });
 });
 
-async function openEditor(t, projectId = id) {
+async function openEditor(t, projectId = id, service = app) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -53,14 +53,14 @@ async function openEditor(t, projectId = id) {
   });
   page.setDefaultTimeout(14000);
   const read = async (target = projectId) => {
-    const response = await page.request.get(app.url + '/api/projects/' + target);
+    const response = await page.request.get(service.url + '/api/projects/' + target);
     assert.equal(response.status(), 200);
     return response.json();
   };
   const initial = await read();
-  const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId } });
+  const opened = await page.request.post(service.url + '/api/workspace/opened', { data: { projectId } });
   assert.equal(opened.status(), 200);
-  await page.goto(app.url);
+  await page.goto(service.url);
   await page.getByTestId('mode-pro').click();
   await page.getByTestId('dock-tab-memory').click();
   const card = page.locator('.section-card').filter({ hasText: 'bible.md' });
@@ -81,7 +81,7 @@ async function openEditor(t, projectId = id) {
     assert.ok(await canvas.evaluate(el => el.isConnected), 'The running canvas was replaced');
   };
   const rename = async name => {
-    const response = await page.request.post(app.url + '/api/projects/' + projectId + '/rename', {
+    const response = await page.request.post(service.url + '/api/projects/' + projectId + '/rename', {
       data: { title: name }
     });
     assert.equal(response.status(), 200);
@@ -385,3 +385,265 @@ test('returning to the old text during a delayed save survives switching away an
   const restored = await saveAndRead(editor, original);
   assert.equal(restored.baseBible, pending);
 });
+
+// The server has already committed to disk. Drop just the reply, then observe the client's actual verification read.
+async function loseReply(editor, endpoint, text, whileHeld) {
+  const { page, input, button, toast } = editor;
+  const ready = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const requests = [];
+  const observe = r => {
+    if (r.url().split('?')[0] === endpoint) requests.push(r);
+  };
+  page.on('request', observe);
+  await page.route(
+    endpoint,
+    async route => {
+      try {
+        const response = await route.fetch();
+        assert.equal(response.status(), 200);
+        ready.resolve(await response.json());
+        await resume.promise;
+      } catch (error) {
+        ready.reject(error);
+      } finally {
+        await route.abort('connectionreset');
+      }
+    },
+    { times: 1 }
+  );
+  try {
+    await input.fill(text);
+    await button.click();
+    const result = await bounded(ready.promise, 'committed response');
+    await whileHeld(result);
+    resume.resolve();
+    await toast.filter({ hasText: /保存失败|已保存|已自动为你克隆/ }).waitFor();
+    assert.deepEqual(
+      requests.map(r => r.method()),
+      ['POST', 'GET']
+    );
+    const operation = requests[0].headers()['x-wing-operation'];
+    assert.ok(operation);
+    assert.equal(requests[1].headers()['x-wing-operation'], operation);
+    assert.equal(requests[1].headers()['x-wing-project-key'], requests[0].postDataJSON().projectKey);
+    assert.equal(new URL(requests[1].url()).searchParams.get('projectId'), requests[0].postDataJSON().projectId);
+    assert.ok(!decodeURIComponent(requests[1].url()).includes(text));
+    return result;
+  } finally {
+    resume.resolve();
+    page.off('request', observe);
+  }
+}
+
+test('a lost receipt verifies the saved text without resubmission or clearing later typing', { skip }, async t => {
+  const editor = await openEditor(t);
+  const first = '已落盘的初稿',
+    next = '继续创作的新稿';
+  await loseReply(editor, save, first, async () => {
+    assert.equal(disk(), first);
+    await editor.input.fill(next);
+  });
+  assert.match(await editor.toast.innerText(), /已保存上一稿/);
+  assert.match(await editor.card.innerText(), /未保存/);
+  assert.equal(await editor.input.inputValue(), next);
+  assert.equal((await saveAndRead(editor, next)).baseBible, first);
+  await editor.checkStage();
+});
+
+test('a later remote edit cannot confirm an ambiguous save', { skip }, async t => {
+  const editor = await openEditor(t);
+  const draft = '我提交的文字';
+  await loseReply(editor, save, draft, async result => {
+    const peer = await editor.page.request.post(save, {
+      data: { projectId: id, projectKey: result.projectKey, baseBible: draft, content: '别处的新稿' }
+    });
+    assert.equal(peer.status(), 200);
+  });
+  assert.match(await editor.toast.innerText(), /保存失败/);
+  assert.match(await editor.card.innerText(), /未保存/);
+  assert.equal(disk(), '别处的新稿');
+  assert.equal(await editor.input.inputValue(), draft);
+  await editor.checkStage();
+});
+
+test(
+  'a lost first template receipt follows only the operation’s copy and keeps subsequent edits',
+  { skip },
+  async t => {
+    const gamesRoot = path.join(root, 'templates'),
+      home = path.join(root, 'template-home');
+    const official = 'five-lanterns';
+    fs.cpSync(path.join(import.meta.dirname, '../games', official), path.join(gamesRoot, official), {
+      recursive: true
+    });
+    const template = await startWorkbenchServer({ gamesRoot, home, protectTemplates: true });
+    // Close the page and its WebSocket before asking the dedicated server to exit.
+    let editor;
+    try {
+      editor = await openEditor(t, official, template);
+    } finally {
+      t.after(() => template.close());
+    }
+    const first = '首次保存模板',
+      next = '在副本中继续';
+    const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
+      assert.ok(committed.autoForked);
+      await editor.input.fill(next);
+    });
+    await editor.waitTitle(result.bundle.project.title);
+    assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
+    assert.equal(await editor.input.inputValue(), next);
+    assert.match(await editor.card.innerText(), /未保存/);
+    const copy = path.join(home, 'projects', result.projectId, '.wing', 'bible.md');
+    assert.equal(fs.readFileSync(copy, 'utf8'), first);
+    assert.equal(fs.existsSync(path.join(gamesRoot, official, '.wing', 'bible.md')), false);
+    assert.equal(
+      fs
+        .readdirSync(path.join(home, 'projects'), { withFileTypes: true })
+        .filter(e => e.isDirectory() && !e.name.startsWith('.')).length,
+      1
+    );
+    const [stored] = await Promise.all([
+      editor.page.waitForResponse(template.url + '/api/memory/bible'),
+      editor.button.click()
+    ]);
+    assert.equal(stored.status(), 200);
+    assert.equal(stored.request().postDataJSON().baseBible, first);
+    assert.equal(fs.readFileSync(copy, 'utf8'), next);
+  }
+);
+
+test('a malformed success and an unavailable verification endpoint both leave the draft intact', { skip }, async t => {
+  const editor = await openEditor(t);
+  const draft = '不能确认时保留';
+  await editor.input.fill(draft);
+  await editor.page.route(save, route => route.fulfill({ status: 200, contentType: 'application/json', body: '{' }), {
+    times: 1
+  });
+  await expectRejected(editor, 200, draft);
+  const next = await openEditor(t);
+  await next.page.route(
+    save + '?*',
+    route => route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } }),
+    { times: 1 }
+  );
+  await loseReply(next, save, draft, async () => assert.equal(disk(), draft));
+  assert.match(await next.toast.innerText(), /保存失败/);
+  assert.equal(await next.input.inputValue(), draft);
+  assert.match(await next.card.innerText(), /未保存/);
+});
+
+async function resumeMemory(editor) {
+  const { page } = editor;
+  const accept = dialog => dialog.accept();
+  page.on('dialog', accept);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+  } finally {
+    page.off('dialog', accept);
+  }
+  await page.getByTestId('mode-pro').click();
+  await page.getByTestId('dock-tab-memory').click();
+  await editor.input.waitFor();
+}
+
+test('a bible draft survives only a reload of its own tab and disappears on save', { skip }, async t => {
+  const editor = await openEditor(t);
+  const { page, input, card } = editor;
+  const original = await input.inputValue();
+  const draft = '仅当前页的设定草稿';
+  await input.fill(draft);
+  await page.waitForFunction(text => sessionStorage.getItem('wing-bible-recovery-v1')?.includes(text), draft);
+  // A popup starts with a copy of the opener's session storage in Chromium.
+  const [peer] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => {
+      window.open(location.href, '_blank');
+    })
+  ]);
+  try {
+    await peer.getByTestId('mode-pro').click();
+    await peer.getByTestId('dock-tab-memory').click();
+    const field = peer.locator('.section-card').filter({ hasText: 'bible.md' }).locator('textarea:not([readonly])');
+    assert.equal(await field.inputValue(), original);
+    assert.equal(await peer.evaluate(() => sessionStorage.getItem('wing-bible-recovery-v1')), null);
+  } finally {
+    await peer.close();
+  }
+  await resumeMemory(editor);
+  assert.equal(await input.inputValue(), draft);
+  assert.match(await card.innerText(), /未保存/);
+  await saveAndRead(editor, draft);
+  await page.waitForFunction(() => sessionStorage.getItem('wing-bible-recovery-v1') === null);
+  await resumeMemory(editor);
+  assert.equal(await input.inputValue(), draft);
+  assert.doesNotMatch(await card.innerText(), /未保存/);
+});
+
+test('reload compares the original bible with disk and requires review before saving', { skip }, async t => {
+  const editor = await openEditor(t);
+  const { input, page, button, card } = editor;
+  const base = await editor.read();
+  const updated = '另一窗口的定稿';
+  const remote = await page.request.post(save, {
+    data: { projectId: id, projectKey: base.project.projectKey, baseBible: base.bible, content: updated }
+  });
+  assert.equal(remote.status(), 200);
+  const draft = '还原我的草稿';
+  await input.fill(draft);
+  await resumeMemory(editor);
+  assert.equal(await input.inputValue(), draft);
+  assert.match(await card.innerText(), /另一窗口的定稿/);
+  assert.ok(await button.isDisabled());
+  assert.equal(disk(), updated);
+  await page.getByRole('button', { name: '已核对，保留草稿', exact: true }).click();
+  assert.equal((await saveAndRead(editor, draft)).baseBible, updated);
+});
+
+test('blocked tab storage leaves the bible editable and savable', { skip }, async t => {
+  const editor = await openEditor(t);
+  const draft = '浏览器不允许存储';
+  await editor.page.evaluate(
+    () =>
+      Object.defineProperty(window, 'sessionStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('blocked', 'SecurityError');
+        }
+      }) && true
+  );
+  await editor.input.fill(draft);
+  await editor.toast.filter({ hasText: '无法暂存设定集' }).waitFor();
+  assert.equal(await editor.input.inputValue(), draft);
+  await saveAndRead(editor, draft);
+});
+
+test(
+  'an external folder replacement with the same project id cannot inherit a bible recovery point',
+  { skip },
+  async t => {
+    const editor = await openEditor(t);
+    const original = await editor.read();
+    await editor.input.fill('仅限原工程的未存文字');
+    const current = path.join(root, 'games', id);
+    const previous = path.join(root, 'before-replacement');
+    const next = path.join(root, 'replacement');
+    fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'games', id), next, { recursive: true });
+    fs.mkdirSync(path.join(next, '.wing'), { recursive: true });
+    fs.writeFileSync(path.join(next, '.wing', 'bible.md'), '同名工程的文件');
+    fs.renameSync(current, previous);
+    try {
+      fs.renameSync(next, current);
+      await resumeMemory(editor);
+      assert.notEqual((await editor.read()).project.projectKey, original.project.projectKey);
+      assert.equal(await editor.input.inputValue(), '同名工程的文件');
+      assert.doesNotMatch(await editor.card.innerText(), /未保存/);
+    } finally {
+      if (fs.existsSync(current)) fs.renameSync(current, next);
+      fs.renameSync(previous, current);
+    }
+    await resumeMemory(editor);
+    assert.equal(await editor.input.inputValue(), '仅限原工程的未存文字');
+  }
+);

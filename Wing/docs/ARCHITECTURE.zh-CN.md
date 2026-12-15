@@ -26,6 +26,9 @@ Wing/
 │   ├── egret-wing.mjs            # CLI 启动入口（支持 --port / --no-open）
 │   └── egret-wing-mcp.mjs        # Stdio MCP 入口（供 Cursor / Claude / Codex 接入）
 ├── server/
+│   ├── workbench/                # HTTP、WebSocket、音效交付和退出协调
+│   ├── project/                  # 提交、撤销、恢复和历史范围
+│   ├── workspace/                # 文件调度、归属和交付输入
 │   ├── index.mjs                 # 核心 HTTP + WebSocket + MCP 服务与路由总线
 │   ├── build-queue.mjs           # 这个主目录的全部构建：游戏、状态、步骤、用时和最新动态
 │   ├── workspace-manager.mjs     # 项目主页、母版只读保护与 Copy-on-Write 克隆、快照备份
@@ -80,6 +83,8 @@ Wing/
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC 调度器
 │   └── qr-svg.mjs                # 零依赖局域网扫码 SVG 二维码生成器
 ├── src/
+│   ├── creation/                 # 分步创作和路线图
+│   ├── workbench/                # 窗口状态、历史和预览同步
 │   ├── App.tsx                   # React 剧场主界面（舞台、副导演台、导播台、项目主页、桌面中心）
 │   ├── ReleasePanel.tsx          # 发布面板里的商店介绍、版本号、图标和平台编号
 │   ├── BuildQueue.tsx            # 跨项目的构建队列，以及构建结束或停滞时的提醒
@@ -88,7 +93,7 @@ Wing/
 │   └── styles.css                # 遵循《白鹭引擎 7 视觉规范 v1.0》的深/浅双主题样式表
 ├── public/
 │   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、画面批注、安全区参考线、快照回溯）
-│   ├── mobile-play.html          # 手机扫码触屏试玩伴侣页（0ms WebSocket 同步滑块）
+│   ├── mobile-play.html          # 手机扫码触屏试玩伴侣页（WebSocket 同步手感与素材）
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
 │   ├── runtime/spine-player.mjs  # 用官方 Spine Core 4.3.13 播放 Spine 4.3 角色，经 Mesh2D 绘制
 │   ├── vendor/spine/             # 官方 Spine Core 4.3.13（从 npm 发行版同步）
@@ -111,6 +116,24 @@ Wing/
 ```
 
 ---
+
+### 修改功能时从哪里入手
+
+| 用户操作 | 模块职责与边界 | 优先运行的 `Wing/tests/` 回归 |
+|---|---|---|
+| 创建游戏、查看里程碑 | `src/creation/` 管理分步创作和路线图。`App.tsx` 负责选择工程和装配面板。 | `game-studio.test.mjs` |
+| 编辑文档、附图 | `src/workbench/` 管理窗口状态和本次选定的操作。`project-documents.ts` 处理读取顺序。`useBibleDocument.ts` 核对已存正文。草稿跟随实际工程目录。标签页存储可用时，页面重载最多可恢复 8 份设定集草稿，合计不超过 256 Ki 个 UTF-16 码元。 | `editor-isolation.test.mjs` 和 `document-saves.test.mjs` |
+| 替换素材 | `server/workbench/` 管理 HTTP 辅助函数、工作台私有连接、音效操作回执和实时交付。`public/stage.html` 把一个版本应用到对应的游戏。`server/play-preview.mjs` 提供只读手机预览。 | `sound-receipt.test.mjs` 和 `slot-delivery.test.mjs` |
+| 提交或撤销编辑 | `server/project/` 管理有条件的变更、恢复、历史覆盖范围和最近一组可撤销的 Agent 修改。HTTP、制作流程和独立 MCP 应核对同一个物理工程。 | `project-commit.test.mjs` 和 `studio-concurrent.test.mjs` |
+| 复制、导出、重启 | `server/workspace/` 管理文件任务容量、固定输入和归属记录。`workspace-worker.mjs` 处理文件操作，可调用 Rust 复制工具。`server/workbench/lifecycle.mjs` 核对任务状态和窗口是否可以关闭。 | `workspace-budget.test.mjs` 和 `workspace-delivery.test.mjs` |
+
+命令行和桌面版仍启动同一个本地服务，无需额外的数据库进程或端口。游戏仍保存在可编辑的工程目录中。接入提交流程的写入方通过 Node 内置 SQLite 在 `~/.egret-wing/commits-v1/` 按物理工程协调准备、恢复和回执。这些记录应保密，恢复期间需要保留。如果中断后发现的字节与新旧两版都不匹配，请保留目录和恢复记录，核对冲突后再写入。外部编辑器可以不遵守 Wing 的锁。进程中断测试不能证明物理断电时的持久性。
+
+- **局部与全局变更。** 改名只刷新标题。游戏可能在初始化时复制表格数据，所以保存配表可以重启当前游戏。历史舞台保留选定的修订。每次音效生成使用一个 `x-wing-operation`。响应丢失时读取 `GET /api/projects/{id}/operations/{operation}`。结果待定或未知时不得自动重发付费请求。舞台登记音效后，实际播放仍由游戏触发。
+- **恢复。** 向 `POST /api/projects/{id}/rollback` 提交 `preview: true` 可查看还原范围。确认时带回预览返回的基线。缺少完整覆盖记录的旧历史只能在副本中查看。损坏的历史会被拒绝。若最近一组 Agent 修改可撤销，调用 `POST /api/projects/{id}/agent-change` 时需携带工程键、操作号、方向和序号。单组最多 256 个文件、8 MiB 变更数据。目录校验最多覆盖 4,096 项和 32 MiB。超过这些限制仍能保存，但不提供整组撤销。遇到冲突会停止操作，留待核对。
+- **文件任务。** 大文件队列允许两个阶段并行，最多等待 24 项。输入预算按物理内存的 5% 计算，限制在 64–768 MiB。导出期间保留通过校验的固定输入，直至交付结束。只有归属记录与文件相符的 Wing 托管备份可以轮换。桌面版正常重启前，所有已连接工作台都要确认同一个请求。
+
+移动模块后，在 `Wing/` 下运行 `node --test tests/workbench-boundaries.test.mjs`，检查浏览器依赖和基础服务。常规测试还会验证真实文件修改和浏览器交互。界面逻辑归入对应面板，文件操作归入工程服务。
 
 ## 2. 核心设计原则与关键技术决策
 

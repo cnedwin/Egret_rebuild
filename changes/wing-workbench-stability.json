@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Wing keeps edits with their project and checks recovery before replacing files",
+    "body": "Unsent attachments and slider edits stay with the intended project. Preview the files a revision will restore, or undo and redo the last eligible AI edit as a group. Sound delivery reconciles duplicate replies and live previews after reconnecting. File tasks share a bounded queue, exports use verified copies and desktop updates wait for active work and drafts."
+  },
+  "zh": {
+    "title": "Wing 隔离工程编辑，还原前可核对文件范围",
+    "body": "未发送的附件和滑杆修改跟随各自的工程。回退前可查看受影响的文件，符合条件的最近一次 AI 修改可整组撤销和重做。音效交付合并重复回执，预览重连后同步素材。文件任务限量排队，导出使用核验后的副本，桌面更新会检查正在进行的任务和草稿。"
+  }
+}

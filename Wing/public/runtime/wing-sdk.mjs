@@ -1987,6 +1987,9 @@ function createWingController(mode, initialConfig, kit = null) {
   const slotKindNames = new Set(Array.isArray(initialConfig.kinds) ? initialConfig.kinds.map(String) : []);
   /** Models loaded once for all the stand-ins that show them, by address, with how many hold each. */
   const loadedModels = new Map();
+  // Before a hot edit, aliases can share the boot asset. Afterwards each edited source owns its current revision.
+  // Keep the original URL intact for glTF buffers and textures resolved relative to the model.
+  const modelVersions = new Map();
   const modelLevels = new Map();
   if (mode === '3d' && Array.isArray(initialConfig.modelLevels)) {
     for (const row of initialConfig.modelLevels) {
@@ -2829,7 +2832,8 @@ function createWingController(mode, initialConfig, kit = null) {
   function postToWorkbench(type, payload = {}) {
     try {
       if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
-        window.parent.postMessage({ source: 'egret-wing-stage', type, ...payload }, '*');
+        const stage = new URLSearchParams(window.location?.search).get('wingStage');
+        window.parent.postMessage({ source: 'egret-wing-stage', type, ...(stage ? { stage } : {}), ...payload }, '*');
       }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('wing-stage-event', { detail: { type, ...payload } }));
@@ -3556,7 +3560,7 @@ function createWingController(mode, initialConfig, kit = null) {
       // A sound the game loops now plays from the slot's new file, or from the engine when the slot is emptied.
       for (const loop of soundLoops) loop.attach();
       postToWorkbench('slot-applied', { slotId, url });
-      return;
+      return { state: 'registered' };
     }
 
     const g = runtime.rawGame;
@@ -3566,7 +3570,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const ofKind = [...slotHolders.keys()].some(id => id !== slotId && slotFile(id, false) !== before.get(id));
     if (!slotHolders.has(slotId) || ofKind) {
       postToWorkbench('slot-reload', { slotId });
-      return;
+      return { state: 'reload' };
     }
     // Emptied, a thing of a kind shows its kind's picture again.
     const source = slotSource(slotId, false);
@@ -4495,21 +4499,23 @@ function createWingController(mode, initialConfig, kit = null) {
    * The model at `url`, loaded once however many stand-ins show it: a hold on it, which the stand-in lets go with
    * `releaseModel`. A load that fails is tried again by the next stand-in.
    */
-  function holdModel(url) {
-    let entry = loadedModels.get(url);
+  function holdModel(url, source) {
+    const key = modelVersions.get(source) ?? url;
+    let entry = loadedModels.get(key);
     if (!entry) {
-      const level = modelLevels.get(url);
+      // A far mesh generated for the boot file may no longer match a replacement at that address.
+      const level = key === url ? modelLevels.get(url) : undefined;
       const original = runtime.loadGltf(url);
       const loading = level ? original.then(asset => withModelLevel(asset, level)) : original;
-      entry = { url, users: 0, resolved: null, loading };
-      loadedModels.set(url, entry);
+      entry = { key, url, users: 0, resolved: null, loading };
+      loadedModels.set(key, entry);
       const made = entry;
       loading.then(
         asset => {
-          if (loadedModels.get(url) === made) made.resolved = asset;
+          if (loadedModels.get(key) === made) made.resolved = asset;
         },
         () => {
-          if (loadedModels.get(url) === made) loadedModels.delete(url);
+          if (loadedModels.get(key) === made) loadedModels.delete(key);
         }
       );
     }
@@ -4517,15 +4523,15 @@ function createWingController(mode, initialConfig, kit = null) {
     return entry;
   }
 
-  function isSlotStillReferencingUrl(url) {
-    for (const val of Object.values(slots)) {
-      if (val === url) return true;
-    }
-    return false;
+  function modelStillReferenced(entry) {
+    if (loadedModels.get(entry.key) !== entry) return false;
+    if (entry.key !== entry.url) return modelVersions.get(entry.key.slotId) === entry.key;
+    return Object.entries(slots).some(([id, url]) => url === entry.url && !modelVersions.has(id));
   }
 
   function disposeModelEntry(entry) {
-    if (loadedModels.get(entry.url) === entry) loadedModels.delete(entry.url);
+    if (loadedModels.get(entry.key) !== entry) return;
+    loadedModels.delete(entry.key);
     entry.resolved = null;
     entry.loading.then(
       asset => {
@@ -4541,13 +4547,13 @@ function createWingController(mode, initialConfig, kit = null) {
   function releaseModel(entry, force = false) {
     if (--entry.users > 0 && !force) return;
     entry.users = Math.max(0, entry.users);
-    if (!force && isSlotStillReferencingUrl(entry.url)) return;
+    if (!force && modelStillReferenced(entry)) return;
     disposeModelEntry(entry);
   }
 
   function pruneUnreferencedLoadedModels(forceAll = false) {
     for (const entry of [...loadedModels.values()]) {
-      if (forceAll || (entry.users <= 0 && !isSlotStillReferencingUrl(entry.url))) {
+      if (forceAll || (entry.users <= 0 && !modelStillReferenced(entry))) {
         disposeModelEntry(entry);
       }
     }
@@ -4612,7 +4618,7 @@ function createWingController(mode, initialConfig, kit = null) {
     }
     try {
       // The stand-in holds the load from now on: a newer file or its leaving lets it go.
-      holder.asset = holdModel(url);
+      holder.asset = holdModel(url, source);
       if (!holder.asset.resolved) {
         holder.loadingModel = true;
         drawStandIn(holder);
@@ -4714,20 +4720,32 @@ function createWingController(mode, initialConfig, kit = null) {
    * the model, or shows its own shapes again when the slot is emptied. With no stand-in in the world, the file waits
    * for the next one the game places.
    */
-  async function applySlot3D(slotId, url) {
+  async function applySlot3D(slotId, url, revision) {
     const shown = standIns();
-    const before = new Map(shown.map(([id]) => [id, slotFile(id, true)]));
+    const before = new Map(shown.map(([id]) => [id, slotSource(id, true)]));
+    const previous = modelVersions.get(slotId);
+    if (revision && isModelUrl(url)) {
+      if (revision !== previous?.revision || slots[slotId] !== url)
+        modelVersions.set(slotId, { slotId, revision });
+    } else if (slots[slotId] !== url) modelVersions.delete(slotId);
+    const version = modelVersions.get(slotId);
     slots[slotId] = url;
     pruneUnreferencedLoadedModels(false);
-    const changed = shown.filter(([id]) => id === slotId || slotFile(id, true) !== before.get(id));
-    if (!changed.length || !runtime.rawGame) return;
+    const changed = shown.filter(([id]) => {
+      const source = slotSource(id, true);
+      return id === slotId || source === slotId || source !== before.get(id);
+    });
+    if (!changed.length || !runtime.rawGame) return { state: 'waiting' };
     const placed = await Promise.all(
       changed.map(([id, holder]) => placeModel(holder, slotFile(id, true), slotSource(id, true) || id))
     );
+    if (slots[slotId] !== url || modelVersions.get(slotId) !== version) return { state: 'superseded' };
     const told = placed.some(Boolean) ? url : isModelUrl(url) ? undefined : null;
-    if (told === undefined) return;
+    if (told === undefined) return { state: 'failed' };
     announced.set(slotId, told);
     postToWorkbench('slot-applied', { slotId, url: told });
+    const count = placed.filter(Boolean).length;
+    return { state: url && count < placed.length ? 'partial' : 'applied', placed: count, total: placed.length };
   }
 
   /** Whether a slot is shown by 3D stand-ins: its own, or those of its kind. */
@@ -7640,11 +7658,11 @@ function createWingController(mode, initialConfig, kit = null) {
     getLayout() {
       return JSON.parse(JSON.stringify(layout));
     },
-    setSlot(slotId, url) {
+    setSlot(slotId, url, revision) {
       // A model, or a model slot emptied, goes the 3D way even before the game places a stand-in for it: it waits for
       // one, where a picture would load the stage again.
       const model = holdsModels(slotId) || isModelUrl(url) || (!url && isModelUrl(slots[slotId]));
-      return model ? applySlot3D(slotId, url) : applySlot2D(slotId, url);
+      return model ? applySlot3D(slotId, url, revision) : applySlot2D(slotId, url);
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
@@ -7881,7 +7899,7 @@ async function fetchInitialProjectBoot() {
   const projectId = params.get('project');
   if (!projectId) return { tuning: {}, slots: {}, tables: {}, layout: {} };
   const revision = params.get('rev');
-  const query = revision ? `?rev=${encodeURIComponent(revision)}` : '';
+  const query = revision ? `?rev=${encodeURIComponent(revision)}` : params.has('wingStage') ? '?sync=1' : '';
   const res = await fetch(`/games-live/${encodeURIComponent(projectId)}/boot.json${query}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`无法读取 boot.json (HTTP ${res.status})，请检查 tables.json 和项目配置。`);
   return res.json();
@@ -7994,6 +8012,9 @@ export async function wingPlay(options) {
       {
         source: 'egret-wing-stage',
         type: 'ready',
+        stage: new URLSearchParams(window.location?.search).get('wingStage'),
+        slotBoot: boot.slots,
+        slotVersions: boot.slotVersions,
         mode: '2d',
         width: ctrl.runtime.designWidth,
         height: ctrl.runtime.designHeight,
@@ -8103,6 +8124,9 @@ export async function wingPlay3d(options) {
       {
         source: 'egret-wing-stage',
         type: 'ready',
+        stage: new URLSearchParams(window.location?.search).get('wingStage'),
+        slotBoot: boot.slots,
+        slotVersions: boot.slotVersions,
         mode: '3d',
         width: ctrl.runtime.designWidth,
         height: ctrl.runtime.designHeight

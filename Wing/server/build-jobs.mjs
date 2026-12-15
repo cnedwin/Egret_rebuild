@@ -273,13 +273,21 @@ export class BuildJobs {
    * says how long a build may go without a heartbeat (0: no limit), read again at every look (`watch`). `extend(job)`
    * adds to what the workbench is told of a build what others keep of it: its film (`build-film.mjs`).
    */
+  #executing = 0;
+
+  get busy() {
+    return this.#executing > 0 || [...this.jobs.values()].some(job => RUNNING.has(job.state));
+  }
+
   constructor({
+    accepting = () => true,
     file = null,
     onChange = () => {},
     now = () => Date.now(),
     stallMs = () => DEFAULT_STALL_MINUTES * 60_000,
     extend = () => ({})
   } = {}) {
+    this.accepting = accepting;
     this.file = file;
     this.onChange = onChange;
     this.now = now;
@@ -387,6 +395,7 @@ export class BuildJobs {
    * with `BuildBusy` when a build already works on the same project.
    */
   start({ id = '', kind = 'edit', projectId = null, title = '' } = {}) {
+    if (!this.accepting()) throw Object.assign(new Error('正在核对重启条件。'), { code: 'WING_DRAINING' });
     if (projectId) {
       const busy = this.runningFor(projectId);
       if (busy) throw new BuildBusy(this.snapshot(busy));
@@ -440,7 +449,16 @@ export class BuildJobs {
     ended.catch(() => {});
     return context.run(job, async () => {
       try {
-        const result = await Promise.race([fn(), ended]);
+        // A stalled worker may outlive its HTTP result. Keep its lease until it actually exits.
+        const execute = async () => {
+          this.#executing++;
+          try {
+            return await fn();
+          } finally {
+            this.#executing--;
+          }
+        };
+        const result = await Promise.race([execute(), ended]);
         if (job.controller.signal.aborted) {
           this.finish(job, { state: 'stopped' });
         } else {

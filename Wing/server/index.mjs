@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash, randomUUID } from 'node:crypto';
+import { SlotStream, sendBounded } from './workbench/slot-stream.mjs';
+import { generateSound } from './workbench/sound-operation.mjs';
+import * as slotJournal from './project/commit.mjs';
 import { suggestRetroEdit } from './retro-advice.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { previewArtwork, previewArtworkLayers } from './bones-artwork.mjs';
@@ -16,12 +19,15 @@ import {
 } from './retro-sources.mjs';
 import { queryLanguage, closeLanguage } from './retro-language.mjs';
 import http from 'node:http';
+import { getLanHosts, readBodyJson, retroPreview, sendJson, serveStaticFile, serveRangedFile, uploadExtension } from './workbench/http.mjs';
+export { uploadExtension };
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { WebSocketServer } from 'ws';
+import { connectWorkbench } from './workbench/socket.mjs';
+import { WorkbenchLifecycle, workspaceRequest } from './workbench/lifecycle.mjs';
 import {
   acceptsAuthority,
   bindWorkbench,
@@ -34,6 +40,8 @@ import {
   validSegment
 } from './play-preview.mjs';
 import { MemoryEngine } from './memory-engine.mjs';
+import { restoreHistory } from './project/history.mjs';
+import { agentChange, applyAgentChange } from './project/agent-undo.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES, currentBuild } from './build-jobs.mjs';
@@ -71,9 +79,9 @@ import { createMcpDispatcher } from './mcp-server.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
 import { mobileSettings } from './mobile-project.mjs';
-import { iosInputs, iosPlugins, nativeExportIssue, releaseZip } from './rsdk-project.mjs';
+import { iosInputs, iosPlugins, nativeExportIssue } from './rsdk-project.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
-import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
+import { downloadProject, finishDownload, withFrozenProject } from './workspace/freeze.mjs';
 import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
@@ -117,7 +125,7 @@ import {
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { generateAgentSpineCharacter, importLocalDroppedAssets } from './asset-pipeline.mjs';
 import { detectMiniGameDevTools } from './weapp-adapter.mjs';
-import { wechatArchive, prepareWechat, douyinArchive, prepareDouyin } from './weapp-delivery.mjs';
+import { wechatArchive, prepareWechat, prepareDouyin } from './weapp-delivery.mjs';
 import { runWechatDevTools, runDouyinDoctor } from './weapp-devtools.mjs';
 import { requestWechatOutput } from './weapp-output.mjs';
 import {
@@ -129,189 +137,6 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
-
-const MIME_MAP = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.ts': 'application/javascript; charset=utf-8',
-  '.atlas': 'text/plain; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.pdf': 'application/pdf',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.glb': 'model/gltf-binary',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.ogg': 'audio/ogg',
-  '.m4a': 'audio/mp4',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm'
-};
-
-/**
- * The extension a file put in a slot is saved under: by its type, or by its own name when the type tells nothing, as
- * a browser gives no type for a kind of file the system does not know. MP3, WAV, OGG and M4A sounds are kept as what
- * they are; an M4A sound, of type `audio/mp4` or `audio/x-m4a`, had been saved as a PNG picture and never played.
- */
-export function uploadExtension(type, fileName = '') {
-  const mime = String(type || '').toLowerCase();
-  const own = /\.([a-z0-9]+)$/.exec(String(fileName || '').toLowerCase())?.[1] ?? '';
-  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
-  if (mime.includes('wav')) return 'wav';
-  if (mime.includes('ogg')) return 'ogg';
-  if (mime.includes('m4a') || mime === 'audio/mp4') return 'm4a';
-  if (mime.includes('gltf') || own === 'glb') return 'glb';
-  if (mime.includes('svg')) return 'svg';
-  if (mime.includes('webp')) return 'webp';
-  if (mime.includes('jpeg')) return 'jpg';
-  if (mime.includes('png')) return 'png';
-  if (['mp3', 'wav', 'ogg', 'm4a', 'svg', 'webp', 'png'].includes(own)) return own;
-  if (own === 'jpg' || own === 'jpeg') return 'jpg';
-  return 'png';
-}
-
-function getLanHosts() {
-  const hosts = [];
-  const nets = os.networkInterfaces();
-  for (const list of Object.values(nets)) {
-    for (const item of list || []) {
-      if (
-        item.family === 'IPv4' &&
-        !item.internal &&
-        /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)
-      )
-        hosts.push(item.address);
-    }
-  }
-  return hosts;
-}
-
-function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let size = 0;
-    req.on('data', chunk => {
-      size += chunk.length;
-      if (size > limitBytes) {
-        reject(new Error('Request payload too large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (!chunks.length) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch (e) {
-        reject(new Error('Invalid JSON body'));
-      }
-    });
-    req.on('error', reject);
-  });
-}
-
-// A closed dialog should release the image worker or model request immediately.
-async function retroPreview(res, run) {
-  if (res.destroyed) return;
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  res.once('close', cancel);
-  try {
-    const result = await run(controller.signal);
-    if (!controller.signal.aborted) sendJson(res, 200, result);
-  } catch (error) {
-    if (!controller.signal.aborted) throw error;
-  } finally {
-    res.off('close', cancel);
-  }
-}
-
-function sendJson(res, status, payload) {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
-  });
-  res.end(body);
-}
-
-function serveStaticFile(res, filePath, cacheControl = 'no-store') {
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
-    return;
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
-    'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
-    'Cache-Control': cacheControl
-  });
-  if (res.req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  fs.createReadStream(filePath)
-    .on('error', () => res.destroy())
-    .pipe(res);
-}
-
-/**
- * Serves a file of a build's film, a part of it when the request asks for a range, as a video player seeking in a clip
- * does. The file does not change once written, and is cached for a day.
- */
-function serveRangedFile(req, res, filePath) {
-  let size;
-  try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) throw new Error('not a file');
-    size = stat.size;
-  } catch {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
-    return;
-  }
-  const headers = {
-    'Content-Type': MIME_MAP[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': 'private, max-age=86400',
-    'Accept-Ranges': 'bytes'
-  };
-  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
-  let start = 0;
-  let end = size - 1;
-  if (range && (range[1] || range[2])) {
-    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-    if (start > end || start >= size) {
-      res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
-      return;
-    }
-    res.writeHead(206, {
-      ...headers,
-      'Content-Range': `bytes ${start}-${end}/${size}`,
-      'Content-Length': end - start + 1
-    });
-  } else {
-    res.writeHead(200, { ...headers, 'Content-Length': size });
-  }
-  if (req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  fs.createReadStream(filePath, { start, end })
-    .on('error', () => res.destroy())
-    .pipe(res);
-}
 
 /**
  * Egret Wing's server. Beyond its folders and port, `options.engineSources` names where the engine's releases are read
@@ -341,18 +166,48 @@ export async function createWingServer(options = {}) {
   fs.mkdirSync(gamesRoot, { recursive: true });
 
   let wss = null;
+  const lifecycle = new WorkbenchLifecycle();
+  const busyForRestart = () => jobs.busy || workspace.busy || mobileDesktop?.busy;
   let localPreview;
   let lanPreview;
   let lanStarting;
   let sharedProject;
+  const stream = new SlotStream();
+
+  function slotSnapshot(id, expectedDir) {
+    const view = workspace.resolveProject(id);
+    if (!view || (expectedDir && view.dir !== expectedDir)) return null;
+    const key = projectKey(view);
+    return slotJournal.readProject(view.dir, () => {
+      const saved = new Map(slotJournal.latestProjectReceipts(view.dir, 'sound').map(row => [row.key, row]));
+      const rows = projectSlots(view.dir, id).slots.map(slot => {
+        const stageUrl = slotStageUrl(slot);
+        const prior = saved.get(slot.id);
+        return {
+          slotId: slot.id, url: slot.url, stageUrl, kind: slot.kind,
+          ...(prior?.result.url === stageUrl && prior ? { operationId: prior.operationId, commitSeq: prior.seq } : {})
+        };
+      });
+      return { ...stream.snapshot(key, id, rows), projectKey: key };
+    });
+  }
+
   function broadcast(event, data = {}, excludeClient = null) {
+    if (event === 'slot-updated') {
+      const view = workspace.resolveProject(data.projectId);
+      if (!view) return;
+      const key = projectKey(view);
+      data = stream.publish(key, { ...data, projectKey: key });
+    }
     localPreview?.broadcast(event, data);
     lanPreview?.broadcast(event, data);
     if (!wss) return;
     const msg = JSON.stringify({ event, ...data });
     for (const client of wss.clients) {
-      if (client !== excludeClient && client.readyState === 1) client.send(msg);
+      if (client !== excludeClient)
+        sendBounded(client, msg, event === 'tuning-live' || event.endsWith('-progress'));
     }
+    return data;
   }
 
   const isDefaultGamesRoot = path.resolve(gamesRoot) === path.resolve(path.join(ROOT_DIR, 'games'));
@@ -482,6 +337,7 @@ export async function createWingServer(options = {}) {
     onChange: job => jobs.changed(job)
   });
   const jobs = new BuildJobs({
+    accepting: () => !lifecycle.draining,
     file: path.join(homeDir, 'builds.json'),
     onChange: snapshot => {
       // A film that cannot be moved or pruned never keeps the build's news from the workbench.
@@ -557,10 +413,12 @@ export async function createWingServer(options = {}) {
     };
   }
   function prepareWechatProject(id, options = {}) {
-    return prepareWechat(wechatProject(id), { ...options, outputBaseDir: workspace.getUserWorkspaceRoot() });
+    const outputBaseDir = workspace.getUserWorkspaceRoot();
+    return withFrozenProject(wechatProject(id), stable => prepareWechat(stable, { ...options, outputBaseDir }));
   }
   function prepareDouyinProject(id, options = {}) {
-    return prepareDouyin(wechatProject(id), { ...options, outputBaseDir: workspace.getUserWorkspaceRoot() });
+    const outputBaseDir = workspace.getUserWorkspaceRoot();
+    return withFrozenProject(wechatProject(id), stable => prepareDouyin(stable, { ...options, outputBaseDir }));
   }
   const mcp = createMcpDispatcher({
     prepareWechatProject,
@@ -577,7 +435,10 @@ export async function createWingServer(options = {}) {
   function ensureWritableTarget(projectId, options) {
     return workspace.writableProject(
       projectId,
-      (sourceId, forked) => broadcast('project-forked', { sourceId, forked }),
+      (sourceId, forked) =>
+        workspaceRequest().session
+          ? broadcast('project-created', { project: forked })
+          : broadcast('project-forked', { sourceId, forked, follow: false }),
       options
     );
   }
@@ -709,11 +570,13 @@ export async function createWingServer(options = {}) {
   function loadProjectBundle(projectId) {
     const resolved = workspace.resolveProject(projectId);
     if (!resolved) return null;
+    return slotJournal.readProject(resolved.dir, () => readBundle(projectId, resolved));
+  }
+
+  function readBundle(projectId, resolved) {
     const dir = resolved.dir;
     const metaFile = path.join(dir, 'wing.project.json');
     if (!fs.existsSync(metaFile)) return null;
-    // A modular project written by an earlier Wing gets the current engine declarations and types.
-    if (!resolved.isTemplate) refreshTsToolingFiles(dir);
     const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tables = projectTables(dir);
@@ -782,6 +645,7 @@ export async function createWingServer(options = {}) {
       bible,
       chat,
       revisions,
+      agentChange: resolved.isTemplate ? null : agentChange(dir),
       lastAudit,
       geneLab,
       coDirectorCards
@@ -853,6 +717,21 @@ export async function createWingServer(options = {}) {
   const originDir = path.join(homeDir, 'preview-origins');
   const drafts = new Map();
   const previewOptions = {
+    slotSnapshot,
+    readBoot(id, dir, capture) {
+      return slotJournal.readProject(dir, () => {
+        const snapshot = slotSnapshot(id, dir);
+        const boot = capture();
+        if (snapshot) boot.slotVersions = Object.fromEntries(snapshot.slots.map(row => [row.slotId, row.operationId]));
+        return boot;
+      });
+    },
+    slotWatermark(id, dir) {
+      const owner = workspace.resolveProject(id);
+      if (!owner || owner.dir !== dir) return;
+      const { epoch, seq } = stream.channel(projectKey(owner));
+      return { epoch, seq };
+    },
     workbenchPort: port,
     publicDir,
     serveStaticFile,
@@ -1031,29 +910,34 @@ export async function createWingServer(options = {}) {
               : desktop.rollbackHotUpdate();
 
           const wantRestart = body.restart === true;
-          const activeBuildsRunning =
-            mobileDesktop?.busy || Boolean(jobs.list()?.builds?.some(b => RUNNING_BUILD.has(b.state)));
           const canTriggerRestart =
             wantRestart && (process.env.EGRET_WING_DESKTOP_SHELL === '1' || typeof options.onRestart === 'function');
 
-          if (canTriggerRestart && activeBuildsRunning && !body.forceRestart) {
+          if (canTriggerRestart && !(await lifecycle.prepare(wss.clients, busyForRestart, {
+            ownRequest: true, requireWindow: !!req.headers['sec-fetch-site'] || process.env.EGRET_WING_DESKTOP_SHELL === '1'
+          }))) {
             sendJson(res, 200, {
               ...out,
               restarting: false,
               restartRequired: true,
               restartDeferred: true,
-              restartDeferredReason: '当前有正在执行的游戏构建任务，新版本槽位已就绪，将在构建完成或下次重启时生效。'
+              restartDeferredReason: '请先保存各窗口草稿，等待构建和写入结束，准备好的版本将在下次重启时生效。'
             });
             return;
           }
 
           if (canTriggerRestart) {
             sendJson(res, 200, { ...out, restarting: true, restartRequired: false });
-            setTimeout(() => {
-              if (typeof options.onRestart === 'function') {
-                void options.onRestart(appHandle);
-              } else {
-                void appHandle.close().finally(() => process.exit(0));
+            setTimeout(async () => {
+              if (!lifecycle.ready(wss.clients, busyForRestart)) return lifecycle.resume();
+              try {
+                if (typeof options.onRestart === 'function') await options.onRestart(appHandle);
+                else {
+                  await appHandle.close();
+                  process.exit(0);
+                }
+              } catch {
+                lifecycle.resume();
               }
             }, 160);
             return;
@@ -1280,6 +1164,9 @@ export async function createWingServer(options = {}) {
           sendJson(res, 200, titleProjection(projectId, renamed));
           return;
         }
+        // Only the legacy writable command prepares IDE files. Reading a game stays side-effect free.
+        const current = workspace.requireProject(projectId);
+        if (!current.isTemplate) refreshTsToolingFiles(current.dir);
         const catalog = workspace.listCatalog();
         sendJson(res, 200, {
           project: renamed,
@@ -1294,7 +1181,7 @@ export async function createWingServer(options = {}) {
       if (backupSaveMatch && req.method === 'POST') {
         const projectId = backupSaveMatch[1];
         const body = await readBodyJson(req);
-        const snap = await workspace.snapshotProject(projectId, body.label || '手动快照');
+        const snap = await workspace.snapshotProject(projectId, body.label || '手动快照', { manual: true });
         sendJson(res, 200, { ok: Boolean(snap), snapshot: snap, workspace: workspace.listCatalog() });
         return;
       }
@@ -1302,12 +1189,9 @@ export async function createWingServer(options = {}) {
       const exportBackupMatch = /^\/api\/projects\/([^/]+)\/export\/backup\.zip$/.exec(pathname);
       if (exportBackupMatch && req.method === 'GET') {
         const projectId = exportBackupMatch[1];
-        const zipBuf = await workspace.exportBackup(projectId);
-        res.writeHead(200, {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${projectId}-snapshot-backup.zip"`
+        await workspace.exportBackup(projectId, {
+          consume: bytes => finishDownload(res, bytes, projectId + '-snapshot-backup.zip')
         });
-        res.end(zipBuf);
         return;
       }
 
@@ -1413,11 +1297,13 @@ export async function createWingServer(options = {}) {
           }
           plan = { files: { [relPath]: content }, added: new Set() };
         }
+        // Reject unreadable template inputs before publishing a new copy.
+        if (source.isTemplate) JSON.parse(plan.files['tuning.json'] ?? slotJournal.projectBytes(source.dir, 'tuning.json'));
         const target = workspace.ensureWritableTarget(source.id);
         const result = commitSources(target, plan, workspace, memory, loadProjectBundle);
         if (target.autoForked) {
           if (guarded) broadcast('project-created', { projectId: target.id });
-          else broadcast('project-forked', { sourceId: source.id, forked: target.forkedProject });
+          else broadcast('project-forked', { sourceId: source.id, forked: target.forkedProject, follow: false });
         }
         broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: body.filePath });
         sendJson(res, 200, result);
@@ -1516,9 +1402,10 @@ export async function createWingServer(options = {}) {
           preview: spineGen.motionforgePreview
         };
         writeJsonAtomic(slotsPath, slotsDoc);
-        broadcast('slot-updated', { projectId: target.id, slotId, url: slot.url, spine: true });
+        const delivery = broadcast('slot-updated', { projectId: target.id, slotId, url: slot.url, spine: true });
         sendJson(res, 200, {
           ...spineGen,
+          delivery,
           projectId: target.id,
           autoForked: target.autoForked,
           slots: slotsDoc.slots,
@@ -1932,7 +1819,7 @@ export async function createWingServer(options = {}) {
         const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: target.id, title: prompt || '按批注修改' });
         const out = await jobs.run(job, async () => {
           if (regenerationOf(request)) {
-            await workspace.snapshotProject(target.id, '重新生成前');
+            await workspace.snapshotProject(target.id, '重新生成前', { signal: job.controller.signal });
             job.controller.signal.throwIfAborted();
           }
           return orchestrator.iterateProject(request);
@@ -1955,13 +1842,29 @@ export async function createWingServer(options = {}) {
 
       const tuningMatch = /^\/api\/projects\/([^/]+)\/tuning$/.exec(pathname);
       if (tuningMatch && req.method === 'POST') {
-        const target = await ensureWritableTarget(tuningMatch[1]);
-        const projectId = target.id;
         const body = await readBodyJson(req);
+        const source = editorProject(workspace, tuningMatch[1], owner);
+        const guarded = owner !== undefined;
+        const values = body.values || {};
+        const check = cur => {
+          if (!guarded) return;
+          const params = new Map(cur.parameters.map(item => [item.key, item.value]));
+          if (!body.baseValues || Object.keys(values).some(key =>
+            !Number.isFinite(values[key]) || !params.has(key) || !Object.hasOwn(body.baseValues, key) ||
+            (params.get(key) !== body.baseValues[key] && params.get(key) !== values[key])
+          )) throw new RetroError(409, 'TUNING_CONFLICT', '参数已在其他窗口变化，请核对后重新调整。');
+        };
+        const read = dir => JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
+        if (source.isTemplate && guarded) check(read(source.dir));
+        const target = source.isTemplate
+          ? await (guarded ? workspace.writableProject(source.id) : ensureWritableTarget(source.id))
+          : source;
+        const projectId = target.id;
         const dir = target.dir;
         const tuningPath = path.join(dir, 'tuning.json');
-        const cur = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
-        const values = body.values || {};
+        if (source.isTemplate && guarded) check(read(editorProject(workspace, source.id, owner).dir));
+        const cur = read(dir);
+        check(cur);
         cur.parameters = (cur.parameters || []).map(p =>
           Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p
         );
@@ -1973,11 +1876,13 @@ export async function createWingServer(options = {}) {
             }
           }
         }
-        fs.writeFileSync(tuningPath, JSON.stringify(cur, null, 2) + '\n', 'utf8');
-        broadcast('tuning-saved', { projectId, tuning: cur });
+        writeJsonAtomic(tuningPath, cur);
+        if (guarded && target.autoForked) broadcast('project-created', { projectId });
+        broadcast('tuning-saved', { projectId, projectKey: projectKey(target), tuning: cur });
         sendJson(res, 200, {
           projectId,
           autoForked: target.autoForked,
+          ...(guarded ? { projectKey: projectKey(target) } : {}),
           tuning: cur,
           pins: memory.getPins(projectId),
           projects: target.autoForked ? listAllProjects() : undefined
@@ -2029,51 +1934,35 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const groupMatch = /^\/api\/projects\/([^/]+)\/agent-change$/.exec(pathname);
+      if (groupMatch && req.method === 'POST') {
+        const projectId = groupMatch[1];
+        const body = await readBodyJson(req);
+        if (!owner) throw new RetroError(409, 'PROJECT_CHANGED', '请重新打开工程后再试。');
+        const verify = () => {
+          const project = editorProject(workspace, projectId, owner);
+          if (project.isTemplate || jobs.runningFor(projectId))
+            throw new RetroError(409, 'PROJECT_BUSY', '请在可编辑的工程中等待当前制作完成。');
+          return project;
+        };
+        const project = verify();
+        const next = applyAgentChange(project.dir, body, verify);
+        broadcast('project-updated', { projectId, projectKey: owner, reason: 'agent-change' });
+        sendJson(res, 200, { projectId, agentChange: next, bundle: loadProjectBundle(projectId) });
+        return;
+      }
+
       const rollbackMatch = /^\/api\/projects\/([^/]+)\/rollback$/.exec(pathname);
       if (rollbackMatch && req.method === 'POST') {
-        const target = await ensureWritableTarget(rollbackMatch[1]);
-        const projectId = target.id;
-        const body = await readBodyJson(req);
-        const targetRev = Number(body.revision);
-        const snap = memory.getRevisions(projectId).find(r => r.revision === targetRev);
-        if (!snap) {
-          sendJson(res, 404, { code: 'REVISION_NOT_FOUND', error: '未找到指定历史修订快照' });
+        const restored = await restoreHistory(workspace, memory, rollbackMatch[1], owner, await readBodyJson(req));
+        const { projectId, revision } = restored;
+        if (restored.preview) {
+          sendJson(res, 200, restored);
           return;
         }
-        const dir = target.dir;
-        const metaPath = path.join(dir, 'wing.project.json');
-        const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-        const { tuningDoc } = memory.enforcePinsOnTuning(projectId, snap.tuning);
-        if (snap.sourceFiles && typeof snap.sourceFiles === 'object' && Object.keys(snap.sourceFiles).length > 0) {
-          // Losslessly restore multi-file modular TypeScript source tree
-          const srcDir = path.join(dir, 'src');
-          if (fs.existsSync(srcDir)) fs.rmSync(srcDir, { recursive: true, force: true });
-          for (const [relPath, content] of Object.entries(snap.sourceFiles)) {
-            const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
-            if (!cleanRel.startsWith('src/') || cleanRel.includes('..')) continue;
-            const dest = path.join(dir, cleanRel);
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            fs.writeFileSync(dest, String(content), 'utf8');
-          }
-          // Ensure clean modular entry bridge `game.mjs` points to `./src/main.ts`
-          fs.writeFileSync(
-            path.join(dir, 'game.mjs'),
-            "// Auto-bridged to Modular TypeScript Architecture (edit modules under src/**/*.ts)\nimport './src/main.ts';\n",
-            'utf8'
-          );
-          ensureTsToolingFiles(dir);
-        } else {
-          if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) {
-            fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
-          }
-          fs.writeFileSync(path.join(dir, 'game.mjs'), snap.code, 'utf8');
-        }
-        fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
-        project.revision = targetRev;
-        project.updatedAt = new Date().toISOString();
-        fs.writeFileSync(metaPath, JSON.stringify(project, null, 2) + '\n', 'utf8');
-        broadcast('project-updated', { projectId, reason: 'rollback', revision: targetRev });
-        sendJson(res, 200, { bundle: loadProjectBundle(projectId) });
+        if (restored.autoForked) broadcast('project-created', { projectId });
+        broadcast('project-updated', { projectId, reason: 'rollback', revision });
+        sendJson(res, 200, { ...restored, bundle: loadProjectBundle(projectId) });
         return;
       }
 
@@ -2166,10 +2055,24 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const receiptMatch = /^\/api\/projects\/([^/]+)\/operations\/([A-Za-z0-9_-]{1,128})$/.exec(pathname);
+      if (receiptMatch && req.method === 'GET') {
+        const source = workspace.operationTarget(receiptMatch[1], receiptMatch[2]);
+        const receipt = source && await slotJournal.projectReceipt(source.dir, receiptMatch[2]);
+        const sound = receipt?.kind === 'sound';
+        if (sound && source.id !== receiptMatch[1])
+          receipt.result = { ...receipt.result, autoForked: true, projects: listAllProjects() };
+        if (sound || receipt?.state === 'pending') sendJson(res, 200, receipt);
+        else sendJson(res, 404, { code: 'UNKNOWN_OPERATION', error: '未找到该音频操作' });
+        return;
+      }
+
       const slotGenMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate$/.exec(pathname);
       if (slotGenMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = slotGenMatch;
         const body = await readBodyJson(req);
+        if (req.headers['x-wing-project-key'] !== undefined)
+          editorProject(workspace, rawProjectId, req.headers['x-wing-project-key']);
         const target = await ensureWritableTarget(rawProjectId, { share: true });
         const projectId = target.id;
         const dir = target.dir;
@@ -2182,6 +2085,26 @@ export async function createWingServer(options = {}) {
         }
         const model = slot.kind === 'model3d';
         const owner = physicalModelProject(dir);
+        if (slot.kind?.startsWith('audio_') && !body.animate) {
+          const verifyOwner = () => {
+            const current = workspace.resolveProject(projectId);
+            if (!current || physicalModelProject(current.dir) !== owner)
+              throw new RetroError(409, 'PROJECT_CHANGED', '工作区已切换，未覆盖其他工程。');
+          };
+          const done = await generateSound({
+            target, slot, body, byok, verifyOwner, operationId: req.headers['x-wing-operation']
+          });
+          verifyOwner();
+          const slots = projectSlots(dir, projectId).slots;
+          const result = { ...done.result, operationId: done.operationId, commitSeq: done.seq };
+          const delivery = done.replayed || slots.find(item => item.id === slotId)?.url !== result.url
+            ? undefined : broadcast('slot-updated', result);
+          sendJson(res, 200, {
+            ...result, delivery, replayed: done.replayed, slots,
+            autoForked: target.autoForked, projects: target.autoForked ? listAllProjects() : undefined
+          });
+          return;
+        }
         if (model && (modelDeliveryPending(dir, slotId) || jobs.runningFor(projectId)))
           throw new ModelDesignError(409, '本槽位或项目正在制作中，请稍后再试。');
         if (model && body.resume === true) {
@@ -2297,8 +2220,9 @@ export async function createWingServer(options = {}) {
         } else if (gen.url) slot.glbUrl = null;
         if (gen.url) slot.url = gen.url;
         writeJsonAtomic(slotsPath, latest);
+        let delivery;
         if (gen.url) {
-          broadcast('slot-updated', {
+          delivery = broadcast('slot-updated', {
             projectId,
             slotId,
             url: gen.url,
@@ -2310,6 +2234,7 @@ export async function createWingServer(options = {}) {
         }
         sendJson(res, 200, {
           ...gen,
+          delivery,
           stageUrl: slotStageUrl(slot),
           projectId,
           autoForked: target.autoForked,
@@ -2370,8 +2295,9 @@ export async function createWingServer(options = {}) {
           if (slot.kind === 'model3d') slot.file = 'assets/' + fname;
         }
         writeJsonAtomic(slotsPath, slotsDoc);
-        broadcast('slot-updated', { projectId, slotId, url: slot.url, stageUrl: slot.url, kind: slot.kind });
+        const delivery = broadcast('slot-updated', { projectId, slotId, url: slot.url, stageUrl: slot.url, kind: slot.kind });
         sendJson(res, 200, {
+          delivery,
           projectId,
           autoForked: target.autoForked,
           url: slot.url,
@@ -2411,7 +2337,11 @@ export async function createWingServer(options = {}) {
           });
           return;
         }
-        const current = projectTables(workspace.requireProject(tablesMatch[1]).dir);
+        const source = editorProject(workspace, tablesMatch[1], owner);
+        const { current, before } = slotJournal.readProject(source.dir, () => ({
+          current: projectTables(source.dir),
+          before: slotJournal.projectBytes(source.dir, 'tables.json')
+        }));
         if (Object.hasOwn(body, 'baseTables') && !isDeepStrictEqual(body.baseTables, current)) {
           sendJson(res, 409, { code: 'TABLES_CONFLICT', error: '配表已在其他地方更改，请重新载入后再编辑。' });
           return;
@@ -2420,9 +2350,13 @@ export async function createWingServer(options = {}) {
         // Only the tab that sent this save should switch from the template to its new copy.
         const target = workspace.ensureWritableTarget(tablesMatch[1]);
         const projectId = target.id;
-        writeJsonAtomic(path.join(target.dir, 'tables.json'), nextTables);
+        slotJournal.commitProjectSync(target.dir, {
+          kind: 'tables',
+          changes: { 'tables.json': { before, after: slotJournal.projectJson(nextTables) } },
+          verify: () => editorProject(workspace, source.id, owner)
+        });
         if (target.autoForked) broadcast('project-created', { projectId });
-        broadcast('tables-saved', { projectId, tables: nextTables });
+        broadcast('tables-saved', { projectId, projectKey: projectKey(target), tables: nextTables });
         sendJson(res, 200, {
           projectId,
           autoForked: target.autoForked,
@@ -2547,8 +2481,8 @@ export async function createWingServer(options = {}) {
         const url = projectSlots(workspace.requireProject(projectId).dir, projectId).slots.find(
           s => s.id === slotId
         ).url;
-        broadcast('slot-updated', { projectId, slotId, url, spine: true });
-        sendJson(res, 200, { ...result, projects: autoForked ? listAllProjects() : undefined });
+        const delivery = broadcast('slot-updated', { projectId, slotId, url, spine: true });
+        sendJson(res, 200, { ...result, delivery, projects: autoForked ? listAllProjects() : undefined });
         return;
       }
 
@@ -2559,13 +2493,20 @@ export async function createWingServer(options = {}) {
         // Browser editors use compare-and-set. Older non-browser tools use the original full-replacement route.
         if ((owner !== undefined || req.headers.origin !== undefined) && !Object.hasOwn(body ?? {}, 'baseLayout'))
           throw new RetroError(400, 'LAYOUT_BASE_REQUIRED', '请提供原始布局。');
-        const nextLayout = prepareLayout(source.dir, body);
+        const { nextLayout, before } = slotJournal.readProject(source.dir, () => ({
+          nextLayout: prepareLayout(source.dir, body),
+          before: slotJournal.projectBytes(source.dir, 'layout.json')
+        }));
         const guarded = Object.hasOwn(body, 'baseLayout');
         if (guarded && jobs.runningFor(source.id))
           throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
         const target = guarded ? workspace.ensureWritableTarget(source.id) : await ensureWritableTarget(source.id);
         const projectId = target.id;
-        writeJsonAtomic(path.join(target.dir, 'layout.json'), nextLayout);
+        slotJournal.commitProjectSync(target.dir, {
+          kind: 'layout',
+          changes: { 'layout.json': { before, after: slotJournal.projectJson(nextLayout) } },
+          verify: () => editorProject(workspace, source.id, owner)
+        });
         if (guarded && target.autoForked) broadcast('project-created', { projectId });
         broadcast('layout-saved', { projectId, layout: nextLayout });
         sendJson(res, 200, {
@@ -2727,7 +2668,7 @@ export async function createWingServer(options = {}) {
           return;
         }
         const projectId = previewWechat[1];
-        const bytes = await wechatArchive(wechatProject(projectId));
+        const bytes = await withFrozenProject(wechatProject(projectId), wechatArchive);
         res.setHeader('Cache-Control', 'no-store');
         sendJson(
           res,
@@ -2768,16 +2709,7 @@ export async function createWingServer(options = {}) {
       const exportHtmlMatch = /^\/api\/projects\/([^/]+)\/export\/playable\.html$/.exec(pathname);
       if (exportHtmlMatch && req.method === 'GET') {
         const projectId = exportHtmlMatch[1];
-        const html = await exportPlayableHtml({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${projectId}-playable.html"`
-        });
-        res.end(html);
+        await downloadProject(res, wechatProject(projectId), projectId + '-playable.html', 'playable');
         return;
       }
 
@@ -2849,23 +2781,12 @@ export async function createWingServer(options = {}) {
             });
             return;
           }
-          const data = await releaseZip(
-            {
-              projectDir,
-              vendorDir: engine.dir,
-              engineVersion: engine.version,
-              sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-            },
-            mobile[2].slice(0, -4),
-            parsedUrl.searchParams.get('runtime') ?? undefined
+          await downloadProject(
+            res, { ...wechatProject(mobile[1]), vendorDir: engine.dir, engineVersion: engine.version },
+            'wing-' + mobile[2], 'mobile', mobile[2].slice(0, -4), parsedUrl.searchParams.get('runtime') ?? undefined
           );
-          res.writeHead(200, {
-            'Content-Type': 'application/zip',
-            'Content-Disposition': 'attachment; filename="wing-' + mobile[2] + '"',
-            'Cache-Control': 'no-store'
-          });
-          res.end(data);
         } catch (error) {
+          if (error?.code === 'WORKSPACE_CAPACITY' || error?.code === 'INPUT_CHANGED') throw error;
           sendJson(res, 400, { error: error.message });
         }
         return;
@@ -2874,29 +2795,15 @@ export async function createWingServer(options = {}) {
       const miniGameMatch = /^\/api\/projects\/([^/]+)\/export\/(wechat|douyin)-minigame\.zip$/.exec(pathname);
       if (miniGameMatch && req.method === 'GET') {
         const projectId = miniGameMatch[1];
-        const archive = miniGameMatch[2] === 'douyin' ? douyinArchive : wechatArchive;
-        const zipBuf = await archive(wechatProject(projectId));
-        res.writeHead(200, {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${projectId}-${miniGameMatch[2]}-minigame.zip"`
-        });
-        res.end(zipBuf);
+        const kind = miniGameMatch[2];
+        await downloadProject(res, wechatProject(projectId), projectId + '-' + kind + '-minigame.zip', kind);
         return;
       }
 
       const exportZipMatch = /^\/api\/projects\/([^/]+)\/export\/source\.zip$/.exec(pathname);
       if (exportZipMatch && req.method === 'GET') {
         const projectId = exportZipMatch[1];
-        const zipBuf = await exportProjectSourceZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
-        res.writeHead(200, {
-          'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${projectId}-egret7-source.zip"`
-        });
-        res.end(zipBuf);
+        await downloadProject(res, wechatProject(projectId), projectId + '-egret7-source.zip', 'source');
         return;
       }
 
@@ -2953,6 +2860,38 @@ export async function createWingServer(options = {}) {
           profile = memory.updateTasteProfile({ proactivityMode: body.proactivityMode });
         }
         sendJson(res, 200, { tasteProfile: profile });
+        return;
+      }
+
+      if (pathname === '/api/memory/bible' && req.method === 'GET') {
+        // Check the current file, never resubmit the write or allocate another template copy.
+        const id = parsedUrl.searchParams.get('projectId');
+        const operation = req.headers['x-wing-operation'];
+        if (!validSegment(id) || !owner || !operation || !/^[a-zA-Z0-9_-]{1,128}$/.test(operation))
+          throw new RetroError(400, 'BIBLE_INVALID', '请指定原工程和保存操作。');
+        const source = editorProject(workspace, id, owner);
+        const target = workspace.operationTarget(id, operation);
+        if (!target) throw new RetroError(404, 'BIBLE_UNKNOWN', '未找到该次保存的副本。');
+        const result = slotJournal.readProject(target.dir, () => {
+          const key = projectKey(target);
+          if (!source.isTemplate && key !== owner)
+            throw new RetroError(409, 'PROJECT_CHANGED', '当前工作目录已变更。');
+          if (slotJournal.projectBytes(target.dir, '.wing/bible.md') === null)
+            throw new RetroError(404, 'BIBLE_UNKNOWN', '尚未找到已保存的设定集。');
+          const bible = memory.getBible(target.id);
+          const saved = { projectId: target.id, projectKey: key, bible, operation };
+          if (!source.isTemplate) return saved;
+          const workspaceData = workspace.listCatalog();
+          return {
+            ...saved,
+            autoForked: true,
+            bundle: loadProjectBundle(target.id),
+            workspace: workspaceData,
+            projects: workspaceData.allProjects
+          };
+        });
+        res.setHeader('Cache-Control', 'no-store');
+        sendJson(res, 200, result);
         return;
       }
 
@@ -3130,6 +3069,11 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
+      if (res.destroyed || res.writableEnded) return;
+      if (err?.code === 'INPUT_CHANGED' || err?.code === 'WORKSPACE_CAPACITY') {
+        sendJson(res, err.code === 'WORKSPACE_CAPACITY' ? 503 : 409, { code: err.code, error: err.message });
+        return;
+      }
       if (['MODEL_PLACEHOLDER_BLOCKED', 'MODEL_PROVIDER_UNAVAILABLE', 'MODEL_PLAN_INVALID'].includes(err?.code)) {
         sendJson(res, err.code === 'MODEL_PLAN_INVALID' ? 502 : 409, {
           code: err.code,
@@ -3158,7 +3102,7 @@ export async function createWingServer(options = {}) {
         return;
       }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
-      if (err?.code === 'TABLES_CONFLICT' || err?.code === 'BIBLE_CONFLICT') {
+      if (['TABLES_CONFLICT', 'BIBLE_CONFLICT', 'PROJECT_CONFLICT', 'PROJECT_RECOVERY', 'PROJECT_BUSY'].includes(err?.code)) {
         sendJson(res, 409, { code: err.code, error: err.message });
         return;
       }
@@ -3216,22 +3160,15 @@ export async function createWingServer(options = {}) {
     throw error;
   }
   orchestrator.previewOrigin = localPreview.url;
-  server.on('request', handleWorkbenchRequest);
-  wss = new WebSocketServer({ server, path: '/ws', verifyClient: ({ req }, done) => done(acceptsWorkbench(req), 403) });
-  wss.on('connection', client => {
-    client.on('error', () => {});
-    client.on('message', rawBuf => {
-      try {
-        const msg = JSON.parse(rawBuf.toString('utf8'));
-        if (msg.event === 'tuning-live' && msg.projectId && msg.patch) {
-          broadcast('tuning-live', { projectId: msg.projectId, patch: msg.patch }, client);
-        } else if (msg.event === 'active-project-sync' && msg.projectId) {
-          broadcast('active-project-sync', { projectId: msg.projectId }, client);
-        }
-      } catch {}
-    });
+  server.on('request', (req, res) => lifecycle.handle(req, res, () => handleWorkbenchRequest(req, res)));
+  wss = connectWorkbench({
+    server, lifecycle, acceptsWorkbench, slotSnapshot, broadcast,
+    checkProject: (id, key) => editorProject(workspace, id, key),
+    marker(id) {
+      const view = workspace.resolveProject(id);
+      return view && stream.channel(projectKey(view));
+    }
   });
-
   const boundPort = server.address().port;
   desktop.markBootVerified();
   const appHandle = {
@@ -3246,7 +3183,18 @@ export async function createWingServer(options = {}) {
     jobs,
     films,
     desktop,
+    async shutdown() {
+      if (!(await lifecycle.prepare(wss.clients, busyForRestart))) return false;
+      try {
+        await appHandle.close();
+        return true;
+      } catch (error) {
+        lifecycle.resume();
+        throw error;
+      }
+    },
     async close() {
+
       drafts.clear();
       await closeLanguage();
       jobs.close();

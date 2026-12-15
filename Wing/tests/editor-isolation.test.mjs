@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { startWorkbenchServer } from './workbench-server.mjs';
+
+const executablePath = process.env.WING_TEST_BROWSER_EXE;
+const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to test the built editor';
+const a = 'catch-the-moon',
+  b = 'mist-ferry';
+async function fixture(t, cards = false, prepare) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-intent-')));
+  const gamesRoot = path.join(root, 'games');
+  let browser, app;
+  t.after(async () => {
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await app?.close();
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    }
+  });
+  for (const id of [a, b])
+    fs.cpSync(path.join(import.meta.dirname, 'fixtures/games', id), path.join(gamesRoot, id), { recursive: true });
+  const tuning = id => path.join(gamesRoot, id, 'tuning.json');
+  const doc = JSON.parse(fs.readFileSync(tuning(a)));
+  delete doc.presets[1].values.ballFallSpeed;
+  fs.writeFileSync(tuning(a), JSON.stringify(doc));
+  app = await startWorkbenchServer({ gamesRoot, home: path.join(root, 'home'), protectTemplates: false });
+  const { chromium } = await import('playwright-core');
+  browser = await chromium.launch({ executablePath, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1420, height: 880 } });
+  page.setDefaultTimeout(14000);
+  const project = app.url + '/api/projects/' + a;
+  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: a } });
+  if (cards)
+    await page.route(project, async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.coDirectorCards = [
+        {
+          kind: 'milestone',
+          id: 'test',
+          badge: '修复',
+          title: '修复场景',
+          reason: '游戏测试',
+          actionPrompt: '修复场景'
+        }
+      ];
+      await route.fulfill({ response, json });
+    });
+  if (prepare) await prepare({ page, project, dir: path.dirname(tuning(a)) });
+  await page.goto(app.url);
+  await page.getByTestId('mode-pro').click();
+  const switchTo = async id => {
+    await page.getByTestId('project-select').selectOption(id);
+    const { title } = JSON.parse(fs.readFileSync(path.join(gamesRoot, id, 'wing.project.json')));
+    await page.waitForFunction(text => document.querySelector('.stage-subbar strong')?.textContent === text, title);
+  };
+  await switchTo(a);
+  return { page, project, switchTo, tuning };
+}
+
+test('a preset keeps other pending slider edits and cannot write through a project switch', { skip }, async t => {
+  const { page, project, switchTo, tuning } = await fixture(t);
+  const other = fs.readFileSync(tuning(b));
+  await page.getByTestId('dock-tab-tuning').click();
+  const sliders = page.locator('.slider-row input[type=range]');
+  const writes = [];
+  page.on('request', r => {
+    if (r.url().endsWith('/tuning') && r.method() === 'POST') writes.push(r.url());
+  });
+  const saved = page.waitForResponse(
+    r => r.url() === project + '/tuning' && r.request().postDataJSON().values.telegraphLeadSec === 0.95
+  );
+  await sliders.nth(1).press('ArrowRight');
+  await sliders.first().press('ArrowRight');
+  await page.getByRole('button', { name: '惬意童话档' }).click();
+  await switchTo(b);
+  assert.equal((await saved).status(), 200);
+  // Observe the previous trailing timer even if the preset completed immediately.
+  await page.waitForTimeout(400);
+  assert.ok(
+    writes.every(url => url === project + '/tuning'),
+    writes.join(' ')
+  );
+  assert.deepEqual(fs.readFileSync(tuning(b)), other);
+  const params = JSON.parse(fs.readFileSync(tuning(a))).parameters;
+  assert.equal(params[0].value, 0.95);
+  assert.equal(params[1].value, 250);
+});
+
+test(
+  'suggestions never carry private attachments and cancelled sends retain their original drafts',
+  { skip },
+  async t => {
+    const { page, project, switchTo } = await fixture(t, true);
+    const chat = page.getByTestId('chat-input');
+    const add = name =>
+      page
+        .locator('.composer-input-row input[type=file]')
+        .setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from('private fixture') });
+    await chat.fill('窗口一的原文');
+    await add('private.png');
+    await page.locator('.att-chip').waitFor();
+    const route = project + '/iterate';
+    await page.route(route, r => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
+    const [suggestion] = await Promise.all([
+      page.waitForResponse(route),
+      page.getByTestId('build-next-milestone').click()
+    ]);
+    assert.deepEqual(suggestion.request().postDataJSON().attachments, []);
+    await page.getByTestId('chat-send').click();
+    await page.locator('.toast-banner').filter({ hasText: '已停止' }).waitFor();
+    await switchTo(b);
+    assert.equal(await chat.inputValue(), '');
+    assert.equal(await page.locator('.att-chip').count(), 0);
+    await chat.fill('窗口二');
+    await switchTo(a);
+    assert.equal(await chat.inputValue(), '窗口一的原文');
+    assert.match(await page.locator('.att-chip').innerText(), /private\.png/);
+  }
+);
+
+async function saved(page, url, button, status = 200) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === url && r.request().method() === 'POST'),
+    page.getByTestId(button).click()
+  ]);
+  assert.equal(response.status(), status);
+  if (status === 200 && button.startsWith('retro-'))
+    await page.waitForFunction(
+      button =>
+        document.querySelector('[data-testid="' + button + '"]')?.disabled &&
+        !document.querySelector('[data-testid=retro-tab-layout]')?.disabled,
+      button
+    );
+  return response;
+}
+
+test('rig save preserves undo across editor tabs and rejects an external parent change', { skip }, async t => {
+  let rigPath;
+  const { page, project } = await fixture(t, false, async ({ page, project, dir }) => {
+    const setup = await page.request.post(project + '/retro-rig', { data: { create: true } });
+    assert.ok(setup.ok());
+    const { slotId } = await setup.json();
+    const { slots } = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json')));
+    rigPath = path.join(dir, 'assets', path.basename(slots.find(s => s.id === slotId).url));
+  });
+  const id = x => page.getByTestId(x);
+  await id('mode-retro').click();
+  await id('retro-tab-rig').click();
+  await id('retro-bone-head').click();
+  const angle = id('retro-rig-rotate');
+  const initial = await angle.inputValue();
+  await angle.fill('21');
+  await angle.press('Tab');
+  fs.writeFileSync(path.join(path.dirname(rigPath), 'unrelated.txt'), 'external operation');
+  await saved(page, project + '/retro-rig', 'retro-rig-save');
+  await id('retro-tab-layout').click();
+  await id('retro-tab-rig').click();
+  assert.equal(Number(await angle.inputValue()), 21);
+  const undo = page.locator('button[title^="撤销"]');
+  assert.ok(await undo.isEnabled());
+  await undo.click();
+  assert.equal(await angle.inputValue(), initial);
+  await page.getByRole('button', { name: '重做', exact: true }).click();
+  assert.ok(await id('retro-rig-save').isDisabled());
+  const handle = id('retro-rotation-handle');
+  await handle.hover();
+  const point = await handle.boundingBox();
+  await page.mouse.down();
+  await page.context().setOffline(true);
+  await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2 + 20, { steps: 4 });
+  const original = fs.readFileSync(rigPath);
+  const rig = JSON.parse(original);
+  const head = rig.bones.find(b => b.name === 'head');
+  const parent = rig.bones.find(b => b.name === head.parent);
+  parent.x = (parent.x ?? 0) + 3;
+  const external = JSON.stringify(rig);
+  fs.writeFileSync(rigPath, external);
+  await page.mouse.up();
+  await page.context().setOffline(false);
+  const draft = await angle.inputValue();
+  assert.notEqual(Number(draft), 21);
+  const response = await saved(page, project + '/retro-rig', 'retro-rig-save', 409);
+  assert.equal((await response.json()).code, 'RIG_CONFLICT');
+  assert.equal(fs.readFileSync(rigPath, 'utf8'), external);
+  assert.equal(await angle.inputValue(), draft);
+  await page.waitForFunction(() => !document.querySelector('[data-testid=retro-rig-save]').disabled);
+  const other = JSON.parse(original);
+  other.bones = other.bones.map(b => (b.name === 'head' ? { ...b, x: (b.x ?? 0) + 15 } : b));
+  const replaced = JSON.stringify(other);
+  fs.writeFileSync(rigPath, replaced);
+  const second = await saved(page, project + '/retro-rig', 'retro-rig-save', 409);
+  assert.equal((await second.json()).code, 'RIG_CONFLICT');
+  assert.equal(fs.readFileSync(rigPath, 'utf8'), replaced);
+  assert.equal(await angle.inputValue(), draft);
+});
+
+test('layout and TypeScript checkpoints follow their documents across editor switches', { skip }, async t => {
+  const { page, project } = await fixture(t, false, async ({ page, project }) => {
+    const setup = await page.request.post(project + '/upgrade-modular', { data: {} });
+    assert.ok(setup.ok());
+  });
+  const id = x => page.getByTestId(x);
+  await id('mode-retro').click();
+  await id('retro-add-popup-panel').click();
+  await id('retro-text').fill('立夏');
+  await saved(page, project + '/layout', 'retro-save');
+  await id('retro-tab-source').click();
+  const code = id('retro-source-editor');
+  const original = await code.inputValue();
+  await code.fill('// 临时调整\n' + original);
+  await saved(page, project + '/files', 'retro-source-save');
+  const next = await code.inputValue();
+  assert.match(next, /临时调整/);
+  await id('retro-tab-layout').click();
+  await page.locator('.rw-overlay').waitFor();
+  assert.ok(await id('retro-undo').isEnabled());
+  assert.equal(await id('retro-text').inputValue(), '立夏');
+  await id('retro-undo').click();
+  assert.ok(await id('retro-save').isEnabled());
+  await id('retro-redo').click();
+  assert.ok(await id('retro-save').isDisabled());
+  await id('retro-tab-source').click();
+  await id('retro-source-savepoint').click();
+  assert.equal(await code.inputValue(), original);
+  assert.ok(await id('retro-source-save').isEnabled());
+  await id('retro-source-savepoint').click();
+  assert.equal(await code.inputValue(), next);
+  assert.ok(await id('retro-source-save').isDisabled());
+});
+
+test('reverting a saved value is a reviewable table draft, never an implicit disk update', { skip }, async t => {
+  let file;
+  const { page, project } = await fixture(t, false, ({ dir }) => {
+    file = path.join(dir, 'tables.json');
+    fs.writeFileSync(file, JSON.stringify({ cards: { rows: [{ id: 'card', value: 2 }] } }));
+  });
+  const id = x => page.getByTestId(x);
+  await id('dock-tab-tuning').click();
+  await id('subtab-tables').click();
+  const cell = id('cell-cards-0-value');
+  await cell.fill('9');
+  await saved(page, project + '/tables', 'table-save');
+  await id('table-save').waitFor({ state: 'hidden' });
+  const savedBytes = fs.readFileSync(file);
+  assert.equal(JSON.parse(savedBytes).cards.rows[0].value, 9);
+  await id('subtab-sliders').click();
+  await id('subtab-tables').click();
+  await id('table-undo-save').click();
+  assert.equal(await cell.inputValue(), '2');
+  assert.match(await id('table-diff').innerText(), /9\s*→\s*2/);
+  assert.deepEqual(fs.readFileSync(file), savedBytes);
+  await id('table-discard').click();
+  assert.equal(await cell.inputValue(), '9');
+});
+
+test('a slow manual send cannot clear a newer attachment with the same name', { skip }, async t => {
+  const { page, project } = await fixture(t);
+  const chat = page.getByTestId('chat-input');
+  const add = data =>
+    page
+      .locator('.composer-input-row input[type=file]')
+      .setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(data) });
+  const chips = page.locator('.att-chip');
+  const route = project + '/iterate';
+  const bundle = await (await page.request.get(project)).json();
+  let resume;
+  const hold = new Promise(resolve => {
+    resume = resolve;
+  });
+  await page.route(route, async r => {
+    await hold;
+    await r.fulfill({ json: { projectId: a, project: bundle.project, bundle } });
+  });
+  try {
+    await chat.fill('第一次');
+    await add('one');
+    await chips.first().waitFor();
+    const [request] = await Promise.all([page.waitForRequest(route), page.getByTestId('chat-send').click()]);
+    const [first] = request.postDataJSON().attachments;
+    assert.equal(first.dataUrl, 'data:image/png;base64,' + Buffer.from('one').toString('base64'));
+    await add('two');
+    await chips.nth(1).waitFor();
+    resume();
+    await page.waitForFunction(() => document.querySelector('[data-testid=chat-input]')?.value === '');
+    assert.equal(await chips.count(), 1);
+    await page.unroute(route);
+    await page.route(route, r => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
+    await chat.fill('第二次');
+    const [retry] = await Promise.all([page.waitForRequest(route), page.getByTestId('chat-send').click()]);
+    assert.deepEqual(
+      retry.postDataJSON().attachments.map(x => x.dataUrl),
+      ['data:image/png;base64,' + Buffer.from('two').toString('base64')]
+    );
+  } finally {
+    resume();
+  }
+});
+
+test('remote tuning and tables reach the active editor while a table draft keeps its own base', { skip }, async t => {
+  const cells = value => ({ cards: { rows: [{ id: 'card', value }] } });
+  const { page, project } = await fixture(t, false, ({ dir }) =>
+    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(cells(3)))
+  );
+  const id = x => page.getByTestId(x);
+  const bundle = await (await page.request.get(project)).json();
+  const write = async (name, data) => {
+    const response = await page.request.post(project + '/' + name, {
+      headers: { 'x-wing-project-key': bundle.project.projectKey },
+      data
+    });
+    assert.ok(response.ok());
+  };
+  await id('dock-tab-tuning').click();
+  await id('subtab-tables').click();
+  const cell = id('cell-cards-0-value');
+  await cell.fill('12');
+  await write('tables', { baseTables: cells(3), tables: cells(8) });
+  const key = 'telegraphLeadSec';
+  const current = bundle.tuning.parameters.find(p => p.key === key).value;
+  await write('tuning', { baseValues: { [key]: current }, values: { [key]: 0.95 } });
+  assert.equal(await cell.inputValue(), '12');
+  const reply = await saved(page, project + '/tables', 'table-save', 409);
+  assert.deepEqual(reply.request().postDataJSON().baseTables, cells(3));
+  await id('subtab-sliders').click();
+  await page.waitForFunction(() => document.querySelector('.slider-row input[type=range]')?.value === '0.95');
+  await id('subtab-tables').click();
+  assert.equal(await cell.inputValue(), '12');
+  await id('table-discard').click();
+  assert.equal(await cell.inputValue(), '8');
+});

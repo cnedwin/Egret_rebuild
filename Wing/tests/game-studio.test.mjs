@@ -1356,6 +1356,34 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   );
   assert.doesNotMatch(reply, /尚未应用|补丁/);
 
+  // The Studio pass and the later metadata/history pass belong to one author action.
+  const current = await wing.call('/api/projects/' + id);
+  const change = async (body, owner = current.project.projectKey, status = 200) => {
+    const res = await fetch(wing.app.url + '/api/projects/' + id + '/agent-change', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-wing-project-key': owner },
+      body: JSON.stringify(body)
+    });
+    const result = await res.json();
+    assert.equal(res.status, status, result.error);
+    if (status === 200) assert.deepEqual(result.bundle.agentChange, result.agentChange);
+    return result.agentChange;
+  };
+  const saved = current.agentChange;
+  assert.equal(saved?.direction, 'undo');
+  for (const file of ['src/main.ts', 'assets/lantern.svg', 'slots.json', 'wing.project.json', '.wing/revisions.json'])
+    assert.ok(saved.files.includes(file), file);
+  await change(saved, 'wrong-owner', 409);
+  const redo = await change(saved);
+  await change(saved, current.project.projectKey, 409);
+  assert.equal(redo.direction, 'redo');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8')).revision, 1);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), /a lantern by the shore/);
+  assert.ok(!fs.existsSync(path.join(dir, 'assets', 'lantern.svg')));
+  assert.equal((await change(redo)).direction, 'undo');
+  assert.match(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), /a lantern by the shore/);
+  assert.ok(fs.existsSync(path.join(dir, 'assets', 'lantern.svg')));
+
   // 「重新生成这个游戏」makes the game anew from its description and what the creator asked since.
   const again = await wing.call(`/api/projects/${id}/iterate`, { prompt: '重新生成这个游戏，节奏快一点' });
   assert.equal(again.status, 200, again.error);

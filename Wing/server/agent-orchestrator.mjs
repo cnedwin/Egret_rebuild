@@ -8,6 +8,11 @@
  *  3) Built-in 6-Genre Deep Gameplay DNA Engine (`server/gameplay-dna-library.mjs`: Counter-Parry / Ricochet / Rhythm Feint / Survivor / Stealth / 3D Boss!)
  */
 import crypto from 'node:crypto';
+import os from 'node:os';
+import { collectModularSrcFiles } from './memory-engine.mjs';
+import { projectKey } from './workspace-manager.mjs';
+import { commitAgentEdit } from './project/agent-undo.mjs';
+import { projectBytes, projectJson, readProject } from './project/commit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inferRichGameBlueprint, synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
@@ -1147,7 +1152,20 @@ export class AgentOrchestrator {
    * copy in a browser, and sends the agent what it found with pictures. Only then are the changed files brought back
    * to the game in `dir`. Resolves with what changed and what Wing saw, or with why it failed; the copy is removed.
    */
-  async editInStudio({ cli, projectId, dir, project, request, images, memoryBrief, pinned, building = null }) {
+  async editInStudio({
+    cli,
+    projectId,
+    dir,
+    project,
+    request,
+    images,
+    memoryBrief,
+    pinned,
+    building = null,
+    agentIntent,
+    verify
+  }) {
+    let preserve = false;
     const studioId = `studio-${crypto.randomUUID().slice(0, 12)}`;
     const work = path.join(this.getCreateRoot(), studioId);
     const mode = project.mode === '3d' ? '3d' : '2d';
@@ -1252,10 +1270,27 @@ export class AgentOrchestrator {
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
       throwIfStopped();
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
-      const applied = applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId });
-      // The slots come back as the copy named its pictures, and Wing writes them to slots.json after: those slimmed to
-      // JPEGs are named so, or the game would ask for a PNG that is gone.
-      const named = namingJpegs(applied.slots, await this.slimStudioArt(dir, projectId));
+      const converted = await this.slimStudioArt(work, projectId);
+      throwIfStopped();
+      verify?.();
+      const applied = applyStudioEdit({
+        dir: work,
+        target: dir,
+        previewId: studioId,
+        projectId,
+        agentIntent,
+        verify,
+        finalizeSlots: slots => {
+          const metadata = projectBytes(work, 'tables.json');
+          return reconcileSlots(
+            namingJpegs(slots, converted),
+            bundleModularTsProject(work),
+            mode,
+            metadata ? JSON.parse(metadata) : null
+          );
+        }
+      });
+      const named = applied.slots;
       // An edit that finishes the game tells the creator what the stores still need of them.
       return {
         ...outcome,
@@ -1267,14 +1302,18 @@ export class AgentOrchestrator {
     } catch (error) {
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       // Retrying with another writer could overwrite the creator's intervening balance edit.
-      if (error?.code === 'TABLES_CONFLICT') throw error;
+      if (error?.code === 'TABLES_CONFLICT' || error?.status === 409) {
+        preserve = true;
+        throw error;
+      }
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       unwatch();
       await lending.close();
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
       try {
-        fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+        if (preserve) fs.renameSync(work, path.join(path.dirname(work), '.wing-conflict-' + studioId));
+        else fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       } catch {}
       this.studioDirs.delete(studioId);
     }
@@ -1895,15 +1934,23 @@ export class AgentOrchestrator {
     milestone = null
   }) {
     const dir = this.resolveDir(projectId);
-    const metaPath = path.join(dir, 'wing.project.json');
-    const tuningPath = path.join(dir, 'tuning.json');
-    const codePath = path.join(dir, 'game.mjs');
     const isModular = fs.existsSync(path.join(dir, 'src', 'main.ts'));
 
     this.reportProgress(projectId, 'memory', '🧠 正在加载四层活体记忆、作品设定集与 📌 锁定手感参数…');
-    const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    const currentTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
-    const currentCode = isModular ? bundleModularTsProject(dir) : fs.readFileSync(codePath, 'utf8');
+    const identity = projectKey({ id: projectId, dir });
+    const verify = () => {
+      if (projectKey({ id: projectId, dir: this.resolveDir(projectId) }) !== identity)
+        throw Object.assign(new Error('工作区已切换，未提交候选。'), { code: 'PROJECT_CONFLICT', status: 409 });
+    };
+    const initial = readProject(dir, () => ({
+      meta: projectBytes(dir, 'wing.project.json'),
+      tuning: projectBytes(dir, 'tuning.json'),
+      code: projectBytes(dir, 'game.mjs'),
+      bundled: isModular ? bundleModularTsProject(dir) : null
+    }));
+    const project = JSON.parse(initial.meta);
+    const currentTuning = JSON.parse(initial.tuning);
+    const currentCode = initial.bundled ?? initial.code.toString('utf8');
 
     // A milestone of the game's plan is asked for as the plan describes it, from plan.json when the game has it.
     const step = Number.isInteger(milestone) ? project.plan?.milestones?.[milestone] : null;
@@ -1952,6 +1999,9 @@ export class AgentOrchestrator {
 
     let result = null;
     let patchedFiles = [];
+    const staged = Object.create(null);
+    let stagedSources;
+    let tuningBase = initial.tuning;
     let engineUsed = isModular ? 'Wing 模块化局部 Diff 补丁引擎' : 'Wing 实时因果增量引擎';
     const status = this.byok.getPublicStatus();
     const localClis = this.byok.resolveLocalClis();
@@ -1961,6 +2011,7 @@ export class AgentOrchestrator {
     const studioPick = isModular ? this.studioClis(status, localClis) : { all: [], clis: [], skipped: [] };
     const studioAttempts = [];
     let studioEdit = null;
+    const agentIntent = {};
     const request = [
       instruction,
       selectedEntity
@@ -1971,6 +2022,8 @@ export class AgentOrchestrator {
       .join('\n\n');
     for (const cli of studioPick.clis) {
       const outcome = await this.editInStudio({
+        agentIntent,
+        verify,
         cli,
         projectId,
         dir,
@@ -1998,17 +2051,12 @@ export class AgentOrchestrator {
     if (studioEdit) {
       const code = bundleModularTsProject(dir);
       if (!studioEdit.unchanged) {
-        let tables = null;
-        try {
-          tables = JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'));
-        } catch {}
-        const slots = reconcileSlots(studioEdit.slots, code, project.mode === '3d' ? '3d' : '2d', tables);
-        fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
         recordBuild(dir, { kind: 'edit', engineUsed: studioEdit.engineUsed, outcome: studioEdit });
       }
       let tuning = currentTuning;
       try {
-        tuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
+        tuningBase = projectBytes(dir, 'tuning.json');
+        tuning = JSON.parse(tuningBase);
       } catch {}
       patchedFiles = studioEdit.changed;
       result = {
@@ -2025,7 +2073,22 @@ export class AgentOrchestrator {
         .join('\n\n');
     } else if (isModular) {
       // === MODULAR TYPESCRIPT SURGICAL DIFF PATCH PIPELINE (P0-2) ===
-      const retrieved = retrieveRelevantModules(dir, instruction, selectedEntity || pinnedEntity(marks));
+      // Repair attempts can run for minutes. Never write candidate patches into the running game.
+      using trial = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'wing-patch-'));
+      const sandbox = trial.path;
+      const before = readProject(dir, () => collectModularSrcFiles(dir));
+      if (!before) throw Object.assign(new Error('脚本入口已更改。'), { status: 409, code: 'PROJECT_CONFLICT' });
+      for (const [name, content] of Object.entries({
+        ...before,
+        'wing.project.json': initial.meta,
+        'game.mjs': initial.code,
+        'tuning.json': initial.tuning
+      })) {
+        const file = path.join(sandbox, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, content, { flag: 'wx' });
+      }
+      const retrieved = retrieveRelevantModules(sandbox, instruction, selectedEntity || pinnedEntity(marks));
       this.reportProgress(
         projectId,
         'retrieve',
@@ -2046,7 +2109,7 @@ export class AgentOrchestrator {
 
       // An edit answers for what it changes: problems the project had before it are not its to repair.
       const knowledge = editGuide(dir, project, instruction);
-      const engineBefore = new Set((await checkProjectEngineUse(dir)).problems.map(engineProblemKey));
+      const engineBefore = new Set((await checkProjectEngineUse(sandbox)).problems.map(engineProblemKey));
       const written = await runAiAttempts({
         byok: this.byok,
         status,
@@ -2055,21 +2118,21 @@ export class AgentOrchestrator {
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
         cliPrompt: `${forEngine(MODULAR_PATCH_CONTRACT, dir)}${knowledge}\n\n${modularPrompt}`,
-        cwd: dir,
+        cwd: sandbox,
         systemPrompt: forEngine(MODULAR_PATCH_CONTRACT, dir) + knowledge,
         userPrompt: modularPrompt,
         attachments,
         images,
         accept: parsed => {
           if (!parsed?.patches?.length) return '没有返回模块补丁';
-          const pOut = applySurgicalPatches(dir, parsed.patches);
+          const pOut = applySurgicalPatches(sandbox, parsed.patches);
           if (!pOut.ok) return '补丁没能应用到模块上：' + (pOut.error || '内容不匹配');
           patchedFiles = pOut.patchedFiles;
           return null;
         },
         engine: {
           review: async () => {
-            const checked = await checkProjectEngineUse(dir);
+            const checked = await checkProjectEngineUse(sandbox);
             return {
               ...checked,
               problems: checked.problems.filter(found => !engineBefore.has(engineProblemKey(found)))
@@ -2084,14 +2147,14 @@ export class AgentOrchestrator {
               ...[...new Set(problems.map(found => found.file))].map(file => {
                 let content = '';
                 try {
-                  content = fs.readFileSync(path.join(dir, file), 'utf8');
+                  content = fs.readFileSync(path.join(sandbox, file), 'utf8');
                 } catch {}
                 return `### ${file}\n\`\`\`ts\n${content}\n\`\`\``;
               })
             ].join('\n\n'),
           apply: (fix, parsed) => {
             if (!fix?.patches?.length) return null;
-            const fixed = applySurgicalPatches(dir, fix.patches);
+            const fixed = applySurgicalPatches(sandbox, fix.patches);
             if (!fixed.ok) return null;
             patchedFiles = [...patchedFiles, ...(fixed.patchedFiles || [])];
             return parsed;
@@ -2111,7 +2174,7 @@ export class AgentOrchestrator {
           ].join('\n\n'),
           revisionSummary: written.parsed.summary,
           tuning: written.parsed.tuning || currentTuning,
-          gameMjs: bundleModularTsProject(dir),
+          gameMjs: bundleModularTsProject(sandbox),
           keepBridge: true
         };
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
@@ -2124,7 +2187,7 @@ export class AgentOrchestrator {
           throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         const modOut = applyBuiltinModularSurgicalEdit({
-          projectDir: dir,
+          projectDir: sandbox,
           project,
           tuning: currentTuning,
           prompt: instruction,
@@ -2138,6 +2201,14 @@ export class AgentOrchestrator {
           keepBridge: true,
           offline: true
         };
+      }
+      stagedSources = { ...before };
+      for (const { file } of patchedFiles) {
+        if (!Object.hasOwn(before, file))
+          throw Object.assign(new Error('补丁文件不在模块清单内。'), { status: 409, code: 'PROJECT_CONFLICT' });
+        const after = projectBytes(sandbox, file);
+        staged[file] = { before: before[file], after };
+        stagedSources[file] = after.toString('utf8');
       }
     } else {
       // === LEGACY SINGLE-FILE `game.mjs` PIPELINE ===
@@ -2220,18 +2291,22 @@ export class AgentOrchestrator {
         };
 
     if (!result.unchanged) {
-      if (!result.keepBridge) {
-        fs.writeFileSync(codePath, result.gameMjs, 'utf8');
-      }
-      fs.writeFileSync(tuningPath, JSON.stringify(guardedTuning, null, 2) + '\n', 'utf8');
-      fs.writeFileSync(metaPath, JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
-
-      this.memory.saveRevisionSnapshot(projectId, {
+      verify();
+      const { before, after } = this.memory.planRevisionSnapshot(projectId, {
         revision: nextRev,
         summary: result.revisionSummary || result.summary || (prompt || notes.join('；')).slice(0, 40),
         code: result.gameMjs,
-        tuning: guardedTuning
+        tuning: guardedTuning,
+        sourceFiles: stagedSources
       });
+      const changes = {
+        ...(!result.keepBridge ? { 'game.mjs': { before: initial.code, after: result.gameMjs } } : {}),
+        ...staged,
+        'tuning.json': { before: tuningBase, after: projectJson(guardedTuning) },
+        '.wing/revisions.json': { before, after },
+        'wing.project.json': { before: initial.meta, after: projectJson(nextMeta) }
+      };
+      commitAgentEdit(dir, { kind: 'iterate', agentIntent, changes, verify });
     }
 
     if (sparkId) {

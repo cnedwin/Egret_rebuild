@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+const MIME_MAP = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.ts': 'application/javascript; charset=utf-8',
+  '.atlas': 'text/plain; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+};
+
+/**
+ * The extension a file put in a slot is saved under: by its type, or by its own name when the type tells nothing, as
+ * a browser gives no type for a kind of file the system does not know. MP3, WAV, OGG and M4A sounds are kept as what
+ * they are; an M4A sound, of type `audio/mp4` or `audio/x-m4a`, had been saved as a PNG picture and never played.
+ */
+export function uploadExtension(type, fileName = '') {
+  const mime = String(type || '').toLowerCase();
+  const own = /\.([a-z0-9]+)$/.exec(String(fileName || '').toLowerCase())?.[1] ?? '';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
+  if (mime.includes('wav')) return 'wav';
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('m4a') || mime === 'audio/mp4') return 'm4a';
+  if (mime.includes('gltf') || own === 'glb') return 'glb';
+  if (mime.includes('svg')) return 'svg';
+  if (mime.includes('webp')) return 'webp';
+  if (mime.includes('jpeg')) return 'jpg';
+  if (mime.includes('png')) return 'png';
+  if (['mp3', 'wav', 'ogg', 'm4a', 'svg', 'webp', 'png'].includes(own)) return own;
+  if (own === 'jpg' || own === 'jpeg') return 'jpg';
+  return 'png';
+}
+
+export function getLanHosts() {
+  const hosts = [];
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const item of list || []) {
+      if (
+        item.family === 'IPv4' &&
+        !item.internal &&
+        /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(item.address)
+      )
+        hosts.push(item.address);
+    }
+  }
+  return hosts;
+}
+
+export function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limitBytes) {
+        reject(new Error('Request payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (e) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// A closed dialog should release the image worker or model request immediately.
+export async function retroPreview(res, run) {
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once('close', cancel);
+  try {
+    const result = await run(controller.signal);
+    if (!controller.signal.aborted) sendJson(res, 200, result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off('close', cancel);
+  }
+}
+
+export function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  res.end(body);
+}
+
+export function serveStaticFile(res, filePath, cacheControl = 'no-store') {
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+    'Cache-Control': cacheControl
+  });
+  if (res.req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  fs.createReadStream(filePath)
+    .on('error', () => res.destroy())
+    .pipe(res);
+}
+
+/**
+ * Serves a file of a build's film, a part of it when the request asks for a range, as a video player seeking in a clip
+ * does. The file does not change once written, and is cached for a day.
+ */
+export function serveRangedFile(req, res, filePath) {
+  let size;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) throw new Error('not a file');
+    size = stat.size;
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
+    return;
+  }
+  const headers = {
+    'Content-Type': MIME_MAP[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'private, max-age=86400',
+    'Accept-Ranges': 'bytes'
+  };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  let start = 0;
+  let end = size - 1;
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+      return;
+    }
+    res.writeHead(206, {
+      ...headers,
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Content-Length': end - start + 1
+    });
+  } else {
+    res.writeHead(200, { ...headers, 'Content-Length': size });
+  }
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  fs.createReadStream(filePath, { start, end })
+    .on('error', () => res.destroy())
+    .pipe(res);
+}

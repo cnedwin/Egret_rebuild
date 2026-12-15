@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import os from 'node:os';
+import { commitProjectSync, projectBytes, projectJson } from './project/commit.mjs';
 import { previewIdentity } from './preview-identity.mjs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -114,9 +115,10 @@ function userProfile(profile) {
   };
 }
 
-function collectModularSrcFiles(projectDir) {
+export function collectModularSrcFiles(projectDir) {
   const srcRoot = path.join(projectDir, 'src');
   if (!fs.existsSync(path.join(srcRoot, 'main.ts'))) return null;
+  if (fs.lstatSync(srcRoot).isSymbolicLink()) throw new Error('不能为链接目录保存源码历史。');
   const out = {};
   function walk(dir) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -124,13 +126,20 @@ function collectModularSrcFiles(projectDir) {
       if (ent.isDirectory()) walk(abs);
       else if (ent.isFile() && /\.(?:ts|tsx|mts|mjs|js|json)$/i.test(ent.name)) {
         const rel = path.relative(projectDir, abs).replace(/\\/g, '/');
-        out[rel] = fs.readFileSync(abs, 'utf8');
+        const raw = fs.readFileSync(abs);
+        out[rel] = raw.toString('utf8');
+        if (!raw.equals(Buffer.from(out[rel]))) throw new Error('无法无损保存非 UTF-8 源码。');
       }
     }
   }
   walk(srcRoot);
   return Object.keys(out).length ? out : null;
 }
+
+export const revisionCoverage = snap =>
+  createHash('sha256')
+    .update(JSON.stringify([snap.revision, snap.code, snap.sourceFiles ?? null, snap.tuning]))
+    .digest('hex');
 
 export class MemoryEngine {
   constructor(gamesRoot, resolveProjectDir = null, homeDir) {
@@ -370,17 +379,16 @@ export class MemoryEngine {
   }
 
   saveBible(projectId, content, beforeReplace) {
-    const { file, mode } = this.#bibleFile(projectId);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const temp = file + '.' + randomUUID() + '.tmp';
-    try {
-      fs.writeFileSync(temp, content, { flag: 'wx', mode });
-      beforeReplace?.();
-      fs.renameSync(temp, file);
-      return content;
-    } finally {
-      fs.rmSync(temp, { force: true });
-    }
+    const dir = this.resolveBaseProjectDir(projectId);
+    const { file } = this.#bibleFile(projectId);
+    const before = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    beforeReplace?.();
+    commitProjectSync(dir, {
+      kind: 'bible',
+      changes: { '.wing/bible.md': { before, after: content } },
+      verify: beforeReplace
+    });
+    return content;
   }
 
   // A private, bounded sidecar keeps game state out of prompts, portable projects and global events.
@@ -520,15 +528,14 @@ export class MemoryEngine {
     return latest + 1;
   }
 
-  saveRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
-    const file = path.join(this.projectWingDir(projectId), 'revisions.json');
-    const doc = readJsonSafe(file, { revisions: [] });
+  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
+    const before = projectBytes(this.resolveBaseProjectDir(projectId), '.wing/revisions.json');
+    const doc = before === null ? { revisions: [] } : JSON.parse(before);
+    if (!Array.isArray(doc.revisions)) throw new Error('无法读取工程历史，请保留原件。');
     let capturedFiles = sourceFiles && typeof sourceFiles === 'object' ? sourceFiles : null;
     if (!capturedFiles && projectId) {
-      try {
-        const baseDir = this.resolveBaseProjectDir(projectId);
-        if (baseDir && fs.existsSync(baseDir)) capturedFiles = collectModularSrcFiles(baseDir);
-      } catch {}
+      const baseDir = this.resolveBaseProjectDir(projectId);
+      if (baseDir && fs.existsSync(baseDir)) capturedFiles = collectModularSrcFiles(baseDir);
     }
     const snap = {
       revision,
@@ -539,8 +546,17 @@ export class MemoryEngine {
       tuning,
       savedAt: new Date().toISOString()
     };
-    doc.revisions = [...(doc.revisions || []).filter(r => r.revision !== revision).slice(-19), snap];
-    writeJsonAtomic(file, doc);
+    snap.coverage = revisionCoverage(snap);
+    doc.revisions = [...doc.revisions.filter(r => r.revision !== revision).slice(-19), snap];
+    return { before, after: projectJson(doc), snap };
+  }
+
+  saveRevisionSnapshot(projectId, plan) {
+    const { before, after, snap } = this.planRevisionSnapshot(projectId, plan);
+    commitProjectSync(this.resolveBaseProjectDir(projectId), {
+      kind: 'history',
+      changes: { '.wing/revisions.json': { before, after } }
+    });
     return snap;
   }
 

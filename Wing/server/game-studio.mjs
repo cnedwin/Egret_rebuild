@@ -13,6 +13,8 @@
  * then are the changed files brought back to the game.
  */
 import crypto from 'node:crypto';
+import { agentInputProof, commitAgentEdit } from './project/agent-undo.mjs';
+import { readProject } from './project/commit.mjs';
 import { decodePng } from './motionforge/lib/png.mjs';
 import { studioTexture, hasPngManifest, displayTextureName } from './studio-texture.mjs';
 import fs from 'node:fs';
@@ -1674,10 +1676,56 @@ Reply with one line in Chinese that says what changed, as the player will see it
 }
 
 /** What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files. */
-const EDIT_LEFT_OUT = new Set(['.wing', 'design', 'node_modules', 'AGENTS.md', 'CLAUDE.md', 'wing.project.json']);
+const EDIT_LEFT_OUT = new Set([
+  '.git',
+  '.wing',
+  'design',
+  'node_modules',
+  'AGENTS.md',
+  'CLAUDE.md',
+  'wing.project.json'
+]);
 
 /** The original slots, assets and table identity of the agent's working copy. */
 const EDIT_START_FILE = 'edit-start.json';
+
+// Authority stays outside the writable candidate. Losing it can refuse a merge, never authorize a deletion.
+const editBases = new Map();
+const editHash = value => (value === null ? null : crypto.createHash('sha256').update(value).digest('hex'));
+function editConflict(file) {
+  throw Object.assign(new Error('制作期间工程文件已变化，请保留候选并核对差异：' + file), {
+    status: 409,
+    code: 'PROJECT_CONFLICT'
+  });
+}
+function editOwner(root) {
+  const { dev, ino } = fs.statSync(root, { bigint: true });
+  return JSON.stringify([fs.realpathSync.native(root), String(dev), String(ino)]);
+}
+function editBytes(root, name) {
+  let file = fs.realpathSync.native(root);
+  for (const part of name.split('/')) {
+    file = path.join(file, part);
+    const info = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!info) return null;
+    if (info.isSymbolicLink() || fs.realpathSync.native(file) !== file) editConflict(name);
+  }
+  if (!fs.statSync(file).isFile()) editConflict(name);
+  return fs.readFileSync(file);
+}
+function editFiles(dir) {
+  const files = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (EDIT_LEFT_OUT.has(entry.name)) continue;
+    if (entry.isSymbolicLink() || (entry.isFile() && fs.lstatSync(path.join(dir, entry.name)).nlink !== 1))
+      editConflict(entry.name);
+    if (entry.isDirectory() && (!NOT_OWN_FOLDERS.has(entry.name) || entry.name === 'assets'))
+      files.push(...filesUnder(dir, entry.name));
+    else if (entry.isFile()) files.push(entry.name);
+  }
+  if (fs.existsSync(path.join(dir, JOURNAL_FILE))) files.push(JOURNAL_FILE);
+  return files;
+}
 
 // A missing file is different from a file containing {}. Fingerprint exactly what was copied, before edits.
 function tableIdentity(dir) {
@@ -1738,9 +1786,22 @@ export async function prepareStudioEdit({
   journal = false
 }) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const entry of fs.readdirSync(source)) {
-    if (!EDIT_LEFT_OUT.has(entry)) fs.cpSync(path.join(source, entry), path.join(dir, entry), { recursive: true });
-  }
+  const base = readProject(source, () => {
+    const inputProof = agentInputProof(source);
+    for (const entry of fs.readdirSync(source)) {
+      if (EDIT_LEFT_OUT.has(entry)) continue;
+      fs.cpSync(path.join(source, entry), path.join(dir, entry), {
+        recursive: true,
+        filter: file => {
+          if (fs.lstatSync(file).isSymbolicLink()) editConflict(entry);
+          return true;
+        }
+      });
+    }
+    const files = new Map(editFiles(dir).map(name => [name, editHash(editBytes(dir, name))]));
+    files.set(JOURNAL_FILE, editHash(editBytes(source, JOURNAL_FILE)));
+    return { files, inputProof, owner: editOwner(source) };
+  });
   // The game's journal goes with the copy, and comes back with the change (`applyStudioEdit`).
   if (fs.existsSync(path.join(source, JOURNAL_FILE))) {
     fs.mkdirSync(path.dirname(path.join(dir, JOURNAL_FILE)), { recursive: true });
@@ -1789,6 +1850,10 @@ export async function prepareStudioEdit({
     path.join(studio, EDIT_START_FILE),
     JSON.stringify({ game: shown, assets: filesUnder(dir, 'assets'), tables: tableIdentity(dir) }, null, 2)
   );
+  base.tables = tableIdentity(dir);
+  base.declared = JSON.stringify(shown);
+  if (editBases.size >= 64) editBases.delete(editBases.keys().next().value);
+  editBases.set(editOwner(dir), base);
   // The pictures already cut out are not cut again.
   const cut = {};
   for (const slot of listed) {
@@ -1839,7 +1904,10 @@ function filesUnder(dir, sub) {
   if (!fs.existsSync(root)) return [];
   return fs
     .readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
+    .filter(entry => {
+      if (entry.isSymbolicLink()) editConflict(entry.name);
+      return entry.isFile();
+    })
     .map(entry =>
       path
         .relative(dir, path.join(entry.parentPath ?? entry.path, entry.name))
@@ -1873,7 +1941,7 @@ const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
  * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
  * `projectId`.
  */
-export function applyStudioEdit({ dir, target, previewId, projectId }) {
+export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlots, agentIntent, verify }) {
   const changed = [];
   const lines = file => {
     let text = fs.readFileSync(file, 'utf8');
@@ -1885,24 +1953,37 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
     }
     return text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
   };
-  const take = name => {
+  const base = editBases.get(editOwner(dir));
+  if (base ? base.owner !== editOwner(target) : fs.existsSync(path.join(target, 'wing.project.json')))
+    editConflict('wing.project.json');
+  const changes = Object.create(null);
+  const take = (name, remove = false) => {
     const from = path.join(dir, name);
     const to = path.join(target, name);
-    const existed = fs.existsSync(to);
-    if (existed && fs.readFileSync(from).equals(fs.readFileSync(to))) return;
+    const before = editBytes(target, name);
+    const after = remove ? null : editBytes(dir, name);
+    if (!remove && !after) editConflict(name);
+    if (editHash(after) === editHash(before)) return;
+    if (name !== 'tables.json') {
+      const hash = base?.files.get(name) ?? null;
+      if (!base && name !== RELEASE_FILE) return;
+      if (editHash(after) === hash) return;
+      if (base && editHash(before) !== hash) editConflict(name);
+    }
+    changes[name] = { before, after };
+    if (name === JOURNAL_FILE) return;
+    if (remove) {
+      changed.push({
+        file: name,
+        addedLines: 0,
+        removedLines: TEXT_FILE.test(name) ? lines(to).length : 0,
+        deltaSummary: '已删除'
+      });
+      return;
+    }
+    const existed = before !== null;
     const text = TEXT_FILE.test(name);
     const delta = text ? lineDelta(existed ? lines(to) : [], lines(from)) : null;
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    if (name === 'tables.json') {
-      // Preserve the validated file's bytes, replacing even a hard-linked table without rewriting its other links.
-      const temp = to + '.' + crypto.randomUUID() + '.tmp';
-      fs.copyFileSync(from, temp, fs.constants.COPYFILE_EXCL);
-      try {
-        fs.renameSync(temp, to);
-      } finally {
-        fs.rmSync(temp, { force: true });
-      }
-    } else fs.copyFileSync(from, to);
     changed.push({
       file: name,
       ...(delta || { addedLines: 0, removedLines: 0 }),
@@ -1915,33 +1996,15 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
   };
   // Resolve the table edit before touching any other file. A conflict must not leave half the project updated.
   const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
-  if (shouldApplyTables(dir, target, start?.tables)) take('tables.json');
+  if (shouldApplyTables(dir, target, start && base ? base.tables : undefined)) take('tables.json');
   // The modules, the rule tests and every other folder of the game's own, as the scripts a template keeps under
   // `tools/` and `checks/`, come back as the copy holds them, a file removed there removed here. A template's agent had
   // repaired the browser checks of its `checks/` folder in the copy, and the game kept the broken ones.
-  const ownFolders = fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !NOT_OWN_FOLDERS.has(entry.name))
-    .map(entry => entry.name);
-  for (const sub of ['src', 'tests', ...ownFolders.filter(name => name !== 'src' && name !== 'tests').sort()]) {
-    const kept = filesUnder(dir, sub);
-    for (const name of kept) take(name);
-    for (const name of filesUnder(target, sub)) {
-      if (kept.includes(name)) continue;
-      const removedLines = TEXT_FILE.test(name) ? lines(path.join(target, name)).length : 0;
-      fs.rmSync(path.join(target, name), { force: true });
-      changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
-    }
-  }
-  const assets = filesUnder(dir, 'assets');
-  for (const name of assets) take(name);
-  // A picture or sound the agent removed from its copy is removed from the game; one the creator added while the
-  // agent worked was never in the copy, and stays. A template's agent had dropped a picture no screen showed, with its
-  // slot, and the picture left behind failed the game's own test that every picture has a slot.
-  for (const name of Array.isArray(start?.assets) ? start.assets : []) {
-    if (assets.includes(name) || !fs.existsSync(path.join(target, name))) continue;
-    fs.rmSync(path.join(target, name), { force: true });
-    changed.push({ file: name, addedLines: 0, removedLines: 0, deltaSummary: '已删除' });
+  const candidate = new Set(editFiles(dir).filter(name => name.includes('/') && name !== JOURNAL_FILE));
+  for (const name of candidate) if (name.startsWith('src/')) take(name);
+  for (const name of candidate) if (!name.startsWith('src/')) take(name);
+  for (const name of base?.files.keys() ?? []) {
+    if (name.includes('/') && name !== JOURNAL_FILE && !candidate.has(name)) take(name, true);
   }
   for (const name of ['tuning.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
@@ -1949,7 +2012,7 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
   // The slots the agent declared, changed or dropped come back to the game's own `wing.game.json`, which its code and
   // tests read; the game's other fields stay as they are, and a slot keeps no address of the copy.
   const declared = readJson(path.join(dir, 'wing.game.json'));
-  if (start?.game && Array.isArray(declared?.slots) && JSON.stringify(declared) !== JSON.stringify(start.game)) {
+  if (base && Array.isArray(declared?.slots) && JSON.stringify(declared) !== base.declared) {
     const own = readJson(path.join(target, 'wing.game.json')) || {};
     const { slots: _shown, ...fields } = declared;
     const slots = declared.slots.map(slot => {
@@ -1970,27 +2033,13 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
     fs.writeFileSync(path.join(dir, RELEASE_FILE), merged);
     take(RELEASE_FILE);
   }
-  // The pictures of the copy's last playtest become the game's screenshots for a store.
-  keepShots(dir, target);
-  // The journal comes back as the sessions of the change left it; it is Wing's record, not a file of the game's.
-  const written = path.join(dir, JOURNAL_FILE);
-  const journal = path.join(target, JOURNAL_FILE);
-  if (
-    fs.existsSync(written) &&
-    !(fs.existsSync(journal) && fs.readFileSync(written).equals(fs.readFileSync(journal)))
-  ) {
-    fs.mkdirSync(path.dirname(journal), { recursive: true });
-    fs.copyFileSync(written, journal);
-  }
-  // What an agent left in the game's `.wing/` before, and more pictures or snapshots than the game keeps, go.
-  cleanWingFolder(target);
-
+  if (fs.existsSync(path.join(dir, JOURNAL_FILE))) take(JOURNAL_FILE);
   let slots = [];
   try {
     slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
   } catch {}
   const from = `/games-live/${previewId}/`;
-  return {
+  const prepared = {
     changed,
     slots: slots.map(slot =>
       typeof slot.url === 'string' && slot.url.startsWith(from)
@@ -1998,6 +2047,22 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
         : slot
     )
   };
+  if (finalizeSlots) {
+    prepared.slots = finalizeSlots(prepared.slots);
+    const before = editBytes(target, 'slots.json');
+    if (editHash(before) !== (base?.files.get('slots.json') ?? null)) editConflict('slots.json');
+    changes['slots.json'] = { before, after: Buffer.from(JSON.stringify({ slots: prepared.slots }, null, 2) + '\n') };
+  }
+  if (Object.keys(changes).length) {
+    commitAgentEdit(target, { changes, kind: 'studio', agentIntent, inputProof: base?.inputProof ?? null, verify });
+    for (const [name, change] of Object.entries(changes)) base?.files.set(name, editHash(change.after));
+  }
+  // Only refresh derived store pictures after the file group commits.
+  keepShots(dir, target);
+  // What an agent left in the game's `.wing/` before, and more pictures or snapshots than the game keeps, go.
+  cleanWingFolder(target);
+
+  return prepared;
 }
 
 /** A JSON file as an agent wrote it, with or without a byte order mark; undefined when it is missing or not JSON. */

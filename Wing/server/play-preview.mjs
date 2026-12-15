@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
+import { publicSlot, sendBounded } from './workbench/slot-stream.mjs';
 import { tokenizer } from 'acorn';
 import {
   importedSpecifiers,
@@ -686,8 +687,8 @@ export function projectBoot(dir, projectId, revision, edit) {
 }
 
 /** Resolve only GLBs already visible in this project's stage. Never follow a slot into another project. */
-export async function previewBoot(dir, projectId, revision, edit) {
-  const boot = projectBoot(dir, projectId, revision, edit);
+export async function previewBoot(dir, projectId, revision, edit, captured) {
+  const boot = captured ?? projectBoot(dir, projectId, revision, edit);
   const levels = await slotLevels(boot.slots, (_id, url) => {
     const prefix = '/games-live/' + encodeURIComponent(projectId) + '/';
     const file = decodeURIComponent(url.startsWith(prefix) ? url.slice(prefix.length) : url.replace(/^\.\//, '')).split(
@@ -850,6 +851,9 @@ export async function startPreview({
   serveStaticFile,
   sendJson,
   // The release a game's stage loads (null for the engine Wing ships), and the file of a release kept here.
+  slotSnapshot,
+  slotWatermark,
+  readBoot,
   stageEngine = () => null,
   engineFile = () => null
 }) {
@@ -911,7 +915,9 @@ export async function startPreview({
         const edit = resolveEdit(id);
         const revision = revisionFor(req, url, dir, id, withHistory && !edit, history);
         if (dir && file === 'boot.json') {
-          return sendJson(res, 200, await previewBoot(dir, id, revision, edit));
+          const live = !revision && !edit && url.searchParams.has('sync');
+          const captured = live && readBoot ? readBoot(id, dir, () => projectBoot(dir, id)) : undefined;
+          return sendJson(res, 200, await previewBoot(dir, id, revision, edit, captured));
         }
         // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
         const preview = parts.length === 2 && parts[0] === 'motionforge' && /^(.+).html$/.exec(parts[1]);
@@ -1008,15 +1014,40 @@ export async function startPreview({
     }
   });
   wss.on('connection', (client, req) => {
-    client.projectId = new URL(req.url, 'http://localhost').searchParams.get('project');
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    client.projectId = query.get('project');
     client.on('error', () => {});
     client.on('message', () => client.close(1008, 'Read-only preview'));
+    if (query.get('sync') !== '1' || !slotSnapshot || !slotWatermark) return;
+    const id = client.projectId;
+    const dir = resolveProject(id);
+    try {
+      const snapshot = dir && slotSnapshot(id, dir);
+      if (!snapshot) return client.close(1013);
+      const { epoch, seq, slots } = snapshot;
+      client.sync = true;
+      sendBounded(client, JSON.stringify({ event: 'slot-snapshot', projectId: id, epoch, seq, slots: slots.map(publicSlot) }));
+      const timer = setInterval(() => {
+        try {
+          const marker = resolveProject(id) === dir && slotWatermark(id, dir);
+          if (!marker) return client.close(1008);
+          sendBounded(client, JSON.stringify({ event: 'slot-watermark', projectId: id, ...marker }), true);
+        } catch {
+          client.close(1013);
+        }
+      }, 4000);
+      timer.unref();
+      client.once('close', () => clearInterval(timer));
+    } catch {
+      client.close(1013);
+    }
   });
 
   return {
     url,
     wss,
-    broadcast(event, { projectId, patch, slotId, url, reason }) {
+    broadcast(event, change) {
+      const { projectId, patch, slotId, url, reason } = change;
       let payload;
       if (event === 'tuning-live') payload = { patch };
       else if (event === 'slot-updated') payload = { slotId, url };
@@ -1028,7 +1059,8 @@ export async function startPreview({
       } else return;
       for (const client of wss.clients) {
         if (client.readyState === 1 && client.projectId === projectId && resolveProject(projectId)) {
-          client.send(JSON.stringify({ event, projectId, ...payload }));
+          const item = event === 'slot-updated' && client.sync ? publicSlot(change) : payload;
+          sendBounded(client, JSON.stringify({ event, projectId, ...item }), event === 'tuning-live');
         }
       }
     },

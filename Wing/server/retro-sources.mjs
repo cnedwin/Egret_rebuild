@@ -2,6 +2,9 @@
 import { projectKey } from './workspace-manager.mjs';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
+import { collectModularSrcFiles } from './memory-engine.mjs';
+import { commitProjectSync, projectBytes, projectJson, readProject } from './project/commit.mjs';
 import path from 'node:path';
 import { projectFile, publicModule, resolveModule, validSegment } from './project-modules.mjs';
 import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
@@ -116,7 +119,7 @@ export function planProfessionalFile(project, body) {
     if (file === 'wing.project.json' && parsed?.id !== project.id)
       fail(400, 'MODULE_CONTENT_INVALID', '不能通过文件编辑更改工程标识。', file);
   }
-  return { files: { [file]: content }, added: new Set() };
+  return { files: { [file]: content }, added: new Set(), bases: { [file]: baseContent } };
 }
 
 /** All preconditions are checked against the original names before a template can fork. */
@@ -157,7 +160,8 @@ export function planSources(project, body) {
     for (let p = path.posix.dirname(file); p !== '.'; p = path.posix.dirname(p)) if (added.has(p)) conflict(file);
   }
   checkImports(dir, files);
-  return { files, added };
+  const bases = Object.fromEntries([...edits, ...renames].map(item => [item.filePath, item.baseContent]));
+  return { files, added, bases };
 }
 
 /** Preview overlays stay in memory. An editor with an explicit ID never loses
@@ -232,95 +236,71 @@ export function createDraft(drafts, project, body) {
   return alias;
 }
 
-function replace(file, content, mode) {
-  const temp = file + '.' + randomUUID() + '.tmp';
+// Build the candidate from its own source bytes. A backup or compile failure must precede the first live rename.
+function candidateCode(dir, sources, files) {
+  if (!sources) return files['game.mjs'] ?? bundleModularTsProject(dir);
+  if (!Object.keys(files).some(name => name.startsWith('src/'))) return bundleModularTsProject(dir);
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-source-'));
   try {
-    fs.writeFileSync(temp, content, { flag: 'wx', mode });
-    fs.renameSync(temp, file);
+    for (const [name, content] of Object.entries(sources)) {
+      if (!name.startsWith('src/') || !name.split('/').every(validSegment)) invalid(name);
+      const target = path.join(temp, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content, { flag: 'wx' });
+    }
+    return bundleModularTsProject(temp);
   } finally {
-    fs.rmSync(temp, { force: true });
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
-/** All work here is synchronous: no other request can observe a partial group.
- * Keep exact originals until the saved revision, response bundle and backup exist. */
-export function commitSources(target, { files, added }, workspace, memory, bundleFor) {
+export function commitSources(target, { files, added, bases = {} }, workspace, memory, bundleFor) {
   const { dir, id } = target;
-  const before = new Map();
-  const made = [];
-  function remember(file) {
-    if (before.has(file)) return;
-    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (stat && !stat.isFile()) invalid(path.relative(dir, file));
-    before.set(file, stat ? { bytes: fs.readFileSync(file), mode: stat.mode } : null);
-  }
+  const key = projectKey(target);
   const names = Object.keys(files);
   const summary = names.length === 1 ? '编辑模块 ' + names[0] : '更新 TypeScript 工程（' + names.length + ' 个文件）';
-  try {
-    const manifest = path.join(dir, 'wing.project.json');
-    const wing = path.join(dir, '.wing');
-    if (fs.lstatSync(wing, { throwIfNoEntry: false })?.isSymbolicLink()) invalid();
-    remember(manifest);
-    const meta = JSON.parse(before.get(manifest).bytes.toString('utf8'));
-    const submitted = own(files, 'wing.project.json') ? JSON.parse(files['wing.project.json']) : meta;
+  const changes = readProject(dir, () => {
+    const entries = Object.create(null);
+    const metaBytes = projectBytes(dir, 'wing.project.json');
+    const meta = JSON.parse(metaBytes);
     const revision = memory.nextRevision(id, meta.revision);
-    for (const [name, content] of Object.entries(files)) {
+    const sources = collectModularSrcFiles(dir);
+    for (const name of names) {
+      const before = projectBytes(dir, name);
+      if (added?.has(name) && before !== null) conflict(name);
+      if (
+        own(bases, name) &&
+        !(target.autoForked && name === 'wing.project.json') &&
+        (!before || !before.equals(Buffer.from(bases[name])))
+      )
+        fail(409, 'MODULE_STALE', '文件已在别处修改，请保留草稿。', name);
       if (name === 'wing.project.json') continue;
-      const file = path.join(dir, name);
-      if (added.has(name) && fs.lstatSync(file, { throwIfNoEntry: false })) conflict(name);
-      remember(file);
-      if (content === null) fs.unlinkSync(file);
-      else {
-        // Walk the validated project-relative components once. A recursive
-        // mkdir can return a Windows namespaced path. Walking up to that
-        // spelling from an ordinary drive path would never leave the root.
-        let parent = dir;
-        for (const part of name.split('/').slice(0, -1)) {
-          parent = path.join(parent, part);
-          const stat = fs.lstatSync(parent, { throwIfNoEntry: false });
-          if (stat) {
-            if (!stat.isDirectory()) invalid(name);
-            continue;
-          }
-          fs.mkdirSync(parent);
-          made.push(parent);
-        }
-        replace(file, content, before.get(file)?.mode);
+      entries[name] = { before, after: files[name] };
+      if (sources && name.startsWith('src/')) {
+        if (files[name] === null) delete sources[name];
+        else sources[name] = files[name];
       }
     }
+    const submitted = own(files, 'wing.project.json') ? JSON.parse(files['wing.project.json']) : meta;
     const next = { ...submitted, id, revision, updatedAt: new Date().toISOString() };
     if (target.autoForked)
       Object.assign(next, { forkedFrom: meta.forkedFrom, createdAt: meta.createdAt, isTemplate: false });
-    const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
-    replace(manifest, JSON.stringify(next, null, 2) + '\n', before.get(manifest).mode);
-    remember(path.join(wing, 'revisions.json'));
-    memory.saveRevisionSnapshot(id, { revision, summary, code: bundleModularTsProject(dir), tuning });
-    const bundle = bundleFor(id);
-    workspace.saveSnapshotBackup(id, summary);
-    const projects = workspace.listCatalog().allProjects;
-    bundle.project.backupCount = projects.find(p => p.id === id)?.backupCount ?? bundle.project.backupCount;
-    return { ok: true, projectId: id, autoForked: target.autoForked, bundle, projects };
-  } catch (error) {
-    if (target.autoForked) {
-      // The fresh copy has never been handed to a client. The source remains untouched.
-      fs.rmSync(dir, { recursive: true, force: true });
-    } else {
-      const failed = [];
-      for (const [file, old] of [...before].reverse()) {
-        try {
-          if (old) replace(file, old.bytes, old.mode);
-          else fs.rmSync(file, { force: true });
-        } catch {
-          failed.push(path.relative(dir, file));
-        }
-      }
-      for (const directory of made.reverse()) {
-        try {
-          fs.rmdirSync(directory);
-        } catch {}
-      }
-      if (failed.length) fail(500, 'MODULE_RECOVERY', '保存失败，以下文件需要核对：' + failed.join('、'));
-    }
-    throw error;
-  }
+    const tuning = JSON.parse(files['tuning.json'] ?? projectBytes(dir, 'tuning.json'));
+    const code = candidateCode(dir, sources, files);
+    const { before, after } = memory.planRevisionSnapshot(id, {
+      revision,
+      summary,
+      code,
+      tuning,
+      sourceFiles: sources
+    });
+    entries['.wing/revisions.json'] = { before, after };
+    entries['wing.project.json'] = { before: metaBytes, after: projectJson(next) };
+    return entries;
+  });
+  workspace.saveSnapshotBackup(id, summary);
+  const { seq } = commitProjectSync(dir, { changes, kind: 'code', verify: () => editorProject(workspace, id, key) });
+  const bundle = bundleFor(id);
+  const projects = workspace.listCatalog().allProjects;
+  return { ok: true, projectId: id, autoForked: target.autoForked, bundle, projects, seq };
 }

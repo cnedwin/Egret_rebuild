@@ -1,27 +1,78 @@
 // SPDX-License-Identifier: Apache-2.0
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { rememberBackup } from './workspace/ownership.mjs';
+import { archive, inputs, assertSame, digest, fileDigest } from './workspace/input.mjs';
+import { projectSequence } from './project/commit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData as job } from 'node:worker_threads';
-import { backupBytes, copyDirRecursiveSync, prepareCopy, saveBackup, snapshotBytes } from './workspace-manager.mjs';
+import { copyDirRecursiveSync, prepareCopy, saveBackup, snapshotBytes } from './workspace-manager.mjs';
 import { projectEngineDir } from './engine-versions.mjs';
 import { ENGINE_DECLARATIONS, upgradeProjectToModularTs } from './ts-modular.mjs';
 
-if (job.op === 'copy') {
+function enter() {
+  if (Atomics.compareExchange(job.phase, 0, 0, 2) !== 0) throw new Error('任务已停止。');
+}
+function leave() {
+  if (Atomics.exchange(job.phase, 0, 0) === 1) throw new Error('任务已停止。');
+}
+function sequenceOf(dir) {
+  enter();
+  try {
+    return projectSequence(dir);
+  } finally {
+    leave();
+  }
+}
+
+function check(dir, before) {
+  assertSame(before, inputs(dir));
+  if (before.sequence !== sequenceOf(dir)) throw new Error('源项目已提交新版本。');
+}
+
+if (job.op === 'measure') {
+  const sequence = sequenceOf(job.dir);
+  const baseline = inputs(job.dir);
+  if (sequence !== sequenceOf(job.dir)) throw new Error('源项目已更改。');
+  const dependencies = (job.dependencies ?? []).map(dir => inputs(dir));
+  parentPort.postMessage({ ...baseline, sequence, dependencies });
+} else if (job.op === 'freeze') {
+  for (const [index, { src, dest }] of job.copies.entries()) {
+    const baseline = index === 0 ? job.baseline : job.baseline.dependencies[index - 1];
+    copyDirRecursiveSync(src, dest);
+    assertSame(baseline, inputs(dest));
+    if (index !== 0) assertSame(baseline, inputs(src));
+  }
+  check(job.dir, job.baseline);
+  parentPort.postMessage(true);
+} else if (job.op === 'copy') {
   const base = process.env.EGRET_WING_BASE_DIR || path.join(import.meta.dirname, '..');
   const binary = path.resolve(
     base,
     'runtime',
     process.platform === 'win32' ? 'wing-workspace-v1.exe' : 'wing-workspace-v1'
   );
-  if (fs.existsSync(binary)) {
-    const result = spawnSync(binary, [job.srcDir, job.staging], { windowsHide: true, encoding: 'utf8' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(result.stderr.trim() || '项目复制失败');
+  // Older installations copy only a subset of these paths. An OTA cannot replace that binary.
+  if (!job.baseline.needsPathFilter && fs.existsSync(binary)) {
+    enter();
+    await new Promise((resolve, reject) => {
+      const proc = spawn(binary, [job.srcDir, job.staging], { windowsHide: true, stdio: 'ignore' });
+      const stop = () => proc.kill('SIGKILL');
+      parentPort.once('message', stop);
+      proc.once('error', reject);
+      proc.once('close', code => {
+        parentPort.off('message', stop);
+        if (code === 0) resolve();
+        else reject(new Error('项目复制失败'));
+      });
+    });
+    leave();
   } else {
     // Web installs and older desktop runtimes need no local compiler or service.
     copyDirRecursiveSync(job.srcDir, job.staging);
   }
+  assertSame(job.baseline, inputs(job.staging));
+  check(job.srcDir, job.baseline);
   let scaffold = job.modular;
   if (scaffold === 'if-available') {
     const engine = projectEngineDir(job.staging);
@@ -30,13 +81,37 @@ if (job.op === 'copy') {
     );
   }
   prepareCopy(job.staging, job.nextMeta, scaffold ? upgradeProjectToModularTs : null);
-  saveBackup(job.staging, job.nextMeta.id, '初始克隆基线');
+  saveBackup(job.staging, job.nextMeta.id, '初始克隆基线', job.home);
   parentPort.postMessage(true);
-} else if (job.op === 'snapshot') {
-  const bytes = snapshotBytes(job.dir, job.projectId, job.label);
+} else if (job.op === 'deliver') {
+  // Packaging may compress many assets or invoke synchronous game bundlers. Never run it on the HTTP loop.
+  let data;
+  if (job.kind === 'playable' || job.kind === 'source') {
+    const { exportPlayableHtml, exportProjectSourceZip } = await import('./exporter.mjs');
+    data = await (job.kind === 'source' ? exportProjectSourceZip : exportPlayableHtml)(job.options);
+  } else if (job.kind === 'mobile') {
+    const { releaseZip } = await import('./rsdk-project.mjs');
+    data = await releaseZip(job.options, job.target, job.runtime);
+  } else if (job.kind === 'wechat' || job.kind === 'douyin') {
+    const { wechatArchive, douyinArchive } = await import('./weapp-delivery.mjs');
+    data = await (job.kind === 'wechat' ? wechatArchive : douyinArchive)(job.options);
+  } else throw new Error('不支持的导出格式');
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : Uint8Array.from(data);
   parentPort.postMessage(bytes, [bytes.buffer]);
+} else if (job.op === 'snapshot') {
+  const bytes = snapshotBytes(job.dir, job.projectId, job.label, job.baseline);
+  check(job.dir, job.baseline);
+  parentPort.postMessage({ bytes, sha256: digest(bytes) }, [bytes.buffer]);
+} else if (job.op === 'rotate') {
+  const stat = fs.lstatSync(job.backups, { bigint: true });
+  const file = path.join(job.backups, job.file);
+  if (stat.isDirectory() && stat.dev === job.dev && stat.ino === job.ino && fileDigest(file) === job.sha256) {
+    rememberBackup(job.home, job.backups, job.file, job.sha256);
+  }
+  parentPort.postMessage(true);
 } else if (job.op === 'export') {
-  const bytes = backupBytes(job.dir);
+  const bytes = archive(job.dir, null, job.baseline);
+  check(job.dir, job.baseline);
   parentPort.postMessage(bytes, [bytes.buffer]);
 } else {
   throw new Error('未知的工作区任务');

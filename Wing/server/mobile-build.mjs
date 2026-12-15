@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { withFrozenProject } from './workspace/freeze.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -226,7 +227,18 @@ function syncGame(dir, { receipt, entries }) {
   }
 }
 
-export async function exportMobile(options, { action, target, out, runtime = 'native', env = process.env }) {
+export async function exportMobile(options, settings) {
+  return withFrozenProject(
+    options,
+    async (stable, evidence) => ({
+      ...(await exportFrozen(stable, settings)),
+      ...evidence
+    }),
+    settings.signal
+  );
+}
+
+async function exportFrozen(options, { action, target, out, runtime = 'native', env = process.env }) {
   backend(target);
   const game = await releaseProject(options, target, runtime, env);
   if (action === 'export') writeNew(out, game.entries);
@@ -240,7 +252,15 @@ export async function exportMobile(options, { action, target, out, runtime = 'na
   return { ...game.receipt, out };
 }
 
-export async function buildMobile(options, { target, format, out, env = process.env, confirm, runtime = 'native' }) {
+export async function buildMobile(options, settings) {
+  return withFrozenProject(options, (stable, evidence) => buildFrozen(stable, evidence, settings), settings.signal);
+}
+
+async function buildFrozen(
+  options,
+  evidenceInput,
+  { target, format, out, env = process.env, confirm, runtime = 'native' }
+) {
   const { build } = backend(target, format, runtime);
   if (!format) throw new Error('请选择构建格式');
   const { missing, diagnostics } = mobileDoctor(target, format, env, runtime);
@@ -291,6 +311,7 @@ export async function buildMobile(options, { target, format, out, env = process.
       await launch(worker, ['publish', built, dest], cwd, clean);
       const info = {
         ...receipt,
+        ...evidenceInput,
         format,
         file,
         signature:

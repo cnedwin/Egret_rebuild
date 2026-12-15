@@ -43,10 +43,12 @@ test('an explicit server home isolates projects, creative memory and provider se
 
 test('overlapping asset edits share only the pending copy and its immutable initial backup', async t => {
   const { workspace, source } = project(t);
-  for (const dir of ['.wing/film', 'assets/backups', 'node_modules']) {
+  for (const dir of ['.wing/film', '.wing/backups', 'node_modules']) {
     fs.mkdirSync(path.join(source, dir), { recursive: true });
     fs.writeFileSync(path.join(source, dir, 'ignored'), 'ignored');
   }
+  fs.mkdirSync(path.join(source, 'assets/backups'), { recursive: true });
+  fs.writeFileSync(path.join(source, 'assets/backups/save.zip'), 'authored');
   const created = [];
   const read = () => workspace.writableProject(id, (_, fork) => created.push(fork), { share: true });
   const pending = [read(), read(), read()];
@@ -69,8 +71,9 @@ test('overlapping asset edits share only the pending copy and its immutable init
     false
   );
   assert.equal(fs.existsSync(path.join(a.dir, '.wing/film')), false);
-  assert.equal(fs.existsSync(path.join(a.dir, 'assets/backups')), false);
-  assert.equal(fs.existsSync(path.join(source, '.wing/backups')), false);
+  assert.equal(Buffer.from(contents['assets/backups/save.zip']).toString(), 'authored');
+  assert.equal(fs.readFileSync(path.join(a.dir, 'assets/backups/save.zip'), 'utf8'), 'authored');
+  assert.deepEqual(fs.readdirSync(path.join(source, '.wing/backups')), ['ignored']);
   fs.writeFileSync(path.join(a.dir, 'src/main.ts'), 'changed');
   assert.equal(Buffer.from(contents['src/main.ts']).toString(), 'export const a = 1;');
   const later = await read();

@@ -257,6 +257,9 @@ test('the title projection loads and renames only project metadata without refre
   assert.deepEqual(result.project, { ...original.project, title: 'Second', updatedAt: result.project.updatedAt });
   assert.deepEqual(await get(), { project: result.project });
   assert.equal(fs.existsSync(path.join(dir, 'tsconfig.json')), false);
+  const beforeRead = fs.readdirSync(dir, { recursive: true }).sort();
+  assert.equal((await fetch(url)).status, 200);
+  assert.deepEqual(fs.readdirSync(dir, { recursive: true }).sort(), beforeRead);
   const legacy = await (await rename('Third', { 'Content-Type': 'application/json' })).json();
   assert.ok(legacy.workspace && legacy.projects.some(p => p.id === 'story' && p.title === 'Third'));
   assert.equal(legacy.bundle.project.title, 'Third');
@@ -361,6 +364,51 @@ test('a bible save never follows a redirected project metadata directory', async
   assert.deepEqual(fs.readdirSync(outside), []);
 });
 
+test('an incomplete or corrupt historical revision cannot overwrite a live game', async t => {
+  const { app, dir, projects } = await documentFixture(t, 'story');
+  const file = path.join(dir, 'src/main.ts');
+  const original = fs.readFileSync(file);
+  const saved = app.memory.saveRevisionSnapshot('story', {
+    revision: 1,
+    tuning: { parameters: [] },
+    code: 'export const a=1;'
+  });
+  const history = path.join(dir, '.wing/revisions.json');
+  const rollback = async body =>
+    fetch(app.url + '/api/projects/story/rollback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ revision: 1, ...body })
+    });
+  for (const snapshot of [
+    { ...saved, sourceFiles: {} },
+    { ...saved, coverage: 'damaged' },
+    { ...saved, coverage: undefined }
+  ]) {
+    fs.writeFileSync(history, JSON.stringify({ revisions: [snapshot] }));
+    assert.equal((await rollback({})).status, 409);
+    assert.deepEqual(fs.readFileSync(file), original);
+    assert.deepEqual(fs.readdirSync(projects), []);
+  }
+  const preview = await rollback({ copy: true, preview: true });
+  assert.equal(preview.status, 200);
+  const scope = await preview.json();
+  assert.equal(scope.preview, true);
+  assert.equal(scope.requiresCopy, true);
+  assert.ok(scope.baseline);
+  fs.writeFileSync(file, 'export const newer = true;');
+  assert.equal((await rollback({ copy: true, baseline: scope.baseline })).status, 409);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'export const newer = true;');
+  fs.writeFileSync(file, original);
+  assert.deepEqual(fs.readdirSync(projects), []);
+  const copy = await rollback({ copy: true });
+  assert.equal(copy.status, 200);
+  const data = await copy.json();
+  assert.notEqual(data.bundle.project.id, 'story');
+  assert.deepEqual(fs.readFileSync(file), original);
+  assert.deepEqual(fs.readFileSync(path.join(data.bundle.project.diskPath, 'src/main.ts')), original);
+});
+
 test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible auto-forks read-only templates', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-rollback-bible-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -400,6 +448,7 @@ test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible
   const rev1 = (await saveFileRes.json()).bundle.project.revision;
 
   fs.writeFileSync(path.join(forkedDir, helperRel), 'export const VERSION_TAG = "v2-mutated";\n', 'utf8');
+  fs.writeFileSync(path.join(forkedDir, 'src', 'water.wgsl'), 'shader');
   fs.writeFileSync(path.join(forkedDir, 'src', 'extra-temp.ts'), 'export const TEMP = 999;\n', 'utf8');
   fs.writeFileSync(path.join(forkedDir, 'src', 'main.ts'), v1Main + '\n// v2 comment\n', 'utf8');
 
@@ -412,7 +461,8 @@ test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible
   assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'main.ts')), true);
   assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'main.ts'), 'utf8'), v1Main);
   assert.equal(fs.readFileSync(path.join(forkedDir, helperRel), 'utf8'), 'export const VERSION_TAG = "v1-modular";\n');
-  assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'extra-temp.ts')), false);
+  assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'extra-temp.ts'), 'utf8'), 'export const TEMP = 999;\n');
+  assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'water.wgsl'), 'utf8'), 'shader');
   assert.match(fs.readFileSync(path.join(forkedDir, 'game.mjs'), 'utf8'), /import '\.\/src\/main\.ts'/);
 });
 

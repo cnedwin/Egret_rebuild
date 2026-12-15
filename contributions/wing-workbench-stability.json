@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/project/agent-undo.mjs",
+      "originRole": "First-party Wing project commit, crash recovery, revision and last-edit reversal. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/commit.mjs",
+      "originRole": "First-party Wing project commit, crash recovery, revision and last-edit reversal. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/project/history.mjs",
+      "originRole": "First-party Wing project commit, crash recovery, revision and last-edit reversal. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/http.mjs",
+      "originRole": "First-party Wing local HTTP, update coordination and live preview delivery. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/lifecycle.mjs",
+      "originRole": "First-party Wing local HTTP, update coordination and live preview delivery. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/slot-stream.mjs",
+      "originRole": "First-party Wing local HTTP, update coordination and live preview delivery. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/socket.mjs",
+      "originRole": "First-party Wing local HTTP, update coordination and live preview delivery. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workbench/sound-operation.mjs",
+      "originRole": "First-party Wing local HTTP, update coordination and live preview delivery. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/budget.mjs",
+      "originRole": "First-party Wing workspace file scheduling, isolated delivery inputs and ownership. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/freeze.mjs",
+      "originRole": "First-party Wing workspace file scheduling, isolated delivery inputs and ownership. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/input.mjs",
+      "originRole": "First-party Wing workspace file scheduling, isolated delivery inputs and ownership. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/ownership.mjs",
+      "originRole": "First-party Wing workspace file scheduling, isolated delivery inputs and ownership. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/creation/GuidedWizard.tsx",
+      "originRole": "First-party Wing guided game creation and roadmap UI. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/creation/RoadmapEditor.tsx",
+      "originRole": "First-party Wing guided game creation and roadmap UI. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/ProjectHistory.tsx",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/bible-recovery.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/documents.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/presentation.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/request.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/slot-inbox.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/useComposer.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/useStageDelivery.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/workbench/useTuningDraft.ts",
+      "originRole": "First-party Wing project-scoped editing, history and live preview state. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/editor-isolation.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/project-commit.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/slot-delivery.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/sound-receipt.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/studio-concurrent.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/workbench-boundaries.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/workspace-budget.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/workspace-delivery.test.mjs",
+      "originRole": "First-party Wing workbench editing, recovery, delivery and architecture regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

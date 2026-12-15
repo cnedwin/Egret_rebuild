@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   adjust,
@@ -24,8 +25,9 @@ type Props = {
   tables: Tables;
   disk: Tables;
   draft?: Draft;
+  revert?: Draft;
   update: (draft?: Draft) => void;
-  save: (tables: Tables, base: Tables) => Promise<void>;
+  save: (tables: Tables, base: Tables, inverse?: Record<string, string>) => Promise<void>;
   reload: () => Promise<boolean>;
 };
 const lower = (value: string) => value.trim().toLowerCase();
@@ -47,7 +49,7 @@ function available(t: Tables) {
   );
 }
 
-export function TableEditor({ projectId, template, blocked, tables, disk, draft, update, save, reload }: Props) {
+export function TableEditor({ projectId, template, blocked, tables, disk, draft, revert, update, save, reload }: Props) {
   const source = draft?.source ?? tables;
   const [table, setTable] = useState(''),
     [row, setRow] = useState(0);
@@ -238,7 +240,11 @@ export function TableEditor({ projectId, template, blocked, tables, disk, draft,
     setConflict(false);
     setWaiting(true);
     try {
-      await save(preview.tables, state.base);
+      // Only value edits have a reversible cell diff. Never remove a newly referenced row or table.
+      const inverse = !state.additions.length && Object.keys(preview.tables).every(name => Object.hasOwn(state.base, name))
+        ? Object.fromEntries(preview.changes.map(change => [change.key, String(change.before)]))
+        : undefined;
+      await save(preview.tables, state.base, inverse);
       setReason('');
       setPrompt('');
     } catch (e) {
@@ -325,6 +331,20 @@ export function TableEditor({ projectId, template, blocked, tables, disk, draft,
       <fieldset disabled={busy}>
         <div className="balance-head">
           <strong>游戏数值</strong>
+          {!draft && revert && (
+            <button
+              type="button"
+              data-testid="table-undo-save"
+              title="先查看反向差异，确认后才写入项目"
+              onClick={() => {
+                resetRange();
+                setError('');
+                update(revert);
+              }}
+            >
+              撤销上次保存
+            </button>
+          )}
           <small>
             {rows.length} 行 · {Object.keys(source).length} 张表
           </small>

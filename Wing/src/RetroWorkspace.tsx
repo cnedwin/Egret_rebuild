@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState } from 'react';
-import { RetroRig } from './RetroRig';
-import { RetroSource, type SourceFile } from './RetroSource';
-import { RetroLayout } from './RetroLayout';
+import { RetroRig, type RigCheckpoint } from './RetroRig';
+import { RetroSource, type SourceFile, type SourceCheckpoint } from './RetroSource';
+import { RetroLayout, type LayoutCheckpoint } from './RetroLayout';
 import { Icon } from './RetroIcon';
 import type { Layout } from './retro-layout';
 import './retro-workspace.css';
 
 const tabs = { layout: 'UI 布局', rig: '骨骼动画', source: '源代码' };
 type Tab = keyof typeof tabs;
+// The workspace is keyed by the physical project. Keep data only, never a hidden iframe or a running editor.
+type Checkpoints = { rig?: RigCheckpoint; layout?: LayoutCheckpoint; source?: SourceCheckpoint };
 export type EditorProps = {
+  memory?: Checkpoints;
   project: {
     id: string;
     projectKey: string;
@@ -47,6 +50,7 @@ type Props = Omit<EditorProps, 'onContext'> & {
 
 export default function RetroWorkspace(props: Props) {
   const { tab, project, onState, onSaved } = props;
+  const [memory] = useState<Checkpoints>(() => ({}));
   const [context, setContext] = useState('');
   const [jump, go] = useState<{ path: string; line: number; code?: string }>();
   function openSource(path: string, line: number, code?: string) {
@@ -74,7 +78,7 @@ export default function RetroWorkspace(props: Props) {
     return () => window.removeEventListener('beforeunload', guard);
   }, [changed, locked]);
   useEffect(() => () => onState(false, false), [onState]);
-  const common = { project, onSaved, onState: report, onContext: setContext, onRefresh: props.onRefresh };
+  const common = { memory, project, onSaved, onState: report, onContext: setContext, onRefresh: props.onRefresh };
   return (
     <main className="retro-shell" data-testid="retro-workspace">
       <div className="rw-head">
@@ -129,6 +133,7 @@ export default function RetroWorkspace(props: Props) {
         />
       ) : tab === 'rig' ? (
         <RetroRig
+          memory={memory}
           projectId={project.id}
           projectKey={project.projectKey}
           onUseSlot={(_slot: string, code: string) => openSource('src/main.ts', 1, code)}

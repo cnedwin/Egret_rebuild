@@ -16,7 +16,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseSpineAtlasText } from './asset-pipeline.mjs';
 import { normalizeSlot, publicModule, validSegment } from './play-preview.mjs';
 import { EGRET7_WING_DTS, projectIs3d, validateTypeScriptSyntax } from './ts-modular.mjs';
-import { writeJsonAtomic } from './workspace-manager.mjs';
+import { projectKey } from './workspace-manager.mjs';
+import { commitProjectSync, projectBytes, projectJson, readProject } from './project/commit.mjs';
 
 export class RetroError extends Error {
   constructor(status, code, message) {
@@ -233,7 +234,7 @@ function rigFor(project, slot, includePages = true) {
 }
 
 export function readRetroRig(project, slotId) {
-  return rigFor(project, slotOf(slotsOf(project.dir), slotId)).result;
+  return readProject(project.dir, () => rigFor(project, slotOf(slotsOf(project.dir), slotId)).result);
 }
 
 // Motion tools need identical asset validation and versioning, but no encoded textures.
@@ -486,7 +487,8 @@ export function previewRetarget(project, body) {
 async function createRig(workspace, source, body, busy) {
   if (body.prompt !== undefined && (typeof body.prompt !== 'string' || body.prompt.length > 1000))
     invalid('角色描述最多 1000 字。');
-  const data = slotsOf(source.dir);
+  const sourceKey = projectKey(source);
+  const data = readProject(source.dir, () => slotsOf(source.dir));
   const prior = Object.hasOwn(body, 'slotId') ? slotOf(data, body.slotId) : null;
   if (prior && (prior.url || prior.file || prior.previewUrl || prior.glbUrl || prior.taskId || prior.spineMeta))
     throw new RetroError(409, 'SLOT_OCCUPIED', '槽位已有资源，请选择空骨骼槽位或新建。');
@@ -515,13 +517,15 @@ async function createRig(workspace, source, body, busy) {
       invalid(error.message);
     }
     const current = workspace.requireProject(source.id);
-    if (!isDeepStrictEqual(source, current) || busy()) stale();
-    const latest = slotsOf(current.dir);
+    if (!isDeepStrictEqual(source, current) || projectKey(current) !== sourceKey || busy()) stale();
+    const target = workspace.ensureWritableTarget(source.id);
+    const targetKey = projectKey(target);
+    const slotBytes = projectBytes(target.dir, 'slots.json');
+    const latest = slotsOf(target.dir);
     const matches = latest.slots.filter(s => s?.id === slotId);
     if (prior ? !isDeepStrictEqual(matches, [prior]) : matches.length) stale();
     checkAssets(current.dir);
-    const target = workspace.ensureWritableTarget(source.id);
-    const assets = checkAssets(target.dir);
+    checkAssets(target.dir);
     const rebase = text =>
       text.replaceAll('/games-live/retro-base/', () => '/games-live/' + encodeURIComponent(target.id) + '/');
     const slot = matches[0] ?? {
@@ -545,57 +549,47 @@ async function createRig(workspace, source, body, busy) {
       }
     });
     if (Buffer.byteLength(JSON.stringify(latest, null, 2)) + 1 > 8 * MiB) invalid('槽位文件过大。');
-    fs.mkdirSync(assets, { recursive: true });
-    const created = [];
-    try {
-      for (const name of fs.readdirSync(path.join(scratch, 'assets'))) {
-        const bytes = fs.readFileSync(path.join(scratch, 'assets', name));
-        const dest = path.join(assets, name);
-        let output = bytes;
-        if (name.endsWith('.bones.json')) {
-          if (body.bonesArchive) {
-            // User-authored labels and event text are never workspace references.
-            const doc = parse(bytes);
-            const meta = doc._wingBonesMeta;
-            for (const key of ['atlasUrl', 'textureUrl', 'previewUrl']) meta[key] = rebase(meta[key]);
-            for (const key of Object.keys(meta.pageUrls)) meta.pageUrls[key] = rebase(meta.pageUrls[key]);
-            output = JSON.stringify(doc) + '\n';
-          } else output = rebase(bytes.toString('utf8'));
-        }
-        fs.writeFileSync(dest, output, { flag: 'wx' });
-        created.push(dest);
+    // Rebase and validate every reference in the private build before installing the asset set.
+    const checked = fs.mkdtempSync(path.join(scratch, 'checked-'));
+    fs.mkdirSync(path.join(checked, 'assets'));
+    fs.writeFileSync(path.join(checked, 'wing.project.json'), projectBytes(target.dir, 'wing.project.json'));
+    const changes = Object.create(null);
+    for (const name of fs.readdirSync(path.join(scratch, 'assets'))) {
+      const bytes = fs.readFileSync(path.join(scratch, 'assets', name));
+      const dest = path.join(checked, 'assets', name);
+      let output = bytes;
+      if (name.endsWith('.bones.json')) {
+        if (body.bonesArchive) {
+          // User-authored labels and event text are never workspace references.
+          const doc = parse(bytes);
+          const meta = doc._wingBonesMeta;
+          for (const key of ['atlasUrl', 'textureUrl', 'previewUrl']) meta[key] = rebase(meta[key]);
+          for (const key of Object.keys(meta.pageUrls)) meta.pageUrls[key] = rebase(meta.pageUrls[key]);
+          output = JSON.stringify(doc) + '\n';
+        } else output = rebase(bytes.toString('utf8'));
       }
-      const { result } = rigFor(target, slot);
-      writeJsonAtomic(path.join(target.dir, 'slots.json'), latest);
-      return { ...result, autoForked: target.autoForked };
-    } catch (error) {
-      for (const file of created) fs.rmSync(file, { force: true });
-      throw error;
+      fs.writeFileSync(dest, output, { flag: 'wx' });
+      changes['assets/' + name] = { before: null, after: output };
     }
+    const { result } = rigFor({ ...target, dir: checked }, slot);
+    changes['slots.json'] = { before: slotBytes, after: projectJson(latest) };
+    commitProjectSync(target.dir, {
+      kind: 'rig',
+      key: slotId,
+      changes,
+      verify: () => {
+        if (
+          busy() ||
+          projectKey(workspace.requireProject(source.id)) !== sourceKey ||
+          projectKey(workspace.requireProject(target.id)) !== targetKey
+        )
+          stale();
+      }
+    });
+    return { ...result, autoForked: target.autoForked };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
-}
-
-// A structural edit changes both the action file and the slot summary. Keep a
-// byte-exact rollback copy next to the rig only for these two-file saves.
-function saveRigAndSummary(file, document, dir, slots) {
-  const backup = file + '.' + randomUUID() + '.bak';
-  fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
-  try {
-    writeJsonAtomic(file, document);
-  } catch (error) {
-    fs.rmSync(backup, { force: true });
-    throw error;
-  }
-  try {
-    writeJsonAtomic(path.join(dir, 'slots.json'), slots);
-  } catch (error) {
-    // If the restore itself fails, leave the original bytes in the backup.
-    fs.renameSync(backup, file);
-    throw error;
-  }
-  fs.rmSync(backup, { force: true });
 }
 
 export async function saveRetroRig(workspace, id, body, busy) {
@@ -608,7 +602,8 @@ export async function saveRetroRig(workspace, id, body, busy) {
   const source = workspace.requireProject(id);
   if (body.create === true) return createRig(workspace, source, body, busy);
   if (typeof body.version !== 'string' || !body.version) invalid('缺少骨骼版本，请重新载入。');
-  const { relative, result } = rigFor(source, slotOf(slotsOf(source.dir), body.slotId));
+  const sourceKey = projectKey(source);
+  const { relative, result } = readProject(source.dir, () => rigFor(source, slotOf(slotsOf(source.dir), body.slotId)));
   if (result.version !== body.version) stale();
   if (!relative.endsWith('.bones.json')) invalid('Spine 资源只读，请在原编辑器中修改后重新导入。');
   let next = result.document;
@@ -635,6 +630,8 @@ export async function saveRetroRig(workspace, id, body, busy) {
   validateBones(next, result.atlasText);
   if (Buffer.byteLength(JSON.stringify(next, null, 2)) + 1 > 8 * MiB) invalid('骨骼文件过大，请减少关键帧。');
   const target = workspace.ensureWritableTarget(id);
+  const targetKey = projectKey(target);
+  const slotBytes = projectBytes(target.dir, 'slots.json');
   const slots = slotsOf(target.dir);
   const selected = slotOf(slots, body.slotId);
   const meta = record(selected.spineMeta) ? selected.spineMeta : {};
@@ -654,29 +651,37 @@ export async function saveRetroRig(workspace, id, body, busy) {
       typeof slot?.url === 'string' &&
       slot.url.replace(/^\/games-live\/[^/]+\//, '').split(/[?#]/)[0] === relative
   );
+  const changes = Object.create(null);
   if (shared) {
     // Copy only the writable animation document. The original rig, its read-only
     // textures and atlas remain valid for all the other actors that use them.
     const stem = 'rig-' + randomUUID();
-    const file = path.join(checkAssets(target.dir), stem + '.bones.json');
+    checkAssets(target.dir);
     const base = '/games-live/' + encodeURIComponent(target.id) + '/';
     selected.url = base + 'assets/' + stem + '.bones.json';
     if (selected.spineMeta?.generator === 'motionforge') {
       selected.spineMeta.preview = base + 'motionforge/' + stem + '.html';
     }
-    if (Buffer.byteLength(JSON.stringify(slots, null, 2)) + 1 > 8 * MiB) invalid('槽位文件过大。');
-    fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n', { flag: 'wx' });
-    try {
-      rigFor(target, selected);
-      writeJsonAtomic(path.join(target.dir, 'slots.json'), slots);
-    } catch (error) {
-      fs.rmSync(file, { force: true });
-      throw error;
+    changes['assets/' + stem + '.bones.json'] = { before: null, after: projectJson(next) };
+  } else changes[relative] = { before: projectBytes(target.dir, relative), after: projectJson(next) };
+  if (shared || changed) {
+    if (Buffer.byteLength(projectJson(slots)) > 8 * MiB) invalid('槽位文件过大。');
+    changes['slots.json'] = { before: slotBytes, after: projectJson(slots) };
+  }
+  commitProjectSync(target.dir, {
+    kind: 'rig',
+    key: body.slotId,
+    changes,
+    verify: () => {
+      if (
+        busy() ||
+        projectKey(workspace.requireProject(source.id)) !== sourceKey ||
+        projectKey(workspace.requireProject(target.id)) !== targetKey
+      )
+        stale();
+      if (rigFor(target, slotOf(slotsOf(target.dir), body.slotId), false).result.version !== body.version) stale();
     }
-  } else if (changed) {
-    if (Buffer.byteLength(JSON.stringify(slots, null, 2)) + 1 > 8 * MiB) invalid('槽位文件过大。');
-    saveRigAndSummary(path.join(target.dir, relative), next, target.dir, slots);
-  } else writeJsonAtomic(path.join(target.dir, relative), next);
+  });
   return { ...readRetroRig(target, body.slotId), autoForked: target.autoForked };
 }
 
