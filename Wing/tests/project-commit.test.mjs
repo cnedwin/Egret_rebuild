@@ -76,6 +76,32 @@ test('a reader never splices bytes across processes and releases the writer afte
   assert.deepEqual([read('a'), read('b')], ['new', 'new']);
 });
 
+test('sequential claims and commits reuse one worker without retaining file handles or claims', async t => {
+  const { dir, read } = fixture(t);
+  const workers = new Set();
+  const observe = thread => workers.add(thread);
+  process.on('worker', observe);
+  t.after(() => process.off('worker', observe));
+  const { claim } = await reserveProjectOperation(dir, 'first', 'hash');
+  const saved = await commitProject(dir, { operationId: 'first', requestHash: 'hash', claim, changes: pair('next') });
+  assert.equal(saved.seq, 1);
+  assert.equal(read('a'), 'next');
+  assert.equal((await reserveProjectOperation(dir, 'second', 'other')).state, 'reserved');
+  assert.equal(workers.size, 1);
+  const [thread] = workers;
+  await thread.terminate();
+  assert.equal((await reserveProjectOperation(dir, 'first', 'hash')).seq, 1);
+  assert.equal(workers.size, 2);
+});
+
+test('a stalled claim identifies its phase for verification instead of an internal server error', async t => {
+  const { dir } = fixture(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = reserveProjectOperation(dir, 'stalled', 'hash');
+  t.mock.timers.tick(30001);
+  await assert.rejects(pending, { status: 503, code: 'PROJECT_COMMIT_TIMEOUT', phase: 'reserve' });
+});
+
 test('a reserved operation has one owner, one durable receipt and no second write on retry', async t => {
   const { dir, alias, read } = fixture(t);
   const { claim } = await reserveProjectOperation(dir, 'op', 'digest');

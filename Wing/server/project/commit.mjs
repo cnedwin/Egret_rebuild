@@ -294,24 +294,79 @@ export function commitProjectSync(
   );
 }
 
+// Keep at most one idle worker for the next claim or publication. Its SQLite connections
+// and project locks have already closed. Concurrent callers still get independent workers.
+let idle;
+function checkout() {
+  const home = os.homedir();
+  if (idle) {
+    const saved = idle;
+    idle = undefined;
+    clearTimeout(saved.timer);
+    if (saved.home === home) {
+      saved.thread.ref();
+      return saved;
+    }
+    void saved.thread.terminate();
+  }
+  const thread = new Worker(new URL(import.meta.url), { workerData: { commitEntry: import.meta.url }, execArgv: [] });
+  const slot = { thread, home };
+  function lost(error) {
+    if (idle === slot) idle = undefined;
+    clearTimeout(slot.timer);
+    slot.fail?.(error);
+  }
+  thread.once('error', lost);
+  thread.once('exit', () => lost(new Error('工程提交进程已退出')));
+  return slot;
+}
+
 function inWorker(dir, plan, reserveOnly) {
   return new Promise((resolve, reject) => {
-    const thread = new Worker(new URL(import.meta.url), {
-      workerData: { commitEntry: import.meta.url, dir, plan, reserveOnly },
-      execArgv: []
-    });
-    const timer = setTimeout(() => {
+    const slot = checkout();
+    const { thread } = slot;
+    const finish = () => {
+      clearTimeout(slot.timer);
+      slot.fail = undefined;
+      thread.off('message', reply);
+    };
+    function reply({ result, error }) {
+      finish();
+      if (idle) void thread.terminate();
+      else {
+        idle = slot;
+        thread.unref();
+        slot.timer = setTimeout(() => {
+          if (idle === slot) {
+            idle = undefined;
+            void thread.terminate();
+          }
+        }, 120_000).unref();
+      }
+      if (error) reject(Object.assign(new Error(error.message), error));
+      else resolve(result);
+    }
+    slot.fail = error => {
+      finish();
+      reject(error);
+    };
+    slot.timer = setTimeout(() => {
+      slot.fail(
+        Object.assign(new Error('工程提交超时，请先查询操作结果。'), {
+          status: 503,
+          code: 'PROJECT_COMMIT_TIMEOUT',
+          phase: reserveOnly ? 'reserve' : 'commit'
+        })
+      );
       void thread.terminate();
-      reject(Object.assign(new Error('工程提交超时，请先查询操作结果。'), { status: 503 }));
     }, 30000);
-    thread.once('error', reject);
-    thread.once('exit', () => {
-      clearTimeout(timer);
-      reject(new Error('工程提交进程已退出'));
-    });
-    thread.once('message', ({ result, error }) =>
-      error ? reject(Object.assign(new Error(error.message), error)) : resolve(result)
-    );
+    thread.once('message', reply);
+    try {
+      thread.postMessage({ dir, plan, reserveOnly });
+    } catch (error) {
+      slot.fail(error);
+      void thread.terminate();
+    }
   });
 }
 
@@ -319,11 +374,12 @@ export const commitProject = (dir, plan) => inWorker(dir, plan, false);
 export const reserveProjectOperation = (dir, operationId, requestHash) =>
   inWorker(dir, { operationId, requestHash }, true);
 if (workerData?.commitEntry === import.meta.url) {
-  const { dir, plan, reserveOnly } = workerData;
-  try {
-    const result = reserveOnly ? reserve(dir, plan.operationId, plan.requestHash) : commitProjectSync(dir, plan);
-    parentPort.postMessage({ result });
-  } catch (error) {
-    parentPort.postMessage({ error: { message: error.message, status: error.status, code: error.code } });
-  }
+  parentPort.on('message', ({ dir, plan, reserveOnly }) => {
+    try {
+      const result = reserveOnly ? reserve(dir, plan.operationId, plan.requestHash) : commitProjectSync(dir, plan);
+      parentPort.postMessage({ result });
+    } catch (error) {
+      parentPort.postMessage({ error: { message: error.message, status: error.status, code: error.code } });
+    }
+  });
 }

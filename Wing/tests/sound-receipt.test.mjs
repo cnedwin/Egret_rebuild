@@ -8,6 +8,48 @@ import { randomUUID } from 'node:crypto';
 import { createWingServer } from '../server/index.mjs';
 import { WebSocket } from 'ws';
 import { once } from 'node:events';
+import { createServer, get } from 'node:http';
+import { serveRangedFile, serveStaticFile } from '../server/workbench/http.mjs';
+
+for (const ranged of [false, true]) {
+  test('aborting a ' + (ranged ? 'ranged' : 'static') + ' response releases the open preview file', async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-abort-media-'));
+    const file = path.join(folder, 'preview.wav');
+    fs.writeFileSync(file, Buffer.alloc(256 * 1024));
+    const piped = Promise.withResolvers();
+    const server = createServer((req, res) => {
+      res.once('pipe', stream => {
+        piped.resolve(stream);
+        res.destroy();
+      });
+      if (ranged) serveRangedFile(req, res, file);
+      else serveStaticFile(res, file);
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    let stream;
+    t.after(async () => {
+      if (stream && !stream.closed) {
+        stream.destroy();
+        await once(stream, 'close');
+      }
+      await new Promise(resolve => server.close(resolve));
+      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    });
+    const request = get('http://127.0.0.1:' + server.address().port, { headers: { Range: 'bytes=1-' } });
+    request.on('error', () => {});
+    stream = await piped.promise;
+    if (!stream.closed)
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Preview file still open after disconnect')), 2000);
+        stream.once('close', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    assert.equal(stream.fd, null);
+  });
+}
 
 test('one sound operation survives lost replies, disconnection and server restart without a second provider request', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sound-'));

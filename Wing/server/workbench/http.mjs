@@ -119,6 +119,17 @@ export function sendJson(res, status, payload) {
   res.end(body);
 }
 
+// Navigation can unpipe a paused source before EOF. Close it even if no more bytes are requested.
+function streamFile(res, filePath, options) {
+  if (res.destroyed) return;
+  const source = fs.createReadStream(filePath, options);
+  const release = () => source.destroy();
+  res.once('close', release);
+  source.once('close', () => res.off('close', release));
+  source.once('error', () => res.destroy());
+  source.pipe(res);
+}
+
 export function serveStaticFile(res, filePath, cacheControl = 'no-store') {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -134,9 +145,7 @@ export function serveStaticFile(res, filePath, cacheControl = 'no-store') {
     res.end();
     return;
   }
-  fs.createReadStream(filePath)
-    .on('error', () => res.destroy())
-    .pipe(res);
+  streamFile(res, filePath);
 }
 
 /**
@@ -180,7 +189,5 @@ export function serveRangedFile(req, res, filePath, cacheControl = 'private, max
     res.end();
     return;
   }
-  fs.createReadStream(filePath, { start, end })
-    .on('error', () => res.destroy())
-    .pipe(res);
+  streamFile(res, filePath, { start, end });
 }

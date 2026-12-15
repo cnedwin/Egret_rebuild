@@ -313,6 +313,15 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
       if (answer.status === 'rejected') throw answer.reason;
       assert.equal(sent.length, 1, 'Expected one generation request');
       details.status = answer.value.status();
+      if (details.status !== 200) {
+        // Keep failure attribution without logging service messages, paths or generated content.
+        const problem = await answer.value.json().catch(() => null);
+        if (typeof problem?.code === 'string' && /^[A-Z_]{1,48}$/.test(problem.code)) details.code = problem.code;
+        if (['reserve', 'commit'].includes(problem?.phase)) details.failedPhase = problem.phase;
+        const events = timings.filter(t => t.endpoint === endpoint);
+        if (events[0]?.phase === 'request' && events.at(-1)?.phase === 'finish')
+          details.serverMs = round(events.at(-1).at - events[0].at);
+      }
       assert.equal(details.status, 200);
       const result = await answer.value.json();
       assert.match(result.url, /\.wav$/);

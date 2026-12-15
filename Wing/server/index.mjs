@@ -3182,6 +3182,10 @@ export async function createWingServer(options = {}) {
         });
         return;
       }
+      if (err?.code === 'PROJECT_COMMIT_TIMEOUT') {
+        sendJson(res, 503, { code: err.code, phase: err.phase, error: err.message });
+        return;
+      }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
       if (
         ['TABLES_CONFLICT', 'BIBLE_CONFLICT', 'PROJECT_CONFLICT', 'PROJECT_RECOVERY', 'PROJECT_BUSY'].includes(

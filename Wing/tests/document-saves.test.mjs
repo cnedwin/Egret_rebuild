@@ -49,7 +49,8 @@ const bibleCard = page => page.locator('.section-card').filter({ hasText: 'bible
 const bibleField = page => bibleCard(page).locator('textarea:enabled:not([readonly])');
 
 async function openEditor(t, projectId = id, service = app) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // Keep the full desktop editor with the same preview budget as the asset and replay journeys.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(async () => {
@@ -315,6 +316,8 @@ test('an HTTP 200 for a different physical project cannot confirm the save', { s
 
 test('two windows editing the same text produce one stored save and one recoverable conflict', { skip }, async t => {
   const writer = await openEditor(t);
+  // Keep both documents and sockets connected. Only one live game needs to animate during the conflict.
+  await pauseGame(writer.page);
   const stale = await openEditor(t);
   const base = await stale.input.inputValue();
   const kept = '窗口一已保存';
@@ -323,6 +326,7 @@ test('two windows editing the same text produce one stored save and one recovera
   await writer.input.fill(kept);
   await saveAndRead(writer, kept);
   await writer.checkStage();
+  await stale.page.bringToFront();
   const response = await expectRejected(stale, 409, draft);
   assert.equal(response.request().postDataJSON().baseBible, base);
   assert.equal((await response.json()).code, 'BIBLE_CONFLICT');
@@ -470,6 +474,13 @@ test('a later remote edit cannot confirm an ambiguous save', { skip }, async t =
   await editor.checkStage();
 });
 
+async function pauseGame(page) {
+  const stage = await (await page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 0);
+  await page.keyboard.press('Alt+p');
+  await stage.waitForFunction(() => window.__wingController?.runtime.pausedByStudio);
+}
+
 test('a lost first template receipt follows only the operation’s copy and keeps subsequent edits', {
   skip
 }, async t => {
@@ -489,10 +500,7 @@ test('a lost first template receipt follows only the operation’s copy and keep
   }
   // Keep the full game and its backup. Let the real preview finish loading, then pause it so software
   // rendering and the initial asset requests don't compete with the copy or its verification read.
-  const stage = await (await editor.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
-  await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 0);
-  await editor.page.getByTestId('btn-pause-resume').click();
-  await stage.waitForFunction(() => window.__wingController?.runtime.pausedByStudio);
+  await pauseGame(editor.page);
   const first = '首次保存模板',
     next = '在副本中继续';
   const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
