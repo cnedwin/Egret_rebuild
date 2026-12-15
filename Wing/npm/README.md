@@ -24,6 +24,8 @@ Keep npm's optional dependencies enabled so esbuild and TypeScript install the b
 npx --no-install egret-wing --no-open
 ```
 
+To save a local version, install Git and configure your commit name and email. In a trusted game project, click **保存为版本**. Use **历史** to try an older version or restore a separate copy. Ordinary saves do not create commits, and Wing does not push them. For a personal game already saved to disk, run `npx --no-install egret-wing git save --project ./my-game` or `npx --no-install egret-wing git history --project ./my-game`. Replace the example path with your game folder.
+
 With the studio running, list the saved games through either mini-game host or check a project's export locally.
 
 ```sh

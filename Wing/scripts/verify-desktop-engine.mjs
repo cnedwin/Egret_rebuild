@@ -59,7 +59,17 @@ export function verifyDesktopEngine(root, version, installed = false) {
     if (installed) assert.ok(read('public/vendor/spine/LICENSE').equals(spine), 'public/vendor/spine/LICENSE');
   }
   if (installed) {
-    for (const name of ['server/project-types/egret7-wing.d.ts', 'public/runtime/wing-sdk.mjs']) {
+    for (const name of [
+      'server/project-types/egret7-wing.d.ts',
+      'public/runtime/wing-sdk.mjs',
+      'bin/egret-wing.mjs',
+      'server/git-cli.mjs',
+      'server/workbench/git.mjs',
+      'server/project/git-project.mjs',
+      'server/project/git-versions.mjs',
+      'server/project/git-files.mjs',
+      'server/project/git-copies.mjs'
+    ]) {
       assert.ok(read(name).equals(fs.readFileSync(path.join(wing, name))), name);
     }
     assert.ok(read('dist/runtime/wing-sdk.mjs').equals(read('public/runtime/wing-sdk.mjs')));
@@ -105,6 +115,19 @@ export async function verifyInstalledLanguage(root, url) {
   );
   assert.deepEqual(await diagnostics('1'), [], 'The corrected draft should have no diagnostics');
   console.log('Installed TypeScript language service reported and cleared TS2322');
+  // Recovery can also inspect older packages. Exercise the installed command without a Git
+  // identity or a user project, on both the bundled Windows runtime and the npm consumer.
+  if (fs.existsSync(path.join(root, 'server/git-cli.mjs'))) {
+    const output = execFileSync(process.execPath, [path.join(root, 'bin/egret-wing.mjs'), 'git', '--help'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_PATH: '' },
+      windowsHide: true,
+      timeout: 30000
+    });
+    assert.match(JSON.parse(output).usage, /git save .*git history /);
+    console.log('Installed Git commands available');
+  }
 }
 
 async function checkBundledLanguage() {

@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.0.8",
+    "points": [
+      {
+        "en": "Save a local Git version in one click, try an earlier version, or restore it as a separate project.",
+        "zh": "一键保存本地 Git 版本，随时试玩旧版，也能将它恢复为独立工程。"
+      },
+      {
+        "en": "Use Retro mode to design interfaces, edit TypeScript and see your changes on the live stage.",
+        "zh": "复古模式支持可视化设计界面、编辑 TypeScript，并在舞台上查看效果。"
+      },
+      {
+        "en": "Rig a character from a PNG, transfer motion, refine poses and export an independent Egret Bones file.",
+        "zh": "从 PNG 角色图开始绑定骨骼、迁移动作、精修姿势，独立导出龙骨动画。"
+      },
+      {
+        "en": "Search project code in both editors and inspect scripts, tests and shaders without losing your draft.",
+        "zh": "专业与复古模式共用代码树，查阅脚本、测试和着色器时保留草稿。"
+      },
+      {
+        "en": "Keep typing while a save finishes. Track longer copies, backups and exports in a progress window.",
+        "zh": "保存时可以继续输入，复制、备份和导出耗时较长时自动显示进度。"
+      }
+    ]
+  },
+  {
     "version": "1.0.7",
     "points": [
       {
@@ -80,27 +105,6 @@
       {
         "en": "Use new UI prefabs for portrait games.",
         "zh": "新增适合竖屏游戏的界面预制件。"
-      }
-    ]
-  },
-  {
-    "version": "1.0.3",
-    "points": [
-      {
-        "en": "Restore TypeScript modules from project snapshots.",
-        "zh": "恢复项目快照时一并还原 TypeScript 模块。"
-      },
-      {
-        "en": "Replacing a shared texture updates every character using that slot.",
-        "zh": "更换一处共享贴图，使用该槽位的角色同步更新。"
-      },
-      {
-        "en": "Lanterns of the Five responds to live edits to card data and player health.",
-        "zh": "《五行照夜》可实时预览卡牌配表和体力调整。"
-      },
-      {
-        "en": "All twelve offline templates now use Egret Engine 7.2.2.",
-        "zh": "12 款离线模板全部升级到白鹭引擎 7.2.2。"
       }
     ]
   }
