@@ -50,7 +50,7 @@ export function sourceLocation(dir, file, directoryNames, includeLocal = false) 
 
 // The tree inspects metadata only. Do not recurse into excluded or nested owners
 // and do not expose a second name for a file linked from outside this project.
-export function* sourceEntries(dir, pattern, srcOnly = false, onDependency) {
+export function* sourceEntries(dir, pattern, srcOnly = false, libraries) {
   const root = fs.realpathSync.native(dir);
   const queue = [srcOnly ? 'src' : ''];
   while (queue.length) {
@@ -62,8 +62,11 @@ export function* sourceEntries(dir, pattern, srcOnly = false, onDependency) {
       if (!validSegment(item.name)) continue;
       const file = folder ? folder + '/' + item.name : item.name;
       if (!visible(file)) {
-        if (onDependency && item.isDirectory() && localDependency(file)) onDependency();
-        continue;
+        if (!libraries || !localDependency(file) || !visible(file, true)) continue;
+        libraries.found = true;
+        // Type-only imports vanish at runtime. Keep the project's library
+        // declarations in source archives without exposing them in the editor.
+        if (!libraries.declarations || !(item.isDirectory() || /\.d\.ts$/i.test(file))) continue;
       }
       if (item.isDirectory()) queue.push(file);
       else if (item.isFile() && pattern.test(file)) {

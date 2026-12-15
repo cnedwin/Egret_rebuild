@@ -746,10 +746,7 @@ export function runtimeDependencies(dir, files) {
 // Preserve the old format set for existing exports and prompt selection.
 export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, archive = false) {
   const results = [];
-  let hasLibraries = false;
-  const found = () => {
-    hasLibraries = true;
-  };
+  const libraries = archive ? { declarations: true } : null;
   const add = (file, content) => {
     results.push({
       path: file,
@@ -758,16 +755,11 @@ export function listProjectSourceFiles(projectDir, maxCodeBytes = Infinity, arch
       content
     });
   };
-  for (const { file, absolute, info } of sourceEntries(
-    projectDir,
-    /\.(?:ts|mjs|js|json|md)$/i,
-    false,
-    archive && found
-  )) {
+  for (const { file, absolute, info } of sourceEntries(projectDir, /\.(?:ts|mjs|js|json|md)$/i, false, libraries)) {
     if (info.size > maxCodeBytes && !/\.(?:json|md)$/i.test(file)) continue;
     add(file, fs.readFileSync(absolute, 'utf8'));
   }
-  if (hasLibraries) {
+  if (libraries?.found) {
     const sources = Object.fromEntries(results.map(row => [row.path, row.content]));
     for (const [name, text] of runtimeDependencies(projectDir, sources)) add(name, text);
   }

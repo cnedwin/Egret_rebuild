@@ -21,6 +21,7 @@ import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
 import {
   bundleModularTsProject,
   ENGINE_DECLARATIONS,
+  runtimeDependencies,
   runtimeImports,
   upgradeProjectToModularTs,
   validateTypeScriptSyntax
@@ -165,8 +166,16 @@ function checkImports(dir, files) {
   for (const [file, source] of Object.entries(files)) if (source !== null) validate(file, source);
   // A move also needs a consistent graph for callers outside the submitted patch.
   if (moves) {
-    for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true)) {
-      if (!own(files, file) && !/\.d\.ts$/i.test(file)) validate(file, fs.readFileSync(absolute, 'utf8'), true);
+    const candidate = { ...files };
+    const libraries = {};
+    for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true, libraries)) {
+      if (own(files, file) || /\.d\.ts$/i.test(file)) continue;
+      const content = fs.readFileSync(absolute, 'utf8');
+      candidate[file] = content;
+      validate(file, content, true);
+    }
+    if (libraries.found) {
+      for (const [file, content] of runtimeDependencies(dir, candidate)) validate(file, content, true);
     }
   }
 }

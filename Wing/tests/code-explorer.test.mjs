@@ -341,6 +341,46 @@ for (const scenario of ['nested owner', 'fork destination', 'single to modular',
   });
 }
 
+test('source export keeps declaration files required only by TypeScript outside the editable tree', async t => {
+  const { write, url, request } = await fixture(t);
+  const types = 'src/vendor/player.d.ts';
+  const content = 'export interface Player { name: string }\n';
+  write(types, content);
+  write('src/vendor/private/other.d.ts', content);
+  write(main, "import type { Player } from './vendor/player';\nexport const p: Player = { name: 'p' };\n");
+  await request(codePath(types), 400);
+  const response = await fetch(url + '/export/source.zip');
+  assert.equal(response.status, 200);
+  const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  assert.equal(strFromU8(archive[types]), content);
+  assert.equal(archive['src/vendor/private/other.d.ts'], undefined);
+});
+
+test('a move cannot orphan a live dependency, even through a local library', async t => {
+  const { dir, write, request } = await fixture(t);
+  write(main, "import './vendor/counter';\n");
+  write('src/vendor/counter.ts', "import '../helper';\n");
+  write('src/helper.ts', original);
+  const response = await request('/ts-files', 400, {
+    renames: [{ filePath: 'src/helper.ts', to: 'src/renamed.ts', baseContent: original }]
+  });
+  assert.match(response.error, /vendor\/counter\.ts/);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/helper.ts'), 'utf8'), original);
+  assert.ok(!fs.existsSync(path.join(dir, 'src/renamed.ts')));
+});
+
+test('a referenced CommonJS library is checked but never restored as a writable module', async t => {
+  const { dir, write, request } = await fixture(t);
+  const library = 'src/vendor/counter.cjs';
+  write(library, 'module.exports = 42;\n');
+  const content = "import './vendor/counter.cjs';\n" + next;
+  const saved = await request('/files', 200, { filePath: main, baseContent: original, content });
+  write(main);
+  const receipt = await request('/rollback', 200, { revision: saved.bundle.project.revision });
+  assert.ok(!receipt.restored.includes(library));
+  assert.equal(fs.readFileSync(path.join(dir, main), 'utf8'), content);
+});
+
 test('local dependencies in a legacy game.mjs keep their original paths in the archive', async t => {
   const { write, url } = await fixture(t, { single: true });
   const file = 'src/vendor/score.mjs';

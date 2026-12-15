@@ -19,7 +19,10 @@ function checkSourceTargets(dir, files) {
   if (
     sourceKind(dir) === 'unavailable' ||
     Object.keys(files ?? {}).some(
-      name => !name.startsWith('src/') || (!historicalFormat.test(name) && !/\.md$/i.test(name)) || !matches(name)
+      name =>
+        !name.startsWith('src/') ||
+        (!historicalFormat.test(name) && !/\.md$/i.test(name) && !(localDependency(name) && /\.cjs$/i.test(name))) ||
+        !matches(name)
     )
   )
     throw new RetroError(409, 'REVISION_INVALID', '历史源码路径不可用或已属于其他工程，未更改文件。');
