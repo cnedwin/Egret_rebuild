@@ -1,0 +1,124 @@
+name: Wing asset latency
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wing-asset-latency.yml
+      - Wing/scripts/asset-latency.mjs
+      - Wing/tests/asset-latency.test.mjs
+      - Wing/tests/asset-slots.test.mjs
+      - Wing/tests/workbench-server.mjs
+      - Wing/tests/workbench-interaction.mjs
+      - Wing/package-lock.json
+      - Wing/vite.config.ts
+      - Wing/src/WorkProgress.tsx
+      - Wing/src/work-progress.css
+      - Wing/src/App.tsx
+      - Wing/src/AssetWindow.tsx
+      - Wing/src/styles.css
+      - Wing/server/index.mjs
+      - Wing/server/multimodal-byok.mjs
+      - Wing/server/workspace-*.mjs
+      - Wing/public/stage.html
+      - Wing/public/runtime/wing-sdk.mjs
+      - Wing/games/five-lanterns/**
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wing-asset-latency-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Wing asset pair (${{ matrix.os }}, ${{ matrix.pair }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+        pair: [1, 2, 3]
+        include:
+          - os: windows-latest
+            browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+          - os: macos-15
+            browser: /Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+    env:
+      WING_TEST_BROWSER_EXE: ${{ matrix.browser }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out candidate and comparison driver
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            Wing
+            third-party
+      - name: Check out pre-optimization Wing
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: bb2efd517d849d88f1d6191d2b28f0149ff89ea7
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            Wing
+            third-party
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: candidate/.node-version
+      - name: Check Edge and the timing controls
+        run: |
+          test -f "$WING_TEST_BROWSER_EXE"
+          node --test candidate/Wing/tests/asset-latency.test.mjs
+      - name: Build each version with its own lockfile
+        run: |
+          for tree in baseline candidate; do
+            (cd "$tree/Wing" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          done
+      - name: Measure one pair on this runner
+        run: >-
+          node candidate/Wing/scripts/asset-latency.mjs --wing candidate/Wing --baseline baseline/Wing
+          --runs 3 --pair ${{ matrix.pair }} --report pair-${{ matrix.pair }}.json
+      - name: Keep only the timing report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wing-latency-${{ matrix.os }}-${{ matrix.pair }}
+          path: pair-${{ matrix.pair }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  compare:
+    name: Wing asset journey (${{ matrix.os }})
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win32
+          - os: macos-15
+            platform: darwin
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Wing/scripts
+            Wing/tests
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: wing-latency-${{ matrix.os }}-*
+          path: reports
+          merge-multiple: true
+      - name: Summarize within-pair differences for one platform
+        run: node Wing/scripts/asset-latency.mjs --summary reports --platform ${{ matrix.platform }}

@@ -117,7 +117,6 @@ test('large asset lists release distant media, keep focused controls and yield s
   );
   const motion = page.getByTestId('slot-motionforge-preview-actor');
   await motion.waitFor();
-  const editing = await sample(editingProbe);
   assert.equal(await bottom.count(), 0, 'the last picture must not start loading at the top');
   assert.ok(controls > 0 && controls < 16, 'offscreen forms are detached');
   const provider = await top.locator('..').locator('select').elementHandle();
@@ -141,6 +140,9 @@ test('large asset lists release distant media, keep focused controls and yield s
   await page.getByTestId('asset-search-input').fill('');
   await page.getByTestId('asset-cat-audio').click();
   assert.equal(await choose.inputValue(), 'procedural-wav');
+  // Sample while actually scrolling and filtering. Holding this test idle
+  // with both the game and the rig preview drawing can starve software GL.
+  const editing = await sample(editingProbe);
   await page.setViewportSize({ width: 390, height: 760 });
   const lines = await page.getByTestId('asset-cat-world').evaluate(button => {
     const range = document.createRange();
