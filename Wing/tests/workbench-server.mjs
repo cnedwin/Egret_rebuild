@@ -39,8 +39,11 @@ function observeRequests(app) {
   const saveBible = app.memory?.saveBible;
   if (saveBible)
     app.memory.saveBible = function (...args) {
-      requests.getStore()?.('saving');
-      return saveBible.apply(this, args);
+      const mark = requests.getStore();
+      mark?.('saving');
+      const result = saveBible.apply(this, args);
+      mark?.('committed');
+      return result;
     };
   const generate = app.byok.generateSlotAsset;
   app.byok.generateSlotAsset = async function (...args) {

@@ -2941,6 +2941,7 @@ export async function createWingServer(options = {}) {
         if (!validSegment(id) || !owner || !operation || !/^[a-zA-Z0-9_-]{1,128}$/.test(operation))
           throw new RetroError(400, 'BIBLE_INVALID', '请指定原工程和保存操作。');
         const source = editorProject(workspace, id, owner);
+        const receiptOnly = req.headers['x-wing-projection'] === 'receipt';
         const target = workspace.operationTarget(id, operation);
         if (!target) throw new RetroError(404, 'BIBLE_UNKNOWN', '未找到该次保存的副本。');
         const result = slotJournal.readProject(target.dir, () => {
@@ -2952,10 +2953,14 @@ export async function createWingServer(options = {}) {
           const saved = { projectId: target.id, projectKey: key, bible, operation };
           if (!source.isTemplate) return saved;
           // Use the already verified directory under this read. Do not resolve it a second time.
+          if (receiptOnly) {
+            const copy = workspace.decorateMeta(target.dir, target.storageSource, false);
+            return { ...saved, autoForked: true, sourceKey: owner, copy };
+          }
           return { ...saved, autoForked: true, bundle: readBundle(target.id, target) };
         });
         // Older clients expect the catalog too. Never enumerate unrelated folders under a document lock.
-        if (source.isTemplate && parsedUrl.searchParams.get('view') !== 'project') {
+        if (source.isTemplate && !receiptOnly && parsedUrl.searchParams.get('view') !== 'project') {
           const catalog = workspace.listCatalog();
           Object.assign(result, { workspace: catalog, projects: catalog.allProjects });
         }
@@ -2984,6 +2989,20 @@ export async function createWingServer(options = {}) {
           if (target.autoForked) checkBible(target.id, targetKey, baseBible);
         });
         const result = guarded ? { projectId: target.id, projectKey: targetKey, bible } : { bible };
+        const { operation } = workspaceRequest();
+        // A committed edit must not turn into a failed save if compiling the playable copy fails.
+        // Modern clients open it separately. Older clients still receive the catalog and full bundle.
+        if (
+          target.autoForked &&
+          guarded &&
+          operation &&
+          owner === key &&
+          req.headers['x-wing-projection'] === 'receipt'
+        ) {
+          sendJson(res, 200, { ...result, operation, sourceKey: key, autoForked: true, copy: target.forkedProject });
+          broadcast('project-created', { projectId: target.id });
+          return;
+        }
         if (target.autoForked) {
           const catalog = workspace.listCatalog();
           const bundle = loadProjectBundle(target.id);
