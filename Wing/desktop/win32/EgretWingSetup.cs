@@ -449,7 +449,7 @@ namespace EgretWingInstaller
 
         private static void RequireClosed(string target)
         {
-            foreach (string relative in new string[] { "EgretWing.exe", @"runtime\node.exe", @"runtime\wing-mobile-v1.exe" })
+            foreach (string relative in new string[] { "EgretWing.exe", @"runtime\node.exe", @"runtime\wing-mobile-v1.exe", @"runtime\wing-workspace-v1.exe" })
             {
                 string expected = Path.Combine(target, relative);
                 foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(relative)))

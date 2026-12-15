@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Wing keeps serving requests while copying a game",
+    "body": "First edits to template assets prepare the project and initial snapshot in the background. Overlapping edits share the pending copy. Wing stores media directly in the ZIP to reduce CPU work, which can increase backup size."
+  },
+  "zh": {
+    "title": "Wing 在后台准备模板副本",
+    "body": "首次编辑模板资产时，Wing 在后台复制工程并生成初始快照，期间仍可响应其他请求。同期编辑多个资产会共用正在创建的副本。媒体文件直接存入 ZIP，减少压缩耗时，备份可能变大。"
+  }
+}

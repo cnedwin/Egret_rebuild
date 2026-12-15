@@ -211,6 +211,34 @@ export async function buildWindowsDesktopPackages() {
   );
   if (worker.status !== 0) throw new Error('Install the Rust toolchain to build the Wing mobile worker');
 
+  const copySource = path.join(ROOT, 'desktop', 'workspace-copy.rs');
+  const copyTest = path.join(releaseDir, 'copy-test.exe');
+  try {
+    for (const [command, args] of [
+      ['rustc.exe', ['--edition', '2021', '--test', copySource, '-o', copyTest]],
+      [copyTest, []],
+      [
+        'rustc.exe',
+        [
+          '--edition',
+          '2021',
+          '-C',
+          'opt-level=s',
+          '-C',
+          'strip=symbols',
+          copySource,
+          '-o',
+          path.join(runtimeDir, 'wing-workspace-v1.exe')
+        ]
+      ]
+    ]) {
+      if (spawnSync(command, args, { stdio: 'inherit' }).status !== 0)
+        throw new Error('Wing workspace worker checks failed');
+    }
+  } finally {
+    fs.rmSync(copyTest, { force: true });
+  }
+
   fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
 
   const csc = findCscCompiler();

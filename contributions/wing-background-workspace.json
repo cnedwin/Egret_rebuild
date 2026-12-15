@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/desktop/workspace-copy.rs",
+      "originRole": "First-party Wing desktop project copy helper and filesystem controls. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace-worker.mjs",
+      "originRole": "First-party Wing short-lived worker for staged project copies and backups. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/workspace-background.test.mjs",
+      "originRole": "First-party Wing workspace isolation, snapshot and overlapping sound request checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

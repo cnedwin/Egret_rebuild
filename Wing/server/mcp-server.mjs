@@ -478,7 +478,7 @@ export function createMcpDispatcher({
     }
     if (name === 'wing_write_game') {
       if (typeof args.gameMjs !== 'string') throw new Error('gameMjs must be a string');
-      const { id: projectId, dir, autoForked } = ensureWritableTarget(args.projectId);
+      const { id: projectId, dir, autoForked } = await ensureWritableTarget(args.projectId);
       const metaPath = path.join(dir, 'wing.project.json');
       const tuningPath = path.join(dir, 'tuning.json');
       const codePath = path.join(dir, 'game.mjs');
@@ -500,7 +500,7 @@ export function createMcpDispatcher({
       return { ok: true, projectId, autoForked, revision: nextRev, protectedKeys };
     }
     if (name === 'wing_patch_tuning') {
-      const { id: projectId, dir, autoForked } = ensureWritableTarget(args.projectId);
+      const { id: projectId, dir, autoForked } = await ensureWritableTarget(args.projectId);
       const tuningPath = path.join(dir, 'tuning.json');
       const curTuning = JSON.parse(fs.readFileSync(tuningPath, 'utf8'));
       const patched = {
@@ -515,7 +515,7 @@ export function createMcpDispatcher({
       return { ok: true, projectId, autoForked, tuning: tuningDoc, protectedKeys };
     }
     if (name === 'wing_capture_spark') {
-      const target = args.projectId ? ensureWritableTarget(args.projectId) : null;
+      const target = args.projectId ? await ensureWritableTarget(args.projectId) : null;
       const projectId = target?.id ?? null;
       const spark = memory.captureSpark({
         projectId,
