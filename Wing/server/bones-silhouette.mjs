@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A deliberately narrow front-view profile. Only the visible silhouette provides landmarks.
+// A front-view profile using the silhouette and visible colour edges as landmarks.
 // Every cut is checked by MotionForge against the original RGBA before binding.
 import { repairOcclusions } from './bones-occlusion.mjs';
 import { createMask, createRaster, floodFill, maskBBox } from './motionforge/lib/raster.mjs';
@@ -117,6 +117,127 @@ function limb(rows, start, end, index, initial, origin, legsAt) {
   return { joint: [px(best.x), best.y], end: [px(track.at(-1).x), track.at(-1).y] };
 }
 
+function colourDifference(data, i, j) {
+  const a = data[i + 3],
+    b = data[j + 3];
+  let rgb = 0;
+  for (let c = 0; c < 3; c++) rgb += Math.abs(data[i + c] - data[j + c]);
+  return Math.max(Math.abs(a - b), (rgb * Math.min(a, b)) / 255);
+}
+
+// Articulated armour can mark the bend with a circular pad. Require a ring
+// on almost every ray, so straight trim does not displace an elbow or knee.
+// The search step scales with the limb to bound probes on large portraits.
+const rays = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]);
+function padCentre({ width, height, data }, fallback, diameter, start, end) {
+  if (diameter < 10) return fallback;
+  const [cx, cy] = fallback;
+  const step = Math.max(1, px(diameter / 30));
+  const dx = px(diameter * 0.22),
+    dy = px(Math.min(diameter * 0.56, (end - start) * 0.18));
+  let point = fallback,
+    high = -Infinity;
+  for (let radius = Math.max(4, px(diameter * 0.28)); radius <= diameter * 0.55; radius += step) {
+    const ring = rays.map(([u, v]) => {
+      const offset = r => 4 * (px(r * v) * width + px(r * u));
+      return [offset(radius - step), offset(radius + step)];
+    });
+    const margin = radius + step;
+    for (
+      let y = Math.max(start + 1, cy - dy, margin);
+      y <= Math.min(end - 1, cy + dy, height - margin - 1);
+      y += step
+    ) {
+      for (let x = Math.max(cx - dx, margin); x <= Math.min(cx + dx, width - margin - 1); x += step) {
+        const index = 4 * (width * y + x);
+        if (data[index + 3] < 128) continue;
+        let votes = 0,
+          score = 0;
+        for (const [a, b] of ring) {
+          if (data[index + a + 3] < 128) continue;
+          const edge = colourDifference(data, index + a, index + b);
+          if (edge >= 50) votes++;
+          score += Math.min(120, edge);
+        }
+        score -= Math.hypot(x - cx, y - cy) / diameter;
+        if (votes >= 14 && score > high) {
+          high = score;
+          point = [x, y];
+        }
+      }
+    }
+  }
+  return point;
+}
+
+// Track the sleeve as one path. Cap local contrast so a bright cuff cannot
+// overpower a quieter edge that continues above and below the elbow.
+function traceSleeve({ width, data }, axis, sign, extent, shoulder, hand, thickness) {
+  const last = Math.max(shoulder, hand - Math.max(3, px(thickness * 0.17)));
+  const count = last - shoulder + 1;
+  const cost = new Float64Array(width);
+  const links = new Uint16Array(width * count);
+  const path = new Uint16Array(count);
+  const boundary = d => clamp(axis + sign * px(d), 1, width - 1);
+  const prior = edge => Math.max(edge * 0.54, edge - thickness);
+  function contrast(x, y) {
+    const i = 4 * (y * width + x);
+    return colourDifference(data, i, i - 4);
+  }
+  let best;
+  for (let row = 0; row < count; row++) {
+    const y = shoulder + row;
+    const edge = extent(y),
+      anchor = prior(edge);
+    const inner = boundary(Math.max(edge * 0.42, anchor - thickness * 0.6));
+    const outer = boundary(Math.min(edge * 0.88, anchor + thickness * 0.55));
+    const lo = Math.min(inner, outer),
+      hi = Math.max(inner, outer);
+    // Two directional minima evaluate min(previous[p] + 8 * |x - p|)
+    // for all x in linear time. Keep the best predecessor for backtracking.
+    const offset = row * width;
+    for (let x = 1; x < width; x++) {
+      links[offset + x] = x;
+      if (x > 1 && cost[x - 1] + 8 < cost[x]) {
+        cost[x] = cost[x - 1] + 8;
+        links[offset + x] = links[offset + x - 1];
+      }
+    }
+    for (let x = width - 2; x > 0; x--) {
+      if (cost[x + 1] + 8 < cost[x]) {
+        cost[x] = cost[x + 1] + 8;
+        links[offset + x] = links[offset + x + 1];
+      }
+    }
+    cost.fill(Infinity, 0, lo);
+    cost.fill(Infinity, hi + 1);
+    best = lo;
+    for (let x = lo; x <= hi; x++) {
+      cost[x] += (18 * Math.abs(x - axis - sign * anchor)) / thickness - Math.min(40, contrast(x, y));
+      if (cost[x] < cost[best]) best = x;
+    }
+  }
+  let supported = 0;
+  for (let row = count - 1; row >= 0; row--) {
+    path[row] = best;
+    if (contrast(best, shoulder + row) >= 24) supported++;
+    best = links[row * width + best];
+  }
+  const review = supported < count * 0.55;
+  function at(y) {
+    const row = clamp(y - shoulder, 0, count - 1);
+    return review ? boundary(prior(extent(shoulder + row))) : path[row];
+  }
+  // A seam crossing an epaulette often turns sharply. Extend a stable edge
+  // through the cap only when it leaves the shoulder pivot on the arm side.
+  const capRows = Math.max(1, px(count * 0.1));
+  let stable = 0;
+  for (let i = 0; i < capRows; i++) {
+    if (Math.abs(path[i] - path[0]) <= thickness * 0.1 && contrast(path[i], shoulder + i) >= 24) stable++;
+  }
+  return { at, review, stableCap: !review && stable >= capRows * 0.8 };
+}
+
 // When the arms meet clothing, transparency alone cannot choose a unique cut.
 // Suggest a few editable seam points using colour edges and the actual sleeve outline.
 // A suggestion is never used to create an asset without a submitted guide document.
@@ -145,7 +266,11 @@ function propose(source, shape, hem, foot, legsAt) {
   const shoulder = px(start + Math.min(w * 0.12, (hipY - start) * 0.3));
   const bodyY = px((shoulder + hipY) / 2);
   const joints = { head: [axis, head], body: [axis, bodyY] };
+  // Keep the geometry-only references for the correction radius so a new
+  // colour-based suggestion cannot invalidate previously saved hand edits.
+  const midpoints = {};
   const guides = { hem },
+    reviewSides = [],
     limbs = [];
   for (const side of [0, 1]) {
     const prefix = side ? '' : 'back_',
@@ -168,42 +293,31 @@ function propose(source, shape, hem, foot, legsAt) {
     const armX = y => px(axis + sign * (extent(y, side) - thickness / 2));
     joints[arm] = [px(axis + sign * extent(shoulder, side) * 0.7), shoulder];
     const elbowY = px((shoulder + hand) / 2);
-    joints[elbow] = [armX(elbowY), elbowY];
-    const cutAt = y => {
-      const edge = extent(y, side);
-      const anchor = Math.max(edge * 0.54, edge - thickness);
-      let best = anchor,
-        weight = 0;
-      for (
-        let d = px(Math.max(edge * 0.42, anchor - thickness * 0.6));
-        d < Math.min(edge * 0.88, anchor + thickness * 0.55);
-        d++
-      ) {
-        let value = 0;
-        for (let v = y - 2; v <= y + 2; v++) {
-          const a = 4 * (source.width * v + axis + sign * d),
-            b = a + 4 * sign;
-          for (let i = 0; i < 4; i++) value += Math.abs(source.data[a + i] - source.data[b + i]);
-        }
-        value = value / 5 - (100 * Math.abs(d - anchor)) / thickness;
-        if (value > weight) {
-          weight = value;
-          best = d;
-        }
-      }
-      return clamp(px(axis + sign * best), 1, source.width - 1);
-    };
+    midpoints[elbow] = [armX(elbowY), elbowY];
+    const seam = traceSleeve(source, axis, sign, y => extent(y, side), shoulder, hand, thickness);
+    const key = side ? 'right' : 'left';
+    if (seam.review) reviewSides.push(key);
+    const centreX = px((axis + sign * extent(elbowY, side) + seam.at(elbowY)) / 2);
+    const visible = shape.mask.data[elbowY * source.width + centreX] === 1;
+    joints[elbow] = padCentre(
+      source,
+      [visible && !seam.review ? centreX : armX(elbowY), elbowY],
+      thickness,
+      shoulder,
+      hand
+    );
     const line = [start, shoulder, elbowY, px((elbowY + hand) / 2), hand];
-    const cap = px(axis + sign * extent(shoulder, side) * 0.39);
-    guides[side ? 'right' : 'left'] = line.map(y => [
-      y <= shoulder ? cap : cutAt(Math.min(y, hand - Math.max(3, px(thickness * 0.17)))) + side,
-      y
-    ]);
+    const cap =
+      seam.stableCap && sign * (joints[arm][0] - seam.at(shoulder)) > 1
+        ? seam.at(shoulder)
+        : px(axis + sign * extent(shoulder, side) * 0.39);
+    guides[key] = line.map(y => [y <= shoulder ? cap : seam.at(y), y]);
     const legWidth = sample(hem, foot, y => span(legsAt(y)[side]));
     const thigh = legsAt(hem)[side];
     joints[leg] = [px(middle(thigh)), hipY];
     const kneeY = Math.max(hem + px((foot - hem) * 0.2), px((hipY + foot) / 2));
-    joints[knee] = [px(middle(legsAt(kneeY)[side])), kneeY];
+    midpoints[knee] = [px(middle(legsAt(kneeY)[side])), kneeY];
+    joints[knee] = padCentre(source, midpoints[knee], legWidth, hem, foot);
     limbs.push({
       side,
       arm,
@@ -217,7 +331,7 @@ function propose(source, shape, hem, foot, legsAt) {
       legEnd: [px(middle(legsAt(foot - 1)[side])), foot - 1]
     });
   }
-  return { ...shape, joints, limbs, guides, hip: hem };
+  return { ...shape, joints, midpoints, limbs, guides, reviewSides, hip: hem };
 }
 
 function checkGuides(shape, guides, joints) {
@@ -365,7 +479,7 @@ export function estimateSilhouette(source) {
     const shape = analyze(source, true);
     const joints = corrected(shape);
     checkGuides(shape, shape.guides, joints);
-    return { width, height, joints, guides: shape.guides };
+    return { width, height, joints, guides: shape.guides, reviewSides: shape.reviewSides };
   } catch (error) {
     // Preserve a previously valid automatic estimate for short-legged characters.
     if (automatic) return automatic;
@@ -392,7 +506,7 @@ function corrected(shape, correction) {
       '关节点名称或坐标无效'
     );
     const [x, y] = point,
-      [a, b] = estimated[name];
+      [a, b] = shape.midpoints?.[name] ?? estimated[name];
     expect(
       x >= 0 &&
         x <= mask.width - 1 &&
@@ -635,9 +749,21 @@ export function silhouettePlan(source, correction, actions) {
     const armName = 'arm_' + suffix;
     if (guided) {
       const line = side ? guides.right : guides.left;
-      arms.push(
-        layer(armName, joints[arm], thickness, suffix + '_hand', joints[elbow], armEnd, sleeve(width, side, line))
-      );
+      const rectangles = sleeve(width, side, line);
+      // The confirmed seam determines the visible elbow width. Median sampling
+      // keeps a cuff or a stray spike from setting the blend radius and grid.
+      const widths = [];
+      const radius = Math.max(1, px(thickness / 4));
+      for (const [left, y, right] of rectangles) {
+        if (Math.abs(y - joints[elbow][1]) > radius) continue;
+        const run = rows[y].find(([a, b]) => a <= joints[elbow][0] && b > joints[elbow][0]);
+        if (run) {
+          const size = Math.min(right, run[1]) - Math.max(left, run[0]);
+          if (size > 0) widths.push(size);
+        }
+      }
+      const diameter = widths.length ? clamp(median(widths), thickness * 0.7, thickness * 1.4) : thickness;
+      arms.push(layer(armName, joints[arm], diameter, suffix + '_hand', joints[elbow], armEnd, rectangles));
       continue;
     }
     const rectangles = [];
@@ -705,6 +831,7 @@ export function silhouettePlan(source, correction, actions) {
       estimatedPivots: Object.keys(shape.joints),
       overlapPixels,
       repairedPixels,
+      ...(guided ? { reviewSides: shape.reviewSides } : {}),
       guided: !!guided
     };
   }

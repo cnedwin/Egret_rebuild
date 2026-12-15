@@ -339,6 +339,8 @@ test('motion drafts become normal editable keys only after a versioned save', as
   const { request } = await project(t, false);
   const { slotId, version, document } = await request('retro-rig', { create: true });
   const body = { slotId, version, mode: 'nod', duration: 1.25, bone: 'head', name: '问候' };
+  const untrusted = await request('retro-motion', { ...body, mode: 'ai', reference: 'idle', visual: 'preview' }, 400);
+  assert.equal(untrusted.code, 'PROJECT_KEY_REQUIRED');
   const generated = await request('retro-motion', body);
   assert.equal(generated.name, body.name);
   assert.ok(generated.animation.bones.head.rotate.some(k => k.value > 0));

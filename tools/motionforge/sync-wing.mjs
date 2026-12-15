@@ -33,8 +33,8 @@ export function wingFiles() {
   for (const folder of ['lib', 'presets'])
     for (const name of fs.readdirSync(path.join(here, folder)).sort())
       files.push([SERVER + '/' + folder + '/' + name, fs.readFileSync(path.join(here, folder, name))]);
-  // Browsers and packaged games receive just the pure evaluator and its atlas reader.
-  for (const name of ['pose.mjs', 'atlas.mjs']) {
+  // Browsers and packaged games receive the evaluator, atlas reader and optional canvas renderer.
+  for (const name of ['pose.mjs', 'atlas.mjs', 'skin-gl.mjs']) {
     files.push(['Wing/public/runtime/motionforge/' + name, fs.readFileSync(path.join(here, 'lib', name))]);
   }
   return files;

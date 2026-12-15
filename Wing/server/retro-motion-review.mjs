@@ -7,13 +7,13 @@ import { TableAdviceError } from './table-advice.mjs';
 
 const round = x => Math.round(x * 1e6) / 1e6;
 const invalid = () => new TableAdviceError(400, 'MOTION_REFERENCE', '请使用已保存的 0.2 到 12 秒动作，并保持原时长。');
-export function reviewMotion(source, animation) {
+export function reviewMotion(source, animation, skin) {
   const rig = createBonesRig(
     { ...source.document, animations: { draft: animation } },
     source.atlasText ?? { pages: [], regions: [] }
   );
   try {
-    return sampleMotion(rig, 'draft');
+    return sampleMotion(rig, 'draft', skin);
   } catch (error) {
     if (error instanceof RangeError) throw new TableAdviceError(400, 'MOTION_GEOMETRY', error.message);
     throw error;
@@ -71,7 +71,7 @@ function bakeRotation(duration, anchors, sample) {
 
 // Share only thirteen local angles, never attachment names, event payloads or other tracks.
 // Corrections are deltas. On the copy only the chosen rotation is baked at 60 Hz.
-export function correctionPlan(source, reference, bone, seconds) {
+export function correctionPlan(source, reference, bone, seconds, skin) {
   const doc = source.document;
   if (typeof reference !== 'string' || !Object.hasOwn(doc.animations, reference)) throw invalid();
   const original = doc.animations[reference];
@@ -108,10 +108,10 @@ export function correctionPlan(source, reference, bone, seconds) {
   const sample = (r, animation, time) => r.pose({ animation, time }).bones[0].rotation;
   const base = build([{}]);
   const rotation = Array.from({ length: 13 }, (_, i) => round(sample(base, 'original', (duration * i) / 12)));
-  const warnings = reviewMotion(source, original)
-    .issues.filter(i => i.bone === bone)
-    .map(({ time, kind }) => ({ time, kind }));
+  const report = reviewMotion(source, original, skin);
+  const warnings = report.issues.filter(i => i.bone === bone).map(({ time, kind }) => ({ time, kind }));
   return {
+    report,
     context: { rotation, warnings },
     apply(delta) {
       const keys = delta.bones[bone].rotate,

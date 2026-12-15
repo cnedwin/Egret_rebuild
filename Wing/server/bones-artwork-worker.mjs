@@ -60,6 +60,61 @@ function decodeInput(input, single) {
   return files;
 }
 
+// An overlap centroid can sit in air between a joint and a stray accessory.
+// Keep authored and visible pivots. For a gap, a two-pass Manhattan distance
+// transform locates the thickest shared contact, breaking ties near the centroid.
+function refineContacts(parts, originals, images) {
+  const corrections = [];
+  const byName = new Map(parts.map(part => [part.name, part]));
+  let depth = new Uint16Array(0);
+  for (const [index, part] of parts.entries()) {
+    if (originals[index].pivot || part.pivotSource !== 'alpha-overlap') continue;
+    const parent = byName.get(part.parent);
+    const a = images.get(part.file).data,
+      b = images.get(parent.file).data;
+    const shared = (x, y) =>
+      a[4 * ((y - part.top) * part.width + x - part.left) + 3] >= 128 &&
+      b[4 * ((y - parent.top) * parent.width + x - parent.left) + 3] >= 128;
+    const [cx, cy] = part.pivot;
+    if (shared(Math.floor(cx), Math.floor(cy))) continue;
+    const left = Math.max(part.left, parent.left),
+      top = Math.max(part.top, parent.top);
+    const right = Math.min(part.left + part.width, parent.left + parent.width);
+    const bottom = Math.min(part.top + part.height, parent.top + parent.height);
+    const stride = right - left + 2,
+      size = stride * (bottom - top + 2);
+    if (depth.length < size) depth = new Uint16Array(size);
+    else depth.fill(0, 0, size);
+    for (let y = top; y < bottom; y++) {
+      let i = (y - top + 1) * stride + 1;
+      for (let x = left; x < right; x++, i++) {
+        if (shared(x, y)) depth[i] = 1 + Math.min(depth[i - 1], depth[i - stride]);
+      }
+    }
+    let best = 0,
+      nearest = Infinity,
+      pivot;
+    for (let y = bottom - 1; y >= top; y--) {
+      let i = (y - top + 2) * stride - 2;
+      for (let x = right - 1; x >= left; x--, i--) {
+        if (!depth[i]) continue;
+        depth[i] = Math.min(depth[i], 1 + depth[i + 1], 1 + depth[i + stride]);
+        if (depth[i] < best) continue;
+        const distance = (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2;
+        if (depth[i] > best || distance < nearest) {
+          best = depth[i];
+          nearest = distance;
+          pivot = [x + 0.5, y + 0.5];
+        }
+      }
+    }
+    requireInput(pivot, '找不到可见的关节重叠区，请为图层指定 pivot。');
+    corrections.push({ name: part.name, reason: 'overlap-gap', from: part.pivot, to: pivot });
+    part.pivot = pivot;
+  }
+  return corrections;
+}
+
 function readArtwork(input, preview) {
   const single =
     input.has('source/character.png') && (input.size === 1 || (input.size === 2 && input.has('joints.json')));
@@ -164,6 +219,7 @@ function readArtwork(input, preview) {
     }
   }
   requireInput(texels <= 16 * 1024 * 1024, '图集过大，请减小缩放比例或减少变体。');
+  const pivotCorrections = cutting ? [] : refineContacts(parts, layers.parts, images);
   const bones = new Set(parts.flatMap(part => [part.name, part.mesh_joint?.name]));
   const roles = {};
   const aliases = {
@@ -204,7 +260,10 @@ function readArtwork(input, preview) {
       : {
           input: cutting ? 'cut-plan' : 'layers',
           layers: parts.length,
-          estimatedPivots: parts.filter(p => p.pivotSource === 'alpha-overlap').map(p => p.name)
+          estimatedPivots: parts
+            .filter((p, i) => !layers.parts[i]?.pivot && p.pivotSource === 'alpha-overlap')
+            .map(p => p.name),
+          ...(pivotCorrections.length ? { pivotCorrections } : {})
         }
   };
 }

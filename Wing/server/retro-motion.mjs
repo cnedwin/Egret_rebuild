@@ -114,7 +114,18 @@ export async function proposeMotion(request, source, byok, signal) {
   signal?.throwIfAborted();
   const doc = source.document;
   if (
-    !only(request, ['slotId', 'version', 'mode', 'name', 'duration', 'bone', 'prompt', 'reference']) ||
+    !only(request, [
+      'slotId',
+      'version',
+      'mode',
+      'name',
+      'duration',
+      'bone',
+      'prompt',
+      'reference',
+      'visual',
+      'skin'
+    ]) ||
     request.slotId !== source.slotId ||
     doc.format !== 'egret.bones/1'
   )
@@ -138,9 +149,25 @@ export async function proposeMotion(request, source, byok, signal) {
     throw invalid();
   const height = doc.skeleton.height;
   if (!Number.isFinite(height) || height <= 0 || height > 100000) throw invalid();
-  if (request.reference !== undefined && mode !== 'ai') throw invalid();
-  const plan = request.reference === undefined ? null : correctionPlan(source, request.reference, bone, duration);
-  let summary, keys;
+  // An existing clip can be playable but too long or ambiguous for the
+  // editor's copy command. Reject it before any provider sees the request.
+  if (
+    request.reference !== undefined &&
+    (mode !== 'ai' || !validName(request.reference) || request.reference.length > 80)
+  )
+    throw invalid();
+  const { visual, skin } = request;
+  if (
+    visual !== undefined &&
+    (request.reference === undefined ||
+      typeof visual !== 'string' ||
+      (visual !== 'preview' && !/^[0-9a-f]{64}$/.test(visual)))
+  )
+    throw invalid();
+  if (skin !== undefined && (visual === undefined || !validName(skin) || !doc.skins?.some(item => item.name === skin)))
+    throw invalid();
+  const plan = request.reference === undefined ? null : correctionPlan(source, request.reference, bone, duration, skin);
+  let summary, keys, sheet;
   if (mode === 'ai') {
     // IDs prevent model output from inventing bone names or addressing another asset.
     if (doc.bones.length > 128 || doc.bones.some(b => !validName(b.name)))
@@ -155,13 +182,16 @@ export async function proposeMotion(request, source, byok, signal) {
       rotation
     }));
     try {
-      const response = await askOnce(
-        byok,
-        JSON.stringify({ bones, focus: ids.get(bone), height, duration, prompt, reference: plan?.context }),
-        instruction,
-        [],
-        signal
-      );
+      const message = { bones, focus: ids.get(bone), height, duration, prompt, reference: plan?.context };
+      if (visual !== undefined) {
+        const { prepareMotionSheet } = await import('./retro-motion-sheet.mjs');
+        signal?.throwIfAborted();
+        sheet = prepareMotionSheet(source, request, { message, instruction, byok, report: plan.report });
+        if (visual === 'preview') return sheet.preview;
+      }
+      const response = sheet
+        ? await sheet.ask(signal)
+        : await askOnce(byok, JSON.stringify(message), instruction, [], signal);
       signal?.throwIfAborted();
       if (typeof response !== 'string' || response.length > 32768) throw failed();
       const data = JSON.parse(response.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
@@ -193,13 +223,14 @@ export async function proposeMotion(request, source, byok, signal) {
     { height, bones: doc.bones.map(b => b.name), slots: {} }
   );
   const animation = plan ? plan.apply(animations[name]) : animations[name];
-  const review = reviewMotion(source, animation);
+  const review = reviewMotion(source, animation, skin);
   return {
     name,
     animation,
     summary,
     version: source.version,
     review,
+    ...(sheet ? { comparison: sheet.compare(animation) } : {}),
     ...(plan ? { reference: request.reference } : {})
   };
 }

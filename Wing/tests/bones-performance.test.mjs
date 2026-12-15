@@ -3,15 +3,18 @@
 // lightweight native texture port counts geometry work, not GPU submissions.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createSharedGeometry2D } from '../vendor/egret2d/egret2d.mjs';
 import { mountBones } from '../public/runtime/bones-player.mjs';
 import { expressionFixture } from './retro-expression-fixture.mjs';
 
-function harness() {
+function harness(fixture) {
   let builds = 0,
     released = 0;
   class Container {
     visible = true;
+    scaleX = 1;
+    scaleY = 1;
     addChild(child) {
       child.parent = this;
     }
@@ -33,12 +36,13 @@ function harness() {
       createBinding(lease, data) {
         lease.data = data;
         return {
-          node: {},
+          node: (lease.mesh = { x: 0, y: 0, scaleX: 1, scaleY: 1 }),
           dispose() {},
           prepare(owner, next) {
             return {
               commit() {
                 owner.data = next;
+                owner.commits = (owner.commits ?? 0) + 1;
               }
             };
           }
@@ -46,9 +50,11 @@ function harness() {
       }
     }
   };
-  const { document, atlasText } = expressionFixture();
-  document.events = { beat: {} };
-  document.animations.idle.events = [{ time: 0.25, name: 'beat' }];
+  const { document, atlasText } = fixture ?? expressionFixture();
+  if (!fixture) {
+    document.events = { beat: {} };
+    document.animations.idle.events = [{ time: 0.25, name: 'beat' }];
+  }
   const engine = {};
   async function spawn(owner = engine, custom = document) {
     const lease = {
@@ -74,6 +80,7 @@ function harness() {
     return { player, lease, parent };
   }
   return {
+    kit,
     spawn,
     document,
     engine,
@@ -222,4 +229,289 @@ test('measure 24 synchronized actors on one engine versus isolated caches', {
     assert.equal(isolated.builds, frames * n);
     assert.equal(shared.builds, frames);
   }
+});
+
+const crowded = { width: 1280, height: 720, actors: 24, busy: false };
+function projectedBounds({ lease }) {
+  const { positions, indices } = lease.data,
+    m = lease.mesh;
+  const xs = indices.map(i => positions[i * 2] * m.scaleX + m.x),
+    ys = indices.map(i => positions[i * 2 + 1] * m.scaleY + m.y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+test('aligned actors prefer the shared exact frame even when small enough for reuse', async t => {
+  const h = harness(),
+    a = await h.spawn(),
+    b = await h.spawn();
+  t.after(() => {
+    a.player.dispose();
+    b.player.dispose();
+  });
+  for (const item of [a, b]) item.parent.scaleX = item.parent.scaleY = 0.4;
+  for (let i = 0; i < 8; i++) {
+    a.player.update(1 / 60, crowded);
+    b.player.update(1 / 60, crowded);
+    assert.equal(a.lease.data, b.lease.data);
+  }
+});
+
+test('24 staggered small actors reuse geometry without changing bounds, clock or hit markers', async t => {
+  const h = harness(),
+    control = harness(),
+    actors = [],
+    exact = [];
+  t.after(() => [...actors, ...exact].forEach(a => a.player.dispose()));
+  for (let i = 0; i < 24; i++) {
+    for (const [port, list] of [
+      [h, actors],
+      [control, exact]
+    ]) {
+      const a = await port.spawn();
+      list.push(a);
+      a.parent.scaleX = -0.4;
+      a.parent.scaleY = 0.4;
+      a.player.update(i * 0.00612);
+    }
+  }
+  const before = h.builds,
+    baseline = control.builds;
+  for (let frame = 0; frame < 120; frame++) {
+    const start = h.builds;
+    for (let i = 0; i < 24; i++) {
+      const events = actors[i].player.update(1 / 60, crowded);
+      assert.deepEqual(events, exact[i].player.update(1 / 60));
+      if (events.length) assert.deepEqual(actors[i].lease.data.positions, exact[i].lease.data.positions);
+      const bounds = projectedBounds(actors[i]);
+      assert.deepEqual(bounds, projectedBounds(exact[i]));
+    }
+    if (frame > 1) assert.ok(h.builds - start <= 19, 'do not synchronize all rebuilds');
+  }
+  const builds = h.builds - before,
+    full = control.builds - baseline;
+  t.diagnostic(JSON.stringify({ full, builds }));
+  assert.equal(full, 2880);
+  assert.ok(builds < full * 0.65);
+});
+
+test('LOD restores exact geometry on zoom, rotated parents, controls, sparse scenes and unknown viewports', async t => {
+  const h = harness(),
+    a = await h.spawn();
+  t.after(() => a.player.dispose());
+  const ancestor = { scaleX: 0.4, scaleY: 0.4, alpha: 0.01 };
+  a.parent.parent = ancestor;
+  function steps(view = crowded) {
+    const before = h.builds;
+    for (let i = 0; i < 8; i++) a.player.update(1 / 60, view);
+    return h.builds - before;
+  }
+  assert.ok(steps() < 8);
+  ancestor.scaleX = 2;
+  assert.equal(steps(), 8);
+  ancestor.scaleX = 0.4;
+  ancestor.rotation = 45;
+  assert.equal(steps(), 8);
+  ancestor.rotation = 0;
+  assert.equal(steps({ ...crowded, width: NaN }), 8);
+  assert.equal(steps({ ...crowded, actors: 1 }), 8);
+  a.player.setExpression('blink');
+  assert.equal(steps(), 8);
+  a.player.setExpression(null);
+  assert.ok(steps() < 8);
+  ancestor.alpha = 0;
+  assert.equal(steps(), 8);
+  assert.equal(a.player.visibleRig, false);
+  ancestor.alpha = 0.01;
+  const before = h.builds;
+  a.player.update(1 / 60, crowded);
+  assert.equal(h.builds, before + 1);
+  assert.equal(a.lease.mesh.y, 0);
+  a.player.setAttachment('mouth', null);
+  assert.equal(steps(), 8);
+});
+
+test('fast internal movement never reuses geometry even if the outer bounds stay fixed', async t => {
+  const h = harness();
+  h.document.animations.idle.bones.left = { translatey: [{}, { time: 0.2, value: 30 }, { time: 0.4, value: 0 }] };
+  const a = await h.spawn();
+  t.after(() => a.player.dispose());
+  a.parent.scaleX = a.parent.scaleY = 0.4;
+  const before = h.builds;
+  for (let i = 0; i < 20; i++) a.player.update(1 / 60, crowded);
+  assert.equal(h.builds - before, 20);
+});
+
+test('a falling frame rate admits slightly larger extras and recovery restores the normal cutoff', async t => {
+  const h = harness(),
+    a = await h.spawn();
+  t.after(() => a.player.dispose());
+  a.parent.scaleX = a.parent.scaleY = 0.78;
+  function ticks(busy) {
+    const start = h.builds;
+    for (let i = 0; i < 24; i++) a.player.update(1 / 30, { ...crowded, busy });
+    return h.builds - start;
+  }
+  assert.equal(ticks(false), 24);
+  assert.ok(ticks(true) < 24);
+  assert.equal(ticks(false), 24);
+  a.player.play('idle', { loop: false, mix: 0 });
+  assert.equal(ticks(true), 24);
+});
+
+test('attachment keys and animated tint always replace stale vertex attributes', async t => {
+  const h = harness();
+  h.document.animations.idle.slots = {
+    left: {
+      attachment: [
+        { time: 0.05, name: 'closed' },
+        { time: 0.12, name: 'open' }
+      ]
+    },
+    face: {
+      alpha: [
+        { time: 0.16, value: 1 },
+        { time: 0.32, value: 0.3 }
+      ]
+    }
+  };
+  const a = await h.spawn(),
+    b = await h.spawn({});
+  t.after(() => {
+    a.player.dispose();
+    b.player.dispose();
+  });
+  a.parent.scaleX = a.parent.scaleY = 0.4;
+  for (let i = 0; i < 24; i++) {
+    a.player.update(1 / 60, crowded);
+    b.player.update(1 / 60);
+    assert.deepEqual(a.lease.data.uvs, b.lease.data.uvs);
+    assert.deepEqual(a.lease.data.lightColors, b.lease.data.lightColors);
+  }
+});
+
+test('measure 24 staggered idle actors with and without adaptive mesh reuse', {
+  skip: !process.env.WING_BONES_BENCH
+}, async t => {
+  const source = process.env.WING_BONES_BENCH_RIG;
+  const fixture = source
+    ? {
+        document: JSON.parse(readFileSync(source + '.bones.json', 'utf8')),
+        atlasText: readFileSync(source + '.atlas', 'utf8')
+      }
+    : undefined;
+  const frames = 120;
+  async function run(view) {
+    const port = harness(fixture),
+      actors = [];
+    try {
+      for (let i = 0; i < crowded.actors; i++) {
+        const actor = await port.spawn();
+        actors.push(actor.player);
+        actor.parent.scaleX = actor.parent.scaleY = 68 / port.document.skeleton.height;
+        actor.player.update(i * 0.00612);
+      }
+      const tick = () => {
+        for (const a of actors) a.update(1 / 60, view);
+      };
+      for (let i = 0; i < 30; i++) tick();
+      const start = performance.now(),
+        before = port.builds;
+      for (let i = 0; i < frames; i++) tick();
+      return { ms: Math.round((performance.now() - start) * 10) / 10, builds: port.builds - before };
+    } finally {
+      for (const a of actors) a.dispose();
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const [exact, adaptive] = i % 2 ? [await run(), await run(crowded)] : [await run(crowded), await run()].reverse();
+    t.diagnostic(JSON.stringify({ frames, exact, adaptive }));
+    if (!source) assert.ok(adaptive.builds < exact.builds * 0.65);
+  }
+});
+
+test('Wing chooses ordinary crowd loops automatically, keeping the hero, tagged boss and taps exact', async t => {
+  const { document, atlasText } = expressionFixture();
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  const h = harness(),
+    leases = [],
+    actors = [];
+  const original = {
+    window: globalThis.window,
+    Egret: globalThis.Egret,
+    __WING_STANDALONE_EGRET__: globalThis.__WING_STANDALONE_EGRET__
+  };
+  t.after(() => Object.assign(globalThis, original));
+  let tick, stage;
+  const game = {
+    keys: { down: () => false, pressed: () => false, released: () => false, axis: () => ({ x: 0, y: 0 }) },
+    pointer: { x: 0, y: 0, down: false },
+    sfx: { play() {} },
+    time: 0,
+    engine: h.engine,
+    screen: { width: 1280, height: 720, x: 0, y: 0 },
+    browser: {
+      async loadTexture() {
+        const lease = { release() {} };
+        leases.push(lease);
+        return lease;
+      }
+    },
+    sprite(draw, parent) {
+      const container = new h.kit.DisplayObjectContainer();
+      parent?.addChild(container);
+      return container;
+    },
+    remove() {},
+    onTap() {}
+  };
+  globalThis.window = {
+    location: { search: '' },
+    addEventListener() {},
+    parent: { postMessage() {} },
+    __WING_NATIVE__: true,
+    __WING_INLINE_BOOT__: { tuning: {}, slots: {}, tables: {}, layout: {} }
+  };
+  globalThis.__WING_STANDALONE_EGRET__ = true;
+  globalThis.Egret = {
+    ...h.kit,
+    async play(options) {
+      tick = options.update;
+      await options.setup(game);
+      return game;
+    }
+  };
+  await wingPlay({
+    pauseButton: false,
+    setup(g, wing) {
+      stage = g;
+      for (let i = 0; i < 16; i++)
+        actors.push(wing.slot2d('unit-' + i, { role: i === 0 ? 'hero' : 'enemy', height: 54 }));
+      wing.tag(actors[1], { role: 'boss' });
+      g.onTap(actors[2], () => {});
+    }
+  });
+  t.after(() => actors.forEach(a => stage.remove(a)));
+  document._wingBonesMeta.atlasUrl = 'data:text/plain,' + encodeURIComponent(atlasText);
+  const url = 'data:application/json,' + encodeURIComponent(JSON.stringify(document)) + '#sprite.bones.json';
+  for (let i = 0; i < actors.length; i++) {
+    await globalThis.window.__wingController.setSlot('unit-' + i, url);
+    tick(0.00612);
+  }
+  assert.equal(leases.length, 16);
+  function measure() {
+    const start = leases.map(l => l.commits ?? 0);
+    for (let i = 0; i < 12; i++) tick(1 / 60);
+    return leases.map((l, i) => (l.commits ?? 0) - start[i]);
+  }
+  const commits = measure();
+  assert.deepEqual(commits.slice(0, 3), [12, 12, 12]);
+  assert.ok(
+    commits.slice(3).every(n => n >= 5 && n <= 8),
+    String(commits)
+  );
+  for (const a of actors.slice(7)) a.visible = false;
+  tick(1 / 60);
+  const sparse = measure();
+  assert.ok(sparse.slice(0, 7).every(n => n === 12));
+  assert.ok(sparse.slice(7).every(n => n === 0));
 });

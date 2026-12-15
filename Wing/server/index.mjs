@@ -2396,7 +2396,10 @@ export async function createWingServer(options = {}) {
         if (typeof body?.slotId !== 'string') throw new RetroError(400, 'MOTION_INVALID', '请先选择角色。');
         const project = editorProject(workspace, motionMatch[1], owner);
         const key = projectKey(project);
-        const rig = readRetroMotionSource(project, body.slotId);
+        if (body.visual !== undefined && !owner)
+          throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内预览动作画面。');
+        const rig =
+          body.visual !== undefined ? readRetroRig(project, body.slotId) : readRetroMotionSource(project, body.slotId);
         await retroPreview(res, async signal => {
           const draft = await proposeMotion(body, rig, byok, signal);
           if (body.mode === 'ai') {

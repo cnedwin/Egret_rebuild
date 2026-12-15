@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/public/runtime/motionforge/skin-gl.mjs",
+      "originRole": "First-party MotionForge dedicated WebGL surface for weighted Egret Bones previews. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/motionforge/lib/skin-gl.mjs",
+      "originRole": "First-party MotionForge dedicated WebGL surface for weighted Egret Bones previews. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-motion-sheet.mjs",
+      "originRole": "First-party Wing selected-pose rendering, comparison and confirmation before model calls. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-gpu.test.mjs",
+      "originRole": "First-party Wing behavior and browser regressions for visual motion refinement and optional GPU skinning. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-motion-sheet.test.mjs",
+      "originRole": "First-party Wing behavior and browser regressions for visual motion refinement and optional GPU skinning. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/motionforge/lib/skin-gl.mjs",
+      "originRole": "First-party MotionForge dedicated WebGL surface for weighted Egret Bones previews. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

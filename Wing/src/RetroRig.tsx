@@ -533,12 +533,20 @@ function RigEditor({
   }, [source]);
 
   const [dimensions, setDimensions] = useState('');
+  const [restores, setRestores] = useState(0);
   useLayoutEffect(() => {
     const size = new ResizeObserver(([entry]) =>
       setDimensions(entry.contentRect.width + ':' + entry.contentRect.height)
     );
-    size.observe(canvas.current!);
-    return () => size.disconnect();
+    const target = canvas.current!;
+    const redraw = () => setRestores(n => n + 1);
+    size.observe(target);
+    // The paused frame has no animation clock to repaint it after context restoration.
+    target.addEventListener('webglcontextrestored', redraw);
+    return () => {
+      target.removeEventListener('webglcontextrestored', redraw);
+      size.disconnect();
+    };
   }, []);
   useLayoutEffect(() => {
     if (!view) return;
@@ -575,6 +583,7 @@ function RigEditor({
     zoom,
     pan,
     dimensions,
+    restores,
     doc,
     onion,
     playing,
@@ -1052,6 +1061,8 @@ function RigEditor({
       )}
       {motion && (
         <MotionPanel
+          key={JSON.stringify([source.projectId, source.slotId, source.version, clip, bone, skin])}
+          skin={skin}
           source={source}
           projectKey={projectKey}
           bone={bone}

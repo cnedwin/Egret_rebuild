@@ -44,6 +44,8 @@ export function SingleArtwork({
   const [image, setImage] = useState<Picture | null>(null);
   const [estimate, setEstimate] = useState<Prepared | null>(null);
   const [seams, showSeams] = useState(false);
+  const [reviewSides, setReviewSides] = useState<('left' | 'right')[]>([]);
+  const firstSeam = reviewSides[0] === 'right' ? 'right0' : 'left0';
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
   const [current, select] = useState<Marker>('head');
@@ -80,6 +82,7 @@ export function SingleArtwork({
       if (files) {
         setImage(null);
         setEstimate(null);
+        setReviewSides([]);
         const size = await portraitHeader(files);
         const data = await base64(files[0], signal);
         signal.throwIfAborted();
@@ -98,10 +101,14 @@ export function SingleArtwork({
       if (!response.ok) throw Error(result?.error || '关节估算失败，请重试。');
       const positions = readEstimate(result, picture);
       const guides = readGuides(result.guides, picture);
+      const weak = (['left', 'right'] as const).filter(
+        side => guides && Array.isArray(result.reviewSides) && result.reviewSides.includes(side)
+      );
       const next = { data: picture.data, joints: positions, guides };
       setEstimate(next);
+      setReviewSides(weak);
       showSeams(!!guides);
-      select(guides ? 'left0' : 'head');
+      select(guides ? (weak[0] === 'right' ? 'right0' : 'left0') : 'head');
       update(next);
     } catch (error) {
       if (signal.aborted) return;
@@ -202,7 +209,11 @@ export function SingleArtwork({
                                   edge + ',' + line[0][1] + ' ' + outline + ' ' + edge + ',' + line[line.length - 1][1]
                                 }
                               />
-                              <polyline points={outline} vectorEffect="non-scaling-stroke" />
+                              <polyline
+                                points={outline}
+                                stroke={!prepared?.reviewed && reviewSides.includes(side) ? '#ff9273' : undefined}
+                                vectorEffect="non-scaling-stroke"
+                              />
                             </g>
                           );
                         })}
@@ -316,7 +327,7 @@ export function SingleArtwork({
                     data-testid="retro-show-seams"
                     onClick={() => {
                       showSeams(true);
-                      select('left0');
+                      select(firstSeam);
                     }}
                   >
                     分界线
@@ -334,10 +345,17 @@ export function SingleArtwork({
                     关节
                   </button>
                 </div>
-                {seams && (
-                  <small>
-                    拖动黄线上的点，让两侧分界沿手臂内缘从肩顶到指尖。虚线对准衣摆下沿，遮挡处将用邻近纹理补齐。
+                {seams && !prepared.reviewed && reviewSides.length > 0 && (
+                  <small role="status" data-testid="retro-review-sides">
+                    <strong>
+                      请先检查{reviewSides.length === 2 ? '两侧' : reviewSides[0] === 'left' ? '左侧' : '右侧'}
+                      手臂分界。
+                    </strong>
+                    袖子与衣身的边缘不清晰，橙线按外轮廓估算。
                   </small>
+                )}
+                {seams && (
+                  <small>拖动分界点，让线沿手臂内缘从肩顶延伸到指尖。虚线对准衣摆下沿，遮挡处将用邻近纹理补齐。</small>
                 )}
                 {!prepared.reviewed ? (
                   <button
@@ -347,7 +365,7 @@ export function SingleArtwork({
                     onClick={() => {
                       if (!seams) {
                         showSeams(true);
-                        select('left0');
+                        select(firstSeam);
                         return;
                       }
                       update({ ...prepared, reviewed: true });
@@ -402,7 +420,7 @@ export function SingleArtwork({
                 if (prepared && estimate) {
                   drag.current = null;
                   showSeams(!!estimate.guides);
-                  select(estimate.guides ? 'left0' : 'head');
+                  select(estimate.guides ? firstSeam : 'head');
                   update(estimate);
                   setFailure('');
                 }
