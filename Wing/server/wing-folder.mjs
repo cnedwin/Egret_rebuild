@@ -9,7 +9,7 @@
  * - `studio/`, the studio's working folder (`game-studio.mjs`, removed with the task once a game is made; a slot's
  *   model made by a command-line tool is kept under it, `model-cli.mjs`);
  * - `shots/`, the pictures of the last playtest kept for a store (`release-kit.mjs`), at most `KEPT_SHOTS`;
- * - `backups/`, the snapshots of the hub (`workspace-manager.mjs`), the latest `KEPT_BACKUPS`;
+ * - `backups/`, the snapshots of the hub (`workspace-manager.mjs`), rotated only by their owner;
  * - `live/`, the players' reports (`live-insights.mjs`);
  * - `film/`, the pictures and clips of the game's last builds (`build-film.mjs`), which never ship;
  * - `journal.md` (`game-studio.mjs`), `health.json` (`game-health.mjs`), `revisions.json` (`play-preview.mjs` and
@@ -112,7 +112,7 @@ function cap(root, folder, filter, most, pick, removed) {
 
 /**
  * Cleans the `.wing/` folder of the game in `dir`: removes `.wing/scratch/` and what agents left elsewhere in it (see
- * the module's description), keeps the latest `KEPT_BACKUPS` snapshots and the first `KEPT_SHOTS` pictures of the last
+ * the module's description), leaves snapshots to their owner, keeps the first `KEPT_SHOTS` pictures of the last
  * playtest, and never touches what Wing writes for itself. Returns the files it removed, as paths from `.wing/`.
  */
 export function cleanWingFolder(dir) {
@@ -140,14 +140,7 @@ export function cleanWingFolder(dir) {
       removed.push(...remove(root, full));
     }
   }
-  cap(
-    root,
-    path.join(root, 'backups'),
-    name => /\.zip$/i.test(name),
-    KEPT_BACKUPS,
-    (names, most) => names.slice(-most),
-    removed
-  );
+  // Never infer backup ownership from an extension, timestamp or filename.
   cap(
     root,
     path.join(root, 'shots'),

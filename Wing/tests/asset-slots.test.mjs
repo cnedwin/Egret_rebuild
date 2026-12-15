@@ -409,6 +409,8 @@ test("things of a kind the code builds take the model of their kind's slot, and 
     globalThis.window = previous.window;
   });
   const loaded = [];
+  const disposed = [];
+  let delay;
   const told = [];
   const thing = () => ({ x: 0, y: 0, z: 0, halfX: 1, halfY: 1, halfZ: 1, scale: 1, rotationY: 0, visible: true });
   const models = [];
@@ -456,7 +458,9 @@ test("things of a kind the code builds take the model of their kind's slot, and 
       projectToViewport3D: () => null,
       async loadGltfFromUrl3D(url) {
         loaded.push(url);
-        return { scene: {}, dispose() {} };
+        const waiting = delay;
+        if (waiting) await waiting;
+        return { scene: {}, dispose: () => disposed.push(url) };
       }
     }
   };
@@ -536,6 +540,38 @@ test("things of a kind the code builds take the model of their kind's slot, and 
   const later = () => {};
   stage.onTap(soldiers[1], later);
   assert.equal(taps.filter(([, callback]) => callback === later).length, 2);
+
+  // A kind's two visible cities share each replacement. A different slot using the very same URL keeps its model.
+  const city = '/m/city-2.glb';
+  await page.__wingController.setSlot('gate', city);
+  const gate = models.at(-1);
+  loaded.length = 0;
+  disposed.length = 0;
+  const first = await page.__wingController.setSlot('city', city, 'first');
+  assert.deepEqual(loaded, [city]);
+  assert.deepEqual(first, { state: 'applied', placed: 2, total: 2 });
+  assert.ok(!gate.removed);
+  assert.deepEqual(disposed, []);
+  await page.__wingController.setSlot('gate', null);
+  assert.equal(gate.removed, true);
+  assert.deepEqual(disposed, [city]);
+
+  // A slow load is replaced before it resolves. Its late completion must release the asset exactly once.
+  let release;
+  delay = new Promise(resolve => {
+    release = resolve;
+  });
+  const slow = page.__wingController.setSlot('city', city, 'slow');
+  delay = undefined;
+  assert.equal((await page.__wingController.setSlot('city', city, 'latest')).placed, 2);
+  const current = models.slice(-2);
+  release();
+  await slow;
+  assert.deepEqual(loaded, [city, city, city]);
+  assert.deepEqual(disposed, [city, city, city]);
+  assert.ok(current.every(model => !model.removed));
+  await page.__wingController.setSlot('city', null);
+  assert.deepEqual(disposed, [city, city, city, city]);
 });
 
 // A 3D strategy game Codex wrote animated the parts of its code-built soldiers; a model made for a slot followed only
@@ -1558,6 +1594,13 @@ test('a template slot change lands in one copy, and a model and a sound reach th
     { timeout: 60_000 }
   );
   assert.equal(await stageSound(), changed.stageUrl ?? secondSound);
+  assert.equal(
+    await page.evaluate(
+      url => window.__slotApplied.filter(message => message.slotId === 'sfx-select' && message.url === url).length,
+      changed.stageUrl ?? secondSound
+    ),
+    1
+  );
   t.diagnostic('Copy applied the new sound after ' + copyElapsed(await applied.jsonValue()) + ' ms.');
   assert.equal(await select.inputValue(), copy);
   assert.deepEqual(copies(), [copy]);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import './work-progress.css';

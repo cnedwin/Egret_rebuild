@@ -26,6 +26,9 @@ Wing/
 │   ├── egret-wing.mjs            # CLI entry point (--port / --no-open)
 │   └── egret-wing-mcp.mjs        # Stdio MCP server entry point
 ├── server/
+│   ├── workbench/                # HTTP, WebSocket, sound delivery and shutdown
+│   ├── project/                  # Commit, undo, recovery and history scope
+│   ├── workspace/                # File scheduling, ownership and delivery inputs
 │   ├── index.mjs                 # Core HTTP + WebSocket + MCP server & router
 │   ├── build-queue.mjs           # Every build of the home in one list: game, state, step, times and latest note
 │   ├── workspace-manager.mjs     # Project Hub, Copy-on-Write template isolation & ZIP backups
@@ -80,6 +83,8 @@ Wing/
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC dispatcher
 │   └── qr-svg.mjs                # Zero-dependency LAN QR SVG generator
 ├── src/
+│   ├── creation/                 # Guided creation and roadmap
+│   ├── workbench/                # Window state, history and preview synchronization
 │   ├── App.tsx                   # React theater UI (stage, co-director's desk, director's desk, hub, desktop modal)
 │   ├── ReleasePanel.tsx          # The publish panel's store page, version, icon and platform ids
 │   ├── BuildQueue.tsx            # The build queue across projects, and the notices of builds that end or stall
@@ -88,7 +93,7 @@ Wing/
 │   └── styles.css                # Egret 7 Visual Identity v1.0 dark & light themes
 ├── public/
 │   ├── stage.html                # Isolated WebGL2 stage host (reticles, marks, safe-area guide, scrub overlay)
-│   ├── mobile-play.html          # Mobile scan-to-play companion (0ms WebSocket slider sync)
+│   ├── mobile-play.html          # Mobile scan-to-play companion (WebSocket tuning and resource sync)
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
 │   ├── runtime/spine-player.mjs  # Spine 4.3 characters on the official Spine Core 4.3.13, drawn through Mesh2D
 │   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
@@ -111,6 +116,26 @@ Wing/
 ```
 
 ---
+
+### Where a change belongs
+
+| User action | Owners and boundary | First regression to run under `Wing/tests/` |
+|---|---|---|
+| Create a game, review a milestone | `src/creation/` owns the guided choices and roadmap. `App.tsx` selects the project and connects the panels. | `game-studio.test.mjs` |
+| Edit a document or attach a picture | `src/workbench/` holds window state and sends the selected operation. `project-documents.ts` orders reads. `useBibleDocument.ts` checks the saved text. Keep a draft with its physical project. When tab storage is available, a reload can recover up to eight game bible drafts within 262,144 UTF-16 code units including their baselines and JSON metadata. | `editor-isolation.test.mjs` and `document-saves.test.mjs` |
+| Replace a resource | `server/workbench/` owns HTTP helpers, the private socket, operation receipts for sounds and live delivery. `public/stage.html` applies a version to one live game. `server/play-preview.mjs` supplies the read-only phone view. | `sound-receipt.test.mjs` and `slot-delivery.test.mjs` |
+| Commit or undo an edit | `server/project/` owns conditional changes, recovery, revision scope and one reversible agent edit. HTTP, the studio and standalone MCP must use the same project identity. | `project-commit.test.mjs` and `studio-concurrent.test.mjs` |
+| Copy, export or restart | `server/workspace/` owns file capacity, frozen inputs and ownership records. `workspace-worker.mjs` handles file work with the optional Rust copy helper. `server/workbench/lifecycle.mjs` checks work and window readiness. | `workspace-budget.test.mjs` and `workspace-delivery.test.mjs` |
+
+The CLI and desktop still start the same local server. No database daemon or additional port is required. The current game remains a folder of editable files. For participating writers, Node SQLite in `~/.egret-wing/commits-v1/` coordinates preparation, recovery and receipts by physical project. Keep those records private and available during recovery. If the current bytes match neither side of an interrupted write, preserve the folder and its records and inspect the conflict before writing again. An external editor can ignore Wing's lock. An interrupted process test does not establish power-loss durability.
+
+- **First save of the game bible.** If the reply is lost, the editor reads the saved document once with the source key and operation ID. A copy must match its project key and the submitted text before the window can follow it. The project view omits the workspace catalog. A background copy announcement refreshes only the project list and cannot select another project. A failed check keeps the draft.
+- **Professional source editor.** A normal save lets the author keep typing. The reply advances the saved baseline and only replaces the displayed text if it still matches the submitted draft. Converting a project to multiple TypeScript modules checks the original `game.mjs` bytes and project key. The editor temporarily makes the source read-only during conversion and when the first save of a template manifest changes its project ID. A save confirms a file write. The stage refresh has its own outcome.
+- **Local and global changes.** Renaming updates the title. Saving a table can restart the live game because setup may have copied the rows. A historical frame keeps its selected revision. A sound generation uses one `x-wing-operation`. After a lost reply, read `GET /api/projects/{id}/operations/{operation}`. A pending or unknown answer must not trigger another paid request. A stage can register a sound before a game plays it.
+- **Recovery.** Use `POST /api/projects/{id}/rollback` with `preview: true` to see the scope. The confirmation carries the returned baseline. Legacy history without a complete coverage record requires a copy. Invalid history is refused. For the last supported agent edit, `POST /api/projects/{id}/agent-change` requires the project key, operation, direction and sequence. One group is limited to 256 files and 8 MiB of change data. The tree check covers at most 4,096 entries and 32 MiB. Larger edits can still be saved, without group undo. A conflict disables the change until reviewed.
+- **File work.** The heavy file queue admits two concurrent stages and 24 waiters. Its input budget is 5% of physical memory, bounded to 64–768 MiB. A staged export keeps its verified inputs through delivery. Only backups with matching Wing ownership records can rotate. A normal desktop restart requires every connected workbench to acknowledge the same request.
+
+Run `node --test tests/workbench-boundaries.test.mjs` under `Wing/` after moving a module. This checks the browser import graph and the low-level services. The regular suite also exercises real file changes and browser interactions. Keep new UI logic out of the server entry and new file operations out of the view.
 
 ## 2. Key Architectural Decisions
 
@@ -449,7 +474,7 @@ Six official templates built and polished in December 2026 had passed every chec
 - **The leftovers of a build** (`leftoverFindings`). Save migrations (`migrateV1`, `v1ToV2`) and ladders of save versions in a game never released, one with no store link, no platform id and a version of 1.0.0 (`hasShipped`); `legacy`, `deprecated` and `obsolete` fields beside their replacements, and `old` ones defined beside them in one module; files, test helpers and test titles named after milestones or steps; exports of `src/` only tests use (a module the game's own tools under `tools/`, `checks/` or `scripts/` use, or one imported whole and read as `m.name`, counts as used); TODO and FIXME. The last milestone's request asks the agent to leave none of them (`LEFTOVERS_RULE`).
 - **Originality.** `server/originality-terms.json` lists, in English and Chinese, the titles, characters, places and signature words of 42 well-known games and franchises. Among them are Balatro (its "mult", "chips × mult", boss blinds and planet and spectral cards, and its jokers, antes, blinds and tarot beside them), Angry Birds (a slingshot and birds together), Pokémon, Mario, Zelda, Tetris, Minecraft, Marvel, DC, Harry Potter, Star Wars, Squid Game, Genshin Impact, Honkai, League of Legends, Vampire Survivors, Hollow Knight, Dark Souls and Elden Ring, Hades, Stardew Valley, Among Us, Plants vs. Zombies, Candy Crush, Clash, Peggle and Peglin, Monster Hunter, Final Fantasy, Dragon Quest, Street Fighter, The King of Fighters, Metal Slug, Kirby, Sonic, Overwatch and Fortnite. A strong term is flagged wherever it stands. A weak one is also an ordinary word, as a joker is a playing card: it counts only beside a strong term of its franchise or with enough of its franchise's weak words, and only in the context the data names, a card game for Balatro's. The same word in two languages counts once. English terms match as words, with accents and full-width letters folded and a plural `s`; Chinese terms match where they stand, without the longer words they are only part of (`还原神态` holds no 原神). Wing reads the tables (the strings among them), release.json, plan.json, design.md, wing.game.json's labels and prompts, tuning's labels and the names of the asset files, and says where each hit stands. The task tells the agent to take none of them and names the franchises. The official templates carry none.
 - **Readiness advice.** `原创性` and `开发遗留清理` follow the items of readiness with what was found. They count in neither the passed items nor the total and are never asked of a readiness turn: the consistency review takes them. The reply adds them as `建议检查`, and a game's health lists them. What they read is kept for each folder until one of its files changes, as the hub reads every game's readiness. In the official templates they find ladders of save versions, a legacy field and exports only tests use, which stay as advice.
-- **`.wing/`.** The task asks the agent to keep its scratch work in `.wing/scratch/`. When a build or an edit finishes, Wing removes that folder and every script, picture, sound, video and log an agent left elsewhere under `.wing/`, with the folders of tools it installed (`cleanWingFolder`). What Wing writes for itself stays: `studio/`, `shots/` (the first 24 pictures of the last playtest), `backups/` (the latest 10 snapshots), `live/`, `journal.md`, `health.json`, `revisions.json` and the memory's `bible.md`, `chat.json`, `genes.json`, `pins.json` and `sparks.json`. Other data, JSON or Markdown, is left where it is.
+- **`.wing/`.** The task asks the agent to keep its scratch work in `.wing/scratch/`. When a build or an edit finishes, Wing removes that folder and every script, picture, sound, video and log an agent left elsewhere under `.wing/`, with the folders of tools it installed (`cleanWingFolder`). What Wing writes for itself stays: `studio/`, `shots/` (the first 24 pictures of the last playtest), `backups/` (normally the latest 10 verified automatic snapshots, plus manual and unverified archives), `live/`, `journal.md`, `health.json`, `revisions.json` and the memory's `bible.md`, `chat.json`, `genes.json`, `pins.json` and `sparks.json`. Other data, JSON or Markdown, is left where it is.
 
 ### What a player downloads
 

@@ -163,7 +163,7 @@ test('a game without tests is asked for them, and one whose tests cannot load sa
   assert.match(loaded.failed[0].detail, /@egret\/2d/);
 });
 
-test("an edit's tests and design come back to the game with its modules", t => {
+test("an edit's tests and design come back to the game with its modules", async t => {
   const target = game(t, {
     'src/main.ts': 'export const a = 1;\n',
     'tests/old.test.ts': "import test from 'node:test';\ntest('old', () => {});\n",
@@ -172,14 +172,28 @@ test("an edit's tests and design come back to the game with its modules", t => {
     'types/egret/engine.d.ts': 'export {};\n'
   });
   // The game's own scripts come back with its modules; the engine's declarations Wing writes into types/ do not.
-  const copy = game(t, {
+  const copy = game(t, {});
+  await prepareStudioEdit({
+    dir: copy,
+    source: target,
+    previewId: 'p',
+    projectId: 'q',
+    slots: [],
+    title: '规则',
+    request: '调整'
+  });
+  for (const file of ['tests/old.test.ts', 'tools/stale.mjs']) fs.unlinkSync(path.join(copy, file));
+  for (const [file, text] of Object.entries({
     'src/main.ts': 'export const a = 2;\n',
     'tests/rules.test.ts': "import test from 'node:test';\ntest('a rule', () => {});\n",
     'design.md': '## 玩法\n\n新的规则。\n',
     'checks/phone.mjs': 'console.log("fixed");\n',
     'tools/prepare.mjs': 'console.log("new");\n',
     'types/egret/engine.d.ts': 'export declare const changed: 1;\n'
-  });
+  })) {
+    fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
+    fs.writeFileSync(path.join(copy, file), text);
+  }
   const { changed } = applyStudioEdit({ dir: copy, target, previewId: 'p', projectId: 'q' });
   assert.deepEqual(changed.map(entry => entry.file).sort(), [
     'checks/phone.mjs',

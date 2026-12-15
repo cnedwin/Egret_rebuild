@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
 import { workFetch } from './WorkProgress';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMembers } from './RetroMembers';
@@ -55,6 +56,12 @@ function highlight(code: string) {
   );
 }
 
+export type SourceCheckpoint = {
+  file: SourceFile;
+  range: number[];
+  scroll: number;
+  previous?: { path: string; before: string; after: string };
+};
 type SourceProps = EditorProps & {
   files: SourceFile[];
   initialFile?: string;
@@ -115,6 +122,7 @@ export function RetroSource(props: SourceProps) {
 }
 
 function TypeScriptEditor({
+  memory,
   project,
   files,
   onState,
@@ -130,7 +138,13 @@ function TypeScriptEditor({
   const [docs, updateDocs] = useState<SourceDocument[]>(() => files.filter(f => editable(f.path)).map(fromDisk));
   const latestDocs = useRef(docs);
   latestDocs.current = docs;
-  const firstFile = docs.find(d => d.path === initialFile) ?? docs[0];
+  const [resume] = useState(() => {
+    const state = memory?.source;
+    return state && !jump && docs.some(d => d.path === state.file.path && d.base?.content === state.file.content)
+      ? state
+      : undefined;
+  });
+  const firstFile = docs.find(d => d.path === (resume?.file.path ?? initialFile)) ?? docs[0];
   const [current, choose] = useState(firstFile?.path ?? '');
   const [tabs, setTabs] = useState([current]);
   const file = docs.find(d => d.path === current) ?? docs[0];
@@ -138,7 +152,8 @@ function TypeScriptEditor({
   const [search, find] = useState('');
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const [range, select] = useState([0, 0]);
+  const [range, select] = useState(resume?.range ?? [0, 0]);
+  const [lastSave, setLastSave] = useState<SourceCheckpoint['previous']>(memory?.source?.previous);
   const [locations, showResults] = useState<Position[]>([]);
   const [info, describe] = useState('');
   const [panel, showPanel] = useState<'issues' | 'locations' | 'info' | ''>('');
@@ -166,6 +181,19 @@ function TypeScriptEditor({
   const latest = conflict ?? files.find(f => f.path === file?.base?.path);
   const codeBase = file?.base?.content;
   const external = !!latest && codeBase !== undefined && latest.content !== codeBase;
+  const revert =
+    lastSave &&
+    !conflict &&
+    latest?.content === lastSave.after &&
+    current === lastSave.path &&
+    codeBase === lastSave.after &&
+    (code === lf(lastSave.after) || code === lf(lastSave.before))
+      ? lastSave
+      : undefined;
+  useLayoutEffect(() => {
+    if (memory && !dirty && !busy && file?.base && !external)
+      memory.source = { file: file.base, range, scroll: ref.current?.scrollTop ?? 0, previous: lastSave };
+  }, [memory, dirty, busy, file, external, range, lastSave]);
   const actionRef = useRef<HTMLDialogElement>(null);
   const [action, intent] = useState<'new' | 'move' | 'rename'>('new');
   const [name, setName] = useState('');
@@ -221,6 +249,10 @@ function TypeScriptEditor({
   }
   useLayoutEffect(() => {
     if (jump?.line && file) place(file.path, offset(code, jump.line - 1, 0));
+    else if (resume && file) {
+      ref.current?.setSelectionRange(resume.range[0], resume.range[1]);
+      if (ref.current) ref.current.scrollTop = resume.scroll;
+    }
   }, []);
   function insertSnippet() {
     if (!pendingCode) return;
@@ -466,10 +498,22 @@ function TypeScriptEditor({
         }
         throw Error((data.filePath ? data.filePath + ' · ' : '') + (data.error || '无法保存源码'));
       }
+      const target = data.bundle?.project;
+      if (
+        !target?.projectKey ||
+        (data.autoForked
+          ? !project.isTemplate || target.id !== data.projectId || target.projectKey === project.projectKey
+          : target.projectKey !== project.projectKey)
+      )
+        throw Error('保存目标已改变，源码草稿已保留。');
+      const savedFiles: SourceFile[] = data.bundle.sourceFiles;
+      const edit = simple ? batch.edits[0] : undefined;
+      const after = edit && savedFiles.find(f => f.path === edit.filePath);
+      if (edit && !after) throw Error('没有找到已保存的文件，源码草稿已保留。');
+      setLastSave(edit && after ? { path: edit.filePath, before: edit.baseContent, after: after.content } : undefined);
       recovery.clear();
       setConflict(undefined);
       checkpoint(null);
-      const savedFiles: SourceFile[] = data.bundle.sourceFiles;
       updateDocs(savedFiles.filter(f => editable(f.path)).map(fromDisk));
       onSaved({ ...data, filePath: file.path });
     } catch (err) {
@@ -743,6 +787,17 @@ function TypeScriptEditor({
             disabled={busy || !fragment.trim() || fragment.length > 12000}
             onApply={patch => replace(patch.replacement)}
           />
+          {revert && (
+            <button
+              type="button"
+              data-testid="retro-source-savepoint"
+              disabled={busy}
+              title="只替换当前草稿，保存后才写入文件"
+              onClick={() => replace(lf(modified(file) ? revert.after : revert.before), 0, code.length)}
+            >
+              {modified(file) ? '回到保存点' : '撤销上次保存'}
+            </button>
+          )}
           <button
             type="button"
             data-testid="retro-source-save"

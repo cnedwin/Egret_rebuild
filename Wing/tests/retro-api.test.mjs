@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { projectSequence } from '../server/project/commit.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -115,6 +116,7 @@ test('offline rig creation protects occupied slots and template files even in a 
   assert.deepEqual(fs.readdirSync(copies), []);
   const rig = await request('retro-rig', { create: true });
   assert.ok(rig.autoForked && rig.projects.some(p => p.id === rig.projectId));
+  assert.ok(projectSequence(path.join(copies, rig.projectId)) >= 1);
   assert.ok(!slots.slots.some(s => s.id === rig.slotId));
   assert.equal(rig.document._wingBonesMeta.generator, 'motionforge');
   assert.equal(rig.document.format, 'egret.bones/1');

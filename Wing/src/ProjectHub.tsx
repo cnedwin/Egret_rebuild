@@ -10,6 +10,7 @@ import { TemplateGallery } from './TemplateGallery';
 
 /** A project as the hub lists it. */
 export interface HubProject extends TemplateCard {
+  projectKey?: string;
   diskPath?: string;
   isModularTs?: boolean;
   backupCount?: number;
@@ -86,7 +87,7 @@ export function ProjectHub({
   onNewGame: () => void;
   onOpenProject: (id: string) => void;
   onFork: (id: string, title?: string) => void;
-  onRename: (id: string, title: string) => Promise<boolean>;
+  onRename: (id: string, title: string, projectKey?: string) => Promise<boolean>;
   onReveal: (diskPath?: string) => void;
   onDelete: (project: HubProject) => void;
   onOpenAi: (tab: string) => void;
@@ -104,7 +105,7 @@ export function ProjectHub({
 }) {
   const [summaries, setSummaries] = useState<Record<string, HealthSummary>>({});
   const [trash, setTrash] = useState<TrashItem[]>([]);
-  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; title: string; projectKey?: string } | null>(null);
   const [rootDraft, setRootDraft] = useState(catalog.userWorkspaceRoot);
   const [folderDraft, setFolderDraft] = useState('');
 
@@ -221,7 +222,8 @@ export function ProjectHub({
                           className="hub-rename"
                           onSubmit={async event => {
                             event.preventDefault();
-                            if (await onRename(project.id, renaming.title)) setRenaming(null);
+                            if (await onRename(renaming.id, renaming.title, renaming.projectKey))
+                              setRenaming(current => (current === renaming ? null : current));
                           }}
                         >
                           <input
@@ -229,7 +231,7 @@ export function ProjectHub({
                             aria-label="新的项目名"
                             value={renaming.title}
                             autoFocus
-                            onChange={event => setRenaming({ id: project.id, title: event.target.value })}
+                            onChange={event => setRenaming({ ...renaming, title: event.target.value })}
                           />
                           <button type="submit">保存</button>
                           <button type="button" onClick={() => setRenaming(null)}>
@@ -271,7 +273,12 @@ export function ProjectHub({
                       <button type="button" className="hub-open" onClick={() => onOpenProject(project.id)}>
                         打开
                       </button>
-                      <button type="button" onClick={() => setRenaming({ id: project.id, title: project.title })}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRenaming({ id: project.id, title: project.title, projectKey: project.projectKey })
+                        }
+                      >
                         重命名
                       </button>
                       <button type="button" onClick={() => onFork(project.id, `${project.title} · 副本`)}>

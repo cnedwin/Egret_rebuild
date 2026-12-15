@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
 import { beginWork } from './WorkProgress';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { drivesArtwork, editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
@@ -51,6 +52,7 @@ type Slot = {
 type Saved = { projectId: string; slotId: string; autoForked?: boolean; projects?: any[] };
 type Loaded = RigSource & Saved & { version: string; warnings?: string[] };
 type Props = {
+  memory?: { rig?: RigCheckpoint };
   projectId: string;
   projectKey: string;
   onUseSlot?: (slotId: string, code: string) => void;
@@ -105,6 +107,7 @@ export function RetroRig(props: Props) {
 }
 
 function RigProject({
+  memory,
   projectId,
   projectKey,
   onUseSlot,
@@ -128,7 +131,7 @@ function RigProject({
       !s.spineMeta &&
       !s.bonesMeta
   );
-  const first = usable.find(s => s.id === initialSlotId) ?? usable[0];
+  const first = usable.find(s => s.id === memory?.rig?.slotId) ?? usable.find(s => s.id === initialSlotId) ?? usable[0];
   const [slot, setSlot] = useState(first?.id ?? '');
   const [source, setSource] = useState<Loaded | null>(null);
   const [skin, setSkin] = useState('');
@@ -192,7 +195,7 @@ function RigProject({
     }
   }
 
-  async function send(slotId: string, body?: object) {
+  async function send(slotId: string, body?: object, history?: RigHistory) {
     request.current?.abort();
     const abort = new AbortController();
     request.current = abort;
@@ -209,7 +212,13 @@ function RigProject({
       const result = await response.json();
       if (abort.signal.aborted) return;
       if (!response.ok) throw Error(result.error || '读取骨骼文件失败');
-      if ((result.projectId !== projectId && !result.autoForked) || (slotId && slotId !== result.slotId))
+      if (
+        (result.autoForked
+          ? !isTemplate || !result.projectId || result.projectId === projectId
+          : result.projectId !== projectId) ||
+        (slotId && slotId !== result.slotId) ||
+        !result.version
+      )
         throw Error('项目已变化，请重新打开。');
       if (!readableRig(result.document)) throw Error('没有可编辑的动作，请检查骨骼名称与关键帧数据。');
       setSlot(result.slotId);
@@ -221,6 +230,12 @@ function RigProject({
           source?.slotId === result.slotId && current && names.includes(current) ? current : firstSkin
         );
       } else setSkin('');
+      // Topology edits are commands against a specific rig. Never replay a command on its own output.
+      if (body && memory)
+        memory.rig =
+          history && savedCursor.current && !result.autoForked
+            ? { ...history, slotId: result.slotId, version: result.version, cursor: savedCursor.current }
+            : undefined;
       setSource(result);
       bump(r => r + 1);
       setDirty(false);
@@ -350,10 +365,11 @@ function RigProject({
           onContext={onContext}
           skin={skin}
           setSkin={setSkin}
+          memory={memory}
           initialCursor={savedCursor.current}
-          onSave={(animations, cursor, commands) => {
+          onSave={(animations, cursor, commands, history) => {
             savedCursor.current = cursor;
-            void send(source.slotId, { slotId: source.slotId, version: source.version, animations, commands });
+            void send(source.slotId, { slotId: source.slotId, version: source.version, animations, commands }, history);
           }}
         />
       ) : !slot ? (
@@ -381,7 +397,7 @@ function PoseField({
   onEnd
 }: {
   channel: Channel;
-  value: number;
+  value: number | undefined;
   disabled: boolean;
   onSelect: () => void;
   onInput: (next: number) => void;
@@ -398,7 +414,9 @@ function PoseField({
       step={isScale ? 0.01 : 1}
       min={-max}
       max={max}
-      value={draft ?? display(value)}
+      value={draft ?? (value === undefined ? '' : display(value))}
+      placeholder={value === undefined ? '…' : undefined}
+      aria-busy={value === undefined}
       disabled={disabled}
       onFocus={e => {
         onSelect();
@@ -421,6 +439,8 @@ function PoseField({
 }
 
 type Snapshot = { data: Animations; cursor: Cursor; rig?: Document; commands?: RigCommand[] };
+type RigHistory = { past: Snapshot[]; future: Snapshot[] };
+export type RigCheckpoint = RigHistory & { slotId: string; version: string; cursor: Cursor };
 type Drag = { pointer: number; start: Point; initial: Snapshot } & (
   | { mode: 'pan'; origin: Point }
   | { mode: 'move' | 'rotate' | 'ik'; joint: Joint; parent?: Joint; scale: number; joints: Joint[] }
@@ -429,6 +449,7 @@ type Drag = { pointer: number; start: Point; initial: Snapshot } & (
 );
 
 function RigEditor({
+  memory,
   source,
   skin,
   setSkin,
@@ -447,21 +468,27 @@ function RigEditor({
   projectKey: string;
   busy: boolean;
   onDirty: (value: boolean) => void;
-  onSave: (data: Animations, cursor: Cursor, commands?: RigCommand[]) => void;
+  memory?: Props['memory'];
+  onSave: (data: Animations, cursor: Cursor, commands?: RigCommand[], history?: RigHistory) => void;
   onContext?: Props['onContext'];
   initialCursor?: Cursor;
 }) {
   const original = source.document;
   const readOnly = !nativeRig(original);
   const fps = clamp(original.skeleton.fps || 30, 1, 240);
+  const [saved] = useState(() => {
+    const point = memory?.rig;
+    return point && point.slotId === source.slotId && point.version === source.version ? point : undefined;
+  });
   const [snapshot, setSnapshot] = useState<Snapshot>({
     data: original.animations,
-    cursor: initialCursor ?? {
-      clip: Object.keys(original.animations)[0],
-      bone: original.bones.find(b => b.name === 'head')?.name ?? original.bones[0].name,
-      channel: 'rotate',
-      time: 0
-    }
+    cursor: initialCursor ??
+      saved?.cursor ?? {
+        clip: Object.keys(original.animations)[0],
+        bone: original.bones.find(b => b.name === 'head')?.name ?? original.bones[0].name,
+        channel: 'rotate',
+        time: 0
+      }
   });
   const { data, cursor } = snapshot;
   const { bone, clip, time, channel } = cursor;
@@ -481,8 +508,9 @@ function RigEditor({
   const [anchor, setAnchor] = useState<Cursor | null>(null);
   const [clipboard, setClipboard] = useState<KeyGroup>([]);
   const [hint, setHint] = useState(source.warnings?.join(' · ') ?? '');
-  const past = useRef<Snapshot[]>([]),
-    future = useRef<Snapshot[]>([]);
+  const [timeline] = useState(() => ({ past: saved?.past.slice() ?? [], future: saved?.future.slice() ?? [] }));
+  const past = useRef<Snapshot[]>(timeline.past),
+    future = useRef<Snapshot[]>(timeline.future);
   const typing = useRef(false);
   const drag = useRef<Drag | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -520,6 +548,16 @@ function RigEditor({
     context.current?.('骨骼角色 ' + source.slotId + '，动作 ' + clip + '，骨骼 ' + bone);
   }, [source.slotId, clip, bone]);
   useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useLayoutEffect(() => {
+    if (memory && !playing && !busy && !dirty && !drag.current)
+      memory.rig = {
+        slotId: source.slotId,
+        version: source.version,
+        cursor,
+        past: past.current.slice(),
+        future: future.current.slice()
+      };
+  }, [memory, source, cursor, dirty, busy, playing]);
   useEffect(() => {
     const abort = new AbortController();
     let dispose: (() => void) | undefined;
@@ -685,7 +723,14 @@ function RigEditor({
   function save() {
     if (!dirty || writeLocked || drag.current) return;
     setPlaying(false);
-    onSave(data, cursor, snapshot.commands);
+    onSave(
+      data,
+      cursor,
+      snapshot.commands,
+      snapshot.rig || snapshot.commands?.length
+        ? undefined
+        : { past: past.current.slice(), future: future.current.slice() }
+    );
   }
   function applyCommand(command: RigCommand) {
     if (command.type === 'clip') {
@@ -1475,7 +1520,7 @@ function RigEditor({
                 <label htmlFor={'rr-' + c}>{trackNames[c]}</label>
                 <PoseField
                   channel={c}
-                  value={value}
+                  value={joint?.values[c]}
                   disabled={writeLocked || readonly || playing}
                   onSelect={() => select({ channel: c })}
                   onInput={value => setValue(c, value, true)}

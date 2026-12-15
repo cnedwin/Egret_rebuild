@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Keep Wing project bible drafts and the live game intact during renames",
+    "body": "Renaming a project updates its title without restarting the game or replacing a draft. Wing keeps unsaved edits to bible.md separate for each project folder in the window. Saving checks the folder and the original text. If another window changed it, you can compare its version with your draft before saving. A failed save keeps the draft, and typing while a save is in progress leaves the next edits marked as unsaved."
+  },
+  "zh": {
+    "title": "Wing 改名时保留设定集草稿和试玩进度",
+    "body": "工程改名时只更新名称，试玩不中断，草稿也会保留。Wing 在当前窗口中按工程目录分别保留未保存的设定集。保存时核对工程目录和原文。另一窗口改过内容时，可以对照最新版本修改草稿再保存。失败时保留草稿。保存期间继续输入的内容会标为未保存。"
+  }
+}

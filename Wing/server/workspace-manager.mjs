@@ -7,8 +7,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { randomUUID } from 'node:crypto';
-import { zipSync, strToU8 } from 'fflate';
+import { createHash, randomUUID } from 'node:crypto';
+import { workspaceFiles, subscribe } from './workspace/budget.mjs';
+import {
+  archive,
+  excluded,
+  inputs,
+  assertSame,
+  digest,
+  copyDirRecursiveSync,
+  snapshotBytes
+} from './workspace/input.mjs';
+import { forkIntent, rememberBackup } from './workspace/ownership.mjs';
+import { workspaceRequest } from './workbench/lifecycle.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
 import { upgradeProjectToModularTs } from './ts-modular.mjs';
@@ -107,26 +118,8 @@ export function writeJsonAtomic(filePath, data) {
  * several hundred megabytes of how the original was made, which a fork has no use for and would copy on the server's
  * thread.
  */
-export const COPY_LEAVES_OUT = new Set(['.wing/film']);
-
-/**
- * Copies the folder `src` into `dest`, but the folders named in `skipNames` wherever they lie and the paths of
- * `leaveOut`, from `src` with forward slashes.
- */
-export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups']), leaveOut = COPY_LEAVES_OUT, at = '') {
-  fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const rel = at ? `${at}/${entry.name}` : entry.name;
-    if (skipNames.has(entry.name) || leaveOut.has(rel)) continue;
-    const s = path.join(src, entry.name);
-    const d = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDirRecursiveSync(s, d, skipNames, leaveOut, rel);
-    } else if (entry.isFile()) {
-      fs.copyFileSync(s, d);
-    }
-  }
-}
+export const COPY_LEAVES_OUT = excluded;
+export { copyDirRecursiveSync, snapshotBytes };
 
 /** How long a deleted project waits in the recycle bin before it is emptied. */
 export const TRASH_DAYS = 30;
@@ -158,73 +151,123 @@ function slugifyId(prefix = 'wing-proj') {
   return `${clean}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function collectFilesForBackup(dir, relPrefix = '', out = Object.create(null)) {
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'backups' || entry.name === 'node_modules') continue;
-    // The pictures and clips of the game's builds (`build-film.mjs`) are no part of the game a snapshot keeps.
-    if (relPrefix === '.wing' && entry.name === 'film') continue;
-    const full = path.join(dir, entry.name);
-    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      collectFilesForBackup(full, rel, out);
-    } else if (entry.isFile()) {
-      const bytes = fs.readFileSync(full);
-      // Keep standard ZIP entries. Store media directly. Even PCM music can be expensive to deflate for little gain.
-      if (/\.(?:png|jpe?g|webp|avif|wav|ogg|mp[34]|m4a|webm|zip|gz|woff2)$/i.test(rel))
-        out[rel] = [bytes, { level: 0 }];
-      else if (/\.glb$/i.test(rel)) out[rel] = [bytes, { level: 1 }];
-      else out[rel] = bytes;
-    }
-  }
-  return out;
-}
-
-function runFileJob(workerData) {
+export function runFileJob(workerData, signal) {
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./workspace-worker.mjs', import.meta.url), { workerData, execArgv: [] });
-    let result;
+    const phase = new Int32Array(new SharedArrayBuffer(4));
+    const worker = new Worker(new URL('./workspace-worker.mjs', import.meta.url), {
+      workerData: { ...workerData, phase },
+      execArgv: []
+    });
+    const cancel = () => {
+      // Only interrupt disposable computation. A process owner must reap its child and a project reader
+      // may be repairing an interrupted commit. Both leave their protected section cooperatively.
+      if (Atomics.exchange(phase, 0, 1) === 0) void worker.terminate();
+      else worker.postMessage('stop');
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
+    let result, failure;
     worker.once('message', value => {
       result = value;
     });
-    worker.once('error', reject);
+    worker.once('error', error => {
+      failure = error;
+    });
     worker.once('exit', code => {
-      if (code || result === undefined) reject(new Error('工作区后台任务未完成'));
+      signal?.removeEventListener('abort', cancel);
+      if (signal?.aborted) reject(signal.reason);
+      else if (failure) reject(failure);
+      else if (code || result === undefined) reject(new Error('工作区后台任务未完成'));
       else resolve(result);
     });
   });
 }
 
+/** An editor follows one physical project across server restarts, never another folder with the same ID. */
+export function projectKey(project) {
+  const dir = fs.realpathSync.native(project.dir);
+  const { dev, ino } = fs.statSync(dir, { bigint: true });
+  return createHash('sha256')
+    .update(JSON.stringify([project.id, dir, String(dev), String(ino)]))
+    .digest('hex');
+}
+
 export class WorkspaceManager {
-  // Serialize large filesystem tasks per server. No idle thread, watcher or retained ZIP.
-  #files = Promise.resolve();
+  #files = workspaceFiles;
   #pendingCopies = new Map();
 
-  #enqueue(action) {
-    const task = this.#files.then(action);
-    this.#files = task.then(
-      () => {},
-      () => {}
-    );
-    return task;
+  get busy() {
+    return this.#files.busy || this.#pendingCopies.size > 0;
   }
 
-  async writableProject(projectId, onFork, { share = false, modular = true } = {}) {
+  async #run(dir, signal, action) {
+    const baseline = await this.#files.run(dir, 1, () => runFileJob({ op: 'measure', dir }, signal), signal);
+    return this.#files.run(dir, baseline.bytes, () => action(baseline), signal);
+  }
+
+  #intent(project, options) {
+    const parent = options.targetParentDir
+      ? path.resolve(String(options.targetParentDir).trim())
+      : this.getUserWorkspaceRoot();
+    return forkIntent(this.homeDir, projectKey(project), parent, options.operation, options.newTitle);
+  }
+
+  #recover(intent) {
+    const record = intent?.read();
+    if (!record) return;
+    const destDir = path.join(intent.root, record.id);
+    const copy = this.resolveProject(record.id);
+    if (!copy && !record.registered && intent.root !== this.getUserWorkspaceRoot()) {
+      const nextMeta = JSON.parse(fs.readFileSync(path.join(destDir, 'wing.project.json'), 'utf8'));
+      if (nextMeta.id !== record.id) throw new Error('原副本已更改。');
+      const published = this.#registerFork({ parentRoot: intent.root, destDir, external: true, nextMeta });
+      intent.registered();
+      return published;
+    }
+    if (!copy || copy.isTemplate || fs.realpathSync(copy.dir) !== fs.realpathSync(destDir))
+      throw new Error('副本已移动。');
+    intent.registered();
+    return this.decorateMeta(copy.dir, copy.storageSource, false);
+  }
+
+  operationTarget(id, operation) {
+    const source = this.requireProject(id);
+    if (!source.isTemplate) return source;
+    const intent = this.#intent(source, { operation });
+    const record = intent?.read();
+    if (!record) return;
+    const copy = this.requireProject(record.id);
+    if (!copy.isTemplate && fs.realpathSync(copy.dir) === fs.realpathSync(path.join(intent.root, record.id)))
+      return copy;
+  }
+
+  async writableProject(projectId, onFork, options = {}) {
+    const { share = false, modular = true, session, signal, operation } = { ...workspaceRequest(), ...options };
+    signal?.throwIfAborted();
     const project = this.requireProject(projectId);
     if (!project.isTemplate) return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
-    const key = JSON.stringify([projectId, project.dir, this.getUserWorkspaceRoot(), modular]);
-    if (share && this.#pendingCopies.has(key)) return this.#pendingCopies.get(key);
-    const task = this.duplicateProject({ sourceId: projectId, modular }).then(forked => {
-      onFork?.(projectId, forked);
-      return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
-    });
-    if (!share) return task;
-    this.#pendingCopies.set(key, task);
-    try {
-      return await task;
-    } finally {
-      this.#pendingCopies.delete(key);
+    const intent = this.#intent(project, { session, operation });
+    const earlier = this.#recover(intent);
+    if (earlier) return { id: earlier.id, dir: earlier.diskPath, autoForked: true, forkedProject: earlier };
+    const key = JSON.stringify([projectKey(project), this.getUserWorkspaceRoot(), modular, session ?? null]);
+    const shared = share || !!session;
+    let task = shared && this.#pendingCopies.get(key);
+    if (!task || task.controller.signal.aborted) {
+      const controller = new AbortController();
+      const intents = new Map();
+      task = { controller, users: 0, intents };
+      task.promise = this.duplicateProject({ sourceId: projectId, modular, intents, signal: controller.signal })
+        .then(forked => {
+          onFork?.(projectId, forked);
+          return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
+        })
+        .finally(() => {
+          if (this.#pendingCopies.get(key) === task) this.#pendingCopies.delete(key);
+        });
+      if (shared) this.#pendingCopies.set(key, task);
     }
+    if (intent) task.intents.set(operation, intent);
+    return subscribe(task, signal);
   }
 
   constructor({ templatesRoot, protectTemplates = true, homeDir }) {
@@ -351,7 +394,14 @@ export class WorkspaceManager {
     if (!project.isTemplate) {
       return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
     }
-    const forked = this.forkProject({ sourceId: project.id, onScaffoldModular: upgradeProjectToModularTs });
+    const intent = this.#intent(project, workspaceRequest());
+    const forked =
+      this.#recover(intent) ??
+      this.forkProject({
+        sourceId: project.id,
+        onScaffoldModular: upgradeProjectToModularTs,
+        intents: intent ? [intent] : []
+      });
     onFork?.(project.id, forked);
     return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
   }
@@ -377,6 +427,7 @@ export class WorkspaceManager {
       readOnly: Boolean(isTemplate),
       storageSource,
       diskPath: dir,
+      projectKey: projectKey({ id: meta.id, dir }),
       isModularTs: hasModularTs,
       backupCount,
       // A copy of a template keeps its fields, but only the template itself is shown as one.
@@ -544,43 +595,60 @@ export class WorkspaceManager {
     return { scratch, staging: path.join(scratch, plan.nextMeta.id) };
   }
 
-  #publishFork(plan, staging) {
+  #publishFork(plan, staging, intents) {
     this.#checkFork(plan);
+    const pending = [...intents];
+    for (const intent of pending) intent.reserve(staging, plan.nextMeta.id);
     fs.renameSync(staging, plan.destDir);
-    try {
-      return this.#registerFork(plan);
-    } catch (error) {
-      fs.renameSync(plan.destDir, staging);
-      throw error;
-    }
+    // Once visible, a project may already have other readers. Never move it back to disposable scratch.
+    const fork = this.#registerFork(plan);
+    for (const intent of pending) intent.registered();
+    return fork;
   }
 
   forkProject(options) {
     const plan = this.#planFork(options);
     const { scratch, staging } = this.#stageFork(plan);
     try {
+      const baseline = inputs(plan.srcDir);
       copyDirRecursiveSync(plan.srcDir, staging);
+      assertSame(baseline, inputs(staging));
+      assertSame(baseline, inputs(plan.srcDir));
       prepareCopy(staging, plan.nextMeta, options.onScaffoldModular);
-      saveBackup(staging, plan.nextMeta.id, '初始克隆基线');
-      return this.#publishFork(plan, staging);
+      saveBackup(staging, plan.nextMeta.id, '初始克隆基线', this.homeDir);
+      return this.#publishFork(plan, staging, options.intents ?? []);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
     }
   }
 
   async duplicateProject(options) {
+    const { signal } = { ...workspaceRequest(), ...options };
+    const intent = !options.intents
+      ? this.#intent(this.requireProject(options.sourceId), { ...workspaceRequest(), ...options })
+      : undefined;
+    const earlier = this.#recover(intent);
+    if (earlier) return earlier;
     const plan = this.#planFork(options);
-    return this.#enqueue(async () => {
+    return this.#run(plan.srcDir, signal, async baseline => {
+      const completed = this.#recover(intent);
+      if (completed) return completed;
       const { scratch, staging } = this.#stageFork(plan);
       try {
-        await runFileJob({
-          op: 'copy',
-          srcDir: plan.srcDir,
-          staging,
-          nextMeta: plan.nextMeta,
-          modular: options.modular
-        });
-        return this.#publishFork(plan, staging);
+        await runFileJob(
+          {
+            op: 'copy',
+            srcDir: plan.srcDir,
+            staging,
+            baseline,
+            home: this.homeDir,
+            nextMeta: plan.nextMeta,
+            modular: options.modular
+          },
+          signal
+        );
+        signal?.throwIfAborted();
+        return this.#publishFork(plan, staging, options.intents?.values() ?? (intent ? [intent] : []));
       } finally {
         await fs.promises.rm(scratch, { recursive: true, force: true, maxRetries: 3 });
       }
@@ -598,7 +666,7 @@ export class WorkspaceManager {
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     meta.title = cleanTitle;
     meta.updatedAt = new Date().toISOString();
-    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    writeJsonAtomic(metaPath, meta);
     return this.decorateMeta(info.dir, info.storageSource, false);
   }
 
@@ -804,20 +872,20 @@ export class WorkspaceManager {
   saveSnapshotBackup(projectId, label = '自动快照') {
     const info = this.resolveProject(projectId);
     if (!info || info.isTemplate) return null;
-    return saveBackup(info.dir, projectId, label);
+    return saveBackup(info.dir, projectId, label, this.homeDir);
   }
 
-  async snapshotProject(projectId, label = '自动快照') {
+  async snapshotProject(projectId, label = '自动快照', options = {}) {
     const info = this.resolveProject(projectId);
     if (!info || info.isTemplate) return null;
-    return this.#archive(info, { op: 'snapshot', label });
+    return this.#archive(info, { op: 'snapshot', label }, options);
   }
 
-  async exportBackup(projectId) {
-    return this.#archive(this.requireProject(projectId), { op: 'export' });
+  async exportBackup(projectId, options = {}) {
+    return this.#archive(this.requireProject(projectId), { op: 'export' }, options);
   }
 
-  #archive(info, job) {
+  #archive(info, job, { signal = workspaceRequest().signal, consume, manual = false }) {
     const dir = fs.realpathSync(info.dir);
     const current = () => {
       const project = this.requireProject(info.id);
@@ -825,17 +893,36 @@ export class WorkspaceManager {
         throw new Error('工作区已更改，请重试。');
       }
     };
-    return this.#enqueue(async () => {
+    return this.#run(dir, signal, async baseline => {
       current();
-      const result = await runFileJob({ ...job, dir, projectId: info.id });
+      const result = await runFileJob({ ...job, dir, baseline, projectId: info.id }, signal);
       current();
-      if (job.op === 'export') return result;
+      if (job.op === 'export') return consume ? consume(result) : result;
       // Only rotate the user's backups once this request still owns the project.
       const tmp = path.join(snapshotDirectory(dir), randomUUID() + '.tmp');
       try {
-        await fs.promises.writeFile(tmp, result, { flag: 'wx' });
+        await fs.promises.writeFile(tmp, result.bytes, { flag: 'wx' });
         current();
-        return publishBackup(dir, tmp, result.byteLength);
+        signal?.throwIfAborted();
+        const published = publishBackup(dir, tmp, result.bytes);
+        if (!manual) {
+          try {
+            const backups = path.dirname(tmp);
+            const { dev, ino } = fs.lstatSync(backups, { bigint: true });
+            await runFileJob({
+              op: 'rotate',
+              home: this.homeDir,
+              backups,
+              dev,
+              ino,
+              file: published.fileName,
+              sha256: result.sha256
+            });
+          } catch {
+            /* A verified snapshot survives a failed optional rotation. */
+          }
+        }
+        return published;
       } finally {
         fs.rmSync(tmp, { force: true });
       }
@@ -855,7 +942,7 @@ export function prepareCopy(dir, nextMeta, scaffold) {
 }
 
 export function backupBytes(dir) {
-  return zipSync(collectFilesForBackup(dir), { level: 6 });
+  return archive(dir);
 }
 
 function snapshotDirectory(dir) {
@@ -869,51 +956,25 @@ function snapshotDirectory(dir) {
   return backupsDir;
 }
 
-export function snapshotBytes(dir, projectId, label) {
-  const files = collectFilesForBackup(dir);
-  files['BACKUP_META.json'] = strToU8(
-    JSON.stringify(
-      {
-        projectId,
-        label,
-        createdAt: new Date().toISOString()
-      },
-      null,
-      2
-    )
-  );
-
-  return zipSync(files, { level: 6 });
-}
-
-export function saveBackup(dir, projectId, label) {
+export function saveBackup(dir, projectId, label, home) {
   const tmp = path.join(snapshotDirectory(dir), randomUUID() + '.tmp');
   const bytes = snapshotBytes(dir, projectId, label);
   try {
     fs.writeFileSync(tmp, bytes, { flag: 'wx' });
-    return publishBackup(dir, tmp, bytes.byteLength);
+    return publishBackup(dir, tmp, bytes, home);
   } finally {
     fs.rmSync(tmp, { force: true });
   }
 }
 
-function publishBackup(dir, tmp, bytes) {
+function publishBackup(dir, tmp, bytes, home) {
   const backupsDir = snapshotDirectory(dir);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const fileName = `snapshot-${stamp}.zip`;
+  const fileName = 'snapshot-' + stamp + '-' + randomUUID() + '.zip';
   fs.renameSync(tmp, path.join(backupsDir, fileName));
-  // Keep latest 10 snapshots so disk usage stays tiny
-  const allSnaps = fs
-    .readdirSync(backupsDir)
-    .filter(f => f.endsWith('.zip'))
-    .sort();
-  while (allSnaps.length > 10) {
-    const oldest = allSnaps.shift();
-    if (oldest) {
-      try {
-        fs.unlinkSync(path.join(backupsDir, oldest));
-      } catch {}
-    }
-  }
-  return { fileName, bytes };
+  // Rotation is optional. A bad ledger must never undo a verified snapshot or delete unknown archives.
+  try {
+    if (home) rememberBackup(home, backupsDir, fileName, digest(bytes));
+  } catch {}
+  return { fileName, bytes: bytes.byteLength };
 }

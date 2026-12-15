@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workbenchFetch as fetch } from './workbench/request';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorProps } from './RetroWorkspace';
 import { Icon } from './RetroIcon';
@@ -33,6 +34,13 @@ import {
 
 const transferKey = 'application/x-wing-component';
 type Drag = { pointer: number; box: Box; frame: Frame; start: Position; next: Layout; resize: boolean };
+export type LayoutCheckpoint = {
+  history: ReturnType<typeof startHistory>;
+  selected: string;
+  device: string;
+  zoom: number;
+  sets: Record<string, Masks>;
+};
 type Props = EditorProps & {
   layout: Layout;
   origin: string;
@@ -42,6 +50,7 @@ type Props = EditorProps & {
 const devices = ['390×844', '360×640', '768×1024', '844×390', '1280×720', '1920×1080'];
 
 export function RetroLayout({
+  memory,
   project,
   layout,
   origin,
@@ -52,21 +61,24 @@ export function RetroLayout({
   onSaved,
   onRefresh
 }: Props) {
+  const [saved] = useState(() =>
+    memory?.layout && JSON.stringify(memory.layout.history.draft) === JSON.stringify(layout) ? memory.layout : undefined
+  );
   const [base, setBase] = useState(layout);
-  const [history, update] = useState(() => startHistory(layout));
+  const [history, update] = useState(() => saved?.history ?? startHistory(layout));
   const [transient, show] = useState<Layout | null>(null);
   const draft = transient ?? history.draft;
-  const [selected, select] = useState('');
+  const [selected, select] = useState(saved?.selected ?? '');
   const [conflicted, conflict] = useState(false);
   const [raw, render] = useState<Frame | null>(null);
-  const [device, setDevice] = useState('');
-  const [sets, setLayers] = useState<Record<string, Masks>>({});
+  const [device, setDevice] = useState(saved?.device ?? '');
+  const [sets, setLayers] = useState<Record<string, Masks>>(saved?.sets ?? {});
   const [library, stash] = useState<Widget[]>([]);
   const [brush, remember] = useState<Brush>();
   const [switching, transition] = useState(false);
   const [playing, play] = useState(false);
   const [snap, grid] = useState(false);
-  const [zoom, magnify] = useState(1);
+  const [zoom, magnify] = useState(saved?.zoom ?? 1);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const [stageError, warn] = useState('');
@@ -82,6 +94,11 @@ export function RetroLayout({
   const drag = useRef<Drag | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(base);
+  useLayoutEffect(() => {
+    // A rejected save, a drag preview or explicit discard must not become a restore point.
+    if (memory && !dirty && !busy && !transient && !conflicted)
+      memory.layout = { history, selected, sets, device, zoom };
+  }, [memory, history, dirty, busy, transient, conflicted, selected, sets, device, zoom]);
   const scene = raw?.currentScene;
   const size = { width: raw?.designWidth || project.width, height: raw?.designHeight || project.height };
   const [vw, vh] = device ? device.split('×').map(Number) : [size.width, size.height];
@@ -328,6 +345,11 @@ export function RetroLayout({
       const data = await response.json();
       if (response.status === 409 && data.code === 'LAYOUT_CONFLICT') conflict(true);
       if (!response.ok) throw Error(data.error || '布局保存失败');
+      if (
+        !data.layout ||
+        (data.autoForked ? !project.isTemplate || data.projectId === project.id : data.projectId !== project.id)
+      )
+        throw Error('无法核实保存目标，布局草稿已保留。');
       conflict(false);
       setBase(data.layout);
       update(prev => ({ ...prev, draft: data.layout }));

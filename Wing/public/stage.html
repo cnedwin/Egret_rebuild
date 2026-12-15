@@ -472,6 +472,7 @@
 
   <script type="module">
     const params = new URLSearchParams(location.search);
+    const stage = params.get('wingStage');
     const projectId = params.get('project') || 'inkfeather-seven';
     const rev = params.get('t') || Date.now();
     const inspectLayer = document.getElementById('inspect-layer');
@@ -595,7 +596,7 @@
               lockedEntityId = null;
               renderReticles();
               window.parent.postMessage({
-                source: 'egret-wing-stage',
+                source: 'egret-wing-stage', ...(stage ? { stage } : {}),
                 type: 'layout-updated',
                 layout: out.layout
               }, '*');
@@ -725,7 +726,7 @@
           entity: mark.entity
         }));
       window.parent.postMessage({
-        source: 'egret-wing-stage',
+        source: 'egret-wing-stage', ...(stage ? { stage } : {}),
         type: 'marks-changed',
         strokes: marks.filter(mark => mark.kind === 'stroke').length,
         pins
@@ -767,7 +768,7 @@
       drawing = null;
       inspectLayer.classList.remove('marking');
       renderReticles();
-      window.parent.postMessage({ source: 'egret-wing-stage', type: 'edit-tool-changed', tool: editTool }, '*');
+      window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type: 'edit-tool-changed', tool: editTool }, '*');
     }
 
     window.addEventListener('resize', renderMarks);
@@ -816,7 +817,7 @@
           renderReticles();
           const hit = ctrl.getEntityScreenBoxes().find(b => b.id === added.prop.id) || null;
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'layout-updated',
             layout: added.layout,
             placedKind: kind,
@@ -830,7 +831,7 @@
       lockedEntityId = hit ? hit.id : null;
       renderReticles();
       window.parent.postMessage({
-        source: 'egret-wing-stage',
+        source: 'egret-wing-stage', ...(stage ? { stage } : {}),
         type: 'entity-selected',
         entity: hit
       }, '*');
@@ -898,7 +899,7 @@
       if (finished.moved && ctrl) {
         const updatedBox = ctrl.getEntityScreenBoxes().find(b => b.id === finished.id) || null;
         window.parent.postMessage({
-          source: 'egret-wing-stage',
+          source: 'egret-wing-stage', ...(stage ? { stage } : {}),
           type: 'layout-updated',
           layout: ctrl.getLayout(),
           entity: updatedBox
@@ -925,7 +926,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
-        window.parent.postMessage({ source: 'egret-wing-stage', type: 'hotkey-spark' }, '*');
+        window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type: 'hotkey-spark' }, '*');
         return;
       }
       if (e.key === 'Escape' && editTool.startsWith('mark:')) {
@@ -942,7 +943,7 @@
           lockedEntityId = null;
           renderReticles();
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'layout-updated',
             layout: out.layout
           }, '*');
@@ -952,6 +953,8 @@
 
     // A scene switch may be asynchronous. Keep the edits that follow it on the new screen.
     const retro = params.get('retro') === '1' && params.get('draft') === '1' && window.parent !== window;
+    // One pending application per slot. A lost acknowledgement can only replay its receipt.
+    const delivery = new Map();
     let applyingLayout;
     window.addEventListener('message', async (e) => {
       if (e.source !== window.parent) return;
@@ -962,7 +965,7 @@
       if (retro) {
         if (msg.type !== 'retro-apply' || !Number.isSafeInteger(msg.requestId)) return;
         const apply = async () => {
-          const response = { source: 'egret-wing-stage', type: 'retro-frame', requestId: msg.requestId };
+          const response = { source: 'egret-wing-stage', ...(stage ? { stage } : {}), type: 'retro-frame', requestId: msg.requestId };
           try {
             const firstTick = ctrl.runtime.frameCount;
             Object.assign(response, await ctrl.applyRetroLayout(msg));
@@ -1004,7 +1007,22 @@
       } else if (msg.type === 'set-lowend-sim') {
         ctrl.setLowEndSim(Boolean(msg.enabled));
       } else if (msg.type === 'slot-update') {
-        await ctrl.setSlot(msg.slotId, msg.url);
+        if (params.has('rev') || params.has('draft')) return;
+        if (!stage) return void (await ctrl.setSlot(msg.slotId, msg.url));
+        if (msg.stage !== stage || !msg.operationId || !Number.isSafeInteger(msg.seq)) return;
+        const { slotId, operationId, epoch, seq } = msg;
+        const prior = delivery.get(slotId);
+        if (prior && epoch === prior.epoch && prior.seq > seq) return;
+        if (prior?.operationId !== operationId) {
+          const result = Promise.resolve().then(() => ctrl.setSlot(slotId, msg.url, operationId)).catch(() => ({ state: 'failed' }));
+          delivery.set(slotId, { epoch, seq, operationId, result });
+        }
+        const result = await delivery.get(slotId).result;
+        if (delivery.get(slotId)?.operationId !== operationId) return;
+        window.parent.postMessage({
+          source: 'egret-wing-stage', type: 'slot-delivery', stage, slotId, operationId,
+          state: result?.state ?? 'received'
+        }, e.origin === 'null' ? '*' : e.origin);
       } else if (msg.type === 'set-paused') {
         scrubOverlay.classList.remove('visible');
         ctrl.setPaused(!!msg.paused);
@@ -1040,14 +1058,14 @@
           renderReticles();
           const selBox = (added.boxes || []).find(b => b.id === added.widget.id) || null;
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'layout-updated',
             layout: added.layout,
             placedKind: `ui:${msg.kind}`
           }, '*');
           if (selBox) {
             window.parent.postMessage({
-              source: 'egret-wing-stage',
+              source: 'egret-wing-stage', ...(stage ? { stage } : {}),
               type: 'entity-selected',
               entity: selBox
             }, '*');
@@ -1060,13 +1078,13 @@
           renderReticles();
           const selBox = (updated.boxes || []).find(b => b.id === updated.widget.id) || null;
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'layout-updated',
             layout: updated.layout
           }, '*');
           if (selBox) {
             window.parent.postMessage({
-              source: 'egret-wing-stage',
+              source: 'egret-wing-stage', ...(stage ? { stage } : {}),
               type: 'entity-selected',
               entity: selBox
             }, '*');
@@ -1082,7 +1100,7 @@
           lockedEntityId = added.prop.id;
           renderReticles();
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'layout-updated',
             layout: added.layout,
             placedKind: msg.kind
@@ -1121,7 +1139,7 @@
         const replay = await ctrl.replayRecentInputs(seconds, requested);
         if (replay && msg.broadcastToCompare) {
           window.parent.postMessage({
-            source: 'egret-wing-stage',
+            source: 'egret-wing-stage', ...(stage ? { stage } : {}),
             type: 'forward-compare-replay',
             seconds,
             replay
@@ -1141,7 +1159,7 @@
       } else if (msg.type === 'capture-marked') {
         const frame = await composeMarkedFrame();
         window.parent.postMessage({
-          source: 'egret-wing-stage',
+          source: 'egret-wing-stage', ...(stage ? { stage } : {}),
           type: 'marked-frame',
           requestId: msg.requestId,
           ...(frame || { error: '没能读取舞台画面' })
@@ -1149,7 +1167,7 @@
       } else if (msg.type === 'capture-moment') {
         const captured = await ctrl.captureNow(msg.label || '灵感瞬间');
         window.parent.postMessage({
-          source: 'egret-wing-stage',
+          source: 'egret-wing-stage', ...(stage ? { stage } : {}),
           type: 'moment-captured',
           requestId: msg.requestId,
           captured
@@ -1172,7 +1190,7 @@
           restoreStorage(kept);
         }
         window.parent.postMessage({
-          source: 'egret-wing-stage',
+          source: 'egret-wing-stage', ...(stage ? { stage } : {}),
           type: 'audit-result',
           requestId: msg.requestId,
           report,
@@ -1193,7 +1211,7 @@
         if (['Shift', 'Control', 'Meta', 'Alt', 'Tab'].includes(e.key)) return;
         window.removeEventListener('keydown', tried, true);
         window.removeEventListener('pointerdown', tried, true);
-        window.parent.postMessage({ source: 'egret-wing-stage', type: 'draft-input' }, '*');
+        window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type: 'draft-input' }, '*');
       };
       window.addEventListener('keydown', tried, true);
       window.addEventListener('pointerdown', tried, true);
@@ -1244,7 +1262,7 @@
       if (params.get('draft') === '1') console.warn('STAGE_BOOT_ERR:', window.__stageBootError);
       else console.error('STAGE_BOOT_ERR:', window.__stageBootError);
       window.parent.postMessage({
-        source: 'egret-wing-stage',
+        source: 'egret-wing-stage', ...(stage ? { stage } : {}),
         type: 'runtime-error',
         message: window.__stageBootError
       }, '*');

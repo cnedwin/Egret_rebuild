@@ -109,6 +109,19 @@ if (args[0] === 'apple') {
   console.log(`   无感 MCP 端点 : ${app.url}/mcp`);
   console.log(`========================================================\n`);
 
+  // An ordinary terminal close follows the same editor and task checks as an update.
+  // Older application slots do not implement this handshake. Keep their existing signal behavior.
+  if (typeof app.shutdown === 'function') {
+    process.on('SIGINT', async () => {
+      try {
+        if (await app.shutdown()) process.exit(0);
+        else console.warn('请先保存窗口中的草稿并等待工作完成，然后再退出。');
+      } catch {
+        console.warn('无法确认工作台已安全关闭，请检查窗口和正在执行的任务。');
+      }
+    });
+  }
+
   if (!noOpen) {
     const openCmd =
       process.platform === 'win32'

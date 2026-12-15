@@ -65,15 +65,31 @@
     const dot = document.getElementById('ws-dot');
     const statusEl = document.getElementById('hud-status');
 
+    let stage, boot, versions, epoch, cursor = 0;
+    const latest = new Map();
+    const applied = new Map();
+    function deliver(item) {
+      latest.set(item.slotId, item);
+      if (!boot || applied.get(item.slotId) === item.operationId) return;
+      const needed = applied.has(item.slotId) || (boot[item.slotId] ?? null) !== item.url ||
+        (versions?.[item.slotId] && versions[item.slotId] !== item.operationId);
+      applied.set(item.slotId, item.operationId);
+      if (needed) postStage({ ...item, type: 'slot-update', stage });
+    }
+
     function mountProject(id) {
       currentProject = id;
-      iframe.src = '/stage.html?project=' + encodeURIComponent(id) + '&t=' + Date.now();
+      stage = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      boot = undefined;
+      applied.clear();
+      latest.clear();
+      iframe.src = '/stage.html?project=' + encodeURIComponent(id) + '&wingStage=' + stage;
       statusEl.textContent = '📱 真机联调 · ' + id;
     }
     mountProject(currentProject);
 
     function postStage(msg) {
-      iframe.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, '*');
+      iframe.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, location.origin);
     }
 
     document.getElementById('restart-fab').addEventListener('click', () => {
@@ -95,17 +111,22 @@
 
     window.addEventListener('message', (ev) => {
       const data = ev.data;
-      if (data && data.source === 'egret-wing-stage' && data.type === 'slot-reload') {
+      if (ev.origin !== location.origin || ev.source !== iframe.contentWindow ||
+          data?.source !== 'egret-wing-stage' || data.stage !== stage) return;
+      if (data.type === 'ready') {
+        boot = data.slotBoot ?? {};
+        versions = data.slotVersions;
+        for (const item of latest.values()) deliver(item);
+      } else if (data.type === 'slot-reload') {
         mountProject(currentProject);
       }
     });
 
     function connectWs() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(proto + '//' + location.host + '/ws?project=' + encodeURIComponent(currentProject));
+      const ws = new WebSocket(proto + '//' + location.host + '/ws?project=' + encodeURIComponent(currentProject) + '&sync=1');
       ws.onopen = () => {
-        dot.classList.remove('offline');
-        statusEl.textContent = '📱 真机 0ms 跨屏同步中 · ' + currentProject;
+        statusEl.textContent = '正在同步素材 · ' + currentProject;
       };
       ws.onclose = () => {
         dot.classList.add('offline');
@@ -115,18 +136,26 @@
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.event === 'project-forked' && msg.sourceId === currentProject && msg.forked?.id) {
-            currentProject = msg.forked.id;
-            mountProject(currentProject);
-            statusEl.textContent = '📱 已跟随切换至新副本 · ' + currentProject;
+          if (msg.projectId !== currentProject || ws.readyState !== WebSocket.OPEN) return;
+          if (msg.event === 'slot-snapshot') {
+            epoch = msg.epoch;
+            cursor = msg.seq;
+            latest.clear();
+            for (const item of msg.slots) deliver(item);
+            dot.classList.remove('offline');
+            statusEl.textContent = '📱 真机跨屏同步中 · ' + currentProject;
+          } else if (msg.event === 'slot-watermark') {
+            if (epoch !== msg.epoch || msg.seq > cursor) ws.close();
           } else if (msg.event === 'tuning-live' && msg.projectId === currentProject) {
-            // 0ms real-time slider sync from PC to mobile!
             postStage({ type: 'tuning-patch', patch: msg.patch });
             statusEl.textContent = '🎛️ 已同步电脑滑块微调';
           } else if (msg.event === 'slot-updated' && msg.projectId === currentProject) {
-            postStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
+            if (msg.epoch !== epoch || msg.seq > cursor + 1) return ws.close();
+            if (msg.seq <= cursor) return;
+            cursor = msg.seq;
+            deliver(msg);
           } else if (msg.event === 'project-updated' && msg.projectId === currentProject) {
-            if (msg.reason !== 'tuning-updated') mountProject(currentProject);
+            if (!['tuning-updated', 'renamed', 'roadmap'].includes(msg.reason)) mountProject(currentProject);
           }
         } catch {}
       };

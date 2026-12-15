@@ -2,10 +2,12 @@
 // The server's TypeScript handling without TypeScript at run time: sucrase removes the types, acorn reads the
 // JavaScript left and finds what a module imports. These hold what the bundler, the rollback and the preview read.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { WebSocket } from 'ws';
 import {
   applySurgicalPatches,
   bundleModularTsProject,
@@ -202,6 +204,211 @@ test('the preview finds every literal import of a module, and none in one that d
   assert.deepEqual(importedSpecifiers("import a from './a.mjs';\nconst = ;\n"), []);
 });
 
+async function documentFixture(t, projectId) {
+  const root = project({
+    ['games/' + projectId + '/wing.project.json']: JSON.stringify({
+      id: projectId,
+      title: 'Story',
+      revision: 1,
+      updatedAt: 'v1'
+    }),
+    ['games/' + projectId + '/tuning.json']: '{"parameters":[]}',
+    ['games/' + projectId + '/game.mjs']: "import './src/main.ts';",
+    ['games/' + projectId + '/src/main.ts']: 'export const score = 0;\n'
+  });
+  const gamesRoot = path.join(root, 'games');
+  const homeDir = path.join(root, 'home');
+  let app;
+  t.after(async () => {
+    try {
+      await app?.close();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+  app = await createWingServer({ gamesRoot, homeDir, port: 0, protectTemplates: true });
+  return { app, dir: path.join(gamesRoot, projectId), projects: path.join(homeDir, 'projects') };
+}
+
+test('the title projection loads and renames only project metadata without refreshing TS tooling', async t => {
+  const { app, dir } = await documentFixture(t, 'story');
+  const url = app.url + '/api/projects/story';
+  const headers = { 'x-wing-projection': 'title', 'Content-Type': 'application/json' };
+  const get = async () => {
+    const response = await fetch(url, { headers });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const rename = (title, extra) =>
+    fetch(url + '/rename', { method: 'POST', headers: extra, body: JSON.stringify({ title }) });
+  const original = await get();
+  const { projectKey } = original.project;
+  assert.ok(projectKey);
+  assert.deepEqual(original, { project: { id: 'story', projectKey, title: 'Story', revision: 1, updatedAt: 'v1' } });
+  assert.equal(fs.existsSync(path.join(dir, 'tsconfig.json')), false);
+  const stale = await rename('Wrong project', { ...headers, 'x-wing-project-key': '0'.repeat(64) });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await get(), original);
+  const response = await rename('Second', { ...headers, 'x-wing-project-key': projectKey });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(Object.keys(result), ['project']);
+  assert.notEqual(result.project.updatedAt, 'v1');
+  assert.deepEqual(result.project, { ...original.project, title: 'Second', updatedAt: result.project.updatedAt });
+  assert.deepEqual(await get(), { project: result.project });
+  assert.equal(fs.existsSync(path.join(dir, 'tsconfig.json')), false);
+  const beforeRead = fs.readdirSync(dir, { recursive: true }).sort();
+  assert.equal((await fetch(url)).status, 200);
+  assert.deepEqual(fs.readdirSync(dir, { recursive: true }).sort(), beforeRead);
+  const legacy = await (await rename('Third', { 'Content-Type': 'application/json' })).json();
+  assert.ok(legacy.workspace && legacy.projects.some(p => p.id === 'story' && p.title === 'Third'));
+  assert.equal(legacy.bundle.project.title, 'Third');
+  assert.equal(legacy.bundle.project.projectKey, projectKey);
+  assert.equal(fs.existsSync(path.join(dir, 'tsconfig.json')), true);
+});
+
+async function bibleFixture(t, projectId = 'five-lanterns') {
+  const { app, dir, projects } = await documentFixture(t, projectId);
+  const read = async id => (await fetch(app.url + '/api/projects/' + id)).json();
+  const save = async (body, status) => {
+    const response = await fetch(app.url + '/api/memory/bible', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    assert.equal(response.status, status, result.error || 'Unexpected bible save status');
+    return result;
+  };
+  const { project: loaded, bible } = await read(projectId);
+  const draft = { projectId, projectKey: loaded.projectKey, baseBible: bible, content: '# 第一幕\r\n' };
+  return { app, read, save, draft, file: path.join(dir, '.wing', 'bible.md'), projects };
+}
+
+test('a bible save must name a project and supply both guards or neither, before any template copy', async t => {
+  const { save, draft, projects } = await bibleFixture(t);
+  const { projectId, projectKey, baseBible, content } = draft;
+  for (const body of [
+    { content },
+    { projectId, content, projectKey },
+    { projectId, content, baseBible },
+    { ...draft, projectKey: '' },
+    { ...draft, baseBible: null },
+    { ...draft, content: null }
+  ])
+    await save(body, 400);
+  await save({ ...draft, projectId: 'missing' }, 404);
+  assert.equal((await save({ ...draft, baseBible: 'stale' }, 409)).code, 'BIBLE_CONFLICT');
+  assert.equal((await save({ ...draft, projectKey: '0'.repeat(64) }, 409)).code, 'PROJECT_CHANGED');
+  assert.deepEqual(fs.readdirSync(projects), []);
+});
+
+test('a guarded template bible save identifies the copy without redirecting other editors', async t => {
+  const { app, read, save, draft, file, projects } = await bibleFixture(t);
+  const socket = new WebSocket(app.url.replace(/^http/, 'ws') + '/ws', { origin: app.url });
+  const events = [];
+  socket.on('message', raw => events.push(JSON.parse(raw)));
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+  const result = await save(draft, 200);
+  socket.close();
+  await once(socket, 'close');
+  assert.equal(result.autoForked, true);
+  assert.deepEqual(fs.readdirSync(projects), [result.projectId]);
+  assert.equal(fs.existsSync(file), false);
+  const copy = await read(result.projectId);
+  assert.notEqual(result.projectKey, draft.projectKey);
+  assert.equal(result.projectKey, copy.project.projectKey);
+  assert.equal(result.bundle.project.projectKey, result.projectKey);
+  assert.equal(result.bundle.project.id, result.projectId);
+  assert.equal(result.bundle.bible, draft.content);
+  assert.equal(copy.bible, draft.content);
+  assert.equal(result.bible, draft.content);
+  assert.ok(events.some(e => e.event === 'project-created' && e.projectId === result.projectId));
+  assert.ok(!events.some(e => e.event === 'project-forked'));
+});
+
+test('a stale bible draft cannot overwrite an external edit or the same ID in another directory', async t => {
+  const { save, draft, file, read, projects } = await bibleFixture(t, 'story');
+  const saved = await save(draft, 200);
+  const external = '# 第一幕\n';
+  fs.writeFileSync(file, external);
+  const edit = { ...draft, baseBible: saved.bible, content: '' };
+  const conflicting = await save(edit, 409);
+  assert.equal(conflicting.code, 'BIBLE_CONFLICT');
+  assert.equal(conflicting.currentBible, external);
+  assert.equal(conflicting.projectKey, draft.projectKey);
+  assert.equal(fs.readFileSync(file, 'utf8'), external);
+  assert.equal(saved.projectId, draft.projectId);
+  assert.equal(saved.projectKey, draft.projectKey);
+  assert.equal(saved.bible, draft.content);
+  const other = path.join(projects, draft.projectId);
+  fs.cpSync(path.dirname(path.dirname(file)), other, { recursive: true });
+  const current = await read(draft.projectId);
+  assert.notEqual(current.project.projectKey, draft.projectKey);
+  assert.equal((await save({ ...edit, baseBible: external }, 409)).code, 'PROJECT_CHANGED');
+  const next = path.join(other, '.wing', 'bible.md');
+  assert.equal(fs.readFileSync(next, 'utf8'), external);
+  const cleared = await save({ ...edit, projectKey: current.project.projectKey, baseBible: external }, 200);
+  assert.equal(cleared.bible, '');
+  assert.equal(fs.readFileSync(next, 'utf8'), '');
+  assert.equal(fs.readFileSync(file, 'utf8'), external);
+});
+
+test('a bible save never follows a redirected project metadata directory', async t => {
+  const { save, draft, file, projects } = await bibleFixture(t, 'story');
+  const outside = path.join(projects, 'unrelated');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.dirname(file), 'junction');
+  await save(draft, 409);
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('an incomplete or corrupt historical revision cannot overwrite a live game', async t => {
+  const { app, dir, projects } = await documentFixture(t, 'story');
+  const file = path.join(dir, 'src/main.ts');
+  const original = fs.readFileSync(file);
+  const saved = app.memory.saveRevisionSnapshot('story', {
+    revision: 1,
+    tuning: { parameters: [] },
+    code: 'export const a=1;'
+  });
+  const history = path.join(dir, '.wing/revisions.json');
+  const rollback = async body =>
+    fetch(app.url + '/api/projects/story/rollback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ revision: 1, ...body })
+    });
+  for (const snapshot of [
+    { ...saved, sourceFiles: {} },
+    { ...saved, coverage: 'damaged' },
+    { ...saved, coverage: undefined }
+  ]) {
+    fs.writeFileSync(history, JSON.stringify({ revisions: [snapshot] }));
+    assert.equal((await rollback({})).status, 409);
+    assert.deepEqual(fs.readFileSync(file), original);
+    assert.deepEqual(fs.readdirSync(projects), []);
+  }
+  const preview = await rollback({ copy: true, preview: true });
+  assert.equal(preview.status, 200);
+  const scope = await preview.json();
+  assert.equal(scope.preview, true);
+  assert.equal(scope.requiresCopy, true);
+  assert.ok(scope.baseline);
+  fs.writeFileSync(file, 'export const newer = true;');
+  assert.equal((await rollback({ copy: true, baseline: scope.baseline })).status, 409);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'export const newer = true;');
+  fs.writeFileSync(file, original);
+  assert.deepEqual(fs.readdirSync(projects), []);
+  const copy = await rollback({ copy: true });
+  assert.equal(copy.status, 200);
+  const data = await copy.json();
+  assert.notEqual(data.bundle.project.id, 'story');
+  assert.deepEqual(fs.readFileSync(file), original);
+  assert.deepEqual(fs.readFileSync(path.join(data.bundle.project.diskPath, 'src/main.ts')), original);
+});
+
 test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible auto-forks read-only templates', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-rollback-bible-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -241,6 +448,7 @@ test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible
   const rev1 = (await saveFileRes.json()).bundle.project.revision;
 
   fs.writeFileSync(path.join(forkedDir, helperRel), 'export const VERSION_TAG = "v2-mutated";\n', 'utf8');
+  fs.writeFileSync(path.join(forkedDir, 'src', 'water.wgsl'), 'shader');
   fs.writeFileSync(path.join(forkedDir, 'src', 'extra-temp.ts'), 'export const TEMP = 999;\n', 'utf8');
   fs.writeFileSync(path.join(forkedDir, 'src', 'main.ts'), v1Main + '\n// v2 comment\n', 'utf8');
 
@@ -253,7 +461,8 @@ test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible
   assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'main.ts')), true);
   assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'main.ts'), 'utf8'), v1Main);
   assert.equal(fs.readFileSync(path.join(forkedDir, helperRel), 'utf8'), 'export const VERSION_TAG = "v1-modular";\n');
-  assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'extra-temp.ts')), false);
+  assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'extra-temp.ts'), 'utf8'), 'export const TEMP = 999;\n');
+  assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'water.wgsl'), 'utf8'), 'shader');
   assert.match(fs.readFileSync(path.join(forkedDir, 'game.mjs'), 'utf8'), /import '\.\/src\/main\.ts'/);
 });
 

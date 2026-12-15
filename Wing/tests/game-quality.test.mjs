@@ -611,13 +611,13 @@ test(".wing/ keeps what Wing writes there and loses the agent's scratch work and
   }
   assert.ok(!fs.existsSync(path.join(dir, '.wing', 'scratch')));
   assert.ok(!fs.existsSync(path.join(dir, '.wing', 'agent-shots')));
-  // The first pictures in their order and the latest snapshots are kept.
+  // Only the owner of an automatic snapshot may rotate it. Unregistered archives all survive.
   const shots = left.filter(file => file.startsWith('.wing/shots/'));
   assert.equal(shots.length, KEPT_SHOTS);
   assert.ok(shots.includes('.wing/shots/1-screen.png') && !shots.includes(`.wing/shots/${KEPT_SHOTS + 1}-screen.png`));
   const backups = left.filter(file => file.startsWith('.wing/backups/'));
-  assert.equal(backups.length, KEPT_BACKUPS);
-  assert.ok(!backups.includes('.wing/backups/snapshot-2026-12-01.zip'));
+  assert.equal(backups.length, KEPT_BACKUPS + 2);
+  assert.ok(backups.includes('.wing/backups/snapshot-2026-12-01.zip'));
   assert.ok(backups.includes(`.wing/backups/snapshot-2026-12-${KEPT_BACKUPS + 2}.zip`));
   // A second pass finds nothing more.
   assert.deepEqual(cleanWingFolder(dir), []);

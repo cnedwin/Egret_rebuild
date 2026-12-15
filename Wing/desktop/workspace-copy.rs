@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Copy an unpublished project into a private, fresh staging directory.
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,7 +11,14 @@ fn copy_tree(root: &Path, source: &Path, target: &Path) -> io::Result<()> {
         let entry = entry?;
         let name = entry.file_name();
         let from = entry.path();
-        if name == OsStr::new("backups") || from.strip_prefix(root) == Ok(Path::new(".wing/film")) {
+        let relative = from.strip_prefix(root);
+        if relative == Ok(Path::new(".wing/backups"))
+            || relative == Ok(Path::new(".wing/film"))
+            || relative == Ok(Path::new(".wing/scratch"))
+            || relative == Ok(Path::new(".wing/studio"))
+            || relative == Ok(Path::new(".git"))
+            || relative == Ok(Path::new("node_modules"))
+        {
             continue;
         }
         let to = target.join(name);
@@ -62,6 +68,7 @@ mod tests {
         let target = home.join("copy");
         fs::create_dir_all(source.join(".wing/film"))?;
         fs::create_dir_all(source.join("art/backups"))?;
+        fs::create_dir_all(source.join(".wing/backups"))?;
         fs::write(source.join("art/cast.png"), [0, 255])?;
         #[cfg(unix)]
         std::os::unix::fs::symlink(&home, source.join("loop"))?;
@@ -69,7 +76,8 @@ mod tests {
         duplicate(&source, &target)?;
         assert!(!target.join("loop").exists());
         assert!(!target.join(".wing/film").exists());
-        assert!(!target.join("art/backups").exists());
+        assert!(target.join("art/backups").is_dir());
+        assert!(!target.join(".wing/backups").exists());
         fs::write(source.join("art/cast.png"), [1])?;
         assert!(duplicate(&source, &target).is_err());
         assert_eq!(fs::read(target.join("art/cast.png"))?, [0, 255]);
