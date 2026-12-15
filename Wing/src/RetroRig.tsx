@@ -1440,7 +1440,7 @@ function RigEditor({
               onClick={() => {
                 setPlaying(false);
                 try {
-                  setReview(view?.review(clip, skin));
+                  setReview(view?.review(clip, skin, bone));
                 } catch (error) {
                   setHint(message(error));
                 }

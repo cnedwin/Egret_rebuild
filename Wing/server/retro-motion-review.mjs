@@ -7,13 +7,13 @@ import { TableAdviceError } from './table-advice.mjs';
 
 const round = x => Math.round(x * 1e6) / 1e6;
 const invalid = () => new TableAdviceError(400, 'MOTION_REFERENCE', '请使用已保存的 0.2 到 12 秒动作，并保持原时长。');
-export function reviewMotion(source, animation, skin) {
+export function reviewMotion(source, animation, skin, focus) {
   const rig = createBonesRig(
     { ...source.document, animations: { draft: animation } },
     source.atlasText ?? { pages: [], regions: [] }
   );
   try {
-    return sampleMotion(rig, 'draft', skin);
+    return sampleMotion(rig, 'draft', skin, animation, focus);
   } catch (error) {
     if (error instanceof RangeError) throw new TableAdviceError(400, 'MOTION_GEOMETRY', error.message);
     throw error;
@@ -69,7 +69,7 @@ function bakeRotation(duration, anchors, sample) {
   return points.filter((_, i) => selected[i]);
 }
 
-// Share only thirteen local angles, never attachment names, event payloads or other tracks.
+// Share local angles and anonymous measurements. Do not forward marker names or payloads.
 // Corrections are deltas. On the copy only the chosen rotation is baked at 60 Hz.
 export function correctionPlan(source, reference, bone, seconds, skin) {
   const doc = source.document;
@@ -108,11 +108,22 @@ export function correctionPlan(source, reference, bone, seconds, skin) {
   const sample = (r, animation, time) => r.pose({ animation, time }).bones[0].rotation;
   const base = build([{}]);
   const rotation = Array.from({ length: 13 }, (_, i) => round(sample(base, 'original', (duration * i) / 12)));
-  const report = reviewMotion(source, original, skin);
+  const report = reviewMotion(source, original, skin, bone);
+  const direction = report.direction;
+  const timing = direction && {
+    marks: direction.marks,
+    peakTime: direction.peakTime,
+    excursionDegrees: direction.excursionDegrees,
+    returnDegrees: direction.returnDegrees,
+    pathPercent: direction.pathPercent,
+    gapPercent: direction.gapPercent,
+    followMs: direction.followMs,
+    truncated: direction.truncated
+  };
   const warnings = report.issues.filter(i => i.bone === bone).map(({ time, kind }) => ({ time, kind }));
   return {
     report,
-    context: { rotation, warnings },
+    context: { rotation, warnings, direction: timing },
     apply(delta) {
       const keys = delta.bones[bone].rotate,
         combined = build(keys);

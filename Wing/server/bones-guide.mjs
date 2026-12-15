@@ -136,13 +136,15 @@ export const bonesGuide = {
         confirm:
           'Only after consent repeat the same request changing just visual to the returned digest. Never send the project key to a model. A changed target, clip or prompt requires a fresh preview.',
         compare:
-          'Inspect comparison.sheet, frames and clipped beside the original. Only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
+          'Inspect comparison.sheet, frames and clipped beside the original at the original camera and times. Adjacent cells can be very close in time. Only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
       },
       limits:
         '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
     },
     review:
-      'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Draft responses include the same report. Check review.skin, samples, triangles and issues against a preview. Zero triangles means no mesh check. Warnings are samples, not proof of artistic quality. Compare silhouettes, contacts and loop seams. Preserve the source.',
+      'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Append &bone=arm with a real bone name for review.direction. Drafts use the selected bone. Check skin, complete, samples, triangles and issues. Zero triangles means no mesh check. Rehearse at game size and verify rule timing separately. Preserve the source.',
+    direction:
+      'Use marks[].time in seconds for the eight pose cells. Look at the event and 1/60 s before it. Verify the actual game step and hold. The event may be cosmetic. Peak and return measure absolute local turn from the first frame. pathPercent and gapPercent measure the tracked pivot’s travel and end gap relative to character height. point is the farthest direct child at setup or the bone itself. followMs is child minus parent peak time, when both rotate. Compare at matched times, check overlap and settling, then replay after editing. Missing or truncated measurements limit the comparison. Corrections share numeric timing and anonymous cues with the chosen assistant.',
     save: 'After approval POST /retro-rig with slotId, version, animations (all existing plus draft.name mapped to draft.animation), commands [{type:"clip",name:draft.name}] or include source:draft.reference on the command for corrections.',
     transfer:
       'POST /retro-retarget with slotId, version, sourceSlotId, sourceClip, name and optional boneMap. Review warnings before saving.',

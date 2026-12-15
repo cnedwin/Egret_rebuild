@@ -14,21 +14,38 @@ const noRig =
 // These directions travel with the writing task, including the first turn
 // before there is a character to inspect. No extra model round is necessary.
 export function motionDirection(mode, animation, brief) {
+  if (animation === 'frames') return '';
+  const task = characterInstructions(brief).join('，');
+  // Reuse guide routing. An actor can also be given a sequence of beats
+  // without a format, clip name or the word "animation".
+  const actorBeat =
+    /角色|人物|主角|敌人|怪物|\b(?:hero|actor|character|enemy)\b/i.test(task) &&
+    /蓄力|冲刺|起跳|腾空|落地|受击|\b(?:dash|jump|land|flinch)(?:es|s|ing)?\b/i.test(task);
+  if (animation !== 'bones' && animation !== 'spine' && !actorBeat && !motionGuide(task.replace(noRig, ''), mode))
+    return '';
+
   const review =
-    '在游戏实际镜头比较预备、接触、跟随、收势和循环接缝。验证脚底锁定、事件对时与中断。用同镜头的单人、拥挤场景测帧耗时；优先简化远景和次要角色，保留轮廓、时钟与玩法事件。没测到的注明未验证。';
+    '先在游戏实际尺寸和镜头下记录原表现。按规则时钟把输入、预备、接触、收势和中断接到实际状态，命中与伤害由规则决定。用同输入对比接触前、中、后的不同姿态，提前 1/60 秒也可能仍是停帧，沿规则步回查到上个不同姿态。检查轮廓、脚底、握点、事件次数和循环接缝，针对最明显的问题改一处再复播。测单人和拥挤场景帧耗时，先简化远景。未实测的注明未验证。';
   if (mode === '3d')
     return (
-      '优先读取 GLB/glTF 自带的骨骼和真实动作名，使用 wing.slot3d 和 wing.act。静态模型没有可假定的片段。缺少动作时按构造层级设计关节动作或提供可绑定模型。界面独立处理。' +
+      '先查 GLB/glTF 的骨骼与动作名。移动 wing.slot3d 角色触发行走，单次动作只在进入状态时调用 wing.act，同帧冲突按玩法定优先级。只在片段未控制的关节追加姿态。静态模型用可动部件或另行绑定，界面独立处理。' +
       review
     );
-  if (animation === 'static' || animation === 'frames') return '';
   if (animation === 'spine')
-    return '遵守指定的 Spine 4.3 格式，不使用龙骨专属控制。默认 RSDK 原生导出需要另配入口。' + review;
-  if (animation === 'bones')
-    return '仅在指定的主角槽声明动作。可在 actions 数组补充 wave、jump、cheer、die、nod。' + review;
-  if (noRig.test(brief)) return '保留创作者指定的非骨骼表现，不申请自动绑骨。';
+    return (
+      '保留已有 Spine 4.3 资产及其独立播放器。wing.slot2d 的待机与移动自动切换，仅在单次动作开始时按片段原名调用 wing.act 一次，不用龙骨专属控制。默认 RSDK 原生导出需要另配入口。' +
+      review
+    );
+  const extras = '可在主角槽 actions 数组补充 wave、jump、cheer、die、nod。';
+  if (animation === 'bones') return extras + review;
+  const flat = '单张原画不拆分时围绕脚底支点转动整图，独立道具绕握点运动。';
+  if (animation === 'static' || noRig.test(brief)) return '不申请自动绑骨。' + flat + review;
   return (
-    '按实际玩法为主角选择表现方式。在 slots 数组里给 wing.slot2d 对应的主角写 "motion":"bones" 或 "motion":"static"，不要把这些字段传给游戏 API。多动作、局部叠加、表情和换装优先白鹭龙骨。单张图、简单补间、像素逐帧、图标和远景无需绑骨。保留已选原画。自动绑骨可用单张透明正面人形 PNG，手脚分开。不适合时用已有分层或手绘动画，不要用默认人形替换非人形角色。可在角色槽 actions 数组补充 wave、jump、cheer、die、nod。待机移动自动切换，单次动作用 wing.act，局部叠加查 wing.setAnimationLayers，按实际角色指南核实动作名。' +
+    '保留已有原画与骨架，已有 Spine 4.3 沿用其播放器。新主角在 slots 数组给 wing.slot2d 对应槽写 "motion":"bones" 或 "motion":"static"，不要把这些字段传给游戏 API。' +
+    flat +
+    '此时选 static。多动作、局部叠加、表情和换装优先白鹭龙骨。自动绑骨仅用手脚分开的透明正面人形 PNG，其他用已有分层或手绘动画，不用默认人形替换非人形。' +
+    extras +
+    '待机移动自动切换，单次动作用 wing.act，仅对白鹭龙骨查 wing.setAnimationLayers 和实际骨骼名。' +
     review
   );
 }

@@ -373,16 +373,27 @@ test('a local agent can enumerate actual clip and skin names without receiving a
   assert.equal(response.status, 200);
   const card = await response.json();
   assert.equal(card.version, version);
-  const inspect = name =>
-    fetch(endpoint.replace('view=guide', 'view=review&clip=' + encodeURIComponent(name)), {
-      headers: { 'x-wing-project-key': current.projectKey }
-    });
+  const inspect = (name, bone) =>
+    fetch(
+      endpoint.replace(
+        'view=guide',
+        'view=review&clip=' + encodeURIComponent(name) + (bone === undefined ? '' : '&bone=' + encodeURIComponent(bone))
+      ),
+      {
+        headers: { 'x-wing-project-key': current.projectKey }
+      }
+    );
   const report = await (await inspect('idle')).json();
   assert.equal(report.version, version);
   assert.equal(card.initialSkin, 'default');
   assert.equal(report.review.skin, card.initialSkin);
   assert.ok(report.review.samples > 1 && report.review.triangles > 0);
   assert.equal((await inspect('__proto__')).status, 400);
+  const focus = card.bones[0].name;
+  const directed = await (await inspect('idle', focus)).json();
+  assert.equal(directed.review.direction.bone, focus);
+  assert.equal((await inspect('idle', 'unknown-bone')).status, 400);
+  assert.doesNotMatch(JSON.stringify(directed), /data:image|pageUrls|projectKey/);
   assert.deepEqual(card.clips.map(c => c.name).sort(), Object.keys(document.animations).sort());
   assert.deepEqual(
     card.bones.map(b => b.name),

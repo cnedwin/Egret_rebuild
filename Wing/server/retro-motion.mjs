@@ -12,6 +12,8 @@ const instruction = [
   'Local offsets from setup: rotate in degrees (-180..180), x and y in fractions of character height (-0.5..0.5), y up. Use only these channels.',
   'MotionForge inserts rest poses at both ends and interpolates each channel separately. Ease into each pose with smooth, in, out, linear or sharp.',
   'When reference is present EDIT ONLY THE FOCUS ROTATION. Its rotation array holds local offsets at 13 equally spaced instants, including both endpoints. Return small additive corrections (rotate only, up to 45 degrees in magnitude, no other bone). Do not repeat the existing angles. Respect contacts, preserve timing and soften any warning near the indicated time in seconds. All other motion is preserved.',
+  'When reference.direction exists its marks are seconds. An event can be any authored cue. Check it and the preceding 1/60 s before changing the pose. Peak is the largest local departure from the start, counter an earlier opposite turn. A warning marks a sampled speed or deformation issue. followMs compares the farthest direct child’s local peak with the focus. Path and end gap are its pivot travel as percentages of height, or the focus pivot on a leaf. A hold need not loop. These are samples, never infer contact solely from a marker.',
+  'Stage the weight shift, a clean silhouette at the intended beat and a quieter recovery. Let the extremity trace an arc, delay loose parts, avoid oscillations that disappear between display frames.',
   'Give the focus bone a clear gesture. Use anticipation, a readable main pose, follow-through and a small settle.',
   'Coordinate parents and children with slight timing offsets. Keep planted feet steady unless the action calls for movement. Omit unchanged channels.'
 ].join(' ');
@@ -223,7 +225,7 @@ export async function proposeMotion(request, source, byok, signal) {
     { height, bones: doc.bones.map(b => b.name), slots: {} }
   );
   const animation = plan ? plan.apply(animations[name]) : animations[name];
-  const review = reviewMotion(source, animation, skin);
+  const review = reviewMotion(source, animation, skin, bone);
   return {
     name,
     animation,

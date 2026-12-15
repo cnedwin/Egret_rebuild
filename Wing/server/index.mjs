@@ -2447,7 +2447,14 @@ export async function createWingServer(options = {}) {
           const clip = parsedUrl.searchParams.get('clip');
           if (!clip || rig.document.format !== 'egret.bones/1' || !Object.hasOwn(rig.document.animations, clip))
             throw new RetroError(400, 'MOTION_INVALID', '请选择已保存的白鹭龙骨动作。');
-          sendJson(res, 200, { version: rig.version, clip, review: reviewMotion(rig, rig.document.animations[clip]) });
+          const bone = parsedUrl.searchParams.get('bone') ?? undefined;
+          if (bone !== undefined && !rig.document.bones.some(b => b.name === bone))
+            throw new RetroError(400, 'MOTION_INVALID', '请选择角色已有的骨骼。');
+          sendJson(res, 200, {
+            version: rig.version,
+            clip,
+            review: reviewMotion(rig, rig.document.animations[clip], undefined, bone)
+          });
           return;
         }
         sendJson(res, 200, guide ? describeBones(rig) : rig);
