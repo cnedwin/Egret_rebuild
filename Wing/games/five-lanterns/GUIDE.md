@@ -51,6 +51,12 @@ The battle's primary button also leads a new player: it makes the suggested swap
 
 In Egret Wing's project hub the template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "cardbattle"`, Wing also hands its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the card-battle skeleton.
 
+### Edit Azhao's lamp gesture
+
+Open a copy in Retro and select `actor-keeper`. The editable Egret Bones rig uses eight pieces from the existing `actor-joints.png` through `keeper.atlas`. Play `attack` and scrub the arm and wrist near 0.24 and 0.28 seconds. Keep the lantern to the right of the face through ignition and let the tassel follow. The clip returns to rest at 0.56 seconds. Compare the opening fire swap and the Spark card at play size. The `ignite` and `settled` markers are presentation cues. Card costs and damage still come from the rules.
+
+The actor export includes the shared atlas page, which also contains other figures. Keep the atlas and its texture together. Other actors still use the jointed prints described below.
+
 ## Architecture map
 
 | Module | What it holds |

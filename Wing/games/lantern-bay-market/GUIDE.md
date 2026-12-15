@@ -51,6 +51,10 @@ On a fresh stall, tap the two Leaf Parcels in turn or drag one onto the other to
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "management"`, Wing gives its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the `management` skeleton.
 
+### Direct a handover
+
+Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride and bow around the feet and set the grip relative to them. The food parcel moves separately from the steamer into that grip. Check the boatman's first order at normal speed, then watch him turn left onto the quay. The parcel should stay in the same hand. Repeat with reduced motion and check that the order and reward remain clear.
+
 ## Architecture map
 
 | Module | What it holds |

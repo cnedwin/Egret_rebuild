@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/games/five-lanterns/assets/actor-keeper.bones.json",
+      "originRole": "First-party Wing Azhao rig and six clips for the existing woodcut portrait. Codex generated the initial attack and refined the arm from a rendered pose sheet. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/assets/keeper.atlas",
+      "originRole": "First-party Wing atlas region map for the existing actor-joints.png woodcut parts. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/resident-motion.ts",
+      "originRole": "First-party Wing street choreography for six painted residents and their parcel handovers. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/tests/resident-motion.test.ts",
+      "originRole": "First-party Wing resident pose, handover and reduced motion controls. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/lantern-motion.test.mjs",
+      "originRole": "First-party Wing playback and independent export checks for the lamp keeper. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

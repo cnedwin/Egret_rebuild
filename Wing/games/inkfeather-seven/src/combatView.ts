@@ -5,7 +5,7 @@ import type { CombatEvent } from './rules.ts';
 import type { Run } from './state.ts';
 import { groundInk } from './groundInk.ts';
 import { crowdView } from './crowdView.ts';
-import { impactFor, strikeWindows } from './combatFeel.ts';
+import { heroGesture, impactFor, strikeWindows } from './combatFeel.ts';
 import { damageInk } from './damageInk.ts';
 import { inkFlowers } from './inkFlowers.ts';
 import { wingMotionView } from './wingMotionView.ts';
@@ -21,6 +21,7 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
   const crowd = crowdView(g,w,c,run);
   const threats = threatView(g,w,c,run);
   const motion = wingMotionView(g,w,c,run,hero);
+  const gesture = heroGesture(c.weapons[c.characters[run.characterId].weapon].behavior === 'dart');
   const growth = growthView(g,w,c,run,hero);
   const weapons = weaponView(g,w,c,run);
   const ink = groundInk(g,w,run);
@@ -52,6 +53,8 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
       }
       digits.advance(realDt);
       // On fast-forward, coalesce the presentation for one frame. The simulation still resolves every hit.
+      const action = gesture(events, displayTime);
+      if (action) w.act(hero, action);
       for (const e of events) {
         crowd.event(e, displayTime);
         motion.event(e);
@@ -59,13 +62,6 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
         growth.event(e);
         weapons.event(e);
         switch (e.kind) {
-          case 'slash':
-          case 'returnSlash':
-            w.act(hero, 'attack');
-            break;
-          case 'dart':
-            if (c.weapons[c.characters[run.characterId].weapon].behavior === 'dart') w.act(hero, 'attack');
-            break;
           case 'hit':
             windows.hit(e,wallTime);
             break;
@@ -74,7 +70,6 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
             break;
           case 'hurt':
             windows.hit(e,wallTime);
-            w.act(hero, 'hit');
             digits.show(e, true);
             g.sfx.play('hurt');
             w.emitEvent('miss', w.text('arenaHp', { hp: run.hp, max: run.maxHp }));

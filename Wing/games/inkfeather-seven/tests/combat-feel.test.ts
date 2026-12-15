@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { turnMoyu, adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
+import { flightResponse, heroGesture, turnMoyu, adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
 import { makeEvent } from '../src/combat.ts';
-import { content } from './fixture.ts';
+import { content, start } from './fixture.ts';
 
 test('first contact fires this frame, numbers still accumulate per target for 100 ms', () => {
   const windows = strikeWindows(content.rules.hitWindowSeconds);
@@ -81,4 +81,52 @@ test('continuous frame pressure lowers one quality tier at a time and healthy fr
     feed(fast,riseFrames-1); assert.equal(governor.index,i);
     feed(fast,1); assert.equal(governor.index,i+1);
   }
+});
+
+test('a flinch owns the first beat regardless of event order, without queuing stale attacks', () => {
+  const p = { x: 0, z: 0 };
+  const slash = makeEvent('slash', p, 1), hurt = makeEvent('hurt', p, 1);
+  const dart = makeEvent('dart', p, 1), up = makeEvent('takeoff', p, 1);
+  const choose = heroGesture(false);
+  assert.equal(choose([makeEvent('dash', p, 1), dart], 0), undefined);
+  assert.equal(heroGesture(true)([dart], 0), 'attack');
+  assert.equal(choose([up, slash], .1), 'jump');
+  assert.equal(choose([hurt, slash], .2), 'hit');
+  assert.equal(choose([slash, hurt], .3), 'hit');
+  assert.equal(choose([slash], .34), undefined);
+  assert.equal(choose([], .5), undefined);
+  assert.equal(choose([slash, makeEvent('returnSlash', p, 1)], .51), 'attack');
+  assert.equal(heroGesture(false)([slash], 0), 'attack');
+});
+
+test('fixed-step flight has a launch, recovery and damped touchdown while simulation stays untouched', () => {
+  const run = start(), response = flightResponse(content), hz = content.rules.ticksPerSecond;
+  const sample = (calm = false) => response(run, 1 / hz, calm);
+  run.dashUntil = Math.ceil(content.mobility.dashSeconds * hz);
+  const initial = structuredClone(run);
+  const first = sample().pitch;
+  assert.deepEqual(run, initial);
+  assert.ok(first > 0 && first < 10);
+  for (run.tick = 1; run.tick < run.dashUntil; run.tick++) sample();
+  const end = sample().pitch;
+  assert.ok(end > 10 && end < 24);
+  for (let i = 0; i < 20; i++) sample();
+  assert.ok(sample().pitch < .1);
+  for (run.glideHoldTicks = 1; run.glideHoldTicks < content.mobility.holdSeconds * hz; run.glideHoldTicks++) sample();
+  assert.ok(sample().load > .5);
+  run.glideHoldTicks = 0;
+  run.altitude = content.mobility.glideHeight;
+  for (let i = 0; i < 15; i++) sample();
+  assert.ok(sample().pitch > 12);
+  run.altitude = 0;
+  assert.ok(sample().landing > .4);
+  for (let i = 0; i < 7; i++) sample();
+  assert.ok(sample().landing < 0);
+  for (let i = 0; i < 30; i++) sample();
+  assert.equal(sample().landing, 0);
+  run.altitude = content.mobility.glideHeight;
+  sample();
+  run.altitude = 0;
+  assert.equal(sample(true).landing, 0);
+  assert.equal(flightResponse(content)(run, .1, false).landing, 0);
 });

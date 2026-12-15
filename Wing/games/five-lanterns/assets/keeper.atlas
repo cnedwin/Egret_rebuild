@@ -1,0 +1,18 @@
+actor-joints.png
+size: 1024,1792
+sash
+bounds:0,0,256,256
+coat
+bounds:256,0,256,256
+head
+bounds:512,0,256,256
+arm
+bounds:768,0,256,256
+hand
+bounds:0,256,256,256
+staff
+bounds:256,256,256,256
+lantern
+bounds:512,256,256,256
+fringe
+bounds:768,256,256,256
