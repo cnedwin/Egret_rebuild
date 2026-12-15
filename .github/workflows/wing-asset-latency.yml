@@ -1,0 +1,80 @@
+name: Wing asset latency
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wing-asset-latency.yml
+      - Wing/scripts/asset-latency.mjs
+      - Wing/tests/asset-latency.test.mjs
+      - Wing/tests/asset-slots.test.mjs
+      - Wing/tests/workbench-server.mjs
+      - Wing/tests/workbench-interaction.mjs
+      - Wing/package-lock.json
+      - Wing/vite.config.ts
+      - Wing/src/WorkProgress.tsx
+      - Wing/src/work-progress.css
+      - Wing/src/App.tsx
+      - Wing/src/AssetWindow.tsx
+      - Wing/src/styles.css
+      - Wing/server/index.mjs
+      - Wing/server/multimodal-byok.mjs
+      - Wing/server/workspace-*.mjs
+      - Wing/public/stage.html
+      - Wing/public/runtime/wing-sdk.mjs
+      - Wing/games/five-lanterns/**
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wing-asset-latency-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Wing asset journey (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+          - os: macos-15
+            browser: /Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge
+    env:
+      WING_TEST_BROWSER_EXE: ${{ matrix.browser }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out candidate and comparison driver
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: |
+            Wing
+            third-party
+      - name: Check out pre-optimization Wing
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: bb2efd517d849d88f1d6191d2b28f0149ff89ea7
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            Wing
+            third-party
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: candidate/.node-version
+      - name: Check Edge and the timing controls
+        run: |
+          test -f "$WING_TEST_BROWSER_EXE"
+          node --test candidate/Wing/tests/asset-latency.test.mjs
+      - name: Build each version with its own lockfile
+        run: |
+          for tree in baseline candidate; do
+            (cd "$tree/Wing" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          done
+      - name: Run both versions on this host and print JSON
+        run: node candidate/Wing/scripts/asset-latency.mjs --wing candidate/Wing --baseline baseline/Wing --runs 3

@@ -346,3 +346,17 @@ Choose **More → About** for the developer credit and the five latest stable Wi
 After updating the package version and lockfile, prepare one JSON entry with the same `version` and a `points` array of three to five distinct objects. Give each point an English `en` and Chinese `zh` description of the same improvement. See [the shipped entries](src/release-highlights.json). From `Wing/`, run `npm run release:highlight -- path/to/entry.json` once to replace the oldest release, review the result and run `npm run build`. Commit the updated history with the version change.
 
 The frontend, Windows installer, npm packages and stable OTA build check the release history. Rebuild before packaging if it changes. On a stable tag, CI compares the prior four entries with published GitHub releases and checks the installed frontend. GitHub release notes use both languages from the newest entry. The stable OTA manifest defaults to its Chinese highlights.
+
+### Compare sound generation times
+
+Check out `bb2efd51` in a sibling directory named `baseline`. In each checkout’s `Wing/` directory run `npm ci --ignore-scripts --no-audit --no-fund` and `npm run build`. Set `WING_TEST_BROWSER_EXE` to the installed Edge executable. From the candidate repository root run
+
+```sh
+node Wing/scripts/asset-latency.mjs --wing Wing --baseline ../baseline/Wing --runs 3
+```
+
+The same driver alternates the two builds on one machine. Both builds use a fresh copy of the baseline template. Search ends when the field contains the requested ID and the matching Generate button is the only one left and visible. Each run opens a fresh browser and an isolated Wing server, searches for `sfx-select` in Lanterns of the Five and clicks Generate twice using the built-in synthesizer. The first edit must start a playable copy. The next must apply a new WAV in the same running stage. No provider key is needed.
+
+[The comparison workflow](../.github/workflows/wing-asset-latency.yml) logs JSON separately for Windows and macOS. `templatePrepareMs` includes the work before synthesis. `copyAppliedMs` includes the driver’s wait for a stable button. `copyHotMs` starts at the trusted click and ends at the stage acknowledgement. `templateFrameMs` and `copyFrameMs` measure the delay to a second animation frame callback, an opportunity to repaint. Server event loop delays cover the whole run.
+
+Treat budget overruns as diagnostics. Check machine load and the scene’s actual renderer before attributing differences to code. The `pageWebGL2Probe` field describes a separate WebGL2 canvas in the editor. The stage may use a different backend. A failed candidate always fails the job. A failed baseline round produces a warning and drops that pair from the median difference. At least two thirds of rounds and at least two pairs must succeed. A negative difference means the candidate took less time.
