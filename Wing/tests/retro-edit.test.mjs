@@ -77,7 +77,15 @@ test('modular upgrade checks the actual entry and owner before forking and conve
   await upgrade(draft, key, 409);
   assert.equal(fs.readFileSync(reserved, 'utf8'), 'export const mine = 1;');
   fs.unlinkSync(reserved);
+  // A valid module export cannot become a statement inside the generated scene function.
+  const exported = 'export const speed = 1;\n' + baseContent;
+  fs.writeFileSync(game, exported);
+  const failure = await upgrade({ filePath, baseContent: exported }, key, 422);
+  assert.equal(failure.code, 'MODULE_SYNTAX');
+  assert.equal(failure.filePath, 'src/scenes/stage.scene.ts');
+  assert.equal(fs.readFileSync(game, 'utf8'), exported);
   assert.deepEqual(fs.readdirSync(copies), []);
+  fs.writeFileSync(game, baseContent);
   const result = await upgrade(draft, key, 200);
   assert.equal(result.autoForked, true);
   assert.notEqual(result.bundle.project.projectKey, key);

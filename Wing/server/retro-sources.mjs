@@ -64,8 +64,13 @@ export async function upgradeEditorEntry(workspace, id, owner, body, busy) {
     const types = ENGINE_DECLARATIONS.map(file => 'types/egret/' + path.basename(file));
     for (const name of [entry, ...result.filesCreated, ...types]) {
       const before = own(files, name) ? files[name].before : projectBytes(dir, name);
-      if (name.startsWith('src/') && before !== null) conflict(name);
-      files[name] = { before, after: projectBytes(stage.path, name) };
+      const after = projectBytes(stage.path, name);
+      if (name.startsWith('src/')) {
+        if (before !== null) conflict(name);
+        const check = validateTypeScriptSyntax(name, after.toString('utf8'));
+        if (!check.ok) fail(422, 'MODULE_SYNTAX', '拆分后无法编译 ' + name + '，请检查入口。' + check.errors[0], name);
+      }
+      files[name] = { before, after };
     }
     return { result, files };
   };
