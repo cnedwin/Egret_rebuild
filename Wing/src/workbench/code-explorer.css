@@ -1,0 +1,158 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.code-tree {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-right: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+.module-tree-list .code-tree {
+  border: 0;
+  background: transparent;
+}
+.code-tree > header,
+.code-reader > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.code-tree > header button {
+  margin-left: auto;
+  padding: 4px;
+  border-color: transparent;
+  background: transparent;
+}
+.code-tree small,
+.module-tree-list small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  flex: none;
+}
+.code-tree > input {
+  margin: 5px 8px 8px;
+  background: var(--bg-obsidian);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.code-tree > nav {
+  border-top: 1px solid var(--border-subtle);
+  overflow: auto;
+  padding: 3px 5px 10px;
+  overscroll-behavior: contain;
+}
+.code-tree > p,
+.code-tree > nav p {
+  margin: 8px;
+  word-break: break-word;
+}
+.code-tree summary,
+.module-settings summary {
+  font-weight: 600;
+  padding: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.code-tree summary::marker,
+.module-settings summary::marker {
+  color: var(--text-secondary);
+}
+.code-tree nav details {
+  margin: 0;
+}
+.code-tree details > :is(button, details) {
+  margin-left: 10px;
+  width: calc(100% - 10px);
+  min-width: 110px;
+}
+.code-tree .module-tree-item {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 5px 7px;
+  min-height: 26px;
+}
+.code-tree .module-tree-item span,
+.module-settings button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.code-tree [data-editable="true"] small {
+  color: var(--accent-text);
+}
+.code-tree summary:hover,
+.code-tree button:not(:disabled):hover,
+.module-settings summary:hover {
+  background-color: var(--bg-hover);
+}
+.module-settings {
+  flex: none;
+  max-height: 38%;
+  overflow: auto;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+.module-settings summary {
+  position: sticky;
+  top: 0;
+  background-color: var(--bg-obsidian);
+}
+.code-reader {
+  margin: auto;
+  width: min(90vw, 1000px);
+  padding: 0;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 46px rgb(0 0 0 / 30%);
+}
+.code-reader::backdrop {
+  background: rgb(2 10 15 / 53%);
+}
+.code-reader > header {
+  padding: 12px 16px;
+}
+.code-reader > header strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.code-reader > p {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.code-reader > p b {
+  margin-right: 10px;
+  color: var(--accent-text);
+}
+.code-reader pre {
+  display: block;
+  height: min(65vh, 660px);
+  margin: 0;
+  background-color: var(--bg-obsidian);
+  border-top: 1px solid var(--border-subtle);
+  padding: 14px 18px;
+  text-align: left;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+  user-select: text;
+  font: 13px/1.65 ui-monospace, Menlo, Consolas, monospace;
+}
+@media (max-width: 720px) {
+  .module-explorer-split .module-tree-list {
+    min-height: 242px;
+  }
+}

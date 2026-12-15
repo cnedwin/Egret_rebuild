@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Browse game code in both Wing editors without leaving a draft",
+    "body": "Filter the shared code tree by file name or path. Inspect tests, declarations, scripts and shaders in a separate reader. The editor and file service protect read-only code, including the generated entry in a modular game."
+  },
+  "zh": {
+    "title": "Wing 两种编辑模式共用工程代码树，查阅文件不打断编辑",
+    "body": "可按文件名和路径筛选代码，在独立窗口查阅测试、类型声明、脚本和着色器。编辑器和文件服务共同保护只读代码，包括多模块工程自动生成的入口。"
+  }
+}

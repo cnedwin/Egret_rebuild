@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { SlotStream, sendBounded } from './workbench/slot-stream.mjs';
 import { generateSound } from './workbench/sound-operation.mjs';
 import * as slotJournal from './project/commit.mjs';
+import { moduleLimit, sourceLocation } from './project/source-files.mjs';
 import { suggestRetroEdit } from './retro-advice.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { previewArtwork, previewArtworkLayers } from './bones-artwork.mjs';
@@ -10,8 +11,10 @@ import { adviseLayers } from './bones-layer-advice.mjs';
 import { reviewMotion } from './retro-motion-review.mjs';
 import { proposeMotion } from './retro-motion.mjs';
 import {
+  browseCode,
   commitSources,
   createDraft,
+  planCompatibleFile,
   editorProject,
   planProfessionalFile,
   planSources,
@@ -127,7 +130,6 @@ import {
   ensureTsToolingFiles,
   refreshTsToolingFiles,
   upgradeProjectToModularTs,
-  validateTypeScriptSyntax,
   listProjectSourceFiles,
   bundleModularTsProject
 } from './ts-modular.mjs';
@@ -609,6 +611,9 @@ export async function createWingServer(options = {}) {
     const metaFile = path.join(dir, 'wing.project.json');
     if (!fs.existsSync(metaFile)) return null;
     const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
+    const entry = project.isModularTs ? 'src/main.ts' : 'game.mjs';
+    if (!sourceLocation(dir, entry)?.info)
+      throw new RetroError(409, 'PROJECT_ENTRY_INVALID', '无法确认工程入口 ' + entry + '，请检查文件及其归属。');
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
@@ -620,7 +625,7 @@ export async function createWingServer(options = {}) {
     const code = project.isModularTs
       ? bundleModularTsProject(dir, includedFiles)
       : fs.readFileSync(path.join(dir, 'game.mjs'), 'utf8');
-    const sourceFiles = listProjectSourceFiles(dir);
+    const sourceFiles = listProjectSourceFiles(dir, moduleLimit);
     const pins = memory.getPins(projectId);
     const sparks = memory.stageSparks(projectId);
     const bible = memory.getBible(projectId);
@@ -1300,6 +1305,11 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const browse = /^\/api\/projects\/([^/]+)\/(code-tree|code-file)$/.exec(pathname);
+      if (browse && req.method === 'GET') {
+        sendJson(res, 200, browseCode(workspace, browse[1], owner, browse[2], parsedUrl.searchParams));
+        return;
+      }
       const filesMatch = /^\/api\/projects\/([^/]+)\/(files|ts-files)$/.exec(pathname);
       if (filesMatch && filesMatch[2] === 'files' && req.method === 'GET') {
         const projectId = filesMatch[1];
@@ -1307,7 +1317,7 @@ export async function createWingServer(options = {}) {
         sendJson(res, 200, {
           projectId,
           isModularTs: fs.existsSync(path.join(dir, 'src', 'main.ts')),
-          files: listProjectSourceFiles(dir)
+          files: listProjectSourceFiles(dir, moduleLimit)
         });
         return;
       }
@@ -1318,37 +1328,21 @@ export async function createWingServer(options = {}) {
         const source = editorProject(workspace, filesMatch[1], owner);
         const batch = filesMatch[2] === 'ts-files';
         const guarded = batch || owner !== undefined || Object.hasOwn(body, 'baseContent');
-        let plan;
-        if (guarded) {
-          if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
-          plan =
-            !batch && owner !== undefined && body.legacy === true
-              ? planProfessionalFile(source, body)
-              : planSources(source, batch ? body : { edits: [body] });
-        } else {
-          const relPath = String(body.filePath || '')
-            .replace(/\\/g, '/')
-            .replace(/^\/+/, '');
-          const content = String(body.content ?? '');
-          const parts = relPath.split('/');
-          const unsafe = parts.some(
-            (part, index) =>
-              !validSegment(part) ||
-              fs
-                .lstatSync(path.join(source.dir, ...parts.slice(0, index + 1)), { throwIfNoEntry: false })
-                ?.isSymbolicLink()
-          );
-          if (unsafe || relPath.includes('..')) throw new RetroError(400, 'MODULE_PATH_INVALID', '非法模块文件路径');
-          if (relPath.endsWith('.ts')) {
-            const check = validateTypeScriptSyntax(relPath, content);
-            if (!check.ok) throw new RetroError(400, 'MODULE_SYNTAX', 'TypeScript 语法错误 ' + check.errors[0]);
-          }
-          plan = { files: { [relPath]: content }, added: new Set() };
-        }
+        if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+        const plan = !guarded
+          ? planCompatibleFile(source, body)
+          : !batch && owner !== undefined && body.legacy === true
+            ? planProfessionalFile(source, body)
+            : planSources(source, batch ? body : { edits: [body] });
         // Reject unreadable template inputs before publishing a new copy.
         if (source.isTemplate)
           JSON.parse(plan.files['tuning.json'] ?? slotJournal.projectBytes(source.dir, 'tuning.json'));
-        const target = workspace.ensureWritableTarget(source.id);
+        // A first save of a single-file game must not scaffold a new TS
+        // entry over the very file whose original bytes the editor supplied.
+        const target =
+          source.isTemplate && Object.hasOwn(plan.files, 'game.mjs')
+            ? await workspace.writableProject(source.id, undefined, { modular: false })
+            : workspace.ensureWritableTarget(source.id);
         const result = commitSources(target, plan, workspace, memory, loadProjectBundle);
         if (target.autoForked) {
           if (guarded) broadcast('project-created', { projectId: target.id });

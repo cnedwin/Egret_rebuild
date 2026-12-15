@@ -21,18 +21,11 @@
 .rs-file-tools {
   padding: 7px 9px 0;
 }
-.rs-tree nav details {
-  margin-left: 9px;
-}
-.rs-tree nav summary,
 .rs-fns summary,
 .rs-scope summary {
   cursor: pointer;
   font-size: 12px;
   padding: 5px 3px;
-}
-.rs-tree nav button {
-  padding-left: 8px;
 }
 .rs-tabs {
   background: var(--bg-obsidian);

@@ -6,7 +6,17 @@ import os from 'node:os';
 import { collectModularSrcFiles } from './memory-engine.mjs';
 import { commitProjectSync, projectBytes, projectJson, readProject } from './project/commit.mjs';
 import path from 'node:path';
-import { projectFile, publicModule, resolveModule, validSegment } from './project-modules.mjs';
+import { resolveModule, validSegment } from './project-modules.mjs';
+import {
+  moduleLimit,
+  codeName,
+  editReason,
+  editableModule,
+  sourceEntries,
+  sourceKind,
+  sourceLocation,
+  readSource
+} from './project/source-files.mjs';
 import { checkTypeScriptEdit, RetroError } from './retro-project.mjs';
 import {
   bundleModularTsProject,
@@ -33,6 +43,34 @@ export function editorProject(workspace, id, key) {
       fail(409, 'PROJECT_CHANGED', '当前工作区已变更，请先保留草稿，再打开原工程。');
   }
   return workspace.requireProject(id);
+}
+
+// A listing never reads code bodies. Revalidate the owner and the exact file
+// independently on each open, including after an external rename or old tab.
+export function browseCode(workspace, id, key, route, params) {
+  if (!key) fail(400, 'PROJECT_KEY_REQUIRED', '请先打开当前工程。');
+  const { dir } = editorProject(workspace, id, key);
+  const result = readProject(dir, () => {
+    if (route === 'code-tree') {
+      const kind = sourceKind(dir);
+      const files = [];
+      for (const { file, info } of sourceEntries(dir, codeName)) {
+        const reason = editReason(kind, file, info);
+        files.push({ path: file, editable: !reason, reason });
+      }
+      files.sort((a, b) => a.path.localeCompare(b.path));
+      return { projectKey: key, files };
+    }
+    const file = params.get('path');
+    const target = params.getAll('path').length === 1 && codeName.test(file) && sourceLocation(dir, file);
+    if (!target?.info) fail(400, 'MODULE_PATH_INVALID', '请选择当前工程中的源文件。');
+    if (target.info.size > moduleLimit) fail(413, 'MODULE_TOO_LARGE', '文件超过 4 MiB，请在外部编辑器查看。');
+    const content = readSource(target);
+    if (content === null) fail(409, 'MODULE_STALE', '文件已变化或不是有效的 UTF-8 源码，请重新读取。');
+    return { projectKey: key, path: file, content };
+  });
+  editorProject(workspace, id, key);
+  return result;
 }
 
 // This action always converts game.mjs, even if another file is open in the editor.
@@ -89,27 +127,15 @@ export async function upgradeEditorEntry(workspace, id, owner, body, busy) {
 }
 
 function safePath(dir, file) {
-  const parts = typeof file === 'string' && file.split('/');
-  if (
-    !parts ||
-    parts[0] !== 'src' ||
-    !file.endsWith('.ts') ||
-    /\.d\.ts$/i.test(file) ||
-    parts.some(p => !validSegment(p) || /^(?:private|node_modules|backups|assets)$/i.test(p))
-  )
-    invalid(file);
-  let parent = dir;
-  for (const part of parts.slice(0, -1)) {
-    parent = path.join(parent, part);
-    const stat = fs.lstatSync(parent, { throwIfNoEntry: false });
-    if (stat && (!stat.isDirectory() || fs.existsSync(path.join(parent, 'wing.project.json')))) invalid(file);
-  }
-  return fs.lstatSync(path.join(dir, file), { throwIfNoEntry: false });
+  const target = editableModule(file) && sourceLocation(dir, file);
+  if (!target || target.info?.size > moduleLimit) invalid(file);
+  return target.info;
 }
 
 function check(project, item, existing, saving) {
   const file = item?.filePath;
   if (existing) {
+    if (!safePath(project.dir, file)) invalid(file);
     try {
       checkTypeScriptEdit(project, item, saving);
     } catch (error) {
@@ -118,7 +144,7 @@ function check(project, item, existing, saving) {
   } else {
     if (safePath(project.dir, file)) conflict(file);
     if (typeof item.content !== 'string') fail(400, 'MODULE_CONTENT_INVALID', '请提供完整的模块内容。', file);
-    if (Buffer.byteLength(item.content) > 4 * MiB) fail(413, 'MODULE_TOO_LARGE', '单个模块不能超过 4 MiB。', file);
+    if (Buffer.byteLength(item.content) > moduleLimit) fail(413, 'MODULE_TOO_LARGE', '单个模块不能超过 4 MiB。', file);
     const check = validateTypeScriptSyntax(file, item.content);
     if (!check.ok) fail(400, 'MODULE_SYNTAX', 'TypeScript 语法错误 ' + check.errors[0], file);
   }
@@ -139,13 +165,8 @@ function checkImports(dir, files) {
   for (const [file, source] of Object.entries(files)) if (source !== null) validate(file, source);
   // A move also needs a consistent graph for callers outside the submitted patch.
   if (moves) {
-    const src = path.join(dir, 'src');
-    for (const item of fs.readdirSync(src, { recursive: true, withFileTypes: true })) {
-      if (!item.isFile() || !/\.(?:[cm]?js|tsx?)$/.test(item.name)) continue;
-      const file = path.relative(dir, path.join(item.parentPath, item.name)).split(path.sep).join('/');
-      if (own(files, file)) continue;
-      const target = publicModule(dir, file);
-      if (target) validate(file, fs.readFileSync(target, 'utf8'), true);
+    for (const { file, absolute } of sourceEntries(dir, /\.(?:[cm]?js|tsx?)$/i, true)) {
+      if (!own(files, file) && !/\.d\.ts$/i.test(file)) validate(file, fs.readFileSync(absolute, 'utf8'), true);
     }
   }
 }
@@ -155,18 +176,18 @@ function checkImports(dir, files) {
 export function planProfessionalFile(project, body) {
   const { filePath: file, content, baseContent } = body;
   if (typeof file !== 'string') invalid(file);
-  if (/^src\/.+\.ts$/.test(file) && !/\.d\.ts$/i.test(file)) return planSources(project, { edits: [body] });
-  const segments = file.split('/');
-  const existing =
-    segments.every(p => validSegment(p) && !['node_modules', 'assets'].includes(p)) &&
-    !file.startsWith('types/egret/') &&
-    /\.(?:ts|mjs|js|json|md)$/i.test(file) &&
-    projectFile(project.dir, file);
-  if (!existing || fs.statSync(existing).nlink !== 1)
-    fail(400, 'MODULE_PATH_INVALID', '请选择当前工程文件树中的文件。', file);
+  if (editableModule(file)) return planSources(project, { edits: [body] });
+  const target = sourceLocation(project.dir, file);
+  if (
+    !target?.info ||
+    (!/\.(?:json|md)$/i.test(file) && (file !== 'game.mjs' || editReason(sourceKind(project.dir), file, target.info)))
+  )
+    fail(400, 'MODULE_PATH_INVALID', '请选择当前工程文件树中的可编辑文件。', file);
   if (typeof content !== 'string' || typeof baseContent !== 'string')
     fail(400, 'MODULE_CONTENT_INVALID', '请提供完整的文件内容。', file);
-  if (fs.readFileSync(existing, 'utf8') !== baseContent)
+  if (file === 'game.mjs' && Buffer.byteLength(content) > moduleLimit)
+    fail(413, 'MODULE_TOO_LARGE', '单个模块不能超过 4 MiB。', file);
+  if (fs.readFileSync(target.absolute, 'utf8') !== baseContent)
     fail(409, 'MODULE_STALE', '文件已在别处修改。请保留草稿后重新读取该文件。', file);
   if (file.endsWith('.json') && file !== 'tsconfig.json') {
     let parsed;
@@ -181,6 +202,18 @@ export function planProfessionalFile(project, body) {
   return { files: { [file]: content }, added: new Set(), bases: { [file]: baseContent } };
 }
 
+// Older clients supplied only a path and text. Apply the same permission
+// checks and pin the observed bytes, including for an existing legacy entry.
+export function planCompatibleFile(project, body) {
+  const { filePath: file, content } = body;
+  if (typeof file !== 'string' || typeof content !== 'string') invalid(file);
+  const target = sourceLocation(project.dir, file);
+  if (!target) invalid(file);
+  if (target.missing) return planSources(project, { creates: [body] });
+  if (!/\.(?:json|md)$/i.test(file) && editReason(sourceKind(project.dir), file, target.info)) invalid(file);
+  return planProfessionalFile(project, { ...body, baseContent: fs.readFileSync(target.absolute, 'utf8') });
+}
+
 /** All preconditions are checked against the original names before a template can fork. */
 export function planSources(project, body) {
   const { edits = [], creates = [], renames = [] } = body ?? {};
@@ -189,7 +222,7 @@ export function planSources(project, body) {
     ![edits, creates, renames].every(Array.isArray) ||
     (!edits.length && !creates.length && !renames.length) ||
     edits.length + creates.length + renames.length > 256 ||
-    !publicModule(dir, 'src/main.ts')
+    sourceKind(dir) !== 'modular'
   )
     invalid();
   const files = Object.create(null);
@@ -233,7 +266,7 @@ export function createDraft(drafts, project, body) {
     !Array.isArray(removed) ||
     others.length + removed.length > 255 ||
     (editorId !== undefined && (typeof editorId !== 'string' || !editorId || editorId.length > 128)) ||
-    !publicModule(project.dir, 'src/main.ts')
+    sourceKind(project.dir) !== 'modular'
   )
     invalid();
   const files = Object.create(null);
@@ -315,15 +348,31 @@ function candidateCode(dir, sources, files) {
 
 export function commitSources(target, { files, added, bases = {} }, workspace, memory, bundleFor) {
   const { dir, id } = target;
-  const key = projectKey(target);
+  const key = target.autoForked ? target.forkedProject.projectKey : projectKey(target);
   const names = Object.keys(files);
+  const kind = own(files, 'game.mjs') ? 'single' : names.some(editableModule) ? 'modular' : sourceKind(dir);
+  // The byte baseline cannot see a new nested project or a switch of entry.
+  // Check the actual destination before reading it and again inside both commit phases.
+  const verify = () => {
+    editorProject(workspace, id, key);
+    if (kind === 'unavailable' || sourceKind(dir) !== kind)
+      fail(409, 'MODULE_STALE', '工程入口已变化，请保留草稿后重新读取工程。', names[0]);
+    const directoryNames = new Map();
+    for (const name of names) {
+      const location = sourceLocation(dir, name, directoryNames);
+      if (!location || (location.missing && !added?.has(name)))
+        fail(409, 'MODULE_STALE', '文件路径已变化或已属于其他工程，请保留草稿。', name);
+      if (added?.has(name) && location.info) conflict(name);
+    }
+  };
   const summary = names.length === 1 ? '编辑模块 ' + names[0] : '更新 TypeScript 工程（' + names.length + ' 个文件）';
   const changes = readProject(dir, () => {
+    verify();
     const entries = Object.create(null);
     const metaBytes = projectBytes(dir, 'wing.project.json');
     const meta = JSON.parse(metaBytes);
     const revision = memory.nextRevision(id, meta.revision);
-    const sources = collectModularSrcFiles(dir);
+    const sources = collectModularSrcFiles(dir, files);
     for (const name of names) {
       const before = projectBytes(dir, name);
       if (added?.has(name) && before !== null) conflict(name);
@@ -335,10 +384,6 @@ export function commitSources(target, { files, added, bases = {} }, workspace, m
         fail(409, 'MODULE_STALE', '文件已在别处修改，请保留草稿。', name);
       if (name === 'wing.project.json') continue;
       entries[name] = { before, after: files[name] };
-      if (sources && name.startsWith('src/')) {
-        if (files[name] === null) delete sources[name];
-        else sources[name] = files[name];
-      }
     }
     const submitted = own(files, 'wing.project.json') ? JSON.parse(files['wing.project.json']) : meta;
     const next = { ...submitted, id, revision, updatedAt: new Date().toISOString() };
@@ -358,7 +403,7 @@ export function commitSources(target, { files, added, bases = {} }, workspace, m
     return entries;
   });
   workspace.saveSnapshotBackup(id, summary);
-  const { seq } = commitProjectSync(dir, { changes, kind: 'code', verify: () => editorProject(workspace, id, key) });
+  const { seq } = commitProjectSync(dir, { changes, kind: 'code', verify });
   const bundle = bundleFor(id);
   const projects = workspace.listCatalog().allProjects;
   return { ok: true, projectId: id, autoForked: target.autoForked, bundle, projects, seq };

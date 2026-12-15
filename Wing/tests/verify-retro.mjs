@@ -140,10 +140,13 @@ try {
   await click('retro-tab-source');
   const editor = id('retro-source-editor');
   await editor.waitFor();
+  // The bridge is now visible in both trees but can never become an editable TypeScript document.
+  await id('tree-file-game.mjs').waitFor();
+  assert.equal(await id('tree-file-game.mjs').getAttribute('data-editable'), 'false');
   assert.equal(
     await page
-      .locator('.rs-tree nav button')
-      .filter({ hasText: /\.m?js$/ })
+      .locator('.rs-tree nav button[data-editable="true"]')
+      .filter({ hasText: /\.m?js\b/ })
       .count(),
     0
   );
@@ -630,10 +633,13 @@ try {
   await status('运行中');
   assert.equal(fs.existsSync(path.join(old, 'src')), false);
   assert.deepEqual(fs.readFileSync(path.join(old, 'game.mjs')), beforeUpgrade);
+  // The bridge is now visible in both trees but can never become an editable TypeScript document.
+  await id('tree-file-game.mjs').waitFor();
+  assert.equal(await id('tree-file-game.mjs').getAttribute('data-editable'), 'false');
   assert.equal(
     await page
-      .locator('.rs-tree nav button')
-      .filter({ hasText: /\.m?js$/ })
+      .locator('.rs-tree nav button[data-editable="true"]')
+      .filter({ hasText: /\.m?js\b/ })
       .count(),
     0
   );
