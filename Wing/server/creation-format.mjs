@@ -26,7 +26,7 @@ export function requestedMotion(brief) {
   const formats = new Set();
   for (const clause of characterInstructions(brief)) {
     const chosen =
-      /(?:采用|使用|请用|改用|选用|用|选择|指定|导入|保留|\b(?:use|using|choose|import|keep)\s+)\s*(?:现有的?|已有的?|原来的?|the\s+)?(白鹭龙骨|龙骨|dragon\s*bones\b|egret bones\b|spine\b|静态图|序列帧|四态序列帧|sprite sheet\b)/i.exec(
+      /(?:采用|使用|请用|改用|选用|用|选择|指定|导入|保留|\b(?:use|using|choose|import|keep)\s+)\s*(?:(?:现有的?|已有的?|原来的?)\s*|the\s+)?(白鹭龙骨|龙骨|dragon\s*bones\b|egret bones\b|spine\b|静态图|序列帧|四态序列帧|sprite sheet\b)/i.exec(
         clause
       );
     if (!chosen) continue;

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
-import { autoBones, motionLead, bindPortrait } from '../server/character-motion.mjs';
+import { autoBones, motionDirection, motionLead, bindPortrait } from '../server/character-motion.mjs';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import {
@@ -884,6 +884,48 @@ test('motion respects the creator, resolves written requests and never infers Sp
   assert.equal(resolve('不要 Spine，做一个跑步角色').animation, undefined);
 });
 
+test('a space after an existing asset qualifier does not change an explicit format choice', () => {
+  const choice = brief => creatorChoices({ dimension: '2d' }, brief).animation;
+  for (const [name, format] of [
+    ['Spine', 'spine'],
+    ['DragonBones', 'bones']
+  ]) {
+    assert.equal(choice('保留已有 ' + name), format);
+    assert.equal(choice('保留已有' + name), format);
+    assert.equal(choice('主角使用现有的  ' + name), format);
+    assert.equal(choice('导入原来的 ' + name), format);
+    assert.equal(choice('不保留已有 ' + name), undefined);
+    assert.equal(choice('不要使用现有的 ' + name), undefined);
+    assert.equal(choice('能否保留已有 ' + name + '？'), undefined);
+    assert.equal(choice('项目里已有 ' + name), undefined);
+  }
+  assert.equal(choice('不要保留已有 Spine，改用龙骨'), 'bones');
+  assert.equal(choice('保留已有 Spine 或 DragonBones'), undefined);
+});
+
+test('motion direction follows the actor and rules clock, leaving unrelated requests alone', () => {
+  for (const [mode, brief] of [
+    ['2d', '给角色头像和开始按钮加回弹'],
+    ['2d', '比较 Spine 和龙骨，哪个更方便？'],
+    ['3d', 'GLB 建筑加一排窗户'],
+    ['3d', 'Ocean waves and a static menu']
+  ]) {
+    assert.equal(motionDirection(mode, undefined, brief), '', brief);
+  }
+  const flat = motionDirection('2d', 'static', '角色按住蓄力，松手挥剑');
+  assert.match(flat, /支点.*道具/);
+  assert.doesNotMatch(flat, /wing\.act|"motion":"bones"/);
+  const model = motionDirection('3d', undefined, '主角冲刺起跳后落地');
+  assert.match(model, /GLB.*wing\.slot3d.*wing\.act/);
+  assert.doesNotMatch(model, /slot2d|setAnimationLayers/);
+  const spine = motionDirection('2d', 'spine', '保留主角现有动作');
+  assert.match(spine, /Spine 4\.3.*待机.*移动.*自动.*wing\.act.*一次/);
+  assert.doesNotMatch(spine, /setAnimationLayers/);
+  for (const text of [flat, model, spine, motionDirection('2d', 'bones', '主角换装')]) {
+    assert.match(text, /规则时钟.*1\/60 秒.*停帧.*复播/);
+  }
+});
+
 test('automatic motion uses the playable lead after scenery and creates the requested action on the rig', async t => {
   const agent = fakeAgent(t, 'game', 'codex', {
     slots: [
@@ -909,6 +951,7 @@ test('automatic motion uses the playable lead after scenery and creates the requ
   assert.match(created.bundle.chat.at(-1).text, /自动选择白鹭龙骨.*wave/);
   assert.equal(slots.find(x => x.id === 'full-moon-emblem').kind, 'sprite2d');
   assert.match(agent.given().specification, /wing\.setAnimationLayers/);
+  assert.match(agent.given().specification, /规则时钟.*1\/60 秒.*停帧.*复播/);
 });
 
 test('automatic motion accepts the writer’s choice for a named actor, never a silent Spine dependency', async t => {

@@ -253,9 +253,9 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   }
   return {
     dispose,
-    review(clip: string, skin: string) {
+    review(clip: string, skin: string, bone?: string) {
       if (!load) throw Error('仅白鹭龙骨支持动作检查。');
-      return sampleMotion(player, clip, skin || undefined);
+      return sampleMotion(player, clip, skin || undefined, current[clip], bone);
     },
     show(
       animations: Animations,

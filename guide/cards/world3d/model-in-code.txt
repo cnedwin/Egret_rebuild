@@ -11,16 +11,18 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Model 3D creatures, props and buildings as smooth fields, not stacked boxes
 
-Already have a GLB character? Check its rig, clips and installed types. In Wing move a `wing.slot3d` actor for walking. Call `wing.act` once with a real clip name for another action. For layered motion see `AnimationMixer3D` in `world3d.md`. A static mesh needs rigging for joint motion.
+GLB actor? Read its rig, clips and installed types. Move `wing.slot3d` to walk. Call `wing.act` once per action with a real clip name. Set priorities on conflict. Pose only unkeyed joints. See `AnimationMixer3D` in `world3d.md` for layers.
 
-Merged boxes show seams. Build a distance field and mesh it with `createSdfGeometry3D` for rounded joins, blended colours and shaded creases.
+Record at game size. Map windup, contact and recovery to rule ticks. Rules decide hits. Even 1/60 s before contact can be a held pose. Step back to a distinct pose. Fix one silhouette, timing or foot slip issue and replay the same input and camera.
 
-Adapt one of the 24 models in `examples/models`. In the engine checkout, check four views and loose pieces with `node tools/model-preview.mjs <Playwright index.mjs> model.mjs model.png` after each step.
+Mesh a distance field with `createSdfGeometry3D` for seamless joins, colour blends and creases.
 
-1. **Silhouette and proportion first.** Two to five large rounded parts (`sdfEllipsoid`, `sdfSphere`, `sdfBox` with `round`) in one `sdfUnion` with a `smooth` of about a tenth of the main part's size. Exaggerate: a big head reads better at game distance.
+Adapt `examples/models`. Check four views and loose parts in the engine checkout with `node tools/model-preview.mjs <Playwright index.mjs> model.mjs model.png` after each step.
+
+1. **Silhouette.** Combine 2–5 rounded parts (`sdfEllipsoid`, `sdfSphere`, rounded `sdfBox`) in `sdfUnion`. Set `smooth` near 10% of the main part's size. Enlarge the head for readability.
 2. **Limbs, ears, tails, branches** as `sdfCapsule(from, to, radius, { radiusEnd })`, tapered; one side wrapped in `sdfMirror`. Vases and posts: `sdfLathe`; signs and blades: `sdfExtrude`.
 3. **Carve** mouths, windows, doorways and hollows with `sdfSubtract`; give the cut a dark `color` so the hollow reads.
-4. **Small details last, in their own group** with a small `smooth` (0.01): eyes, buttons, studs. In the big group they melt away.
+4. **Details.** Group eyes, buttons and studs separately with `smooth` 0.01 to keep them crisp.
 5. **Surface**: `sdfDisplace` for rocks and bark; `sdfPattern` for spots, stripes, moss patches and gradients; mesh options `variation: { amount: 0.08 }` and `edges: { amount: 0.4 }`. Three to five colours with one accent. Crates, walls: `sharp: true`; wood or stone grain: `createSurfaceMaterial3D`.
 
 ```js
@@ -41,4 +43,4 @@ const critter = new Mesh3D(
 
 Use `vertexColors: true` for vertex colour and baked shade. Set `triangles` (default 8000) to 1500–4000 per prop or 8000–15000 per hero. Parts thinner than two cells disappear. Raise `resolution` (64 along the longest side) or split the model. Build on level load or bake with `tools/bake-models.mjs`. Rig with `createSdfRig3D` as in the villager and fox.
 
-For imported models `simplifyGeometry3D(geometry, { triangles })` keeps texture seams and materials.
+`simplifyGeometry3D(geometry, { triangles })` preserves UV seams and materials.

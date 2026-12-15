@@ -345,3 +345,25 @@ test('a reference the editor cannot copy is rejected before any model call', asy
   }
   assert.deepEqual(sent, []);
 });
+
+test('visual correction uses the same camera and exact cue times even when the new peak moves', async () => {
+  const input = source(),
+    sent = [],
+    model = provider(sent);
+  const original = input.document.animations.idle;
+  original.bones.head.rotate = [{}, { time: 0.08, value: -4 }, { time: 0.379, value: 25 }, { time: 1 }];
+  original.events[0].time = 0.391;
+  const preview = await proposeMotion(request, input, model);
+  const draft = await proposeMotion({ ...request, visual: preview.digest }, input, model);
+  assert.deepEqual(
+    preview.frames.map(f => f.time),
+    draft.comparison.frames.map(f => f.time)
+  );
+  assert.ok(preview.frames.some(f => Math.abs(f.time - 0.391) < 1e-6));
+  assert.ok(preview.frames.some(f => Math.abs(f.time - (0.391 - 1 / 60)) < 1e-6));
+  const context = JSON.parse(sent[0].userPrompt).reference;
+  assert.equal(context.direction.peakTime, 0.379);
+  assert.equal(context.direction.marks.length, 8);
+  assert.doesNotMatch(JSON.stringify(context), /private-event|cue|head|left|png/);
+  assert.deepEqual(draft.animation.events, original.events);
+});

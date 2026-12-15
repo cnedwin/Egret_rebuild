@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+import { proposeMotion } from '../server/retro-motion.mjs';
 
 const executablePath = [
   process.env.WING_TEST_BROWSER_EXE,
@@ -314,6 +315,81 @@ try {
   console.log('Cross-file navigation, rename, move and save OK');
 
   await click('retro-tab-rig');
+  // The template now opens Azhao first. Check the actual ignition marker before creating another rig.
+  await id('retro-rig-clip').selectOption('attack');
+  await click('retro-bone-arm');
+  await click('retro-motion-review');
+  const ignition = id('retro-motion-beats')
+    .getByRole('button')
+    .filter({ hasText: /事件点.*0\.240/ });
+  assert.equal(await ignition.count(), 1);
+  const beatButtons = id('retro-motion-beats').getByRole('button');
+  assert.ok(await beatButtons.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth)));
+  await shot('03-ignite');
+  await ignition.click();
+  assert.ok(Math.abs(Number(await id('retro-rig-time').inputValue()) - 0.24) < 0.00001);
+  // Sample and compare the real keeper in the copied project. Only the
+  // provider is controlled, so no artwork or project data leaves this test.
+  const selected = encodeURIComponent(await id('project-select').inputValue());
+  const rig = await (await fetch(app.url + '/api/projects/' + selected + '/retro-rig?slotId=actor-keeper')).json();
+  const sent = [];
+  const provider = {
+    loadRawConfig: () => ({
+      preferredBrain: 'openai',
+      openai: { baseUrl: 'https://example.invalid', textModel: 'vision', apiKey: 'fixture' }
+    }),
+    pickAvailableLlm: () => 'openai',
+    generateMultimodalText: async ({ userPrompt }) => {
+      sent.push(userPrompt);
+      const { focus } = JSON.parse(userPrompt);
+      const keys = [0.24, 0.44].map(at => ({ at, pose: { [focus]: { rotate: 3 } } }));
+      return { text: JSON.stringify({ summary: '挑灯时抬高手臂。', keys }) };
+    }
+  };
+  const refine = async route => {
+    const draft = await proposeMotion(route.request().postDataJSON(), rig, provider);
+    await route.fulfill({ json: draft });
+  };
+  await page.route('**/retro-motion', refine);
+  try {
+    await click('retro-motion');
+    await id('retro-motion-name').fill('挑灯副本');
+    await id('retro-motion-kind').selectOption('refine');
+    await id('retro-motion-prompt').fill('挑灯时手臂再高一点');
+    const motion = page.getByRole('dialog', { name: '生成动作' });
+    assert.match(await motion.innerText(), /匿名事件时刻/);
+    await id('retro-motion-visual').check();
+    await click('retro-motion-submit');
+    const summary = id('retro-motion-direction');
+    await summary.waitFor();
+    assert.match(await motion.innerText(), /匿名事件时刻/);
+    assert.equal(sent.length, 0);
+    await shot('03-confirm');
+    await summary.locator('summary').click();
+    assert.match(await summary.innerText(), /事件点/);
+    assert.match(await summary.innerText(), /跟踪点/);
+    await shot('03-sheet');
+    await click('retro-motion-submit');
+    await id('retro-motion-compare').waitFor();
+    assert.equal(sent.length, 1);
+    assert.doesNotMatch(sent[0], /ignite|settled|actor-joints/);
+    assert.match(await summary.innerText(), /[\d.]+° → [\d.]+°/);
+    assert.equal(await summary.evaluate(el => el.open), false);
+    assert.equal(await motion.evaluate(el => el.scrollTop), 0);
+    assert.ok(
+      await id('retro-motion-submit').evaluate(
+        el => el.getBoundingClientRect().bottom <= el.closest('dialog').getBoundingClientRect().bottom
+      )
+    );
+    await shot('03-copy');
+    await click('retro-motion-compare');
+    await page.getByRole('button', { name: '取消生成', exact: true }).click();
+    assert.equal(await id('retro-rig-clip').inputValue(), 'attack');
+    assert.ok(await id('retro-rig-save').isDisabled());
+  } finally {
+    await page.unroute('**/retro-motion', refine);
+  }
+  await click('retro-new-rig');
   await click('retro-create-rig');
   await click('retro-bone-head');
   await id('retro-rig-rotate').fill('21');
@@ -363,6 +439,14 @@ try {
   await click('retro-motion-review');
   const report = page.getByRole('dialog', { name: '动作检查' });
   assert.match(await report.innerText(), /三角形对比/);
+  assert.equal(await beatButtons.count(), 8);
+  await shot('03-beats');
+  const last = beatButtons.getByText('结束', { exact: true });
+  await last.click();
+  await report.waitFor({ state: 'detached' });
+  const playhead = id('retro-rig-time');
+  assert.ok(Math.abs(Number(await playhead.inputValue()) - Number(await playhead.getAttribute('max'))) < 0.00001);
+  await click('retro-motion-review');
   await report.getByRole('button', { name: '关闭动作检查' }).click();
   await page.locator('.rr-editor button[title^="撤销"]').click();
   assert.equal(await id('retro-rig-clip').inputValue(), oldAction);

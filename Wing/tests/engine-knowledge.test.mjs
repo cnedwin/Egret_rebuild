@@ -207,6 +207,9 @@ test('automatic character direction reaches creation and editing without crossin
     for (const { text } of Object.values(studioGuidance({ ...opts, mode: '2d' }))) {
       assert.match(text, /<egret_task_card id="wing-bones">/);
       assert.match(text, /wing\.setAnimationLayers/);
+      assert.match(text, /pivot.*prop/);
+      assert.match(text, /view=review&clip=attack&bone=arm/);
+      assert.match(text, /rule ticks.*1\/60 s.*replay/i);
       assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
     }
   }
@@ -218,6 +221,7 @@ test('automatic character direction reaches creation and editing without crossin
     for (const { text } of Object.values(studioGuidance({ ...options, mode: '3d' }))) {
       assert.match(text, /wing\.slot3d/);
       assert.match(text, /<egret_task_card id="model-in-code">/);
+      assert.match(text, /rule ticks.*1\/60 s.*replay/i);
       assert.doesNotMatch(text, /id="wing-bones"/);
       assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
     }
@@ -248,7 +252,7 @@ test('an edit about delivery or APIs wins over incidental actor cues and the ori
         request
       );
       assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
-      if (expected !== 'model-in-code') assert.doesNotMatch(text, /Compare anticipation/);
+      if (expected !== 'model-in-code') assert.doesNotMatch(text, /Compare anticipation|1\/60 s/);
     }
   }
 });

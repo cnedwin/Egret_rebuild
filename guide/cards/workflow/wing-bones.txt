@@ -11,16 +11,18 @@ engine: 016c3f826778b486d47eb228853287e2399c0671
 
 # Direct, refine and export one Wing skeletal character
 
-Choose Egret Bones for a 2D actor that waves while running, blinks or changes clothes. A static portrait needs one image. See `sequence-markers` for fixed frames or `model-in-code` for 3D.
+Choose Egret Bones for a 2D actor that waves while running, blinks or changes clothes. For one intact image, pivot at the foot and rotate an independent prop at the grip. See `sequence-markers` for fixed frames or `model-in-code` for 3D.
 
-Check Wing's installed runtime declarations and `.wing/studio/engine/bones.guide.json` when present. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Keep the original files. DragonBones 5.x import accepts a single skeleton with local transforms, default skin and image attachments (skeleton JSON, atlas JSON and one PNG). Existing Spine 4.3 slots use a separate runtime and are read-only in Retro.
+Check Wing's installed runtime declarations and `.wing/studio/engine/bones.guide.json` when present. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Keep the original files. DragonBones 5.x import accepts a single skeleton with local transforms, default skin and image attachments (skeleton JSON, atlas JSON and one PNG). Existing Spine 4.3 slots use a separate player via `wing.slot2d` and `wing.act`. Skip Bones controls. Spine stays read-only in Retro.
 
 Create one actor with `const hero = wing.slot2d('hero')`. For a full-body wave, call `wing.act(hero, 'wave')` once. This takes over the base pose. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Read the selected character’s examples. Skip null examples. Replace the portable guide’s example project slot with the destination slot. Never invent a name.
 
 To wave while running, keep locomotion and mask the wave to an arm with `wing.setAnimationLayers` alone. Use `wing.setAnimationState` for a manual base and `wing.setBoneConstraints` for a reach target. Angles are degrees, time is seconds and skeleton Y points up. Clear each override with null.
 
-In Retro, copy a saved move, select one joint and describe anticipation, contact and recovery. For visual refinement, show the local eight-frame sheet and destination. Only after consent send the matching digest. Compare both sheets at the same scale. Inspect the sampled warnings, both feet, the hand silhouette and the loop seam. Save only the accepted copy. Export its character ZIP, open preview.html offline and import the ZIP in a fresh slot.
+Before editing, record the actor at game size. Map input, windup, contact, recovery and interruption to rule ticks. Rules decide damage. Capture distinct poses around contact. Even 1/60 s earlier can be a held frame. Step back to the last distinct pose. Check silhouette, planted foot, grip, event count and loop. Fix the clearest defect and replay with the same inputs and camera. Mark missing evidence.
+
+For timing use `view=review&clip=attack&bone=arm` with real names. In Retro refine one joint on a copy. For visual refinement, show the local eight-frame sheet and destination. Only after consent send the matching digest. Compare both sheets at the same scale. Inspect the sampled warnings, both feet, the hand silhouette and the loop seam. Save only the accepted copy. Export its character ZIP, open preview.html offline and import the ZIP in a fresh slot.
 
 The ZIP includes a dedicated WebGL preview module in newer builds. Check bones.guide.json for standalone.surface. Use createBonesSurface only on its own canvas. Keep wing.slot2d in the game. Background mesh reuse is automatic.
 
-先查骨架，再限定关节。边跑边招手时保留腿部步态，只给手臂叠加动作。按画面精修须先由创作者确认样张和接收方。对比副本的触地、穿帮与回环。
+实机位按规则步找起手、接触和收势，停帧要回查不同姿态。精修后用相同输入复播。边跑边招手时保留腿部步态，只给手臂叠加动作。按画面精修须先由创作者确认样张和接收方。对比副本的触地、穿帮与回环。

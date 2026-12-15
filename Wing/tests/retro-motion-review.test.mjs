@@ -192,3 +192,180 @@ test('a held pose and an exact frame boundary both complete the sample window', 
     assert.equal(report.samples, Math.round(duration * 30) + 1);
   }
 });
+
+test('a subframe flick and inversion between two 30 Hz poses cannot hide on the regular grid', () => {
+  const animation = {
+    bones: {
+      head: {
+        rotate: [{}, { time: 0.201 }, { time: 0.208, value: 38 }, { time: 0.219 }, { time: 1 }],
+        scalex: [
+          { value: 1 },
+          { time: 0.201, value: 1 },
+          { time: 0.208, value: -1 },
+          { time: 0.219, value: 1 },
+          { time: 1, value: 1 }
+        ]
+      }
+    }
+  };
+  const review = reviewMotion(source(), animation);
+  for (const kind of ['angular-speed', 'inversion'])
+    assert.ok(
+      review.issues.some(p => p.kind === kind && p.time === Math.fround(0.208)),
+      kind
+    );
+  assert.ok(review.peakDegreesPerSecond > 5000);
+});
+
+test('director follows a real child pivot, distinguishes lag from return, and preserves one-shot holds', () => {
+  const input = source();
+  const animation = {
+    bones: {
+      head: {
+        rotate: [
+          {},
+          { time: 0.1, value: -9 },
+          { time: 0.314, value: 35 },
+          { time: 0.75, value: 4 },
+          { time: 1, value: 5 }
+        ]
+      },
+      mouth: { rotate: [{}, { time: 0.399, value: 28 }, { time: 1 }] }
+    },
+    events: [{ time: 0.319, name: 'cue', string: 'private-event' }]
+  };
+  const original = structuredClone(animation);
+  const report = reviewMotion(input, animation, 'default', 'head');
+  const d = report.direction;
+  assert.equal(d.bone, 'head');
+  assert.equal(d.point, 'mouth');
+  assert.equal(d.followMs, 85);
+  assert.equal(d.returnDegrees, 5);
+  assert.equal(d.excursionDegrees, 35);
+  assert.equal(d.peakTime, 0.314);
+  assert.ok(d.pathPercent > d.gapPercent && d.gapPercent > 0);
+  assert.equal(d.truncated, false);
+  assert.equal(d.marks.length, 8);
+  assert.ok(d.marks.every((m, i) => !i || d.marks[i - 1].time < m.time));
+  for (const [kind, t] of [
+    ['start', 0],
+    ['counter', 0.1],
+    ['before', 0.319 - 1 / 60],
+    ['event', 0.319],
+    ['peak', 0.314],
+    ['follow', 0.399],
+    ['end', 1]
+  ])
+    assert.ok(
+      d.marks.some(m => m.kind === kind && Math.abs(m.time - t) < 1e-6),
+      kind
+    );
+  assert.deepEqual(report.issues, []);
+  assert.ok(!JSON.stringify(d).includes('private-event'));
+  assert.deepEqual(animation, original);
+});
+
+test('dense, duplicate and endpoint keys respect the review budget and disclose omitted times', () => {
+  const frames = Array.from({ length: 1501 }, (_, i) => ({ time: i / 1000, value: 0.25 * Math.sin(i) }));
+  const report = reviewMotion(
+    source(),
+    {
+      bones: { head: { rotate: frames } },
+      events: [0, 0.302, 0.302, 0.62, 0.75, 0.932, 1.5].map(time => ({ time, name: 'cue' }))
+    },
+    undefined,
+    'head'
+  );
+  assert.ok(report.samples <= 181);
+  assert.equal(report.direction.truncated, true);
+  assert.equal(report.direction.followMs, null);
+  assert.equal(report.direction.marks[0].time, 0);
+  assert.equal(report.direction.marks.at(-1).time, 1.5);
+  assert.equal(new Set(report.direction.marks.map(m => m.time)).size, 8);
+  assert.equal(report.issues.filter(i => i.kind === 'angular-speed').length, 0);
+});
+
+test('end events retain their pre-frame and a suspect key is visible even on a short action', () => {
+  const review = reviewMotion(
+    source(),
+    {
+      bones: { head: { rotate: [{}, { time: 0.134 }, { time: 0.135, value: 20 }, { time: 0.15 }, { time: 0.5 }] } },
+      events: [{ time: 0.5, name: 'cue' }]
+    },
+    undefined,
+    'head'
+  );
+  const marks = review.direction.marks;
+  assert.ok(marks.some(m => m.kind === 'before' && Math.abs(m.time - (0.5 - 1 / 60)) < 1e-6));
+  assert.ok(marks.some(m => m.time === Math.fround(0.135) && m.kind === 'warning'));
+  assert.equal(marks.at(-1).kind, 'end');
+});
+
+test('an event lands on the exact float32 side of a stepped pose', () => {
+  const input = source();
+  const time = 0.1083144;
+  const original = {
+    bones: {
+      head: { rotate: [{ curve: 'stepped' }, { time, value: 40, curve: 'stepped' }, { time: 0.12 }, { time: 1 }] }
+    },
+    events: [{ time, name: 'cue' }]
+  };
+  const report = reviewMotion(input, original, undefined, 'head');
+  const at = report.direction.marks.find(m => m.kind === 'event').time;
+  const rig = createBonesRig({ ...input.document, animations: { test: original } }, input.atlasText);
+  assert.equal(rig.pose({ animation: 'test', time: at }).bones[1].rotation, 40);
+});
+
+test('an in-between mesh key exposes a flipped, flat or stretched triangle without a bone track', () => {
+  const flag = { type: 'mesh', uvs: [0, 0, 1, 0, 0, 1], vertices: [0, 0, 10, 0, 0, 10], triangles: [0, 1, 2], hull: 3 };
+  const document = {
+    format: 'egret.bones/1',
+    skeleton: { fps: 30, width: 16, height: 16 },
+    bones: [{ name: 'pole' }],
+    slots: [{ name: 'cloth', bone: 'pole', attachment: 'flag' }],
+    skins: [{ name: 'default', attachments: { cloth: { flag } } }]
+  };
+  const atlasText = 'paper.png\nsize: 16,16\nflag\nbounds:0,0,16,16\n';
+  for (const [kind, offset] of [
+    ['inversion', -20],
+    ['collapse', -10],
+    ['stretch', 80]
+  ]) {
+    const deform = [{}, { time: 0.012, offset: 5, vertices: [offset] }, { time: 0.019 }, { time: 0.4 }];
+    const report = reviewMotion(
+      { document, atlasText },
+      { attachments: { default: { cloth: { flag: { deform } } } } },
+      undefined,
+      'pole'
+    );
+    assert.ok(
+      report.issues.some(i => i.kind === kind && i.slot === 'cloth' && i.time === Math.fround(0.012)),
+      kind
+    );
+  }
+});
+
+test('a sharp departure at the start of a curved key can outrun its endpoint average', () => {
+  const rotate = [{ curve: [0.001, 19, 0.022, 20] }, { time: 0.033, value: 20 }, { time: 1, value: 20 }];
+  const report = reviewMotion(source(), { bones: { head: { rotate } } }, undefined, 'head');
+  assert.ok(report.issues.some(i => i.bone === 'head' && i.kind === 'angular-speed' && i.time < 0.033));
+});
+
+test('a co-located child can turn after the parent without translating its pivot', () => {
+  const document = {
+    format: 'egret.bones/1',
+    skeleton: { fps: 30 },
+    bones: [{ name: 'root' }, { name: 'hinge', parent: 'root' }]
+  };
+  const anim = {
+    bones: {
+      root: { rotate: [{}, { time: 0.25, value: 20 }, { time: 1 }] },
+      hinge: { rotate: [{}, { time: 0.4, value: 10 }, { time: 1 }] }
+    }
+  };
+  const { direction } = reviewMotion({ document }, anim, undefined, 'root');
+  assert.equal(direction.point, 'hinge');
+  assert.equal(direction.followMs, 150);
+  assert.equal(direction.pathPercent, null);
+  assert.equal(direction.gapPercent, null);
+});

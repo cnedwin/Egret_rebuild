@@ -28,6 +28,92 @@ type VisualDraft = MotionDraft & {
   review: MotionReport;
 };
 
+type Direction = NonNullable<MotionReport['direction']>;
+const beatLabels = {
+  start: '开始',
+  before: '事件前',
+  event: '事件点',
+  counter: '反向蓄势',
+  peak: '转角峰值',
+  follow: '子骨峰值',
+  warning: '提醒',
+  end: '结束',
+  sample: '补样'
+};
+const secondsText = (time: number) => time.toFixed(3) + ' 秒';
+const percent = (value: number | null) => (value === null ? '—' : value.toFixed(1) + '%');
+function followTime({ followMs }: Direction) {
+  if (followMs === null) return '—';
+  if (followMs === 0) return '同时';
+  return (followMs < 0 ? '早 ' : '晚 ') + Math.abs(followMs) + ' 毫秒';
+}
+
+function MotionDirection({
+  original,
+  copy,
+  seek
+}: {
+  original?: Direction;
+  copy?: Direction;
+  seek?: (bone: string, time: number) => void;
+}) {
+  if (!original) return null;
+  const { bone, point } = original;
+  const compare = (show: (value: Direction) => string) => (copy ? show(original) + ' → ' + show(copy) : show(original));
+  return (
+    <details className="rr-direction" data-testid="retro-motion-direction" open={!!seek}>
+      <summary>
+        动作节拍 · {bone}　<span>最大转角 {compare(d => d.excursionDegrees.toFixed(1) + '°')}</span>
+      </summary>
+      {copy && <small>数值为原版 → 副本。两张样张都按原版的时刻排列。</small>}
+      <p>
+        峰值时刻 {compare(d => (d.excursionDegrees ? secondsText(d.peakTime) : '—'))} · 首尾角差{' '}
+        {compare(d => d.returnDegrees.toFixed(1) + '°')}
+      </p>
+      <p>
+        跟踪点 {point} · 路程 {compare(d => percent(d.pathPercent))} · 首尾间距 {compare(d => percent(d.gapPercent))}
+        （占身高）
+      </p>
+      {(original.followMs !== null || (copy && copy.followMs !== null)) && (
+        <p>
+          转角峰值 · 子骨 {point} 相对 {bone} {compare(followTime)}
+        </p>
+      )}
+      <div className="rr-beats" data-testid="retro-motion-beats">
+        {original.marks.map(({ time, kind }, i) => {
+          const target = kind === 'follow' ? point : bone;
+          const label = (
+            <>
+              <span>{beatLabels[kind]}</span>
+              {secondsText(time)}
+            </>
+          );
+          return seek ? (
+            <button
+              key={i}
+              type="button"
+              data-kind={kind}
+              title={'定位到 ' + target}
+              onClick={() => seek(target, time)}
+            >
+              {label}
+            </button>
+          ) : (
+            <span key={i} data-kind={kind}>
+              {label}
+            </span>
+          );
+        })}
+      </div>
+      <small>
+        {seek && '点击节拍定位到时间轴。'}
+        {original.truncated || copy?.truncated ? '采样数量有限，已对时刻做取舍。' : ''}
+        转角从起始姿势算起。请结合实际画面判断动作效果。
+      </small>
+    </details>
+  );
+}
+
 export function MotionPanel({
   source,
   projectKey,
@@ -78,6 +164,10 @@ export function MotionPanel({
     dialog.current?.showModal();
     return () => pending.current?.abort();
   }, []);
+  useEffect(() => {
+    // A confirmation below the fold must reveal the next sheet from the top.
+    dialog.current?.scrollTo(0, 0);
+  }, [preview, candidate]);
   function dismiss() {
     pending.current?.abort();
     close();
@@ -165,8 +255,7 @@ export function MotionPanel({
   }
   return (
     <dialog
-      className="rr-panel"
-      style={preview ? { width: 'min(700px, 92vw)' } : undefined}
+      className={preview ? 'rr-panel rr-sheet' : 'rr-panel'}
       aria-label="生成动作"
       ref={dialog}
       onCancel={dismiss}
@@ -214,6 +303,13 @@ export function MotionPanel({
               style={{ maxWidth: '100%', width: 'auto', maxHeight: '42vh', alignSelf: 'center', objectFit: 'contain' }}
               alt={showCopy ? '精修副本的八帧样张' : '已保存动作的八帧样张'}
             />
+            {(!candidate || candidate.review.direction) && (
+              <MotionDirection
+                key={candidate ? 'copy' : 'saved'}
+                original={preview.review.direction}
+                copy={candidate?.review.direction}
+              />
+            )}
             {candidate ? (
               <>
                 <p style={{ overflowWrap: 'anywhere' }}>{candidate.summary}</p>
@@ -222,7 +318,7 @@ export function MotionPanel({
                 ) : (
                   change && (
                     <small>
-                      八帧中「{bone}」角度变化最大的是第 {change.index} 帧 · {change.time.toFixed(2)} 秒 ·{' '}
+                      八帧中「{bone}」角度变化最大的是第 {change.index} 帧 · {secondsText(change.time)} ·{' '}
                       {change.delta.toFixed(1)}°
                     </small>
                   )
@@ -235,7 +331,7 @@ export function MotionPanel({
                 {candidate.comparison.clipped && <small role="status">副本网格可能超出画面，请检查动作幅度。</small>}
                 {candidate.review.issues.slice(0, 2).map((p, i) => (
                   <small key={i}>
-                    {p.time.toFixed(2)} 秒 · {p.bone} · {motionIssue(p.kind)}
+                    {secondsText(p.time)} · {p.bone} · {motionIssue(p.kind)}
                   </small>
                 ))}
               </>
@@ -248,8 +344,10 @@ export function MotionPanel({
                 )}
                 <small>
                   {waiting ? '已请求精修，可取消并保留原版。' : '从左至右，先上后下。确认后才会发送。'} 由{' '}
-                  {preview.provider} 接收这张含角色画面的八帧样张，以及动作描述、骨骼信息、角度、关节坐标和检测提示。
-                  {preview.provider === '本机 Codex' ? '本机助手也可能访问云端模型。' : ''}不发送原始图集或事件内容。
+                  {preview.provider}{' '}
+                  接收这张含角色画面的八帧样张，以及动作描述、骨骼信息、角度、关节坐标、匿名事件时刻、节拍测量和检测提示。
+                  {preview.provider === '本机 Codex' ? '本机助手也可能访问云端模型。' : ''}
+                  不发送原始图集、事件名或事件参数。
                 </small>
                 <small style={{ overflowWrap: 'anywhere' }}>精修要求 · {prompt.trim()}</small>
               </>
@@ -358,7 +456,7 @@ export function MotionPanel({
                   {refine ? (
                     <>
                       复制「{clip}」，只重采样「{bone}」的旋转轨道，保留其他轨道与事件。额外发送该骨骼的 13
-                      个角度样本和检测提示。
+                      个角度样本、匿名事件时刻、节拍测量和检测提示。事件名称和参数留在本机。
                     </>
                   ) : (
                     <>以「{bone}」为重点，允许多根骨骼联动。</>
@@ -441,6 +539,7 @@ export function MotionReview({
         {report.complete ? '抽检' : '部分抽检'} {report.samples} 帧 · {report.triangles.toLocaleString()} 次三角形对比
       </p>
       <small>局部旋转峰值 {report.peakDegreesPerSecond.toFixed(1)}°/秒。只比较与初始姿势相同的附件。</small>
+      <MotionDirection original={report.direction} seek={seek} />
       {!report.triangles && <p>没有可对比的三角形，本次仅检查速度。请确认皮肤和附件。</p>}
       {report.issues.length === 0 ? (
         <p>{report.triangles ? '抽样中未发现速度或网格异常。' : '抽样中未发现速度异常。'}</p>
@@ -449,7 +548,7 @@ export function MotionReview({
           <small>点击定位首个异常帧。刻意设计的快速运动、挤压或镜像也可能触发提示。</small>
           {report.issues.map((p, i) => (
             <button key={i} type="button" onClick={() => seek(p.bone, p.time)}>
-              {p.time.toFixed(2)} 秒 · {p.bone}
+              {secondsText(p.time)} · {p.bone}
               {p.slot ? ' / ' + p.slot : ''} · {motionIssue(p.kind)}
             </button>
           ))}

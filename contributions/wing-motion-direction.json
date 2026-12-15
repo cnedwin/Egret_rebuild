@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/retro-motion-direction.mjs",
+      "originRole": "First-party Wing bounded authoring clock, comparable cue sheets and joint trajectory measurements for Retro. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}
