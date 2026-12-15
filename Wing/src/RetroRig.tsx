@@ -354,7 +354,13 @@ function RigProject({
           }}
         />
       ) : !slot ? (
-        <CreateRig empty={empty} busy={busy} create={(target, body) => void send(target, body)} />
+        <CreateRig
+          projectId={projectId}
+          projectKey={projectKey}
+          empty={empty}
+          busy={busy}
+          create={(target, body) => void send(target, body)}
+        />
       ) : (
         <div className="rr-welcome">{busy ? '正在加载角色…' : '请重新载入或切换角色'}</div>
       )}

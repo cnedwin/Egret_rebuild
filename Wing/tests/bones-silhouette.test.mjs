@@ -258,3 +258,59 @@ test('hidden textile repair continues the donor colours and never paints under a
   assert.equal(get(15, 5)[3], 0);
   assert.deepEqual(source.data, original);
 });
+
+test('extra sleeve handles remain editable through the last index and bounded on both sides', () => {
+  const left = Array.from({ length: 9 }, (_, i) => [30, 80 + 10 * i]);
+  const guides = { left, right: left.map(([, y]) => [125, y]), hem: 200 };
+  assert.deepEqual(readGuides(guides, drawing()), guides);
+  const original = { guides, reviewed: true };
+  const moved = editMarker(original, 'right8', [122, 155]);
+  assert.deepEqual(moved.guides.right[8], [122, 155]);
+  assert.ok(!moved.reviewed);
+  assert.deepEqual(original.guides.right[8], [125, 160]);
+  assert.throws(() => readGuides({ ...guides, left: [...left, [30, 175]] }, drawing()));
+});
+
+test('manual sleeve bends split visible spans and preserve end points', async () => {
+  const { changeBend } = await import('../src/retro-rig-portrait.ts');
+  const line = [
+    [33, 80],
+    [36, 90],
+    [31, 120]
+  ];
+  const source = {
+    guides: {
+      left: line,
+      right: [
+        [144, 80],
+        [122, 90],
+        [123, 120]
+      ],
+      hem: 190
+    },
+    reviewed: true
+  };
+  assert.equal(changeBend(source, 'hem', 1), undefined);
+  assert.equal(changeBend(source, 'left1', -1), undefined);
+  const added = changeBend(source, 'left2', 1);
+  assert.deepEqual(added.prepared.guides.left[2], [34, 105]);
+  assert.equal(added.current, 'left2');
+  assert.equal(added.prepared.reviewed, false);
+  assert.equal(changeBend(added.prepared, 'left0', -1), undefined);
+  assert.equal(changeBend(added.prepared, 'left3', -1), undefined);
+  assert.deepEqual(changeBend(added.prepared, 'left2', -1).prepared.guides, source.guides);
+  assert.equal(source.guides.left.length, 3);
+  const dense = {
+    guides: {
+      ...source.guides,
+      left: [
+        [32, 80],
+        [33, 81],
+        [34, 82]
+      ]
+    }
+  };
+  assert.equal(changeBend(dense, 'left0', 1), undefined);
+  const full = { guides: { ...source.guides, left: Array.from({ length: 9 }, (_, i) => [33, i * 5]) } };
+  assert.equal(changeBend(full, 'left0', 1), undefined);
+});

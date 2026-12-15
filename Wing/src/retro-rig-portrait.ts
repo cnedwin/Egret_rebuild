@@ -34,7 +34,7 @@ export function readGuides(input: unknown, size: Size): Guides | undefined {
       line =>
         Array.isArray(line) &&
         line.length >= 3 &&
-        line.length <= 5 &&
+        line.length <= 9 &&
         line.every(
           (p, i) =>
             Array.isArray(p) &&
@@ -75,6 +75,36 @@ export function editMarker(prepared: Prepared, name: Marker, [x, y]: Position): 
   line[i] = [x, Math.max(floor + 1, Math.min(ceil - 1, y))];
   return { ...prepared, reviewed: false, guides: { ...guides, [side]: line } };
 }
+export function changeBend(
+  prepared: Prepared,
+  name: Marker,
+  delta: 1 | -1
+): { prepared: Prepared; current: Marker } | undefined {
+  const guides = prepared.guides;
+  if (!guides || !/^(left|right)[0-8]$/.test(name)) return;
+  const side = name.startsWith('left') ? 'left' : 'right';
+  const line = guides[side].slice();
+  const index = Number(name.slice(-1));
+  if (!line[index]) return;
+  let select = index;
+  if (delta === 1) {
+    if (line.length >= 9) return;
+    select = Math.min(index + 1, line.length - 1);
+    const [x0, y0] = line[select - 1],
+      [x1, y1] = line[select];
+    if (y1 - y0 < 2) return;
+    const y = Math.floor((y0 + y1) / 2);
+    line.splice(select, 0, [Math.round(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0)), y]);
+  } else {
+    if (line.length <= 3 || !index || index === line.length - 1) return;
+    line.splice(index, 1);
+  }
+  return {
+    prepared: { ...prepared, reviewed: false, guides: { ...guides, [side]: line } },
+    current: `${side}${select}`
+  };
+}
+
 export function portraitReady(prepared: Prepared | null) {
   return !!prepared && (!prepared.guides || prepared.reviewed === true);
 }

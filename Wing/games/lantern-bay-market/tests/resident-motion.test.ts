@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, data } from './market-fixture.ts'
 import { act, tick } from '../src/rules.ts'
 import { restoreState, type Guest } from '../src/state.ts'
-import { residentMotion } from '../src/resident-motion.ts'
+import { keeperOffsetX, residentMotion } from '../src/resident-motion.ts'
 
 const sample=(guest:Guest,ms:number,calm=false)=>residentMotion(guest,ms,ms/1000,data.economy.walkSpeed,calm)
 
@@ -28,6 +28,32 @@ test('the vertical first step keeps the boatman facing the counter; the parcel l
   assert.ok(carried.parcelX<0 && carried.parcelY>thanks.parcelY)
   assert.equal(carried.keeperBow,0)
   assert.equal(carried.joy,0)
+})
+
+test('the keeper offers first, then releases the parcel into the boatman’s hand before the turn',()=>{
+  const state=fresh(),guest=state.guests[0]
+  act(state,data,{type:'generate'})
+  act(state,data,{type:'deliver',ticket:1})
+  const offer=sample(guest,96),bow=sample(guest,176),release=sample(guest,288)
+  assert.ok(offer.keeperBow>bow.keeperBow && bow.keeperBow>release.keeperBow)
+  assert.ok(bow.angle<offer.angle && bow.angle<release.angle)
+  assert.ok(offer.parcelX<bow.parcelX && bow.parcelX<release.parcelX)
+  // Leave time to see the parcel between both hands, even at 30 fps.
+  assert.ok(Math.abs(sample(guest,112).parcelX-sample(guest,160).parcelX)<.6)
+  // Stay within reach through the catch, then draw the steamer back.
+  assert.ok(sample(guest,224).keeperBow>0 && release.keeperBow<0)
+  // The knot hangs below the painted knuckles, 8 units left of centre.
+  assert.ok(Math.abs(release.parcelX+8)<=1 && release.parcelY > -14)
+  // After the exchange the 15-unit parcel must clear the apron. Allow for
+  // rotation and the apron edge 16 units to the right of the keeper's feet.
+  const stall=data.street.stalls.find(s=>s.id===guest.stall)!
+  const apronRight=stall.x+keeperOffsetX+16
+  for(let ms=224;ms<=336;ms+=16){
+    tick(state,data,ms)
+    const left=guest.x+sample(guest,state.streetMs).parcelX-8
+    assert.ok(left-apronRight>=2,`parcel crowds the apron at ${ms} ms`)
+  }
+  assert.equal(release.parcelAlpha,1)
 })
 
 test('a rightward departure transfers the parcel across the chest instead of teleporting it',()=>{

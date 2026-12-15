@@ -92,6 +92,21 @@ export async function previewArtwork(files, signal) {
   return processArtwork(input, {}, true, signal);
 }
 
+// Render the same corrected layers as publication, without a project, output path or model.
+export async function previewArtworkLayers(files, signal, review = false) {
+  signal?.throwIfAborted();
+  if (
+    !Array.isArray(files) ||
+    files.length !== 2 ||
+    files[0]?.path !== 'source/character.png' ||
+    files[1]?.path !== 'joints.json' ||
+    typeof files[1]?.data !== 'string' ||
+    files[1].data.length > 8192
+  )
+    throw Error('请先估算单张原画的关节，再预览分层。');
+  return processArtwork(decodeFiles(files), { review }, 'layers', signal);
+}
+
 export async function generateArtworkCharacter({ projectId, projectDir, slotId, actions }, files) {
   const bundle = await processArtwork(decodeFiles(files), { projectId, slotId, actions }, false);
   return publishCharacter(projectDir, bundle);

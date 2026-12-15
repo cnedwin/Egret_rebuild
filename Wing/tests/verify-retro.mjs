@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+import { encodePng } from '../server/motionforge/lib/png.mjs';
 import { proposeMotion } from '../server/retro-motion.mjs';
 
 const executablePath = [
@@ -390,6 +391,69 @@ try {
     await page.unroute('**/retro-motion', refine);
   }
   await click('retro-new-rig');
+  await click('retro-import-single');
+  // The preview runs the real cutter. The explicit AI confirmation never leaves this fixture.
+  {
+    const width = 190,
+      height = 302,
+      data = new Uint8Array(width * height * 4);
+    for (const [left, right, top, bottom] of [
+      [71, 119, 10, 60],
+      [89, 101, 60, 78],
+      [69, 121, 78, 210],
+      [72, 92, 210, 285],
+      [98, 118, 210, 285],
+      [53, 69, 78, 195],
+      [121, 137, 78, 195]
+    ])
+      for (let y = top; y < bottom; y++)
+        for (let x = left; x < right; x++) data.set([bottom === 195 ? 100 : 40, 120, 174, 255], 4 * (y * width + x));
+    const buffer = Buffer.from(encodePng({ width, height, data }));
+    await id('retro-single-file').setInputFiles({ name: 'robe.png', mimeType: 'image/png', buffer });
+    await click('retro-add-bend');
+    await id('retro-joint-left5').waitFor();
+    await click('retro-remove-bend');
+    await click('retro-confirm-seams');
+    assert.ok(await id('retro-create-rig').isEnabled());
+    await click('retro-layer-preview');
+    const grid = page.locator('.rr-layer-grid');
+    await grid.waitFor();
+    assert.equal(await grid.locator('img').count(), 6);
+    assert.ok(await id('retro-create-rig').isDisabled());
+    await grid.getByRole('button', { name: /右臂/ }).click();
+    assert.equal(await grid.locator('img').count(), 1);
+    const calls = [];
+    const layerAdvice = async route => {
+      const { artwork, visual } = route.request().postDataJSON();
+      calls.push(visual);
+      const { guides } = JSON.parse(Buffer.from(artwork[1].data, 'base64').toString());
+      guides.right[2][0] += 1;
+      const png = buffer.toString('base64');
+      const json =
+        visual === 'preview'
+          ? { digest: 'checked', sheet: 'data:image/png;base64,' + png, provider: 'Local fixture' }
+          : { guides, layers: [{ name: 'torso', width, height, png }], repairedPixels: 30 };
+      await route.fulfill({ json });
+    };
+    await page.route('**/retro-layer-advice', layerAdvice);
+    try {
+      await click('retro-cut-advice');
+      await id('retro-cut-send').waitFor();
+      assert.deepEqual(calls, ['preview']);
+      await click('retro-cut-send');
+      await click('retro-cut-compare');
+      assert.ok(await id('retro-cut-apply').isDisabled());
+      await click('retro-cut-compare');
+      await click('retro-cut-apply');
+      assert.deepEqual(calls, ['preview', 'checked']);
+      assert.ok(await id('retro-create-rig').isDisabled());
+      await click('retro-cut-revert');
+      assert.ok(await id('retro-create-rig').isEnabled());
+    } finally {
+      await page.unroute('**/retro-layer-advice', layerAdvice);
+    }
+    await page.getByRole('button', { name: '生成角色', exact: true }).click();
+  }
   await click('retro-create-rig');
   await click('retro-bone-head');
   await id('retro-rig-rotate').fill('21');

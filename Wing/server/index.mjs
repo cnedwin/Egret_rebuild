@@ -2,7 +2,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { suggestRetroEdit } from './retro-advice.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
-import { previewArtwork } from './bones-artwork.mjs';
+import { previewArtwork, previewArtworkLayers } from './bones-artwork.mjs';
+import { adviseLayers } from './bones-layer-advice.mjs';
 import { reviewMotion } from './retro-motion-review.mjs';
 import { proposeMotion } from './retro-motion.mjs';
 import {
@@ -2380,14 +2381,30 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      if (pathname === '/api/retro/artwork-preview' && req.method === 'POST') {
+      if (
+        (pathname === '/api/retro/artwork-preview' || pathname === '/api/retro/artwork-layers') &&
+        req.method === 'POST'
+      ) {
         const body = await readBodyJson(req, 17 * 1024 * 1024).catch(() => null);
         try {
           if (!body || Object.keys(body).length !== 1) throw Error('请选择一张透明背景的角色 PNG。');
-          await retroPreview(res, signal => previewArtwork(body.artwork, signal));
+          const preview = pathname === '/api/retro/artwork-layers' ? previewArtworkLayers : previewArtwork;
+          await retroPreview(res, signal => preview(body.artwork, signal));
         } catch (error) {
           throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
         }
+        return;
+      }
+      const layerMatch = /^\/api\/projects\/([^/]+)\/retro-layer-advice$/.exec(pathname);
+      if (layerMatch && req.method === 'POST') {
+        if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内预览分层。');
+        const body = await readBodyJson(req, 17 * 1024 * 1024).catch(() => null);
+        const project = editorProject(workspace, layerMatch[1], owner);
+        await retroPreview(res, async signal => {
+          const result = await adviseLayers(body, owner, byok, signal);
+          editorProject(workspace, project.id, owner);
+          return result;
+        });
         return;
       }
       const motionMatch = /^\/api\/projects\/([^/]+)\/retro-motion$/.exec(pathname);
