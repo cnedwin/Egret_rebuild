@@ -81,6 +81,9 @@ test('a saved moment survives reload, refuses a different scene and replays with
 }, async t => {
   const project = 'echoes-beneath-ice';
   const { app, page, errors } = await workbench(t, project, '../games');
+  // Keep the full desktop toolbar and the game's 960 × 540 UI. Limit the
+  // 3D preview surface so software rasterization leaves time for controls.
+  await page.setViewportSize({ width: 1280, height: 600 });
   const get = id => page.getByTestId(id);
   const status = get('replay-status');
   const input = await watchWorkbench(t, page, app);
@@ -237,7 +240,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await item.getByAltText('试玩瞬间快照').waitFor();
   const replay = item.getByRole('button', { name: '复看操作' });
   await play(second);
-  await get('btn-pause-resume').click();
+  await input.click(get('btn-pause-resume'), { label: 'Pause arena', testId: 'btn-pause-resume' });
   await second.waitForFunction(() => window.__wingController.runtime.pausedByStudio);
   const live = () =>
     second.evaluate(() => {

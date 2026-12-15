@@ -423,8 +423,8 @@ export async function createWingServer(options = {}) {
   }
   const getCreateRootDir = () => (isDefaultGamesRoot ? workspace.getUserWorkspaceRoot() : gamesRoot);
 
-  const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
-  const byok = new MultimodalByokHub();
+  const memory = new MemoryEngine(gamesRoot, resolveProjectDir, homeDir);
+  const byok = new MultimodalByokHub(homeDir);
   const designModel = createModelDesigns({
     byok,
     resolveProject: id => workspace.resolveProject(id),

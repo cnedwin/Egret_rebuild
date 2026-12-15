@@ -760,8 +760,8 @@ function isReasoningNoTempModel(modelId = '') {
 }
 
 export class MultimodalByokHub {
-  constructor() {
-    this.configPath = path.join(getUserWingHome(), 'providers.local.json');
+  constructor(homeDir) {
+    this.configPath = path.join(getUserWingHome(homeDir), 'providers.local.json');
   }
 
   loadRawConfig() {

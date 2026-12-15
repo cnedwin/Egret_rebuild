@@ -1653,7 +1653,9 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
 
   const app = await createWingServer({
     port: 0,
-    gamesRoot: path.join(ROOT_DIR, 'games'),
+    // Exercise the actual fixture installation. The repository games would
+    // start an unrelated 3D title behind the update dialog on a clean boot.
+    gamesRoot: path.join(baseInstallDir, 'games'),
     homeDir,
     baseRootDir: baseInstallDir,
     trustedPublicKeys: [publisherKey.publicKeyPem],
@@ -1833,16 +1835,35 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       await page.goto(app.url);
       await page.getByTestId('open-more-menu').click();
       await page.getByTestId('open-desktop-modal').click();
+      assert.equal(
+        await page.getByTestId('main-stage-iframe').getAttribute('src'),
+        null,
+        'OTA must not boot an unrelated game'
+      );
       const feed = page.getByPlaceholder(/更新源地址/);
       const apply = page.getByTestId('btn-apply-ota');
       const banner = page.getByTestId('ota-status-banner');
+      async function checkFeed() {
+        const started = performance.now();
+        const [result] = await Promise.all([
+          page.waitForResponse(
+            r => r.request().method() === 'POST' && r.url() === app.url + '/api/desktop/check-update'
+          ),
+          page.getByTestId('btn-check-ota').click()
+        ]);
+        assert.equal(result.status(), 200);
+        const checked = await result.json();
+        assert.equal(checked.signatureVerified, true);
+        assert.equal(checked.latestVersion, '1.2.0');
+        t.diagnostic('Verified the signed feed in ' + Math.round(performance.now() - started) + ' ms.');
+      }
       await feed.fill(feedOrigin + '/@egret/wing');
-      await page.getByTestId('btn-check-ota').click();
+      await checkFeed();
       await banner.waitFor();
       await feed.fill(feedOrigin + '/wing-ota.json');
       assert.ok(await apply.isDisabled(), 'A changed feed requires a new check');
       await feed.fill(feedOrigin + '/@egret/wing');
-      await page.getByTestId('btn-check-ota').click();
+      await checkFeed();
       await apply.click();
       // Separate the real rollback transaction from the five-second UI deadline.
       const rollbackStarted = performance.now();

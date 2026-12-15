@@ -27,6 +27,20 @@ function project(t) {
   return { workspace: new WorkspaceManager({ templatesRoot }), source, home };
 }
 
+test('an explicit server home isolates projects, creative memory and provider settings', async t => {
+  const { home } = project(t);
+  const homeDir = path.join(home, 'isolated');
+  const app = await createWingServer({ gamesRoot: path.join(home, 'templates'), homeDir, port: 0 });
+  try {
+    assert.ok(fs.existsSync(path.join(homeDir, 'workspace.json')));
+    assert.equal(app.memory.homeDir, homeDir);
+    assert.equal(app.byok.configPath, path.join(homeDir, 'providers.local.json'));
+    assert.equal(process.env.EGRET_WING_HOME, home);
+  } finally {
+    await app.close();
+  }
+});
+
 test('overlapping asset edits share only the pending copy and its immutable initial backup', async t => {
   const { workspace, source } = project(t);
   for (const dir of ['.wing/film', 'assets/backups', 'node_modules']) {

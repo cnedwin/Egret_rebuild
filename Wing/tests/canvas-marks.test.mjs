@@ -11,6 +11,8 @@ import test from 'node:test';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { MAX_MARK_PINS, markedPrompt, prepareEditPictures, readCanvasMarks } from '../server/canvas-marks.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { startWorkbenchServer } from './workbench-server.mjs';
+import { watchWorkbench } from './workbench-interaction.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
@@ -66,9 +68,19 @@ function fakeCodex(t) {
 }
 
 /** A workbench with its own home and a copy of catch-the-moon, whose edits the Codex stand-in writes. */
-async function startWing(t, agent) {
-  const home = tempDir(t, 'marks-home');
+async function startWing(t, agent, { browser = false } = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-marks-home-'));
   const previousHome = process.env.EGRET_WING_HOME;
+  let app;
+  t.after(async () => {
+    try {
+      await app?.close();
+    } finally {
+      if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+      else process.env.EGRET_WING_HOME = previousHome;
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
   process.env.EGRET_WING_HOME = home;
   fs.writeFileSync(
     path.join(home, 'providers.local.json'),
@@ -76,12 +88,9 @@ async function startWing(t, agent) {
   );
   const gamesRoot = path.join(home, 'games');
   fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
-  const app = await createWingServer({ gamesRoot, port: 0 });
-  t.after(async () => {
-    await app.close();
-    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
-    else process.env.EGRET_WING_HOME = previousHome;
-  });
+  app = browser
+    ? await startWorkbenchServer({ gamesRoot, home, protectTemplates: false })
+    : await createWingServer({ gamesRoot, port: 0 });
   const call = async (route, body) => {
     const res = await fetch(app.url + route, {
       method: 'POST',
@@ -281,24 +290,24 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   skip
 }, async t => {
   const { chromium } = await import('playwright-core');
-  const agent = fakeCodex(t);
-  const wing = await startWing(t, agent);
+  // Close the live client before the service waits for its sockets to drain.
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   t.after(() => browser.close());
+  const agent = fakeCodex(t);
+  const wing = await startWing(t, agent, { browser: true });
   const page = await browser.newPage({ viewport: { width: 1480, height: 900 } });
+  const input = await watchWorkbench(t, page, wing.app);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   // The game is the creator's own, so Wing opens the workbench on it rather than the project hub.
   await page.goto(wing.app.url);
   const frame = page.frameLocator('[data-testid="main-stage-iframe"]');
   const stage = frame.locator('body');
-  await stage.evaluate(
-    () =>
-      new Promise(resolve => {
-        const wait = () => (window.__wingController?.runtime.rawGame ? resolve() : setTimeout(wait, 50));
-        wait();
-      })
+  const content = await (await page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await content.waitForURL(
+    url => url.origin === wing.app.previewOrigin && url.searchParams.get('project') === 'catch-the-moon'
   );
+  await content.waitForFunction(() => !!window.__wingController?.runtime.rawGame);
   // The timeline's pictures show the game, not the blank canvas a WebGL or WebGPU page reads between frames. The game
   // fades in, so its first pictures are dark: one taken within a few seconds shows it.
   let shown = 0;
@@ -350,13 +359,13 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   assert.equal(await send.isDisabled(), true);
   await page.getByTestId('mark-note-1').fill('海豹换成企鹅');
   await page.getByTestId('mark-note-2').fill('这里加一颗流星');
-  const [request, response] = await Promise.all([
-    page.waitForRequest(req => req.url().endsWith('/iterate')),
-    page.waitForResponse(res => res.url().endsWith('/iterate')),
-    send.click()
-  ]);
+  const { response } = await input.click(send, {
+    label: 'Send marked frame',
+    testId: 'chat-send',
+    endpoint: '/api/projects/catch-the-moon/iterate'
+  });
   assert.equal(response.status(), 200);
-  const sent = request.postDataJSON();
+  const sent = response.request().postDataJSON();
   assert.match(sent.marks.image, /^data:image\/jpeg;base64,/);
   assert.equal(sent.marks.width, 960);
   assert.equal(sent.marks.height, 540);

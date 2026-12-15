@@ -18,7 +18,7 @@ function observeRequests(app) {
     const endpoint = req.url.split('?')[0];
     if (
       req.method !== 'POST' ||
-      !(endpoint === '/api/sparks' || /^\/api\/projects\/[^/]+\/slots\/[^/]+\/generate$/.test(endpoint))
+      !(endpoint === '/api/sparks' || /^\/api\/projects\/[^/]+\/(?:iterate|slots\/[^/]+\/generate)$/.test(endpoint))
     )
       return;
     const requestId = ++id;
@@ -45,7 +45,11 @@ function observeRequests(app) {
 
 async function serve() {
   const { createWingServer } = await import(pathToFileURL(path.resolve('server/index.mjs')));
-  const app = await createWingServer({ gamesRoot: process.argv[3], port: 0, protectTemplates: true });
+  const app = await createWingServer({
+    gamesRoot: process.argv[3],
+    port: 0,
+    protectTemplates: process.argv[5] !== 'project'
+  });
   const delay = monitorEventLoopDelay({ resolution: 20 });
   delay.enable();
   observeRequests(app);
@@ -86,15 +90,25 @@ export async function startWorkbenchServer({
   gamesRoot,
   home,
   slotFixtures = false,
+  protectTemplates = true,
   startupTimeoutMs = 60_000
 }) {
   const env = { ...process.env, EGRET_WING_HOME: path.resolve(home) };
   delete env.NODE_TEST_CONTEXT;
-  const child = fork(script, ['--wing-workbench-server', path.resolve(gamesRoot), slotFixtures ? 'fixtures' : ''], {
-    cwd: wingRoot,
-    env,
-    execArgv: []
-  });
+  const child = fork(
+    script,
+    [
+      '--wing-workbench-server',
+      path.resolve(gamesRoot),
+      slotFixtures ? 'fixtures' : '',
+      protectTemplates ? 'templates' : 'project'
+    ],
+    {
+      cwd: wingRoot,
+      env,
+      execArgv: []
+    }
+  );
   const exited = once(child, 'exit');
   const stopped = exited.then(([code, signal]) => {
     throw Error('Wing test server exited before replying (' + (signal ?? code) + ')');
