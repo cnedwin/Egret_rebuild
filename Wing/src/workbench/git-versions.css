@@ -77,8 +77,6 @@ button.gv-save[aria-busy="true"] { cursor: progress; }
   .topbar-actions .gv-save { padding-inline: 8px; }
 }
 @media (min-width: 761px) and (max-width: 1390px) {
-  .wing-topbar .tb-optional { display: none; }
-  .wing-topbar .menu-narrow { display: flex; }
   .wing-topbar .brand-cluster .project-switcher-select {min-width: 84px;}
   .wing-topbar .brand-cluster {gap: 6px;}
   .wing-topbar .engine-picker {min-width:56px;flex:0 1 auto;}
@@ -86,6 +84,12 @@ button.gv-save[aria-busy="true"] { cursor: progress; }
   .wing-topbar .engine-picker-button > span:first-child {white-space: nowrap; overflow:hidden; text-overflow:ellipsis;}
   .wing-topbar .builds-chip-text {display:none;}
   .wing-topbar .builds-chip-short {display:inline;}
+}
+/* Keep the desktop shortcuts visible up to the existing narrow-menu breakpoint. */
+@media (min-width: 1181px) and (max-width: 1320px) {
+  .wing-topbar .topbar-actions {gap: 5px;}
+  .wing-topbar .tb-button {padding-inline: 7px;}
+  .wing-topbar .engine-picker {min-width: 86px;}
 }
 @media (min-width: 761px) and (max-width: 1080px) {
   .wing-topbar .brand-title-group, .gv-actions .gv-save span {display:none;}

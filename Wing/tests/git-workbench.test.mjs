@@ -78,6 +78,9 @@ test('one click saves the draft, isolated history plays and restores without ove
   skip
 }, async t => {
   const { page, id, input, save, git, requests, errors, dir, home, project, app } = await openGame(t);
+  // A desktop window must still expose the existing shortcuts alongside version controls.
+  for (const control of ['open-mobile-qr', 'open-quick-spark', 'save-version', 'git-history'])
+    assert.ok(await id(control).isVisible(), control);
   await input.fill('第一版，保留月光');
   assert.equal(requests.length, 0);
   const first = await save();
