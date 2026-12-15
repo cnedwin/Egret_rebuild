@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+export type Size = { width: number; height: number };
+export type Position = { x: number; y: number };
+export type Rect = Size & { left: number; top: number };
+export type Style = { text?: string; fontSize?: number; color?: string; backgroundColor?: string };
+export type Widget = Position &
+  Size &
+  Style & {
+    id: string;
+    kind: string;
+    sceneId?: string | null;
+    anchor?: string;
+    action?: string;
+    popupId?: string;
+    eventName?: string;
+    sceneTarget?: string;
+    dataSource?: 'save' | 'state' | 'tuning';
+    dataKey?: string;
+    badge?: string;
+    scale?: number;
+    bodyText?: string;
+    buttonText?: string;
+    initialHidden?: boolean;
+    accentColor?: string;
+    radius?: number;
+  };
+export type Override = Partial<Position> & Style & { scaleX?: number; scaleY?: number; signature?: string };
+export type Layout = { overrides?: Record<string, Override>; props?: unknown[]; uiWidgets?: Widget[] };
+export type Box = Rect & {
+  id: string;
+  label: string;
+  kind: string;
+  editable?: boolean;
+  source?: string;
+  dynamic?: boolean;
+  signature?: string;
+  isUiWidget?: boolean;
+  isSpawnedProp?: boolean;
+  props: Position & Override & { parentScaleX?: number; parentScaleY?: number };
+};
+export type Frame = {
+  designWidth: number;
+  designHeight: number;
+  rect: Rect;
+  currentScene?: string;
+  scenes: { id: string; label: string }[];
+  boxes: Box[];
+  dataKeys?: Partial<Record<'save' | 'state' | 'tuning', string[]>>;
+};
+export const components = [
+  {
+    kind: 'popup-panel',
+    title: '活动弹窗',
+    width: 344,
+    height: 228,
+    text: '限时活动 · 七日签到',
+    action: 'close-popup'
+  },
+  { kind: 'scale9-btn', title: '按钮', width: 144, height: 44, text: '立即参加', action: 'none' },
+  { kind: 'label', title: '文本', width: 172, height: 40, text: '标题文字', action: 'none' },
+  { kind: 'panel', title: '面板', width: 260, height: 150, text: '', action: 'none' },
+  { kind: 'hp-bar', title: '进度条', width: 220, height: 28, text: '能量 100%', action: 'none' },
+  { kind: 'currency-bar', title: '货币栏', width: 148, height: 38, text: '金币', action: 'none' }
+];
+
+export function widgetName(kind: string) {
+  return components.find(entry => entry.kind === kind)?.title ?? kind;
+}
+
+export function fitWidget(item: Widget, size: Size): Widget {
+  const defaults = components.find(c => c.kind === item.kind);
+  const popup = item.kind === 'popup-panel';
+  const width = Math.min(
+    Math.max(item.width || defaults?.width || 144, popup ? 180 : 16),
+    Math.max(16, size.width - 20)
+  );
+  const height = Math.min(
+    Math.max(item.height || defaults?.height || 44, popup ? 128 : 12),
+    Math.max(12, size.height - 20)
+  );
+  const clamp = (n: number, limit: number, span: number) => {
+    const margin = Math.min(limit / 2, (span * (item.scale || 1)) / 2 + 6);
+    return Math.round(Math.max(margin, Math.min(n, limit - margin)));
+  };
+  return {
+    ...item,
+    width,
+    height,
+    x: clamp(item.x ?? size.width / 2, size.width, width),
+    y: clamp(item.y ?? size.height / 2, size.height, height)
+  };
+}
+
+export function newWidget(kind: string, size: Size, sceneId?: string, point?: Position): Widget {
+  const { title, ...preset } = components.find(entry => entry.kind === kind)!;
+  return fitWidget(
+    {
+      ...preset,
+      id: 'ui_' + crypto.randomUUID().replaceAll('-', '').slice(0, 16),
+      sceneId: sceneId || null,
+      anchor: 'free',
+      badge: '',
+      x: point?.x ?? size.width / 2,
+      y: point?.y ?? size.height / 2,
+      ...(kind === 'popup-panel' ? { bodyText: '每日登录，点亮一颗星', buttonText: '知道了' } : {}),
+      ...(kind === 'panel' ? { backgroundColor: '#1b3345' } : {}),
+      ...(kind === 'label' ? { color: '#ffffff', fontSize: 24 } : {})
+    },
+    size
+  );
+}
+
+export function sceneKey(scene: string | undefined, id: string) {
+  return scene ? scene + ':' + id : id;
+}
+
+// Editing one node is a patch. Preserve every other scene, unknown field and game-authored prop.
+export function patchLayout(
+  layout: Layout,
+  size: Size,
+  scene: string | undefined,
+  id: string,
+  patch: Partial<Widget> & Override,
+  box?: Box
+): Layout {
+  const items = layout.uiWidgets ?? [];
+  const target = items.find(item => item.id === id);
+  if (target) {
+    if (target.sceneId && target.sceneId !== scene) return layout;
+    const moves = patch.x != null || patch.y != null;
+    const next = { ...target, ...patch, ...(moves ? { anchor: 'free' } : {}) };
+    const fitted =
+      moves || patch.width != null || patch.height != null || patch.scale != null ? fitWidget(next, size) : next;
+    return { ...layout, uiWidgets: items.map(item => (item === target ? fitted : item)) };
+  }
+  if (!box?.editable || box.id !== id || box.isUiWidget || box.isSpawnedProp) return layout;
+  const key = sceneKey(scene, id);
+  if (['__proto__', 'constructor', 'prototype'].includes(key)) return layout;
+  const current = layout.overrides?.[key] ?? layout.overrides?.[id];
+  const compatible = !current?.signature || current.signature === box.signature;
+  return {
+    ...layout,
+    overrides: {
+      ...layout.overrides,
+      [key]: {
+        ...(compatible ? current : {}),
+        ...patch,
+        ...(box.signature ? { signature: box.signature } : {})
+      }
+    }
+  };
+}
+
+export type History = { past: Layout[]; draft: Layout; future: Layout[] };
+export function startHistory(draft: Layout): History {
+  return { past: [], draft, future: [] };
+}
+export function advance(history: History, next: Layout | 'undo' | 'redo'): History {
+  const { past, draft, future } = history;
+  if (next === 'undo')
+    return past.length
+      ? { past: past.slice(0, -1), draft: past[past.length - 1], future: [draft, ...future] }
+      : history;
+  if (next === 'redo')
+    return future.length ? { past: [...past, draft], draft: future[0], future: future.slice(1) } : history;
+  if (JSON.stringify(next) === JSON.stringify(draft)) return history;
+  return { past: [...past.slice(-59), draft], draft: next, future: [] };
+}
+
+export function moveBy(box: Box, frame: Frame, dx: number, dy: number, snap: boolean): Position {
+  const step = snap ? 8 : 1;
+  const round = (value: number) => Math.round(value / step) * step;
+  return {
+    x: round(box.props.x + (dx * frame.designWidth) / frame.rect.width / (box.props.parentScaleX || 1)),
+    y: round(box.props.y + (dy * frame.designHeight) / frame.rect.height / (box.props.parentScaleY || 1))
+  };
+}
+
+export function alignBox(box: Box, frame: Frame, edge: string) {
+  const dx =
+    edge === 'left'
+      ? -box.left
+      : edge === 'right'
+        ? frame.rect.width - box.width - box.left
+        : edge === 'middle-x'
+          ? (frame.rect.width - box.width) / 2 - box.left
+          : 0;
+  const dy =
+    edge === 'top'
+      ? -box.top
+      : edge === 'bottom'
+        ? frame.rect.height - box.height - box.top
+        : edge === 'middle-y'
+          ? (frame.rect.height - box.height) / 2 - box.top
+          : 0;
+  const point = moveBy(box, frame, dx, dy, false);
+  return { x: dx ? point.x : box.props.x, y: dy ? point.y : box.props.y };
+}
+export function popupTargets(widgets: Widget[], scene?: string | null) {
+  return widgets.filter(w => w.kind === 'popup-panel' && (!w.sceneId || w.sceneId === scene));
+}
+export function removeWidget(widgets: Widget[], id: string) {
+  return widgets
+    .filter(w => w.id !== id)
+    .map(w => (w.popupId === id ? { ...w, popupId: undefined, action: 'none' } : w));
+}
+export function placeCopy(source: Widget, widgets: Widget[], size: Size, scene?: string, box?: Box) {
+  const copy = fitWidget(
+    {
+      ...source,
+      id: newWidget('label', size).id,
+      sceneId: scene || null,
+      x: (box?.props.x ?? source.x ?? size.width / 2) + 16,
+      y: (box?.props.y ?? source.y ?? size.height / 2) + 16,
+      ...(box ? { anchor: 'free' } : {})
+    },
+    size
+  );
+  if (copy.popupId && !popupTargets(widgets, scene).some(w => w.id === copy.popupId)) {
+    copy.popupId = undefined;
+    copy.action = 'none';
+  }
+  return copy;
+}
+export type Brush = Style & { accentColor?: string; radius?: number };
+export function brushFor(item?: Widget, box?: Box): Brush {
+  return {
+    color: item?.color ?? box?.props.color,
+    fontSize: item?.fontSize ?? box?.props.fontSize,
+    backgroundColor: item?.backgroundColor,
+    accentColor: item?.accentColor,
+    radius: item?.radius
+  };
+}
+export function applyBrush(brush: Brush, item?: Widget) {
+  const { color, fontSize, backgroundColor, accentColor, radius } = brush;
+  return Object.fromEntries(
+    Object.entries({
+      color,
+      fontSize,
+      ...(item && item.kind !== 'label' ? { backgroundColor } : {}),
+      ...(item && ['scale9-btn', 'popup-panel'].includes(item.kind) ? { accentColor, radius } : {})
+    }).filter(([, v]) => v != null)
+  );
+}
+
+export type Source = { path: string; content: string };
+export type SourceLink = { path: string; line: number; code?: string };
+export function sourceLink(files: Source[], item?: Widget, box?: Box): SourceLink | undefined {
+  const sources = files.filter(f => f.path.endsWith('.ts') && !f.path.endsWith('.d.ts'));
+  const event = item?.action === 'emit-event' && item.eventName;
+  const main = sources.find(f => f.path === 'src/main.ts');
+  const [path, line] = box?.source?.split(':') ?? [];
+  if (path && line && sources.some(f => f.path === path)) return { path, line: Number(line) };
+  const needle = event || item?.dataKey || box?.props.text;
+  if (needle) {
+    for (const file of sources) {
+      const index = file.content
+        .split('\n')
+        .findIndex(
+          row =>
+            (!event || row.includes('.onUiEvent(')) &&
+            (row.includes(JSON.stringify(needle)) || row.includes("'" + needle + "'"))
+        );
+      if (index >= 0) return { path: file.path, line: index + 1 };
+    }
+  }
+  if (!main) return;
+  // Insertion is only offered for a recognisable setup with a named Wing argument.
+  // Unusual project shapes still open the entry without proposing a code edit.
+  const rows = main.content.split('\n');
+  const i = rows.findIndex(row => /^\s*(?:async\s+)?setup\s*\([^,]*,\s*wing\s*\)\s*\{\s*$/.test(row));
+  const code =
+    event && i >= 0
+      ? 'wing.onUiEvent(' +
+        JSON.stringify(event) +
+        ', ({ widgetId }) => {\n  wing.state({ lastWidget: widgetId });\n}, { signal: wing.scenes.scope?.signal });'
+      : undefined;
+  return { path: main.path, line: i >= 0 ? i + 1 : 1, code };
+}
+
+export function assistantContext(frame: Frame, box: Box, widgets: Widget[]) {
+  const palette = new Set<string>();
+  const tree = frame.boxes
+    .slice()
+    .sort((a, b) => Math.hypot(a.left - box.left, a.top - box.top) - Math.hypot(b.left - box.left, b.top - box.top))
+    .slice(0, 16)
+    .map(b => {
+      const item = widgets.find(w => w.id === b.id);
+      const style = brushFor(item, b);
+      for (const color of [style.color, style.backgroundColor, style.accentColor])
+        if (color && /^#[\da-f]{6}$/i.test(color)) palette.add(color);
+      const x = frame.designWidth / frame.rect.width,
+        y = frame.designHeight / frame.rect.height;
+      return [
+        b.id === box.id ? '*' : '',
+        b.kind.slice(0, 32),
+        [b.left * x, b.top * y, b.width * x, b.height * y].map(Math.round).join(','),
+        item?.anchor,
+        style.fontSize,
+        style.color,
+        style.backgroundColor
+      ]
+        .filter(Boolean)
+        .join(' ');
+    });
+  return {
+    style: '邻近控件色板 ' + Array.from(palette).slice(0, 12).join(' '),
+    tree:
+      '画布 ' +
+      frame.designWidth +
+      '×' +
+      frame.designHeight +
+      '，* 为当前控件。类型 左,上,宽,高 停靠 字号 字色 底色\n' +
+      tree.join('\n')
+  };
+}

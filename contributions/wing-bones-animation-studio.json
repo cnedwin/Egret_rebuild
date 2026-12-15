@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/bones-occlusion.mjs",
+      "originRole": "First-party Wing Egret Bones overlap repair. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-retarget.d.mts",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-retarget.mjs",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-expression.tsx",
+      "originRole": "First-party Wing Egret Bones facial expressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-map.tsx",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-spring-model.ts",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-spring.tsx",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-transfer.css",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking. AI-assisted, Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "Wing/tests/retro-expression-fixture.mjs",
+      "originRole": "First-party Wing Egret Bones facial expressions verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-expression.test.mjs",
+      "originRole": "First-party Wing Egret Bones facial expressions verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-retarget-spring.test.mjs",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-retarget-store.test.mjs",
+      "originRole": "First-party Wing Egret Bones motion transfer and spring baking verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

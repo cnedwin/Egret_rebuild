@@ -1,0 +1,55 @@
+.rr-panel.rr-transfer {
+  width: min(430px, 94vw);
+  overflow-wrap: anywhere;
+}
+.rr-transfer svg {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: repeating-linear-gradient(0deg, transparent 0 21px, var(--border-subtle) 21px 22px);
+}
+.rr-transfer polyline {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 2;
+}
+.rr-transfer .rr-original {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 4 4;
+}
+.rr-transfer output {
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rr-transfer input[type="range"] {
+  min-width: 40px;
+}
+.rr-transfer .rr-map {
+  display: grid;
+  gap: 8px;
+  max-height: min(24vh, 250px);
+  overflow: auto;
+  padding: 4px;
+}
+.rr-map select {
+  min-width: 0;
+  max-width: 55%;
+}
+.rr-map span {
+  max-width: 42%;
+  overflow-wrap: anywhere;
+}
+.rr-map label {
+  font-size: 12px;
+}
+.rr-map-info {
+  display: grid;
+  gap: 6px;
+}
+.rr-map-info small {
+  color: var(--text-secondary);
+}
+.rr-map-info .rr-error {
+  color: var(--danger, #e7785d);
+}

@@ -4,6 +4,7 @@
 // repository's reviewed copy, as the engine's are. A game carries the runtime and the licence only when it has a
 // Spine 4.3 character, since a game that ships the Spine Runtimes needs a Spine Editor licence.
 import fs from 'node:fs';
+import { shippedAssets } from './art-weight.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,9 +19,16 @@ export const SPINE_PLAYER_FILE = 'runtime/spine-player.mjs';
 export function projectUsesSpine(projectDir) {
   const assets = path.join(projectDir, 'assets');
   if (!fs.existsSync(assets)) return false;
+  let shipped;
   for (const name of fs.readdirSync(assets, { recursive: true })) {
     const rel = String(name);
-    if (!rel.endsWith('.spine.json')) continue;
+    if (!/\.spine\.json$/i.test(rel)) continue;
+    // Replacing a slot leaves old files on disk for recovery. A previous rig
+    // alone must not force the official player into an unrelated new export.
+    if (fs.existsSync(path.join(projectDir, 'slots.json'))) {
+      shipped ??= shippedAssets(projectDir);
+      if (!shipped.has(rel.split(path.sep).join('/'))) continue;
+    }
     try {
       const full = path.join(assets, rel);
       if (!fs.statSync(full).isFile()) continue;

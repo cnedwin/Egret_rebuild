@@ -2,17 +2,17 @@
 
 English | [简体中文](../../Cns/docs/motionforge.md)
 
-MotionForge helps teams that animate with Spine get from a character illustration to a reviewable Spine rig. It is a tool for the Spine pipeline, not a replacement for Spine: the official Spine runtime is the reference for everything it writes, and teams keep animating and shipping with commercial Spine. It takes one character illustration and the clips a game needs, and returns:
+MotionForge shares artwork preparation, binding and motion authoring between Wing's [Egret Bones workflow](#egret-wing) and a command-line workflow for Spine teams. Egret Bones is the default format for new 2D skeletal characters in Wing. The Spine CLI takes a character illustration and the clips a game needs, and returns the following assets.
 
 - separated parts, with hidden art filled in;
 - a skeleton with weighted meshes;
 - keyframed motion;
 - a preview and QA evidence.
 
-The output is Spine JSON, and every build is loaded and played with the official Spine runtime of its version before it can be released. The released tools support 4.3, the default; 4.1 stays available for teams on it and is checked locally with a 4.1 runtime the team supplies. MotionForge lives in `tools/motionforge/` and needs Node 20 or newer. It is used three ways from one source:
+The CLI output is Spine JSON, and every build is loaded and played with the official Spine runtime of its version before it can be released. The released tools support 4.3, the default; 4.1 stays available for teams on it and is checked locally with a 4.1 runtime the team supplies. MotionForge lives in `tools/motionforge/` and needs Node 20 or newer. It is used three ways from one source:
 
 - **In this repository:** run `node tools/motionforge/bin/motionforge.mjs`.
-- **In Egret Wing:** a hero picked for skeletal animation is drawn and rigged by it, and the game plays it with the official Spine runtime.
+- **In Egret Wing:** the editor and the game evaluate native rigs with the same library. Existing Spine games retain their player.
 - **Outside the engine:** `node tools/motionforge/export.mjs` packs it as a Codex plugin and as a WorkBuddy Skill.
 
 ## Origin and rights
@@ -50,9 +50,9 @@ This version (0.4.0) is a Node port written with AI assistance. It keeps the ori
 
 ## The official runtime check, and MotionForge's own preview
 
-The official Spine runtime decides whether a rig works. A build finds it as the installed `@esotericsoftware/spine-core` of the target version — this repository has 4.3.13 — or as the runtime `--spine-runtime` names: a spine-core package folder, or a Spine Web Player script such as `spine-player-4.1.56.min.js` from a licensed Spine distribution, as the original MotionForge used. Without a runtime of the right version the candidate is built but stays pending, and `release-check` refuses it. A runtime the user names must be usable, or the build stops at once. `motionforge runtime-check` checks a candidate later, without building it again.
+The Spine CLI checks each Spine export with the matching official runtime. A build finds it as the installed `@esotericsoftware/spine-core` of the target version — this repository has 4.3.13 — or as the runtime `--spine-runtime` names: a spine-core package folder, or a Spine Web Player script such as `spine-player-4.1.56.min.js` from a licensed Spine distribution, as the original MotionForge used. Without a runtime of the right version the candidate is built but stays pending, and `release-check` refuses it. A runtime the user names must be usable, or the build stops at once. `motionforge runtime-check` checks a candidate later, without building it again.
 
-MotionForge also carries a small evaluator of its own, used only for its offline preview and its quick geometry checks, so a review can start without any player installed. It is not a Spine runtime and does not replace one; the official runtime check compares it with the runtime and fails the build if they disagree by more than 1 % of the character's size. `lib/pose.mjs` and `lib/atlas.mjs` evaluate the subset MotionForge writes, independently of any Spine runtime source:
+The Spine CLI uses MotionForge’s own evaluator for offline preview and quick geometry checks, so a review can start without any player installed. It is not a Spine runtime and does not replace one; the official runtime check compares it with the runtime and fails the build if they disagree by more than 1 % of the character's size. `lib/pose.mjs` and `lib/atlas.mjs` evaluate the subset MotionForge writes, independently of any Spine runtime source:
 
 - bones with normal inheritance;
 - region and weighted mesh attachments;
@@ -73,23 +73,39 @@ The preview poses a rig as the Spine runtimes do in three places a review found 
 
 The preview now agrees with Spine Core 4.3.13 within 5e-5 world units on every clip of the sample and demonstration characters.
 
-In Egret Engine 7 the 4.3 output is played through `@egret/spine`, which runs the official Spine Core 4.3.13; a repository test loads the sample there and plays it. MotionForge has no game player of its own.
+In Egret Engine 7 the 4.3 output is played through `@egret/spine`, which runs the official Spine Core 4.3.13; a repository test loads the sample there and plays it. The CLI supplies no separate game player for Spine files.
 
 ## Egret Wing
 
-When a 2D game asks for skeletal animation, Wing draws MotionForge's original character in colours from the brief, or from an AI palette when one is configured. The clips are those Wing's runtime plays — `idle`, `move`, `attack` and `hit` — plus any the game names; a name maps to a kind of motion by its words, otherwise to a gesture. Wing writes nothing unless the geometry checks pass and the official runtime its games play with, Spine Core 4.3.13, plays every clip as MotionForge's checks saw it. The old generator's 4.1 output, which Egret's own Spine runtime could not load, is replaced; existing projects keep their old rigs and old playback.
+### Egret Bones
 
-Games play Spine characters with the official runtime:
+In Wing Retro, open **骨骼动画 → 新建 / 导入** and start with an offline character or import prepared artwork. The Wing server entry `generateAgentBonesCharacter` in `Wing/server/bones-character.mjs` accepts a project, slot, brief and action names. A preset character uses the requested colours or an optional AI palette. The common clips are `idle`, `move`, `attack` and `hit`. A new action name maps to a motion family or a gesture. Review and refine generated keys before using them in a scene.
+
+- For one standing, front-facing character, choose **单张原画**. Use a transparent PNG up to 12 MiB, 4,194,304 pixels and 4,096 pixels per side. The local worker estimates ten joints from the silhouette. Drag or nudge them before binding. Keep each point inside the visible silhouette and within 15% of the figure’s height from the estimate. For close-fitting sleeves and tunics, review the proposed inner arm lines and hem before creating the character. Wing continues adjacent texture beneath opaque covers and checks the reconstructed rest pose. Crossed limbs, hidden feet, translucent overlays and unseen patterns still need prepared layers.
+- Select a folder with `source/character.png` and either `parts/manifest.json` plus the referenced layer PNGs or `cut-plan.json`. Browser import accepts up to 96 files totalling 14 MiB at the standard paths, including key poses in `motion-brief.json`. Remove `motion-plan.json` from the import copy. Local `artworkDir` jobs can also specify input names in a version 2 `job.json`. An isolated worker validates the files and reconstructs the source before binding. For single-image automation, supply only `source/character.png` and optionally `joints.json` with the corrected `joints` map in source pixels measured from the top left. If the estimate includes `guides`, review and supply that object in the same file. It contains `left` and `right` arm polylines and the `hem` row.
+- Import DragonBones 5.x local-transform JSON for a single armature with a default skin, image attachments, atlas JSON and one PNG. The converter retains supported keys and frame events. Binary and editor projects, nested armatures, constraints and deformed meshes are excluded. Save the conversion as a new character.
+- The editable `.bones.json` has `format: "egret.bones/1"`, skeleton dimensions, bones, slots, skins, animations and event definitions. `_wingBonesMeta` links the atlas and pages. No Spine version is required. The editor bakes two-bone IK into rotation keys. Retargeting transfers bone tracks and events. It matches exact names and common aliases, accepts explicit source-to-target overrides, and scales translations to the new body and chain proportions. Static helper bones may differ. Incompatible parent axes, conflicting mappings, slot tracks, deformation and draw order are rejected. Both saved revisions are checked before writing.
+- **物理跟随** samples a parent chain and bakes spring motion into the child’s rotation track at about 60 Hz, including step changes. Clips can last 0.05 to 30 seconds. Adjust damping and inertia, then inspect the curve before replacing the track. Playback uses standard keys.
+- **面部表情** groups default-skin attachment keys and local bone adjustments into named `expressions`. A rig can hold 128 definitions, each with up to 64 targets. `wing.setExpression(actor, name, seconds)` applies one expression on this actor above the wardrobe and animation. Omit the duration to hold it, or pass `null` as the name to restore the current underlying pose. Prepare separate facial parts or bones when independent features are needed.
+- Save the rig, select a bone and open **生成动作**. A local nod, swing, jump or breath animates that bone. **AI · 按描述编排** can coordinate multiple bones on rigs of up to 128 bones. The assistant receives the description, duration, focus, bone names, hierarchy, height and initial local positions and rotations. Images and project files stay local. Wing checks the returned poses, adds rest keys and previews a new clip. Review the draft on the timeline and save explicitly. Closing the dialog cancels the request.
+- `wing.setAttachment(actor, slotName, key)` overrides one skeleton slot for one Egret Bones actor. Choose a key in the current or default skin. Use `null` to hide the slot and `undefined` to release it to the animation. An unavailable override falls back to the animation until the skin supports it again.
+- The editor and the game sample the same pose library. The game uses `Mesh2D`, a per-actor clock and shared texture leases. Use `wing.act` for a named clip, `wing.setSkin` for a defined skin and `wing.onAnimationEvent` for markers. The latter returns an unsubscribe function. Native packages split long UTF-8 rig files at character boundaries for the host's 256 KiB text reads.
+
+On 2026-12-15, local checks exercised Edge playback, mini-game sandboxes and iOS, Android and HarmonyOS project export. An initial iOS simulator run failed because texture pages were unavailable. After registering the native pages, a simulator run with a 346,077-byte character displayed the rig and reported one hit at 0.30 s. Physical-device playback, vendor mini-game clients, live AI quality and sustained performance remain separate checks.
+
+### Spine compatibility
+
+Spine 4.3 slots are read-only in Retro. When explicitly generating Spine 4.3, Wing checks the geometry and replays the clips with Spine Core 4.3.13 before publishing. Existing projects retain their playback paths. Projects using the Spine plug-in need their own native entry for RSDK packaging.
 
 - `Wing/public/runtime/spine-player.mjs` loads a Spine 4.3 export with Spine Core 4.3.13, the unmodified file of the npm release. The runtime runs the animations, constraints and physics and makes the draw commands; the module only copies them into the engine's `Mesh2D`, as `@egret/spine` does.
 - The same player plays a 4.3 character imported from the Spine Editor. Other Spine data keeps Wing's earlier bone-by-bone path.
 - Only a game with a Spine 4.3 character carries the runtime. Its stage, its source package and a modular game's single page then include the player, the runtime and its licence, and the game is released under the Spine licence.
 
-MotionForge's own player stays in the workbench. A hero's slot card shows a preview page made from its export; the page is served from the read-only project origin and is never part of the game's assets.
+The standalone preview page stays in the workbench. A hero's slot card shows a preview page made from its export; the page is served from the read-only project origin and is never part of the game's assets.
 
 Simple jointed motion needs no Spine. The agent writes it in code, turning nested containers at their joints, and Wing's notes for agents say so.
 
-Because the packaged Wing has no `tools/` folder, `node tools/motionforge/sync-wing.mjs` copies the library to `Wing/server/motionforge/` and the official runtime to `Wing/public/vendor/spine/`. A repository test requires every copy to match its source byte for byte. The licence a game carries beside the runtime is the repository's reviewed `third-party/spine-core-4.3.13.LICENSE`, the same bytes as the release's own; Wing's build puts it beside its bundles for the packaged app.
+Because the packaged Wing has no `tools/` folder, `node tools/motionforge/sync-wing.mjs` copies the library to `Wing/server/motionforge/`, the evaluator and atlas reader to `Wing/public/runtime/motionforge/` and the official runtime to `Wing/public/vendor/spine/`. A repository test requires every copy to match its source byte for byte. The licence a game carries beside the runtime is the repository's reviewed `third-party/spine-core-4.3.13.LICENSE`, the same bytes as the release's own; Wing's build puts it beside its bundles for the packaged app.
 
 ## Delivering to a client
 
@@ -122,7 +138,7 @@ On 2026-12-09, Windows 11 x64, Node 26.7.0:
   - the official runtime page, and the preview posing a rig as the runtime does before first keys and on the sampling grid.
 - A code review of the library and a client trial of the exported packages found the problems this version fixes; the trial ran both archives outside the repository and released a 4.1 candidate.
 - Official runtime check: every build in the tests passes it with the official Spine Core 4.3.13, and a 4.1 build without a 4.1 runtime stays pending and is refused by `release-check`. Outside the tests, the sample built as Spine 4.1 also passed with the official Spine Web Player 4.1.56 runtime from a licensed distribution: every clip loaded and played, with the `hit` event at the same time as in 4.3.
-- Every hero Wing rigs is checked with the Spine Core file Wing ships. The tests rig heroes with up to six clips, and all pass.
+- Every Spine 4.3 hero in this verification was checked with the Spine Core file Wing ships. The tests rig heroes with up to six clips, and all pass.
 - MotionForge's preview agrees with Spine Core 4.3.13 within 5e-5 world units on every clip of the sample and demonstration characters, Bézier keys included, and the sample plays through `@egret/spine`.
 - `node tools/motionforge/verify-browser.mjs` with installed Edge 158.0.4370.61 and Playwright 1.62.1 played the sample with Wing's player, on the official Spine Core 4.3.13, through Egret's WebGL2 and WebGPU hosts (NVIDIA Blackwell adapter). On each:
   - 200 of 200 rest-pose points matched the illustration;

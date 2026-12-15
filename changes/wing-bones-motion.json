@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Rig a single PNG and draft actions in Wing Retro",
+    "body": "Adjust the estimated joints of a front-facing character before binding. Draft editable clips offline or describe a motion to the configured assistant. Games can now switch individual Egret Bones attachments independently for each actor."
+  },
+  "zh": {
+    "title": "Wing 复古模式支持单图绑骨和动作草稿",
+    "body": "正面站姿原画可在绑定前微调关节点。可以离线生成可编辑的关键帧，也可向当前助手描述动作。游戏中能为每个白鹭龙骨角色独立切换部件。"
+  }
+}

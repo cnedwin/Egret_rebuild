@@ -26,6 +26,7 @@ import {
 } from './engine-check.mjs';
 import { reconcileSlots, slotCalls, slotReached, slotServes, validTables } from './play-preview.mjs';
 import { createModelBatch } from './model-delivery.mjs';
+import { generateAgentBonesCharacter } from './bones-character.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { studioGuidance } from './engine-knowledge.mjs';
@@ -611,7 +612,7 @@ async function runAiAttempts({
 /**
  * What the creator picked for a new game, as far as the request names it: `dimension` `'2d'` or `'3d'`, `orientation`
  * `'landscape'` or `'portrait'`, and for a 2D game how its main character moves, `animation` `'static'`, `'frames'` or
- * `'spine'`. `prompt` is what the writer is told of it; an unknown or missing pick leaves the choice to the brief.
+ * `'bones'` or legacy `'spine'`. `prompt` is what the writer is told of it; an unknown or missing pick leaves the choice to the brief.
  * `build` is how much of a game an agent in its folder builds now: `'core'`, its first milestone, unless the creator
  * picks `'whole'`.
  */
@@ -620,7 +621,9 @@ export function creatorChoices(choices = {}) {
   const dimension = ['2d', '3d'].includes(choices?.dimension) ? choices.dimension : undefined;
   const orientation = ['landscape', 'portrait'].includes(choices?.orientation) ? choices.orientation : undefined;
   const animation =
-    dimension !== '3d' && ['static', 'frames', 'spine'].includes(choices?.animation) ? choices.animation : undefined;
+    dimension !== '3d' && ['static', 'frames', 'bones', 'spine'].includes(choices?.animation)
+      ? choices.animation
+      : undefined;
   const hero = '把主角作为 slots 中的第一个槽位，在代码里用 wing.slot2d 使用它';
   const lines = [
     dimension === '3d' &&
@@ -629,6 +632,8 @@ export function creatorChoices(choices = {}) {
       '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
     orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
     orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
+    animation === 'bones' &&
+      `主角使用白鹭龙骨动画，${hero}。兼容槽位 kind 为 spine2d。MotionForge 生成 idle、move、attack、hit。用 wing.act(actor,'attack') 启动一次攻击，以 wing.onAnimationEvent(actor, event=>{...}) 的 attack / hit 标记同步接触特效。移动和待机自动切换，避免逐帧重启动作。需要换装时仅使用骨架中已知的插槽和附件键调用 wing.setAttachment(actor,slotName,key)，传 null 隐藏，省略 key 恢复动画控制。表情只调用角色已有定义，wing.setExpression(actor,name,seconds) 到时自动恢复，传 null 可立即清除。重定向或烘焙跟随后用 wing.act 播放已有动作。按当前工程类型定义，持续姿态用 wing.setAnimationState，局部叠加用 wing.setAnimationLayers 并限定 mask，实时 IK、角度限制或物理跟随用 wing.setBoneConstraints。用 null 释放覆盖。先检查角色实际拥有的动作和骨骼名，面向镜头检查动作轮廓、触地与收势。保留可玩占位与游戏规则，不依赖美术资源决定胜负。`,
     animation === 'spine' &&
       `主角有 Spine 骨骼动画：${hero}，kind 为 spine2d；Wing 用 MotionForge 为它生成骨骼，游戏用官方 Spine 运行时播放，不要自己写 Spine 播放代码。`,
     animation === 'frames' && `主角有序列帧动画：${hero}，kind 为 sprite2d；Wing 会为它生成待机、行走和动作的四态帧。`,
@@ -1490,6 +1495,7 @@ export class AgentOrchestrator {
       !studio &&
       guided?.heroPicture &&
       mode === '2d' &&
+      picked.animation !== 'bones' &&
       picked.animation !== 'spine' &&
       picked.animation !== 'frames'
     ) {
@@ -1564,21 +1570,27 @@ export class AgentOrchestrator {
     );
     // The animation the creator picked is made for the main character, the first picture slot, before the game opens.
     let animationNotice = '';
-    if (picked.animation === 'spine' || picked.animation === 'frames') {
+    if (['bones', 'spine', 'frames'].includes(picked.animation)) {
       const hero = slots.find(slot => slot.kind === 'sprite2d' || slot.kind === 'spine2d');
       if (!hero) {
         animationNotice = '⚠️ 游戏里没有可以做动画的 2D 主角槽位，所以没有生成动画。';
       } else {
         const spine = picked.animation === 'spine';
+        const bones = picked.animation === 'bones';
         this.reportProgress(
           null,
           'animate',
-          spine ? `🦴 正在为「${hero.label}」生成 Spine 骨骼动画…` : `🎬 正在为「${hero.label}」生成四态序列帧…`
+          bones
+            ? `正在为「${hero.label}」生成白鹭龙骨动画…`
+            : spine
+              ? `🦴 正在为「${hero.label}」生成 Spine 骨骼动画…`
+              : `🎬 正在为「${hero.label}」生成四态序列帧…`
         );
         try {
           const prompt = hero.prompt || hero.label || hero.id;
-          if (spine) {
-            const rig = await generateAgentSpineCharacter({
+          if (bones || spine) {
+            const generate = bones ? generateAgentBonesCharacter : generateAgentSpineCharacter;
+            const rig = await generate({
               projectId,
               projectDir: dir,
               slotId: hero.id,

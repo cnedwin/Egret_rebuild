@@ -693,7 +693,24 @@ test('the workbench fits a laptop in one row and keeps the stage on a phone', { 
 test('opening a project plays nothing; the stage check asked for leaves no save; a scene tab gives the keys to the game', {
   skip
 }, async t => {
-  const { page } = await openWing(t, { templates: ['cloudlight-watch'], games: [] });
+  const { page, app, resumeStage } = await openWing(t, {
+    templates: ['cloudlight-watch'],
+    games: [],
+    deferStage: true
+  });
+  // The title scene is selected before its cover has loaded and before the game can run an audit.
+  // Hold that real request through the first readiness check, then let the real image and game run.
+  let release;
+  const cover = new Promise(resolve => (release = resolve));
+  await page.route(
+    '**/assets/front-plate.png*',
+    async route => {
+      await cover;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await resumeStage();
   const stageLoads = [];
   const checks = [];
   page.on('framenavigated', frame => {
@@ -702,43 +719,84 @@ test('opening a project plays nothing; the stage check asked for leaves no save;
   page.on('request', request => {
     if (/\/audit$/.test(request.url()) && request.method() === 'POST') checks.push(request.url());
   });
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByTestId('project-select').selectOption('cloudlight-watch');
-  const stage = () => page.frames().find(frame => /stage\.html/.test(frame.url()));
-  const atTitle = () =>
-    page.waitForFunction(
+  const stage = await (await page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  assert.ok(stage);
+  await stage.waitForURL(
+    url => url.pathname === '/stage.html' && url.searchParams.get('project') === 'cloudlight-watch',
+    { waitUntil: 'commit' }
+  );
+  const titleReady = () =>
+    stage.waitForFunction(
       () => {
-        const frame = document.querySelector('[data-testid="main-stage-iframe"]');
-        return frame && frame.src.includes('cloudlight-watch');
+        if (window.__stageBootError) throw Error(window.__stageBootError);
+        const ctrl = window.__wingController;
+        return (
+          ctrl?.wing.scenes.current === 'title' && !!ctrl.runtime.stepOne && ctrl.runtime.latestState.scene === 'title'
+        );
       },
       null,
       { timeout: 30_000 }
     );
-  await atTitle();
+  const check = page.getByRole('menuitem', { name: '快速试玩检查' });
+  try {
+    await stage.waitForFunction(() => window.__wingController?.wing.scenes.current === 'title');
+    await page.getByTestId('open-more-menu').click();
+    await check.waitFor();
+    assert.match(await check.innerText(), /等待舞台就绪/);
+    assert.ok(await check.isDisabled(), 'title setup must finish before the audit can be requested');
+  } finally {
+    release();
+  }
+  await titleReady();
+  // Preserve the no-automatic-check observation window on a fully started stage.
   await page.waitForTimeout(8000);
-  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
-    timeout: 30_000
-  });
   // Opening a project plays nothing of it: no check, no save the creator did not make.
   assert.deepEqual(checks, []);
-  const saves = () => stage().evaluate(() => Object.keys(localStorage).filter(key => key.includes('cloudlight-watch')));
+  const saves = () => stage.evaluate(() => Object.keys(localStorage).filter(key => key.includes('cloudlight-watch')));
   assert.deepEqual(await saves(), [], 'opening the project saved nothing');
   const loadsBefore = stageLoads.length;
 
   // The check the creator asks for plays the game with made-up input, then puts the storage back and loads again.
-  const checked = page.waitForResponse(
-    response => /\/audit$/.test(response.url()) && response.request().method() === 'POST',
-    { timeout: 60_000 }
-  );
-  await page.getByTestId('open-more-menu').click();
-  await page.getByRole('menuitem', { name: '快速试玩检查' }).click();
-  await checked;
-  await page.waitForTimeout(6000);
-  await stage().waitForFunction(() => window.__wingController?.wing?.scenes?.current === 'title', null, {
-    timeout: 30_000
-  });
+  const url = app.url + '/api/projects/cloudlight-watch/audit';
+  const start = performance.now();
+  const elapsed = () => Math.round(performance.now() - start);
+  const log = {};
+  try {
+    const [response] = await Promise.all([
+      page
+        .waitForResponse(r => r.url() === url && r.request().method() === 'POST', { timeout: 60_000 })
+        .then(r => {
+          log.response = elapsed();
+          return r;
+        }),
+      page
+        .waitForEvent('framenavigated', {
+          predicate: f => f === stage && f.url().includes('stage.html'),
+          timeout: 60_000
+        })
+        .then(() => {
+          log.reload = elapsed();
+        }),
+      check.click().then(() => {
+        log.clicked = elapsed();
+      })
+    ]);
+    assert.equal(response.status(), 200);
+    const { lastAudit } = await response.json();
+    assert.deepEqual(
+      lastAudit.personas.map(p => p.id),
+      ['novice', 'rusher', 'skilled', 'idle']
+    );
+    await titleReady();
+    assert.deepEqual(checks, [url], 'one manual check submits exactly one report');
+  } finally {
+    t.diagnostic(`Audit (ms): ${JSON.stringify(log)}, POST count ${checks.length}`);
+  }
   assert.deepEqual(await saves(), [], 'the check saved nothing the creator played');
   // The title as a first visit shows it: no voyage to continue, and none of Wing's buttons over the game's.
-  const labels = await stage().evaluate(() => {
+  const labels = await stage.evaluate(() => {
     const ui = window.__wingController.runtime.rawGame.ui;
     const found = [];
     for (let at = 0; at < ui.numChildren; at++) {

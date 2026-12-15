@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -21,6 +23,17 @@ export default defineConfig({
       },
       async generateBundle() {
         const notices = cachedNotices ?? (await import('./server/engine-notices.mjs')).engineNotices();
+        const resolve = createRequire(import.meta.url).resolve;
+        this.emitFile({
+          type: 'asset',
+          fileName: 'vendor/prettier/LICENSE.txt',
+          source: readFileSync(resolve('prettier/LICENSE'))
+        });
+        this.emitFile({
+          type: 'asset',
+          fileName: 'vendor/prettier/THIRD-PARTY-NOTICES.md',
+          source: readFileSync(resolve('prettier/THIRD-PARTY-NOTICES.md'))
+        });
         for (const [fileName, source] of Object.entries(notices)) {
           this.emitFile({ type: 'asset', fileName, source });
         }

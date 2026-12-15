@@ -1436,7 +1436,10 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   app.byok.loadRawConfig = () => ({ ...settings, preferred3dProvider: 'agent', preferredBrain: 'builtin-synth' });
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
-  // The creator has games of their own, so Wing opens the workbench on one of them rather than the hub.
+  // Start on the protected template. Otherwise Wing boots the most recently
+  // updated 3D fixture just as the test switches to the 2D game.
+  const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: 'five-lanterns' } });
+  assert.equal(opened.status(), 200);
   await page.goto(app.url);
   await page.evaluate(() => {
     window.__slotApplied = [];
@@ -1448,6 +1451,8 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   });
   const select = page.getByTestId('project-select');
   const stage = page.frameLocator('[data-testid="main-stage-iframe"]');
+  // instrumentGame publishes rawGame before the template has awaited its art.
+  // Let the real stage finish setup and run its first update before clicking.
   const stageRuns = async projectId => {
     for (let i = 0; i < 600; i++) {
       const running = await stage
@@ -1455,7 +1460,8 @@ test('a template slot change lands in one copy, and a model and a sound reach th
         .evaluate(
           (_, id) =>
             new URLSearchParams(location.search).get('project') === id &&
-            Boolean(window.__wingController?.runtime.rawGame),
+            Boolean(window.__wingController?.runtime.rawGame) &&
+            window.__wingController.runtime.frameCount > 0,
           projectId
         )
         .catch(() => false);
@@ -1532,8 +1538,8 @@ test('a template slot change lands in one copy, and a model and a sound reach th
     }
   }
 
-  await select.selectOption('five-lanterns');
   await stageRuns('five-lanterns');
+  assert.equal(await select.inputValue(), 'five-lanterns');
   await page.getByTestId('dock-tab-assets').click();
   const generated = await generateSelectSound('five-lanterns');
 

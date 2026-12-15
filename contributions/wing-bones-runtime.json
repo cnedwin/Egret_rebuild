@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/bones-guide.mjs",
+      "originRole": "First-party Wing Egret Bones discovery, motion sampling and portable character archives. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-bones-export.mjs",
+      "originRole": "First-party Wing Egret Bones discovery, motion sampling and portable character archives. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-motion-review.mjs",
+      "originRole": "First-party Wing Egret Bones discovery, motion sampling and portable character archives. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-motion-sample.d.mts",
+      "originRole": "First-party Wing Egret Bones discovery, motion sampling and portable character archives. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-motion-sample.mjs",
+      "originRole": "First-party Wing Egret Bones discovery, motion sampling and portable character archives. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-control-browser.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-controls-types.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-performance.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/egret-bones-controls.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-bones-export.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-motion-review.test.mjs",
+      "originRole": "First-party Wing Egret Bones behavior, type, browser and delivery regressions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/workflow/wing-bones.txt",
+      "originRole": "First-party Egret Bones agent workflow card based on the Wing runtime and documentation. AI-assisted, Apache-2.0."
+    }
+  ]
+}

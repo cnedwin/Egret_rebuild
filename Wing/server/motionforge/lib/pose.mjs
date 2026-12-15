@@ -130,6 +130,93 @@ const UNSUPPORTED_ATTACHMENTS = {
  * @param {string | {pages: object[], regions: object[]}} atlas Atlas text or the result of `parseAtlas`.
  */
 export function createRig(skeletonJson, atlas) {
+  return compileRig(skeletonJson, atlas, false);
+}
+
+/** The Egret document has its own version. No external runtime header is synthesized or accepted. */
+export function createBonesRig(document, atlas) {
+  if (!isPlainObject(document) || document.format !== 'egret.bones/1') {
+    throw new TypeError('Expected egret.bones/1');
+  }
+  const { format, _wingBonesMeta, ...source } = document;
+  const pages = typeof atlas === 'string' ? parseAtlas(atlas) : atlas;
+  const rig = compileRig(source, pages, true);
+  return Object.freeze({ ...rig, pages: deepFreeze(pages.pages.map(page => ({ ...page }))) });
+}
+
+// Expressions are sparse overlays, never clips. Compile names to indices once,
+// keeping no writable references to the authored expression data.
+export function compileExpressions({ expressions = {}, bones, slots = [], skins = [] }) {
+  const result = new Map();
+  if (!isPlainObject(expressions) || Object.keys(expressions).length > 128)
+    fail('expressions', 'expected at most 128 named expressions');
+  if (!Object.keys(expressions).length) return result;
+  const boneIndex = new Map(bones.map((b, i) => [b.name, i]));
+  const slotIndex = new Map(slots.map((s, i) => [s.name, i]));
+  const parts = skins.find(s => s.name === 'default')?.attachments ?? {};
+  for (const [name, entry] of Object.entries(expressions)) {
+    const where = 'expression ' + name;
+    if (
+      !name ||
+      name.trim() !== name ||
+      name.length > 80 ||
+      /[\x00-\x1f\x7f]/.test(name) ||
+      Object.hasOwn(Object.prototype, name) ||
+      !isPlainObject(entry)
+    )
+      fail(where, 'invalid expression');
+    checkKeys(entry, ['bones', 'attachments'], where);
+    const { bones: targets = {}, attachments = {} } = entry;
+    if (!isPlainObject(targets) || !isPlainObject(attachments)) fail(where, 'expected bone and attachment maps');
+    const count = Object.keys(targets).length + Object.keys(attachments).length;
+    if (!count || count > 64) fail(where, 'expected 1–64 targets');
+    const switches = Object.entries(attachments).map(([slot, key]) => {
+      const index = slotIndex.get(slot);
+      if (
+        index === undefined ||
+        (key !== null && (typeof key !== 'string' || !Object.hasOwn(parts, slot) || !Object.hasOwn(parts[slot], key)))
+      )
+        fail(where, 'unknown default skin attachment for ' + slot);
+      return [index, key];
+    });
+    const offsets = Object.entries(targets).map(([bone, delta]) => {
+      if (!boneIndex.has(bone) || !isPlainObject(delta) || !Object.keys(delta).length)
+        fail(where, 'invalid bone ' + bone);
+      checkKeys(delta, ['x', 'y', 'rotate', 'scaleX', 'scaleY'], where);
+      for (const [field, value] of Object.entries(delta)) {
+        if (
+          !Number.isFinite(value) ||
+          (field.startsWith('scale') ? value < 0 || value > 8 : Math.abs(value) > (field === 'rotate' ? 360 : 100000))
+        )
+          fail(where, 'invalid ' + field);
+      }
+      return {
+        base: boneIndex.get(bone) * CHANNELS,
+        x: delta.x ?? 0,
+        y: delta.y ?? 0,
+        rotate: delta.rotate ?? 0,
+        scaleX: delta.scaleX ?? 1,
+        scaleY: delta.scaleY ?? 1
+      };
+    });
+    // Scales multiply down a chain, not between siblings. The inexpensive
+    // all-target bound avoids a hierarchy pass for normal expressions.
+    const bound = offsets.reduce((n, d) => n * Math.max(1, d.scaleX, d.scaleY), 1);
+    if (!Number.isFinite(Math.fround(bound))) {
+      const gains = new Float64Array(bones.length).fill(1);
+      for (const d of offsets) gains[d.base / CHANNELS] = Math.max(d.scaleX, d.scaleY);
+      for (let i = 0; i < bones.length; i++) {
+        const parent = boneIndex.get(bones[i].parent);
+        if (parent !== undefined) gains[i] *= gains[parent];
+        if (!Number.isFinite(Math.fround(gains[i]))) fail(where, 'combined scale exceeds the float32 range');
+      }
+    }
+    result.set(name, { switches, offsets });
+  }
+  return result;
+}
+
+function compileRig(skeletonJson, atlas, native) {
   if (!isPlainObject(skeletonJson)) throw new TypeError('createRig: the skeleton must be a parsed JSON object');
   const atlasData = typeof atlas === 'string' ? parseAtlas(atlas) : atlas;
   if (!isPlainObject(atlasData) || !Array.isArray(atlasData.pages) || !Array.isArray(atlasData.regions)) {
@@ -141,11 +228,20 @@ export function createRig(skeletonJson, atlas) {
   refuseConstraints(skeletonJson, 'skeleton file');
   checkKeys(
     skeletonJson,
-    ['skeleton', 'bones', 'slots', 'skins', 'animations', 'events', ...Object.keys(CONSTRAINT_KEYS)],
+    [
+      'skeleton',
+      'bones',
+      'slots',
+      'skins',
+      'animations',
+      'events',
+      ...(native ? ['expressions'] : []),
+      ...Object.keys(CONSTRAINT_KEYS)
+    ],
     'skeleton file'
   );
 
-  const info = readSkeletonInfo(skeletonJson.skeleton);
+  const info = readSkeletonInfo(skeletonJson.skeleton, native);
   const bones = readBones(skeletonJson.bones);
   const boneIndex = new Map(bones.map((bone, index) => [bone.name, index]));
   const slots = readSlots(skeletonJson.slots ?? [], boneIndex);
@@ -172,7 +268,23 @@ export function createRig(skeletonJson, atlas) {
     setup[base + SHEAR_Y] = bone.shearY;
   });
 
-  const context = { info, bones, slots, slotIndex, skins, animations, setup, eventDefinitions };
+  const expressions = native ? compileExpressions(skeletonJson) : undefined;
+  // Native rigs can carry a named wardrobe without a skin called "default".
+  // An omitted selection starts on the same skin as the standalone viewer.
+  const initialSkin = native && !skins.has('default') ? (skins.keys().next().value ?? 'default') : 'default';
+  const context = {
+    info,
+    bones,
+    boneIndex,
+    slots,
+    slotIndex,
+    skins,
+    animations,
+    setup,
+    eventDefinitions,
+    expressions,
+    initialSkin
+  };
 
   const definitions = deepFreeze(
     [...eventDefinitions.values()].map(definition => ({
@@ -203,6 +315,28 @@ export function createRig(skeletonJson, atlas) {
       }))
     ),
     skins: deepFreeze([...skins.keys()]),
+    // Check a wardrobe choice against compiled lookups without sampling a whole pose.
+    ...(native
+      ? {
+          initialSkin,
+          expressions: deepFreeze([...expressions.keys()]),
+          // Sample only the requested parent frames. No slot, deform or skinning pass.
+          driverFrames(options, parents) {
+            checkControls(context, parents, 32);
+            return evaluatePose(context, options, parents);
+          },
+          canSetAttachment(slotName, key, skin = initialSkin) {
+            const slot = slotIndex.get(slotName);
+            return (
+              slot !== undefined &&
+              (key === undefined ||
+                key === null ||
+                skins.get(skin)?.get(slot)?.has(key) === true ||
+                skins.get('default')?.get(slot)?.has(key) === true)
+            );
+          }
+        }
+      : {}),
     animations: deepFreeze(
       [...animations.values()].map(animation => ({ name: animation.name, duration: animation.duration }))
     ),
@@ -212,8 +346,8 @@ export function createRig(skeletonJson, atlas) {
      * Poses the skeleton.
      *
      * @param {{animation?: string, time?: number, skin?: string, x?: number, y?: number, scaleX?: number,
-     *   scaleY?: number, attachments?: Record<string, string | null>,
-     *   mix?: {animation: string, time?: number, alpha: number}}} [options]
+     *   scaleY?: number, attachments?: Record<string, string | null>, expression?: string,
+     *   layers?: object[], constraints?: object[], mix?: {animation: string, time?: number, alpha: number}}} [options]
      * @returns {{bones: PoseBone[], draws: PoseDraw[]}}
      */
     pose: (options = {}) => evaluatePose(context, options)
@@ -223,20 +357,21 @@ export function createRig(skeletonJson, atlas) {
 // ---------------------------------------------------------------------------------------------------------------
 // Reading and validation.
 
-function readSkeletonInfo(skeleton) {
+function readSkeletonInfo(skeleton, native) {
   const where = 'skeleton';
   if (!isPlainObject(skeleton)) fail(where, 'the "skeleton" object with a "spine" version is required');
+  if (native && Object.hasOwn(skeleton, 'spine')) fail(where, 'unexpected external version');
   checkKeys(
     skeleton,
     ['hash', 'spine', 'x', 'y', 'width', 'height', 'fps', 'images', 'audio', 'referenceScale'],
     where
   );
   const spine = skeleton.spine;
-  if (typeof spine !== 'string' || !/^4\.[13]\.\d+/.test(spine)) {
+  if (!native && (typeof spine !== 'string' || !/^4\.[13]\.\d+/.test(spine))) {
     fail(where, `spine version ${JSON.stringify(spine)} is not supported (4.1.x or 4.3.x)`);
   }
   return {
-    spine,
+    ...(native ? { format: 'egret.bones/1' } : { spine }),
     hash: optionalString(skeleton, 'hash', where),
     x: number(skeleton, 'x', 0, where),
     y: number(skeleton, 'y', 0, where),
@@ -1019,7 +1154,360 @@ function finiteOption(options, key, fallback, where) {
   return value;
 }
 
-function evaluatePose(context, options) {
+// Native controls are transient pose inputs. They never change an imported timeline,
+// setup pose or another player that references this rig.
+const CONSTRAINT_FIELDS = {
+  limit: ['min', 'max'],
+  offset: ['x', 'y', 'rotate', 'scaleX', 'scaleY'],
+  ik: ['child', 'tip', 'bend', 'length', 'axis', 'x', 'y'],
+  follow: ['target', 'x', 'y', 'rotate', 'position', 'orient', 'scale'],
+  path: ['points', 't', 'orient', 'rotate'],
+  surface: ['points', 'u', 'v', 'orient', 'rotate']
+};
+const layerFields = ['animation', 'mask', 'weight', 'additive', 'descendants', 'time', 'speed', 'loop'];
+function controlValue(row, key, fallback, min = -100000, max = 100000) {
+  const n = row[key] === undefined ? fallback : row[key];
+  if (!Number.isFinite(n) || n < min || n > max) fail('rig.pose', 'invalid ' + key);
+  return n;
+}
+function controlFlag(row, key, fallback) {
+  if (row[key] === undefined) return fallback;
+  if (typeof row[key] !== 'boolean') fail('rig.pose', 'invalid ' + key);
+  return row[key];
+}
+function controlBone(context, name) {
+  if (typeof name !== 'string' || name.length > 256 || !context.boneIndex.has(name))
+    fail('rig.pose', 'unknown control bone');
+  return context.boneIndex.get(name);
+}
+function checkControls(context, list, max) {
+  if (!context.info.format || !Array.isArray(list) || list.length > max)
+    fail('rig.pose', 'invalid Egret Bones control list');
+}
+function shortest(delta) {
+  return delta - 360 * Math.round(delta / 360);
+}
+
+// Only authored bone channels participate. Neither the wardrobe nor event clocks
+// are sampled from overlays, and before a first key the lower channel stays live.
+function applyLayers(context, locals, layers, time) {
+  checkControls(context, layers, 8);
+  const values = new Float64Array(2);
+  for (const layer of layers) {
+    if (!isPlainObject(layer)) fail('rig.pose', 'invalid layer');
+    checkKeys(layer, layerFields, 'layer');
+    const animation = findAnimation(context, layer.animation, 'layer');
+    if (layer.animation.length > 256) fail('layer', 'animation name too long');
+    const weight = controlValue(layer, 'weight', 1, 0, 1);
+    const descendants = controlFlag(layer, 'descendants', true);
+    const additive = controlFlag(layer, 'additive', false);
+    const loop = controlFlag(layer, 'loop', true);
+    const speed = controlValue(layer, 'speed', 1, 0, 8);
+    const t = controlValue(layer, 'time', time * speed, 0, 86400);
+    const duration = animation.duration;
+    if (duration > 86400) fail('layer', 'clip exceeds one day');
+    const at = Math.fround(loop && duration > 0 ? t % duration : Math.min(t, duration));
+    let mask;
+    if (layer.mask !== undefined) {
+      if (!Array.isArray(layer.mask) || !layer.mask.length || layer.mask.length > 128) fail('layer', 'invalid mask');
+      mask = new Set();
+      for (const name of layer.mask) mask.add(controlBone(context, name));
+      if (descendants)
+        for (let i = 0; i < context.bones.length; i++) if (mask.has(context.bones[i].parent)) mask.add(i);
+    }
+    if (!weight) continue;
+    for (const timeline of animation.boneTimelines) {
+      if ((mask && !mask.has(timeline.bone)) || at < timeline.curve.times[0]) continue;
+      sampleCurve(timeline.curve, at, values);
+      for (let k = 0; k < timeline.channels.length; k++) {
+        const slot = timeline.channels[k],
+          i = timeline.bone * CHANNELS + slot;
+        if (additive) {
+          if (timeline.multiply) locals[i] *= 1 + weight * (values[k] - 1);
+          else locals[i] += weight * values[k];
+        } else {
+          const target = timeline.multiply ? context.setup[i] * values[k] : context.setup[i] + values[k];
+          const delta = target - locals[i];
+          locals[i] += weight * (slot === ROTATION ? shortest(delta) : delta);
+        }
+      }
+    }
+  }
+}
+
+// Linear part at zero rotation. The axes can be reflected, scaled differently
+// and sheared. Rotation acts on the left of this matrix.
+function basis(locals, i, angle = 0) {
+  const x = (angle + locals[i + SHEAR_X]) * DEG,
+    y = (angle + 90 + locals[i + SHEAR_Y]) * DEG;
+  const sx = locals[i + SCALE_X],
+    sy = locals[i + SCALE_Y];
+  return [Math.cos(x) * sx, Math.cos(y) * sy, Math.sin(x) * sx, Math.sin(y) * sy];
+}
+function project([a, b, c, d], x, y) {
+  return [a * x + b * y, c * x + d * y];
+}
+function invert([a, b, c, d]) {
+  const det = a * d - b * c;
+  if (Math.abs(det) <= 1e-12 * Math.hypot(a, c) * Math.hypot(b, d)) return null;
+  return [d / det, -b / det, -c / det, a / det];
+}
+// Rebuild only the ancestors needed by this control. Each operation sees
+// changes made by earlier controls, including those to the target's ancestors.
+function controlFrame(context, locals, index, root) {
+  let a = 1,
+    b = 0,
+    c = 0,
+    d = 1,
+    x = 0,
+    y = 0;
+  for (let i = index; i >= 0; i = context.bones[i].parent) {
+    const base = i * CHANNELS;
+    const [u, v, w, z] = basis(locals, base, locals[base + ROTATION]);
+    [a, b, c, d, x, y] = [
+      u * a + v * c,
+      u * b + v * d,
+      w * a + z * c,
+      w * b + z * d,
+      u * x + v * y + locals[base],
+      w * x + z * y + locals[base + Y]
+    ];
+  }
+  const [sx, sy, tx, ty] = root;
+  return [sx * a, sx * b, sy * c, sy * d, sx * x + tx, sy * y + ty];
+}
+
+// Pick the requested elbow half-plane. A nonuniform upper arm makes
+// the reachable locus elliptical, so the circular cosine rule alone is
+// insufficient. Bracket a root, or refine the closest reachable radius.
+function elbowAngle(matrix, origin, heading, length, distance, sign) {
+  const [a, b, c, d] = matrix;
+  const first = Math.hypot(...origin),
+    second = length * Math.hypot(a, c);
+  if (Math.abs(a * b + c * d) + Math.abs(a * a + c * c - b * b - d * d) < 1e-10 * (a * a + c * c)) {
+    const dot = (distance * distance - first * first - second * second) / (2 * first * second);
+    return heading + sign * Math.acos(Math.max(-1, Math.min(1, dot)));
+  }
+  function error(turn) {
+    const theta = heading + sign * turn;
+    const dx = length * Math.cos(theta),
+      dy = length * Math.sin(theta);
+    return Math.hypot(origin[0] + a * dx + b * dy, origin[1] + c * dx + d * dy) - distance;
+  }
+  const step = Math.PI / 32;
+  let best = 0,
+    last = error(0),
+    min = Math.abs(last);
+  for (let i = 1; i <= 32; i++) {
+    const turn = i * step,
+      delta = error(turn);
+    if (last * delta < 0) {
+      let lo = turn - step,
+        hi = turn;
+      for (let j = 0; j < 42; j++) {
+        const mid = (lo + hi) / 2;
+        if (error(mid) * last > 0) lo = mid;
+        else hi = mid;
+      }
+      return heading + (sign * (lo + hi)) / 2;
+    }
+    if (Math.abs(delta) < min) {
+      min = Math.abs(delta);
+      best = turn;
+    }
+    last = delta;
+  }
+  let lo = Math.max(0, best - step),
+    hi = Math.min(Math.PI, best + step);
+  for (let i = 0; i < 44; i++) {
+    const m = (hi - lo) / 3;
+    if (Math.abs(error(lo + m)) < Math.abs(error(hi - m))) hi -= m;
+    else lo += m;
+  }
+  const mid = (lo + hi) / 2;
+  return heading + sign * (Math.abs(error(mid)) < min ? mid : best);
+}
+
+function solveArm(context, locals, row, index, weight, frame, inverse) {
+  const child = controlBone(context, row.child),
+    start = index * CHANNELS,
+    mid = child * CHANNELS;
+  const bend = controlValue(row, 'bend', 1, -1, 1);
+  if (Math.abs(bend) !== 1 || context.bones[child].parent !== index) fail('ik', 'expected a direct child and bend ±1');
+  let tx, ty;
+  if (row.tip !== undefined) {
+    const tip = controlBone(context, row.tip);
+    if (context.bones[tip].parent !== child || row.length !== undefined || row.axis !== undefined)
+      fail('ik', 'invalid tip');
+    tx = locals[tip * CHANNELS];
+    ty = locals[tip * CHANNELS + Y];
+  } else {
+    const length = controlValue(row, 'length', context.bones[child].length, 0);
+    if (!length) fail('ik', 'specify a tip or positive length');
+    const axis = controlValue(row, 'axis', 0) * DEG;
+    tx = length * Math.cos(axis);
+    ty = length * Math.sin(axis);
+  }
+  const x = controlValue(row, 'x'),
+    y = controlValue(row, 'y');
+  const matrix = basis(locals, start);
+  const ex = locals[mid],
+    ey = locals[mid + Y];
+  const origin = project(matrix, ex, ey),
+    tip = project(basis(locals, mid), tx, ty);
+  const length = Math.hypot(...tip);
+  // A zero scale or folded joint may be temporary. Leave its animation intact
+  // for this sample instead of breaking the clock or producing invalid vertices.
+  if (!inverse || !invert(matrix) || Math.hypot(...origin) < 1e-9 || length < 1e-9 || !weight) return;
+  const target = project(inverse, x - frame[4], y - frame[5]);
+  const dx = target[0] - locals[start],
+    dy = target[1] - locals[start + Y];
+  const parity = Math.sign(matrix[0] * matrix[3] - matrix[1] * matrix[2]);
+  const angle = elbowAngle(matrix, origin, Math.atan2(ey, ex), length, Math.hypot(dx, dy), bend * parity);
+  const projected = project(matrix, length * Math.cos(angle), length * Math.sin(angle));
+  const heading = Math.atan2(dy, dx) - Math.atan2(origin[1] + projected[1], origin[0] + projected[0]);
+  locals[start + ROTATION] += weight * shortest(heading / DEG - locals[start + ROTATION]);
+  locals[mid + ROTATION] += weight * shortest((angle - Math.atan2(tip[1], tip[0])) / DEG - locals[mid + ROTATION]);
+}
+
+// Return a world position and tangent pair. Paths use arc length, not
+// the number of authored segments. A patch uses the order 00, 10, 01, 11.
+function guidedPoint(row) {
+  const points = row.points,
+    patch = row.type === 'surface';
+  if (!Array.isArray(points) || (patch ? points.length !== 4 : points.length < 2 || points.length > 128))
+    fail(row.type, 'invalid point count');
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 2) fail(row.type, 'expected [x,y]');
+    controlValue(point, 0);
+    controlValue(point, 1);
+  }
+  if (patch) {
+    const [[x, y], [r, s], [l, b], [h, k]] = points;
+    const u = controlValue(row, 'u', undefined, 0, 1),
+      v = controlValue(row, 'v', undefined, 0, 1);
+    const ax = r - x,
+      ay = s - y,
+      bx = l - x,
+      by = b - y,
+      dx = h - l - ax,
+      dy = k - b - ay;
+    const first = ax * by - bx * ay;
+    const alongU = ax * dy - dx * ay,
+      alongV = dx * by - bx * dy;
+    if (!(first * (first + alongU) > 0 && first * (first + alongV) > 0 && first * (first + alongU + alongV) > 0))
+      fail('surface', 'collapsed or folded patch');
+    return [
+      ax + v * dx,
+      bx + u * dx,
+      ay + v * dy,
+      by + u * dy,
+      x + ax * u + bx * v + dx * u * v,
+      y + ay * u + by * v + dy * u * v
+    ];
+  }
+  const t = controlValue(row, 't', undefined, 0, 1);
+  let total = 0;
+  const segments = [];
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      dx = points[i][0] - x,
+      dy = points[i][1] - y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      total += len;
+      segments.push({ x, y, dx, dy, len, end: total });
+    }
+  }
+  if (!total) fail('path', 'zero length');
+  const at = t * total;
+  const { x, y, dx, dy, len, end } = segments.find(e => e.end >= at);
+  const u = clamp01(1 - (end - at) / len);
+  return [dx, -dy, dy, dx, x + dx * u, y + dy * u];
+}
+
+function applyConstraints(context, locals, list, root) {
+  checkControls(context, list, 32);
+  for (const row of list) {
+    if (!isPlainObject(row) || typeof row.type !== 'string' || !Object.hasOwn(CONSTRAINT_FIELDS, row.type))
+      fail('rig.pose', 'invalid bone control');
+    checkKeys(row, ['type', 'bone', 'weight', ...CONSTRAINT_FIELDS[row.type]], row.type);
+    const index = controlBone(context, row.bone);
+    const base = index * CHANNELS,
+      angle = base + ROTATION;
+    const weight = controlValue(row, 'weight', 1, 0, 1);
+    if (row.type === 'offset') {
+      locals[base] += weight * controlValue(row, 'x', 0);
+      locals[base + Y] += weight * controlValue(row, 'y', 0);
+      locals[angle] += weight * controlValue(row, 'rotate', 0);
+      locals[base + SCALE_X] *= 1 + weight * (controlValue(row, 'scaleX', 1, 0, 8) - 1);
+      locals[base + SCALE_Y] *= 1 + weight * (controlValue(row, 'scaleY', 1, 0, 8) - 1);
+      continue;
+    }
+    if (row.type === 'limit') {
+      const min = controlValue(row, 'min'),
+        max = controlValue(row, 'max');
+      if (min > max) fail('limit', 'inverted limits');
+      locals[angle] += weight * (Math.max(min, Math.min(max, locals[angle])) - locals[angle]);
+      continue;
+    }
+    const frame = controlFrame(context, locals, context.bones[index].parent, root);
+    const inverse = invert(frame);
+    if (row.type === 'ik') {
+      solveArm(context, locals, row, index, weight, frame, inverse);
+      continue;
+    }
+    const rotate = controlValue(row, 'rotate', 0),
+      orient = controlFlag(row, 'orient', true);
+    let position = true,
+      scale = false,
+      goal;
+    if (row.type === 'follow') {
+      const target = controlBone(context, row.target);
+      for (let i = target; i >= 0; i = context.bones[i].parent)
+        if (i === index) fail('follow', 'cannot follow self or descendant');
+      position = controlFlag(row, 'position', true);
+      scale = controlFlag(row, 'scale', false);
+      goal = controlFrame(context, locals, target, root);
+      const offset = project(goal, controlValue(row, 'x', 0), controlValue(row, 'y', 0));
+      goal[4] += offset[0];
+      goal[5] += offset[1];
+    } else goal = guidedPoint(row);
+    if (!weight || !inverse) continue;
+    if (position) {
+      const [x, y] = project(inverse, goal[4] - frame[4], goal[5] - frame[5]);
+      locals[base] += weight * (x - locals[base]);
+      locals[base + Y] += weight * (y - locals[base + Y]);
+    }
+    const [dx, dy] = project(inverse, goal[0], goal[2]);
+    const magnitude = Math.hypot(dx, dy);
+    if (orient && magnitude > 1e-12) {
+      const theta = Math.atan2(dy, dx) / DEG + rotate - locals[base + SHEAR_X] - (locals[base + SCALE_X] < 0 ? 180 : 0);
+      locals[angle] += weight * shortest(theta - locals[angle]);
+    }
+    if (scale) {
+      const [yx, yy] = project(inverse, goal[1], goal[3]);
+      const sx = base + SCALE_X;
+      const sy = base + SCALE_Y;
+      // Keep the target's handedness under mirrored parents. Its shear
+      // stays authored on the follower, only the axis lengths are copied.
+      const sign =
+        (dx * yy - dy * yx) *
+        Math.cos((locals[base + SHEAR_Y] - locals[base + SHEAR_X]) * DEG) *
+        (locals[sx] < 0 ? -1 : 1);
+      locals[sx] += weight * ((locals[sx] < 0 ? -magnitude : magnitude) - locals[sx]);
+      locals[sy] += weight * ((sign < 0 ? -1 : 1) * Math.hypot(yx, yy) - locals[sy]);
+    }
+  }
+}
+
+function poseOverflow(guard) {
+  if (guard === 'control')
+    throw Object.assign(new RangeError('Control exceeds the float32 pose range'), { code: 'CONTROL_OVERFLOW' });
+  throw Object.assign(new RangeError('Expression exceeds the float32 pose range'), { code: 'EXPRESSION_OVERFLOW' });
+}
+
+function evaluatePose(context, options, drivers) {
   const where = 'rig.pose';
   if (!isPlainObject(options)) throw new TypeError(`${where}: options must be an object`);
   const { bones, slots, skins } = context;
@@ -1029,7 +1517,7 @@ function evaluatePose(context, options) {
   const skeletonY = finiteOption(options, 'y', 0, where);
   const skeletonScaleX = finiteOption(options, 'scaleX', 1, where);
   const skeletonScaleY = finiteOption(options, 'scaleY', 1, where);
-  const skinName = options.skin ?? 'default';
+  const skinName = options.skin ?? context.initialSkin;
   if (typeof skinName !== 'string') throw new TypeError(`${where}: "skin" must be a string`);
   const skin = skins.get(skinName) ?? null;
   if (skin === null && skinName !== 'default') throw new Error(`${where}: skin "${skinName}" is not defined`);
@@ -1052,6 +1540,28 @@ function evaluatePose(context, options) {
       locals[i] += delta * alpha;
     }
   }
+
+  if (options.layers !== undefined) applyLayers(context, locals, options.layers, time);
+  // Apply after clip blending so a facial gesture follows the moving head.
+  const expression = context.expressions?.get(options.expression);
+  if (context.expressions && options.expression != null && !expression)
+    throw new Error('Unknown expression: ' + options.expression);
+  if (expression)
+    for (const { base, x, y, rotate, scaleX, scaleY } of expression.offsets) {
+      locals[base + X] += x;
+      locals[base + Y] += y;
+      locals[base + ROTATION] += rotate;
+      locals[base + SCALE_X] *= scaleX;
+      locals[base + SCALE_Y] *= scaleY;
+    }
+
+  if (options.constraints !== undefined)
+    applyConstraints(context, locals, options.constraints, [skeletonScaleX, skeletonScaleY, skeletonX, skeletonY]);
+  if (drivers)
+    return drivers.map(name =>
+      controlFrame(context, locals, controlBone(context, name), [skeletonScaleX, skeletonScaleY, skeletonX, skeletonY])
+    );
+  const guard = expression || ((options.layers || options.constraints) && 'control');
 
   // World transforms.
   const world = new Float64Array(bones.length * 6);
@@ -1096,6 +1606,15 @@ function evaluatePose(context, options) {
       wx = pa * lx + pb * ly + world[p + 4];
       wy = pc * lx + pd * ly + world[p + 5];
     }
+    if (
+      guard &&
+      (!Number.isFinite(a + b + c + d + wx + wy) ||
+        (guard === 'control' &&
+          !Number.isFinite(
+            Math.fround(Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d), Math.abs(wx), Math.abs(wy)))
+          )))
+    )
+      poseOverflow(guard);
     world.set([a, b, c, d, wx, wy], i * 6);
     poseBones[i] = {
       name: bones[i].name,
@@ -1115,7 +1634,8 @@ function evaluatePose(context, options) {
     };
   }
 
-  // Slot state: setup, caller overrides, then the animation.
+  // Legacy poses let the timeline replace the setup choice. In Egret Bones,
+  // an explicit wardrobe choice pins only that slot until the actor clears it.
   const attachments = slots.map(slot => slot.attachment);
   if (options.attachments !== undefined) {
     if (!isPlainObject(options.attachments)) throw new TypeError(`${where}: "attachments" must be an object`);
@@ -1138,6 +1658,8 @@ function evaluatePose(context, options) {
   if (animation) {
     for (const timeline of animation.attachmentTimelines) {
       if (time < timeline.times[0]) continue;
+      if (context.info.format && options.attachments && Object.hasOwn(options.attachments, slots[timeline.slot].name))
+        continue;
       attachments[timeline.slot] = timeline.names[keyIndex(timeline.times, time)];
     }
     const values = new Float64Array(4);
@@ -1151,6 +1673,8 @@ function evaluatePose(context, options) {
     }
   }
 
+  // Releasing an expression reveals the current wardrobe or animation again.
+  if (expression) for (const [slot, key] of expression.switches) attachments[slot] = key;
   const draws = [];
   for (let position = 0; position < slots.length; position++) {
     const slotIndex = order === null ? position : order[position];
@@ -1165,7 +1689,7 @@ function evaluatePose(context, options) {
     const positions = new Float32Array(record.vertexCount * 2);
     if (record.type === 'region') {
       const w = slot.bone * 6;
-      transformPoints(record.local, world, w, positions);
+      transformPoints(record.local, world, w, positions, guard);
     } else {
       const deformTimeline = animation ? animation.deformTimelines.get(record.id) : undefined;
       let deform = null;
@@ -1173,10 +1697,10 @@ function evaluatePose(context, options) {
         deform = new Float64Array(record.deformLength);
         sampleDeform(deformTimeline, time, deform);
       }
-      if (record.weighted) skinWeighted(record, world, deform, positions);
+      if (record.weighted) skinWeighted(record, world, deform, positions, guard);
       else {
         const local = deform ? record.local.map((value, k) => value + deform[k]) : record.local;
-        transformPoints(local, world, slot.bone * 6, positions);
+        transformPoints(local, world, slot.bone * 6, positions, guard);
       }
     }
     draws.push({
@@ -1195,7 +1719,9 @@ function evaluatePose(context, options) {
   return { bones: poseBones, draws };
 }
 
-function transformPoints(local, world, w, out) {
+// A clip or mix can enlarge an otherwise safe overlay. Check the actual
+// float32 writes in place, without a second pass through the mesh.
+function transformPoints(local, world, w, out, guard) {
   const a = world[w];
   const b = world[w + 1];
   const c = world[w + 2];
@@ -1207,10 +1733,11 @@ function transformPoints(local, world, w, out) {
     const ly = local[i + 1];
     out[i] = a * lx + b * ly + x;
     out[i + 1] = c * lx + d * ly + y;
+    if (guard && !Number.isFinite(out[i] + out[i + 1])) poseOverflow(guard);
   }
 }
 
-function skinWeighted(record, world, deform, out) {
+function skinWeighted(record, world, deform, out, guard) {
   const { starts, influenceBones, influenceValues, vertexCount } = record;
   for (let vertex = 0; vertex < vertexCount; vertex++) {
     let sx = 0;
@@ -1229,6 +1756,7 @@ function skinWeighted(record, world, deform, out) {
     }
     out[vertex * 2] = sx;
     out[vertex * 2 + 1] = sy;
+    if (guard && !Number.isFinite(out[vertex * 2] + out[vertex * 2 + 1])) poseOverflow(guard);
   }
 }
 

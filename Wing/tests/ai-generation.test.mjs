@@ -705,40 +705,49 @@ test('a game of the other dimension than the one picked is not shown', async t =
   assert.deepEqual(wing.projects(), before);
 });
 
-test('a 2D game picked with a Spine character opens with its skeleton made and its slots as its code uses them', async t => {
-  const agent = fakeAgent(t, 'game', 'codex', {
-    slots: [
-      { id: 'seal-hero', type: 'sprite2d', label: '马戏团小海豹', description: 'circus seal balancing a pearl' },
-      { id: 'boat', type: 'model3d', label: '用不上的 3D 船' }
-    ]
-  });
-  const wing = await startWing(t, {
-    preferredBrain: 'local-cli',
-    preferredCli: 'codex',
-    customCliPaths: { codex: agent.bin }
-  });
-  const created = await wing.call('/api/projects/spark-create', {
-    brief: FISHING_BRIEF,
-    choices: { dimension: '2d', orientation: 'landscape', animation: 'spine' }
-  });
-  assert.equal(created.status, 200);
-  assert.equal(created.project.mode, '2d');
-  assert.equal(created.project.aspect, '16:9');
-  assert.equal(created.project.notice, undefined);
-  assert.ok(agent.given().specification.includes('主角有 Spine 骨骼动画'));
-  const { slots } = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'slots.json'), 'utf8'));
-  // The hero comes first and has its skeleton; the 3D boat the code never uses is gone; the moon the code uses is added.
-  assert.deepEqual(
-    slots.map(slot => [slot.id, slot.kind]),
-    [
-      ['seal-hero', 'spine2d'],
-      ['full-moon-emblem', 'sprite2d']
-    ]
+for (const format of ['bones', 'spine'])
+  test(
+    'a 2D game picked with a ' + format + ' character opens with its skeleton made and its slots as its code uses them',
+    async t => {
+      const agent = fakeAgent(t, 'game', 'codex', {
+        slots: [
+          { id: 'seal-hero', type: 'sprite2d', label: '马戏团小海豹', description: 'circus seal balancing a pearl' },
+          { id: 'boat', type: 'model3d', label: '用不上的 3D 船' }
+        ]
+      });
+      const wing = await startWing(t, {
+        preferredBrain: 'local-cli',
+        preferredCli: 'codex',
+        customCliPaths: { codex: agent.bin }
+      });
+      const created = await wing.call('/api/projects/spark-create', {
+        brief: FISHING_BRIEF,
+        choices: { dimension: '2d', orientation: 'landscape', animation: format }
+      });
+      assert.equal(created.status, 200);
+      assert.equal(created.project.mode, '2d');
+      assert.equal(created.project.aspect, '16:9');
+      assert.equal(created.project.notice, undefined);
+      assert.ok(agent.given().specification.includes(format === 'bones' ? '白鹭龙骨' : '主角有 Spine 骨骼动画'));
+      const { slots } = JSON.parse(
+        fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'slots.json'), 'utf8')
+      );
+      // The hero comes first and has its skeleton; the 3D boat the code never uses is gone; the moon the code uses is added.
+      assert.deepEqual(
+        slots.map(slot => [slot.id, slot.kind]),
+        [
+          ['seal-hero', 'spine2d'],
+          ['full-moon-emblem', 'sprite2d']
+        ]
+      );
+      assert.ok(slots[0].url.endsWith('.' + format + '.json'));
+      assert.equal(slots[0].animated, true);
+      assert.equal(slots[0].prompt, 'circus seal balancing a pearl');
+      assert.ok(
+        fs.existsSync(path.join(wing.gamesRoot, created.project.id, 'assets', slots[0].url.split('/assets/')[1]))
+      );
+    }
   );
-  assert.equal(slots[0].animated, true);
-  assert.equal(slots[0].prompt, 'circus seal balancing a pearl');
-  assert.ok(fs.existsSync(path.join(wing.gamesRoot, created.project.id, 'assets', slots[0].url.split('/assets/')[1])));
-});
 
 test('a slot that would show nothing in its game is refused before anything is written', async t => {
   const wing = await startWing(t);

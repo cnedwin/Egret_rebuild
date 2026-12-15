@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Keep Wing saves and playtests responsive",
+    "body": "Bound folder rollback when saving TypeScript projects on Windows. Wait for the stage to finish loading before a manual playtest, submit a single report and keep the original save."
+  },
+  "zh": {
+    "title": "修复 Wing 工程保存和试玩检查卡住的问题",
+    "body": "Windows 上保存 TypeScript 工程时，回滚只处理本次新建的目录。手动试玩检查会等待舞台加载完成，只提交一次报告，并保留原有存档。"
+  }
+}

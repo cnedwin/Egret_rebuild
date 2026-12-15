@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: Apache-2.0
+// The clock is per actor. A compiled immutable rig may be shared by many characters.
+export { createBonesRig } from './motionforge/pose.mjs';
+
+// Advance a damped oscillator exactly for a linearly moving driver over this tick.
+// Error and velocity live on the actor, including when it shares the compiled rig.
+function springStep(state, frame, seconds) {
+  const [a, b, c, d] = frame;
+  const turn = Math.atan2(c, a);
+  const det = a * d - b * c;
+  const sign = det < 0 ? -1 : 1;
+  if (!Number.isFinite(turn + det) || Math.abs(det) < 1e-12 || seconds > 1 || seconds === 0 || state.sign !== sign) {
+    state.sign = Number.isFinite(turn + det) && Math.abs(det) >= 1e-12 ? sign : 0;
+    state.last = turn;
+    state.error = state.velocity = state.output.rotate = 0;
+    return;
+  }
+  const delta = turn - state.last;
+  state.last = turn;
+  const rate = (Math.atan2(Math.sin(delta), Math.cos(delta)) * sign * 180) / Math.PI / seconds;
+  const w = state.frequency * 2 * Math.PI,
+    z = state.damping * w;
+  const p = Math.sqrt(Math.abs(z * z - w * w));
+  let C, S;
+  if (p * seconds < 1e-6) {
+    C = Math.exp(-z * seconds);
+    S = C * seconds;
+  } else if (z < w) {
+    const decay = Math.exp(-z * seconds);
+    C = decay * Math.cos(p * seconds);
+    S = (decay * Math.sin(p * seconds)) / p;
+  } else {
+    const slow = Math.exp((-z + p) * seconds),
+      fast = Math.exp((-z - p) * seconds);
+    C = (slow + fast) / 2;
+    S = (slow - fast) / (2 * p);
+  }
+  const steady = (-2 * z * rate) / (w * w),
+    x = state.error - steady,
+    v = state.velocity - rate;
+  state.error = (C + z * S) * x + S * v + steady;
+  state.velocity = -w * w * S * x + (C - z * S) * v + rate;
+  state.output.rotate = Math.min(state.limit, Math.max(-state.limit, state.error * state.strength));
+}
+
+function makeSpring(rig, row) {
+  const parent = rig.bones.find(b => b.name === row.bone)?.parent;
+  if (
+    !parent ||
+    Object.keys(row).some(k => !['type', 'bone', 'weight', 'frequency', 'damping', 'strength', 'limit'].includes(k))
+  )
+    throw Error('Invalid spring');
+  const { frequency = 3, damping = 0.65, strength = 0.75, limit = 30 } = row;
+  if (
+    ![frequency, damping, strength, limit].every(Number.isFinite) ||
+    frequency < 0.5 ||
+    frequency > 8 ||
+    damping < 0.1 ||
+    damping > 2 ||
+    strength < 0 ||
+    strength > 2 ||
+    limit < 1 ||
+    limit > 90
+  )
+    throw Error('Invalid spring parameters');
+  return {
+    parent,
+    frequency,
+    damping,
+    strength,
+    limit,
+    output: { type: 'offset', bone: row.bone, weight: row.weight, rotate: 0 }
+  };
+}
+
+export function createBonesPlayer(rig, { samplePose } = {}) {
+  const durations = new Map(rig.animations.map(a => [a.name, a.duration]));
+  let clip = null,
+    loop = true,
+    elapsed = 0,
+    duration = 0,
+    first = true;
+  let previous,
+    fade = 0,
+    skin = rig.initialSkin ?? 'default',
+    disposed = false;
+  // A skin may lack a previously selected item. Keep the choice so switching
+  // back restores it. Rebuild the active set only when the wardrobe changes.
+  const choices = new Map();
+  let expression,
+    remaining = 0;
+  let attachments;
+  let dirty = false;
+  // Keys are float32. Keep accumulated time in doubles, rounding only the local
+  // sample and event endpoints. At an exact end, start a new local clock.
+  let local = 0;
+  const position = () => Math.fround(local);
+  let layers, constraints, springs;
+  function sample(expression, validate = false, overlay = layers, rules = constraints, drivers) {
+    if (dirty) {
+      attachments = choices.size ? Object.create(null) : undefined;
+      for (const [slot, key] of choices) {
+        if (rig.canSetAttachment(slot, key, skin)) attachments[slot] = key;
+      }
+      dirty = false;
+    }
+    const mix = previous && elapsed < fade ? { ...previous, alpha: 1 - elapsed / fade } : undefined;
+    const options = { animation: clip ?? undefined, time: position(), skin, mix, attachments, expression };
+    if (overlay) options.layers = overlay;
+    if (rules) options.constraints = rules;
+    if (drivers) return rig.driverFrames(options, drivers);
+    if (!validate && !overlay && !rules && samplePose) return samplePose(rig, options);
+    return rig.pose(options);
+  }
+  function updateSprings(seconds) {
+    if (!seconds || seconds > 1) for (const state of springs) state.output.rotate = 0;
+    const frames = sample(
+      expression,
+      true,
+      layers,
+      constraints,
+      springs.map(s => s.parent)
+    );
+    for (let i = 0; i < springs.length; i++) springStep(springs[i], frames[i], seconds);
+  }
+  // Snapshots are per actor. Only scalar records, short name masks and
+  // pairs of numbers cross this boundary, including on hosts without structuredClone.
+  function replaceControls(kind, list) {
+    if (disposed) return false;
+    const isLayer = kind === 'layers';
+    let copy;
+    const pending = [];
+    if (list !== null) {
+      if (!Array.isArray(list) || list.length > (isLayer ? 8 : 32)) return false;
+      if (list.length) {
+        copy = [];
+        try {
+          for (const raw of list) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+            const row = { ...raw };
+            if (isLayer && row.mask !== undefined) {
+              if (!Array.isArray(row.mask) || row.mask.length > 128) return false;
+              row.mask = [...row.mask];
+            }
+            if (!isLayer && row.points !== undefined) {
+              if (!Array.isArray(row.points) || row.points.length > 128) return false;
+              row.points = row.points.map(p => {
+                if (!Array.isArray(p) || p.length !== 2) throw new TypeError('Invalid control point');
+                return [p[0], p[1]];
+              });
+            }
+            if (isLayer && row.time === undefined) row.time = 0;
+            if (!isLayer && row.type === 'spring') {
+              let state = makeSpring(rig, row);
+              // A game may replace its IK goal every tick. Keep an unchanged
+              // spring at the same position in the stack until explicitly cleared.
+              const old = springs?.[pending.length];
+              if (
+                old &&
+                old.output.bone === state.output.bone &&
+                old.output.weight === state.output.weight &&
+                old.frequency === state.frequency &&
+                old.limit === state.limit &&
+                old.strength === state.strength &&
+                old.damping === state.damping
+              )
+                state = old;
+              pending.push(state);
+              copy.push(state.output);
+            } else copy.push(row);
+          }
+          // Check the whole proposed stack without touching shared frame caches.
+          sample(expression, true, isLayer ? copy : layers, isLayer ? constraints : copy);
+          if (pending.some(s => s.last === undefined)) {
+            const frames = sample(
+              expression,
+              true,
+              layers,
+              copy,
+              pending.map(s => s.parent)
+            );
+            for (let i = 0; i < pending.length; i++)
+              if (pending[i].last === undefined) springStep(pending[i], frames[i], 0);
+          }
+        } catch {
+          return false;
+        }
+      }
+    }
+    if (isLayer) layers = copy;
+    else {
+      constraints = copy;
+      springs = pending.length ? pending : undefined;
+    }
+    return true;
+  }
+
+  function stepLayers(seconds) {
+    for (const layer of layers) {
+      const span = durations.get(layer.animation);
+      if (!span) continue;
+      const step = seconds * (layer.speed ?? 1);
+      if (!Number.isFinite(step)) continue;
+      const next = layer.time + step;
+      if (layer.loop === false) {
+        layer.time = Math.min(span, next);
+      } else {
+        const boundary = Math.round(next / span) * span;
+        layer.time =
+          boundary > 0 && Math.abs(next - boundary) <= Math.min(next * 2 ** -23, span / 10000) ? 0 : next % span;
+      }
+    }
+  }
+  return {
+    clips: [...durations.keys()],
+    get clip() {
+      return clip;
+    },
+    get time() {
+      return elapsed;
+    },
+    get complete() {
+      return !loop && elapsed >= duration;
+    },
+    play(name, { loop: repeat = true, mix = 0.12, restart = false } = {}) {
+      if (disposed || !durations.has(name)) throw new Error('Unavailable animation: ' + name);
+      if (!restart && name === clip && loop === repeat) return;
+      if (!Number.isFinite(mix) || mix < 0) throw new RangeError('Invalid blend duration');
+      previous = mix && clip ? { animation: clip, time: position() } : undefined;
+      fade = mix;
+      clip = name;
+      loop = repeat;
+      duration = durations.get(name);
+      first = true;
+      elapsed = local = 0;
+      if (springs) updateSprings(0);
+    },
+    setLayers(list) {
+      return replaceControls('layers', list);
+    },
+    setConstraints(list) {
+      return replaceControls('constraints', list);
+    },
+    setSkin(name) {
+      if (disposed || !rig.skins.includes(name)) throw new Error('Unknown skin: ' + name);
+      if (skin !== name && choices.size) dirty = true;
+      skin = name;
+    },
+    setExpression(name, seconds) {
+      if (
+        disposed ||
+        (name != null && !rig.expressions.includes(name)) ||
+        (seconds !== undefined && (!Number.isFinite(seconds) || seconds <= 0))
+      )
+        return false;
+      if (name != null && name !== expression) {
+        // Validate a change before replacing a timed expression.
+        try {
+          sample(name, true);
+        } catch (error) {
+          if (error?.code === 'EXPRESSION_OVERFLOW') return false;
+          throw error;
+        }
+      }
+      expression = name ?? undefined;
+      remaining = seconds ?? Infinity;
+      return true;
+    },
+    setAttachment(slot, key) {
+      if (disposed || !rig.canSetAttachment(slot, key, skin)) return false;
+      if (choices.get(slot) === key) return true;
+      if (key === undefined) choices.delete(slot);
+      else choices.set(slot, key);
+      dirty = true;
+      return true;
+    },
+    pose() {
+      if (!expression && !layers && !constraints) return sample();
+      try {
+        return sample(expression);
+      } catch (error) {
+        // A later key may enlarge a previously valid overlay. Keep clocks
+        // and the wardrobe, retry this frame without unrepresentable transforms.
+        if (error?.code === 'EXPRESSION_OVERFLOW') {
+          expression = undefined;
+          remaining = 0;
+          try {
+            return sample();
+          } catch (retry) {
+            if (retry?.code !== 'CONTROL_OVERFLOW') throw retry;
+          }
+        } else if (error?.code !== 'CONTROL_OVERFLOW') throw error;
+        return sample(undefined, true, null, null);
+      }
+    },
+    update(seconds) {
+      if (disposed || !Number.isFinite(seconds) || seconds < 0) return [];
+      // Timed gestures use game time, including while a held clip is complete.
+      if (expression && (remaining -= seconds) <= 1e-9) expression = undefined;
+      if (layers) stepLayers(seconds);
+      if (!clip) {
+        if (springs && seconds > 1e-9) updateSprings(seconds);
+        return [];
+      }
+      const next = local + seconds;
+      let end = loop && duration > 0 ? next : Math.min(next, duration);
+      let cycles = 0;
+      if (loop && duration > 0) {
+        // A long step can span several float32 durations. Snap before taking the
+        // remainder so that 0.6 s and two 0.3 s steps cross the same two loops.
+        const nearest = Math.round(end / duration);
+        const boundary = nearest * duration;
+        if (nearest > 0 && Math.abs(end - boundary) <= Math.min(end * 2 ** -23, duration / 10000)) {
+          cycles = nearest;
+          end = boundary;
+        } else cycles = Math.floor(end / duration);
+      }
+      if (!Number.isSafeInteger(cycles)) throw new RangeError('Animation step is too large');
+      let sample = end - cycles * duration;
+      const endpoint = cycles * duration + Math.fround(sample);
+      const events = rig.events({ animation: clip, from: first ? -1 : position(), to: endpoint, loop });
+      if (Math.fround(sample) >= duration) sample = loop ? 0 : duration;
+      local = sample;
+      elapsed = loop ? elapsed + seconds : local;
+      first = false;
+      if (elapsed >= fade) previous = undefined;
+      if (springs && seconds > 1e-9) updateSprings(seconds);
+      return events.map(event => ({ ...event, clip }));
+    },
+    dispose() {
+      disposed = true;
+      choices.clear();
+      layers = constraints = springs = undefined;
+      expression = undefined;
+      attachments = undefined;
+    }
+  };
+}

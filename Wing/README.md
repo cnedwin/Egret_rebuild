@@ -8,6 +8,77 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 [Build mobile games](../knowledge-base/en/docs/wing-mobile-builds.md) from the publish panel or an IDE task. Android, iOS and HarmonyOS use a matching native RSDK kit by default. Select **H5 快速打包** for offline games that require browser APIs. Keep signing material outside the project.
 
+## Edit a game directly in Retro
+
+Choose **复古** to the right of **简洁** and **专业**. All three editors work without a model account. The first save of a built-in template opens a personal copy. Wing prompts before leaving unsaved work when switching projects, modes or editors. Playtests use isolated temporary saves.
+
+### Make an event popup that opens in the game
+
+1. In **UI 布局**, choose a live scene and drag **活动弹窗** onto the stage. Set the title, body and button text, choose **关闭弹窗** and enable **运行时默认隐藏**. Add a button, choose **打开弹窗** and select the popup by name. Use **试玩** to open and close it. The sample reward action changes the in-game coin balance.
+2. Find controls in the display list. Use arrow keys to nudge and Ctrl/Cmd+D to duplicate. Align, dock to safe areas and copy styles in the inspector. Groups, locks, layer visibility and reusable components last for the current layout session. Saving writes controls and runtime properties to `layout.json`. Both 2D and 3D projects can edit their 2D interface.
+3. Bind text to a state, save or tuning key and put `{value}` where the number belongs. Buttons can also switch scenes or send a UI event. Save, choose **前往源码**, review the `wing.onUiEvent` listener and choose where to insert it. Check inferred source locations. Give existing controls a stable ID with `wing.tag`. Some dynamic or transformed nodes are read-only.
+
+### Pose a character and use it in a scene
+
+In **复古 → 骨骼动画**, choose **新建 / 导入**. Choose **单张原画** for a single front-facing, standing character on a transparent PNG. Keep the neck visible and the feet apart. When sleeves touch the torso or a tunic covers the hips, check the proposed boundaries. Drag the control points on the yellow lines along the inner edges of the arms. Move the centre handle of the dashed line to the hem. Choose **确认分界并检查关节**. Changing a boundary requires another confirmation. Drag the ten joint markers or nudge them with the arrow keys. Check the neck, shoulders and hips before creating the rig. Wing extends nearby texture under opaque overlapping parts. For crossed limbs, a long cloak or hidden detail, supply separate layers.
+
+You can also generate a local character, import a MotionForge folder, or convert a DragonBones 5.x export. A folder normally contains `source/character.png` and either `parts/manifest.json` with the layer PNGs or `cut-plan.json`. Conversion takes skeleton JSON, atlas JSON and one PNG. It covers one armature with local transforms, a default skin and image attachments. Binary files, editor projects, nested rigs, constraints and mesh deformation are outside this importer. Keep the originals.
+
+With WebGL preview, drag joints and mesh vertices, adjust weights, compare poses with onion skins and edit Bézier curves or event keys. Two-bone IK writes rotation keys. Create or duplicate an action, blend poses and bake the current pose, or retarget bone tracks and events from a compatible hierarchy. Attachments and meshes are edited on the default skin. Save the animation and preview a skin. Choose **用于场景** to review the TypeScript insertion, which applies the selected skin through `wing.setSkin`. Saving an animation leaves the default skin unchanged.
+
+After saving, select a bone and choose **生成动作**. Give the new clip a name and a duration. Try a nod on the head or a jump on the root. The four local gestures work offline. **AI · 按描述编排** sends the description, duration, focus bone, character height and all bone names, parent links, local positions and rotations in the setup pose to the configured assistant. The artwork stays local. Preview, undo or edit the draft. **保存动画** writes it to the project.
+
+```ts
+// In setup, for a hero slot with a hit marker in its attack clip
+const hero = wing.slot2d('hero', { x: 160, y: 200, width: 96, height: 128 })
+const off = wing.onAnimationEvent(hero, event => {
+  if (event.clip === 'attack' && event.name === 'hit') console.log(event.time)
+})
+wing.act(hero, 'attack')
+```
+
+Use `wing.setSkin(hero, name)` with a skin defined by the rig. Call `off()` to remove the listener. Each actor has its own clock. The game plays the named clip through its final key. Existing Spine 4.3 slots are read-only in Retro and keep their original game player.
+
+For an Egret Bones character, use `wing.setAttachment(hero, slotName, key)` to override one part on this actor. Use the slot name in the skeleton and an attachment key defined for that slot. Pass `null` to hide it, or omit the key to return control to the animation. While loading, Wing keeps only the last choice per slot and returns `false`. Omit the key to clear that choice. The call returns `true` only when applied immediately.
+
+### Reuse motion and animate a face
+
+1. Save the source and target characters in different slots. On the target choose **动作重定向**. Check automatic matches, assign missing or ambiguous bones, then preview and save the new clip. Translation follows the character and limb proportions. Clips with slot, deformation or draw-order tracks cannot transfer.
+2. Select a child bone on a moving chain and choose **物理跟随**. Adjust frequency, damping, inertia and the angle limit. Baking replaces that rotation track with editable keys. Duplicate the clip first to keep both versions. Playback needs no physics plug-in.
+3. Open **面部表情**. Combine existing eye and mouth attachments with local bone offsets. Choose **添加表情** or **更新表情**, then **保存动画**. With definitions named `blink` and `smile`, use `wing.setExpression(hero, 'blink', 0.14)` for a timed blink, `wing.setExpression(hero, 'smile')` to hold a smile and `wing.setExpression(hero, null)` to release it. The underlying animation keeps playing. A flat portrait needs separate facial parts or bones for independent features.
+
+### Direct a performance and hand off the character
+
+1. Select a saved action and a bone. In **生成动作** choose **AI · 精修当前骨骼的旋转** and name the copy. Describe the anticipation, contact and recovery. The assistant also receives 13 samples of the selected rotation and any sampled warnings for that joint. The copy keeps the other tracks and events. Corrections are limited to ±45° per key on continuous tracks of 0.2–12 seconds. Wing samples at 60 Hz and keeps the original and correction key times, coalescing keys within one microsecond. Reducing intermediate samples allows up to 0.025° of error at those samples.
+2. Choose **姿势 → 检查**. Select a warning to visit the affected joint and time. The check compares matching attachments against their setup winding, samples angular and position changes and flags collapsed or stretched triangles. It inspects up to 181 poses and shows at most 12 warnings. The report names the sampled skin. Without a skin named `default`, playback and saved-clip checks start with the first skin. A zero triangle count means that only speed was checked. Check foot contact, overlaps and the loop by eye. A mirror or a fast gesture can legitimately trigger a warning.
+3. Use **用于场景** for TypeScript. Start from actual rig names. The example below assumes an idle clip, a wave and two named bones. The base clip owns events, attachments and deformation. Up to eight bone layers run before facial expressions and up to 32 ordered constraints. Skeleton Y points up. Angles are degrees and time is seconds.
+
+```ts
+const actor = wing.slot2d('hero', { x: 200, y: 350, width: 140, height: 210 });
+wing.setAnimationState(actor, 'idle', { mix: 0.12 });
+wing.setAnimationLayers(actor, [{ animation: 'wave', mask: ['arm'], weight: 0.8 }]);
+wing.setBoneConstraints(actor, [{ type: 'spring', bone: 'sleeve', frequency: 3, damping: 0.65 }]);
+```
+
+Pass null to clear each override. A live spring follows parent rotation. Use baking for timeline edits. Compatible actors can share bounded exact-pose geometry. Hiding a parent skips drawing while clocks advance.
+
+4. Save, then choose **导出角色包**. Extract the ZIP and open `preview.html` offline. It contains the saved snapshot. Keep `character.bones.json`, `character.atlas` and the PNG pages together. The manifest and SHA-256 checksums identify the files. Read `bones.guide.json` for individual calls using this character’s names. Replace the example project slot `hero` with the destination slot. A null example means the character lacks suitable data for that call. The bundled `runtime/egret-bones.mjs` provides the pose evaluator and animation clock without a Wing installation. Supply a renderer to draw the resulting triangles. In another project choose **新建 / 导入 → 角色包** and select the ZIP. Wing validates the package and imports only character data and images. An empty animation set gets an editable idle clip. The archive limit is 48 MiB compressed and 80 MiB unpacked.
+
+Wing writes `.wing/studio/engine/bones.guide.json` beside the selected engine documentation when preparing a local 2D creation or edit. An edit includes names from up to eight readable rigs within a 64 KiB metadata budget. Use the local query below for other characters.
+
+**For agents** run `node tools/egret-guide.mjs --card wing-bones` from the repository. The local editor exposes a JSON reference with examples at `GET /api/bones/guide`. With the editor project key in the request header, use `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` for names, durations, markers and calls adapted to the selected slot in `examples`, or `&view=review&clip=idle` for a saved clip report. Keep keys out of prompts. Check the installed declarations before using these methods. The character format is Egret Bones 1. Legacy Spine files remain read-only.
+
+### Work in TypeScript
+
+- In **源代码**, filter, create or move TypeScript modules under `src/`. Wing converts older single-file projects in a new copy. Type `game.`, `wing.` or `wing.ui.` to see members and press Tab to complete. F12 opens a definition, Shift+F12 finds references and F2 renames a symbol. Ctrl/Cmd+I shows type information and Ctrl/Cmd+Shift+Space shows parameters. These actions are also in **导航**.
+- Pausing after an edit compiles the draft. The new player takes over only after startup succeeds. You can carry `wing.save` data across restarts. Other in-memory variables start fresh. **监视** shows the scene, frame rate and reported state. Click a line number to set a temporary breakpoint before a standalone statement. Open browser developer tools to inspect locals and the call stack.
+- The local TypeScript 7 service starts on demand and accepts up to 1,200 modules totaling 16 MiB. Click a diagnostic to navigate. The list shows up to 160 issues. Type warnings allow playtesting. Syntax and module resolution failures keep the previous player. The limits are 4 MiB per module, 12 MiB per preview request and 8 retained previews totaling 32 MiB.
+- Ctrl/Cmd+S formats and saves changed files together. Review relative imports after a rename. If another window changes a file, keep a copy of your edits before reloading from disk. Unsaved source is temporarily stored in this browser. After a refresh, reopen the same project at the same address to recover it. Wing removes records older than seven days when you reopen that project. A different port, cleared storage or insufficient space can prevent recovery.
+
+**You initiate AI assistance.** By default **AI 换设计**, **AI 调姿势** and **AI 改选区** send the selection and request to your configured model. **检查发送范围** lets you include scene colors, a cropped control image, neighboring keys or diagnostics. Images require a compatible model connection. Compare the change or preview a pose before applying it to the draft and saving. **AI 对话** takes the selection summary to Professional mode for confirmation before sending.
+
+Run `npm run build` and `npm run verify:retro` from Wing to check template copies, cross-file edits, failure recovery and draft restoration. The check uses a temporary workspace and simulated AI replies. Set `WING_TEST_BROWSER_EXE` to select a Chromium browser.
+
 ---
 
 ## From a brief to a playable scene
@@ -94,7 +165,7 @@ A new sheet has an effect only if the game reads it. For the example, use the ro
 
 ### 3. Local Drag-and-Drop Assets, Spine 4.x & Pre-Baked PNG Atlas (P0-3)
 - **Drag-and-Drop Asset Import**: Drop `.png`, `.webp`, `.jpg`, `.mp3`, `.wav`, or **Spine 4.x (`.json` + `.atlas` + `.png`)** bundles directly onto the stage or asset dock for instant zero-restart hot-mounting.
-- **MotionForge Spine 4.3 Rigs**: A hero picked for skeletal animation is drawn and rigged by MotionForge (`tools/motionforge`): weighted meshes, the clips the game plays (`idle`, `move`, `attack`, `hit` and any it names), geometry checks and a check with the official Spine runtime. The game plays it, as it plays a Spine 4.3 character from the Spine Editor, with the official Spine Core 4.3.13 through the engine's Mesh2D, and only such a game carries that runtime and its licence. MotionForge's own player previews the hero in the workbench.
+- **MotionForge and Egret Bones** use the same artwork and motion pipeline for the editor and the game. New 2D rigs use `egret.bones/1`, the built-in evaluator and `Mesh2D`. A game using only these rigs ships without Spine Core. Projects using Spine 4.3 keep the optional Spine Core 4.3.13 path and its licence conditions. See the [workflow and limits](../knowledge-base/en/docs/motionforge.md#egret-wing).
 - **Texture export.** The WeChat export converts referenced SVG sprites to PNG and keeps packaged files separate from game sources.
 
 ### 4. Lightweight 2D Game UI Prefabs & Mini-Game Safe-Area Anchors (P1-4)
@@ -138,7 +209,7 @@ The default only checks. `--build` refreshes the folder and `--open` also asks D
 }
 ```
 
-The start scene and layout take priority. An unknown explicit slot fails export. The planner follows sheet and Spine references, keeps local glTF dependencies together and targets 10 MiB raw per ordinary group. Files and linked model families stay whole. The WeChat adapter starts the game after the startup group is ready. Images, audio and fetch requests wait for the corresponding package on first use. At most two downloads run at once. Requests share pending work and a failed download can be retried. In a WeChat-only hook, use `await GameGlobal.WingWeChat.preloadStage('arena')` to warm the next stage. Handle rejection and offer a retry before transitioning. Web games and native packages need no new API.
+The start scene and layout take priority. An unknown explicit slot fails export. The planner follows sheet, Egret Bones and Spine references, keeps local glTF dependencies together and targets 10 MiB raw per ordinary group. Files and linked model families stay whole. The WeChat adapter starts the game after the startup group is ready. Images, audio and fetch requests wait for the corresponding package on first use. At most two downloads run at once. Requests share pending work and a failed download can be retried. In a WeChat-only hook, use `await GameGlobal.WingWeChat.preloadStage('arena')` to warm the next stage. Handle rejection and offer a retry before transitioning. Web games and native packages need no new API.
 
 The CDN plan lists independent deferred media, bytes, SHA-256 keys and optional URLs. Omit `cdnBaseUrl` for a local inventory. Use a public HTTPS prefix without secrets, add the download domain in WeChat, retain previous manifests for rollback and check hashes before deploying. Wing keeps the files packaged. Downloading the plan neither publishes content nor switches the game to remote loading. See the [Cocos Creator asset bundle guide](https://docs.cocos.com/creator/3.8/manual/zh/asset/bundle.html) for the resource grouping concepts.
 

@@ -23,6 +23,14 @@ import { ServicesCard } from './ServicesCard';
 import { FrameReportPanel } from './FrameReportPanel';
 import { qualityLines, telemetryValue } from './frameReport';
 
+const RetroWorkspace = React.lazy(() => import('./RetroWorkspace'));
+type WingMode = 'simple' | 'pro' | 'retro';
+
+// Unmount the active game and its tools while the retro editors own the preview.
+function StageAndDesk({ active, children }: { active: boolean; children: React.ReactNode }) {
+  return active ? <main className="wing-main">{children}</main> : null;
+}
+
 interface TuningParam {
   key: string;
   label: string;
@@ -211,7 +219,7 @@ function wasStopped(status: number, data: any) {
 interface SparkChoices {
   dimension: 'auto' | '2d' | '3d';
   orientation: 'auto' | 'landscape' | 'portrait';
-  animation: 'auto' | 'static' | 'frames' | 'spine';
+  animation: 'auto' | 'static' | 'frames' | 'bones';
   /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
   build: 'core' | 'whole';
 }
@@ -243,7 +251,7 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
       ['auto', '自动'],
       ['static', '静态图'],
       ['frames', '四态序列帧'],
-      ['spine', 'Spine 骨骼']
+      ['bones', '白鹭龙骨']
     ]
   },
   {
@@ -902,12 +910,36 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [bundle, setBundle] = useState<any>(null);
+  const openBundle = useRef<any>(null);
+  openBundle.current = bundle;
+  const pendingLayouts = useRef<{
+    key: string;
+    baseline: any;
+    active: boolean;
+    next?: { layout: any; reset: boolean };
+  } | null>(null);
+  const editingModule = useRef<{ projectKey: string; path: string; base: string } | null>(null);
+  function startModule(file: { path: string; content: string }, projectKey: string) {
+    editingModule.current = { projectKey, path: file.path, base: file.content };
+    setSourceEditorDraft(file.content);
+  }
   const [tasteProfile, setTasteProfile] = useState<any>(null);
   const [byokStatus, setByokStatus] = useState<any>(null);
   const [mcpEndpoint, setMcpEndpoint] = useState<string>('');
 
-  // Progressive Disclosure UI Mode ('simple' for zero beginner clutter, 'pro' for full studio telemetry)
-  const [uiMode, setUiMode] = useState<'simple' | 'pro'>('simple');
+  const [uiMode, setUiMode] = useState<WingMode>('simple');
+  const [retroTab, setRetroTab] = useState<'layout' | 'rig' | 'source'>('layout');
+  const [retroFile, setRetroFile] = useState<{ project: string; path: string } | null>(null);
+  const [retroSlot, setRetroSlot] = useState<{ project: string; slot: string } | null>(null);
+  const [retroStatus, setRetroStatus] = useState({ dirty: false, busy: false });
+  const retroOccupied = useRef(false);
+  const retroState = useCallback((dirty: boolean, busy: boolean) => {
+    retroOccupied.current = dirty || busy;
+    setRetroStatus(prev => (prev.dirty === dirty && prev.busy === busy ? prev : { dirty, busy }));
+  }, []);
+  const inRetro = uiMode === 'retro';
+  const modeRef = useRef<WingMode>(uiMode);
+  modeRef.current = uiMode;
   const [showOnboarding, setShowOnboarding] = useState<boolean>(true);
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [profilerOpen, setProfilerOpen] = useState<boolean>(false);
@@ -1006,7 +1038,7 @@ export default function App() {
   const [chatText, setChatText] = useState<string>('');
   const [chatAttachments, setChatAttachments] = useState<AttachmentItem[]>([]);
   const [iterating, setIterating] = useState<boolean>(false);
-  const [auditing, setAuditing] = useState<boolean>(false);
+  const [auditBlocked, setAuditBlocked] = useState(true);
   // Marks on the paused stage; the stage keeps the strokes and pins, the workbench the note of each pin.
   const [marks, setMarks] = useState<StageMarks>(NO_MARKS);
   const [markNotes, setMarkNotes] = useState<Record<string, string>>({});
@@ -1071,6 +1103,9 @@ export default function App() {
   >({});
 
   const [codeModal, setCodeModal] = useState<boolean>(false);
+  // WebSocket and keyboard listeners outlive a particular editor render.
+  const moduleEditor = useRef({ visible: codeModal, save: handleSaveModuleFile });
+  moduleEditor.current = { visible: codeModal, save: handleSaveModuleFile };
   const [mobileModal, setMobileModal] = useState<boolean>(false);
   const [qrInfo, setQrInfo] = useState<{
     projectId: string;
@@ -1393,7 +1428,8 @@ export default function App() {
   // The previous stage's measurements must not stand in for a new project or preview.
   useEffect(() => {
     setTelemetry({});
-  }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token]);
+    setAuditBlocked(true);
+  }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token, inRetro]);
   // An imported game can start at any revision and have no stored history at all.
   // Default to the latest recorded baseline. Keep the creator's choice while the
   // split is open, and close it if that exact entry goes away.
@@ -1600,7 +1636,75 @@ export default function App() {
     }
   }
 
+  function leaveEditor(next: () => void) {
+    if (inRetro && retroStatus.busy) return notify('正在处理项目，请稍候');
+    if (inRetro && retroStatus.dirty) {
+      setConfirmRequest({
+        title: '放弃未保存的编辑？',
+        body: '离开会丢弃当前工作区的修改。取消后可以先保存。',
+        confirmLabel: '放弃并离开',
+        danger: true,
+        onConfirm: () => {
+          retroState(false, false);
+          next();
+        }
+      });
+    } else next();
+  }
+
+  function deferProjectSwitch() {
+    if (modeRef.current !== 'retro' || !retroOccupied.current) return false;
+    notify('项目已就绪，已保留当前编辑。稍后可从项目列表打开。');
+    return true;
+  }
+
+  function openProjectFromPanel(id: string) {
+    const open = () => {
+      setActiveId(id);
+      setProjectHubOpen(false);
+      setFirstRun(false);
+      setBuildsOpen(false);
+      setQueueOpen(false);
+    };
+    if (id === activeId) open();
+    else leaveEditor(open);
+  }
+
+  function changeMode(mode: WingMode) {
+    if (mode === uiMode) {
+      setProjectHubOpen(false);
+      return;
+    }
+    leaveEditor(() => {
+      setProjectHubOpen(false);
+      setUiMode(mode);
+      setMoreMenuOpen(false);
+      if (mode !== 'pro') {
+        if (dockTab === 'memory') setDockTab('chat');
+        if (viewMode === 'split') setViewMode(bundle?.project?.aspect === '9:16' ? 'portrait' : 'landscape');
+      }
+      if (mode === 'retro' || inRetro) {
+        setPaused(false);
+        setInspectMode(false);
+        setSelectedEntity(null);
+        setStageError('');
+        setMarks(NO_MARKS);
+        setMarkNotes({});
+        setProfilerOpen(false);
+        setSafeGuideVisible(false);
+      }
+    });
+  }
+
   function syncAutoFork(data: any): boolean {
+    // A background build started in another mode cannot take the retro editor away from its draft.
+    if (modeRef.current === 'retro' && !inRetro) {
+      if (Array.isArray(data?.projects)) setProjects(data.projects);
+      if (data?.workspace) setWorkspaceCatalog(data.workspace);
+      if (data?.autoForked) notify('后台编辑已完成，可从项目列表打开新副本');
+      else if (activeIdRef.current === activeId) void loadProject(activeId);
+      return true;
+    }
     if (data?.autoForked && data?.projectId) {
       if (Array.isArray(data.projects)) setProjects(data.projects);
       if (data.workspace) {
@@ -1609,6 +1713,7 @@ export default function App() {
       if (data.bundle) setBundle(data.bundle);
       setActiveId(data.projectId);
       if (data.bundle?.geneLab?.trial) notify('试做副本已打开。对照试玩后，在「玩法基因」里记录取舍。');
+      else if (data.filePath) notify('已打开 TypeScript 副本，原项目保持不变');
       else notify('已自动为你克隆独立副本到个人工作区，内置官方模板完好无损！');
       return true;
     }
@@ -1661,6 +1766,7 @@ export default function App() {
       if (data.projects) setProjects(data.projects);
       if (data.workspace) setWorkspaceCatalog(data.workspace);
       setProjectHubOpen(false);
+      if (deferProjectSwitch()) return;
       setActiveId(data.project.id);
       notify(`已创建独立多模块 TS 项目《${data.project.title}》（官方母版完好无损）！`);
     } catch (err: any) {
@@ -1695,6 +1801,7 @@ export default function App() {
       if (data.workspace) setWorkspaceCatalog(data.workspace);
       if (data.projects) setProjects(data.projects);
       setProjectHubOpen(false);
+      if (deferProjectSwitch()) return true;
       setActiveId(data.project.id);
       notify(`已打开《${data.project.title}》`);
       return true;
@@ -1779,7 +1886,7 @@ export default function App() {
       }
       setCodeFileTab('src/main.ts');
       const mainFile = (data.bundle?.sourceFiles || []).find((f: any) => f.path === 'src/main.ts');
-      if (mainFile) setSourceEditorDraft(mainFile.content);
+      if (mainFile) startModule(mainFile, data.bundle.project.projectKey);
       setStageReloadToken(t => t + 1);
       notify('已拆分为标准多模块 TypeScript 工程（src/scenes · entities · ui · systems + types/egret7-wing.d.ts）！');
     } else {
@@ -1789,15 +1896,29 @@ export default function App() {
 
   async function handleSaveModuleFile() {
     if (!codeFileTab || savingModule) return;
+    const original = editingModule.current;
+    if (!original || original.path !== codeFileTab || original.projectKey !== bundle?.project?.projectKey)
+      return notify('项目已切换，请先保留草稿，再重新打开文件。');
     setSavingModule(true);
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/files`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filePath: codeFileTab, content: sourceEditorDraft })
+        headers: { 'Content-Type': 'application/json', 'x-wing-project-key': original.projectKey },
+        body: JSON.stringify({
+          filePath: codeFileTab,
+          content: sourceEditorDraft,
+          baseContent: original.base,
+          ...(/^src\/.+\.ts$/.test(codeFileTab) && !codeFileTab.endsWith('.d.ts') ? {} : { legacy: true })
+        })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '保存模块失败');
+      if (editingModule.current === original)
+        editingModule.current = {
+          ...original,
+          projectKey: data.bundle?.project?.projectKey ?? original.projectKey,
+          base: data.bundle?.sourceFiles?.find((f: any) => f.path === original.path)?.content ?? sourceEditorDraft
+        };
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
       }
@@ -1810,12 +1931,12 @@ export default function App() {
     }
   }
 
-  async function handleGenerateSpineSlot(slotId: string, prompt: string) {
+  async function handleGenerateBonesSlot(slotId: string, prompt: string) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     setSlotGenerating(`${slotId}:spine`);
     try {
       const res = await fetch(
-        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-spine`,
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-bones`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1824,14 +1945,14 @@ export default function App() {
       );
       const data = await res.json();
       if (activeIdRef.current !== activeId) return;
-      if (!res.ok) throw new Error(data.error || 'Spine 生成失败');
+      if (!res.ok) throw new Error(data.error || '骨骼生成失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
         postToStage({ type: 'slot-update', slotId, url: data.url });
       }
-      notify('Agent 已合成标准 Spine 4.1 骨骼角色（含 idle/move/attack/hit 多骨骼时间轴）并实时上场！');
+      notify('白鹭龙骨角色已上场，可在复古模式中编辑动作。');
     } catch (err: any) {
-      notify(`${err?.message || 'Spine 合成失败'}`);
+      notify(`${err?.message || '角色合成失败'}`);
     } finally {
       setSlotGenerating(null);
     }
@@ -1922,13 +2043,21 @@ export default function App() {
       }
     }
     if (activeIdRef.current !== id) return false;
+    if (
+      ((modeRef.current === 'retro' && retroOccupied.current) || moduleEditor.current.visible) &&
+      openBundle.current?.project?.id === id &&
+      openBundle.current.project.projectKey !== data.project.projectKey
+    ) {
+      notify('工作目录已切换。当前草稿保留在原项目，请先恢复原工作目录。');
+      return false;
+    }
     setBundle(data);
     setBibleDraft(data.bible || '');
     const files: any[] = data.sourceFiles || [];
     const preferredFile = files.find(f => f.path === 'src/main.ts') || files[0];
-    if (preferredFile) {
+    if (preferredFile && !moduleEditor.current.visible) {
       setCodeFileTab(preferredFile.path);
-      setSourceEditorDraft(preferredFile.content);
+      startModule(preferredFile, data.project.projectKey);
     }
     if (reloadCanvas) {
       setAtlasPreview(null);
@@ -2250,6 +2379,8 @@ export default function App() {
       }
       if (d.type === 'ready') {
         setStageError('');
+        // A scene can be selected before its asynchronous setup installs the audit player.
+        setAuditBlocked(false);
         // A stage that has just loaded has nothing drawn on it.
         setMarks(NO_MARKS);
         setMarkNotes({});
@@ -2304,29 +2435,9 @@ export default function App() {
         }
       } else if (d.type === 'layout-updated') {
         if (d.layout && activeId) {
-          setBundle((prev: any) => (prev ? { ...prev, layout: d.layout } : prev));
           if (d.entity) setSelectedEntity(d.entity);
           setEditTool('move');
-          fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ layout: d.layout })
-          })
-            .then(r => r.json())
-            .then(data => {
-              if (data?.autoForked) {
-                pendingForkUiRestoreRef.current = { paused: true, safeGuide: safeGuideVisible };
-                syncAutoFork(data);
-              }
-            })
-            .catch(() => {});
-          if (typeof d.placedKind === 'string' && d.placedKind.startsWith('ui:')) {
-            notify('已将 UI 预制件放入舞台并绑定安全区锚点！按「继续玩」可直接点击交互');
-          } else if (d.placedKind) {
-            notify('已将新机关放置到舞台并自动写入 layout.json！按「继续玩」即可触发碰撞交互');
-          } else {
-            notify('已保存舞台拖拽/UI 布局（重启与后续 AI 改码均永久保留）');
-          }
+          void persistStageLayout(d.layout);
         }
       } else if (d.type === 'pause-changed') {
         setPaused(!!d.paused);
@@ -2379,7 +2490,8 @@ export default function App() {
           setStageError(errMsg);
         }
       } else if (d.type === 'audit-completed' || d.type === 'audit-result') {
-        setAuditing(false);
+        setAuditBlocked(!!d.reloading);
+        if (!d.report) notify('本次试玩检查未完成，请等舞台就绪后重试。');
         if (d.reloading) {
           const view = stageViewRef.current;
           if (view.paused || view.safeGuide) pendingForkUiRestoreRef.current = { ...view };
@@ -2402,6 +2514,7 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (modeRef.current === 'retro' && !moduleEditor.current.visible) return;
       if (e.altKey && e.code === 'Space') {
         e.preventDefault();
         openQuickSparkCapture();
@@ -2416,9 +2529,9 @@ export default function App() {
           postToStage({ type: 'set-paused', paused: next, inspect: next });
           return next;
         });
-      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && codeModal) {
+      } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && moduleEditor.current.visible) {
         e.preventDefault();
-        void handleSaveModuleFile();
+        void moduleEditor.current.save();
       }
     };
 
@@ -2456,7 +2569,8 @@ export default function App() {
             void loadBootstrap();
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
             void loadBootstrap().then(() => {
-              if (activeIdRef.current === curId) setActiveId(msg.forked.id);
+              if (activeIdRef.current === curId && modeRef.current !== 'retro' && !moduleEditor.current.visible)
+                setActiveId(msg.forked.id);
             });
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             void loadProject(curId, msg.reason !== 'tuning-updated');
@@ -2553,6 +2667,7 @@ export default function App() {
       setMigrateModal(false);
       setMigratePath('');
       setMigrateTitle('');
+      if (deferProjectSwitch()) return;
       setActiveId(data.project.id);
       const s = data.scanSummary;
       notify(
@@ -2800,6 +2915,7 @@ export default function App() {
     setSparkStage('form');
     setProjectHubOpen(false);
     setFirstRun(false);
+    if (deferProjectSwitch()) return;
     setActiveId(data.project.id);
     setHealthKey(key => key + 1);
     notify(data.project.notice || `《${data.project.title}》已按你的设定做好`, data.project.notice ? 12000 : 4000);
@@ -2836,6 +2952,7 @@ export default function App() {
       setNewSparkFiles([]);
       setSparkStage('form');
       setProjectHubOpen(false);
+      if (deferProjectSwitch()) return;
       setActiveId(data.project.id);
       setHealthKey(key => key + 1);
       if (data.project.notice) {
@@ -2947,19 +3064,59 @@ export default function App() {
     }
   }
 
+  // Serialize stage gestures against the last acknowledged document. A later drag
+  // must not win by silently replacing another editor's newer layout.
+  async function persistStageLayout(layout: any, reset = false) {
+    const loaded = openBundle.current;
+    if (loaded?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    const key = loaded.project.projectKey;
+    if (!key) return notify('请重新打开项目，再保存布局。');
+    let lane = pendingLayouts.current;
+    if (!lane || lane.key !== key || !lane.active) {
+      lane = { key, baseline: loaded.layout, active: false };
+      pendingLayouts.current = lane;
+    }
+    lane.next = { layout, reset };
+    if (lane.active) return;
+    lane.active = true;
+    try {
+      while (lane.next && lane === pendingLayouts.current) {
+        const job = lane.next;
+        lane.next = undefined;
+        const res = await fetch('/api/projects/' + encodeURIComponent(activeId) + '/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-wing-project-key': key },
+          body: JSON.stringify({ baseLayout: lane.baseline, layout: job.layout })
+        });
+        const result = await res.json();
+        if (activeIdRef.current !== activeId || openBundle.current?.project?.projectKey !== key) return;
+        if (!res.ok) throw Error(result.error || '未能保存布局');
+        if (result.autoForked) {
+          pendingForkUiRestoreRef.current = { paused: true, safeGuide: safeGuideVisible };
+          syncAutoFork(result);
+          return;
+        }
+        lane.baseline = result.layout;
+        const latest = { ...openBundle.current, layout: result.layout };
+        openBundle.current = latest;
+        setBundle((prev: any) => (prev?.project?.projectKey === key ? { ...prev, layout: result.layout } : prev));
+        if (job.reset) {
+          postToStage({ type: 'reset-layout' });
+          setSelectedEntity(null);
+        }
+        if (!lane.next) notify(job.reset ? '已还原初始布局' : '已保存舞台布局');
+      }
+    } catch (error) {
+      if (activeIdRef.current === activeId && openBundle.current?.project?.projectKey === key) {
+        notify(error instanceof Error ? error.message : '保存布局失败，请检查连接。');
+        if (modeRef.current !== 'retro') void loadProject(activeId, true);
+      }
+    } finally {
+      lane.active = false;
+    }
+  }
   async function handleResetLayout() {
-    postToStage({ type: 'reset-layout' });
-    setSelectedEntity(null);
-    const emptyLayout = { overrides: {}, props: [], uiWidgets: [] };
-    setBundle((prev: any) => (prev ? { ...prev, layout: emptyLayout } : prev));
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/layout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ layout: emptyLayout })
-    });
-    const data = await res.json().catch(() => null);
-    syncAutoFork(data);
-    notify('已清空自定义摆放机关与 UI 组件，还原初始布局');
+    await persistStageLayout({ overrides: {}, props: [], uiWidgets: [] }, true);
   }
 
   async function togglePin(param: TuningParam, isPinned: boolean) {
@@ -3514,7 +3671,23 @@ export default function App() {
         />
       )}
       {/* Minimalist Progressive-Disclosure Top Bar (Zero Beginner Overload!) */}
-      <header className="wing-topbar">
+      <header
+        className="wing-topbar"
+        onClickCapture={e => {
+          if (!inRetro || (!retroStatus.busy && !retroStatus.dirty)) return;
+          const element = e.target as HTMLElement;
+          if (
+            element.closest(
+              '[data-testid="project-select"], .mode-controls, .mode-option, [data-testid="open-more-menu"], [data-testid="toggle-egret-theme"], [data-testid="open-code-modal"], [data-testid="open-byok-modal"]'
+            )
+          )
+            return;
+          if (!element.closest('button')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          notify(retroStatus.busy ? '正在处理项目，请稍候' : '请先保存或撤销当前编辑');
+        }}
+      >
         <div className="brand-cluster">
           <button
             type="button"
@@ -3567,8 +3740,11 @@ export default function App() {
             className="project-switcher-select"
             value={activeId}
             onChange={e => {
-              setActiveId(e.target.value);
-              setProjectHubOpen(false);
+              const id = e.target.value;
+              leaveEditor(() => {
+                setActiveId(id);
+                setProjectHubOpen(false);
+              });
             }}
           >
             {(() => {
@@ -3614,18 +3790,13 @@ export default function App() {
         </div>
 
         <div className="topbar-actions">
-          <div className="segmented tb-optional" role="group" aria-label="界面详细程度">
+          <div className="segmented mode-controls" role="group" aria-label="工作区模式">
             <button
               type="button"
               data-testid="mode-simple"
               className={uiMode === 'simple' ? 'active' : ''}
-              onClick={() => {
-                setUiMode('simple');
-                if (dockTab === 'memory') setDockTab('chat');
-                if (viewMode === 'split') {
-                  setViewMode(bundle?.project?.aspect === '9:16' ? 'portrait' : 'landscape');
-                }
-              }}
+              aria-pressed={uiMode === 'simple'}
+              onClick={() => changeMode('simple')}
               title="只显示做游戏常用的部分"
             >
               简洁
@@ -3634,10 +3805,21 @@ export default function App() {
               type="button"
               data-testid="mode-pro"
               className={uiMode === 'pro' ? 'active' : ''}
-              onClick={() => setUiMode('pro')}
+              aria-pressed={uiMode === 'pro'}
+              onClick={() => changeMode('pro')}
               title="另外显示两个版本对照、事件时间线、记忆与设定和源码"
             >
               专业
+            </button>
+            <button
+              type="button"
+              data-testid="mode-retro"
+              className={inRetro ? 'active' : ''}
+              aria-pressed={inRetro}
+              onClick={() => changeMode('retro')}
+              title="可视化编辑 UI 和二维骨骼动画，直接修改项目源码"
+            >
+              复古
             </button>
           </div>
 
@@ -3753,17 +3935,22 @@ export default function App() {
                 >
                   手机试玩
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="popover-item menu-narrow"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setUiMode(uiMode === 'pro' ? 'simple' : 'pro');
-                  }}
-                >
-                  {uiMode === 'pro' ? '切换到简洁界面' : '切换到专业界面'}
-                </button>
+                {(['simple', 'pro', 'retro'] as const)
+                  .filter(mode => mode !== uiMode)
+                  .map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="menuitem"
+                      className="popover-item menu-narrow mode-option"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        changeMode(mode);
+                      }}
+                    >
+                      切换到{{ simple: '简洁', pro: '专业', retro: '复古' }[mode]}界面
+                    </button>
+                  ))}
                 <button
                   type="button"
                   role="menuitem"
@@ -3771,7 +3958,9 @@ export default function App() {
                   data-testid="open-code-modal"
                   onClick={() => {
                     setMoreMenuOpen(false);
-                    setCodeModal(true);
+                    if (inRetro) {
+                      if (retroTab !== 'source') leaveEditor(() => setRetroTab('source'));
+                    } else setCodeModal(true);
                   }}
                 >
                   查看和编辑源码
@@ -3792,14 +3981,15 @@ export default function App() {
                   type="button"
                   role="menuitem"
                   className="popover-item"
-                  disabled={auditing}
+                  disabled={auditBlocked || inRetro}
+                  title={inRetro ? '请在简洁或专业模式进行整局试玩检查' : undefined}
                   onClick={() => {
                     setMoreMenuOpen(false);
-                    setAuditing(true);
+                    setAuditBlocked(true);
                     postToStage({ type: 'run-audit', requestId: `manual-${Date.now()}` });
                   }}
                 >
-                  快速试玩检查
+                  快速试玩检查{!inRetro && auditBlocked ? '（等待舞台就绪）' : ''}
                 </button>
                 <button
                   type="button"
@@ -3834,7 +4024,50 @@ export default function App() {
       </header>
 
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
-      <main className="wing-main">
+      {inRetro && (
+        <React.Suspense fallback={<main role="status">正在打开复古工作区…</main>}>
+          {bundle?.project?.id === activeId && previewOrigin ? (
+            <RetroWorkspace
+              key={bundle.project.projectKey ?? activeId}
+              project={bundle.project}
+              slots={bundle.slots ?? []}
+              layout={bundle.layout}
+              files={bundle.sourceFiles ?? []}
+              initialFile={retroFile?.project === activeId ? retroFile.path : undefined}
+              origin={previewOrigin}
+              tab={retroTab}
+              slotId={retroSlot?.project === activeId ? retroSlot.slot : undefined}
+              onTab={tab => {
+                if (tab !== retroTab) leaveEditor(() => setRetroTab(tab));
+              }}
+              onState={retroState}
+              onRefresh={() => {
+                void loadProject(activeId);
+              }}
+              onAssist={brief => {
+                if (retroStatus.busy || retroStatus.dirty) return notify('请先保存修改，再交给助手');
+                setChatText(prev => [prev, brief].filter(Boolean).join('\n'));
+                setDockTab('chat');
+                changeMode('pro');
+              }}
+              onSaved={result => {
+                if (activeIdRef.current !== activeId) return;
+                if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
+                if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
+                if (!syncAutoFork(result)) {
+                  if (result.bundle) setBundle(result.bundle);
+                  else if (result.layout) setBundle((old: any) => ({ ...old, layout: result.layout }));
+                  else void loadProject(result.projectId);
+                  notify('已保存到当前项目');
+                }
+              }}
+            />
+          ) : (
+            <main role="status">正在加载项目…</main>
+          )}
+        </React.Suspense>
+      )}
+      <StageAndDesk active={!inRetro}>
         {/* CENTER: Live Egret Game Stage */}
         <section className={`stage-zone${stageDraft ? ' drafting' : ''}`} aria-label="主游戏舞台">
           <div className="stage-subbar">
@@ -4922,7 +5155,7 @@ export default function App() {
                               const found = (bundle?.sourceFiles || []).find((sf: any) => sf.path === pf.file);
                               if (found) {
                                 setCodeFileTab(found.path);
-                                setSourceEditorDraft(found.content);
+                                startModule(found, bundle.project.projectKey);
                               }
                               setCodeModal(true);
                             }}
@@ -5530,7 +5763,7 @@ export default function App() {
 
                 <div className="section-card">
                   <div className="section-title">
-                    <span>{projectIs3d ? '3D 模型、界面图片与音效槽位' : '渐进式多模态与 Spine 骨骼资产槽'}</span>
+                    <span>{projectIs3d ? '3D 模型、界面图片与音效槽位' : '角色、骨骼与音效'}</span>
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -5778,8 +6011,7 @@ export default function App() {
                               {slot.animated && slot.previewUrl && !isAudio && (
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                                   {slot.spineMeta?.preview ? (
-                                    // MotionForge's own player previews the hero here; the game plays it with the official
-                                    // Spine runtime.
+                                    // Preview uses the project's own animation data.
                                     <iframe
                                       src={slot.spineMeta.preview}
                                       title={`${slot.label} MotionForge 动作预览`}
@@ -5806,7 +6038,7 @@ export default function App() {
                                     }}
                                   >
                                     {slot.spineMeta?.runtime
-                                      ? `游戏中由官方 Spine 运行时（${slot.spineMeta.runtime}）播放 · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
+                                      ? `${slot.spineMeta.runtime} · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
                                       : slot.spineMeta
                                         ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
                                         : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
@@ -6001,12 +6233,10 @@ export default function App() {
                                           color: 'var(--accent-text)'
                                         }}
                                         disabled={Boolean(slotGenerating)}
-                                        onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                        title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
+                                        onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt)}
+                                        title="由 MotionForge 生成白鹭龙骨角色，含待机、移动、攻击和受击动作，可在复古模式下继续编辑"
                                       >
-                                        {slotGenerating === `${slot.id}:spine`
-                                          ? '合成骨骼中…'
-                                          : 'Agent 合成 Spine 骨骼'}
+                                        {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : '生成白鹭龙骨角色'}
                                       </button>
                                     </>
                                   )}
@@ -6141,7 +6371,7 @@ export default function App() {
             </div>
           )}
         </aside>
-      </main>
+      </StageAndDesk>
 
       {/* MODAL 1: Unified New Game / Import Egret 5 Launchpad */}
       {newSparkModal && (
@@ -7768,7 +7998,7 @@ export default function App() {
                     className={`module-tree-item ${codeFileTab === sf.path ? 'active' : ''}`}
                     onClick={() => {
                       setCodeFileTab(sf.path);
-                      setSourceEditorDraft(sf.content);
+                      startModule(sf, bundle.project.projectKey);
                     }}
                   >
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -8098,11 +8328,7 @@ export default function App() {
             setCreateModalTab('spark');
             setNewSparkModal(true);
           }}
-          onOpenProject={id => {
-            setActiveId(id);
-            setProjectHubOpen(false);
-            setFirstRun(false);
-          }}
+          onOpenProject={openProjectFromPanel}
           onFork={(id, title) => void handleForkProject(id, title)}
           onRename={renameProject}
           onReveal={diskPath => void handleRevealInExplorer(diskPath)}
@@ -8468,19 +8694,21 @@ export default function App() {
               now={clockNow}
               onStop={requestStop}
               onWatch={build => {
-                showDraft(build);
-                setBuildsOpen(false);
-                setProjectHubOpen(false);
+                leaveEditor(() => {
+                  if (inRetro) setUiMode('simple');
+                  showDraft(build);
+                  setBuildsOpen(false);
+                  setProjectHubOpen(false);
+                });
               }}
               onAsk={(picture, projectId) => {
-                setBuildsOpen(false);
-                void askAboutPicture(picture, projectId);
+                leaveEditor(() => {
+                  if (inRetro) setUiMode('pro');
+                  setBuildsOpen(false);
+                  void askAboutPicture(picture, projectId);
+                });
               }}
-              onOpenProject={id => {
-                setActiveId(id);
-                setBuildsOpen(false);
-                setProjectHubOpen(false);
-              }}
+              onOpenProject={openProjectFromPanel}
               projectTitle={id => projects.find(p => p.id === id)?.title ?? null}
               modelName={modelName}
             />
@@ -8493,11 +8721,7 @@ export default function App() {
           queue={buildQueue.queue}
           now={clockNow}
           onClose={() => setQueueOpen(false)}
-          onOpenProject={id => {
-            setActiveId(id);
-            setQueueOpen(false);
-            setProjectHubOpen(false);
-          }}
+          onOpenProject={openProjectFromPanel}
           onShowDetails={() => {
             setQueueOpen(false);
             setBuildsOpen(true);
@@ -8509,10 +8733,7 @@ export default function App() {
       <BuildNotices
         notices={buildQueue.notices}
         onDismiss={buildQueue.dismiss}
-        onOpenProject={id => {
-          setActiveId(id);
-          setProjectHubOpen(false);
-        }}
+        onOpenProject={openProjectFromPanel}
         onOpenQueue={() => setQueueOpen(true)}
       />
 

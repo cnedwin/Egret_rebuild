@@ -5,22 +5,22 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cutParts } from './cut.mjs';
 import { widthProbes } from './forearm.mjs';
 import { cutOverlay, renderFrames } from './inspect.mjs';
 import { exportLayered } from './layered.mjs';
 import { checkWithOfficialRuntime, loadOfficialRuntime } from './official.mjs';
 import { officialViewer, viewerFiles } from './official-viewer.mjs';
 import { auditKeyframes, compileMotion } from './motion.mjs';
+import { separateParts } from './parts.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { previewHtml } from './preview.mjs';
 import { inspectGeometry } from './qa.mjs';
 import { alphaBBox } from './raster.mjs';
 import { ATLAS_LIMIT, BORDER, buildRig } from './rig.mjs';
-import { verifyParts } from './verify.mjs';
+import { VERSION } from './version.mjs';
 import { readZip } from './zip.mjs';
 
-export const VERSION = '0.4.0';
+export { VERSION };
 export const VISUAL_CHECKS = {
   silhouette: 'Silhouette and style hold in the rest pose and at every extreme',
   joins: 'Shoulders, elbows, knees, hips and neck open no gap and show no doubled part',
@@ -86,7 +86,7 @@ function readArt(file) {
 /** The text of a brief: Markdown or plain text as it is, Word as its paragraphs. */
 export function briefText(file) {
   const bytes = fs.readFileSync(file);
-  if (!file.toLowerCase().endsWith('.docx')) return bytes.toString('utf8').replace(/^﻿/, '');
+  if (!file.toLowerCase().endsWith('.docx')) return bytes.toString('utf8').replace(/^\uFEFF/, '');
   const xml = Buffer.from(readZip(bytes).get('word/document.xml') ?? []).toString('utf8');
   if (!xml) throw new Error('The Word brief has no document body');
   const decode = text =>
@@ -210,33 +210,6 @@ function geometrySummary(geometry) {
   return lines.length ? lines.slice(0, 8) : ['see the details below'];
 }
 
-/** A first draft of a joint: the centre of the pixels a part and its parent both cover. */
-function overlapJoint(part, parent, readPart) {
-  const left = Math.max(part.left, parent.left),
-    top = Math.max(part.top, parent.top);
-  const right = Math.min(part.left + part.width, parent.left + parent.width),
-    bottom = Math.min(part.top + part.height, parent.top + parent.height);
-  if (left >= right || top >= bottom)
-    throw new Error('No overlap between ' + part.name + ' and its parent; give its pivot');
-  const a = readPart(part.file),
-    b = readPart(parent.file);
-  let sx = 0,
-    sy = 0,
-    n = 0;
-  for (let y = top; y < bottom; y++)
-    for (let x = left; x < right; x++) {
-      const pa = a.data[((y - part.top) * a.width + x - part.left) * 4 + 3],
-        pb = b.data[((y - parent.top) * b.width + x - parent.left) * 4 + 3];
-      if (Math.min(pa, pb) >= 128) {
-        sx += x;
-        sy += y;
-        n++;
-      }
-    }
-  if (!n) throw new Error('No shared visible pixels between ' + part.name + ' and its parent; give its pivot');
-  return [Math.round((sx / n + 0.5) * 1000) / 1000, Math.round((sy / n + 0.5) * 1000) / 1000];
-}
-
 /** Converts the cues of a version 1 job — roles and preset kinds — into a motion brief. */
 function cuesToBrief(cues) {
   return {
@@ -274,46 +247,9 @@ function fitForearm(part, [trim, fixed, moving]) {
 
 /** A job's parts: cut from its art by the plan, or given already separated, and checked to rebuild the art. */
 function loadParts(job, settings, source) {
-  let manifest, images;
-  if (settings.partsManifest) {
-    const manifestFile = within(job, settings.partsManifest);
-    const folder = path.dirname(manifestFile);
-    manifest = readJson(manifestFile);
-    images = new Map();
-    for (const part of manifest.parts)
-      for (const entry of [part, ...Object.values(part.variants ?? {})]) {
-        if (!/^[A-Za-z0-9_.-]+\.png$/.test(entry.file))
-          throw new Error('Part images are PNGs beside the manifest: ' + entry.file);
-        images.set(entry.file, readPng(within(folder, entry.file)));
-      }
-    const byName = new Map(manifest.parts.map(part => [part.name, part]));
-    for (const part of manifest.parts)
-      if (!part.pivot) {
-        const parent = byName.get(part.parent);
-        if (!parent) throw new Error('Give the pivot of the root or unparented part ' + part.name);
-        part.pivot = overlapJoint(part, parent, file => images.get(file));
-        part.pivotSource = 'alpha-overlap';
-      }
-    verifyParts(source, manifest, file => images.get(file));
-  } else {
-    const planFile = within(job, settings.cutPlan);
-    const plan = readJson(planFile);
-    if (!plan.parts?.length) throw new Error('The cut plan has no parts yet');
-    const folder = path.dirname(planFile);
-    const asImage = file => readPng(within(folder, file));
-    const asMask = file => {
-      const image = asImage(file);
-      const mask = { width: image.width, height: image.height, data: new Uint8Array(image.width * image.height) };
-      for (let i = 0; i < mask.data.length; i++) {
-        const value = image.data[i * 4];
-        if (value !== 0 && value !== 255) throw new Error('A mask is black and white only: ' + file);
-        mask.data[i] = value === 255 ? 1 : 0;
-      }
-      return mask;
-    };
-    ({ manifest, images } = cutParts(source, plan, { readImage: asImage, readMask: asMask }));
-  }
-  return { manifest, images };
+  const file = within(job, settings.partsManifest || settings.cutPlan);
+  const input = { [settings.partsManifest ? 'manifest' : 'cutPlan']: readJson(file) };
+  return separateParts(source, input, name => readPng(within(path.dirname(file), name)));
 }
 
 /**

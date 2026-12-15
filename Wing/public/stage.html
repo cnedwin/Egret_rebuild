@@ -20,6 +20,7 @@
       font-family: Inter, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
       user-select: none;
     }
+    canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     #egret-boot-splash {
       position: fixed;
       inset: 0;
@@ -279,19 +280,22 @@
       }
       const compare = params.has('rev');
       const draft = compare || phone || params.get('draft') === '1';
+      // Editing a layout must neither consume a game's save nor reset an agent's draft of another game.
+      const retro = draft && !compare && !phone && params.get('retro') === '1';
       const DRAFTS = 'wing-draft:';
+      const RETRO = 'wing-retro:';
       const TESTS = preview === 'douyin' ? 'wing-douyin:' : 'wing-wechat:';
       const HISTORY = 'wing-compare:';
       const prefix = compare
         ? `${HISTORY}${encodeURIComponent(params.get('project') || 'inkfeather-seven')}:${encodeURIComponent(params.get('rev'))}:`
-        : `${phone ? TESTS : DRAFTS}${params.get('project') || ''}:`;
+        : `${phone ? TESTS : retro ? RETRO : DRAFTS}${params.get('project') || ''}:`;
       const drafted = name => typeof name === 'string' &&
-        [DRAFTS, HISTORY, 'wing-wechat:', 'wing-douyin:'].some(namespace => name.startsWith(namespace));
+        [DRAFTS, HISTORY, RETRO, 'wing-wechat:', 'wing-douyin:'].some(namespace => name.startsWith(namespace));
       // The names the page gives, as they are kept; whether a name kept is the page's own; the name the page gave it.
       const named = draft ? name => prefix + String(name) : name => name;
       const ours = draft ? name => typeof name === 'string' && name.startsWith(prefix) : name => !drafted(name);
       const given = draft ? name => name.slice(prefix.length) : name => name;
-      const earlier = name => !compare && !phone && typeof name === 'string' && name.startsWith(DRAFTS) && !name.startsWith(prefix);
+      const earlier = name => !compare && !phone && !retro && typeof name === 'string' && name.startsWith(DRAFTS) && !name.startsWith(prefix);
       // IndexedDB and the Cache API are shared by every page of the preview's origin, the game's own and the draft's
       // (`openIndexedDBSaveStorage`, `openBrowserBundleCache`). The draft's databases and caches go by names of its own,
       // and are told to it by the names it gave them; the game's page lists and searches only its own. Those an earlier
@@ -384,8 +388,8 @@
       }
       if (!draft) return;
       function storageView() {
-        const memory = compare ? new Map() : null;
-        const store = compare ? null : window.sessionStorage;
+        const memory = compare || retro ? new Map() : null;
+        const store = memory ? null : window.sessionStorage;
         const keys = () => {
           if (memory) return Array.from(memory.keys());
           const found = [];
@@ -434,11 +438,11 @@
       try {
         const local = storageView();
         Object.defineProperty(window, 'localStorage', { configurable: true, get: () => local });
-        if (compare) {
+        if (compare || retro) {
           const session = storageView();
           Object.defineProperty(window, 'sessionStorage', { configurable: true, get: () => session });
           window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
-          Object.defineProperty(window, '__WING_COMPARISON__', { value: true });
+          Object.defineProperty(window, retro ? '__WING_RETRO_STAGE__' : '__WING_COMPARISON__', { value: true });
         }
       } catch {}
     })();
@@ -946,12 +950,40 @@
       }
     });
 
+    // A scene switch may be asynchronous. Keep the edits that follow it on the new screen.
+    const retro = params.get('retro') === '1' && params.get('draft') === '1' && window.parent !== window;
+    let applyingLayout;
     window.addEventListener('message', async (e) => {
       if (e.source !== window.parent) return;
       const msg = e.data;
       if (!msg || msg.target !== 'egret-wing-stage') return;
       const ctrl = window.__wingController;
       if (!ctrl) return;
+      if (retro) {
+        if (msg.type !== 'retro-apply' || !Number.isSafeInteger(msg.requestId)) return;
+        const apply = async () => {
+          const response = { source: 'egret-wing-stage', type: 'retro-frame', requestId: msg.requestId };
+          try {
+            const firstTick = ctrl.runtime.frameCount;
+            Object.assign(response, await ctrl.applyRetroLayout(msg));
+            if (msg.playing && params.get('resume') === '1' && projectId.startsWith('retro-ts-')) {
+              // Applying a layout only resumes the game. Wait until update and its
+              // frame have returned before handing off from the previous player.
+              do {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                if (ctrl.runtime.errors.length) throw Error(ctrl.runtime.errors[0]);
+              } while (ctrl.runtime.frameCount === firstTick && !ctrl.runtime.modalPaused &&
+                       !ctrl.runtime.shellPaused && !ctrl.runtime.rawGame?.paused);
+              response.saveData = ctrl.wing.save.all();
+            }
+          } catch (err) {
+            response.error = err?.message || String(err);
+          }
+          window.parent.postMessage(response, e.origin === 'null' ? '*' : e.origin);
+        };
+        applyingLayout = applyingLayout ? applyingLayout.then(apply, apply) : apply();
+        return;
+      }
 
       if (msg.type === 'tuning-patch') {
         ctrl.patchTuning(msg.patch);
@@ -1126,8 +1158,14 @@
         // The stage's storage is put back as it was, and the page loads again, so the game is where it was left.
         const kept = keptStorage();
         let report = null;
+        let reloading = true;
         try {
-          report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne);
+          // The stage owns the one result, after restoring storage and with the reload marker.
+          report = await ctrl.runAutomatedAudit(ctrl.runtime.stepOne, { notify: false });
+          // Refused before simulation (e.g. a replay in progress): leave the live game alone.
+          reloading = !!report;
+        } catch (error) {
+          console.warn('Stage audit failed', error);
         } finally {
           restoreStorage(kept);
         }
@@ -1136,16 +1174,16 @@
           type: 'audit-result',
           requestId: msg.requestId,
           report,
-          reloading: true
+          reloading
         }, '*');
-        location.reload();
+        if (reloading) location.reload();
       }
     });
 
     // Loading an agent draft does not mean it has been played. Report one trusted
     // interaction after boot, with no key, pointer position or other input data.
     let ready = false;
-    if (params.get('draft') === '1') {
+    if (!retro && params.get('draft') === '1') {
       const tried = e => {
         const runtime = window.__wingController?.runtime;
         if (!ready || !runtime?.rawGame || runtime.pausedByStudio || runtime.replaying || !e.isTrusted) return;
@@ -1160,6 +1198,30 @@
     }
 
     try {
+      if (retro && !window.__WING_RETRO_STAGE__) throw Error('无法隔离编辑舞台的存档，已停止预览。');
+      // The TypeScript workbench may carry an in-memory game save across a
+      // successful recompilation. Never read the player's normal storage.
+      if (retro && params.get('resume') === '1' && projectId.startsWith('retro-ts-')) {
+        await new Promise(resolve => {
+          const end = () => {
+            clearTimeout(timeout);
+            window.removeEventListener('message', receive);
+            resolve();
+          };
+          const receive = e => {
+            if (e.source !== window.parent || e.data?.target !== 'egret-wing-stage' || e.data.type !== 'retro-resume') return;
+            const saved = e.data.saved;
+            if (saved && typeof saved === 'object') {
+              const text = JSON.stringify(saved);
+              if (text.length <= 1024 * 1024) localStorage.setItem('wing_save_' + projectId, text);
+            }
+            end();
+          };
+          const timeout = setTimeout(end, 1500);
+          window.addEventListener('message', receive);
+          window.parent.postMessage({source:'egret-wing-stage', type:'retro-restore'}, '*');
+        });
+      }
       if (params.has('rev') && !window.__WING_COMPARISON__) throw Error('无法隔离历史舞台的存档，已停止对照。');
       const query = new URLSearchParams({ v: String(rev) });
       if (params.has('rev')) query.set('rev', params.get('rev'));

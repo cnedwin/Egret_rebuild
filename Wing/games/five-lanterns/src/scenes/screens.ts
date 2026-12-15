@@ -259,7 +259,7 @@ async function afterword(game:PlayGame, wing:WingContext, reward:boolean) {
 
 export function registerScreens(wing: WingContext): void {
   wing.scenes.register('title', {
-    label: wing.text('title'), pause: false, front: {y: 30, get resume() { return savedJourney(wing) ? resume : undefined; }},
+    label: wing.text('title'), pause: false, front: {customControls: true, y: 30, get resume() { return savedJourney(wing) ? resume : undefined; }},
     setup(game, w) {
       autoReward=undefined; step=undefined;
       const prior = w.autoplay ? null : savedJourney(w);

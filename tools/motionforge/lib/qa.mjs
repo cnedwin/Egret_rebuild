@@ -3,7 +3,7 @@
 // stay finite, clips that should start or end at rest do, and marked forearms keep their width. Pixel appearance,
 // occlusion and seams are judged on the rendered preview, not here.
 import { parseAtlas } from './atlas.mjs';
-import { createRig } from './pose.mjs';
+import { createBonesRig, createRig } from './pose.mjs';
 
 export const SAMPLE_RATES = [30, 60];
 const MINIMUM_DOUBLE_AREA = 0.02,
@@ -62,7 +62,8 @@ function measure(positions, points, axis) {
  */
 export function inspectGeometry(skeleton, atlasText, options = {}) {
   const atlas = parseAtlas(atlasText);
-  const rig = createRig(skeleton, atlas);
+  const native = skeleton.format === 'egret.bones/1';
+  const rig = native ? createBonesRig(skeleton, atlas) : createRig(skeleton, atlas);
   const idle = options.idle ?? 'idle';
   const names = rig.animations.map(animation => animation.name);
   if (!names.includes(idle)) throw new Error('QA: the rig has no idle clip ' + idle);
@@ -271,9 +272,10 @@ export function inspectGeometry(skeleton, atlasText, options = {}) {
     geometryPassed,
     ...(widths.length ? { widthChecks: { passed: widthsPassed, checks: widthResults } } : {}),
     evaluator: 'MotionForge first-party pose evaluator',
-    spineVersion: skeleton.skeleton?.spine,
+    ...(native ? { format: skeleton.format } : { spineVersion: skeleton.skeleton?.spine }),
     scope: 'Weighted mesh geometry only. Pixel appearance, occlusion and visible seams need the rendered preview.',
-    units: 'Spine world units. Triangle area is twice the signed area in squared world units.',
+    units:
+      (native ? 'Egret' : 'Spine') + ' world units. Triangle area is twice the signed area in squared world units.',
     tolerances: { minimumDoubleArea: MINIMUM_DOUBLE_AREA, endpointTolerance: ENDPOINT_TOLERANCE },
     atlas: { pages: atlas.pages.length, regions: atlas.regions.length },
     setup: {

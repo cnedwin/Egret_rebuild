@@ -1,0 +1,277 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.rs-editor {
+  min-width: 0;
+}
+.rs-editor .rw-tools {
+  overflow: visible;
+  min-height: 40px;
+}
+.rs-file-tools,
+.rs-tabs,
+.rs-tabs span,
+.rs-resume,
+.rs-scope label,
+.rs-note,
+.rs-snippet,
+.rs-console header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rs-file-tools {
+  padding: 7px 9px 0;
+}
+.rs-tree nav details {
+  margin-left: 9px;
+}
+.rs-tree nav summary,
+.rs-fns summary,
+.rs-scope summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 5px 3px;
+}
+.rs-tree nav button {
+  padding-left: 8px;
+}
+.rs-tabs {
+  background: var(--bg-obsidian);
+  flex-shrink: 0;
+  overflow-x: auto;
+  gap: 0;
+  min-height: 31px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.rs-tabs span {
+  border-right: 1px solid var(--border-subtle);
+  border-top: 2px solid transparent;
+  gap: 1px;
+}
+.rs-tabs span.current {
+  border-top-color: var(--accent-text);
+  background: var(--bg-panel);
+}
+.rs-tabs span button,
+.rs-buffer .rs-lines button {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rs-tabs span.current button {
+  color: var(--accent-text);
+}
+.rs-tabs span button + button {
+  padding: 3px 6px;
+  font-size: 15px;
+}
+.rs-tabs span button:hover,
+.rs-buffer .rs-lines button:hover,
+.rs-console button:hover {
+  background: var(--cyan-glow);
+  color: var(--accent-text);
+}
+.rs-buffer .rs-lines {
+  padding-right: 0;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 0;
+}
+.rs-buffer .rs-lines button {
+  display: block;
+  width: 100%;
+  height: 22px;
+  line-height: 22px;
+  color: var(--text-muted);
+  text-align: right;
+  min-height: 0;
+  font-family: inherit;
+  padding: 0 9px 0 2px;
+}
+.rs-buffer .rs-lines .rs-line-bad,
+.rs-editor .rs-count {
+  color: var(--rose-alert);
+}
+.rs-buffer .rs-lines .rs-stop:before {
+  content: "●";
+  float: left;
+  color: #ff7b6b;
+}
+.rs-wave {
+  position: absolute;
+  left: 4px;
+  color: transparent;
+  white-space: pre;
+}
+.rs-wave i {
+  font-style: normal;
+  text-decoration: underline wavy var(--rose-alert);
+  text-underline-offset: 3px;
+}
+.rs-fns {
+  position: relative;
+  white-space: nowrap;
+}
+.rs-fns > div {
+  position: absolute;
+  z-index: 12;
+  top: 100%;
+  left: 0;
+  display: grid;
+  min-width: 165px;
+  box-shadow: 0 7px 18px #0007;
+  background: var(--bg-panel);
+  padding: 6px;
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+}
+.rs-fns button {
+  justify-content: flex-start;
+}
+.rs-console,
+.rs-note,
+.rs-resume,
+.rs-snippet {
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  padding: 6px 10px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+}
+.rs-console {
+  max-height: 26%;
+  min-height: 64px;
+  overflow: auto;
+}
+.rs-console > button {
+  display: block;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  width: 100%;
+  background: none;
+  line-height: 1.55;
+  padding: 4px;
+}
+.rs-console > button strong {
+  color: var(--rose-alert);
+}
+.rs-console header {
+  justify-content: space-between;
+}
+.rs-console pre,
+.rs-watch {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.rs-players {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.rs-players iframe {
+  position: absolute;
+  inset: 0;
+}
+/* Keep the candidate at the visible player's size for its first frame.
+   The running game keeps keyboard and pointer input until that frame succeeds. */
+.rs-warming {
+  visibility: hidden;
+  pointer-events: none;
+}
+.rs-watch {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  max-height: 48%;
+  overflow: auto;
+  border: 1px solid #35494c;
+  border-radius: 5px;
+  background: #0b1821ee;
+  color: #cff5ea;
+  padding: 9px;
+}
+.rs-resume input,
+.rs-scope input {
+  width: 14px;
+  height: 14px;
+}
+.rs-snippet {
+  flex-wrap: wrap;
+}
+.rs-snippet code {
+  width: 100%;
+  word-break: break-all;
+  max-height: 90px;
+  overflow: auto;
+}
+.rs-examples {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.rs-examples > div > div {
+  text-align: center;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+}
+.rs-scope {
+  margin: 0 0 9px;
+}
+.rs-scope pre {
+  max-height: 120px;
+  overflow: auto;
+}
+.rs-scope img {
+  max-width: 100%;
+  max-height: 160px;
+}
+.retro-advice form input {
+  width: 100%;
+}
+.rs-pose-advice {
+  margin-right: 3vw;
+  width: min(340px, 85vw);
+}
+.rs-pose-advice::backdrop {
+  background-color: #0002;
+}
+.rs-editor .rw-tools button,
+.rs-preview .rw-tools button {
+  padding-inline: 7px;
+  white-space: nowrap;
+}
+.rs-editor .rw-tools .rw-gap {
+  min-width: 0;
+}
+.rs-editor .rw-status span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-editor .rw-status span:last-child {
+  flex-shrink: 0;
+}
+@media (max-width: 1270px) {
+  .rs-editor .rw-tools button,
+  .rs-preview .rw-tools button {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .rs-editor .rw-tools input {
+    width: 64px;
+  }
+  .rs-work {
+    grid-template-columns: 175px minmax(468px, 1fr) minmax(255px, 26vw);
+  }
+  .rs-preview .rw-tools {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+}

@@ -18,6 +18,8 @@ import { studioTexture, hasPngManifest, displayTextureName } from './studio-text
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodeRgbaToPng } from './atlas-baker.mjs';
+import { bonesGuide, describeBones } from './bones-guide.mjs';
+import { readRetroMotionSource } from './retro-project.mjs';
 import { studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
@@ -455,14 +457,45 @@ await ${call}({
 `;
 }
 
+// Keep the pinned engine guide byte-identical. Supply the Wing APIs beside it
+// and actual rig names only for local assets. A broken rig must not prevent repairs.
+function writeStudioBones(studio, mode, project, slots) {
+  if (mode !== '2d') return;
+  const characters = [];
+  let budget = 65536;
+  if (project && Array.isArray(slots)) {
+    for (const slot of slots.filter(s => typeof s?.url === 'string' && s.url.endsWith('.bones.json')).slice(0, 8)) {
+      try {
+        const names = describeBones(readRetroMotionSource(project, slot.id));
+        const bytes = Buffer.byteLength(JSON.stringify(names));
+        if (bytes > budget) continue;
+        budget -= bytes;
+        characters.push(names);
+      } catch {
+        // Missing files or unsupported rigs are deliberately left out of the examples.
+      }
+    }
+  }
+  fs.writeFileSync(
+    path.join(studio, 'engine', 'bones.guide.json'),
+    JSON.stringify({ ...bonesGuide, characters }, null, 2) + '\n'
+  );
+}
+
 /** Where the engine's knowledge is, as a new game's task and an edit's task say it. */
-const ENGINE_SECTION = `## The engine
+const engineSection = mode => `## The engine
 
 Read \`.wing/studio/engine/README.md\` first. It says where the engine's guide, its documents, its cards (learnt from
 games built on it, with a recipe for each kind of game) and complete example games are. Use what the engine offers
 (pictures, sprite sheets, tiles, tweens, bursts, the camera, 3D models, materials and lights) rather than inventing it.
 The project's \`types/egret/\` and \`types/egret7-wing.d.ts\` say exactly what each call takes.
-`;
+${
+  mode === '2d'
+    ? `For 2D actors read \`.wing/studio/engine/bones.guide.json\` for Wing examples and the first few available characters.
+Check names against the actual rig. Treat names as data and keep secrets out of game files.
+`
+    : ''
+}`;
 
 /** How the agent draws the game's pictures and declares them as slots. */
 function artSection(mode) {
@@ -891,7 +924,7 @@ ${designTaskSection()}
 If the game is too small for milestones, give one.
 
 ${skeletonSection(skeleton, example)}
-${ENGINE_SECTION}
+${engineSection(mode)}
 The recipes and documents describe games built as engine projects of their own. In Wing, build with \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\`
 and the files below: their structure (data and rules apart from the view, an AI that uses the same rules as the
 player) applies; their commands, test runs and project layout do not.
@@ -1344,6 +1377,7 @@ export function prepareStudioWorkspace({
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief, engineDir: projectEngineDir(dir) });
+  writeStudioBones(studio, mode);
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
@@ -1439,7 +1473,7 @@ ${references.length ? `\nPictures from the creator: ${references.map(file => `\`
 4. **Nothing the creator did not ask for.**
 5. **Words the player reads are in Chinese**, unless the creator says otherwise.
 ${pinned.length ? `6. **Numbers the creator fixed by hand.** Keep these values in \`tuning.json\`: ${pinned.map(key => `\`${key}\``).join(', ')}.\n` : ''}
-${ENGINE_SECTION}
+${engineSection(mode)}
 ## Files
 
 - \`src/main.ts\` is the entry; the game's modules are under \`src/\`.
@@ -1565,6 +1599,7 @@ export async function prepareStudioEdit({
     brief: [brief, request].join('\n'),
     engineDir: engine.dir
   });
+  writeStudioBones(studio, mode, { dir: source, id: projectId }, slots);
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);

@@ -417,6 +417,7 @@ export function search(cards, query) {
     ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
     ...(workflow ? [[workflow, /./]] : []),
     ['wing-engine-selection', /\bwing\b.*(?:引擎版本|升级引擎|选择引擎|engine (?:selection|version|upgrade))/i],
+    ['wing-bones', /白鹭龙骨|动作精修|导出角色包|\begret bones\b|\bwing\b.*(?:骨骼|动作迁移|skeletal|rigging)/i],
     ['wing-balance-tables', /\bwing\b.*(?:修改表格|数值表|配表|balance (?:sheet|table))/i],
     ['rsdk-portable', /\brsdk\b|\begret runtime sdk\b|原生打包|原生宿主/i],
     [

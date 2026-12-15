@@ -1073,6 +1073,9 @@ function createWingShell(deps) {
       { text: words('credits'), tap: () => openCredits() }
     ];
     report.frontItems = items.map(item => item.text);
+    // A game with its own front controls must not get a second row while
+    // paused before the first update. Use the same policy in exported games.
+    if (declared.customControls === true) return;
     const width = runtime.designWidth || 960;
     const height = runtime.designHeight || 540;
     const y = typeof declared === 'object' && Number.isFinite(declared.y) ? declared.y : height - 40;
@@ -1896,9 +1899,31 @@ function createWingController(mode, initialConfig, kit = null) {
     props: Array.isArray(initialConfig.layout?.props) ? initialConfig.layout.props.map(p => ({ ...p })) : [],
     uiWidgets: Array.isArray(initialConfig.layout?.uiWidgets) ? initialConfig.layout.uiWidgets.map(w => ({ ...w })) : []
   };
+  // Only stage.html's isolated editor frame owns a draft and pauses the simulation at setup.
+  const retro = typeof window !== 'undefined' && window.__WING_RETRO_STAGE__ === true && window.parent !== window;
+  const identifyUi = retro || Object.values(layout.overrides).some(patch => patch?.signature);
+  let nextControl = 0;
+  let awaitingControls = false;
+  let awaitingPresentation = false;
+  const uiListeners = new Map();
   const tuneListeners = new Map();
   const tableListeners = new Map();
+  const animationListeners = new WeakMap();
   const slotHolders = new Map();
+  const actorHolders = new WeakMap();
+  function retireActor(holder) {
+    holder.ticket = (holder.ticket ?? 0) + 1;
+    actorHolders.delete(holder.container);
+    animationListeners.delete(holder.container);
+    const group = slotHolders.get(holder.slotId);
+    group?.delete(holder);
+    if (!group?.size) slotHolders.delete(holder.slotId);
+    holder.spineRig?.player?.dispose();
+    holder.spineRig = null;
+    holder.wantedAttachments?.clear();
+    holder.wantedExpression = undefined;
+    holder.controls = holder.animationState = undefined;
+  }
   function* eachSlotHolder() {
     for (const group of slotHolders.values()) {
       for (const h of group) yield h;
@@ -2380,6 +2405,7 @@ function createWingController(mode, initialConfig, kit = null) {
   const entities = new Map();
   const spawnedPropActors = [];
   const spawnedUiWidgets = [];
+  let widgetTap = null;
   let heroShieldTimer = 0;
   const sceneDefs = new Map();
   let activeSceneId = null;
@@ -2468,7 +2494,7 @@ function createWingController(mode, initialConfig, kit = null) {
     fps: 60,
     fpsAccum: 0,
     fpsFrames: 0,
-    pausedByStudio: false,
+    pausedByStudio: retro,
     modalPaused: false,
     lowEndSim: false,
     inspectMode: false,
@@ -2566,6 +2592,8 @@ function createWingController(mode, initialConfig, kit = null) {
     replay.forget();
     runtime.round += 1;
     screenSetUp = false;
+    nextControl = 0;
+    awaitingControls = false;
     endScreenScope();
     // A line said on the screen before ends with it; the screen set up now says its own.
     endLine();
@@ -2581,6 +2609,21 @@ function createWingController(mode, initialConfig, kit = null) {
   /** The setup of the screen has finished: its methods are the game's own again for whoever reads them. */
   function finishRound() {
     screenSetUp = true;
+    if (retro || Object.keys(layout.overrides).length) applyScreenControls(true);
+    // Some games schedule the entire first screen with game.after(0) to wait for the
+    // semantics tree. Let this timer run once, still blocking the game's update.
+    awaitingControls = identifyUi && !nextControl;
+    // A deferred setup can register its text before its textures finish loading. Keep a separate
+    // readiness flag so a request arriving after that frame still waits for visible layers.
+    awaitingPresentation = retro && awaitingControls;
+    if (retro && runtime.pausedByStudio) {
+      const game = runtime.rawGame;
+      if (awaitingControls)
+        game.after(0, () => {
+          if (runtime.pausedByStudio) game.pause();
+        });
+      else game.pause();
+    }
   }
 
   /**
@@ -2593,6 +2636,10 @@ function createWingController(mode, initialConfig, kit = null) {
     const g = runtime.rawGame;
     if (!g) return;
     try {
+      if (awaitingControls && nextControl) {
+        awaitingControls = false;
+        applyScreenControls(true);
+      }
       shell.frameEnded(g, { updated, ready: screenSetUp });
     } catch (error) {
       runtime.errors.push(String(error?.message || error));
@@ -2814,10 +2861,115 @@ function createWingController(mode, initialConfig, kit = null) {
     return '#' + (Math.trunc(color) & 0xffffff).toString(16).padStart(6, '0');
   }
 
+  function uiEntity(rec) {
+    if (rec.node.z !== undefined || rec.node.isDisposed || rec.node.removed) return false;
+    for (let n = rec.node; n; n = n.parent) {
+      if (n === runtime.rawGame?.ui) return true;
+      // A menu can also sit inside a scrolling world, for example the market's title screen.
+      if (runtime.mode === '2d' && n === runtime.rawGame?.world && uiText(rec)) return true;
+    }
+    return false;
+  }
+
+  function inkValue(value) {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? Number.parseInt(value.slice(1), 16) : undefined;
+  }
+
+  function uiText(rec) {
+    return rec.kind === 'button' ? rec.node.label : rec.kind === 'text' ? rec.node : null;
+  }
+
+  // Generated entity numbers are not durable. Only text and buttons made during setup are candidates.
+  // Bind each edit to the original words, kind and position too, so a later scene revision cannot silently
+  // move the edit to a different control occupying that ordinal. Dynamic objects need a game-supplied id.
+  function identifyControl(rec) {
+    const label = uiText(rec);
+    if (!label?.text || !rec.layoutId || rec.signature || !rec.node.parent?.localToGlobal) return;
+    const n = rec.node;
+    const position = n.parent.localToGlobal(n.x, n.y);
+    const signature = JSON.stringify([rec.kind, label.text, n.x, n.y, Math.round(position.x), Math.round(position.y)]);
+    if (signature.length <= 300) rec.signature = signature;
+  }
+
+  function applyControl(rec) {
+    const n = rec.node;
+    const patch = layoutOverrideFor(rec.layoutId || rec.id);
+    const original = rec.original;
+    if (!patch && !original) return;
+    const guarded = rec.layoutId ? rec.signature && patch?.signature === rec.signature : !patch?.signature;
+    const values = guarded ? patch : null;
+    const field = (node, name, next) => {
+      if (next !== undefined) {
+        if (retro) {
+          rec.original ??= {};
+          rec.original[name] ??= node[name];
+        }
+        if (node[name] !== next) node[name] = next;
+      } else if (original && Object.hasOwn(original, name)) {
+        node[name] = original[name];
+        delete original[name];
+      }
+    };
+    for (const key of ['x', 'y', 'scaleX', 'scaleY'])
+      field(n, key, Number.isFinite(values?.[key]) ? values[key] : undefined);
+    const text = uiText(rec);
+    if (text) {
+      field(text, 'text', typeof values?.text === 'string' ? values.text : undefined);
+      field(text, 'color', inkValue(values?.color));
+      field(text, 'size', values?.fontSize > 0 && values.fontSize <= 256 ? values.fontSize : undefined);
+    }
+  }
+
+  function applyScreenControls(capture = false) {
+    // Capture before a saved transform moves any parent of another control.
+    if (capture && identifyUi) {
+      for (const rec of entities.values()) if (rec.layoutId && uiEntity(rec)) identifyControl(rec);
+    }
+    for (const rec of entities.values()) {
+      if (rec.dynamic && uiEntity(rec)) {
+        // The game owns this text now. A reset may still need to release the other saved fields.
+        if (rec.original && !layoutOverrideFor(rec.layoutId)) applyControl(rec);
+        continue;
+      }
+      if (rec.layoutId ? !rec.signature : /^ent_\d+$/.test(rec.id)) continue;
+      if (rec.isSpawnedProp || !uiEntity(rec)) continue;
+      const text = uiText(rec);
+      if (rec.signature && rec.lastWords !== undefined && rec.lastWords !== text.text) {
+        // The game rewrote this value while playing. An automatic id can no longer edit it.
+        rec.dynamic = true;
+        if (rec.original) delete rec.original.text;
+        if (!layoutOverrideFor(rec.layoutId)) applyControl(rec);
+        continue;
+      }
+      applyControl(rec);
+      if (retro && rec.signature) rec.lastWords = text.text;
+    }
+  }
+
+  // The browser transpiler preserves line numbers. Keep the full project-relative path
+  // to disambiguate two scenes both containing a controls.ts, and never copy a URL or query.
+  function controlSite() {
+    const source = new Error().stack?.match(/\/games-live\/[^/]+\/(src\/[^\s?:#()]+\.ts)(?:\?[^:\s)]*)?:(\d+):\d+/);
+    if (!source) return;
+    try {
+      return decodeURIComponent(source[1]) + ':' + source[2];
+    } catch {
+      return;
+    }
+  }
+
   function registerEntity(node, meta = {}) {
     if (!node || typeof node !== 'object') return node;
     const existingId = node.__wingEntityId;
-    const id = meta.id || existingId || `ent_${entitySeq++}`;
+    const layoutId =
+      identifyUi &&
+      (!screenSetUp || awaitingControls) &&
+      !meta.id &&
+      !existingId &&
+      (meta.kind === 'text' || meta.kind === 'button')
+        ? `wing_ui_${++nextControl}`
+        : undefined;
+    const id = meta.id || existingId || (meta.kit && layoutId) || `ent_${entitySeq++}`;
     const prev = existingId ? entities.get(existingId) : null;
     if (existingId && existingId !== id) {
       entities.delete(existingId);
@@ -2825,6 +2977,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const record = {
       id,
       node,
+      layoutId: meta.id ? undefined : layoutId || prev?.layoutId,
       label: meta.label || prev?.label || meta.id || `对象 #${entitySeq - 1}`,
       role: meta.role || prev?.role || 'prop',
       kind: meta.kind || prev?.kind || 'sprite',
@@ -2838,10 +2991,17 @@ function createWingController(mode, initialConfig, kit = null) {
       isSpawnedProp: Boolean(meta.isSpawnedProp ?? prev?.isSpawnedProp),
       isUiWidget: Boolean(meta.isUiWidget ?? prev?.isUiWidget),
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
-      source: meta.source || prev?.source || parseCallerLine()
+      source:
+        (retro && !meta.isUiWidget && (layoutId || meta.id) && (prev?.source || controlSite())) ||
+        meta.source ||
+        prev?.source ||
+        parseCallerLine()
     };
-    const existingOv = runtime.mode === '2d' ? layoutOverrideFor(id) : null;
-    if (existingOv) {
+    const existingOv = layoutOverrideFor(id);
+    if (existingOv && !existingOv.signature && !record.isSpawnedProp && !/^ent_\d+$/.test(id) && uiEntity(record)) {
+      // Apply after setup, once the game has positioned its controls. Late named controls apply on creation.
+      if (screenSetUp) applyControl(record);
+    } else if (existingOv && !existingOv.signature && runtime.mode === '2d') {
       if (typeof existingOv.x === 'number') node.x = existingOv.x;
       if (typeof existingOv.y === 'number') node.y = existingOv.y;
       if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
@@ -2883,7 +3043,7 @@ function createWingController(mode, initialConfig, kit = null) {
       const x = rect.left + middle.x * scaleX;
       const y = rect.top + middle.y * scaleY;
       if (x < rect.left || y < rect.top || x > rect.right || y > rect.bottom) continue;
-      out.push({ words: String(rec.label || '').replace(/^按钮: /, ''), x, y });
+      out.push({ words: n.label?.text ?? String(rec.label || '').replace(/^按钮: /, ''), x, y });
     }
     return out;
   }
@@ -3012,6 +3172,214 @@ function createWingController(mode, initialConfig, kit = null) {
       if (thing) out.push({ slotId, thing, count });
     }
     return out;
+  }
+
+  // The layout editor works in the game's design space. Report the actual local bounds (including
+  // text alignment) through every ancestor transform, then convert them to canvas-relative CSS pixels.
+  function retroBoxes(rect) {
+    const sx = rect.width / runtime.designWidth;
+    const sy = rect.height / runtime.designHeight;
+    const boxes = [];
+    for (const rec of entities.values()) {
+      const n = rec.node;
+      if (!uiEntity(rec) || !shownOnStage(n)) continue;
+      // A popup's full-screen dimmer is not the card the user is trying to drag.
+      let bounds = rec.uiSpec
+        ? { x: -rec.approxW / 2, y: -rec.approxH / 2, width: rec.approxW, height: rec.approxH }
+        : n.getBounds?.();
+      if (rec.kind === 'text') {
+        // Select-all then Backspace must not remove the inspector before the new words are typed.
+        if (bounds?.width && bounds.height) rec.lastBounds = bounds;
+        else if (rec.original?.text !== undefined || rec.dynamic)
+          bounds = rec.lastBounds || { x: 0, y: 0, width: n.size, height: n.size };
+      }
+      if (!bounds || !(bounds.width > 0 && bounds.height > 0)) continue;
+      const { x, y, width, height } = bounds;
+      const corners = [
+        n.localToGlobal(x, y),
+        n.localToGlobal(x + width, y),
+        n.localToGlobal(x, y + height),
+        n.localToGlobal(x + width, y + height)
+      ];
+      const xs = corners.map(point => point.x * sx);
+      const ys = corners.map(point => point.y * sy);
+      const left = Math.min(...xs),
+        top = Math.min(...ys),
+        right = Math.max(...xs),
+        bottom = Math.max(...ys);
+      if (!(right > left && bottom > top)) continue;
+      // Numeric position edits may put a control outside the canvas. Keep its layer available for reset.
+      const onCanvas = right > 0 && bottom > 0 && left < rect.width && top < rect.height;
+      if (!onCanvas && !layoutOverrideFor(rec.layoutId || rec.id)) continue;
+      const origin = n.parent.localToGlobal(0, 0);
+      const px = n.parent.localToGlobal(1, 0);
+      const py = n.parent.localToGlobal(0, 1);
+      // An axis-aligned drag cannot be inverted through a rotated or skewed parent.
+      const aligned = Math.abs(px.y - origin.y) < 1e-6 && Math.abs(py.x - origin.x) < 1e-6;
+      const text = uiText(rec);
+      const spec = rec.uiSpec;
+      const editable = Boolean(rec.isUiWidget || (rec.layoutId ? rec.signature : !/^ent_\d+$/.test(rec.id)));
+      boxes.push({
+        id: rec.layoutId || rec.id,
+        signature: rec.signature,
+        editable: aligned && editable && !rec.dynamic,
+        dynamic: rec.dynamic,
+        label: rec.original?.text !== undefined ? text.text || rec.label : rec.label,
+        role: rec.role,
+        kind: rec.kind,
+        slotId: rec.slotId,
+        tunableKeys: rec.tunableKeys,
+        isSpawnedProp: rec.isSpawnedProp,
+        isUiWidget: rec.isUiWidget,
+        uiSpec: spec,
+        source: rec.source,
+        color: hexString(rec.color),
+        cx: (left + right) / 2,
+        cy: (top + bottom) / 2,
+        left,
+        top,
+        width: right - left,
+        height: bottom - top,
+        props: {
+          x: n.x,
+          y: n.y,
+          rotation: n.rotation,
+          scaleX: n.scaleX,
+          scaleY: n.scaleY,
+          alpha: n.alpha,
+          parentScaleX: px.x - origin.x,
+          parentScaleY: py.y - origin.y,
+          text: text?.text ?? spec?.text,
+          color: hexString(text?.color) ?? spec?.color,
+          fontSize: text?.size ?? spec?.fontSize
+        }
+      });
+    }
+    // A large read-only background must not intercept a drag on an editable control.
+    const rank = box => (box.isUiWidget ? 2 : box.editable ? 1 : 0);
+    return boxes.sort((a, b) => rank(a) - rank(b));
+  }
+
+  // A drag can send dozens of snapshots. Reuse the art and its text rasters while only
+  // the coordinates and scale change. Other edits remount the widgets in authored order.
+  function mountDraftWidgets(widgets) {
+    const art = (key, value) => (key === 'x' || key === 'y' || key === 'scale' ? undefined : value);
+    const move = JSON.stringify(layout.uiWidgets, art) === JSON.stringify(widgets, art);
+    layout.uiWidgets = widgets;
+    if (move) {
+      const byId = new Map(widgets.map(item => [item.id, item]));
+      for (const { container, spec } of spawnedUiWidgets) {
+        const next = byId.get(spec.id);
+        Object.assign(spec, { x: next.x, y: next.y, scale: next.scale });
+        const point = resolveUiWidgetCoords(spec);
+        container.x = point.x;
+        container.y = point.y;
+        container.scaleX = container.scaleY = next.scale ?? 1;
+      }
+      return;
+    }
+    for (const { container, spec } of spawnedUiWidgets) {
+      runtime.rawGame.remove(container);
+      entities.delete(spec.id);
+    }
+    spawnedUiWidgets.length = 0;
+    for (const spec of widgets) spawnUiWidgetOnStage(spec);
+  }
+
+  // Only an explicit image request reads pixels. Draw into the clipped canvas directly so neither
+  // the rest of the stage nor a timeline snapshot is returned to the editor.
+  async function captureControl(id) {
+    if (!runtime.pausedByStudio) return {};
+    const rect = runtime.rawGame.canvas.getBoundingClientRect();
+    const box = retroBoxes(rect).find(b => b.id === id && b.editable);
+    if (!box) return {};
+    const left = Math.max(0, box.left),
+      top = Math.max(0, box.top);
+    const width = Math.min(rect.width, box.left + box.width) - left;
+    const height = Math.min(rect.height, box.top + box.height) - top;
+    if (!(width > 0 && height > 0)) return {};
+    const scale = Math.min(2, 384 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.translate(-left * scale, -top * scale);
+    for (let i = 0; i < 12; i++) {
+      await afterNextFrame();
+      if (drawStage(ctx, rect.width * scale, rect.height * scale) === 'drawn')
+        return { picture: canvas.toDataURL('image/png') };
+    }
+    return {};
+  }
+
+  // The layer list is still available when an artist hides a control. These masks never enter
+  // layout.json and are removed before gameplay or a scene change.
+  const maskedControls = new Set();
+  async function applyRetroLayout({ layout: next, playing, sceneId, hidden, hiddenScene, captureId }) {
+    if (captureId) return captureControl(captureId);
+    for (const node of maskedControls) {
+      if (!node.isDisposed && !node.removed) node.visible = true;
+    }
+    maskedControls.clear();
+    if (sceneId && !sceneDefs.has(sceneId)) throw Error('找不到指定的场景。');
+    const game = runtime.rawGame;
+    const widgets = next?.uiWidgets || [];
+    const switching = sceneId && sceneId !== activeSceneId;
+    const refresh = JSON.stringify(layout.uiWidgets) !== JSON.stringify(widgets);
+    layout.overrides = { ...next?.overrides };
+    if (switching) {
+      layout.uiWidgets = widgets;
+      await wing.scenes.goto(sceneId);
+    } else {
+      if (refresh) mountDraftWidgets(widgets);
+      applyScreenControls();
+    }
+    if (awaitingPresentation && !playing) {
+      // Give a deferred mount one bounded opportunity to finish loading its first texts.
+      for (let retry = 0; retry < 30; retry++) {
+        if (!awaitingControls && [...entities.values()].some(rec => rec.signature && shownOnStage(rec.node))) break;
+        await new Promise(resolve => setTimeout(resolve, 16));
+      }
+      awaitingPresentation = false;
+      game.pause();
+    }
+    if (runtime.pausedByStudio !== !playing) {
+      runtime.pausedByStudio = !playing;
+      // While editing, an initially hidden popup must be available for selection.
+      for (const { spec, container } of spawnedUiWidgets) {
+        if (spec.kind === 'popup-panel') container.visible = !playing || !spec.initialHidden;
+      }
+      if (playing) {
+        // Ignore later controls created by gameplay after an empty first screen.
+        awaitingControls = false;
+        game.resume();
+      } else {
+        game.pause();
+        // A popup brought forward during play should not change the editor's layer order.
+        for (const { container } of spawnedUiWidgets) game.toFront?.(container);
+      }
+      followPause();
+    }
+    const { left, top, width, height } = game.canvas.getBoundingClientRect();
+    const rect = { left, top, width, height };
+    const boxes = retroBoxes(rect);
+    if (!playing && Array.isArray(hidden) && (!hiddenScene || hiddenScene === activeSceneId)) {
+      const mask = new Set(hidden);
+      for (const rec of entities.values()) {
+        if (!mask.has(rec.layoutId || rec.id) || !uiEntity(rec) || !shownOnStage(rec.node)) continue;
+        maskedControls.add(rec.node);
+        rec.node.visible = false;
+      }
+    }
+    return {
+      designWidth: runtime.designWidth,
+      designHeight: runtime.designHeight,
+      rect,
+      currentScene: activeSceneId,
+      scenes: wing.scenes.list(),
+      boxes,
+      dataKeys: { state: Object.keys(runtime.latestState), save: Object.keys(saveMem), tuning: Object.keys(tuning) }
+    };
   }
 
   function getEntityScreenBoxes() {
@@ -3215,11 +3583,80 @@ function createWingController(mode, initialConfig, kit = null) {
     await Promise.all([...holders].map(holder => showHolder2D(holder, slotId, url, source)));
   }
 
+  const isBonesUrl = url => typeof url === 'string' && /\.bones\.json(?:[?#]|$)/i.test(url);
+
+  // Only the last request per type survives loading. Bound and copy nested
+  // masks and points so later game mutations cannot edit a pending request.
+  function setRigControls(thing, method, list, max) {
+    const h = actorHolders.get(thing);
+    if (!h || thing.isDisposed || thing.removed || (list !== null && (!Array.isArray(list) || list.length > max)))
+      return false;
+    const player = h.spineRig?.player;
+    if (player?.[method]) return player[method](list);
+    if (h.spineRig || !isBonesUrl(slotFile(h.slotId, false))) return false;
+    if (!list?.length) {
+      if (h.controls) delete h.controls[method];
+      return false;
+    }
+    let remaining = 16384;
+    function copy(value, depth) {
+      if (--remaining < 0 || depth > 4) throw Error();
+      if (Number.isFinite(value) || typeof value === 'boolean') return value;
+      if (typeof value === 'string' && value.length <= 256) return value;
+      if (Array.isArray(value) && value.length <= 128) return value.map(item => copy(item, depth + 1));
+      if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value)))
+        throw Error();
+      const keys = Object.keys(value);
+      if (keys.length > 16 || keys.some(key => key.length > 32 || Object.hasOwn(Object.prototype, key))) throw Error();
+      return Object.fromEntries(keys.map(key => [key, copy(value[key], depth + 1)]));
+    }
+    try {
+      const snapshot = copy(list, 0);
+      (h.controls ??= {})[method] = snapshot;
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  // Resolve early requests once the actual atlas is known, before the first mesh is drawn.
+  function applyWardrobe(holder, actor) {
+    if (holder.wantedSkin && actor.setSkin) {
+      try {
+        actor.setSkin(holder.wantedSkin);
+      } catch {
+        holder.wantedSkin = null;
+      }
+    }
+    if (actor.setLayers) {
+      for (const [method, list] of Object.entries(holder.controls ?? {})) actor[method](list);
+      holder.controls = undefined;
+      const state = holder.animationState;
+      if (state) {
+        if (actor.clips.includes(state.name)) actor.play(state.name, state.options);
+        else holder.animationState = undefined;
+      }
+    }
+    if (holder.wantedExpression && actor.setExpression) {
+      const { name, seconds } = holder.wantedExpression;
+      if (!actor.setExpression(name, seconds) || seconds !== undefined) holder.wantedExpression = undefined;
+    }
+    if (holder.wantedAttachments && actor.setAttachment) {
+      for (const [slot, key] of holder.wantedAttachments) {
+        if (!actor.setAttachment(slot, key)) holder.wantedAttachments.delete(slot);
+      }
+    }
+  }
+
   async function showHolder2D(holder, slotId, url, source = slotId) {
     const g = runtime.rawGame;
     if (!holder || !g || holder.container?.isDisposed || holder.container?.removed) return;
     const asked = runtime.round;
+    const ticket = (holder.ticket = (holder.ticket ?? 0) + 1);
+    const stale = () =>
+      runtime.round !== asked || ticket !== holder.ticket || holder.container?.removed || holder.container?.isDisposed;
 
+    const loading = [];
     const clearMountedVisuals = () => {
       if (holder.imageSprite) {
         try {
@@ -3252,54 +3689,73 @@ function createWingController(mode, initialConfig, kit = null) {
       return;
     }
     try {
-      // === SPINE 4.x HIERARCHICAL BONE RIG LOADER ===
-      if (typeof url === 'string' && url.includes('.spine.json')) {
+      // Standalone HTML marks an inlined descriptor with a URL fragment.
+      const bones = isBonesUrl(url);
+      if (bones || (typeof url === 'string' && /\.spine\.json(?:[?#]|$)/i.test(url))) {
         const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw Error('Skeleton HTTP ' + res.status);
         const spineDoc = await res.json();
-        const meta = spineDoc._wingSpineMeta || {};
-        // A Spine 4.3 export, a MotionForge hero or a character from the Spine Editor alike, plays with the official
-        // Spine runtime (Spine Core 4.3.13) through the engine's Mesh2D. Other Spine data, or a game on an engine
-        // release without Mesh2D bindings, keeps the simple picture-per-bone path below.
+        const meta = (bones ? spineDoc._wingBonesMeta : spineDoc._wingSpineMeta) || {};
         if (
-          /^4.3./.test(String(spineDoc.skeleton?.spine ?? '')) &&
+          (bones || /^4\.3\./.test(String(spineDoc.skeleton?.spine ?? ''))) &&
           meta.atlasUrl &&
           typeof kit?.Mesh2D?.createBinding === 'function' &&
           g.engine
         ) {
-          const [{ mountSpine }, atlasText] = await Promise.all([
-            import('./spine-player.mjs'),
-            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => reply.text())
+          const [module, atlasText] = await Promise.all([
+            bones ? import('./bones-player.mjs') : import('./spine-player.mjs'),
+            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => {
+              if (!reply.ok) throw Error('Atlas HTTP ' + reply.status);
+              return reply.text();
+            })
           ]);
-          if (runtime.round !== asked) return;
+          if (stale()) return;
           const { _wingSpineMeta, ...skeleton } = spineDoc;
           const skelH = Number(skeleton.skeleton?.height) || 144;
           const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
-          rootNode.scaleX = rigScale;
-          rootNode.scaleY = rigScale;
-          const base = new URL(meta.atlasUrl, typeof location !== 'undefined' ? location.href : 'http://localhost/');
-          const player = await mountSpine({
-            egret: kit,
-            engine: g.engine,
-            parent: rootNode,
-            skeleton,
-            atlasText,
-            // An imported export keeps its one page under a new name, given as its texture.
-            pageUrl: name => meta.pageUrls?.[name] ?? meta.textureUrl ?? new URL(name, base).href
-          });
-          if (runtime.round !== asked) {
-            player.dispose();
-            g.remove(rootNode);
-            return;
+          rootNode.scaleX = rootNode.scaleY = rigScale;
+          let player;
+          try {
+            const mount = bones ? module.mountBones : module.mountSpine;
+            player = await mount({
+              egret: kit,
+              engine: g.engine,
+              nativeTextures: typeof window !== 'undefined' && window.__WING_NATIVE__ ? g.browser : undefined,
+              parent: rootNode,
+              skeleton,
+              atlasText,
+              initialize: bones ? actor => !stale() && applyWardrobe(holder, actor) : undefined,
+              pageUrl: name =>
+                meta.pageUrls?.[name] ??
+                meta.textureUrl ??
+                (bones
+                  ? undefined
+                  : new URL(
+                      name,
+                      new URL(meta.atlasUrl, typeof location !== 'undefined' ? location.href : 'http://localhost/')
+                    ).href)
+            });
+            if (stale()) {
+              player.dispose();
+              if (!rootNode.isDisposed) g.remove(rootNode);
+              return;
+            }
+            const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
+            if (idleClip && !(bones && holder.animationState)) player.play(idleClip, { mix: 0 });
+            if (!bones) applyWardrobe(holder, player);
+          } catch (error) {
+            player?.dispose();
+            if (!rootNode.isDisposed) g.remove(rootNode);
+            throw error;
           }
-          const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
-          if (idleClip) player.play(idleClip, { mix: 0 });
           clearMountedVisuals();
           holder.spineRig = { spineDoc, rootNode, rigScale, player, animTime: 0 };
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-          postToWorkbench('slot-applied', { slotId: source, url, spine: true, animations: player.clips });
+          postToWorkbench('slot-applied', { slotId: source, url, spine: !bones, bones, animations: player.clips });
           return;
         }
+        if (bones) throw Error('白鹭龙骨需要图集和支持 Mesh2D 的引擎。');
         const texUrl = meta.textureUrl;
         if (texUrl && typeof Image !== 'undefined' && typeof document !== 'undefined') {
           const atlasImg = await new Promise((resolve, reject) => {
@@ -3310,12 +3766,14 @@ function createWingController(mode, initialConfig, kit = null) {
             im.src = texUrl;
           });
 
+          if (stale()) return;
           const skelH = Number(spineDoc.skeleton?.height) || 144;
           const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
           rootNode.scaleX = rigScale;
           rootNode.scaleY = rigScale;
 
+          loading.push(rootNode);
           const boneNodes = new Map();
           const baseTransforms = new Map();
           for (const b of spineDoc.bones || []) {
@@ -3369,6 +3827,8 @@ function createWingController(mode, initialConfig, kit = null) {
             });
           }
 
+          if (stale()) return;
+          loading.length = 0;
           clearMountedVisuals();
           holder.spineRig = {
             spineDoc,
@@ -3394,7 +3854,7 @@ function createWingController(mode, initialConfig, kit = null) {
         const sheet = await res.json();
         const frameUrls = Array.isArray(sheet.frames) ? sheet.frames : [];
         if (frameUrls.length > 0) {
-          const loaded = [];
+          const loaded = loading;
           for (let i = 0; i < frameUrls.length; i++) {
             const texUrl = await ensureWebglCompatibleImageUrl(frameUrls[i]);
             const sp = await g.image(texUrl, {
@@ -3404,13 +3864,20 @@ function createWingController(mode, initialConfig, kit = null) {
               height: holder.height,
               layer: holder.container
             });
-            sp.visible = i === 0;
             loaded.push(sp);
+            if (stale()) return;
+            sp.visible = false;
           }
           clearMountedVisuals();
-          holder.animSprites = loaded;
+          holder.animSprites = loaded.splice(0);
+          holder.animSprites[0].visible = true;
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-          postToWorkbench('slot-applied', { slotId: source, url, animated: true, frameCount: loaded.length });
+          postToWorkbench('slot-applied', {
+            slotId: source,
+            url,
+            animated: true,
+            frameCount: holder.animSprites.length
+          });
           return;
         }
       }
@@ -3423,14 +3890,20 @@ function createWingController(mode, initialConfig, kit = null) {
         height: holder.height,
         layer: holder.container
       });
+      if (stale()) {
+        if (!img.isDisposed) g.remove(img);
+        return;
+      }
       clearMountedVisuals();
       holder.imageSprite = img;
       if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
       postToWorkbench('slot-applied', { slotId: source, url });
     } catch (err) {
       // A slot whose screen ended while its file loaded is not shown, and that is no fault of its file.
-      if (runtime.round !== asked) return;
+      if (stale()) return;
       runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
+    } finally {
+      for (const part of loading) if (!part.isDisposed && !part.removed) g.remove(part);
     }
   }
 
@@ -4154,6 +4627,7 @@ function createWingController(mode, initialConfig, kit = null) {
   /** Forgets every thing of the game as it restarts for a new run: its entities, picture slots and stand-ins. */
   function forgetGameObjects() {
     entities.clear();
+    for (const holder of eachSlotHolder()) retireActor(holder);
     slotHolders.clear();
     for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
     modelHolders.clear();
@@ -4170,7 +4644,9 @@ function createWingController(mode, initialConfig, kit = null) {
     for (const [id, rec] of entities) if (rec.node?.isDisposed) entities.delete(id);
     for (const [slotId, holders] of slotHolders) {
       for (const holder of holders) {
-        if (holder.container?.isDisposed || holder.container?.removed) holders.delete(holder);
+        if (holder.container?.isDisposed || holder.container?.removed) {
+          retireActor(holder);
+        }
       }
       if (!holders.size) slotHolders.delete(slotId);
     }
@@ -4468,6 +4944,17 @@ function createWingController(mode, initialConfig, kit = null) {
       g.onTap(holder, () => press());
     }
     noteText(holder.label ?? holder, words, size);
+    if (identifyUi && (!screenSetUp || awaitingControls)) {
+      registerEntity(holder, {
+        kind: 'button',
+        kit: true,
+        role: 'ui',
+        layerKind: 'ui',
+        label: `按钮: ${words}`,
+        width,
+        height
+      });
+    }
     const control = {
       role,
       sprite: holder,
@@ -4722,6 +5209,8 @@ function createWingController(mode, initialConfig, kit = null) {
         hurtTimer: 0
       };
       if (!slotHolders.has(slotId)) slotHolders.set(slotId, new Set());
+      holder.slotId = slotId;
+      actorHolders.set(container, holder);
       slotHolders.get(slotId).add(holder);
       // One of the things of a kind, with no file of its own, shows the picture of its kind.
       const source = slotSource(slotId, false);
@@ -4820,19 +5309,118 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       for (const h of eachSlotHolder()) {
         if (h.container !== thing) continue;
+        h.animationState = undefined;
+        h.pendingClip = name;
         if (moveKind(name) === 'hit') h.hurtTimer = 0.3;
         else h.actionTimer = 0.28;
         return;
       }
     },
+    onAnimationEvent(thing, listener, options) {
+      return subscribe(animationListeners, thing, listener, options);
+    },
+    setSkin(thing, name) {
+      for (const h of eachSlotHolder()) {
+        if (h.container !== thing) continue;
+        if (h.spineRig?.player?.setSkin) {
+          try {
+            h.spineRig.player.setSkin(name);
+          } catch {
+            return false;
+          }
+          h.wantedSkin = name;
+          return true;
+        }
+        if (!h.spineRig) h.wantedSkin = name;
+        return false;
+      }
+      return false;
+    },
+    setBoneConstraints(thing, list) {
+      return setRigControls(thing, 'setConstraints', list, 32);
+    },
+    setAnimationLayers(thing, list) {
+      return setRigControls(thing, 'setLayers', list, 8);
+    },
+    setAnimationState(thing, name, options = {}) {
+      const h = actorHolders.get(thing);
+      if (
+        !h ||
+        thing.isDisposed ||
+        thing.removed ||
+        (name !== null && (typeof name !== 'string' || !name || name.length > 256))
+      )
+        return false;
+      const player = h.spineRig?.player;
+      if (h.spineRig ? !player?.setLayers : !isBonesUrl(slotFile(h.slotId, false))) return false;
+      if (
+        !options ||
+        typeof options !== 'object' ||
+        Array.isArray(options) ||
+        Object.keys(options).some(k => !['mix', 'restart', 'loop'].includes(k))
+      )
+        return false;
+      const { loop = true, restart = false, mix = 0.12 } = options;
+      if (typeof loop !== 'boolean' || typeof restart !== 'boolean' || !Number.isFinite(mix) || mix < 0) return false;
+      if (name !== null) {
+        const settings = { loop, restart, mix };
+        if (player) {
+          if (!player.clips.includes(name)) return false;
+          player.play(name, settings);
+        }
+        h.animationState = { name, options: settings };
+      } else h.animationState = undefined;
+      h.pendingClip = null;
+      if (h.spineRig) h.spineRig.playing = false;
+      return Boolean(player);
+    },
+    setExpression(thing, name, seconds) {
+      const h = actorHolders.get(thing);
+      if (
+        !h ||
+        thing.isDisposed ||
+        thing.removed ||
+        (name != null && (typeof name !== 'string' || !name)) ||
+        (seconds !== undefined && (!Number.isFinite(seconds) || seconds <= 0))
+      )
+        return false;
+      const player = h.spineRig?.player;
+      if (player?.setExpression) {
+        if (!player.setExpression(name, seconds)) return false;
+      } else if (!isBonesUrl(slotFile(h.slotId, false))) return false;
+      // A queued blink starts when the rig becomes visible. Never replay a completed blink on reload.
+      h.wantedExpression = name && (!player?.setExpression || seconds === undefined) ? { name, seconds } : undefined;
+      return Boolean(player?.setExpression);
+    },
+    setAttachment(thing, slotName, attachmentName) {
+      const h = actorHolders.get(thing);
+      if (!h || thing.isDisposed || thing.removed || typeof slotName !== 'string' || !slotName) return false;
+      if (attachmentName != null && (typeof attachmentName !== 'string' || !attachmentName)) return false;
+      const player = h.spineRig?.player;
+      if (player?.setAttachment) {
+        if (!player.setAttachment(slotName, attachmentName)) return false;
+      } else if (!isBonesUrl(slotFile(h.slotId, false))) return false;
+      if (attachmentName === undefined) h.wantedAttachments?.delete(slotName);
+      else (h.wantedAttachments ??= new Map()).set(slotName, attachmentName);
+      return Boolean(player?.setAttachment);
+    },
+    onUiEvent(name, listener, options) {
+      return subscribe(uiListeners, name, listener, options);
+    },
     emitEvent(kind, label, extra = {}) {
       if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
         for (const h of eachSlotHolder()) {
-          if (h.role === 'hero' || h.role === 'actor') h.actionTimer = 0.28;
+          if (h.role === 'hero' || h.role === 'actor') {
+            if (!h.spineRig?.playing) h.pendingClip ??= 'attack';
+            h.actionTimer = 0.28;
+          }
         }
       } else if (['miss', 'fail'].includes(kind)) {
         for (const h of eachSlotHolder()) {
-          if (h.role === 'hero' || h.role === 'actor') h.hurtTimer = 0.28;
+          if (h.role === 'hero' || h.role === 'actor') {
+            if (!h.spineRig?.playing) h.pendingClip ??= 'hit';
+            h.hurtTimer = 0.28;
+          }
         }
       }
       const ev = {
@@ -5403,8 +5991,9 @@ function createWingController(mode, initialConfig, kit = null) {
   // COMMERCIAL SUBSYSTEM 5: Visual 2D UI / HUD Prefab Builder (Scale9 + Red-Dot + Safe-Area Anchor)
   // =========================================================================
   function resolveUiWidgetCoords(spec) {
-    const w = Number(spec.width) || 140;
-    const h = Number(spec.height) || 44;
+    const scale = Math.abs(spec.scale || 1);
+    const w = (Number(spec.width) || 140) * scale;
+    const h = (Number(spec.height) || 44) * scale;
     const dw = runtime.designWidth || 960;
     const dh = runtime.designHeight || 540;
     const narrow = dw < 620;
@@ -5448,16 +6037,30 @@ function createWingController(mode, initialConfig, kit = null) {
       const marginX = narrow ? 12 : 20;
       return { x: Math.round(dw - marginX - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
     }
+    if (anchor === 'bottom-center-safe') {
+      return { x: Math.round(dw * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+    }
+    if (anchor === 'left-center-safe' || anchor === 'right-center-safe') {
+      const gap = (narrow ? 12 : 20) + w * 0.5;
+      const x = anchor === 'left-center-safe' ? gap + insets.left : dw - gap - insets.right;
+      return { x: Math.round(x), y: Math.round(dh * 0.5) };
+    }
     if (anchor === 'center') {
       return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
     }
+    const clamp = (value, limit, span) => {
+      const margin = Math.min(limit / 2, span / 2 + 6);
+      return Math.round(Math.max(margin, Math.min(limit - margin, Number(value ?? limit / 2))));
+    };
     return {
-      x: Math.round(Math.max(w * 0.5 + 6, Math.min(dw - w * 0.5 - 6, Number(spec.x ?? dw * 0.5)))),
-      y: Math.round(Math.max(h * 0.5 + 6, Math.min(dh - h * 0.5 - 6, Number(spec.y ?? dh * 0.5))))
+      x: clamp(spec.x, dw, w),
+      y: clamp(spec.y, dh, h)
     };
   }
 
   function hitTestUiWidget(uw, px, py) {
+    // Plain text and panel art are decoration, even when drawn on top of a button.
+    if (uw?.spec.kind === 'label' || uw?.spec.kind === 'panel') return false;
     if (!uw?.container || uw.container.removed || uw.container.visible === false) return false;
     const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
     const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
@@ -5480,16 +6083,47 @@ function createWingController(mode, initialConfig, kit = null) {
     return spawnedUiWidgets.some(uw => hitTestUiWidget(uw, px, py));
   };
 
+  // Bind one named scalar, never an expression, property path or command.
+  function refreshWidgetValue(entry) {
+    const { spec, labelNode } = entry;
+    if (!labelNode || !spec.dataKey) return;
+    const data =
+      spec.dataSource === 'state'
+        ? runtime.latestState
+        : spec.dataSource === 'save'
+          ? saveMem
+          : spec.dataSource === 'tuning'
+            ? tuning
+            : null;
+    if (!data) return;
+    const value = Object.hasOwn(data, spec.dataKey) ? data[spec.dataKey] : null;
+    if (entry.boundValue === value && entry.bound) return;
+    entry.boundValue = value;
+    entry.bound = true;
+    const caption = String(spec.text ?? '');
+    const words = ['string', 'number', 'boolean'].includes(typeof value) ? String(value).slice(0, 180) : '—';
+    labelNode.text = caption.includes('{value}')
+      ? caption.replaceAll('{value}', () => words)
+      : caption
+        ? caption + ': ' + words
+        : words;
+  }
+
   function spawnUiWidgetOnStage(widgetSpec) {
     const g = runtime.rawGame;
     if (!g || (runtime.mode !== '2d' && !g.ui)) return null;
     if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
+    // Do not expand omitted defaults into the draft itself. Comparing a resize with the
+    // previous draft must not remount every widget or lose the state of an open modal.
+    if (retro) widgetSpec = { ...widgetSpec };
 
     const dw = runtime.designWidth || 960;
     const dh = runtime.designHeight || 540;
     const narrow = dw < 620;
 
     const defaults = {
+      label: { width: 180, height: 36, label: '文本', text: '文本', anchor: 'free', action: 'none', badge: '' },
+      panel: { width: 240, height: 120, label: '底板', text: '', anchor: 'free', action: 'none', badge: '' },
       'currency-bar': {
         width: narrow ? 148 : 176,
         height: 38,
@@ -5549,6 +6183,9 @@ function createWingController(mode, initialConfig, kit = null) {
     const uiLayer = g.ui || undefined;
     const container = g.sprite(undefined, uiLayer);
     const pos = resolveUiWidgetCoords(widgetSpec);
+    if (widgetSpec.kind === 'popup-panel' && widgetSpec.initialHidden && !runtime.pausedByStudio) {
+      container.visible = false;
+    }
     container.x = pos.x;
     container.y = pos.y;
     if (typeof widgetSpec.scale === 'number') {
@@ -5559,10 +6196,28 @@ function createWingController(mode, initialConfig, kit = null) {
     let labelNode = null;
     let badgeNode = null;
 
-    // Draw authentic Scale9 beveled commercial UI geometry
+    const decoration = widgetSpec.kind === 'panel' || widgetSpec.kind === 'label';
+    const panel = widgetSpec.kind === 'panel';
+    const background =
+      inkValue(widgetSpec.backgroundColor) ?? (panel ? (inkValue(widgetSpec.color) ?? 0x1e293b) : undefined);
+    const color = panel && !widgetSpec.backgroundColor ? 0xffffff : (inkValue(widgetSpec.color) ?? 0xffffff);
+    const accent = inkValue(widgetSpec.accentColor) ?? 0x65dcd1;
+    const darkInk = (accent >>> 16) * 299 + ((accent >>> 8) & 255) * 587 + (accent & 255) * 114 > 145000;
+    const radius = fallback =>
+      Number.isFinite(widgetSpec.radius)
+        ? Math.max(0, Math.min(widgetSpec.radius, w / 2, h / 2, fallback === 12 ? 18 : 64))
+        : fallback;
+    const fontSize = Math.max(1, Math.min(256, Number(widgetSpec.fontSize) || 0));
+    const size = fallback => (widgetSpec.fontSize ? fontSize : fallback);
+    // Draw the backing art for a panel, or the geometry of a commercial widget.
     g.sprite(gr => {
-      if (widgetSpec.kind === 'currency-bar') {
-        gr.beginFill(0x101820, 0.92)
+      if (widgetSpec.kind === 'label') return;
+      if (widgetSpec.kind === 'panel') {
+        gr.beginFill(background)
+          .drawRect(-w / 2, -h / 2, w, h)
+          .endFill();
+      } else if (widgetSpec.kind === 'currency-bar') {
+        gr.beginFill(background ?? 0x101820, 0.92)
           .drawRoundRect(-w / 2, -h / 2, w, h, 10)
           .endFill();
         gr.lineStyle(1.6, 0x65dcd1, 0.9).drawRoundRect(-w / 2, -h / 2, w, h, 10);
@@ -5576,10 +6231,10 @@ function createWingController(mode, initialConfig, kit = null) {
           .drawRoundRect(w / 2 - 30, -h / 2 + 5, 25, h - 10, 6)
           .endFill();
       } else if (widgetSpec.kind === 'hp-bar') {
-        gr.beginFill(0x101820, 0.9)
+        gr.beginFill(background ?? 0x101820, 0.9)
           .drawRoundRect(-w / 2, -h / 2, w, h, 8)
           .endFill();
-        gr.beginFill(0x10b981, 0.95)
+        gr.beginFill(background ?? 0x10b981, 0.95)
           .drawRoundRect(-w / 2 + 3, -h / 2 + 3, (w - 6) * 0.86, h - 6, 6)
           .endFill();
         gr.beginFill(0x6ee7b7, 0.35)
@@ -5592,58 +6247,70 @@ function createWingController(mode, initialConfig, kit = null) {
           .drawRect(-dw, -dh, dw * 2, dh * 2)
           .endFill();
         // Nine-slice modal backdrop & header ribbon
-        gr.beginFill(0x0b141b, 0.96)
-          .drawRoundRect(-w / 2, -h / 2, w, h, 12)
+        gr.beginFill(background ?? 0x0b141b, 0.96)
+          .drawRoundRect(-w / 2, -h / 2, w, h, radius(12))
           .endFill();
-        gr.beginFill(0x007f82, 0.95)
-          .drawRoundRect(-w / 2, -h / 2, w, 38, 12)
+        gr.beginFill(background === undefined ? 0x007f82 : shade(background, 0.12), 0.95)
+          .drawRoundRect(-w / 2, -h / 2, w, 38, radius(12))
           .endFill();
-        gr.lineStyle(2, 0x65dcd1, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 12);
-        // 2x3 Backpack / Gacha Item Slots (responsive to narrow portrait modal width)
-        const cols = 3;
-        const gapX = w < 310 ? 8 : 12;
-        const slotW = Math.min(86, Math.max(56, Math.floor((w - 32 - (cols - 1) * gapX) / cols)));
-        const slotH = 54;
-        const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
-        const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
-        for (let r = 0; r < 2; r++) {
-          for (let c = 0; c < cols; c++) {
-            const sx = startX + c * (slotW + gapX);
-            const sy = -h / 2 + 50 + r * (slotH + 10);
-            gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
-            gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
-            gr.beginFill(itemColors[r * 3 + c], 0.9)
-              .drawCircle(sx + slotW / 2, sy + slotH / 2, 13)
-              .endFill();
+        gr.lineStyle(2, accent, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, radius(12));
+        if (!widgetSpec.bodyText && widgetSpec.action !== 'close-popup') {
+          // 2x3 Backpack / Gacha Item Slots (responsive to narrow portrait modal width)
+          const cols = 3;
+          const gapX = w < 310 ? 8 : 12;
+          const slotW = Math.min(86, Math.max(56, Math.floor((w - 32 - (cols - 1) * gapX) / cols)));
+          const slotH = 54;
+          const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
+          const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < cols; c++) {
+              const sx = startX + c * (slotW + gapX);
+              const sy = -h / 2 + 50 + r * (slotH + 10);
+              gr.beginFill(0x15212b, 0.95).drawRoundRect(sx, sy, slotW, slotH, 8).endFill();
+              gr.lineStyle(1.2, 0x52636b, 0.7).drawRoundRect(sx, sy, slotW, slotH, 8);
+              gr.beginFill(itemColors[r * 3 + c], 0.9)
+                .drawCircle(sx + slotW / 2, sy + slotH / 2, 13)
+                .endFill();
+            }
           }
         }
         // Bottom claim CTA button inside modal
-        gr.beginFill(0x65dcd1)
-          .drawRoundRect(-78, h / 2 - 40, 156, 30, 8)
+        gr.beginFill(accent)
+          .drawRoundRect(-78, h / 2 - 40, 156, 30, Math.min(15, radius(8)))
           .endFill();
       } else {
         // Scale9 beveled button (bottom lip + main body + top highlight)
-        gr.beginFill(0x005254)
-          .drawRoundRect(-w / 2, -h / 2 + 3, w, h, 10)
+        gr.beginFill(background === undefined ? 0x005254 : shade(background, -0.35))
+          .drawRoundRect(-w / 2, -h / 2 + 3, w, h, radius(10))
           .endFill();
-        gr.beginFill(0x007f82)
-          .drawRoundRect(-w / 2, -h / 2, w, h - 3, 10)
+        gr.beginFill(background ?? 0x007f82)
+          .drawRoundRect(-w / 2, -h / 2, w, h - 3, radius(10))
           .endFill();
-        gr.beginFill(0x65dcd1, 0.25)
-          .drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, 7)
+        gr.beginFill(accent, 0.25)
+          .drawRoundRect(-w / 2 + 3, -h / 2 + 2, w - 6, (h - 6) * 0.45, Math.min(radius(7), (h - 6) * 0.22))
           .endFill();
-        gr.lineStyle(1.5, 0x65dcd1, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, 10);
+        gr.lineStyle(1.5, accent, 0.95).drawRoundRect(-w / 2, -h / 2, w, h - 3, radius(10));
       }
     }, container);
 
     // Label text
-    if (widgetSpec.kind === 'currency-bar') {
+    if (decoration) {
+      if (widgetSpec.text || widgetSpec.dataKey) {
+        labelNode = g.text(String(widgetSpec.text), {
+          size: size(24),
+          color,
+          align: 'center',
+          baseline: 'middle',
+          layer: container
+        });
+      }
+    } else if (widgetSpec.kind === 'currency-bar') {
       const coinsVal = wing.save.get('coins', 100);
       labelNode = g.text(`${widgetSpec.text}: ${coinsVal}`, {
         x: -4,
-        y: -8,
-        size: 14,
-        color: 0xffffff,
+        y: widgetSpec.fontSize ? -fontSize / 2 : -8,
+        size: size(14),
+        color,
         align: 'center',
         bold: true,
         layer: container
@@ -5652,18 +6319,45 @@ function createWingController(mode, initialConfig, kit = null) {
     } else if (widgetSpec.kind === 'popup-panel') {
       labelNode = g.text(widgetSpec.text, {
         x: 0,
-        y: -h / 2 + 10,
-        size: 15,
-        color: 0xffffff,
+        y: -h / 2 + (widgetSpec.fontSize ? 19 - fontSize / 2 : 10),
+        size: size(15),
+        color,
         align: 'center',
         bold: true,
         layer: container
       });
-      g.text('✨ 点击领取 +88 星币', {
+      if (widgetSpec.bodyText) {
+        const bodySize = Math.min(20, size(15));
+        const columns = Math.max(1, Math.floor((w - 32) / bodySize));
+        const rows = Math.max(1, Math.floor((h - 96) / (bodySize * 1.4)));
+        const lines = [];
+        for (const line of String(widgetSpec.bodyText).split('\n')) {
+          const chars = Array.from(line);
+          for (let start = 0; start < chars.length && lines.length <= rows; start += columns) {
+            lines.push(chars.slice(start, start + columns).join(''));
+          }
+          if (lines.length > rows) break;
+        }
+        if (lines.length > rows)
+          lines[rows - 1] =
+            Array.from(lines[rows - 1])
+              .slice(0, -1)
+              .join('') + '…';
+        g.text(lines.slice(0, rows).join('\n'), {
+          y: -6,
+          size: bodySize,
+          color,
+          align: 'center',
+          baseline: 'middle',
+          layer: container
+        });
+      }
+      const buttonText = widgetSpec.action === 'close-popup' ? '关闭' : '✨ 点击领取 +88 星币';
+      g.text(widgetSpec.buttonText ?? buttonText, {
         x: 0,
         y: h / 2 - 33,
         size: 13,
-        color: 0x0b141b,
+        color: darkInk ? 0x0b141b : 0xffffff,
         align: 'center',
         bold: true,
         layer: container
@@ -5671,9 +6365,9 @@ function createWingController(mode, initialConfig, kit = null) {
     } else {
       labelNode = g.text(widgetSpec.text, {
         x: 0,
-        y: -8,
-        size: widgetSpec.kind === 'hp-bar' ? 12 : 14,
-        color: 0xffffff,
+        y: widgetSpec.fontSize ? -fontSize / 2 : -8,
+        size: size(widgetSpec.kind === 'hp-bar' ? 12 : 14),
+        color,
         align: 'center',
         bold: true,
         layer: container
@@ -5708,7 +6402,7 @@ function createWingController(mode, initialConfig, kit = null) {
       role: 'ui-widget',
       kind: `ui-${widgetSpec.kind}`,
       layerKind: 'ui',
-      color: 0x65dcd1,
+      color: background ?? (decoration ? color : 0x65dcd1),
       width: w,
       height: h,
       isSpawnedProp: true,
@@ -5718,12 +6412,26 @@ function createWingController(mode, initialConfig, kit = null) {
     });
 
     const uiEntry = { spec: widgetSpec, container, labelNode, badgeNode, lastCoins: wing.save.get('coins', 100) };
+    if (!decoration && typeof g.onTap === 'function') {
+      // A sprite registered with the engine wins picking over a game button below it. Polling
+      // pointer.pressed alone misses that press because the button consumes it before update.
+      if (widgetSpec.kind !== 'popup-panel') container.hitArea = { x: -w / 2, y: -h / 2, width: w, height: h };
+      g.onTap(container, activation => {
+        if (runtime.pausedByStudio || runtime.modalPaused || runtime.shellPaused || !container.visible) return;
+        widgetTap = {
+          entry: uiEntry,
+          outside: Math.abs(activation?.localX || 0) > w / 2 || Math.abs(activation?.localY || 0) > h / 2
+        };
+      });
+    }
+    refreshWidgetValue(uiEntry);
     spawnedUiWidgets.push(uiEntry);
     return uiEntry;
   }
 
   function spawnSavedLevelProps() {
     spawnedPropActors.length = 0;
+    widgetTap = null;
     spawnedUiWidgets.length = 0;
     heroShieldTimer = 0;
     for (const p of layout.props) {
@@ -6070,6 +6778,8 @@ function createWingController(mode, initialConfig, kit = null) {
         if (prop === 'remove') {
           return item => {
             if (item && item.__wingEntityId) entities.delete(item.__wingEntityId);
+            const actor = actorHolders.get(item);
+            if (actor) retireActor(actor);
             const result = target.remove(item);
             // A removed stand-in takes the model that followed it.
             const standIn = item && typeof item === 'object' ? standInHolders.get(item) : null;
@@ -6163,7 +6873,10 @@ function createWingController(mode, initialConfig, kit = null) {
       const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
       for (const h of eachSlotHolder()) {
         // A slot whose sprite a change of screen ended is not moved: its parts can no longer be changed.
-        if (!h.container || h.container.removed || h.container.isDisposed) continue;
+        if (!h.container || h.container.removed || h.container.isDisposed) {
+          retireActor(h);
+          continue;
+        }
         const dx = (Number(h.container.x) || 0) - h.prevX;
         const dy = (Number(h.container.y) || 0) - h.prevY;
         h.prevX = Number(h.container.x) || 0;
@@ -6196,6 +6909,48 @@ function createWingController(mode, initialConfig, kit = null) {
             }
             return undefined;
           };
+          rig.rootNode.scaleX = rig.rigScale * h.facing;
+          rig.rootNode.scaleY = rig.rigScale;
+          rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
+          // Only an explicit action restarts a clip. Finish applying its last key
+          // before letting locomotion take over, even across a dropped frame.
+          if (rig.player) {
+            const player = rig.player;
+            const pick = names => matchClipKey(player.clips, names);
+            const manual = Boolean(player.setLayers && h.animationState);
+            const action = manual ? null : h.pendingClip;
+            h.pendingClip = null;
+            if (action) {
+              const exact =
+                player.clips.find(c => c === action) ??
+                player.clips.find(c => c.toLowerCase() === action.toLowerCase());
+              const kind = moveKind(action);
+              const name =
+                exact ??
+                (kind === 'hit'
+                  ? pick(['hit', 'hurt', 'damage'])
+                  : kind === 'idle'
+                    ? pick(['idle', 'stand'])
+                    : pick(['attack', 'action', 'skill', 'slash']));
+              if (name) {
+                player.play(name, { loop: kind === 'idle', restart: true });
+                rig.playing = kind !== 'idle';
+              }
+            }
+            if (!manual && !rig.playing) {
+              const steady =
+                (isMoving ? pick(['move', 'run', 'walk']) : null) ??
+                pick(['idle', 'stand', 'wait', 'rest']) ??
+                player.clips[0];
+              if (steady) player.play(steady, { loop: true });
+            }
+            const events = player.update(Number.isFinite(dt) && dt >= 0 ? dt : 0);
+            if (player.complete) rig.playing = false;
+            for (const event of events) {
+              for (const listener of [...(animationListeners.get(h.container) ?? [])]) listener({ ...event });
+            }
+            continue;
+          }
           const pickAnim = names => {
             const key = matchClipKey(animKeys, names);
             return key ? anims[key] : null;
@@ -6208,27 +6963,6 @@ function createWingController(mode, initialConfig, kit = null) {
                 : isMoving
                   ? pickAnim(['move', 'run', 'walk']) || pickAnim(['idle'])
                   : pickAnim(['idle', 'stand']) || Object.values(anims)[0];
-
-          rig.rootNode.scaleX = rig.rigScale * h.facing;
-          rig.rootNode.scaleY = rig.rigScale;
-          rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
-
-          // A skeleton on the official runtime picks the same clip by name and cross-fades to it; a reaction plays once.
-          if (rig.player) {
-            const clips = rig.player.clips;
-            const pick = names => matchClipKey(clips, names);
-            const reacting = h.hurtTimer > 0 || h.actionTimer > 0;
-            const name = reacting
-              ? h.hurtTimer > 0
-                ? pick(['hit', 'hurt', 'damage'])
-                : pick(['attack', 'action', 'skill', 'slash'])
-              : undefined;
-            const steady = isMoving ? pick(['move', 'run', 'walk']) : pick(['idle', 'stand']);
-            const chosen = name ?? steady ?? pick(['idle']) ?? clips[0];
-            rig.player.play(chosen, { loop: name === undefined });
-            rig.player.update(stepDt);
-            continue;
-          }
 
           // Compute animation loop duration
           let duration = 0.8;
@@ -6419,23 +7153,36 @@ function createWingController(mode, initialConfig, kit = null) {
     if ((runtime.mode === '2d' || runtime.rawGame?.ui) && spawnedUiWidgets.length > 0) {
       const curCoins = wing.save.get('coins', 100);
       const ptr = runtime.rawGame?.pointer;
-      const justClicked = Boolean(ptr?.pressed && !runtime.pausedByStudio && !runtime.modalPaused);
-      const openModal = spawnedUiWidgets.find(
-        m => m.spec.kind === 'popup-panel' && m.container && !m.container.removed && m.container.visible !== false
-      );
-      if (justClicked && openModal && !hitTestUiWidget(openModal, ptr.x, ptr.y)) {
+      const tapped = widgetTap;
+      widgetTap = null;
+      const justClicked = Boolean((tapped || ptr?.pressed) && !runtime.pausedByStudio && !runtime.modalPaused);
+      let openModal;
+      for (const uw of spawnedUiWidgets) {
+        if (!uw.container || uw.container.removed) continue;
+        if (uw.spec.dataKey) refreshWidgetValue(uw);
+        if (uw.spec.kind === 'popup-panel' && uw.container.visible !== false) openModal = uw;
+      }
+      if (justClicked && openModal && (tapped ? tapped.outside : !hitTestUiWidget(openModal, ptr.x, ptr.y))) {
         // Clicking outside the modal card on its dim backdrop dismisses the modal without clicking the game beneath.
         openModal.container.visible = false;
       } else {
-        for (const uw of spawnedUiWidgets) {
+        // Last drawn wins, like the editor's layer stack.
+        for (let i = spawnedUiWidgets.length - 1; i >= 0; i--) {
+          const uw = spawnedUiWidgets[i];
           if (!uw.container || uw.container.removed) continue;
-          if (uw.spec.kind === 'currency-bar' && uw.labelNode && curCoins !== uw.lastCoins) {
+          if (uw.spec.kind === 'currency-bar' && !uw.spec.dataSource && uw.labelNode && curCoins !== uw.lastCoins) {
             uw.lastCoins = curCoins;
             uw.labelNode.text = `${uw.spec.text || '星币'}: ${curCoins}`;
           }
           if (openModal && uw !== openModal) continue;
-          if (justClicked && uw.container.visible !== false && hitTestUiWidget(uw, ptr.x, ptr.y)) {
-            wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
+          if (
+            justClicked &&
+            uw.container.visible !== false &&
+            (tapped ? tapped.entry === uw : hitTestUiWidget(uw, ptr.x, ptr.y))
+          ) {
+            // The built-in squash returns to unit scale. Never overwrite a custom layout transform.
+            if (runtime.mode === '2d' && (uw.spec.scale ?? 1) === 1 && !runtime.rawGame.reducedMotion)
+              wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
             try {
               runtime.rawGame?.sfx?.play('pop');
             } catch {}
@@ -6443,16 +7190,24 @@ function createWingController(mode, initialConfig, kit = null) {
 
             const act = uw.spec.action || 'none';
             if (act === 'open-popup') {
-              const modalEntry = spawnedUiWidgets.find(m => m.spec.kind === 'popup-panel');
+              const modalEntry = spawnedUiWidgets.find(
+                m => m.spec.kind === 'popup-panel' && (!uw.spec.popupId || m.spec.id === uw.spec.popupId)
+              );
               if (modalEntry?.container) {
                 modalEntry.container.visible = !modalEntry.container.visible;
-              } else {
-                wing.save.add('coins', 50, 100);
-                wing.juice.popup(uw.container.x, uw.container.y - 26, '+50 🪙 福利已领!', {
-                  color: 0xfde047,
-                  size: 17
-                });
+                if (modalEntry.container.visible) runtime.rawGame.toFront?.(modalEntry.container);
               }
+            } else if (act === 'goto-scene' && sceneDefs.has(uw.spec.sceneTarget)) {
+              void wing.scenes.goto(uw.spec.sceneTarget).catch(error => {
+                gameStopped(api, error);
+                postToWorkbench('runtime-error', { message: String(error?.message || error) });
+              });
+            } else if (act === 'emit-event' && uw.spec.eventName) {
+              const detail = { widgetId: uw.spec.id, sceneId: activeSceneId };
+              wing.emitEvent('ui', uw.spec.eventName, detail);
+              for (const listener of [...(uiListeners.get(uw.spec.eventName) || [])]) listener(detail);
+            } else if (act === 'close-popup') {
+              uw.container.visible = false;
             } else if (act === 'claim-popup') {
               wing.save.add('coins', 88, 100);
               try {
@@ -6862,7 +7617,7 @@ function createWingController(mode, initialConfig, kit = null) {
     async replayRecentInputs(seconds = 5, clip) {
       return replay.start(seconds, clip);
     },
-    async runAutomatedAudit(stepCallback) {
+    async runAutomatedAudit(stepCallback, { notify = true } = {}) {
       // Runs a deterministic 4-persona rapid probe over ~150 frames
       if (!runtime.rawGame || !stepCallback || runtime.replaying) return null;
       const wasStudioPaused = runtime.pausedByStudio;
@@ -7028,11 +7783,12 @@ function createWingController(mode, initialConfig, kit = null) {
         personas: results,
         capturedAt: new Date().toISOString()
       };
-      postToWorkbench('audit-completed', { report });
+      if (notify) postToWorkbench('audit-completed', { report });
       return report;
     }
   };
 
+  if (retro) api.applyRetroLayout = applyRetroLayout;
   if (typeof window !== 'undefined') {
     window.__wingController = api;
   }
@@ -7251,6 +8007,7 @@ export async function wingPlay3d(options) {
       } finally {
         ctrl.settleMusic();
       }
+      ctrl.spawnSavedLevelProps();
       ctrl.shell.afterSetup(g, { pauseButton });
       ctrl.finishRound();
     },

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+import { parentPort, workerData } from 'node:worker_threads';
+import * as silhouette from './bones-silhouette.mjs';
+import { artworkPath } from './bones-artwork.mjs';
+import { prepareNativeCharacter } from './bones-character.mjs';
+import { widthProbes } from './motionforge/lib/forearm.mjs';
+import { separateParts } from './motionforge/lib/parts.mjs';
+import { decodePng } from './motionforge/lib/png.mjs';
+import { alphaBBox } from './motionforge/lib/raster.mjs';
+import { ATLAS_LIMIT, BORDER } from './motionforge/lib/rig.mjs';
+
+function requireInput(ok, message = '请检查分层清单、切图计划和动作文件。') {
+  if (!ok) throw new Error(message);
+}
+
+const reserved = name => name === 'prototype' || Object.hasOwn(Object.prototype, name);
+function parse(bytes) {
+  requireInput(bytes.length <= 2 * 1024 * 1024, '单个分层描述文件最大 2 MiB。');
+  const json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  function validate(value, depth) {
+    requireInput(depth <= 32);
+    if (typeof value === 'number') requireInput(Number.isFinite(value) && Math.abs(value) <= 1e6);
+    if (value && typeof value === 'object')
+      for (const [key, v] of Object.entries(value)) {
+        requireInput(!reserved(key));
+        if (key === 'name') requireInput(typeof v === 'string' && v.trim() && v.length <= 80 && !reserved(v));
+        if (key === 'pixels' || key === 'close') requireInput(Number.isInteger(v) && v >= 0 && v <= 128);
+        validate(v, depth + 1);
+      }
+  }
+  validate(json, 0);
+  requireInput(json && typeof json === 'object' && !Array.isArray(json));
+  return json;
+}
+
+function decodeInput(input, single) {
+  const files = new Map();
+  let pixels = 0;
+  for (const [file, bytes] of input) {
+    if (/\.json$/i.test(file)) {
+      files.set(file, parse(bytes));
+      continue;
+    }
+    requireInput(bytes.length >= 33, 'PNG 文件不完整。');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16),
+      height = view.getUint32(20);
+    pixels += width * height;
+    if (single)
+      requireInput(
+        bytes.length <= 12 * 1024 * 1024 && pixels <= 2048 * 2048,
+        '单张透明 PNG 不能超过 12 MiB 或 4194304 像素。'
+      );
+    requireInput(
+      width <= 4096 && height <= 4096 && pixels <= 16 * 1024 * 1024,
+      '图层边长不能超过 4096，所有图片合计最多 1600 万像素。'
+    );
+    files.set(file, decodePng(bytes));
+  }
+  return files;
+}
+
+function readArtwork(input, preview) {
+  const single =
+    input.has('source/character.png') && (input.size === 1 || (input.size === 2 && input.has('joints.json')));
+  requireInput(!input.has('joints.json') || single, '关节点校正只能用于单张透明 PNG。');
+  requireInput(!preview || (single && input.size === 1), '请选择单张透明 PNG。');
+  const files = decodeInput(input, single);
+  const get = (name, suffix) => {
+    requireInput(artworkPath(name).toLowerCase().endsWith(suffix) && files.has(name), '分层目录缺少文件：' + name);
+    return files.get(name);
+  };
+  const job = files.get('job.json') ?? {};
+  requireInput(
+    (job.version === undefined || job.version === 2) && !(job.partsManifest && job.cutPlan),
+    '请选择单个 MotionForge v2 项目。'
+  );
+  const fields = [
+    'version',
+    'name',
+    'art',
+    'partsManifest',
+    'cutPlan',
+    'motion',
+    'idle',
+    'scale',
+    'spine',
+    'forearmWidthChecks'
+  ];
+  requireInput(
+    Object.keys(job).every(key => fields.includes(key)),
+    'job.json 含暂不支持的字段。'
+  );
+  for (const ref of ['art', 'partsManifest', 'cutPlan', 'motion']) if (Object.hasOwn(job, ref)) artworkPath(job[ref]);
+  const source = get(job.art ?? 'source/character.png', '.png');
+  const box = alphaBBox(source);
+  requireInput(box, '角色原画没有可见像素。');
+  if (preview) return silhouette.estimateSilhouette(source);
+  const auto = single ? silhouette.silhouettePlan(source, files.get('joints.json'), workerData.options.actions) : null;
+  const file =
+    job.partsManifest ?? job.cutPlan ?? (files.has('parts/manifest.json') ? 'parts/manifest.json' : 'cut-plan.json');
+  const layers = auto?.plan ?? get(file, '.json');
+  const cutting = job.cutPlan !== undefined || (job.partsManifest === undefined && file === 'cut-plan.json');
+  const prefix = file.slice(0, file.lastIndexOf('/') + 1);
+  requireInput(
+    Array.isArray(layers.parts) && layers.parts.length && layers.parts.length <= 96,
+    '请提供 1 到 96 个图层。'
+  );
+  const layerCount = layers.parts.reduce((n, part) => n + 1 + Object.keys(part.variants ?? {}).length, 0);
+  requireInput(layerCount <= 96, '切图和变体合计最多 96 层。');
+  if (cutting)
+    requireInput(source.width * source.height * layers.parts.length <= 64 * 1024 * 1024, '原画较大，请减少切图数量。');
+  else
+    for (const part of layers.parts) {
+      requireInput(
+        [part.left, part.top, part.width, part.height].every(Number.isInteger) &&
+          part.left >= 0 &&
+          part.top >= 0 &&
+          part.width > 0 &&
+          part.height > 0 &&
+          part.left + part.width <= source.width &&
+          part.top + part.height <= source.height
+      );
+    }
+  const { manifest, images } = separateParts(source, cutting ? { cutPlan: layers } : { manifest: layers }, name =>
+    auto && name === 'ground.png'
+      ? auto.groundPatch
+      : (auto?.patches.get(name) ?? get(prefix + artworkPath(name), '.png'))
+  );
+  const parts = manifest.parts;
+  let vertices = 0;
+  for (const part of parts) {
+    const grid = part.mesh_joint?.grid;
+    if (grid !== undefined) {
+      requireInput(Number.isInteger(grid) && grid > 0);
+      vertices +=
+        (Math.ceil(part.width / grid) + 2) *
+        (Math.ceil(part.height / grid) + 2) *
+        (1 + Object.keys(part.variants ?? {}).length);
+    }
+  }
+  requireInput(vertices <= 65535, '关节网格过密，请增大 grid。');
+  const brief = auto?.brief ?? (job.motion !== undefined ? get(job.motion, '.json') : files.get('motion-brief.json'));
+  requireInput(
+    !files.has('motion-plan.json') && !brief?.animations && !brief?.headYaw,
+    '分层导入只支持 motion-brief.json 关键姿态。'
+  );
+  if (brief) {
+    requireInput(Array.isArray(brief.clips) && brief.clips.length <= 64);
+    for (const clip of brief.clips) requireInput((clip.duration ?? 1) <= 60 && (clip.keys?.length ?? 0) <= 1024);
+  }
+  const scale = job.scale ?? Math.min(1, (ATLAS_LIMIT - 2 * BORDER) / Math.max(source.width, source.height));
+  requireInput(
+    Number.isFinite(scale) && scale > 0 && Math.max(source.width, source.height) * scale <= ATLAS_LIMIT,
+    '请减小图集缩放比例。'
+  );
+  // Reused files and scaling can produce far more atlas texels than the input PNGs contained.
+  let texels = 0;
+  for (const part of parts) {
+    for (const variant of [part, ...Object.values(part.variants ?? {})]) {
+      const width = variant.width ?? part.width,
+        height = variant.height ?? part.height;
+      texels += Math.ceil(width * scale) * Math.ceil(height * scale);
+    }
+  }
+  requireInput(texels <= 16 * 1024 * 1024, '图集过大，请减小缩放比例或减少变体。');
+  const bones = new Set(parts.flatMap(part => [part.name, part.mesh_joint?.name]));
+  const roles = {};
+  const aliases = {
+    body: 'torso',
+    head: 'head',
+    arm: 'arm_front',
+    wrist: 'front_hand',
+    back_arm: 'arm_back',
+    back_leg: 'leg_back',
+    front_leg: 'leg_front',
+    cape: 'cape',
+    item: 'held'
+  };
+  for (const [role, alias] of Object.entries(aliases)) {
+    if (bones.has(role)) roles[role] = role;
+    else if (bones.has(alias)) roles[role] = alias;
+  }
+  roles.body ??= parts.find(part => !part.parent)?.name;
+  requireInput(roles.body, '请指定根图层。');
+  Object.assign(roles, brief?.roles);
+  const arm = parts.find(part => part.name === roles.arm);
+  const settings =
+    job.forearmWidthChecks ??
+    parts.filter(part => part.role === 'forearm').map(part => ({ part: part.name, maxRelativeChange: 0.08 }));
+  return {
+    manifest,
+    images,
+    source,
+    roles,
+    scale,
+    idle: job.idle ?? 'idle',
+    height: box[3] - box[1],
+    facing: arm?.mesh_joint && arm.mesh_joint.pivot[0] < arm.pivot[0] ? -1 : 1,
+    brief: brief?.clips?.length ? { ...brief, roles } : undefined,
+    widthChecks: widthProbes(parts, name => images.get(name), settings),
+    report: auto
+      ? auto.report(images)
+      : {
+          input: cutting ? 'cut-plan' : 'layers',
+          layers: parts.length,
+          estimatedPivots: parts.filter(p => p.pivotSource === 'alpha-overlap').map(p => p.name)
+        }
+  };
+}
+
+// Loading this module outside the worker is harmless for tooling that enumerates the server.
+if (parentPort && workerData?.input instanceof Map)
+  try {
+    const preview = workerData.preview === true;
+    const artwork = readArtwork(workerData.input, preview);
+    const bundle = preview ? artwork : await prepareNativeCharacter(workerData.options, artwork);
+    parentPort.postMessage({ bundle });
+  } catch (error) {
+    parentPort.postMessage({ error: '原画处理失败。' + String(error.message).slice(0, 300) });
+  }

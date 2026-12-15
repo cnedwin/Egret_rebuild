@@ -98,6 +98,13 @@ export async function packSnapshot(source, provenance, output, stage) {
   fromWing('vendor/studio-engine.json');
   fromWing('dist/runtime/wing-sdk.mjs');
   folder('dist/vendor/egret');
+  // The source editor ships the formatter in its Vite chunks. Keep both upstream notices byte-for-byte.
+  for (const original of ['LICENSE', 'THIRD-PARTY-NOTICES.md']) {
+    const emitted = 'dist/vendor/prettier/' + (original === 'LICENSE' ? 'LICENSE.txt' : original);
+    const bytes = fs.readFileSync(path.join(wing, 'node_modules/prettier', original));
+    assert.ok(fs.readFileSync(path.join(wing, emitted)).equals(bytes), emitted);
+    fromWing(emitted);
+  }
   folder('dist/assets', file => /\.(?:js|css)$/.test(file));
   for (const file of ['LICENSE', 'NOTICE']) copy(path.join(source, file), path.join(stage, file));
   for (const file of ['README.md', 'README.zh-CN.md']) fromWing('npm/' + file, file);

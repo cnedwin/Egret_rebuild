@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Connect live UI, rig editing and TypeScript projects in Wing Retro",
+    "body": "Target a specific popup, bind values and jump to UI listeners. Edit bone hierarchies, motion curves and mesh weights. Navigate and rename TypeScript across files, recover local drafts and keep the previous player when a candidate fails to start. Saving checks the original project and file contents. Choose which extra context to send with an AI request."
+  },
+  "zh": {
+    "title": "Wing 复古模式打通界面、骨骼和 TypeScript 工程",
+    "body": "按钮可以指定弹窗、绑定数据并跳转到事件代码。支持骨骼层级、动作曲线和网格权重编辑，以及跨文件跳转、重命名和本地草稿恢复。新版本启动失败时保留上次试玩。保存前校验工程和原始内容，可自行选择给 AI 的参考信息。"
+  }
+}

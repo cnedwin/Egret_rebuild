@@ -34,6 +34,28 @@ test('each test file runs in one part, and the studio file is shared out test by
   assert.ok(Math.max(...seconds) - Math.min(...seconds) <= 40, JSON.stringify(seconds));
 });
 
+test('the Windows six-part plan runs every file and studio selection exactly once', () => {
+  const parts = planParts(6);
+  const runs = parts.flatMap((_, i) => partRuns(parts, i));
+  for (const file of files.filter(file => file !== 'game-studio.test.mjs')) {
+    const entry = path.join('tests', file);
+    assert.equal(runs.flat().filter(word => word === entry).length, 1, entry);
+  }
+  const studio = runs.filter(run => run.at(-1).endsWith('game-studio.test.mjs'));
+  const patterns = prefix =>
+    studio
+      .flat()
+      .filter(value => value.startsWith(prefix))
+      .map(value => value.slice(prefix.length))
+      .sort();
+  const skipped = patterns('--test-skip-pattern=');
+  const named = patterns('--test-name-pattern=');
+  assert.equal(studio.filter(run => run.some(word => word.startsWith('--test-skip-pattern='))).length, 1);
+  assert.deepEqual(skipped, named);
+  assert.equal(new Set(named).size, named.length);
+  assert.ok(named.length > 0);
+});
+
 test('software rendering budgets separate the four long workbench browser journeys', () => {
   const journeys = ['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs', 'asset-slots.test.mjs'];
   for (const total of [1, 2, 3, 4, 6]) {

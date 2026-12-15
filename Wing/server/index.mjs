@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { suggestRetroEdit } from './retro-advice.mjs';
+import { bonesGuide, describeBones } from './bones-guide.mjs';
+import { previewArtwork } from './bones-artwork.mjs';
+import { reviewMotion } from './retro-motion-review.mjs';
+import { proposeMotion } from './retro-motion.mjs';
+import {
+  commitSources,
+  createDraft,
+  editorProject,
+  planProfessionalFile,
+  planSources,
+  projectKey
+} from './retro-sources.mjs';
+import { queryLanguage, closeLanguage } from './retro-language.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,6 +84,17 @@ import {
   WorkspaceManager,
   writeJsonAtomic
 } from './workspace-manager.mjs';
+import { generateAgentBonesCharacter } from './bones-character.mjs';
+import {
+  previewRetarget,
+  prepareLayout,
+  exportBonesZip,
+  readRetroRig,
+  readRetroMotionSource,
+  RetroError,
+  saveRetroRig,
+  typeScriptMembers
+} from './retro-project.mjs';
 import {
   ENGINE_MINIMUM,
   ENGINE_MINIMUM_REASON,
@@ -194,6 +219,22 @@ function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
     });
     req.on('error', reject);
   });
+}
+
+// A closed dialog should release the image worker or model request immediately.
+async function retroPreview(res, run) {
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once('close', cancel);
+  try {
+    const result = await run(controller.signal);
+    if (!controller.signal.aborted) sendJson(res, 200, result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off('close', cancel);
+  }
 }
 
 function sendJson(res, status, payload) {
@@ -649,7 +690,10 @@ export async function createWingServer(options = {}) {
     if (!fs.existsSync(metaFile)) return null;
     // A modular project written by an earlier Wing gets the current engine declarations and types.
     if (!resolved.isTemplate) refreshTsToolingFiles(dir);
-    const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
+    const project = {
+      ...workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate),
+      projectKey: projectKey(resolved)
+    };
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
@@ -783,6 +827,7 @@ export async function createWingServer(options = {}) {
     .update(JSON.stringify([fs.realpathSync.native(gamesRoot), entry]))
     .digest('hex');
   const originDir = path.join(homeDir, 'preview-origins');
+  const drafts = new Map();
   const previewOptions = {
     workbenchPort: port,
     publicDir,
@@ -813,6 +858,9 @@ export async function createWingServer(options = {}) {
         res.writeHead(400).end();
         return;
       }
+      const owner = req.headers['x-wing-project-key'];
+      const ownerMatch = /^\/api\/projects\/([^/]+)/.exec(pathname);
+      if (owner !== undefined && ownerMatch) editorProject(workspace, ownerMatch[1], owner);
       // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
       // game previews. Opening the page there moves it to localhost on the same port, the same loopback server.
       if (req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document' && req.headers.host.startsWith('[')) {
@@ -1134,6 +1182,11 @@ export async function createWingServer(options = {}) {
       if (pathname === '/api/workspace/config' && req.method === 'POST') {
         const body = await readBodyJson(req);
         const out = workspace.setUserWorkspaceRoot(body.userWorkspaceRoot);
+        // A closed editor in the previous workspace can no longer release its preview using its old key.
+        for (const [alias, draft] of drafts) {
+          const current = workspace.resolveProject(draft.projectId);
+          if (!current || projectKey(current) !== draft.key) drafts.delete(alias);
+        }
         sendJson(res, 200, out);
         return;
       }
@@ -1159,6 +1212,7 @@ export async function createWingServer(options = {}) {
       if (forkMatch && req.method === 'POST') {
         const sourceId = forkMatch[1];
         const body = await readBodyJson(req);
+        if (owner !== undefined) editorProject(workspace, sourceId, owner);
         const forked = workspace.forkProject({
           sourceId,
           newTitle: body.title || '',
@@ -1231,8 +1285,47 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      const filesMatch = /^\/api\/projects\/([^/]+)\/files$/.exec(pathname);
-      if (filesMatch && req.method === 'GET') {
+      if (pathname === '/api/retro-advice' && req.method === 'POST') {
+        sendJson(res, 200, await suggestRetroEdit(await readBodyJson(req).catch(() => null), byok));
+        return;
+      }
+
+      const tsMembers = /^\/api\/projects\/([^/]+)\/ts-members$/.exec(pathname);
+      if (tsMembers && req.method === 'GET') {
+        const { dir } = editorProject(workspace, tsMembers[1], owner);
+        sendJson(res, 200, { members: typeScriptMembers(dir, engineDirOf(dir)) });
+        return;
+      }
+
+      const language = /^\/api\/projects\/([^/]+)\/ts-language$/.exec(pathname);
+      if (language && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        const source = editorProject(workspace, language[1], owner);
+        const key = projectKey(source);
+        const response = await queryLanguage({ key, dir: source.dir, engineDir: engineDirOf(source.dir), body });
+        editorProject(workspace, source.id, key);
+        sendJson(res, 200, response);
+        return;
+      }
+
+      const tsPreview = /^\/api\/projects\/([^/]+)\/ts-preview(?:\/([^/]+))?$/.exec(pathname);
+      if (tsPreview && !tsPreview[2] && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        const source = editorProject(workspace, tsPreview[1], owner);
+        sendJson(res, 200, { previewProjectId: createDraft(drafts, source, body) });
+        return;
+      }
+      if (tsPreview && tsPreview[2] && req.method === 'DELETE') {
+        const source = editorProject(workspace, tsPreview[1], owner);
+        if (drafts.get(tsPreview[2])?.key !== projectKey(source))
+          throw new RetroError(404, 'PREVIEW_UNKNOWN', '草稿预览已关闭。');
+        drafts.delete(tsPreview[2]);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      const filesMatch = /^\/api\/projects\/([^/]+)\/(files|ts-files)$/.exec(pathname);
+      if (filesMatch && filesMatch[2] === 'files' && req.method === 'GET') {
         const projectId = filesMatch[1];
         const dir = resolveProjectDir(projectId);
         sendJson(res, 200, {
@@ -1244,59 +1337,46 @@ export async function createWingServer(options = {}) {
       }
 
       if (filesMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(filesMatch[1]);
-        const body = await readBodyJson(req);
-        const relPath = String(body.filePath || '')
-          .replace(/\\/g, '/')
-          .replace(/^\/+/, '');
-        if (!relPath || relPath.includes('..')) {
-          sendJson(res, 400, { code: 'MODULE_PATH_INVALID', error: '非法模块文件路径' });
-          return;
-        }
-        const content = String(body.content ?? '');
-        if (relPath.endsWith('.ts')) {
-          const check = validateTypeScriptSyntax(relPath, content);
-          if (!check.ok) {
-            sendJson(res, 400, { code: 'MODULE_SYNTAX', error: `TypeScript 语法错误: ${check.errors[0]}` });
-            return;
+        const body = await readBodyJson(req).catch(() => null);
+        if (!body || typeof body !== 'object') throw new RetroError(400, 'MODULE_CONTENT_INVALID', '请提供模块内容。');
+        const source = editorProject(workspace, filesMatch[1], owner);
+        const batch = filesMatch[2] === 'ts-files';
+        const guarded = batch || owner !== undefined || Object.hasOwn(body, 'baseContent');
+        let plan;
+        if (guarded) {
+          if (jobs.runningFor(source.id)) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+          plan =
+            !batch && owner !== undefined && body.legacy === true
+              ? planProfessionalFile(source, body)
+              : planSources(source, batch ? body : { edits: [body] });
+        } else {
+          const relPath = String(body.filePath || '')
+            .replace(/\\/g, '/')
+            .replace(/^\/+/, '');
+          const content = String(body.content ?? '');
+          const parts = relPath.split('/');
+          const unsafe = parts.some(
+            (part, index) =>
+              !validSegment(part) ||
+              fs
+                .lstatSync(path.join(source.dir, ...parts.slice(0, index + 1)), { throwIfNoEntry: false })
+                ?.isSymbolicLink()
+          );
+          if (unsafe || relPath.includes('..')) throw new RetroError(400, 'MODULE_PATH_INVALID', '非法模块文件路径');
+          if (relPath.endsWith('.ts')) {
+            const check = validateTypeScriptSyntax(relPath, content);
+            if (!check.ok) throw new RetroError(400, 'MODULE_SYNTAX', 'TypeScript 语法错误 ' + check.errors[0]);
           }
+          plan = { files: { [relPath]: content }, added: new Set() };
         }
-        const absFile = path.resolve(target.dir, relPath);
-        if (!absFile.startsWith(path.resolve(target.dir))) {
-          sendJson(res, 400, { code: 'MODULE_PATH_OUTSIDE', error: '越界路径访问被拒绝' });
-          return;
+        const target = workspace.ensureWritableTarget(source.id);
+        const result = commitSources(target, plan, workspace, memory, loadProjectBundle);
+        if (target.autoForked) {
+          if (guarded) broadcast('project-created', { projectId: target.id });
+          else broadcast('project-forked', { sourceId: source.id, forked: target.forkedProject });
         }
-        fs.mkdirSync(path.dirname(absFile), { recursive: true });
-        fs.writeFileSync(absFile, content, 'utf8');
-        const metaPath = path.join(target.dir, 'wing.project.json');
-        if (fs.existsSync(metaPath)) {
-          try {
-            const projMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-            const nextRev = memory.nextRevision(target.id, projMeta.revision);
-            projMeta.revision = nextRev;
-            projMeta.updatedAt = new Date().toISOString();
-            fs.writeFileSync(metaPath, JSON.stringify(projMeta, null, 2) + '\n', 'utf8');
-            const tuningFile = path.join(target.dir, 'tuning.json');
-            const tuningDoc = fs.existsSync(tuningFile)
-              ? JSON.parse(fs.readFileSync(tuningFile, 'utf8'))
-              : { parameters: [] };
-            memory.saveRevisionSnapshot(target.id, {
-              revision: nextRev,
-              summary: `编辑模块 ${relPath}`,
-              code: bundleModularTsProject(target.dir),
-              tuning: tuningDoc
-            });
-          } catch {}
-        }
-        workspace.saveSnapshotBackup(target.id, `手动编辑模块 ${relPath}`);
-        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: relPath });
-        sendJson(res, 200, {
-          ok: true,
-          projectId: target.id,
-          autoForked: target.autoForked,
-          bundle: loadProjectBundle(target.id),
-          projects: listAllProjects()
-        });
+        broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: body.filePath });
+        sendJson(res, 200, result);
         return;
       }
 
@@ -1347,7 +1427,7 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-spine$/.exec(pathname);
+      const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-(spine|bones)$/.exec(pathname);
       if (genSpineMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = genSpineMatch;
         const target = ensureWritableTarget(rawProjectId);
@@ -1361,7 +1441,8 @@ export async function createWingServer(options = {}) {
           kind: 'spine2d',
           prompt: body.prompt || slotId
         };
-        const spineGen = await generateAgentSpineCharacter({
+        const generate = genSpineMatch[3] === 'bones' ? generateAgentBonesCharacter : generateAgentSpineCharacter;
+        const spineGen = await generate({
           projectId: target.id,
           projectDir: target.dir,
           slotId,
@@ -2299,19 +2380,115 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      if (pathname === '/api/retro/artwork-preview' && req.method === 'POST') {
+        const body = await readBodyJson(req, 17 * 1024 * 1024).catch(() => null);
+        try {
+          if (!body || Object.keys(body).length !== 1) throw Error('请选择一张透明背景的角色 PNG。');
+          await retroPreview(res, signal => previewArtwork(body.artwork, signal));
+        } catch (error) {
+          throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
+        }
+        return;
+      }
+      const motionMatch = /^\/api\/projects\/([^/]+)\/retro-motion$/.exec(pathname);
+      if (motionMatch && req.method === 'POST') {
+        const body = await readBodyJson(req, 8192).catch(() => null);
+        if (typeof body?.slotId !== 'string') throw new RetroError(400, 'MOTION_INVALID', '请先选择角色。');
+        const project = editorProject(workspace, motionMatch[1], owner);
+        const key = projectKey(project);
+        const rig = readRetroMotionSource(project, body.slotId);
+        await retroPreview(res, async signal => {
+          const draft = await proposeMotion(body, rig, byok, signal);
+          if (body.mode === 'ai') {
+            const current = editorProject(workspace, project.id, key);
+            if (readRetroMotionSource(current, body.slotId).version !== rig.version)
+              throw new RetroError(409, 'RIG_CONFLICT', '等待时角色已改变，请重新载入。');
+          }
+          return draft;
+        });
+        return;
+      }
+      const retargetMatch = /^\/api\/projects\/([^/]+)\/retro-retarget$/.exec(pathname);
+      if (retargetMatch && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        sendJson(res, 200, previewRetarget(editorProject(workspace, retargetMatch[1], owner), body));
+        return;
+      }
+      if (pathname === '/api/bones/guide' && req.method === 'GET') {
+        sendJson(res, 200, bonesGuide);
+        return;
+      }
+      const bonesExport = /^\/api\/projects\/([^/]+)\/export\/bones\.zip$/.exec(pathname);
+      if (bonesExport && req.method === 'GET') {
+        if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内导出角色。');
+        const project = editorProject(workspace, bonesExport[1], owner);
+        const params = parsedUrl.searchParams;
+        const bytes = exportBonesZip(project, params.get('slotId'), params.get('version'));
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': bytes.byteLength,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="character-bones.zip"'
+        });
+        res.end(bytes);
+        return;
+      }
+      const rigMatch = /^\/api\/projects\/([^/]+)\/retro-rig$/.exec(pathname);
+      if (rigMatch && req.method === 'GET') {
+        const view = parsedUrl.searchParams.get('view');
+        const guide = view === 'guide' || view === 'review';
+        if (guide && !owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内读取角色。');
+        const source = guide ? editorProject(workspace, rigMatch[1], owner) : workspace.requireProject(rigMatch[1]);
+        const rig = (guide ? readRetroMotionSource : readRetroRig)(source, parsedUrl.searchParams.get('slotId'));
+        if (view === 'review') {
+          const clip = parsedUrl.searchParams.get('clip');
+          if (!clip || rig.document.format !== 'egret.bones/1' || !Object.hasOwn(rig.document.animations, clip))
+            throw new RetroError(400, 'MOTION_INVALID', '请选择已保存的白鹭龙骨动作。');
+          sendJson(res, 200, { version: rig.version, clip, review: reviewMotion(rig, rig.document.animations[clip]) });
+          return;
+        }
+        sendJson(res, 200, guide ? describeBones(rig) : rig);
+        return;
+      }
+      if (rigMatch && req.method === 'POST') {
+        // Allow a 48 MiB ZIP with base64 and JSON overhead only on this endpoint.
+        const limit = (owner ? 65 : 25) * 1024 * 1024;
+        if (Number(req.headers['content-length']) > limit)
+          throw new RetroError(413, 'RIG_TOO_LARGE', '请求过大，独立角色包不能超过 48 MiB。');
+        const body = await readBodyJson(req, limit).catch(() => null);
+        if (body?.bonesArchive !== undefined && !owner)
+          throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内导入角色。');
+        const source = editorProject(workspace, rigMatch[1], owner);
+        const key = projectKey(source);
+        const result = await saveRetroRig(workspace, source.id, body, () => {
+          editorProject(workspace, source.id, key);
+          return jobs.runningFor(source.id);
+        });
+        const { projectId, slotId, autoForked } = result;
+        if (autoForked) broadcast('project-created', { projectId });
+        const url = projectSlots(workspace.requireProject(projectId).dir, projectId).slots.find(
+          s => s.id === slotId
+        ).url;
+        broadcast('slot-updated', { projectId, slotId, url, spine: true });
+        sendJson(res, 200, { ...result, projects: autoForked ? listAllProjects() : undefined });
+        return;
+      }
+
       const layoutMatch = /^\/api\/projects\/([^/]+)\/layout$/.exec(pathname);
       if (layoutMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(layoutMatch[1]);
+        const body = await readBodyJson(req).catch(() => null);
+        const source = editorProject(workspace, layoutMatch[1], owner);
+        // Browser editors use compare-and-set. Older non-browser tools use the original full-replacement route.
+        if ((owner !== undefined || req.headers.origin !== undefined) && !Object.hasOwn(body ?? {}, 'baseLayout'))
+          throw new RetroError(400, 'LAYOUT_BASE_REQUIRED', '请提供原始布局。');
+        const nextLayout = prepareLayout(source.dir, body);
+        const guarded = Object.hasOwn(body, 'baseLayout');
+        if (guarded && jobs.runningFor(source.id))
+          throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');
+        const target = guarded ? workspace.ensureWritableTarget(source.id) : ensureWritableTarget(source.id);
         const projectId = target.id;
-        const body = await readBodyJson(req);
-        const dir = target.dir;
-        const layoutPath = path.join(dir, 'layout.json');
-        const nextLayout = {
-          overrides: body.layout?.overrides || {},
-          props: Array.isArray(body.layout?.props) ? body.layout.props : [],
-          uiWidgets: Array.isArray(body.layout?.uiWidgets) ? body.layout.uiWidgets : []
-        };
-        fs.writeFileSync(layoutPath, JSON.stringify(nextLayout, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(path.join(target.dir, 'layout.json'), nextLayout);
+        if (guarded && target.autoForked) broadcast('project-created', { projectId });
         broadcast('layout-saved', { projectId, layout: nextLayout });
         sendJson(res, 200, {
           projectId,
@@ -2872,13 +3049,18 @@ export async function createWingServer(options = {}) {
         return;
       }
       if (
+        err instanceof RetroError ||
         err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
         err instanceof CanvasMarksError ||
         err instanceof RoadmapError
       ) {
-        sendJson(res, err.status, { code: err.code, error: err.message });
+        sendJson(res, err.status, {
+          code: err.code,
+          error: err.message,
+          filePath: err instanceof RetroError ? err.filePath : undefined
+        });
         return;
       }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
@@ -2917,7 +3099,15 @@ export async function createWingServer(options = {}) {
     hosts: ['127.0.0.1'],
     originFile: path.join(originDir, instance + '-local.json'),
     // A game an agent is still writing plays under its working name, for Wing's playtests.
-    resolveProject: id => orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir,
+    // Only the local read-only stage can resolve a draft. A workspace switch
+    // must not transplant an edit into a different game with the same name.
+    resolveEdit: id => drafts.get(id),
+    resolveProject(id) {
+      const draft = drafts.get(id);
+      if (!draft) return orchestrator.studioDir(id) ?? workspace.resolveProject(id)?.dir;
+      const current = workspace.resolveProject(draft.projectId);
+      return current && projectKey(current) === draft.key ? draft.dir : null;
+    },
     withHistory: true,
     frameAncestors() {
       const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
@@ -2963,6 +3153,8 @@ export async function createWingServer(options = {}) {
     films,
     desktop,
     async close() {
+      drafts.clear();
+      await closeLanguage();
       jobs.close();
       films.close();
       for (const client of wss.clients) client.terminate();

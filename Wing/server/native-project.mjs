@@ -39,7 +39,10 @@ function packagedAssets(root, entries) {
         if (!/^(?:private|node_modules|backups)$/i.test(item.name)) read(file, depth + 1);
         continue;
       }
-      const ext = /\.(png|jpg|jpeg|webp|wav|mp3|m4a|aac|ogg|glb|bin|json|atlas|txt|fnt|skel|rgba)$/i.exec(file)?.[0];
+      const ext =
+        /\.(png|jpg|jpeg|webp|wav|mp3|m4a|aac|ogg|glb|bin|bones\.json|sheet\.json|json|atlas|txt|fnt|skel|rgba)$/i.exec(
+          file
+        )?.[0];
       if (!ext || !item.isFile()) continue;
       const key = portableName(file) && file.length <= 512 ? file : 'assets/' + sha(file) + ext;
       if (names.has(key.toLowerCase())) throw new Error('原生资源文件重名 ' + file);
@@ -85,6 +88,22 @@ async function portableBoot(dir, id, version, assets, entries, mode, slots) {
     const file = resolve(boot.slots[slot.id]) ?? resolve(slot.file);
     if (!file) throw new Error('原生资源必须随包提供，请检查资源槽 ' + slot.id);
     boot.slots[slot.id] = file;
+    if (/\.bones\.json$/i.test(file)) {
+      // Native hosts resolve local bundle entries only. Remove preview-only paths.
+      const document = JSON.parse(entries[file]);
+      const meta = document._wingBonesMeta;
+      const bind = value => {
+        const name = resolve(typeof value === 'string' ? value.replace(/^\/games-live\/[^/]+\//, '') : value);
+        if (!name || !entries[name]) throw new Error('骨骼图集或贴图不在工程中 ' + slot.id);
+        return name;
+      };
+      if (document.format !== 'egret.bones/1' || !meta?.atlasUrl) throw Error('骨骼文件格式无效 ' + slot.id);
+      meta.atlasUrl = bind(meta.atlasUrl);
+      if (meta.textureUrl) meta.textureUrl = bind(meta.textureUrl);
+      if (meta.pageUrls) for (const name of Object.keys(meta.pageUrls)) meta.pageUrls[name] = bind(meta.pageUrls[name]);
+      delete meta.previewUrl;
+      entries[file] = Buffer.from(JSON.stringify(document));
+    }
   }
   return {
     ...boot,
@@ -106,11 +125,16 @@ function storeBoot(boot, entries) {
     entries['wing-boot.json'] = Buffer.from(text);
     return ['wing-boot.json'];
   }
+  return splitText(text, entries, 'wing-boot-');
+}
+
+function splitText(text, entries, prefix, first) {
+  const limit = 256 * 1024;
   const names = [];
   let part = '',
     bytes = 0;
   function flush() {
-    const name = 'wing-boot-' + names.length + '.txt';
+    const name = !names.length && first ? first : prefix + names.length + '.txt';
     names.push(name);
     entries[name] = Buffer.from(part);
     part = '';
@@ -195,10 +219,20 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const { name, orientation, version } = mobileSettings(dir);
   const slots = projectSlots(dir, id).slots;
   const boot = await portableBoot(dir, id, version, assets, entries, mode, slots);
+  // Read large skeletons lazily. Keep the first part at its original path so
+  // slot lookup and the package's list of files still have the same identity.
+  const boneChunks = [];
+  for (const file of new Set(Object.values(assets))) {
+    if (!/\.(?:bones\.json|atlas)$/i.test(file) || entries[file].length <= 256 * 1024) continue;
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(entries[file]);
+    const names = splitText(text, entries, 'wing-bones-' + boneChunks.length + '-', file);
+    (boot.bonesTextParts ??= {})[file] = names;
+    boneChunks.push(...names.slice(1));
+  }
   const bootFiles = storeBoot(boot, entries);
   const effects = await prepareEffects(boot.tables);
   entries[effects.path] = effects.bytes;
-  const assetNames = [...new Set([...Object.values(assets), ...bootFiles, effects.path])].sort();
+  const assetNames = [...new Set([...Object.values(assets), ...boneChunks, ...bootFiles, effects.path])].sort();
   const required = wingCapabilities(mode);
   // Prepared levels are authenticated against the original vertex streams.
   // Keep those bytes, and any loose binary assets outside the model slots.

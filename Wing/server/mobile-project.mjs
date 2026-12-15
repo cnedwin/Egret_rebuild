@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
 import { engineVersionOfDir } from './engine-versions.mjs';
-import { exportPlayableHtml } from './exporter.mjs';
+import { exportOrientation, exportPlayableHtml } from './exporter.mjs';
 import { gameIcon, readRelease, validateMobileIdentity } from './release-kit.mjs';
 import { decodePng } from './motionforge/lib/png.mjs';
 import { androidProject } from './mobile/android.mjs';
@@ -33,8 +33,7 @@ export function mobileSettings(projectDir) {
     name,
     version: release.version,
     versionCode,
-    orientation:
-      project.aspect === '9:16' || (!project.aspect && project.height > project.width) ? 'portrait' : 'landscape'
+    orientation: exportOrientation(project)
   };
 }
 

@@ -97,7 +97,8 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-async function askOnce(byok, userPrompt) {
+export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = [], signal) {
+  signal?.throwIfAborted();
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;
   const unavailable = new TableAdviceError(
@@ -109,6 +110,12 @@ async function askOnce(byok, userPrompt) {
   if (preferredBrain === 'local-cli' || preferredBrain === 'auto') {
     const [cli] = byok.resolveLocalClis(settings);
     if (cli) {
+      if (attachments.length)
+        throw new TableAdviceError(
+          400,
+          'IMAGE_UNSUPPORTED',
+          '当前本机助手只接收文字。请取消勾选画面或选择支持图片的主模型。'
+        );
       if (
         !['codex', 'claude'].includes(cli.id) ||
         !cli.binaryPath ||
@@ -117,8 +124,9 @@ async function askOnce(byok, userPrompt) {
         throw unavailable;
       const dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'wing-table-advice-'));
       try {
-        const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, SYSTEM + '\n\n' + userPrompt, dir, {
+        const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, systemPrompt + '\n\n' + userPrompt, dir, {
           textOnly: true,
+          signal,
           timeoutMs: TIMEOUT_MS,
           sandbox: codexSandboxMode(settings)
         });
@@ -140,12 +148,12 @@ async function askOnce(byok, userPrompt) {
   const provider = byok.pickAvailableLlm();
   if (!provider || (preferredBrain !== 'auto' && provider !== preferredBrain)) throw unavailable;
   const reply = await byok.generateMultimodalText({
-    systemPrompt: SYSTEM,
+    systemPrompt,
     userPrompt,
-    attachments: [],
+    attachments,
     providerOverride: provider,
     strictProvider: true,
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
   });
   if (!reply) throw unavailable;
   return reply.text;

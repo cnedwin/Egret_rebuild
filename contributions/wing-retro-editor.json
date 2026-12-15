@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/retro-advice.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/retro-project.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroAssistant.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroIcon.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroInspector.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroLayout.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroMembers.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroPreview.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroRig.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroSource.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroWorkspace.tsx",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-layout.ts",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-model.ts",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-view.ts",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig.css",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/retro-workspace.css",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-api.test.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-edit.test.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-layout.test.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-rig-model.test.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-stage.test.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/verify-retro.mjs",
+      "originRole": "First-party Wing Retro editor, stage integration and regression checks for UI, skeletal animation and TypeScript drafts. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

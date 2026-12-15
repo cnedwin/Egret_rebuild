@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Review a gesture, layer live motion and take a Wing character between projects",
+    "body": "Inspect available bones and actions through the agent guide, refine a joint on a copy and jump to sampled motion warnings. Egret Bones adds masked layers, state selection, real-time constraints and shared geometry for matching poses. Save a character as a ZIP with an offline viewer, then import it into another project."
+  },
+  "zh": {
+    "title": "白鹭龙骨支持动作精修、实时约束和独立角色包",
+    "body": "助手可以查询角色已有的骨骼和动作，在副本里精修关节。编辑器可定位抽检异常。游戏中可切换动作状态、分层叠加、实时约束骨骼，并在相同姿势间共享几何数据。导出的 ZIP 可离线预览，也能带到另一工程继续编辑。"
+  }
+}

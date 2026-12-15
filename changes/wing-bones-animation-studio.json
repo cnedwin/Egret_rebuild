@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Refine overlapping artwork, transfer motion and edit expressions in Wing",
+    "body": "Review sleeve and hem cuts before binding. Transfer actions across compatible skeletons with different names, bake secondary motion into editable rotation keys and play timed expressions over an actor’s current animation. Custom portrait ratios are preserved in mobile exports and the game canvas resists accidental text selection."
+  },
+  "zh": {
+    "title": "Wing 支持遮挡补绘、异名动作迁移、物理跟随和表情编辑",
+    "body": "绑定前可调整贴身衣袖和衣摆的分界。不同名称的兼容骨架可复用动作，物理跟随可烘焙为旋转关键帧。游戏中可在当前动作上叠加定时表情。移动端导出可识别自定义竖屏比例，游戏画布也可避免误触发文字选择。"
+  }
+}

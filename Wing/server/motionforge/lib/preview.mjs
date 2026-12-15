@@ -14,7 +14,7 @@ export function evaluatorScript() {
       .replace(/^export (?=(?:async )?function |const |class |let )/gm, '')
       .replace(/^export \{[^}]*\};?\s*$/gm, '')
   );
-  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig };\n})();`;
+  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig, createBonesRig };\n})();`;
 }
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const escape = text =>
@@ -45,7 +45,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 260px;min-height:calc(100v
 @media (max-width:720px){main{grid-template-columns:1fr}}
 #stage{width:100%;height:100%;min-height:360px;display:block;background:var(--stage);touch-action:none}
 aside{border-left:1px solid var(--line);padding:12px 16px;display:flex;flex-direction:column;gap:12px}
-button,select,input{font:inherit;color:inherit}
+button,select,input{font:inherit;color:inherit}select{min-width:0;background:var(--panel)}
 .clips{display:flex;flex-wrap:wrap;gap:6px}.clips button{padding:4px 10px;border:1px solid var(--line);background:transparent;border-radius:6px;cursor:pointer}
 .clips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 label{display:flex;justify-content:space-between;gap:8px;align-items:center}input[type=range]{width:100%}
@@ -62,6 +62,8 @@ label{display:flex;justify-content:space-between;gap:8px;align-items:center}inpu
 <div class="row"><button id="play">Pause</button><button id="step-back" aria-label="Previous frame">‹ frame</button><button id="step" aria-label="Next frame">frame ›</button><button id="capture">Save frame</button></div>
 <label>Time <span id="time">0.000 s</span></label>
 <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+<label>Skin <select id="skin"></select></label>
+<label>Expression <select id="expression"></select></label>
 <label>Speed <select id="speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
 <label>Zoom <input id="zoom" type="range" min="25" max="400" value="100" aria-label="Zoom"></label>
 <label><span>Loop clip</span><input id="loop" type="checkbox" checked></label>
@@ -74,15 +76,27 @@ label{display:flex;justify-content:space-between;gap:8px;align-items:center}inpu
 ${evaluatorScript()}
 const DATA = ${json(data)};
 const canvas = document.getElementById('stage'), context = canvas.getContext('2d');
-const atlas = MotionForgePose.parseAtlas(DATA.atlas), rig = MotionForgePose.createRig(DATA.skeleton, atlas);
+const atlas = MotionForgePose.parseAtlas(DATA.atlas);
+const nativeBones = DATA.skeleton.format === 'egret.bones/1';
+const rig = nativeBones ? MotionForgePose.createBonesRig(DATA.skeleton, atlas) : MotionForgePose.createRig(DATA.skeleton, atlas);
 const pages = atlas.pages.map(page => { const image = new Image(); image.src = DATA.images[page.name]; return image; });
 const clips = rig.animations;
-let clip = clips.find(c => c.name === DATA.idle) ?? clips[0], time = 0, playing = true, last = performance.now(), log = [];
+let clip = clips.find(c => c.name === DATA.idle) ?? clips[0] ?? { name: '', duration: 0 }, time = 0, playing = true, last = performance.now(), log = [];
 const ui = id => document.getElementById(id);
-ui('summary').textContent = rig.bones.length + ' bones · ' + clips.length + ' clips · Spine ' + (DATA.skeleton.skeleton?.spine ?? '');
+ui('summary').textContent = rig.bones.length + ' bones · ' + clips.length + ' clips · ' + (nativeBones ? 'Egret Bones 1' : 'Spine ' + (DATA.skeleton.skeleton?.spine ?? ''));
+function choices(id, names, initial) {
+  const select = ui(id);
+  for (const name of names) select.add(new Option(name || 'Default', name));
+  select.value = initial;
+  if (names.length < 2) select.parentElement.style.display = 'none';
+  return select;
+}
+const skin = choices('skin', rig.skins, rig.skins.includes('default') ? 'default' : rig.skins[0] ?? '');
+const expression = choices('expression', ['', ...(rig.expressions ?? [])], '');
+if (!clips.length) ui('clips').textContent = 'Setup pose';
 for (const c of clips) {
   const button = document.createElement('button');
-  button.textContent = DATA.labels[c.name] ? DATA.labels[c.name] + ' (' + c.name + ')' : c.name;
+  button.textContent = Object.hasOwn(DATA.labels, c.name) && DATA.labels[c.name] ? DATA.labels[c.name] + ' (' + c.name + ')' : c.name;
   button.onclick = () => { clip = c; time = 0; log = []; ui('loop').checked = DATA.loops.includes(c.name) || c.name === DATA.idle; select(); };
   button.dataset.name = c.name;
   ui('clips').append(button);
@@ -92,18 +106,98 @@ select();
 const blends = { normal: 'source-over', additive: 'lighter', multiply: 'multiply', screen: 'screen' };
 function size() { const ratio = devicePixelRatio || 1, box = canvas.getBoundingClientRect(); canvas.width = Math.max(1, box.width * ratio); canvas.height = Math.max(1, box.height * ratio); }
 addEventListener('resize', size); size();
+// Keep the view stable as the actor moves. An Egret document may omit
+// its origin; in that case the resting artwork locates the character.
+function frameBounds() {
+  const info = DATA.skeleton.skeleton ?? {};
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  if (nativeBones && (info.x == null || info.y == null || !info.width || !info.height)) {
+    for (const { positions: p } of rig.pose({ skin: skin.value || undefined }).draws) {
+      for (let i = 0; i < p.length; i += 2) {
+        x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
+        y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
+      }
+    }
+  }
+  const width = info.width || (x1 > x0 ? x1 - x0 : 400), height = info.height || (y1 > y0 ? y1 - y0 : 400);
+  const x = info.x == null && x1 > x0 ? (x0 + x1) / 2 : (info.x ?? 0) + (info.width ?? 0) / 2;
+  const y = info.y == null && y1 > y0 ? (y0 + y1) / 2 : (info.y ?? 0) + (info.height ?? 0) / 2;
+  return { x, y, width, height };
+}
+const bounds = frameBounds();
+// Tint the UV footprint, not the whole atlas for every triangle. Most sprites
+// are white with straight alpha and use the original image without a readback.
+// Cache by crop and 8-bit tint, bounded even for animated color timelines.
+const tints = new Map();
+let tintArea = 0;
+function tintedRegion(page, item) {
+  const pma = atlas.pages[item.page].pma;
+  const [r, g, b] = item.color;
+  if (!pma && r === 1 && g === 1 && b === 1) return null;
+  const pw = page.naturalWidth, ph = page.naturalHeight, uv = item.uvs;
+  let left = pw, top = ph, right = 0, bottom = 0;
+  for (let i = 0; i < uv.length; i += 2) {
+    const x = uv[i] * pw, y = uv[i + 1] * ph;
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  const x = Math.max(0, Math.floor(left) - 1), y = Math.max(0, Math.floor(top) - 1);
+  const width = Math.min(pw, Math.ceil(right) + 1) - x, height = Math.min(ph, Math.ceil(bottom) + 1) - y;
+  if (!(width > 0 && height > 0)) return null;
+  const key = [item.page, x, y, width, height, Math.round(255*r), Math.round(255*g), Math.round(255*b)].join(':');
+  const hit = tints.get(key);
+  if (hit) { tints.delete(key); tints.set(key, hit); return hit; }
+  const area = width * height;
+  while (tints.size && (tintArea + area > 4194304 || tints.size >= 128)) {
+    const oldest = tints.keys().next().value;
+    tintArea -= tints.get(oldest).area;
+    tints.delete(oldest);
+  }
+  const image = document.createElement('canvas');
+  image.width = width; image.height = height;
+  const ctx = image.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(page, -x, -y);
+  // Canvas returns straight RGBA for the encoded samples. A PMA atlas
+  // stores an additional alpha factor in its RGB. Undo it once before tint.
+  const rows = Math.max(1, Math.floor(262144 / width));
+  for (let row = 0; row < height; row += rows) {
+    const block = ctx.getImageData(0, row, width, Math.min(rows, height - row)), pixels = block.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const scale = pma ? 255 / Math.max(1, pixels[i + 3]) : 1;
+      pixels[i] = Math.min(255, pixels[i] * scale) * r;
+      pixels[i + 1] = Math.min(255, pixels[i + 1] * scale) * g;
+      pixels[i + 2] = Math.min(255, pixels[i + 2] * scale) * b;
+    }
+    ctx.putImageData(block, 0, row);
+  }
+  const tile = { image, x, y, area };
+  tints.set(key, tile); tintArea += area;
+  return tile;
+}
 function draw() {
-  const pose = rig.pose({ animation: clip.name, time });
-  const w = canvas.width, h = canvas.height, info = DATA.skeleton.skeleton ?? {};
-  const fit = Math.min(w / Math.max(1, (info.width || 400) * 1.3), h / Math.max(1, (info.height || 400) * 1.3)) * ui('zoom').value / 100;
+  const options = { animation: clip.name || undefined, time: Math.fround(time), skin: skin.value || undefined };
+  let pose;
+  try {
+    pose = rig.pose({ ...options, expression: expression.value || undefined });
+  } catch (error) {
+    if (error.code !== 'EXPRESSION_OVERFLOW') throw error;
+    expression.value = '';
+    pose = rig.pose(options);
+  }
+  const w = canvas.width, h = canvas.height;
+  const fit = Math.min(w / Math.max(1, bounds.width * 1.3), h / Math.max(1, bounds.height * 1.3)) * ui('zoom').value / 100;
   context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h);
-  const cx = w / 2 - ((info.x ?? 0) + (info.width ?? 0) / 2) * fit * (ui('mirror').checked ? -1 : 1), cy = h / 2 + ((info.y ?? 0) + (info.height ?? 0) / 2) * fit;
+  const cx = w / 2 - bounds.x * fit * (ui('mirror').checked ? -1 : 1), cy = h / 2 + bounds.y * fit;
   const sx = fit * (ui('mirror').checked ? -1 : 1), sy = -fit;
   for (const item of pose.draws) {
     const page = pages[item.page]; if (!page.complete || !page.naturalWidth) continue;
     context.globalAlpha = item.color[3]; context.globalCompositeOperation = blends[item.blend] ?? 'source-over';
     const p = item.positions, uv = item.uvs, t = item.triangles, pw = page.naturalWidth, ph = page.naturalHeight;
-    for (let i = 0; i < t.length; i += 3) {
+    const tile = tintedRegion(page, item);
+    // A region is an affine quad. Clip it once so translucent pixels on
+    // its diagonal do not receive opacity twice.
+    const quad = item.type === 'region';
+    for (let i = 0; i < t.length; i += quad ? 6 : 3) {
       const [a, b, c] = [t[i], t[i + 1], t[i + 2]];
       const X = [a, b, c].map(k => cx + p[k * 2] * sx), Y = [a, b, c].map(k => cy + p[k * 2 + 1] * sy);
       const U = [a, b, c].map(k => uv[k * 2] * pw), V = [a, b, c].map(k => uv[k * 2 + 1] * ph);
@@ -111,12 +205,18 @@ function draw() {
       // The affine map from the page triangle to the screen triangle, the triangle grown half a pixel against seams.
       const m11 = ((X[1] - X[0]) * (V[2] - V[0]) - (X[2] - X[0]) * (V[1] - V[0])) / d, m21 = ((X[2] - X[0]) * (U[1] - U[0]) - (X[1] - X[0]) * (U[2] - U[0])) / d;
       const m12 = ((Y[1] - Y[0]) * (V[2] - V[0]) - (Y[2] - Y[0]) * (V[1] - V[0])) / d, m22 = ((Y[2] - Y[0]) * (U[1] - U[0]) - (Y[1] - Y[0]) * (U[2] - U[0])) / d;
-      const ox = (X[0] + X[1] + X[2]) / 3, oy = (Y[0] + Y[1] + Y[2]) / 3;
       context.save(); context.beginPath();
-      for (let k = 0; k < 3; k++) { const dx = X[k] - ox, dy = Y[k] - oy, l = Math.hypot(dx, dy) || 1; context.lineTo(X[k] + dx / l * 0.5, Y[k] + dy / l * 0.5); }
+      if (quad) {
+        for (let k = 0; k < 4; k++) context.lineTo(cx + p[k * 2] * sx, cy + p[k * 2 + 1] * sy);
+      } else {
+        const ox = (X[0] + X[1] + X[2]) / 3, oy = (Y[0] + Y[1] + Y[2]) / 3;
+        for (let k = 0; k < 3; k++) { const dx = X[k] - ox, dy = Y[k] - oy, l = Math.hypot(dx, dy) || 1; context.lineTo(X[k] + dx / l * 0.5, Y[k] + dy / l * 0.5); }
+      }
       context.closePath(); context.clip();
       context.setTransform(m11, m12, m21, m22, X[0] - m11 * U[0] - m21 * V[0], Y[0] - m12 * U[0] - m22 * V[0]);
-      context.drawImage(page, 0, 0); context.restore();
+      if (tile) context.drawImage(tile.image, tile.x, tile.y);
+      else context.drawImage(page, 0, 0);
+      context.restore();
     }
     if (ui('mesh').checked) {
       context.save(); context.globalAlpha = 0.7; context.globalCompositeOperation = 'source-over'; context.strokeStyle = '#e0457b'; context.lineWidth = 1; context.beginPath();
@@ -139,6 +239,7 @@ function frame(now) {
       const before = time; time += delta;
       if (time >= clip.duration) { if (ui('loop').checked) time %= clip.duration; else { time = clip.duration; playing = false; ui('play').textContent = 'Play'; } }
       for (const event of rig.events({ animation: clip.name, from: before, to: time, loop: time < before })) log.push(event.name + ' @' + event.time.toFixed(2));
+      if (log.length > 4) log = log.slice(-4);
     }
   }
   draw(); requestAnimationFrame(frame);
@@ -147,7 +248,7 @@ ui('play').onclick = () => { playing = !playing; if (playing && time >= clip.dur
 ui('step').onclick = () => { playing = false; ui('play').textContent = 'Play'; time = Math.min(clip.duration, time + 1 / 60); };
 ui('step-back').onclick = () => { playing = false; ui('play').textContent = 'Play'; time = Math.max(0, time - 1 / 60); };
 ui('scrub').oninput = event => { playing = false; ui('play').textContent = 'Play'; time = event.target.value / 1000 * clip.duration; };
-ui('capture').onclick = () => { const link = document.createElement('a'); link.download = clip.name + '-' + time.toFixed(3) + '.png'; link.href = canvas.toDataURL('image/png'); link.click(); };
+ui('capture').onclick = () => { const link = document.createElement('a'); link.download = (clip.name || 'setup') + '-' + time.toFixed(3) + '.png'; link.href = canvas.toDataURL('image/png'); link.click(); };
 globalThis.__motionforge = { rig, seek(name, seconds) { clip = clips.find(c => c.name === name) ?? clip; time = seconds; playing = false; select(); draw(); }, clips: clips.map(c => c.name) };
 requestAnimationFrame(frame);
 </script>

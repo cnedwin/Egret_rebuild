@@ -307,13 +307,13 @@ function yawTimelines(keys, meshes, profile, scale) {
  * @param {object} manifest - `{width, height, parts}` of separated parts, back to front (see the art reference).
  * @param {(file: string) => {width:number,height:number,data:Uint8Array}} readPart - a part's RGBA image.
  * @param {{events?: object, animations: object, headYaw?: object}} motion - compiled motion.
- * @param {{scale: number, stem: string, spine?: '4.3'|'4.1'}} options
+ * @param {{scale: number, stem: string, spine?: '4.3'|'4.1', native?: boolean}} options
  * @returns {{skeleton: object, files: Map<string, Uint8Array|string>, bones: number, clips: number}}
  */
-export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3' }) {
+export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3', native = false }) {
   if (!finite(scale) || scale <= 0) fail('scale must be positive');
   if (!/^[a-z][a-z0-9_-]{0,63}$/.test(stem)) fail('the name uses lowercase ASCII letters, digits, - and _');
-  if (!(spine in SPINE_HEADERS)) fail('Spine target must be 4.3 or 4.1');
+  if (!native && !(spine in SPINE_HEADERS)) fail('Spine target must be 4.3 or 4.1');
   const parts = manifest.parts;
   if (!Array.isArray(parts) || !parts.length) fail('the part manifest is empty');
   const ordered = orderBones(parts);
@@ -433,9 +433,9 @@ export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3
     bottom = Math.max(...parts.map(p => p.top + p.height));
   const [x, y] = delta([left, bottom], origin, scale);
   const skeleton = {
+    ...(native ? { format: 'egret.bones/1' } : {}),
     skeleton: {
-      spine: SPINE_HEADERS[spine],
-      images: './images/',
+      ...(native ? {} : { spine: SPINE_HEADERS[spine], images: './images/' }),
       fps: 30,
       x,
       y,
@@ -450,6 +450,8 @@ export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3
   };
   const files = new Map();
   for (const [file, bytes] of packTextures(textures, stem)) files.set('runtime/' + file, bytes);
+  // Native projects publish the document with Wing metadata after playback QA. They only need the atlas pages.
+  if (native) return { skeleton, files, bones: bones.length, clips: Object.keys(animations).length };
   const text = JSON.stringify(skeleton, null, 2) + '\n';
   files.set('runtime/' + stem + '.json', text);
   files.set('editor/' + stem + '.json', text);

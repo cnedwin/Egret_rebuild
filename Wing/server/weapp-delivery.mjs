@@ -24,7 +24,7 @@ async function miniGameArchive(options, platform) {
   // Iterating the set also visits newly linked assets, once each.
   for (const name of shipped) {
     const picture = /\.webp$/i.test(name);
-    if ((!picture && !/\.(?:sheet|spine)\.json$/i.test(name)) || projectOnly(name)) continue;
+    if ((!picture && !/\.(?:sheet|spine|bones)\.json$/i.test(name)) || projectOnly(name)) continue;
     if (!name.split('/').every(validSegment)) throw Error('Invalid WeChat asset reference');
     const source = fs.realpathSync(path.join(base, name));
     const relative = path.relative(base, source);
