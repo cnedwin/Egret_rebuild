@@ -173,6 +173,7 @@ export async function mountBones({ egret, engine, nativeTextures, parent, skelet
       play: actor.play,
       setSkin: actor.setSkin,
       setAttachment: actor.setAttachment,
+      setExpression: actor.setExpression,
       dispose,
       get complete() {
         return actor.complete;

@@ -41,7 +41,13 @@ export type Playback = {
   pages: { name: string; filter: string[]; pma: boolean }[];
   animations: { name: string; duration: number }[];
   attach?: (images: HTMLImageElement[]) => void;
-  pose: (options?: { animation?: string; time?: number; skin?: string; mix?: Mix & { time: number } }) => {
+  pose: (options?: {
+    animation?: string;
+    time?: number;
+    skin?: string;
+    expression?: string;
+    mix?: Mix & { time: number };
+  }) => {
     draws: Draw[];
     bones: Transform[];
   };
@@ -228,7 +234,8 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       doc = source.document,
       ghost = 0,
       skin = '',
-      mix?: Mix
+      mix?: Mix,
+      expression?: string
     ): Frame {
       if (current !== animations || currentDoc !== doc) {
         if (!load || !nativeRig(doc)) throw new Error('旧版角色仅供预览。');
@@ -255,6 +262,7 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
           animation: clip,
           time: sampleTime(seconds),
           skin: skin || undefined,
+          expression,
           mix:
             mix && other
               ? { ...mix, time: sampleTime(duration > 0 ? (seconds * other.duration) / duration : seconds) }

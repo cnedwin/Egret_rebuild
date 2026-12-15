@@ -14,6 +14,8 @@ import {
 import { ClipCreator, CreateRig, RetargetPanel, type RetargetResult } from './retro-rig-assets';
 import { MeshOverlay, type MeshSelection } from './retro-rig-mesh';
 import { RetroRigPanel, type RigPanel } from './retro-rig-panel';
+import { SpringPanel } from './retro-rig-spring';
+import { ExpressionPanel } from './retro-rig-expression';
 import { MotionPanel, type MotionDraft } from './retro-rig-motion';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
@@ -408,6 +410,7 @@ function RigEditor({
   const [mesh, setMesh] = useState<MeshSelection | null>(null);
   const [retarget, setRetarget] = useState(false);
   const [motion, setMotion] = useState(false);
+  const [spring, setSpring] = useState(false);
   const [creatingClip, setCreatingClip] = useState<'empty' | 'copy' | null>(null);
   const [panel, setPanel] = useState<RigPanel | null>(null);
   const [anchor, setAnchor] = useState<Cursor | null>(null);
@@ -626,7 +629,15 @@ function RigEditor({
     } else if (command.type === 'add' || command.type === 'rename') next = { ...cursor, bone: command.name };
     remember(snapshot);
     setSnapshot({ rig, data: rig.animations, cursor: next, commands });
-    setHint(command.type === 'clip' ? '已创建动作「' + command.name + '」，编辑后请保存。' : '');
+    setHint(
+      command.type === 'clip'
+        ? '已创建动作「' + command.name + '」，编辑后请保存。'
+        : command.type === 'expression'
+          ? '已更新表情「' + command.name + '」。保存后可用 wing.setExpression 调用。'
+          : command.type === 'removeExpression'
+            ? '已移除表情「' + command.name + '」。可撤销或保存。'
+            : ''
+    );
     setAnchor(null);
     setPanel(null);
   }
@@ -936,6 +947,24 @@ function RigEditor({
   }
   return (
     <div className="rr-editor" onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+      {spring && (
+        <SpringPanel
+          doc={doc}
+          animations={data}
+          clip={clip}
+          bone={bone}
+          atlasText={source.atlasText}
+          close={() => setSpring(false)}
+          apply={next => {
+            if (writeLocked) return;
+            commit(next, { ...cursor, time: 0, channel: 'rotate' });
+            setAnchor(null);
+            setSpring(false);
+            setPlaying(true);
+            setHint('已将跟随动作烘焙到旋转轨道。可撤销或保存。');
+          }}
+        />
+      )}
       {motion && (
         <MotionPanel
           source={source}
@@ -1058,6 +1087,28 @@ function RigEditor({
               >
                 动作重定向
               </button>
+            </div>
+            <div className="rr-row rr-structure">
+              <button
+                type="button"
+                data-testid="retro-spring"
+                disabled={writeLocked || !parentByName.get(bone)}
+                title={parentByName.get(bone) ? '让当前骨骼跟随父骨骼的运动' : '请选择一根有父级的骨骼'}
+                onClick={() => {
+                  setPlaying(false);
+                  setSpring(true);
+                }}
+              >
+                物理跟随
+              </button>
+              <ExpressionPanel
+                doc={doc}
+                source={source}
+                bone={bone}
+                disabled={writeLocked}
+                onOpen={() => setPlaying(false)}
+                apply={applyCommand}
+              />
             </div>
           </>
         )}

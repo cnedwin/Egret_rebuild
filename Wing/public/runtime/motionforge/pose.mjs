@@ -144,6 +144,78 @@ export function createBonesRig(document, atlas) {
   return Object.freeze({ ...rig, pages: deepFreeze(pages.pages.map(page => ({ ...page }))) });
 }
 
+// Expressions are sparse overlays, never clips. Compile names to indices once,
+// keeping no writable references to the authored expression data.
+export function compileExpressions({ expressions = {}, bones, slots = [], skins = [] }) {
+  const result = new Map();
+  if (!isPlainObject(expressions) || Object.keys(expressions).length > 128)
+    fail('expressions', 'expected at most 128 named expressions');
+  if (!Object.keys(expressions).length) return result;
+  const boneIndex = new Map(bones.map((b, i) => [b.name, i]));
+  const slotIndex = new Map(slots.map((s, i) => [s.name, i]));
+  const parts = skins.find(s => s.name === 'default')?.attachments ?? {};
+  for (const [name, entry] of Object.entries(expressions)) {
+    const where = 'expression ' + name;
+    if (
+      !name ||
+      name.trim() !== name ||
+      name.length > 80 ||
+      /[\x00-\x1f\x7f]/.test(name) ||
+      Object.hasOwn(Object.prototype, name) ||
+      !isPlainObject(entry)
+    )
+      fail(where, 'invalid expression');
+    checkKeys(entry, ['bones', 'attachments'], where);
+    const { bones: targets = {}, attachments = {} } = entry;
+    if (!isPlainObject(targets) || !isPlainObject(attachments)) fail(where, 'expected bone and attachment maps');
+    const count = Object.keys(targets).length + Object.keys(attachments).length;
+    if (!count || count > 64) fail(where, 'expected 1–64 targets');
+    const switches = Object.entries(attachments).map(([slot, key]) => {
+      const index = slotIndex.get(slot);
+      if (
+        index === undefined ||
+        (key !== null && (typeof key !== 'string' || !Object.hasOwn(parts, slot) || !Object.hasOwn(parts[slot], key)))
+      )
+        fail(where, 'unknown default skin attachment for ' + slot);
+      return [index, key];
+    });
+    const offsets = Object.entries(targets).map(([bone, delta]) => {
+      if (!boneIndex.has(bone) || !isPlainObject(delta) || !Object.keys(delta).length)
+        fail(where, 'invalid bone ' + bone);
+      checkKeys(delta, ['x', 'y', 'rotate', 'scaleX', 'scaleY'], where);
+      for (const [field, value] of Object.entries(delta)) {
+        if (
+          !Number.isFinite(value) ||
+          (field.startsWith('scale') ? value < 0 || value > 8 : Math.abs(value) > (field === 'rotate' ? 360 : 100000))
+        )
+          fail(where, 'invalid ' + field);
+      }
+      return {
+        base: boneIndex.get(bone) * CHANNELS,
+        x: delta.x ?? 0,
+        y: delta.y ?? 0,
+        rotate: delta.rotate ?? 0,
+        scaleX: delta.scaleX ?? 1,
+        scaleY: delta.scaleY ?? 1
+      };
+    });
+    // Scales multiply down a chain, not between siblings. The inexpensive
+    // all-target bound avoids a hierarchy pass for normal expressions.
+    const bound = offsets.reduce((n, d) => n * Math.max(1, d.scaleX, d.scaleY), 1);
+    if (!Number.isFinite(Math.fround(bound))) {
+      const gains = new Float64Array(bones.length).fill(1);
+      for (const d of offsets) gains[d.base / CHANNELS] = Math.max(d.scaleX, d.scaleY);
+      for (let i = 0; i < bones.length; i++) {
+        const parent = boneIndex.get(bones[i].parent);
+        if (parent !== undefined) gains[i] *= gains[parent];
+        if (!Number.isFinite(Math.fround(gains[i]))) fail(where, 'combined scale exceeds the float32 range');
+      }
+    }
+    result.set(name, { switches, offsets });
+  }
+  return result;
+}
+
 function compileRig(skeletonJson, atlas, native) {
   if (!isPlainObject(skeletonJson)) throw new TypeError('createRig: the skeleton must be a parsed JSON object');
   const atlasData = typeof atlas === 'string' ? parseAtlas(atlas) : atlas;
@@ -156,7 +228,16 @@ function compileRig(skeletonJson, atlas, native) {
   refuseConstraints(skeletonJson, 'skeleton file');
   checkKeys(
     skeletonJson,
-    ['skeleton', 'bones', 'slots', 'skins', 'animations', 'events', ...Object.keys(CONSTRAINT_KEYS)],
+    [
+      'skeleton',
+      'bones',
+      'slots',
+      'skins',
+      'animations',
+      'events',
+      ...(native ? ['expressions'] : []),
+      ...Object.keys(CONSTRAINT_KEYS)
+    ],
     'skeleton file'
   );
 
@@ -187,7 +268,8 @@ function compileRig(skeletonJson, atlas, native) {
     setup[base + SHEAR_Y] = bone.shearY;
   });
 
-  const context = { info, bones, slots, slotIndex, skins, animations, setup, eventDefinitions };
+  const expressions = native ? compileExpressions(skeletonJson) : undefined;
+  const context = { info, bones, slots, slotIndex, skins, animations, setup, eventDefinitions, expressions };
 
   const definitions = deepFreeze(
     [...eventDefinitions.values()].map(definition => ({
@@ -221,6 +303,7 @@ function compileRig(skeletonJson, atlas, native) {
     // Check a wardrobe choice against compiled lookups without sampling a whole pose.
     ...(native
       ? {
+          expressions: deepFreeze([...expressions.keys()]),
           canSetAttachment(slotName, key, skin = 'default') {
             const slot = slotIndex.get(slotName);
             return (
@@ -242,7 +325,7 @@ function compileRig(skeletonJson, atlas, native) {
      * Poses the skeleton.
      *
      * @param {{animation?: string, time?: number, skin?: string, x?: number, y?: number, scaleX?: number,
-     *   scaleY?: number, attachments?: Record<string, string | null>,
+     *   scaleY?: number, attachments?: Record<string, string | null>, expression?: string,
      *   mix?: {animation: string, time?: number, alpha: number}}} [options]
      * @returns {{bones: PoseBone[], draws: PoseDraw[]}}
      */
@@ -1050,6 +1133,10 @@ function finiteOption(options, key, fallback, where) {
   return value;
 }
 
+function expressionOverflow() {
+  throw Object.assign(new RangeError('Expression exceeds the float32 pose range'), { code: 'EXPRESSION_OVERFLOW' });
+}
+
 function evaluatePose(context, options) {
   const where = 'rig.pose';
   if (!isPlainObject(options)) throw new TypeError(`${where}: options must be an object`);
@@ -1083,6 +1170,19 @@ function evaluatePose(context, options) {
       locals[i] += delta * alpha;
     }
   }
+
+  // Apply after clip blending so a facial gesture follows the moving head.
+  const expression = context.expressions?.get(options.expression);
+  if (context.expressions && options.expression != null && !expression)
+    throw new Error('Unknown expression: ' + options.expression);
+  if (expression)
+    for (const { base, x, y, rotate, scaleX, scaleY } of expression.offsets) {
+      locals[base + X] += x;
+      locals[base + Y] += y;
+      locals[base + ROTATION] += rotate;
+      locals[base + SCALE_X] *= scaleX;
+      locals[base + SCALE_Y] *= scaleY;
+    }
 
   // World transforms.
   const world = new Float64Array(bones.length * 6);
@@ -1127,6 +1227,7 @@ function evaluatePose(context, options) {
       wx = pa * lx + pb * ly + world[p + 4];
       wy = pc * lx + pd * ly + world[p + 5];
     }
+    if (expression && !Number.isFinite(a + b + c + d + wx + wy)) expressionOverflow();
     world.set([a, b, c, d, wx, wy], i * 6);
     poseBones[i] = {
       name: bones[i].name,
@@ -1185,6 +1286,8 @@ function evaluatePose(context, options) {
     }
   }
 
+  // Releasing an expression reveals the current wardrobe or animation again.
+  if (expression) for (const [slot, key] of expression.switches) attachments[slot] = key;
   const draws = [];
   for (let position = 0; position < slots.length; position++) {
     const slotIndex = order === null ? position : order[position];
@@ -1199,7 +1302,7 @@ function evaluatePose(context, options) {
     const positions = new Float32Array(record.vertexCount * 2);
     if (record.type === 'region') {
       const w = slot.bone * 6;
-      transformPoints(record.local, world, w, positions);
+      transformPoints(record.local, world, w, positions, expression);
     } else {
       const deformTimeline = animation ? animation.deformTimelines.get(record.id) : undefined;
       let deform = null;
@@ -1207,10 +1310,10 @@ function evaluatePose(context, options) {
         deform = new Float64Array(record.deformLength);
         sampleDeform(deformTimeline, time, deform);
       }
-      if (record.weighted) skinWeighted(record, world, deform, positions);
+      if (record.weighted) skinWeighted(record, world, deform, positions, expression);
       else {
         const local = deform ? record.local.map((value, k) => value + deform[k]) : record.local;
-        transformPoints(local, world, slot.bone * 6, positions);
+        transformPoints(local, world, slot.bone * 6, positions, expression);
       }
     }
     draws.push({
@@ -1229,7 +1332,9 @@ function evaluatePose(context, options) {
   return { bones: poseBones, draws };
 }
 
-function transformPoints(local, world, w, out) {
+// A clip or mix can enlarge an otherwise safe overlay. Check the actual
+// float32 writes in place, without a second pass through the mesh.
+function transformPoints(local, world, w, out, expression) {
   const a = world[w];
   const b = world[w + 1];
   const c = world[w + 2];
@@ -1241,10 +1346,11 @@ function transformPoints(local, world, w, out) {
     const ly = local[i + 1];
     out[i] = a * lx + b * ly + x;
     out[i + 1] = c * lx + d * ly + y;
+    if (expression && !Number.isFinite(out[i] + out[i + 1])) expressionOverflow();
   }
 }
 
-function skinWeighted(record, world, deform, out) {
+function skinWeighted(record, world, deform, out, expression) {
   const { starts, influenceBones, influenceValues, vertexCount } = record;
   for (let vertex = 0; vertex < vertexCount; vertex++) {
     let sx = 0;
@@ -1263,6 +1369,7 @@ function skinWeighted(record, world, deform, out) {
     }
     out[vertex * 2] = sx;
     out[vertex * 2 + 1] = sy;
+    if (expression && !Number.isFinite(out[vertex * 2] + out[vertex * 2 + 1])) expressionOverflow();
   }
 }
 

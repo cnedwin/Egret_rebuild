@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A deliberately narrow front-view profile. Only the visible silhouette provides landmarks.
 // Every cut is checked by MotionForge against the original RGBA before binding.
+import { repairOcclusions } from './bones-occlusion.mjs';
 import { createMask, createRaster, floodFill, maskBBox } from './motionforge/lib/raster.mjs';
 import { wingClip, WING_ACTIONS } from './motionforge-character.mjs';
 
@@ -116,7 +117,164 @@ function limb(rows, start, end, index, initial, origin, legsAt) {
   return { joint: [px(best.x), best.y], end: [px(track.at(-1).x), track.at(-1).y] };
 }
 
-function analyze(source) {
+// When the arms meet clothing, transparency alone cannot choose a unique cut.
+// Suggest a few editable seam points using colour edges and the actual sleeve outline.
+// A suggestion is never used to create an asset without a submitted guide document.
+function propose(source, shape, hem, foot, legsAt) {
+  const { top, h, w, rows } = shape;
+  let widest = 0,
+    neck,
+    narrow = Infinity;
+  for (let y = top; y < Math.min(top + h * 0.4, hem - h * 0.18); y++) {
+    if (rows[y].length !== 1) continue;
+    const size = span(rows[y][0]);
+    widest = Math.max(widest, size);
+    if (size >= 2 && size < narrow && size < widest * 0.78 && y > top + h * 0.08) {
+      neck = y;
+      narrow = size;
+    }
+  }
+  expect(neck !== undefined, '无法定位头颈');
+  let start = neck + 1;
+  while (start < hem && rows[start].length === 1 && span(rows[start][0]) <= narrow * 1.35) start++;
+  expect(hem - start > h * 0.16, '无法定位衣摆');
+  const head = Math.floor((neck + start) / 2),
+    axis = px(centre(rows[head]));
+  const extent = (y, side) => (rows[y]?.length ? Math.abs(rows[y].at(side ? -1 : 0)[side] - axis) : 0);
+  const hipY = px(Math.min(hem - h * 0.032, start + (foot - start) * 0.43));
+  const shoulder = px(start + Math.min(w * 0.12, (hipY - start) * 0.3));
+  const bodyY = px((shoulder + hipY) / 2);
+  const joints = { head: [axis, head], body: [axis, bodyY] };
+  const guides = { hem },
+    limbs = [];
+  for (const side of [0, 1]) {
+    const prefix = side ? '' : 'back_',
+      arm = prefix + 'arm',
+      leg = prefix + 'leg',
+      elbow = prefix + 'elbow',
+      knee = prefix + 'knee',
+      sign = side ? 1 : -1;
+    const endLimit = Math.min(foot - 2, px(start + (foot - start) * 0.7));
+    let hand = Math.min(endLimit, px(hipY + h * 0.095)),
+      drop = w * 0.072;
+    for (let y = bodyY + px(h * 0.06); y < endLimit; y++) {
+      const delta = extent(y - 2, side) - extent(y, side);
+      if (delta > drop && extent(y - 2, side) > w * 0.27) {
+        hand = y;
+        drop = delta;
+      }
+    }
+    const thickness = Math.max(3, px(extent(shoulder, side) * 0.38));
+    const armX = y => px(axis + sign * (extent(y, side) - thickness / 2));
+    joints[arm] = [px(axis + sign * extent(shoulder, side) * 0.7), shoulder];
+    const elbowY = px((shoulder + hand) / 2);
+    joints[elbow] = [armX(elbowY), elbowY];
+    const cutAt = y => {
+      const edge = extent(y, side);
+      const anchor = Math.max(edge * 0.54, edge - thickness);
+      let best = anchor,
+        weight = 0;
+      for (
+        let d = px(Math.max(edge * 0.42, anchor - thickness * 0.6));
+        d < Math.min(edge * 0.88, anchor + thickness * 0.55);
+        d++
+      ) {
+        let value = 0;
+        for (let v = y - 2; v <= y + 2; v++) {
+          const a = 4 * (source.width * v + axis + sign * d),
+            b = a + 4 * sign;
+          for (let i = 0; i < 4; i++) value += Math.abs(source.data[a + i] - source.data[b + i]);
+        }
+        value = value / 5 - (100 * Math.abs(d - anchor)) / thickness;
+        if (value > weight) {
+          weight = value;
+          best = d;
+        }
+      }
+      return clamp(px(axis + sign * best), 1, source.width - 1);
+    };
+    const line = [start, shoulder, elbowY, px((elbowY + hand) / 2), hand];
+    const cap = px(axis + sign * extent(shoulder, side) * 0.39);
+    guides[side ? 'right' : 'left'] = line.map(y => [
+      y <= shoulder ? cap : cutAt(Math.min(y, hand - Math.max(3, px(thickness * 0.17)))) + side,
+      y
+    ]);
+    const legWidth = sample(hem, foot, y => span(legsAt(y)[side]));
+    const thigh = legsAt(hem)[side];
+    joints[leg] = [px(middle(thigh)), hipY];
+    const kneeY = Math.max(hem + px((foot - hem) * 0.2), px((hipY + foot) / 2));
+    joints[knee] = [px(middle(legsAt(kneeY)[side])), kneeY];
+    limbs.push({
+      side,
+      arm,
+      leg,
+      knee,
+      elbow,
+      thickness,
+      legWidth,
+      hand,
+      armEnd: [armX(hand - 2), hand],
+      legEnd: [px(middle(legsAt(foot - 1)[side])), foot - 1]
+    });
+  }
+  return { ...shape, joints, limbs, guides, hip: hem };
+}
+
+function checkGuides(shape, guides, joints) {
+  const { mask, h, hip, limbs } = shape;
+  const { left, right, hem } = guides ?? {};
+  expect(
+    Number.isInteger(hem) &&
+      Math.abs(hem - hip) < h * 0.12 &&
+      Object.keys(guides).length === 3 &&
+      hem > Math.max(joints.leg[1], joints.back_leg[1]) &&
+      hem < shape.bottom - h * 0.08,
+    '请把衣摆线放在双腿分界处'
+  );
+  for (const { side, arm, elbow, hand, armEnd } of limbs) {
+    const line = side ? right : left;
+    expect(Array.isArray(line) && line.length >= 3 && line.length <= 5, '请给出每侧 3 至 5 个分割点');
+    let last = -1;
+    for (const pt of line) {
+      expect(Array.isArray(pt) && pt.length === 2 && pt.every(Number.isInteger), '分割点坐标应为整数');
+      const [x, y] = pt;
+      expect(
+        x > 0 &&
+          x < mask.width &&
+          y >= 0 &&
+          y < mask.height &&
+          y > last &&
+          (side ? x - joints.body[0] : joints.body[0] - x) > shape.w * 0.06,
+        '请检查左右分界线位置及上下顺序'
+      );
+      last = y;
+    }
+    expect(
+      line[0][1] >= joints.head[1] &&
+        line[0][1] <= joints[arm][1] &&
+        last > joints[elbow][1] &&
+        Math.abs(last - hand) < h * 0.13,
+      '请让手臂分界从肩顶延伸至手指下缘'
+    );
+    armEnd[1] = last;
+    armEnd[0] = joints[elbow][0];
+  }
+}
+
+function sleeve(width, side, line) {
+  const rectangles = [];
+  for (let n = 1; n < line.length; n++) {
+    const [x0, y0] = line[n - 1],
+      [x1, y1] = line[n];
+    for (let y = y0; y < y1; y++) {
+      const x = px(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0));
+      rectangles.push(side ? [x, y, width, y + 1] : [0, y, x, y + 1]);
+    }
+  }
+  return rectangles;
+}
+
+function analyze(source, guided = false) {
   const shape = contour(source),
     { top, bottom, h, w, rows } = shape;
   const axis = sample(top + px(h * 0.6), bottom, y => (rows[y].length ? centre(rows[y]) : NaN));
@@ -133,6 +291,7 @@ function analyze(source) {
   };
   const [hip, foot] = band(top + px(h * 0.32), bottom, y => !!legsAt(y));
   expect(foot - hip >= h * 0.11 && foot >= bottom - h * 0.12, '双腿或脚部轮廓没有明显分开');
+  if (guided) return propose(source, shape, hip, foot, legsAt);
   const [armpit, waist] = band(top + px(h * 0.1), hip, y => {
     const row = rows[y];
     return (
@@ -193,8 +352,25 @@ function analyze(source) {
 }
 
 export function estimateSilhouette(source) {
-  const joints = corrected(analyze(source));
-  return { width: source.width, height: source.height, joints };
+  const { width, height } = source;
+  let automatic;
+  try {
+    const shape = analyze(source);
+    automatic = { width, height, joints: corrected(shape) };
+    if (shape.hip < shape.shoulder[0] + (shape.bottom - shape.shoulder[0]) * 0.58) return automatic;
+  } catch {
+    // A single attached silhouette may still support a reviewed, guided cut.
+  }
+  try {
+    const shape = analyze(source, true);
+    const joints = corrected(shape);
+    checkGuides(shape, shape.guides, joints);
+    return { width, height, joints, guides: shape.guides };
+  } catch (error) {
+    // Preserve a previously valid automatic estimate for short-legged characters.
+    if (automatic) return automatic;
+    throw error;
+  }
 }
 
 // Manual points may refine a measured chain, but never force a missing limb into existence.
@@ -424,8 +600,13 @@ function ground({ width, height, data }, shape, split, plan) {
 }
 
 export function silhouettePlan(source, correction, actions) {
-  const shape = analyze(source);
-  const joints = corrected(shape, correction);
+  const guided = correction && Object.hasOwn(correction, 'guides');
+  if (guided)
+    expect(Object.keys(correction).length === 2 && Object.hasOwn(correction, 'joints'), '请同时给出关节和分界线');
+  const shape = analyze(source, !!guided);
+  const joints = corrected(shape, guided ? { joints: correction.joints } : correction);
+  const guides = correction?.guides;
+  if (guided) checkGuides(shape, guides, joints);
   const { width, height } = source;
   const { limbs, armpit, rows, shoulder } = shape;
   const split = px((joints.leg[0] + joints.back_leg[0]) / 2);
@@ -444,12 +625,21 @@ export function silhouettePlan(source, correction, actions) {
         suffix + '_shin',
         joints[knee],
         legEnd,
-        legColumns(source, split, side, shape.hip, hipY)
+        guided
+          ? [[side ? split : 0, guides.hem, side ? width : split, height]]
+          : legColumns(source, split, side, shape.hip, hipY)
       )
     );
     underlaps.push(seam(width, height, legName, 'torso', [joints[leg][0], shape.hip], legWidth));
 
     const armName = 'arm_' + suffix;
+    if (guided) {
+      const line = side ? guides.right : guides.left;
+      arms.push(
+        layer(armName, joints[arm], thickness, suffix + '_hand', joints[elbow], armEnd, sleeve(width, side, line))
+      );
+      continue;
+    }
     const rectangles = [];
     const sign = side ? 1 : -1;
     // Track the large gap next to the trunk instead of confusing finger gaps with the arm boundary.
@@ -499,6 +689,7 @@ export function silhouettePlan(source, correction, actions) {
     underlaps
   };
   const groundPatch = ground(source, shape, split, plan);
+  const { patches, repairedPixels } = repairOcclusions(source, plan, shape, joints, guides?.hem ?? shape.hip);
   function report(images) {
     const count = ({ data }) => {
       let n = 0;
@@ -512,8 +703,10 @@ export function silhouettePlan(source, correction, actions) {
       layers: parts.length,
       joints,
       estimatedPivots: Object.keys(shape.joints),
-      overlapPixels
+      overlapPixels,
+      repairedPixels,
+      guided: !!guided
     };
   }
-  return { plan, brief: poses(actions), report, groundPatch };
+  return { plan, brief: poses(actions), report, groundPatch, patches };
 }

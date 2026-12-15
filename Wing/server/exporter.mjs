@@ -110,6 +110,19 @@ function directPngFiles(code, owner, files) {
   return result;
 }
 
+// Project aspect ratios take precedence over legacy stage dimensions.
+export function exportOrientation(project) {
+  const ratio =
+    typeof project.aspect === 'string' && /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(project.aspect);
+  if (ratio) {
+    const width = Number(ratio[1]),
+      height = Number(ratio[2]);
+    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0)
+      return height > width ? 'portrait' : 'landscape';
+  }
+  return Number(project.height) > Number(project.width) ? 'portrait' : 'landscape';
+}
+
 export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offlineApp = false }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
@@ -237,6 +250,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   <meta name="generator" content="Egret Engine 7, Egret Wing" />
   <style>
     html { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B141B; }
+    canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
   </style>
 </head>
@@ -1041,7 +1055,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   files['game.json'] = strToU8(
     JSON.stringify(
       {
-        deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
+        deviceOrientation: exportOrientation(project),
         ...(wechat ? { showStatusBar: false } : {}),
         networkTimeout: { request: 10000, downloadFile: 10000 },
         [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages
@@ -1323,7 +1337,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   const engineMode = is3D ? 'egret3d' : 'egret2d';
   const engineModulePath = path.join(vendorDir, engineMode, engineMode + '.mjs');
   const engineArchivePath = 'vendor/egret/' + engineMode + '.mjs';
-  const landscape = project.aspect !== '9:16';
+  const landscape = exportOrientation(project) === 'landscape';
   const files = engineNotices(vendorDir);
   const gameCode = modular
     ? await bundlePlayableProject({
@@ -1480,6 +1494,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
 <title>${escapeHtml(meta.title)}</title>
 ${meta.summary ? `<meta name="description" content="${escapeHtml(meta.summary)}" />\n` : ''}<meta name="generator" content="Egret Engine 7, Egret Wing" />
 <meta name="theme-color" content="#0B141B" />
+<style>canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }</style>
 <link rel="icon" type="${icon.mime}" href="./${icon.name}" />
 ${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${icon.name}" />\n`}<link rel="manifest" href="./manifest.webmanifest" />
 </head>

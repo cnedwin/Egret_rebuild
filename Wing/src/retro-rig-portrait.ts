@@ -14,10 +14,70 @@ export const jointNames = {
   back_knee: '左膝'
 };
 export type JointName = keyof typeof jointNames;
-type Position = [number, number];
+export type Position = [number, number];
 export type Joints = Partial<Record<JointName, Position>>;
 export type Size = { width: number; height: number };
-export type Prepared = { data: string; joints: Joints };
+export type Guides = { left: Position[]; right: Position[]; hem: number };
+export type Prepared = { data: string; joints: Joints; guides?: Guides; reviewed?: boolean };
+export type Marker = JointName | 'hem' | `${'left' | 'right'}${number}`;
+
+export function readGuides(input: unknown, size: Size): Guides | undefined {
+  if (input === undefined) return;
+  const guides = input as Guides;
+  const { width, height } = size;
+  const validPixel = (v: number, extent: number) => Number.isInteger(v) && v >= 0 && v < extent;
+  if (
+    !guides ||
+    Object.keys(guides).length !== 3 ||
+    !validPixel(guides.hem, height) ||
+    ![guides.left, guides.right].every(
+      line =>
+        Array.isArray(line) &&
+        line.length >= 3 &&
+        line.length <= 5 &&
+        line.every(
+          (p, i) =>
+            Array.isArray(p) &&
+            p.length === 2 &&
+            validPixel(p[0], width) &&
+            validPixel(p[1], height) &&
+            (i === 0 || line[i - 1][1] < p[1])
+        )
+    )
+  )
+    throw Error('原画分界线无效，请重新估算。');
+  return guides;
+}
+export function seamMarkers({ left, right, hem }: Guides, center: number): Partial<Record<Marker, Position>> {
+  const points: Partial<Record<Marker, Position>> = { hem: [center, hem] };
+  left.forEach((p, i) => {
+    points[`left${i}`] = p;
+  });
+  right.forEach((p, i) => {
+    points[`right${i}`] = p;
+  });
+  return points;
+}
+export function markerLabel(name: Marker) {
+  if (name === 'hem') return '衣摆下缘';
+  if (name in jointNames) return jointNames[name as JointName];
+  return (name.startsWith('left') ? '左臂' : '右臂') + '内缘 ' + (Number(name.slice(-1)) + 1);
+}
+export function editMarker(prepared: Prepared, name: Marker, [x, y]: Position): Prepared {
+  if (name in jointNames) return { ...prepared, joints: { ...prepared.joints, [name]: [x, y] } };
+  const guides = prepared.guides!;
+  if (name === 'hem') return { ...prepared, reviewed: false, guides: { ...guides, hem: y } };
+  const side = name.startsWith('left') ? 'left' : 'right';
+  const i = Number(name.slice(-1));
+  const line = guides[side].slice();
+  const floor = line[i - 1]?.[1] ?? -1;
+  const ceil = line[i + 1]?.[1] ?? Infinity;
+  line[i] = [x, Math.max(floor + 1, Math.min(ceil - 1, y))];
+  return { ...prepared, reviewed: false, guides: { ...guides, [side]: line } };
+}
+export function portraitReady(prepared: Prepared | null) {
+  return !!prepared && (!prepared.guides || prepared.reviewed === true);
+}
 
 // Check the header before the browser allocates an image or encodes a large upload.
 // The local decoder still validates the pixels and silhouette authoritatively.
@@ -84,9 +144,9 @@ export function nudgeJoint(point: Position, key: string, shift: boolean, size: S
   return dx || dy ? moveJoint(point, dx, dy, size, size) : null;
 }
 
-export function portraitArtwork(data: string, joints?: Joints): Artwork {
+export function portraitArtwork(data: string, joints?: Joints, guides?: Guides): Artwork {
   const artwork = [{ path: 'source/character.png', data }];
   // The checked schema contains only ASCII keys and finite numbers.
-  if (joints) artwork.push({ path: 'joints.json', data: btoa(JSON.stringify({ joints })) });
+  if (joints) artwork.push({ path: 'joints.json', data: btoa(JSON.stringify({ joints, guides })) });
   return artwork;
 }

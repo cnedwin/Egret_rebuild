@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // MotionForge produces the artwork. Validate the native document through the same entry as the game.
-import { createBonesRig } from './motionforge/lib/pose.mjs';
+import { compileExpressions, createBonesRig } from './motionforge/lib/pose.mjs';
 import { forgeCharacter, publishCharacter } from './motionforge-character.mjs';
 export { motionforgePreviewPage, WING_ACTIONS, wingClip } from './motionforge-character.mjs';
 
@@ -150,8 +150,13 @@ export function retargetBonesAnimation({
       '动作含插槽、网格或绘制顺序等角色专属轨道，无法安全重定向。'
     );
   }
-  // Validate the source hierarchy and selected curves independently of the source textures.
-  const sourceRig = createBonesRig({ ...source, slots: [], skins: [], animations: { [animation]: clip } }, atlasText);
+  // Check expressions against their original slots, then validate the selected
+  // bone curves without pulling the source wardrobe into the target atlas.
+  if (source.expressions !== undefined) compileExpressions(source);
+  const sourceRig = createBonesRig(
+    { ...source, slots: [], skins: [], expressions: {}, animations: { [animation]: clip } },
+    atlasText
+  );
   const from = sourceRig.skeleton.height,
     to = target.skeleton?.height;
   check(from > 0 && Number.isFinite(to) && to > 0 && Number.isFinite(to / from), '请检查两个角色的骨架高度。');

@@ -123,7 +123,9 @@ function readArtwork(input, preview) {
       );
     }
   const { manifest, images } = separateParts(source, cutting ? { cutPlan: layers } : { manifest: layers }, name =>
-    auto && name === 'ground.png' ? auto.groundPatch : get(prefix + artworkPath(name), '.png')
+    auto && name === 'ground.png'
+      ? auto.groundPatch
+      : (auto?.patches.get(name) ?? get(prefix + artworkPath(name), '.png'))
   );
   const parts = manifest.parts;
   let vertices = 0;

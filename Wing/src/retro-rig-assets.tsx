@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Retargeting only prepares a draft. The project writer checks both revisions again on save.
 import React, { useEffect, useRef, useState } from 'react';
+import { BoneMapping } from './retro-rig-map';
+import { planRetarget } from '../server/retro-retarget.mjs';
 import type { RigCommand } from '../server/retro-rig-edit.mjs';
 import { nativeRig, readableRig, type Animations, type Document } from './retro-rig-model';
 
 import { SingleArtwork } from './retro-rig-joints';
-import { portraitArtwork, type Prepared } from './retro-rig-portrait';
+import { portraitArtwork, portraitReady, type Prepared } from './retro-rig-portrait';
 import { readArtwork, readBundle, selectArtwork, type Bundle, type Artwork } from './retro-rig-import';
 
 type CreateMode = 'generate' | 'dragonBones' | 'artwork' | 'single';
@@ -51,13 +53,13 @@ export function CreateRig({
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reading || busy || (single && !prepared)) return;
+    if (reading || busy || (single && !portraitReady(prepared))) return;
     setError('');
     try {
       setReading(true);
       const body =
         single && prepared
-          ? { artwork: portraitArtwork(prepared.data, prepared.joints) }
+          ? { artwork: portraitArtwork(prepared.data, prepared.joints, prepared.guides) }
           : artwork
             ? { artwork: await readArtwork(files) }
             : legacy
@@ -231,7 +233,7 @@ export function CreateRig({
         <button
           data-testid="retro-create-rig"
           className="btn-primary"
-          disabled={busy || reading || (single ? !prepared : mode !== 'generate' && !files.length)}
+          disabled={busy || reading || (single ? !portraitReady(prepared) : mode !== 'generate' && !files.length)}
         >
           {reading || busy ? '处理中…' : artwork || single ? '用原画创建骨架' : legacy ? '转换并导入' : '创建基础骨架'}
         </button>
@@ -265,6 +267,8 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
   const endpoint = '/api/projects/' + encodeURIComponent(projectId);
   const [source, setSource] = useState(roles[0]?.id ?? '');
   const [clips, setClips] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState<{ document: Document; version: string; id: string } | null>(null);
+  const [manual, setManual] = useState<Record<string, string>>({});
   const [clip, setClip] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -273,6 +277,12 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
   const ref = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
   const duplicate = Object.hasOwn(target.document.animations, name.trim());
+  const plan =
+    loaded && loaded.id === source && clip ? planRetarget(loaded.document, target.document, clip, manual) : null;
+  function dismiss() {
+    active.current?.abort();
+    close();
+  }
   useEffect(() => {
     ref.current?.showModal();
     return () => active.current?.abort();
@@ -283,6 +293,8 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
     const { signal } = controller;
     setError('');
     setLoading(true);
+    setLoaded(null);
+    setManual({});
     setClips([]);
     setClip('');
     setName('');
@@ -302,6 +314,7 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
       )
         throw Error('来源角色已变化，请重新选择。');
       const actions = Object.keys(body.document.animations);
+      setLoaded({ document: body.document, version: body.version, id: source });
       setClips(actions);
       setClip(actions[0]);
       setName(freeName(actions[0], target.document.animations));
@@ -317,7 +330,8 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
   }, [source, endpoint, projectId, projectKey, target.document]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!source || !clips.includes(clip) || pending || loading || duplicate || !name.trim()) return;
+    if (!loaded || !plan || plan.error || !clips.includes(clip) || pending || loading || duplicate || !name.trim())
+      return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -332,6 +346,8 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
           slotId: target.slotId,
           version: target.version,
           sourceSlotId: source,
+          sourceVersion: loaded.version,
+          boneMap: plan.boneMap,
           sourceClip: clip,
           name: name.trim()
         })
@@ -343,6 +359,7 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
       if (
         cmd?.type !== 'retarget' ||
         cmd.sourceSlotId !== source ||
+        cmd.sourceVersion !== loaded.version ||
         cmd.sourceClip !== clip ||
         cmd.name !== name.trim() ||
         !readableRig({ ...target.document, animations: result.animations }) ||
@@ -357,10 +374,10 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
     }
   }
   return (
-    <dialog ref={ref} className="rr-panel" aria-label="动作重定向" onCancel={close}>
+    <dialog ref={ref} className="rr-panel rr-transfer" aria-label="动作重定向" onCancel={dismiss}>
       <header>
         <strong>动作重定向</strong>
-        <button onClick={close} aria-label="关闭重定向">
+        <button onClick={dismiss} aria-label="关闭重定向">
           ×
         </button>
       </header>
@@ -384,6 +401,8 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
               value={clip}
               disabled={loading || pending}
               onChange={e => {
+                setManual({});
+                setError('');
                 setClip(e.target.value);
                 setName(freeName(e.target.value, target.document.animations));
               }}
@@ -405,6 +424,19 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
               onChange={e => setName(e.target.value)}
             />
           </label>
+          {plan && (
+            <BoneMapping
+              key={clip}
+              plan={plan}
+              target={target.document}
+              manual={manual}
+              disabled={pending}
+              update={next => {
+                setError('');
+                setManual(next);
+              }}
+            />
+          )}
           {(duplicate || error) && (
             <small className="rr-error" role="alert">
               {duplicate ? '当前角色已有同名动作，请改名。' : error}
@@ -413,7 +445,7 @@ export function RetargetPanel({ projectId, projectKey, roles, target, close, app
           <button
             className="btn-primary"
             data-testid="retro-retarget-apply"
-            disabled={!clips.length || !name.trim() || duplicate || pending || loading}
+            disabled={!plan || !!plan.error || !name.trim() || duplicate || pending || loading}
           >
             {loading ? '载入动作…' : pending ? '正在映射…' : '生成动作草稿'}
           </button>

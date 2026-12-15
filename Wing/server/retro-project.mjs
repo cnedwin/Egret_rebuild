@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Only first-party rigs are writable. Legacy exports remain available for playback.
 import { createBonesRig } from './motionforge/lib/pose.mjs';
+import { adaptRetarget, planRetarget } from './retro-retarget.mjs';
 import { generateAgentBonesCharacter, retargetBonesAnimation } from './bones-character.mjs';
 import { generateArtworkCharacter } from './bones-artwork.mjs';
 import { importDragonBones } from './dragonbones-import.mjs';
@@ -377,9 +378,15 @@ function retarget(project, result, command) {
   const source = readRetroRig(project, command.sourceSlotId);
   if (source.document.format !== 'egret.bones/1') invalid('只能重定向白鹭龙骨动作。');
   if (command.sourceVersion !== undefined && source.version !== command.sourceVersion) stale();
+  if (
+    !Object.hasOwn(source.document.animations, command.sourceClip) ||
+    Object.keys(result.document.animations).length >= 256
+  )
+    invalid('请选择来源动作，目标角色最多支持 256 个动作。');
   try {
+    const plan = planRetarget(source.document, result.document, command.sourceClip, command.boneMap);
     const { document } = retargetBonesAnimation({
-      source: source.document,
+      source: adaptRetarget(source.document, result.document, command.sourceClip, plan),
       target: result.document,
       animation: command.sourceClip,
       name: command.name,
@@ -387,8 +394,10 @@ function retarget(project, result, command) {
     });
     return {
       document,
+      warnings: plan.warnings,
       command: {
         type: 'retarget',
+        boneMap: plan.boneMap,
         sourceSlotId: source.slotId,
         sourceVersion: source.version,
         sourceClip: command.sourceClip,
@@ -404,8 +413,8 @@ export function previewRetarget(project, body) {
   if (!record(body)) invalid('缺少重定向参数。');
   const result = readRetroRig(project, body.slotId);
   if (body.version !== result.version) stale();
-  const { document, command } = retarget(project, result, body);
-  return { command, animations: document.animations, events: document.events, warnings: [] };
+  const { document, command, warnings } = retarget(project, result, body);
+  return { command, animations: document.animations, events: document.events, warnings };
 }
 
 async function createRig(workspace, source, body, busy) {

@@ -16,6 +16,7 @@ export type Bone = {
   scaleY?: number;
 };
 export type Document = {
+  expressions?: Record<string, import('../server/retro-rig-edit.mjs').Expression>;
   _wingBonesMeta?: { profile?: string };
   format?: string;
   skeleton: { spine?: string; fps?: number };

@@ -2,13 +2,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base64 } from './retro-rig-import';
 import {
-  jointNames,
+  editMarker,
+  markerLabel,
+  readGuides,
+  seamMarkers,
+  type Marker,
+  type Position,
   moveJoint,
   nudgeJoint,
   portraitArtwork,
   portraitHeader,
   readEstimate,
-  type Joints,
   type JointName,
   type Prepared,
   type Size
@@ -26,7 +30,7 @@ const links: [JointName, JointName][] = [
   ['back_leg', 'back_knee']
 ];
 type Picture = Size & { data: string; url: string; name: string };
-type Gesture = { id: number; name: JointName; view: Size; x: number; y: number; start: Prepared };
+type Gesture = { id: number; name: Marker; view: Size; x: number; y: number; start: Prepared };
 
 export function SingleArtwork({
   busy,
@@ -38,17 +42,22 @@ export function SingleArtwork({
   update: (next: Prepared | null) => void;
 }) {
   const [image, setImage] = useState<Picture | null>(null);
-  const [estimate, setEstimate] = useState<Joints | null>(null);
+  const [estimate, setEstimate] = useState<Prepared | null>(null);
+  const [seams, showSeams] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
-  const [current, select] = useState<JointName>('head');
+  const [current, select] = useState<Marker>('head');
   const request = useRef<AbortController | null>(null);
   const drag = useRef<Gesture | null>(null);
   const board = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const joints = prepared?.joints;
-  const point = joints?.[current];
-  const names = Object.keys(joints ?? {}) as JointName[];
+  const guides = seams ? prepared?.guides : undefined;
+  const markers: Partial<Record<Marker, Position>> = guides
+    ? seamMarkers(guides, Math.round(joints!.body![0]))
+    : (joints ?? {});
+  const point = markers[current];
+  const names = Object.keys(markers) as Marker[];
   useEffect(
     () => () => {
       request.current?.abort();
@@ -88,9 +97,12 @@ export function SingleArtwork({
       signal.throwIfAborted();
       if (!response.ok) throw Error(result?.error || '关节估算失败，请重试。');
       const positions = readEstimate(result, picture);
-      setEstimate(positions);
-      select('head');
-      update({ data: picture.data, joints: positions });
+      const guides = readGuides(result.guides, picture);
+      const next = { data: picture.data, joints: positions, guides };
+      setEstimate(next);
+      showSeams(!!guides);
+      select(guides ? 'left0' : 'head');
+      update(next);
     } catch (error) {
       if (signal.aborted) return;
       setFailure(error instanceof Error ? error.message : '无法载入原画。');
@@ -101,7 +113,7 @@ export function SingleArtwork({
     }
   }
 
-  function start(e: React.PointerEvent<HTMLButtonElement>, name: JointName) {
+  function start(e: React.PointerEvent<HTMLButtonElement>, name: Marker) {
     if (busy || drag.current || !prepared || !board.current || e.button !== 0) return;
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -119,8 +131,12 @@ export function SingleArtwork({
     const action = drag.current;
     if (!image || !action || action.id !== e.pointerId || busy) return;
     const { start, name, x, y, view } = action;
-    const position = moveJoint(start.joints[name]!, e.clientX - x, e.clientY - y, image, view);
-    update({ ...start, joints: { ...start.joints, [name]: position } });
+    const origin =
+      start.guides && !(name in start.joints)
+        ? seamMarkers(start.guides, Math.round(start.joints.body![0]))[name]!
+        : start.joints[name as JointName]!;
+    const position = moveJoint(origin, e.clientX - x, e.clientY - y, image, view);
+    update(editMarker(start, name, position));
   }
   function finish(e: React.PointerEvent<HTMLButtonElement>) {
     const action = drag.current;
@@ -128,7 +144,7 @@ export function SingleArtwork({
     if (e.type === 'pointercancel') update(action.start);
     drag.current = null;
   }
-  function keydown(e: React.KeyboardEvent<HTMLButtonElement>, name: JointName) {
+  function keydown(e: React.KeyboardEvent<HTMLButtonElement>, name: Marker) {
     if (busy || !image || !prepared) return;
     if (drag.current && e.key === 'Escape') {
       update(drag.current.start);
@@ -136,10 +152,10 @@ export function SingleArtwork({
       e.preventDefault();
       return;
     }
-    const position = nudgeJoint(prepared.joints[name]!, e.key, e.shiftKey, image);
+    const position = nudgeJoint(markers[name]!, e.key, e.shiftKey, image);
     if (!position || drag.current) return;
     e.preventDefault();
-    update({ ...prepared, joints: { ...prepared.joints, [name]: position } });
+    update(editMarker(prepared, name, position));
   }
 
   return (
@@ -170,17 +186,50 @@ export function SingleArtwork({
               {joints && (
                 <>
                   <svg aria-hidden="true" viewBox={'0 0 ' + image.width + ' ' + image.height}>
-                    {links.map(([from, to]) => {
-                      const a = joints[from],
-                        b = joints[to];
-                      return (
-                        a &&
-                        b && <line key={to} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} vectorEffect="non-scaling-stroke" />
-                      );
-                    })}
+                    {guides ? (
+                      <g stroke="#ffd26c" fill="none">
+                        {(['left', 'right'] as const).map(side => {
+                          const line = guides[side];
+                          const edge = side === 'left' ? 0 : image.width;
+                          const outline = line.map(p => p.join(',')).join(' ');
+                          return (
+                            <g key={side}>
+                              <polygon
+                                stroke="none"
+                                fill="#ffb338"
+                                fillOpacity=".18"
+                                points={
+                                  edge + ',' + line[0][1] + ' ' + outline + ' ' + edge + ',' + line[line.length - 1][1]
+                                }
+                              />
+                              <polyline points={outline} vectorEffect="non-scaling-stroke" />
+                            </g>
+                          );
+                        })}
+                        <line
+                          x1={0}
+                          y1={guides.hem}
+                          x2={image.width}
+                          y2={guides.hem}
+                          strokeDasharray="4 3"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </g>
+                    ) : (
+                      links.map(([from, to]) => {
+                        const a = joints[from],
+                          b = joints[to];
+                        return (
+                          a &&
+                          b && (
+                            <line key={to} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} vectorEffect="non-scaling-stroke" />
+                          )
+                        );
+                      })
+                    )}
                   </svg>
                   {names.map(name => {
-                    const [x, y] = joints[name]!;
+                    const [x, y] = markers[name]!;
                     return (
                       <button
                         type="button"
@@ -188,9 +237,9 @@ export function SingleArtwork({
                         key={name}
                         data-testid={'retro-joint-' + name}
                         data-joint={name}
-                        aria-label={jointNames[name]}
+                        aria-label={markerLabel(name)}
                         aria-pressed={name === current}
-                        title={jointNames[name] + ' (' + x + ', ' + y + ')'}
+                        title={markerLabel(name) + ' (' + x + ', ' + y + ')'}
                         style={{ left: (x / image.width) * 100 + '%', top: (y / image.height) * 100 + '%' }}
                         disabled={busy}
                         onFocus={() => select(name)}
@@ -216,7 +265,7 @@ export function SingleArtwork({
       </div>
       <div className="rr-single-controls">
         <strong>单人正面站立</strong>
-        <small>透明背景。手臂与躯干、两腿之间留出空隙，方便识别轮廓。</small>
+        <small>透明背景，双脚分开。手臂贴身或衣摆遮腿时可校正分界。</small>
         <small>PNG ≤ 12 MiB · 建议 2048 × 2048 以内</small>
         <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
           {image ? '更换原画' : '选择 PNG 原画'}
@@ -246,7 +295,7 @@ export function SingleArtwork({
             '正在估算关节位置…'
           ) : point ? (
             <>
-              <strong>{jointNames[current]}</strong>　X {point[0]}　Y {point[1]}
+              <strong>{markerLabel(current)}</strong>　X {point[0]}　Y {point[1]}
             </>
           ) : null}
         </div>
@@ -257,12 +306,68 @@ export function SingleArtwork({
         )}
         {joints && (
           <>
+            {prepared?.guides && (
+              <>
+                <div className="rr-row">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={seams}
+                    data-testid="retro-show-seams"
+                    onClick={() => {
+                      showSeams(true);
+                      select('left0');
+                    }}
+                  >
+                    分界线
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={!seams}
+                    data-testid="retro-show-joints"
+                    onClick={() => {
+                      showSeams(false);
+                      select('head');
+                    }}
+                  >
+                    关节
+                  </button>
+                </div>
+                {seams && (
+                  <small>
+                    拖动黄线上的点，让两侧分界沿手臂内缘从肩顶到指尖。虚线对准衣摆下沿，遮挡处将用邻近纹理补齐。
+                  </small>
+                )}
+                {!prepared.reviewed ? (
+                  <button
+                    type="button"
+                    data-testid="retro-confirm-seams"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!seams) {
+                        showSeams(true);
+                        select('left0');
+                        return;
+                      }
+                      update({ ...prepared, reviewed: true });
+                      showSeams(false);
+                      select('head');
+                    }}
+                  >
+                    {seams ? '确认分界并检查关节' : '先检查分界线'}
+                  </button>
+                ) : (
+                  <small>分界已确认，可继续调整关节。</small>
+                )}
+              </>
+            )}
             <select
-              aria-label="定位关节"
+              aria-label={guides ? '定位分界点' : '定位关节'}
               disabled={busy}
               value={current}
               onChange={e => {
-                const name = e.target.value as JointName;
+                const name = e.target.value as Marker;
                 select(name);
                 board.current
                   ?.querySelector<HTMLButtonElement>('[data-joint="' + name + '"]')
@@ -271,11 +376,11 @@ export function SingleArtwork({
             >
               {names.map(name => (
                 <option key={name} value={name}>
-                  {jointNames[name]}
+                  {markerLabel(name)}
                 </option>
               ))}
             </select>
-            <small>按画面左右标注。拖动关节或用方向键微调，按住 Shift 每次移动 10 像素。</small>
+            <small>按画面左右标注。拖动或用方向键微调，按住 Shift 每次移动 10 像素。</small>
           </>
         )}
         {image && (
@@ -292,16 +397,18 @@ export function SingleArtwork({
             <button
               type="button"
               data-testid="retro-single-reset"
-              disabled={pending || busy || !prepared || !estimate || estimate === joints}
+              disabled={pending || busy || !prepared || !estimate || estimate === prepared}
               onClick={() => {
                 if (prepared && estimate) {
                   drag.current = null;
-                  update({ ...prepared, joints: estimate });
+                  showSeams(!!estimate.guides);
+                  select(estimate.guides ? 'left0' : 'head');
+                  update(estimate);
                   setFailure('');
                 }
               }}
             >
-              重置关节
+              {prepared?.guides ? '重置分界和关节' : '重置关节'}
             </button>
           </div>
         )}

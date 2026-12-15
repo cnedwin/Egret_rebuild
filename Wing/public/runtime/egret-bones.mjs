@@ -16,12 +16,25 @@ export function createBonesPlayer(rig) {
   // A skin may lack a previously selected item. Keep the choice so switching
   // back restores it. Rebuild the active set only when the wardrobe changes.
   const choices = new Map();
+  let expression,
+    remaining = 0;
   let attachments;
   let dirty = false;
   // Keys are float32. Keep accumulated time in doubles, rounding only the local
   // sample and event endpoints. At an exact end, start a new local clock.
   let local = 0;
   const position = () => Math.fround(local);
+  function sample(expression) {
+    if (dirty) {
+      attachments = choices.size ? Object.create(null) : undefined;
+      for (const [slot, key] of choices) {
+        if (rig.canSetAttachment(slot, key, skin)) attachments[slot] = key;
+      }
+      dirty = false;
+    }
+    const mix = previous && elapsed < fade ? { ...previous, alpha: 1 - elapsed / fade } : undefined;
+    return rig.pose({ animation: clip ?? undefined, time: position(), skin, mix, attachments, expression });
+  }
   return {
     clips: [...durations.keys()],
     get clip() {
@@ -50,6 +63,26 @@ export function createBonesPlayer(rig) {
       if (skin !== name && choices.size) dirty = true;
       skin = name;
     },
+    setExpression(name, seconds) {
+      if (
+        disposed ||
+        (name != null && !rig.expressions.includes(name)) ||
+        (seconds !== undefined && (!Number.isFinite(seconds) || seconds <= 0))
+      )
+        return false;
+      if (name != null && name !== expression) {
+        // Validate a change before replacing a timed expression.
+        try {
+          sample(name);
+        } catch (error) {
+          if (error?.code === 'EXPRESSION_OVERFLOW') return false;
+          throw error;
+        }
+      }
+      expression = name ?? undefined;
+      remaining = seconds ?? Infinity;
+      return true;
+    },
     setAttachment(slot, key) {
       if (disposed || !rig.canSetAttachment(slot, key, skin)) return false;
       if (choices.get(slot) === key) return true;
@@ -59,18 +92,23 @@ export function createBonesPlayer(rig) {
       return true;
     },
     pose() {
-      if (dirty) {
-        attachments = choices.size ? Object.create(null) : undefined;
-        for (const [slot, key] of choices) {
-          if (rig.canSetAttachment(slot, key, skin)) attachments[slot] = key;
-        }
-        dirty = false;
+      if (!expression) return sample();
+      try {
+        return sample(expression);
+      } catch (error) {
+        if (error?.code !== 'EXPRESSION_OVERFLOW') throw error;
+        // The clip has advanced since activation. Drop only the overflowing
+        // overlay and redraw this same frame with its current wardrobe.
+        expression = undefined;
+        remaining = 0;
+        return sample();
       }
-      const mix = previous && elapsed < fade ? { ...previous, alpha: 1 - elapsed / fade } : undefined;
-      return rig.pose({ animation: clip ?? undefined, time: position(), skin, mix, attachments });
     },
     update(seconds) {
-      if (disposed || !clip || !Number.isFinite(seconds) || seconds < 0) return [];
+      if (disposed || !Number.isFinite(seconds) || seconds < 0) return [];
+      // Timed gestures use game time, including while a held clip is complete.
+      if (expression && (remaining -= seconds) <= 1e-9) expression = undefined;
+      if (!clip) return [];
       const next = local + seconds;
       let end = loop && duration > 0 ? next : Math.min(next, duration);
       let cycles = 0;
@@ -98,6 +136,7 @@ export function createBonesPlayer(rig) {
     dispose() {
       disposed = true;
       choices.clear();
+      expression = undefined;
       attachments = undefined;
     }
   };

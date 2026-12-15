@@ -20,7 +20,7 @@ Choose **复古** to the right of **简洁** and **专业**. All three editors w
 
 ### Pose a character and use it in a scene
 
-In **复古 → 骨骼动画**, choose **新建 / 导入**. Choose **单张原画** for a single front-facing, standing character on a transparent PNG. Leave space between arms and torso and between the legs. Drag the ten joint markers or nudge them with the arrow keys. Check the neck, shoulders and hips before creating the rig. Wing extends nearby colours across seams. For crossed limbs, a long cloak or hidden detail, supply separate layers.
+In **复古 → 骨骼动画**, choose **新建 / 导入**. Choose **单张原画** for a single front-facing, standing character on a transparent PNG. Keep the neck visible and the feet apart. When sleeves touch the torso or a tunic covers the hips, check the proposed boundaries. Drag the control points on the yellow lines along the inner edges of the arms. Move the centre handle of the dashed line to the hem. Choose **确认分界并检查关节**. Changing a boundary requires another confirmation. Drag the ten joint markers or nudge them with the arrow keys. Check the neck, shoulders and hips before creating the rig. Wing extends nearby texture under opaque overlapping parts. For crossed limbs, a long cloak or hidden detail, supply separate layers.
 
 You can also generate a local character, import a MotionForge folder, or convert a DragonBones 5.x export. A folder normally contains `source/character.png` and either `parts/manifest.json` with the layer PNGs or `cut-plan.json`. Conversion takes skeleton JSON, atlas JSON and one PNG. It covers one armature with local transforms, a default skin and image attachments. Binary files, editor projects, nested rigs, constraints and mesh deformation are outside this importer. Keep the originals.
 
@@ -40,6 +40,12 @@ wing.act(hero, 'attack')
 Use `wing.setSkin(hero, name)` with a skin defined by the rig. Call `off()` to remove the listener. Each actor has its own clock. The game plays the named clip through its final key. Existing Spine 4.3 slots are read-only in Retro and keep their original game player.
 
 For an Egret Bones character, use `wing.setAttachment(hero, slotName, key)` to override one part on this actor. Use the slot name in the skeleton and an attachment key defined for that slot. Pass `null` to hide it, or omit the key to return control to the animation. While loading, Wing keeps only the last choice per slot and returns `false`. Omit the key to clear that choice. The call returns `true` only when applied immediately.
+
+### Reuse motion and animate a face
+
+1. Save the source and target characters in different slots. On the target choose **动作重定向**. Check automatic matches, assign missing or ambiguous bones, then preview and save the new clip. Translation follows the character and limb proportions. Clips with slot, deformation or draw-order tracks cannot transfer.
+2. Select a child bone on a moving chain and choose **物理跟随**. Adjust frequency, damping, inertia and the angle limit. Baking replaces that rotation track with editable keys. Duplicate the clip first to keep both versions. Playback needs no physics plug-in.
+3. Open **面部表情**. Combine existing eye and mouth attachments with local bone offsets. Choose **添加表情** or **更新表情**, then **保存动画**. With definitions named `blink` and `smile`, use `wing.setExpression(hero, 'blink', 0.14)` for a timed blink, `wing.setExpression(hero, 'smile')` to hold a smile and `wing.setExpression(hero, null)` to release it. The underlying animation keeps playing. A flat portrait needs separate facial parts or bones for independent features.
 
 ### Work in TypeScript
 

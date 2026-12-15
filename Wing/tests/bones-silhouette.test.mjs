@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import test from 'node:test';
+import { repairOcclusions } from '../server/bones-occlusion.mjs';
+import { editMarker, portraitArtwork, portraitReady, readGuides } from '../src/retro-rig-portrait.ts';
 import * as artwork from '../server/bones-artwork.mjs';
 import { createBonesRig } from '../public/runtime/egret-bones.mjs';
 import { createRaster } from '../server/motionforge/lib/raster.mjs';
@@ -188,4 +190,71 @@ test('replacing a portrait cancels a pending estimate and permits a fresh previe
   await assert.rejects(pending, { name: 'AbortError' });
   await assert.rejects(artwork.previewArtwork(files, current.signal), { name: 'AbortError' });
   assert.ok((await artwork.previewArtwork(files)).joints.head);
+});
+
+test('contacting sleeves and a tunic need reviewed seams. Occluded pixels come from clothing, never the hand', async t => {
+  const image = drawing({ joinedArms: true });
+  for (let y = 130; y < 209; y++)
+    for (let x = 60; x < 112; x++) image.data.set([18 + x, 110, 190, 255], 4 * (y * image.width + x));
+  const options = project(t);
+  const file = png(image);
+  const { joints, guides } = await artwork.previewArtwork([file]);
+  assert.equal(guides.hem, 209);
+  assert.ok(guides.left.length >= 3 && guides.right.length >= 3);
+  await assert.rejects(artwork.generateArtworkCharacter(options, [file, corrected(joints)]));
+  for (const invalid of [
+    { ...guides, hem: 290 },
+    { ...guides, right: guides.left },
+    { ...guides, left: [] },
+    {
+      ...guides,
+      left: [
+        [41, 80],
+        [52, 90],
+        [30, 85]
+      ]
+    },
+    { ...guides, right: Array(80).fill([95, 90]) }
+  ])
+    await assert.rejects(artwork.generateArtworkCharacter(options, [file, corrected(joints, { guides: invalid })]));
+  assert.deepEqual(fs.readdirSync(options.projectDir), []);
+  assert.throws(() => readGuides({ ...guides, hem: -1 }, image));
+  const draft = { data: file.data, joints, guides: readGuides(guides, image) };
+  assert.ok(!portraitReady(draft));
+  const reviewed = { ...draft, reviewed: true };
+  assert.ok(portraitReady(reviewed));
+  const moved = editMarker(reviewed, 'left1', [guides.left[1][0] + 1, guides.left[2][1] + 10]);
+  assert.ok(!portraitReady(moved));
+  assert.equal(moved.guides.left[1][1], guides.left[2][1] - 1);
+  assert.ok(!portraitReady(editMarker(reviewed, 'hem', [86, 208])));
+  const result = await artwork.generateArtworkCharacter(options, portraitArtwork(draft.data, joints, draft.guides));
+  assert.ok(result.qa.passed);
+  assert.ok(result.qa.artwork.repairedPixels > 100);
+  assert.equal(result.qa.artwork.guided, true);
+  assert.equal(result.qa.artwork.layers, 6);
+});
+
+test('hidden textile repair continues the donor colours and never paints under a translucent edge', () => {
+  const source = createRaster(24, 16);
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 24; x++) {
+      source.data.set(x < 12 ? [8 * x, 40, 101, 255] : [209, 0, 0, y === 5 && x === 14 ? 226 : 255], (y * 24 + x) * 4);
+    }
+  const original = source.data.slice();
+  const plan = { parts: [{ name: 'torso' }, { name: 'arm_front', rectangles: [[12, 0, 24, 16]] }], underlaps: [] };
+  const shape = { limbs: [{ side: 1, leg: 'leg', arm: 'arm', thickness: 12, legWidth: 3 }], bottom: 16 };
+  const joints = { leg: [9, 11], back_leg: [4, 11], arm: [14, 6], back_arm: [6, 6], head: [10, 2] };
+  const { patches } = repairOcclusions(source, plan, shape, joints, 12);
+  const patch = patches.get('torso-behind-arm_front.png');
+  const [left, top] = plan.underlaps[0].area;
+  const get = (x, y) =>
+    Array.from(
+      patch.data.slice(((y - top) * patch.width + x - left) * 4, ((y - top) * patch.width + x - left) * 4 + 4)
+    );
+  assert.deepEqual(get(12, 6), [88, 40, 101, 255]);
+  assert.ok(get(14, 6)[0] < get(13, 6)[0]);
+  assert.deepEqual(get(14, 6).slice(1), [40, 101, 255]);
+  assert.equal(get(14, 5)[3], 0);
+  assert.equal(get(15, 5)[3], 0);
+  assert.deepEqual(source.data, original);
 });

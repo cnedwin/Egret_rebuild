@@ -235,6 +235,15 @@ for (const modular of [true, false])
           .waitForFunction(n => window.checkBones?.markers.length >= n, count, { timeout: 8000 })
           .catch(e => assert.fail(errors.join(' | ') || e.message));
       await wait(2);
+      // A press on the game must not start a native text selection on the canvas.
+      assert.equal(
+        await page
+          .locator('canvas')
+          .first()
+          .evaluate(c => getComputedStyle(c).userSelect),
+        'none'
+      );
+      assert.match(html, /-webkit-touch-callout:\s*none/);
       // Sample the real, exported canvas after the new pose has reached the display.
       const pixels = async () => {
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

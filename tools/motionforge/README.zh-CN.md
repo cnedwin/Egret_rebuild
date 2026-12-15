@@ -4,7 +4,7 @@
 
 Wing 使用 MotionForge 库制作可编辑的白鹭龙骨角色。在「复古 → 骨骼动画 → 新建 / 导入 → 导入分层原画」选择包含 `source/character.png` 的文件夹，提供 `parts/manifest.json` 和各层 PNG，或一份 `cut-plan.json`。浏览器导入只读取标准路径，最多 96 个文件，合计不超过 14 MiB。可在 `motion-brief.json` 中提供关键姿态，导入用的副本中请移除 `motion-plan.json`。Wing 服务端的 `generateAgentBonesCharacter` 也可以读取本地 `artworkDir`。白鹭龙骨在游戏和编辑器中共用同一个求值器。
 
-站姿角色的四肢轮廓清晰且有空隙时，可在 Wing 选「单张原画」，绑定前拖动估算出的关节点。本地自动化调用 Wing 时，`artworkDir` 中只放 `source/character.png`，可再放一份 `joints.json`，其中的 `joints` 字段取自 `previewArtwork` 返回的关节点并按需修正。坐标以原图左上角为原点，单位为像素。单图识别由 Wing 提供，MotionForge 命令行继续使用切图计划或分层输入。
+正面站姿角色的颈部可辨、双脚分开时，可在 Wing 选「单张原画」，绑定前拖动估算出的关节点。本地自动化调用 Wing 时，`artworkDir` 中只放 `source/character.png`，可再放一份 `joints.json`，其中的 `joints` 字段取自 `previewArtwork` 返回的关节点并按需修正。坐标以原图左上角为原点，单位为像素。若工作线程给出了衣袖或衣摆分界，请核对后将 `guides` 与 `joints` 一并提供。Wing 会用邻近纹理补绘不透明部件下的区域。单图识别由 Wing 提供，MotionForge 命令行继续使用切图计划或分层输入。
 
 MotionForge 命令行工具把一张角色原画和游戏需要的动作，做成带加权网格的 Spine 4.3（或 4.1）骨架、关键帧动作、离线预览和验收材料，服务于使用 Spine 制作动画的团队。每次构建都要先用对应版本的官方 Spine 运行时加载并播放，通过后才能发布。MotionForge 需要 Node 20 或更新版本；没有安装目标版本 spine-core 时，用 `--spine-runtime` 提供官方运行时。设计与验证见 [MotionForge](../../knowledge-base/Cns/docs/motionforge.md)，制作流程见 [Skill](skill/SKILL.zh-CN.md)。
 

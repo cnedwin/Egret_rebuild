@@ -402,6 +402,12 @@ export interface WingContext<Game = PlayGame> {
    * Returns true when applied. Requests during loading are held and return false.
    */
   setAttachment(thing: Sprite, slotName: string, attachmentName?: string | null): boolean;
+  /**
+   * Overlay one named Egret Bones expression while the current action continues. An optional positive
+   * duration uses game seconds. Clear with null or omit the name to restore the underlying pose and wardrobe.
+   * Returns true when applied. The last request during loading is held and returns false.
+   */
+  setExpression(thing: Sprite, name?: string | null, durationSeconds?: number): boolean;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

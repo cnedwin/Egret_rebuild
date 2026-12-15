@@ -32,6 +32,25 @@ function project(t, template = 'catch-the-moon') {
   };
 }
 
+test('portrait export accepts custom ratios and uses dimensions for unspecified or invalid ratios', t => {
+  const { projectDir } = project(t);
+  const file = path.join(projectDir, 'wing.project.json');
+  const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const [aspect, width, height, direction] of [
+    ['23:38', 460, 760, 'portrait'],
+    ['16:9', 450, 800, 'landscape'],
+    ['9:16', 960, 540, 'portrait'],
+    ['4:3', 800, 600, 'landscape'],
+    ['auto', 390, 844, 'portrait'],
+    ['0:9', 640, 320, 'landscape'],
+    [undefined, 360, 800, 'portrait'],
+    ['1:1', 400, 400, 'landscape']
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({ ...meta, aspect, width, height }));
+    assert.equal(mobileSettings(projectDir).orientation, direction, String(aspect));
+  }
+});
+
 test('mobile identity belongs to the creator and invalid build settings never reach generated sources', async t => {
   const options = project(t);
   const { projectDir } = options;

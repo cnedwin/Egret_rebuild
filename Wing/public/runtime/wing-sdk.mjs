@@ -1921,6 +1921,7 @@ function createWingController(mode, initialConfig, kit = null) {
     holder.spineRig?.player?.dispose();
     holder.spineRig = null;
     holder.wantedAttachments?.clear();
+    holder.wantedExpression = undefined;
   }
   function* eachSlotHolder() {
     for (const group of slotHolders.values()) {
@@ -3591,6 +3592,10 @@ function createWingController(mode, initialConfig, kit = null) {
       } catch {
         holder.wantedSkin = null;
       }
+    }
+    if (holder.wantedExpression && actor.setExpression) {
+      const { name, seconds } = holder.wantedExpression;
+      if (!actor.setExpression(name, seconds) || seconds !== undefined) holder.wantedExpression = undefined;
     }
     if (holder.wantedAttachments && actor.setAttachment) {
       for (const [slot, key] of holder.wantedAttachments) {
@@ -5285,6 +5290,24 @@ function createWingController(mode, initialConfig, kit = null) {
         return false;
       }
       return false;
+    },
+    setExpression(thing, name, seconds) {
+      const h = actorHolders.get(thing);
+      if (
+        !h ||
+        thing.isDisposed ||
+        thing.removed ||
+        (name != null && (typeof name !== 'string' || !name)) ||
+        (seconds !== undefined && (!Number.isFinite(seconds) || seconds <= 0))
+      )
+        return false;
+      const player = h.spineRig?.player;
+      if (player?.setExpression) {
+        if (!player.setExpression(name, seconds)) return false;
+      } else if (!isBonesUrl(slotFile(h.slotId, false))) return false;
+      // A queued blink starts when the rig becomes visible. Never replay a completed blink on reload.
+      h.wantedExpression = name && (!player?.setExpression || seconds === undefined) ? { name, seconds } : undefined;
+      return Boolean(player?.setExpression);
     },
     setAttachment(thing, slotName, attachmentName) {
       const h = actorHolders.get(thing);

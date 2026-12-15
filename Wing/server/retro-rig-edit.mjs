@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // A small pure command language shared by the visual editor and the save endpoint.
 // Never accept replacement bones, attachment geometry, URLs or event payloads.
+import { compileExpressions } from './motionforge/lib/pose.mjs';
+
 function check(ok, message = '无法应用骨架操作。') {
   if (!ok) throw new Error(message);
 }
@@ -97,7 +99,22 @@ export function editRig(source, command, options = {}) {
     }
   }
   const exists = value => doc.bones.some(b => b.name === value);
-  if (type === 'clip') {
+  if (type === 'expression' || type === 'removeExpression') {
+    check(doc.format === 'egret.bones/1' && nameOK(name), '请填写有效的表情名称。');
+    const expressions = { ...doc.expressions };
+    if (type === 'expression') {
+      only(['name', 'expression']);
+      check(command.expression && typeof command.expression === 'object');
+      expressions[name] = command.expression;
+      compileExpressions({ ...doc, expressions });
+    } else {
+      only(['name']);
+      check(Object.hasOwn(expressions, name), '找不到这个表情。');
+      delete expressions[name];
+    }
+    if (Object.keys(expressions).length) doc.expressions = expressions;
+    else delete doc.expressions;
+  } else if (type === 'clip') {
     only(['name', 'source']);
     check(
       nameOK(name) && !Object.hasOwn(doc.animations, name) && Object.keys(doc.animations).length < 256,
@@ -142,6 +159,16 @@ export function editRig(source, command, options = {}) {
       }
       for (const item of doc.slots ?? []) if (item.bone === bone) item.bone = name;
       for (const skin of doc.skins ?? []) if (skin.bones) skin.bones = skin.bones.map(n => (n === bone ? name : n));
+      if (doc.expressions) {
+        doc.expressions = Object.fromEntries(
+          Object.entries(doc.expressions).map(([id, expression]) => {
+            if (!own(expression.bones, bone)) return [id, expression];
+            const next = { ...expression.bones, [name]: expression.bones[bone] };
+            delete next[bone];
+            return [id, { ...expression, bones: next }];
+          })
+        );
+      }
       for (const animation of Object.values(doc.animations)) {
         if (!own(animation.bones, bone)) continue;
         check(!Object.hasOwn(animation.bones, name));
