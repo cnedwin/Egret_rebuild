@@ -7,7 +7,7 @@ import test from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { createWingServer } from '../server/index.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
-import * as spine from '../public/vendor/spine/spine-core-4.3.13.min.mjs';
+import { createBonesRig } from '../public/runtime/egret-bones.mjs';
 
 const original = { overrides: {}, props: [{ id: 'tree', x: 12 }], projectNotes: { keep: true } };
 const slots = {
@@ -116,10 +116,11 @@ test('offline rig creation protects occupied slots and template files even in a 
   const rig = await request('retro-rig', { create: true });
   assert.ok(rig.autoForked && rig.projects.some(p => p.id === rig.projectId));
   assert.ok(!slots.slots.some(s => s.id === rig.slotId));
-  assert.equal(rig.document._wingSpineMeta.generator, 'motionforge');
-  assert.equal(rig.document.skeleton.spine, '4.3.13');
+  assert.equal(rig.document._wingBonesMeta.generator, 'motionforge');
+  assert.equal(rig.document.format, 'egret.bones/1');
+  assert.ok(!Object.hasOwn(rig.document.skeleton, 'spine'));
   assert.ok(rig.atlasText.includes('.png'));
-  assert.deepEqual(Object.keys(rig.pages), Object.keys(rig.document._wingSpineMeta.pageUrls));
+  assert.deepEqual(Object.keys(rig.pages), Object.keys(rig.document._wingBonesMeta.pageUrls));
   for (const data of Object.values(rig.pages)) assert.match(data, /^data:image\/png;base64,iVBOR/);
   assert.equal(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'), JSON.stringify(slots));
   assert.ok(!fs.existsSync(path.join(dir, 'assets')));
@@ -166,27 +167,14 @@ test('rig edits round-trip through disk, the stage, the runtime and the source a
   const stage = await (await fetch(previewOrigin + '/games-live/' + id + '/boot.json')).json();
   const stageDocument = await (await fetch(previewOrigin + stage.slots[slotId])).json();
   assert.deepEqual(stageDocument, saved.document);
-  const atlas = new spine.TextureAtlas(saved.atlasText);
-  for (const page of atlas.pages) {
-    page.setTexture(
-      new (class extends spine.Texture {
-        setFilters() {}
-        setWraps() {}
-        dispose() {}
-      })({ width: page.width, height: page.height })
-    );
-  }
-  const data = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(stageDocument);
-  const skeleton = new spine.Skeleton(data);
-  skeleton.setupPose();
-  const rest = skeleton.findBone('head').appliedPose.rotation;
-  const state = new spine.AnimationState(new spine.AnimationStateData(data));
-  state.setAnimation(0, 'idle', false);
-  state.apply(skeleton);
-  assert.ok(Math.abs(skeleton.findBone('head').appliedPose.rotation - rest - 24) < 1e-3);
+  const rig = createBonesRig(stageDocument, saved.atlasText);
+  const head = pose => pose.bones.find(b => b.name === 'head').rotation;
+  assert.ok(Math.abs(head(rig.pose({ animation: 'idle' })) - head(rig.pose()) - 24) < 0.001);
   const response = await fetch(url() + '/export/source.zip');
   assert.equal(response.status, 200);
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  assert.ok(!Object.keys(files).some(name => name.startsWith('vendor/spine/')));
+  assert.ok(files['runtime/egret-bones.mjs']);
   const asset = 'assets/' + path.basename(stage.slots[slotId]);
   assert.deepEqual(JSON.parse(strFromU8(files[asset])).animations, animations);
 
@@ -207,7 +195,7 @@ test('the editor refuses bad keys, unsupported changes and unsafe files without 
   const file = path.join(
     dir,
     'assets',
-    fs.readdirSync(path.join(dir, 'assets')).find(s => s.endsWith('.spine.json'))
+    fs.readdirSync(path.join(dir, 'assets')).find(s => s.endsWith('.bones.json'))
   );
   const before = fs.readFileSync(file);
   for (const edit of [
@@ -254,12 +242,12 @@ test('the editor refuses bad keys, unsupported changes and unsafe files without 
     'https://example.invalid/file.atlas'
   ]) {
     const broken = structuredClone(document);
-    broken._wingSpineMeta.atlasUrl = atlasUrl;
+    broken._wingBonesMeta.atlasUrl = atlasUrl;
     fs.writeFileSync(file, JSON.stringify(broken));
     await request(route, undefined, 400);
   }
   fs.writeFileSync(file, before);
-  const atlas = path.join(dir, 'assets', path.basename(document._wingSpineMeta.atlasUrl));
+  const atlas = path.join(dir, 'assets', path.basename(document._wingBonesMeta.atlasUrl));
   fs.appendFileSync(atlas, '\n');
   await request('retro-rig', { slotId, version, animations: document.animations }, 409);
   const link = path.join(dir, 'outside.atlas');
@@ -277,11 +265,13 @@ test('editing an existing multi-page template rig preserves unsupported tracks i
   fs.writeFileSync(
     path.join(dir, 'slots.json'),
     JSON.stringify({
-      slots: [{ id: slotId, kind: 'spine2d', url: prefix + 'player.spine.json' }]
+      slots: [{ id: slotId, kind: 'spine2d', url: prefix + 'player.bones.json' }]
     })
   );
   const doc = {
-    skeleton: { spine: '4.3.13' },
+    format: 'egret.bones/1',
+    skeleton: {},
+    events: { move: {} },
     bones: [{ name: 'root' }],
     animations: {
       idle: {
@@ -289,12 +279,12 @@ test('editing an existing multi-page template rig preserves unsupported tracks i
         events: [{ name: 'move', time: 0 }]
       }
     },
-    _wingSpineMeta: {
+    _wingBonesMeta: {
       atlasUrl: prefix + 'player.atlas',
       pageUrls: { 'a.png': prefix + 'first.png', 'b.png': prefix + 'second.png' }
     }
   };
-  const file = path.join(assets, 'player.spine.json');
+  const file = path.join(assets, 'player.bones.json');
   fs.writeFileSync(file, JSON.stringify(doc));
   fs.writeFileSync(path.join(assets, 'player.atlas'), 'a.png\nsize: 1,1\n\nb.png\nsize: 1,1\n');
   fs.writeFileSync(path.join(assets, 'first.png'), encodeRgbaToPng(1, 1, Buffer.from([255, 0, 0, 255])));
@@ -318,5 +308,5 @@ test('editing an existing multi-page template rig preserves unsupported tracks i
   const stage = await (await fetch(previewOrigin + '/games-live/' + saved.projectId + '/boot.json')).json();
   const copy = await (await fetch(previewOrigin + stage.slots[slotId])).json();
   assert.deepEqual(copy.animations, animations);
-  assert.equal(copy._wingSpineMeta.atlasUrl, '/games-live/' + saved.projectId + '/assets/player.atlas');
+  assert.equal(copy._wingBonesMeta.atlasUrl, '/games-live/' + saved.projectId + '/assets/player.atlas');
 });

@@ -20,9 +20,20 @@ Choose **复古** to the right of **简洁** and **专业**. All three editors w
 
 ### Pose a character and use it in a scene
 
-**骨骼动画** opens local Spine 4.3 JSON slots with an atlas and PNG pages, including compatible AI-generated characters. You can also create a basic rig offline. Drag a joint or rotation handle and compare neighboring poses with onion skins. Shift-click to select multiple keys, copy them to another time, edit Bézier curves or add event markers. Two-bone IK writes rotation keys. Choose **用于场景** to review and insert a `wing.slot2d` snippet. Call `wing.act(hero, 'attack')` to play an attack.
+In **复古 → 骨骼动画**, choose **新建 / 导入**. Generate a local character, import a MotionForge folder, or convert a DragonBones 5.x export. A folder normally contains `source/character.png` and either `parts/manifest.json` with the layer PNGs or `cut-plan.json`. Conversion takes skeleton JSON, atlas JSON and one PNG. It covers one armature with local transforms, a default skin and image attachments. Binary files, editor projects, nested rigs, constraints and mesh deformation are outside this importer. Keep the originals.
 
-Preview requires WebGL. You can preview multiple skins. Attachment and mesh weight edits target the default skin. You can add child bones. Rigs with constraints cannot rename bones directly. Update names in game code and handle events there. The editor does not import DragonBones projects.
+With WebGL preview, drag joints and mesh vertices, adjust weights, compare poses with onion skins and edit Bézier curves or event keys. Two-bone IK writes rotation keys. Create or duplicate an action, blend poses and bake the current pose, or retarget bone tracks and events from a compatible hierarchy. Attachments and meshes are edited on the default skin. Save the animation and preview a skin. Choose **用于场景** to review the TypeScript insertion, which applies the selected skin through `wing.setSkin`. Saving an animation leaves the default skin unchanged.
+
+```ts
+// In setup, for a hero slot with a hit marker in its attack clip
+const hero = wing.slot2d('hero', { x: 160, y: 200, width: 96, height: 128 })
+const off = wing.onAnimationEvent(hero, event => {
+  if (event.clip === 'attack' && event.name === 'hit') console.log(event.time)
+})
+wing.act(hero, 'attack')
+```
+
+Use `wing.setSkin(hero, name)` with a skin defined by the rig. Call `off()` to remove the listener. Each actor has its own clock. The game plays the named clip through its final key. Existing Spine 4.3 slots are read-only in Retro and keep their original game player.
 
 ### Work in TypeScript
 
@@ -121,7 +132,7 @@ A new sheet has an effect only if the game reads it. For the example, use the ro
 
 ### 3. Local Drag-and-Drop Assets, Spine 4.x & Pre-Baked PNG Atlas (P0-3)
 - **Drag-and-Drop Asset Import**: Drop `.png`, `.webp`, `.jpg`, `.mp3`, `.wav`, or **Spine 4.x (`.json` + `.atlas` + `.png`)** bundles directly onto the stage or asset dock for instant zero-restart hot-mounting.
-- **MotionForge Spine 4.3 Rigs**: A hero picked for skeletal animation is drawn and rigged by MotionForge (`tools/motionforge`): weighted meshes, the clips the game plays (`idle`, `move`, `attack`, `hit` and any it names), geometry checks and a check with the official Spine runtime. The game plays it, as it plays a Spine 4.3 character from the Spine Editor, with the official Spine Core 4.3.13 through the engine's Mesh2D, and only such a game carries that runtime and its licence. MotionForge's own player previews the hero in the workbench.
+- **MotionForge and Egret Bones** use the same artwork and motion pipeline for the editor and the game. New 2D rigs use `egret.bones/1`, the built-in evaluator and `Mesh2D`. A game using only these rigs ships without Spine Core. Projects using Spine 4.3 keep the optional Spine Core 4.3.13 path and its licence conditions. See the [workflow and limits](../knowledge-base/en/docs/motionforge.md#egret-wing).
 - **Texture export.** The WeChat export converts referenced SVG sprites to PNG and keeps packaged files separate from game sources.
 
 ### 4. Lightweight 2D Game UI Prefabs & Mini-Game Safe-Area Anchors (P1-4)
@@ -165,7 +176,7 @@ The default only checks. `--build` refreshes the folder and `--open` also asks D
 }
 ```
 
-The start scene and layout take priority. An unknown explicit slot fails export. The planner follows sheet and Spine references, keeps local glTF dependencies together and targets 10 MiB raw per ordinary group. Files and linked model families stay whole. The WeChat adapter starts the game after the startup group is ready. Images, audio and fetch requests wait for the corresponding package on first use. At most two downloads run at once. Requests share pending work and a failed download can be retried. In a WeChat-only hook, use `await GameGlobal.WingWeChat.preloadStage('arena')` to warm the next stage. Handle rejection and offer a retry before transitioning. Web games and native packages need no new API.
+The start scene and layout take priority. An unknown explicit slot fails export. The planner follows sheet, Egret Bones and Spine references, keeps local glTF dependencies together and targets 10 MiB raw per ordinary group. Files and linked model families stay whole. The WeChat adapter starts the game after the startup group is ready. Images, audio and fetch requests wait for the corresponding package on first use. At most two downloads run at once. Requests share pending work and a failed download can be retried. In a WeChat-only hook, use `await GameGlobal.WingWeChat.preloadStage('arena')` to warm the next stage. Handle rejection and offer a retry before transitioning. Web games and native packages need no new API.
 
 The CDN plan lists independent deferred media, bytes, SHA-256 keys and optional URLs. Omit `cdnBaseUrl` for a local inventory. Use a public HTTPS prefix without secrets, add the download domain in WeChat, retain previous manifests for rollback and check hashes before deploying. Wing keeps the files packaged. Downloading the plan neither publishes content nor switches the game to remote loading. See the [Cocos Creator asset bundle guide](https://docs.cocos.com/creator/3.8/manual/zh/asset/bundle.html) for the resource grouping concepts.
 

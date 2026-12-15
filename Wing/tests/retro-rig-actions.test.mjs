@@ -127,3 +127,50 @@ test('a translated child can drive a weighted mesh without moving setup vertices
   branch.bones[3].rotation = 20;
   assert.throws(() => editRig(branch, command));
 });
+
+test('mesh drag edits every influence of just one vertex and leaves the undo source intact', () => {
+  const command = {
+    type: 'vertex',
+    slot: 'wrist',
+    attachment: 'a',
+    vertex: 0,
+    offsets: [
+      { x: 1, y: 2 },
+      { x: -3, y: 4 }
+    ]
+  };
+  const points = doc => doc.skins[0].attachments.wrist.a.vertices;
+  const next = editRig(initial, command);
+  assert.deepEqual(points(next), [2, 0, 1, 2, 0.25, 1, -1, 6, 0.75]);
+  assert.deepEqual(points(initial), [2, 0, 0, 0, 0.25, 1, 2, 2, 0.75]);
+  assert.throws(() => editRig(initial, { ...command, offsets: [{ x: 0, y: 1 }] }));
+  assert.throws(() =>
+    editRig(initial, {
+      ...command,
+      offsets: [
+        { x: 0, y: 1 },
+        { x: Infinity, y: 2 }
+      ]
+    })
+  );
+  const simple = structuredClone(initial);
+  simple.skins[0].attachments.wrist.a.vertices = [1, 2];
+  assert.deepEqual(points(editRig(simple, { ...command, offsets: [{ x: 2, y: -1 }] })), [3, 1]);
+  assert.throws(() => editRig(simple, { ...command, vertex: 2, offsets: [{ x: 2, y: -1 }] }));
+});
+
+test('an empty clip begins in the setup pose, duplicated curves and events remain independent', () => {
+  const blank = editRig(initial, { type: 'clip', name: '起身' });
+  assert.deepEqual(blank.animations.起身.bones.root.rotate, [
+    { time: 0, value: 0 },
+    { time: 1, value: 0 }
+  ]);
+  const original = editRig(blank, { type: 'event', name: 'go', clip: 'idle', time: 0.2 });
+  const copy = editRig(original, { type: 'clip', source: 'idle', name: '待机' });
+  assert.deepEqual(copy.animations.待机, original.animations.idle);
+  assert.notEqual(copy.animations.待机.bones.arm, original.animations.idle.bones.arm);
+  assert.ok(!Object.hasOwn(original.animations, '待机'));
+  for (const name of ['__proto__', 'idle', '', 'constructor'])
+    assert.throws(() => editRig(initial, { type: 'clip', name }));
+  assert.throws(() => editRig(initial, { type: 'clip', source: 'absent', name: 'new' }));
+});

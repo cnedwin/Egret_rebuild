@@ -392,6 +392,10 @@ export interface WingContext<Game = PlayGame> {
    * and standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
    */
   act(thing: PlayThing3D | Sprite, action: string): void;
+  /** Listen to the actual actor's animation markers. Time is in clip seconds. */
+  onAnimationEvent(thing: Sprite, listener: (event: { name: string; clip: string | null; time: number; int: number; float: number; string: string }) => void, options?: WingSubscriptionOptions): () => void;
+  /** Choose a skin. Returns true when applied. An early request is held until the rig loads. */
+  setSkin(thing: Sprite, name: string): boolean;
   emitEvent(kind: string, label?: string, extra?: Record<string, unknown>): void;
   state(patch: Record<string, unknown>): void;
   readonly juice: WingJuice;

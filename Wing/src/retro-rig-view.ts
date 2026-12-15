@@ -1,27 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-// The editor asks the same packaged Spine Core 4.3.13 as the game for bone transforms and
-// textured triangles. No project scripts, external atlases or user-supplied modules run here.
-import { sampleTime } from './retro-rig-model';
+// Egret Bones uses the same offline player as the game. The preview only accepts
+// local data pages and the bundled runtimes, never project scripts or remote URLs.
+import { nativeRig, sampleTime } from './retro-rig-model';
 import type { Animations, Basis, Channel, Document } from './retro-rig-model';
 
 export type RigSource = { document: Document; atlasText: string; pages: Record<string, string> };
 export type Point = { x: number; y: number };
 export type Joint = Point & { basis: Basis; name: string; parent?: string; values: Record<Channel, number> };
-export type Frame = { joints: Joint[]; scale: number; duration: number };
-type Draw = {
-  numIndices: number;
-  numVertices: number;
-  indices: Uint16Array;
+export type Mesh = { slot: string; attachment: string; positions: Float32Array; triangles: Uint16Array };
+export type Frame = {
+  joints: Joint[];
+  scale: number;
+  duration: number;
+  origin: Point;
+  meshes: Mesh[];
+};
+export type Mix = { animation: string; alpha: number };
+export type Draw = {
+  type?: 'mesh' | 'region';
+  slot?: string;
+  attachment?: string;
+  triangles: Uint16Array;
   positions: Float32Array;
   uvs: Float32Array;
-  colors: Uint32Array;
-  darkColors: Uint32Array;
-  blendMode: number;
-  texture: { index: number };
-  next: Draw | null;
+  color?: [number, number, number, number];
+  colors?: Uint32Array;
+  darkColors?: Uint32Array;
+  blend: 'normal' | 'additive' | 'multiply' | 'screen';
+  page: number;
+};
+type Transform = Basis &
+  Point & {
+    worldX: number;
+    worldY: number;
+    rotation: number;
+    scaleX: number;
+    scaleY: number;
+  };
+export type Playback = {
+  pages: { name: string; filter: string[]; pma: boolean }[];
+  animations: { name: string; duration: number }[];
+  attach?: (images: HTMLImageElement[]) => void;
+  pose: (options?: { animation?: string; time?: number; skin?: string; mix?: Mix & { time: number } }) => {
+    draws: Draw[];
+    bones: Transform[];
+  };
 };
 
-function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any, spine: any) {
+function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], pages: Playback['pages']) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
   if (!gl) throw new Error('预览需要 WebGL，请开启硬件加速后重试。');
   const program = gl.createProgram()!;
@@ -80,9 +106,16 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
     gl.enableVertexAttribArray(loc);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.vertexAttribPointer(loc, size, size === 4 ? gl.UNSIGNED_BYTE : gl.FLOAT, size === 4, 0, 0);
-    return (values: Float32Array | Uint32Array, count: number) => {
+    return (values: Float32Array | Uint32Array | undefined, color?: number[]) => {
+      if (!values) {
+        const [r, g, b, a] = color ?? [0, 0, 0, 0];
+        gl.disableVertexAttribArray(loc);
+        gl.vertexAttrib4f(loc, b, g, r, a);
+        return;
+      }
+      gl.enableVertexAttribArray(loc);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, values.subarray(0, count), gl.STREAM_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, values, gl.STREAM_DRAW);
     };
   };
   const position = attribute('position', 2),
@@ -94,7 +127,7 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
   const textures = images.map((image, i) => {
     const texture = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    const filter = atlas.pages[i].minFilter === spine.TextureFilter.Nearest ? gl.NEAREST : gl.LINEAR;
+    const filter = pages[i].filter[0] === 'Nearest' ? gl.NEAREST : gl.LINEAR;
     for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, param, filter);
     for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
       gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
@@ -102,31 +135,28 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
     return texture;
   });
   gl.enable(gl.BLEND);
-  const blend = spine.BlendMode;
-  const renderer = new spine.SkeletonRendererCore();
   return {
-    commands: (skeleton: unknown): Draw | null => renderer.render(skeleton, false, undefined, 2),
-    draw(first: Draw | null, sx: number, sy: number, ox: number, oy: number, alpha: number, clear: boolean) {
+    draw(draws: Draw[], sx: number, sy: number, ox: number, oy: number, alpha: number, clear: boolean) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       if (clear) gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1f(opacity, alpha);
       gl.uniform4f(view, sx, sy, ox, oy);
-      for (let c = first; c; c = c.next) {
-        const mode = c.blendMode;
-        gl.uniform1f(pma, atlas.pages[c.texture.index].pma ? 1 : 0);
+      for (const c of draws) {
+        const mode = c.blend;
+        gl.uniform1f(pma, pages[c.page].pma ? 1 : 0);
         gl.blendFuncSeparate(
-          mode === blend.Multiply ? gl.DST_COLOR : gl.ONE,
-          mode === blend.Additive ? gl.ONE : mode === blend.Screen ? gl.ONE_MINUS_SRC_COLOR : gl.ONE_MINUS_SRC_ALPHA,
+          mode === 'multiply' ? gl.DST_COLOR : gl.ONE,
+          mode === 'additive' ? gl.ONE : mode === 'screen' ? gl.ONE_MINUS_SRC_COLOR : gl.ONE_MINUS_SRC_ALPHA,
           gl.ONE,
-          mode === blend.Additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA
+          mode === 'additive' ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA
         );
-        position(c.positions, c.numVertices * 2);
-        uv(c.uvs, c.numVertices * 2);
-        light(c.colors, c.numVertices);
-        dark(c.darkColors, c.numVertices);
-        gl.bindTexture(gl.TEXTURE_2D, textures[c.texture.index]);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, c.indices.subarray(0, c.numIndices), gl.STREAM_DRAW);
-        gl.drawElements(gl.TRIANGLES, c.numIndices, gl.UNSIGNED_SHORT, 0);
+        position(c.positions);
+        uv(c.uvs);
+        light(c.colors, c.color);
+        dark(c.darkColors);
+        gl.bindTexture(gl.TEXTURE_2D, textures[c.page]);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, c.triangles, gl.STREAM_DRAW);
+        gl.drawElements(gl.TRIANGLES, c.triangles.length, gl.UNSIGNED_SHORT, 0);
       }
     },
     dispose() {
@@ -139,11 +169,20 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], atlas: any
 }
 
 export async function createRigView(canvas: HTMLCanvasElement, source: RigSource, signal: AbortSignal) {
-  const url = '/vendor/spine/spine-core-4.3.13.min.mjs';
-  const spine = await import(/* @vite-ignore */ url);
-  const atlas = new spine.TextureAtlas(source.atlasText);
+  let load: ((document: Document, text: string) => Playback) | undefined;
+  let player: Playback;
+  if (nativeRig(source.document)) {
+    const url = '/runtime/egret-bones.mjs';
+    const { createBonesRig } = await import(/* @vite-ignore */ url);
+    load = createBonesRig;
+    player = createBonesRig(source.document, source.atlasText);
+  } else if (source.document.skeleton?.spine && !source.document.format) {
+    const { legacyPreview } = await import('./retro-rig-legacy');
+    player = await legacyPreview(source);
+  } else throw new Error('无法识别骨骼文件格式。');
+  signal.throwIfAborted();
   const images: HTMLImageElement[] = await Promise.all(
-    atlas.pages.map(async (page: { name: string }) => {
+    player.pages.map(async (page: { name: string }) => {
       const uri = source.pages[page.name];
       if (!/^data:image\/png;base64,/.test(uri)) throw new Error('缺少图集页 ' + page.name);
       const image = new Image();
@@ -153,22 +192,10 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
     })
   );
   signal.throwIfAborted();
-  for (const [index, image] of images.entries()) {
-    const page = new spine.Texture(image);
-    Object.assign(page, { index, setWraps() {}, setFilters() {}, dispose() {} });
-    atlas.pages[index].setTexture(page);
-  }
+  player.attach?.(images);
   let currentDoc = source.document;
   let current = source.document.animations;
-  function load(animations: Animations, document: Document) {
-    const loader = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas));
-    const skeleton = new spine.Skeleton(loader.readSkeletonData({ ...document, animations }));
-    skeleton.setupPose();
-    skeleton.updateWorldTransform(spine.Physics.reset);
-    return skeleton;
-  }
-  let skeleton = load(current, currentDoc);
-  const display = stage(canvas, images, atlas, spine);
+  const display = stage(canvas, images, player.pages);
   let x0 = Infinity,
     x1 = -Infinity,
     y0 = Infinity,
@@ -181,9 +208,10 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   };
   // Hold setup-pose bounds fixed, even when the artist translates or rotates a joint.
   try {
-    for (let c = display.commands(skeleton); c; c = c.next)
-      for (let i = 0; i < c.numVertices; i++) include(c.positions[i * 2], c.positions[i * 2 + 1]);
-    for (const b of skeleton.bones) include(b.appliedPose.worldX, b.appliedPose.worldY);
+    const setup = player.pose();
+    for (const { positions } of setup.draws)
+      for (let i = 0; i < positions.length; i += 2) include(positions[i], positions[i + 1]);
+    for (const b of setup.bones) include(b.worldX, b.worldY);
     if (!Number.isFinite(x0 + x1 + y0 + y1)) throw new Error('无法确定骨架范围。');
   } catch (error) {
     display.dispose();
@@ -199,17 +227,19 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       pan: Point,
       doc = source.document,
       ghost = 0,
-      skin = ''
+      skin = '',
+      mix?: Mix
     ): Frame {
       if (current !== animations || currentDoc !== doc) {
-        skeleton = load(animations, doc);
+        if (!load || !nativeRig(doc)) throw new Error('旧版角色仅供预览。');
+        player = load({ ...doc, animations }, source.atlasText);
         currentDoc = doc;
         current = animations;
       }
-      const animation = skeleton.data.findAnimation(clip);
+      const animation = player.animations.find(a => a.name === clip);
       if (!animation) throw new Error('没有可播放的动作。');
-      if (skin) skeleton.setSkin(skeleton.data.findSkin(skin));
-      else if (skeleton.skin) skeleton.setSkin(null);
+      const duration = animation.duration;
+      const other = mix && player.animations.find(a => a.name === mix.animation);
       const width = Math.max(1, canvas.clientWidth),
         height = Math.max(1, canvas.clientHeight);
       const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -220,12 +250,18 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       const oy = height / 2 + ((y0 + y1) * scale) / 2 + pan.y;
       let clear = true;
       function paint(seconds: number, alpha: number) {
-        skeleton.setupPose();
-        // Seek from setup every time for deterministic jumps, including backwards scrubbing.
-        animation.apply(skeleton, -1, sampleTime(seconds), false, [], 1, spine.MixFrom.setup, false, false, false);
-        skeleton.updateWorldTransform(spine.Physics.none);
+        // Keep the two actions at the same normalized phase, including the last frame.
+        const pose = player.pose({
+          animation: clip,
+          time: sampleTime(seconds),
+          skin: skin || undefined,
+          mix:
+            mix && other
+              ? { ...mix, time: sampleTime(duration > 0 ? (seconds * other.duration) / duration : seconds) }
+              : undefined
+        });
         display.draw(
-          display.commands(skeleton),
+          pose.draws,
           (2 * scale) / width,
           (2 * scale) / height,
           (2 * ox) / width - 1,
@@ -234,15 +270,16 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
           clear
         );
         clear = false;
+        return pose;
       }
       if (ghost > 0) {
         if (time >= ghost) paint(time - ghost, 0.23);
         if (time + ghost <= animation.duration) paint(time + ghost, 0.23);
       }
-      paint(time, 1);
+      const rendered = paint(time, 1);
       const joints: Joint[] = doc.bones.map((bone, i) => {
-        const { pose, appliedPose } = skeleton.bones[i];
-        const { a, b, c, d, worldX, worldY } = appliedPose;
+        const pose = rendered.bones[i];
+        const { a, b, c, d, worldX, worldY } = pose;
         return {
           name: bone.name,
           parent: bone.parent,
@@ -258,7 +295,12 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
           }
         };
       });
-      return { joints, scale, duration: Math.round(animation.duration * 1e6) / 1e6 };
+      const meshes = rendered.draws.flatMap(d =>
+        d.type === 'mesh' && d.slot && d.attachment
+          ? [{ slot: d.slot, attachment: d.attachment, positions: d.positions, triangles: d.triangles }]
+          : []
+      );
+      return { joints, scale, origin: { x: ox, y: oy }, meshes, duration: Math.round(animation.duration * 1e6) / 1e6 };
     }
   };
 }

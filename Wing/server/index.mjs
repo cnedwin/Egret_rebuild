@@ -80,7 +80,15 @@ import {
   WorkspaceManager,
   writeJsonAtomic
 } from './workspace-manager.mjs';
-import { prepareLayout, readRetroRig, RetroError, saveRetroRig, typeScriptMembers } from './retro-project.mjs';
+import { generateAgentBonesCharacter } from './bones-character.mjs';
+import {
+  previewRetarget,
+  prepareLayout,
+  readRetroRig,
+  RetroError,
+  saveRetroRig,
+  typeScriptMembers
+} from './retro-project.mjs';
 import {
   ENGINE_MINIMUM,
   ENGINE_MINIMUM_REASON,
@@ -1397,7 +1405,7 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-spine$/.exec(pathname);
+      const genSpineMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/generate-(spine|bones)$/.exec(pathname);
       if (genSpineMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = genSpineMatch;
         const target = ensureWritableTarget(rawProjectId);
@@ -1411,7 +1419,8 @@ export async function createWingServer(options = {}) {
           kind: 'spine2d',
           prompt: body.prompt || slotId
         };
-        const spineGen = await generateAgentSpineCharacter({
+        const generate = genSpineMatch[3] === 'bones' ? generateAgentBonesCharacter : generateAgentSpineCharacter;
+        const spineGen = await generate({
           projectId: target.id,
           projectDir: target.dir,
           slotId,
@@ -2349,6 +2358,12 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const retargetMatch = /^\/api\/projects\/([^/]+)\/retro-retarget$/.exec(pathname);
+      if (retargetMatch && req.method === 'POST') {
+        const body = await readBodyJson(req).catch(() => null);
+        sendJson(res, 200, previewRetarget(editorProject(workspace, retargetMatch[1], owner), body));
+        return;
+      }
       const rigMatch = /^\/api\/projects\/([^/]+)\/retro-rig$/.exec(pathname);
       if (rigMatch && req.method === 'GET') {
         const source = workspace.requireProject(rigMatch[1]);

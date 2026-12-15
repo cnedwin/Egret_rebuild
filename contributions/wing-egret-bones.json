@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/public/runtime/bones-player.mjs",
+      "originRole": "First-party Wing Egret Bones per-actor playback and Mesh2D adapter. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/public/runtime/egret-bones.mjs",
+      "originRole": "First-party Wing Egret Bones per-actor playback and Mesh2D adapter. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/public/runtime/motionforge/atlas.mjs",
+      "originRole": "Byte-identical first-party MotionForge mirror of tools/motionforge/lib/atlas.mjs for Wing, checked by tools/motionforge/sync-wing.mjs. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/public/runtime/motionforge/pose.mjs",
+      "originRole": "Byte-identical first-party MotionForge mirror of tools/motionforge/lib/pose.mjs for Wing, checked by tools/motionforge/sync-wing.mjs. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/bones-artwork-worker.mjs",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/bones-artwork.mjs",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/bones-character.mjs",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/dragonbones-import.mjs",
+      "originRole": "First-party importer for the DragonBones 5.x local-transform image subset, informed by the Egret Migrate region profile. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/motionforge-character.mjs",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/motionforge/lib/parts.mjs",
+      "originRole": "Byte-identical first-party MotionForge mirror of tools/motionforge/lib/parts.mjs for Wing, checked by tools/motionforge/sync-wing.mjs. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/motionforge/lib/version.mjs",
+      "originRole": "Byte-identical first-party MotionForge mirror of tools/motionforge/lib/version.mjs for Wing, checked by tools/motionforge/sync-wing.mjs. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-assets.tsx",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-import.ts",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-legacy.ts",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-mesh.tsx",
+      "originRole": "First-party Wing Retro artwork, rig editing, character generation and animation transfer. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-artwork.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-character.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/bones-delivery.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/dragonbones-import.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/egret-bones.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-bones-editor.test.mjs",
+      "originRole": "First-party Wing Egret Bones workflow and delivery regression tests with generated fixtures. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/motionforge/lib/parts.mjs",
+      "originRole": "First-party MotionForge artwork separation and version modules shared with Wing. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/motionforge/lib/version.mjs",
+      "originRole": "First-party MotionForge artwork separation and version modules shared with Wing. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

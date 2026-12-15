@@ -5,7 +5,7 @@ import { posix } from 'node:path';
 // Only independent media can be addressed by a per-file hash.
 const wechatMedia = /\.(?:png|jpe?g|gif|webp|mp3|ogg|wav|m4a|aac)$/i;
 const douyinMedia = /\.(?:png|jpe?g|gif|heic|mp3|ogg|wav|m4a|aac|flac|ape|wma|midi|mp4|ogv|webm|mkv)$/i;
-const descriptor = /\.(?:(?:sheet|spine|atlas)\.json|gltf|glb|atlas|atlas\.txt|fnt|mtl|plist|tmx)$/i;
+const descriptor = /\.(?:(?:sheet|spine|bones|atlas)\.json|gltf|glb|atlas|atlas\.txt|fnt|mtl|plist|tmx)$/i;
 
 function safeSegment(value) {
   return (

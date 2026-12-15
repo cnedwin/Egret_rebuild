@@ -14,7 +14,7 @@ export function evaluatorScript() {
       .replace(/^export (?=(?:async )?function |const |class |let )/gm, '')
       .replace(/^export \{[^}]*\};?\s*$/gm, '')
   );
-  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig };\n})();`;
+  return `const MotionForgePose = (() => {\n${bodies.join('\n')}\nreturn { parseAtlas, createRig, createBonesRig };\n})();`;
 }
 const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const escape = text =>
@@ -74,12 +74,14 @@ label{display:flex;justify-content:space-between;gap:8px;align-items:center}inpu
 ${evaluatorScript()}
 const DATA = ${json(data)};
 const canvas = document.getElementById('stage'), context = canvas.getContext('2d');
-const atlas = MotionForgePose.parseAtlas(DATA.atlas), rig = MotionForgePose.createRig(DATA.skeleton, atlas);
+const atlas = MotionForgePose.parseAtlas(DATA.atlas);
+const nativeBones = DATA.skeleton.format === 'egret.bones/1';
+const rig = nativeBones ? MotionForgePose.createBonesRig(DATA.skeleton, atlas) : MotionForgePose.createRig(DATA.skeleton, atlas);
 const pages = atlas.pages.map(page => { const image = new Image(); image.src = DATA.images[page.name]; return image; });
 const clips = rig.animations;
 let clip = clips.find(c => c.name === DATA.idle) ?? clips[0], time = 0, playing = true, last = performance.now(), log = [];
 const ui = id => document.getElementById(id);
-ui('summary').textContent = rig.bones.length + ' bones · ' + clips.length + ' clips · Spine ' + (DATA.skeleton.skeleton?.spine ?? '');
+ui('summary').textContent = rig.bones.length + ' bones · ' + clips.length + ' clips · ' + (nativeBones ? 'Egret Bones 1' : 'Spine ' + (DATA.skeleton.skeleton?.spine ?? ''));
 for (const c of clips) {
   const button = document.createElement('button');
   button.textContent = DATA.labels[c.name] ? DATA.labels[c.name] + ' (' + c.name + ')' : c.name;

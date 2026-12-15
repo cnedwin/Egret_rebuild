@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { editRig, type RigCommand } from '../server/retro-rig-edit.mjs';
-import { copyKeys, pasteKeys, poseContext, slotSnippet, solveIK, type KeyGroup } from './retro-rig-actions';
+import {
+  bakeMix,
+  copyKeys,
+  moveVertex,
+  pasteKeys,
+  poseContext,
+  slotSnippet,
+  solveIK,
+  type KeyGroup
+} from './retro-rig-actions';
+import { ClipCreator, CreateRig, RetargetPanel, type RetargetResult } from './retro-rig-assets';
+import { MeshOverlay, type MeshSelection } from './retro-rig-mesh';
 import { RetroRigPanel, type RigPanel } from './retro-rig-panel';
 import { RetroAssistant } from './RetroAssistant';
 import { Icon } from './RetroIcon';
@@ -12,12 +23,13 @@ import {
   editTrack,
   locked,
   localDelta,
+  nativeRig,
   readableRig,
   sameTime,
   tracksOf
 } from './retro-rig-model';
 import type { Animations, Channel, Cursor, Document } from './retro-rig-model';
-import { createRigView, type Frame, type Joint, type Point, type RigSource } from './retro-rig-view';
+import { createRigView, type Frame, type Joint, type Mesh, type Point, type RigSource } from './retro-rig-view';
 import './retro-rig.css';
 
 type Slot = {
@@ -30,9 +42,10 @@ type Slot = {
   glbUrl?: string | null;
   taskId?: string | null;
   spineMeta?: unknown;
+  bonesMeta?: unknown;
 };
 type Saved = { projectId: string; slotId: string; autoForked?: boolean; projects?: any[] };
-type Loaded = RigSource & Saved & { version: string };
+type Loaded = RigSource & Saved & { version: string; warnings?: string[] };
 type Props = {
   projectId: string;
   projectKey: string;
@@ -85,14 +98,28 @@ function RigProject({
   onState,
   onContext
 }: Props) {
-  const usable = slots.filter(s => s.kind === 'spine2d' && /\.spine\.json$/.test(s.url || ''));
+  const native = slots.filter(s => s.kind === 'spine2d' && /\.bones\.json$/.test(s.url || ''));
+  const usable = [...native, ...slots.filter(s => s.kind === 'spine2d' && /\.spine\.json$/.test(s.url || ''))];
   const empty = slots.filter(
-    s => s.kind === 'spine2d' && !s.file && !s.url && !s.previewUrl && !s.glbUrl && !s.taskId && !s.spineMeta
+    s =>
+      s.kind === 'spine2d' &&
+      !s.file &&
+      !s.url &&
+      !s.previewUrl &&
+      !s.glbUrl &&
+      !s.taskId &&
+      !s.spineMeta &&
+      !s.bonesMeta
   );
   const first = usable.find(s => s.id === initialSlotId) ?? usable[0];
   const [slot, setSlot] = useState(first?.id ?? '');
-  const [target, setTarget] = useState('');
   const [source, setSource] = useState<Loaded | null>(null);
+  const [skin, setSkin] = useState('');
+  const [listen, setListen] = useState(false);
+  const hasEvents =
+    source &&
+    nativeRig(source.document) &&
+    Object.values(source.document.animations).some(action => action.events?.length);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,7 +156,6 @@ function RigProject({
       if ((result.projectId !== projectId && !result.autoForked) || (slotId && slotId !== result.slotId))
         throw Error('项目已变化，请重新打开。');
       if (!readableRig(result.document)) throw Error('没有可编辑的动作，请检查骨骼名称与关键帧数据。');
-      setTarget('');
       setSlot(result.slotId);
       setSource(result);
       bump(r => r + 1);
@@ -164,6 +190,8 @@ function RigProject({
   function choose(id: string) {
     if (busy || (dirty && !window.confirm('当前骨架有未保存的改动，确定放弃并切换吗？'))) return;
     savedCursor.current = undefined;
+    setSkin('');
+    setListen(false);
     setDirty(false);
     setError('');
     setNotice('');
@@ -184,30 +212,51 @@ function RigProject({
         >
           {usable.map(s => (
             <option key={s.id} value={s.id}>
-              {s.label || s.id} · {s.id}
+              {s.label && s.label !== s.id ? s.label + ' · ' : ''}
+              {s.id}
+              {native.includes(s) ? '' : ' · Spine 只读'}
             </option>
           ))}
           {slot && !usable.some(s => s.id === slot) && <option value={slot}>{slot}</option>}
-          <option value="">＋ 新建基础骨架</option>
+          <option value="">＋ 新建或导入白鹭龙骨</option>
         </select>
+        {slot && (
+          <button disabled={busy} onClick={() => choose('')} data-testid="retro-new-rig">
+            ＋ 新建 / 导入
+          </button>
+        )}
         {slot && (
           <button onClick={() => choose(slot)} disabled={busy}>
             <Icon name="reload" />
             重新载入
           </button>
         )}
-        {onUseSlot && source && (
-          <button
-            data-testid="retro-use-slot"
-            disabled={busy || dirty}
-            title={dirty ? '先保存动画' : '在源代码编辑器中插入当前槽位的角色代码'}
-            onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId))}
-          >
-            用于场景
-          </button>
+        {onUseSlot && source && nativeRig(source.document) && (
+          <>
+            <button
+              data-testid="retro-use-slot"
+              disabled={busy || dirty}
+              title={dirty ? '先保存动画' : '在源代码编辑器中插入当前槽位的角色代码'}
+              onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId, skin, !!hasEvents && listen))}
+            >
+              用于场景
+            </button>
+            {hasEvents && (
+              <label className="rr-row rr-listen" title="随场景代码附加 wing.onAnimationEvent 事件监听示例">
+                <input type="checkbox" checked={listen} onChange={e => setListen(e.target.checked)} disabled={busy} />
+                附事件示例
+              </label>
+            )}
+          </>
         )}
         <span role="status" className="rr-status">
-          {busy ? '处理中…' : dirty ? '未保存' : notice || 'Spine 4.3'}
+          {busy
+            ? '处理中…'
+            : dirty
+              ? '未保存'
+              : source && !nativeRig(source.document)
+                ? 'Spine · 只读预览'
+                : notice || '白鹭龙骨'}
         </span>
         {isTemplate && <small>修改将存入个人副本</small>}
       </div>
@@ -220,9 +269,13 @@ function RigProject({
         <RigEditor
           key={revision}
           source={source}
+          projectKey={projectKey}
+          roles={native.filter(r => r.id !== source.slotId)}
           busy={busy}
           onDirty={setDirty}
           onContext={onContext}
+          skin={skin}
+          setSkin={setSkin}
           initialCursor={savedCursor.current}
           onSave={(animations, cursor, commands) => {
             savedCursor.current = cursor;
@@ -230,49 +283,7 @@ function RigProject({
           }}
         />
       ) : !slot ? (
-        <div className="rr-welcome">
-          <svg viewBox="0 0 84 72" aria-hidden="true">
-            <path
-              d="M39 15L34 44L19 60M34 44L60 60M11 23L37 27L60 19L72 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-            />
-            {[
-              [39, 15],
-              [34, 44],
-              [19, 60],
-              [60, 60],
-              [11, 23],
-              [37, 27],
-              [60, 19],
-              [72, 6]
-            ].map(([x, y]) => (
-              <circle key={x + ':' + y} cx={x} cy={y} r="4" />
-            ))}
-          </svg>
-          <h2>从一副骨架开始</h2>
-          <p>在本地创建带贴图的 2D 角色，逐帧编辑站立、移动、攻击和受击动作。也可先在素材面板导入 Spine 4.3 角色。</p>
-          <div className="rr-row">
-            <select aria-label="创建到槽位" value={target} onChange={e => setTarget(e.target.value)} disabled={busy}>
-              <option value="">新建独立角色槽</option>
-              {empty.map(s => (
-                <option key={s.id} value={s.id}>
-                  {s.label || s.id} · {s.id}
-                </option>
-              ))}
-            </select>
-            <button
-              data-testid="retro-create-rig"
-              className="btn-primary"
-              disabled={busy}
-              onClick={() => void send(target, { create: true, slotId: target || undefined })}
-            >
-              创建基础骨架
-            </button>
-          </div>
-          <small>不调用 AI。游戏需引用该槽位才能上场。使用 Spine 运行时发布游戏前，请核对 Spine 授权。</small>
-        </div>
+        <CreateRig empty={empty} busy={busy} create={(target, body) => void send(target, body)} />
       ) : (
         <div className="rr-welcome">{busy ? '正在加载角色…' : '请重新载入或切换角色'}</div>
       )}
@@ -333,11 +344,16 @@ type Snapshot = { data: Animations; cursor: Cursor; rig?: Document; commands?: R
 type Drag = { pointer: number; start: Point; initial: Snapshot } & (
   | { mode: 'pan'; origin: Point }
   | { mode: 'move' | 'rotate' | 'ik'; joint: Joint; parent?: Joint; scale: number; joints: Joint[] }
+  | { mode: 'mesh'; mesh: Mesh; vertex: number; scale: number; joints: Joint[] }
   | { mode: 'key'; left: number; width: number; duration: number }
 );
 
 function RigEditor({
   source,
+  skin,
+  setSkin,
+  roles,
+  projectKey,
   busy,
   onDirty,
   onSave,
@@ -345,6 +361,10 @@ function RigEditor({
   initialCursor
 }: {
   source: Loaded;
+  skin: string;
+  setSkin: (skin: string) => void;
+  roles: Slot[];
+  projectKey: string;
   busy: boolean;
   onDirty: (value: boolean) => void;
   onSave: (data: Animations, cursor: Cursor, commands?: RigCommand[]) => void;
@@ -352,6 +372,7 @@ function RigEditor({
   initialCursor?: Cursor;
 }) {
   const original = source.document;
+  const readOnly = !nativeRig(original);
   const fps = clamp(original.skeleton.fps || 30, 1, 240);
   const [snapshot, setSnapshot] = useState<Snapshot>({
     data: original.animations,
@@ -368,11 +389,15 @@ function RigEditor({
   const dirty = !!snapshot.rig || data !== original.animations;
   const [onion, showOnion] = useState(false);
   const [ik, setIk] = useState(false);
-  const [skin, setSkin] = useState('');
+  const [mixClip, setMixClip] = useState('');
+  const [mixAmount, setMixAmount] = useState(0.5);
+  const [mesh, setMesh] = useState<MeshSelection | null>(null);
+  const [retarget, setRetarget] = useState(false);
+  const [creatingClip, setCreatingClip] = useState<'empty' | 'copy' | null>(null);
   const [panel, setPanel] = useState<RigPanel | null>(null);
   const [anchor, setAnchor] = useState<Cursor | null>(null);
   const [clipboard, setClipboard] = useState<KeyGroup>([]);
-  const [hint, setHint] = useState('');
+  const [hint, setHint] = useState(source.warnings?.join(' · ') ?? '');
   const past = useRef<Snapshot[]>([]),
     future = useRef<Snapshot[]>([]);
   const typing = useRef(false);
@@ -398,6 +423,10 @@ function RigEditor({
   const events = data[clip]?.events ?? [];
   const duration = Math.max(frame?.duration || 1, time);
   const disabled = busy || !!problem || !joint;
+  const mixing = !!mixClip && mixClip !== clip && Object.hasOwn(data, mixClip);
+  const writeLocked = disabled || readOnly || mixing || !!creatingClip;
+  const currentMesh =
+    mesh && !skin && !mixing && frame?.meshes.find(m => m.slot === mesh.slot && m.attachment === mesh.attachment);
   const blocked = locked(tracks, channel);
   const step = 1 / fps;
   const nearestFrame = (seconds: number) => round(clamp(Math.round(seconds * fps) / fps, 0, duration));
@@ -443,7 +472,17 @@ function RigEditor({
       // AI comparisons temporarily replace only the draw commands and the overlay.
       // Keep the sampled selection stable for the proposal's stale-selection check.
       const pose = preview ? applyPose(data, cursor, preview) : data;
-      const rendered = view.show(pose, clip, time, zoom, pan, doc, onion && !playing ? step * 2 : 0, skin);
+      const rendered = view.show(
+        pose,
+        clip,
+        time,
+        zoom,
+        pan,
+        doc,
+        onion && !playing ? step * 2 : 0,
+        skin,
+        mixing ? { animation: mixClip, alpha: mixAmount } : undefined
+      );
       if (preview) setComparison(rendered);
       else {
         setFrame(rendered);
@@ -454,7 +493,24 @@ function RigEditor({
       setProblem(message(e));
       setPlaying(false);
     }
-  }, [view, clip, data, time, zoom, pan, dimensions, doc, onion, playing, step, skin, preview]);
+  }, [
+    view,
+    clip,
+    data,
+    time,
+    zoom,
+    pan,
+    dimensions,
+    doc,
+    onion,
+    playing,
+    step,
+    skin,
+    preview,
+    mixing,
+    mixClip,
+    mixAmount
+  ]);
 
   useEffect(() => {
     if (!playing || busy) return;
@@ -476,7 +532,25 @@ function RigEditor({
     if (playing) select({ time: nearestFrame(time) });
     else setPlaying(true);
   }
+  function beginClip(kind: 'empty' | 'copy') {
+    if (writeLocked || dirty) return;
+    setPlaying(false);
+    setHint('');
+    setCreatingClip(kind);
+  }
+  function resetClipTools() {
+    setPlaying(false);
+    setCreatingClip(null);
+    setAnchor(null);
+    setMesh(null);
+    setMixClip('');
+    setIk(false);
+    setPreview(null);
+    setComparison(null);
+    typing.current = false;
+  }
   function select(change: Partial<Cursor>, extend = false) {
+    if (change.clip !== undefined && change.clip !== clip) resetClipTools();
     setHint('');
     if (!extend) setAnchor(null);
     setPlaying(false);
@@ -488,22 +562,26 @@ function RigEditor({
     future.current = [];
   }
   function commit(next: Animations, target = cursor) {
-    if (next === data || busy) return;
+    if (next === data || writeLocked) return;
     setPlaying(false);
     remember(snapshot);
     setSnapshot({ ...snapshot, cursor: target, data: next });
   }
   function history(redo = false) {
-    if (busy || drag.current) return;
+    if (busy || readOnly || drag.current) return;
     const next = (redo ? future : past).current.pop();
     if (!next) return;
+    if (next.cursor.clip !== clip) resetClipTools();
     setPlaying(false);
+    setCreatingClip(null);
     setHint('');
     setAnchor(null);
+    setMixClip('');
     (redo ? past : future).current.push(snapshot);
     setSnapshot(next);
   }
   function setValue(which: Channel, value: number, fromInput = false) {
+    if (writeLocked) return;
     const target = { ...cursor, channel: which };
     const next = editTrack(data, target, { type: 'set', value: round(value) });
     if (fromInput && typing.current) setSnapshot({ ...snapshot, data: next, cursor: target });
@@ -513,21 +591,55 @@ function RigEditor({
     }
   }
   function save() {
-    if (!dirty || disabled || drag.current) return;
+    if (!dirty || writeLocked || drag.current) return;
     setPlaying(false);
     onSave(data, cursor, snapshot.commands);
   }
   function applyCommand(command: RigCommand) {
-    if (disabled) return;
+    if (command.type === 'clip') {
+      if (disabled || readOnly || mixing || !creatingClip) return;
+      if (dirty || (command.source !== undefined && command.source !== clip))
+        throw Error('请先保存当前动作，再添加动作。');
+    } else if (writeLocked) return;
     const commands = [...(snapshot.commands ?? []), command];
     if (commands.length > 128) throw Error('请先保存已有的骨架修改。');
     const rig = editRig({ ...doc, animations: data }, command);
-    const next = command.type === 'add' || command.type === 'rename' ? { ...cursor, bone: command.name } : cursor;
+    let next = cursor;
+    if (command.type === 'clip') {
+      resetClipTools();
+      next = { ...cursor, clip: command.name, channel: 'rotate', time: 0 };
+    } else if (command.type === 'add' || command.type === 'rename') next = { ...cursor, bone: command.name };
     remember(snapshot);
     setSnapshot({ rig, data: rig.animations, cursor: next, commands });
-    setHint('');
+    setHint(command.type === 'clip' ? '已创建动作「' + command.name + '」，编辑后请保存。' : '');
     setAnchor(null);
     setPanel(null);
+  }
+  function applyRetarget({ animations, events, warnings, command }: RetargetResult) {
+    if (dirty || writeLocked || !retarget) return;
+    const rig = { ...doc, animations, events: events ?? doc.events };
+    remember(snapshot);
+    setSnapshot({ data: animations, rig, commands: [command], cursor: { ...cursor, clip: command.name, time: 0 } });
+    setHint(warnings.length ? warnings.join(' · ') : '已将动作映射到当前骨架，播放检查后保存。');
+    resetClipTools();
+    setRetarget(false);
+  }
+  function bake() {
+    if (!mixing || readOnly || disabled || playing || !frame) return;
+    try {
+      const next = bakeMix(data, cursor, mixClip, frame.joints);
+      if (next === data) {
+        setHint('当前帧的骨骼姿势没有变化。');
+        return;
+      }
+      remember(snapshot);
+      setSnapshot({ ...snapshot, data: next });
+      setMixClip('');
+      setAnchor(null);
+      setHint('已将混合姿势写入 ' + clip + ' 的当前帧。');
+    } catch (e) {
+      setHint(message(e));
+    }
   }
   function copy() {
     if (!keyGroup.length || keyGroup.length > 1024) return;
@@ -535,7 +647,7 @@ function RigEditor({
     setHint('已复制 ' + keyGroup.length + ' 个关键帧。移动时间指针后粘贴。');
   }
   function paste() {
-    if (!clipboard.length) return;
+    if (!clipboard.length || writeLocked) return;
     const next = pasteKeys(data, cursor, clipboard);
     if (next === data) {
       setHint('目标帧已占用或超出轨道范围，未粘贴。');
@@ -568,6 +680,7 @@ function RigEditor({
     }
     const selection = { ...cursor, bone: j.name, channel: rotate ? ('rotate' as const) : channel };
     select(selection);
+    if (writeLocked) return;
     drag.current = {
       ...base,
       mode: rotate ? 'rotate' : ik ? 'ik' : 'move',
@@ -576,6 +689,24 @@ function RigEditor({
       scale: frame.scale,
       parent: frame.joints.find(b => b.name === j.parent),
       initial: { ...snapshot, cursor: selection }
+    };
+  }
+  function vertexStart(e: React.PointerEvent<SVGElement>, vertex: number) {
+    if (writeLocked || !currentMesh || !frame || drag.current || e.button !== 0 || playing) return;
+    commitField();
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setMesh({ slot: currentMesh.slot, attachment: currentMesh.attachment, vertex });
+    drag.current = {
+      mode: 'mesh',
+      pointer: e.pointerId,
+      start: { x: e.clientX, y: e.clientY },
+      initial: snapshot,
+      mesh: currentMesh,
+      vertex,
+      scale: frame.scale,
+      joints: frame.joints
     };
   }
   function trackStart(e: React.PointerEvent<HTMLDivElement>, targetChannel: Channel) {
@@ -592,7 +723,7 @@ function RigEditor({
       return;
     }
     select(next);
-    if (!key || locked(tracks, targetChannel)) return;
+    if (!key || writeLocked || locked(tracks, targetChannel)) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
@@ -615,6 +746,26 @@ function RigEditor({
       return;
     }
     const initial = move.initial;
+    if (move.mode === 'mesh') {
+      if (Math.hypot(dx, dy) < 2) {
+        setSnapshot(initial);
+        return;
+      }
+      try {
+        if ((initial.commands?.length ?? 0) >= 128) throw Error('请先保存已有的骨架修改。');
+        const rig = initial.rig ?? original;
+        const command = moveVertex(rig, move.mesh, move.vertex, move.joints, {
+          x: dx / move.scale,
+          y: -dy / move.scale
+        });
+        const edited = editRig({ ...rig, animations: initial.data }, command);
+        setSnapshot({ ...initial, rig: edited, commands: [...(initial.commands ?? []), command] });
+        setHint('顶点 #' + (move.vertex + 1) + ' · 修改默认皮肤，所有动作共享此网格');
+      } catch (e) {
+        setHint(message(e));
+      }
+      return;
+    }
     let next = initial.data;
     let target = initial.cursor;
     if (Math.hypot(dx, dy) >= 2) {
@@ -627,7 +778,7 @@ function RigEditor({
         next = editTrack(next, target, { type: 'move', time: tick });
         if (next !== initial.data) target = { ...target, time: tick };
       } else if (move.mode === 'ik') {
-        const result = solveIK(move.joints, move.joint, { x: dx, y: dy });
+        const result = solveIK(move.joints, move.joint, { x: dx, y: dy }, e.shiftKey);
         if (!result) {
           setHint('两段 IK 需要三个不同位置的连续关节和均匀缩放。');
           return;
@@ -673,7 +824,7 @@ function RigEditor({
     if (!gesture || gesture.pointer !== e.pointerId) return;
     drag.current = null;
     if (e.type === 'pointercancel') setSnapshot(gesture.initial);
-    else if (data !== gesture.initial.data) {
+    else if (data !== gesture.initial.data || snapshot.rig !== gesture.initial.rig) {
       remember(gesture.initial);
       setSnapshot({ ...snapshot });
     }
@@ -688,6 +839,11 @@ function RigEditor({
         document.querySelector('dialog[open], [role="alertdialog"], .modal-backdrop')
       )
         return;
+      if (creatingClip && e.key === 'Escape') {
+        e.preventDefault();
+        setCreatingClip(null);
+        return;
+      }
       const editing = (e.target as Element)?.closest?.('input,select,textarea,[contenteditable="true"]');
       if (e.metaKey || e.ctrlKey) {
         const k = e.key.toLowerCase();
@@ -695,7 +851,7 @@ function RigEditor({
           e.preventDefault();
           save();
         }
-        if (!editing && !playing && !disabled && (k === 'c' || k === 'v')) {
+        if (!editing && !playing && !writeLocked && (k === 'c' || k === 'v')) {
           e.preventDefault();
           if (k === 'c') copy();
           else paste();
@@ -706,12 +862,12 @@ function RigEditor({
         }
         return;
       }
-      if (editing || disabled || e.altKey) return;
+      if (editing || disabled || creatingClip || e.altKey) return;
       if (e.code === 'Space' && !(e.target as Element)?.closest?.('button')) {
         e.preventDefault();
         togglePlayback();
       }
-      if (e.key === 'Delete' && currentKey && !playing) {
+      if (e.key === 'Delete' && currentKey && !playing && !writeLocked) {
         e.preventDefault();
         commit(editTrack(data, cursor, { type: 'remove' }));
       }
@@ -734,15 +890,36 @@ function RigEditor({
     return n;
   };
   const frameNumber = Math.round(time * fps);
+  const meshOptions = frame?.meshes ?? [];
+  function chooseMesh(m: Mesh | undefined) {
+    setHint('');
+    setPlaying(false);
+    setMesh(m ? { slot: m.slot, attachment: m.attachment } : null);
+    if (m) setIk(false);
+  }
   return (
     <div className="rr-editor" onPointerMove={dragMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+      {retarget && (
+        <RetargetPanel
+          roles={roles}
+          target={source}
+          projectId={source.projectId}
+          projectKey={projectKey}
+          close={() => setRetarget(false)}
+          apply={applyRetarget}
+        />
+      )}
       {panel && (
         <RetroRigPanel
           panel={panel}
           doc={{ ...doc, animations: data }}
           cursor={cursor}
           skin={skin}
-          onSkin={setSkin}
+          onSkin={name => {
+            setSkin(name);
+            setMesh(null);
+          }}
+          mesh={currentMesh ? mesh : null}
           close={() => setPanel(null)}
           onCommand={applyCommand}
           onCurve={curve => {
@@ -779,38 +956,118 @@ function RigEditor({
             </button>
           ))}
         </div>
-        <div className="rr-row rr-structure">
-          <button disabled={disabled} onClick={() => open('add')}>
-            ＋ 子骨骼
-          </button>
-          <button disabled={disabled} onClick={() => open('rename')}>
-            重命名
-          </button>
-        </div>
-        <small className="rr-help">Spine 4.3　·　{fps} FPS</small>
+        {(doc.skins ?? []).some(s => s.name !== 'default') && (
+          <label className="rr-row rr-structure rr-skins">
+            皮肤
+            <select
+              data-testid="retro-rig-skin"
+              aria-label="预览皮肤"
+              value={skin}
+              onChange={e => {
+                setSkin(e.target.value);
+                setMesh(null);
+                setHint(readOnly ? '皮肤仅用于预览。' : '皮肤预览 ·「用于场景」会同时插入所选皮肤的代码。');
+              }}
+            >
+              <option value="">默认</option>
+              {doc.skins
+                ?.filter(s => s.name !== 'default')
+                .map(s => (
+                  <option key={s.name}>{s.name}</option>
+                ))}
+            </select>
+          </label>
+        )}
+        {!readOnly && (
+          <>
+            <div className="rr-row rr-structure">
+              <button disabled={writeLocked} onClick={() => open('add')}>
+                ＋ 子骨骼
+              </button>
+              <button disabled={writeLocked} onClick={() => open('rename')}>
+                重命名
+              </button>
+            </div>
+            <div className="rr-row rr-structure">
+              <button
+                data-testid="retro-retarget"
+                disabled={writeLocked || dirty}
+                title={dirty ? '请先保存动画' : '从其他白鹭龙骨角色导入动作'}
+                onClick={() => {
+                  setPlaying(false);
+                  setRetarget(true);
+                }}
+              >
+                动作重定向
+              </button>
+            </div>
+          </>
+        )}
+        <small className="rr-help">
+          {readOnly ? 'Spine · 只读' : '白鹭龙骨'}　·　{fps} FPS
+        </small>
       </aside>
       <section className="rr-work">
         <div className="rr-row rr-tools">
-          <button onClick={() => history()} disabled={busy || !past.current.length} title="撤销 ⌘/Ctrl Z">
-            <Icon name="undo" />
-            撤销
-          </button>
-          <button onClick={() => history(true)} disabled={busy || !future.current.length}>
-            <Icon name="redo" />
-            重做
-          </button>
-          <button aria-pressed={showBones} onClick={() => setShowBones(b => !b)}>
+          {!readOnly && (
+            <>
+              <button onClick={() => history()} disabled={busy || !past.current.length} title="撤销 ⌘/Ctrl Z">
+                <Icon name="undo" />
+                撤销
+              </button>
+              <button onClick={() => history(true)} disabled={busy || !future.current.length}>
+                <Icon name="redo" />
+                重做
+              </button>
+            </>
+          )}
+          <button
+            aria-pressed={showBones && !mesh}
+            onClick={() => {
+              if (mesh) {
+                chooseMesh(undefined);
+                setShowBones(true);
+              } else setShowBones(b => !b);
+            }}
+          >
             <Icon name="rig" />
             骨架
           </button>
-          <button
-            disabled={disabled}
-            aria-pressed={ik}
-            onClick={() => setIk(!ik)}
-            title="拖动末端关节，生成上两级骨骼的旋转关键帧"
-          >
-            IK
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                disabled={writeLocked}
+                aria-pressed={ik}
+                onClick={() => {
+                  setHint('');
+                  setMesh(null);
+                  setShowBones(true);
+                  setIk(!ik);
+                }}
+                title="拖动末端关节，生成上两级骨骼的旋转关键帧"
+              >
+                IK
+              </button>
+              <button
+                data-testid="retro-rig-mesh"
+                disabled={writeLocked || !!skin || (!mesh && !meshOptions.length)}
+                aria-pressed={!!mesh}
+                title={
+                  skin ? '切换至默认皮肤后编辑网格' : !meshOptions.length ? '该帧无网格附件' : '拖动当前网格的顶点'
+                }
+                onClick={() =>
+                  chooseMesh(
+                    mesh
+                      ? undefined
+                      : (meshOptions.find(m => doc.slots?.some(slot => slot.name === m.slot && slot.bone === bone)) ??
+                          meshOptions[0])
+                  )
+                }
+              >
+                网格
+              </button>
+            </>
+          )}
           <button
             disabled={disabled}
             aria-pressed={onion}
@@ -836,10 +1093,70 @@ function RigEditor({
             ＋
           </button>
         </div>
+        {mesh && (
+          <div className="rr-row rr-mode">
+            <select
+              aria-label="当前网格"
+              value={currentMesh ? meshOptions.indexOf(currentMesh) : -1}
+              onChange={e => chooseMesh(meshOptions[+e.target.value])}
+            >
+              {!currentMesh && <option value={-1}>此帧未显示选中网格</option>}
+              {meshOptions.map((m, i) => (
+                <option key={i} value={i}>
+                  {m.slot === m.attachment ? m.slot : m.slot + ' · ' + m.attachment}
+                </option>
+              ))}
+            </select>
+            <small>{currentMesh ? currentMesh.positions.length / 2 + ' 顶点' : ''}</small>
+            <div className="rr-space" />
+            <button disabled={writeLocked || !currentMesh} onClick={() => open('mesh')}>
+              顶点权重
+            </button>
+            <button onClick={() => chooseMesh(undefined)}>退出网格</button>
+          </div>
+        )}
+        {mixing && (
+          <div className="rr-row rr-mode">
+            <label className="rr-row">
+              混合
+              <input
+                aria-label="混合权重"
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={mixAmount}
+                onChange={e => setMixAmount(e.target.valueAsNumber)}
+              />
+              <output>{Math.round(mixAmount * 100)}%</output>
+            </label>
+            <div className="rr-space" />
+            <button
+              data-testid="retro-rig-bake"
+              disabled={disabled || playing}
+              title="将当前混合后的骨骼姿势写入当前动作的这一帧"
+              onClick={bake}
+            >
+              写入当前帧
+            </button>
+            <button
+              onClick={() => {
+                setMixClip('');
+                setHint('');
+              }}
+            >
+              退出混合
+            </button>
+          </div>
+        )}
         <div className="rr-screen">
           <canvas data-testid="retro-rig-canvas" aria-label="骨骼动画预览" ref={canvas} />
           <svg className="rr-overlay" onPointerDown={e => startDrag(e)} aria-label="骨骼关节和旋转控制">
+            {currentMesh && frame && !playing && (
+              <MeshOverlay mesh={currentMesh} frame={frame} selected={mesh?.vertex} start={vertexStart} />
+            )}
             {showBones &&
+              !mesh &&
               frame?.joints.map(j => {
                 const p = j.parent ? jointByName.get(j.parent) : null;
                 return (
@@ -856,6 +1173,7 @@ function RigEditor({
                 );
               })}
             {showBones &&
+              !mesh &&
               handles.map(j => (
                 <g
                   key={j.name}
@@ -868,7 +1186,7 @@ function RigEditor({
                   <circle cx={j.x} cy={j.y} r={j.name === bone ? 6 : 4} />
                 </g>
               ))}
-            {showBones && joint && (
+            {showBones && !writeLocked && !mesh && joint && (
               <g className="rr-turn">
                 <circle cx={joint.x} cy={joint.y} r={42} fill="none" strokeDasharray="3 3" />
                 <circle
@@ -893,17 +1211,25 @@ function RigEditor({
         </div>
         <small className="rr-caption" role="status">
           {hint ||
-            (ik
-              ? '拖动末端关节 · 将 IK 解算结果写入上两级旋转帧'
-              : '拖关节移位 · 拖手柄旋转 · Shift 点击时间轴选取多帧')}
+            (readOnly
+              ? '兼容预览 · 旧文件只读，发布含 Spine 的游戏前请核对运行时许可。'
+              : mixing
+                ? '混合按动作进度对齐 · 暂停后可写入当前帧'
+                : mesh
+                  ? '拖动网格顶点 · 全部动作共享默认皮肤'
+                  : ik
+                    ? '拖动末端关节 · Shift 反转弯曲方向 · 写入上两级旋转帧'
+                    : '拖关节移位 · 拖手柄旋转 · Shift 点击时间轴选取多帧')}
         </small>
       </section>
       <aside className="rr-inspector">
         <div className="rr-heading">
           <strong>姿势</strong>
-          <button onClick={() => open('mesh')} disabled={disabled}>
-            蒙皮
-          </button>
+          {!readOnly && (
+            <button onClick={() => open('mesh')} disabled={writeLocked}>
+              蒙皮
+            </button>
+          )}
           <span>{bone}</span>
         </div>
         <div className="rr-fields">
@@ -917,7 +1243,7 @@ function RigEditor({
                 <PoseField
                   channel={c}
                   value={value}
-                  disabled={disabled || readonly || playing}
+                  disabled={writeLocked || readonly || playing}
                   onSelect={() => select({ channel: c })}
                   onInput={value => setValue(c, value, true)}
                   onEnd={() => {
@@ -926,7 +1252,7 @@ function RigEditor({
                 />
                 <button
                   aria-label={trackNames[c] + (here ? '删除关键帧' : '添加关键帧')}
-                  disabled={disabled || readonly || playing}
+                  disabled={writeLocked || readonly || playing}
                   className={here ? 'rr-on' : ''}
                   onClick={() => {
                     const target = { ...cursor, channel: c };
@@ -942,32 +1268,70 @@ function RigEditor({
             );
           })}
           <small>
-            {tracks.scale || tracks.translate
-              ? '合并轴轨道只读。其余为相对初始姿势的值。'
-              : '相对初始姿势 · 修改数值自动打帧'}
+            {readOnly
+              ? '角色只读 · 数值为相对初始姿势'
+              : mixing
+                ? '当前为混合预览。'
+                : tracks.scale || tracks.translate
+                  ? '合并轴轨道只读。其余为相对初始姿势的值。'
+                  : '相对初始姿势 · 修改数值自动打帧'}
           </small>
         </div>
-        <div className="rr-actions">
-          <RetroAssistant
-            context={poseContext(doc, data, cursor)}
-            previewPatch={setPreview}
-            kind="pose"
-            disabled={disabled || playing || !!tracks.translate}
-            selection={{
-              bone,
-              clip,
-              time,
-              rotate: selectedPose?.rotate,
-              x: selectedPose?.translatex,
-              y: selectedPose?.translatey
-            }}
-            onApply={patch => commit(applyPose(data, cursor, patch))}
-          />
-          <button className="btn-primary" data-testid="retro-rig-save" disabled={!dirty || disabled} onClick={save}>
-            <Icon name="save" size={14} />
-            保存动画
-          </button>
-        </div>
+        {!readOnly && (
+          <>
+            {Object.keys(data).length > 1 && (
+              <label className="rr-row rr-blend">
+                混合
+                <select
+                  data-testid="retro-rig-mix"
+                  aria-label="混合动作"
+                  value={mixing ? mixClip : ''}
+                  disabled={!!creatingClip}
+                  onChange={e => {
+                    setMixClip(e.target.value);
+                    setMesh(null);
+                    setIk(false);
+                    setHint('');
+                  }}
+                >
+                  <option value="">无</option>
+                  {Object.keys(data)
+                    .filter(c => c !== clip)
+                    .map(c => (
+                      <option key={c}>{c}</option>
+                    ))}
+                </select>
+              </label>
+            )}
+            <div className="rr-actions">
+              <RetroAssistant
+                key={clip}
+                context={poseContext(doc, data, cursor)}
+                previewPatch={setPreview}
+                kind="pose"
+                disabled={writeLocked || playing || !!tracks.translate}
+                selection={{
+                  bone,
+                  clip,
+                  time,
+                  rotate: selectedPose?.rotate,
+                  x: selectedPose?.translatex,
+                  y: selectedPose?.translatey
+                }}
+                onApply={patch => commit(applyPose(data, cursor, patch))}
+              />
+              <button
+                className="btn-primary"
+                data-testid="retro-rig-save"
+                disabled={!dirty || writeLocked}
+                onClick={save}
+              >
+                <Icon name="save" size={14} />
+                保存动画
+              </button>
+            </div>
+          </>
+        )}
       </aside>
       <section className="rr-timeline">
         <div className="rr-row rr-transport">
@@ -975,7 +1339,9 @@ function RigEditor({
             data-testid="retro-rig-clip"
             aria-label="动作"
             value={clip}
-            onChange={e => select({ clip: e.target.value, time: 0 })}
+            onChange={e => {
+              select({ clip: e.target.value, time: 0 });
+            }}
           >
             {Object.keys(data).map(c => (
               <option key={c} value={c}>
@@ -983,75 +1349,149 @@ function RigEditor({
               </option>
             ))}
           </select>
-          <button disabled={disabled} aria-label="上一帧" onClick={() => select({ time: nearestFrame(time - step) })}>
-            ◀
-          </button>
-          <button disabled={disabled} data-testid="retro-rig-play" onClick={() => togglePlayback()}>
-            <Icon name={playing ? 'stop' : 'play'} size={13} />
-            {playing ? '暂停' : '播放'}
-          </button>
-          <button disabled={disabled} aria-label="下一帧" onClick={() => select({ time: nearestFrame(time + step) })}>
-            ▶
-          </button>
-          <select value={rate} aria-label="播放倍速" onChange={e => setRate(Number(e.target.value))}>
-            {[0.25, 0.5, 1, 2].map(r => (
-              <option key={r} value={r}>
-                {r}×
-              </option>
-            ))}
-          </select>
-          <output>
-            {frameNumber} / {Math.round(duration * fps)} 帧
-          </output>
-          <div className="rr-space" />
-          <button
-            disabled={disabled || playing || !keyGroup.length || keyGroup.length > 1024}
-            onClick={copy}
-            title="Shift 点击时间轴可跨轨道选取多帧 · ⌘/Ctrl C"
-          >
-            复制{selected !== undefined ? ' ' + keyGroup.length : ''}
-          </button>
-          <button disabled={disabled || playing || !clipboard.length} onClick={paste} title="粘贴到当前时间 · ⌘/Ctrl V">
-            粘贴
-          </button>
-          <button disabled={disabled} onClick={() => open('events')}>
-            事件{events.length ? ' ' + events.length : ''}
-          </button>
-          <select
-            aria-label="关键帧插值"
-            disabled={disabled || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
-            value={Array.isArray(currentKey?.curve) ? 'curve' : (currentKey?.curve ?? 'linear')}
-            onChange={e => {
-              const mode = e.target.value;
-              if (mode === 'linear' || mode === 'stepped' || mode === 'ease')
-                commit(editTrack(data, cursor, { type: 'curve', mode }));
-            }}
-          >
-            {Array.isArray(currentKey?.curve) && <option value="curve">贝塞尔</option>}
-            <option value="linear">线性</option>
-            <option value="stepped">阶梯</option>
-            <option value="ease">缓入缓出</option>
-          </select>
-          <button
-            onClick={() => open('curve')}
-            disabled={disabled || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
-          >
-            曲线
-          </button>
-          <button
-            data-testid="retro-key-add"
-            disabled={disabled || blocked || playing || !!currentKey}
-            onClick={() => setValue(channel, joint!.values[channel])}
-          >
-            ＋ 关键帧
-          </button>
-          <button
-            data-testid="retro-key-delete"
-            disabled={disabled || blocked || playing || !currentKey}
-            onClick={() => commit(editTrack(data, cursor, { type: 'remove' }))}
-          >
-            删除帧
-          </button>
+          {creatingClip ? (
+            <ClipCreator
+              key={clip}
+              animations={data}
+              source={creatingClip === 'copy' ? clip : undefined}
+              apply={applyCommand}
+              close={() => setCreatingClip(null)}
+            />
+          ) : (
+            <>
+              {!readOnly && (
+                <>
+                  <button
+                    data-testid="retro-clip-new"
+                    className="rr-clip-new"
+                    disabled={writeLocked || dirty}
+                    aria-label="新建动作"
+                    title={dirty ? '请先保存动画，再新建动作' : '新建动作'}
+                    onClick={() => beginClip('empty')}
+                  >
+                    ＋<span>动作</span>
+                  </button>
+                  <button
+                    data-testid="retro-clip-duplicate"
+                    className="rr-clip-copy"
+                    disabled={writeLocked || dirty}
+                    aria-label="复制动作"
+                    title={dirty ? '请先保存动画，再复制动作' : '复制当前动作'}
+                    onClick={() => beginClip('copy')}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    >
+                      <rect x="6.5" y="6.5" width="10" height="10" rx="1" />
+                      <path d="M4.5 12.5H3.5V3.5H12.5V4.5" />
+                    </svg>
+                    <span>复制动作</span>
+                  </button>
+                </>
+              )}
+              <button
+                disabled={disabled}
+                aria-label="上一帧"
+                onClick={() => select({ time: nearestFrame(time - step) })}
+              >
+                ◀
+              </button>
+              <button disabled={disabled} data-testid="retro-rig-play" onClick={() => togglePlayback()}>
+                <Icon name={playing ? 'stop' : 'play'} size={13} />
+                {playing ? '暂停' : '播放'}
+              </button>
+              <button
+                disabled={disabled}
+                aria-label="下一帧"
+                onClick={() => select({ time: nearestFrame(time + step) })}
+              >
+                ▶
+              </button>
+              <select value={rate} aria-label="播放倍速" onChange={e => setRate(Number(e.target.value))}>
+                {[0.25, 0.5, 1, 2].map(r => (
+                  <option key={r} value={r}>
+                    {r}×
+                  </option>
+                ))}
+              </select>
+              <label className="rr-row rr-seek">
+                <input
+                  aria-label="跳到指定帧"
+                  type="number"
+                  min={0}
+                  step={1}
+                  max={Math.floor(fps * 3600)}
+                  value={frameNumber}
+                  disabled={disabled}
+                  onChange={e => {
+                    const number = e.currentTarget.valueAsNumber;
+                    if (Number.isInteger(number) && number >= 0 && number <= fps * 3600)
+                      select({ time: round(number / fps) });
+                  }}
+                />
+                <output>/ {Math.round(duration * fps)} 帧</output>
+              </label>
+              <div className="rr-space" />
+              <button
+                disabled={writeLocked || playing || !keyGroup.length || keyGroup.length > 1024}
+                onClick={copy}
+                title="Shift 点击时间轴可跨轨道选取多帧 · ⌘/Ctrl C"
+              >
+                复制{selected !== undefined ? ' ' + keyGroup.length : ''}
+              </button>
+              <button
+                disabled={writeLocked || playing || !clipboard.length}
+                onClick={paste}
+                title="粘贴到当前时间 · ⌘/Ctrl V"
+              >
+                粘贴
+              </button>
+              <button disabled={writeLocked} onClick={() => open('events')}>
+                事件{events.length ? ' ' + events.length : ''}
+              </button>
+              <select
+                aria-label="关键帧插值"
+                disabled={writeLocked || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
+                value={Array.isArray(currentKey?.curve) ? 'curve' : (currentKey?.curve ?? 'linear')}
+                onChange={e => {
+                  const mode = e.target.value;
+                  if (mode === 'linear' || mode === 'stepped' || mode === 'ease')
+                    commit(editTrack(data, cursor, { type: 'curve', mode }));
+                }}
+              >
+                {Array.isArray(currentKey?.curve) && <option value="curve">贝塞尔</option>}
+                <option value="linear">线性</option>
+                <option value="stepped">阶梯</option>
+                <option value="ease">缓入缓出</option>
+              </select>
+              <button
+                onClick={() => open('curve')}
+                disabled={writeLocked || playing || blocked || !currentKey || currentKey === tracks[channel]?.at(-1)}
+              >
+                曲线
+              </button>
+              <button
+                data-testid="retro-key-add"
+                disabled={writeLocked || blocked || playing || !!currentKey}
+                onClick={() => setValue(channel, joint!.values[channel])}
+              >
+                ＋ 关键帧
+              </button>
+              <button
+                data-testid="retro-key-delete"
+                disabled={writeLocked || blocked || playing || !currentKey}
+                onClick={() => commit(editTrack(data, cursor, { type: 'remove' }))}
+              >
+                删除帧
+              </button>
+            </>
+          )}
         </div>
         <div className="rr-grid">
           <output>{time.toFixed(3)} s</output>

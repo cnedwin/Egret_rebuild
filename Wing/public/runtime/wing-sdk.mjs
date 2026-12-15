@@ -1908,7 +1908,19 @@ function createWingController(mode, initialConfig, kit = null) {
   const uiListeners = new Map();
   const tuneListeners = new Map();
   const tableListeners = new Map();
+  const animationListeners = new WeakMap();
   const slotHolders = new Map();
+  const actorHolders = new WeakMap();
+  function retireActor(holder) {
+    holder.ticket = (holder.ticket ?? 0) + 1;
+    actorHolders.delete(holder.container);
+    animationListeners.delete(holder.container);
+    const group = slotHolders.get(holder.slotId);
+    group?.delete(holder);
+    if (!group?.size) slotHolders.delete(holder.slotId);
+    holder.spineRig?.player?.dispose();
+    holder.spineRig = null;
+  }
   function* eachSlotHolder() {
     for (const group of slotHolders.values()) {
       for (const h of group) yield h;
@@ -3572,7 +3584,11 @@ function createWingController(mode, initialConfig, kit = null) {
     const g = runtime.rawGame;
     if (!holder || !g || holder.container?.isDisposed || holder.container?.removed) return;
     const asked = runtime.round;
+    const ticket = (holder.ticket = (holder.ticket ?? 0) + 1);
+    const stale = () =>
+      runtime.round !== asked || ticket !== holder.ticket || holder.container?.removed || holder.container?.isDisposed;
 
+    const loading = [];
     const clearMountedVisuals = () => {
       if (holder.imageSprite) {
         try {
@@ -3605,54 +3621,78 @@ function createWingController(mode, initialConfig, kit = null) {
       return;
     }
     try {
-      // === SPINE 4.x HIERARCHICAL BONE RIG LOADER ===
-      if (typeof url === 'string' && url.includes('.spine.json')) {
+      // Standalone HTML marks an inlined descriptor with a URL fragment.
+      const bones = typeof url === 'string' && /\.bones\.json(?:[?#]|$)/i.test(url);
+      if (bones || (typeof url === 'string' && /\.spine\.json(?:[?#]|$)/i.test(url))) {
         const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw Error('Skeleton HTTP ' + res.status);
         const spineDoc = await res.json();
-        const meta = spineDoc._wingSpineMeta || {};
-        // A Spine 4.3 export, a MotionForge hero or a character from the Spine Editor alike, plays with the official
-        // Spine runtime (Spine Core 4.3.13) through the engine's Mesh2D. Other Spine data, or a game on an engine
-        // release without Mesh2D bindings, keeps the simple picture-per-bone path below.
+        const meta = (bones ? spineDoc._wingBonesMeta : spineDoc._wingSpineMeta) || {};
         if (
-          /^4.3./.test(String(spineDoc.skeleton?.spine ?? '')) &&
+          (bones || /^4\.3\./.test(String(spineDoc.skeleton?.spine ?? ''))) &&
           meta.atlasUrl &&
           typeof kit?.Mesh2D?.createBinding === 'function' &&
           g.engine
         ) {
-          const [{ mountSpine }, atlasText] = await Promise.all([
-            import('./spine-player.mjs'),
-            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => reply.text())
+          const [module, atlasText] = await Promise.all([
+            bones ? import('./bones-player.mjs') : import('./spine-player.mjs'),
+            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => {
+              if (!reply.ok) throw Error('Atlas HTTP ' + reply.status);
+              return reply.text();
+            })
           ]);
-          if (runtime.round !== asked) return;
+          if (stale()) return;
           const { _wingSpineMeta, ...skeleton } = spineDoc;
           const skelH = Number(skeleton.skeleton?.height) || 144;
           const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
-          rootNode.scaleX = rigScale;
-          rootNode.scaleY = rigScale;
-          const base = new URL(meta.atlasUrl, typeof location !== 'undefined' ? location.href : 'http://localhost/');
-          const player = await mountSpine({
-            egret: kit,
-            engine: g.engine,
-            parent: rootNode,
-            skeleton,
-            atlasText,
-            // An imported export keeps its one page under a new name, given as its texture.
-            pageUrl: name => meta.pageUrls?.[name] ?? meta.textureUrl ?? new URL(name, base).href
-          });
-          if (runtime.round !== asked) {
-            player.dispose();
-            g.remove(rootNode);
-            return;
+          rootNode.scaleX = rootNode.scaleY = rigScale;
+          let player;
+          try {
+            const mount = bones ? module.mountBones : module.mountSpine;
+            player = await mount({
+              egret: kit,
+              engine: g.engine,
+              nativeTextures: typeof window !== 'undefined' && window.__WING_NATIVE__ ? g.browser : undefined,
+              parent: rootNode,
+              skeleton,
+              atlasText,
+              pageUrl: name =>
+                meta.pageUrls?.[name] ??
+                meta.textureUrl ??
+                (bones
+                  ? undefined
+                  : new URL(
+                      name,
+                      new URL(meta.atlasUrl, typeof location !== 'undefined' ? location.href : 'http://localhost/')
+                    ).href)
+            });
+            if (stale()) {
+              player.dispose();
+              if (!rootNode.isDisposed) g.remove(rootNode);
+              return;
+            }
+            const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
+            if (idleClip) player.play(idleClip, { mix: 0 });
+            if (holder.wantedSkin && player.setSkin) {
+              try {
+                player.setSkin(holder.wantedSkin);
+              } catch {
+                holder.wantedSkin = null;
+              }
+            }
+          } catch (error) {
+            player?.dispose();
+            if (!rootNode.isDisposed) g.remove(rootNode);
+            throw error;
           }
-          const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
-          if (idleClip) player.play(idleClip, { mix: 0 });
           clearMountedVisuals();
           holder.spineRig = { spineDoc, rootNode, rigScale, player, animTime: 0 };
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-          postToWorkbench('slot-applied', { slotId: source, url, spine: true, animations: player.clips });
+          postToWorkbench('slot-applied', { slotId: source, url, spine: !bones, bones, animations: player.clips });
           return;
         }
+        if (bones) throw Error('白鹭龙骨需要图集和支持 Mesh2D 的引擎。');
         const texUrl = meta.textureUrl;
         if (texUrl && typeof Image !== 'undefined' && typeof document !== 'undefined') {
           const atlasImg = await new Promise((resolve, reject) => {
@@ -3663,12 +3703,14 @@ function createWingController(mode, initialConfig, kit = null) {
             im.src = texUrl;
           });
 
+          if (stale()) return;
           const skelH = Number(spineDoc.skeleton?.height) || 144;
           const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
           rootNode.scaleX = rigScale;
           rootNode.scaleY = rigScale;
 
+          loading.push(rootNode);
           const boneNodes = new Map();
           const baseTransforms = new Map();
           for (const b of spineDoc.bones || []) {
@@ -3722,6 +3764,8 @@ function createWingController(mode, initialConfig, kit = null) {
             });
           }
 
+          if (stale()) return;
+          loading.length = 0;
           clearMountedVisuals();
           holder.spineRig = {
             spineDoc,
@@ -3747,7 +3791,7 @@ function createWingController(mode, initialConfig, kit = null) {
         const sheet = await res.json();
         const frameUrls = Array.isArray(sheet.frames) ? sheet.frames : [];
         if (frameUrls.length > 0) {
-          const loaded = [];
+          const loaded = loading;
           for (let i = 0; i < frameUrls.length; i++) {
             const texUrl = await ensureWebglCompatibleImageUrl(frameUrls[i]);
             const sp = await g.image(texUrl, {
@@ -3757,13 +3801,20 @@ function createWingController(mode, initialConfig, kit = null) {
               height: holder.height,
               layer: holder.container
             });
-            sp.visible = i === 0;
             loaded.push(sp);
+            if (stale()) return;
+            sp.visible = false;
           }
           clearMountedVisuals();
-          holder.animSprites = loaded;
+          holder.animSprites = loaded.splice(0);
+          holder.animSprites[0].visible = true;
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
-          postToWorkbench('slot-applied', { slotId: source, url, animated: true, frameCount: loaded.length });
+          postToWorkbench('slot-applied', {
+            slotId: source,
+            url,
+            animated: true,
+            frameCount: holder.animSprites.length
+          });
           return;
         }
       }
@@ -3776,14 +3827,20 @@ function createWingController(mode, initialConfig, kit = null) {
         height: holder.height,
         layer: holder.container
       });
+      if (stale()) {
+        if (!img.isDisposed) g.remove(img);
+        return;
+      }
       clearMountedVisuals();
       holder.imageSprite = img;
       if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
       postToWorkbench('slot-applied', { slotId: source, url });
     } catch (err) {
       // A slot whose screen ended while its file loaded is not shown, and that is no fault of its file.
-      if (runtime.round !== asked) return;
+      if (stale()) return;
       runtime.warnings.push(`资产槽 ${slotId} 加载失败: ${err?.message || err}`);
+    } finally {
+      for (const part of loading) if (!part.isDisposed && !part.removed) g.remove(part);
     }
   }
 
@@ -4507,6 +4564,7 @@ function createWingController(mode, initialConfig, kit = null) {
   /** Forgets every thing of the game as it restarts for a new run: its entities, picture slots and stand-ins. */
   function forgetGameObjects() {
     entities.clear();
+    for (const holder of eachSlotHolder()) retireActor(holder);
     slotHolders.clear();
     for (const [slotId, holder] of standIns()) dropStandIn(slotId, holder);
     modelHolders.clear();
@@ -4523,7 +4581,9 @@ function createWingController(mode, initialConfig, kit = null) {
     for (const [id, rec] of entities) if (rec.node?.isDisposed) entities.delete(id);
     for (const [slotId, holders] of slotHolders) {
       for (const holder of holders) {
-        if (holder.container?.isDisposed || holder.container?.removed) holders.delete(holder);
+        if (holder.container?.isDisposed || holder.container?.removed) {
+          retireActor(holder);
+        }
       }
       if (!holders.size) slotHolders.delete(slotId);
     }
@@ -5086,6 +5146,8 @@ function createWingController(mode, initialConfig, kit = null) {
         hurtTimer: 0
       };
       if (!slotHolders.has(slotId)) slotHolders.set(slotId, new Set());
+      holder.slotId = slotId;
+      actorHolders.set(container, holder);
       slotHolders.get(slotId).add(holder);
       // One of the things of a kind, with no file of its own, shows the picture of its kind.
       const source = slotSource(slotId, false);
@@ -5184,10 +5246,31 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       for (const h of eachSlotHolder()) {
         if (h.container !== thing) continue;
+        h.pendingClip = name;
         if (moveKind(name) === 'hit') h.hurtTimer = 0.3;
         else h.actionTimer = 0.28;
         return;
       }
+    },
+    onAnimationEvent(thing, listener, options) {
+      return subscribe(animationListeners, thing, listener, options);
+    },
+    setSkin(thing, name) {
+      for (const h of eachSlotHolder()) {
+        if (h.container !== thing) continue;
+        if (h.spineRig?.player?.setSkin) {
+          try {
+            h.spineRig.player.setSkin(name);
+          } catch {
+            return false;
+          }
+          h.wantedSkin = name;
+          return true;
+        }
+        if (!h.spineRig) h.wantedSkin = name;
+        return false;
+      }
+      return false;
     },
     onUiEvent(name, listener, options) {
       return subscribe(uiListeners, name, listener, options);
@@ -5195,11 +5278,17 @@ function createWingController(mode, initialConfig, kit = null) {
     emitEvent(kind, label, extra = {}) {
       if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
         for (const h of eachSlotHolder()) {
-          if (h.role === 'hero' || h.role === 'actor') h.actionTimer = 0.28;
+          if (h.role === 'hero' || h.role === 'actor') {
+            if (!h.spineRig?.playing) h.pendingClip ??= 'attack';
+            h.actionTimer = 0.28;
+          }
         }
       } else if (['miss', 'fail'].includes(kind)) {
         for (const h of eachSlotHolder()) {
-          if (h.role === 'hero' || h.role === 'actor') h.hurtTimer = 0.28;
+          if (h.role === 'hero' || h.role === 'actor') {
+            if (!h.spineRig?.playing) h.pendingClip ??= 'hit';
+            h.hurtTimer = 0.28;
+          }
         }
       }
       const ev = {
@@ -6557,6 +6646,8 @@ function createWingController(mode, initialConfig, kit = null) {
         if (prop === 'remove') {
           return item => {
             if (item && item.__wingEntityId) entities.delete(item.__wingEntityId);
+            const actor = actorHolders.get(item);
+            if (actor) retireActor(actor);
             const result = target.remove(item);
             // A removed stand-in takes the model that followed it.
             const standIn = item && typeof item === 'object' ? standInHolders.get(item) : null;
@@ -6650,7 +6741,10 @@ function createWingController(mode, initialConfig, kit = null) {
       const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
       for (const h of eachSlotHolder()) {
         // A slot whose sprite a change of screen ended is not moved: its parts can no longer be changed.
-        if (!h.container || h.container.removed || h.container.isDisposed) continue;
+        if (!h.container || h.container.removed || h.container.isDisposed) {
+          retireActor(h);
+          continue;
+        }
         const dx = (Number(h.container.x) || 0) - h.prevX;
         const dy = (Number(h.container.y) || 0) - h.prevY;
         h.prevX = Number(h.container.x) || 0;
@@ -6683,6 +6777,47 @@ function createWingController(mode, initialConfig, kit = null) {
             }
             return undefined;
           };
+          rig.rootNode.scaleX = rig.rigScale * h.facing;
+          rig.rootNode.scaleY = rig.rigScale;
+          rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
+          // Only an explicit action restarts a clip. Finish applying its last key
+          // before letting locomotion take over, even across a dropped frame.
+          if (rig.player) {
+            const player = rig.player;
+            const pick = names => matchClipKey(player.clips, names);
+            const action = h.pendingClip;
+            h.pendingClip = null;
+            if (action) {
+              const exact =
+                player.clips.find(c => c === action) ??
+                player.clips.find(c => c.toLowerCase() === action.toLowerCase());
+              const kind = moveKind(action);
+              const name =
+                exact ??
+                (kind === 'hit'
+                  ? pick(['hit', 'hurt', 'damage'])
+                  : kind === 'idle'
+                    ? pick(['idle', 'stand'])
+                    : pick(['attack', 'action', 'skill', 'slash']));
+              if (name) {
+                player.play(name, { loop: kind === 'idle', restart: true });
+                rig.playing = kind !== 'idle';
+              }
+            }
+            if (!rig.playing) {
+              const steady =
+                (isMoving ? pick(['move', 'run', 'walk']) : null) ??
+                pick(['idle', 'stand', 'wait', 'rest']) ??
+                player.clips[0];
+              if (steady) player.play(steady, { loop: true });
+            }
+            const events = player.update(Number.isFinite(dt) && dt >= 0 ? dt : 0);
+            if (player.complete) rig.playing = false;
+            for (const event of events) {
+              for (const listener of [...(animationListeners.get(h.container) ?? [])]) listener({ ...event });
+            }
+            continue;
+          }
           const pickAnim = names => {
             const key = matchClipKey(animKeys, names);
             return key ? anims[key] : null;
@@ -6695,27 +6830,6 @@ function createWingController(mode, initialConfig, kit = null) {
                 : isMoving
                   ? pickAnim(['move', 'run', 'walk']) || pickAnim(['idle'])
                   : pickAnim(['idle', 'stand']) || Object.values(anims)[0];
-
-          rig.rootNode.scaleX = rig.rigScale * h.facing;
-          rig.rootNode.scaleY = rig.rigScale;
-          rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
-
-          // A skeleton on the official runtime picks the same clip by name and cross-fades to it; a reaction plays once.
-          if (rig.player) {
-            const clips = rig.player.clips;
-            const pick = names => matchClipKey(clips, names);
-            const reacting = h.hurtTimer > 0 || h.actionTimer > 0;
-            const name = reacting
-              ? h.hurtTimer > 0
-                ? pick(['hit', 'hurt', 'damage'])
-                : pick(['attack', 'action', 'skill', 'slash'])
-              : undefined;
-            const steady = isMoving ? pick(['move', 'run', 'walk']) : pick(['idle', 'stand']);
-            const chosen = name ?? steady ?? pick(['idle']) ?? clips[0];
-            rig.player.play(chosen, { loop: name === undefined });
-            rig.player.update(stepDt);
-            continue;
-          }
 
           // Compute animation loop duration
           let duration = 0.8;

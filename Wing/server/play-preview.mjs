@@ -40,6 +40,10 @@ const stageFiles = new Set([
   'stage.html',
   'runtime/wing-sdk.mjs',
   'runtime/spine-player.mjs',
+  'runtime/bones-player.mjs',
+  'runtime/egret-bones.mjs',
+  'runtime/motionforge/pose.mjs',
+  'runtime/motionforge/atlas.mjs',
   'vendor/spine/spine-core-4.3.13.min.mjs',
   'vendor/egret/egret2d.mjs',
   'vendor/egret/egret3d.mjs',
@@ -952,7 +956,7 @@ export async function startPreview({
             res.end(code);
             return;
           }
-          if (target && /\.(?:sheet|spine)\.json$/i.test(file)) {
+          if (target && /\.(?:sheet|spine|bones)\.json$/i.test(file)) {
             return sendJson(res, 200, readAssetJson(dir, id, target, edit?.projectId));
           }
           // Only texture requests select the display profile. Raw requests (including

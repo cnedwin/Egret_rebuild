@@ -545,3 +545,183 @@
     padding-inline: 5px;
   }
 }
+
+.rr-shell .rr-create {
+  width: min(500px, 94%);
+  max-width: 100%;
+  align-items: stretch;
+  gap: 14px;
+  padding: 22px 28px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+.rr-brand {
+  display: flex;
+  gap: 12px;
+  margin-inline: auto;
+  text-align: left;
+}
+.rr-brand svg {
+  width: 55px;
+}
+.rr-create label {
+  text-align: left;
+  display: block;
+  color: var(--text-main);
+}
+.rr-create .rr-row > * {
+  flex: 1;
+}
+.rr-create textarea {
+  width: 100%;
+  display: block;
+  resize: vertical;
+  margin: 6px 0 3px;
+  min-height: 58px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 7px;
+  font: inherit;
+  line-height: 1.5;
+}
+.rr-create textarea:focus-visible {
+  outline: 1px solid var(--accent-text);
+}
+.rr-create .rr-drop {
+  text-align: center;
+  padding: 10px;
+  background: var(--bg-elevated);
+  border-radius: 6px;
+  border: 1px dashed var(--border-bright);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rr-drop input {
+  padding: 5px;
+  font-size: 12px;
+  margin: 6px auto;
+  display: block;
+}
+.rr-shell .rr-error {
+  color: var(--rose-alert);
+}
+.rr-mode {
+  flex: none;
+  background: var(--bg-elevated);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.rr-mode select {
+  max-width: 39%;
+  text-overflow: ellipsis;
+}
+.rr-mode input[type="range"] {
+  accent-color: var(--accent-fill);
+  padding: 0;
+  width: clamp(80px, 14cqw, 168px);
+}
+.rr-mode output {
+  font-variant-numeric: tabular-nums;
+}
+.rr-seek input {
+  width: 68px;
+  font: inherit;
+  padding-right: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rr-blend {
+  font-size: 12px;
+  padding: 2px 9px 8px;
+}
+.rr-blend select,
+.rr-skins select {
+  flex: 1;
+}
+.rr-caption {
+  max-height: 70px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.rr-panel label {
+  white-space: nowrap;
+}
+.rr-panel .rr-row input {
+  width: 0;
+}
+@container (max-width:1050px) {
+  .rr-tools button {
+    padding-inline: 4px;
+  }
+  .rr-tools button svg {
+    display: none;
+  }
+  .rr-strip {
+    gap: 6px;
+  }
+  .rr-strip select {
+    max-width: 26%;
+  }
+}
+@container (max-height:570px) {
+  .rr-actions,
+  .rr-structure,
+  .rr-blend {
+    padding-block: 3px;
+  }
+  .rr-shell .rr-actions button {
+    padding-block: 3px;
+  }
+}
+
+.rr-shell .rr-create button {
+  text-align: center;
+  justify-content: center;
+  padding-inline: 5px;
+}
+.rr-shell .rr-structure button {
+  text-align: center;
+  justify-content: center;
+}
+.rr-listen {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rr-listen input[type="checkbox"] {
+  accent-color: var(--accent-fill);
+  min-height: 0;
+  padding: 0;
+}
+
+.rr-clip-create {
+  flex: 1;
+  min-width: 0;
+}
+.rr-clip-create label {
+  flex: none;
+}
+.rr-clip-create input {
+  width: clamp(150px, 20cqw, 280px);
+}
+.rr-shell .rr-clip-create .btn-primary {
+  padding: 4px 12px;
+}
+.rr-clip-error {
+  color: var(--rose-alert);
+}
+@container (max-width:1120px) {
+  .rr-clip-copy span,
+  .rr-clip-new span {
+    display: none;
+  }
+  .rr-row.rr-transport :is(.rr-clip-copy, .rr-clip-new) {
+    width: 27px;
+    padding-inline: 0;
+  }
+}

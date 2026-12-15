@@ -7,6 +7,12 @@ import { importedSpecifiers, publicModule, resolveModule } from './project-modul
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
 
+export const bonesModules = ['bones-player.mjs', 'egret-bones.mjs', 'motionforge/pose.mjs', 'motionforge/atlas.mjs'];
+export function projectUsesBones(projectDir) {
+  const root = path.join(projectDir, 'assets');
+  return fs.existsSync(root) && fs.readdirSync(root, { recursive: true }).some(name => name.endsWith('.bones.json'));
+}
+
 const entryModule = 'src/main.ts';
 const runtimeImports = new Set(['@egret/wing/runtime', '/runtime/wing-sdk.mjs']);
 const engineImports = new Set(['/vendor/egret/egret2d.mjs', '/vendor/egret/egret3d.mjs']);
@@ -104,6 +110,7 @@ export async function bundlePlayableProject({
   }
   // Only a game with a Spine 4.3 character carries the official Spine runtime, and says so at the head of its bundle.
   const spine = projectUsesSpine(projectDir);
+  const bones = projectUsesBones(projectDir);
   const entry = native && !publicModule(projectDir, entryModule) ? 'game.mjs' : entryModule;
   const result = await build({
     ...(spine
@@ -141,6 +148,14 @@ export async function bundlePlayableProject({
               return externalEngineUrl
                 ? { path: sourceRuntimeUrl, external: true }
                 : { path: 'wing-sdk.mjs', namespace: 'wing-runtime' };
+            }
+            // Only the installed first-party runtime can reach these modules.
+            if (namespace === 'wing-runtime' && specifier === './bones-player.mjs') {
+              return { path: 'bones-player.mjs', namespace: 'wing-bones' };
+            }
+            if (namespace === 'wing-bones' && specifier.startsWith('./')) {
+              const file = path.posix.join(path.posix.dirname(importer), specifier);
+              if (bonesModules.includes(file)) return { path: file, namespace: 'wing-bones' };
             }
             // The runtime loads the player of the official Spine runtime, beside it, for a Spine 4.3 character.
             if (namespace === 'wing-runtime' && specifier === './spine-player.mjs') {
@@ -183,6 +198,13 @@ export async function bundlePlayableProject({
 
           onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({
             contents: fs.readFileSync(sdkPath, 'utf8'),
+            loader: 'js'
+          }));
+
+          onLoad({ filter: /.*/, namespace: 'wing-bones' }, ({ path: file }) => ({
+            contents: bones
+              ? fs.readFileSync(path.join(path.dirname(sdkPath), file), 'utf8')
+              : "export async function mountBones(){throw Error('No bones in this project')}",
             loader: 'js'
           }));
 

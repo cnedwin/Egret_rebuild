@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 export type RigCommand =
+  | { type: 'clip'; name: string; source?: string }
+  | { type: 'retarget'; sourceSlotId: string; sourceVersion: string; sourceClip: string; name: string }
+  | { type: 'vertex'; slot: string; attachment: string; vertex: number; offsets: { x: number; y: number }[] }
   | { type: 'add'; name: string; parent: string; x: number; y: number }
   | { type: 'rename'; bone: string; name: string }
   | { type: 'event'; clip: string; time: number; name: string }

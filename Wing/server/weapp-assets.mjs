@@ -66,7 +66,7 @@ export function wechatDocument(source, bytes, shipped, refs) {
     doc.frames.forEach((_, index) => link(doc.frames, index));
     delete doc.previewUrl;
   } else {
-    const meta = doc._wingSpineMeta;
+    const meta = doc._wingBonesMeta ?? doc._wingSpineMeta;
     for (const key of ['atlasUrl', 'textureUrl', 'previewUrl']) {
       if (meta?.[key]) link(meta, key);
     }
@@ -132,7 +132,7 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
       name += '.png';
       bytes = Buffer.from(convertedImages.get(source));
       if (pictureSize(bytes)?.format !== 'png') throw new Error('Invalid converted PNG: ' + source);
-    } else if (/\.(?:sheet|spine)\.json$/i.test(source)) {
+    } else if (/\.(?:sheet|spine|bones)\.json$/i.test(source)) {
       const start = refs.length;
       doc = wechatDocument(source, bytes, shipped, refs);
       for (const ref of refs.slice(start)) links.push([source, ref.name]);

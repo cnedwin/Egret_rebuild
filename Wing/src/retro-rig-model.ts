@@ -16,14 +16,18 @@ export type Bone = {
   scaleY?: number;
 };
 export type Document = {
-  skeleton: { spine: string; fps?: number };
+  format?: string;
+  skeleton: { spine?: string; fps?: number };
   bones: Bone[];
   animations: Animations;
+  events?: Record<string, unknown>;
   slots?: { name: string; bone: string; attachment?: string }[];
   skins?: { name: string; attachments?: Record<string, Record<string, unknown>> }[];
 };
 
-// Check what the controls read before Spine starts loading the atlas asynchronously.
+export const nativeRig = (document: Document) => document.format === 'egret.bones/1';
+
+// Check what the controls read before loading the atlas asynchronously.
 // Other timelines stay opaque and are round-tripped intact.
 export function readableRig(doc: Document) {
   if (!Array.isArray(doc?.bones) || !doc.bones.length || !Object.keys(doc.animations ?? {}).length) return false;
@@ -78,7 +82,7 @@ export function readableRig(doc: Document) {
   return true;
 }
 
-// Timeline times in the Spine runtime are float32. Sample on that same clock,
+// Timeline times in both players are float32. Sample on that same clock,
 // otherwise a first or stepped key at 0.1 s is evaluated one frame too early.
 export const sampleTime = Math.fround;
 export const at = (key: Key) => key.time ?? 0;
@@ -98,7 +102,7 @@ type Edit =
   | { type: 'curve'; mode: 'linear' | 'stepped' | 'ease' }
   | { type: 'handles'; curve: number[] };
 
-// Spine stores absolute time/value handles. Split both axes at the same Bezier parameter,
+// Keyframes store absolute time/value handles. Split both axes at the same Bezier parameter,
 // so adding a key at the sampled pose preserves the tangents of the existing motion.
 function splitSegment(keys: Key[], index: number, key: Key, fallback: number, limit: number) {
   const a = keys[index - 1],

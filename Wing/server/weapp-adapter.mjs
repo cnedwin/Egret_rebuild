@@ -931,8 +931,9 @@ async function runWeappSandbox(zipBuffer, platform) {
     }
     if (checkedAssets.has(name)) return;
     checkedAssets.add(name);
-    if (/\.spine\.json$/i.test(name)) {
-      const meta = readJson(name)?._wingSpineMeta;
+    if (/\.(?:bones|spine)\.json$/i.test(name)) {
+      const doc = readJson(name);
+      const meta = doc?._wingBonesMeta ?? doc?._wingSpineMeta;
       if (meta) {
         for (const ref of [meta.atlasUrl, meta.textureUrl, meta.previewUrl, ...Object.values(meta.pageUrls ?? {})]) {
           if (ref) checkAsset(ref);

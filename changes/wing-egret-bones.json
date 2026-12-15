@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Create and play Egret Bones characters in Wing Retro",
+    "body": "Generate a character, bind prepared MotionForge artwork or import a supported DragonBones 5.x image rig. Edit meshes, weights, actions, curves and events, bake poses and transfer compatible motion. New rigs play through Mesh2D with per-actor timing, skin selection and event callbacks. Games using only Egret Bones ship without Spine Core. Existing Spine 4.3 slots retain playback and open read-only in Retro."
+  },
+  "zh": {
+    "title": "Wing 复古模式支持制作和播放白鹭龙骨角色",
+    "body": "可以生成角色、绑定准备好的 MotionForge 原画或导入支持的 DragonBones 5.x 图片骨架。支持编辑网格、权重、动作、曲线和事件，烘焙姿势和重定向兼容动作。新骨架通过 Mesh2D 播放，每个角色独立计时，支持换肤和事件回调。只用白鹭龙骨的游戏不带 Spine Core。已有 Spine 4.3 槽位保留播放能力，在复古模式下只读。"
+  }
+}

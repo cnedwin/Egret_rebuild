@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+import { weightedVertices, type RigCommand } from '../server/retro-rig-edit.mjs';
 import { at, channels, editTrack, localDelta, locked, sameTime, tracksOf } from './retro-rig-model.ts';
 import type { Animations, Channel, Cursor, Document, Key } from './retro-rig-model.ts';
-import type { Joint, Point } from './retro-rig-view.ts';
+import type { Joint, Mesh, Point } from './retro-rig-view.ts';
 
-export const slotSnippet = (slot: string) => {
+export const slotSnippet = (slot: string, skin = '', withEvents = false) => {
   const variable = 'actor_' + slot.replace(/[^a-zA-Z0-9_]/g, '_');
-  return (
+  const lines = [
     'const ' +
-    variable +
-    ' = wing.slot2d(' +
-    JSON.stringify(slot) +
-    ', { x: 160, y: 240, width: 110, height: 160, role: "hero" });'
-  );
+      variable +
+      ' = wing.slot2d(' +
+      JSON.stringify(slot) +
+      ', { x: 160, y: 240, width: 110, height: 160, role: "hero" });'
+  ];
+  if (skin && skin !== 'default') lines.push('wing.setSkin(' + variable + ', ' + JSON.stringify(skin) + ');');
+  if (withEvents)
+    lines.push(
+      'wing.onAnimationEvent(' + variable + ', (event: { name: string; clip: string | null }) => {',
+      '  console.debug(event.clip, event.name);',
+      '});'
+    );
+  return lines.join('\n    ');
 };
 
 export function poseContext(doc: Document, data: Animations, cursor: Cursor) {
@@ -84,7 +93,7 @@ export function pasteKeys(data: Animations, target: Cursor, group: KeyGroup) {
 
 // An interactive two-segment solve baked to ordinary rotation keys. The endpoint
 // follows a screen-space drag; lengths and elbow orientation come from this pose.
-export function solveIK(joints: Joint[], end: Joint, delta: Point) {
+export function solveIK(joints: Joint[], end: Joint, delta: Point, flip = false) {
   const middle = joints.find(j => j.name === end.parent);
   const root = middle && joints.find(j => j.name === middle.parent);
   if (!root || !middle) return null;
@@ -109,7 +118,7 @@ export function solveIK(joints: Joint[], end: Joint, delta: Point) {
     v = Math.hypot(tip.x - elbow.x, tip.y - elbow.y);
   const dist = Math.hypot(target.x, target.y);
   if (Math.min(u, v, dist) < 1e-4) return null;
-  const sign = elbow.x * tip.y - elbow.y * tip.x < 0 ? -1 : 1;
+  const sign = (elbow.x * tip.y - elbow.y * tip.x < 0 ? -1 : 1) * (flip ? -1 : 1);
   const hinge = sign * Math.acos(Math.max(-1, Math.min(1, (dist * dist - u * u - v * v) / (2 * u * v))));
   const heading = Math.atan2(target.y, target.x) - Math.atan2(v * Math.sin(hinge), u + v * Math.cos(hinge));
   const start = Math.atan2(elbow.y, elbow.x);
@@ -120,4 +129,47 @@ export function solveIK(joints: Joint[], end: Joint, delta: Point) {
     { bone: root.name, value: root.values.rotate + diff(heading - start) },
     { bone: middle.name, value: middle.values.rotate + parity * diff(hinge - child) }
   ];
+}
+
+// A mesh drag is one undoable change in setup space. For a weighted point,
+// invert each influencing bone independently so the rendered displacement
+// matches the pointer even if the bones have different rotations and scales.
+export function moveVertex(doc: Document, mesh: Mesh, vertex: number, joints: Joint[], delta: Point): RigCommand {
+  const { slot, attachment } = mesh;
+  const group = weightedVertices(doc, slot, attachment)[vertex];
+  const host = doc.slots?.find(s => s.name === slot)?.bone;
+  const influences = group ?? [{ bone: doc.bones.findIndex(b => b.name === host), weight: 1 }];
+  const total = influences.reduce((v, part) => v + part.weight, 0);
+  if (!(total > 0)) throw Error('此顶点的权重为零。');
+  const offsets = influences.map(({ bone }) => {
+    const joint = joints[bone];
+    const offset = joint && localDelta(joint.basis, delta.x / total, delta.y / total);
+    if (!offset) throw Error('此帧骨骼缩放为零，请切换到其他帧。');
+    return offset;
+  });
+  return { type: 'vertex', slot, attachment, vertex, offsets };
+}
+
+// Bake the mixed pose only into channels used by either action. Preserve
+// event markers, attachment keys, unrelated bones and the original mix source.
+export function bakeMix(data: Animations, cursor: Cursor, other: string, joints: Joint[]) {
+  if (other === cursor.clip || !Object.hasOwn(data, other)) throw Error('请选择另一个动作。');
+  let next = data;
+  for (const joint of joints) {
+    const target = { ...cursor, bone: joint.name };
+    const first = tracksOf(data, target),
+      second = tracksOf(data, { ...target, clip: other });
+    for (const channel of channels) {
+      if (!first[channel]?.length && !second[channel]?.length && !locked(second, channel) && !locked(first, channel))
+        continue;
+      if (locked(first, channel)) throw Error('当前动作含合并轴轨道，可预览混合，暂不能写入。');
+      const value = Math.round(joint.values[channel] * 1e6) / 1e6;
+      const changed = editTrack(next, { ...target, channel }, { type: 'set', value });
+      if (changed === next && !first[channel]?.some(k => sameTime(at(k), cursor.time) && k.value === value)) {
+        throw Error('混合结果超出轨道范围，未写入。');
+      }
+      next = changed;
+    }
+  }
+  return next;
 }

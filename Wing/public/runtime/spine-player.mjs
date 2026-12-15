@@ -187,6 +187,9 @@ export async function mountSpine({ egret, engine, parent, skeleton: json, atlasT
   return {
     node,
     clips,
+    get complete() {
+      return !loop && !!current && current.trackTime >= current.animation.duration;
+    },
     get clip() {
       return clip;
     },
@@ -194,10 +197,10 @@ export async function mountSpine({ egret, engine, parent, skeleton: json, atlasT
       return current?.trackTime ?? 0;
     },
     /** Plays a clip, crossfading from the current one over `mix` seconds. Playing the current clip again does nothing. */
-    play(name, { loop: repeat = true, mix: fade = mix } = {}) {
+    play(name, { loop: repeat = true, mix: fade = mix, restart = false } = {}) {
       if (disposed) throw new Error('Spine: the skeleton is disposed');
       if (!clips.includes(name)) throw new Error('Spine: no clip ' + name);
-      if (name === clip && repeat === loop) return;
+      if (!restart && name === clip && repeat === loop) return;
       const previous = clip;
       current = state.setAnimation(0, name, repeat);
       current.mixDuration = previous === null ? 0 : fade;

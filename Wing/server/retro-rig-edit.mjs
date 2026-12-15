@@ -59,7 +59,7 @@ export function editRig(source, command, options = {}) {
       if (doc.events) doc.events = { ...doc.events };
     }
     if (type === 'attachment') doc.slots = source.slots?.map(s => ({ ...s }));
-    if (type === 'weight' || type === 'bind') {
+    if (type === 'weight' || type === 'vertex' || type === 'bind') {
       const original = attachmentOf(source, slot, attachment);
       check(Array.isArray(original?.vertices));
       const mesh = { ...original, vertices: [...original.vertices] };
@@ -77,7 +77,29 @@ export function editRig(source, command, options = {}) {
     }
   }
   const exists = value => doc.bones.some(b => b.name === value);
-  if (type === 'add' || type === 'rename') {
+  if (type === 'clip') {
+    only(['name', 'source']);
+    check(
+      nameOK(name) && !Object.hasOwn(doc.animations, name) && Object.keys(doc.animations).length < 256,
+      '动作名称必须唯一且不超过 80 个字符，最多 256 个动作。'
+    );
+    const root = doc.bones[0].name;
+    let action = {
+      bones: {
+        [root]: {
+          rotate: [
+            { time: 0, value: 0 },
+            { time: 1, value: 0 }
+          ]
+        }
+      }
+    };
+    if (command.source !== undefined) {
+      check(nameOK(command.source) && own(doc.animations, command.source), '找不到要复制的动作。');
+      action = structuredClone(doc.animations[command.source]);
+    }
+    doc.animations = { ...doc.animations, [name]: action };
+  } else if (type === 'add' || type === 'rename') {
     check(nameOK(name) && !exists(name), '请输入不重复的骨骼名称，最多 80 个字符。');
     if (type === 'add') {
       only(['parent', 'name', 'x', 'y']);
@@ -133,13 +155,37 @@ export function editRig(source, command, options = {}) {
       events.splice(command.index, 1);
       if (!events.length) delete animation.events;
     }
-  } else if (type === 'attachment' || type === 'weight' || type === 'bind') {
+  } else if (type === 'attachment' || type === 'weight' || type === 'vertex' || type === 'bind') {
     const target = doc.slots?.find(s => s.name === slot);
     const item = attachmentOf(doc, slot, attachment);
     check(target && item && typeof attachment === 'string' && typeof slot === 'string', '请选择默认皮肤中已有的附件。');
     if (type === 'attachment') {
       only(['slot', 'attachment']);
       target.attachment = attachment;
+    } else if (type === 'vertex') {
+      only(['slot', 'attachment', 'vertex', 'offsets']);
+      const { vertex, offsets } = command;
+      check(item.type === 'mesh' && Array.isArray(item.vertices) && Array.isArray(item.uvs));
+      check(Number.isInteger(vertex) && vertex >= 0 && vertex < item.uvs.length / 2);
+      // Each influence stores coordinates in its own bone's local frame.
+      const indices =
+        item.vertices.length === item.uvs.length
+          ? [vertex * 2]
+          : weightedVertices(doc, slot, attachment)[vertex]?.map(part => part.offset - 2);
+      check(indices?.length && Array.isArray(offsets) && offsets.length === indices.length);
+      for (const [i, index] of indices.entries()) {
+        const pair = offsets[i];
+        check(
+          pair &&
+            Object.keys(pair).length === 2 &&
+            [pair.x, pair.y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000)
+        );
+        const x = item.vertices[index] + pair.x,
+          y = item.vertices[index + 1] + pair.y;
+        check([x, y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000));
+        item.vertices[index] = x;
+        item.vertices[index + 1] = y;
+      }
     } else if (type === 'bind') {
       only(['slot', 'attachment', 'child']);
       const childIndex = doc.bones.findIndex(b => b.name === command.child);

@@ -33,6 +33,7 @@ import {
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
+import { bonesModules, projectUsesBones } from './playable-bundle.mjs';
 import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import {
@@ -149,11 +150,13 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   for (const slot of slotsDoc.slots || []) {
     const file = browserSlotFile(slot, assetFiles);
     if (!file) continue;
-    if (file.endsWith('.sheet.json') || file.endsWith('.spine.json')) {
+    if (file.endsWith('.sheet.json') || file.endsWith('.spine.json') || file.endsWith('.bones.json')) {
       try {
         const rawJson = fs.readFileSync(path.join(projectDir, file), 'utf8');
         const hydrated = inlineStageAssetRefs(rawJson);
-        inlineSlots[slot.id] = `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}`;
+        inlineSlots[slot.id] =
+          `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}` +
+          (file.endsWith('.bones.json') ? '#role.bones.json' : file.endsWith('.spine.json') ? '#role.spine.json' : '');
       } catch {}
       continue;
     }
@@ -166,7 +169,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   const engineFile = path.join(vendorDir, is3D ? 'egret3d/egret3d' : 'egret2d/egret2d');
   const engineJs = fs.readFileSync(engineFile + '.js', 'utf8').replace(/<\/script>/gi, '<\\/script>');
 
-  const rawSdk =
+  let rawSdk =
     !modular && sdkPath && fs.existsSync(sdkPath)
       ? fs
           .readFileSync(sdkPath, 'utf8')
@@ -175,6 +178,21 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
           .replace(/<\/script>/gi, '<\\/script>')
       : '';
 
+  if (rawSdk) {
+    rawSdk = embedBones(rawSdk, sdkPath, projectDir);
+    if (projectUsesSpine(projectDir)) {
+      const player = buildSync({
+        entryPoints: [path.join(path.dirname(sdkPath), 'spine-player.mjs')],
+        bundle: true,
+        write: false,
+        format: 'iife',
+        globalName: 'wingSpinePlayer',
+        legalComments: 'inline'
+      }).outputFiles[0].text;
+      rawSdk = player + rawSdk.replace("import('./spine-player.mjs')", 'Promise.resolve(wingSpinePlayer)');
+    }
+    rawSdk = rawSdk.replace(/<\/script>/gi, '<\\/script>');
+  }
   const standaloneGameCode = (
     modular
       ? await bundlePlayableProject({ projectDir, engineModulePath: engineFile + '.mjs', sdkPath })
@@ -228,7 +246,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
       Object.entries({
         ...engineNotices(vendorDir),
         // The bundle of a modular game with a Spine character holds the official Spine runtime.
-        ...(modular && sdkPath && projectUsesSpine(projectDir)
+        ...(sdkPath && projectUsesSpine(projectDir)
           ? { [SPINE_LICENSE_FILE]: spineRuntimeFiles(path.join(path.dirname(sdkPath), '..'))[SPINE_LICENSE_FILE] }
           : {})
       }).map(([name, data]) => [name, data.toString('utf8')])
@@ -258,6 +276,21 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
 
 // Keep the public ZIP API synchronous. The existing async esbuild plugin restricts module reads to
 // public project files, resolves SDK/engine imports and preserves module scope and top-level await.
+function embedBones(sdk, sdkPath, projectDir) {
+  const spec = "import('./bones-player.mjs')";
+  if (!sdk.includes(spec)) return sdk;
+  if (!projectUsesBones(projectDir)) return sdk.replace(spec, "Promise.reject(Error('Missing bones player'))");
+  const player = buildSync({
+    entryPoints: [path.join(path.dirname(sdkPath), 'bones-player.mjs')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingBonesPlayer',
+    legalComments: 'inline'
+  }).outputFiles[0].text;
+  return player + sdk.replace(spec, 'Promise.resolve(wingBonesPlayer)');
+}
+
 function wechatModules(projectDir, engineModulePath, sdkPath) {
   const entry = new URL('./playable-bundle.mjs', import.meta.url);
   const script = [
@@ -1084,6 +1117,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     const spine = projectUsesSpine(projectDir);
     if (spine) files[SPINE_LICENSE_FILE] = spineLicense();
     if (!modular) {
+      rawSdk = embedBones(rawSdk, sdkPath, projectDir);
       // The single-file SDK still contains browser-only import fallbacks. Keep unavailable .mjs
       // dependencies out of the DevTools CommonJS graph, including the optional Spine player.
       rawSdk = rawSdk.replace(/import\('\/vendor\/egret\/egret[23]d\.mjs'\)/g, 'Promise.resolve(globalThis.Egret)');
@@ -1340,7 +1374,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
       }
     }
     files[name] =
-      name.endsWith('.sheet.json') || name.endsWith('.spine.json')
+      name.endsWith('.sheet.json') || name.endsWith('.spine.json') || name.endsWith('.bones.json')
         ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
         : bytes;
   }
@@ -1351,6 +1385,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     }
   }
   files['runtime/wing-sdk.mjs'] = fs.readFileSync(sdkPath);
+  if (projectUsesBones(projectDir))
+    for (const file of bonesModules) files['runtime/' + file] = fs.readFileSync(path.join(path.dirname(sdkPath), file));
   // A Spine 4.3 character plays with the official Spine runtime, which the game then carries with its licence.
   if (projectUsesSpine(projectDir)) Object.assign(files, spineRuntimeFiles(path.join(path.dirname(sdkPath), '..')));
   files['vendor/egret/llms.txt'] = fs.readFileSync(path.join(vendorDir, 'egret2d/llms.txt'));

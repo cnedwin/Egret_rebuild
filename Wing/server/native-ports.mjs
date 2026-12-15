@@ -270,6 +270,8 @@ export async function createWingPorts(
 ) {
   const host = hostPorts.host;
   const paths = new Map(Object.entries(assets));
+  // Only the compiler's private part table can name an additional native text asset.
+  const bonesTextParts = new Map(Object.entries(boot.bonesTextParts ?? {}).map(([file, parts]) => [file, [...parts]]));
   for (const path of Object.values(assets)) paths.set(path, path);
   const pathFor = input => {
     const url = new PackagedURL(input).pathname.slice(1);
@@ -295,14 +297,44 @@ export async function createWingPorts(
     };
     const inline = Object.hasOwn(data, name);
     const path = inline ? undefined : pathFor(name);
+    const chunks = bonesTextParts.get(path);
     const arrayBuffer = async () => {
       if (inline) throw unavailable('Use the text reader for a Wing project table');
+      if (chunks) {
+        // Preserve the packaged bytes and the native reader's 16 MiB limit.
+        // Only ordinary, unsplit reads need the mixer's PCM provenance.
+        const parts = [];
+        let size = 0;
+        for (const file of chunks) {
+          signal.throwIfAborted();
+          if (options.signal?.aborted) throw options.signal.reason;
+          const part = await host.assets.readBytes(file, options.signal ?? signal);
+          signal.throwIfAborted();
+          if (options.signal?.aborted) throw options.signal.reason;
+          if (!(part instanceof Uint8Array) || !part.length || part.length > 16 * 1024 * 1024 - size)
+            throw RangeError('Invalid Wing binary asset part or size');
+          parts.push(part);
+          size += part.length;
+        }
+        const bytes = new Uint8Array(size);
+        let offset = 0;
+        for (const part of parts) {
+          bytes.set(part, offset);
+          offset += part.length;
+        }
+        return bytes.buffer;
+      }
       const result = await player.readBytes(path);
       if (options.signal?.aborted) throw options.signal.reason;
       return result;
     };
-    const text = async () =>
-      inline ? JSON.stringify(data[name]) : host.assets.readText(path, options.signal ?? signal);
+    const text = async () => {
+      if (inline) return JSON.stringify(data[name]);
+      if (!chunks) return host.assets.readText(path, options.signal ?? signal);
+      const text = [];
+      for (const file of chunks) text.push(await host.assets.readText(file, options.signal ?? signal));
+      return text.join('');
+    };
     return { ok: true, status: 200, text, json: async () => JSON.parse(await text()), arrayBuffer, blob: arrayBuffer };
   }
   async function createImageBitmap(input) {

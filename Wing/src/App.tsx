@@ -219,7 +219,7 @@ function wasStopped(status: number, data: any) {
 interface SparkChoices {
   dimension: 'auto' | '2d' | '3d';
   orientation: 'auto' | 'landscape' | 'portrait';
-  animation: 'auto' | 'static' | 'frames' | 'spine';
+  animation: 'auto' | 'static' | 'frames' | 'bones';
   /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
   build: 'core' | 'whole';
 }
@@ -251,7 +251,7 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
       ['auto', '自动'],
       ['static', '静态图'],
       ['frames', '四态序列帧'],
-      ['spine', 'Spine 骨骼']
+      ['bones', '白鹭龙骨']
     ]
   },
   {
@@ -1930,12 +1930,12 @@ export default function App() {
     }
   }
 
-  async function handleGenerateSpineSlot(slotId: string, prompt: string) {
+  async function handleGenerateBonesSlot(slotId: string, prompt: string) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     setSlotGenerating(`${slotId}:spine`);
     try {
       const res = await fetch(
-        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-spine`,
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-bones`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1944,14 +1944,14 @@ export default function App() {
       );
       const data = await res.json();
       if (activeIdRef.current !== activeId) return;
-      if (!res.ok) throw new Error(data.error || 'Spine 生成失败');
+      if (!res.ok) throw new Error(data.error || '骨骼生成失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
         postToStage({ type: 'slot-update', slotId, url: data.url });
       }
-      notify('Agent 已合成标准 Spine 4.1 骨骼角色（含 idle/move/attack/hit 多骨骼时间轴）并实时上场！');
+      notify('白鹭龙骨角色已上场，可在复古模式中编辑动作。');
     } catch (err: any) {
-      notify(`${err?.message || 'Spine 合成失败'}`);
+      notify(`${err?.message || '角色合成失败'}`);
     } finally {
       setSlotGenerating(null);
     }
@@ -5759,7 +5759,7 @@ export default function App() {
 
                 <div className="section-card">
                   <div className="section-title">
-                    <span>{projectIs3d ? '3D 模型、界面图片与音效槽位' : '渐进式多模态与 Spine 骨骼资产槽'}</span>
+                    <span>{projectIs3d ? '3D 模型、界面图片与音效槽位' : '角色、骨骼与音效'}</span>
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -6007,8 +6007,7 @@ export default function App() {
                               {slot.animated && slot.previewUrl && !isAudio && (
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                                   {slot.spineMeta?.preview ? (
-                                    // MotionForge's own player previews the hero here; the game plays it with the official
-                                    // Spine runtime.
+                                    // Preview uses the project's own animation data.
                                     <iframe
                                       src={slot.spineMeta.preview}
                                       title={`${slot.label} MotionForge 动作预览`}
@@ -6035,7 +6034,7 @@ export default function App() {
                                     }}
                                   >
                                     {slot.spineMeta?.runtime
-                                      ? `游戏中由官方 Spine 运行时（${slot.spineMeta.runtime}）播放 · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
+                                      ? `${slot.spineMeta.runtime} · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
                                       : slot.spineMeta
                                         ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
                                         : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
@@ -6230,12 +6229,10 @@ export default function App() {
                                           color: 'var(--accent-text)'
                                         }}
                                         disabled={Boolean(slotGenerating)}
-                                        onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                        title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
+                                        onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt)}
+                                        title="由 MotionForge 生成白鹭龙骨角色，含待机、移动、攻击和受击动作，可在复古模式下继续编辑"
                                       >
-                                        {slotGenerating === `${slot.id}:spine`
-                                          ? '合成骨骼中…'
-                                          : 'Agent 合成 Spine 骨骼'}
+                                        {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : '生成白鹭龙骨角色'}
                                       </button>
                                     </>
                                   )}

@@ -21,9 +21,20 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ### 调整角色动作并用于场景
 
-「骨骼动画」可打开本地 Spine 4.3 JSON 槽位、图集和 PNG 贴图，包括兼容的 AI 生成角色，也可以离线创建基础骨架。拖动关节或旋转手柄，打开洋葱皮对照相邻姿势。Shift 点选多个关键帧，复制到其他时间，调整贝塞尔曲线或添加事件帧。两段 IK 会把结果写成旋转关键帧。点「用于场景」后检查 `wing.slot2d` 片段，确认后插入游戏。播放攻击动作可以调用 `wing.act(hero, 'attack')`。
+进入「复古 → 骨骼动画 → 新建 / 导入」。可以在本地生成角色、导入 MotionForge 文件夹，或转换 DragonBones 5.x 导出文件。文件夹默认包含 `source/character.png`，再配上 `parts/manifest.json` 和各层 PNG，或提供 `cut-plan.json`。转换旧龙骨时选择骨架 JSON、图集 JSON 和一张 PNG，支持局部变换、单骨架、默认皮肤和图片附件。二进制文件、编辑器工程、嵌套骨架、约束和网格变形暂不支持导入。请保留原始文件。
 
-预览需要 WebGL。可预览多套皮肤，换装和网格权重编辑仅支持默认皮肤。可以添加子骨骼，带约束的骨架不能直接改名。游戏代码里的骨骼名和事件响应需要自行维护。编辑器不导入 DragonBones 工程。
+预览需要 WebGL。可以拖动关节和网格顶点、调整权重、用洋葱皮比较姿势、编辑贝塞尔曲线和事件帧。两段 IK 会写入旋转关键帧。可以新建或复制动作，混合动作后把当前姿势写入时间轴，还可以从层级兼容的角色重定向骨骼轨道和事件。附件和网格编辑作用于默认皮肤。保存动作后预览皮肤。点「用于场景」检查将要插入的 TypeScript 代码，所选皮肤通过 `wing.setSkin` 生效。保存动作不会改变默认皮肤。
+
+```ts
+// 在 setup 中使用，假设主角槽位的攻击动作带有 hit 事件
+const hero = wing.slot2d('hero', { x: 160, y: 200, width: 96, height: 128 })
+const off = wing.onAnimationEvent(hero, event => {
+  if (event.clip === 'attack' && event.name === 'hit') console.log(event.time)
+})
+wing.act(hero, 'attack')
+```
+
+用 `wing.setSkin(hero, name)` 切换骨架中已有的皮肤，调用 `off()` 取消监听。每个角色独立计时，指定动作会播放到最后一帧。已有 Spine 4.3 槽位在复古模式下只读，游戏保留原播放方式。
 
 ### 直接改 TypeScript
 
@@ -122,7 +133,7 @@ node Wing/scripts/compare-studio.mjs --a run1 --b run2 --briefs-a briefs.json --
 
 ### 3. 🎨 本地资产拖拽直入 · Spine 4.x 骨骼 · 真机 PNG 图集预编译（P0-3）
 - **文件拖拽即刻上台**：直接将电脑里的 `.png` / `.webp` / `.jpg` / `.mp3` / `.wav` 以及 **Spine 4.x（`.json` + `.atlas` + `.png`）** 拖入舞台或副导演台的资产坞，立即零重启热挂载进 60FPS 舞台。
-- **MotionForge 生成 Spine 4.3 骨骼角色**：选择骨骼动画的主角由 MotionForge（`tools/motionforge`）绘制并绑定：加权网格、游戏要播放的动作（`idle`、`move`、`attack`、`hit` 以及游戏指定的其他动作）、几何验收和官方 Spine 运行时检查。游戏用官方 Spine Core 4.3.13 通过引擎的 Mesh2D 播放它，从 Spine Editor 导入的 Spine 4.3 角色也一样；只有这样的游戏才带上该运行时及其许可证。MotionForge 自己的播放器在工作台中预览主角。
+- **MotionForge 与白鹭龙骨**让编辑器和游戏共用一套美术和动作流程。新建 2D 骨架采用 `egret.bones/1`、内置求值器和 `Mesh2D`。只用这类骨架的游戏不带 Spine Core。使用 Spine 4.3 的项目保留可选的 Spine Core 4.3.13 路径及相应许可条件。详见[制作流程和限制](../knowledge-base/Cns/docs/motionforge.md#egret-wing)。
 - **纹理导出。** 微信小游戏导出时将引用的 SVG 精灵转成 PNG，生成文件与游戏源码分开保存。
 
 ### 4. 🖼️ 轻量级 2D 游戏 UI 拼装与微信胶囊安全区（P1-4）
@@ -166,7 +177,7 @@ node bin/wing-wechat.mjs five-lanterns --open
 }
 ```
 
-启动场景和布局优先。显式填写的槽位不存在时，导出会报错。规划器追踪序列帧和 Spine 引用，把 glTF 及本地依赖放在一起。普通分包以未压缩的 10 MiB 为规划目标，单个文件和相互依赖的模型文件组保持完整。微信适配层等启动组就绪后启动游戏，图片、音频和 fetch 在首次读取时等待对应分包。最多同时下载两个分包，相同请求共享一次下载，失败后可重试。需要提前准备下一关时，可以在微信专用入口调用 `await GameGlobal.WingWeChat.preloadStage('arena')`，失败时留在当前场景并提供重试。网页和原生包无需接入新接口。
+启动场景和布局优先。显式填写的槽位不存在时，导出会报错。规划器追踪序列帧、白鹭龙骨和 Spine 引用，把 glTF 及本地依赖放在一起。普通分包以未压缩的 10 MiB 为规划目标，单个文件和相互依赖的模型文件组保持完整。微信适配层等启动组就绪后启动游戏，图片、音频和 fetch 在首次读取时等待对应分包。最多同时下载两个分包，相同请求共享一次下载，失败后可重试。需要提前准备下一关时，可以在微信专用入口调用 `await GameGlobal.WingWeChat.preloadStage('arena')`，失败时留在当前场景并提供重试。网页和原生包无需接入新接口。
 
 CDN 计划列出延后加载的独立媒体、字节数、SHA-256 对象键及可选地址。不填 `cdnBaseUrl` 就只生成本地清单。部署时使用不含凭据的公开 HTTPS 前缀，在微信配置下载域名，校验哈希并保留旧版清单以便回滚。资源仍随包交付，下载计划不会上传文件或把游戏切换到远端加载。分组思路可参考 [Cocos Creator 资源分包指南](https://docs.cocos.com/creator/3.8/manual/zh/asset/bundle.html)。
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useRef, useState } from 'react';
 import { weightedVertices, type RigCommand } from '../server/retro-rig-edit.mjs';
+import type { MeshSelection } from './retro-rig-mesh';
 import { at, sameTime, tracksOf, type Document, type Cursor, type Key } from './retro-rig-model';
 
 const names = { add: '添加子骨骼', rename: '重命名骨骼', events: '事件帧', curve: '贝塞尔曲线', mesh: '蒙皮与附件' };
@@ -10,6 +11,7 @@ type Props = {
   doc: Document;
   cursor: Cursor;
   skin: string;
+  mesh?: MeshSelection | null;
   onSkin: (skin: string) => void;
   onCommand: (command: RigCommand) => void;
   onCurve: (curve: number[]) => void;
@@ -109,7 +111,7 @@ export function RetroRigPanel(props: Props) {
               在此帧添加事件
             </button>
           </form>
-          <small>记录 Spine 事件标记。音效与游戏逻辑仍需在运行时接入。</small>
+          <small>记录动作事件标记。音效与游戏逻辑仍需在运行时接入。</small>
           {markers.map((event, index) => (
             <div className="rr-row" key={index}>
               <button onClick={() => props.onSeek(event.time ?? 0)}>
@@ -125,6 +127,39 @@ export function RetroRigPanel(props: Props) {
       )}
       {panel === 'mesh' && <Mesh {...props} onCommand={apply} />}
     </dialog>
+  );
+}
+
+function HandleInput({
+  value,
+  min,
+  max,
+  update
+}: {
+  value: number;
+  min: number;
+  max: number;
+  update: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step="any"
+      value={draft ?? Number(value.toFixed(6))}
+      onFocus={e => e.currentTarget.select()}
+      onChange={e => {
+        setDraft(e.target.value);
+        const next = e.target.valueAsNumber;
+        if (Number.isFinite(next) && next >= min && next <= max) update(next);
+      }}
+      onBlur={() => setDraft(null)}
+      onKeyDown={e => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
   );
 }
 
@@ -200,6 +235,33 @@ function Curve({ a, b, scale, apply }: { a: Key; b: Key; scale: boolean; apply: 
       <small>
         拖动手柄调整前后两帧的插值。时间从 {t0} 到 {t1} 秒。
       </small>
+      {[0, 2].map(index => (
+        <div key={index} className="rr-row">
+          <label>
+            {index ? '入' : '出'}点 t
+            <HandleInput
+              value={points[index]}
+              min={t0}
+              max={t1}
+              update={n => set(points.map((v, i) => (i === index ? n : v)))}
+            />
+          </label>
+          <label>
+            值
+            <HandleInput
+              value={points[index + 1]}
+              min={scale ? -100 : -100000}
+              max={scale ? 100 : 100000}
+              update={n => set(points.map((v, i) => (i === index + 1 ? n : v)))}
+            />
+          </label>
+        </div>
+      ))}
+      <div className="rr-row">
+        <button onClick={() => set([t0 + dt * 0.42, y0, t1, y1])}>缓入</button>
+        <button onClick={() => set([t0, y0, t1 - dt * 0.42, y1])}>缓出</button>
+        <button onClick={() => set(first)}>还原</button>
+      </div>
       <button className="btn-primary" onClick={() => apply(points)}>
         应用曲线
       </button>
@@ -207,16 +269,21 @@ function Curve({ a, b, scale, apply }: { a: Key; b: Key; scale: boolean; apply: 
   );
 }
 
-function Mesh({ doc, cursor, skin, onSkin, onCommand }: Props) {
+function Mesh({ doc, cursor, skin, onSkin, onCommand, mesh }: Props) {
   const slots = doc.slots ?? [];
   const attachments = doc.skins?.find(s => s.name === 'default')?.attachments ?? {};
   const parent = doc.bones.find(b => b.name === cursor.bone)?.parent;
   const choices = slots.filter(s => Object.keys(attachments[s.name] ?? {}).length);
   const [slot, pickSlot] = useState(
-    (choices.find(s => s.bone === cursor.bone) ?? choices.find(s => s.bone === parent) ?? choices[0])?.name ?? ''
+    (
+      choices.find(s => s.name === mesh?.slot) ??
+      choices.find(s => s.bone === cursor.bone) ??
+      choices.find(s => s.bone === parent) ??
+      choices[0]
+    )?.name ?? ''
   );
   const current = choices.find(s => s.name === slot)?.attachment;
-  const [selected, pick] = useState('');
+  const [selected, pick] = useState(mesh?.attachment ?? '');
   const options = Object.keys(attachments[slot] ?? {});
   const attachment = selected || current || options[0] || '';
   const vertices = weightedVertices(doc, slot, attachment);
@@ -225,7 +292,9 @@ function Mesh({ doc, cursor, skin, onSkin, onCommand }: Props) {
     vertices.some(g => g.some(v => doc.bones[v.bone].name === parent)) &&
     !vertices.some(g => g.some(v => doc.bones[v.bone].name === cursor.bone));
   const groups = vertices.flatMap((v, i) => (v.length > 1 ? [i] : []));
-  const [vertex, pickVertex] = useState<number | null>(null);
+  const [vertex, pickVertex] = useState<number | null>(
+    mesh?.vertex !== undefined && groups.includes(mesh.vertex) ? mesh.vertex : null
+  );
   const [influence, pickBone] = useState(0);
   const [value, setValue] = useState<number | null>(null);
   const point = vertex ?? groups[0],

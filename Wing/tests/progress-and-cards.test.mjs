@@ -266,7 +266,7 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   const page = await openWing(t, undefined, 'snow-shrine-3d');
   // The new-game window: picking 3D turns the main-character animation off and says why; 2D turns it back on.
   await page.getByTestId('open-new-spark').click();
-  const spine = page.getByTestId('spark-choice-animation-spine');
+  const spine = page.getByTestId('spark-choice-animation-bones');
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);
   await page.getByText('3D 游戏用 3D 模型，没有 2D 序列帧和骨骼').waitFor();

@@ -130,6 +130,21 @@ const UNSUPPORTED_ATTACHMENTS = {
  * @param {string | {pages: object[], regions: object[]}} atlas Atlas text or the result of `parseAtlas`.
  */
 export function createRig(skeletonJson, atlas) {
+  return compileRig(skeletonJson, atlas, false);
+}
+
+/** The Egret document has its own version. No external runtime header is synthesized or accepted. */
+export function createBonesRig(document, atlas) {
+  if (!isPlainObject(document) || document.format !== 'egret.bones/1') {
+    throw new TypeError('Expected egret.bones/1');
+  }
+  const { format, _wingBonesMeta, ...source } = document;
+  const pages = typeof atlas === 'string' ? parseAtlas(atlas) : atlas;
+  const rig = compileRig(source, pages, true);
+  return Object.freeze({ ...rig, pages: deepFreeze(pages.pages.map(page => ({ ...page }))) });
+}
+
+function compileRig(skeletonJson, atlas, native) {
   if (!isPlainObject(skeletonJson)) throw new TypeError('createRig: the skeleton must be a parsed JSON object');
   const atlasData = typeof atlas === 'string' ? parseAtlas(atlas) : atlas;
   if (!isPlainObject(atlasData) || !Array.isArray(atlasData.pages) || !Array.isArray(atlasData.regions)) {
@@ -145,7 +160,7 @@ export function createRig(skeletonJson, atlas) {
     'skeleton file'
   );
 
-  const info = readSkeletonInfo(skeletonJson.skeleton);
+  const info = readSkeletonInfo(skeletonJson.skeleton, native);
   const bones = readBones(skeletonJson.bones);
   const boneIndex = new Map(bones.map((bone, index) => [bone.name, index]));
   const slots = readSlots(skeletonJson.slots ?? [], boneIndex);
@@ -223,20 +238,21 @@ export function createRig(skeletonJson, atlas) {
 // ---------------------------------------------------------------------------------------------------------------
 // Reading and validation.
 
-function readSkeletonInfo(skeleton) {
+function readSkeletonInfo(skeleton, native) {
   const where = 'skeleton';
   if (!isPlainObject(skeleton)) fail(where, 'the "skeleton" object with a "spine" version is required');
+  if (native && Object.hasOwn(skeleton, 'spine')) fail(where, 'unexpected external version');
   checkKeys(
     skeleton,
     ['hash', 'spine', 'x', 'y', 'width', 'height', 'fps', 'images', 'audio', 'referenceScale'],
     where
   );
   const spine = skeleton.spine;
-  if (typeof spine !== 'string' || !/^4\.[13]\.\d+/.test(spine)) {
+  if (!native && (typeof spine !== 'string' || !/^4\.[13]\.\d+/.test(spine))) {
     fail(where, `spine version ${JSON.stringify(spine)} is not supported (4.1.x or 4.3.x)`);
   }
   return {
-    spine,
+    ...(native ? { format: 'egret.bones/1' } : { spine }),
     hash: optionalString(skeleton, 'hash', where),
     x: number(skeleton, 'x', 0, where),
     y: number(skeleton, 'y', 0, where),
