@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Track the time from a Wing sound request to a playable result",
+    "body": "A repeatable Edge check times the first sound on a protected template and the next sound on its copy. It reports panel, input, service and stage delays separately on Windows and macOS. Timing alerts and broken interactions have separate outcomes."
+  },
+  "zh": {
+    "title": "跟踪 Wing 音效从点击生成到舞台可用的耗时",
+    "body": "可重复的 Edge 检查分别测量在受保护模板上首次生成音效和在副本上再次生成音效的耗时。Windows 和 macOS 分别记录面板、输入、服务和舞台的延迟，区分耗时告警与交互故障。"
+  }
+}

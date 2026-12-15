@@ -360,3 +360,21 @@ TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2
 更新包版本和锁文件后，准备一份 JSON 文件，`version` 与包版本一致，`points` 数组包含三到五项不同的改进。每项用 `en` 和 `zh` 分别写出含义一致的英文和中文摘要，格式见[现有记录](src/release-highlights.json)。在 `Wing/` 下执行一次 `npm run release:highlight -- path/to/entry.json`，自动加入新版并移除最早一版。核对内容后执行 `npm run build`，随版本号一起提交。
 
 前端、Windows 安装包、npm 安装包和正式版 OTA 打包都会校验更新记录。摘要变动后需重新构建。正式标签触发的 CI 会核对 GitHub 已发布的前四个正式版本，并验证安装后的前端。GitHub 发布说明使用最新一版的中英文要点，正式版 OTA 默认使用其中文要点。
+
+### 对比生成音效的耗时
+
+将 `bb2efd51` 检出到与候选仓库同级的 `baseline` 目录。在两个版本的 `Wing/` 目录分别运行 `npm ci --ignore-scripts --no-audit --no-fund` 和 `npm run build`。将 `WING_TEST_BROWSER_EXE` 设为本机 Edge 可执行文件的路径，在候选仓库根目录运行以下命令。
+
+```sh
+node Wing/scripts/asset-latency.mjs --wing Wing --baseline ../baseline/Wing --runs 3
+```
+
+本地脚本在同一台机器上轮换两个版本的执行顺序，使用 1280 × 600 的桌面视窗。两个版本每轮都重新复制基线模板。搜索框中的编号正确，且只剩下对应的生成按钮并已可见时，才结束搜索计时。每次使用新浏览器和独立的 Wing 服务进程，在《五行照夜》模板中搜索 `sfx-select`，用内置合成器点击生成两次。第一次必须启动可玩的副本，第二次必须在原舞台不中断的情况下挂载新的 WAV 文件。无需服务商密钥。
+
+[对比工作流](../.github/workflows/wing-asset-latency.yml) 在 Windows 和 macOS 各跑三组配对。每组在同一台执行机上用同一个 Edge 测基线版和候选版，保留游戏原本的帧调度。第二组先跑候选版。每组含环境准备在内限时 20 分钟。浏览器启动后，单次操作流程若停滞达七分钟，脚本会关闭浏览器并报告失败，为另一版本留出时间。仅上传计时 JSON，保留一天。
+
+不同组可能使用不同机器。CI 先在每组内用候选版耗时减去基线版耗时，再取各组差值的中位数（`pairedMedianDeltaMs`）。上面的本地命令在同一台机器上运行，报告两个版本各自中位数之差（`medianDeltaMs`）。差值为负表示候选版更快。
+
+`templatePrepareMs` 包含服务收到请求至开始合成的准备时间。`copyAppliedMs` 包含自动化脚本等待按钮稳定的时间。`copyHotMs` 从浏览器收到真实点击算到舞台确认已挂载。`templateFrameMs` 和 `copyFrameMs` 记录点击到第二次动画帧回调的耗时，用来估计浏览器获得重绘机会的延迟。服务事件循环延迟覆盖整轮测试。
+
+超出耗时预算仅作为诊断线索。分析代码影响前请核对游戏实际渲染方式和机器负载。`pageWebGL2Probe` 仅记录编辑器里单独创建的 WebGL2 画布的探测结果，舞台可能用其他后端。候选版任一轮失败即阻断检查。基线失败会告警，该轮两侧的数据都不参与比较。完整配对至少须占总轮数的三分之二，且不少于两对。缺少整组报告会导致 CI 汇总失败。
