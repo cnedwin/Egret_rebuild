@@ -685,6 +685,27 @@ export async function createWingServer(options = {}) {
       .catch(() => orchestrator.reportProgress(projectId, 'model', '模型未能完整取回或复查，请在美术面板查看状态。'));
   }
 
+  function titleProjection(id, metadata) {
+    const project = workspace.resolveProject(id);
+    if (!project) return null;
+    const { title, updatedAt, revision } =
+      metadata ?? JSON.parse(fs.readFileSync(path.join(project.dir, 'wing.project.json'), 'utf8'));
+    return { project: { id, projectKey: projectKey(project), title, updatedAt, revision } };
+  }
+
+  function checkBible(id, key, base) {
+    const project = editorProject(workspace, id, key);
+    if (base !== undefined) {
+      const currentBible = memory.getBible(id);
+      if (currentBible !== base)
+        throw Object.assign(new RetroError(409, 'BIBLE_CONFLICT', '设定集已在其他地方更改，请核对最新内容。'), {
+          currentBible,
+          projectKey: key
+        });
+    }
+    return project;
+  }
+
   function loadProjectBundle(projectId) {
     const resolved = workspace.resolveProject(projectId);
     if (!resolved) return null;
@@ -693,10 +714,7 @@ export async function createWingServer(options = {}) {
     if (!fs.existsSync(metaFile)) return null;
     // A modular project written by an earlier Wing gets the current engine declarations and types.
     if (!resolved.isTemplate) refreshTsToolingFiles(dir);
-    const project = {
-      ...workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate),
-      projectKey: projectKey(resolved)
-    };
+    const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
     const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
@@ -1255,9 +1273,14 @@ export async function createWingServer(options = {}) {
       if (renameMatch && req.method === 'POST') {
         const projectId = renameMatch[1];
         const body = await readBodyJson(req);
+        if (owner !== undefined) editorProject(workspace, projectId, owner);
         const renamed = workspace.renameProject({ projectId, newTitle: body.title });
-        const catalog = workspace.listCatalog();
         broadcast('project-updated', { projectId, reason: 'renamed' });
+        if (req.headers['x-wing-projection'] === 'title') {
+          sendJson(res, 200, titleProjection(projectId, renamed));
+          return;
+        }
+        const catalog = workspace.listCatalog();
         sendJson(res, 200, {
           project: renamed,
           bundle: loadProjectBundle(projectId),
@@ -1852,7 +1875,10 @@ export async function createWingServer(options = {}) {
       if (projDetailMatch && req.method === 'GET') {
         if (parsedUrl.searchParams.has('geneScope'))
           checkGeneTarget(projDetailMatch[1], parsedUrl.searchParams.get('geneScope'));
-        const bundle = loadProjectBundle(projDetailMatch[1]);
+        const bundle =
+          req.headers['x-wing-projection'] === 'title'
+            ? titleProjection(projDetailMatch[1])
+            : loadProjectBundle(projDetailMatch[1]);
         if (!bundle) {
           sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '工程不存在' });
           return;
@@ -2931,23 +2957,38 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/memory/bible' && req.method === 'POST') {
-        const body = await readBodyJson(req);
-        const target = body.projectId ? await ensureWritableTarget(body.projectId) : null;
-        const targetId = target ? target.id : body.projectId;
-        const saved = memory.saveBible(targetId, body.content);
-        if (target?.autoForked) {
+        const body = await readBodyJson(req).catch(() => null);
+        if (!validSegment(body?.projectId) || typeof body.content !== 'string' || !body.content.isWellFormed())
+          throw new RetroError(400, 'BIBLE_INVALID', '请提供工程和设定集正文。');
+        const { projectId, projectKey: key, baseBible, content } = body;
+        const guarded = Object.hasOwn(body, 'projectKey') || Object.hasOwn(body, 'baseBible');
+        if (guarded && (typeof key !== 'string' || !key.trim() || typeof baseBible !== 'string'))
+          throw new RetroError(400, 'BIBLE_INVALID', '请同时提供工程标识和设定集原文。');
+        if (!workspace.resolveProject(projectId)) throw new RetroError(404, 'PROJECT_NOT_FOUND', '工程不存在');
+        const source = checkBible(projectId, key, baseBible);
+        // The copy is asynchronous. Check both the original and the copy before replacing either editor's text.
+        const target = source.isTemplate
+          ? await (guarded ? workspace.writableProject(projectId) : ensureWritableTarget(projectId))
+          : source;
+        const targetKey = projectKey(target);
+        const bible = memory.saveBible(target.id, content, () => {
+          checkBible(projectId, key, baseBible);
+          if (target.autoForked) checkBible(target.id, targetKey, baseBible);
+        });
+        const result = guarded ? { projectId: target.id, projectKey: targetKey, bible } : { bible };
+        if (target.autoForked) {
           const catalog = workspace.listCatalog();
-          sendJson(res, 200, {
-            bible: saved,
+          const bundle = loadProjectBundle(target.id);
+          if (guarded) broadcast('project-created', { projectId: target.id });
+          Object.assign(result, {
             autoForked: true,
-            projectId: targetId,
+            projectId: target.id,
             workspace: catalog,
             projects: catalog.allProjects,
-            bundle: loadProjectBundle(targetId)
+            bundle
           });
-          return;
         }
-        sendJson(res, 200, { bible: saved });
+        sendJson(res, 200, result);
         return;
       }
 
@@ -3111,12 +3152,13 @@ export async function createWingServer(options = {}) {
         sendJson(res, err.status, {
           code: err.code,
           error: err.message,
+          ...(err.code === 'BIBLE_CONFLICT' ? { currentBible: err.currentBible, projectKey: err.projectKey } : {}),
           filePath: err instanceof RetroError ? err.filePath : undefined
         });
         return;
       }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
-      if (err?.code === 'TABLES_CONFLICT') {
+      if (err?.code === 'TABLES_CONFLICT' || err?.code === 'BIBLE_CONFLICT') {
         sendJson(res, 409, { code: err.code, error: err.message });
         return;
       }

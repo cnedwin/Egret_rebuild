@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/src/project-documents.ts",
+      "originRole": "First-party Wing project read ordering, draft transitions and save receipt checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/useBibleDocument.ts",
+      "originRole": "First-party Wing window-local project notes and conditional saves. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/document-saves.test.mjs",
+      "originRole": "First-party Wing browser regressions for project changes, draft isolation, save failures and conflicting edits. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/project-documents.test.mjs",
+      "originRole": "First-party Wing unit checks for project read ordering and document save transitions. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

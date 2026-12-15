@@ -353,17 +353,34 @@ export class MemoryEngine {
     };
   }
 
+  #bibleFile(projectId) {
+    const dir = this.projectWingDir(projectId);
+    const file = path.join(dir, 'bible.md');
+    const folder = fs.lstatSync(dir, { throwIfNoEntry: false });
+    const entry = folder?.isDirectory() && fs.lstatSync(file, { throwIfNoEntry: false });
+    if ((folder && !folder.isDirectory()) || (entry && (!entry.isFile() || entry.nlink !== 1)))
+      throw Object.assign(new Error('设定集路径已更改，请检查工程目录。'), { code: 'BIBLE_CONFLICT' });
+    return { file, mode: entry?.mode ?? 0o600 };
+  }
+
   getBible(projectId) {
-    const file = path.join(this.projectWingDir(projectId), 'bible.md');
+    const { file } = this.#bibleFile(projectId);
     if (!fs.existsSync(file)) return '# 作品活体设定集\n\n- 待补充核心乐趣支柱与视听规范。\n';
     return fs.readFileSync(file, 'utf8');
   }
 
-  saveBible(projectId, content) {
-    const file = path.join(this.projectWingDir(projectId), 'bible.md');
+  saveBible(projectId, content, beforeReplace) {
+    const { file, mode } = this.#bibleFile(projectId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, String(content || ''), 'utf8');
-    return content;
+    const temp = file + '.' + randomUUID() + '.tmp';
+    try {
+      fs.writeFileSync(temp, content, { flag: 'wx', mode });
+      beforeReplace?.();
+      fs.renameSync(temp, file);
+      return content;
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
   }
 
   // A private, bounded sidecar keeps game state out of prompts, portable projects and global events.

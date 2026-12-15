@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createHash, randomUUID } from 'node:crypto';
+import { projectKey } from './workspace-manager.mjs';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectFile, publicModule, resolveModule, validSegment } from './project-modules.mjs';
@@ -14,14 +15,7 @@ const fail = (status, code, message, filePath) => {
 const invalid = file => fail(400, 'MODULE_PATH_INVALID', '请使用当前工程 src 下的 TypeScript 模块。', file);
 const conflict = file => fail(409, 'MODULE_NAME_TAKEN', '模块名已使用，请另选名称。', file);
 
-/** An editor follows one physical project across server restarts, never another folder with the same ID. */
-export function projectKey(project) {
-  const dir = fs.realpathSync.native(project.dir);
-  const { dev, ino } = fs.statSync(dir, { bigint: true });
-  return createHash('sha256')
-    .update(JSON.stringify([project.id, dir, String(dev), String(ino)]))
-    .digest('hex');
-}
+export { projectKey };
 
 export function editorProject(workspace, id, key) {
   if (key !== undefined) {

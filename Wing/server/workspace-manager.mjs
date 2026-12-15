@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
@@ -195,6 +195,15 @@ function runFileJob(workerData) {
   });
 }
 
+/** An editor follows one physical project across server restarts, never another folder with the same ID. */
+export function projectKey(project) {
+  const dir = fs.realpathSync.native(project.dir);
+  const { dev, ino } = fs.statSync(dir, { bigint: true });
+  return createHash('sha256')
+    .update(JSON.stringify([project.id, dir, String(dev), String(ino)]))
+    .digest('hex');
+}
+
 export class WorkspaceManager {
   // Serialize large filesystem tasks per server. No idle thread, watcher or retained ZIP.
   #files = Promise.resolve();
@@ -377,6 +386,7 @@ export class WorkspaceManager {
       readOnly: Boolean(isTemplate),
       storageSource,
       diskPath: dir,
+      projectKey: projectKey({ id: meta.id, dir }),
       isModularTs: hasModularTs,
       backupCount,
       // A copy of a template keeps its fields, but only the template itself is shown as one.
@@ -598,7 +608,7 @@ export class WorkspaceManager {
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     meta.title = cleanTitle;
     meta.updatedAt = new Date().toISOString();
-    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    writeJsonAtomic(metaPath, meta);
     return this.decorateMeta(info.dir, info.storageSource, false);
   }
 

@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { AboutWing } from './AboutWing';
+import { ProjectReads } from './project-documents';
+import { useBibleDocument } from './useBibleDocument';
 import { downloadWork } from './download-work';
 import { WorkProgress, workFetch, beginWork } from './WorkProgress';
 import { ModelDesign } from './ModelDesign';
@@ -54,6 +56,8 @@ interface TuningDoc {
 
 interface ProjectMeta {
   id: string;
+  projectKey?: string;
+  updatedAt?: string;
   title: string;
   subtitle: string;
   mode: '2d' | '3d';
@@ -1220,7 +1224,24 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [agentRunning]);
   const [newTasteText, setNewTasteText] = useState<string>('');
-  const [bibleDraft, setBibleDraft] = useState<string>('');
+  const projectReads = useRef(new ProjectReads());
+  const hubReads = useRef(new Map<string, ProjectReads>());
+  const bible = useBibleDocument(
+    bundle?.project?.id === activeId ? bundle : null,
+    projectReads,
+    () => openBundle.current?.project?.projectKey,
+    (result, continued) => {
+      if (result.autoForked) {
+        syncAutoFork(result);
+        return;
+      }
+      setBundle((previous: any) =>
+        previous?.project?.projectKey === result.projectKey ? { ...previous, bible: result.bible } : previous
+      );
+      notify(continued ? '已保存上一稿，后续修改尚未保存' : '作品设定集已保存');
+    },
+    notify
+  );
   // A copy may be announced before the provider has produced anything.
   // Socket listeners need the current jobs even between React renders.
   type SlotJob = { source: string; slot: string; operation: string; copy?: string };
@@ -1380,14 +1401,14 @@ export default function App() {
   );
   const [savingTables, setSavingTables] = useState(false);
   useEffect(() => {
-    if (!tableDrafts.size) return;
+    if (!tableDrafts.size && !bible.hasDrafts) return;
     const leave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = true;
     };
     window.addEventListener('beforeunload', leave);
     return () => window.removeEventListener('beforeunload', leave);
-  }, [tableDrafts.size]);
+  }, [tableDrafts.size, bible.hasDrafts]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string>(activeId);
@@ -1858,19 +1879,72 @@ export default function App() {
     return false;
   }
 
-  async function renameProject(projectId: string, title: string) {
+  function titleReads(id: string) {
+    if (id === activeIdRef.current) return projectReads.current;
+    let reads = hubReads.current.get(id);
+    if (!reads) {
+      reads = new ProjectReads();
+      hubReads.current.set(id, reads);
+    }
+    return reads;
+  }
+
+  function applyTitle(session: ProjectReads, sequence: number, project: ProjectMeta) {
+    if (!project?.projectKey || session !== titleReads(project.id) || !session.acceptTitle(sequence, {
+      ...project, projectKey: project.projectKey
+    })) return;
+    const { title, updatedAt } = project;
+    const fields = { title, ...(updatedAt ? { updatedAt } : {}) };
+    setBundle((previous: any) =>
+      previous?.project?.projectKey === project.projectKey
+        ? { ...previous, project: { ...previous.project, ...fields } }
+        : previous
+    );
+    const update = (item: ProjectMeta) => item.projectKey === project.projectKey ? { ...item, ...fields } : item;
+    setProjects(previous => previous.map(update));
+    setWorkspaceCatalog(previous => ({ ...previous, userProjects: previous.userProjects.map(update) }));
+  }
+
+  function titleHeaders(id: string, key?: string): Record<string, string> {
+    const open = openBundle.current?.project;
+    const headers: Record<string, string> = { 'x-wing-projection': 'title' };
+    const owner = key ?? (open?.id === id ? open.projectKey : undefined);
+    if (owner) headers['x-wing-project-key'] = owner;
+    return headers;
+  }
+
+  // A rename has no effect on the open game, code, editor selection or other pending project reads.
+  async function refreshTitle(id: string) {
+    const session = titleReads(id);
+    const sequence = session.beginTitle();
+    try {
+      const response = await fetch('/api/projects/' + encodeURIComponent(id), {
+        headers: titleHeaders(id),
+        cache: 'no-store'
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (data?.project?.id !== id) throw Error();
+      applyTitle(session, sequence, data.project);
+    } catch {
+      if (session === projectReads.current && session.isCurrentTitle(sequence)) notify('未能同步项目名称');
+    }
+  }
+
+  async function renameProject(projectId: string, title: string, key?: string) {
     if (!title.trim()) return false;
+    const session = titleReads(projectId);
+    const sequence = session.beginTitle();
     const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/rename`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...titleHeaders(projectId, key) },
       body: JSON.stringify({ title: title.trim() })
     });
     const data = await res.json();
-    if (res.ok) {
-      if (data.workspace) setWorkspaceCatalog(data.workspace);
-      if (data.projects) setProjects(data.projects);
-      if (projectId === activeId && data.bundle) setBundle(data.bundle);
-      notify(`已改名为《${data.project.title}》`);
+    if (session !== titleReads(projectId)) return res.ok;
+    if (res.ok && data.project?.id === projectId && (!key || key === data.project.projectKey)) {
+      applyTitle(session, sequence, data.project);
+      if (session.isCurrentTitle(sequence)) notify(`已改名为《${data.project.title}》`);
       return true;
     }
     notify(data.error || '没能改名');
@@ -2095,6 +2169,10 @@ export default function App() {
     }
   }
   async function loadProject(id: string, reloadCanvas = false) {
+    if (activeIdRef.current !== id) return false;
+    const session = projectReads.current;
+    const read = session.begin();
+    const current = () => activeIdRef.current === id && session === projectReads.current && session.current(read);
     let data = geneSwitch.current;
     geneSwitch.current = null;
     if (data?.project?.id !== id) {
@@ -2103,14 +2181,14 @@ export default function App() {
         data = await res.json();
         if (!res.ok || data?.project?.id !== id) throw Error(data?.error || '无法载入项目');
       } catch (e) {
-        if (activeIdRef.current === id) {
+        if (current()) {
           setBundle((prev: any) => (prev?.project?.id === id ? prev : null));
           notify(e instanceof Error ? e.message : '无法载入项目');
         }
         return false;
       }
     }
-    if (activeIdRef.current !== id) return false;
+    if (!current()) return false;
     if (
       ((modeRef.current === 'retro' && retroOccupied.current) || moduleEditor.current.visible) &&
       openBundle.current?.project?.id === id &&
@@ -2119,8 +2197,7 @@ export default function App() {
       notify('工作目录已切换。当前草稿保留在原项目，请先恢复原工作目录。');
       return false;
     }
-    setBundle(data);
-    setBibleDraft(data.bible || '');
+    setBundle(session.reconcile(read, data));
     const files: any[] = data.sourceFiles || [];
     const preferredFile = files.find(f => f.path === 'src/main.ts') || files[0];
     if (preferredFile && !moduleEditor.current.visible) {
@@ -2177,8 +2254,13 @@ export default function App() {
     void loadBootstrap();
   }, []);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     activeIdRef.current = activeId;
+    projectReads.current = new ProjectReads();
+    hubReads.current.clear();
+  }, [activeId]);
+
+  useEffect(() => {
     if (activeId) {
       void loadProject(activeId, true);
       if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -2658,6 +2740,8 @@ export default function App() {
               )
                 setActiveId(msg.forked.id);
             });
+          } else if (msg.event === 'project-updated' && msg.reason === 'renamed') {
+            void refreshTitle(msg.projectId);
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             void loadProject(curId, msg.reason !== 'tuning-updated');
           } else if (msg.event === 'model-delivery' && msg.projectId === curId) {
@@ -5625,21 +5709,31 @@ export default function App() {
                                   type="button"
                                   style={{ padding: '2px 7px', fontSize: 11 }}
                                   onClick={async () => {
+                                    const session = projectReads.current;
+                                    const read = session.begin();
                                     const res = await workFetch(
                                       '正在还原项目快照',
                                       `/api/projects/${encodeURIComponent(activeId)}/rollback`,
                                       {
                                         method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          'x-wing-project-key': bundle.project.projectKey
+                                        },
                                         body: JSON.stringify({ revision: r.revision })
                                       }
                                     );
                                     const d = await res.json();
-                                    if (d.bundle) {
-                                      setBundle(d.bundle);
-                                      setStageReloadToken(t => t + 1);
-                                      notify(`已无损回退至 r${r.revision}（锁定的 手感已自动保留）`);
+                                    if (session !== projectReads.current) return;
+                                    if (!res.ok || d.bundle?.project?.projectKey !== bundle.project.projectKey) {
+                                      notify(d.error || '未能确认回退结果');
+                                      return;
                                     }
+                                    if (session.current(read)) {
+                                      setBundle(session.reconcile(read, d.bundle));
+                                      setStageReloadToken(t => t + 1);
+                                    }
+                                    notify(`已回退至 r${r.revision}，请核对工程文件`);
                                   }}
                                 >
                                   回退
@@ -5811,29 +5905,34 @@ export default function App() {
                 {/* Layer 2: Project Living Bible */}
                 <div className="section-card">
                   <div className="section-title">
-                    <span>这款游戏的设定集（bible.md）</span>
+                    <span>
+                      这款游戏的设定集（bible.md）
+                      {bible.saving ? ' · 正在保存' : bible.dirty ? ' · 未保存' : ''}
+                    </span>
                     <button
                       type="button"
                       style={{ padding: '2px 8px', fontSize: 11 }}
-                      onClick={async () => {
-                        const res = await fetch('/api/memory/bible', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ projectId: activeIdRef.current || activeId, content: bibleDraft })
-                        });
-                        const data = await res.json().catch(() => null);
-                        syncAutoFork(data);
-                        notify('作品设定集已保存并实时注入智能体上下文');
-                      }}
+                      disabled={!bible.enabled || bible.saving || bible.conflict !== undefined}
+                      onClick={bible.save}
                     >
                       保存设定
                     </button>
                   </div>
+                  {bible.conflict !== undefined && (
+                    <div className="hub-note" role="alert">
+                      磁盘上的设定集已更改。请对照下面的最新内容修改草稿，再核对并保存。
+                      <pre style={{ maxHeight: 140, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+                        {bible.conflict || '（空白）'}
+                      </pre>
+                      <button type="button" onClick={bible.review}>已核对，保留草稿</button>
+                    </div>
+                  )}
                   <textarea
                     className="field-textarea"
                     rows={5}
-                    value={bibleDraft}
-                    onChange={e => setBibleDraft(e.target.value)}
+                    disabled={!bible.enabled}
+                    value={bible.value}
+                    onChange={e => bible.change(e.target.value)}
                   />
                 </div>
               </div>
