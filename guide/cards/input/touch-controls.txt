@@ -2,7 +2,7 @@
 id: touch-controls
 title: Touch controls where each finger keeps its own control
 applies: [engine, web, world3d, play, play3d]
-triggers: [createTouchStick, createTouchButton, createInputActions, bindBrowserInputActions, "touch controls", "on-screen joystick", "virtual stick", "second finger", "multi touch", "pointer capture", "pointercancel", "touch drag look", "button stuck pressed", "joystick stops working", "mobile input", "pause button does not work on phone", "触屏", "触屏操作", "虚拟摇杆", "摇杆", "第二根手指", "多点触控", "按钮卡住", "手指"]
+triggers: [createTouchStick, createTouchButton, createInputActions, bindBrowserInputActions, "touch controls", "on-screen joystick", "virtual stick", "second finger", "multi touch", "pointer capture", "pointercancel", "touch drag look", "button stuck pressed", "joystick stops working", "mobile input", "pause button does not work on phone", "触屏", "触屏操作", "虚拟摇杆", "摇杆", "第二根手指", "多点触控", "按钮卡住", "手指", "negative pointerId", "负数触点"]
 local: [bindTouch]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/test/input.test.mjs, line: 88, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -12,14 +12,13 @@ evidence:
   - { repo: cnedwin/PortedGamesEgret, path: Rally/src/ui/race-touch.mjs, line: 44, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: Shanhai/test/controls.test.mjs, line: 78, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: Shanhai/test/controls.test.mjs, line: 115, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
-engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/multi-pointer-input.md, line: 30, commit: e70f140398010c98dbbeaabfe8df1e6f79f5ada9, pin: e70f140398010c98dbbeaabfe8df1e6f79f5ada9 }
+engine: e70f140398010c98dbbeaabfe8df1e6f79f5ada9
 ---
 
 # Touch controls where each finger keeps its own control
 
-Define who owns movement, when a second hand can take over and what cancellation clears. Jelly Pandas rejects a second movement owner. Shanhai allows a deliberate drag to take over while the other hand keeps attacking.
-
-Prefer the kit, which already binds by contact:
+Jelly Pandas rejects a second owner. Shanhai allows drag takeover while attacking.
 
 ```js
 import { createInputActions } from '@egret/engine/kit';
@@ -34,14 +33,14 @@ createTouchStick(touchLayer, input);
 createTouchButton(jumpButton, input, 'Touch:jump');
 ```
 
-For custom handling, choose one owner per contact.
+Keep the sign of `pointerId`. Safari can send negative IDs. Browser ID `-1` is reserved for events without a pointing device.
 
-- Track `pointerId` until release or transfer. When hands overlap, ignore the old owner’s later release or cancel. Keep the other controls live.
+- Ignore releases and cancellations from a previous owner. Keep other controls live.
 - Call `setPointerCapture` in a `try`, and route `pointermove`/`pointerup` by id on the window too, since capture may be unavailable.
 - End a contact on `pointerup`, `pointercancel` and `lostpointercapture`. Release all controls when the page is hidden or loses focus.
 - For a tap, require a release inside the button and reject swipes. A steering hold may persist outside the button until release.
 - Set `touch-action: none` on the play area during play, and `event.preventDefault()` on `pointerdown`, so the page does not scroll or zoom.
 - After a pinch, return to neutral before moving. During a load, keep only live movement and discard old attacks.
-- Replay handoff, cancel and pause while steering. Shanhai covers handoff in `test/controls.test.mjs`. Rally checks deliberate second-finger pause in `test/input.test.mjs`.
+- Replay handoff (Shanhai `test/controls.test.mjs`) and pause while steering (Rally `test/input.test.mjs`).
 
-A controlled test does not prove a phone works. Play once on a real device and record which one (see `verify-end-to-end`).
+Retest on a real phone (see `verify-end-to-end`).

@@ -1,0 +1,24 @@
+---
+id: compare-game-builds
+title: Compare two game builds on the same route
+applies: [play, play3d, engine, world3d, web]
+triggers: ["compare game builds", "compare game versions", "game iteration", "performance regression", "frame time comparison", "balance regression", "26 games", "游戏版本对照", "游戏迭代", "多轮迭代", "性能回归", "帧耗对照", "数值回归", "26 款游戏"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: guide/cards/verify/verify-end-to-end.txt, line: 24, commit: e70f140398010c98dbbeaabfe8df1e6f79f5ada9, pin: e70f140398010c98dbbeaabfe8df1e6f79f5ada9 }
+  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/QUALITY.md, line: 19, commit: 65a901fe29e3aa19bda970780122e5d492be2a32, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
+engine: e70f140398010c98dbbeaabfe8df1e6f79f5ada9
+---
+
+# Compare two game builds on the same route
+
+Choose a player action and a failure that would make you revert. Rebuild the old game on the new engine first if both changed.
+
+1. Keep seed, save, input times, camera, quality and backend fixed. Record both build IDs and the device. Compare the first changed rule event, final state and what a player sees.
+2. Try a near miss and a restart. For a visual change, check hit targets after zoom and rotation. For balance, run a winning and a losing strategy on each side of the threshold.
+3. Time cold start, warm play and reload separately. Alternate build order. Pool the frame intervals for p95 and count over-budget frames. Run screenshots separately. Draw counts alone cannot establish speed.
+4. Replay the default bundle, then the released URL. State which checks used simulated input, physical touch or a native package.
+
+Example from CanalWatch #361. After a tower redesign, tap its roof and badge outside the old plot. Replay the same waves and compare damage events. Measure a crowded wave with identical towers.
+
+[26 game replays](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/game-iteration.md) · [26 款游戏的迭代与复测](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/game-iteration.md)

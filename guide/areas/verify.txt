@@ -2,3 +2,4 @@
 
 - [verify-end-to-end](../cards/verify/verify-end-to-end.txt) · play play3d engine world3d web · From rule tests to device runs, and recording what was checked.
 - [engine-notes](../cards/verify/engine-notes.txt) · play play3d engine world3d web · Writing the engine's faults into ENGINE-NOTES, and asking which are fixed.
+- [compare-game-builds](../cards/verify/compare-game-builds.txt) · play play3d engine world3d web · Replay one change across game builds and isolate the cost of a regression.

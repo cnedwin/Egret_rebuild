@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Compare changes with replays from 26 games",
+    "body": "Use the compare-game-builds guide card and bilingual replay catalogue to check balance, touch, animation, frame time and release builds. The rhythm and touch cards cover stale output timestamps after resume and signed browser pointer IDs."
+  },
+  "zh": {
+    "title": "用 26 款游戏的复测场景对照版本变化",
+    "body": "用 compare-game-builds 指南卡和双语实战指南检查数值平衡、触控、动作、帧耗和发布包。节奏与触控卡补充了续播后的过期时间戳和浏览器有符号触点处理。"
+  }
+}
