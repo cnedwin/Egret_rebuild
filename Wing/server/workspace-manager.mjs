@@ -209,12 +209,12 @@ export class WorkspaceManager {
     return task;
   }
 
-  async writableProject(projectId, onFork, { share = false } = {}) {
+  async writableProject(projectId, onFork, { share = false, modular = true } = {}) {
     const project = this.requireProject(projectId);
     if (!project.isTemplate) return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
-    const key = JSON.stringify([projectId, project.dir, this.getUserWorkspaceRoot()]);
+    const key = JSON.stringify([projectId, project.dir, this.getUserWorkspaceRoot(), modular]);
     if (share && this.#pendingCopies.has(key)) return this.#pendingCopies.get(key);
-    const task = this.duplicateProject({ sourceId: projectId, modular: true }).then(forked => {
+    const task = this.duplicateProject({ sourceId: projectId, modular }).then(forked => {
       onFork?.(projectId, forked);
       return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
     });
@@ -578,7 +578,7 @@ export class WorkspaceManager {
           srcDir: plan.srcDir,
           staging,
           nextMeta: plan.nextMeta,
-          modular: !!options.modular
+          modular: options.modular
         });
         return this.#publishFork(plan, staging);
       } finally {

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData as job } from 'node:worker_threads';
 import { backupBytes, copyDirRecursiveSync, prepareCopy, saveBackup, snapshotBytes } from './workspace-manager.mjs';
-import { upgradeProjectToModularTs } from './ts-modular.mjs';
+import { projectEngineDir } from './engine-versions.mjs';
+import { ENGINE_DECLARATIONS, upgradeProjectToModularTs } from './ts-modular.mjs';
 
 if (job.op === 'copy') {
   const base = process.env.EGRET_WING_BASE_DIR || path.join(import.meta.dirname, '..');
@@ -21,7 +22,14 @@ if (job.op === 'copy') {
     // Web installs and older desktop runtimes need no local compiler or service.
     copyDirRecursiveSync(job.srcDir, job.staging);
   }
-  prepareCopy(job.staging, job.nextMeta, job.modular ? upgradeProjectToModularTs : null);
+  let scaffold = job.modular;
+  if (scaffold === 'if-available') {
+    const engine = projectEngineDir(job.staging);
+    scaffold = ENGINE_DECLARATIONS.every(file =>
+      fs.statSync(path.join(engine, file), { throwIfNoEntry: false })?.isFile()
+    );
+  }
+  prepareCopy(job.staging, job.nextMeta, scaffold ? upgradeProjectToModularTs : null);
   saveBackup(job.staging, job.nextMeta.id, '初始克隆基线');
   parentPort.postMessage(true);
 } else if (job.op === 'snapshot') {

@@ -68,7 +68,11 @@ const mcp = createMcpDispatcher({
   prepareWechatProject: projectPreparer(prepareWechat),
   prepareDouyinProject: projectPreparer(prepareDouyin),
   workspace,
-  ensureWritableTarget: projectId => workspace.ensureWritableTarget(projectId),
+  // A standalone MCP installation can operate on existing sources without the optional engine declarations.
+  ensureWritableTarget: projectId =>
+    workspace.writableProject(projectId, undefined, {
+      modular: 'if-available'
+    }),
   memory,
   orchestrator
 });
