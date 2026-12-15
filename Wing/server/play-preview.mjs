@@ -848,6 +848,8 @@ export async function startPreview({
   resolveProject,
   resolveEdit = () => undefined,
   withHistory = false,
+  // A Git trial already serves a complete immutable game, including its own asset bytes.
+  fixedRevision,
   frameAncestors = () => [],
   serveStaticFile,
   sendJson,
@@ -874,6 +876,17 @@ export async function startPreview({
       }
       const url = new URL(req.url, 'http://localhost');
       const route = decodeURIComponent(url.pathname).slice(1);
+      if (fixedRevision) {
+        const tags = url.searchParams.getAll('rev');
+        if (
+          (tags.length && (tags.length !== 1 || tags[0] !== fixedRevision)) ||
+          (route === 'stage.html' && (!tags.length || !resolveProject(url.searchParams.get('project')))) ||
+          route.startsWith('play/')
+        ) {
+          res.writeHead(404).end();
+          return;
+        }
+      }
       if (route === 'stage.html') {
         // The stage reads `inkfeather-seven`, the first official template, when no game is named, as the page itself does.
         const id = url.searchParams.get('project') || 'inkfeather-seven';
@@ -882,7 +895,9 @@ export async function startPreview({
           res.setHeader('Permissions-Policy', 'payment=()');
           res.setHeader('Content-Security-Policy', res.getHeader('Content-Security-Policy') + '; ' + historyPolicy);
         }
-        const revision = revisionFor(req, url, dir, id, withHistory && !resolveEdit(id), history);
+        const revision = fixedRevision
+          ? null
+          : revisionFor(req, url, dir, id, withHistory && !resolveEdit(id), history);
         const legacy = revision && !Object.hasOwn(revision, 'previewIdentity');
         const version = dir ? stageEngine(dir) : null;
         if (version || legacy) {
@@ -914,7 +929,7 @@ export async function startPreview({
         const dir = resolveProject(id);
         const file = parts.join('/');
         const edit = resolveEdit(id);
-        const revision = revisionFor(req, url, dir, id, withHistory && !edit, history);
+        const revision = fixedRevision ? null : revisionFor(req, url, dir, id, withHistory && !edit, history);
         if (dir && file === 'boot.json') {
           const live = !revision && !edit && url.searchParams.has('sync');
           const captured = live && readBoot ? readBoot(id, dir, () => projectBoot(dir, id)) : undefined;
@@ -922,7 +937,7 @@ export async function startPreview({
         }
         // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
         const preview = parts.length === 2 && parts[0] === 'motionforge' && /^(.+).html$/.exec(parts[1]);
-        if (dir && preview) {
+        if (!fixedRevision && dir && preview) {
           const page = motionforgePreviewPage(dir, preview[1]);
           if (page) {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1013,7 +1028,13 @@ export async function startPreview({
     maxPayload: 1024,
     verifyClient: ({ req }, done) => {
       const id = new URL(req.url, 'http://localhost').searchParams.get('project');
-      done(acceptsAuthority(req, [req.socket.localAddress]) && validSegment(id) && Boolean(resolveProject(id)), 403);
+      done(
+        !fixedRevision &&
+          acceptsAuthority(req, [req.socket.localAddress]) &&
+          validSegment(id) &&
+          Boolean(resolveProject(id)),
+        403
+      );
     }
   });
   wss.on('connection', (client, req) => {

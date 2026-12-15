@@ -66,7 +66,23 @@ async function bootFromRoot(targetRootDir) {
   });
 }
 
-if (args[0] === 'apple') {
+if (args[0] === 'git') {
+  try {
+    // CLI operations never boot the studio, switch OTA slots or launch a browser.
+    const { gitCli } = await import('../server/git-cli.mjs');
+    process.stdout.write(JSON.stringify(await gitCli(args.slice(1))) + '\n');
+  } catch (error) {
+    const known = error.status && typeof error.code === 'string';
+    process.stderr.write(
+      JSON.stringify(
+        known
+          ? { code: error.code, error: error.message }
+          : { code: 'GIT_FAILED', error: '操作失败，请检查工程目录和本机 Git。' }
+      ) + '\n'
+    );
+    process.exitCode = 1;
+  }
+} else if (args[0] === 'apple') {
   try {
     const { appleCli } = await import('../server/apple-release.mjs');
     process.stdout.write(JSON.stringify(await appleCli(args.slice(1), appleEnv)) + '\n');

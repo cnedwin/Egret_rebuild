@@ -47,7 +47,7 @@ export function useBibleDocument(
   }
 
   async function save() {
-    if (!key || !source || draft?.saving || currentKey() !== key) return;
+    if (!key || !source || draft?.saving || currentKey() !== key || latest.current.get(key) !== draft) return;
     const session = reads.current;
     const sent = { id: source.project.id, projectKey: key, bible: value };
     const base = draft?.base ?? source.bible;
@@ -150,6 +150,7 @@ export function useBibleDocument(
     if (attached && destination) {
       if (destination === key) session.saved(sent);
       onSaved(result, latest.current.get(key)?.text !== value);
+      return result;
     }
   }
 

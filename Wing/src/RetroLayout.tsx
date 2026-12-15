@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { useVersionWriter } from './workbench/git-editor';
 import { workbenchFetch as fetch } from './workbench/request';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorProps } from './RetroWorkspace';
@@ -332,6 +333,7 @@ export function RetroLayout({
       wait(false);
     }
   }
+  useVersionWriter(save);
   async function save() {
     if (!dirty || busy || drag.current || playing) return;
     wait(true);
@@ -354,6 +356,7 @@ export function RetroLayout({
       setBase(data.layout);
       update(prev => ({ ...prev, draft: data.layout }));
       onSaved(data);
+      return data;
     } catch (err) {
       fail(err instanceof Error ? err.message : '布局保存失败');
     } finally {

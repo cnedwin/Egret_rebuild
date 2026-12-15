@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { connectWorkbench } from './workbench/socket.mjs';
 import { WorkbenchLifecycle, workspaceRequest } from './workbench/lifecycle.mjs';
+import { createGitRoutes } from './workbench/git.mjs';
 import {
   acceptsAuthority,
   bindWorkbench,
@@ -778,6 +779,12 @@ export async function createWingServer(options = {}) {
       engines.readyRecord(version) ? path.join(engines.versionDir(version), name.replace(/\.mjs$/, ''), name) : null
   };
   const server = http.createServer();
+  function frameAncestors() {
+    const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
+    // CSP has no syntax for an IPv6 literal; a page opened at [::1] moves to localhost before it frames a game.
+    return localHosts.filter(name => !name.startsWith('[')).flatMap(name => ports.map(p => `http://${name}:${p}`));
+  }
+  const gitRoutes = createGitRoutes({ workspace, previewOptions, frameAncestors, jobs, loadProjectBundle, broadcast });
   async function handleWorkbenchRequest(req, res) {
     try {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -813,6 +820,11 @@ export async function createWingServer(options = {}) {
         broadcast('download-work', { id: downloadId, label });
       }
       const owner = req.headers['x-wing-project-key'];
+      const git = /^\/api\/projects\/([^/]+)\/git\/(save|history|play|restore|close)$/.exec(pathname);
+      if (git) {
+        await gitRoutes.handle(req, res, git[1], git[2], owner);
+        return;
+      }
       const ownerMatch = /^\/api\/projects\/([^/]+)/.exec(pathname);
       if (owner !== undefined && ownerMatch) editorProject(workspace, ownerMatch[1], owner);
       // A Content-Security-Policy source cannot name an IPv6 literal, so a page opened at [::1] could never frame its
@@ -3248,11 +3260,7 @@ export async function createWingServer(options = {}) {
       return current && projectKey(current) === draft.key ? draft.dir : null;
     },
     withHistory: true,
-    frameAncestors() {
-      const ports = options.devProxy ? [server.address().port, 5179] : [server.address().port];
-      // CSP has no syntax for an IPv6 literal; a page opened at [::1] moves to localhost before it frames a game.
-      return localHosts.filter(name => !name.startsWith('[')).flatMap(name => ports.map(p => `http://${name}:${p}`));
-    }
+    frameAncestors
   });
   try {
     await bindWorkbench(server, host, port, originDir);
@@ -3306,7 +3314,7 @@ export async function createWingServer(options = {}) {
       for (const client of wss.clients) client.terminate();
       await new Promise(r => wss.close(r));
       await new Promise(r => server.close(r));
-      await Promise.all([localPreview.close(), lanPreview?.close()]);
+      await Promise.all([localPreview.close(), lanPreview?.close(), gitRoutes.dispose()]);
     }
   };
   return appHandle;

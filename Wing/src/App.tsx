@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { AboutWing } from './AboutWing';
 import { ProjectHistory } from './workbench/ProjectHistory';
+import { EditorForVersion, prepareGame, type EditorWriter } from './workbench/git-editor';
+import { useGitVersions } from './workbench/GitVersions';
 import { professionalFile, settingsFile } from './retro-documents';
 import { ProjectReads } from './project-documents';
 import { useBibleDocument } from './useBibleDocument';
@@ -15,7 +17,7 @@ import { WorkProgress, workFetch, beginWork } from './WorkProgress';
 import { ModelDesign } from './ModelDesign';
 import { AssetModelReview, AssetRow, AssetWindow, releaseSlotAudio } from './AssetWindow';
 import { TableEditor } from './TableEditor';
-import { mergeDiscovered, type Draft, type Tables } from './table-model';
+import { materialize, mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
 import { MobileExport } from './MobileExport';
 import { WechatTestPanel } from './WechatTestPanel';
@@ -1362,6 +1364,7 @@ export default function App() {
       }
       setStageReloadToken(t => t + 1);
       notify(upgrade ? '已拆分为多模块 TypeScript 工程，正在刷新舞台。' : `${file} 已保存，正在刷新舞台。`);
+      return data;
     } catch (err: any) {
       if (current()) notify(err?.message || '未能确认工程写入结果');
     } finally {
@@ -2576,6 +2579,7 @@ export default function App() {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ event: 'tuning-live', projectId: activeId, projectKey: editorKey, patch }));
     }
+    versionEdits.current++;
     tuningDraft.edit(bundle.project, bundle.tuning, patch, preset, !!sliderGesture.current);
   }
 
@@ -2616,7 +2620,13 @@ export default function App() {
         error.name = data?.code || 'SAVE_FAILED';
         throw error;
       }
-      updateTablesDraft(editorKey);
+      // A slower response must not discard a newer draft of the same sheet.
+      setTableDrafts(previous => {
+        if (previous.get(editorKey) !== tableDrafts.get(editorKey)) return previous;
+        const next = new Map(previous);
+        next.delete(editorKey);
+        return next;
+      });
       if (inverse && !data.autoForked)
         setTablePoint({
           key: editorKey,
@@ -2645,6 +2655,7 @@ export default function App() {
         setStageError('');
         notify('配表已保存，正在重新启动预览');
       }
+      return data;
     } finally {
       setSavingTables(false);
     }
@@ -3154,6 +3165,70 @@ export default function App() {
     notify('模型与本机 CLI 指定策略已保存生效');
   }
 
+  // Count user edits only. A completed write can rerender the workbench without changing intent.
+  const versionEdits = useRef(0);
+  const versionEditor = useRef<EditorWriter | null>(null);
+  const versions = useGitVersions({
+    project: editorKey ? bundle.project : undefined,
+    notify,
+    canSwitch: !hasEditorWork && !codeModal && !pendingLayouts.current?.active,
+    adopt: result => {
+      if (result.bundle) preparedProject.current = result.bundle;
+      syncAutoFork(result);
+    },
+    prepare: async () => {
+      if (
+        !editorKey ||
+        projectBusy ||
+        agentRunning ||
+        savingTables ||
+        savingModule ||
+        bible.saving ||
+        retroStatus.busy ||
+        stageDraft ||
+        pendingLayouts.current?.active ||
+        slotJobs.some(job => job.source === activeId || job.copy === activeId)
+      )
+        throw Error('工程仍在写入，请等当前操作结束再保存版本。');
+      const session = projectReads.current;
+      const edits = versionEdits.current;
+      const writers: EditorWriter[] = [];
+      if (tuningDraft.saveForVersion) writers.push(tuningDraft.saveForVersion);
+      if (bible.dirty) {
+        if (bible.conflict !== undefined) throw Error('请先核对设定集的冲突。');
+        writers.push(bible.save);
+      }
+      const table = tableDrafts.get(editorKey);
+      if (table) {
+        const next = materialize(table.source, table.edits);
+        if (next.errors.length) throw Error('请先修正配表中标出的数值。');
+        writers.push(() => applyTableDraft(activeId, next.tables, table.base));
+      }
+      if (codeModal && moduleDirty) {
+        const original = editingModule.current;
+        writers.push(() =>
+          moduleEditor.current.visible && moduleEditor.current.dirty && original === editingModule.current
+            ? moduleEditor.current.save()
+            : undefined
+        );
+      }
+      if (inRetro && retroStatus.dirty) {
+        if (!versionEditor.current) throw Error('编辑器尚未就绪，请稍后再试。');
+        // The mounted editor owns its latest draft, even after a previous writer yielded.
+        writers.unshift(() => versionEditor.current?.());
+      }
+      return prepareGame(
+        bundle.project,
+        writers,
+        () =>
+          activeIdRef.current === activeId &&
+          openBundle.current?.project?.projectKey === editorKey &&
+          projectReads.current === session,
+        () => versionEdits.current === edits
+      );
+    }
+  });
+
   const pinnedSet = useMemo(() => {
     return new Set<string>((bundle?.pins || []).map((p: PinEntry) => p.key));
   }, [bundle?.pins]);
@@ -3284,6 +3359,7 @@ export default function App() {
           }}
         />
       )}
+      {versions.dialog}
       {/* Minimalist Progressive-Disclosure Top Bar (Zero Beginner Overload!) */}
       <header
         className="wing-topbar"
@@ -3292,7 +3368,7 @@ export default function App() {
           const element = e.target as HTMLElement;
           if (
             element.closest(
-              '[data-testid="project-select"], .mode-controls, .mode-option, [data-testid="open-more-menu"], [data-testid="toggle-egret-theme"], [data-testid="open-code-modal"], [data-testid="open-byok-modal"]'
+              '.gv-actions, [data-testid="project-select"], .mode-controls, .mode-option, [data-testid="open-more-menu"], [data-testid="toggle-egret-theme"], [data-testid="open-code-modal"], [data-testid="open-byok-modal"]'
             )
           )
             return;
@@ -3404,6 +3480,7 @@ export default function App() {
         </div>
 
         <div className="topbar-actions">
+          {versions.toolbar}
           <div className="segmented mode-controls" role="group" aria-label="工作区模式">
             <button
               type="button"
@@ -3658,41 +3735,43 @@ export default function App() {
       {inRetro && (
         <React.Suspense fallback={<main role="status">正在打开复古工作区…</main>}>
           {bundle?.project?.id === activeId && previewOrigin ? (
-            <RetroWorkspace
-              key={bundle.project.projectKey ?? activeId}
-              project={bundle.project}
-              slots={bundle.slots ?? []}
-              layout={bundle.layout}
-              files={bundle.sourceFiles ?? []}
-              initialFile={retroFile?.project === activeId ? retroFile.path : undefined}
-              origin={previewOrigin}
-              tab={retroTab}
-              slotId={retroSlot?.project === activeId ? retroSlot.slot : undefined}
-              onTab={tab => {
-                if (tab !== retroTab) leaveEditor(() => setRetroTab(tab));
-              }}
-              onState={retroState}
-              onRefresh={() => {
-                void loadProject(activeId);
-              }}
-              onAssist={brief => {
-                if (retroStatus.busy || retroStatus.dirty) return notify('请先保存修改，再交给助手');
-                setChatText(prev => [prev, brief].filter(Boolean).join('\n'));
-                setDockTab('chat');
-                changeMode('pro');
-              }}
-              onSaved={result => {
-                if (activeIdRef.current !== activeId) return;
-                if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
-                if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
-                if (!syncAutoFork(result)) {
-                  if (result.bundle) setBundle(result.bundle);
-                  else if (result.layout) setBundle((old: any) => ({ ...old, layout: result.layout }));
-                  else void loadProject(result.projectId);
-                  notify('已保存到当前项目');
-                }
-              }}
-            />
+            <EditorForVersion.Provider value={versionEditor}>
+              <RetroWorkspace
+                key={bundle.project.projectKey ?? activeId}
+                project={bundle.project}
+                slots={bundle.slots ?? []}
+                layout={bundle.layout}
+                files={bundle.sourceFiles ?? []}
+                initialFile={retroFile?.project === activeId ? retroFile.path : undefined}
+                origin={previewOrigin}
+                tab={retroTab}
+                slotId={retroSlot?.project === activeId ? retroSlot.slot : undefined}
+                onTab={tab => {
+                  if (tab !== retroTab) leaveEditor(() => setRetroTab(tab));
+                }}
+                onState={retroState}
+                onRefresh={() => {
+                  void loadProject(activeId);
+                }}
+                onAssist={brief => {
+                  if (retroStatus.busy || retroStatus.dirty) return notify('请先保存修改，再交给助手');
+                  setChatText(prev => [prev, brief].filter(Boolean).join('\n'));
+                  setDockTab('chat');
+                  changeMode('pro');
+                }}
+                onSaved={result => {
+                  if (activeIdRef.current !== activeId) return;
+                  if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
+                  if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
+                  if (!syncAutoFork(result)) {
+                    if (result.bundle) setBundle(result.bundle);
+                    else if (result.layout) setBundle((old: any) => ({ ...old, layout: result.layout }));
+                    else void loadProject(result.projectId);
+                    notify('已保存到当前项目');
+                  }
+                }}
+              />
+            </EditorForVersion.Provider>
           ) : (
             <main role="status">正在加载项目…</main>
           )}
@@ -5113,7 +5192,10 @@ export default function App() {
                       disk={bundle.tables ?? {}}
                       draft={tableDrafts.get(editorKey)}
                       revert={tableUndo}
-                      update={d => updateTablesDraft(editorKey, d)}
+                      update={d => {
+                        versionEdits.current++;
+                        updateTablesDraft(editorKey, d);
+                      }}
                       save={(tables, base, inverse) => applyTableDraft(activeId, tables, base, inverse)}
                       reload={() => loadProject(activeId, true)}
                     />
@@ -5336,7 +5418,10 @@ export default function App() {
                     rows={5}
                     disabled={!bible.enabled}
                     value={bible.value}
-                    onChange={e => bible.change(e.target.value)}
+                    onChange={e => {
+                      versionEdits.current++;
+                      bible.change(e.target.value);
+                    }}
                   />
                 </div>
               </div>
@@ -7649,6 +7734,7 @@ export default function App() {
                     一键拆分为多模块 TS 架构 (scenes / entities / ui / systems)
                   </button>
                 )}
+                {versions.editor}
                 <button
                   type="button"
                   data-testid="btn-save-module"
@@ -7727,7 +7813,10 @@ export default function App() {
                   placeholder={moduleBundle?.project ? '请从工程代码中选择可编辑文件' : '正在载入工程…'}
                   spellCheck={false}
                   value={moduleBundle ? sourceEditorDraft : ''}
-                  onChange={e => setSourceEditorDraft(e.target.value)}
+                  onChange={e => {
+                    versionEdits.current++;
+                    setSourceEditorDraft(e.target.value);
+                  }}
                 />
               </div>
             </div>

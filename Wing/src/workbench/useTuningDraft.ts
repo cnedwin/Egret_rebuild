@@ -19,6 +19,7 @@ type Lane = {
   base: Values;
   pending: Values;
   active?: Values;
+  writing?: Promise<void>;
   timer?: number;
   dragging: boolean;
   error?: string;
@@ -51,6 +52,10 @@ export function useTuningDraft(
     const baseValues = Object.fromEntries(Object.keys(values).map(k => [k, state.base[k]]));
     state.pending = {};
     state.active = values;
+    let complete!: () => void;
+    state.writing = new Promise<void>(done => {
+      complete = done;
+    });
     changed();
     try {
       const response = await fetch('/api/projects/' + encodeURIComponent(target.id) + '/tuning', {
@@ -86,6 +91,7 @@ export function useTuningDraft(
       state.active = undefined;
       state.error = error instanceof Error ? error.message : '调参未保存';
     } finally {
+      complete();
       changed();
     }
   }
@@ -109,6 +115,19 @@ export function useTuningDraft(
     state.dragging = false;
     void flush(key, state, session.current);
   }
+  async function saveForVersion() {
+    const state = key && lanes.current.get(key);
+    if (!key || !state) return;
+    const origin = session.current;
+    if (state.dragging) throw Error('请结束本次拖动再保存版本。');
+    while (lanes.current.get(key) === state) {
+      if (state.error) throw Error(state.error);
+      if (origin !== session.current || state.dragging) throw Error('调参状态已变化，请重新保存版本。');
+      if (state.active) await state.writing;
+      else await flush(key, state, origin);
+    }
+    return state.fork ?? { projectId: state.target.id, projectKey: state.target.projectKey };
+  }
   function discard() {
     if (key && lane?.error) {
       window.clearTimeout(lane.timer);
@@ -122,6 +141,7 @@ export function useTuningDraft(
     discard,
     version,
     pending: lanes.current.size > 0,
+    saveForVersion: lane ? saveForVersion : undefined,
     values: { ...lane?.active, ...lane?.pending },
     status: lane?.error ? '未保存 · ' + lane.error : lane?.active ? '正在保存' : lane ? '未保存' : '',
     failed: !!lane?.error
