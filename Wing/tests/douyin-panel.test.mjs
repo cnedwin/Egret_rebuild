@@ -87,17 +87,18 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   });
 
   await page.goto(app.url);
-  await page.frameLocator('[data-testid="main-stage-iframe"]').locator('canvas').first().waitFor();
+  // The marks canvas can be visible before the game module loads.
+  const stage = page.getByTestId('main-stage-iframe');
+  const mainFrame = await (await stage.elementHandle()).contentFrame();
+  await mainFrame.waitForFunction(() => {
+    if (window.__stageBootError) throw new Error(window.__stageBootError);
+    return Boolean(window.__wingController?.runtime?.rawGame);
+  });
+  await mainFrame.locator('canvas').first().waitFor();
   await page.getByTestId('open-publish-modal').click();
   await page.getByTestId('wechat-play').waitFor();
-  // The main stage has booted. The two actual phone frames own the remaining
-  // checks, so release the unrelated background software renderer.
-  const stage = page.getByTestId('main-stage-iframe');
-  await stage
-    .contentFrame()
-    .locator('canvas')
-    .first()
-    .evaluate(() => window.__wingController.setPaused(true));
+  // Release the background software renderer before the two phone previews.
+  await mainFrame.evaluate(() => window.__wingController.setPaused(true));
   await stage.evaluate(frame => {
     frame.src = 'about:blank';
   });

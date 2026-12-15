@@ -337,6 +337,10 @@ test('GD06 every card has its front matter: id, title, applies, triggers and evi
 
 /** Questions an agent asks, and the card that must come first. */
 const QUERIES = [
+  ['compare game builds', 'compare-game-builds'],
+  ['游戏版本对照', 'compare-game-builds'],
+  ['暂停后跳秒', 'rhythm-clock'],
+  ['负数触点', 'touch-controls'],
   ['白鹭5迁移到7.2.4', 'migrate-web'],
   ['egret-migrate', 'migrate-web'],
   ['MIGRATE_ENGINE_FEATURES', 'migrate-web'],

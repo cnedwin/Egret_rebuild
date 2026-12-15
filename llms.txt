@@ -17,6 +17,7 @@
 - For Android, iOS or HarmonyOS check [Wing's installed mobile command](guide/cards/workflow/wing-mobile-runtime.txt). Distinguish an offline web shell from a [portable native entry](knowledge-base/en/docs/native-portable-project.md). Test [native rendering and save recovery](guide/cards/workflow/rsdk-portable.txt) before converting the scene. Check [host limits](knowledge-base/en/docs/runtime-sdk.md) on a device.
 - Pick the target early. A [web page](guide/cards/ship/ship-web-page.txt), [mobile app](guide/cards/ship/ship-mobile-app.txt), [WeChat mini game](guide/cards/ship/ship-wechat-minigame.txt) and [Steam game](guide/cards/ship/ship-steam-desktop.txt) have different input, size and save requirements.
 - Build [menus and results](guide/cards/input/game-screens.txt) in the safe area. Test [gestures](guide/cards/input/gestures.txt), interrupted actions, retry and saved state.
+- [Compare game builds](guide/cards/verify/compare-game-builds.txt). Find a [replay from 26 games](knowledge-base/en/docs/game-iteration.md) for balance, touch, animation, frame time or reload behaviour.
 - [Replay a design decision](guide/areas/polish.txt) with `node tools/egret-guide.mjs --phase prototype --genre rhythm`. Use `--case Tidelight` for a template and its tests.
 - [Investigate an error](guide/cards/errors/read-engine-errors.txt) with the exact code, cause and preceding action. If adding a glow freezes the canvas, check [2D geometry limits](guide/cards/perf/geometry-budget-2d.txt).
 
