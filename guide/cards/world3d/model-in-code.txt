@@ -11,7 +11,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Model 3D creatures, props and buildings as smooth fields, not stacked boxes
 
-Already have a GLB character? Check its rig, clips and installed types. In Wing use `wing.slot3d` and `wing.act` with a real clip name. For layered motion see `AnimationMixer3D` in `world3d.md`. A static mesh needs rigging for joint motion.
+Already have a GLB character? Check its rig, clips and installed types. In Wing move a `wing.slot3d` actor for walking. Call `wing.act` once with a real clip name for another action. For layered motion see `AnimationMixer3D` in `world3d.md`. A static mesh needs rigging for joint motion.
 
 Merged boxes show seams. Build a distance field and mesh it with `createSdfGeometry3D` for rounded joins, blended colours and shaded creases.
 
