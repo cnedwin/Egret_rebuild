@@ -239,7 +239,13 @@ export function prepareBones(skeleton, atlasText) {
   return options => mountPrepared(options, rig, source, atlasText, size);
 }
 
-async function mountPrepared({ egret, engine, nativeTextures, parent, pageUrl, initialize }, rig, source, atlasText, size) {
+async function mountPrepared(
+  { egret, engine, nativeTextures, parent, pageUrl, initialize },
+  rig,
+  source,
+  atlasText,
+  size
+) {
   let group, sampled;
   let drawing = false,
     ordinary,
