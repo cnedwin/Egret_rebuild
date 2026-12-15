@@ -77,6 +77,9 @@ function readSlots(projectDir, mode) {
   return { ...doc, slots: normalizeSlots(doc.slots, mode) };
 }
 
+// Match the SDK's case-insensitive role suffix without changing the path on disk.
+const roleKind = file => /\.(spine|bones)\.json$/i.exec(file)?.[1].toLowerCase();
+
 /** Resolve a slot to an owned asset, preferring the file currently used on the stage. */
 function browserSlotFile(slot, files) {
   const url = slotStageUrl(slot);
@@ -163,13 +166,14 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   for (const slot of slotsDoc.slots || []) {
     const file = browserSlotFile(slot, assetFiles);
     if (!file) continue;
-    if (file.endsWith('.sheet.json') || file.endsWith('.spine.json') || file.endsWith('.bones.json')) {
+    const kind = roleKind(file);
+    if (kind || file.endsWith('.sheet.json')) {
       try {
         const rawJson = fs.readFileSync(path.join(projectDir, file), 'utf8');
         const hydrated = inlineStageAssetRefs(rawJson);
         inlineSlots[slot.id] =
           `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}` +
-          (file.endsWith('.bones.json') ? '#role.bones.json' : file.endsWith('.spine.json') ? '#role.spine.json' : '');
+          (kind ? `#role.${kind}.json` : '');
       } catch {}
       continue;
     }
@@ -1388,7 +1392,7 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
       }
     }
     files[name] =
-      name.endsWith('.sheet.json') || name.endsWith('.spine.json') || name.endsWith('.bones.json')
+      roleKind(name) || name.endsWith('.sheet.json')
         ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
         : bytes;
   }

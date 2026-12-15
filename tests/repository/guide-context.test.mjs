@@ -5,7 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { answer, estimateTokens, inspectProject, loadCards, run } from '../../tools/egret-guide.mjs';
+import {
+  answer,
+  characterMotionGuide,
+  estimateTokens,
+  inspectProject,
+  loadCards,
+  run
+} from '../../tools/egret-guide.mjs';
 
 const cards = loadCards();
 const cases = JSON.parse(fs.readFileSync(new URL('./guide-requests.json', import.meta.url), 'utf8'));
@@ -25,6 +32,50 @@ test('recommend a task before a generic product or rendering card', () => {
   assert.equal(answer(cards, 'Wing 升级引擎后兼容性').ids[0], 'wing-engine-selection');
   assert.equal(answer(cards, '手机上的 game.look 怎么切换雾？').ids[0], 'scene-look');
   assert.equal(run(['--area', 'perf', 'game.look'], cards).text.includes('=== scene-look'), false);
+});
+
+test('do not turn interface, static art or environment requests into skeletal animation advice', () => {
+  for (const query of [
+    '给换装按钮做个发光动画',
+    '给角色动画列表加滚动条',
+    '主角只用静态头像，不用骨骼动画',
+    '不要角色动画，只画一张立绘',
+    '不使用 DragonBones，只用头像',
+    'No skeletal animation, only a static hero portrait',
+    'A character blinks without Spine',
+    '小狐狸只要四态序列帧',
+    '3D 场景里加海浪和树木',
+    'Animate a 3D sky scene with camera animation',
+    '3D 场景播放镜头动作',
+    'The character menu needs a blinking button',
+    'Add waves to the ocean in the 3D scene',
+    'The hero jumps over ocean waves in a 3D level',
+    'Draw a static portrait of the fox waving'
+  ]) {
+    assert.equal(characterMotionGuide(query), undefined, query);
+    assert.ok(!answer(cards, query, 800).ids.includes('wing-bones'), query);
+  }
+});
+
+test('use the active character dimension and keep application-specific routes', () => {
+  assert.equal(characterMotionGuide('边跑边招手', '2d'), 'wing-bones');
+  assert.equal(characterMotionGuide('2D 角色边跑边挥手，还有角色静态头像'), 'wing-bones');
+  assert.equal(characterMotionGuide('不要 Spine，改用龙骨'), 'wing-bones');
+  assert.equal(characterMotionGuide('wing.slot3d + wing.act'), 'model-in-code');
+  assert.equal(answer(cards, '3D 角色使用 wing.act').ids[0], 'model-in-code');
+  assert.equal(characterMotionGuide('边跑边招手', '3d'), 'model-in-code');
+  assert.equal(characterMotionGuide('角色动画', '3d'), 'model-in-code');
+  assert.equal(characterMotionGuide('如何播放 GLB 里的动作'), 'model-in-code');
+  assert.equal(characterMotionGuide('主角待机跑步跳跃，刀砍到敌人那一下出火花，还要换衣服'), 'wing-bones');
+  assert.equal(characterMotionGuide('让角色按住蓄力，松手挥拳，命中再冒火花'), 'wing-bones');
+  assert.equal(answer(cards, 'Wing 角色眨眼换装后怎么导出 Android APK').ids[0], 'wing-mobile-runtime');
+  assert.equal(answer(cards, '白鹭 5 迁移旧龙骨项目').ids[0], 'migrate-web');
+  assert.equal(answer(cards, 'Wing 调整角色眨眼换装的配表').ids[0], 'wing-balance-tables');
+  assert.equal(answer(cards, 'app.qualityStats for 3D character animation').ids[0], 'automatic-quality');
+  assert.equal(answer(cards, '3D 角色的 GLB 离线 LOD').ids[0], 'offline-glb-lod');
+  assert.equal(answer(cards, 'Spine').ids[0], 'wing-bones');
+  assert.match(answer(cards, '角色动画').text, /bones\.guide\.json/);
+  assert.match(answer(cards, '3D 角色动画').text, /AnimationMixer3D/);
 });
 
 function fixture(t) {

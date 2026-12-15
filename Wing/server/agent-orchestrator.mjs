@@ -29,6 +29,8 @@ import { createModelBatch } from './model-delivery.mjs';
 import { generateAgentBonesCharacter } from './bones-character.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
+import { requestedMotion, isGame3d } from './creation-format.mjs';
+import { motionDirection, motionLead, characterActions, autoBones, bindPortrait } from './character-motion.mjs';
 import { studioGuidance } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
 import { lessonBrief } from './gene-lab.mjs';
@@ -275,7 +277,7 @@ CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the playable code model. Shape its silhouette, joints and material contrast for the gameplay camera. It must look finished on its own. An optional replacement follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
-   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
+   - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"?, "motion"?, "actions"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
    - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\` or loops with \`game.sfx.loop\`, written in quotes, held by a row of the tables, or built from a string ending in \`-\` and a name the code writes in quotes (\`'sfx-' + name\`). An \`audio_bgm\` slot plays in place of \`game.music\` where the game plays its music. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.${creating ? TABLES_RULE : ''}
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
@@ -616,15 +618,16 @@ async function runAiAttempts({
  * `build` is how much of a game an agent in its folder builds now: `'core'`, its first milestone, unless the creator
  * picks `'whole'`.
  */
-export function creatorChoices(choices = {}) {
+export function creatorChoices(choices = {}, brief = '') {
   const build = choices?.build === 'whole' ? 'whole' : 'core';
   const dimension = ['2d', '3d'].includes(choices?.dimension) ? choices.dimension : undefined;
   const orientation = ['landscape', 'portrait'].includes(choices?.orientation) ? choices.orientation : undefined;
-  const animation =
-    dimension !== '3d' && ['static', 'frames', 'bones', 'spine'].includes(choices?.animation)
+  const animation = isGame3d(brief, dimension)
+    ? undefined
+    : ['static', 'frames', 'bones', 'spine'].includes(choices?.animation)
       ? choices.animation
-      : undefined;
-  const hero = '把主角作为 slots 中的第一个槽位，在代码里用 wing.slot2d 使用它';
+      : requestedMotion(brief);
+  const hero = '主角槽位的 id 使用 hero 或包含 hero 的语义名称，在代码里用 wing.slot2d 使用它';
   const lines = [
     dimension === '3d' &&
       '3D 游戏：用 wingPlay3d 编写；世界里的人物、生物和建筑用 model3d 槽位，通过 wing.slot3d 使用；界面上的头像、图标、地图和菜单底图是图片，用 sprite2d 槽位，通过 wing.asset 和 game.image 显示；不要 spine2d 槽位。',
@@ -841,7 +844,8 @@ export class AgentOrchestrator {
         width,
         height,
         brief,
-        choicesPrompt: picked.prompt,
+        choicesPrompt: [picked.prompt, motionDirection(mode, picked.animation, brief)].filter(Boolean).join('\n'),
+        animation: picked.animation,
         guidedPrompt: guided?.prompt || '',
         memoryBrief,
         references: [...uploads.images, ...(guided?.images || [])],
@@ -1334,6 +1338,7 @@ export class AgentOrchestrator {
         memoryBrief,
         `创作者灵感简报：\n${brief}`,
         picked.prompt,
+        motionDirection(studioMode, picked.animation, brief),
         guided?.prompt || '',
         attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
         '忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，做成一局能从开始玩到结束的小而完整的游戏；描述点名某类游戏或某款游戏时，做出这类游戏应有的系统（规模可以小），不要换成别的玩法，也不要另外叠加描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 ' +
@@ -1342,7 +1347,12 @@ export class AgentOrchestrator {
       ]
         .filter(Boolean)
         .join('\n\n');
-      const knowledge = studioGuidance({ brief, mode: studioMode, engineDir: projectEngineDir('') }).prototype.text;
+      const knowledge = studioGuidance({
+        brief,
+        mode: studioMode,
+        animation: picked.animation,
+        engineDir: projectEngineDir('')
+      }).prototype.text;
       const contract = forEngine(gameContract(true)) + knowledge;
       written = await runAiAttempts({
         byok: this.byok,
@@ -1383,7 +1393,7 @@ export class AgentOrchestrator {
   }
 
   async createProjectFromSpark({ brief, attachments = [], choices = {}, guided = null }) {
-    const picked = creatorChoices(choices);
+    const picked = creatorChoices(choices, brief);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
     this.memory.learnFromUserPrompt(brief);
     const memoryBrief = [
@@ -1486,8 +1496,9 @@ export class AgentOrchestrator {
       ? studioSlots(dir, studio.studioId, projectId)
       : await drawnSlots(spec.slots, dir, projectId);
     const slots = reconcileSlots(declared, code, mode, spec.tables);
-    // A reference picture stands in the first picture slot; a 3D model is not drawn from a picture.
-    const pictured = slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
+    const lead = mode === '2d' ? motionLead(slots, code, Boolean(picked.animation)) : undefined;
+    // Prefer the playable lead over decoration. Pictures do not replace 3D models.
+    const pictured = lead && !lead.url ? lead : slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
     if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
     // A guided creation's main character, drawn on a transparent background, stands as a 2D game's main character
     // unless an animation is to be made for it. An agent that wrote in its own folder was given it to draw from.
@@ -1499,7 +1510,7 @@ export class AgentOrchestrator {
       picked.animation !== 'spine' &&
       picked.animation !== 'frames'
     ) {
-      const hero = slots.find(slot => slot.kind === 'sprite2d');
+      const hero = lead ?? slots.find(slot => slot.kind === 'sprite2d');
       if (hero) {
         const name = `${hero.id}-design${path.extname(guided.heroPicture) || '.png'}`;
         fs.copyFileSync(guided.heroPicture, path.join(dir, 'assets', name));
@@ -1568,15 +1579,27 @@ export class AgentOrchestrator {
       JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
       'utf8'
     );
-    // The animation the creator picked is made for the main character, the first picture slot, before the game opens.
-    let animationNotice = '';
-    if (['bones', 'spine', 'frames'].includes(picked.animation)) {
-      const hero = slots.find(slot => slot.kind === 'sprite2d' || slot.kind === 'spine2d');
+    // Auto can bind one local lead. It never opts into the optional Spine
+    // runtime, changes a running rig or replaces an approved reference.
+    const automatic =
+      !picked.animation && !adopted && !guided?.heroPicture && !savedAttachments.length && autoBones(lead, brief);
+    const animation = picked.animation ?? (automatic ? 'bones' : undefined);
+    let animationNotice = '',
+      animationLine = '';
+    if (['bones', 'spine', 'frames'].includes(animation) && mode === '2d') {
+      const hero = lead;
       if (!hero) {
-        animationNotice = '⚠️ 游戏里没有可以做动画的 2D 主角槽位，所以没有生成动画。';
+        animationNotice = '没有找到通过 wing.slot2d 使用的主角槽位，已保留原有美术。';
+      } else if (/\.(?:bones|spine|sheet)\.json(?:[?#]|$)/i.test(hero.url ?? hero.file ?? '')) {
+        if (
+          !String(hero.url ?? hero.file)
+            .toLowerCase()
+            .includes('.' + (animation === 'frames' ? 'sheet' : animation) + '.json')
+        )
+          animationNotice = '主角已有动作资产，已保留原作。可在复古模式检查或更换。';
       } else {
-        const spine = picked.animation === 'spine';
-        const bones = picked.animation === 'bones';
+        const spine = animation === 'spine';
+        const bones = animation === 'bones';
         this.reportProgress(
           null,
           'animate',
@@ -1589,14 +1612,28 @@ export class AgentOrchestrator {
         try {
           const prompt = hero.prompt || hero.label || hero.id;
           if (bones || spine) {
-            const generate = bones ? generateAgentBonesCharacter : generateAgentSpineCharacter;
-            const rig = await generate({
+            const options = {
               projectId,
               projectDir: dir,
               slotId: hero.id,
               prompt,
-              byok: this.byok
-            });
+              byok: automatic ? null : this.byok,
+              actions: characterActions(hero, brief)
+            };
+            const rig = spine
+              ? await generateAgentSpineCharacter(options)
+              : (automatic && (hero.url || hero.file)) || /\.png$/i.test(hero.url ?? '')
+                ? await bindPortrait(options, hero.url)
+                : await generateAgentBonesCharacter(options);
+            if (automatic) {
+              const source = hero.url ? '已按本地原画绑定' : '已生成可替换的示例人形';
+              animationLine =
+                '- **主角动作** 根据角色需求自动选择白鹭龙骨。' +
+                source +
+                '，动作包括 ' +
+                rig.animations.join('、') +
+                '。请在试玩中检查触地和动作衔接。';
+            }
             Object.assign(hero, {
               kind: 'spine2d',
               url: rig.url,
@@ -1705,6 +1742,7 @@ export class AgentOrchestrator {
               ? studioProjectLine(listSourceModules(dir).length, slots)
               : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
             modelsLine,
+            animationLine,
             voicesLine,
             playtested,
             `- **操作**：${projectMeta.controls}`
@@ -1738,7 +1776,7 @@ export class AgentOrchestrator {
     const plan = dir ? readStudioPlan(dir) : null;
     if (!plan)
       throw new WingAiError('BUILD_NOT_RESUMABLE', '这次制作的工作文件夹已经不在，或者还没有计划，无法接着做', []);
-    const picked = creatorChoices(checkpoint.choices || {});
+    const picked = creatorChoices(checkpoint.choices || {}, checkpoint.brief);
     const read = readStudioResult(dir);
     const mode = checkpoint.mode === '3d' ? '3d' : '2d';
     // A build stopped before the game was written still has its skeleton, which runs: it is taken with its plan.

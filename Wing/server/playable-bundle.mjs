@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse, tokenizer } from 'acorn';
 import { build, transformSync } from 'esbuild';
+import { shippedAssets } from './art-weight.mjs';
 import { importedSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
 import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION, projectUsesSpine } from './spine-runtime.mjs';
 import { isEngineSpecifier } from './ts-modular.mjs';
@@ -10,7 +11,19 @@ import { isEngineSpecifier } from './ts-modular.mjs';
 export const bonesModules = ['bones-player.mjs', 'egret-bones.mjs', 'motionforge/pose.mjs', 'motionforge/atlas.mjs'];
 export function projectUsesBones(projectDir) {
   const root = path.join(projectDir, 'assets');
-  return fs.existsSync(root) && fs.readdirSync(root, { recursive: true }).some(name => name.endsWith('.bones.json'));
+  if (!fs.existsSync(root)) return false;
+  const hasSlots = fs.existsSync(path.join(projectDir, 'slots.json'));
+  let shipped;
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.bones\.json$/i.test(entry.name)) continue;
+    // Legacy games may construct names at runtime. With a slot manifest, use the same
+    // asset references as the game export so replaced rigs can stay on disk for recovery.
+    if (!hasSlots) return true;
+    shipped ??= shippedAssets(projectDir);
+    const file = path.join(entry.parentPath ?? entry.path, entry.name);
+    if (shipped.has(path.relative(root, file).split(path.sep).join('/'))) return true;
+  }
+  return false;
 }
 
 const entryModule = 'src/main.ts';

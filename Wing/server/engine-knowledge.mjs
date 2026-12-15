@@ -217,6 +217,11 @@ function guideTools() {
   return dir && createRequire(import.meta.url)(path.join(dir, 'tools', 'egret-guide.mjs'));
 }
 
+// Share the packaged guide's routing rules with the checkout.
+export function motionGuide(query, mode) {
+  return guideTools()?.characterMotionGuide?.(query, mode);
+}
+
 /** Every card of the guide: its area, file, id, title, the words it answers to and its text. */
 export function readEngineCards(root = engineKnowledgeRoot()) {
   if (!root) return [];
@@ -429,15 +434,17 @@ function apiExcerpt(mode, engineDir) {
  * Freeze the same delivery checks for the playtest, reviewer, polish and re-check. Keep the game's genre stable
  * through an edit. A symptom in a request can select a check even when there is no matching recipe.
  */
-export function studioGuidance({ brief = '', request = '', genre = '', mode = '2d', engineDir } = {}) {
+export function studioGuidance({ brief = '', request = '', genre = '', mode = '2d', animation, engineDir } = {}) {
   const cards = readEngineCards();
   const explicit = cards.find(card => card.area === 'genre' && (card.id === genre || card.id === 'genre-' + genre));
   const recipe = explicit || genreRecipesFor(brief, cards)[0]?.card || genreRecipesFor(request, cards)[0]?.card;
   const tools = guideTools();
   const recommend = tools?.recommendPolish;
-  // Only an explicit editing request can introduce a task card. Preserve the recipe and replay checks first.
-  const match = request.trim() && tools?.search(cards, request)[0];
-  const task =
+  // An edit is its own task. Search once with the project's dimension, keeping
+  // the guide's priority for a named API, migration or packaging request.
+  const edit = request.trim();
+  const match = edit && tools?.search(cards, edit, mode)[0];
+  const editCard =
     match &&
     (match.exact ||
       match.routed ||
@@ -446,6 +453,15 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
       ))
       ? match.card
       : undefined;
+  let motion;
+  if (edit) {
+    if (editCard?.id === 'wing-bones' || editCard?.id === 'model-in-code') motion = motionGuide(edit, mode);
+  } else if (mode === '2d' && animation) {
+    if (animation === 'bones') motion = 'wing-bones';
+  } else motion = motionGuide(brief, mode);
+  const wanted = motion ? cards.find(card => card.id === motion) : editCard;
+  const task =
+    wanted?.id === 'wing-bones' && (mode === '3d' || (animation && animation !== 'bones')) ? undefined : wanted;
   const guideFile = engineGuidePath(mode, engineDir);
   const version = guideFile && guideRevision(guideFile).match(/^v(.+)$/)?.[1];
   const api = apiExcerpt(mode, engineDir);
@@ -454,8 +470,29 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
     const selected = recommend?.(cards, { genre: recipe?.id, phase, query }) || [];
     const checks = [];
     let text = api;
+    let taskText = '';
+    if (task && !['polish', 'genre'].includes(task.area) && (mode === '3d' || !task.applies.includes('world3d'))) {
+      const notice = tools.projectNotice(task, {
+        engine: version,
+        summary: 'selected engine=' + (version || 'unconfirmed')
+      });
+      taskText = '\n\n<egret_task_card id="' + task.id + '">\n' + notice + task.body + '\n</egret_task_card>';
+      if (motion) {
+        const look =
+          mode === '3d'
+            ? 'Check models.guide.json when available, world3d.md and actual skins and clips. Use wing.slot3d and wing.act. Keep existing rigs. Check for joints before moving limbs.'
+            : 'Check types/egret7-wing.d.ts and bones.guide.json when available. Use wing.slot2d. Check joint names before wing.setAnimationLayers. Keep existing Spine assets on their own player.';
+        text +=
+          '\n\n' +
+          look +
+          ' Compare anticipation, contact, recovery, foot drift and loop seams at game scale. Measure frame time alone and in crowds. Preserve event timing. Mark unmeasured results.';
+      }
+    }
+    // Reserve the whole task first. A coincidental genre cue, such as "running",
+    // must not push an explicit request or a character's guide past the budget.
+    const limit = STUDIO_GUIDE_LIMIT - taskText.length;
     if (recipe || selected.length) {
-      text +=
+      let heading =
         '\n\nEgret guide · ' +
         phase +
         '\nUse only checks that fit the requested game and this task. Keep Wing’s imports, file layout and response format.' +
@@ -471,20 +508,14 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
                 .join('\n\n')
             : card.body;
         const block = '\n\n<egret_engine_card id="' + card.id + '">\n' + body + '\n</egret_engine_card>';
-        if (!body || text.length + block.length > STUDIO_GUIDE_LIMIT) continue;
-        text += block;
+        if (!body || text.length + heading.length + block.length > limit) continue;
+        text += heading + block;
+        heading = '';
         const replay = /^\*\*Replay\.\*\* (.+)$/m.exec(body)?.[1];
         if (replay) checks.push({ phase, id: card.id, replay });
       }
     }
-    if (task && !['polish', 'genre'].includes(task.area) && (mode === '3d' || !task.applies.includes('world3d'))) {
-      const notice = tools.projectNotice(task, {
-        engine: version,
-        summary: 'selected engine=' + (version || 'unconfirmed')
-      });
-      const block = '\n\n<egret_task_card id="' + task.id + '">\n' + notice + task.body + '\n</egret_task_card>';
-      if (text.length + block.length <= STUDIO_GUIDE_LIMIT) text += block;
-    }
+    if (text.length + taskText.length <= STUDIO_GUIDE_LIMIT) text += taskText;
     return { text, checks };
   };
   return { prototype: section('prototype'), content: section('content'), delivery: section('delivery') };

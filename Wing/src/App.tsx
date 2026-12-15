@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { ModelDesign } from './ModelDesign';
 import { TableEditor } from './TableEditor';
 import { mergeDiscovered, type Draft, type Tables } from './table-model';
@@ -219,7 +220,7 @@ function wasStopped(status: number, data: any) {
 interface SparkChoices {
   dimension: 'auto' | '2d' | '3d';
   orientation: 'auto' | 'landscape' | 'portrait';
-  animation: 'auto' | 'static' | 'frames' | 'bones';
+  animation: 'auto' | 'static' | 'frames' | 'bones' | 'spine';
   /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
   build: 'core' | 'whole';
 }
@@ -251,7 +252,8 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
       ['auto', '自动'],
       ['static', '静态图'],
       ['frames', '四态序列帧'],
-      ['bones', '白鹭龙骨']
+      ['bones', '白鹭龙骨'],
+      ['spine', 'Spine（第三方）']
     ]
   },
   {
@@ -263,6 +265,14 @@ const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [s
     ]
   }
 ];
+
+const ANIMATION_HINTS: Record<SparkChoices['animation'], string> = {
+  auto: '由 Agent 按玩法选择。动作丰富、需要换装或表情的角色，建议选白鹭龙骨。',
+  static: '主角使用一张静态图，适合只需平移、旋转或缩放的角色。',
+  frames: '按待机、移动等状态切换序列帧，适合逐帧绘制的角色。',
+  bones: '白鹭龙骨支持动作叠加、表情和换装，可在「复古」模式继续编辑。',
+  spine: 'Spine 4.3 使用独立播放器。请核对授权。RSDK 原生打包须另配游戏入口。'
+};
 
 /** The steps of a guided creation, as the workbench shows them; the last writes the game. */
 type GuidedStepKey = 'doc' | 'style' | 'hero' | 'cast' | 'mode' | 'music' | 'build';
@@ -1054,6 +1064,14 @@ export default function App() {
     animation: 'auto',
     build: 'core'
   });
+  // Remember the 2D pick when the creator switches dimensions. Never send it with a 3D request.
+  const sparkIs3d = isGame3d(newSparkBrief, sparkChoices.dimension);
+  const creationChoices: SparkChoices = sparkIs3d ? { ...sparkChoices, animation: 'auto' } : sparkChoices;
+  const animationHint = useMemo(() => {
+    if (sparkIs3d) return '3D 角色优先使用 GLB / glTF 模型自带的动作。静态模型需要另做动画。';
+    const picked = sparkChoices.animation;
+    return ANIMATION_HINTS[picked === 'auto' ? (requestedMotion(newSparkBrief) ?? 'auto') : picked];
+  }, [sparkIs3d, sparkChoices.animation, newSparkBrief]);
   const [sparkError, setSparkError] = useState<string>('');
   const [creatingGame, setCreatingGame] = useState<boolean>(false);
   // The new-game window: the description, then the choice of one-click or guided creation, then a guided creation.
@@ -2889,7 +2907,7 @@ export default function App() {
     try {
       await guidedCall(
         '/api/guided',
-        { brief: newSparkBrief.trim(), attachments: newSparkFiles, choices: sparkChoices },
+        { brief: newSparkBrief.trim(), attachments: newSparkFiles, choices: creationChoices },
         GUIDED_STEPS[0].wait
       );
     } catch (err: any) {
@@ -2933,7 +2951,7 @@ export default function App() {
         body: JSON.stringify({
           brief: newSparkBrief.trim(),
           attachments: newSparkFiles,
-          choices: sparkChoices,
+          choices: creationChoices,
           buildId
         })
       });
@@ -6585,62 +6603,77 @@ export default function App() {
 
                       <div className="spark-choices" data-testid="spark-choices">
                         {SPARK_CHOICE_GROUPS.map(group => {
-                          const off = group.key === 'animation' && sparkChoices.dimension === '3d';
+                          const off = group.key === 'animation' && sparkIs3d;
                           return (
                             <div
                               key={group.key}
                               className="spark-choice-row"
                               role="radiogroup"
                               aria-label={group.label}
+                              aria-describedby={group.key === 'animation' ? 'spark-animation-hint' : undefined}
                             >
                               <span className="spark-choice-label">{group.label}</span>
-                              {group.options.map(([value, text]) => (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={sparkChoices[group.key] === value}
-                                  data-testid={`spark-choice-${group.key}-${value}`}
-                                  className={`spark-choice ${sparkChoices[group.key] === value && !off ? 'active' : ''}`}
-                                  disabled={creatingGame || off}
-                                  onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
-                                >
-                                  {text}
-                                </button>
-                              ))}
-                              {off && (
-                                <span className="spark-choice-hint">3D 游戏用 3D 模型，没有 2D 序列帧和骨骼</span>
-                              )}
+                              <div className="spark-choice-options">
+                                {group.options.map(([value, text]) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={creationChoices[group.key] === value}
+                                    data-testid={`spark-choice-${group.key}-${value}`}
+                                    className={`spark-choice ${creationChoices[group.key] === value ? 'active' : ''}`}
+                                    disabled={creatingGame || off}
+                                    onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
+                                  >
+                                    {off && value === 'auto' ? '模型动作' : text}
+                                  </button>
+                                ))}
+                                {group.key === 'dimension' &&
+                                  sparkChoices.dimension === 'auto' &&
+                                  newSparkBrief.trim() && (
+                                    <span
+                                      className="spark-choice-dimension"
+                                      data-testid="spark-dimension-hint"
+                                      aria-live="polite"
+                                    >
+                                      按描述选择 {sparkIs3d ? '3D' : '2D'}
+                                    </span>
+                                  )}
+                                {group.key === 'animation' && (
+                                  <span
+                                    id="spark-animation-hint"
+                                    className="spark-choice-hint"
+                                    data-testid="spark-animation-hint"
+                                    aria-live="polite"
+                                  >
+                                    {animationHint}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
                       </div>
 
-                      {/* A 3D game, picked or named in the description, whose models no service will make. The words
-                          are those by which Wing makes a game 3D (inferRichGameBlueprint, gameplay-dna-library.mjs). */}
-                      {(sparkChoices.dimension === '3d' ||
-                        (sparkChoices.dimension === 'auto' &&
-                          /3d|三维|立体|第一人称|第三人称|山谷|世界/i.test(newSparkBrief))) &&
-                        byokStatus &&
-                        !byokStatus.modelService && (
-                          <div
-                            data-testid="spark-model-service"
-                            style={{
-                              display: 'flex',
-                              gap: 8,
-                              alignItems: 'center',
-                              fontSize: 12,
-                              color: 'var(--gold-text)'
-                            }}
-                          >
-                            <span style={{ flex: 1 }}>
-                              Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。
-                            </span>
-                            <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
-                              去设置
-                            </button>
-                          </div>
-                        )}
+                      {sparkIs3d && byokStatus && !byokStatus.modelService && (
+                        <div
+                          data-testid="spark-model-service"
+                          style={{
+                            display: 'flex',
+                            gap: 8,
+                            alignItems: 'center',
+                            fontSize: 12,
+                            color: 'var(--gold-text)'
+                          }}
+                        >
+                          <span style={{ flex: 1 }}>
+                            Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。
+                          </span>
+                          <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
+                            去设置
+                          </button>
+                        </div>
+                      )}
 
                       {newSparkFiles.length > 0 && (
                         <div className="attachment-grid">

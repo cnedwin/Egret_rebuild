@@ -225,6 +225,122 @@ test('local agents receive skeletal calls and actual character names without any
   assert.doesNotMatch(JSON.stringify(catalog), /data:image|projectKey|pageUrls|games-live/);
 });
 
+test('local agents receive selected 3D clip and skin declarations, separate from 2D rigs and guessed actions', async t => {
+  const dir = tempDir(t, 'studio-models');
+  const copy = tempDir(t, 'studio-models-copy');
+  const guide = folder =>
+    JSON.parse(fs.readFileSync(path.join(folder, STUDIO_DIR, 'engine', 'models.guide.json'), 'utf8'));
+  const { task } = prepareStudioWorkspace({ dir, mode: '3d', brief: 'animate a character' });
+  assert.match(task, /models\.guide\.json/);
+  assert.doesNotMatch(task, /bones\.guide\.json/);
+  const start = guide(dir);
+  assert.equal(start.schema, 'egret.models.guide/1');
+  assert.deepEqual(start.models, []);
+  assert.match(start.api.slot3d, /wing\.slot3d/);
+  assert.match(start.api.act, /wing\.act/);
+  assert.match(start.api.direct, /AnimationMixer3D/);
+  assert.match(start.api.direct, /types\/egret\/egret3d\.d\.ts/);
+
+  const animated = glbWithClips(['Armature|落地', 'Duck', undefined]);
+  const rig = JSON.parse(animated.subarray(20, 20 + animated.readUInt32LE(12)));
+  rig.buffers[0].uri = 'https://example.invalid/private.bin';
+  rig.nodes[0].skin = 0;
+  rig.nodes.push({ name: 'elbow' });
+  rig.skins = [{ joints: [rig.nodes.length - 1] }];
+  delete rig.animations;
+  const unweighted = JSON.stringify(rig);
+  const { attributes } = rig.meshes[rig.nodes[0].mesh].primitives[0];
+  const count = rig.accessors[attributes.POSITION].count;
+  attributes.JOINTS_0 = rig.accessors.push({ componentType: 5121, count, type: 'VEC4' }) - 1;
+  attributes.WEIGHTS_0 = rig.accessors.push({ componentType: 5126, count, type: 'VEC4' }) - 1;
+  const corrupt = Buffer.from(animated);
+  corrupt.writeUInt32LE(0xffffffff, 12);
+  for (const [file, bytes] of Object.entries({
+    'bird 1.glb': animated,
+    'statue.glb': glbWithClips(),
+    'rig.gltf': JSON.stringify(rig),
+    'unweighted.gltf': unweighted,
+    'bad-track.gltf': JSON.stringify({
+      ...rig,
+      animations: [{ name: 'invented', channels: [{ sampler: 3 }], samplers: [{}] }]
+    }),
+    'many.glb': glbWithClips(['x'.repeat(5000), ...Array.from({ length: 65 }, (_, i) => 'move-' + i)]),
+    'broken.glb': corrupt,
+    'oversize.gltf': JSON.stringify(rig) + ' '.repeat(2 * 1024 * 1024),
+    'unselected.glb': glbWithClips(['secret-action'])
+  }))
+    fs.writeFileSync(path.join(dir, 'assets', file), bytes);
+  const slots = [
+    {
+      id: 'bird',
+      kind: 'model3d',
+      url: 'assets/statue.glb',
+      glbUrl: '/games-live/models/assets/bird%201.glb?v=1',
+      clips: ['invented']
+    },
+    { id: 'statue', kind: 'model3d', url: './assets/statue.glb', rigBody: 'humanoid', clips: ['invented'] },
+    { id: 'rig', kind: 'model3d', url: 'assets/rig.gltf' },
+    { id: 'empty', kind: 'model3d', url: 'assets/preview.png' },
+    { id: 'other', kind: 'model3d', glbUrl: '/games-live/foreign/assets/unselected.glb' },
+    { id: 'remote', kind: 'model3d', url: 'https://example.invalid/unselected.glb' },
+    { id: 'escape', kind: 'model3d', url: './assets/%2e%2e/assets/unselected.glb' },
+    { id: 'broken', kind: 'model3d', url: 'assets/broken.glb' },
+    { id: 'oversize', kind: 'model3d', url: 'assets/oversize.gltf' },
+    { id: 'unweighted', kind: 'model3d', url: 'assets/unweighted.gltf' },
+    { id: 'bad-track', kind: 'model3d', url: 'assets/bad-track.gltf' },
+    { id: 'picture', kind: 'sprite2d', url: 'assets/unselected.glb' },
+    ...Array.from({ length: 10 }, (_, i) => ({ id: 'future-' + i, kind: 'model3d', url: null })),
+    { id: 'many', kind: 'model3d', url: 'assets/many.glb' }
+  ];
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }));
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'models', mode: '3d', revision: 1 }));
+  const edit = await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'models-copy',
+    projectId: 'models',
+    mode: '3d',
+    request: 'add an action',
+    slots
+  });
+  assert.match(edit.task, /models\.guide\.json/);
+  const catalog = guide(copy);
+  const models = Object.fromEntries(catalog.models.map(m => [m.slotId, m]));
+  assert.deepEqual(models.bird, {
+    slotId: 'bird',
+    status: 'clips',
+    clipCount: 3,
+    clips: ['Armature|落地', 'Duck'],
+    unnamedClips: 1,
+    omittedNames: 0,
+    skinCount: 0,
+    jointCount: 0,
+    skinnedNodes: 0
+  });
+  assert.equal(models.statue.status, 'no-clips');
+  assert.equal(models.statue.skinCount, 0);
+  assert.equal(models.rig.status, 'no-clips');
+  assert.equal(models.rig.skinCount, 1);
+  assert.equal(models.rig.jointCount, 1);
+  assert.equal(models.rig.skinnedNodes, 1);
+  assert.equal(models.unweighted.skinCount, 1);
+  assert.equal(models.unweighted.skinnedNodes, 0);
+  assert.equal(models.many.clipCount, 66);
+  assert.equal(models.many.clips.length, 64);
+  assert.equal(models.many.clips[0], 'move-0');
+  assert.equal(models.many.omittedNames, 2);
+  assert.equal(catalog.omittedModels, 6);
+  assert.equal(catalog.models.length, 16);
+  assert.deepEqual(models.empty, { slotId: 'empty', status: 'missing' });
+  for (const slotId of ['other', 'remote', 'escape', 'broken', 'oversize', 'bad-track'])
+    assert.deepEqual(models[slotId], { slotId, status: 'unknown' });
+  assert.equal(models.picture, undefined);
+  assert.doesNotMatch(
+    JSON.stringify(catalog),
+    /example\.invalid|private\.bin|secret-action|invented|games-live|clip 3|data:image/
+  );
+});
+
 test('the studio folder holds the task, the engine to read, the genes, the types and a starting entry', t => {
   const dir = tempDir(t, 'studio-folder');
   const reference = path.join(tempDir(t, 'studio-reference'), 'ref.png');

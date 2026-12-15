@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
+import { autoBones, motionLead, bindPortrait } from '../server/character-motion.mjs';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import {
@@ -867,4 +868,164 @@ test('with no AI at all the offline game says it is not the one described', asyn
   assert.equal(edit.status, 200);
   assert.match(edit.notice, /没有可用的 AI/);
   assert.equal(edit.assistantMessage.meta.offline, true);
+});
+
+test('motion respects the creator, resolves written requests and never infers Spine from a mention', () => {
+  const resolve = (brief, choices = {}) => creatorChoices({ animation: 'auto', ...choices }, brief);
+  assert.equal(resolve('使用 Spine 4.3 做主角').animation, 'spine');
+  assert.equal(resolve('用龙骨给人物绑定').animation, 'bones');
+  assert.equal(resolve('Use DragonBones for the lead').animation, 'bones');
+  assert.equal(resolve('不要用 Spine，改用白鹭龙骨').animation, 'bones');
+  assert.equal(resolve('不要用龙骨或 Spine，只用静态图').animation, 'static');
+  assert.equal(resolve('Spine vs 龙骨，哪种好？').animation, undefined);
+  assert.equal(resolve('像 Spine 一样流畅').animation, undefined);
+  assert.equal(resolve('使用 Spine', { animation: 'frames' }).animation, 'frames');
+  assert.equal(resolve('用龙骨', { dimension: '3d' }).animation, undefined);
+  assert.equal(resolve('不要 Spine，做一个跑步角色').animation, undefined);
+});
+
+test('automatic motion uses the playable lead after scenery and creates the requested action on the rig', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', {
+    slots: [
+      { id: 'full-moon-emblem', kind: 'sprite2d', label: '月亮图标' },
+      { id: 'seal-hero', kind: 'sprite2d', label: '主角' }
+    ]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: '2D 游戏，让小狐狸边跑边招手，脚底不要滑',
+    choices: { dimension: '2d', animation: 'auto' }
+  });
+  assert.equal(created.status, 200);
+  const dir = path.join(wing.gamesRoot, created.project.id);
+  const { slots } = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  const lead = slots.find(x => x.id === 'seal-hero');
+  assert.match(lead.url ?? '', /\.bones\.json$/);
+  assert.ok(lead.spineMeta.animations.includes('wave'));
+  assert.match(created.bundle.chat.at(-1).text, /自动选择白鹭龙骨.*wave/);
+  assert.equal(slots.find(x => x.id === 'full-moon-emblem').kind, 'sprite2d');
+  assert.match(agent.given().specification, /wing\.setAnimationLayers/);
+});
+
+test('automatic motion accepts the writer’s choice for a named actor, never a silent Spine dependency', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', {
+    slots: [
+      { id: 'full-moon-emblem', kind: 'sprite2d', label: '标志', motion: 'spine' },
+      {
+        id: 'seal-hero',
+        kind: 'sprite2d',
+        label: '小海豹',
+        motion: 'bones',
+        actions: ['jump', 'cheer', '__proto__', 'not-a-preset']
+      }
+    ]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: FISHING_BRIEF,
+    choices: { dimension: '2d', animation: 'auto' }
+  });
+  assert.equal(created.status, 200);
+  const { slots } = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'slots.json'), 'utf8'));
+  const lead = slots.find(x => x.id === 'seal-hero');
+  assert.match(lead.url ?? '', /\.bones\.json$/);
+  assert.deepEqual(lead.spineMeta.animations, ['idle', 'move', 'attack', 'hit', 'jump', 'cheer']);
+  assert.ok(!slots.some(x => x.url?.endsWith('.spine.json')));
+});
+
+test('creation distinguishes a requested format from UI, questions, comparisons and an implicit model', () => {
+  for (const brief of [
+    '使用静态图标，主角边跑边招手',
+    'UI使用序列帧，主角边跑边招手',
+    '如果我用 Spine 会有什么区别',
+    '保留 Spine 兼容性，做一个纯文字游戏',
+    'Use Spine-like motion',
+    'Can I use Spine for the hero?',
+    '不用骨骼，主角使用静态图标',
+    '不要使用 Spine，保留现有素材',
+    '主角禁用 Spine',
+    '主角使用 Spine 以外的方案',
+    '不能使用 Spine',
+    '没有使用 Spine',
+    '请勿使用 Spine',
+    '不采用 Spine',
+    '用 Spine 风格设计一张静态海报',
+    'Use Spine-style motion',
+    '主角用 Spine 或龙骨',
+    '角色使用 Spine 还是龙骨',
+    'Use Spine or DragonBones for the hero'
+  ]) {
+    assert.equal(creatorChoices({}, brief).animation, undefined, brief);
+  }
+  for (const brief of [
+    '主角用 Spine 4.3 做动画',
+    'Use Spine for the hero',
+    '主角使用 Spine，不用龙骨',
+    '使用 Spine 做不倒翁主角'
+  ]) {
+    assert.equal(creatorChoices({}, brief).animation, 'spine', brief);
+  }
+  assert.equal(inferRichGameBlueprint('2D 山谷世界').is3D, false);
+  assert.equal(inferRichGameBlueprint('3D 游戏，附带 2D 图标').is3D, true);
+  assert.equal(inferRichGameBlueprint('主角使用龙骨，探索山谷世界').is3D, false);
+  assert.equal(creatorChoices({}, '主角使用龙骨，探索山谷世界').animation, 'bones');
+  assert.equal(inferRichGameBlueprint('用 GLB 自带动作').is3D, true);
+  assert.equal(inferRichGameBlueprint('用 glTF 自带动作', [], { dimension: '2d' }).is3D, false);
+  assert.equal(creatorChoices({}, '3D 山谷世界，用 Spine 做角色').animation, undefined);
+});
+
+test('auto binds only the intended character and refuses untrusted portraits and ambiguous formats', async () => {
+  const lead = { id: 'hero', kind: 'sprite2d' };
+  const other = { id: 'npc', kind: 'sprite2d', motion: 'static' };
+  const code = "wing.slot2d('hero', {}); wing.slot2d('npc', {});";
+  assert.equal(motionLead([other, lead], code), lead);
+  assert.equal(motionLead([{ ...other, motion: 'bones' }, lead], code, true), lead);
+  assert.equal(motionLead([lead], "wing.asset('hero'); // wing.slot2d('hero')"), undefined);
+  assert.equal(
+    motionLead([lead, { ...other, id: 'player', motion: undefined }], code.replace('npc', 'player')),
+    undefined
+  );
+  assert.equal(autoBones(lead, 'Spine 和龙骨有什么区别？'), false);
+  assert.equal(autoBones(lead, '像 Spine 一样流畅'), false);
+  assert.equal(autoBones(lead, '主角需要骨骼动画'), true);
+  assert.equal(autoBones({ ...lead, motion: 'bones' }, '主角禁用龙骨'), false);
+  assert.equal(autoBones({ ...lead, motion: 'bones' }, '不要再使用龙骨'), false);
+  assert.equal(autoBones({ ...lead, motion: 'bones' }, 'Do not use rigging for the character'), false);
+  assert.equal(autoBones(lead, '使用静态图标，主角边跑边招手'), true);
+  assert.equal(autoBones({ ...lead, motion: 'bones' }, '请不要使用骨骼，主角边跑边招手'), false);
+  assert.equal(autoBones({ ...lead, motion: 'static' }, '主角边跑边招手'), false);
+  for (const url of [
+    '/games-live/other/assets/hero.png',
+    '/games-live/game/assets/../hero.png',
+    'https://example.invalid/hero.png'
+  ]) {
+    await assert.rejects(bindPortrait({ projectId: 'game' }, url), /本工程/);
+  }
+});
+
+test('automatic motion cannot replace a character with an existing rig', async t => {
+  const agent = fakeAgent(t, 'game', 'codex', {
+    slots: [{ id: 'seal-hero', kind: 'sprite2d', motion: 'bones', url: 'existing.spine.json' }]
+  });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: '2D 主角边跑边招手',
+    choices: { animation: 'auto' }
+  });
+  assert.equal(created.status, 200);
+  const { slots } = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'slots.json'), 'utf8'));
+  assert.equal(slots.find(x => x.id === 'seal-hero').url, 'existing.spine.json');
+  assert.doesNotMatch(created.bundle.chat.at(-1).text, /自动选择白鹭龙骨/);
 });

@@ -196,3 +196,72 @@ test('a specific editing request gets at most one whole task card from the guide
   assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
   assert.doesNotMatch(studioGuidance({ request, mode: '2d', engineDir }).content.text, /egret_task_card/);
 });
+
+test('automatic character direction reaches creation and editing without crossing the 2D and 3D runtimes', () => {
+  for (const opts of [
+    { brief: '小狐狸边跑边招手，脚底不要滑' },
+    { request: '让我跑步时也能抬头、眨眼和换装' },
+    { brief: '动作游戏', animation: 'bones' }
+  ]) {
+    for (const { text } of Object.values(studioGuidance({ ...opts, mode: '2d' }))) {
+      assert.match(text, /<egret_task_card id="wing-bones">/);
+      assert.match(text, /wing\.setAnimationLayers/);
+      assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
+    }
+  }
+  for (const options of [{ brief: '主角使用 GLB 自带的跑步动作' }, { request: '调整 3D 人物跑步动作' }]) {
+    for (const { text } of Object.values(studioGuidance({ ...options, mode: '3d' }))) {
+      assert.match(text, /wing\.slot3d/);
+      assert.match(text, /<egret_task_card id="model-in-code">/);
+      assert.doesNotMatch(text, /id="wing-bones"/);
+      assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
+    }
+  }
+  for (const opts of [
+    { brief: '静态图标轻轻放大' },
+    { mode: '3d', request: '骨骼动画' },
+    { brief: '白鹭龙骨', animation: 'frames' },
+    { brief: '白鹭龙骨', animation: 'spine' },
+    { request: '不用龙骨，给按钮一个回弹' }
+  ])
+    assert.doesNotMatch(studioGuidance(opts).content.text, /id="wing-bones"/);
+});
+
+test('an edit about delivery or APIs wins over incidental actor cues and the original brief', () => {
+  for (const [request, mode, expected] of [
+    ['Wing 角色眨眼换装后怎么导出 Android APK', '2d', 'wing-mobile-runtime'],
+    ['白鹭5 迁移已有 Spine 游戏', '2d', 'migrate-web'],
+    ['Wing 调整角色眨眼换装的配表', '2d', 'wing-balance-tables'],
+    ['app.qualityStats for 3D character animation', '3d', 'automatic-quality'],
+    ['边跑边招手', '3d', 'model-in-code'],
+    ['主角动作片段', '3d', 'model-in-code']
+  ]) {
+    for (const { text } of Object.values(studioGuidance({ brief: '主角眨眼换装', request, mode }))) {
+      assert.deepEqual(
+        [...text.matchAll(/<egret_task_card id="([^"]+)">/g)].map(m => m[1]),
+        [expected],
+        request
+      );
+      assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
+      if (expected !== 'model-in-code') assert.doesNotMatch(text, /Compare anticipation/);
+    }
+  }
+});
+
+test('a declined rig and unrelated edits do not inherit a creative brief’s character task', () => {
+  for (const request of [
+    '不要使用龙骨，主角边跑边招手',
+    '不想用龙骨，给角色画个头像',
+    '不能使用骨骼动画，主角边跑边挥手',
+    '禁用白鹭龙骨，主角眨眼',
+    '不要用龙骨，保留旧 Spine',
+    '不采用龙骨，移除 wing.setSkin 调用',
+    '更新背包按钮',
+    'Do not use rigging for the waving hero'
+  ]) {
+    for (const mode of ['2d', '3d']) {
+      const { text } = studioGuidance({ brief: '给小狐狸做骨骼动画', request, mode }).content;
+      assert.doesNotMatch(text, /<egret_task_card id="(?:wing-bones|model-in-code)">/, request);
+    }
+  }
+});

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Choose character animation from the game and its assets in Wing",
+    "body": "Automatic creation can bind a 2D lead with Egret Bones. Creators can pick a still, frames, Egret Bones or Spine 4.3. The agent can look up actual local 3D clip and skin declarations before animating a model. Web exports use the shipped asset list to omit unused Egret Bones players."
+  },
+  "zh": {
+    "title": "Wing 按玩法和现有素材选择角色动画",
+    "body": "新建 2D 游戏时，自动模式可为主角绑定白鹭龙骨。创作者也可指定静态图、序列帧、白鹭龙骨或 Spine 4.3。Agent 可先查阅本地 3D 模型声明的动作片段和蒙皮信息。Web 导出按实际交付的资源清单决定是否携带白鹭龙骨播放器。"
+  }
+}

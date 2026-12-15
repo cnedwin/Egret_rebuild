@@ -2,7 +2,7 @@
 id: wing-bones
 title: Direct, refine and export one Wing skeletal character
 applies: [engine, web]
-triggers: ["按画面精修","动作样张","Egret Bones WebGL","动作精修","白鹭龙骨","骨骼动画","导出角色包","动作迁移","Egret Bones","Wing skeletal animation","wing.slot2d","wing.act","wing.onAnimationEvent","wing.setSkin","wing.setAttachment","wing.setExpression","wing.setBoneConstraints","wing.setAnimationState","wing.setAnimationLayers"]
+triggers: ["龙骨","边跑边招手","眨眼换装","dragonbones","spine","spine2d","按画面精修","动作样张","Egret Bones WebGL","动作精修","白鹭龙骨","骨骼动画","导出角色包","动作迁移","Egret Bones","Wing skeletal animation","wing.slot2d","wing.act","wing.onAnimationEvent","wing.setSkin","wing.setAttachment","wing.setExpression","wing.setBoneConstraints","wing.setAnimationState","wing.setAnimationLayers"]
 local: [wing]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: Wing/README.zh-CN.md, line: 28, commit: 016c3f826778b486d47eb228853287e2399c0671, pin: 016c3f826778b486d47eb228853287e2399c0671 }
@@ -11,9 +11,11 @@ engine: 016c3f826778b486d47eb228853287e2399c0671
 
 # Direct, refine and export one Wing skeletal character
 
-Check Wing's installed runtime declarations. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Legacy Spine has a separate runtime.
+Choose Egret Bones for a 2D actor that waves while running, blinks or changes clothes. A static portrait needs one image. See `sequence-markers` for fixed frames or `model-in-code` for 3D.
 
-Create one actor with `const hero = wing.slot2d('hero')`. Trigger `wing.act(hero, 'wave')` once. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Read the selected character’s examples. Skip null examples. Replace the portable guide’s example project slot with the destination slot. Never invent a name.
+Check Wing's installed runtime declarations and `.wing/studio/engine/bones.guide.json` when present. If available, ask the editor for `GET /api/bones/guide` and inspect `GET /api/projects/:id/retro-rig?slotId=hero&view=guide` with the editor's `x-wing-project-key` header for actual names. Keep credentials outside model context. Confirm egret.bones/1. Keep the original files. DragonBones 5.x import accepts a single skeleton with local transforms, default skin and image attachments (skeleton JSON, atlas JSON and one PNG). Existing Spine 4.3 slots use a separate runtime and are read-only in Retro.
+
+Create one actor with `const hero = wing.slot2d('hero')`. If the actor has a wave, trigger `wing.act(hero, 'wave')` once on entry. Use `wing.onAnimationEvent` to time an effect. Release the subscription with its disposer. Pin a known part with `wing.setAttachment`, switch a skin with `wing.setSkin` or add a timed blink with `wing.setExpression`. Read the selected character’s examples. Skip null examples. Replace the portable guide’s example project slot with the destination slot. Never invent a name.
 
 If supported, use `wing.setAnimationState` for a base clip, `wing.setAnimationLayers` to mask the wave to an arm and `wing.setBoneConstraints` for a reach target. Angles are degrees, time is seconds and skeleton Y points up. Clear each override with null.
 
@@ -21,4 +23,4 @@ In Retro, copy a saved move, select one joint and describe anticipation, contact
 
 The ZIP includes a dedicated WebGL preview module in newer builds. Check bones.guide.json for standalone.surface. Use createBonesSurface only on its own canvas. Keep wing.slot2d in the game. Background mesh reuse is automatic.
 
-先查骨架，再限定关节。按画面精修须先由创作者确认样张和接收方。对比副本的触地、穿帮与回环。
+先查骨架，再限定关节。边跑边招手时保留腿部步态，只给手臂叠加动作。按画面精修须先由创作者确认样张和接收方。对比副本的触地、穿帮与回环。
