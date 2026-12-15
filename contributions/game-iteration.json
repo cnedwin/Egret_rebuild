@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "knowledge-base/en/docs/game-iteration.md",
+      "originRole": "First-party English game iteration field guide and linked tests drawn from the public cnedwin/PortedGamesEgret game sources, PRs, quality reports and engine notes through #363. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/game-iteration.md",
+      "originRole": "First-party Chinese edition of the game iteration field guide based on the same 26 games and public sources. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/verify/compare-game-builds.txt",
+      "originRole": "First-party Searchable comparison procedure based on CanalWatch #361 and engine verification guidance. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/game-iteration.json",
+      "originRole": "First-party Bilingual change note for the field guide, touch and rhythm updates. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/game-iteration.md",
+      "zh": "knowledge-base/Cns/docs/game-iteration.md"
+    }
+  ]
+}

@@ -35,7 +35,7 @@
 
 ## 核对第一次操作和重开
 
-当前源码指南共 145 张卡。在源码目录执行 `node tools/egret-guide.mjs --card <id>`，可以单独查看下列卡片。
+用 [26 款游戏的复测场景](game-iteration.md)对照修改前后的玩法、画面和设备开销。当前源码指南共 147 张卡。在源码目录执行 `node tools/egret-guide.mjs --card <id>`，可以单独查看下列卡片。
 
 - `geometry-budget-2d` 演示用三个纯色半透明圆叠出光晕。得分时若捕获阶段的三角形超出预算，可先试这个改法。
 - `hud-geometry-budget` 区分场景捕获和 WebGL2 几何准备。遇到 `WEBGL2_GEOMETRY_RANGE`，先查看底层原因。若指向准备预算，先移除 2D 叠加层复跑，再逐层加回。即使分数还在变化，也要看每次操作后画面有没有更新。

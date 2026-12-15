@@ -35,7 +35,7 @@ The [Rainstorm Ferry comparison](agent-guide-routing-study.md) records which pag
 
 ## Check the first action and restart
 
-The current source guide has 145 cards. In a checkout, run `node tools/egret-guide.mjs --card <id>` for one of these checks.
+[Compare gameplay, pictures and device cost across builds](game-iteration.md) with replays from 26 games. The current source guide has 147 cards. In a checkout, run `node tools/egret-guide.mjs --card <id>` for one of these checks.
 
 - `geometry-budget-2d` shows how to build a glow from three flat discs. Try it when capture runs out of triangles as the player scores.
 - `hud-geometry-budget` separates capture from WebGL2 preparation. For `WEBGL2_GEOMETRY_RANGE`, read the cause first. If it identifies a preparation budget, replay with the 2D overlay detached, then add its layers back individually. Check for a fresh picture after each action even if the score keeps changing.

@@ -2,45 +2,51 @@
 id: rhythm-clock
 title: The clock of a rhythm game, from the music voice and event time stamps
 applies: [engine, web, play]
-triggers: [createBrowserAudio, "output timestamp", "output latency", "rhythm game", "music game", "beat sync", "audio sync", "audio latency", "notes out of sync", "song position", "judge timing", "input latency", "calibration", "音游", "节奏游戏", "音画同步", "对拍", "延迟校准", "判定不准", "音频延迟"]
+triggers: [createBrowserAudio, "output timestamp", "output latency", "rhythm game", "music game", "beat sync", "audio sync", "audio latency", "notes out of sync", "song position", "judge timing", "input latency", "calibration", "音游", "节奏游戏", "音画同步", "对拍", "延迟校准", "判定不准", "音频延迟", "chart jumps on resume", "暂停后跳秒"]
 local: [heardAt, voice, timeStamp, offset, kindOf, judge, getOutputTimestamp, outputLatency]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 140, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/main.mjs, line: 276, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
-engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 43, commit: fe7ea9ecb1826fa28ae001faf7ea1fffdf871e5a, pin: ae9cdef4c91847a6694d1d07277a66910f3e0c0b }
+engine: e70f140398010c98dbbeaabfe8df1e6f79f5ada9
 ---
 
 # The clock of a rhythm game, from the music voice and event time stamps
 
-A rhythm game judges a stroke against the music the player hears. Take the song's time from the music itself, not from frames, and the stroke's time from its event, not from the frame that handles it.
-
-- **The song's time** is the music voice's `position`: it stands still while the mixer is suspended (a pause, a hidden page), so the chart pauses with it.
-- **What is heard** is earlier than `position`, which counts what was given to the output. At engine `b5628eb` the two differed by about 41 ms in headless Chromium. `getOutputTimestamp()` on the context says which context time is sounding at which page time:
+Use the music voice's submitted position, the output timestamp and the stroke's event time. Safari can briefly report a pre-pause sample. Reject it after resuming.
 
 ```js
 const audio = scope.use(createBrowserAudio({ buses: ['music', 'effects'] }));
 const voice = audio.mixer.play(backing, { bus: 'music', whileSilent: 'start' });
 
-function heardAt(ms = performance.now()) {           // ms: performance.now() or event.timeStamp
-  const { context, mixer } = audio, position = voice.position;
-  if (mixer.state !== 'running') return position;
-  const stamp = context.getOutputTimestamp?.();
-  if (!(stamp?.performanceTime > 0)) return position - (context.outputLatency || context.baseLatency || 0) + (ms - performance.now()) / 1000;
-  return position - (context.currentTime - stamp.contextTime) + (ms - stamp.performanceTime) / 1000;
+let resumed, last = -Infinity;
+function resume() {
+  resumed = { time: performance.now(), position: voice.position };
+  audio.mixer.resume('game');
+}
+function heardAt(ms) {
+  const { context, mixer } = audio, p = voice.position;
+  if (mixer.state !== 'running') return p;
+  const now = performance.now(), t = ms ?? now;
+  const s = context.getOutputTimestamp?.();
+  const fresh = s?.performanceTime > 0 && (!resumed || s.performanceTime >= resumed.time);
+  const estimate = fresh
+    ? p - (context.currentTime - s.contextTime) + (t - s.performanceTime) / 1000
+    : p - (context.outputLatency || context.baseLatency || 0) + (t - now) / 1000;
+  const heard = Math.min(p, Math.max(resumed?.position ?? -Infinity, estimate));
+  if (ms !== undefined) return heard;
+  last = Math.max(last, heard);
+  return last;
 }
 
-window.addEventListener('keydown', (event) => {
-  const time = heardAt(event.timeStamp) - settings.offset / 1000;  // the stroke, on the song's clock
+function onStroke(event) {
+  const time = heardAt(event.timeStamp) - settings.offset / 1000;
   judge(kindOf(event.code), time);
-}, true);
+}
+window.addEventListener('keydown', onStroke, true);
 ```
 
-Rules:
+Use `heardAt()` for the live chart and `heardAt(event.timeStamp)` for a delayed strike. Only the chart is monotonic. Pair `resume()` with `audio.mixer.suspend('game')`. Reset both variables for each song. On exit call `window.removeEventListener('keydown', onStroke, true)`.
 
-- Judge with `event.timeStamp`, which is in `performance.now()` time; a frame-polled input (a gamepad) can be up to a frame late, so say so.
-- Let players measure their own delay: play clicks at known times, take the median of (heard time − click time) over eight or more strokes, and subtract it. Real headphones, Bluetooth above all, add far more than a headless test shows.
-- Render the whole backing as one sound and start it once; do not schedule each note as its own voice.
-- Check progression during playback, pause and resume. The fallback estimates output time. Verify the perceived offset separately on each audio route.
-
-Learnt from Opera Drums (ENGINE-NOTES 4).
+Start the whole backing once. Playback stops advancing during suspension. A headless Chromium sample at engine `b5628eb` measured about 41 ms between submitted and estimated output time. Calibrate with the median offset over at least eight clicks on the actual output route. A frame-polled gamepad may lag by one frame. Replay pause, late input and a new song as in OperaDrums #359, `test/audio-host.test.mjs`.
