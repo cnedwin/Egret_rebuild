@@ -7926,7 +7926,12 @@ export async function wingPlay(options) {
   );
   // Wing's own options, which the engine does not take.
   const { pauseButton, ...playOptions } = options;
-  const defaultDrawing = playOptions.renderMode === undefined && !playOptions.beforeRender && !playOptions.afterFrame;
+  // Some games take a copy of every submitted frame in their timing callback.
+  const defaultDrawing =
+    playOptions.renderMode === undefined &&
+    !playOptions.beforeRender &&
+    !playOptions.afterFrame &&
+    !playOptions.onFrameTiming;
   ctrl.runtime.canYieldPreview = defaultDrawing;
   // Pausing simulation alone still submits the entire scene on every refresh. On a software
   // renderer this can starve even file copies. Retain only the editor's static 2D layout.

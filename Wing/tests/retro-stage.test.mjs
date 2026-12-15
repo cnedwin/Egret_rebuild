@@ -16,6 +16,7 @@ await (mode3d ? wingPlay3d : wingPlay)({
   width: 640, height: 360, pauseButton: false,
   ...(location.search.includes('continuous') ? { renderMode: 'continuous' } : {}),
   ...(location.search.includes('custom') ? { beforeRender() {} } : {}),
+  ...(location.search.includes('timing') ? { onFrameTiming() {} } : {}),
   async setup(game, wing) {
     window.starts = (window.starts || 0) + 1;
     window.steps = 0;
@@ -283,7 +284,8 @@ test('a static Retro layout redraws edits and captures, preserving play and cust
   await continuous(frame);
   await apply(changed);
   await retainedFrame(frame);
-  for (const query of ['continuous', 'custom', 'resume=1']) await continuous(await load('&retro=1&draft=1&' + query));
+  for (const query of ['continuous', 'custom', 'timing', 'resume=1'])
+    await continuous(await load('&retro=1&draft=1&' + query));
 });
 
 test('the isolated layout frame edits a paused game, restores setup, and reopens the same UI in play', {
