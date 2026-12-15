@@ -9,7 +9,7 @@ import { createWingServer } from '../server/index.mjs';
 import { WebSocket } from 'ws';
 import { once } from 'node:events';
 
-test('one sound operation survives lost replies, disconnection and server restart without a second provider request', async (t) => {
+test('one sound operation survives lost replies, disconnection and server restart without a second provider request', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sound-'));
   const gamesRoot = path.join(root, 'games'),
     id = 'five-lanterns',
@@ -32,7 +32,7 @@ test('one sound operation survives lost replies, disconnection and server restar
     const settings = app.byok.loadRawConfig();
     app.byok.loadRawConfig = () => ({ ...settings, preferredBrain: 'builtin-synth' });
     const original = app.byok.generateSlotAsset.bind(app.byok);
-    app.byok.generateSlotAsset = async (args) => {
+    app.byok.generateSlotAsset = async args => {
       calls++;
       started.resolve();
       if (calls === 1) await release.promise;
@@ -62,7 +62,7 @@ test('one sound operation survives lost replies, disconnection and server restar
     socket.send(JSON.stringify({ event: 'slot-subscribe', projectId: id }));
     const state = JSON.parse((await reply)[0]);
     assert.equal(state.event, 'slot-snapshot');
-    assert.equal(state.slots.find((item) => item.slotId === slotId)?.operationId, operationId);
+    assert.equal(state.slots.find(item => item.slotId === slotId)?.operationId, operationId);
     socket.terminate();
     return state;
   };
@@ -78,4 +78,24 @@ test('one sound operation survives lost replies, disconnection and server restar
   assert.equal(check.status, 200);
   assert.equal((await check.json()).result.url, result.url);
   assert.equal(calls, 1);
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  const url = previewOrigin + result.url;
+  const bytes = fs.readFileSync(path.join(gamesRoot, id, 'assets', path.basename(result.url)));
+  for (const [range, start, end] of [
+    ['0-1', 0, 1],
+    ['-4', bytes.length - 4, bytes.length - 1],
+    ['3-', 3, bytes.length - 1]
+  ]) {
+    const part = await fetch(url, { headers: { Range: 'bytes=' + range } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), `bytes ${start}-${end}/${bytes.length}`);
+    assert.equal(part.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), bytes.subarray(start, end + 1));
+  }
+  const outside = await fetch(url, { headers: { Range: 'bytes=' + bytes.length + '-' } });
+  assert.equal(outside.status, 416);
+  const head = await fetch(url, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(Number(head.headers.get('content-length')), bytes.length);
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
 });

@@ -23,10 +23,10 @@ interface Props {
 function Scope({ files, removed = [] }: { files: string[]; removed?: string[] }) {
   return (
     <ul style={{ maxHeight: '26vh', overflow: 'auto', overflowWrap: 'anywhere', paddingLeft: 20 }}>
-      {files.map((file) => (
+      {files.map(file => (
         <li key={file}>{file}</li>
       ))}
-      {removed.map((file) => (
+      {removed.map(file => (
         <li key={file}>移除 {file}</li>
       ))}
     </ul>
@@ -74,7 +74,7 @@ export function ProjectHistory(props: Props) {
     props.saved(data);
   }
   async function preview(target: number) {
-    const scope = await request('rollback', { revision: target, preview: true }).catch((error) => {
+    const scope = await request('rollback', { revision: target, preview: true }).catch(error => {
       if (error.code !== 'REVISION_COPY_REQUIRED') throw error;
       return request('rollback', { revision: target, preview: true, copy: true });
     });
@@ -131,7 +131,7 @@ export function ProjectHistory(props: Props) {
       {revisions
         .slice()
         .reverse()
-        .map((row) => (
+        .map(row => (
           <div key={row.revision} className="taste-tag">
             <div>
               <strong style={{ color: 'var(--accent-text)' }}>r{row.revision}</strong> · {row.summary}

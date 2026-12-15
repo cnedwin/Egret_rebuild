@@ -228,36 +228,34 @@ test('an older project GET arriving last cannot rewind a title, draft or game', 
   await checkStage();
 });
 
-test(
-  'returning to the same project keeps its draft and rejects a reply from its previous session',
-  { skip },
-  async t => {
-    const { page, title, input, rename, waitTitle, read } = await openEditor(t);
-    const picker = page.getByTestId('project-select');
-    const second = await read(other);
-    await input.fill('第一份工程的草稿');
-    await delayResponse(
-      page,
-      project,
-      () => rename('Before switch'),
-      async old => {
-        assert.equal(old.project.title, 'Before switch');
-        await picker.selectOption(other);
-        await waitTitle(second.project.title);
-        assert.equal(await input.inputValue(), second.bible);
-        await input.fill('第二份工程的草稿');
-        await rename('After switch');
-        await picker.selectOption(id);
-        await waitTitle('After switch');
-      }
-    );
-    assert.equal(await title.textContent(), 'After switch');
-    assert.equal(await input.inputValue(), '第一份工程的草稿');
-    await picker.selectOption(other);
-    await waitTitle(second.project.title);
-    assert.equal(await input.inputValue(), '第二份工程的草稿');
-  }
-);
+test('returning to the same project keeps its draft and rejects a reply from its previous session', {
+  skip
+}, async t => {
+  const { page, title, input, rename, waitTitle, read } = await openEditor(t);
+  const picker = page.getByTestId('project-select');
+  const second = await read(other);
+  await input.fill('第一份工程的草稿');
+  await delayResponse(
+    page,
+    project,
+    () => rename('Before switch'),
+    async old => {
+      assert.equal(old.project.title, 'Before switch');
+      await picker.selectOption(other);
+      await waitTitle(second.project.title);
+      assert.equal(await input.inputValue(), second.bible);
+      await input.fill('第二份工程的草稿');
+      await rename('After switch');
+      await picker.selectOption(id);
+      await waitTitle('After switch');
+    }
+  );
+  assert.equal(await title.textContent(), 'After switch');
+  assert.equal(await input.inputValue(), '第一份工程的草稿');
+  await picker.selectOption(other);
+  await waitTitle(second.project.title);
+  assert.equal(await input.inputValue(), '第二份工程的草稿');
+});
 
 async function expectRejected({ page, card, toast, input, button, read, checkStage }, status, draft) {
   const before = disk();
@@ -467,52 +465,50 @@ test('a later remote edit cannot confirm an ambiguous save', { skip }, async t =
   await editor.checkStage();
 });
 
-test(
-  'a lost first template receipt follows only the operation’s copy and keeps subsequent edits',
-  { skip },
-  async t => {
-    const gamesRoot = path.join(root, 'templates'),
-      home = path.join(root, 'template-home');
-    const official = 'five-lanterns';
-    fs.cpSync(path.join(import.meta.dirname, '../games', official), path.join(gamesRoot, official), {
-      recursive: true
-    });
-    const template = await startWorkbenchServer({ gamesRoot, home, protectTemplates: true });
-    // Close the page and its WebSocket before asking the dedicated server to exit.
-    let editor;
-    try {
-      editor = await openEditor(t, official, template);
-    } finally {
-      t.after(() => template.close());
-    }
-    const first = '首次保存模板',
-      next = '在副本中继续';
-    const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
-      assert.ok(committed.autoForked);
-      await editor.input.fill(next);
-    });
-    await editor.waitTitle(result.bundle.project.title);
-    assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
-    assert.equal(await editor.input.inputValue(), next);
-    assert.match(await editor.card.innerText(), /未保存/);
-    const copy = path.join(home, 'projects', result.projectId, '.wing', 'bible.md');
-    assert.equal(fs.readFileSync(copy, 'utf8'), first);
-    assert.equal(fs.existsSync(path.join(gamesRoot, official, '.wing', 'bible.md')), false);
-    assert.equal(
-      fs
-        .readdirSync(path.join(home, 'projects'), { withFileTypes: true })
-        .filter(e => e.isDirectory() && !e.name.startsWith('.')).length,
-      1
-    );
-    const [stored] = await Promise.all([
-      editor.page.waitForResponse(template.url + '/api/memory/bible'),
-      editor.button.click()
-    ]);
-    assert.equal(stored.status(), 200);
-    assert.equal(stored.request().postDataJSON().baseBible, first);
-    assert.equal(fs.readFileSync(copy, 'utf8'), next);
+test('a lost first template receipt follows only the operation’s copy and keeps subsequent edits', {
+  skip
+}, async t => {
+  const gamesRoot = path.join(root, 'templates'),
+    home = path.join(root, 'template-home');
+  const official = 'five-lanterns';
+  fs.cpSync(path.join(import.meta.dirname, '../games', official), path.join(gamesRoot, official), {
+    recursive: true
+  });
+  const template = await startWorkbenchServer({ gamesRoot, home, protectTemplates: true });
+  // Close the page and its WebSocket before asking the dedicated server to exit.
+  let editor;
+  try {
+    editor = await openEditor(t, official, template);
+  } finally {
+    t.after(() => template.close());
   }
-);
+  const first = '首次保存模板',
+    next = '在副本中继续';
+  const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
+    assert.ok(committed.autoForked);
+    await editor.input.fill(next);
+  });
+  await editor.waitTitle(result.bundle.project.title);
+  assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
+  assert.equal(await editor.input.inputValue(), next);
+  assert.match(await editor.card.innerText(), /未保存/);
+  const copy = path.join(home, 'projects', result.projectId, '.wing', 'bible.md');
+  assert.equal(fs.readFileSync(copy, 'utf8'), first);
+  assert.equal(fs.existsSync(path.join(gamesRoot, official, '.wing', 'bible.md')), false);
+  assert.equal(
+    fs
+      .readdirSync(path.join(home, 'projects'), { withFileTypes: true })
+      .filter(e => e.isDirectory() && !e.name.startsWith('.')).length,
+    1
+  );
+  const [stored] = await Promise.all([
+    editor.page.waitForResponse(template.url + '/api/memory/bible'),
+    editor.button.click()
+  ]);
+  assert.equal(stored.status(), 200);
+  assert.equal(stored.request().postDataJSON().baseBible, first);
+  assert.equal(fs.readFileSync(copy, 'utf8'), next);
+});
 
 test('a malformed success and an unavailable verification endpoint both leave the draft intact', { skip }, async t => {
   const editor = await openEditor(t);
@@ -619,31 +615,29 @@ test('blocked tab storage leaves the bible editable and savable', { skip }, asyn
   await saveAndRead(editor, draft);
 });
 
-test(
-  'an external folder replacement with the same project id cannot inherit a bible recovery point',
-  { skip },
-  async t => {
-    const editor = await openEditor(t);
-    const original = await editor.read();
-    await editor.input.fill('仅限原工程的未存文字');
-    const current = path.join(root, 'games', id);
-    const previous = path.join(root, 'before-replacement');
-    const next = path.join(root, 'replacement');
-    fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'games', id), next, { recursive: true });
-    fs.mkdirSync(path.join(next, '.wing'), { recursive: true });
-    fs.writeFileSync(path.join(next, '.wing', 'bible.md'), '同名工程的文件');
-    fs.renameSync(current, previous);
-    try {
-      fs.renameSync(next, current);
-      await resumeMemory(editor);
-      assert.notEqual((await editor.read()).project.projectKey, original.project.projectKey);
-      assert.equal(await editor.input.inputValue(), '同名工程的文件');
-      assert.doesNotMatch(await editor.card.innerText(), /未保存/);
-    } finally {
-      if (fs.existsSync(current)) fs.renameSync(current, next);
-      fs.renameSync(previous, current);
-    }
+test('an external folder replacement with the same project id cannot inherit a bible recovery point', {
+  skip
+}, async t => {
+  const editor = await openEditor(t);
+  const original = await editor.read();
+  await editor.input.fill('仅限原工程的未存文字');
+  const current = path.join(root, 'games', id);
+  const previous = path.join(root, 'before-replacement');
+  const next = path.join(root, 'replacement');
+  fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'games', id), next, { recursive: true });
+  fs.mkdirSync(path.join(next, '.wing'), { recursive: true });
+  fs.writeFileSync(path.join(next, '.wing', 'bible.md'), '同名工程的文件');
+  fs.renameSync(current, previous);
+  try {
+    fs.renameSync(next, current);
     await resumeMemory(editor);
-    assert.equal(await editor.input.inputValue(), '仅限原工程的未存文字');
+    assert.notEqual((await editor.read()).project.projectKey, original.project.projectKey);
+    assert.equal(await editor.input.inputValue(), '同名工程的文件');
+    assert.doesNotMatch(await editor.card.innerText(), /未保存/);
+  } finally {
+    if (fs.existsSync(current)) fs.renameSync(current, next);
+    fs.renameSync(previous, current);
   }
-);
+  await resumeMemory(editor);
+  assert.equal(await editor.input.inputValue(), '仅限原工程的未存文字');
+});

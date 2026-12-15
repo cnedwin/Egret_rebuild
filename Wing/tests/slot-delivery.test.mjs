@@ -17,7 +17,7 @@ function setup() {
     refresh = [];
   const inbox = new SlotInbox(
     'moon',
-    (item) => sent.push(item),
+    item => sent.push(item),
     () => refresh.push(1)
   );
   inbox.bind('stage-1', {});
@@ -27,7 +27,7 @@ function setup() {
 test('HTTP and broadcast ordering cannot rewind the same slot or discard unrelated slots', () => {
   function permutations(items) {
     return items.length
-      ? items.flatMap((item, i) => permutations(items.filter((_, j) => i !== j)).map((p) => [item, ...p]))
+      ? items.flatMap((item, i) => permutations(items.filter((_, j) => i !== j)).map(p => [item, ...p]))
       : [[]];
   }
   for (const order of permutations([1, 1, 2, 2])) {
@@ -35,13 +35,13 @@ test('HTTP and broadcast ordering cannot rewind the same slot or discard unrelat
     for (const n of order) inbox.receive(event(n));
     inbox.snapshot(snapshot(2, [event(2)]));
     assert.equal(sent.at(-1).seq, 2);
-    assert.equal(new Set(sent.map((d) => d.operationId)).size, sent.length);
+    assert.equal(new Set(sent.map(d => d.operationId)).size, sent.length);
   }
   const { inbox, sent, refresh } = setup();
   inbox.receive(event(2));
   assert.equal(refresh.length, 1);
   inbox.snapshot(snapshot(2, [event(1, 'click'), event(2)]));
-  assert.deepEqual(sent.map((d) => d.slotId).sort(), ['click', 'music']);
+  assert.deepEqual(sent.map(d => d.slotId).sort(), ['click', 'music']);
 });
 test('boot, lost final event, stale stage and old stream cannot reapply or lose work', () => {
   const { inbox, sent, refresh } = setup();
@@ -75,7 +75,7 @@ test('versioned events preserve the model address and limit each slow peer indep
       this.ended = true;
     }
   };
-  const b = { readyState: 1, bufferedAmount: 0, send: (msg) => sent.push(msg) };
+  const b = { readyState: 1, bufferedAmount: 0, send: msg => sent.push(msg) };
   sendBounded(a, 'a');
   sendBounded(b, 'b');
   assert.ok(a.ended);

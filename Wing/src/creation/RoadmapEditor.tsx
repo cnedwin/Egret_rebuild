@@ -69,7 +69,7 @@ export function RoadmapEditor({
           {milestones.length < ROADMAP_MAX_STEPS ? (
             <form
               className="roadmap-add"
-              onSubmit={(event) => {
+              onSubmit={event => {
                 event.preventDefault();
                 if (!title.trim()) return;
                 onEdit({ action: 'add', title: title.trim() });
@@ -78,7 +78,7 @@ export function RoadmapEditor({
             >
               <input
                 value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={event => setTitle(event.target.value)}
                 placeholder="加一步，例如：外交与结盟"
                 aria-label="新的一步"
               />

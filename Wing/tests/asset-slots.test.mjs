@@ -558,7 +558,9 @@ test("things of a kind the code builds take the model of their kind's slot, and 
 
   // A slow load is replaced before it resolves. Its late completion must release the asset exactly once.
   let release;
-  delay = new Promise(resolve => { release = resolve; });
+  delay = new Promise(resolve => {
+    release = resolve;
+  });
   const slow = page.__wingController.setSlot('city', city, 'slow');
   delay = undefined;
   assert.equal((await page.__wingController.setSlot('city', city, 'latest')).placed, 2);

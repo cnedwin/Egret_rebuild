@@ -63,7 +63,7 @@ export async function withFrozenProject(options, consume, signal = workspaceRequ
 export function finishDownload(res, bytes, name) {
   if (res.destroyed) return;
   if (bytes.byteLength > inputLimit) throw capacity();
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const timeout = res.socket?.timeout ?? 0;
     const expire = () => res.destroy();
     function done() {
@@ -91,7 +91,7 @@ export function downloadProject(res, project, name, kind, target, runtime) {
   const { signal } = workspaceRequest();
   return withFrozenProject(
     project,
-    async (options) => {
+    async options => {
       const bytes = await runFileJob({ op: 'deliver', options, kind, target, runtime }, signal);
       return finishDownload(res, bytes, name);
     },

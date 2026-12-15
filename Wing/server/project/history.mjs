@@ -8,7 +8,7 @@ import { RetroError } from '../retro-project.mjs';
 
 // A historical source list owns precisely its listed files. No snapshot authorizes clearing an entire src tree.
 function checkedSnapshot(memory, project, revision, copy) {
-  const rows = memory.getRevisions(project.id).filter((row) => row?.revision === revision);
+  const rows = memory.getRevisions(project.id).filter(row => row?.revision === revision);
   if (!rows.length) throw new RetroError(404, 'REVISION_NOT_FOUND', '未找到指定历史修订快照');
   const snap = rows[0];
   const files = snap.sourceFiles;
@@ -50,7 +50,7 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
     const removed = !snap.sourceFiles && projectBytes(source.dir, 'src/main.ts') !== null ? ['src/main.ts'] : [];
     const restored = [...Object.keys(snap.sourceFiles ?? {}), 'game.mjs', 'tuning.json', 'wing.project.json'];
     // Bind confirmation to the affected bytes. An unrelated new file never authorizes deleting it.
-    const inputs = [...restored, ...removed].map((file) => {
+    const inputs = [...restored, ...removed].map(file => {
       const bytes = projectBytes(source.dir, file);
       return [file, bytes === null ? null : createHash('sha256').update(bytes).digest('hex')];
     });
@@ -92,7 +92,7 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
     return entries;
   });
   const restored = Object.keys(changes);
-  const removed = restored.filter((name) => changes[name].after === null);
+  const removed = restored.filter(name => changes[name].after === null);
   if (!fork && !(await workspace.snapshotProject(projectId, '恢复历史前'))) throw new Error('无法备份当前工程');
   const receipt = commitProjectSync(dir, {
     kind: 'rollback',

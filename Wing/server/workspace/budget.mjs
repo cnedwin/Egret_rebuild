@@ -104,8 +104,8 @@ export function subscribe(task, signal) {
       if (!task.users) task.controller.abort();
     };
     task.promise.then(
-      (value) => finish(resolve, value),
-      (error) => finish(reject, error)
+      value => finish(resolve, value),
+      error => finish(reject, error)
     );
     if (signal?.aborted) abandon();
     else signal?.addEventListener('abort', abandon, { once: true });

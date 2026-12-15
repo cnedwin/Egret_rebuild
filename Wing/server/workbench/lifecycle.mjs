@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 // A window identifies its first edit across concurrent work. Legacy callers keep their old scope.
 const context = new AsyncLocalStorage();
 export const workspaceRequest = () => context.getStore() ?? {};
-const token = (value) => (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined);
+const token = value => (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined);
 
 export class WorkbenchLifecycle {
   #active = 0;
@@ -88,7 +88,7 @@ export class WorkbenchLifecycle {
       !busy() &&
       vote.waiting.size === 0 &&
       vote.voters.size === clients.size &&
-      [...clients].every((client) => client.readyState === 1 && vote.voters.has(client))
+      [...clients].every(client => client.readyState === 1 && vote.voters.has(client))
     );
   }
 

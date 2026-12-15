@@ -181,8 +181,15 @@ function TypeScriptEditor({
   const latest = conflict ?? files.find(f => f.path === file?.base?.path);
   const codeBase = file?.base?.content;
   const external = !!latest && codeBase !== undefined && latest.content !== codeBase;
-  const revert = lastSave && !conflict && latest?.content === lastSave.after && current === lastSave.path &&
-    codeBase === lastSave.after && (code === lf(lastSave.after) || code === lf(lastSave.before)) ? lastSave : undefined;
+  const revert =
+    lastSave &&
+    !conflict &&
+    latest?.content === lastSave.after &&
+    current === lastSave.path &&
+    codeBase === lastSave.after &&
+    (code === lf(lastSave.after) || code === lf(lastSave.before))
+      ? lastSave
+      : undefined;
   useLayoutEffect(() => {
     if (memory && !dirty && !busy && file?.base && !external)
       memory.source = { file: file.base, range, scroll: ref.current?.scrollTop ?? 0, previous: lastSave };
@@ -492,9 +499,13 @@ function TypeScriptEditor({
         throw Error((data.filePath ? data.filePath + ' · ' : '') + (data.error || '无法保存源码'));
       }
       const target = data.bundle?.project;
-      if (!target?.projectKey || (data.autoForked
-        ? !project.isTemplate || target.id !== data.projectId || target.projectKey === project.projectKey
-        : target.projectKey !== project.projectKey)) throw Error('保存目标已改变，源码草稿已保留。');
+      if (
+        !target?.projectKey ||
+        (data.autoForked
+          ? !project.isTemplate || target.id !== data.projectId || target.projectKey === project.projectKey
+          : target.projectKey !== project.projectKey)
+      )
+        throw Error('保存目标已改变，源码草稿已保留。');
       const savedFiles: SourceFile[] = data.bundle.sourceFiles;
       const edit = simple ? batch.edits[0] : undefined;
       const after = edit && savedFiles.find(f => f.path === edit.filePath);

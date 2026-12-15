@@ -14,7 +14,7 @@ export const excluded = new Set([
   '.git',
   'node_modules'
 ]);
-export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Measuring and checking an old snapshot must not allocate a second file-sized buffer.
 export function fileDigest(file, scratch = Buffer.allocUnsafe(128 * 1024), size = fs.lstatSync(file).size) {

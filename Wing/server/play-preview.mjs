@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { publicSlot, sendBounded } from './workbench/slot-stream.mjs';
+import { serveRangedFile } from './workbench/http.mjs';
 import { tokenizer } from 'acorn';
 import {
   importedSpecifiers,
@@ -984,6 +985,8 @@ export async function startPreview({
             });
             return res.end(req.method === 'HEAD' ? undefined : bytes);
           }
+          if (target && asset && /\.(?:mp3|wav|ogg|m4a|mp4|webm)$/i.test(file))
+            return serveRangedFile(req, res, target, 'no-store');
           if (target) return serveStaticFile(res, target);
         }
       }
@@ -1026,7 +1029,10 @@ export async function startPreview({
       if (!snapshot) return client.close(1013);
       const { epoch, seq, slots } = snapshot;
       client.sync = true;
-      sendBounded(client, JSON.stringify({ event: 'slot-snapshot', projectId: id, epoch, seq, slots: slots.map(publicSlot) }));
+      sendBounded(
+        client,
+        JSON.stringify({ event: 'slot-snapshot', projectId: id, epoch, seq, slots: slots.map(publicSlot) })
+      );
       const timer = setInterval(() => {
         try {
           const marker = resolveProject(id) === dir && slotWatermark(id, dir);

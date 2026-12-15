@@ -213,7 +213,9 @@ function RigProject({
       if (abort.signal.aborted) return;
       if (!response.ok) throw Error(result.error || '读取骨骼文件失败');
       if (
-        (result.autoForked ? !isTemplate || !result.projectId || result.projectId === projectId : result.projectId !== projectId) ||
+        (result.autoForked
+          ? !isTemplate || !result.projectId || result.projectId === projectId
+          : result.projectId !== projectId) ||
         (slotId && slotId !== result.slotId) ||
         !result.version
       )
@@ -230,9 +232,10 @@ function RigProject({
       } else setSkin('');
       // Topology edits are commands against a specific rig. Never replay a command on its own output.
       if (body && memory)
-        memory.rig = history && savedCursor.current && !result.autoForked
-          ? { ...history, slotId: result.slotId, version: result.version, cursor: savedCursor.current }
-          : undefined;
+        memory.rig =
+          history && savedCursor.current && !result.autoForked
+            ? { ...history, slotId: result.slotId, version: result.version, cursor: savedCursor.current }
+            : undefined;
       setSource(result);
       bump(r => r + 1);
       setDirty(false);
@@ -394,7 +397,7 @@ function PoseField({
   onEnd
 }: {
   channel: Channel;
-  value: number;
+  value: number | undefined;
   disabled: boolean;
   onSelect: () => void;
   onInput: (next: number) => void;
@@ -411,7 +414,9 @@ function PoseField({
       step={isScale ? 0.01 : 1}
       min={-max}
       max={max}
-      value={draft ?? display(value)}
+      value={draft ?? (value === undefined ? '' : display(value))}
+      placeholder={value === undefined ? '…' : undefined}
+      aria-busy={value === undefined}
       disabled={disabled}
       onFocus={e => {
         onSelect();
@@ -477,12 +482,13 @@ function RigEditor({
   });
   const [snapshot, setSnapshot] = useState<Snapshot>({
     data: original.animations,
-    cursor: initialCursor ?? saved?.cursor ?? {
-      clip: Object.keys(original.animations)[0],
-      bone: original.bones.find(b => b.name === 'head')?.name ?? original.bones[0].name,
-      channel: 'rotate',
-      time: 0
-    }
+    cursor: initialCursor ??
+      saved?.cursor ?? {
+        clip: Object.keys(original.animations)[0],
+        bone: original.bones.find(b => b.name === 'head')?.name ?? original.bones[0].name,
+        channel: 'rotate',
+        time: 0
+      }
   });
   const { data, cursor } = snapshot;
   const { bone, clip, time, channel } = cursor;
@@ -544,8 +550,13 @@ function RigEditor({
   useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   useLayoutEffect(() => {
     if (memory && !playing && !busy && !dirty && !drag.current)
-      memory.rig = { slotId: source.slotId, version: source.version, cursor,
-        past: past.current.slice(), future: future.current.slice() };
+      memory.rig = {
+        slotId: source.slotId,
+        version: source.version,
+        cursor,
+        past: past.current.slice(),
+        future: future.current.slice()
+      };
   }, [memory, source, cursor, dirty, busy, playing]);
   useEffect(() => {
     const abort = new AbortController();
@@ -712,8 +723,13 @@ function RigEditor({
   function save() {
     if (!dirty || writeLocked || drag.current) return;
     setPlaying(false);
-    onSave(data, cursor, snapshot.commands,
-      snapshot.rig || snapshot.commands?.length ? undefined : { past: past.current.slice(), future: future.current.slice() }
+    onSave(
+      data,
+      cursor,
+      snapshot.commands,
+      snapshot.rig || snapshot.commands?.length
+        ? undefined
+        : { past: past.current.slice(), future: future.current.slice() }
     );
   }
   function applyCommand(command: RigCommand) {
@@ -1504,7 +1520,7 @@ function RigEditor({
                 <label htmlFor={'rr-' + c}>{trackNames[c]}</label>
                 <PoseField
                   channel={c}
-                  value={value}
+                  value={joint?.values[c]}
                   disabled={writeLocked || readonly || playing}
                   onSelect={() => select({ channel: c })}
                   onInput={value => setValue(c, value, true)}

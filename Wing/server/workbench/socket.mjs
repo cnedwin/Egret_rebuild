@@ -18,9 +18,9 @@ export function connectWorkbench({
     path: '/ws',
     verifyClient: ({ req }, done) => done(!lifecycle.draining && acceptsWorkbench(req), 403)
   });
-  wss.on('connection', (client) => {
+  wss.on('connection', client => {
     client.on('error', () => {});
-    client.on('message', (rawBuf) => {
+    client.on('message', rawBuf => {
       try {
         const msg = JSON.parse(rawBuf.toString('utf8'));
         if (msg.event === 'shutdown-check') return lifecycle.reply(client, msg);

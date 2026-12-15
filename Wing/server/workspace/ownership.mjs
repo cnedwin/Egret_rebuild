@@ -59,10 +59,10 @@ export function rememberBackup(home, dir, fileName, sha256) {
   const file = path.join(privateDir(home, 'auto-snapshots'), key + '.json');
   let entries = [];
   if (fs.existsSync(file)) entries = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const stat = (name) => fs.lstatSync(path.join(dir, name), { bigint: true, throwIfNoEntry: false });
-  const stamp = (item) => String(item.dev) + '/' + item.ino + '/' + item.size + '/' + item.mtimeNs;
+  const stat = name => fs.lstatSync(path.join(dir, name), { bigint: true, throwIfNoEntry: false });
+  const stamp = item => String(item.dev) + '/' + item.ino + '/' + item.size + '/' + item.mtimeNs;
   entries = entries.filter(
-    (entry) => /^snapshot-[0-9TZ-]+-[a-f0-9-]{36}\.zip$/.test(entry.name) && stat(entry.name)?.isFile()
+    entry => /^snapshot-[0-9TZ-]+-[a-f0-9-]{36}\.zip$/.test(entry.name) && stat(entry.name)?.isFile()
   );
   entries.push({ name: fileName, identity: stamp(stat(fileName)), sha256 });
   while (entries.length > 10) {

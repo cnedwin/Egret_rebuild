@@ -12,7 +12,7 @@ export function useComposer(key: string | undefined) {
   const draft = (key && drafts.get(key)) || empty;
   function update(change: (current: Draft) => Draft) {
     if (!key) return;
-    set((previous) => {
+    set(previous => {
       const next = new Map(previous);
       const value = change(previous.get(key) ?? empty);
       if (!value.text && !value.attachments.length) next.delete(key);
@@ -21,24 +21,24 @@ export function useComposer(key: string | undefined) {
     });
   }
   function setChatText(value: SetStateAction<string>) {
-    update((current) => ({
+    update(current => ({
       ...current,
       text: typeof value === 'string' ? value : value(current.text),
       revision: current.revision + 1
     }));
   }
   function setChatAttachments(value: SetStateAction<Attachment[]>) {
-    update((current) => ({
+    update(current => ({
       ...current,
       attachments: typeof value === 'function' ? value(current.attachments) : value
     }));
   }
   function confirmed() {
     // Identity matters: a newly attached file can have the same name as the one just sent.
-    update((current) => ({
+    update(current => ({
       ...current,
       text: current.revision === draft.revision && current.text === draft.text ? '' : current.text,
-      attachments: current.attachments.filter((file) => !draft.attachments.includes(file))
+      attachments: current.attachments.filter(file => !draft.attachments.includes(file))
     }));
   }
   return {
@@ -48,8 +48,8 @@ export function useComposer(key: string | undefined) {
     setChatAttachments,
     confirmed,
     reading,
-    startReading: () => count((n) => n + 1),
-    endReading: () => count((n) => n - 1),
+    startReading: () => count(n => n + 1),
+    endReading: () => count(n => n - 1),
     pending: reading > 0 || drafts.size > 0
   };
 }

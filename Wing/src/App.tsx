@@ -552,13 +552,13 @@ export default function App() {
   const sliderGesture = useRef<HTMLInputElement | null>(null);
   function applySection(name: 'tuning' | 'tables', key: string, fields: Record<string, unknown>) {
     projectReads.current.changed(name, key, fields);
-    setBundle((prev: any) => prev?.project?.projectKey === key ? { ...prev, ...fields } : prev);
+    setBundle((prev: any) => (prev?.project?.projectKey === key ? { ...prev, ...fields } : prev));
   }
   const tuningDraft = useTuningDraft(editorKey, projectReads, (result, version) => {
     if (openBundle.current?.project?.projectKey !== editorKey || syncAutoFork(result)) return;
     if (version === projectReads.current.sectionVersion('tuning'))
       applySection('tuning', result.projectKey, { tuning: result.tuning, pins: result.pins });
-    else setBundle((prev: any) => prev?.project?.projectKey === editorKey ? { ...prev, pins: result.pins } : prev);
+    else setBundle((prev: any) => (prev?.project?.projectKey === editorKey ? { ...prev, pins: result.pins } : prev));
   });
   const [tableDrafts, setTableDrafts] = useState(() => new Map<string, Draft>());
   const [tablePoint, setTablePoint] = useState<{ key: string; draft: Draft }>();
@@ -574,9 +574,21 @@ export default function App() {
     [bundle?.discovered, bundle?.tables]
   );
   const [savingTables, setSavingTables] = useState(false);
-  const hasEditorWork = !!(tableDrafts.size || bible.hasDrafts || savingTables || savingModule || tuningDraft.pending ||
-    composer.pending || retroStatus.dirty || retroStatus.busy || agentRunning || projectBusy ||
-    (codeModal && editingModule.current?.base !== sourceEditorDraft) || marks.strokes || marks.pins.length);
+  const hasEditorWork = !!(
+    tableDrafts.size ||
+    bible.hasDrafts ||
+    savingTables ||
+    savingModule ||
+    tuningDraft.pending ||
+    composer.pending ||
+    retroStatus.dirty ||
+    retroStatus.busy ||
+    agentRunning ||
+    projectBusy ||
+    (codeModal && editingModule.current?.base !== sourceEditorDraft) ||
+    marks.strokes ||
+    marks.pins.length
+  );
   useEffect(() => {
     if (!hasEditorWork) return;
     const leave = (e: BeforeUnloadEvent) => {
@@ -669,8 +681,14 @@ export default function App() {
   const shutdownDirty = useRef(hasEditorWork);
   shutdownDirty.current = hasEditorWork;
   const stageDelivery = useStageDelivery({
-    project: activeId, origin: previewOrigin, revision: stageReloadToken, view: editorKey ?? '',
-    socket: wsRef, iframe: mainIframeRef, enabled: !stageDraft && !inRetro, report: notify
+    project: activeId,
+    origin: previewOrigin,
+    revision: stageReloadToken,
+    view: editorKey ?? '',
+    socket: wsRef,
+    iframe: mainIframeRef,
+    enabled: !stageDraft && !inRetro,
+    report: notify
   });
   const liveStage = stageDelivery.current.stage;
   // The previous stage's measurements must not stand in for a new project or preview.
@@ -1079,9 +1097,15 @@ export default function App() {
   }
 
   function applyTitle(session: ProjectReads, sequence: number, project: ProjectMeta) {
-    if (!project?.projectKey || session !== titleReads(project.id) || !session.acceptTitle(sequence, {
-      ...project, projectKey: project.projectKey
-    })) return;
+    if (
+      !project?.projectKey ||
+      session !== titleReads(project.id) ||
+      !session.acceptTitle(sequence, {
+        ...project,
+        projectKey: project.projectKey
+      })
+    )
+      return;
     const { title, updatedAt } = project;
     const fields = { title, ...(updatedAt ? { updatedAt } : {}) };
     setBundle((previous: any) =>
@@ -1089,7 +1113,7 @@ export default function App() {
         ? { ...previous, project: { ...previous.project, ...fields } }
         : previous
     );
-    const update = (item: ProjectMeta) => item.projectKey === project.projectKey ? { ...item, ...fields } : item;
+    const update = (item: ProjectMeta) => (item.projectKey === project.projectKey ? { ...item, ...fields } : item);
     setProjects(previous => previous.map(update));
     setWorkspaceCatalog(previous => ({ ...previous, userProjects: previous.userProjects.map(update) }));
   }
@@ -1250,12 +1274,23 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '保存模块失败');
-      if (editingModule.current !== original || activeIdRef.current !== activeId ||
-          openBundle.current?.project?.projectKey !== original.projectKey || projectReads.current !== session) return;
+      if (
+        editingModule.current !== original ||
+        activeIdRef.current !== activeId ||
+        openBundle.current?.project?.projectKey !== original.projectKey ||
+        projectReads.current !== session
+      )
+        return;
       const target = data.bundle?.project;
       const saved = data.bundle?.sourceFiles?.find((f: any) => f.path === original.path);
-      if (!target?.projectKey || typeof saved?.content !== 'string' || target.id !== data.projectId ||
-          (data.autoForked ? !bundle.project.isTemplate || target.id === activeId : target.projectKey !== original.projectKey))
+      if (
+        !target?.projectKey ||
+        typeof saved?.content !== 'string' ||
+        target.id !== data.projectId ||
+        (data.autoForked
+          ? !bundle.project.isTemplate || target.id === activeId
+          : target.projectKey !== original.projectKey)
+      )
         throw new Error('无法确认文件保存结果，已保留草稿。');
       editingModule.current = { ...original, projectKey: target.projectKey, base: saved.content };
       if (!syncAutoFork(data)) {
@@ -1677,7 +1712,8 @@ export default function App() {
     const owner = openBundle.current?.project;
     const session = projectReads.current;
     if (!projectId || owner?.id !== projectId || !owner?.projectKey || autoHealingRef.current) return;
-    const current = () => session === projectReads.current && openBundle.current?.project?.projectKey === owner.projectKey;
+    const current = () =>
+      session === projectReads.current && openBundle.current?.project?.projectKey === owner.projectKey;
     autoHealingRef.current = true;
     setAutoHealing(true);
     const buildId = beginBuild('heal');
@@ -1756,8 +1792,7 @@ export default function App() {
       }
       if (d.type === 'slot-delivery' && d.stage === liveStage) {
         if (!stageDelivery.current.inbox.acknowledge(liveStage, d.slotId, d.operationId)) return;
-        if (d.state === 'partial' || d.state === 'failed')
-          notify('素材已保存，舞台未能完整应用。可重新载入预览。');
+        if (d.state === 'partial' || d.state === 'failed') notify('素材已保存，舞台未能完整应用。可重新载入预览。');
         return;
       }
       if (d.type === 'ready') {
@@ -1967,7 +2002,8 @@ export default function App() {
             } else if (!inbox.receive(msg)) return;
             const rows = new Map<string, any>((msg.slots ?? [msg]).map((item: any) => [item.slotId, item]));
             setBundle((prev: any) => {
-              if (prev?.project?.id !== curId || (msg.projectKey && prev.project.projectKey !== msg.projectKey)) return prev;
+              if (prev?.project?.id !== curId || (msg.projectKey && prev.project.projectKey !== msg.projectKey))
+                return prev;
               let changed = false;
               const slots = prev.slots.map((slot: any) => {
                 const update = rows.get(slot.id);
@@ -2272,9 +2308,13 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
       if (data.notice) notify(data.notice, 12000);
       const target = data.bundle?.project;
-      if (!target?.projectKey || (data.autoForked
-        ? !bundle.project.isTemplate || target.id !== data.projectId || target.projectKey === editorKey
-        : target.projectKey !== editorKey)) throw Error('无法核实迭代结果，输入已保留');
+      if (
+        !target?.projectKey ||
+        (data.autoForked
+          ? !bundle.project.isTemplate || target.id !== data.projectId || target.projectKey === editorKey
+          : target.projectKey !== editorKey)
+      )
+        throw Error('无法核实迭代结果，输入已保留');
       if (direct) composer.confirmed();
       if (frame && sameMarks()) {
         postToStage({ type: 'marks-clear' });
@@ -2414,9 +2454,11 @@ export default function App() {
 
   function changeTuning(values: Record<string, number>, preset = false) {
     if (!editorKey || activeIdRef.current !== activeId || !bundle.tuning) return;
-    const patch = Object.fromEntries(bundle.tuning.parameters
-      .filter((p: TuningParam) => Object.hasOwn(values, p.key))
-      .map((p: TuningParam) => [p.key, values[p.key]]));
+    const patch = Object.fromEntries(
+      bundle.tuning.parameters
+        .filter((p: TuningParam) => Object.hasOwn(values, p.key))
+        .map((p: TuningParam) => [p.key, values[p.key]])
+    );
     if (!Object.keys(patch).length) return;
     if (!stageDraftRef.current) postToStage({ type: 'tuning-patch', patch });
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -2451,20 +2493,34 @@ export default function App() {
         body: JSON.stringify({ tables, baseTables })
       });
       const data = await response.json();
-      if (!response.ok || !data?.tables || (data.autoForked
-        ? !bundle.project.isTemplate || !data.projectId || data.projectId === id
-        : data.projectId !== id)) {
+      if (
+        !response.ok ||
+        !data?.tables ||
+        (data.autoForked
+          ? !bundle.project.isTemplate || !data.projectId || data.projectId === id
+          : data.projectId !== id)
+      ) {
         const error = Error(data?.error || '保存失败，草稿已保留');
         error.name = data?.code || 'SAVE_FAILED';
         throw error;
       }
       updateTablesDraft(editorKey);
       if (inverse && !data.autoForked)
-        setTablePoint({ key: editorKey, draft: {
-          source: data.tables, base: data.tables, edits: inverse, additions: []
-        } });
-      else setTablePoint(point => point?.key === editorKey ? undefined : point);
-      if (activeIdRef.current !== id || openBundle.current?.project?.projectKey !== editorKey || projectReads.current !== session) {
+        setTablePoint({
+          key: editorKey,
+          draft: {
+            source: data.tables,
+            base: data.tables,
+            edits: inverse,
+            additions: []
+          }
+        });
+      else setTablePoint(point => (point?.key === editorKey ? undefined : point));
+      if (
+        activeIdRef.current !== id ||
+        openBundle.current?.project?.projectKey !== editorKey ||
+        projectReads.current !== session
+      ) {
         if (Array.isArray(data.projects)) setProjects(data.projects);
         notify('已保存上一项目的配表。');
         return;
@@ -4816,7 +4872,12 @@ export default function App() {
                       type="button"
                       data-testid="chat-send"
                       className="btn-primary"
-                      disabled={!editorKey || projectBusy || !!composer.reading || (!chatText.trim() && !(hasMarks && hasMarkNote))}
+                      disabled={
+                        !editorKey ||
+                        projectBusy ||
+                        !!composer.reading ||
+                        (!chatText.trim() && !(hasMarks && hasMarkNote))
+                      }
                       onClick={() => void handleSendIterate()}
                     >
                       {projectBusy ? '构建中…' : hasMarks ? '提交批注' : '发送'}
@@ -4862,10 +4923,17 @@ export default function App() {
                     {tuningDraft.status && (
                       <div role="status">
                         {tuningDraft.status}
-                        {tuningDraft.failed && <button type="button" onClick={() => {
-                          tuningDraft.discard();
-                          void loadProject(activeId, true);
-                        }}>放弃本次调整并重载</button>}
+                        {tuningDraft.failed && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              tuningDraft.discard();
+                              void loadProject(activeId, true);
+                            }}
+                          >
+                            放弃本次调整并重载
+                          </button>
+                        )}
                       </div>
                     )}
                     {(bundle?.tuning?.presets || []).length > 0 && (
@@ -4911,7 +4979,9 @@ export default function App() {
                                 max={param.max}
                                 step={param.step}
                                 value={param.value}
-                                onPointerDown={e => { sliderGesture.current = e.currentTarget; }}
+                                onPointerDown={e => {
+                                  sliderGesture.current = e.currentTarget;
+                                }}
                                 onPointerUp={finishSlider}
                                 onPointerCancel={finishSlider}
                                 onBlur={finishSlider}
@@ -4950,7 +5020,9 @@ export default function App() {
                     revisions={bundle.revisions ?? []}
                     group={bundle.agentChange}
                     dirty={hasEditorWork}
-                    current={() => activeIdRef.current === activeId && openBundle.current?.project?.projectKey === editorKey}
+                    current={() =>
+                      activeIdRef.current === activeId && openBundle.current?.project?.projectKey === editorKey
+                    }
                     canCompare={revision => baselines.some(row => row.revision === revision)}
                     compare={revision => {
                       setUiMode('pro');
@@ -5145,7 +5217,9 @@ export default function App() {
                       <pre style={{ maxHeight: 140, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
                         {bible.conflict || '（空白）'}
                       </pre>
-                      <button type="button" onClick={bible.review}>已核对，保留草稿</button>
+                      <button type="button" onClick={bible.review}>
+                        已核对，保留草稿
+                      </button>
                     </div>
                   )}
                   <textarea

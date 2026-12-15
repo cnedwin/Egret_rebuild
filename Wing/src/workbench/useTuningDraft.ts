@@ -24,7 +24,7 @@ type Lane = {
   error?: string;
   fork?: Receipt;
 };
-const valuesOf = (tuning: Tuning) => Object.fromEntries(tuning.parameters.map((p) => [p.key, p.value]));
+const valuesOf = (tuning: Tuning) => Object.fromEntries(tuning.parameters.map(p => [p.key, p.value]));
 
 // The captured target survives a project switch. Only the originating session may follow a new copy.
 export function useTuningDraft(
@@ -48,7 +48,7 @@ export function useTuningDraft(
     const target = state.target;
     const version = origin.sectionVersion('tuning');
     const values = state.pending;
-    const baseValues = Object.fromEntries(Object.keys(values).map((k) => [k, state.base[k]]));
+    const baseValues = Object.fromEntries(Object.keys(values).map(k => [k, state.base[k]]));
     state.pending = {};
     state.active = values;
     changed();
@@ -69,7 +69,7 @@ export function useTuningDraft(
         : result.projectId === target.id && result.projectKey === target.projectKey;
       if (!correct || !result.tuning?.parameters) throw Error('无法核实调参结果');
       const next = valuesOf(result.tuning);
-      if (Object.keys(values).some((k) => next[k] !== values[k])) throw Error('保存的参数与预期不符');
+      if (Object.keys(values).some(k => next[k] !== values[k])) throw Error('保存的参数与预期不符');
       state.base = next;
       if (result.autoForked) {
         state.fork = result;

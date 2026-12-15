@@ -155,11 +155,11 @@ export const GUIDED_STEPS: { key: GuidedStepKey; label: string; title: string; h
   }
 ];
 
-const GUIDED_ORDER = GUIDED_STEPS.map((step) => step.key);
+const GUIDED_ORDER = GUIDED_STEPS.map(step => step.key);
 
 /** The first step a guided creation has not settled: where the creator comes back to it. */
 function firstOpenGuidedStep(draft: GuidedDraft): GuidedStepKey {
-  return GUIDED_ORDER.find((step) => draft.missing.includes(step)) ?? 'build';
+  return GUIDED_ORDER.find(step => draft.missing.includes(step)) ?? 'build';
 }
 
 /** The step after or before `step`, past a step the draft skips. */
@@ -172,7 +172,7 @@ function guidedNeighbour(step: GuidedStepKey, draft: GuidedDraft, by: 1 | -1): G
 /** The option a step has settled on, one of the creator's own pictures included. */
 function guidedChosen(draft: GuidedDraft, step: GuidedOptionStep) {
   const state = draft.steps[step];
-  return [...state.options, ...state.uploads].find((option) => option.id === state.picked) ?? null;
+  return [...state.options, ...state.uploads].find(option => option.id === state.picked) ?? null;
 }
 
 /**
@@ -216,7 +216,7 @@ export function GuidedWizard({
     return () => window.removeEventListener('keydown', close);
   }, [zoomed]);
   const base = `/api/guided/${draft.id}`;
-  const step = GUIDED_STEPS.find((item) => item.key === view)!;
+  const step = GUIDED_STEPS.find(item => item.key === view)!;
   const optionStep = view !== 'doc' && view !== 'build' ? (view as GuidedOptionStep) : null;
   const state = optionStep ? draft.steps[optionStep] : null;
   const pictureStep = view === 'style' || view === 'hero' || view === 'cast';
@@ -259,7 +259,7 @@ export function GuidedWizard({
     const following = guidedNeighbour(view, next, 1);
     show(following, next);
     if (following !== 'build' && following !== 'doc' && !next.steps[following].options.length) {
-      const wait = GUIDED_STEPS.find((item) => item.key === following)!.wait;
+      const wait = GUIDED_STEPS.find(item => item.key === following)!.wait;
       const data = await send(`${base}/generate`, { step: following }, wait);
       if (data) show(following, data.draft);
     }
@@ -286,7 +286,7 @@ export function GuidedWizard({
         data-testid={`guided-option-${option.id}`}
         className={`guided-option ${active ? 'active' : ''} ${pictureStep ? 'pictured' : ''}`}
         onClick={pick}
-        onKeyDown={(e) => {
+        onKeyDown={e => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             pick();
@@ -302,7 +302,7 @@ export function GuidedWizard({
                 className="guided-zoom-button"
                 aria-label={`放大查看${option.name}`}
                 title="放大查看"
-                onClick={(e) => {
+                onClick={e => {
                   e.stopPropagation();
                   setZoomed(option);
                 }}
@@ -320,7 +320,7 @@ export function GuidedWizard({
         {option.desc && <span>{option.desc}</span>}
         {option.palette && option.palette.length > 0 && (
           <span className="guided-swatches" aria-label="配色">
-            {option.palette.map((color) => (
+            {option.palette.map(color => (
               <i key={color} style={{ background: color }} />
             ))}
           </span>
@@ -329,7 +329,7 @@ export function GuidedWizard({
         {option.controls && <span>操作：{option.controls}</span>}
         {view === 'music' &&
           (option.audioUrl ? (
-            <audio controls preload="none" src={option.audioUrl} onClick={(e) => e.stopPropagation()} />
+            <audio controls preload="none" src={option.audioUrl} onClick={e => e.stopPropagation()} />
           ) : (
             <span className="guided-option-blank">没有生成试听</span>
           ))}
@@ -388,7 +388,7 @@ export function GuidedWizard({
                 className="field-input"
                 value={docTitle}
                 maxLength={24}
-                onChange={(e) => setDocTitle(e.target.value)}
+                onChange={e => setDocTitle(e.target.value)}
                 aria-label="游戏名"
               />
               <textarea
@@ -396,13 +396,13 @@ export function GuidedWizard({
                 className="field-textarea"
                 rows={14}
                 value={docText}
-                onChange={(e) => setDocText(e.target.value)}
+                onChange={e => setDocText(e.target.value)}
                 aria-label="设定文档"
               />
               <div className="guided-cast-line">
                 主角：{draft.doc.hero.name || '—'}
                 {draft.doc.others.length
-                  ? `；其他主要角色：${draft.doc.others.map((other) => other.name).join('、')}`
+                  ? `；其他主要角色：${draft.doc.others.map(other => other.name).join('、')}`
                   : '；没有其他主要角色，将跳过「其他角色」这一步'}
               </div>
             </div>
@@ -450,7 +450,7 @@ export function GuidedWizard({
           {references.length > 0 && (
             <div className="guided-references">
               你附上的参考图：
-              {references.map((option) => (
+              {references.map(option => (
                 <img key={option.id} src={option.imageUrl} alt={option.desc} title={option.desc} />
               ))}
             </div>
@@ -468,7 +468,7 @@ export function GuidedWizard({
                     : '补充要求（可选）：比如「主角换成女孩」「颜色再明亮一些」'
                 }
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={e => setNotes(e.target.value)}
               />
               <div className="guided-extra-actions">
                 <label className="guided-upload">
@@ -479,7 +479,7 @@ export function GuidedWizard({
                     multiple
                     accept="image/png,image/jpeg,image/webp,image/gif"
                     data-testid="guided-upload"
-                    onChange={async (e) => {
+                    onChange={async e => {
                       const files = Array.from(e.target.files || []);
                       e.target.value = '';
                       await addPictures(files);

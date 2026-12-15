@@ -70,7 +70,7 @@ export function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on('data', (chunk) => {
+    req.on('data', chunk => {
       size += chunk.length;
       if (size > limitBytes) {
         reject(new Error('Request payload too large'));
@@ -140,10 +140,10 @@ export function serveStaticFile(res, filePath, cacheControl = 'no-store') {
 }
 
 /**
- * Serves a file of a build's film, a part of it when the request asks for a range, as a video player seeking in a clip
- * does. The file does not change once written, and is cached for a day.
+ * Immutable build films can be cached for a day. Mutable live media must opt out of caching,
+ * including when the player probes a two-byte range before decoding.
  */
-export function serveRangedFile(req, res, filePath) {
+export function serveRangedFile(req, res, filePath, cacheControl = 'private, max-age=86400') {
   let size;
   try {
     const stat = fs.statSync(filePath);
@@ -155,7 +155,7 @@ export function serveRangedFile(req, res, filePath) {
   }
   const headers = {
     'Content-Type': MIME_MAP[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': 'private, max-age=86400',
+    'Cache-Control': cacheControl,
     'Accept-Ranges': 'bytes'
   };
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
@@ -176,7 +176,7 @@ export function serveRangedFile(req, res, filePath) {
   } else {
     res.writeHead(200, { ...headers, 'Content-Length': size });
   }
-  if (req.method === 'HEAD') {
+  if (req.method === 'HEAD' || size === 0) {
     res.end();
     return;
   }

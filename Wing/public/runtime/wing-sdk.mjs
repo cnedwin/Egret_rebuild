@@ -4725,8 +4725,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const before = new Map(shown.map(([id]) => [id, slotSource(id, true)]));
     const previous = modelVersions.get(slotId);
     if (revision && isModelUrl(url)) {
-      if (revision !== previous?.revision || slots[slotId] !== url)
-        modelVersions.set(slotId, { slotId, revision });
+      if (revision !== previous?.revision || slots[slotId] !== url) modelVersions.set(slotId, { slotId, revision });
     } else if (slots[slotId] !== url) modelVersions.delete(slotId);
     const version = modelVersions.get(slotId);
     slots[slotId] = url;

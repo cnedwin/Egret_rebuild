@@ -49,7 +49,18 @@ function available(t: Tables) {
   );
 }
 
-export function TableEditor({ projectId, template, blocked, tables, disk, draft, revert, update, save, reload }: Props) {
+export function TableEditor({
+  projectId,
+  template,
+  blocked,
+  tables,
+  disk,
+  draft,
+  revert,
+  update,
+  save,
+  reload
+}: Props) {
   const source = draft?.source ?? tables;
   const [table, setTable] = useState(''),
     [row, setRow] = useState(0);
@@ -241,9 +252,10 @@ export function TableEditor({ projectId, template, blocked, tables, disk, draft,
     setWaiting(true);
     try {
       // Only value edits have a reversible cell diff. Never remove a newly referenced row or table.
-      const inverse = !state.additions.length && Object.keys(preview.tables).every(name => Object.hasOwn(state.base, name))
-        ? Object.fromEntries(preview.changes.map(change => [change.key, String(change.before)]))
-        : undefined;
+      const inverse =
+        !state.additions.length && Object.keys(preview.tables).every(name => Object.hasOwn(state.base, name))
+          ? Object.fromEntries(preview.changes.map(change => [change.key, String(change.before)]))
+          : undefined;
       await save(preview.tables, state.base, inverse);
       setReason('');
       setPrompt('');

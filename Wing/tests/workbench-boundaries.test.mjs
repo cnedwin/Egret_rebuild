@@ -33,7 +33,7 @@ test('the browser can use only the portable Wing game helpers, with no native or
       'retro-motion-direction',
       'motionforge/lib/atlas',
       'motionforge/lib/pose'
-    ].map((name) => 'server/' + name + '.mjs')
+    ].map(name => 'server/' + name + '.mjs')
   );
   const inputs = await graph(['src/main.tsx'], 'browser');
   for (const [file, mod] of Object.entries(inputs)) {
@@ -66,7 +66,7 @@ test('the commit journal, work scheduler and live transport have no dependency o
   }
   for (const folder of ['project', 'workspace', 'workbench']) {
     const dir = path.join(wing, 'server', folder);
-    for (const filename of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs'))) {
+    for (const filename of fs.readdirSync(dir).filter(x => x.endsWith('.mjs'))) {
       const text = fs.readFileSync(path.join(dir, filename), 'utf8');
       assert.doesNotMatch(text, /(?:from\s+|import\(\s*)['"]\.\.\/index\.mjs['"]/, filename);
     }

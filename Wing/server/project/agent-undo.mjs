@@ -13,9 +13,9 @@ const conflict = () => {
     code: 'PROJECT_CONFLICT'
   });
 };
-const encode = (bytes) => (bytes === null ? null : Buffer.from(bytes).toString('base64'));
-const decode = (value) => (value === null ? null : Buffer.from(value, 'base64'));
-const seal = (text) => createHash('sha256').update(text).digest('hex');
+const encode = bytes => (bytes === null ? null : Buffer.from(bytes).toString('base64'));
+const decode = value => (value === null ? null : Buffer.from(value, 'base64'));
+const seal = text => createHash('sha256').update(text).digest('hex');
 
 // A later level may use a computed path to a new asset. Require the complete authored tree
 // to match the corresponding side, including newly created files, rather than guessing imports.
@@ -65,7 +65,7 @@ function latest(db, full = false) {
 }
 
 export function agentChange(dir) {
-  return readLedger(dir, (db) => {
+  return readLedger(dir, db => {
     const row = latest(db);
     return row ? { operationId: row.id, seq: row.seq, direction: row.direction, files: JSON.parse(row.files) } : null;
   });
@@ -151,9 +151,9 @@ export function commitAgentEdit(dir, { agentIntent = {}, inputProof, ...plan }) 
 }
 
 export function applyAgentChange(dir, request, verify) {
-  const matches = (row) =>
+  const matches = row =>
     row && row.id === request?.operationId && row.direction === request.direction && row.seq === request.seq;
-  const row = readLedger(dir, (db) => latest(db, true));
+  const row = readLedger(dir, db => latest(db, true));
   if (!matches(row)) conflict();
   const inverse = row.direction === 'undo';
   const changes = Object.create(null);
@@ -168,7 +168,11 @@ export function applyAgentChange(dir, request, verify) {
     ledger: {
       before(db) {
         const active = latest(db, true);
-        if (!matches(active) || active.digest !== row.digest || agentInputProof(dir) !== (inverse ? row.edited : row.original))
+        if (
+          !matches(active) ||
+          active.digest !== row.digest ||
+          agentInputProof(dir) !== (inverse ? row.edited : row.original)
+        )
           conflict();
       },
       after(db, seq) {

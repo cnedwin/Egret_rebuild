@@ -223,7 +223,7 @@ export function ProjectHub({
                           onSubmit={async event => {
                             event.preventDefault();
                             if (await onRename(renaming.id, renaming.title, renaming.projectKey))
-                              setRenaming(current => current === renaming ? null : current);
+                              setRenaming(current => (current === renaming ? null : current));
                           }}
                         >
                           <input
@@ -275,7 +275,9 @@ export function ProjectHub({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setRenaming({ id: project.id, title: project.title, projectKey: project.projectKey })}
+                        onClick={() =>
+                          setRenaming({ id: project.id, title: project.title, projectKey: project.projectKey })
+                        }
                       >
                         重命名
                       </button>

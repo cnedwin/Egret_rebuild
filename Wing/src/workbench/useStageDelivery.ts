@@ -25,7 +25,7 @@ export function useStageDelivery({ project, origin, revision, view, socket, ifra
     }
     const inbox = new SlotInbox(
       project,
-      (command) => {
+      command => {
         if (enabled && origin)
           iframe.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...command }, origin);
       },

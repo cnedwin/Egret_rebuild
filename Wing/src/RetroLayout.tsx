@@ -62,9 +62,7 @@ export function RetroLayout({
   onRefresh
 }: Props) {
   const [saved] = useState(() =>
-    memory?.layout && JSON.stringify(memory.layout.history.draft) === JSON.stringify(layout)
-      ? memory.layout
-      : undefined
+    memory?.layout && JSON.stringify(memory.layout.history.draft) === JSON.stringify(layout) ? memory.layout : undefined
   );
   const [base, setBase] = useState(layout);
   const [history, update] = useState(() => saved?.history ?? startHistory(layout));
@@ -347,7 +345,10 @@ export function RetroLayout({
       const data = await response.json();
       if (response.status === 409 && data.code === 'LAYOUT_CONFLICT') conflict(true);
       if (!response.ok) throw Error(data.error || '布局保存失败');
-      if (!data.layout || (data.autoForked ? !project.isTemplate || data.projectId === project.id : data.projectId !== project.id))
+      if (
+        !data.layout ||
+        (data.autoForked ? !project.isTemplate || data.projectId === project.id : data.projectId !== project.id)
+      )
         throw Error('无法核实保存目标，布局草稿已保留。');
       conflict(false);
       setBase(data.layout);

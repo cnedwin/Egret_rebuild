@@ -52,7 +52,7 @@ export async function generateSound({ target, slot, body, byok, operationId = ra
       const { before, after } = readProject(dir, () => {
         const before = fs.readFileSync(path.join(dir, 'slots.json'));
         const doc = projectSlots(dir, projectId);
-        const actual = doc.slots.find((row) => row.id === slotId);
+        const actual = doc.slots.find(row => row.id === slotId);
         if (!isDeepStrictEqual(slot, actual)) conflict('生成期间音频槽位已更改，未覆盖新内容。');
         Object.assign(actual, {
           prompt,

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Worker, workerData, parentPort, isMainThread } from 'node:worker_threads';
 import { validSegment } from '../project-modules.mjs';
 
-const digest = (data) => createHash('sha256').update(data).digest('hex');
+const digest = data => createHash('sha256').update(data).digest('hex');
 const fail = (message, code = 'PROJECT_CONFLICT') => {
   throw Object.assign(new Error(message), { status: 409, code });
 };
@@ -50,7 +50,7 @@ function access(dir, run, writer = false) {
     );
     // Keep an OS-backed ownership lock across BOTH transactions. A reader seeing the
     // durable intent may recover it only after the live writer has exited or finished.
-    const guard = (fn) => {
+    const guard = fn => {
       const ownership = new DatabaseSync(path.join(folder, key + '.guard'), { timeout: isMainThread ? 60 : 1500 });
       try {
         return transaction(ownership, 'EXCLUSIVE', fn);
@@ -91,15 +91,14 @@ function inspect(root, file) {
 export function projectBytes(dir, file) {
   return inspect(fs.realpathSync.native(dir), file).bytes;
 }
-export const projectJson = (value) => JSON.stringify(value, null, 2) + '\n';
+export const projectJson = value => JSON.stringify(value, null, 2) + '\n';
 
-const bytes = (value) =>
+const bytes = value =>
   value === null ? null : typeof value === 'string' || value instanceof Uint8Array ? Buffer.from(value) : changed();
 const equal = (a, b) => (a === null || b === null ? a === b : a.equals(b));
-const hash = (b) => (b === null ? null : digest(b));
-const manifest = (rows) =>
-  digest(JSON.stringify(rows.map((r) => [r.file, hash(r.previous), hash(r.candidate), r.mode])));
-const pending = (db) => db.prepare("SELECT * FROM operations WHERE state='prepared'").get();
+const hash = b => (b === null ? null : digest(b));
+const manifest = rows => digest(JSON.stringify(rows.map(r => [r.file, hash(r.previous), hash(r.candidate), r.mode])));
+const pending = db => db.prepare("SELECT * FROM operations WHERE state='prepared'").get();
 const lookup = (db, id) => db.prepare('SELECT * FROM operations WHERE id=?').get(id);
 function receipt(row, replayed = true) {
   if (!row) return null;
@@ -153,7 +152,7 @@ function recover(db, root, key) {
   const rows = db
     .prepare('SELECT * FROM originals WHERE op=? ORDER BY rowid')
     .all(op.id)
-    .map((row) => ({ ...row, previous: bytes(row.previous), candidate: bytes(row.candidate) }));
+    .map(row => ({ ...row, previous: bytes(row.previous), candidate: bytes(row.candidate) }));
   if (identity(root) !== key || !rows.length || manifest(rows) !== op.manifest) blocked();
   for (const row of rows) {
     const current = inspect(root, row.file).bytes;
@@ -190,22 +189,22 @@ export function readLedger(dir, fn) {
 }
 
 export const readProject = (dir, readSync) => readLedger(dir, () => readSync());
-export const projectSequence = (dir) =>
+export const projectSequence = dir =>
   readLedger(
     dir,
-    (db) => db.prepare("SELECT IFNULL(MAX(seq),0) AS seq FROM operations WHERE state='committed'").get().seq
+    db => db.prepare("SELECT IFNULL(MAX(seq),0) AS seq FROM operations WHERE state='committed'").get().seq
   );
 export async function projectReceipt(dir, id) {
-  return readLedger(dir, (db) => receipt(lookup(db, id)));
+  return readLedger(dir, db => receipt(lookup(db, id)));
 }
 export function latestProjectReceipts(dir, kind) {
-  return readLedger(dir, (db) =>
+  return readLedger(dir, db =>
     db
       .prepare(
         "SELECT * FROM operations WHERE seq IN (SELECT max(seq) FROM operations WHERE kind=? AND state='committed' GROUP BY item) ORDER BY seq"
       )
       .all(kind)
-      .map((row) => receipt(row))
+      .map(row => receipt(row))
   );
 }
 
