@@ -56,13 +56,33 @@ test('the Windows six-part plan runs every file and studio selection exactly onc
   assert.ok(named.length > 0);
 });
 
+const journeys = ['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs', 'asset-slots.test.mjs'];
+
 test('software rendering budgets separate the four long workbench browser journeys', () => {
-  const journeys = ['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs', 'asset-slots.test.mjs'];
   for (const total of [1, 2, 3, 4, 6]) {
     const parts = planParts(total);
     const owners = journeys.map(file => parts.findIndex(part => part.units.some(unit => unit.file === file)));
     assert.ok(owners.every(owner => owner >= 0));
     assert.equal(new Set(owners).size, Math.min(total, journeys.length), JSON.stringify(owners));
+  }
+});
+
+test('the live asset list and download checks spread across the four and six CI runners', () => {
+  const added = ['asset-window.test.mjs', 'work-progress.test.mjs'];
+  const paths = [...new Set([...files, ...added])];
+  for (const total of [4, 6]) {
+    const parts = planParts(total, paths);
+    const owners = [...journeys, ...added].map(file =>
+      parts.findIndex(part => part.units.some(unit => unit.file === file))
+    );
+    assert.ok(owners.every(owner => owner >= 0));
+    assert.notEqual(owners.at(-1), owners.at(-2), JSON.stringify(owners));
+    if (total === 6) assert.equal(new Set(owners).size, 6, JSON.stringify(owners));
+    for (const file of added) {
+      const units = parts.flatMap(part => part.units.filter(unit => unit.file === file));
+      assert.equal(units.length, 1);
+      assert.ok(units[0].seconds > 4, file);
+    }
   }
 });
 

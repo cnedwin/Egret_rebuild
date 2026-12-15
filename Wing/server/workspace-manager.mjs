@@ -227,10 +227,10 @@ export class WorkspaceManager {
     }
   }
 
-  constructor({ templatesRoot, protectTemplates = true }) {
+  constructor({ templatesRoot, protectTemplates = true, homeDir }) {
     this.templatesRoot = path.resolve(templatesRoot);
     this.protectTemplates = protectTemplates;
-    this.homeDir = getUserWingHome();
+    this.homeDir = getUserWingHome(homeDir);
     this.configFile = path.join(this.homeDir, 'workspace.json');
 
     const defaultProjectsRoot = path.join(this.homeDir, 'projects');

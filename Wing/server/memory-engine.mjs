@@ -47,8 +47,8 @@ function validReplay(clip, projectId) {
   }
 }
 
-export function getUserWingHome() {
-  const dir = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+export function getUserWingHome(homeDir) {
+  const dir = homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -133,10 +133,10 @@ function collectModularSrcFiles(projectDir) {
 }
 
 export class MemoryEngine {
-  constructor(gamesRoot, resolveProjectDir = null) {
+  constructor(gamesRoot, resolveProjectDir = null, homeDir) {
     this.gamesRoot = gamesRoot;
     this.resolveProjectDirFn = resolveProjectDir;
-    this.homeDir = getUserWingHome();
+    this.homeDir = getUserWingHome(homeDir);
     this.tasteFile = path.join(this.homeDir, 'taste-profile.json');
     this.globalSparksFile = path.join(this.homeDir, 'global-sparks.json');
     if (!fs.existsSync(this.tasteFile)) {

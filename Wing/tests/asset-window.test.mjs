@@ -20,11 +20,17 @@ test('large asset lists release distant media, keep focused controls and yield s
   process.env.EGRET_WING_HOME = path.join(root, 'home');
   let app, browser;
   t.after(async () => {
-    await browser?.close();
-    await app?.close();
-    if (before === undefined) delete process.env.EGRET_WING_HOME;
-    else process.env.EGRET_WING_HOME = before;
-    fs.rmSync(root, { recursive: true, force: true });
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await app?.close();
+      } finally {
+        if (before === undefined) delete process.env.EGRET_WING_HOME;
+        else process.env.EGRET_WING_HOME = before;
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    }
   });
   const gamesRoot = path.join(root, 'games');
   const projectId = 'five-lanterns';
@@ -60,25 +66,39 @@ test('large asset lists release distant media, keep focused controls and yield s
   const frame = () => stage.evaluate(() => window.__wingController.runtime.frameCount);
   const first = await frame();
   assert.ok(first > 0);
-  const sample = () =>
-    stage.evaluate(
-      () =>
-        new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(Error('stage stopped reporting')), 30000);
-          let previous;
-          function observe(event) {
-            const d = event.detail;
-            if (d?.type !== 'telemetry') return;
-            if (previous !== undefined) {
-              window.removeEventListener('wing-stage-event', observe);
-              clearTimeout(timer);
-              resolve(d.frame - previous);
-            }
-            previous = d.frame;
-          }
-          window.addEventListener('wing-stage-event', observe);
-        })
-    );
+  // Start observing before the tab click. A slow compositor may otherwise
+  // consume two reports before Playwright gets to inspect the first image.
+  const observe = editing =>
+    stage.evaluateHandle(expected => {
+      const frames = [];
+      function record(event) {
+        const d = event.detail;
+        const runtime = window.__wingController.runtime;
+        if (d?.type !== 'telemetry' || !!runtime.browsingAssets !== expected || d.paused || d.replaying) return;
+        frames.push(d.frame);
+        if (frames.length === 2) stop();
+      }
+      function stop() {
+        window.removeEventListener('wing-stage-event', record);
+      }
+      window.addEventListener('wing-stage-event', record);
+      return frames;
+    }, editing);
+  async function sample(probe) {
+    try {
+      const ready = await stage.waitForFunction(
+        frames => frames.length === 2 && { gap: frames[1] - frames[0] },
+        probe,
+        { timeout: 30000, polling: 100 }
+      );
+      const result = await ready.jsonValue();
+      await ready.dispose();
+      return result.gap;
+    } finally {
+      await probe.dispose();
+    }
+  }
+  const editingProbe = await observe(true);
   const started = performance.now();
   await page.getByTestId('dock-tab-assets').click();
   const pane = page.getByTestId('codirector-desk').locator('.scroll-pane');
@@ -97,7 +117,7 @@ test('large asset lists release distant media, keep focused controls and yield s
   );
   const motion = page.getByTestId('slot-motionforge-preview-actor');
   await motion.waitFor();
-  const editing = await sample();
+  const editing = await sample(editingProbe);
   assert.equal(await bottom.count(), 0, 'the last picture must not start loading at the top');
   assert.ok(controls > 0 && controls < 16, 'offscreen forms are detached');
   const provider = await top.locator('..').locator('select').elementHandle();
@@ -134,10 +154,11 @@ test('large asset lists release distant media, keep focused controls and yield s
   await bottom.scrollIntoViewIfNeeded();
   assert.ok(await bottom.evaluate(node => node.getBoundingClientRect().right <= innerWidth));
   assert.ok((await frame()) > first, 'the game continues to run while browsing');
+  const normalProbe = await observe(false);
   await page.getByTestId('dock-tab-chat').click();
   await bottom.waitFor({ state: 'detached' });
-  const restored = await sample();
-  assert.ok(editing > restored, 'the stage restores normal reporting after leaving the asset tab');
+  const restored = await sample(normalProbe);
+  assert.deepEqual([editing, restored], [36, 12], 'the stage restores normal reporting after leaving the asset tab');
   t.diagnostic(JSON.stringify({ editing, restored }));
 
   // Hold two requests without accessing a provider. Directly scroll to the

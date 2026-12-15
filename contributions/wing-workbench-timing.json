@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/tests/workbench-server.mjs",
+      "originRole": "First-party isolated Wing test server and request timing for the separate browser driver. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/workbench-interaction.mjs",
+      "originRole": "First-party Wing browser controls for trusted input, independent click and response diagnostics, and server observations. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+
+const now = () => performance.timeOrigin + performance.now();
+
+// The target also exists in the unfiltered list. Wait for the search result
+// itself before measuring the time to click a stable button.
+export async function filterWorkbenchSlot(page, slot, timeout) {
+  const start = now();
+  await page.getByTestId('asset-search-input').fill(slot, { timeout });
+  const remaining = timeout - (now() - start);
+  assert.ok(remaining > 0, 'No time left to verify the slot filter');
+  const match = await page.waitForFunction(
+    id => {
+      const buttons = document.querySelectorAll('[data-testid^="btn-gen-"]');
+      return (
+        document.querySelector('[data-testid="asset-search-input"]')?.value === id &&
+        buttons.length === 1 &&
+        buttons[0].dataset.testid === 'btn-gen-' + id &&
+        buttons[0].checkVisibility({ visibilityProperty: true })
+      );
+    },
+    slot,
+    { timeout: remaining }
+  );
+  await match.dispose();
+}
+
+// Capture in the workbench document, before React handles the click. Reporting
+// through a binding preserves the input even if the renderer stops responding.
+export async function watchWorkbench(t, page, app) {
+  let active;
+  await page.exposeBinding('__wingInput', ({ frame }, event) => {
+    if (frame === page.mainFrame()) active?.(event);
+  });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      window.addEventListener(
+        type,
+        event => {
+          const target = event.target.closest?.('button')?.dataset.testid;
+          void window.__wingInput({
+            type,
+            target,
+            trusted: event.isTrusted,
+            at: performance.timeOrigin + performance.now()
+          });
+        },
+        true
+      );
+    }
+  });
+
+  async function click(button, { label, testId, endpoint, timeout = 30_000 }) {
+    const input = [],
+      requests = [],
+      server = [];
+    const start = now();
+    const elapsed = (at = now()) => Math.round(at - start);
+    const match = req => req.method() === 'POST' && req.url() === app.url + endpoint;
+    const posted = req => {
+      if (match(req)) requests.push(elapsed());
+    };
+    const stop = app?.onTiming(e => {
+      if (e.endpoint === endpoint) server.push({ ...e, at: elapsed(e.at) });
+    });
+    active = ({ at, ...event }) => input.push({ ...event, at: elapsed(at) });
+    let acknowledged, answered, browserStart, lag;
+    if (endpoint) page.on('request', posted);
+    try {
+      // Register the response first. Both deadlines run concurrently. A response
+      // timeout alone cannot tell a disabled button from one behind an overlay.
+      const reply =
+        endpoint &&
+        page
+          .waitForResponse(r => match(r.request()), { timeout })
+          .then(r => {
+            answered = elapsed();
+            const { startTime } = r.request().timing();
+            if (startTime > 0) browserStart = elapsed(startTime);
+            return r;
+          });
+      const gesture = button.click({ timeout }).then(() => {
+        acknowledged = elapsed();
+      });
+      const [action, network] = await Promise.allSettled([gesture, reply]);
+      const errors = [];
+      for (const outcome of [action, network]) {
+        if (outcome.status === 'rejected') {
+          t.diagnostic(label + ' ' + outcome.reason.message);
+          errors.push(outcome.reason);
+        }
+      }
+      if (errors.length > 1) throw new AggregateError(errors, label + ' click and response both failed');
+      if (errors.length) throw errors[0];
+
+      assert.deepEqual(
+        input.map(e => e.type),
+        ['pointerdown', 'pointerup', 'click'],
+        label + ' pointer sequence'
+      );
+      assert.ok(
+        input.every(e => e.trusted && (!testId || e.target === testId)),
+        label + ' trusted target'
+      );
+      if (endpoint) {
+        // The round trip also drains earlier timing events from this IPC channel.
+        lag = await app.serviceLag(timeout - (now() - start));
+        assert.equal(requests.length, 1, label + ' issues exactly one POST');
+        const phases = endpoint.endsWith('/generate')
+          ? ['request', 'generating', 'generated', 'finish']
+          : ['request', 'finish'];
+        assert.deepEqual(
+          server.map(e => e.phase),
+          phases,
+          label + ' server phases'
+        );
+        assert.ok(
+          server.every(e => e.id === server[0].id),
+          label + ' one HTTP request'
+        );
+        assert.equal(server.at(-1).status, network.value.status());
+        assert.equal(network.value.status(), 200);
+      }
+      return { response: network.value, elapsed };
+    } finally {
+      active = undefined;
+      stop?.();
+      if (endpoint) page.off('request', posted);
+      const trace = { input, clickAcknowledged: acknowledged ?? 'missing' };
+      if (endpoint)
+        Object.assign(trace, {
+          browserStart,
+          postObserved: requests,
+          server,
+          responseObserved: answered ?? 'missing',
+          lag
+        });
+      t.diagnostic(label + ' (ms) ' + JSON.stringify(trace));
+    }
+  }
+  return { click };
+}
