@@ -53,6 +53,11 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/tests/git-environment.mjs",
+      "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/tests/git-routes.test.mjs",
       "originRole": "First-party Wing local Git versions, isolated previews, restoration and regression checks. AI-assisted, Apache-2.0.",
       "criticalComment": true

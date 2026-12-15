@@ -5,14 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { isolateGit } from './git-environment.mjs';
 import { createGitCopies } from '../server/project/git-copies.mjs';
 import { sendJson, serveStaticFile } from '../server/workbench/http.mjs';
 import { WorkspaceManager, projectKey } from '../server/workspace-manager.mjs';
 
 // Real commits are confined to temporary repositories even if this process came from a Git hook.
-for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
-process.env.GIT_CONFIG_GLOBAL = os.devNull;
-process.env.GIT_CONFIG_NOSYSTEM = '1';
+isolateGit();
 
 function fixture(t) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-git-copies-')));

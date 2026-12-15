@@ -5,12 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { isolateGit } from './git-environment.mjs';
 import { gitVersionFiles, listGitVersions, saveGitVersion } from '../server/project/git-versions.mjs';
 
 // Real repositories, isolated from a contributor's credentials, filters, editor and global hook settings.
-for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
-process.env.GIT_CONFIG_NOSYSTEM = '1';
-process.env.GIT_CONFIG_GLOBAL = os.devNull;
+isolateGit();
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Wing Local Test';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'test@example.invalid';
 

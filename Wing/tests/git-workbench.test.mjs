@@ -5,14 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { isolateGit } from './git-environment.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
 // Neither the fixture nor its child server should inherit the caller's repository or global hooks.
-for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
-process.env.GIT_CONFIG_NOSYSTEM = '1';
-process.env.GIT_CONFIG_GLOBAL = os.devNull;
+isolateGit();
 
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'Game Studio';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'studio@example.invalid';
