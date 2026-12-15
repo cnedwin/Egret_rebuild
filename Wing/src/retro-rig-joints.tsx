@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LayerSheet } from './retro-rig-layers';
 import { base64 } from './retro-rig-import';
 import {
+  changeBend,
   editMarker,
   markerLabel,
   readGuides,
@@ -33,10 +35,16 @@ type Picture = Size & { data: string; url: string; name: string };
 type Gesture = { id: number; name: Marker; view: Size; x: number; y: number; start: Prepared };
 
 export function SingleArtwork({
+  onPreview,
+  projectId,
+  projectKey,
   busy,
   prepared,
   update
 }: {
+  onPreview: (showing: boolean) => void;
+  projectId: string;
+  projectKey: string;
   busy: boolean;
   prepared: Prepared | null;
   update: (next: Prepared | null) => void;
@@ -44,6 +52,16 @@ export function SingleArtwork({
   const [image, setImage] = useState<Picture | null>(null);
   const [estimate, setEstimate] = useState<Prepared | null>(null);
   const [seams, showSeams] = useState(false);
+  const [prior, keepPrior] = useState<Prepared | null>(null);
+  const [preview, setPreview] = useState<Prepared | null>(null);
+  const showing = !!prepared && prepared === preview;
+  useEffect(() => {
+    if (!showing && preview) setPreview(null);
+  }, [showing, preview]);
+  useLayoutEffect(() => {
+    onPreview(showing);
+    return () => onPreview(false);
+  }, [showing, onPreview]);
   const [reviewSides, setReviewSides] = useState<('left' | 'right')[]>([]);
   const firstSeam = reviewSides[0] === 'right' ? 'right0' : 'left0';
   const [pending, setPending] = useState(false);
@@ -59,6 +77,21 @@ export function SingleArtwork({
     ? seamMarkers(guides, Math.round(joints!.body![0]))
     : (joints ?? {});
   const point = markers[current];
+  const add = guides && prepared ? changeBend(prepared, current, 1) : undefined;
+  const remove = guides && prepared ? changeBend(prepared, current, -1) : undefined;
+  const focusBend = useRef<Marker | null>(null);
+  useLayoutEffect(() => {
+    const target = focusBend.current;
+    if (!target) return;
+    focusBend.current = null;
+    board.current?.querySelector<HTMLButtonElement>('[data-joint="' + target + '"]')?.focus({ preventScroll: true });
+  }, [prepared]);
+  function bend(next: ReturnType<typeof changeBend>) {
+    if (!next || busy || drag.current) return;
+    update(next.prepared);
+    select(next.current);
+    focusBend.current = next.current;
+  }
   const names = Object.keys(markers) as Marker[];
   useEffect(
     () => () => {
@@ -80,6 +113,7 @@ export function SingleArtwork({
     try {
       let picture = image;
       if (files) {
+        keepPrior(null);
         setImage(null);
         setEstimate(null);
         setReviewSides([]);
@@ -105,6 +139,7 @@ export function SingleArtwork({
         side => guides && Array.isArray(result.reviewSides) && result.reviewSides.includes(side)
       );
       const next = { data: picture.data, joints: positions, guides };
+      keepPrior(null);
       setEstimate(next);
       setReviewSides(weak);
       showSeams(!!guides);
@@ -179,7 +214,21 @@ export function SingleArtwork({
       }}
     >
       <div className="rr-single-stage" aria-label="原画和关节位置">
-        {image ? (
+        {showing ? (
+          <LayerSheet
+            key={projectKey}
+            draft={prepared}
+            projectId={projectId}
+            projectKey={projectKey}
+            busy={busy}
+            accept={next => {
+              keepPrior(prepared);
+              update({ ...prepared, guides: next, reviewed: false });
+              select('left0');
+              showSeams(true);
+            }}
+          />
+        ) : image ? (
           <div className="rr-single-plate">
             <div
               ref={board}
@@ -304,7 +353,7 @@ export function SingleArtwork({
         <div role="status" aria-live="polite">
           {pending ? (
             '正在估算关节位置…'
-          ) : point ? (
+          ) : showing ? null : point ? (
             <>
               <strong>{markerLabel(current)}</strong>　X {point[0]}　Y {point[1]}
             </>
@@ -315,7 +364,38 @@ export function SingleArtwork({
             {failure}
           </small>
         )}
-        {joints && (
+        {prepared && (
+          <button
+            type="button"
+            data-testid="retro-layer-preview"
+            aria-pressed={showing}
+            disabled={busy || pending}
+            onClick={() => setPreview(showing ? null : prepared)}
+          >
+            {showing ? '返回原画校正' : '预览切层'}
+          </button>
+        )}
+        {prior && prepared && !showing && (
+          <button
+            type="button"
+            data-testid="retro-cut-revert"
+            disabled={busy}
+            onClick={() => {
+              update(prior);
+              keepPrior(null);
+              showSeams(true);
+              select('left0');
+            }}
+          >
+            恢复采用前的分界和关节
+          </button>
+        )}
+        {showing && (
+          <small>
+            点选图层放大，再点返回。按各自范围缩放。检查肩甲、腰带与袖口是否分给了正确的图层。预览不写入工程。
+          </small>
+        )}
+        {joints && !showing && (
           <>
             {prepared?.guides && (
               <>
@@ -353,6 +433,26 @@ export function SingleArtwork({
                     </strong>
                     袖子与衣身的边缘不清晰，橙线按外轮廓估算。
                   </small>
+                )}
+                {seams && current !== 'hem' && (
+                  <div className="rr-row">
+                    <button
+                      type="button"
+                      data-testid="retro-add-bend"
+                      disabled={!add || busy}
+                      onClick={() => bend(add)}
+                    >
+                      增加折点
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="retro-remove-bend"
+                      disabled={!remove || busy}
+                      onClick={() => bend(remove)}
+                    >
+                      删除折点
+                    </button>
+                  </div>
                 )}
                 {seams && (
                   <small>拖动分界点，让线沿手臂内缘从肩顶延伸到指尖。虚线对准衣摆下沿，遮挡处将用邻近纹理补齐。</small>
@@ -401,7 +501,7 @@ export function SingleArtwork({
             <small>按画面左右标注。拖动或用方向键微调，按住 Shift 每次移动 10 像素。</small>
           </>
         )}
-        {image && (
+        {image && !showing && (
           <div className="rr-row">
             <button
               type="button"
@@ -421,6 +521,7 @@ export function SingleArtwork({
                   drag.current = null;
                   showSeams(!!estimate.guides);
                   select(estimate.guides ? firstSeam : 'head');
+                  keepPrior(null);
                   update(estimate);
                   setFailure('');
                 }

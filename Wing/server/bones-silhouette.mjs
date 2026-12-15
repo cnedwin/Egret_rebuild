@@ -224,6 +224,10 @@ function traceSleeve({ width, data }, axis, sign, extent, shoulder, hand, thickn
     best = links[row * width + best];
   }
   const review = supported < count * 0.55;
+  // An edge that jumps between a belt, pad and sleeve can be high contrast
+  // overall but is unsafe to follow in detail across that discontinuity.
+  const continuous =
+    supported >= count * 0.85 && path.every((x, i) => !i || Math.abs(x - path[i - 1]) <= Math.max(2, thickness * 0.12));
   function at(y) {
     const row = clamp(y - shoulder, 0, count - 1);
     return review ? boundary(prior(extent(shoulder + row))) : path[row];
@@ -235,7 +239,35 @@ function traceSleeve({ width, data }, axis, sign, extent, shoulder, hand, thickn
   for (let i = 0; i < capRows; i++) {
     if (Math.abs(path[i] - path[0]) <= thickness * 0.1 && contrast(path[i], shoulder + i) >= 24) stable++;
   }
-  return { at, review, stableCap: !review && stable >= capRows * 0.8 };
+  return { at, review, continuous, stableCap: !review && stable >= capRows * 0.8 };
+}
+
+// Preserve the familiar shoulder, elbow and hand handles. Spend at most four
+// more on sustained bends that a straight interpolation would cut across.
+// Recompute errors after each split. Never trace more detail into a weak prior.
+function followBends(points, seam, thickness) {
+  if (!seam.continuous) return points;
+  const spacing = Math.max(3, px(thickness * 0.24));
+  const threshold = Math.max(1.5, thickness * 0.07);
+  while (points.length < 9) {
+    let best = threshold,
+      insert;
+    for (let i = 2; i < points.length; i++) {
+      const [x0, y0] = points[i - 1],
+        [x1, y1] = points[i];
+      for (let y = y0 + spacing; y <= y1 - spacing; y++) {
+        const x = median([seam.at(y - 1), seam.at(y), seam.at(y + 1)]);
+        const error = Math.abs(x - (x0 + ((x1 - x0) * (y - y0)) / (y1 - y0)));
+        if (error > best) {
+          best = error;
+          insert = { i, x, y };
+        }
+      }
+    }
+    if (!insert) break;
+    points.splice(insert.i, 0, [insert.x, insert.y]);
+  }
+  return points;
 }
 
 // When the arms meet clothing, transparency alone cannot choose a unique cut.
@@ -311,7 +343,11 @@ function propose(source, shape, hem, foot, legsAt) {
       seam.stableCap && sign * (joints[arm][0] - seam.at(shoulder)) > 1
         ? seam.at(shoulder)
         : px(axis + sign * extent(shoulder, side) * 0.39);
-    guides[key] = line.map(y => [y <= shoulder ? cap : seam.at(y), y]);
+    guides[key] = followBends(
+      line.map(y => [y <= shoulder ? cap : seam.at(y), y]),
+      seam,
+      thickness
+    );
     const legWidth = sample(hem, foot, y => span(legsAt(y)[side]));
     const thigh = legsAt(hem)[side];
     joints[leg] = [px(middle(thigh)), hipY];
@@ -347,7 +383,7 @@ function checkGuides(shape, guides, joints) {
   );
   for (const { side, arm, elbow, hand, armEnd } of limbs) {
     const line = side ? right : left;
-    expect(Array.isArray(line) && line.length >= 3 && line.length <= 5, '请给出每侧 3 至 5 个分割点');
+    expect(Array.isArray(line) && line.length >= 3 && line.length <= 9, '请给出每侧 3 至 9 个分割点');
     let last = -1;
     for (const pt of line) {
       expect(Array.isArray(pt) && pt.length === 2 && pt.every(Number.isInteger), '分割点坐标应为整数');

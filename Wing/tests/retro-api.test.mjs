@@ -332,6 +332,23 @@ test('single-image analysis is read-only and rejects job files and arbitrary pat
     assert.equal(r.status, 400);
     assert.equal((await r.json()).code, 'ARTWORK_PREVIEW');
   }
+  for (const [name, error] of [
+    ['/api/retro/artwork-layers', 'ARTWORK_PREVIEW'],
+    [new URL(url()).pathname + '/retro-layer-advice', 'PROJECT_KEY_REQUIRED']
+  ]) {
+    const r = await fetch(new URL(name, url()), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        artwork: [
+          { path: 'source/character.png', data: 'QQ==' },
+          { path: 'job.json', data: 'e30=' }
+        ]
+      })
+    });
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).code, error);
+  }
   assert.deepEqual(fs.readdirSync(copies), []);
 });
 
@@ -367,6 +384,8 @@ test('a local agent can enumerate actual clip and skin names without receiving a
   const { slotId, version, document } = await request('retro-rig', { create: true });
   const guide = await (await fetch(new URL('/api/bones/guide', url()))).json();
   assert.equal(guide.schema, 'egret.bones.guide/1');
+  assert.match(guide.authoring.artwork.layers, /artwork-layers/);
+  assert.match(guide.authoring.artwork.advice, /retro-layer-advice/);
   const endpoint = url() + '/retro-rig?slotId=' + slotId + '&view=guide';
   const { project: current } = await (await fetch(url())).json();
   const response = await fetch(endpoint, { headers: { 'x-wing-project-key': current.projectKey } });

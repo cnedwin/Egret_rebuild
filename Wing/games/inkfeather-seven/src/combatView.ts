@@ -57,7 +57,7 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
       if (action) w.act(hero, action);
       for (const e of events) {
         crowd.event(e, displayTime);
-        motion.event(e);
+        motion.event(e, events);
         threats.event(e);
         growth.event(e);
         weapons.event(e);

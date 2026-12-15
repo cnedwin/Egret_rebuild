@@ -146,7 +146,7 @@ function render(source, request, animation, texture, marks, camera) {
 
 // The image-capable CLI path uses the same restricted, ephemeral --image transport as the model studio.
 // No automatic retry via another service or a text-only agent is permitted.
-function destination(byok) {
+export function visualDestination(byok) {
   const config = byok.loadRawConfig();
   const { preferredBrain: brain, preferredCli = 'auto' } = config;
   const local = brain === 'auto' || brain === 'local-cli';
@@ -227,7 +227,7 @@ const visualDirection = [
 ].join(' ');
 
 export function prepareMotionSheet(source, request, context) {
-  const target = destination(context.byok);
+  const target = visualDestination(context.byok);
   const texture = textures(source);
   // Compare both sheets with the saved clip's camera and timing, even if the new peak moves.
   const marks = context.report.direction?.marks;

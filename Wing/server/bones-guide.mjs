@@ -119,6 +119,16 @@ export const bonesGuide = {
     inspect:
       'GET /retro-rig?slotId=hero&view=guide returns the version, names, clip timing and character-specific examples. Inspect before generating, using the actual slot ID.',
     read: 'GET /retro-rig?slotId=hero',
+    artwork: {
+      estimate:
+        'POST /api/retro/artwork-preview (absolute path, no project prefix) with {artwork:[{path:"source/character.png",data:base64}]}. Use a front-facing standing character. Coordinates in source pixels, origin top left, y down.',
+      layers:
+        'POST /api/retro/artwork-layers (absolute path, no project prefix) with the same list plus {path:"joints.json",data:base64} encoding {joints,guides} as UTF-8 JSON. Omit guides when absent. Inspect the PNG thumbnails for misplaced cuffs, belts and elbow pads before binding.',
+      advice:
+        'For touching sleeves only, POST /retro-layer-advice with {artwork,visual:"preview"} and the project key. Show the sheet and recipient. Only with consent repeat using visual:preview.digest. Compare verified layers. Only replace guides after review. Never pass a project key to the model.',
+      seams:
+        'Keep 3 to 9 [x,y] pairs per side in increasing y. Screen left and right arms own the outer pixels. Keep hem and joints fixed. A valid rest image alone does not verify motion.'
+    },
     draft: {
       route: 'POST /retro-motion',
       example: {

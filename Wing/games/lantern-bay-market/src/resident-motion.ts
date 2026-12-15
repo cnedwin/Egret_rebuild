@@ -1,11 +1,14 @@
 import type { Guest } from './state.ts'
 
+// At the counter the steamer lip sits 16 units to the right of the keeper.
+export const keeperOffsetX=-35
+
 // The painted residents face right. Grip coordinates follow the raised hand,
 // book, basket or instrument in a 29 x 45 portrait, relative to the feet.
 type Manner = { step:number; rise:number; sway:number; bow:number; hop:number; grip:[number,number] }
 const ordinary:Manner={step:12,rise:1.4,sway:2.2,bow:6,hop:0,grip:[9,-15]}
 const manners=new Map<string,Manner>([
-  ['boatman',     {step:13,rise:1.0,sway:2.5,bow:7,hop:0,grip:[10,-15]}],
+  ['boatman',     {step:13,rise:1.0,sway:2.5,bow:7,hop:0,grip:[8,-13]}],
   ['bookbinder',  {step:12,rise:1.1,sway:1.5,bow:9,hop:0,grip:[8,-12]}],
   ['courier',     {step:10,rise:2.0,sway:3.3,bow:4,hop:2,grip:[11,-19]}],
   ['papercutter', {step:14,rise:.85,sway:1.7,bow:5,hop:0,grip:[9,-16]}],
@@ -35,16 +38,20 @@ export function residentMotion(guest:Guest,streetMs:number,clock:number,speed:nu
   const nod=receive?ease(age/170)*(1-ease((age-170)/240)):0
   const joy=receive?ease((age-100)/160)*(1-ease((age-380)/260)):0
   const joyLift=joy?ease((age-100)/540)*13:0
-  const keeperBow=receive?ease((age-90)/170)*(1-ease((age-260)/240)):0
-  const hop=receive?style.hop*ease((age-190)/110)*(1-ease((age-300)/170)):0
+  // Ruo offers the steamer, then draws it back as the guest takes the parcel.
+  const catchBeat=receive?ease((age-190)/110)*(1-ease((age-300)/170)):0
+  const keeperBow=receive?ease(age/100)*(1-ease((age-150)/150))-.25*catchBeat:0
+  const hop=style.hop*catchBeat
   const lift=walk*style.rise*Math.sin(stride)**2+hop
   const angle=calm?0:walk*style.sway*Math.cos(stride)+breath*style.sway*.4-nod*style.bow
 
   // Receive at the steamer, settle into the hand and trail the next step.
   // Keep the parcel outside the mirrored pose so a turn cannot teleport it.
-  const take=receive?ease(age/270):1
+  const offerX=keeperOffsetX+16
+  // Briefly share the weight at the rim before the parcel settles in the grip.
+  const take=receive ? .46*ease((age-56)/64)+.54*ease((age-152)/96) : 1
   const [gripX,gripY]=style.grip
-  const parcelX=-18+take*(18+gripX*(2*turn-1))
+  const parcelX=offerX+take*(gripX*(2*turn-1)-offerX)
   const parcelY=-20+take*(20+gripY)-3*Math.sin(take*Math.PI)-lift*.65
   const parcelAngle=calm?0:12*(1-take)-6*nod+walk*6*Math.sin(stride-.45)
   const parcelAlpha=leaving?(calm?1:ease(age/90)):0

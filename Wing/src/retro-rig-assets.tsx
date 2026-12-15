@@ -16,10 +16,14 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const label = (s: Role) => (s.label && s.label !== s.id ? s.label + ' · ' + s.id : s.id);
 
 export function CreateRig({
+  projectId,
+  projectKey,
   empty,
   busy,
   create
 }: {
+  projectId: string;
+  projectKey: string;
   empty: Role[];
   busy: boolean;
   create: (
@@ -36,6 +40,7 @@ export function CreateRig({
 }) {
   const [target, setTarget] = useState('');
   const [mode, setMode] = useState<CreateMode>('generate');
+  const [previewing, setPreviewing] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const archive = mode === 'archive',
     single = mode === 'single',
@@ -61,7 +66,7 @@ export function CreateRig({
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reading || busy || (single && !portraitReady(prepared))) return;
+    if (reading || busy || (single && (previewing || !portraitReady(prepared)))) return;
     setError('');
     try {
       setReading(true);
@@ -194,7 +199,14 @@ export function CreateRig({
           </small>
         </label>
       ) : single ? (
-        <SingleArtwork prepared={prepared} update={setPrepared} busy={reading || busy} />
+        <SingleArtwork
+          onPreview={setPreviewing}
+          projectId={projectId}
+          projectKey={projectKey}
+          prepared={prepared}
+          update={setPrepared}
+          busy={reading || busy}
+        />
       ) : artwork ? (
         <label className="rr-drop" key="artwork">
           选择 MotionForge 角色文件夹
@@ -289,7 +301,9 @@ export function CreateRig({
         <button
           data-testid="retro-create-rig"
           className="btn-primary"
-          disabled={busy || reading || (single ? !portraitReady(prepared) : mode !== 'generate' && !files.length)}
+          disabled={
+            busy || reading || (single ? previewing || !portraitReady(prepared) : mode !== 'generate' && !files.length)
+          }
         >
           {reading || busy
             ? '处理中…'

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flightResponse, heroGesture, turnMoyu, adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
+import { flightResponse, hitResponse, heroGesture, turnMoyu, adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
 import { makeEvent } from '../src/combat.ts';
-import { content, start } from './fixture.ts';
+import { content, start, ant } from './fixture.ts';
+import { step } from '../src/rules.ts';
 
 test('first contact fires this frame, numbers still accumulate per target for 100 ms', () => {
   const windows = strikeWindows(content.rules.hitWindowSeconds);
@@ -97,6 +98,46 @@ test('a flinch owns the first beat regardless of event order, without queuing st
   assert.equal(choose([], .5), undefined);
   assert.equal(choose([slash, makeEvent('returnSlash', p, 1)], .51), 'attack');
   assert.equal(heroGesture(false)([slash], 0), 'attack');
+});
+
+test('an attacker defeated on contact still determines which wing braces', () => {
+  const run = start(2);
+  for (let i = 0; i < 260 && !run.offers.length; i++) {
+    const events = step(run, content, { x: i < 90 ? 1 : 0, z: 0 });
+    const hurt = events.find(e => e.kind === 'hurt');
+    if (!hurt || !events.some(e => e.kind === 'slash')) continue;
+    assert.ok(events.some(e => e.kind === 'kill' && e.id === hurt.id));
+    assert.ok(!run.enemies.some(e => e.id === hurt.id));
+    const impact = hitResponse(), saved = structuredClone({ run, events });
+    impact.begin(hurt, events, run.enemies, run.facing);
+    const contact = impact.sample(1 / 60, false);
+    assert.ok(contact.roll < -.5 && contact.left > contact.right);
+    assert.equal(contact.brace, 1);
+    assert.deepEqual({ run, events }, saved);
+    return;
+  }
+  assert.fail('missing simultaneous strike and injury');
+});
+
+test('brace direction follows only the attacker, releases after the torso and clears for reduced motion', () => {
+  const impact = hitResponse(), hit = makeEvent('hurt', { x: 0, z: 0 }, 3);
+  const events = [makeEvent('kill', { x: -1, z: 0 }, 2), hit];
+  impact.begin(hit, events, [], 0);
+  const unknown = impact.sample(0, false);
+  assert.equal(unknown.left, unknown.right);
+  impact.begin(hit, events, [ant(3, 1, 0)], 0);
+  const start = impact.sample(.08, false);
+  assert.ok(start.right > start.left && start.roll > .9);
+  assert.ok(impact.active);
+  const release = impact.sample(.22, false);
+  assert.ok(release.brace < 1 && release.brace > 0 && release.right > release.brace);
+  assert.ok(!impact.active);
+  const still = { brace: 0, roll: 0, left: 0, right: 0 };
+  assert.deepEqual(impact.sample(0, false), still);
+  impact.begin(hit, events, [ant(3, 1, 0)], Math.PI);
+  assert.ok(impact.sample(0, false).roll < 0);
+  assert.deepEqual(impact.sample(.01, true), still);
+  assert.deepEqual(impact.sample(0, false), still);
 });
 
 test('fixed-step flight has a launch, recovery and damped touchdown while simulation stays untouched', () => {

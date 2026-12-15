@@ -3,7 +3,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { stallFacade, stallRate } from '../rules.ts';
-import { residentMotion } from '../resident-motion.ts';
+import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
 import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
 
 const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void}>();
@@ -97,7 +97,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   },scene));
   const patrons=game.sprite(undefined,scene);
   const keeperRoot=game.sprite(undefined,patrons);
-  keeperRoot.x=sx-30;keeperRoot.y=sy+10;
+  keeperRoot.x=sx+keeperOffsetX;keeperRoot.y=sy+10;
   const keeperPose=game.sprite(undefined,keeperRoot);
   const keeper=art(wing,keeperPose,data.keeper.slot,0,-23,42,53);
   type GuestActor={root:Sprite;pose:Sprite;body:Sprite;parcel:Sprite;joy:Sprite;visit:number;phase:string;step:number;lastFoot:number};
@@ -154,7 +154,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       print.age+=dt;print.mark.visible=print.age<.55;
       if(print.mark.visible)print.mark.alpha=(1-print.age/.55)*(calm?.35:.8);
     }
-    let keeperBow=0;
+    let keeperBow=0,lastHandoff=-1;
     const depth=[{key:'keeper',root:keeperRoot,y:keeperRoot.y}];
     const present=new Set<string>();
     for(const guest of state.guests) {
@@ -206,7 +206,10 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
         person.joy.x=14;
         person.joy.y=(guest.path[0]?.[1]??y)-y-39-motion.joyLift;
       }
-      if(guest.stall===stall.id)keeperBow=Math.max(keeperBow,motion.keeperBow);
+      if(guest.stall===stall.id&&phase==='leaving'&&guest.startedAt>lastHandoff) {
+        lastHandoff=guest.startedAt;
+        keeperBow=motion.keeperBow;
+      }
       if(walking&&person.step-person.lastFoot>=6&&x>2&&x<448) {
         person.lastFoot=person.step;
         const {mark}=footprints[footIndex];
@@ -222,7 +225,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     const order=depth.map(a=>a.key).join('|');
     if(order!==depthOrder){for(const a of depth)game.toFront(a.root);depthOrder=order;}
     keeperPose.rotation=calm?0:Math.sin(clock*1.65)*1.1+keeperBow*5;
-    keeperPose.y=keeperBow*.6;
+    keeperPose.y=Math.max(0,keeperBow)*.6;
     for(const id of state.installedDecorIds){
       const row=data.decorations[id];let anchor=decor.get(id);
       if(!anchor){

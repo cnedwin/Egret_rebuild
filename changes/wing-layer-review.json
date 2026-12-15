@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Preview cut layers and check sleeve boundaries in Wing",
+    "body": "Inspect the actual layers before binding a portrait. Refine sleeve bends by hand or review a visual suggestion from the selected assistant. The handover in Lantern Bay Market and Moyu’s hit response in Inkfeather Seven are easier to follow during play."
+  },
+  "zh": {
+    "title": "在 Wing 中预览切层并校正衣袖分界",
+    "body": "单张原画绑骨前可放大查看实际切层，手动增删衣袖分界折点，或让所选助手看图提出建议并对比两版。《灯湾夜市》的交接动作和《墨羽七斩》的受击反馈也更清楚。"
+  }
+}

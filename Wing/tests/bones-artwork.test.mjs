@@ -275,3 +275,114 @@ test('a circular pad can move the hinge off the limb midpoint, while a stripe on
   handEdit.joints.elbow = [129, 192];
   assert.throws(() => silhouettePlan(source, handEdit), /校正点/);
 });
+
+test('curved sleeve boundaries keep broad bends between the five original handles', async t => {
+  const image = decodePng(Buffer.from(tunic().data, 'base64'));
+  const edge = y =>
+    121 + Math.round(6 * Math.max(0, 1 - Math.abs(y - 112) / 19) - 5 * Math.max(0, 1 - Math.abs(y - 162) / 13));
+  for (let y = 78; y < 195; y++)
+    for (let x = 110; x < 137; x++)
+      image.data.set(x < edge(y) ? [40, 120, 174, 255] : [92, 130, 175, 255], 4 * (y * image.width + x));
+  const file = item('source/character.png', encodePng(image));
+  const { joints, guides, reviewSides } = await previewArtwork([file]);
+  assert.deepEqual(reviewSides, []);
+  assert.equal(guides.left.length, 5);
+  const right = guides.right;
+  const correction = { joints, guides };
+  const { plan } = silhouettePlan(image, correction);
+  const rows = plan.parts.find(part => part.name === 'arm_front').rectangles;
+  const errors = rows.filter(([, y]) => y >= 90 && y < 190).map(([x, y]) => Math.abs(x - edge(y)));
+  assert.ok(Math.max(...errors) <= 2, 'largest assignment error ' + Math.max(...errors));
+  assert.ok(right.length > 5 && right.length <= 9);
+  const options = project(t);
+  const result = await generateArtworkCharacter(options, [file, item('joints.json', correction)]);
+  assert.equal(result.qa.passed, true);
+});
+
+test('a cut preview uses the verified layers, respects corrected seams, and never publishes', async t => {
+  const { previewArtworkLayers } = await import('../server/bones-artwork.mjs');
+  const file = tunic();
+  const options = project(t);
+  const { joints, guides } = await previewArtwork([file]);
+  const pack = () => [file, item('joints.json', { joints, guides })];
+  const result = await previewArtworkLayers(pack());
+  assert.equal(result.layers.length, 6);
+  assert.ok(result.repairedPixels > 0);
+  for (const part of result.layers) {
+    const image = decodePng(Buffer.from(part.png, 'base64'));
+    assert.ok(Math.max(image.width, image.height) <= 256);
+    assert.ok(image.data.some((n, i) => i % 4 === 3 && n > 0));
+  }
+  const layer = (result, name) => result.layers.find(p => p.name === name);
+  const before = layer(result, 'arm_front');
+  guides.right[2][0] += 3;
+  const changed = await previewArtworkLayers(pack());
+  assert.notEqual(layer(changed, 'arm_front').png, before.png);
+  assert.deepEqual(layer(changed, 'arm_back'), layer(result, 'arm_back'));
+  const abort = new AbortController();
+  const request = previewArtworkLayers(pack(), abort.signal);
+  abort.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  for (const invalid of [
+    [file],
+    [file, item('job.json', {})],
+    [...pack(), file],
+    [file, item('joints.json', { joints, guides: { ...guides, right: Array(10).fill([121, 170]) } })]
+  ])
+    await assert.rejects(previewArtworkLayers(invalid));
+  assert.deepEqual(fs.readdirSync(options.projectDir), []);
+  const bound = await generateArtworkCharacter(options, pack());
+  assert.equal(bound.qa.artwork.repairedPixels, changed.repairedPixels);
+});
+
+test('AI seam suggestions are bound to the approved pixels and re-cut before any edit', async () => {
+  const { adviseLayers } = await import('../server/bones-layer-advice.mjs');
+  const file = tunic(),
+    { joints, guides } = await previewArtwork([file]);
+  const artwork = [file, item('joints.json', { joints, guides })];
+  const before = structuredClone(artwork);
+  const sends = [];
+  let apiKey = 'local-secret';
+  const byok = {
+    loadRawConfig: () => ({
+      preferredBrain: 'openai',
+      openai: { apiKey, baseUrl: 'https://vision.invalid', textModel: 'vision' }
+    }),
+    pickAvailableLlm: () => 'openai',
+    generateMultimodalText: async value => {
+      sends.push(value);
+      return { text: JSON.stringify(answer) };
+    }
+  };
+  const call = (visual, files = artwork) => adviseLayers({ visual, artwork: files }, 'private-project', byok);
+  const p = await call('preview');
+  assert.deepEqual(sends, []);
+  assert.doesNotMatch(JSON.stringify(p), /private-project|local-secret/);
+  const sheet = decodePng(Buffer.from(p.sheet.split(',')[1], 'base64'));
+  assert.deepEqual([sheet.width, sheet.height], [1000, 720]);
+  const change = structuredClone(guides);
+  change.right[2][0] += 2;
+  const answer = { left: change.left, right: change.right };
+  await assert.rejects(call(p.digest, [file, item('joints.json', { joints, guides: change })]), { status: 409 });
+  apiKey = 'different-secret';
+  await assert.rejects(call(p.digest), { status: 409 });
+  apiKey = 'local-secret';
+  assert.equal(sends.length, 0);
+  const result = await call(p.digest);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].attachments[0].dataUrl, p.sheet);
+  assert.doesNotMatch(sends[0].userPrompt, /private-project|source\/|local-secret|data:image/);
+  assert.deepEqual(result.guides, change);
+  assert.equal(result.layers.length, 6);
+  // This still reconstructs the original image but cuts the elbow off its arm.
+  answer.right[2][0] = 180;
+  await assert.rejects(call(p.digest), { status: 422 });
+  answer.right[2][0] = 130;
+  await assert.rejects(call(p.digest), { status: 422 });
+  answer.right[2][0] = 70;
+  await assert.rejects(call(p.digest));
+  answer.right[2][0] = 121;
+  answer.hem = 222;
+  await assert.rejects(call(p.digest));
+  assert.deepEqual(artwork, before);
+});

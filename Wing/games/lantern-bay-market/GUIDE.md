@@ -53,7 +53,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 ### Direct a handover
 
-Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride and bow around the feet and set the grip relative to them. The food parcel moves separately from the steamer into that grip. Check the boatman's first order at normal speed, then watch him turn left onto the quay. The parcel should stay in the same hand. Repeat with reduced motion and check that the order and reward remain clear.
+Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride and bow around the feet and set the grip relative to them. Animate the parcel separately. On Uncle Zhou’s first order, Ruo leans in with the steamer, Zhou bows to take the parcel and Ruo draws back. Check the exchange at normal speed. Pause about 0.29 seconds after delivery and look for a gap between the parcel and Ruo’s red apron. When Zhou turns left onto the quay, the parcel should stay in the same hand. With reduced motion, check that it appears in his hand at once and the reward is still clear.
 
 ## Architecture map
 

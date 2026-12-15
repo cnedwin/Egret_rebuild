@@ -5,8 +5,8 @@ import { artworkPath } from './bones-artwork.mjs';
 import { prepareNativeCharacter } from './bones-character.mjs';
 import { widthProbes } from './motionforge/lib/forearm.mjs';
 import { separateParts } from './motionforge/lib/parts.mjs';
-import { decodePng } from './motionforge/lib/png.mjs';
-import { alphaBBox } from './motionforge/lib/raster.mjs';
+import { decodePng, encodePng } from './motionforge/lib/png.mjs';
+import { alphaBBox, thumbnail, createRaster, alphaComposite, resize } from './motionforge/lib/raster.mjs';
 import { ATLAS_LIMIT, BORDER } from './motionforge/lib/rig.mjs';
 
 function requireInput(ok, message = '请检查分层清单、切图计划和动作文件。') {
@@ -119,7 +119,8 @@ function readArtwork(input, preview) {
   const single =
     input.has('source/character.png') && (input.size === 1 || (input.size === 2 && input.has('joints.json')));
   requireInput(!input.has('joints.json') || single, '关节点校正只能用于单张透明 PNG。');
-  requireInput(!preview || (single && input.size === 1), '请选择单张透明 PNG。');
+  const layersOnly = preview === 'layers';
+  requireInput(!preview || (single && input.size === (layersOnly ? 2 : 1)), '请选择单张透明 PNG。');
   const files = decodeInput(input, single);
   const get = (name, suffix) => {
     requireInput(artworkPath(name).toLowerCase().endsWith(suffix) && files.has(name), '分层目录缺少文件：' + name);
@@ -150,7 +151,7 @@ function readArtwork(input, preview) {
   const source = get(job.art ?? 'source/character.png', '.png');
   const box = alphaBBox(source);
   requireInput(box, '角色原画没有可见像素。');
-  if (preview) return silhouette.estimateSilhouette(source);
+  if (preview === true) return silhouette.estimateSilhouette(source);
   const auto = single ? silhouette.silhouettePlan(source, files.get('joints.json'), workerData.options.actions) : null;
   const file =
     job.partsManifest ?? job.cutPlan ?? (files.has('parts/manifest.json') ? 'parts/manifest.json' : 'cut-plan.json');
@@ -183,6 +184,52 @@ function readArtwork(input, preview) {
       : (auto?.patches.get(name) ?? get(prefix + artworkPath(name), '.png'))
   );
   const parts = manifest.parts;
+  if (layersOnly) {
+    // separateParts has already checked exact visible reconstruction. The
+    // thumbnails show the actual underlaps, not just the proposed polygons.
+    const { repairedPixels, overlapPixels, joints } = auto.report(images);
+    if (workerData.options.review) {
+      const guides = files.get('joints.json')?.guides;
+      requireInput(guides, '请先确认手臂分界线。');
+      // Flatten fresh pixels only. Never forward the uploaded bytes or PNG metadata.
+      const page = createRaster(1000, 720);
+      for (let i = 0; i < page.data.length; i += 4) {
+        page.data[i] = 28;
+        page.data[i + 1] = 37;
+        page.data[i + 2] = 50;
+        page.data[i + 3] = 255;
+      }
+      function place(image, cx, span) {
+        const scale = Math.min(span / image.width, 680 / image.height);
+        const w = Math.max(1, Math.round(image.width * scale)),
+          h = Math.max(1, Math.round(image.height * scale));
+        const x = Math.round(cx - w / 2),
+          y = Math.round(360 - h / 2);
+        alphaComposite(page, resize(image, w, h), x, y);
+        return { x, y, w, h };
+      }
+      const sourceRect = place(source, 250, 476);
+      for (const [i, name] of ['arm_back', 'torso', 'arm_front'].entries()) {
+        place(images.get(parts.find(p => p.name === name).file), 582 + 166 * i, 154);
+      }
+      return {
+        rgba: page.data,
+        png: Buffer.from(encodePng(page)).toString('base64'),
+        sourceRect,
+        width: source.width,
+        height: source.height,
+        guides,
+        joints
+      };
+    }
+    const layers = parts.map(({ name, file, width, height }) => ({
+      name,
+      width,
+      height,
+      png: Buffer.from(encodePng(thumbnail(images.get(file), 256))).toString('base64')
+    }));
+    return { layers, repairedPixels, overlapPixels };
+  }
   let vertices = 0;
   for (const part of parts) {
     const grid = part.mesh_joint?.grid;
@@ -271,7 +318,7 @@ function readArtwork(input, preview) {
 // Loading this module outside the worker is harmless for tooling that enumerates the server.
 if (parentPort && workerData?.input instanceof Map)
   try {
-    const preview = workerData.preview === true;
+    const preview = workerData.preview;
     const artwork = readArtwork(workerData.input, preview);
     const bundle = preview ? artwork : await prepareNativeCharacter(workerData.options, artwork);
     parentPort.postMessage({ bundle });

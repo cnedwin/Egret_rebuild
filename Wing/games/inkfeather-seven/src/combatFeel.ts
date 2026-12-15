@@ -1,4 +1,4 @@
-import type { Run } from './state.ts';
+import type { Enemy, Run } from './state.ts';
 import type { Content } from './content.ts';
 import type { CombatEvent } from './combat.ts';
 
@@ -33,6 +33,41 @@ export function heroGesture(primaryDart: boolean) {
     if (time < braceUntil) return;
     if (jump) return 'jump';
     if (strike) return 'attack';
+  };
+}
+
+/** Resolve the incoming side before the next render, even when the same
+ * simulation step already removed the attacker. No damage is applied here. */
+export function hitResponse() {
+  const pose = { brace: 0, roll: 0, left: 0, right: 0 };
+  const rest = { ...pose };
+  let age = Infinity, side = 0;
+  function weight(seconds: number) {
+    const t = Math.max(0, Math.min(1, (seconds - .033) / .107));
+    return 1 - t * t * (3 - 2 * t);
+  }
+  return {
+    begin(hurt: CombatEvent, batch: readonly CombatEvent[], enemies: readonly Enemy[], yaw: number) {
+      const attacker = enemies.find(e => e.id === hurt.id) ?? batch.find(e => e.kind === 'kill' && e.id === hurt.id);
+      const dx = attacker ? attacker.x - hurt.x : 0, dz = attacker ? attacker.z - hurt.z : 0;
+      side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(.01, Math.hypot(dx, dz));
+      age = 0;
+    },
+    get active() { return age < .14; },
+    sample(dt: number, calm: boolean) {
+      if (calm) age = Infinity;
+      if (age >= .23) return rest;
+      // Briefly brace the chest. The struck wing closes, the other completes
+      // the cut and the tips open a beat later to regain balance.
+      pose.brace = weight(age);
+      pose.roll = side * pose.brace;
+      const guard = weight(age - .033);
+      const release = .22 * Math.sin(Math.PI * age / .23) ** 2;
+      pose.left = (.46 - .54 * side) * guard - release;
+      pose.right = (.46 + .54 * side) * guard - release;
+      age += dt;
+      return pose;
+    }
   };
 }
 

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/bones-layer-advice.mjs",
+      "originRole": "First-party Wing review of confirmed sleeve images, limited proposals and checked reconstruction. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-layers.tsx",
+      "originRole": "First-party Wing portrait layer thumbnails, recipient confirmation and reversible comparison. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}
