@@ -2030,6 +2030,9 @@ input[type="range"] {
 }
 
 .popover-menu {
+  max-height: calc(100dvh - 86px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -2046,6 +2049,7 @@ input[type="range"] {
 }
 
 .popover-item {
+  flex-shrink: 0;
   width: 100%;
   justify-content: flex-start;
   border: none;
@@ -4689,6 +4693,40 @@ button.step-clip.on {
 
 .publish-release-drawer[open] .publish-release-summary {
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.asset-window .section-card,
+.asset-window .asset-row {
+  flex: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.asset-row .field-select,
+.asset-row iframe {
+  max-width: 100%;
+}
+
+.asset-row[data-mounted="false"] {
+  justify-content: space-between;
+}
+
+.asset-row button[aria-busy="true"] {
+  opacity: 1;
+  color: var(--accent-text);
+  cursor: progress;
+}
+
+.asset-window .section-title > button {
+  flex-shrink: 0;
+}
+
+.asset-filter-bar .spark-choice-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.asset-filter-bar .spark-choice {
+  justify-content: center;
 }
 
 .asset-filter-bar {

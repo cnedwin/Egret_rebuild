@@ -140,6 +140,12 @@ Give reviewers only `review.html` after checking that the briefs and images can 
 - **A game's health**: The 体检 tab shows readiness item by item, the last playtest on a phone, the reviewer's issues and the re-check, the rule tests, what the stores need and players' data; what is missing can be handed to the AI in one request. Each card of the project hub says how far its game is.
 - **Recycle bin**: A deleted project waits 30 days with its snapshots, after a confirmation, and can be restored from the hub.
 
+### Browse a large asset list
+
+Open **美术与音效**. With more than four slots, filter by category or search by name, ID or prompt. For example, enter `sfx-select` in **五行照夜** to find the sound for selecting a card. Wing remembers the chosen provider while you filter or scroll in the same project. Each generation button shows when its own request is in progress.
+
+Wing loads pictures and animation previews near the visible cards. Scrolling away releases the previews and stops any sample audio. A focused form stays available. Expand the latest 3D model review to see its picture. While the asset tab is open, the studio takes fewer automatic timeline pictures and sends fewer performance updates. Leaving the tab restores the usual frequency. The game clock, recorded inputs and exported game keep their normal behavior.
+
 ### Shape and check a 3D model
 
 Start in the Director with one playable moment. Describe the subject, its silhouette in motion, the camera distance, the materials and what the player should see first. Ask the Agent to check the game at that distance, then inspect the sides and back. Wing can build curved models in code with `m.loft` and `.smooth()` in kit v4. An external modeling service is optional. An untouched older kit can upgrade automatically. A customized copy stays in the game and the Agent receives the newer kit beside it for reference.
@@ -332,3 +338,11 @@ The browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Ch
 A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.
+
+### About Wing and stable releases
+
+Choose **More → About** for the developer credit and the five latest stable Wing releases. The newest entry opens first. Each release carries three to five concise improvements. The history works offline. Copying a project, preparing an archive and other supported operations show a non-blocking progress panel after three seconds. A moving bar means the total is unknown. The panel closes automatically.
+
+After updating the package version and lockfile, prepare one JSON entry with the same `version` and a `points` array of three to five distinct objects. Give each point an English `en` and Chinese `zh` description of the same improvement. See [the shipped entries](src/release-highlights.json). From `Wing/`, run `npm run release:highlight -- path/to/entry.json` once to replace the oldest release, review the result and run `npm run build`. Commit the updated history with the version change.
+
+The frontend, Windows installer, npm packages and stable OTA build check the release history. Rebuild before packaging if it changes. On a stable tag, CI compares the prior four entries with published GitHub releases and checks the installed frontend. GitHub release notes use both languages from the newest entry. The stable OTA manifest defaults to its Chinese highlights.

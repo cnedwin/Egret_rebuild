@@ -91,6 +91,7 @@ jobs:
     outputs:
       sha256: ${{ steps.installer.outputs.sha256 }}
       existing: ${{ steps.installer.outputs.existing }}
+      highlights: ${{ steps.highlights.outputs.entry }}
     defaults:
       run:
         shell: pwsh
@@ -104,6 +105,17 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify the five most recent stable Wing highlights
+        id: highlights
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+          if ($LASTEXITCODE) { throw 'Could not verify Wing release history' }
+          $entry = $tags | node scripts/release-highlights.mjs --published
+          if ($LASTEXITCODE) { throw 'Please update the Wing release highlights before packaging' }
+          "entry=$entry" >> $env:GITHUB_OUTPUT
       - name: Select the installer for acceptance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,6 +159,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Installed Wing templates or installer size differ' }
           node --input-type=module -e "import { verifyDesktopEngine } from './scripts/verify-desktop-engine.mjs'; console.log(verifyDesktopEngine(process.env.WING_INSTALLED, process.env.WING_ENGINE_VERSION, true))"
           if ($LASTEXITCODE) { throw 'Installed engine files differ from the Studio build' }
+          node --input-type=module -e "import { readHighlights, verifyBuiltHighlights } from './scripts/release-highlights.mjs'; verifyBuiltHighlights(process.env.WING_INSTALLED, readHighlights(process.cwd()))"
+          if ($LASTEXITCODE) { throw 'The installed Wing release highlights are missing or outdated' }
           $env:EGRET_WING_HOME = Join-Path $env:RUNNER_TEMP 'wing-acceptance-home'
           $check = @'
           import assert from 'node:assert/strict';
@@ -296,6 +310,7 @@ jobs:
       - name: Verify the tag and publish or confirm the exact release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          HIGHLIGHTS: ${{ needs.windows-installer.outputs.highlights }}
           EXPECTED: ${{ needs.windows-installer.outputs.sha256 }}
           EXISTING: ${{ needs.windows-installer.outputs.existing }}
         run: |
@@ -321,12 +336,26 @@ jobs:
           test "$status" = 404
           test "$EXISTING" != true
           sha256sum -c SHA256SUMS.txt
+          highlights() {
+            jq -er --arg version "$version" --arg lang "$1" '
+              select(.version == $version) | .points | select(length >= 3 and length <= 5) |
+              select(all(.[]; .[$lang] | type == "string" and length > 0)) |
+              map("- " + .[$lang]) | join("\n")
+            ' <<< "$HIGHLIGHTS"
+          }
+          english=$(highlights en)
+          chinese=$(highlights zh)
+          [[ -n "$english" && -n "$chinese" ]]
           cat > notes.md <<EOF
           ## Egret Wing $version
+
+          $english
 
           Download the Windows x64 installer and verify it with \`SHA256SUMS.txt\`. Once npm verification passes, install this release with \`npm install @egret/wing@$version\`. [Setup and requirements](https://github.com/$GITHUB_REPOSITORY/blob/$tag/Wing/README.md)
 
           ## 白鹭创作工具 Egret Wing $version
+
+          $chinese
 
           下载 Windows x64 安装包后，用 \`SHA256SUMS.txt\` 核对文件。公共 npm 验收通过后，可运行 \`npm install @egret/wing@$version\` 安装本版。[安装与环境要求](https://github.com/$GITHUB_REPOSITORY/blob/$tag/Wing/README.zh-CN.md)
           EOF

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workFetch } from './WorkProgress';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMembers } from './RetroMembers';
 import { RetroPreview } from './RetroPreview';
@@ -77,11 +78,15 @@ export function RetroSource(props: SourceProps) {
     wait(true);
     fail('');
     try {
-      const response = await fetch('/api/projects/' + encodeURIComponent(project.id) + '/fork', {
-        method: 'POST',
-        headers: requestHeaders(project.projectKey),
-        body: JSON.stringify({ title: project.title + ' · TypeScript' })
-      });
+      const response = await workFetch(
+        '正在复制项目并创建初始备份',
+        '/api/projects/' + encodeURIComponent(project.id) + '/fork',
+        {
+          method: 'POST',
+          headers: requestHeaders(project.projectKey),
+          body: JSON.stringify({ title: project.title + ' · TypeScript' })
+        }
+      );
       const data = await response.json();
       if (!response.ok) throw Error(data.error || '转换失败');
       if (!data.bundle?.project?.isModularTs) throw Error('副本已创建，转换失败。原项目保持不变。');

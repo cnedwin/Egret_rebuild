@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Wing adds offline release highlights and shows progress on slow operations",
+    "body": "More → About shows three to five highlights for each of the last five stable versions. Packaging verifies the release history. A progress panel appears after three seconds for project copies, ZIP downloads and asset preparation, then closes automatically."
+  },
+  "zh": {
+    "title": "Wing 新增关于页与耗时操作进度提示",
+    "body": "更多 → 关于可离线查看最近五个正式版本，每版列出三到五项主要改进，打包时自动校验。复制工程、下载 ZIP 和预处理资源超过三秒时会显示进度，完成后自动收起。"
+  }
+}

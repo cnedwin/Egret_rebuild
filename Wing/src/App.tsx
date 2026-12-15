@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
+import { AboutWing } from './AboutWing';
+import { downloadWork } from './download-work';
+import { WorkProgress, workFetch, beginWork } from './WorkProgress';
 import { ModelDesign } from './ModelDesign';
+import { AssetModelReview, AssetRow, AssetWindow, releaseSlotAudio } from './AssetWindow';
 import { TableEditor } from './TableEditor';
 import { mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
@@ -951,6 +955,8 @@ export default function App() {
   const modeRef = useRef<WingMode>(uiMode);
   modeRef.current = uiMode;
   const [showOnboarding, setShowOnboarding] = useState<boolean>(true);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [profilerOpen, setProfilerOpen] = useState<boolean>(false);
   const [publishModal, setPublishModal] = useState<boolean>(false);
@@ -1215,7 +1221,26 @@ export default function App() {
   }, [agentRunning]);
   const [newTasteText, setNewTasteText] = useState<string>('');
   const [bibleDraft, setBibleDraft] = useState<string>('');
-  const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
+  // A copy may be announced before the provider has produced anything.
+  // Socket listeners need the current jobs even between React renders.
+  type SlotJob = { source: string; slot: string; operation: string; copy?: string };
+  const pendingSlots = useRef<SlotJob[]>([]);
+  const [slotJobs, setSlotJobs] = useState(pendingSlots.current);
+  const slotWork = useMemo(
+    () =>
+      new Map(
+        slotJobs.filter(job => job.source === activeId || job.copy === activeId).map(job => [job.slot, job.operation])
+      ),
+    [slotJobs, activeId]
+  );
+  function setSlotGenerating(slot: string, operation?: string, copy?: string) {
+    const next = pendingSlots.current
+      .filter(job => job.source !== activeId || job.slot !== slot)
+      .map(job => (copy && job.source === activeId && !job.copy ? { ...job, copy } : job));
+    if (operation) next.push({ source: activeId, slot, operation });
+    pendingSlots.current = next;
+    setSlotJobs(next);
+  }
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
   const [modelUndo, setModelUndo] = useState<Record<string, { token: string; until: number; applied: string }>>({});
   const [modelDesign, setModelDesign] = useState<{ project: string; slot: any } | null>(null);
@@ -1518,6 +1543,10 @@ export default function App() {
     } catch {}
   }
 
+  const browsingAssets = dockTab === 'assets' && uiMode !== 'retro';
+  useEffect(() => {
+    postToStage({ type: 'asset-workspace', active: browsingAssets });
+  }, [browsingAssets, previewOrigin]);
   function postToStage(msg: Record<string, any>, alsoCompare = false) {
     if (!previewOrigin) return;
     mainIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
@@ -1772,9 +1801,10 @@ export default function App() {
     }
   }
 
+  const updateWork = useRef<ReturnType<typeof beginWork> | null>(null);
   async function handleForkProject(sourceId: string, customTitle = '') {
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(sourceId)}/fork`, {
+      const res = await workFetch('正在复制项目并创建初始备份', `/api/projects/${encodeURIComponent(sourceId)}/fork`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: customTitle })
@@ -1809,7 +1839,7 @@ export default function App() {
   }
 
   async function openExternalFolder(folder: string) {
-    const res = await fetch('/api/projects/open-external', {
+    const res = await workFetch('正在读取并整理外部项目', '/api/projects/open-external', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ folderPath: folder, upgradeModular: true })
@@ -1895,7 +1925,11 @@ export default function App() {
   }
 
   async function handleUpgradeModularTs() {
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/upgrade-modular`, { method: 'POST' });
+    const res = await workFetch(
+      '正在整理 TypeScript 模块并备份',
+      `/api/projects/${encodeURIComponent(activeId)}/upgrade-modular`,
+      { method: 'POST' }
+    );
     const data = await res.json();
     if (res.ok) {
       if (!syncAutoFork(data)) {
@@ -1951,9 +1985,10 @@ export default function App() {
 
   async function handleGenerateBonesSlot(slotId: string, prompt: string) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
-    setSlotGenerating(`${slotId}:spine`);
+    setSlotGenerating(slotId, 'spine');
     try {
-      const res = await fetch(
+      const res = await workFetch(
+        '正在准备项目并生成龙骨动画',
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate-bones`,
         {
           method: 'POST',
@@ -1972,7 +2007,7 @@ export default function App() {
     } catch (err: any) {
       notify(`${err?.message || '角色合成失败'}`);
     } finally {
-      setSlotGenerating(null);
+      setSlotGenerating(slotId);
     }
   }
 
@@ -1983,8 +2018,18 @@ export default function App() {
     const arr = Array.from(fileList || []);
     if (!arr.length || importingAssets) return;
     setImportingAssets(true);
+    const work = beginWork('正在读取资源文件');
     try {
-      const encoded = await Promise.all(arr.map(fileToAttachment));
+      let done = 0;
+      const encoded = await Promise.all(
+        arr.map(async file => {
+          const result = await fileToAttachment(file);
+          work.update('正在读取资源文件（' + ++done + '/' + arr.length + '）', (100 * done) / arr.length);
+          return result;
+        })
+      );
+      if (activeIdRef.current !== activeId) return;
+      work.update('正在导入资源并备份项目');
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/assets/import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2004,6 +2049,7 @@ export default function App() {
     } catch (err: any) {
       notify(`${err?.message || '资产导入失败'}`);
     } finally {
+      work.finish();
       setImportingAssets(false);
     }
   }
@@ -2012,7 +2058,11 @@ export default function App() {
     if (bakingAtlas) return;
     setBakingAtlas(true);
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/bake-atlas`, { method: 'POST' });
+      const res = await workFetch(
+        '正在预处理图片并生成图集',
+        `/api/projects/${encodeURIComponent(activeId)}/bake-atlas`,
+        { method: 'POST' }
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '图集烘焙失败');
       syncAutoFork(data);
@@ -2245,6 +2295,8 @@ export default function App() {
     setOtaCheckState(prev => ({ ...prev, applying: true, error: undefined }));
     setOtaProgress({ phase: 'downloading', percent: 8, detail: '正在准备更新目录…' });
     try {
+      const work = beginWork('正在下载并解压更新');
+      updateWork.current = work;
       const res = await fetch('/api/desktop/apply-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2254,6 +2306,9 @@ export default function App() {
           targetVersion: info.latestVersion || '',
           restart: Boolean(desktopStatus?.isDesktopShell)
         })
+      }).finally(() => {
+        work.finish();
+        if (updateWork.current === work) updateWork.current = null;
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '应用热更新失败');
@@ -2289,7 +2344,7 @@ export default function App() {
     if (!canRollbackOta) return;
     setRollingBack(true);
     try {
-      const res = await fetch('/api/desktop/rollback-update', {
+      const res = await workFetch('正在恢复上一版本', '/api/desktop/rollback-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ restart: Boolean(desktopStatus?.isDesktopShell) })
@@ -2396,6 +2451,7 @@ export default function App() {
         return;
       }
       if (d.type === 'ready') {
+        if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
         setAuditBlocked(false);
@@ -2559,7 +2615,7 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded]);
+  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {
@@ -2574,7 +2630,10 @@ export default function App() {
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
       currentWs = ws;
       wsRef.current = ws;
+      let downloads: ReturnType<typeof downloadWork> | undefined;
       ws.onopen = () => {
+        if (unmounted) return;
+        downloads = downloadWork();
         if (activeIdRef.current) {
           ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
         }
@@ -2583,11 +2642,20 @@ export default function App() {
         try {
           const msg = JSON.parse(ev.data);
           const curId = activeIdRef.current;
-          if (msg.event === 'project-created') {
+          if (msg.event === 'download-work') {
+            downloads?.receive(msg.id, msg.label);
+          } else if (msg.event === 'project-created') {
             void loadBootstrap();
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
+            // Only the generation response identifies the copy that received this slot.
+            const generating = pendingSlots.current.some(job => job.source === curId);
             void loadBootstrap().then(() => {
-              if (activeIdRef.current === curId && modeRef.current !== 'retro' && !moduleEditor.current.visible)
+              if (
+                !generating &&
+                activeIdRef.current === curId &&
+                modeRef.current !== 'retro' &&
+                !moduleEditor.current.visible
+              )
                 setActiveId(msg.forked.id);
             });
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
@@ -2606,6 +2674,7 @@ export default function App() {
           } else if (msg.event === 'engine-progress' && msg.job?.version) {
             setEngineEvent({ job: msg.job, at: Date.now() });
           } else if (msg.event === 'ota-progress' && msg.detail) {
+            updateWork.current?.update(String(msg.detail), msg.percent);
             setOtaProgress({
               phase: String(msg.phase || 'updating'),
               percent: Number(msg.percent) || 0,
@@ -2628,6 +2697,7 @@ export default function App() {
         } catch {}
       };
       ws.onclose = () => {
+        downloads?.dispose();
         if (wsRef.current === ws) wsRef.current = null;
         if (!unmounted) {
           reconnectTimer = window.setTimeout(connect, 1200);
@@ -2670,7 +2740,7 @@ export default function App() {
     if (migrating) return;
     setMigrating(true);
     try {
-      const res = await fetch('/api/projects/import-egret5', {
+      const res = await workFetch('正在迁移白鹭 5 项目并备份', '/api/projects/import-egret5', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3279,10 +3349,12 @@ export default function App() {
 
   async function handleGenerateSlot(slotId: string, prompt: string, animate = false, resume = false) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
-    setSlotGenerating(animate ? `${slotId}:anim` : slotId);
+    setSlotGenerating(slotId, animate ? 'anim' : 'generate');
+    let copy: string | undefined;
     try {
       const provider = slotProviderChoice[slotId] || 'auto';
-      const res = await fetch(
+      const res = await workFetch(
+        '正在准备项目并生成素材',
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/generate`,
         {
           method: 'POST',
@@ -3291,12 +3363,29 @@ export default function App() {
         }
       );
       const data = await res.json();
-      if (activeIdRef.current !== activeId) return;
-      if (!res.ok) throw new Error(data.error || '生成失败');
-      // A template stays as it is: the asset went into a copy, which the stage now runs.
-      const forked = syncAutoFork(data);
+      const current = activeIdRef.current;
+      const inSharedCopy = pendingSlots.current.some(
+        job => job.source === activeId && job.slot === slotId && job.copy === current
+      );
+      if (!res.ok) {
+        if (current === activeId || inSharedCopy) throw new Error(data.error || '生成失败');
+        return;
+      }
+      if (data.autoForked) copy = data.projectId;
+      if (current !== activeId && current !== copy) {
+        if (copy && inSharedCopy) notify('另一项素材已生成到独立副本，可从项目主页打开。');
+        return;
+      }
+      const forked = current === activeId && syncAutoFork(data);
       if (!forked) {
-        setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
+        // Another completion may already have updated a different slot.
+        const updated = data.slots?.find((slot: any) => slot.id === slotId);
+        if (updated)
+          setBundle((prev: any) =>
+            prev?.project?.id === current
+              ? { ...prev, slots: prev.slots.map((slot: any) => (slot.id === slotId ? updated : slot)) }
+              : prev
+          );
         if (data.url) postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
       }
       const where = forked ? '（官方模板受保护，已放进你的副本并切换过去）' : '';
@@ -3315,15 +3404,15 @@ export default function App() {
     } catch (err: any) {
       notify(`${err?.message || '资产生成失败'}`);
     } finally {
-      setSlotGenerating(null);
+      setSlotGenerating(slotId, undefined, copy);
     }
   }
 
   async function handleAddSlot(e: React.FormEvent) {
-    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     e.preventDefault();
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     if (!newSlotForm.label.trim()) return;
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots`, {
+    const res = await workFetch('正在准备项目并添加资产槽位', `/api/projects/${encodeURIComponent(activeId)}/slots`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...newSlotForm, kind: slotKindFor(newSlotForm.kind, projectIs3d) })
@@ -3348,7 +3437,8 @@ export default function App() {
   async function handleUploadSlot(slotId: string, file: File | null) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     if (!file) {
-      const res = await fetch(
+      const res = await workFetch(
+        '正在处理项目资源',
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
         {
           method: 'POST',
@@ -3369,27 +3459,34 @@ export default function App() {
       notify('已恢复程序化原生默认资产');
       return;
     }
-    const att = await fileToAttachment(file);
-    const res = await fetch(
-      `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl: att.dataUrl, fileName: file.name })
+    const work = beginWork('正在预处理上传文件');
+    try {
+      const att = await fileToAttachment(file);
+      if (activeIdRef.current !== activeId) return;
+      work.update('正在替换项目资源');
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl: att.dataUrl, fileName: file.name })
+        }
+      );
+      const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
+      if (!res.ok) {
+        notify(`${data.error || '上传失败'}`);
+        return;
       }
-    );
-    const data = await res.json();
-    if (activeIdRef.current !== activeId) return;
-    if (!res.ok) {
-      notify(`${data.error || '上传失败'}`);
-      return;
+      const forked = syncAutoFork(data);
+      if (!forked) {
+        setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
+        postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
+      }
+      notify(`已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
+    } finally {
+      work.finish();
     }
-    const forked = syncAutoFork(data);
-    if (!forked) {
-      setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
-      postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
-    }
-    notify(`已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
   }
 
   function updateProviderDraft(providerId: string, patch: Record<string, any>) {
@@ -3892,6 +3989,7 @@ export default function App() {
             <button
               type="button"
               className="tb-button"
+              ref={moreButton}
               data-testid="open-more-menu"
               aria-haspopup="menu"
               aria-expanded={moreMenuOpen}
@@ -4035,12 +4133,28 @@ export default function App() {
                 >
                   {egretTheme === 'dark' ? '切换浅色外观' : '切换深色外观'}
                 </button>
+                <button
+                  type="button"
+                  className="popover-item"
+                  role="menuitem"
+                  data-testid="open-about"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    moreButton.current?.focus();
+                    setAboutOpen(true);
+                  }}
+                >
+                  关于
+                </button>
               </div>
             )}
           </div>
         </div>
       </header>
 
+      {aboutOpen && <AboutWing dark={egretTheme === 'dark'} onClose={() => setAboutOpen(false)} />}
+      <WorkProgress />
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
       {inRetro && (
         <React.Suspense fallback={<main role="status">正在打开复古工作区…</main>}>
@@ -5511,11 +5625,15 @@ export default function App() {
                                   type="button"
                                   style={{ padding: '2px 7px', fontSize: 11 }}
                                   onClick={async () => {
-                                    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/rollback`, {
-                                      method: 'POST',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ revision: r.revision })
-                                    });
+                                    const res = await workFetch(
+                                      '正在还原项目快照',
+                                      `/api/projects/${encodeURIComponent(activeId)}/rollback`,
+                                      {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ revision: r.revision })
+                                      }
+                                    );
                                     const d = await res.json();
                                     if (d.bundle) {
                                       setBundle(d.bundle);
@@ -5725,7 +5843,7 @@ export default function App() {
           {/* TAB 4: BYOK Asset Slots, Spine 4.x Pipeline & PNG Atlas Baker */}
           {dockTab === 'assets' && (
             <div className="dock-body">
-              <div className="scroll-pane">
+              <AssetWindow key={activeId} project={bundle?.project?.id === activeId ? activeId : undefined}>
                 {/* Local Drag-and-Drop Importer (Spine 4.x / TexturePacker / PNG Sequence / Audio) */}
                 <label
                   data-testid="asset-dropzone"
@@ -5857,7 +5975,7 @@ export default function App() {
                   )}
 
                   {(() => {
-                    const allSlots: any[] = bundle?.slots || [];
+                    const allSlots: any[] = bundle?.project?.id === activeId ? bundle?.slots || [] : [];
                     const classifySlot = (s: any): 'character' | 'world' | 'audio' => {
                       const k = String(s.kind || 'sprite2d');
                       if (k.startsWith('audio')) return 'audio';
@@ -5884,28 +6002,8 @@ export default function App() {
                     });
                     return (
                       <>
-                        {projectIs3d && bundle?.modelReview && (
-                          <details className="model-review">
-                            <summary>
-                              最近一次云端模型复查 · 加载 {bundle.modelReview.ready.length}/
-                              {bundle.modelReview.expectedSlots.length}
-                            </summary>
-                            {bundle.modelReview.image ? (
-                              <>
-                                <img src={bundle.modelReview.image} alt="模型到齐后独立试玩的高画质画面" />
-                                确认已加载 · {bundle.modelReview.ready.join('、')}
-                                {bundle.modelReview.projected && (
-                                  <div>
-                                    截图前后锚点均在画幅内 · {bundle.modelReview.projected.join('、') || '暂无'}
-                                    （可能被遮挡）
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              '未取得有效截图，请在舞台检查。'
-                            )}
-                            <div>{new Date(bundle.modelReview.at).toLocaleString()} · 加载状态不代表模型在镜头内。</div>
-                          </details>
+                        {projectIs3d && bundle?.project?.id === activeId && bundle?.modelReview && (
+                          <AssetModelReview review={bundle.modelReview} />
                         )}
                         {allSlots.length > 4 && (
                           <div className="asset-filter-bar" data-testid="asset-filter-bar">
@@ -5946,6 +6044,7 @@ export default function App() {
                           </div>
                         )}
                         {visibleSlots.map((slot: any) => {
+                          const slotGenerating = slotWork.get(slot.id);
                           const kind = slot.kind || 'sprite2d';
                           const isAudio = kind.startsWith('audio');
                           const is3d = kind === 'model3d';
@@ -5967,12 +6066,8 @@ export default function App() {
                           // A skeleton cannot show in a 3D game, nor a model in a 2D one.
                           const mismatch = projectIs3d ? kind === 'spine2d' : is3d;
 
-                          return (
-                            <div
-                              key={slot.id}
-                              className="spark-item"
-                              style={{ borderColor: slot.animated ? 'rgba(251,191,36,0.42)' : 'var(--border-subtle)' }}
-                            >
+                          const details = (media: boolean) => (
+                            <>
                               <div
                                 style={{
                                   display: 'flex',
@@ -6026,7 +6121,7 @@ export default function App() {
                                 </div>
                               )}
 
-                              {slot.animated && slot.previewUrl && !isAudio && (
+                              {media && slot.animated && slot.previewUrl && !isAudio && (
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                                   {slot.spineMeta?.preview ? (
                                     // Preview uses the project's own animation data.
@@ -6064,7 +6159,7 @@ export default function App() {
                                 </div>
                               )}
 
-                              {!slot.animated && slot.url && !isAudio && !slot.url.endsWith('.glb') && (
+                              {media && !slot.animated && slot.url && !isAudio && !slot.url.endsWith('.glb') && (
                                 <img
                                   src={slot.url}
                                   alt={slot.label}
@@ -6096,8 +6191,15 @@ export default function App() {
                                 </div>
                               )}
 
-                              {slot.url && isAudio && (
-                                <audio className="audio-preview" controls src={slot.url} preload="metadata" />
+                              {media && slot.url && isAudio && (
+                                <audio
+                                  key={slot.url}
+                                  ref={releaseSlotAudio}
+                                  className="audio-preview"
+                                  controls
+                                  src={slot.url}
+                                  preload="none"
+                                />
                               )}
 
                               {slot.taskId && (
@@ -6107,7 +6209,7 @@ export default function App() {
                                     <button
                                       className="btn-outline"
                                       type="button"
-                                      disabled={slotGenerating === slot.id}
+                                      disabled={!!slotGenerating}
                                       onClick={() => void handleGenerateSlot(slot.id, slot.prompt, false, true)}
                                       title="用已有任务编号取回静态模型，不重新提交或绑定骨骼"
                                     >
@@ -6154,154 +6256,179 @@ export default function App() {
                               )}
 
                               <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{slot.prompt}</div>
+                            </>
+                          );
 
-                              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                                <select
-                                  className="field-select"
-                                  style={{ width: 'auto', padding: '4px 7px', fontSize: 11 }}
-                                  value={slotProviderChoice[slot.id] || 'auto'}
-                                  onChange={e =>
-                                    setSlotProviderChoice(prev => ({ ...prev, [slot.id]: e.target.value }))
-                                  }
-                                >
-                                  <option value="auto">跟随全局路由</option>
-                                  {!isAudio &&
-                                    !is3d &&
-                                    bundle?.project?.mode !== '3d' &&
-                                    !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
-                                      String(slot.id || '')
-                                    ) && (
+                          return (
+                            <AssetRow
+                              key={slot.id}
+                              label={slot.label}
+                              estimate={isAudio ? 158 : slot.spineMeta?.preview ? 495 : slot.url ? 245 : 177}
+                              animated={!!slot.animated}
+                              compact={visibleSlots.length <= 4}
+                            >
+                              {(controls, media) => (
+                                <>
+                                  {controls ? details(media) : <strong>{slot.label}</strong>}
+                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                    {controls && (
+                                      <select
+                                        aria-label={slot.label + ' · 生成服务'}
+                                        className="field-select"
+                                        style={{ width: 'auto', padding: '4px 7px', fontSize: 11 }}
+                                        value={slotProviderChoice[slot.id] || 'auto'}
+                                        onChange={e =>
+                                          setSlotProviderChoice(prev => ({ ...prev, [slot.id]: e.target.value }))
+                                        }
+                                      >
+                                        <option value="auto">跟随全局路由</option>
+                                        {!isAudio &&
+                                          !is3d &&
+                                          bundle?.project?.mode !== '3d' &&
+                                          !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                            String(slot.id || '')
+                                          ) && (
+                                            <>
+                                              <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
+                                              <option value="gemini">Google Gemini (Nano Banana)</option>
+                                              <option value="fal">FAL.ai (Recraft / FLUX)</option>
+                                              <option value="doubao">字节即梦 Seedream 5.5</option>
+                                              <option value="qwen">阿里通义万相 2.7</option>
+                                              <option value="procedural-hd">内置高精矢量绘师</option>
+                                            </>
+                                          )}
+                                        {is3d && (
+                                          <>
+                                            <option value="agent-model">Agent 建模 · 预览后应用</option>
+                                            <option value="tripo">Tripo 3D</option>
+                                            <option value="hunyuan3d">腾讯混元 3D</option>
+                                            <option value="meshy">Meshy AI</option>
+                                            <option value="rodin">Hyper3D Rodin</option>
+                                          </>
+                                        )}
+                                        {isAudio && (
+                                          <>
+                                            <option value="elevenlabs">ElevenLabs (音效/配音/配乐)</option>
+                                            <option value="minimax">MiniMax (海螺语音)</option>
+                                            <option value="procedural-wav">内置 44.1kHz 合成器</option>
+                                          </>
+                                        )}
+                                      </select>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      data-testid={`btn-gen-${slot.id}`}
+                                      className="btn-outline"
+                                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                      aria-busy={slotGenerating === 'generate'}
+                                      disabled={!!slotGenerating}
+                                      onClick={() =>
+                                        bundle?.project?.id !== activeId
+                                          ? undefined
+                                          : design
+                                            ? setModelDesign({ project: activeId, slot })
+                                            : handleGenerateSlot(slot.id, slot.prompt, false)
+                                      }
+                                    >
+                                      {slotGenerating === 'generate'
+                                        ? '生成中…'
+                                        : isAudio
+                                          ? '生成并热挂载'
+                                          : is3d
+                                            ? design
+                                              ? 'Agent 建模'
+                                              : '生成 3D 模型'
+                                            : '生成静态贴图'}
+                                    </button>
+
+                                    {controls && (
                                       <>
-                                        <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
-                                        <option value="gemini">Google Gemini (Nano Banana)</option>
-                                        <option value="fal">FAL.ai (Recraft / FLUX)</option>
-                                        <option value="doubao">字节即梦 Seedream 5.5</option>
-                                        <option value="qwen">阿里通义万相 2.7</option>
-                                        <option value="procedural-hd">内置高精矢量绘师</option>
+                                        {!isAudio &&
+                                          !is3d &&
+                                          bundle?.project?.mode !== '3d' &&
+                                          !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                            String(slot.id || '')
+                                          ) && (
+                                            <>
+                                              <button
+                                                type="button"
+                                                data-testid={`btn-anim-${slot.id}`}
+                                                className="btn-spark"
+                                                style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                                aria-busy={slotGenerating === 'anim'}
+                                                disabled={slotWork.size > 0}
+                                                onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
+                                                title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
+                                              >
+                                                {slotGenerating === 'anim' ? '合帧中…' : '四态动态帧'}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                data-testid={`btn-spine-${slot.id}`}
+                                                style={{
+                                                  padding: '4px 9px',
+                                                  fontSize: 11.5,
+                                                  borderColor: 'var(--border-bright)',
+                                                  color: 'var(--accent-text)'
+                                                }}
+                                                aria-busy={slotGenerating === 'spine'}
+                                                disabled={slotWork.size > 0}
+                                                onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt)}
+                                                title="由 MotionForge 生成白鹭龙骨角色，含待机、移动、攻击和受击动作，可在复古模式下继续编辑"
+                                              >
+                                                {slotGenerating === 'spine' ? '合成骨骼中…' : '生成白鹭龙骨角色'}
+                                              </button>
+                                            </>
+                                          )}
+
+                                        <label
+                                          style={{
+                                            cursor: 'pointer',
+                                            padding: '4px 9px',
+                                            borderRadius: 7,
+                                            fontSize: 11.5,
+                                            background: 'var(--bg-elevated)',
+                                            border: '1px solid var(--border-subtle)'
+                                          }}
+                                        >
+                                          本地上传
+                                          <input
+                                            type="file"
+                                            hidden
+                                            accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
+                                            onChange={e => {
+                                              const f = e.target.files?.[0];
+                                              e.target.value = '';
+                                              if (f) void handleUploadSlot(slot.id, f);
+                                            }}
+                                          />
+                                        </label>
+
+                                        {is3d && undo && undo.until > Date.now() && slot.glbUrl === undo.applied && (
+                                          <button
+                                            type="button"
+                                            className="btn-outline"
+                                            onClick={() => void undoModel(slot.id, undo.token)}
+                                          >
+                                            撤销本次建模
+                                          </button>
+                                        )}
+                                        {(slot.url || slot.glbUrl || slot.taskId) && (
+                                          <button
+                                            type="button"
+                                            style={{ padding: '4px 8px', fontSize: 11 }}
+                                            onClick={() => handleUploadSlot(slot.id, null)}
+                                          >
+                                            还原默认
+                                          </button>
+                                        )}
                                       </>
                                     )}
-                                  {is3d && (
-                                    <>
-                                      <option value="agent-model">Agent 建模 · 预览后应用</option>
-                                      <option value="tripo">Tripo 3D</option>
-                                      <option value="hunyuan3d">腾讯混元 3D</option>
-                                      <option value="meshy">Meshy AI</option>
-                                      <option value="rodin">Hyper3D Rodin</option>
-                                    </>
-                                  )}
-                                  {isAudio && (
-                                    <>
-                                      <option value="elevenlabs">ElevenLabs (音效/配音/配乐)</option>
-                                      <option value="minimax">MiniMax (海螺语音)</option>
-                                      <option value="procedural-wav">内置 44.1kHz 合成器</option>
-                                    </>
-                                  )}
-                                </select>
-
-                                <button
-                                  type="button"
-                                  data-testid={`btn-gen-${slot.id}`}
-                                  className="btn-outline"
-                                  style={{ padding: '4px 9px', fontSize: 11.5 }}
-                                  disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
-                                  onClick={() =>
-                                    bundle?.project?.id !== activeId
-                                      ? undefined
-                                      : design
-                                        ? setModelDesign({ project: activeId, slot })
-                                        : handleGenerateSlot(slot.id, slot.prompt, false)
-                                  }
-                                >
-                                  {slotGenerating === slot.id
-                                    ? '生成中…'
-                                    : isAudio
-                                      ? '生成并热挂载'
-                                      : is3d
-                                        ? design
-                                          ? 'Agent 建模'
-                                          : '生成 3D 模型'
-                                        : '生成静态贴图'}
-                                </button>
-
-                                {!isAudio &&
-                                  !is3d &&
-                                  bundle?.project?.mode !== '3d' &&
-                                  !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
-                                    String(slot.id || '')
-                                  ) && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        data-testid={`btn-anim-${slot.id}`}
-                                        className="btn-spark"
-                                        style={{ padding: '4px 9px', fontSize: 11.5 }}
-                                        disabled={Boolean(slotGenerating)}
-                                        onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
-                                        title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
-                                      >
-                                        {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid={`btn-spine-${slot.id}`}
-                                        style={{
-                                          padding: '4px 9px',
-                                          fontSize: 11.5,
-                                          borderColor: 'var(--border-bright)',
-                                          color: 'var(--accent-text)'
-                                        }}
-                                        disabled={Boolean(slotGenerating)}
-                                        onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt)}
-                                        title="由 MotionForge 生成白鹭龙骨角色，含待机、移动、攻击和受击动作，可在复古模式下继续编辑"
-                                      >
-                                        {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : '生成白鹭龙骨角色'}
-                                      </button>
-                                    </>
-                                  )}
-
-                                <label
-                                  style={{
-                                    cursor: 'pointer',
-                                    padding: '4px 9px',
-                                    borderRadius: 7,
-                                    fontSize: 11.5,
-                                    background: 'var(--bg-elevated)',
-                                    border: '1px solid var(--border-subtle)'
-                                  }}
-                                >
-                                  本地上传
-                                  <input
-                                    type="file"
-                                    hidden
-                                    accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
-                                    onChange={e => {
-                                      const f = e.target.files?.[0];
-                                      e.target.value = '';
-                                      if (f) void handleUploadSlot(slot.id, f);
-                                    }}
-                                  />
-                                </label>
-
-                                {is3d && undo && undo.until > Date.now() && slot.glbUrl === undo.applied && (
-                                  <button
-                                    type="button"
-                                    className="btn-outline"
-                                    onClick={() => void undoModel(slot.id, undo.token)}
-                                  >
-                                    撤销本次建模
-                                  </button>
-                                )}
-                                {(slot.url || slot.glbUrl || slot.taskId) && (
-                                  <button
-                                    type="button"
-                                    style={{ padding: '4px 8px', fontSize: 11 }}
-                                    onClick={() => handleUploadSlot(slot.id, null)}
-                                  >
-                                    还原默认
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                                  </div>
+                                </>
+                              )}
+                            </AssetRow>
                           );
                         })}
                       </>
@@ -6385,7 +6512,7 @@ export default function App() {
                     打开多端商业发布中心
                   </button>
                 </div>
-              </div>
+              </AssetWindow>
             </div>
           )}
         </aside>

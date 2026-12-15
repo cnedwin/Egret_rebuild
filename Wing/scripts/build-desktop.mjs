@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { verifyBuiltHighlights } from './release-highlights.mjs';
 import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -106,6 +107,7 @@ export async function buildWindowsDesktopPackages() {
     if (r.status !== 0) throw new Error('vite build 失败');
   }
 
+  verifyBuiltHighlights(ROOT);
   const releaseDir = path.join(ROOT, 'release');
   const stageDir = path.join(releaseDir, 'EgretWing-win-x64');
   const payloadZip = path.join(releaseDir, 'payload.zip');
