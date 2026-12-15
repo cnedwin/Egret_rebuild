@@ -239,11 +239,13 @@ export function MotionReview({
         </button>
       </header>
       <p>
+        {report.skin ? '皮肤 ' + report.skin + ' · ' : ''}
         {report.complete ? '抽检' : '部分抽检'} {report.samples} 帧 · {report.triangles.toLocaleString()} 次三角形对比
       </p>
       <small>局部旋转峰值 {report.peakDegreesPerSecond.toFixed(1)}°/秒。只比较与初始姿势相同的附件。</small>
+      {!report.triangles && <p>没有可对比的三角形，本次仅检查速度。请确认皮肤和附件。</p>}
       {report.issues.length === 0 ? (
-        <p>抽样中未发现速度或网格异常。</p>
+        <p>{report.triangles ? '抽样中未发现速度或网格异常。' : '抽样中未发现速度异常。'}</p>
       ) : (
         <>
           <small>点击定位首个异常帧。刻意设计的快速运动、挤压或镜像也可能触发提示。</small>

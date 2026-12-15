@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { editTrack, sameTime } from '../src/retro-rig-model.ts';
-import { createBonesRig } from '../public/runtime/egret-bones.mjs';
+import { createBonesRig, createBonesPlayer } from '../public/runtime/egret-bones.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expressionFixture } from './retro-expression-fixture.mjs';
@@ -15,6 +15,35 @@ const source = () => {
   document.animations.idle.bones.head.rotate = [{ value: 5 }, { time: 1, value: 8 }];
   return { document, atlasText, slotId: 'face', version: 'v1' };
 };
+test('custom-only skins agree in the editor, runtime and sampled mesh review', () => {
+  const { document, atlasText } = source();
+  delete document.expressions;
+  document.skins[0].name = '角色';
+  const rig = createBonesRig(document, atlasText);
+  const report = reviewMotion({ document, atlasText }, document.animations.idle);
+  assert.equal(report.skin, '角色');
+  assert.equal(report.triangles, 248);
+  assert.equal(rig.pose().draws.length, 4);
+  const actor = createBonesPlayer(rig);
+  actor.play('idle');
+  assert.equal(actor.pose().draws.length, 4);
+  assert.equal(actor.setAttachment('mouth', 'grin'), true);
+  assert.equal(actor.pose().draws.find(d => d.slot === 'mouth').attachment, 'grin');
+  assert.equal(rig.canSetAttachment('mouth', 'grin'), true);
+  const primary = structuredClone(document.skins[0]);
+  primary.name = 'default';
+  document.skins.push(primary);
+  assert.equal(reviewMotion({ document, atlasText }, document.animations.idle).skin, 'default');
+});
+test('a bone-only review cannot claim a mesh comparison', () => {
+  const { document, atlasText } = source();
+  delete document.expressions;
+  document.skins = [];
+  const report = reviewMotion({ document, atlasText }, document.animations.idle);
+  assert.equal(report.triangles, 0);
+  assert.equal(report.skin, null);
+  assert.ok(report.samples > 0);
+});
 const request = {
   version: 'v1',
   slotId: 'face',

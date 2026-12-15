@@ -82,7 +82,7 @@ export function createBonesPlayer(rig, { samplePose } = {}) {
     first = true;
   let previous,
     fade = 0,
-    skin = 'default',
+    skin = rig.initialSkin ?? 'default',
     disposed = false;
   // A skin may lack a previously selected item. Keep the choice so switching
   // back restores it. Rebuild the active set only when the wardrobe changes.

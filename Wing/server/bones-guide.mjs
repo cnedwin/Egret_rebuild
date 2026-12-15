@@ -118,7 +118,7 @@ export const bonesGuide = {
         '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
     },
     review:
-      'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Draft responses include the same report. Check review.samples, triangles and issues against a preview. Warnings are samples, not proof of artistic quality. Compare silhouettes, contacts and loop seams. Preserve the source.',
+      'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Draft responses include the same report. Check review.skin, samples, triangles and issues against a preview. Zero triangles means no mesh check. Warnings are samples, not proof of artistic quality. Compare silhouettes, contacts and loop seams. Preserve the source.',
     save: 'After approval POST /retro-rig with slotId, version, animations (all existing plus draft.name mapped to draft.animation), commands [{type:"clip",name:draft.name}] or include source:draft.reference on the command for corrections.',
     transfer:
       'POST /retro-retarget with slotId, version, sourceSlotId, sourceClip, name and optional boneMap. Review warnings before saving.',
@@ -141,6 +141,7 @@ export function describeBones({ document: doc, atlasText, slotId, version, valid
     ...(slotId ? { guide: '/api/bones/guide' } : {}),
     bones: rig.bones.map(({ name, parent }) => ({ name, parent })),
     slots: rig.slots.map(({ name, bone }) => ({ name, bone })),
+    initialSkin: rig.skins.includes(rig.initialSkin) ? rig.initialSkin : null,
     skins: (doc.skins ?? []).map(({ name, attachments }) => ({
       name,
       attachments: Object.fromEntries(

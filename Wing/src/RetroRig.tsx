@@ -210,6 +210,14 @@ function RigProject({
         throw Error('项目已变化，请重新打开。');
       if (!readableRig(result.document)) throw Error('没有可编辑的动作，请检查骨骼名称与关键帧数据。');
       setSlot(result.slotId);
+      const loaded: Loaded['document'] = result.document;
+      if (nativeRig(loaded)) {
+        const names = loaded.skins?.map(s => s.name) ?? [];
+        const firstSkin = names.includes('default') ? '' : (names[0] ?? '');
+        setSkin(current =>
+          source?.slotId === result.slotId && current && names.includes(current) ? current : firstSkin
+        );
+      } else setSkin('');
       setSource(result);
       bump(r => r + 1);
       setDirty(false);
@@ -719,7 +727,9 @@ function RigEditor({
       (note
         ? '请复核 ' + note.bone + ' · ' + note.time.toFixed(2) + ' 秒 · ' + motionIssue(note.kind) + '。'
         : review
-          ? (review.complete ? '抽检' : '部分抽检') + review.samples + ' 帧。'
+          ? (review.complete ? '抽检' : '部分抽检') +
+            review.samples +
+            (review.triangles ? ' 帧。' : ' 帧，仅检查速度。')
           : '') +
         draft.summary +
         ' 播放中，可撤销或保存。'
@@ -1122,7 +1132,7 @@ function RigEditor({
                 setHint(readOnly ? '皮肤仅用于预览。' : '皮肤预览 ·「用于场景」会同时插入所选皮肤的代码。');
               }}
             >
-              <option value="">默认</option>
+              {(!nativeRig(doc) || doc.skins?.some(s => s.name === 'default')) && <option value="">默认</option>}
               {doc.skins
                 ?.filter(s => s.name !== 'default')
                 .map(s => (

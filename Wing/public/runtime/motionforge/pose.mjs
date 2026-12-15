@@ -269,7 +269,22 @@ function compileRig(skeletonJson, atlas, native) {
   });
 
   const expressions = native ? compileExpressions(skeletonJson) : undefined;
-  const context = { info, bones, boneIndex, slots, slotIndex, skins, animations, setup, eventDefinitions, expressions };
+  // Native rigs can carry a named wardrobe without a skin called "default".
+  // An omitted selection starts on the same skin as the standalone viewer.
+  const initialSkin = native && !skins.has('default') ? (skins.keys().next().value ?? 'default') : 'default';
+  const context = {
+    info,
+    bones,
+    boneIndex,
+    slots,
+    slotIndex,
+    skins,
+    animations,
+    setup,
+    eventDefinitions,
+    expressions,
+    initialSkin
+  };
 
   const definitions = deepFreeze(
     [...eventDefinitions.values()].map(definition => ({
@@ -303,13 +318,14 @@ function compileRig(skeletonJson, atlas, native) {
     // Check a wardrobe choice against compiled lookups without sampling a whole pose.
     ...(native
       ? {
+          initialSkin,
           expressions: deepFreeze([...expressions.keys()]),
           // Sample only the requested parent frames. No slot, deform or skinning pass.
           driverFrames(options, parents) {
             checkControls(context, parents, 32);
             return evaluatePose(context, options, parents);
           },
-          canSetAttachment(slotName, key, skin = 'default') {
+          canSetAttachment(slotName, key, skin = initialSkin) {
             const slot = slotIndex.get(slotName);
             return (
               slot !== undefined &&
@@ -1501,7 +1517,7 @@ function evaluatePose(context, options, drivers) {
   const skeletonY = finiteOption(options, 'y', 0, where);
   const skeletonScaleX = finiteOption(options, 'scaleX', 1, where);
   const skeletonScaleY = finiteOption(options, 'scaleY', 1, where);
-  const skinName = options.skin ?? 'default';
+  const skinName = options.skin ?? context.initialSkin;
   if (typeof skinName !== 'string') throw new TypeError(`${where}: "skin" must be a string`);
   const skin = skins.get(skinName) ?? null;
   if (skin === null && skinName !== 'default') throw new Error(`${where}: skin "${skinName}" is not defined`);

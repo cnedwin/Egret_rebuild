@@ -377,6 +377,8 @@ test('a local agent can enumerate actual clip and skin names without receiving a
     });
   const report = await (await inspect('idle')).json();
   assert.equal(report.version, version);
+  assert.equal(card.initialSkin, 'default');
+  assert.equal(report.review.skin, card.initialSkin);
   assert.ok(report.review.samples > 1 && report.review.triangles > 0);
   assert.equal((await inspect('__proto__')).status, 400);
   assert.deepEqual(card.clips.map(c => c.name).sort(), Object.keys(document.animations).sort());

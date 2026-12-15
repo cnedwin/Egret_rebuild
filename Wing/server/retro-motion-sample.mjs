@@ -10,7 +10,7 @@ function area(p, t, i) {
   return (p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1]);
 }
 
-export function sampleMotion(rig, animation, skin = 'default') {
+export function sampleMotion(rig, animation, skin = rig.initialSkin ?? 'default') {
   const duration = rig.animations.find(a => a.name === animation)?.duration;
   if (!Number.isFinite(duration) || duration < 0) throw Error('找不到可检测的动作。');
   const rest = rig.pose({ skin });
@@ -65,6 +65,7 @@ export function sampleMotion(rig, animation, skin = 'default') {
   }
   return {
     samples,
+    skin: rig.skins?.includes(skin) ? skin : null,
     triangles,
     complete: lastTime === Math.fround(duration),
     peakDegreesPerSecond: round(peakDegreesPerSecond),
