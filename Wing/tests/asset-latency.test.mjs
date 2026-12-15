@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetsMs, summarize, compare, finish, serviceTimings, ready } from '../scripts/asset-latency.mjs';
+import {
+  budgetsMs,
+  summarize,
+  compare,
+  finish,
+  serviceTimings,
+  ready,
+  pairedSummary,
+  watchJourney
+} from '../scripts/asset-latency.mjs';
 
 const values = n => Object.fromEntries(Object.keys(budgetsMs).map(key => [key, n]));
 
@@ -95,15 +104,89 @@ test('stage readiness follows the requested iframe under one budget and preserve
     }
   };
   const page = {
-    locator: () => ({
-      elementHandle: async options => {
-        polls.push(options.timeout);
-        return { contentFrame: async () => frame, dispose: async () => {} };
-      }
-    })
+    locator: selector => {
+      assert.ok(selector.includes('main-stage-iframe'));
+      assert.ok(selector.includes('?project=lanterns&'));
+      return {
+        elementHandle: async options => {
+          polls.push(options.timeout);
+          return { contentFrame: async () => frame, dispose: async () => {} };
+        }
+      };
+    }
   };
   await assert.rejects(ready(page, project), /fixture stage rejected a missing asset/);
   assert.equal(polls.length, 3);
   assert.ok(polls[2] < polls[1]);
   assert.ok(polls.every((n, i) => n > 3000 && n <= 150000 && (!i || n <= polls[i - 1])));
+});
+
+function sample(iteration, baseline, candidate) {
+  const rows = [baseline, candidate].map((ms, index) => ({
+    label: index ? 'candidate' : 'baseline',
+    iteration,
+    browser: '158',
+    ok: ms !== null,
+    phase: ms === null ? 'template generation' : 'complete',
+    metrics: ms === null ? {} : values(ms)
+  }));
+  return {
+    platform: 'win32',
+    templateSource: 'baseline',
+    viewport: { width: 1280, height: 600 },
+    iteration,
+    rows: iteration % 2 ? rows : rows.reverse()
+  };
+}
+
+test('across runners take the median of each same-runner difference, preserving order and failures', () => {
+  const samples = [sample(3, 20, 80), sample(1, 10, 90), sample(2, 900, 15)];
+  const result = pairedSummary(samples, 'win32');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.pairedRuns, [1, 2, 3]);
+  assert.equal(result.pairedMedianDeltaMs.panelMs, 60);
+  assert.equal(result.medianDeltaMs, undefined);
+  assert.throws(() => pairedSummary(samples.slice(0, 2), 'win32'));
+  assert.throws(() => pairedSummary(samples, 'darwin'));
+  assert.throws(() => pairedSummary([samples[0], samples[0], samples[2]], 'win32'));
+  for (const change of [
+    s => s.viewport.height++,
+    s => (s.templateSource = 'candidate'),
+    s => s.rows.reverse(),
+    s => s.rows.pop(),
+    s => s.rows[1].iteration++,
+    s => delete s.rows[0].metrics.copyHotMs,
+    s => (s.rows[0].browser = 'unpaired')
+  ]) {
+    const copy = structuredClone(samples);
+    change(copy[0]);
+    assert.throws(() => pairedSummary(copy, 'win32'));
+  }
+  samples[0] = sample(3, null, 100);
+  assert.equal(pairedSummary(samples, 'win32').ok, true);
+  samples[1] = sample(1, null, 100);
+  assert.equal(pairedSummary(samples, 'win32').ok, false);
+  samples[0] = sample(3, 20, null);
+  assert.equal(pairedSummary(samples, 'win32').ok, false);
+});
+
+test('the journey watchdog closes only its browser and keeps the failed phase', async () => {
+  const report = { phase: 'copy first frame' };
+  let closed = 0,
+    fire;
+  const browser = {
+    close: async () => {
+      closed++;
+    }
+  };
+  const handle = watchJourney(browser, report, (callback, ms) => {
+    assert.equal(ms, 7 * 60000);
+    fire = callback;
+    return 19;
+  });
+  assert.equal(handle, 19);
+  assert.equal(closed, 0);
+  fire();
+  assert.equal(closed, 1);
+  assert.deepEqual(report, { phase: 'copy first frame', stalled: true });
 });

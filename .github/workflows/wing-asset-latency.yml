@@ -29,13 +29,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compare:
-    name: Wing asset journey (${{ matrix.os }})
+  measure:
+    name: Wing asset pair (${{ matrix.os }}, ${{ matrix.pair }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest, macos-15]
+        pair: [1, 2, 3]
         include:
           - os: windows-latest
             browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
@@ -76,5 +78,47 @@ jobs:
           for tree in baseline candidate; do
             (cd "$tree/Wing" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           done
-      - name: Run both versions on this host and print JSON
-        run: node candidate/Wing/scripts/asset-latency.mjs --wing candidate/Wing --baseline baseline/Wing --runs 3
+      - name: Measure one pair on this runner
+        run: >-
+          node candidate/Wing/scripts/asset-latency.mjs --wing candidate/Wing --baseline baseline/Wing
+          --runs 3 --pair ${{ matrix.pair }} --report pair-${{ matrix.pair }}.json
+      - name: Keep only the timing report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wing-latency-${{ matrix.os }}-${{ matrix.pair }}
+          path: pair-${{ matrix.pair }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  compare:
+    name: Wing asset journey (${{ matrix.os }})
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win32
+          - os: macos-15
+            platform: darwin
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Wing/scripts
+            Wing/tests
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: wing-latency-${{ matrix.os }}-*
+          path: reports
+          merge-multiple: true
+      - name: Summarize within-pair differences for one platform
+        run: node Wing/scripts/asset-latency.mjs --summary reports --platform ${{ matrix.platform }}

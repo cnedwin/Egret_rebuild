@@ -70,6 +70,65 @@ export function finish(series, count) {
   return { ...result, ok, baselineFailures: count - summaries[0].count, pairedRuns, minimumPairs, medianDeltaMs };
 }
 
+// Each CI runner measures one whole pair. Subtract on that runner first; differences of pooled
+// medians can compare two different machines. Keep the local single-runner report separate.
+export function pairedSummary(samples, platform) {
+  assert.ok(['win32', 'darwin'].includes(platform));
+  const count = 3;
+  assert.equal(samples.length, count, 'Missing or extra runner report');
+  const deltas = [];
+  let baselineFailures = 0,
+    candidateFailures = 0;
+  for (const [i, sample] of samples.toSorted((a, b) => a.iteration - b.iteration).entries()) {
+    assert.equal(sample.platform, platform);
+    assert.deepEqual(sample.viewport, viewport, 'Mismatched desktop viewport');
+    assert.equal(sample.templateSource, 'baseline');
+    assert.equal(sample.iteration, i + 1, 'Missing or duplicate round');
+    const rows = i % 2 ? sample.rows.toReversed() : sample.rows;
+    assert.deepEqual(
+      rows.map(row => row.label),
+      ['baseline', 'candidate'],
+      'Missing or unordered sample'
+    );
+    const [base, head] = rows;
+    for (const row of rows) {
+      assert.equal(row.iteration, i + 1);
+      assert.equal(typeof row.ok, 'boolean');
+      if (row.ok) {
+        assert.equal(row.phase, 'complete');
+        assert.ok(row.browser, 'Missing browser version');
+        summarize([row.metrics]);
+      }
+    }
+    if (!base.ok) baselineFailures++;
+    if (!head.ok) candidateFailures++;
+    if (base.ok && head.ok) {
+      assert.equal(base.browser, head.browser, 'Browser changed between measurements');
+      const delta = compare(summarize([base.metrics]), summarize([head.metrics]));
+      deltas.push({ iteration: i + 1, delta });
+    }
+  }
+  const ok = !candidateFailures && deltas.length >= 2;
+  const pairedMedianDeltaMs = ok
+    ? Object.fromEntries(
+        Object.keys(budgetsMs).map(key => {
+          const values = deltas.map(row => row.delta[key]).sort((a, b) => a - b);
+          return [key, values.length === 3 ? values[1] : round((values[0] + values[1]) / 2)];
+        })
+      )
+    : undefined;
+  return {
+    platform,
+    ok,
+    requested: count,
+    baselineFailures,
+    candidateFailures,
+    pairedRuns: deltas.map(row => row.iteration),
+    deltas,
+    pairedMedianDeltaMs
+  };
+}
+
 export function serviceTimings(events) {
   assert.deepEqual(
     events.map(e => e.phase),
@@ -89,6 +148,9 @@ const slot = 'sfx-select';
 const button = 'btn-gen-' + slot;
 const stageSelector = '[data-testid="main-stage-iframe"]';
 const deadline = 150000;
+// Use the same full desktop controls and bounded preview surface as the replay check.
+// The editor, stage and compositor keep their own clocks.
+const viewport = { width: 1280, height: 600 };
 
 // Capture input inside the actual page. A second rAF is an opportunity to
 // paint the reaction, not evidence of a displayed frame or an audio sample.
@@ -135,7 +197,9 @@ export async function ready(page, project) {
     assert.ok(left > 0, 'The stage exceeded its startup deadline');
     return left;
   };
-  const iframe = await page.locator(stageSelector).elementHandle({ timeout: remaining() });
+  // The selector can update before React assigns the new stage URL. Do not retain the old document.
+  const source = stageSelector + '[src*="?project=' + encodeURIComponent(project) + '&"]';
+  const iframe = await page.locator(source).elementHandle({ timeout: remaining() });
   let handle;
   try {
     const frame = await iframe.contentFrame();
@@ -162,13 +226,21 @@ export async function ready(page, project) {
   }
 }
 
+// Bound a sequence of individually slow operations. Leave time for the other version and cleanup.
+export function watchJourney(browser, report, schedule = setTimeout) {
+  return schedule(() => {
+    report.stalled = true;
+    void browser.close().catch(() => {});
+  }, 7 * 60_000);
+}
+
 async function run(wingRoot, sourceTemplate, server, chromium, executablePath, report) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-asset-bench-'));
   const home = path.join(root, 'home'),
     gamesRoot = path.join(root, 'games');
   const template = path.join(gamesRoot, actor);
   const file = path.join(template, 'slots.json');
-  let browser, app;
+  let browser, app, watchdog;
   const metrics = (report.metrics = {});
   try {
     report.phase = 'launch';
@@ -177,7 +249,8 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
     app = await server.startWorkbenchServer({ wingRoot, gamesRoot, home, slotFixtures: true });
     browser = await chromium.launch({ executablePath, headless: true });
     report.browser = browser.version();
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    watchdog = watchJourney(browser, report);
+    const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(deadline);
     const errors = [];
     page.on('pageerror', e => errors.push(e.name));
@@ -308,9 +381,11 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
     });
     assert.deepEqual(errors, [], 'Workbench page error');
     summarize([metrics]);
+    assert.ok(!report.stalled, 'Asset journey exceeded seven minutes');
     report.phase = 'complete';
     return metrics;
   } finally {
+    clearTimeout(watchdog);
     try {
       await browser?.close();
     } finally {
@@ -331,14 +406,33 @@ async function main() {
       server: { type: 'string', default: path.join(defaults, 'tests/workbench-server.mjs') },
       baseline: { type: 'string' },
       label: { type: 'string', default: 'candidate' },
-      runs: { type: 'string' }
+      runs: { type: 'string' },
+      pair: { type: 'string' },
+      report: { type: 'string' },
+      summary: { type: 'string' },
+      platform: { type: 'string' }
     }
   });
+  if (values.summary) {
+    const samples = [1, 2, 3].map(i =>
+      JSON.parse(fs.readFileSync(path.join(values.summary, 'pair-' + i + '.json'), 'utf8'))
+    );
+    const result = pairedSummary(samples, values.platform);
+    console.log(JSON.stringify({ benchmark: 'wing-asset-latency', ...result }));
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
   const executablePath = process.env.WING_TEST_BROWSER_EXE;
   assert.ok(executablePath && fs.existsSync(executablePath), 'Set WING_TEST_BROWSER_EXE to an installed browser');
   const count = Number(values.runs ?? (values.baseline ? 3 : 1));
   assert.ok(Number.isInteger(count) && count >= 1 && count <= 7, 'Use 1 to 7 runs');
   assert.ok(!values.baseline || count >= 2, 'A comparison needs at least 2 paired runs');
+  const pair = values.pair === undefined ? undefined : Number(values.pair);
+  if (pair !== undefined)
+    assert.ok(
+      values.baseline && values.report && count === 3 && [1, 2, 3].includes(pair),
+      'Use one of three paired runs'
+    );
   const root = path.resolve(values.wing);
   const { chromium } = await import(pathToFileURL(path.join(root, 'node_modules/playwright-core/index.mjs')));
   const server = await import(pathToFileURL(path.resolve(values.server)));
@@ -348,6 +442,7 @@ async function main() {
   const sourceTemplate = path.join(series[0].root, 'games', actor);
   const environment = {
     templateSource: values.baseline ? 'baseline' : 'candidate',
+    viewport,
     browserExecutable: path.basename(executablePath),
     platform: process.platform,
     arch: process.arch,
@@ -355,8 +450,13 @@ async function main() {
     playwright: JSON.parse(fs.readFileSync(path.join(root, 'node_modules/playwright-core/package.json'), 'utf8'))
       .version
   };
-  const output = result => console.log(JSON.stringify({ benchmark: 'wing-asset-latency', ...environment, ...result }));
+  const rows = [];
+  const output = result => {
+    if (result.iteration) rows.push(result);
+    console.log(JSON.stringify({ benchmark: 'wing-asset-latency', ...environment, ...result }));
+  };
   for (let i = 0; i < count; i++) {
+    if (pair && pair !== i + 1) continue;
     for (const group of i % 2 ? [...series].reverse() : series) {
       const report = { label: group.label, iteration: i + 1 };
       try {
@@ -369,6 +469,24 @@ async function main() {
         output({ ...report, ok: false, error: error.name, message: error.message.split('\n')[0].slice(0, 250) });
       }
     }
+  }
+  if (pair) {
+    const record = {
+      ...environment,
+      iteration: pair,
+      // Keep detailed error text on the originating job, out of the short-lived aggregate input.
+      rows: rows.map(({ label, iteration, browser, ok, phase, metrics }) => ({
+        label,
+        iteration,
+        browser,
+        ok,
+        phase,
+        metrics
+      }))
+    };
+    fs.writeFileSync(values.report, JSON.stringify(record) + '\n', { flag: 'wx' });
+    if (!series.at(-1).rows[0]) process.exitCode = 1;
+    return;
   }
   const result = finish(series, count);
   output(result);
