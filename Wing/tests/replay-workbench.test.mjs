@@ -189,12 +189,17 @@ test('a saved moment survives reload, refuses a different scene and replays with
     } finally {
       await page.keyboard.up('Enter');
     }
+    await guard(frame);
+  }
+
+  async function guard(frame, during) {
     await page.keyboard.down('l');
     try {
       await frame.waitForFunction(() => {
         const { runtime } = window.__wingController;
         return runtime.latestState.frame >= 40 && runtime.currentRunInputs.at(-1)?.held.includes('l');
       });
+      return await during?.();
     } finally {
       await page.keyboard.up('l');
     }
@@ -209,7 +214,11 @@ test('a saved moment survives reload, refuses a different scene and replays with
   // Review the move while it is still recent. The live game keeps recording during the save dialog,
   // and on a slow renderer each display frame advances at most 0.1 seconds of the replay.
   assert.equal(await replayResult(get('review-last'), 'Review current round', first), '当前 · 终点状态一致');
-  const capture = await openSpark('Save');
+  // The restored game advances while the toolbar becomes clickable. Its
+  // five-second recording can already have evicted the move we reviewed.
+  // Perform a fresh guard and hold it through the real capture click.
+  await get('main-stage-iframe').focus();
+  const capture = await guard(first, () => openSpark('Save'));
   await page
     .getByText(/保存画面和操作/)
     .first()
@@ -226,6 +235,9 @@ test('a saved moment survives reload, refuses a different scene and replays with
   const clip = sparks.find(s => s.id === spark.id).replay;
   assert.equal(clip.scene, 'arena');
   assert.ok(clip.actions.some(action => action.guard));
+  const lastGuard = clip.actions.findLastIndex(action => action.guard);
+  t.diagnostic(`Saved ${clip.actions.length} actions, skip ${clip.skip}, last guard at ${lastGuard}.`);
+  assert.ok(lastGuard >= clip.skip, 'the guard must play after the checkpoint pre-roll');
 
   await page.reload();
   const second = await stage('Reload');

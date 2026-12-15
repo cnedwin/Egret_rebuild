@@ -183,10 +183,30 @@ export async function createWingServer(options = {}) {
   let sharedProject;
   const stream = new SlotStream();
 
-  function slotSnapshot(id, expectedDir) {
+  // The phone receives a physical directory. The catalog may use a Windows short name or a linked parent.
+  function previewOwner(id, expectedDir) {
     const view = workspace.resolveProject(id);
-    if (!view || (expectedDir && view.dir !== expectedDir)) return null;
+    if (!view) return null;
     const key = projectKey(view);
+    if (expectedDir && view.dir !== expectedDir && projectKey({ id, dir: expectedDir }) !== key) return null;
+    return { view, key };
+  }
+
+  function sharedDirectory(id) {
+    if (!sharedProject || id !== sharedProject.id) return null;
+    try {
+      const owner = previewOwner(id);
+      return owner?.key === sharedProject.key ? sharedProject.dir : null;
+    } catch {
+      // A disconnected disk or a folder being replaced must not expose another project.
+      return null;
+    }
+  }
+
+  function slotSnapshot(id, expectedDir) {
+    const owner = previewOwner(id, expectedDir);
+    if (!owner) return null;
+    const { view, key } = owner;
     return slotJournal.readProject(view.dir, () => {
       const saved = new Map(slotJournal.latestProjectReceipts(view.dir, 'sound').map(row => [row.key, row]));
       const rows = projectSlots(view.dir, id).slots.map(slot => {
@@ -738,9 +758,9 @@ export async function createWingServer(options = {}) {
       });
     },
     slotWatermark(id, dir) {
-      const owner = workspace.resolveProject(id);
-      if (!owner || owner.dir !== dir) return;
-      const { epoch, seq } = stream.channel(projectKey(owner));
+      const owner = previewOwner(id, dir);
+      if (!owner) return;
+      const { epoch, seq } = stream.channel(owner.key);
       return { epoch, seq };
     },
     workbenchPort: port,
@@ -3039,6 +3059,7 @@ export async function createWingServer(options = {}) {
           res.writeHead(404).end();
           return;
         }
+        const selectedKey = projectKey(selected);
         const hosts = (options.getLanHosts ?? getLanHosts)();
         if (!hosts.length) {
           sendJson(res, 409, {
@@ -3063,7 +3084,7 @@ export async function createWingServer(options = {}) {
               ...previewOptions,
               hosts,
               originFile,
-              resolveProject: id => (id === sharedProject?.id ? sharedProject.dir : null)
+              resolveProject: sharedDirectory
             }).catch(error => {
               lanStarting = undefined;
               throw error;
@@ -3084,7 +3105,11 @@ export async function createWingServer(options = {}) {
         }
         const mobileUrl = `${address.origin}/play/${encodeURIComponent(proj)}`;
         const qrSvg = generateQrSvg(mobileUrl);
-        sharedProject = { id: proj, dir: fs.realpathSync.native(selected.dir) };
+        const dir = fs.realpathSync.native(editorProject(workspace, proj, selectedKey).dir);
+        if (sharedProject && sharedProject.key !== selectedKey) {
+          for (const client of lanPreview.wss.clients) client.close(1008, 'Shared project changed');
+        }
+        sharedProject = { id: proj, dir, key: selectedKey };
         sendJson(res, 200, {
           mobileUrl,
           lanIp: address.hostname,

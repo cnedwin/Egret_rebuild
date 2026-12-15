@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { startWorkbenchServer } from './workbench-server.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
@@ -43,6 +44,10 @@ before(async () => {
   browser = await chromium.launch({ executablePath, headless: true });
 });
 
+// The memory tab renders an empty disabled field while the selected project is still loading.
+const bibleCard = page => page.locator('.section-card').filter({ hasText: 'bible.md' });
+const bibleField = page => bibleCard(page).locator('textarea:enabled:not([readonly])');
+
 async function openEditor(t, projectId = id, service = app) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
@@ -63,8 +68,8 @@ async function openEditor(t, projectId = id, service = app) {
   await page.goto(service.url);
   await page.getByTestId('mode-pro').click();
   await page.getByTestId('dock-tab-memory').click();
-  const card = page.locator('.section-card').filter({ hasText: 'bible.md' });
-  const input = card.locator('textarea:not([readonly])');
+  const card = bibleCard(page);
+  const input = bibleField(page);
   const button = card.getByRole('button', { name: '保存设定', exact: true });
   const toast = page.locator('.toast-banner');
   const title = page.locator('.stage-subbar strong').first();
@@ -482,6 +487,12 @@ test('a lost first template receipt follows only the operation’s copy and keep
   } finally {
     t.after(() => template.close());
   }
+  // Keep the full game and its backup. Let the real preview finish loading, then pause it so software
+  // rendering and the initial asset requests don't compete with the copy or its verification read.
+  const stage = await (await editor.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 0);
+  await editor.page.getByTestId('btn-pause-resume').click();
+  await stage.waitForFunction(() => window.__wingController?.runtime.pausedByStudio);
   const first = '首次保存模板',
     next = '在副本中继续';
   const result = await loseReply(editor, template.url + '/api/memory/bible', first, async committed => {
@@ -561,7 +572,7 @@ test('a bible draft survives only a reload of its own tab and disappears on save
   try {
     await peer.getByTestId('mode-pro').click();
     await peer.getByTestId('dock-tab-memory').click();
-    const field = peer.locator('.section-card').filter({ hasText: 'bible.md' }).locator('textarea:not([readonly])');
+    const field = bibleField(peer);
     assert.equal(await field.inputValue(), original);
     assert.equal(await peer.evaluate(() => sessionStorage.getItem('wing-bible-recovery-v1')), null);
   } finally {
@@ -615,6 +626,19 @@ test('blocked tab storage leaves the bible editable and savable', { skip }, asyn
   await saveAndRead(editor, draft);
 });
 
+// On Windows a preview read or a scanner may briefly hold the directory. Only retry a rejected move.
+async function moveDirectory(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fs.promises.rename(from, to);
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code) || attempt >= 5)
+        throw error;
+      await delay(50 * 2 ** attempt);
+    }
+  }
+}
+
 test('an external folder replacement with the same project id cannot inherit a bible recovery point', {
   skip
 }, async t => {
@@ -627,16 +651,25 @@ test('an external folder replacement with the same project id cannot inherit a b
   fs.cpSync(path.join(import.meta.dirname, 'fixtures', 'games', id), next, { recursive: true });
   fs.mkdirSync(path.join(next, '.wing'), { recursive: true });
   fs.writeFileSync(path.join(next, '.wing', 'bible.md'), '同名工程的文件');
-  fs.renameSync(current, previous);
+  // Release the preview's media handles. Keep the editor tab and its actual reload lifecycle intact.
+  const releasePreview = async () => {
+    const stage = await (await editor.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+    await stage.goto('about:blank');
+  };
+  await releasePreview();
+  await moveDirectory(current, previous);
   try {
-    fs.renameSync(next, current);
+    await moveDirectory(next, current);
     await resumeMemory(editor);
     assert.notEqual((await editor.read()).project.projectKey, original.project.projectKey);
     assert.equal(await editor.input.inputValue(), '同名工程的文件');
     assert.doesNotMatch(await editor.card.innerText(), /未保存/);
   } finally {
-    if (fs.existsSync(current)) fs.renameSync(current, next);
-    fs.renameSync(previous, current);
+    if (fs.existsSync(current)) {
+      await releasePreview();
+      await moveDirectory(current, next);
+    }
+    await moveDirectory(previous, current);
   }
   await resumeMemory(editor);
   assert.equal(await editor.input.inputValue(), '仅限原工程的未存文字');

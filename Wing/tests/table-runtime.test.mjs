@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { WebSocket } from 'ws';
 import { unzipSync, strFromU8 } from 'fflate';
 import { createWingServer } from '../server/index.mjs';
 import { verifyWeappBundleInJsvmSandbox } from '../server/weapp-adapter.mjs';
@@ -47,7 +49,7 @@ await wingPlay({
   }
 });`;
 
-async function project(t, template = false) {
+async function project(t, template = false, linked = false) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-table-'));
   const previous = process.env.EGRET_WING_HOME;
   let app;
@@ -62,6 +64,11 @@ async function project(t, template = false) {
   });
   process.env.EGRET_WING_HOME = home;
   const gamesRoot = path.join(home, 'games');
+  if (linked) {
+    const physical = path.join(home, 'physical');
+    fs.mkdirSync(physical);
+    fs.symlinkSync(physical, gamesRoot, 'junction');
+  }
   const id = template ? 'five-lanterns' : 'tea-room';
   const dir = path.join(gamesRoot, id);
   const file = path.join(dir, 'tables.json');
@@ -192,6 +199,45 @@ test('a broken table file is neither overwritten nor exported as an empty game',
   fs.unlinkSync(file);
   assert.deepEqual((await (await fetch(url() + '/boot')).json()).tables, {});
   assert.equal((await save({ baseTables: {}, tables: next })).status, 200);
+});
+
+test('a phone snapshot follows a workspace alias but cannot follow its replacement', async t => {
+  const { workbench, id, home, url } = await project(t, false, true);
+  const share = await fetch(workbench + '/api/mobile-qr?project=' + id);
+  assert.equal(share.status, 200);
+  const { mobileUrl } = await share.json();
+  const boot = new URL('/games-live/' + id + '/boot.json?sync=1', mobileUrl);
+  assert.deepEqual((await (await fetch(boot)).json()).tables, base);
+  const endpoint = new URL('/ws?project=' + id + '&sync=1', mobileUrl);
+  endpoint.protocol = 'ws:';
+  const socket = new WebSocket(endpoint);
+  try {
+    const signal = AbortSignal.timeout(5000);
+    const [payload] = await Promise.race([once(socket, 'message', { signal }), once(socket, 'close', { signal })]);
+    assert.notEqual(typeof payload, 'number', 'the preview closed before sending its snapshot: ' + payload);
+    const snapshot = JSON.parse(payload);
+    assert.equal(snapshot.event, 'slot-snapshot');
+    assert.equal(snapshot.projectId, id);
+    assert.ok(snapshot.epoch);
+
+    const alias = path.join(home, 'games');
+    const replacement = path.join(home, 'replacement');
+    fs.cpSync(fs.realpathSync.native(alias), replacement, { recursive: true });
+    fs.writeFileSync(path.join(replacement, id, 'tables.json'), JSON.stringify(next));
+    fs.unlinkSync(alias);
+    fs.symlinkSync(replacement, alias, 'junction');
+    // The next four-second watermark must revoke an already connected preview.
+    const [[code], local, remote] = await Promise.all([
+      once(socket, 'close', { signal: AbortSignal.timeout(8000) }),
+      fetch(url() + '/boot'),
+      fetch(boot)
+    ]);
+    assert.deepEqual((await local.json()).tables, next);
+    assert.equal(remote.status, 404);
+    assert.equal(code, 1008);
+  } finally {
+    socket.terminate();
+  }
 });
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
