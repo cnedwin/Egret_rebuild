@@ -126,28 +126,40 @@ function instrument({ button, slot, stageSelector, previewOrigin }) {
   });
 }
 
-async function ready(page, project) {
-  const stage = page.frameLocator(stageSelector).locator('body');
-  const start = performance.now();
-  while (performance.now() - start < deadline) {
-    const running = await stage
-      .evaluate(
-        (_, id) => {
-          const c = window.__wingController;
-          return (
-            new URLSearchParams(location.search).get('project') === id &&
-            c?.runtime.rawGame &&
-            c.runtime.frameCount > 0 && { url: c.wing.asset('sfx-select') }
-          );
-        },
-        project,
-        { timeout: 3000 }
-      )
-      .catch(() => false);
-    if (running) return running.url ? new URL(running.url, page.url()).pathname : null;
-    await new Promise(r => setTimeout(r, 100));
+// Poll inside the requested frame. On a software renderer one round trip to
+// the driver can take seconds even though the game has rendered a frame.
+export async function ready(page, project) {
+  const end = performance.now() + deadline;
+  const remaining = () => {
+    const left = Math.ceil(end - performance.now());
+    assert.ok(left > 0, 'The stage exceeded its startup deadline');
+    return left;
+  };
+  const iframe = await page.locator(stageSelector).elementHandle({ timeout: remaining() });
+  let handle;
+  try {
+    const frame = await iframe.contentFrame();
+    assert.ok(frame, 'The stage frame detached during startup');
+    await frame.waitForURL(url => url.searchParams.get('project') === project, {
+      waitUntil: 'commit',
+      timeout: remaining()
+    });
+    handle = await frame.waitForFunction(
+      (id, stage = window) => {
+        if (new URLSearchParams(stage.location.search).get('project') !== id) return;
+        if (stage.__stageBootError) throw Error(String(stage.__stageBootError));
+        const c = stage.__wingController;
+        if (c?.runtime.rawGame && c.runtime.frameCount > 0) return { url: c.wing.asset('sfx-select') };
+      },
+      project,
+      { polling: 100, timeout: remaining() }
+    );
+    const running = await handle.jsonValue();
+    return running.url ? new URL(running.url, page.url()).pathname : null;
+  } finally {
+    await handle?.dispose();
+    await iframe.dispose();
   }
-  throw Error('The expected stage never started');
 }
 
 async function run(wingRoot, sourceTemplate, server, chromium, executablePath, report) {
@@ -179,9 +191,10 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
     await page.addInitScript(instrument, { button, slot, stageSelector, previewOrigin: app.previewOrigin });
     const opened = await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: actor } });
     assert.equal(opened.status(), 200);
-    report.phase = 'boot';
+    report.phase = 'workbench';
     await page.goto(app.url);
     const select = page.getByTestId('project-select');
+    report.phase = 'template first frame';
     await ready(page, actor);
     assert.equal(await select.inputValue(), actor);
 
@@ -217,6 +230,9 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
       const sent = calls.filter(c => c.path === endpoint);
       details.requests = sent.length;
       details.serverRequests = timings.filter(t => t.endpoint === endpoint && t.phase === 'request').length;
+      details.serverPhases = timings.filter(t => t.endpoint === endpoint).map(t => t.phase);
+      if (click.status === 'rejected') details.clickError = click.reason.message.split('\n')[0].slice(0, 180);
+      if (answer.status === 'rejected') details.responseError = answer.reason.message.split('\n')[0].slice(0, 180);
       if (sent.length) metrics[key + 'PostMs'] = round(sent[0].at - began);
       details.click = click.status;
       details.response = answer.status;
@@ -235,7 +251,10 @@ async function run(wingRoot, sourceTemplate, server, chromium, executablePath, r
       assert.ok(copy && copy !== actor && (first || copy === id), 'Unexpected copy');
       const projects = path.join(home, 'projects');
       assert.deepEqual(fs.readdirSync(projects), [copy]);
-      if (first) assert.equal(await ready(page, copy), result.url);
+      if (first) {
+        report.phase = 'copy first frame';
+        assert.equal(await ready(page, copy), result.url);
+      }
       metrics[first ? 'templateReadyMs' : 'copyAppliedMs'] = elapsed();
       const slots = JSON.parse(fs.readFileSync(path.join(projects, copy, 'slots.json'), 'utf8'));
       assert.equal(slots.slots.find(s => s.id === slot)?.url, result.url);

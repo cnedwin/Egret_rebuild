@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetsMs, summarize, compare, finish, serviceTimings } from '../scripts/asset-latency.mjs';
+import { budgetsMs, summarize, compare, finish, serviceTimings, ready } from '../scripts/asset-latency.mjs';
 
 const values = n => Object.fromEntries(Object.keys(budgetsMs).map(key => [key, n]));
 
@@ -68,4 +68,42 @@ test('allow a warned baseline miss only for enough same-round pairs, never for a
   baseline.rows[2] = null;
   assert.equal(finish([baseline, head], 3).ok, false);
   assert.equal(finish([baseline, head], 3).medianDeltaMs, undefined);
+});
+
+test('stage readiness follows the requested iframe under one budget and preserves boot errors', async () => {
+  const project = 'lanterns';
+  const polls = [];
+  const frame = {
+    async waitForURL(matches, options) {
+      assert.equal(matches(new URL('http://localhost/stage.html?project=other')), false);
+      assert.equal(matches(new URL('http://localhost/stage.html?project=lanterns')), true);
+      polls.push(options.timeout);
+      await new Promise(resolve => setTimeout(resolve, 12));
+    },
+    async waitForFunction(predicate, id, options) {
+      assert.equal(id, project);
+      polls.push(options.timeout);
+      const stage = { location: new URL('http://localhost/stage.html?project=lanterns') };
+      assert.equal(predicate(id, stage), undefined);
+      stage.__wingController = { runtime: { rawGame: {}, frameCount: 0 }, wing: { asset: key => key + '.wav' } };
+      assert.equal(predicate(id, stage), undefined);
+      stage.__wingController.runtime.frameCount++;
+      assert.deepEqual(predicate(id, stage), { url: 'sfx-select.wav' });
+      stage.__stageBootError = 'fixture stage rejected a missing asset';
+      assert.equal(predicate('other', stage), undefined);
+      return predicate(id, stage);
+    }
+  };
+  const page = {
+    locator: () => ({
+      elementHandle: async options => {
+        polls.push(options.timeout);
+        return { contentFrame: async () => frame, dispose: async () => {} };
+      }
+    })
+  };
+  await assert.rejects(ready(page, project), /fixture stage rejected a missing asset/);
+  assert.equal(polls.length, 3);
+  assert.ok(polls[2] < polls[1]);
+  assert.ok(polls.every((n, i) => n > 3000 && n <= 150000 && (!i || n <= polls[i - 1])));
 });
