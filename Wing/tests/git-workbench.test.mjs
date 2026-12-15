@@ -212,6 +212,38 @@ test('typing a newer Bible draft during a tuning write cancels the pending versi
   assert.deepEqual(errors, []);
 });
 
+test('the live workbench saves a template as a new Git project while the preview is running', { skip }, async t => {
+  const { page, id, project, dir, home, errors, save } = await openGame(t, { template: true });
+  await id('mode-pro').click();
+  const stage = id('main-stage-iframe').contentFrame();
+  await stage.locator('canvas').first().waitFor();
+  const frame = await (await stage.locator('body').elementHandle()).ownerFrame();
+  await frame.waitForFunction(() => window.__wingController?.runtime.frameCount > 1);
+  const events = [];
+  await page.exposeBinding('__writePreview', ({ frame: sender }, data) => {
+    if (sender === frame) events.push(data);
+  });
+  await frame.evaluate(() => {
+    window.addEventListener(
+      'message',
+      e => {
+        if (e.source !== window.parent || e.data?.type !== 'template-write') return;
+        const loop = window.__wingController.runtime.rawGame.browser.loop;
+        void window.__writePreview({ active: e.data.active, frames: loop.snapshot().frames, state: loop.state });
+      },
+      true
+    );
+  });
+  const result = await save();
+  t.diagnostic('Live template preview ' + JSON.stringify(events));
+  assert.ok(result.autoForked && result.created && result.projectId !== project);
+  assert.ok(fs.existsSync(path.join(home, 'projects', result.projectId, '.git')));
+  assert.equal(fs.existsSync(path.join(dir, '.git')), false);
+  assert.equal(events[0]?.active, true);
+  assert.equal(events[0].state, 'running');
+  assert.deepEqual(errors, []);
+});
+
 test('publishing a template version keeps a newer Retro layout draft open', { skip }, async t => {
   const { page, id, project, dir, home, errors, app } = await openGame(t, { template: true });
   await id('mode-retro').click();
@@ -244,18 +276,15 @@ test('publishing a template version keeps a newer Retro layout draft open', { sk
     gate.resolve();
   }
   const released = performance.now();
-  let response, result;
+  let response, result, responseMs, lag;
   try {
     response = await published;
     result = await response.json();
-    await app.serviceLag();
+    responseMs = Math.round(performance.now() - released);
+    lag = await app.serviceLag();
   } finally {
-    t.diagnostic(
-      'Template Git response after release (ms) ' +
-        Math.round(performance.now() - released) +
-        ' ' +
-        JSON.stringify(phases)
-    );
+    const serverMs = phases.length === 2 ? Math.round(phases[1].at - phases[0].at) : undefined;
+    t.diagnostic('Template Git after release (ms) ' + JSON.stringify({ responseMs, serverMs, lag, phases }));
   }
   assert.deepEqual(
     phases.map(p => p.phase),

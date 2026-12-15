@@ -5,13 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { createWingServer } from '../server/index.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
 const fixture = `import { wingPlay, wingPlay3d } from '/runtime/wing-sdk.mjs';
 const mode3d = location.search.includes('mode3d');
+const slow = new URLSearchParams(location.search).has('slow');
 await (mode3d ? wingPlay3d : wingPlay)({
   width: 640, height: 360, pauseButton: false,
+  ...(location.search.includes('continuous') ? { renderMode: 'continuous' } : {}),
+  ...(location.search.includes('custom') ? { beforeRender() {} } : {}),
   async setup(game, wing) {
     window.starts = (window.starts || 0) + 1;
     window.steps = 0;
@@ -51,6 +55,12 @@ await (mode3d ? wingPlay3d : wingPlay)({
     await wing.scenes.start('intro', game);
   },
   update(dt, game) {
+    // Bound the real work even when the preview never yields. No clock or frame hooks.
+    if (slow && window.slowFrames > 0) {
+      window.slowFrames--;
+      const until = performance.now() + 100;
+      while (performance.now() < until) {}
+    }
     if (!window.steps++) game.text('dynamic', { x: 10, y: 290 });
     if (!window.counter?.isDisposed) window.counter.text = 'Live counter';
   }
@@ -150,6 +160,131 @@ async function bridge(t, modular = false) {
   };
   return { load, apply, save, page, home, url: app.url + '/api/projects/retro-game' };
 }
+
+test('a slow primary preview yields for its own template write and wakes on release or input', {
+  skip,
+  timeout: 30000
+}, async t => {
+  const { load, page } = await bridge(t);
+  const frame = await load('&wingStage=primary&slow');
+  const canvas = frame.locator('canvas:not([data-wing-overlay])').first();
+  const write = (active, stage = 'primary') =>
+    page.evaluate(
+      message => {
+        const iframe = document.querySelector('iframe');
+        iframe.contentWindow.postMessage(message, new URL(iframe.src).origin);
+      },
+      { target: 'egret-wing-stage', type: 'template-write', stage, active }
+    );
+  const snapshot = () => frame.evaluate(() => window.__wingController.runtime.rawGame.browser.loop.snapshot());
+  const waitForDraw = ({ frames }) =>
+    frame.waitForFunction(n => window.__wingController.runtime.rawGame.browser.loop.snapshot().frames > n, frames);
+  const startLoad = () =>
+    frame.evaluate(() => {
+      window.slowFrames = 16;
+      return window.steps;
+    });
+  async function yieldPreview() {
+    await startLoad();
+    await write(true);
+    await frame.waitForFunction(() => window.__wingController.runtime.rawGame.browser.loop.state === 'idle', null, {
+      polling: 50,
+      timeout: 4000
+    });
+    return snapshot();
+  }
+
+  await frame.waitForFunction(() => window.steps > 0);
+  const initial = await startLoad();
+  await write(true, 'previous');
+  // A message from the game itself cannot stand in for the parent, even with the right stage.
+  await frame.evaluate(() => {
+    window.postMessage(
+      { target: 'egret-wing-stage', type: 'template-write', stage: 'primary', active: true },
+      location.origin
+    );
+  });
+  await frame.waitForFunction(n => window.steps >= n + 9, initial);
+  const held = await yieldPreview();
+  const before = await canvas.screenshot();
+  const stopped = await frame.evaluate(() => {
+    window.slowFrames = 0;
+    window.titleNode.visible = false;
+    return window.steps;
+  });
+  await write(false, 'previous');
+  await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await snapshot(), held);
+
+  await write(false);
+  await frame.waitForFunction(n => window.steps > n, stopped);
+  await waitForDraw(held);
+  assert.ok((await snapshot()).steps > held.steps);
+  assert.ok(!before.equals(await canvas.screenshot()), 'the newly edited scene must reach the canvas');
+
+  const again = await yieldPreview();
+  // A pause chosen by the game belongs to it, even when the player wakes the preview early.
+  await frame.evaluate(() => window.__wingController.runtime.rawGame.pause());
+  await canvas.click({ position: { x: 10, y: 10 } });
+  await waitForDraw(again);
+  await write(false);
+  assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.paused), true);
+});
+
+// A skipped submission under backpressure is not a retained frame. Observe real clock steps.
+async function retainedFrame(frame) {
+  const idle = await frame.evaluate(async () => {
+    const { loop } = window.__wingController.runtime.rawGame.browser;
+    let before = loop.snapshot();
+    for (let i = 0; i < 24; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const next = loop.snapshot();
+      if (next.frames !== before.frames || next.skipped !== before.skipped) before = next;
+      if (next.frames && next.steps >= before.steps + 3) return next.frames;
+    }
+    return null;
+  });
+  assert.ok(idle, 'the static layout must tick without submitting unchanged frames');
+  return idle;
+}
+
+test('a static Retro layout redraws edits and captures, preserving play and custom frame policies', {
+  skip
+}, async t => {
+  const { load, apply } = await bridge(t);
+  const frame = await load();
+  const card = { id: 'card', kind: 'panel', width: 200, height: 80, x: 330, y: 160 };
+  const draft = color => ({ uiWidgets: [{ ...card, color }] });
+  await apply(draft('#112233'));
+  const initial = await retainedFrame(frame);
+  const changed = draft('#7744cc');
+  await apply(changed);
+  // Measure the edit before requesting a picture, which itself needs another draw.
+  const edited = await retainedFrame(frame);
+  assert.ok(edited > initial);
+  const { picture } = await apply(changed, { captureId: 'card' });
+  assert.match(picture, /^data:image\/png;base64,/);
+  const { width, height, rgba } = decodePngToRgba(Buffer.from(picture.split(',')[1], 'base64'));
+  const center = 4 * (Math.floor(height / 2) * width + Math.floor(width / 2));
+  assert.deepEqual([...rgba.slice(center, center + 4)], [119, 68, 204, 255]);
+  assert.ok((await retainedFrame(frame)) > edited);
+  const continuous = async stage => {
+    const drawn = await stage.evaluate(async () => {
+      const { loop } = window.__wingController.runtime.rawGame.browser;
+      const start = loop.snapshot().frames;
+      for (let i = 0; i < 12 && loop.snapshot().frames < start + 4; i++)
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      return loop.snapshot().frames - start;
+    });
+    assert.ok(drawn >= 4, 'play and explicit rendering must continue drawing a static scene');
+  };
+  await apply(changed, { playing: true });
+  await frame.waitForFunction(() => window.steps > 3);
+  await continuous(frame);
+  await apply(changed);
+  await retainedFrame(frame);
+  for (const query of ['continuous', 'custom', 'resume=1']) await continuous(await load('&retro=1&draft=1&' + query));
+});
 
 test('the isolated layout frame edits a paused game, restores setup, and reopens the same UI in play', {
   skip,
@@ -410,20 +545,6 @@ test('layout-only visibility, a selected popup, live data and UI actions survive
   assert.equal(find(preview, 'score').props.x, 320);
   assert.equal(find(preview, 'score').props.y, 330);
   assert.equal(preview.picture, undefined);
-  // A paused editor must keep ticking without resubmitting unchanged frames.
-  // A skipped submission (GPU backpressure) is not a retained frame.
-  const idle = await frame.evaluate(async () => {
-    const game = window.__wingController.runtime.rawGame;
-    let before = game.browser.loop.snapshot();
-    for (let i = 0; i < 24; i++) {
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      const next = game.browser.loop.snapshot();
-      if (next.frames !== before.frames || next.skipped !== before.skipped) before = next;
-      if (next.frames && next.steps >= before.steps + 3) return next;
-    }
-    return null;
-  });
-  assert.ok(idle, 'the static layout must retain its last frame');
   const crop = await apply(modal, { captureId: 'second' });
   assert.match(crop.picture, /^data:image\/png;base64,/);
   const canvas = frame.locator('canvas:not([data-wing-overlay])').first();

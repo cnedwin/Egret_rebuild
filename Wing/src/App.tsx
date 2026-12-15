@@ -712,6 +712,7 @@ export default function App() {
     origin: previewOrigin,
     revision: stageReloadToken,
     view: editorKey ?? '',
+    template: !!bundle?.project?.isTemplate,
     socket: wsRef,
     iframe: mainIframeRef,
     enabled: !stageDraft && !inRetro,

@@ -914,7 +914,39 @@
         document.documentElement.classList.toggle('watching-replay', Boolean(window.__wingController?.runtime?.replaying));
       }
     });
+    // Under severe rendering pressure the idle preview can consume all available CPU
+    // during a first template write. Measure actual throughput, independently of platform.
+    // Never change the game or editor pause state. Only restart a loop we stopped.
+    let sampleTimer, recoveryTimer, yieldedLoop;
+    function releasePreview() {
+      clearTimeout(sampleTimer);
+      clearTimeout(recoveryTimer);
+      const loop = yieldedLoop;
+      yieldedLoop = undefined;
+      if (loop?.state === 'idle' && window.__wingController?.runtime.rawGame?.browser?.loop === loop) loop.start();
+    }
+    function watchTemplateWrite() {
+      releasePreview();
+      const runtime = window.__wingController?.runtime;
+      const loop = runtime?.rawGame?.browser?.loop;
+      if (!ready || !runtime?.canYieldPreview || loop?.state !== 'running') return;
+      const started = performance.now();
+      const frames = loop.snapshot().frames;
+      sampleTimer = setTimeout(() => {
+        if (document.hasFocus() || runtime.replaying || loop.state !== 'running' ||
+            window.__wingController?.runtime.rawGame?.browser?.loop !== loop) return;
+        const elapsed = performance.now() - started;
+        if ((loop.snapshot().frames - frames) * 1000 >= elapsed * 15) return;
+        loop.stop();
+        yieldedLoop = loop;
+        // A disconnected parent must never strand the preview.
+        recoveryTimer = setTimeout(releasePreview, 20000);
+      }, 600);
+    }
+    window.addEventListener('pagehide', releasePreview);
+    window.addEventListener('focus', releasePreview);
     function guardReplay(e) {
+      if (e.isTrusted && e.type !== 'pointermove') releasePreview();
       if (!window.__wingController?.runtime?.replaying) return;
       if (e.cancelable) e.preventDefault();
       e.stopImmediatePropagation();
@@ -988,6 +1020,14 @@
         return;
       }
 
+      if (msg.type === 'template-write') {
+        if (!stage || msg.stage !== stage || window.parent === window || params.has('draft') || params.has('rev')) return;
+        if (msg.active === true) watchTemplateWrite();
+        if (msg.active === false) releasePreview();
+        return;
+      }
+      // An edit, capture or replay takes priority over background work.
+      releasePreview();
       if (msg.type === 'tuning-patch') {
         ctrl.patchTuning(msg.patch);
       } else if (msg.type === 'tables-patch') {

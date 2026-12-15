@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Wing reduces competition between 2D previews and template saves",
+    "body": "Retro keeps the last frame of a paused layout until the scene changes or a capture needs fresh pixels. During a template write, a slow, unfocused 2D preview can yield CPU time until the operation finishes or you interact with the stage. Git, backup and verification steps are unchanged."
+  },
+  "zh": {
+    "title": "Wing 减少 2D 预览与模板保存之间的资源争用",
+    "body": "复古模式暂停编辑时保留画面，场景变化或需要截图时重新绘制。写入模板副本期间，未聚焦且帧率过低的 2D 预览会暂时让出处理器资源，操作完成或用户与舞台交互时恢复。Git、备份和校验步骤保持不变。"
+  }
+}

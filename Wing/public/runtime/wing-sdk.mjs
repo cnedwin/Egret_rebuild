@@ -2498,6 +2498,7 @@ function createWingController(mode, initialConfig, kit = null) {
     fpsAccum: 0,
     fpsFrames: 0,
     pausedByStudio: retro,
+    retainLayout: false,
     modalPaused: false,
     lowEndSim: false,
     inspectMode: false,
@@ -2638,6 +2639,9 @@ function createWingController(mode, initialConfig, kit = null) {
     runtime.updated = false;
     const g = runtime.rawGame;
     if (!g) return;
+    // The layout and its playtest share a loop. Keep the normal cadence throughout play,
+    // including static frames used for timeline pictures.
+    if (runtime.retainLayout && !runtime.pausedByStudio) g.invalidate();
     try {
       if (awaitingControls && nextControl) {
         awaitingControls = false;
@@ -2744,7 +2748,7 @@ function createWingController(mode, initialConfig, kit = null) {
   /** Waits for the next animation frame, whose callbacks run after the engine has drawn it. */
   function afterNextFrame() {
     // The browser may have discarded the drawing buffer of a retained frame.
-    runtime.rawGame?.invalidate?.();
+    if (runtime.retainLayout) runtime.rawGame?.invalidate();
     return new Promise(resolve =>
       typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : resolve()
     );
@@ -3358,6 +3362,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (playing) {
         // Ignore later controls created by gameplay after an empty first screen.
         awaitingControls = false;
+        if (runtime.retainLayout) game.invalidate();
         game.resume();
       } else {
         game.pause();
@@ -7921,8 +7926,12 @@ export async function wingPlay(options) {
   );
   // Wing's own options, which the engine does not take.
   const { pauseButton, ...playOptions } = options;
-  if (ctrl.applyRetroLayout && playOptions.renderMode === undefined && !playOptions.beforeRender &&
-      new URLSearchParams(window.location.search).get('resume') !== '1') {
+  const defaultDrawing = playOptions.renderMode === undefined && !playOptions.beforeRender && !playOptions.afterFrame;
+  ctrl.runtime.canYieldPreview = defaultDrawing;
+  // Pausing simulation alone still submits the entire scene on every refresh. On a software
+  // renderer this can starve even file copies. Retain only the editor's static 2D layout.
+  if (ctrl.applyRetroLayout && defaultDrawing && new URLSearchParams(window.location.search).get('resume') !== '1') {
+    ctrl.runtime.retainLayout = true;
     playOptions.renderMode = 'on-demand';
   }
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
