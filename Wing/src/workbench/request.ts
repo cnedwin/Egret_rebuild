@@ -27,13 +27,18 @@ export function observeTemplateWrites(project: string, key: string, notify: (act
   };
 }
 
+// A save that verifies a lost receipt and opens a copy owns all of its requests together.
+export function beginTemplateSave(project: string, key: string) {
+  if (preview?.key === key && preview.project === encodeURIComponent(project)) return preview.begin();
+}
+
 function templateWrite(path: string, headers: Headers) {
   if (!preview || headers.get('x-wing-project-key') !== preview.key) return;
   const write =
     /^\/api\/projects\/([^/]+)\/(?:git\/save|tuning|layout|tables|files|upgrade-modular|slots\/[^/]+\/generate)$/.exec(
       path
     );
-  if (path === '/api/memory/bible' || write?.[1] === preview.project) return preview.begin();
+  if (write?.[1] === preview.project) return preview.begin();
 }
 
 export function resumeWindow(socket: WebSocket, nonce?: string) {

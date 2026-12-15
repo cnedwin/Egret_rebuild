@@ -18,7 +18,7 @@ test('only matching template writes share a preview hold, including failure and 
   const second = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === '/api/projects/moon/git/save') return first.promise;
-    if (url === '/api/memory/bible') return second.promise;
+    if (url === '/api/projects/moon/tables') return second.promise;
     return new Response();
   });
   const post = (url, key = 'mine') => workbenchFetch(url, { method: 'POST', headers: { 'x-wing-project-key': key } });
@@ -27,7 +27,7 @@ test('only matching template writes share a preview hold, including failure and 
   await post('/api/projects/moon/iterate');
   assert.deepEqual(events, []);
   const version = post('/api/projects/moon/git/save');
-  const document = post('/api/memory/bible');
+  const document = post('/api/projects/moon/tables');
   first.reject(Error('offline'));
   await assert.rejects(version, /offline/);
   assert.deepEqual(events, [true]);

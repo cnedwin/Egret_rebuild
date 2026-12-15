@@ -627,6 +627,13 @@ test('a lost first template receipt follows only the operation’s copy and keep
   // Keep the full game and its backup. Let the real preview finish loading, then pause it so software
   // rendering and the initial asset requests don't compete with the copy or its verification read.
   await pauseGame(editor.page);
+  const preview = await (await editor.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await preview.evaluate(() => {
+    window.writeEvents = [];
+    window.addEventListener('message', e => {
+      if (e.source === window.parent && e.data?.type === 'template-write') window.writeEvents.push(e.data.active);
+    });
+  });
   const refreshes = [];
   editor.page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -662,12 +669,16 @@ test('a lost first template receipt follows only the operation’s copy and keep
     assert.equal(request.headers()['x-wing-project-key'], result.projectKey);
     assert.equal(await editor.page.getByTestId('project-select').inputValue(), official);
     await editor.checkStage();
+    // A lost POST is followed by verification and a read of the exact copy. Both still belong to this save.
+    assert.deepEqual(await preview.evaluate(() => window.writeEvents), [true]);
     assert.equal(await editor.input.inputValue(), '正在输入');
     await editor.input.fill(next);
   } finally {
     resume.resolve();
   }
+  const released = performance.now();
   await editor.waitTitle(result.copy.title);
+  t.diagnostic('Saved copy selected after release (ms) ' + Math.round(performance.now() - released));
   assert.equal(refreshes.filter(path => path === '/api/projects/' + result.projectId).length, 1);
   assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
   assert.equal(await editor.input.inputValue(), next);
