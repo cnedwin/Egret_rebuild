@@ -1123,6 +1123,14 @@ export async function createWingServer(options = {}) {
           throw error;
         }
         await workspace.snapshotProject(out.project.id, '接管中断的制作');
+        // The panel observes completion through events. Avoid building and sending a second
+        // copy of the project and catalog to a caller that requested only the result IDs.
+        if (req.headers['x-wing-projection'] === 'receipt') {
+          broadcast('project-created', { project: out.project });
+          res.setHeader('x-wing-projection', 'receipt');
+          sendJson(res, 200, { buildId: job.id, resumedFrom: id, projectId: out.project.id });
+          return;
+        }
         const catalog = workspace.listCatalog();
         broadcast('project-created', { project: out.project });
         sendJson(res, 200, {
