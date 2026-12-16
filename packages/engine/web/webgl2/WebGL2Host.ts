@@ -77,6 +77,7 @@ import {
   checkSharedWebGL2ArenaCapacity,
   qualifySharedWebGL2Alignment,
   packSharedWebGL2Vertices,
+  SharedWebGL2VertexUpload,
   packSharedWebGL2Uniforms,
   packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
@@ -373,6 +374,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   };
   private pool = createRetentionLedger<Request, GLNativeOwner>(this.token, this.resourceReuse);
   private readonly scratch = new PreparedBatchScratch2D();
+  private readonly vertexUpload = new SharedWebGL2VertexUpload();
   /** The prepared draws of the last ordinary frame. A Host that is not active keeps none. */
   private readonly retention = new SharedPreparationRetention2D();
   private readonly records = new Set<Record2D>();
@@ -648,6 +650,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (this.state === 'closed' || this.state === 'closing' || this.state === 'failed' || this.state === 'stopped')
       return;
     this.state = 'stopped';
+    this.vertexUpload.clear();
     const failure = glFailure('WEBGL2_STOPPED');
     this.ready?.reject(failure);
     this.cancelRestore();
@@ -717,6 +720,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.layers.dropAll();
     this.pool.invalidate();
     this.pages.clear();
+    this.vertexUpload.clear();
     this.resourceReadyBytes = 0;
     this.resourcePinnedBytes = 0;
     this.resourcePinnedEntries = 0;
@@ -2029,7 +2033,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       // copied into one block first.
       if (vertex >= 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, record.leases[vertex]!.handle.resource.value as WebGLBuffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, packSharedWebGL2Vertices(p.arena));
+        this.vertexUpload.write(p.arena, rows => gl.bufferSubData(gl.ARRAY_BUFFER, 0, rows));
       }
       if (uniform >= 0) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[uniform]!.handle.resource.value as WebGLBuffer);
@@ -2920,6 +2924,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    this.vertexUpload.clear();
     this.cleanupOutcome = 'pending';
     this.cancelRestore();
     this.retention.clear();

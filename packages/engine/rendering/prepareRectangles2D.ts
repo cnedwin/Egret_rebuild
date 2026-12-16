@@ -114,6 +114,16 @@ function appendCorner(
   const py = coordinate(coordinate(coordinate(m.b * x) + coordinate(m.d * y)) + m.ty);
   points.push({ x: coordinate(px * ratio), y: coordinate(py * ratio) });
 }
+/** A zero here is inconclusive. The ordinary path charges and evaluates its robust predicate. */
+export function strictTurn2D(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+  // All six coordinates have passed coordinate(). Nonzero magnitudes are between 2**-100 and 2**20,
+  // so products of nonzero differences stay normal even when the inputs are close.
+  const left = (ax - cx) * (by - cy),
+    right = (ay - cy) * (bx - cx),
+    det = left - right,
+    error = 8 * Number.EPSILON * (Math.abs(left) + Math.abs(right));
+  return det > error ? 1 : det < -error ? -1 : 0;
+}
 export class Preparation {
   public edgeTests = 0;
   private readonly reuseContainedSubjects: boolean;
@@ -144,17 +154,7 @@ export class Preparation {
   public tryFinishClippedMesh<P extends PreparedPoint2D>(points: P[]): P[] | undefined {
     const count = points.length;
     if (!this.reuseContainedSubjects || (count !== 3 && count !== 4)) return undefined;
-    // A conservative binary64 filter only. Qualified coordinates lie within
-    // 2**20 and nonzero magnitudes start at 2**-100, so products of their
-    // differences stay normal. Near cancellation goes back to the original
-    // traversal, which charges each actual robust predicate before calling it.
-    const turn = (a: P, b: P, c: P): number => {
-      const left = (a.x - c.x) * (b.y - c.y),
-        right = (a.y - c.y) * (b.x - c.x),
-        det = left - right,
-        error = 8 * Number.EPSILON * (Math.abs(left) + Math.abs(right));
-      return det > error ? 1 : det < -error ? -1 : 0;
-    };
+    const turn = (a: P, b: P, c: P): number => strictTurn2D(a.x, a.y, b.x, b.y, c.x, c.y);
     const a = points[0]!,
       b = points[1]!,
       c = points[2]!;

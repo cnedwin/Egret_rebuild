@@ -73,6 +73,72 @@ function makeSpring(rig, row) {
   };
 }
 
+// Only the player can decide whether it has a plain sample. Keep mutable controls
+// private, and leave ordinary update() and pose() calls off the cache path.
+const samplePlayers = new WeakMap();
+
+/**
+ * Share the render result of an exact pose across players of the same compiled rig.
+ * Build once per rig with createBonesPoseCache(rig, mesh). After actor.update(dt),
+ * cache.sample(actor) returns mesh(actor.pose()) or an identical retained result.
+ * The builder must be a pure function of the pose returning immutable SharedGeometry2D.
+ * Keep textures, bindings and transforms on each actor. Its public pose stays independent.
+ *
+ * Fades, attachments, expressions, layers, constraints and custom samplers still run
+ * the builder on each sample. No pose arrays are cached. Retain up to 32 geometries,
+ * each at most 128 KiB of logical payload. clear() drops the history and counters.
+ */
+export function createBonesPoseCache(rig, build, { capacity = 32 } = {}) {
+  if (!rig || typeof rig.pose !== 'function' || typeof build !== 'function')
+    throw new TypeError('Expected a compiled rig and a geometry builder');
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 32) throw new RangeError('Expected 1–32 frames');
+  const frames = [];
+  let cursor = 0;
+  let hits = 0,
+    misses = 0,
+    bypasses = 0;
+  function bypass(pose) {
+    bypasses++;
+    return build(pose());
+  }
+  function sample(animation, time, skin, gpu, pose) {
+    // Most followers want the newest frame. Other phases can match an earlier
+    // tick exactly, without a string key or rounding the player's local sample.
+    let i = cursor;
+    for (let n = frames.length; n; n--) {
+      if (!i) i = frames.length;
+      const entry = frames[--i];
+      if (entry.time === time && entry.animation === animation && entry.skin === skin && entry.gpu === gpu) {
+        hits++;
+        return entry.data;
+      }
+    }
+    const data = build(pose());
+    // Avoid reading positions or indices here. Their frozen arrays are lazy.
+    const bytes = data?.logicalByteLength;
+    if (Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 131072 && Object.isFrozen(data)) {
+      frames[cursor] = { animation, time, skin, gpu, data };
+      if (++cursor === capacity) cursor = 0;
+      misses++;
+    } else bypasses++;
+    return data;
+  }
+  return Object.freeze({
+    sample(actor) {
+      const read = samplePlayers.get(actor);
+      if (!read) throw new TypeError('Expected a live Bones player');
+      return read(rig, sample, bypass);
+    },
+    clear() {
+      frames.length = cursor = 0;
+      hits = misses = bypasses = 0;
+    },
+    stats() {
+      return { hits, misses, bypasses, size: frames.length };
+    }
+  });
+}
+
 export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
   const durations = new Map(rig.animations.map(a => [a.name, a.duration]));
   let clip = null,
@@ -213,7 +279,7 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
       }
     }
   }
-  return {
+  const actor = {
     clips: [...durations.keys()],
     get clip() {
       return clip;
@@ -340,6 +406,7 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
     },
     dispose() {
       disposed = true;
+      samplePlayers.delete(actor);
       previous = undefined;
       choices.clear();
       layers = constraints = springs = undefined;
@@ -347,4 +414,11 @@ export function createBonesPlayer(rig, { samplePose, gpu = false } = {}) {
       attachments = undefined;
     }
   };
+  const pose = actor.pose;
+  samplePlayers.set(actor, (owner, read, bypass) => {
+    if (owner !== rig) throw new TypeError('Bones player belongs to another rig');
+    if (previous || expression || choices.size || layers || constraints || samplePose) return bypass(pose);
+    return read(clip, position(), skin, !!gpu, pose);
+  });
+  return actor;
 }
