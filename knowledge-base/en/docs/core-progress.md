@@ -9,7 +9,7 @@ These are stable releases. Preview results and device coverage are listed separa
 | Guide | Where to start |
 | --- | --- |
 | [Egret Engine 7.2.6](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
-| [Egret Wing 1.0.9](wing-mobile-builds.md) | The 12 offline templates use Engine 7.2.6. Use the matching RSDK 1.0.9 kit for native exports or select offline H5 for games that need browser APIs. |
+| [Egret Wing 1.1.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.2.6. Use the matching RSDK 1.0.9 kit for native exports or select offline H5 for games that need browser APIs. |
 | [RSDK 1.0.9](rsdk-developer-preview.md) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
 | [Egret Game Server (EGS) 0.4.3](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Try a multiplayer session, reconnect a player and check room capacity. The 0.4.3 client pins Engine 7.2.6. Apple sign-in and StoreKit verification are optional. |
 | [Egret Migrate 1.2.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.md) | New conversions target Egret 7.2.6. Each supported DragonBones 5.x set uses Bones 7.1.0 or keeps compatibility playback with a recorded reason. |

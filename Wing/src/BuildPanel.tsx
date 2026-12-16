@@ -80,22 +80,29 @@ export const RUNNING_STATES = new Set(['running', 'stopping', 'paused']);
  * is not waited for here. Resolves with what the server said at once when it refused.
  */
 export async function resumeBuild(build: BuildSnapshot): Promise<string | null> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // A resumed project arrives via project-created. The button needs only the receipt.
+  if (build.state !== 'paused') headers['x-wing-projection'] = 'receipt';
   const asked = fetch(`/api/builds/${encodeURIComponent(build.id)}/resume`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: '{}'
+  }).then(async response => {
+    // Finish the response even if it arrives after the panel stops waiting.
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      return data.error || '没能继续这次制作';
+    }
+    if (build.state === 'paused' || response.headers.get('x-wing-projection') === 'receipt') {
+      await response.json();
+    } else {
+      // An older server can return a full project that this panel never reads.
+      await response.body?.cancel();
+    }
+    return null;
   });
-  if (build.state !== 'paused') {
-    // The answer of a build taken up again comes when the game is built; only a refusal comes at once.
-    const quick = await Promise.race([asked, new Promise<null>(resolve => setTimeout(() => resolve(null), 3000))]);
-    if (!quick || quick.ok) return null;
-    const data = await quick.json().catch(() => ({}));
-    return data.error || '没能继续这次制作';
-  }
-  const res = await asked;
-  if (res.ok) return null;
-  const data = await res.json().catch(() => ({}));
-  return data.error || '没能继续这次制作';
+  if (build.state === 'paused') return asked;
+  return Promise.race([asked, new Promise<null>(resolve => setTimeout(() => resolve(null), 3000))]);
 }
 
 /** A size in bytes as the creator reads it: 180 MB. */

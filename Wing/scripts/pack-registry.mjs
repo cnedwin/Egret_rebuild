@@ -93,7 +93,11 @@ export async function packSnapshot(source, provenance, output, stage) {
     fromWing(file);
     assert.ok(fs.readFileSync(path.join(stage, file), 'utf8').startsWith('#!/usr/bin/env node\n'), file);
   }
-  folder('server', file => /\.(?:mjs|ts|json)$/.test(file) || file === 'mobile/worker.rs');
+  // Older launchers import server/index.mjs directly after extracting an OTA
+  // package. Resolve hoisted dependencies before loading the ordinary server.
+  folder('server', file => file !== 'index.mjs' && (/\.(?:mjs|ts|json)$/.test(file) || file === 'mobile/worker.rs'));
+  fromWing('server/index.mjs', 'server/wing-server.mjs');
+  fromWing('npm/registry-entry.mjs', 'server/index.mjs');
   folder('public', file => !file.startsWith('brand/source/'));
   // The workbench serves public/ first. Keep only Vite's new assets and legal originals in dist/.
   fromWing('dist/index.html');

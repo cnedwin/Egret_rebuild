@@ -17,11 +17,11 @@
 
 ### 用 Egret Wing 试玩并改造模板
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.9/EgretWing-Setup-1.0.9-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.9/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.1.0/EgretWing-Setup-1.1.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.1.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.0.9
+npm install --ignore-scripts --save-exact @egret/wing@1.1.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -75,7 +75,7 @@ npm start
 | 发行版 | 版本要点 |
 | --- | --- |
 | [白鹭引擎 7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) | 建项时即可选择 2D 或 3D 玩法并获得离线指南。浏览器游戏可加载符合条件且带内容凭证的 PNG 纹理。 |
-| [Egret Wing 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.9) | 主舞台暂停或被编辑器弹窗遮挡时，3D 预览可减少重复绘制。保存模板时，低帧率的 2D 预览可暂时让出资源。12 款离线模板使用引擎 7.2.6。 |
+| [Egret Wing 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.1.0) | 复古模式可预览人形、西方龙和灰狼，再确认创建。也可让选中的 AI 模型设计分层角色与动作。12 款离线模板使用引擎 7.2.6。 |
 | [龙骨 7 独立播放器](Bones/README.zh-CN.md) | 用 `@egret/bones` 播放 Wing 导出的骨骼动画，支持独立采样，也可接入白鹭 Mesh2D。 |
 | [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
 | [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | 支持使用 Apple 登录与 StoreKit 交易验证。客户端使用引擎 7.2.6。[安装与升级](GameServer/release/README.zh-CN.md) |

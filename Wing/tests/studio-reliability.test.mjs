@@ -41,11 +41,23 @@ const windows = process.platform === 'win32';
 const BRIEF = '在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上，收集图鉴';
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
+// Node runs after hooks in registration order and a failed hook can skip the rest.
+// Close the browser and server before removing their home, even if a step fails.
+const cleanups = new WeakMap();
+function defer(t, action) {
+  if (!cleanups.has(t)) {
+    const stack = new AsyncDisposableStack();
+    cleanups.set(t, stack);
+    t.after(() => stack.disposeAsync());
+  }
+  cleanups.get(t).defer(action);
+}
+
 /** The built workbench of `wing` open in a headless browser. */
 async function openPage(t, wing) {
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
-  t.after(() => browser.close());
+  defer(t, () => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(wing.app.url);
   return page;
@@ -63,7 +75,7 @@ async function eventually(check, ms = 30_000) {
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  defer(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   return dir;
 }
 
@@ -111,17 +123,19 @@ function fakeAgent(t, name, env = {}) {
 /** A workbench with its own home and the given AI settings, and optionally a `builds.json` it starts with. */
 async function startWing(t, providers, { home = tempDir(t, 'home'), options = {} } = {}) {
   const previousHome = process.env.EGRET_WING_HOME;
+  defer(t, () => {
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+  });
   process.env.EGRET_WING_HOME = home;
   if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
   const gamesRoot = path.join(home, 'games');
   fs.mkdirSync(gamesRoot, { recursive: true });
   const app = await createWingServer({ gamesRoot, port: 0, ...options });
-  t.after(async () => {
+  defer(t, () => app.close());
+  defer(t, () => {
     // A build still at work, a paused one among them, is stopped, so that its request ends and the server can close.
     for (const build of app.jobs.list().running) app.jobs.stop(build.id);
-    await app.close();
-    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
-    else process.env.EGRET_WING_HOME = previousHome;
   });
   const call = async (route, body) => {
     const res = await fetch(app.url + route, {
@@ -479,7 +493,7 @@ test("a stalled build ends its agent's process, and the turn answers that it sta
       return false;
     }
   };
-  t.after(() => {
+  defer(t, () => {
     if (!alive()) return;
     try {
       process.kill(Number(fs.readFileSync(beat, 'utf8').trim()));
@@ -528,7 +542,7 @@ test('an error no code caught while a build works fails that build with the erro
   // The shield's process handlers are installed once per process: here they are not, and its record is called.
   const installed = globalThis.__EGRET_WING_CRASH_SHIELD__;
   globalThis.__EGRET_WING_CRASH_SHIELD__ = true;
-  t.after(() => {
+  defer(t, () => {
     globalThis.__EGRET_WING_CRASH_SHIELD__ = installed;
   });
   const desktop = createDesktopRuntimeManager({ rootDir: wingDir, homeDir: home });
@@ -632,7 +646,7 @@ test('a picture an agent is shown is a small JPEG; the creator keeps the picture
   }
   const { chromium } = await import('playwright-core');
   const launched = await chromium.launch({ executablePath: browser, headless: true });
-  t.after(() => launched.close());
+  defer(t, () => launched.close());
   const page = await launched.newPage();
   const read = await page.evaluate(async url => {
     const image = new Image();
@@ -809,6 +823,7 @@ test('a new game Wing was closed while building is taken up from its folder and 
 
   const resumed = await wing.call('/api/builds/build-interrupted-create/resume', {});
   assert.equal(resumed.status, 200, resumed.error);
+  assert.ok(resumed.bundle && resumed.workspace && Array.isArray(resumed.projects));
   const id = resumed.project.id;
   // The folder became the project, and the milestone left was built as 继续搭建 builds it.
   assert.equal(fs.existsSync(dir), false);
@@ -868,6 +883,7 @@ test('the build panel shows a paused build with what to do, and 继续这次制�
 });
 
 test('after a restart, a build that can be taken up again is offered in the topbar and resumed from the panel', {
+  timeout: 90_000,
   skip
 }, async t => {
   const { home } = interruptedHome(t);
@@ -875,14 +891,28 @@ test('after a restart, a build that can be taken up again is offered in the topb
   const wing = await startWing(t, STUDIO_CODEX(agent), { home });
   const page = await openPage(t, wing);
   await page.getByTestId('builds-chip-resumable').click({ timeout: 30_000 });
-  await page.getByTestId('build-recent-build-interrupted-create-resume').click({ timeout: 10_000 });
-  assert.ok(
-    await eventually(async () => {
-      const { recent } = await wing.call('/api/builds');
-      return recent.some(build => build.kind === 'create' && build.state === 'done' && build.projectId);
-    }),
-    'the build taken up made its game'
-  );
+  // The job reaches done before its snapshot and HTTP response are complete.
+  const id = 'build-interrupted-create';
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      res => res.request().method() === 'POST' && res.url() === wing.app.url + '/api/builds/' + id + '/resume',
+      { timeout: 30_000 }
+    ),
+    page.getByTestId('build-recent-' + id + '-resume').click({ timeout: 10_000 })
+  ]);
+  assert.equal(response.request().headers()['x-wing-projection'], 'receipt');
+  assert.equal(response.status(), 200);
+  assert.equal(response.headers()['x-wing-projection'], 'receipt');
+  const resumed = await response.json();
+  assert.deepEqual(Object.keys(resumed).sort(), ['buildId', 'projectId', 'resumedFrom']);
+  assert.equal(resumed.resumedFrom, id);
+  assert.ok(resumed.buildId && resumed.projectId);
+  const { recent } = await wing.call('/api/builds');
+  assert.equal(recent.find(build => build.id === id).resumedBy, resumed.buildId);
+  const done = recent.find(build => build.id === resumed.buildId);
+  assert.equal(done.kind, 'create');
+  assert.equal(done.state, 'done');
+  assert.equal(done.projectId, resumed.projectId);
   // Nothing is left to take up.
   assert.ok(await eventually(async () => (await page.getByTestId('builds-chip-resumable').count()) === 0, 10_000));
 });
