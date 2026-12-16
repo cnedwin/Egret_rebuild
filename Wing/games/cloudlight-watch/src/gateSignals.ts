@@ -1,15 +1,15 @@
 import type { Content, Point } from './content.ts';
-import { screenPoint } from './camera.ts';
+import { screenPoint, type cameraFrame } from './camera.ts';
 import type { Run } from './state.ts';
 
 /** Position the plate above the lintel; keep its lettering inside the tactical viewport. */
-export function gatePlates(c: Content, r: Run) {
+export function gatePlates(c: Content, r: Run, frame?: ReturnType<typeof cameraFrame>) {
     const placed:Point[]=[];
     const rowEnd=c.waves[r.wave].groups.length>2?123:90;
     const bottom=r.selected?249:417;
     return Object.values(c.routes).map(route=>{
         const [x,z]=route.points[0];
-        const anchor=screenPoint(r.camera,x,2.35,z,false,c.level.lens);
+        const anchor=screenPoint(r.camera,x,2.35,z,false,c.level.lens,frame);
         const cx=Math.max(22,Math.min(938,anchor.x));
         const desired=Math.max(rowEnd,Math.min(bottom,anchor.y-18));
         const near=placed.filter(([px])=>Math.abs(px-cx)<38);

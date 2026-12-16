@@ -120,6 +120,49 @@ test('完整默认赛，正常驾驶指令获得满霞、破障、过合法岔�
   assert.ok(race.cars.every(c=>c.finishMs!==null));
 });
 
+test('带松漂余速离开小台才有落地顺风，空中续赛一致，受击或旧档不补发',()=>{
+  const course=buildCourse(data.tracks[0]),f=featuresFor(course),r=data.raceRules[0],dt=r.fixedStepS;
+  const race=createRace(data),car=race.cars[0],lip=f.ramp;
+  Object.assign(car,sampleBank(course,lip-.4,f.bankLane),{stationM:lip-.4,offsetM:f.bankLane,speedMps:21});
+  driftStep(car,data,true,-.32,.68);
+  driftStep(car,data,false,0,dt);
+  updateCourseTriggers(race,car,course,data,lip-.8,dt);
+  car.stationM=lip+1;car.wheels.forEach(w=>w.grounded=false);
+  updateCourseTriggers(race,car,course,data,lip-.1,dt);
+  assert.equal(car.feature.bankWind,true);assert.equal(car.feature.stripBoostS,0);
+  for(const mode of ['boost','hit','old']){
+    const saved=serializeRace(race);
+    if(mode==='old')delete saved.cars[0].feature.bankWind;
+    const p=restoreRace(saved,data)!.cars[0];
+    for(let i=0;i<180&&p.feature.gliding;i++){
+      driftStep(p,data,false,0,dt);
+      airborneStep(p,course,data,-.5,dt,mode==='hit');
+    }
+    assert.equal(p.feature.landingCount,1);assert.equal(p.feature.bankWind,undefined);
+    assert.equal(Boolean(p.feature.tailwindLanding),mode==='boost');
+    assert.equal(p.feature.stripBoostS,mode==='boost'?r.stripDurationS:0);
+    assert.equal(boostEnvelope(p,data).push,mode==='boost'?r.stripAccel:0);
+  }
+});
+
+test('首站演示沿真实赛道瞄准木台，仍须通过坡唇和下一道计时门',()=>{
+  const race=createRace(data,1,{driverId:'lin',difficultyId:'gale'}),p=race.cars[0];
+  const c=buildCourse(data.tracks[0]),layout=featuresFor(c),station=layout.ramp-26;
+  Object.assign(p,sampleCourse(c,station,-.5),{stationM:station,offsetM:-.5,speedMps:24,
+    legalDistanceM:station,nextGate:5,gatesPassed:5});
+  race.phase='racing';race.countdownS=0;race.cars=[p];
+  let detached=false;
+  for(let i=0;i<270&&p.feature.landingCount===0;i++){
+    stepRace(race,c,data,driveAI(race,p,c,data,true),data.raceRules[0].fixedStepS);
+    if(p.feature.gliding&&!detached){
+      assert.ok(p.wheels.every(w=>!w.grounded));assert.ok(p.feature.launchSpeed>=12);
+      assert.equal(p.feature.bankWind,undefined);detached=true;
+    }
+  }
+  assert.equal(detached,true);assert.equal(p.feature.landingCount,1);
+  assert.equal(p.gatesPassed,6);assert.equal(p.wallHits,0);
+});
+
 test('低岸小台须先压坡且四轮离地，12 m/s 展翼；11.99 m/s 与仍接地的车保持收翼',()=>{
   for(const [speed,grounded,expected] of [[11.99,false,false],[12,true,false],[12,false,true]] as const){
     const race=createRace(data),p=race.cars[0],c=buildCourse(data.tracks[0]),f=featuresFor(c);

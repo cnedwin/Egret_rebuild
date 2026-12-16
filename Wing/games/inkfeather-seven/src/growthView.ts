@@ -1,4 +1,4 @@
-import { mat4Compose, mergeGeometries3D, transformGeometry3D, createGeometry3D, createTorusGeometry3D, createUnlitMaterial3D, InstancedMesh3D, Mesh3D, Texture3D, type Play3DGame, type PlayThing3D } from '@egret/3d';
+import { Object3D, mat4Compose, mergeGeometries3D, transformGeometry3D, createGeometry3D, createTorusGeometry3D, createUnlitMaterial3D, InstancedMesh3D, Mesh3D, Texture3D, type Play3DGame, type PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { Content } from './content.ts';
 import type { CombatEvent } from './rules.ts';
@@ -85,6 +85,10 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
   const dark = scope.use(createUnlitMaterial3D({ color: 0x749b98 }));
   const bright = scope.use(createUnlitMaterial3D({ color: [.18, 1.48, 1.28], fog: false }));
   const ink = scope.use(createUnlitMaterial3D({ color: 0x102d2e }));
+  // Imported models without the optional shoulder socket hide the built-in
+  // skeleton. Keep the progression rings in hero space, outside that subtree.
+  let loose: Object3D | undefined;
+  scope.use({dispose(){loose?.removeFromParent();}});
   const nodes = c.wingNodes.map(row => {
     const mesh = new Mesh3D(ring, dark);
     mesh.name = row.id;
@@ -135,8 +139,15 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     }
     ringShine = Math.max(0, ringShine - dt);
     lit = count;
-    const joint = socket ?? hero.node.getObjectByName('pinion-right');
-    const anchor = joint ?? hero.node;
+    const joint = socket ?? (hero.node.visible ? hero.node.getObjectByName('pinion-right') : undefined);
+    if (!joint && !hero.node.visible) {
+      loose ??= g.scene.addChild(new Object3D());
+      loose.visible = hero.visible;
+      const q = hero.node.quaternion;
+      loose.setPosition(hero.x,hero.y,hero.z).setQuaternion(q[0],q[1],q[2],q[3]);
+      loose.setScale(hero.scaleX,hero.scaleY,hero.scaleZ);
+    } else if (loose) loose.visible = false;
+    const anchor = joint ?? (hero.node.visible ? hero.node : loose!);
     cameraAt[0] = g.camera.x;
     cameraAt[1] = g.camera.y;
     cameraAt[2] = g.camera.z;

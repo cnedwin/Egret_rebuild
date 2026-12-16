@@ -1,3 +1,4 @@
+import { printGate } from './original-print.ts';
 import { mountArt } from './art-slots.ts';
 import { startsReturn } from '../reveal.ts';
 import type { Spectrum } from '../content.ts';
@@ -13,6 +14,9 @@ import { createFilterView, filterReading } from './filter.ts';
 import { createPortalPair } from './portal.ts';
 import { spectrumBadge } from './spectrum-badge.ts';
 import { goldExposure } from '../demo-timing.ts';
+import { indexExposure, sampleOptic, type Incident } from './exposure.ts';
+import { lampGlass, mirrorGlass, saltGlass, silverBath, waterContact } from './tide-glass.ts';
+import type { createTurnHold, TurnPreview } from '../turn-preview.ts';
 
 const rim = 4;
 
@@ -35,6 +39,7 @@ export function boardCellCenter(cell: number, size: number) {
 }
 
 interface BoardInput {
+  turns: ReturnType<typeof createTurnHold>;
   cell(cell: number): void;
   drop(from: number, to: number): void;
 }
@@ -93,26 +98,39 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   const deskOptions = { x:left + width/2, y:top + width/2, width, height:width, layer:root, role:'board' };
   const desk = size === 5 ? wing.slot2d('glass-desk',deskOptions) : wing.slot2d('glass-blank',deskOptions);
   wing.tag(desk, { id: 'light-table', label: level[wing.language === 'en' ? 'en' : 'zh'], tunableKeys: ['glowWidth', 'pulsePeriod'] });
-  // Keep a dark, quiet sea behind mixed beams, even in the bright dawn chapter.
-  const lacquer = game.rect(left + width / 2, top + width / 2, width - 6, width - 6, 0x071c28, root);
-  lacquer.alpha = openWater ? 0 : .135;
+  // The replaceable glass has its own opaque backing. Let the paper shore
+  // show through both sheets, with a little more shade over the dawn sky.
+  const night = level.chapter === 'harbor';
   desk.visible = !openWater;
+  desk.alpha = night ? .22 : .29;
   // Movable optics sit on individual ground-glass panes; fixed fittings are
   // bolted straight into the engraved desk. Keep the etched borders in register.
   const adjustable=new Set([...level.sockets,...(level.prismSockets ?? []),...level.mirrors.filter(p=>!p.fixed && p.cell>=0).map(p=>p.cell)]);
   const tiles=[...adjustable].map(cell=>{
     const tile=wing.slot2d('floor-tile',{...center(cell),width:pitch-2,height:pitch-2,layer:root,role:'optical-floor'});
-    tile.alpha=openWater ? .2 : .63;
+    tile.alpha=openWater ? .2 : .40;
     return tile;
   });
-  if (size !== 5) game.sprite(g => {
+  // One registered engraving for this board. A shadow and a small ivory pin
+  // at each crossing read against either pale sails or dark water.
+  if (!openWater) game.sprite(g => {
     const x = left + rim, y = top + rim;
-    g.lineStyle(2, 0x97d9f4, .9).drawRect(left+2,top+2,width-4,width-4).endFill();
-    g.lineStyle(.8, 0xdddfff, .65).drawRect(x-1,y-1,face+2,face+2).endFill();
-    for (let i = 1; i < size; i++) {
-      const offset = i * pitch;
-      stroke(g, {x:x+offset,y}, {x:x+offset,y:y+face}, 1.25, 0x8bdcfc, .61);
-      stroke(g, {x,y:y+offset}, {x:x+face,y:y+offset}, 1.25, 0x8bdcfc, .61);
+    g.beginLinearGradientFill(0,top,0,top+width,[
+      {offset:0, color:0x071c40, alpha:night ? .09 : .22},
+      {offset:.56, color:0x092247, alpha:night ? .04 : .10},
+      {offset:1, color:0x0c324c, alpha:.07}
+    ]).drawRoundRect(left+2,top+2,width-4,width-4,13).endFill();
+    g.lineStyle(2.4,0x092347,.57).drawRoundRect(left+2,top+3,width-4,width-4,13).endFill();
+    g.lineStyle(1.35,0xd0f3fb,.85).drawRoundRect(left+2,top+2,width-4,width-4,13).endFill();
+    for (let i=1;i<size;i++) {
+      const offset = i*pitch;
+      stroke(g,{x:x+offset,y},{x:x+offset,y:y+face},1,0xc3eeff,.42);
+      stroke(g,{x,y:y+offset},{x:x+face,y:y+offset},1,0xc3eeff,.42);
+      for (let j=1;j<size;j++) {
+        const px=x+offset, py=y+j*pitch;
+        g.lineStyle(0).beginFill(0x102d50,.68).drawCircle(px,py+.5,2.5).endFill();
+        diamond(g,px,py,2.6,0xfff1cb,.93);
+      }
     }
   }, root);
   const socketLayer = game.sprite(undefined, root);
@@ -131,6 +149,9 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   for (const cell of level.prismSockets ?? []) {
     mountArt(game,wing,optic(wing,'prism').socketSlot!,{...center(cell),width:pitch*.8,height:pitch*.8,layer:socketLayer,role:'socket'});
   }
+  // Contact shadows are under the path, never over a silver preview or a bypass.
+  const ground=game.sprite(undefined,root);
+  ground.touchEnabled=ground.touchChildren=false;
   const fieldLayer = game.sprite(undefined, root);
   const field = createLightField(game, wing, fieldLayer, center, pitch);
   const actors = game.sprite(undefined, root);
@@ -144,22 +165,55 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     return pane;
   });
   const portals=(level.portals ?? []).map((pair,i)=>createPortalPair(game,wing,actors,pair,i,size,pitch,center,words,colorName));
-  for (const source of level.sources) {
+  // Only fitted glass follows the print signature. Keep native slots, beams,
+  // input, rivets and the turn preview independent of this comparison.
+  const fittings = new Map<string, {
+    check: ReturnType<typeof printGate>;
+    parts: {slot:Sprite; layer:Sprite; visual?:unknown}[];
+  }>();
+  function fittedLayer(parent:Sprite, slot:Sprite, id:string) {
+    let group=fittings.get(id);
+    if(!group) {
+      group={check:printGate(id,game.scope?.signal),parts:[]};
+      fittings.set(id,group);
+    }
+    const layer=game.sprite(undefined,parent);
+    layer.visible=layer.touchChildren=layer.touchEnabled=false;
+    group.parts.push({slot,layer});
+    return layer;
+  }
+  function syncFittings() {
+    for(const [id,group] of fittings) {
+      let replaced=false;
+      for(const part of group.parts) {
+        const visual=part.slot.numChildren>1 ? part.slot.getChildAt(1) : undefined;
+        if(part.visual && part.visual!==visual)replaced=true;
+        part.visual=visual;
+      }
+      const verified=group.check(wing.asset?.(id) ?? wing.slots[id] ?? '',replaced);
+      for(const part of group.parts)part.layer.visible=verified;
+    }
+  }
+  const lamps=level.sources.map(source=>{
     const p = center(source.cell);
     const aura = game.sprite(g => halo(g, p.x, p.y, pitch * .57, lightColor(source.color), .47), actors);
     aura.blendMode = 'add';
-    const lamp = mountArt(game,wing,optic(wing,'source').slot, { ...p, width: pitch * .93, height: pitch * .465, layer: actors, role: 'source' });
+    const id=optic(wing,'source').slot;
+    const lamp = mountArt(game,wing,id, { ...p, width: pitch * .93, height: pitch * .465, layer: actors, role: 'source' });
     lamp.rotation = (source.dir - 1) * 90;
-    if (level.chapter!==state.levels[0].chapter) {
+    const housing=id==='light-source' ? fittedLayer(actors,lamp,id) : undefined;
+    const lens=housing ? lampGlass(game,housing,p,pitch,source.dir,lightColor(source.color)) : undefined;
+    if (housing && level.chapter!==state.levels[0].chapter) {
       const aperture=game.sprite(g=>{
         const x=pitch*.41;
         g.beginFill(lightColor(source.color),.92).drawEllipse(x-3,-pitch*.10,6,pitch*.2).endFill();
         stroke(g,{x,y:0},{x:pitch*.50,y:0},2.1,lightColor(source.color),.96);
-      },actors);
+      },housing);
       aperture.x=p.x; aperture.y=p.y; aperture.rotation=(source.dir-1)*90;
     }
     spectrumMarks(source.cell,source.color);
-  }
+    return {source,lens,aura,feed:undefined as Incident|undefined};
+  });
   const crystals = level.targets.map(target => {
     const p = center(target.cell);
     const aura = game.sprite(g => halo(g, 0, 0, pitch * .63, lightColor(target.color), .7), actors);
@@ -173,9 +227,12 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       const matrix=tint.flatMap(channel=>[.43*channel,.68*channel,.12*channel,0,6*channel]);
       crystal.renderEffect={colorMatrix:[...matrix,0,0,0,1,0]};
     }
+    const cut=optic(wing,'crystal').slot==='crystal' ?
+      saltGlass(game,fittedLayer(actors,crystal,'crystal'),p,pitch,lightColor(target.color)) : undefined;
+    const reflection=waterContact(game,ground,p,pitch,lightColor(target.color),openWater);
     const marks=spectrumMarks(target.cell,target.color,state.trace.received[target.cell] ?? 0);
     const glint=wing.slot2d('glint',{x:p.x+pitch*.065,y:p.y-pitch*.15,width:pitch*.29,height:pitch*.29,layer:actors,role:'crystal-facet'});
-    return { target, p, crystal, aura,marks,glint };
+    return {target,p,crystal,aura,marks,glint,cut,reflection,litAt:-Infinity};
   });
   const pieceActors = state.board.map((piece, i) => {
     const p = center(Math.max(0, piece.cell));
@@ -183,16 +240,23 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     // left across the desk never reverses the engraved mirror orientation.
     const node = game.sprite(undefined, actors);
     node.x = p.x; node.y = p.y;
+    let silver:ReturnType<typeof mirrorGlass>|undefined;
     if (piece.kind === 'stone') {
       mountArt(game,wing,optic(wing,'stone').slot, { width:pitch*.96, height:pitch*.72, layer:node, role:'stone', id:'salt-stone-'+i });
     } else {
       if(piece.kind==='prism') mountArt(game,wing,optic(wing,'prism').slot,{width:pitch*.80,height:pitch*.80,layer:node,role:'prism',id:'optic-'+i});
-      else mountArt(game,wing,optic(wing,'mirror').slot, { width: pitch * .91, height: pitch * .91, layer: node, role: 'mirror', id: 'optic-' + i });
+      else {
+        const id=optic(wing,'mirror').slot;
+        const mirror=mountArt(game,wing,id,{width:pitch*.91,height:pitch*.91,layer:node,role:'mirror',id:'optic-'+i});
+        if(id==='mirror')silver=mirrorGlass(game,fittedLayer(node,mirror,id),pitch,!!piece.fixed);
+      }
       if (piece.fixed) wing.slot2d('rivet', { width:pitch*.22, height:pitch*.22, layer:node,role:'rivet' });
       node.rotation = piece.slash ? 0 : 90;
     }
     node.visible = piece.cell >= 0;
-    return { node, cell: piece.cell, slash: piece.slash };
+    const reflection=openWater && silver ? waterContact(game,ground,p,pitch,0xc3f4ff,true) : undefined;
+    return {node,cell:piece.cell,slash:piece.slash,silver,reflection,turnedAt:-Infinity};
+
   });
   const filigree = game.sprite(undefined, root);
   filigree.graphics.smoothing = 0;
@@ -203,6 +267,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   painting.alpha = 0;
   const finishing = game.sprite(undefined, display);
   finishing.addChild(field.foil);
+  const bath=silverBath(game,finishing,left+rim,top+rim,face);
   const seam = game.sprite(undefined, finishing);
   const inputs = game.sprite(undefined, display);
   let hitTargets: Sprite[] = [];
@@ -213,7 +278,11 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   let developed = false;
   let dragTo = -1;
   let dragFrom = -1;
+  // Only a committed transition may replace the input targets or start a return.
   let previousTrace: typeof state.trace | null = null;
+  let shownTrace: typeof state.trace | null = null;
+  let incoming=new Map<number,Incident>();
+  let trialPiece = -1;
   let lastGlow = 0;
   let filed=false;
   let readoutTrace:typeof state.trace|null=null;
@@ -251,6 +320,8 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       if (source && spectrum) item += ' · '+spectrum[wing.language]+' '+['↑','→','↓','←'][source.dir];
       const label = wing.text('cell', { row: Math.floor(cell / size) + 1, col: cell % size + 1, item });
       game.onTap(hit, () => { if (!state.won || target) callbacks.cell(cell); }, { name: label });
+      const optic = state.board.find(p => p.cell===cell && !p.fixed && p.kind!=='stone');
+      if (optic) callbacks.turns.bind(hit, () => cell, (x,y) => boardCellAt(x,y,size) === cell, optic.portable);
       game.gestures(hit, { drag: event => {
         if (state.won) return;
         const dest = boardCellAt(event.x, event.y, size);
@@ -275,17 +346,38 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     }
   }
 
-  function rebuild() {
+  function rebuild(preview?: TurnPreview) {
     const trace = state.trace;
+    const shown = preview?.trace ?? trace;
     const glow = Math.max(3, Number(setting(wing,'glowWidth')));
-    if (previousTrace === trace && glow === lastGlow) return;
+    if (shownTrace === shown && glow === lastGlow) return;
     const changed = previousTrace !== trace;
     const occupied=new Set([...state.board.map(p=>p.cell),...level.sources.map(p=>p.cell),...level.targets.map(p=>p.cell),
       ...filters.map(p=>p.cell),...portals.flatMap(p=>p.pair),...level.walls]);
-    field.rebuild(trace.segments,glow,occupied);
+    const trial = preview?.board[preview.piece];
+    field.rebuild(shown.segments,glow,occupied,trial ? {cell:trial.cell, original:trace.segments} : undefined);
+    if (shownTrace !== shown) {
+      incoming=indexExposure(shown);
+      for(const item of crystals){
+        const cell=item.target.cell;
+        if(shownTrace && shown.lit.includes(cell)){
+          const opening=preview ? !trace.lit.includes(cell) : changed && !previousTrace?.lit.includes(cell);
+          item.litAt=opening ? elapsed : -Infinity;
+        }
+      }
+      for(const lamp of lamps){
+        const edge=shown.segments.find(e=>e.kind!=='portal' && e.from===lamp.source.cell && e.dir===lamp.source.dir);
+        lamp.feed=edge ? {dir:edge.dir,mask:edge.color,depth:edge.sourceDepth,
+          back:edge.returnDepth===undefined ? undefined : edge.returnDepth+1} : undefined;
+      }
+      for(const pane of filters) pane.setTrace(shown);
+      for(const portal of portals) portal.setTrace(shown);
+      if (trialPiece >= 0) pieceActors[trialPiece].node.rotation = state.board[trialPiece].slash ? 0 : 90;
+      trialPiece = preview?.piece ?? -1;
+      if (trial) pieceActors[trialPiece].node.rotation = trial.slash ? 0 : 90;
+    }
+    shownTrace = shown;
     if (changed) {
-      for(const pane of filters) pane.setTrace(trace);
-      for(const portal of portals) portal.setTrace(trace);
       for (const [i, piece] of state.board.entries()) {
         const art = pieceActors[i];
         if (!art) continue;
@@ -300,6 +392,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
           }
         }
         if (piece.kind !== 'stone' && art.slash !== piece.slash) {
+          art.turnedAt=elapsed;
           if(game.reducedMotion) art.node.rotation=piece.slash ? 0 : 90;
           else {
             const duration=setting(wing,'turnDuration');
@@ -356,19 +449,23 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     lastGlow = glow;
   }
 
-  function drawReadouts(focus: number, selected: number | null, chosenPiece:number, reveal: number) {
+  function drawReadouts(focus: number, selected: number | null, chosenPiece:number, reveal: number, preview?: TurnPreview) {
+    const trace = preview?.trace ?? state.trace;
     const g = filigree.graphics.clear();
     const breath = game.reducedMotion ? .58 : .5 + .5 * Math.sin(elapsed * 3);
     for (const { target, p, aura, crystal, marks,glint } of crystals) {
-      const lit = state.trace.lit.includes(target.cell);
+      const lit = trace.lit.includes(target.cell);
       const color = lightColor(target.color);
-      const received=state.trace.received[target.cell] ?? 0;
+      const received=trace.received[target.cell] ?? 0;
       marks(received);
       glint.visible=lit;glint.alpha=.62+.33*breath;
       aura.alpha = lit ? .72 + breath * .25 : .15 + breath * .04;
       crystal.alpha = lit ? 1 : openWater ? .83 : .61;
       // The two interrupted rings on the housing complete when the color matches.
       const r = pitch * .38;
+      if (preview && lit && !state.trace.lit.includes(target.cell)) {
+        brackets(g,p.x,p.y,pitch*.42,0xffefb9,.97);
+      }
       if (lit && !game.reducedMotion && wonAt >= 0 && wonAt < .24) {
         const phase = wonAt / .24;
         g.lineStyle(2, color, .85 * (1 - phase))
@@ -391,10 +488,10 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         }
       }
     }
-    for (const [index, piece] of state.board.entries()) {
+    for (const [index, piece] of (preview?.board ?? state.board).entries()) {
       if (piece.cell < 0 || piece.kind === 'stone') continue;
       const p = center(piece.cell);
-      const incoming=state.trace.segments.find(edge=>edge.to===piece.cell);
+      const incoming=trace.segments.find(edge=>edge.to===piece.cell);
       if (incoming) {
         const sign = piece.slash ? -1 : 1;
         const l = pitch * .11;
@@ -402,7 +499,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         halo(g, p.x, p.y, 12, lightColor(incoming.color), .6 + breath * .23);
         diamond(g, p.x, p.y, 3.4 + breath * 1.7, 0xfff1c4, .9);
         if(piece.kind==='prism') {
-          const outgoing=state.trace.segments.filter(edge=>edge.from===piece.cell);
+          const outgoing=trace.segments.filter(edge=>edge.from===piece.cell);
           for(const edge of outgoing) {
             const dx=[0,1,0,-1][edge.dir],dy=[-1,0,1,0][edge.dir];
             const snout={x:p.x+dx*pitch*.36,y:p.y+dy*pitch*.36};
@@ -412,7 +509,10 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
           }
         }
       }
-      if (state.current === 0 && state.moves === 0 && index === 0 && selected == null) {
+      if (preview?.piece === index) {
+        brackets(g,p.x,p.y,pitch*.46,0xffecaa,1);
+        g.lineStyle(1.5,0xd2f9ff,.87).drawCircle(p.x,p.y,pitch*.42).endFill();
+      } else if (!preview && state.current === 0 && state.moves === 0 && index === 0 && selected == null) {
         const radius = pitch * (.395 + .009 * breath);
         const angle = -.77 + (game.reducedMotion?0:Math.sin(elapsed * 2.5) * .09);
         g.lineStyle(1.45, 0xffd891, .70 + .23 * breath)
@@ -422,7 +522,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         g.lineStyle(0).beginFill(0xffd891).moveTo(x + 2, y + 3).lineTo(x - 4.3, y + .5).lineTo(x + 1.1, y - 4.6).lineTo(x + 2, y + 3).endFill();
       }
     }
-    if (!state.won) {
+    if (!state.won && !preview) {
       const mark = (cell: number, color: number, alpha: number) => {
         if (cell < 0) return;
         const p = center(cell);
@@ -485,7 +585,9 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   function update(dt: number, focus: number, selected: number | null, chosenPiece=-1) {
     if(filed && state.won) {wonAt+=dt;keepRegistered(painting);return;}
     if(filed) {filed=false;root.visible=true;inputs.visible=true;}
-    rebuild();
+    syncFittings();
+    const preview = callbacks.turns.preview();
+    rebuild(preview);
     elapsed += dt;
     if (wonAt >= 0) wonAt += dt;
     const duration = Math.max(.25, Number(setting(wing,'returnDuration')));
@@ -500,24 +602,50 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     keepRegistered(desk);
     for(const tile of tiles) keepRegistered(tile);
     keepRegistered(painting);
-    const period=exposure?.period ?? Number(setting(wing,'pulsePeriod'));
+    const period=preview ? Math.min(.23,Number(setting(wing,'pulsePeriod'))) : exposure?.period ?? Number(setting(wing,'pulsePeriod'));
     const clock=field.update(dt, period, reverse, eased);
+    bath(eased);
     if(reveal===0) {
+      const {forward,back}=clock, calm=game.reducedMotion;
+      const trace=shownTrace!, time=calm ? 0 : elapsed;
+      const turnLength=Math.max(.01,setting(wing,'turnDuration'));
+      for(const lamp of lamps){
+        const pulse=sampleOptic(lamp.feed,forward,back,calm);
+        lamp.lens?.(pulse);
+        lamp.aura.alpha=.7+.3*pulse;
+      }
+      for(const item of crystals){
+        const cell=item.target.cell, received=trace.received[cell] ?? 0;
+        const lit=trace.lit.includes(cell), held=!!preview && !state.trace.lit.includes(cell);
+        const pulse=item.cut?.(incoming.get(cell),received,lightColor(received),lit,held,
+          elapsed-item.litAt,forward,back,calm) ?? 0;
+        item.reflection?.(time,lit ? held ? .58 : 1 : .24*pulse);
+        item.glint.scaleX=item.glint.scaleY=.9+pulse*.6;
+      }
+      for(let i=0;i<pieceActors.length;i++){
+        const optic=pieceActors[i];
+        if(!optic.silver || optic.cell<0)continue;
+        const hit=incoming.get(optic.cell), pulse=sampleOptic(hit,forward,back,calm);
+        optic.silver(pulse,!!hit,trialPiece===i,(elapsed-optic.turnedAt)/turnLength,calm);
+        optic.reflection?.(time,.27+.58*pulse);
+      }
       for(const portal of portals) portal.update(dt,clock.forward,clock.back,0);
       for(const pane of filters) pane.update(dt,period,reverse>=0);
     }
     // Engraved readouts change with the board or focus. Cache their vector
     // geometry while the optical pulses travel over it.
     readoutAge+=dt;
-    const animatedGuide=state.current===0 && !state.won && !game.reducedMotion && readoutAge>=1/15;
-    if(animatedGuide || readoutTrace!==state.trace || lastFocus!==focus || lastSelected!==selected ||
+    const animatedGuide=state.current===0 && !state.won && !preview && !game.reducedMotion && readoutAge>=1/15;
+    if(animatedGuide || readoutTrace!==shownTrace || lastFocus!==focus || lastSelected!==selected ||
         lastChosen!==chosenPiece || lastFrom!==dragFrom || lastTo!==dragTo) {
-      drawReadouts(focus,selected,chosenPiece,eased);
-      readoutTrace=state.trace;lastFocus=focus;lastSelected=selected;lastChosen=chosenPiece;
+      drawReadouts(focus,selected,chosenPiece,eased,preview);
+      readoutTrace=shownTrace;lastFocus=focus;lastSelected=selected;lastChosen=chosenPiece;
       lastFrom=dragFrom;lastTo=dragTo;readoutAge=0;
     }
     filigree.alpha=1-eased;
-    if(state.hintAction || turnMark.visible || guide.visible) {
+    if(preview) {
+      guide.visible=turnMark.visible=false;
+    } else if(state.hintAction || turnMark.visible || guide.visible) {
       guide.visible=Boolean(state.hintAction) && !state.won;
       drawHint();
     }

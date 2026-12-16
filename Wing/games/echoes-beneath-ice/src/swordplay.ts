@@ -154,6 +154,9 @@ export function fighterYaw(s:GameState){
     return committedSwing(s)?s.swordYaw:s.heroYaw;
 }
 
+export function swordReach(s: GameState, move: ReturnType<typeof openingSword>) {
+    return move.range + formValue(s,'range',move.id);
+}
 export function heroContact(s: GameState, events: CombatEvent[]) {
     const m = sword(s.comboNode);
     if (!m || s.swordHit)
@@ -164,7 +167,7 @@ export function heroContact(s: GameState, events: CombatEvent[]) {
     if (f < 1 || f > m.active)
         return false;
     const a = direction(s);
-    return a.distance <= m.range + formValue(s,'range',m.id) && a.x * Math.sin(s.swordYaw) + a.z * Math.cos(s.swordYaw) >= Math.cos((m.arc+formValue(s,'arc',m.id)) * Math.PI / 360);
+    return a.distance <= swordReach(s,m) && a.x * Math.sin(s.swordYaw) + a.z * Math.cos(s.swordYaw) >= Math.cos((m.arc+formValue(s,'arc',m.id)) * Math.PI / 360);
 }
 export function strikeKeeper(s: GameState, events: CombatEvent[]) {
     const m = sword(s.comboNode)!;

@@ -10,6 +10,8 @@ export interface Projectile {
   /** Enemy sensors stay live for a piercing or returning shell. Persist the
    * struck identities even when a previous target has left the board. */
   hitEnemyIds?:string[];targetId?:string;
+  /** Optional, so untouched flights and older saves still follow the final contact. */
+  drumRow?:number;
 }
 export interface Echo {due:number;col:number;row:number}
 export interface Shot {id:string;age:number;projectiles:Projectile[];echoes?:Echo[];ignitionId?:string}

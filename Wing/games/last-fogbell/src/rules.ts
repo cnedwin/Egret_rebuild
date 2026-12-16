@@ -1,4 +1,5 @@
-import {bellSeconds,boardSeconds,atFareDesk,authorize,currentFerry,validateFare} from './sim/ferries.ts';
+import { FIXED_STEP } from './sim/time-step.ts';
+import {bellSeconds,boardSeconds,atFareDesk,authorize,currentFerry,validateFare,canGrabCable,cableSpeed,type Ferry} from './sim/ferries.ts';
 import {cargoWeight} from './sim/cargo.ts';
 import {equipment,selectFieldKit} from './sim/workbench.ts';
 import { content, enemyKind,useDistrictKit } from './data.ts';
@@ -9,7 +10,7 @@ import {approachingClasp,equipPendulum,releaseClasp,weightSource} from './sim/pe
 import { interrupt, makeCrate, packing } from './sim/packing.ts';
 import { settle } from './sim/settlement.ts';
 export type { Input, SimEvent };
-export const FIXED_STEP = 1 / 30;
+export { FIXED_STEP };
 export function startRun(s: GameState, seed = 1) {
   if(s.active)return;
   if(!selectFieldKit(s,s.selectedDistrictId,s.selectedWeaponId))return;
@@ -78,6 +79,8 @@ export function restoreSave(s: GameState, value: unknown): boolean {
   const saved = value as GameState;
   for (const key of Object.keys(shape) as (keyof GameState)[]) {
     const sample = shape[key], field = saved[key];
+    // Version-one saves made before the winch have no line attached.
+    if (key==='cableExitId' && !Object.hasOwn(saved,key))continue;
     if (!Object.hasOwn(saved, key)) return false;
     if (sample === null) {
       if (field !== null && (typeof field !== 'object' || Array.isArray(field))) return false;
@@ -89,11 +92,11 @@ export function restoreSave(s: GameState, value: unknown): boolean {
   if (!Number.isFinite(saved.player.x) || !Number.isFinite(saved.player.z) ||
       !content.maps.some(map => map.id === saved.currentDistrictId) ||
       !content.weapons.some(gun => gun.id === saved.weaponId)) return false;
-  Object.assign(s, structuredClone(saved));
+  Object.assign(s, {cableExitId:''}, structuredClone(saved));
   useDistrictKit(s.currentDistrictId, s.weaponId);
   return true;
 }
-function move(s: GameState, input: Input, dt: number, events: SimEvent[]) {
+function move(s: GameState, input: Input, dt: number, events: SimEvent[], exit?:Ferry) {
   const p = content.salvager, player = s.player;
   let dx = input.moveX ?? 0, dz = input.moveZ ?? 0;
   const len = Math.hypot(dx, dz);
@@ -123,7 +126,20 @@ function move(s: GameState, input: Input, dt: number, events: SimEvent[]) {
   s.stance = s.rollAge < p.rollSeconds ? 'roll' : s.crouched ? 'crouch' : 'walk';
   if(s.stance!=='crouch')s.quietKeeperId='';
   const x = player.x, z = player.z;
-  if (s.stance === 'roll') {
+  const towing=exit && (s.cableExitId===exit.id || input.cableExitId===exit.id) && canGrabCable(s,exit);
+  if (!towing)s.cableExitId='';
+  if (towing) {
+    if (s.cableExitId!==exit.id) {
+      s.cableExitId=exit.id;
+      interrupt(s);
+      events.push({type:'cable',id:exit.id,x,z});
+    }
+    s.vx=s.vz=0;
+    const span=distance(player,exit),ratio=Math.min(1,cableSpeed(s)*dt/span);
+    slide(player,(exit.x-x)*ratio,(exit.z-z)*ratio,p.radius);
+    if(distance(player,exit)>=span-.0001)s.cableExitId='';
+  }
+  else if (s.stance === 'roll') {
     const t = Math.min(dt, p.rollSeconds - s.rollAge);
     slide(player, s.rollDir.x * p.roll / p.rollSeconds * t, s.rollDir.z * p.roll / p.rollSeconds * t);
     s.rollAge += dt;
@@ -244,7 +260,7 @@ function tick(s: GameState, input: Input, dt: number, events: SimEvent[]) {
     }
   }
   const startOfTick = events.length;
-  const moved = move(s, input, dt, events);
+  const moved = move(s, input, dt, events, exit);
   fight(s, input, dt, events);
   if(exit && input.fareExitId===exit.id && atFareDesk(s,exit)){
     const ok=authorize(s,exit);
@@ -252,9 +268,12 @@ function tick(s: GameState, input: Input, dt: number, events: SimEvent[]) {
   }
   packing(s, dt, input, moved, events);
   const expiredFare=validateFare(s);
+  if(exit?.fee && s.authorizedExitId!==exit.id)s.cableExitId='';
   if(expiredFare)events.push({type:'fareMissing',id:expiredFare.id,...s.player});
-  if (events.slice(startOfTick).some(e => e.type === 'search'))
-    hear(s, s.player, content.streetRules.searchNoise);
+  for(let i=startOfTick;i<events.length;i++)if(events[i].type==='search'){
+    hear(s,s.player,content.streetRules.searchNoise);
+    break;
+  }
   guardStep(s, dt, events);
   if (s.player.hp <= 0 || s.elapsed >= content.map.seconds - 1e-5) {
     settle(s, 'lost', s.player.hp <= 0 ? 'health' : 'timeout');
@@ -263,6 +282,7 @@ function tick(s: GameState, input: Input, dt: number, events: SimEvent[]) {
   else if (exit && left <= boardSeconds()+.00001 && distance(s.player, exit) <= exit.radius) {
     if(settle(s,'won','escaped',exit))events.push({ type:'win', ...s.player });
   }
+  if(!s.active)s.cableExitId='';
 }
 /** 固定规则步。输入按下沿只处理一次；大步长仍逐步检查钟响、伤害和渡口。 */
 export function step(s: GameState, input: Input = {}, dt = FIXED_STEP): SimEvent[] {
@@ -277,6 +297,7 @@ export function step(s: GameState, input: Input = {}, dt = FIXED_STEP): SimEvent
       if (input[key])
         s.pendingInput[key] = true;
     if(input.fareExitId)s.pendingInput.fareExitId=input.fareExitId;
+    if(input.cableExitId)s.pendingInput.cableExitId=input.cableExitId;
     if(input.arrange)s.pendingInput.arrange=input.arrange;
     if (input.itemId)
       s.pendingInput.itemId = input.itemId;

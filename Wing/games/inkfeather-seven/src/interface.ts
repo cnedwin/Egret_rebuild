@@ -107,7 +107,7 @@ export function confirmNewRun(g: Game, w: Wing) {
 
 export type MenuItem = { use(): void; sprite?: { alpha:number } };
 /** Menus use the same ordered actions for a pointer and a pad. Keep the initial primary action ready on Enter. */
-export function menuKeys(g: Game, items: MenuItem[], back?: () => void) {
+export function menuKeys(g: Game, items: MenuItem[], back?: () => void, onFocus?: (index: number) => void) {
   let index = 0;
   const highlight = () => items.forEach((item,i) => { if(item.sprite) item.sprite.alpha = i === index ? 1 : .82; });
   return () => {
@@ -117,6 +117,7 @@ export function menuKeys(g: Game, items: MenuItem[], back?: () => void) {
     if ((next || prev) && items.length) {
       index = (index + (next ? 1 : -1) + items.length) % items.length;
       highlight();
+      onFocus?.(index);
     }
     if (g.keys.pressed('space','enter','pad:a')) items[index]?.use();
   };

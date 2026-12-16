@@ -1,23 +1,13 @@
 import type { Play3DGame } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
-import { driveAI } from './ai.ts';
+import { driveDemo } from './ai.ts';
 import {featuresFor} from './course-features.ts';
 import { session } from './session.ts';
 import { continueResult, startFromGrid, openGarage, garageStep, startFromGarage } from './scenes/screens.ts';
 import { garageSteer } from './scenes/garage.ts';
 
 export function selfDrive() {
-  const car=session.race.cars[0],data=session.data;
-  const input=driveAI(session.race,car,session.course,data);
-  const seat=session.race.items?.seats[0];
-  if(seat?.heldItemId&&!seat.warningId&&seat.pickups===1&&session.race.elapsedS-seat.pickedAtS<.5)input.item=false;
-  // Carry the first full charge through the last fraction of the bend using ordinary held input.
-  if(showingFirstCharge() && car.feature.driftTier===3 && car.feature.driftGraceS===0 &&
-    Math.abs(input.steer)>=data.raceRules[0].driftSteer){
-    const top=data.driftTiers.find(t=>t.tier===3);
-    if(top && car.feature.chargeS<top.thresholdS+.28)input.drift=true;
-  }
-  return input;
+  return driveDemo(session.race,session.course,session.data,!session.run?.rounds.length,showcaseRelease);
 }
 
 const autoplayFields = ['driverId', 'driverId', 'driverId', 'vehicleId', 'partId', 'difficultyId'];
@@ -37,6 +27,12 @@ export function enteringFirstFork(){
 export function finalLapApproach(){
   const r=session.race,c=r.cars[0],distance=c.stationM-(r.lapGoal-1)*session.course.lengthM;
   return c.finishMs===null && distance>=-14 && distance<=Math.max(40,c.speedMps*1.25);
+}
+export function showingFirstBank(){
+  const race=session.race,car=race.cars[0],f=car.feature;
+  if(session.run?.rounds.length||race.trackId!=='silk'||car.completedLaps!==0||car.finishMs!==null)return false;
+  const bank=featuresFor(session.course),distance=bank.ramp-car.stationM;
+  return f.gliding||distance<=bank.bankRun*2&&distance>=-3||f.lastLaunchLap===0&&f.stripBoostS>.52;
 }
 export function approachingLakeLip(){
   const race=session.race,car=race.cars[0];
@@ -76,6 +72,7 @@ export function autoplay(dt:number, game:Play3DGame, wing:WingContext<Play3DGame
     if(car.finishMs!==null)game.timeScale=finishRealS<session.data.raceRules[0].finishShotS?.9:8;
     else if(strongExit && openingRound)game.timeScale=.48;
     else if(lakeAir)game.timeScale=.38;
+    else if(showingFirstBank())game.timeScale=f.gliding?.75:1;
     else if(finalLapApproach() || approachingLakeLip() || landing || showingWindBox())game.timeScale=1;
 
     else game.timeScale=showingFirstCharge() || session.race.elapsedS<forkUntil?2.8:8;

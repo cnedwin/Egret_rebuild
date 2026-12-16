@@ -1,3 +1,4 @@
+import { inkBranch, slipSpray } from './ink-branch.ts';
 import { frontRowY, readingQuestion } from './shell-layout.ts';
 import { sealArt, viewArt } from './art-slots.ts';
 import type { PlayButton, PlayGame, Sprite } from '@egret/2d';
@@ -11,7 +12,7 @@ import { onePlaceEarlier, recordedImpressions } from '../impressions.ts';
 import { navigate, recover, resume, returnToRun, startRun, visitShop } from '../session.ts';
 import { state } from '../state.ts';
 import { music, sfx } from '../sound.ts';
-import { cardName, gold, localized, pale, paragraph, plate, slip, words } from './desk-art.ts';
+import { cardName, cardOf, gold, localized, pale, paragraph, plate, slip, words } from './desk-art.ts';
 
 import { fitLine, folioStrip, page, poem } from './chapter-paper.ts';
 import { journalActions, registerJournal } from './journal.ts';
@@ -24,9 +25,58 @@ function rule(game: PlayGame, layer: Sprite, x: number, y: number, width: number
 }
 
 function button(wing: WingContext, game: PlayGame, id: string, y: number, tap: () => void,
-    role: 'primary'|'secondary'|'text' = 'primary'): void {
-  wing.ui.button(text(wing,id), { x: 225, y, width: role === 'primary' ? 310 : 210, role },
+    role: 'primary'|'secondary'|'text' = 'primary') {
+  return wing.ui.button(text(wing,id), { x: 225, y, width: role === 'primary' ? 310 : 210, role },
     () => { sfx(game, 'ui'); tap(); });
+}
+
+/** A carved signature in the margin. It is part of the paper, outside the tap order. */
+function craneSeal(game: PlayGame, page: Sprite, english: boolean) {
+  const clay=0xa72e20, rice=0xffeac4;
+  const seal=game.sprite(g=>{
+    g.beginFill(0x25121a,.4).drawRoundRect(-21,-20,46,47,5,5).endFill();
+    g.beginFill(clay).drawRoundRect(-23,-23,46,46,5,5).endFill();
+    g.lineStyle(1.4,rice,.92).drawRoundRect(-19.6,-19.6,39.2,39.2,5,5);
+    g.lineStyle(1.8,rice).moveTo(-17,-9).lineTo(-9,-13)
+      .curveTo(2,-16,-3,-8).curveTo(-15,4,8,1)
+      .moveTo(-10,-3).curveTo(-12,8,0,8).lineTo(-3,14)
+      .moveTo(-11,14).lineTo(1,14)
+      .moveTo(-3,3).curveTo(7,-6,13,9)
+      .moveTo(5,-13).lineTo(15,-13).lineTo(10,-5);
+    g.lineStyle().beginFill(rice).drawCircle(13,10,1.7).endFill();
+    for(const [u,v] of [[-16,6],[17,1],[-1,-17],[18,-9],[-18,10]])g.beginFill(clay).drawRect(u,v,2,2).endFill();
+  },page);
+  seal.rotation=-4;
+  seal.x=400;seal.y=53;
+  fitLine(game,page,english?'Egret Engine 7':'白鹭引擎 7',397,96,94,15,0xfbe0aa,'center',true);
+}
+
+/** The title keeps Wing's controls, actions and focus rings. Only the painted face changes. */
+function lacquer(node: Sprite, width: number, main: boolean) {
+  const g=node.graphics, x=width/2, h=main?33:26;
+  g.clear();
+  g.beginLinearGradientFill(0,-h,0,h,main?[
+    {offset:0,color:0xe86e3f},{offset:.15,color:0xc54424},{offset:1,color:0x822219}
+  ]:[
+    {offset:0,color:0x194345},{offset:1,color:0x0a2c31}
+  ]).moveTo(-x+10,-h).lineTo(x-10,-h).lineTo(x,-h+10).lineTo(x,h-10)
+    .lineTo(x-10,h).lineTo(-x+10,h).lineTo(-x,h-10).lineTo(-x,-h+10).lineTo(-x+10,-h).endFill();
+  if(main)for(let i=0;i<22;i++){
+    const start=-x+11+(i*137)%148;
+    g.beginFill(i%3?0x7c1609:0xfde89d,.11)
+      .drawEllipse(start,-29+(i*31)%56,33+(i*19)%101,1.3).endFill();
+  }
+  g.lineStyle(1.2,main?0xffde8e:0x92b5a9,main?.9:.52);
+  for(const s of [-1,1]) {
+    g.moveTo(s*x,0).lineTo(s*(x-5),0);
+    for(const t of [-1,1]){
+      g.moveTo(0,t*(h-4)).lineTo(s*(x-13),t*(h-4))
+        .lineTo(s*(x-5),t*(h-12)).lineTo(s*(x-5),0);
+      if(main)g.moveTo(s*(x-10),t*(h-5)).lineTo(s*(x-10),t*(h-15))
+        .lineTo(s*(x-20),t*(h-15)).lineTo(s*(x-20),t*(h-10));
+    }
+    if(main)g.moveTo(s*138,0).lineTo(s*129,-5).lineTo(s*120,0).lineTo(s*129,5).lineTo(s*138,0);
+  }
 }
 
 let turnPage: (dt:number)=>void = ()=>{};
@@ -51,7 +101,11 @@ function title(game: PlayGame, wing: WingContext): void {
       {offset:1,color:0x031e22,alpha:.97}
     ]).drawRect(0,356,450,444).endFill();
   },leaf);
-  const petals = game.reducedMotion ? [] : Array.from({length:16},(_,i)=>
+  craneSeal(game,leaf,wing.language!=='zh');
+  const quiet=()=>game.reducedMotion||wing.settings.values.calm;
+  const proofs: {x:number, y:number, face:Sprite, spray:ReturnType<typeof slipSpray>, slipName:string}[]=[];
+  let inscription:ReturnType<typeof words>|undefined, brushing='';
+  const petals = Array.from({length:16},(_,i)=>
     game.sprite(g=>{
       const r = i%4===0 ? 4.4 : 2.6;
       g.beginFill(i%3 ? 0xffddba : 0xe67b58,.91).drawEllipse(-r,-r*.5,2*r,r).endFill();
@@ -59,8 +113,27 @@ function title(game: PlayGame, wing: WingContext): void {
     },leaf));
   let breeze=0;
   turnPage = dt => {
-    breeze+=dt;
+    const calm=quiet();
+    if(!calm)breeze+=dt;
+    let reading='';
+    for(const proof of proofs) {
+      const held=game.pointer.down && Math.abs(game.pointer.x-proof.x)<49 &&
+        Math.abs(game.pointer.y-proof.y)<50;
+      if(held)reading=proof.slipName;
+      proof.spray(dt,held,calm);
+      proof.face.scaleX=proof.face.scaleY=held&&!calm?1.07:1;
+    }
+    if(inscription && reading!==brushing) {
+      brushing=reading;
+      const label=reading||text(wing,'front_tip');
+      inscription.text=label;
+      inscription.color=reading?gold:pale;
+      inscription.scaleX=1;
+      inscription.scaleX=Math.min(1,379/Math.max(1,inscription.width));
+    }
     petals.forEach((p,i)=>{
+      p.visible=!calm;
+      if(calm)return;
       const u=(i*.618+breeze*(.065+.018*(i%3)))%1;
       p.x=14+(i*153)%407+Math.sin(u*5+i*3)*37-u*23;
       p.y=86+u*383;
@@ -70,13 +143,15 @@ function title(game: PlayGame, wing: WingContext): void {
     });
   };
   rule(game, leaf, 32, 38, 33);
-  fitLine(game,leaf,unfinished?seatName(wing,scroll.encounterIndex):wing.text('firstSeat',{place:localized(data.stages.find(row=>row.id===data.encounters[0].stageId)!,wing)}),78,38,333,16,gold);
-  fitLine(game, leaf, wing.text('title'), 28, 91,394,wing.language === 'zh' ? 61 : 46, pale, 'left', true);
-  words(game, leaf, wing.text('subtitle'), 34, 146, 18, 0xe9d9b9);
+  fitLine(game,leaf,unfinished?seatName(wing,scroll.encounterIndex):wing.text('firstSeat',{place:localized(data.stages.find(row=>row.id===data.encounters[0].stageId)!,wing)}),78,38,252,16,gold);
+  fitLine(game, leaf, wing.text('title'), 28, 91,wing.language==='zh'?312:291,wing.language === 'zh' ? 69 : 46, pale, 'left', true);
+  fitLine(game,leaf,wing.text('subtitle'),34,148,365,19,0xf9d49a,'left',true);
   if(!unfinished){
-    plate(game,leaf,225,wing.language==='zh'?185:193,404,wing.language==='zh'?32:52,0x10242a,.78,undefined,3);
-    if(wing.language==='zh') fitLine(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),225,185,372,17,pale,'center');
-    else paragraph(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),34,181,384,17,pale,wing.language,21);
+    game.sprite(g=>g.beginLinearGradientFill(0,0,431,0,[
+      {offset:0,color:0x0a2430,alpha:.18},{offset:.08,color:0x0a2430,alpha:.9},
+      {offset:.8,color:0x0a2430,alpha:.78},{offset:1,color:0x0a2430,alpha:0}
+    ]).drawRect(0,168,450,32).endFill(),leaf);
+    fitLine(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),34,185,377,17,pale);
   }
   const rail=unfinished?419:449;
   if (unfinished) plate(game,leaf,225,501,410,212,0x071f23,.8,undefined,3);
@@ -102,19 +177,29 @@ function title(game: PlayGame, wing: WingContext): void {
     const backing = plate(game,leaf,112+i*113,(unfinished?500:538)+(i===1?-6:0),
       95,99,0x030e10,.7,0xab7745);
     backing.rotation=(i-1)*6;
+    const light=game.sprite(p=>p.beginRadialGradientFill(0,0,85,[
+      {offset:0,color:0xffe87b,alpha:.93},
+      {offset:.55,color:0xffbc62,alpha:.72},
+      {offset:1,color:0xffba49,alpha:0}
+    ]).drawRect(-85,-85,170,170).endFill(),leaf);
+    // The spray follows the slip's season even after a creator edits the opening hand.
+    const season=cardOf(id).season;
+    const spray=slipSpray(game,light,season);
+    light.x=backing.x;light.y=backing.y-5;light.visible=false;
     const card = slip(game, wing, leaf, id, false);
     card.x = 112 + i * 113;
     card.y = (unfinished?495:533) + (i === 1 ? -6 : 0);
     card.rotation = (i - 1) * 6;
     game.onTap(card, () => { if (unfinished) resume(game,wing); else void fresh(id); },
       { name: (unfinished?wing.text('resumeSeat')+' · ':'')+cardName(wing,id) });
+    proofs.push({x:card.x,y:card.y,face:card,spray,slipName:unfinished||unreadable?'':cardName(wing,id)});
     const rest = card.y;
-    if (!game.reducedMotion) {
+    if (!quiet()) {
       card.y += 14; card.alpha = .45;
       game.tween(card).to({ y: rest, alpha: 1 }, .26 + i * .07, 'quadOut');
     }
   });
-  fitLine(game,leaf,unfinished?wing.text('seatProgress',{n:scroll.clearedEncounters,max:data.encounters.length}):
+  inscription=fitLine(game,leaf,unfinished?wing.text('seatProgress',{n:scroll.clearedEncounters,max:data.encounters.length}):
     text(wing,unreadable?'unreadable':'front_tip'),225,unfinished?568:605,378,17,pale,'center');
   // Wing attaches the semantic tree after the first setup. Register the title actions on its first frame.
   game.after(0,()=>{
@@ -135,10 +220,12 @@ function title(game: PlayGame, wing: WingContext): void {
       if(fromEnd===3 && (unfinished || unreadable))return;
       const three=footer.length===3 && !unfinished && !unreadable;
       const x=three?82+143*i:fromEnd===2?120:330;
-      wing.ui.button(label,{layer:leaf,x,y:frontRowY,width:three?131:179,role:'secondary',size:18},
+      const control=wing.ui.button(label,{layer:leaf,x,y:frontRowY,width:three?131:179,role:'secondary',size:18},
         ()=>{if(fromEnd===1)wing.credits();else if(fromEnd===2)wing.settings.open();else resume(game,wing);});
+      lacquer(control.sprite,three?131:179,false);
     });
-    button(wing,game,unfinished?'resumeSeat':scroll?'retry':'start',unfinished?623:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
+    const enter=button(wing,game,unfinished?'resumeSeat':scroll?'retry':'start',unfinished?623:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
+    lacquer(enter.sprite,310,true);
     if(unfinished) button(wing,game,'newRun',698,() => { void fresh(); },'text');
   });
 }
@@ -187,6 +274,10 @@ function receipt(game: PlayGame, wing: WingContext): void {
   fitLine(game,leaf,seatName(wing,index),30,62,365,17,gold);
   words(game,leaf,wing.text('accepted'),30,114,44,pale,'left',true);
   poem(game,wing,leaf,327,entry.verseId);
+  const imprint=inkBranch(game,leaf,41,388,.74);
+  imprint.set(entry.bill.cardIds.map(cardOf));
+  imprint.tick(0,true);
+  imprint.root.alpha=.8;
   plate(game,leaf,225,526,398,213,0x172c29,.96,0x917951);
   const line=entry.bill,form=data.patterns.find(p=>p.id===line.patternId)!;
   words(game,leaf,localized(form,wing),225,443,23,pale,'center',true);

@@ -1,8 +1,14 @@
 # 雾钟末班 · Egret Wing 模板
 
+**从码头到末班吊篮**
+
+港口挂着白鹭引擎 7 的铜牌。点开齿孔船票出勤。灯边出现预警时，向来袭方向推右摇杆，找到守卫的眼灯，照稳后再搜抽屉。背包的琥珀色四角标出所选物件将占用的第一处空位，负重条末端的金色段是预计增重，红色限位记号表示超重。
+
+关舱前最后四秒，距登舱圈边缘三米以内、前方无阻挡时，可以点「抓缆」让吊篮拉你一把。负载越重，拉得越慢。需要付费的班次仍要验票，关门前必须进入登舱圈。
+
 进城后沿发光路标走到教学秤抽屉，点搜查，再把齿片装进背包。再次标记会点亮左上角的方位提示，右手操作区保持畅通。
 
-《雾钟末班》（The Last Fogbell）是一款横屏俯视角 3D 单人撤离射击游戏。铅汐城沉在海雾里，玩家扮演打捞者折灯，每次从藏身处出勤，潜入一座城区：提着手电在雾里搜箱柜和遗骸，把物资按格子和重量装进背包，绕开或击倒巡逻的发条守卫，在城区时钟走完之前赶上四班渡口中的一班。每班开放窗口的最后 10 秒，钟楼大钟敲响，全区存活的守卫一起涌向这一班的泊位；最后 4 秒，站进渡口的光柱即登舱。成功归舱带回整包物资，倒下或错过末班只保住保险袋里的那一件。带回的材料在检钟桌上装成改造，逐步开放后两座城区，最终从炉庭带回母摆，装回藏身处那座停摆的钟。按文件清点：1 名打捞者；3 座城区（刻潮栈桥、折针廊市、悬摆炉庭，限时 9:00、10:30、12:00），共摆放 46 处障碍、60 处可搜的柜骸（每区 20 处）和 45 名守卫（11、16、18 名）；12 个渡口（每区 4 班）；3 种枪械；6 种守卫（含首领倒悬司摆）；10 种物资；5 种搜查模板；8 项检钟桌改造（4 组、每组 2 级）；11 张内容表、246 条双语文案、9 个调节滑杆；49 个模型槽位，其中两个随附 GLB；42 个图片槽位、32 个音效槽位（对应 39 个合成配方）和 7 个音乐槽位；9 个画面；以及 `plan.json` 中的 13 个系统。舞台为 960×540 横屏，支持键盘鼠标、手柄和触屏双摇杆。
+《雾钟末班》（The Last Fogbell）是一款横屏俯视角 3D 单人撤离射击游戏。铅汐城沉在海雾里，玩家扮演打捞者折灯，每次从藏身处出勤，潜入一座城区：提着手电在雾里搜箱柜和遗骸，把物资按格子和重量装进背包，绕开或击倒巡逻的发条守卫，在城区时钟走完之前赶上四班渡口中的一班。每班开放窗口的最后 10 秒，钟楼大钟敲响，全区存活的守卫一起涌向这一班的泊位；最后 4 秒，站进渡口的光柱即登舱。成功归舱带回整包物资，倒下或错过末班只保住保险袋里的那一件。带回的材料在检钟桌上装成改造，逐步开放后两座城区，最终从炉庭带回母摆，装回藏身处那座停摆的钟。按文件清点：1 名打捞者；3 座城区（刻潮栈桥、折针廊市、悬摆炉庭，限时 9:00、10:30、12:00），共摆放 46 处障碍、60 处可搜的柜骸（每区 20 处）和 45 名守卫（11、16、18 名）；12 个渡口（每区 4 班）；3 种枪械；6 种守卫（含首领倒悬司摆）；10 种物资；5 种搜查模板；8 项检钟桌改造（4 组、每组 2 级）；11 张内容表、255 条双语文案、9 个调节滑杆；49 个代码模型槽位；42 个图片槽位、32 个音效槽位（对应 39 个合成配方）和 7 个音乐槽位；9 个画面；以及 `plan.json` 中的 13 个系统。舞台为 960×540 横屏，支持键盘鼠标、手柄和触屏双摇杆。
 
 ## 高光时刻
 
@@ -150,7 +156,7 @@
 | `enemies` | 6 | 一种守卫 | 共有：`id`、`zh`、`en`、`hp`、`speed`、`sight`、`fov`、`hearing`、`damage`、`range`、`windup`、`cooldown`、`knockback`、`eyeHeight`、`eyeFront`、`model`；各自的列见下文 | `guardStep`、`hear`、`strikes.ts`、`fight`、`pendulum.ts`、`createStreet`、`createStreetAudio` |
 | `loot` | 10 | 一种物资 | `id`、`zh`、`en`、`w`、`h`、`grams`、`cardArt`；`rounds`（针匣）；`healing`、`useSeconds`（干绷带） | `makeCrate`、`packing`、`cargo.ts`、`payFare`、`installPlan`、`settle`、背包和货单 |
 | `containers` | 5 | 一种搜查模板 | `id`、`seconds`、`min`、`max`、`weights` | `makeCrate`、`packing` |
-| `strings` | 246 | 一条界面文字 | `id`、`zh`、`en` | `wing.text` |
+| `strings` | 255 | 一条界面文字 | `id`、`zh`、`en` | `wing.text` |
 | `credits` | 1 | 一行署名，英文写在 `roleEn`、`nameEn` | `role`、`name`、`roleEn`、`nameEn` | Wing 的制作人员面板，按玩家选的语言显示 |
 | `upgrades` | 8 | 一张检钟桌蓝图 | `id`、`zh`、`en`、`group`、`requires`、`cost`、`cardArt`；效果列 `bench`、`weapon`、`armor`、`cols`、`rows`、`capacity` | `sim/workbench.ts`、`settle`、`workbench` 画面、`demoBlueprint` |
 | `streetRules` | 1 | 街巷警戒与打击的规则 | `id`、`callInterval`、`callRange`、`nearSight`、`nearNoticeRange`、`nearNotice`、`walkNotice`、`crouchNotice`、`occludedHearing`、`searchSeconds`、`patrolFactor`、`searchFactor`、`lostSightSeconds`、`hitRadius`、`searchNoise`、`triggerDegrees`、`drySeconds`、`eyeRange`、`rallyEyeRange`、`nearBody`、`fadeMeters` | `guardStep`、`hear`、`fight`、`shotRay`、`fogSight` |
@@ -256,7 +262,7 @@
 
 ### 替换模型、图片或声音
 
-1. **模型** 49 个模型槽位中有两个随附 GLB。折灯 salvager-foldlamp 使用 10,482 个三角形和 13 根骨骼，含待机、行走、翻滚、受击、动作和庆祝六段。钟楼 city-belltower 使用 6,674 个三角形，钟槌仍由游戏控制。两份 GLB 的基础网格与 PBR 贴图来自 Tripo P1。骨骼和动画在本地制作。替换时统一使用 Y 向上、Z 正向朝前，保持 slots.json 与 wing.game.json 的文件名一致。模型加载失败时沿用代码模型。
+1. **模型。** `src/models.ts` 为 `salvager-foldlamp` 和 `city-belltower` 创建折灯与钟楼，钟槌仍由游戏控制。导入替换模型时使用 Y 向上、Z 正向朝前，在两份清单中指定相同文件。[早期 Tripo P1 网格](https://github.com/cnedwin/Egret_rebuild/blob/4a908e089dff06acbe8dbaec4a7e343ca988d769/contributions/egret-wing.json#L5277-L5415)已不再随附。
 2. **图片**是 42 个 `sprite2d` 槽位，文件在 `assets/`。`scenes/paper.ts` 的 `art` 先取槽位的文件，没有时用槽位记的随附文件（`packagedArt`：背景、城图、蓝图和枪械整备图是 JPEG，其余是 PNG）；城图和复鸣旧画按框裁取中段（`pic` 的 `cover`），换成别的比例也不会拉伸；弹孔和脚印的贴花取 `decal-hole`、`decal-step`。用同名文件替换，或在 Wing 的素材面板里替换。`assets/style.jpg` 是缩小的风格图，没有槽位。
 3. **音效**是 `sound.ts` 中的 39 个配方。32 个 `audio_sfx` 槽位各在 `sounds` 中列出它代替的配方（例如 `sfx-impact` 代替 `hit` 和 `wall`），其中 8 个随附 WAV（钟声、起吊、落格、归舱、失联、铆合、复鸣、走时）。槽位有文件时，街面上的声音用这个文件，并保留它在 3D 声场中的位置。
 4. **音乐** 六个循环取材于格里格《在山魔王的宫殿里》[Peer Gynt, Op. 46, IV](https://imslp.org/wiki/Peer_Gynt_Suite_No.1_Op.46_%28Grieg%2C_Edvard%29)（1888）的开头。标题与街区共用低音拨奏，藏身处与清单共用玻璃音色。警报、末钟、失联和复鸣各有独立版本。 依据公版乐谱在本地合成，未使用外部录音。

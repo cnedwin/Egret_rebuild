@@ -1,3 +1,4 @@
+import { boardingPass, harborMark } from './boarding-pass.ts';
 import {frontRowY} from './shell.ts';
 import {cargoCue} from '../sim/presentation.ts';
 import {feel} from '../sim/catalog.ts';
@@ -96,19 +97,24 @@ export function registerScreens(w:Wing) {
           }
         },rain);
       }
+      const sweep=harborMark(g,w);
       moveWeather=seconds=>{
+        sweep(seconds);
         if(reduced)return;
         rain.y=(seconds*390)%540;
         rain.x=-rain.y*.12;
       };
       g.sprite(p=>{
-        p.beginLinearGradientFill(0,126,0,422,[
-          {offset:0,color:0x061323,alpha:0},{offset:.4,color:0x061323,alpha:.88},
-          {offset:1,color:0x061323,alpha:.94}
-        ]).drawRect(0,126,366,414).endFill();
-        p.beginLinearGradientFill(366,0,494,0,[
-          {offset:0,color:0x061323,alpha:.72},{offset:1,color:0x061323,alpha:0}
-        ]).drawRect(366,233,128,307).endFill();
+        // Taper the scrim below the eyepiece so the live street and the portrait meet in the rain.
+        const scrim=(x:number,y:number)=>Math.min(1,Math.max(0,(y-96)/185))*
+          Math.min(1,Math.max(0,(493-x)/217))*.94;
+        for(let y=96;y<=288;y+=8){
+          p.beginLinearGradientFill(0,0,493,0,[
+            {offset:0,color:0x041326,alpha:scrim(0,y+4)},
+            {offset:.56,color:0x041326,alpha:scrim(276,y+4)},
+            {offset:1,color:0x041326,alpha:0}
+          ]).drawRect(0,y,493,y===288?252:8).endFill();
+        }
         p.beginFill(gold).drawRect(28,188,5,21).endFill();
         p.beginFill(0x97d6ea,.72).drawRect(30,318,278,1).endFill();
         for(let i=0;i<9;i++)p.beginFill(gold,.86).drawRect(278+i*8,192,4,12).endFill();
@@ -127,7 +133,7 @@ export function registerScreens(w:Wing) {
       stencil(w.text(file?'logLastEntry':'entryTag')+'   /   '+site,30,328,20,gold,310);
       if(!file){
         stencil(w.text('lampTip'),30,371,17,muted,319);
-        button(g,w,'depart',800,462,246,depart,'primary');
+        boardingPass(button(g,w,'depart',800,462,246,depart,'primary'));
       }else button(g,w,'newRun',824,353,202,()=>void freshStart(g),'text');
       playScore(g,w,'front');
       frontWall=performance.now();

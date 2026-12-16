@@ -1,4 +1,4 @@
-import type { PlayGame } from '@egret/2d';
+import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { Resident } from '../data.ts';
 import { box, label } from './widgets.ts';
@@ -26,8 +26,18 @@ export function sayLine(wing:WingContext,id:string,line:{zh:string;en:string},vo
   speech.speak(phrase);
 }
 
+// The long English greetings share the same strip as the street sign.
+const captions=new WeakMap<PlayGame,Sprite>();
+export function showingGreeting(game:PlayGame) {
+  const caption=captions.get(game);
+  return !!caption && !caption.isDisposed && caption.parent===game.ui;
+}
+
 export function greet(game:PlayGame,wing:WingContext,person:Resident,x:number):void {
+  const previous=captions.get(game);
+  if(previous && showingGreeting(game))game.remove(previous);
   const layer=game.sprite(undefined,game.ui);
+  captions.set(game,layer);
   const words=person[wing.language]+' · '+person.voice[wing.language];
   const width=Math.min(418,wing.language==='zh'?words.length*14+25:words.length*7.4+25);
   const left=Math.max(9,Math.min(441-width,x-width/2));
@@ -37,6 +47,6 @@ export function greet(game:PlayGame,wing:WingContext,person:Resident,x:number):v
   if(caption.width>width-14)caption.scaleX=(width-14)/caption.width;
   layer.alpha=0;
   game.tween(layer).to({alpha:1},.14,'quadOut').wait(2.65)
-    .to({alpha:0},.24,'quadOut').call(()=>{if(!layer.isDisposed)game.remove(layer);});
+    .to({alpha:0},.24,'quadOut').call(()=>{if(captions.get(game)===layer)captions.delete(game);if(!layer.isDisposed)game.remove(layer);});
   sayLine(wing,person.voice.id,person.voice,person.voice);
 }

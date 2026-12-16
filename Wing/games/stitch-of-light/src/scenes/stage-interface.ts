@@ -3,6 +3,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { currentLevel, state } from '../state.ts';
 import { actLabel, bossMoveOf, content, enemyOf, heroOf } from '../data.ts';
 import { W, H } from '../stage.ts';
+import { canLift } from '../silk-lift.ts';
 import { actionEdges } from '../action-edges.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { printLines, theme } from './chrome.ts';
@@ -55,6 +56,13 @@ export function stageInputs(game:PlayGame, w:WingContext) {
     }, { name: w.text(def.text) });
     return {button,face,glyph,key:def.key};
   });
+  const level=currentLevel();
+  const loop=game.sprite(g=>{
+    g.lineStyle(3,0xffdc79).drawCircle(0,0,38);
+    for (const side of [-1,1]) g.lineStyle(2,0xfff4b6).moveTo(side*23,-23)
+      .lineTo(side*17,-29).lineTo(side*10,-23);
+  },buttons[3].face);
+  loop.visible=false;
   const trioButton=buttons[4].button;
   const tag=game.sprite(g=>g.beginFill(0x302026).drawRoundRect(-30,-14,60,28,4).endFill(),trioButton);
   tag.y=-56;
@@ -84,6 +92,7 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   }
   let down=false, move=0, lastEnergy=-1, dropTick=false;
   return {
+    get pressingDown() { return down || dropTick; },
     sample() {
       const k=game.keys;
       const axis=k.axis();
@@ -94,6 +103,7 @@ export function stageInputs(game:PlayGame, w:WingContext) {
       jump.sample(); dodge.sample(); light.sample(); heavy.sample(); trio.sample();
       for(const item of buttons) item.face.scaleX=item.face.scaleY=game.keys.down(item.key) ? .92 : 1;
       const p=state.player;
+      loop.visible=canLift(state,level) && (move>0 || !move && p.facing>0) && !down && !dropTick && !p.dodgeHeld;
       const busy=!!state.ultimate;
       const dodgeReason=p.dodgeCooldown>0 ? 'waitDodge' : !p.grounded && p.airDodgeUsed ? 'landDodge' : '';
       const reasons=[busy?'waitTrio':'', busy?'waitTrio':p.attack?'waitStrike':'',
@@ -187,7 +197,7 @@ export function stageHud(game:PlayGame,w:WingContext) {
   }
   let lastHp=-1,lastEnergy=-1,lastWicks=-1;
   const seam=content.secrets.find(s=>s.levelId===level.id);
-  function update() {
+  function update(pressingDown=false) {
     const p=state.player;
     if(p.hp!==lastHp) {lastHp=p.hp; hp.scaleX=Math.max(0,p.hp/p.maxHp);hpText.text=p.hp+'/'+p.maxHp;}
     if(p.energy!==lastEnergy) {lastEnergy=p.energy;energy.scaleX=p.energy/content.rules.combat.maxEnergy;energyText.text=p.energy+'/'+content.rules.combat.maxEnergy;}
@@ -200,6 +210,13 @@ export function stageHud(game:PlayGame,w:WingContext) {
       teach(move.id,leap?'space':place?'right':'l',leap?'a':place?'right':'rb',
         leap?'touchJump':place?'touchRun':'touchDodge',w.language==='zh'?move.hintZh:move.hintEn);
     }
+    else if(p.liftTick)
+      teach('liftRelease','right','right','touchRun',w.language==='zh'?'松开落脚，向右拾芯':'Release to land, right for the wick');
+    else if(!pressingDown && canLift(state,level) && p.facing>0 && !p.dodgeHeld)
+      teach('liftReady','l','rb','touchDodge',w.language==='zh'?'金线亮了，借影上檐':'Gold thread! Slip to the eaves');
+    else if(level.showOpening && !state.secretRouteId && !p.dodgeCooldown && p.grounded &&
+      p.facing>0 && p.x>=seam.entry.x-8*level.tileSize && p.x<seam.entry.x-5*level.tileSize)
+      teach('liftApproach','right','right','touchRun',w.language==='zh'?'跑到帘下，金线亮时点闪':'Run under the curtain. Slip on gold');
     else if(p.energy===content.rules.combat.maxEnergy && (near||b?.hp)) teach('teachTrio','i','lb','touchTrio');
     else if(p.x>level.goal.x-310) teach('teachGoal','right','right','touchRun');
     else if(enemyOf(near?.kind)?.behavior === 'ranged') teach('teachSeed','l','rb','touchDodge');

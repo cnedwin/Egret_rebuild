@@ -3,7 +3,7 @@ import type { Point } from './state.ts';
 import type { BossKind, BossMove } from './content.ts';
 
 export type CombatKind = 'slash' | 'hit' | 'kill' | 'hurt' | 'boss'
-  | 'dash' | 'takeoff' | 'land' | 'rushTell' | 'rush' | 'wave' | 'elite' | 'eliteKill'
+  | 'dash' | 'riposte' | 'takeoff' | 'land' | 'rushTell' | 'rush' | 'wave' | 'elite' | 'eliteKill'
   | 'houndTell' | 'guardTell' | 'archerTell' | 'eliteTell' | 'shot' | 'blastTell' | 'blast' | 'guardSlam' | 'eliteStrike'
   | 'dart' | 'chain' | 'vortex' | 'vortexPulse' | 'gust' | 'seven' | 'sevenStroke' | 'pickup' | 'inkCrystal'
   | 'returnSlash' | 'dartPierce' | 'chainSplash'

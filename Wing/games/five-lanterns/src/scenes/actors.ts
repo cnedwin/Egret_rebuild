@@ -1,7 +1,9 @@
+import { printGate } from './original-print.ts';
 import { Bitmap, Sprite } from '@egret/2d';
 import type { Graphics, PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import * as ink from './portrait-ink.ts';
+import { gateTool, lampCage } from './gate-tools.ts';
 import { masonParts, boatParts } from './gate-ink.ts';
 import type { Gallery } from './board-view.ts';
 
@@ -45,6 +47,11 @@ function mountRig(game: PlayGame, actor: Sprite, id:string, player:boolean, wing
 
   const opponent=id==='actor-mason'?masonParts:id==='actor-boatman'?boatParts:undefined;
   const joints = ink.bindPortrait(fallback, player, bone, opponent);
+  // Replace only the small tool plate, never the printed hands, heads or costumes.
+  const tool=player ? undefined : gateTool(game,joints.prop,id);
+  const lampLight=joints.lamp ? lampCage(game,joints.lamp) : undefined;
+  const replaced=(joint:Sprite)=>!!tool && joint===joints.prop;
+  for(const part of parts)if(replaced(part.joint))part.vector.visible=false;
   const facing = player ? 1 : -1;
   joints.root.scaleX = facing;
   joints.coat.clipRect = {x:-75,y:-68,width:150,height:109};
@@ -53,12 +60,12 @@ function mountRig(game: PlayGame, actor: Sprite, id:string, player:boolean, wing
   void atlas.then(bitmap => { atlasBitmap = bitmap; });
   let mounted: Sprite | undefined;
   let printedHem: Sprite | undefined;
+  const check=printGate(id,game.scope?.signal);
+  let previous: Sprite | undefined;
   function updateArtwork() {
-    // Uploaded illustrations, animation sheets and Spine files have their own
-    // Wing slot URLs. Only the four bundled portrait prints use this atlas.
-    const url = wing.asset(id);
-    const canonical = (url || '').split(/[?#]/)[0].endsWith('/assets/' + id + '.png') || url === 'assets/' + id + '.png';
     const visual = actor.numChildren === 2 ? actor.getChildAt(1) as Sprite : undefined;
+    const canonical=check(wing.asset(id),!!previous && visual!==previous);
+    previous=visual;
     if (mounted && (visual !== mounted || !canonical)) {
       if (!mounted.isDisposed) mounted.visible = true;
       if (printedHem) game.remove(printedHem);
@@ -70,6 +77,7 @@ function mountRig(game: PlayGame, actor: Sprite, id:string, player:boolean, wing
     const full = bitmapOf(visual);
     if (!full?.textureLease || full.naturalWidth !== 450 || full.naturalHeight !== 408) return;
     for (const part of parts) {
+      if(replaced(part.joint) || part.joint===joints.lamp)continue;
       if (!part.print) {
         const image = new Bitmap(atlasBitmap.textureLease);
         image.sharedMaterial = atlasBitmap.sharedMaterial;
@@ -96,7 +104,7 @@ function mountRig(game: PlayGame, actor: Sprite, id:string, player:boolean, wing
     fallback.visible = true;
   }
   return {actor, ...joints, facing, motion: motions[id] ?? motions['actor-smith'], updateArtwork,
-    action:'idle', age:0, clock:player ? 0 : .85};
+    tool,lampLight,id,raised:0,action:'idle',age:0,clock:player ? 0 : .85};
 }
 
 type Rig = ReturnType<typeof mountRig>;
@@ -108,11 +116,17 @@ function attackSweep(age: number): number {
   return Math.max(0, (1 - (age - .28) / .22)) ** 2;
 }
 
-function pose(rig: Rig, dt: number) {
+function pose(rig: Rig, dt: number, primed:boolean, calm:boolean) {
   rig.updateArtwork();
   rig.age += dt;
   rig.clock += dt;
   const t = rig.clock;
+  const attacking=rig.action==='attack';
+  const winding=attacking && rig.age<.12 ? Math.sin(rig.age/.12*Math.PI*.5) :
+    attacking?Math.max(0,1-(rig.age-.12)/.11):0;
+  const release=attacking && rig.age>.28 ? Math.sin(Math.min(1,(rig.age-.28)/.22)*Math.PI) : 0;
+  rig.raised+=((primed && rig.action==='idle'?1:0)-rig.raised)*(1-Math.exp(-dt*18));
+  const ready=calm?0:rig.raised;
   const phase = Math.min(1, rig.age / (lengths[rig.action] ?? 1));
   const wave = Math.sin(phase * Math.PI);
   const hit = rig.action === 'hurt' ? Math.sin(Math.sqrt(phase) * Math.PI) : 0;
@@ -141,6 +155,36 @@ function pose(rig: Rig, dt: number) {
   rig.prop.rotation = 1.9 * sway + rig.motion.tool * strike - 14 * guard + 10 * hit + 24 * fall;
   rig.hem.rotation = rig.motion.cloth * cloth + 6 * strike - 4 * hit + 3 * fall;
   rig.ribbon.rotation = 7 * Math.sin(t * 3.5 + 1) - 13 * strike + 7 * hit;
+  if(!calm){
+    const wind=Math.max(winding,.58*ready);
+    const punch=Math.max(0,strike);
+    const tail=release+.18*cloth;
+    rig.chest.rotation+=-6*wind-7*hit+2*release;
+    rig.head.rotation+=6*ready+5*wind-13*hit-4*release;
+    rig.head.y+=2.7*wind-3.6*hit;
+    rig.root.x+=rig.facing*(-5*wind-5*hit);
+    rig.root.y+=3.4*wind+2*hit-2*punch;
+    rig.ribbon.rotation+=-12*wind+16*release-12*hit;
+    if(rig.tool){
+      // The portrait rail cuts off at y=94. Pivot from the glove, so the
+      // silhouette breaks on the sky side even as the chest recoils.
+      const stone=rig.id==='actor-mason', oar=rig.id==='actor-boatman';
+      rig.arm.rotation+=-7-10*wind-11*hit;
+      const angle=stone ? -4+10*wind-5*guard+13*hit :
+        oar ? 5-18*wind+17*punch-13*hit+8*tail :
+          -6-9*wind+10*punch+12*hit+4*tail;
+      rig.prop.rotation=angle-rig.arm.rotation-rig.wrist.rotation-rig.chest.rotation-rig.hip.rotation;
+      rig.root.x-=rig.facing*(stone?1:5)*punch;
+      rig.tool(wind,punch,hit,guard,tail);
+    }else{
+      rig.arm.rotation-=10*ready+8*wind;
+      rig.wrist.rotation+=7*release;
+    }
+    rig.lampLight?.(ready+punch);
+  }else{
+    rig.lampLight?.(0);
+    rig.tool?.(0,0,0,0,0);
+  }
   if (rig.lamp && rig.fringe) {
     // A hanging lantern counter-rotates at the hook, then its silk trails it.
     rig.lamp.rotation = -0.72 * (rig.arm.rotation + rig.wrist.rotation + rig.prop.rotation)
@@ -161,13 +205,15 @@ export function makeActors(game: PlayGame, w: WingContext, art: Gallery, playerS
   const foe = mountRig(game, foeSlotActor, foeSlot, false, w, atlas);
   for (const actor of [playerActor,foeSlotActor]) actor.scaleX=actor.scaleY=.67;
   const rigs = { player, foe };
+  let aiming=false;
   function step(dt: number): void {
-    pose(player, dt);
-    pose(foe, dt);
+    pose(player,dt,aiming,game.reducedMotion);
+    pose(foe,dt,aiming,game.reducedMotion);
   }
   step(0);
   return {
     step,
+    aim(active:boolean){aiming=active;},
     act(side: Side, move: string): void {
       const rig = rigs[side];
       const aliases: Record<string, string> = {

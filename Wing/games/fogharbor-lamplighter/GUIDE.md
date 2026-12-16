@@ -1,6 +1,10 @@
 # Fogharbor Lamplighter · Egret Wing template
 
-## Playing the 7.2.1 edition
+## Borrow a light
+
+A white egret flies from Cen’s lamp to the brass mark on the pier. Drag from the lamp on a fresh voyage and keep the same finger down to steer. Collect a salt star, then pass close to an unlit beacon. That light buys 1.6 seconds of protection without costing any experience. You can carry one spark at a time. Light the third beacon to escort the ferry through the fog under 4.8 seconds of protection. The beacons stay lit when you resume the voyage.
+
+## At the pier
 
 Choose Set sail, or drag from the left on a fresh save. Steer with WASD, arrows or a drag and watch Cen raise the lamp near the first moth. Tap Cen in the camp roster for a 2.3-second preview. A standalone touch browser with fullscreen support offers landscape mode in the space reserved for New voyage.
 

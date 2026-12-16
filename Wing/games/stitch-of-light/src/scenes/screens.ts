@@ -1,3 +1,6 @@
+import { rigActor, type Rig } from './puppet-rig.ts';
+import { billRods, lining, salute } from './performer.ts';
+import { bill, casting, trefoils } from './playbill.ts';
 import type { PlayButton, PlayGame, PlayText } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { actLabel, content,ultimateOf } from '../data.ts';
@@ -151,10 +154,13 @@ function title(game: PlayGame, w: WingContext) {
   const first = w.text('title');
   const titleWords = en ? first.split(' ') : [...first];
   const halves = [titleWords.slice(0, 2), titleWords.slice(2)].map(p => p.join(en ? ' ' : ''));
-  troupeName(game,w,103);
+  if (en) {
+    const company = label(game,w.text('company'),150,105,21,gold,'center');
+    company.scaleX = Math.min(1,210/Math.max(1,company.width));
+  } else troupeName(game,w,103);
   line(game, 65, 128, 236);
-  label(game, halves[0], 147, 181, en ? 46 : 74, cream, 'center', true);
-  label(game, halves[1], 150, 255, en ? 45 : 74, cream, 'center', true);
+  label(game, halves[0], 147, en ? 168 : 181, en ? 46 : 74, cream, 'center', true);
+  label(game, halves[1], 150, en ? 228 : 255, en ? 45 : 74, cream, 'center', true);
   // The lead's entrance line: up to three lines between the title and the rule below it.
   const quote = [0, 1, 2].map(() => label(game, '', 149, 316, 17, cream, 'center'));
   const voices = rows<{id: string; zh: string; en: string}>(w, 'voices');
@@ -171,11 +177,6 @@ function title(game: PlayGame, w: WingContext) {
   // follow each carriage, while its touch target stays on the destination peg.
   const rods = content.heroes.map(() => game.sprite(g => {
     g.beginFill(0x7b2c10,.13).drawEllipse(-109,145,214,12).endFill();
-    g.lineStyle(1.6,0x511b0d,.42).moveTo(-74,163).lineTo(-13,21)
-      .moveTo(82,166).lineTo(39,-46);
-    for (const [x,y] of [[-13,21],[39,-46]]) {
-      g.beginFill(0x713115,.8).drawCircle(x,y,3).endFill();
-    }
   }, game.ui));
   const motes = game.reducedMotion ? [] : Array.from({length:18}, (_,i) => {
     const r = i%3 ? 1 : 1.7;
@@ -183,6 +184,16 @@ function title(game: PlayGame, w: WingContext) {
   });
   const actors = content.heroes.map(h =>
     puppet(game, w, h.slot, 595, 244, 275, 337, localized(w, h)));
+  const plates=rows<Rig>(w,'rigs');
+  const greetings=actors.map((p,i)=>{
+    const rig=plates.find(row=>row.id===content.heroes[i].slot);
+    const steer=billRods(game,rods[i],rig?.style==='weight');
+    steer();
+    if(!rig || game.reducedMotion)return;
+    const fit=rigActor(game,w,p.actor,rig,275,337,true);
+    if(rig.style==='weight')lining(game,fit);
+    return {fit,rig,steer};
+  });
   // The art travels on rods. Its three touch areas stay on separate pegs during the tween.
   const pegs = [597, 792, 402];
   const picks = content.heroes.map((hero,i) => {
@@ -193,10 +204,10 @@ function title(game: PlayGame, w: WingContext) {
   });
   let selected = Math.max(0, content.heroes.findIndex(h => h.id === (draftHero || state.heroId)));
   const tabs = content.heroes.map(() => label(game, '', 0, 0, 18, ink, 'center', true));
-  box(game,300,390,596,56,0xffe2a5,.92);
-  const stats = label(game, '', 317, 404, 20, ink, 'left', true);
+  const bow = bill(game,w);
+  const stats = label(game, '', 317, 405, 20, ink, 'left', true);
   const move = label(game, '', 317, 428, 19, wine);
-  label(game, '‹  ' + w.text('selectHero') + '  ›', 790, 106, 21, ink, 'center', true);
+  casting(game,w,direction=>choose(selected+direction,true));
   const foot = 361;
   let elapsed = 0;
   let entrance = 0;
@@ -211,14 +222,15 @@ function title(game: PlayGame, w: WingContext) {
     }
     actors.forEach((pu, i) => {
       const ordering = wrap(i - selected, actors.length);
-      const scale = ordering === 0 ? 1 : .57;
+      // The top scrollwork hangs below the proscenium. Leave room for the largest headdress and lifted sleeve.
+      const scale = ordering === 0 ? .85 : .54;
       rods[i].visible = pu.frame.visible = tabs[i].visible = ordering < 3;
       const x = pegs[ordering % 3];
       picks[i].visible = ordering < 3;
       picks[i].x = x;
       const standingLine = foot - (ordering === 0 ? 0 : 25);
       const y = standingLine - 168 * scale;
-      const target = { x, y, scaleX: scale, scaleY: scale, alpha: ordering === 0 ? 1 : .68 };
+      const target = { x, y, scaleX: scale, scaleY: scale, alpha: ordering === 0 ? 1 : .73 };
       if (animate && !game.reducedMotion) game.tween(pu.frame).to(target, .20, 'quadOut');
       else Object.assign(pu.frame, target);
       Object.assign(rods[i],{x:pu.frame.x,y:pu.frame.y,scaleX:pu.frame.scaleX,
@@ -232,12 +244,14 @@ function title(game: PlayGame, w: WingContext) {
     const attributes = talentStats(h.id, bestStarsTotal(state));
     stats.text = w.text('heroInfo', { hp: attributes.hp, speed: attributes.speed });
     move.text = w.text('heroMove', { name: localized(w,ultimateOf(h.ultimateId)) });
+    stats.scaleX = Math.min(1,342/Math.max(1,stats.width));
+    move.scaleX = Math.min(1,342/Math.max(1,move.width));
     const voice = voices.find(row => row.id === 'voice-' + h.id + '-enter');
     const words = voice ? (en ? voice.en : voice.zh) : '';
     const parts = printLines(game,words,232,17), shown = Math.min(parts.length, quote.length);
     quote.forEach((printed, i) => {
       printed.text = i < shown - 1 ? parts[i] : i === shown - 1 ? parts.slice(i).join(' ') : '';
-      printed.y = 316 + (i - (shown - 1) / 2) * 22;
+      printed.y = (en ? 306 : 316) + (i - (shown - 1) / 2) * 22;
     });
   }
   choose(selected, false);
@@ -277,6 +291,7 @@ function title(game: PlayGame, w: WingContext) {
     if (w.scenes.current !== 'title') return;
     button(game, w, w.text('map'), 131, 487, 154, () => go(w, 'map'));
     primary = button(game, w, actionName(), 803, 489, 246, begin, true);
+    trefoils(game,primary);
     // Wing installs the localized front row after scene setup. The cast-aware primary
     // resumes its draft. Keep Settings and Credits as secondary actions on the rail.
     const native: PlayButton[] = [];
@@ -301,17 +316,23 @@ function title(game: PlayGame, w: WingContext) {
     const line = playbillLine();
     if (sceneName.text !== line) sceneName.text = line;
     actors.forEach((p, i) => {
+      const greeting=greetings[i];
+      const bow = !game.reducedMotion && i===selected ? Math.sin(entrance/.42*Math.PI) : 0;
+      greeting?.fit.update(elapsed,bow>.015);
       if (game.reducedMotion) return;
+      if (greeting?.fit.matched) salute(greeting.fit,greeting.rig,greeting.fit.active?bow:0);
       const step = Math.floor(elapsed * 14) / 14;
-      const bow = i === selected ? Math.sin(entrance / .42 * Math.PI) : 0;
-      p.actor.rotation = Math.sin(step * 1.6 + i * .74) * (i === selected ? .85 : .35) - bow*3;
-      p.actor.y = -bow*6;
+      const whole=greeting?.fit.active?0:bow;
+      p.actor.rotation = Math.sin(step * 1.6 + i * .74) * (i === selected ? .85 : .35) - whole*3;
+      p.actor.y = -whole*6;
       const rod = rods[i];
       rod.x=p.frame.x; rod.y=p.frame.y;
       rod.scaleX=p.frame.scaleX; rod.scaleY=p.frame.scaleY;
       rod.alpha=p.frame.alpha; rod.rotation=p.actor.rotation*.48;
+      greeting?.steer(greeting.fit);
     });
     entrance = Math.max(0,entrance-dt);
+    bow(entrance);
     if (!game.reducedMotion) lamp.alpha=.87+.08*Math.sin(elapsed*2.3)+.04*Math.sin(elapsed*5.6);
     motes.forEach((m,i)=>{
       const u=(elapsed*(.064+.012*(i%3))+i*.383)%1;

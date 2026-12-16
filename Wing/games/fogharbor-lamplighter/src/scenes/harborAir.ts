@@ -62,7 +62,7 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
     else g.lineStyle(1,0xbbebe8).moveTo(0,0).lineTo(-4,8+i%7).endFill();
   },spray));
   const reduced=()=>game.reducedMotion;
-  function paint(r:Run,dt:number,compact:boolean) {
+  function paint(r:Run,dt:number,compact:boolean,opening:number) {
     const x=game.view.x,y=game.view.y;
     const quiet=reduced(),time=quiet?0:r.time;
     overhead.x=x;overhead.y=y;
@@ -73,6 +73,10 @@ export function harborAir(game:PlayGame, ground:Sprite, overhead:Sprite) {
     for(const [i,fog] of currents.entries()){
       const atEdge=i>=3;
       fog.x=(atEdge?i===3?16:944:x*.15+(i-1)*425)+95*Math.sin(time*.16+i*2);
+      // Clear the shipping lane beneath the actors. Quiet mode only changes opacity.
+      const side=i===0 || i===3 ? -1:1;
+      if(!quiet)fog.x+=side*opening*(atEdge?205:486);
+      fog.alpha=(atEdge?.14:.31)*(1-opening*.87);
       fog.y=(atEdge?i===3?470:39:i%2?-179:155)+39*Math.cos(time*.19+i);
     }
     if(!quiet&&r.distanceWalked-distance>=18.85){

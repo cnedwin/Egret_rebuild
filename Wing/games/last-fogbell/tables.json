@@ -3001,6 +3001,51 @@
         "en": "Only this item is in stock."
       },
       {
+        "id": "grabCable",
+        "zh": "抓缆",
+        "en": "Grab cable"
+      },
+      {
+        "id": "hauling",
+        "zh": "收缆中",
+        "en": "Hauling"
+      },
+      {
+        "id": "rightStick",
+        "zh": "右杆",
+        "en": "Right stick"
+      },
+      {
+        "id": "lampEyes",
+        "zh": "照准眼灯",
+        "en": "Aim at the eyes"
+      },
+      {
+        "id": "lampKeep",
+        "zh": "稳住灯光",
+        "en": "Hold your aim"
+      },
+      {
+        "id": "searchReady",
+        "zh": "停稳后搜查",
+        "en": "Stop to search"
+      },
+      {
+        "id": "searchBroken",
+        "zh": "受击 · 搜查中断",
+        "en": "Hit · Search stopped"
+      },
+      {
+        "id": "riskSearch",
+        "zh": "冒险搜查",
+        "en": "Risk search"
+      },
+      {
+        "id": "searchHere",
+        "zh": "可搜查",
+        "en": "Ready to search"
+      },
+      {
         "id": "ringBearing",
         "zh": "查看登舱方位",
         "en": "Locate ferry"

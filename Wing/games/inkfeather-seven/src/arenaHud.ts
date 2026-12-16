@@ -403,13 +403,23 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     }
   }
   let paintedCharges = -1, paintedProgress = -1;
+  let lastRipostes = r.ripostes, counterUntil = 0, counterShown = false;
   function updateMobility() {
     const hz = c.rules.ticksPerSecond;
-    if (lastCharge !== r.dashCharges) {
+    if (lastRipostes !== r.ripostes) {
+      lastRipostes = r.ripostes;
+      counterUntil = r.tick + hz;
+    }
+    const counter = r.tick < counterUntil;
+    if (lastCharge !== r.dashCharges || counterShown !== counter) {
       if (lastCharge >= 0 && lastCharge < r.dashCharges) g.sfx.play('recharge',
         {volume:.5,pitch:r.dashCharges === c.mobility.chargeCount ? 1.3 : 1});
       lastCharge = r.dashCharges;
-      chargeLabel.text = w.text('wingCharges',{n:r.dashCharges,max:c.mobility.chargeCount});
+      counterShown = counter;
+      chargeLabel.color = counter ? cyan : paper;
+      chargeLabel.text = counter ? localName(w,{zh:'回翎斩',en:'Riposte'}) :
+        w.text('wingCharges',{n:r.dashCharges,max:c.mobility.chargeCount});
+      chargeLabel.scaleX = Math.min(1,105/Math.max(1,chargeLabel.width));
     }
     // Empty feather wells refill in order. The leading edge is tied to the
     // battle clock, so serial recharge, save/continue and pause all agree.
@@ -457,15 +467,19 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
       kills.text = w.text('arenaKills', { n: count });
     }
   }
+  const openingTell = c.opening.find(row => row.rush)?.tellSeconds ?? 0;
   function updateTutorial(sec: number) {
     objective.visible = sec < 4;
-    const phase = sec < 2 && r.travelMeters < 1 ? 'move' : (r.dashCount === 0 && sec < 6) ? 'dash' : 'glide';
+    const cue = openingTell > 0 && !r.dashCount && r.tick < (openingTell + c.mobility.dashSeconds) * c.rules.ticksPerSecond;
+    const phase = cue ? 'counter' : sec < 2 && r.travelMeters < 1 ? 'move' :
+      (r.dashCount === 0 && sec < 6) ? 'dash' : 'glide';
     if (hintOpen && r.outcome === 'playing' && !r.offers.length && phase !== hintPhase) {
       hintBacking.visible = true;
       hintPhase = phase;
-      const dash = phase === 'dash';
+      const dash = cue || phase === 'dash';
       if (phase === 'move') hint.set([{action:w.text('arenaMove'),key:w.text(touch?'arenaTouch':'arenaKeys'),pad:w.text(touch?'arenaTouch':'arenaPad'),touch:w.text('arenaTouch')}]);
-      else hint.set([{action:w.text(dash ? 'dashHint':'glideHint'), key:w.text(touch ? (dash ? 'wingDash':'wingGlide') : (dash ? 'dashKey':'glideKey')),
+      else hint.set([{action:cue ? localName(w,{zh:'扑线变青时横闪，触发回翎斩',en:'Dash sideways on teal to counter'}) :
+        w.text(dash ? 'dashHint':'glideHint'), key:w.text(touch ? (dash ? 'wingDash':'wingGlide') : (dash ? 'dashKey':'glideKey')),
         pad:touch?w.text(dash?'wingDash':'wingGlide'):w.text('padKey',{key:dash?'RB':'A'}),touch:w.text(dash ? 'wingDash':'wingGlide')}]);
     }
     if (hintOpen && (sec >= c.rules.tutorial.hintSeconds || (r.glideMeters > c.rules.tutorial.glideMeters && r.dashCount > 0 && sec > c.rules.tutorial.minimumSeconds))) {

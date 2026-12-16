@@ -1,9 +1,11 @@
+import {fieldMarks} from './field.ts';
+import {lampThreat,lampCentered} from '../sim/signals.ts';
 import {landingCue} from '../sim/presentation.ts';
 import {boardSeconds,drawerNameKey,guideLocation,boardingCue,northSalvage,atFareDesk,currentFerry,guideTarget,packSailing,boardingStart,missingFare} from '../sim/ferries.ts';
 import {firingPoint,pathDirection,visible} from '../sim/geometry.ts';
 import {projectToViewport3D} from '@egret/3d';
 import {art} from './paper.ts';
-import { readControls,insideControl,northOfferArea,type AimMemory } from '../sim/controls.ts';
+import { readControls,insideControl,northOfferArea,triggerArea,type AimMemory } from '../sim/controls.ts';
 import {markNorthSalvage} from '../sim/ferries.ts';
 import { state, type Input, type SimEvent } from '../state.ts';
 import {content,lootKind,enemyKind} from '../data.ts';
@@ -26,7 +28,9 @@ export function registerMission(w:Wing) {
   let sailingTime:ReturnType<typeof label>,ferryNotice:ReturnType<typeof label>;
   let guideName:ReturnType<typeof label>,boarding:ReturnType<typeof label>;
   let arrow:ReturnType<typeof group>;
-  let pingUntil=0;
+  let pingUntil=0,hurtUntil=0,brokenUntil=0,attackerId='';
+  let marks:ReturnType<typeof fieldMarks>,progress:ReturnType<typeof plate>;
+  const projected=[0,0,0],bodyPoint={x:0,y:0,depth:0,inFront:false,onScreen:false};
   let salvage:ReturnType<typeof button>,rollKey:typeof salvage,reloadKey:typeof salvage;
   let sight:ReturnType<typeof group>,identity:ReturnType<typeof group>;
   let reloadBar:ReturnType<typeof plate>,hpbar:ReturnType<typeof plate>,action:ReturnType<typeof button>,mode:ReturnType<typeof button>,hints:ReturnType<Game['hints']>;
@@ -49,12 +53,15 @@ export function registerMission(w:Wing) {
   function objective(){
     const route=guideTarget(state),live=currentFerry(state);
     const crate=state.crates.find(c=>c.id===state.nearbyCrateId);
-    const cue=state.trackWeight && route.drawer?undefined:boardingCue(state,live,route.ferry?.id);
+    const cue=state.trackWeight && route.drawer?undefined:boardingCue(state,live,state.cableExitId||route.ferry?.id);
     if(cue)return {...route,drawer:undefined,ferry:live,live,action:cue};
     let action='timetable';
     if(route.drawer)action=route.drawer.id==='north-drawer'?'northFollowing':route.drawer.carrierId?'cradleFollowing':state.currentDistrictId==='foundry'?'findWeight':'locateDrawer';
     if(crate)action=crate.carrierId?'loosenClasp':crate.opened?'inspect':'search';
     if(live && atFareDesk(state,live))action=state.authorizedExitId===live.id?'fareRevoke':'fareAuthorize';
+    // A downed guard can be closer than the drawer. Name the actual search
+    // target while it owns the button, then resume the original route.
+    if(crate && route.drawer && (action==='search'||action==='inspect'))return {...route,drawer:crate,live,action};
     return {...route,live,action};
   }
   function context(){
@@ -68,6 +75,8 @@ export function registerMission(w:Wing) {
         break;
       }
       case 'search':queue({interact:true});break;
+      case 'grabCable':queue({cableExitId:goal.live!.id});break;
+      case 'hauling':break;
       case 'ringApproach':case 'ringHold':{
         if(goal.live){
           pingUntil=state.elapsed+1.35;
@@ -98,6 +107,14 @@ export function registerMission(w:Wing) {
     if(!state.guidedExitId && !drawer && !expired && lastAutomatic && ferry && lastAutomatic!==ferry.id)
       w.ui.toast(w.text('routeUpdated',{name:ferry[w.language]}));
     lastAutomatic=state.guidedExitId?'':ferry?.id??'';
+    const cable=primary==='grabCable'||primary==='hauling';
+    const ring=primary==='ringHold'||primary==='ringApproach'||cable;
+    const hurt=state.elapsed<hurtUntil;
+    const danger=book.mode?undefined:lampThreat(state,hurt?attackerId:'');
+    const centered=!!danger && lampCentered(state,danger);
+    const angle=danger?Math.atan2(danger.x-state.player.x,state.player.z-danger.z)*180/Math.PI:0;
+    const coaching=!!danger && !ring && (primary==='locateDrawer'||primary==='search'||primary==='inspect'||hurt||danger.windup>0);
+    const lampKey=centered?(state.autoFire?'lampKeep':'fire'):'lampEyes';
     const target=drawer??ferry;
     timer.text=clock(state.remainingSeconds);
     const sailing=ferry??packSailing(state).tracked;
@@ -119,7 +136,8 @@ export function registerMission(w:Wing) {
       const way=pathDirection(state.player,target),{dir}=guideLocation({x:0,z:0},way);
       arrow.rotation=Math.atan2(way.x,-way.z)*180/Math.PI;
       const meters=Math.ceil(Math.max(0,Math.hypot(target.x-state.player.x,target.z-state.player.z)-(ferry?.radius??0)));
-      guideName.text=drawer?w.text(drawerNameKey(drawer.id)):ferry![w.language];
+      const nearby=drawer && drawer.id===state.nearbyCrateId && drawer.id!=='scale-drawer' && drawer.id!=='north-drawer' && !drawer.carrierId;
+      guideName.text=drawer?w.text(nearby&&!drawer.id.startsWith('husk-')&&!drawer.id.startsWith('bundle-')?drawer.kind:drawerNameKey(drawer.id,drawer)):ferry![w.language];
       readout.text=ferry?w.text('ringMeters',{m:meters}):w.text('guidePosition',{dir:w.text(dir),m:meters});
       boarding.text=drawer?w.text(drawer.carrierId?'behindKeeper':drawer.opened?'takeHint':'searchOnArrival'):
         state.elapsed<boardingStart(ferry!)?w.text('boardIn',{t:clock(boardingStart(ferry!)-state.elapsed)}):
@@ -128,6 +146,21 @@ export function registerMission(w:Wing) {
     if(!target){
       guideName.text=w.text('noConnection');readout.text='';boarding.text='';
     }
+    const braking=primary==='search' && (state.stance==='roll'||Math.hypot(state.vx,state.vz)>.03);
+    boarding.color=gold;
+    if(drawer && primary==='search' && !state.searchId){
+      boarding.text=w.text(braking?'searchReady':'searchHere');
+      if(!braking)boarding.color=mint;
+    }
+    if(drawer && state.searchId)boarding.text='';
+    if(drawer && coaching && danger){
+      boarding.text=w.text(danger.windup>0?'attackShort':lampKey);
+      boarding.color=danger.windup>0?0xff806b:centered?mint:gold;
+    }
+    if(!ring && state.elapsed<brokenUntil && !state.searchId){
+      boarding.text=w.text('searchBroken');boarding.color=0xff806b;
+    }
+    health.color=hurt?0xff806b:paper;
     health.text=w.text('hp',{n:Math.max(0,state.player.hp)});
     ammo.text=state.reloadLeft>0?w.text('reloading'):w.text('ammo',{n:state.magazineRounds,r:state.reserveRounds});
     hpbar.scaleX=Math.max(.001,state.player.hp/content.salvager.hp);
@@ -136,7 +169,9 @@ export function registerMission(w:Wing) {
     mode.text=w.text(state.autoFire?'auto':'manual');
     reloadBar.visible=state.reloadLeft>0;reloadBar.scaleX=Math.max(.001,1-state.reloadLeft/content.weapon.reload);
     const guard=state.guards.find(n=>n.hp>0 && n.id===state.litThreatId && visible(state.player,n));
-    if(aim.source==='stick'||guard)g.camera.node.updateViewMatrices();
+    if(aim.source==='stick'||guard||danger)g.camera.node.updateViewMatrices();
+    marks.show(danger,angle,centered,hurt && danger?.id===attackerId);
+    glass.setLamp(!!danger,angle,centered);
     if(aim.source==='stick'){
       const end=firingPoint(state);
       const point=projectToViewport3D(g.camera.node,end,960,540);
@@ -147,43 +182,57 @@ export function registerMission(w:Wing) {
       sight.visible=point.inFront && start.inFront;
       sight.x=start.x+dx*along;sight.y=start.y+dy*along;
     }
-    const body=guard && projectToViewport3D(g.camera.node,[guard.x,guard.kind==='mite'?.42:guard.kind==='cup'?.88:1.48,guard.z],960,540);
+    if(guard){projected[0]=guard.x;projected[1]=enemyKind(guard.kind).eyeHeight;projected[2]=guard.z;}
+    const body=guard && projectToViewport3D(g.camera.node,projected,960,540,bodyPoint);
     identity.visible=threat.visible=!!body?.onScreen;
     if(body?.onScreen){
       identity.x=body.x;identity.y=body.y;
-      threat.x=Math.max(110,Math.min(850,body.x));
-      const belowPanel=glass.touch || threat.x<375 || threat.x>530;
-      const top=ferryNotice.visible && threat.x>560?137:belowPanel?111:16;
-      threat.y=Math.max(top,Math.min(392,body.y<145?body.y+15:body.y-33));
+      // Keep the lit name away from the enemy's eyes and the player's hands.
+      threat.x=glass.touch?462:Math.max(155,Math.min(805,body.x));
+      const top=ferryNotice.visible && threat.x>560?137:threat.x<375 || threat.x>530?111:16;
+      threat.y=glass.touch?98:Math.max(top,Math.min(366,body.y<170?body.y+18:body.y-68));
     }
-    threat.text=guard?w.text(guard.windup>0?'aimDanger':'aimTarget',{name:enemyKind(guard.kind)[w.language],n:Math.ceil(Math.hypot(guard.x-state.player.x,guard.z-state.player.z))}):'';
-    const ring=primary==='ringHold'||primary==='ringApproach';
+    threat.text=guard?w.text(guard.windup>0&&!glass.touch?'aimDanger':'aimTarget',{name:enemyKind(guard.kind)[w.language],n:Math.ceil(Math.hypot(guard.x-state.player.x,guard.z-state.player.z))}):'';
     if(ring && live){
-      readout.text=w.text('ringMeters',{m:Math.ceil(Math.max(0,Math.hypot(live.x-state.player.x,live.z-state.player.z)-live.radius))});
+      readout.text=w.text('ringMeters',{m:Math.ceil(Math.max(0,Math.hypot(live.x-state.player.x,live.z-state.player.z)-live.radius-.00001))});
       boarding.text=state.elapsed<boardingStart(live)?w.text('ringSeconds',{t:Math.ceil(boardingStart(live)-state.elapsed)}):w.text('boardLeft',{t:clock(live.end-state.elapsed)});
     }
     salvage.sprite.visible=!!northSalvage(state)&&!state.trackSalvage;
     const firstWalk=primary==='locateDrawer';
-    action.text=w.text(primary==='ringApproach'?'ringBearing':primary==='ringHold'?'ringWait':primary);
+    const searching=!!state.searchId && primary==='search';
+    progress.visible=searching || cable;
+    if(progress.visible)progress.scaleX=Math.max(.001,searching?state.searchProgress:Math.min(1,(live!.end-state.elapsed)/Math.min(4,boardSeconds())));
+    const risky=primary==='search' && coaching && !braking;
+    const caption=primary==='ringApproach'?'ringBearing':primary==='ringHold'?'ringWait':
+      braking?'searchReady':risky?'riskSearch':primary;
+    action.text=searching?w.text('searchProgress',{n:Math.floor(state.searchProgress*100)}):w.text(caption);
     const why=primary==='fareAuthorize' && live && missingFare(state,live)?fareWarning(live):'';
     setReason(action,why);
     if(glass.touch){
       setReason(rollKey,state.rollCooldown>0?w.text('rollCooling'):'');
       setReason(reloadKey,state.reloadLeft>0?w.text('reloading'):state.magazineRounds===content.weapon.clip?w.text('clipFull'):!state.reserveRounds?w.text('noReserve'):'');
     }
-    const way=glass.touch && primary==='ringApproach' && live?pathDirection(state.player,live):{x:0,z:0};
-    const drawerWay=firstWalk && drawer?pathDirection(state.player,drawer):way;
-    glass.setBoarding(ring?primary:firstWalk?'walkHint':'',drawerWay.x,drawerWay.z);
-    const hint=primary==='locateDrawer'?w.text('walkHint'):primary==='timetable' && ferry?
+    const walk=firstWalk&&!coaching;
+    const way=glass.touch && primary==='ringApproach' && live?pathDirection(state.player,live):
+      glass.touch && walk && drawer?pathDirection(state.player,drawer):undefined;
+    glass.setBoarding(ring&&!cable?primary:walk?'walkHint':'',way?.x??0,way?.z??0);
+    const silent=primary==='hauling'||searching||braking;
+    const hint=coaching?w.text(lampKey):silent?'':firstWalk?w.text('walkHint'):primary==='timetable' && ferry?
       w.text('followLift',{name:ferry[w.language]}):primary==='inspect' && drawer?w.text('takeHint'):w.text(primary);
     if(lastHint!==hint&&!book.mode){
-      const map=primary==='timetable',movement=['locateDrawer','northFollowing','cradleFollowing','findWeight','ringApproach'].includes(primary)||!!(map&&ferry);
-      hints.set([{action:hint,touch:w.text(movement?'move':primary),...(glass.touch||primary==='ringHold'?{}:
-        {key:movement?'WASD / ↑↓←→':map?'m':'e',pad:movement?'LS':map?'select':'a'})}]);
+      if(coaching){
+        const fire=lampKey==='fire';
+        hints.set([{action:hint,touch:w.text('rightStick'),key:fire?'j':'Mouse',pad:fire?'r2':'RS'}]);
+      }else if(silent)hints.set([]);
+      else{
+        const map=primary==='timetable',movement=['locateDrawer','northFollowing','cradleFollowing','findWeight','ringApproach'].includes(primary)||!!(map&&ferry);
+        hints.set([{action:hint,touch:w.text(movement?'move':primary),...(glass.touch||primary==='ringHold'?{}:
+          {key:movement?'WASD / ↑↓←→':map?'m':'e',pad:movement?'LS':map?'select':'a'})}]);
+      }
       lastHint=hint;
     }
-    instruction.visible=!!(state.searchId||state.bandageLeft>0||state.rallyExitId);
-    instruction.text=ring?w.text(primary):state.searchId?w.text('searchProgress',{n:Math.round(state.searchProgress*100)}):state.bandageLeft>0?w.text('bandaging'):live && live.end-state.elapsed<=boardSeconds()?w.text('boardNow'):state.rallyExitId?w.text('lastBell'):hint;
+    instruction.visible=!cable && !(glass.touch&&threat.visible) && !!(state.bandageLeft>0||state.rallyExitId);
+    instruction.text=ring?w.text(primary):state.bandageLeft>0?w.text('bandaging'):live && live.end-state.elapsed<=boardSeconds()?w.text('boardNow'):w.text('lastBell');
   }
   function fareWarning(exit:NonNullable<ReturnType<typeof currentFerry>>){
     const item=content.loot.find(i=>i.id===exit.fee)!;
@@ -215,28 +264,36 @@ export function registerMission(w:Wing) {
         if(!flight.isDisposed)g.remove(flight);
       }).catch(()=>{});
     }
-    if(e.type==='opened'&&!book.mode)page('bag');
+    if(e.type==='opened'){
+      if(!book.mode)page('bag');
+      if(book.mode==='bag')marks.opened();
+      g.sfx.play('returnChime',{volume:.32});
+    }
+    if(e.type==='search'||e.type==='opened')brokenUntil=0;
     if(e.type==='denied'&&e.kind!=='fare'&&!w.autoplay)w.ui.toast(w.text(denialText[e.kind]??'deniedbusy'));
     if(e.type==='shot'){ammo.alpha=.55;g.tween(ammo).to({alpha:1},.14,'quadOut');}
-    if(e.type==='hurt'){health.scaleX=1.10;g.tween(health).to({scaleX:1},.18,'quadOut');}
+    if(e.type==='hurt'){
+      attackerId=e.id??'';hurtUntil=state.elapsed+1.1;
+      if(e.kind==='search'){brokenUntil=hurtUntil;lastHint='';}
+      if(!g.reducedMotion){health.scaleX=1.10;g.tween(health).to({scaleX:1},.18,'quadOut');}
+      w.emitEvent('miss',w.text('hpLost'));book.damage();
+    }
     if(e.type==='hit'){
-      sight.scaleX=sight.scaleY=1.42;g.tween(sight).to({scaleX:1,scaleY:1},.12,'quadOut');
+      if(!g.reducedMotion){sight.scaleX=sight.scaleY=1.42;g.tween(sight).to({scaleX:1,scaleY:1},.12,'quadOut');}
       w.emitEvent('hit',w.text('aimHit'));
     }
-    if(e.type==='hurt')w.emitEvent('miss',w.text('hpLost'));
-    if(e.type==='hurt')book.damage();
     if(e.type==='fareMissing' || (e.type==='denied' && e.kind==='fare')){
       const exit=currentFerry(state);
       if(exit && missingFare(state,exit))w.ui.toast(fareWarning(exit));
     }
     if(e.type==='fare'&&state.active)w.ui.toast(w.text(state.authorizedExitId?'fareHeld':'fareCanceled'));
-    if(['opened','take','pack','fare','dock','bell','escape','loss','win'].includes(e.type))checkpoint(w);
+    if(['opened','take','pack','fare','dock','bell','cable','escape','loss','win'].includes(e.type))checkpoint(w);
     if(e.type==='pack'||e.type==='opened')w.emitEvent('milestone',w.text(e.type==='opened'?'inspect':'bag'));
   }
   w.scenes.register('mission',{
     label:w.text('cityStreet'),
     setup(g){
-      resetArt(g);pingUntil=0;
+      resetArt(g);pingUntil=hurtUntil=brokenUntil=0;attackerId='';
       warnedPin='';lastAutomatic='';
       cleanup();inputQueue={};viewedShift=0;accumulator=0;landing=0;going=false;lastSave=state.elapsed;lastHint='';aim={source:'walk',angle:state.player.angle};controls=[];
       g.timeScale=1;
@@ -257,6 +314,7 @@ export function registerMission(w:Wing) {
         if(!state.trackWeight)state.guidedExitId=id;
         checkpoint(w);
       });
+      marks=fieldMarks(g,hud,glass.touch);
       plate(g,16,12,276,95,0x0b1d34,.95,hud);line(g,16,12,276,hud);
       guideName=label(g,'',28,17,25,paper,hud,true);
       arrow=g.sprite(p=>p.beginFill(mint).moveTo(0,-10).lineTo(8,6).lineTo(0,2).lineTo(-8,6).lineTo(0,-10).endFill(),hud);
@@ -301,17 +359,19 @@ export function registerMission(w:Wing) {
         void pic(g,art(w,'hud-'+icon),x,y-14,23,23,hud);
         return keycap;
       }
-      mode=hudButton('auto',glass.touch?474:419,glass.touch?166:454,96,()=>queue({toggleAuto:true}),'text');
+      mode=hudButton('auto',glass.touch?288:419,glass.touch?159:454,96,()=>queue({toggleAuto:true}),'text');
       actionKey('bag','bag',glass.touch?83:554,glass.touch?159:454,92,()=>page('bag'));
       actionKey('map','chart',glass.touch?186:651,glass.touch?159:454,86,()=>page('map'));
       action=hudButton('search',glass.touch?807:819,glass.touch?476:454,glass.touch?250:208,context,'primary');
       if(glass.touch){
-        rollKey=actionKey('roll','roll',724,318,104,()=>queue({roll:true}));
-        actionKey('crouch','crouch',608,407,102,()=>queue({crouch:true}));
-        reloadKey=actionKey('reload','reload',723,231,111,()=>queue({reload:true}));
-        actionKey('fire','fire',608,318,101,()=>queue({fire:true}));
+        rollKey=actionKey('roll','roll',706,370,104,()=>queue({roll:true}));
+        actionKey('crouch','crouch',857,198,102,()=>queue({crouch:true}));
+        reloadKey=actionKey('reload','reload',706,198,111,()=>queue({reload:true}));
+        actionKey('fire','fire',triggerArea.x,triggerArea.y,triggerArea.width,()=>queue({fire:true}));
       }
       // 主交互收起时同步收起铜扣图签。图签在文字上方，与背包、城图键一致，较长的英文动作名不会压住它。
+      progress=plate(g,0,0,glass.touch?230:188,5,mint,1,hud);
+      progress.x=glass.touch?692:725;progress.y=glass.touch?435:413;
       const actionCaption=action.sprite.getChildAt(action.sprite.numChildren-1);
       actionCaption.y=13;
       void pic(g,art(w,'hud-use'),0,-21,22,22,action.sprite as unknown as Game['ui']);
@@ -441,6 +501,7 @@ export function registerMission(w:Wing) {
       if(!state.active)return;
       playScore(g,w,state.rallyExitId?'bell':state.guards.some(guard=>guard.hp>0 && guard.mode==='engage')?'alert':'streets');
       if(book.mode)book.draw();
+      marks.notebook(book.mode==='bag');
       updateReadout(g);
       if(w.autoplay && state.runId===1 && !book.mode){
         if(state.elapsed>.3 && state.elapsed<.7)captureDemoBeat('sweepLeft',w.text('frameSweep'));

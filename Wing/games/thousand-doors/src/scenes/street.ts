@@ -1,3 +1,4 @@
+import { gateMark } from './gate-mark.ts';
 import { mountPrint } from './prints.ts';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -49,6 +50,7 @@ export function drawStreet(game:PlayGame,wing:WingContext) {
   const printUrl=id==='bg-quay'?wing.asset('bg-quay'):
     id==='bg-alley'?wing.asset('bg-alley'):wing.slots[id]??null;
   mountStreetPrint(game,printUrl,backing,live);
+  if(wing.scenes.current==='title')gateMark(game,wing);
   // Screen-space type remains sharp over the carved picture and changes with the language.
   wing.slot2d('title-plaque',{x:225,y:47,width:255,height:84,layer:game.ui,role:'plaque'});
   game.text(wing.text('title'),{x:225,y:47,size:wing.language==='zh'?39:24,fontFamily:wing.language==='zh'?'"KaiTi", "STKaiti", "Kaiti SC", serif':'Georgia, "Times New Roman", serif',

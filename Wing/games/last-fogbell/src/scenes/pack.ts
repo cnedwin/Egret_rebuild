@@ -1,6 +1,6 @@
 import {atFareDesk,reachableFerry,boardingStart,currentFerry,timetable,missingFare,packSailing,type Ferry} from '../sim/ferries.ts';
 import {art} from './paper.ts';
-import {fits,placeFirst} from '../sim/cargo.ts';
+import {fits,placeFirst,slotAt} from '../sim/cargo.ts';
 import {pocketDenial} from '../sim/packing.ts';
 import {strikeReaches} from '../sim/strikes.ts';
 import {weightSource} from '../sim/pendulum.ts';
@@ -14,6 +14,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
   let mode:''|'bag'|'map'='',selected='',route='',signature='',page=0,rotate=false,positioning=false,col=0,row=0,confirming=false;
   const notebookLayer=group(g);
   let dropFocused=false;
+  let preview:Item|null=null;
   let pane:ReturnType<typeof group>|null=null;
   let mapClock:ReturnType<typeof label>,mapBell:ReturnType<typeof label>,mapCountdown:ReturnType<typeof label>;
   let displayed:Ferry|undefined;
@@ -68,7 +69,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
   function choose(id:string){if(id!==selected){rotate=false;positioning=false;confirming=false;}selected=id;draw();}
   function placeAt(c:number,r:number){
     const it=picked();if(!it)return;
-    command({itemId:it.id,interact:crate()?.items.includes(it),insure:it===state.insured,arrange:{col:c,row:r,rotate}});
+    command({itemId:it.id,interact:crate()?.items.includes(it),insure:it===state.insured,arrange:slotAt(it,positioning?null:preview,c,r,rotate)});
     positioning=false;rotate=false;signature='';draw();
   }
   function moveIntoPocket(itemId:string){
@@ -211,6 +212,24 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     label(g,w.text(source?.carrierId?'cradleGoal':source?.kind??'container'),42,103,18,gold,pane);
     label(g,w.text('bagGrid'),X,103,18,gold,pane);
     label(g,w.text('insuredPocket'),pocketX,103,18,gold,pane);
+    // A candidate never mutates the saved item. Use the exact order of rotation and placement used on confirm.
+    const extra=inSource&&it?it.grams:0;
+    const pressure=state.carriedGrams+extra;
+    const ghost=!positioning&&(inSource||secure)&&it?{...it}:null;
+    const fitsBag=ghost&&placeFirst(state.bag,ghost,state.fieldGear);
+    preview=fitsBag&&pressure<=capacity?ghost:null;
+    const gauge=g.sprite(p=>{
+      const span=318;
+      p.beginFill(0x274657).drawRect(535,97,span,6).endFill();
+      const used=span*Math.min(1,state.carriedGrams/capacity);
+      const ahead=span*Math.min(1,pressure/capacity);
+      if(used>0)p.beginFill(mint).drawRect(535,97,used,6).endFill();
+      if(ahead>used)p.beginFill(pressure>capacity?0xff7252:gold).drawRect(535+used,97,ahead-used,6).endFill();
+      if(pressure>capacity)p.beginFill(0xff7252).drawRect(854,95,6,10).endFill();
+      for(let n=1;n<8;n++)p.beginFill(ink).drawRect(535+span*n/8,97,2,6).endFill();
+      if(ahead>used)p.beginFill(paper).drawRect(534+ahead,96,2,8).endFill();
+    },pane);
+    gauge.touchEnabled=false;
     const pocketReason=it?pocketDenial(state,it,inSource):undefined;
     const pocketWhy=pocketReason?w.text(pocketReason==='space'?'pocketTaken':'denied'+pocketReason):'';
     const slot=(text:string,x:number,y:number,width:number,height:number,fn:()=>void,active=false)=>{
@@ -226,11 +245,23 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
       const obj=state.bag.find(o=>c>=o.col&&r>=o.row&&c<o.col+o.w&&r<o.row+o.h);
       if(obj||!it)continue;
-      const fitsHere=fits(state.bag,it,c,r,rotate?it.h:it.w,rotate?it.w:it.h,state.fieldGear);
+      const at=slotAt(it,preview,c,r,rotate);
+      const fitsHere=fits(state.bag,it,at.col,at.row,at.rotate?it.h:it.w,at.rotate?it.w:it.h,state.fieldGear);
       const why=inSource && state.carriedGrams+it.grams>capacity?w.text('deniedweight'):!fitsHere?w.text('deniedspace'):'';
       const cell=group(g,pane);
       plate(g,X+c*CELL,Y+r*CELL,CELL,CELL,ink,.01,cell);
       plate(g,X+c*CELL,Y+r*CELL,CELL-3,CELL-3,positioning&&r===row&&c===col?0x546348:0x21373b,.94,cell);
+      if(preview&&c>=preview.col&&r>=preview.row&&c<preview.col+preview.w&&r<preview.row+preview.h){
+        const rail=g.sprite(p=>{
+          p.beginFill(0xffb652,.18).drawRect(0,0,CELL-3,CELL-3).endFill();
+          p.lineStyle(2,gold,.95);
+          for(const i of [-1,1])for(const j of [-1,1]){
+            const x=i===1?3:CELL-6,y=j===1?3:CELL-6;
+            p.moveTo(x+i*13,y).lineTo(x,y).lineTo(x,y+j*13);
+          }
+        },cell);
+        rail.x=X+c*CELL;rail.y=Y+r*CELL;rail.touchEnabled=false;
+      }
       if(why)cell.alpha=.48;
       w.tag(cell,{id:'cell-'+c+'-'+r,label:w.text('packCell',{c:c+1,r:r+1}),role:'button'});g.onTap(cell,()=>{if(why)w.ui.toast(why);else placeAt(c,r);});
     }
@@ -259,7 +290,7 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     let why='';
     if(overweight)why=w.text('deniedweight');
     else if(positioning && !fits(state.bag,it,col,row,rotate?it.h:it.w,rotate?it.w:it.h,state.fieldGear))why=w.text('deniedspace');
-    else if(!positioning && (inSource||secure) && !placeFirst(state.bag,{...it},state.fieldGear))why=w.text('deniedspace');
+    else if(!positioning && (inSource||secure) && !fitsBag)why=w.text('deniedspace');
     else if(!positioning && !inSource && !secure && it.w*it.h===1)why=pocketWhy;
     button(g,w,'close',445,477,128,close,'text',pane);
     button(g,w,positioning?'place':inSource?'take':secure?'uninsure':it.w*it.h===1?'insure':'place',809,477,232,primary,'primary',pane,undefined,why);
@@ -298,8 +329,9 @@ export function notebook(g:Game,w:Wing,command:(input:Input)=>void,onClose:()=>v
     if(!ghost){ghost=group(g);plate(g,-25,-25,50,50,0x244344,.90,ghost);void pic(g,art(w,lootKind(it.kind).cardArt),0,0,46,46,ghost);}
     ghost.x=p.x;ghost.y=p.y-15;
     const c=Math.floor((p.x-X)/CELL),r=Math.floor((p.y-Y)/CELL);
+    const at=slotAt(it,positioning?null:preview,c,r,it.id===selected&&rotate);
     const valid=overPocket(p)?!pocketDenial(state,it,!!crate()?.items.includes(it)):
-      fits(state.bag,it,c,r,rotate?it.h:it.w,rotate?it.w:it.h,state.fieldGear);
+      fits(state.bag,it,at.col,at.row,at.rotate?it.h:it.w,at.rotate?it.w:it.h,state.fieldGear);
     ghost.alpha=valid?1:.65;
   }
   function up(e:PointerEvent){

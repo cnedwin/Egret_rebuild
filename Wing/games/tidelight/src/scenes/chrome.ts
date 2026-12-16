@@ -8,11 +8,11 @@ import { state } from '../state.ts';
 
 export const theme = {
   palette: {
-    primary: 0xff976e, onPrimary: 0x231e48, secondary: 0x2f509e, onSecondary: 0xfff7df,
+    primary: 0xffb376, onPrimary: 0x231e48, secondary: 0x204775, onSecondary: 0xfff7df,
     danger: 0x924937, onDanger: 0xfff1df, surface: 0x132754, onSurface: 0xfff7df, muted: 0xbfeaff
   },
   font: { display: 36, title: 26, body: 20, caption: 17 },
-  radius: 19,
+  radius: 12,
   height: { primary: 68, secondary: 57, text: 62 }
 };
 export const ink = theme.palette.surface;
@@ -72,6 +72,19 @@ export function boardPlate(game:PlayGame,wing:WingContext,level:typeof state.lev
 
 export function panel(game: PlayGame, x: number, y: number, width: number, height: number, fill = ink, alpha = .92) {
   const p = game.sprite(g => {
+    if (width === 420 && height === 54) {
+      // A folded strip behind the play hint leaves its full three lines available.
+      const a = width / 2, b = height / 2;
+      g.beginLinearGradientFill(-a, 0, a, 0, [
+        { offset: 0, color: 0x214e79, alpha: .94 },
+        { offset: .5, color: 0x0c2853, alpha: .99 },
+        { offset: 1, color: 0x214e79, alpha: .94 }
+      ]).moveTo(-a, -b).lineTo(a, -b).lineTo(a - 7, 0).lineTo(a, b)
+        .lineTo(-a, b).lineTo(-a + 7, 0).lineTo(-a, -b).endFill();
+      g.lineStyle(1, 0xffdb99, .8);
+      for (const v of [-b, b]) g.moveTo(-a, v).lineTo(a, v);
+      return;
+    }
     g.lineStyle(1, 0x91d5ff, .6).beginFill(fill, alpha)
       .drawRoundRect(-width / 2, -height / 2, width, height, theme.radius).endFill();
   }, game.ui);
@@ -91,8 +104,17 @@ export function button(game:PlayGame, text:string, x:number, y:number, width:num
     color:theme.palette.secondary,textColor:theme.palette.onSecondary},()=>{
     sound(game,'tap'); fn();
   });
-  game.sprite(g=>g.lineStyle(1,0xa9e3ff,.7)
-    .drawRoundRect(-width/2+2,-height/2+2,width-4,height-4,theme.radius),b);
+  game.sprite(g=>{
+    g.lineStyle(1,0xb9eced,.7).drawRoundRect(-width/2+2,-height/2+2,width-4,height-4,theme.radius);
+    // Let the paper corners frame the label without shrinking the hit rectangle.
+    if (y===706) {
+      g.lineStyle(1.5,0x97cfdb,.6);
+      for (const side of [-1,1]) {
+        const x=side*(width/2-6);
+        g.moveTo(x,-height/2+14).lineTo(x,-height/2+9).lineTo(x-side*4,-height/2+6).lineTo(x-side*11,-height/2+6);
+      }
+    }
+  },b);
   return b;
 }
 

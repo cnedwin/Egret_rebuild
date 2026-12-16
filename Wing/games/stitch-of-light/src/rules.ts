@@ -22,7 +22,7 @@ export interface Input {
 
 export interface FrameEvent extends Point {
   type: 'jump' | 'land' | 'attack' | 'miss' | 'hit' | 'hurt' | 'death' | 'foeAttack' | 'wick' | 'anchor' | 'win' | 'lose'
-    | 'warning' | 'shot' | 'shotBreak' | 'block' | 'guardBreak' | 'dodge' | 'ride' | 'secret' | 'detonate'
+    | 'warning' | 'shot' | 'shotBreak' | 'block' | 'guardBreak' | 'dodge' | 'taut' | 'unhook' | 'ride' | 'secret' | 'detonate'
     | 'ultimate' | 'trioHit' | 'trioShred' | 'bossEntry' | 'bossFlip' | 'bossWarning' | 'bossStrike' | 'bossDeath';
   id?: string;
   kind?: string;
@@ -45,6 +45,7 @@ export function hurt(s: GameState, damage: number, direction: number, events: Ev
   p.hp -= actual;
   s.damageTaken += actual;
   p.invulnerable = combat.invulnerable;
+  delete p.liftTick;
   p.attack = null;
   s.comboStep = 0;
   s.comboTime = 0;

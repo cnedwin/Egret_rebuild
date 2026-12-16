@@ -15,6 +15,7 @@ export function startUltimate(s: GameState, move: number, events: FrameEvent[]) 
   s.lastUltimateId = art.id;
   p.attack = null;
   p.dodgeTime = 0;
+  delete p.liftTick;
   p.push = p.vx = p.vy = 0;
   p.jumpBuffer = 0;
   events.push({type: 'ultimate', id: art.id, kind: s.heroId, x: p.x, y: p.y});

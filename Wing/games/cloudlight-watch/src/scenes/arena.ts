@@ -7,7 +7,7 @@ import { makeWorld } from '../world.ts';
 import { initialCamera } from '../state.ts';
 import { advance, build, upgrade, selectCrown, callWave, type Fact } from '../rules.ts';
 import { arenaArt, bundled, panel, label, action, controls, amber, ivory, muted } from '../interface.ts';
-import { buildPalette } from '../buildPalette.ts';
+import { buildPalette, paletteTop } from '../buildPalette.ts';
 import { advanceBossCinematic, bossCinematicActive, cinematicClock, skipBossArrival, whalefallStep } from '../boss.ts';
 import { bossHud } from '../bossHud.ts';
 import { gateLabels } from '../gateLabels.ts';
@@ -69,7 +69,7 @@ export function registerArena(w: Wing) {
                 }
             };
             const cinematic = () => bossCinematicActive(r);
-            const input = controls(g, w, c, r.camera, false, (_x, y) => y > (c.waves[r.wave].groups.length>2?110:75) && y < 415 && !(r.selected && y >= 265), select, () => {
+            const input = controls(g, w, c, r.camera, false, (_x, y) => y > (c.waves[r.wave].groups.length>2?110:75) && y < 415 && !(r.selected && y >= paletteTop), select, () => {
                 if (r.bossPhase !== 1) return false;
                 skipBossArrival(r);
                 return true;
@@ -166,9 +166,10 @@ export function registerArena(w: Wing) {
             const previews=Array.from({length:Math.max(...c.waves.map(wave=>wave.groups.length))},()=>({
                 route:label(g,'',0,0,13,amber,true), name:label(g,'',0,0,15,ivory)
             }));
-            const palette=buildPalette(g,w,c,r,purchase,refit,crown,()=>select(null));
+            const palette=buildPalette(g,w,c,r,purchase,refit,crown,()=>select(null),()=>cycle(1));
             const forecastLetters=previews.map(view=>view.route);
-            const toolbar = panel(g, 12, 415, 936, 114, 0x102f59, .95);
+            const toolbar = panel(g, 12, 425, 324, 72, undefined, .84);
+            const resetPlate = panel(g, 484, 418, 128, 76, undefined, .84);
             const hint = label(g, '', 25, 435, 15, muted);
             const focusButton = action(g,w, w.text('focusPlot'), 411, 456, 122, () => cycle(1));
             const resetButton = action(g,w, w.text('resetView'), 548, 456, 128, () => Object.assign(r.camera, initialCamera(c)), 'text');
@@ -236,7 +237,7 @@ export function registerArena(w: Wing) {
                 drawBoss();
                 const bossVisible = r.bossPhase > 0;
                 const commands = !cinematic() && !r.selected;
-                for (const piece of [toolbar,hint,resetButton.sprite,speed.sprite]) piece.visible = commands;
+                for (const piece of [toolbar,resetPlate,hint,resetButton.sprite,speed.sprite]) piece.visible = commands;
                 focusButton.sprite.visible = commands && r.phase === 'prepare';
                 defend.sprite.visible = commands && r.phase !== 'prepare';
                 shownLife += (r.hp - shownLife) * Math.min(1, dt * 12);
@@ -244,7 +245,7 @@ export function registerArena(w: Wing) {
                 life.text = Math.round(shownLife) + ' / ' + c.level.hp;
                 sand.text = String(Math.round(shownSand));
                 drawForecast(bossVisible);
-                drawGates(dt,forecastLetters,!bossVisible && !volleys.shot && r.outcome==='playing');
+                drawGates(dt,forecastLetters,!bossVisible && !volleys.shot && r.outcome==='playing',world.frame());
                 incoming.text=r.wait===null?w.text('firstDeployment').split(' · ')[0]:r.phase==='prepare'?w.text('incoming')+'   '+Math.ceil(r.wait)+' s':w.text('incoming');
                 call.sprite.visible = commands && r.phase === 'prepare';
                 if(statusUntil<=r.elapsed){
@@ -351,7 +352,7 @@ export function registerArena(w: Wing) {
                 }
                 const volley=volleys.shot;
                 const visible = renderFrame(events,presentationDt,w.autoplay && dt > presentationDt*3,volley?.kind==='chain'?volley.id:undefined);
-                world.draw(visualDt, visible, palette.type(),volley);
+                world.draw(visualDt, visible, palette.type(),volley,palette.forecast());
                 volleys.advance(r,Math.min(.095,presentationDt));
                 if (r.bossPhase===0) g.music.intensity=r.phase==='prepare'?.23:.63;
                 let newSupportLink=false;

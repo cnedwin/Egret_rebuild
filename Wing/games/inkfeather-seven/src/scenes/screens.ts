@@ -1,3 +1,4 @@
+import { frontispiece, brushAction } from '../frontispiece.ts';
 import { horizontalBrand } from '../brand.ts';
 import { roster } from '../roster.ts';
 import { crystalCase } from '../crystalCase.ts';
@@ -29,7 +30,7 @@ function utilities(g: Game) {
   if (buttons.length === 3) buttons.shift()!.visible = false;
   buttons.forEach((b,i) => {
     b.x = 385 + i * 170;
-    b.graphics.clear().beginFill(0x243238).drawRoundRect(-76,-38,152,76,8).endFill();
+    b.graphics.clear().beginFill(night, .002).drawRect(-76, -38, 152, 76).endFill();
     b.label.color = paper;
     b.label.size = 21;
     b.hitArea = { x: -76, y: -38, width: 152, height: 76 };
@@ -51,20 +52,12 @@ export function registerScreens(w: Wing) {
       g.look('fog');
       music(g,'shore');
       const cover = placeArt(g,w,'front-wash',480,270,972,548);
-      void horizontalBrand(g,w,164,57,300,false,112);
       const cn = w.language === 'zh';
-      words(g, w.text('title'), 41, cn ? 122 : 135, cn ? 76 : 49, ink, { bold: true, serif:w.language, width: 398 });
-      words(g, w.text('otherTitle'), 48, 220, 20, jade, { bold: true });
-      block(g, 34, 248, 478, 93, paper, .86);
-      block(g, 48, 253, 57, 3, jade);
-      words(g,w.text('titleLead'),48,265,cn ? 25 : 22,ink,{serif:w.language,bold:true,width:413});
-      const goal=w.text('titleGoal');
-      const sentences=cn ? [goal] : goal.split(/(?<=\.)\s+/);
-      sentences.forEach((line,i)=>words(g,line,48,cn?303:292+i*23,21,ink,{width:450}));
-      block(g,0,431,960,109,night,.96);
+      const wind = frontispiece(g, w, cover);
+      void horizontalBrand(g, w, cn ? 135 : 165, 52, cn ? 218 : 272, false, 80);
       const voyage=expedition(session.run?.outcome==='playing' ? session.run : null);
-      words(g,localName(w,voyage.map),42,451,21,paper,{bold:true});
-      words(g,w.text('runSpecs',{name:localName(w,voyage.normal)}),42,486,21,muted);
+      words(g,localName(w,voyage.map),52,449,23,paper,{bold:true});
+      words(g,w.text('runSpecs',{name:localName(w,voyage.normal)}),52,486,21,muted);
       let leaving = false, confirming = false;
       const continuing = session.run?.outcome === 'playing';
       const begin = () => {
@@ -72,9 +65,14 @@ export function registerScreens(w: Wing) {
         leaving = true;
         if (continuing) resume(g,w); else start(w);
       };
-      const main = action(g,w,continuing?'continue':'start',795,480,251,begin,'primary');
-      const chart = action(g,w,'chart',112,382,147,()=>go(w,'chart'));
-      const box = action(g,w,'case',271,382,139,()=>enterCase('title'));
+      const frontAction = (key: string, x: number, width: number, use: () => void, primary = false) => {
+        const control = action(g, w, key, x, primary ? 480 : 382, width, use, primary ? 'primary' : 'secondary');
+        brushAction(control, width, w.language, primary);
+        return control;
+      };
+      const main = frontAction(continuing ? 'continue' : 'start', 795, 251, begin, true);
+      const chart = frontAction('chart', 112, 147, () => go(w, 'chart'));
+      const box = frontAction('case', 271, 139, () => enterCase('title'));
       const items = [main,chart,box];
       // Only a deliberate tap may request immersive mode. The stage stays
       // playable in its original bounds if the host or orientation API refuses.
@@ -98,7 +96,7 @@ export function registerScreens(w: Wing) {
         document.addEventListener('fullscreenchange', sync);
         w.scenes.scope.use({ dispose:() => document.removeEventListener('fullscreenchange', sync) });
       }
-      if (continuing) items.push(action(g,w,'newRun',422,382,130,async()=>{
+      if (continuing) items.push(frontAction('newRun', 422, 130, async () => {
         if (confirming || leaving) return;
         confirming = true;
         try {
@@ -108,8 +106,20 @@ export function registerScreens(w: Wing) {
           }
         } finally { confirming = false; }
       }));
-      if(session.profile.lastPainting)items.push(action(g,w,'islandScroll',continuing?573:422,382,146,()=>openScroll('title')));
-      const keys = menuKeys(g,[...items,{use:()=>w.settings.open()},{use:()=>w.credits()}]);
+      if (session.profile.lastPainting) {
+        items.push(frontAction('islandScroll', continuing ? 573 : 422, 146, () => openScroll('title')));
+      }
+      // Settings and credits belong to the shell. Keep them in the same visible focus cycle.
+      const focus = g.sprite(p => {
+        p.beginFill(0xaafff2).moveTo(-9, 0).lineTo(0, -5).lineTo(9, 0).lineTo(0, 5).endFill();
+      }, g.ui);
+      focus.visible = focus.touchEnabled = false;
+      const keys = menuKeys(g, [...items, {use:()=>w.settings.open()}, {use:()=>w.credits()}], undefined, i => {
+        const item = items[i]?.sprite;
+        focus.x = item?.x ?? (385 + (i - items.length) * 170);
+        focus.y = item ? (i === 0 ? 528 : 413) : 511;
+        focus.visible = true;
+      });
       const player = controls('title', keys, { chart: chart.use });
       const prefetch = new AbortController();
       w.scenes.scope.use({dispose:() => prefetch.abort()});
@@ -124,10 +134,7 @@ export function registerScreens(w: Wing) {
           void fetch(groundWashUrl(w), {signal:prefetch.signal, priority:'low'})
             .then(response => response.arrayBuffer()).catch(() => {});
         }
-        if (!g.reducedMotion) {
-          cover.x = Math.sin(time*.29)*3;
-          cover.y = Math.sin(time*.24)*1.5;
-        }
+        wind(time);
         player(dt);
       };
     }, update: tick });

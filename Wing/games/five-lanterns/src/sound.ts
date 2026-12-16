@@ -12,7 +12,7 @@ const sounds: Record<string, SfxRecipe> = {
     {wave:'triangle',from:1982,to:819,noise:.22,seconds:.083,decay:4}],
   cascade: [{wave:'triangle',from:294,to:46,seconds:.089,noise:.25},
     {wave:'sine',from:2160,to:1370,seconds:.101,noise:.14,decay:3}],
-  energy: {wave:'sine',from:524,to:1828,seconds:.108,noise:.04,volume:.53},
+  energy: {wave:'sine',from:1046,to:1046,seconds:.143,noise:.016,decay:3,volume:.66},
   shuffle: {wave:'noise',from:1106,to:303,seconds:.188,decay:2},
   card: {wave:'noise',from:2110,to:303,seconds:.108,noise:.7,volume:.58},
   drop: [{wave:'noise',from:352,to:1800,seconds:.064},{wave:'sine',from:1384,to:992,seconds:.14,decay:4}],
@@ -32,6 +32,12 @@ const sounds: Record<string, SfxRecipe> = {
   loss: {wave:'noise',from:1120,to:61,seconds:.49,volume:.45}
 };
 
+// A rising pentatonic answer to each break, capped at the octave even on a long cascade.
+const intervals=[0,2,4,7,9,12];
+export function wavePitch(wave:number):number {
+  return 2**(intervals[Math.min(intervals.length-1,wave)]/12);
+}
+
 export function prepareSounds(game:PlayGame):void {
   for (const [name, recipe] of Object.entries(sounds)) game.sfx.define(name, recipe);
 }
@@ -40,7 +46,7 @@ export function prepareSounds(game:PlayGame):void {
 // clock even when the simulation is fast-forwarded.
 const cueMix:Record<string,[number,number,number]>={
   select:[0,45,.33], return:[2,85,.54], swap:[2,78,.57],
-  match:[3,90,.74],cascade:[4,116,.83], energy:[0,75,.36], shuffle:[1,95,.42], card:[0,60,.36],
+  match:[3,90,.74],cascade:[4,116,.83], energy:[1,75,.49], shuffle:[1,95,.42], card:[0,60,.36],
   drop:[4,180,.66], grow:[2,110,.52], shift:[2,120,.53], break:[5,185,.7],
   counter:[4,125,.66], cast:[3,100,.61], link:[3,125,.5], guard:[2,100,.55],
   hit:[4,110,.69], turn:[1,65,.39], 'turn-back':[1,85,.42],

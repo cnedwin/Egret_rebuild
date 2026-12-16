@@ -45,6 +45,14 @@ export function scoreRecital(bill: Bill, prior: number, target: number, bloomThr
   };
 }
 
+/** The original fire choreography spans 600 ms. Scale the fire and the following
+ * paper edge together to fit the edited reveal interval, including a slow last frame. */
+export function poemFrame(ageMs: number, durationMs: number, calm: boolean) {
+  const progress = calm || durationMs <= 0 ? 1 : Math.max(0, Math.min(1, ageMs / durationMs));
+  const fire = progress * .6;
+  return { fire, unfurled: progress === 1 ? 1 : Math.max(0, (fire - .13) / .47) };
+}
+
 /** A pentatonic string rises beyond the first octave for long bills. */
 export function recitalPitch(note: number): number {
   const semitones = [0, 2, 5, 7, 9][note % 5] + 12 * Math.floor(note / 5);

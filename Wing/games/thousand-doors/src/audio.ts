@@ -116,6 +116,12 @@ export function sound(game:PlayGame,id:string,pitch=1,x=W/2) {
     game.music.intensity=Math.min(bus.intensity,.28);
   }
 }
+/** One wooden attack over the low skin note, through the same two editable
+ * effects and the player's effects bus. Keep the rail melody audible. */
+export function drumSound(game:PlayGame) {
+  game.sfx.play('click',{pitch:.63,volume:.8,pan:.28});
+  game.sfx.play('step',{pitch:1.24,pan:.28});
+}
 export function stepAudio(game:PlayGame,dt:number) {
   const bus=mix.get(game);
   records.get(game)?.sync();

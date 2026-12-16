@@ -1,3 +1,4 @@
+import { paintHarbour, voyageKey } from '../harbourArt.ts';
 import { openWorkshop, registerWorkshop } from './workshop.ts';
 import { registerChart } from './chart.ts';
 import { registerEnding } from './ending.ts';
@@ -5,7 +6,7 @@ import { campaign, islandContent, portIsland, resume, run, type Game, type Wing 
 import { departures } from '../departure.ts';
 import { makeWorld } from '../world.ts';
 import { newRun } from '../state.ts';
-import { openingPlot, pickPlot, screenPoint } from '../camera.ts';
+import { harbourSiteAt, openingPlot, pickPlot, screenPoint } from '../camera.ts';
 import { fitShellButton, action, bundled, art, panel, label, controls, amber, muted, ivory } from '../interface.ts';
 import { music } from '../audio.ts';
 import { autoplayTitle } from '../autoplay.ts';
@@ -26,6 +27,9 @@ function fitPortTools(g: Game, sameCheckpoint: boolean) {
     tools.forEach((button,i)=>{
         button.x = 480 + (i-(tools.length-1)/2)*194;
         fitShellButton(button,180);
+        button.graphics.clear().lineStyle(1,0x86bdbb,.74).moveTo(-54,23).lineTo(54,23);
+        button.label.color = 0xcbeae8;
+        button.hitArea = {x:-90,y:-34,width:180,height:68};
     });
     return true;
 }
@@ -52,21 +56,9 @@ export function registerScreens(w: Wing) {
                 void voyage.sail(port.level.id, id);
             };
             const inHarbour = (x: number, y: number) => y < 342 && !(x <= 380 && y < 335);
-            const input = controls(g, w, port, trial.camera, true, inHarbour, id => { if (id && !confirmingRestart) embark(id); }, undefined, () => voyage.busy);
             // Let the player orbit and select a build site on the live island behind the cover.
-            const plate = await art(g, w.asset('front-plate') ?? bundled('front-plate'), 218, 125, 504, 328);
-            const wash = g.sprite(p => {
-                p.beginLinearGradientFill(0,0,0,540,[
-                    {offset:0,color:0x142e61,alpha:0},{offset:.5,color:0x193e80,alpha:.04},
-                    {offset:.88,color:0x0c2559,alpha:.84},{offset:1,color:0x081b43,alpha:.94}
-                ]).drawRect(0,0,960,540).endFill();
-                p.beginLinearGradientFill(0,0,465,0,[
-                    {offset:0,color:0x092353,alpha:.95},{offset:.65,color:0x092353,alpha:.78},
-                    {offset:1,color:0x092353,alpha:0}
-                ]).drawRect(0,177,465,165).endFill();
-                p.beginFill(amber).drawRect(0,177,226,4).endFill();
-            },g.ui);
-            wash.touchEnabled = false;
+            const plate = await art(g, w.asset('front-plate') ?? bundled('front-plate'), 216, 138, 480, 312);
+            const compass = paintHarbour(g, w);
             if (plate) plate.touchEnabled = false;
             const motes = g.sprite(p=>{
                 for (let i=0;i<25;i++) {
@@ -80,17 +72,18 @@ export function registerScreens(w: Wing) {
             const progress=checkpoint ? w.text('waveOf',{n:checkpoint.wave+1,max:port.waves.length})
                 : w.text('waveTotal',{n:port.waves.length});
             const hero=(words:string,y:number,size:number,color:number,width=365)=>{
-                const t=g.text(words,{x:32,y,size,color,layer:g.ui,bold:true,fontFamily:'Microsoft YaHei UI'});
+                const t=g.text(words,{x:32,y,size,color,layer:g.ui,bold:true,fontFamily: english ? 'Georgia' : 'Microsoft YaHei UI'});
                 if(t.width>width)t.scaleX=t.scaleY=width/t.width;
                 return t;
             };
-            hero(name+'   /   '+progress,190,18,amber);
-            hero(w.text('title'),214,english?38:54,ivory);
-            hero(w.text('subtitle'),278,20,0xddf6ff);
-            hero(w.text('hintPlot'),309,17,0x81f2ef);
-            action(g,w, checkpoint ? w.text('continueRun') : w.text('defend',{name}), 764, 397, 336, () => embark(), 'primary');
-            action(g,w, w.text('chart'), 114, 397, 172, () => void w.scenes.goto('chart'));
-            action(g,w, w.text('workshop'), 302, 397, 184, () => openWorkshop(w,'title'));
+            hero(name+'   /   '+progress,174,18,amber,309);
+            hero(w.text('title'),215,english?36:55,ivory,352);
+            // The English subtitle intentionally spans two lines.
+            hero(w.text('subtitle'),english?262:283,english?17:19,0xddf6ff,331);
+            hero(w.text('hintPlot'),312,18,0x81f2ef,320);
+            voyageKey(action(g,w, checkpoint ? w.text('continueRun') : w.text('defend',{name}), 760, 397, 344, () => embark(), 'primary'), 344);
+            voyageKey(action(g,w, w.text('chart'), 114, 397, 172, () => void w.scenes.goto('chart')), 172);
+            voyageKey(action(g,w, w.text('workshop'), 302, 397, 184, () => openWorkshop(w,'title')), 184);
             if (checkpoint) action(g,w, w.text('restartRun'), 493, 397, 170, async () => {
                 if (confirmingRestart || voyage.busy) return;
                 confirmingRestart = true;
@@ -102,37 +95,51 @@ export function registerScreens(w: Wing) {
                     })) await voyage.sail(port.level.id, null, true);
                 } finally { confirmingRestart = false; }
             }, 'text');
-            panel(g, 690, 16, 253, 34, 0x092353,.84);
+            g.sprite(p=>p.beginFill(0x092b48,.84).drawRoundRect(683,12,268,42,42).endFill(),g.ui);
             const orbitTip=label(g,w.text('hintOrbit')+' · '+w.text('hintPinch'),816,22,17,ivory,false,'center');
             orbitTip.scaleX=orbitTip.scaleY=Math.min(1,232/Math.max(1,orbitTip.width));
             // The label stays attached to the socket even after a full orbit or pinch.
             const tagWidth = w.language === 'en' ? 160 : 106;
-            const tag = panel(g,0,0,tagWidth,34,0x0d3870,.96);
+            const tag = g.sprite(p => {
+                const x = tagWidth / 2;
+                p.beginFill(0x082b46,.97).moveTo(-x,0).lineTo(-x+10,-17)
+                    .lineTo(x-10,-17).lineTo(x,0).lineTo(x-10,17).lineTo(5,17)
+                    .lineTo(0,22).lineTo(-5,17).lineTo(-x+10,17).endFill();
+                p.lineStyle(1,amber,.87).moveTo(-x+10,-17).lineTo(x-10,-17);
+            },g.ui);
             const stem = panel(g,0,0,2,17,amber);
             const tower = trial.towers.find(tower => tower.plot === site.id);
             const siteName = port.towers.find(type => type.id === tower?.type)?.[w.language] ?? w.text('emptyPlot');
             const caption = label(g,siteName,0,0,14,ivory,true,'center');
             tag.touchEnabled = stem.touchEnabled = caption.touchEnabled = false;
+            const calm = () => g.reducedMotion || w.settings.values.calm;
             const pointAtSite = () => {
                 const point = screenPoint(trial.camera,site.x,.34,site.z,true,port.level.lens);
                 const show = point.x - tagWidth / 2 > 385 && point.x + tagWidth / 2 < 958 && point.y > 119 && point.y < 296;
                 tag.visible = stem.visible = caption.visible = show;
                 tag.x = caption.x = stem.x = point.x;
-                tag.y = point.y - 41 + (g.reducedMotion ? 0 : 3*Math.sin(atPort*3));
+                tag.y = point.y - 41 + (calm() ? 0 : 3*Math.sin(atPort*3));
                 caption.y = tag.y - 13;
                 stem.y = tag.y + 24;
                 return point;
             };
             pointAtSite();
+            const pick = (x:number, y:number) => pickPlot(trial.camera, port.plots, x, y, true, port.level.lens);
+            const input = controls(g, w, port, trial.camera, true, inHarbour,
+                id => { if (id && !confirmingRestart) embark(id); }, undefined,
+                () => voyage.busy || confirmingRestart,
+                (x,y) => harbourSiteAt(tag, tagWidth, site.id, x, y, pick));
             let toolsReady = false;
             titleStep = dt => {
                 if (!toolsReady) toolsReady = fitPortTools(g, !!checkpoint);
-                if (!g.reducedMotion) {
-                    if (plate) plate.y=125+3*Math.sin(atPort*1.34);
+                if (!calm()) {
+                    if (plate) plate.y=138+3*Math.sin(atPort*1.34);
                     motes.y=-8*Math.sin(atPort*1.1);
                     motes.alpha=.7+.26*Math.sin(atPort*2.2);
                 }
+                motes.visible = !calm();
                 input(dt);
+                compass.rotation = -trial.camera.yaw;
                 world.draw(dt);
                 const point = pointAtSite();
                 if (voyage.busy || confirmingRestart)

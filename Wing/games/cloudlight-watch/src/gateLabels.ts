@@ -14,7 +14,7 @@ export function gateLabels(g:Game,c:Content,r:Run){
         return {id:route.id,stem,rim,face,letter};
     });
     let wave=-1, counts:number[]=[], flashes:number[]=[];
-    return (dt:number,forecast:ReturnType<typeof label>[],visible:boolean)=>{
+    return (dt:number,forecast:ReturnType<typeof label>[],visible:boolean,frame?:Parameters<typeof gatePlates>[2])=>{
         const groups=c.waves[r.wave].groups;
         if(wave!==r.wave){wave=r.wave;counts=groups.map(()=>0);flashes=counts.slice();}
         const pulses=groups.map((group,i)=>{
@@ -27,7 +27,7 @@ export function gateLabels(g:Game,c:Content,r:Run){
             forecast[i].alpha=.8+.2*pulse;
             return pulse;
         });
-        const locations=visible?gatePlates(c,r):[];
+        const locations=visible?gatePlates(c,r,frame):[];
         for(const [i,marker] of markers.entries()){
             for(const piece of [marker.stem,marker.rim,marker.face,marker.letter])piece.visible=visible;
             if(!visible)continue;

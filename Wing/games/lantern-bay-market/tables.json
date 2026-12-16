@@ -1584,6 +1584,46 @@
         "en": "Choose a generator"
       },
       {
+        "id": "counter.ahead",
+        "zh": "下单前可先备",
+        "en": "Prep ahead"
+      },
+      {
+        "id": "counter.needed",
+        "zh": "这单还缺",
+        "en": "Still needed"
+      },
+      {
+        "id": "counter.left",
+        "zh": "再备{dish} ×{n}",
+        "en": "Prep {dish} ×{n}"
+      },
+      {
+        "id": "counter.prepared",
+        "zh": "{dish}已备好",
+        "en": "{dish} ready"
+      },
+      {
+        "id": "counter.arriving",
+        "zh": "{name}还有 {n} 秒到摊",
+        "en": "{name} arrives in {n}s"
+      },
+      {
+        "id": "counter.landing",
+        "zh": "下份{dish}落点",
+        "en": "Next {dish} lands here"
+      },
+      {
+        "id": "counter.switch",
+        "zh": "换食谱",
+        "en": "Switch"
+      },
+      {
+        "id": "counter.use",
+        "zh": "换用{dish}",
+        "en": "Use {dish}"
+      },
+      {
         "id": "counter.emptyTicket",
         "zh": "街坊正在路上",
         "en": "Waiting for a guest"

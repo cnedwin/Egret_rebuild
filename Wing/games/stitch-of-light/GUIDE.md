@@ -1,5 +1,11 @@
 # A Stitch of Light · Egret Wing template
 
+**Take the high road**
+
+Tap either end of the embroidered strip to change the lead. The little egret on the playbill bows in time with the puppeteer. You can also tap a side figure or use the left and right keys.
+
+In Drying Alley, jump over the first step and keep running. When the gold thread reaches for the shoulder pin below the high curtain, tap Slip (L or the right bumper) while facing right. The line pulls taut, lifts the figure and lets go above the ledge. Keep moving to pick up the wick. Jump or press down to break the pull. The double jump still works on its own. Low openings still lead through the floor.
+
 **Playing on 7.2.1**
 
 The cutouts, backlit cloth, proscenium and seven stage cues are unchanged. Tap either side figure to change the cast. Its rods follow the figure and the new lead bows. Start the act, hold right and jump. Close the distance to the first opponent and try light, light, heavy. Recovery notices stay above the action so the landing is visible.
@@ -138,7 +144,8 @@ Test files are in `tests/`.
 | --- | --- | --- | --- |
 | 挑偶登台, casting the lead (`heroId`) | `title` in `scenes/screens.ts` (`choose`, `begin`), `openRun`; `startRun`, `selectHero`; `talentStats` | `heroes`, `ultimates`, `talents` | `casting.test.ts`, `routes-arena.test.ts` |
 | 踏布行走, walking the cloth (`farthestColumn`) | `movePlayer`, `moveBody`; `step`; the tile map and `query` in `scenes/stage-world.ts`; the camera | `ruleSets.motion`, `levels.map`; the `cameraLead`, `cameraTurn` and dead-zone sliders | `movement.test.ts`, `routes-campaign.test.ts` |
-| 借线二跳, the double jump (`jumpsRemaining`) | the jump branch of `movePlayer`; `actionEdges`, `stageInputs` | `jumps`; `coyote`, `jumpBuffer`, `dropTime` in `ruleSets.motion` | `acrobatic-movement.test.ts`, `input-edges.test.ts` |
+| 借线二跳, the double jump (`jumpsRemaining`) | the jump branch of `movePlayer`; `actionEdges`, `stageInputs` | `jumps`; `coyote`, `jumpBuffer`, `dropTime` in `ruleSets.motion` | `silk-lift.test.ts` | 5 | Three leads, high and low curtains, release and interruption, in-flight saves and autonomous play through the secret route |
+| `acrobatic-movement.test.ts`, `input-edges.test.ts` |
 | 轻重合拍, light and heavy combos (`comboStep`) | `advanceAttack`, `hurt`; `feedback` in `scenes/level.ts` | `strikes`; `comboWindow`, `comboLimit`, `finisherScale`, `finisherPush` in `ruleSets.combat`; `heroes.light`, `heavy`; the hit sliders | `combat.test.ts` |
 | 敌偶攻防, enemy puppets (`foeIntent`) | `advanceFoe`; `opponents.ts`; `makePuppet`, `dyePuppet` | `enemies`, `levels.foes` | `opponents.test.ts`, `combat-projectiles-and-shields.test.ts`, `combat-flight-and-fuses.test.ts` |
 | 挑穗接幕, lifting the tassel (`clearedLevels`) | the goal in `step`; `openRun`, `advanceResult` and the playbill's `availability` in `scenes/screens.ts` | `levels.goal`, `levels.arena`, `ruleSets.stage.goalRadius` | `curtain.test.ts`, `routes-campaign.test.ts`, `routes-arena.test.ts` |
@@ -303,7 +310,7 @@ How the rows connect: a hero's `ultimateId` names an `ultimates` row, whose `tra
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 31 test files with 91 tests and the fixture `tests/fixture.ts`, which installs `tables.json` and holds the balance policies. The tests import the rule modules and the data files, and `voice.ts` and `content.ts`. At this revision `node --test` in the template folder passes all 91 in under a second under Node 26. Wing's runner works on a copy without `assets/`, so it passes 90 and skips `rig-signatures.test.ts`, which reads the pictures.
+**Rule tests.** `tests/` holds 32 test files with 96 tests and the fixture `tests/fixture.ts`, which installs `tables.json` and holds the balance policies. The tests import the rule modules and the data files, and `voice.ts` and `content.ts`. At this revision `node --test` in the template folder passes all 96 under Node 26. Wing's runner works on a copy without `assets/`, so it passes 95 and skips `rig-signatures.test.ts`, which reads the pictures.
 
 | File | Tests | Covers |
 | --- | ---: | --- |

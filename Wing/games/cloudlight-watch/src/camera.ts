@@ -16,6 +16,34 @@ export function cameraFrame(c: Camera, title = false,lens:Lens) {
     return { x: tx + Math.sin(a) * Math.cos(b) * distance, y: ty + Math.sin(b) * distance, z: tz + Math.cos(a) * Math.cos(b) * distance, tx, ty, tz };
 }
 type Frame = ReturnType<typeof cameraFrame>;
+
+// Fit the default orbit between the wave forecast and cards. Move eye and aim together
+// along camera-up, leaving the saved orbit and the player's zoom controls untouched.
+export function deploymentFrame(c: Content, camera: Camera, wide: boolean) {
+    const lens = c.level.lens, focal = 270 / Math.tan(lens.fov * Math.PI / 360);
+    const top = ((wide ? 122 : 100) - 270) / focal, bottom = (282 - 270) / focal;
+    const a = camera.yaw * Math.PI / 180, b = camera.pitch * Math.PI / 180;
+    const sx = Math.sin(a), sz = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
+    const frame = cameraFrame(camera, false, lens);
+    let low = -Infinity, high = Infinity;
+    function fit(x: number, y: number, z: number) {
+        const along = (x-frame.tx)*sx + (z-frame.tz)*sz, h = y-frame.ty;
+        const depth = -along*cb - h*sb, up = h*cb - along*sb;
+        low = Math.max(low, up + top*depth);
+        high = Math.min(high, up + bottom*depth);
+    }
+    for (const p of c.plots) fit(p.x, .34, p.z);
+    for (const road of Object.values(c.routes)) for (const [x,z] of road.points) fit(x, .18, z);
+    const extra = Math.max(0, (low-high)/(bottom-top) - camera.distance);
+    const shift = (low + high + (bottom+top)*(camera.distance+extra))/2;
+    frame.tx -= shift*sx*sb;
+    frame.ty += shift*cb;
+    frame.tz -= shift*sz*sb;
+    frame.x = frame.tx + sx*cb*(camera.distance+extra);
+    frame.y = frame.ty + sb*(camera.distance+extra);
+    frame.z = frame.tz + sz*cb*(camera.distance+extra);
+    return frame;
+}
 export type CameraPoint = {x:number;y:number;z:number};
 type Shot = [number,number,number,number,number,number];
 const shot = (f:Frame):Shot=>[f.x,f.y,f.z,f.tx,f.ty,f.tz];
@@ -123,8 +151,8 @@ export function finaleCamera(close:Frame,elapsed:number,calm:boolean,lens:Lens,f
 }
 // Same perspective basis and vertical field of view as the actual orbit camera.
 
-export function screenPoint(c: Camera, x: number, y: number, z: number, title = false,lens:Lens) {
-    const f = cameraFrame(c, title,lens), a = c.yaw * Math.PI / 180, b = c.pitch * Math.PI / 180;
+export function screenPoint(c: Camera, x: number, y: number, z: number, title = false,lens:Lens, f = cameraFrame(c,title,lens)) {
+    const a = c.yaw * Math.PI / 180, b = c.pitch * Math.PI / 180;
     const dx = x - f.x, dy = y - f.y, dz = z - f.z;
     const depth = -(dx * Math.sin(a) * Math.cos(b) + dy * Math.sin(b) + dz * Math.cos(a) * Math.cos(b));
     const k = 270 / (Math.tan(lens.fov * Math.PI / 360) * Math.max(.1, depth));
@@ -168,4 +196,13 @@ export function openingPlot(c: Content) {
     const gun = c.level.battery?.[0]?.plot;
     const preferred = (gun && c.level.formations?.[0]?.[gun]) || gun;
     return c.plots.find(p => p.id === preferred) ?? c.plots[0];
+}
+
+/** The name pennant belongs to the same site as the ring. It can cover a more distant plot. */
+export function harbourSiteAt(
+    title: {visible:boolean; x:number; y:number}, width:number, site:string,
+    x:number, y:number, pick:(x:number,y:number)=>string|null
+) {
+    if (title.visible && Math.abs(x-title.x) <= width/2 && Math.abs(y-title.y) <= 17) return site;
+    return pick(x,y);
 }

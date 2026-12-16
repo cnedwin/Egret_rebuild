@@ -116,6 +116,9 @@ export function sampleBank(c:Course,s:number,d=0):RoadSample{
 }
 export interface FeatureState {
   driftSide:number;
+  bankWind?:boolean;
+  /** Outcome of the last touchdown, shared by live play and replay. */
+  tailwindLanding?:boolean;
   bankArmed:boolean; bankFallMps:number;lakeDetached:boolean;
   branch:boolean; lake:boolean; driftTier:number; chargeS:number; driftGraceS:number; driftHeld:boolean;
   driftBoostS:number; lastTier:number; stripBoostS:number; lastStrip:number;
@@ -129,6 +132,7 @@ export function newFeatures():FeatureState{
 }
 export function finishDrive(f:FeatureState){
   f.chargeS=0;f.driftTier=0;f.driftSide=0;f.driftHeld=false;f.driftGraceS=0;
+  delete f.bankWind;
   f.driftBoostS=0;f.stripBoostS=0;
 }
 export function sampleRoute(c:Course,f:FeatureState,s:number,d=0){

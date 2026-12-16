@@ -3,6 +3,7 @@ import type { Game } from './data.ts';
 import { capePennants, deckTriangles, type IslandTerrain } from './islandTerrain.ts';
 import { defineModel } from './kit/model3d.ts';
 import { carved, forwardModel, jewel, spar, type Carving, type V } from './carving.ts';
+import { crystalTower } from './crystalTower.ts';
 import { Object3D } from '@egret/3d';
 
 const stone = 0x526478, slate = 0x25394d, brass = 0xd29a54, gold = 0xffcb63;
@@ -39,10 +40,61 @@ function surface(p: Carving) {
     }
 }
 
+/** The island carries the same spring as the whale on the chart. Cut it into the static
+ * island mesh, outside the two approach roads, without another water pass or texture. */
+function capeSpring(p: Carving) {
+    // Each section runs from the near bank to the far bank in x. The stream follows
+    // the southern cliff, tips over the lip and breaks into three unequal ribbons.
+    const banks: [V,V][] = [
+        [[-.32,.018,.55],[.08,.018,.55]],
+        [[-.96,.025,1.45],[.06,.025,1.45]],
+        [[-.9,.018,2.3],[.44,.018,2.3]],
+        [[-.33,.027,3.12],[.71,.027,3.12]],
+        [[-.68,.014,3.98],[.58,.014,3.98]],
+        [[-1.11,.025,5.51],[.16,.025,5.03]],
+        [[-1.17,-.34,5.78],[.18,-.34,5.27]],
+        [[-1.16,-2.25,5.99],[.07,-2.08,5.57]],
+        [[-.97,-4.65,6.19],[-.02,-4.11,5.81]],
+    ];
+    function along([l,r]: [V,V], t: number): V {
+        return [l[0]+(r[0]-l[0])*t, l[1]+(r[1]-l[1])*t, l[2]+(r[2]-l[2])*t];
+    }
+    const pool = [0x287984,0x409c9d,0x317d91,0x8ed9c7];
+    const veil = [0x70cfdd,0xb5ecde,0x438eaa,0x86cfe2];
+    for (let i=1; i<banks.length; i++) {
+        const cuts = [0,.13,.49,.82,1];
+        const colors = i>=6 ? veil : pool;
+        for (let b=0; b<4; b++) {
+            const a=along(banks[i-1],cuts[b]), d=along(banks[i-1],cuts[b+1]);
+            const l=along(banks[i],cuts[b]), r=along(banks[i],cuts[b+1]);
+            if (i===8 && b===2) continue;
+            p.facet(d,a,l,colors[b]).name('鲸背泉');
+            if (i!==8) p.facet(d,l,r,colors[(b+i%2)%4]).name('碎浪');
+        }
+    }
+    for (const [x,z,size] of [[-1.15,1.62,.4],[-1.26,2.01,.24],[.75,2.6,.34],
+        [-.6,3.06,.2],[.61,4.06,.27],[.4,4.32,.16],[-1.26,4.74,.39]]) {
+        p.gem([x,.055,z],[size,size*.72,size*.87],0x637479,[0,z,.17]).name('溪石');
+    }
+    // Low, wind-bent sprays echo the warm sail flags without hiding any build site.
+    for (const [x,z] of [[-1.8,1.92],[-2.37,2.19],[.82,3.7],[1.29,3.54],[-1.38,4.3],
+        [-6.8,-.67],[-6.28,-.83],[3.42,-2.38],[3.03,-2.02],[-4.6,5.35],[-.89,-7.63]]) {
+        for (let i=0; i<5; i++) {
+            const u=x+i*.124, v=z+.26*Math.sin(x+i*1.8);
+            const tip:V=[u+.14,.19+.11*(i%3),v+.11];
+            p.facet([u-.11,0,v],[u+.11,0,v-.06],tip,i%2 ? 0x92b65a : 0xdcc65a).name('麦叶');
+            p.facet([u+.11,0,v-.06],[u+.15,0,v+.21],tip,0x70914c).name('麦叶');
+            if (i%2) p.facet(tip,[tip[0]+.18,tip[1],v],[tip[0]+.11,tip[1]+.17,v+.1],
+                i===1 ? 0xffc464 : 0xe47839).name('金穗');
+        }
+    }
+}
+
 export function island(g: Game, c: Content) {
     if(c.level.terrain) return carved('island-'+c.level.id,p=>archipelago(p,c.level.landscape,c.level.terrain!),{floats:true}).add(g);
     return carved('island-cape', p => {
         surface(p);
+        capeSpring(p);
         // Shored piers, copper cleats and two ruined signal masts mark the headlands.
         const pier=defineModel('cape-pier',m=>{
             function rail(){
@@ -207,18 +259,14 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
 }
 
 export function crystal(g: Game, broken=false) {
-    return defineModel(broken?'crystal-broken':'crystal',m=>{
+    if(!broken)return crystalTower(g);
+    return defineModel('crystal-broken',m=>{
         const base=m.taper(1.1,1.034,.36,slate,10).ground().name('石台');
         const seat=m.taper(.89,.872,.15,brass,10).on(base).sink(.025).name('铜座');
         m.ring(3,.63,()=>spar(m,[0,.45,.12],[0,1.18,-.12],.21,brass).name('托爪'));
         m.ring(10,.99,i=>m.box(.12,.12,.23,i%2?0xa9784a:0xe6b66d).at(0,.28,0).name('座边铜饰'));
-        if(broken){
-            jewel(m,[.28,.17,.51],0x534e51).turn(11,23,0).on(seat,{x:.35,z:.32}).sink(.12).name('暗晶碎块');
-            jewel(m,[.24,.24,.37],0x756351).on(seat,{x:-.4,z:-.22}).sink(.17).name('裂晶碎块');
-        }else{
-            const lower=m.taper(.13,.585,.92,0xffa337,6).at(0,1.17,0).apart().name('悬晶下尖');
-            m.taper(.58,.023,.83,0xffdf83,6).on(lower).sink(.025).apart().name('悬晶上尖');
-        }
+        jewel(m,[.28,.17,.51],0x534e51).turn(11,23,0).on(seat,{x:.35,z:.32}).sink(.12).name('暗晶碎块');
+        jewel(m,[.24,.24,.37],0x756351).on(seat,{x:-.4,z:-.22}).sink(.17).name('裂晶碎块');
     }).add(g);
 }
 

@@ -1,5 +1,6 @@
 import { bindVoyage, data, enemyOf } from './data.ts';
 import { checkRecipes } from './evolutions.ts';
+import { litCount } from './beacons.ts';
 import { migrateDrops } from './loot.ts';
 export interface Point { x:number; y:number }
 export interface Foe extends Point {
@@ -38,6 +39,7 @@ export interface Ordnance extends Point {
 }
 export interface Run extends Point {
   characterId:string;mapId:string;movingSeconds:number;
+  litAt:[number,number,number];ember:boolean;
   id:string; seed:number; rng:number; nextId:number; time:number; wave:number; spawnCredit:number;
   lootRng:number;nextLootId:number;campRanks:Record<string,number>;xpRemainder:number;
   ordinaryCoinsDropped:number;ordinaryCoinsPicked:number;groundCoins:number;cardCoins:number;legacyCoins:number;winBonus:number;
@@ -105,6 +107,13 @@ export function restore(raw:unknown):boolean {
     || !Array.isArray(s.run.cards) || !Number.isFinite(s.run.time) || !Number.isFinite(s.run.hp)
     || !Number.isFinite(s.run.rng) || !s.run.owned || !s.run.cooldowns
     || !['field','draft','rescue','end'].includes(s.run.phase))) return false;
+  // A legacy voyage omits both fields. Invalid dates could restart a crossing or prolong a guard.
+  if (s.run) {
+    const {litAt,ember,time}=s.run;
+    if (litAt!==undefined && (!Array.isArray(litAt)||litAt.length!==3||
+      ![...litAt].every(t=>Number.isFinite(t)&&t>=0&&t<=time))) return false;
+    if (ember!==undefined && typeof ember!=='boolean') return false;
+  }
   const next:GameState = JSON.parse(JSON.stringify(s));
   migrateCareer(next.career);
   if (next.run) {
@@ -113,6 +122,7 @@ export function restore(raw:unknown):boolean {
     next.run.aimX ??= next.run.facing || 1;
     next.run.aimY ??= 0;
     const r=next.run;
+    r.litAt??=[0,0,0];r.ember??=false;
     r.reviveUsed??=false;r.reviveProtectionLeft??=0;
     r.characterId??=data.characters[0].id;r.mapId??=data.maps[0].id;r.movingSeconds??=0;bindVoyage(r.characterId,r.mapId);
     r.characterId=data.character.id;r.mapId=data.map.id;
@@ -155,7 +165,8 @@ export function restore(raw:unknown):boolean {
 }
 export function report():Record<string,unknown> {
   const r = state.run;
-  return {distanceWalked:r?.distanceWalked ?? 0, kills:r?.kills ?? 0, level:r?.level ?? 1,
+  return {beaconsLit:r?litCount(r):0,ember:r?.ember??false,
+    distanceWalked:r?.distanceWalked ?? 0, kills:r?.kills ?? 0, level:r?.level ?? 1,
     savedRunSecond:state.savedRunSecond, outcome:r?.outcome ?? 'playing', wave:r?.wave ?? 1,
     time:r?.time ?? 0, hp:r?.hp ?? 0, xp:r?.xp ?? 0, alive:r?.foes.length ?? 0, picked:r?.picked ?? 0,
     reviveUsed:Number(r?.reviveUsed??false),reviveProtectionLeft:r?.reviveProtectionLeft??0,

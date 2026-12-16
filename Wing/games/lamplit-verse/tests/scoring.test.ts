@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTestTables } from './catalog.ts';
 import { data } from '../src/data.ts';
-import { beginRun, preview, scoreCards, toggleCard, moveCard, moveSeal, submitSelected } from '../src/rules.ts';
+import { beginRun, preview, previewSealMove, scoreCards, toggleCard, moveCard, moveSeal, submitSelected } from '../src/rules.ts';
 import { state } from '../src/state.ts';
 
 const opening = ['spring2','summer3','autumn4'];
@@ -61,6 +61,61 @@ test('seal order reads the prior multiplier, resulting in 200 or 150 on the same
   assert.equal(state.outcome,'playing');
 });
 
+
+test('lifting a seal previews both directions without spending, saving or moving anything', () => {
+  beginRun(4);
+  assert.deepEqual(previewSealMove('s01',1),{order:['s02','s01'],bill:null,delta:null});
+  for (const id of [...opening].reverse()) assert.ok(toggleCard(id));
+  const untouched = structuredClone(state);
+  const less = previewSealMove('s01',1)!;
+  assert.deepEqual([less.bill?.base,less.bill?.multiplier,less.bill?.total,less.delta],[25,6,150,-50]);
+  assert.deepEqual(previewSealMove('s02',0),less);
+  for (const index of [-1,0,.5,2]) assert.equal(previewSealMove('s01',index),null);
+  assert.equal(previewSealMove('missing',1),null);
+  assert.deepEqual(state,untouched);
+
+  assert.ok(moveSeal('s01',1));
+  assert.deepEqual(preview(),less.bill);
+  const more = previewSealMove('s01',0)!;
+  assert.deepEqual([more.bill?.multiplier,more.bill?.total,more.delta],[8,200,50]);
+  assert.deepEqual(state.sealOrder,less.order);
+  assert.ok(moveSeal('s01',0));
+  assert.deepEqual(submitSelected(),more.bill);
+  assert.equal(previewSealMove('s01',1),null);
+});
+
+test('a long drag inserts across neighbours and freezes the new rightmost seal, even at equal scores', t => {
+  t.after(() => loadTestTables());
+  loadTestTables(tables => {
+    tables.runRules.rows[0].startingSeals = ['s01','s06','s03','s02','s11'];
+    tables.encounters.rows[0].hasEdict = true;
+    tables.hosts.rows[0].edict = {operation:'freezeRightSeal',value:1};
+  });
+  beginRun(4);
+  opening.forEach(toggleCard);
+  const original = structuredClone(state);
+  assert.equal(previewSealMove('s06',2)?.delta,0);
+  const trial = previewSealMove('s01',4)!;
+  assert.deepEqual(trial.order,['s06','s03','s02','s11','s01']);
+  assert.equal(trial.bill?.steps.at(-1)?.frozen,true);
+  assert.equal(trial.bill?.steps.at(-1)?.sealId,'s01');
+  assert.equal(trial.delta,trial.bill!.total-preview()!.total);
+  assert.deepEqual(state,original);
+  assert.ok(moveSeal('s01',4));
+  assert.deepEqual(submitSelected(),trial.bill);
+});
+
+test('a discard-only draft has no misleading seal total', t => {
+  t.after(() => loadTestTables());
+  loadTestTables(tables => {
+    tables.encounters.rows[0].hasEdict = true;
+    tables.hosts.rows[0].edict = {operation:'maxPlayCards',value:2};
+  });
+  beginRun(4);
+  opening.forEach(toggleCard);
+  assert.deepEqual(previewSealMove('s02',0),{order:['s02','s01'],bill:null,delta:null});
+  assert.equal(submitSelected(),null);
+});
 
 test('editing only the poem base in tables changes both the preview and the committed score', () => {
   try {

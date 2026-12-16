@@ -4,9 +4,9 @@ import type { WingContext } from '@egret/wing/runtime';
 import { bossFor,catalog, enemyMove, phaseFor, windupFor } from './data.ts';
 import { floodBounds,floodFor,floodPush } from './phase.ts';
 import { installArt } from './hudArt.ts';
-import { guardCue, primaryAction,shotArrival } from './duelGuide.ts';
+import { guardCue, primaryAction,shotArrival,type RiposteCue } from './duelGuide.ts';
 import { compactDuelLayout } from './arenaLayout.ts';
-import { dodgePrompt,formButtons,recoveryPrompt,type GuideDevice,type GuideHeading } from './actionBindings.ts';
+import { dodgePrompt,formButtons,recoveryPrompt,ripostePrompt,type GuideDevice,type GuideHeading } from './actionBindings.ts';
 import { riposteFraction } from './posture.ts';
 import type { GameState } from './state.ts';
 import type { CombatEvent } from './duelInput.ts';
@@ -133,7 +133,14 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             return;
         tellKey = key;
         const g = sign.graphics.clear();
-        if (key === 'recover' || key === 'broken') {
+        if(key==='step'){
+            for(const x of [-9,-1])g.lineStyle(3,hudCopper).moveTo(x,-7).lineTo(x+6,0).lineTo(x,7);
+        }
+        else if(key==='ready'){
+            g.lineStyle(2.5,ice).moveTo(-10,0).lineTo(0,-7).lineTo(10,0).lineTo(0,7).lineTo(-10,0)
+                .moveTo(-3,0).lineTo(3,0);
+        }
+        else if (key === 'recover' || key === 'broken') {
             g.lineStyle(2, ice).moveTo(-6, 2).lineTo(0, 6).lineTo(7, -5);
         }
         else if (key === 'sweep') {
@@ -189,7 +196,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         return {node,label,life:0,value:i?initial.bossHp:initial.playerHp};
     });
     let contactSeconds=0;
-    function update(s: GameState, dt: number, events:readonly CombatEvent[] = []) {
+    function update(s: GameState, dt: number, events:readonly CombatEvent[] = [],counter?:RiposteCue) {
         const safe = game.safe, top = Math.max(0, safe.y), bottom = Math.min(540, safe.y + safe.height);
         boss.x = Math.max(0,safe.x) + 330;
         boss.y = top + 14;
@@ -268,7 +275,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         write(heroHp, t('duelVitalValue', { hp: Math.max(0, Math.ceil(s.playerHp)), max: s.maxHp }));
         write(compact?railHealth:health, t('duelVitalValue', { hp: Math.max(0, Math.ceil(s.bossHp)), max: s.maxBossHp }));
         const attack = enemyMove(s.bossMoveId), wind = s.bossStage === 'windup', recover = s.bossStage === 'recover';
-        const action=primaryAction(s);
+        const action=primaryAction(s,counter);
         const firstGuard=s.firstSweepLesson && wind;
         contactSeconds=Math.max(0,contactSeconds-dt);
         const diving=s.bossStage==='submerged';
@@ -284,7 +291,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             write(waterText,t(flood.rightHintKey && floodBounds(s).side>0 ? flood.rightHintKey : flood.hintKey));
             waterText.color=s.floodStage==='active'?0xffc89e:ice;
         }
-        const broken=s.bossStage==='broken', counter=s.riposteBonusDamage>0, parried=s.bossStage==='parried';
+        const broken=s.bossStage==='broken', parried=s.bossStage==='parried';
         const shower=enemyMove(s.bossMoveId)?.motion === 'fixedLandings' && (wind||s.bossStage==='active');
         tell.visible = s.campaignStage==='duel' && s.outcome==='playing' && Boolean(diving || broken || counter || parried || flying || shower || attack && (wind || recover));
         if (tell.visible) {
@@ -292,7 +299,10 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             const beat=key==='signature'?attack?.beats?.[s.signatureBeat]:undefined;
             const cueKey=beat && 'cueKey' in beat ? beat.cueKey : undefined;
             const specific=cueKey?t(cueKey):beat?.[wing.language==='en'?'cueEn':'cueZh'];
-            changeSign(specific&&!cueKey?({circle:'leap',fan:'sweep',grab:'grab',line:'thrust'}[beat.shape]??key):key);
+            changeSign(counter?.kind==='step'||counter?.kind==='ready'?counter.kind:
+                specific&&!cueKey?({circle:'leap',fan:'sweep',grab:'grab',line:'thrust'}[beat.shape]??key):key);
+            // 铜锋原图朝右，摇杆方位以朝上为零。转镜后提示条与摇杆同向。
+            sign.rotation=counter?.kind==='step' && controls.directionGuide?controls.directionGuide.rotation-90:0;
             const rules=catalog.duelRules[0], family=catalog.moveFamilies.find(f=>f.id===key);
             const familyCue=family?.[wing.language==='en'?'cueEn':'cueZh'];
             let cue=familyCue||(attack?names(attack):t('duelCounter'));
@@ -301,12 +311,12 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             }
             const device=controls.inputDevice;
             const approach=device==='keyboard'?t('closeWithKeys'):t('duelMove');
-            const value=diving?t(s.phaseFrame<transition*.62?'lakeBreak':'lakeRise'):broken?t('poiseBroken'):counter&&action==='light'?t('riposteNow'):parried?t('parryTitle'):flying?cue:recover?t('recovering'):cue;
+            const value=diving?t(s.phaseFrame<transition*.62?'lakeBreak':'lakeRise'):broken?t('poiseBroken'):counter?ripostePrompt(device,counter,controls.directionGuide,t):parried?t('parryTitle'):flying?cue:recover?t('recovering'):cue;
             const guard=formButtons(controls.inputDevice,t).guard;
             let instruction=value;
             if(key==='recover'&&(action==='light'||action==='heavy'||action==='ultimate'))
                 instruction=recoveryPrompt(device,action==='ultimate'?'heavy':action,action==='ultimate',t);
-            if(action==='stick' && (recover||counter||broken) && !flying)instruction=approach;
+            if(action==='stick' && (recover||broken) && !counter && !flying)instruction=approach;
             if(shower && action==='hold')instruction=t(Math.hypot(s.heroVx,s.heroVz)>.01?'glazeBrake':'glazeStand');
             if(shower && action==='stick' && !flying)instruction=t('glazeLeave');
             if(action==='guard'){
@@ -319,7 +329,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             if(action==='stick'&&inFlood)instruction=t('surgeMove');
             if(!action && !specific && attack && (wind||shower||flying))instruction=names(flying?shot!:attack);
             write(cueLabel,instruction);
-            cueLabel.color=broken||counter||parried||recover?ice:key==='grab'?0xffa38b:hudCopper;
+            cueLabel.color=counter?(counter.kind==='ready'?ice:hudCopper):broken||parried||recover?ice:key==='grab'?0xffa38b:hudCopper;
             const fraction=diving?s.phaseFrame/transition:broken?1-s.bossActionFrame/rules.breakWindow:counter?riposteFraction(s):
               parried?1-s.bossActionFrame/rules.parryStun:flying?s.shotRemaining/(enemyMove(s.shotMoveId)?.range||1):
               recover?1-(s.bossActionFrame-1)/attack!.recovery:s.bossActionFrame/windupFor(attack!.id,s.bossPhase,s.signatureBeat);
@@ -327,6 +337,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         }
         voice.x=364;voice.y=bottom-195;
         voice.visible=s.openingSweep && s.frame<catalog.duelRules[0].fps*1.35;
+        if(counter || broken)contactSeconds=0;
         contactTip.visible=(contactSeconds>0 || formSeconds>0&&postureNotice) && s.campaignStage==='duel';
         if(contactTip.visible){
             contactTip.x=407-contactWidth/2;contactTip.y=tell.y-40;
@@ -352,8 +363,8 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         if(readyText.visible){readyText.x=hero.x+(english?6:148);readyText.y=hero.y+(compact?113:132)+(water.visible?42:0);write(readyText,t(touch?'artTouch':device==='gamepad'?'artPad':'artKey'));}
 
     }
-    return { update, get showingContact(){return contactSeconds>0;}, sweepContact(){
-            contactSeconds=1.15;
+    return { update, get showingContact(){return contactSeconds>0;}, sweepContact(parried:boolean){
+            contactSeconds=parried?0:1.15;
             if(!game.reducedMotion&&!wing.settings.values.calm)game.flash(0xc0e6d8,.075);
         }, dispose() {
             hints.dispose();

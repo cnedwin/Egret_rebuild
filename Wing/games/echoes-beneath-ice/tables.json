@@ -2580,6 +2580,11 @@
         "en": "Perfect parry"
       },
       {
+        "id": "riposteStep",
+        "zh": "完美弹反 · {direction} 靠近 · 还差 {gap} 米",
+        "en": "Parry · {direction} · Move {gap} m closer"
+      },
+      {
         "id": "riposteNow",
         "zh": "完美弹反 · 轻击回剑",
         "en": "Perfect parry · Light to riposte"

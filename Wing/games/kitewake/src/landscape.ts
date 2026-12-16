@@ -161,6 +161,55 @@ export function paintSky(course:Course){
   sky.mesh.setRotation(0,sunsetBearing(course),0);
   return sky;
 }
+/** Two split silk pennants fly from the outboard rail, leaving the whole lane clear.
+ * The masts share a single batch. Each tail pivots at its own bamboo knot. */
+function bankSignals(course:Course){
+  const f=featuresFor(course),bamboo=new PaintMesh(),edge=course.widthM*.5+1.96;
+  const tails=[f.ramp-f.bankRun,f.ramp-1.6].map((station,i)=>{
+    const p=sampleCourse(course,station,edge),height=3.56+i*f.bankHeight;
+    const v=(x:number,y:number,d=0):V=>[-p.x+x*p.rx-d*p.tx,p.y+y,p.z-x*p.rz+d*p.tz];
+    function shaft(low:number,high:number,w:number,light:number,dark:number){
+      bamboo.quad(v(-w,low),v(-w,high),v(.018,high,-w),v(.018,low,-w),dark,light);
+      bamboo.quad(v(.018,low,-w),v(.018,high,-w),v(w,high),v(w,low),light,dark);
+    }
+    shaft(0,height+.68,.083,0xffd889,0x75472c);
+    for(let j=.25;j<height+.6;j+=.69)shaft(j,j+.07,.105,0x557b65,0x1b4548);
+    shaft(height-.48,height+.5,.113,0xfb7139,0x983833);
+    bamboo.quad(v(0,height+.49),v(-.19,height+.75),v(0,height+1.06),v(.19,height+.75),0xffbf44,0xffefad);
+    const silk=new PaintMesh();
+    // A deep teal hem around two unequal vermilion forks, with a sun and folded wing.
+    silk.quad([0,.48,0],[1.22,.54,-.14],[1.31,-.46,-.14],[0,-.5,0],0x123e48,0x217369);
+    silk.triangle([1.22,.54,-.14],[3.44,.64,.18],[1.26,.02,-.14],0xffcb57);
+    silk.triangle([1.26,.02,-.14],[2.94,-.62,.21],[1.31,-.46,-.14],0xf25b32);
+    silk.triangle([1.22,.52,-.16],[2.79,.49,.03],[1.24,.20,-.16],0xff7136);
+    silk.quad([.19,0,-.08],[.46,.29,-.10],[.74,0,-.14],[.46,-.29,-.10],0xffcd5a);
+    silk.triangle([.42,.04,-.15],[.95,-.22,-.20],[1.99,.34,-.17],0xfff6d9);
+    const tail=silk.object();
+    tail.mesh.setPosition(-p.x,p.y+height,p.z);
+    return {...tail,yaw:-p.yaw,station};
+  });
+  return {posts:bamboo.object(),tails};
+}
+
+/** A cut-paper egret seen from above. The long bill, folded neck and trailing legs
+ * read against the darker lake, even where the mirror breaks into ripples. */
+function egretPrint(){
+  const art=new PaintMesh(),white=0xfffee9,shade=0xa0dfda;
+  for(const side of [-1,1]){
+    const v=(x:number,z:number,y=0):V=>[side*x,y,z];
+    art.quad(v(0,.5),v(1.28,.81),v(1.66,-.08),v(0,-.58),white,shade);
+    art.triangle(v(1.28,.81),v(3.12,-.33),v(1.66,-.08),white);
+    art.triangle(v(1.66,-.08),v(2.84,-.61),v(1.04,-.26),0xffefbe);
+    art.triangle(v(1.04,-.26),v(2.27,-.79),v(.55,-.43),white);
+    art.triangle(v(0,.63,.022),v(.42,-1,.022),v(0,-.88,.022),white);
+    art.triangle(v(.04,-.84),v(.18,-.84),v(.3,-1.8),0xffb547);
+  }
+  art.quad([-.26,.32,.026],[.12,.32,.026],[.32,1.02,.026],[.05,1.12,.026],white);
+  art.quad([.32,1.02,.026],[.05,1.12,.026],[-.18,1.39,.026],[.17,1.48,.026],white);
+  art.triangle([-.16,1.39,.026],[.17,1.48,.026],[-.16,2.14,.026],0xffb936);
+  return art.object();
+}
+
 function roadMesh(course:Course){
   const road=new PaintMesh(), lift=new PaintMesh(), half=course.widthM*.5, n=Math.ceil(course.lengthM/2);
   const surface=(path:typeof sampleCourse)=>path===sampleLake?lift:road;
@@ -338,6 +387,29 @@ function roadMesh(course:Course){
       for(const edge of [left,right-.1])plank(sampleBank,a,b,edge,edge+.1,0xffce72,.033);
     }
   }
+  // Broken gold feathers on the approach meet the paired white cuts on the lip.
+  // They share the road batch and follow the actual raised contact surface.
+  for(let i=0;i<6;i++){
+    const distance=f.bankRun+10-i*3.9,lane=f.bankLane*Math.min(1,.52+i*.16);
+    const path=distance>f.bankRun?sampleCourse:sampleBank;
+    const v=(ds:number,dx:number,h:number):V=>{
+      const p=path(course,f.ramp-distance+ds,lane+dx);
+      return [-p.x,p.y+h,p.z];
+    };
+    for(const side of [-1,1]){
+      road.quad(v(0,side*1.12,.070),v(1.19,0,.070),v(1.78,0,.070),v(.58,side*1.12,.070),0x174a4d);
+      road.quad(v(.18,side*1.04,.092),v(1.32,0,.092),v(1.63,0,.092),v(.49,side*1.04,.092),
+        i<3?0xffc955:0xfff1cd);
+    }
+  }
+  for(const side of [-1,1]){
+    const lane=f.bankLane+side*f.bankHalfWidth;
+    for(let s=f.ramp-f.bankRun;s<f.ramp-.001;s+=1){
+      const end=Math.min(f.ramp-.001,s+1);
+      const top=(at:number):V=>{const p=sampleBank(course,at,lane);return [-p.x,p.y+.02,p.z];};
+      road.quad(point(s,lane,0),point(end,lane,0),top(end),top(s),0x593c2f,0xa15733);
+    }
+  }
   deck(sampleLake,f.ramp-28,f.ramp-.015,4.5,0xc78346);
   // Deep lacquered side beams make the lifting deck visible in silhouette and in the mirror.
   const beam=(s:number,side:number,h:number):V=>{
@@ -407,6 +479,9 @@ function roadMesh(course:Course){
 export function createLandscape(game:Play3DGame,course:Course){
   const sky=paintSky(course), {road,lift,travel}=roadMesh(course);
   game.scene.addChild(sky.mesh);game.scene.addChild(road.mesh);game.scene.addChild(lift.mesh);
+  const bank=bankSignals(course),print=egretPrint();
+  const signals=[bank.posts,...bank.tails,print];
+  for(const signal of signals){signal.mesh.visible=false;game.scene.addChild(signal.mesh);}
   const water=createWater3D({width:460,depth:460,segments:36,roughness:.58,
     amplitude:.014,rippleStrength:.018,wavelength:8,speed:.54,clarity:0,reflectionSize:768});
   const mirrorMaterial=Array.isArray(water.material)?water.material[0]!:water.material;
@@ -464,6 +539,7 @@ export function createLandscape(game:Play3DGame,course:Course){
   game.scene.addChild(land);
   let reflectionFrame=0;
   return {
+    bank,egret:print.mesh,
     height(x:number,z:number){return field.heightAt(x,z);},
     raiseRamp(amount:number){
       const y=-travel*(1-amount);
@@ -476,7 +552,9 @@ export function createLandscape(game:Play3DGame,course:Course){
       water.update(dt);reflectionFrame++;
       if(!game.app.view?.paused&&(lakeFraming>.1||reflectionFrame%5===1))water.renderReflection(game.app.renderer,game.scene,game.camera.node);
     },
-    dispose(){for(const object of [sky.mesh,road.mesh,lift.mesh,land,water])object.removeFromParent();
+    dispose(){
+      for(const signal of signals){signal.mesh.removeFromParent();signal.dispose();}
+      for(const object of [sky.mesh,road.mesh,lift.mesh,land,water])object.removeFromParent();
       sky.dispose();road.dispose();lift.dispose();land.dispose();terrainMaterial.dispose();water.dispose();}
   };
 }

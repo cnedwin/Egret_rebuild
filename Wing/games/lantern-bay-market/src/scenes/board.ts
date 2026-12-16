@@ -3,7 +3,9 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData, BoardLayout } from '../data.ts';
 import type { GameState } from '../state.ts';
-import { canMergeAt } from '../rules/board.ts';
+import type { PrepPlan } from '../rules/prep.ts';
+import { buildPrepNote } from './prep-note.ts';
+import { canMergeAt, prepLanding } from '../rules/board.ts';
 import type { Action } from '../rules.ts';
 import { art, namedButtonArea, label, star } from './widgets.ts';
 
@@ -54,6 +56,44 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       }
     }
   },layer);
+  // One continuous sepia transfer on the empty porcelain, below every dish.
+  // The visual borrows the pavilions, skiff and moon from the street above.
+  // Keep it static and non-interactive; stock, hints and focus render later.
+  const transfer=game.sprite(g=>{
+    const glaze=0x91431d;
+    const ridge=(base:number,points:[number,number][],alpha:number)=>{
+      g.beginFill(glaze,alpha).moveTo(0,base);
+      for(const [u,v] of points)g.lineTo(u,v);
+      g.lineTo(400,base).lineTo(0,base).endFill();
+    };
+    g.beginFill(0xfffbde,.45).drawCircle(283,155,50).endFill();
+    ridge(244,[[0,156],[26,137],[54,166],[83,151],[96,168],[135,178],[182,213],
+      [234,205],[268,169],[309,203],[346,182],[400,133]],.075);
+    ridge(258,[[0,193],[60,225],[105,231],[143,214],[208,246],[264,240],
+      [347,199],[361,208],[400,181]],.09);
+    for(let t=0;t<4;t++){
+      const v=221-t*27, a=53-t*6;
+      g.beginFill(glaze,.19).moveTo(91-a,v-8).curveTo(69,v-2,91,v-26)
+        .curveTo(111,v-2,91+a,v-8).lineTo(91+a-9,v).lineTo(91-a+9,v).endFill();
+      g.beginFill(glaze,.13).drawRect(69+3*t,v,44-6*t,22).endFill();
+      g.beginFill(0xffedb4,.68).drawRect(80+t,v+3,4,14).drawRect(98-t,v+3,4,14).endFill();
+    }
+    g.lineStyle(2,glaze,.24).moveTo(91,120).lineTo(91,91).endFill().lineStyle();
+    g.beginFill(glaze,.21).moveTo(176,297).curveTo(212,308,266,293)
+      .lineTo(248,310).lineTo(193,310).lineTo(176,297).endFill();
+    g.beginFill(glaze,.18).moveTo(201,299).curveTo(213,263,242,298).lineTo(201,299).endFill();
+    g.lineStyle(1.8,glaze,.27).moveTo(247,279).lineTo(269,316).endFill();
+    for(let n=0;n<14;n++){
+      const v=264+n*8;
+      const u=282+Math.sin(n*3.8)*16, a=28+Math.sin(n*5)*21;
+      g.lineStyle(2,0xfff8da,.48).moveTo(u-a,v).lineTo(u+a,v).endFill();
+      g.lineStyle(1,glaze,.14).moveTo(90-a,v).lineTo(95+a,v).endFill();
+    }
+  },layer);
+  transfer.touchEnabled=false;
+  transfer.x=x;transfer.y=y;transfer.scaleX=width/400;transfer.scaleY=height/450;
+  const noteLayer=game.sprite(undefined,layer);
+  let prepNote:ReturnType<typeof buildPrepNote>|undefined;
   const contents=game.sprite(undefined,layer);
   const hints=game.sprite(undefined,layer);
   const matches=game.sprite(undefined,hints);
@@ -126,12 +166,12 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
   let elapsed=0, traceKey='';
   function pulseCell(i:number) {
     const root=faces[i]?.root;
-    if(!root||root.isDisposed||layer.isDisposed||game.reducedMotion)return;
+    if(!root||root.isDisposed||layer.isDisposed||game.reducedMotion||wing.settings.values.calm)return;
     root.scaleX=.77;root.scaleY=.77;
     const pop=feel('mergePop'), seconds=feel('mergeTime');
     game.tween(root).to({scaleX:pop,scaleY:pop},seconds*.44,'quadOut').to({scaleX:1,scaleY:1},seconds*.56,'quadOut');
   }
-  let semanticKey='';
+  let semanticKey='',noteKey='',free=false;
   function markMatches(from:number) {
     // Redraw the jade corners only when the board or the held item changes.
     const p=matches.graphics.clear();
@@ -154,11 +194,27 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       p.beginFill(0xffefb4).drawRect(stampX-4,stampY-1,8,2).drawRect(stampX-1,stampY-4,2,8).endFill();
     }
   }
-  function update(dt:number,selected:number,focusCell:number,guideAction:Action|null,guideText:string) {
+  function update(dt:number,selected:number,focusCell:number,guideAction:Action|null,guideText:string,plan:PrepPlan|null) {
     if(layer.isDisposed||!layer.parent||game.scope.signal.aborted)return;
     elapsed+=dt;
     const source=drag?.from ?? selected;
-    const inventory=source+'|'+state.board.join('.');
+    const showPlan=drag?null:plan;
+    const landing=showPlan && plan.step?.type==='generate'?prepLanding(state,selected):-1;
+    const inventory=source+'|'+state.board.join('.')+'|'+landing+'|'+state.activeChain;
+    if(showPlan&&!prepNote)prepNote=buildPrepNote(game,wing,noteLayer,data);
+    if(prepNote){
+      const key=inventory+'|'+focusCell;
+      if(showPlan && noteKey!==key) {
+        const cx=x+width/2,cy=y+height/2;
+        free=width>=290 && height>=115 && !state.board.some((id,i)=>{
+          if(!id && i!==selected && i!==focusCell && i!==landing)return false;
+          const p=cellCenter(i,b);
+          return Math.abs(p.x-cx)<144+b.cellWidth/2 && Math.abs(p.y-cy)<53+b.cellHeight/2;
+        });
+        noteKey=key;
+      }
+      prepNote(showPlan,guideText,free,landing<0?null:cellCenter(landing,b));
+    }
     const calm=game.reducedMotion || wing.settings.values.calm;
     if(semanticKey!==inventory) {
       semanticKey=inventory;
@@ -171,7 +227,10 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
         const action=i===source?'counter.deselect':held
           ?!id?'counter.moveHere':canMergeAt(state,data,source,i)?'counter.mergeHere':'counter.incompatible'
           :'counter.pick';
-        const name=where+' · '+value+' · '+wing.text(action);
+        const next=i===landing?wing.text('counter.landing',{
+          dish:data.items[data.generators[data.chains[state.activeChain].generator].item][wing.language]
+        })+' · ':'';
+        const name=where+' · '+value+' · '+next+wing.text(action);
         if(hit.label.text!==name)hit.label.text=name;
       });
     }
@@ -228,9 +287,11 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
         promptLabel.text=guideText;
         promptLabel.scaleX=Math.min(1,(promptWidth-16)/Math.max(1,promptLabel.width));
       }
-      const a=cellCenter(targets[0],b),d=cellCenter(targets[1],b),mx=(a.x+d.x)/2,my=(a.y+d.y)/2-31;
+      const a=cellCenter(targets[0],b),d=cellCenter(targets[1],b),mx=(a.x+d.x)/2;
+      // New ingredients often land in row one. Keep the hand off the ticket.
+      const side=Math.min(a.y,d.y)<y+48?1:-1, my=(a.y+d.y)/2+side*31;
       prompt.x=Math.max(x+promptWidth/2,Math.min(x+width-promptWidth/2,mx));
-      const positions=[Math.min(a.y,d.y)-58,Math.max(a.y,d.y)+54];
+      const positions=[Math.min(a.y,d.y)-69,Math.max(a.y,d.y)+69];
       const free=positions.find(cy=>cy>=y+14&&cy<=y+height-18&&
         !state.board.some((id,i)=>{
           if(!id)return false;
@@ -238,21 +299,24 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
           return Math.abs(tile.x-prompt.x)<promptWidth/2+24 && Math.abs(tile.y-cy)<39;
         }));
       prompt.visible=free!==undefined;
-      if(free!==undefined)prompt.y=free;
+      if(free!==undefined){
+        prompt.y=free;
+        prompt.scaleY=promptLabel.scaleY=free>Math.max(a.y,d.y)?-1:1;
+      }
       if(key!==traceKey) {
         const g=trace.graphics.clear();
         for(const p of [a,d]) {
           g.lineStyle(2.5,0xfff8ca,.95).drawRoundRect(p.x-26,p.y-23,52,46,8);
           g.lineStyle(1,0x9c6b32,.8).drawRoundRect(p.x-25,p.y-22,50,44,7);
         }
-        g.lineStyle(3,0x805233,.45).moveTo(a.x+7,a.y-18).curveTo(mx,my-1,d.x-7,d.y-18);
-        g.lineStyle(1.5,0xffe9a9,.97).moveTo(a.x+7,a.y-19).curveTo(mx,my-2,d.x-7,d.y-19);
+        g.lineStyle(3,0x805233,.45).moveTo(a.x+7,a.y+side*18).curveTo(mx,my+side,d.x-7,d.y+side*18);
+        g.lineStyle(1.5,0xffe9a9,.97).moveTo(a.x+7,a.y+side*19).curveTo(mx,my+side*2,d.x-7,d.y+side*19);
       }
       const q=calm ? .5 : (elapsed*.72)%1;
       glint.x=(1-q)*(1-q)*(a.x+7)+2*(1-q)*q*mx+q*q*(d.x-7);
-      glint.y=(1-q)*(1-q)*(a.y-19)+2*(1-q)*q*(my-2)+q*q*(d.y-19);
+      glint.y=(1-q)*(1-q)*(a.y+side*19)+2*(1-q)*q*(my+side*2)+q*q*(d.y+side*19);
       glint.alpha=.62+Math.sin(q*Math.PI)*.38;
-      hand.x=glint.x-12;hand.y=glint.y-10;
+      hand.x=glint.x-12;hand.y=glint.y+side*10;
     }
     traceKey=key;
     return prompt.visible;
@@ -261,7 +325,7 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     const face=faces[from]?.root;
     if(!face||layer.isDisposed||!layer.parent)return;
     const target=cellCenter(to,b);
-    if(game.reducedMotion){face.alpha=.65;return;}
+    if(game.reducedMotion||wing.settings.values.calm){face.alpha=.65;return;}
     const lift={x:(face.x+target.x)/2,y:Math.min(face.y,target.y)-17};
     game.tween(face).to(lift,.22,'quadOut').to(target,.2,'quadIn');
   }

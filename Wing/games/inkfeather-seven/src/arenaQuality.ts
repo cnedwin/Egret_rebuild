@@ -31,10 +31,21 @@ export function arenaQuality(g: Game, w: Wing, c: Content, island: Reflection, h
   const index = Math.min(ceiling, deviceTier);
   const governor = adaptiveTier(index, c.rules, ceiling);
   const originalResize = renderer.resizeToDisplaySize;
+  // Fine edges on the egret need more samples than the low-cost pond and
+  // shadow settings imply. Reserve a small independent budget on high-DPI
+  // phones. Never upscale an already throttled frame or supersample past DPR.
+  const touch = ceiling === 0 && !w.autoplay;
+  let detail = touch, seen = 0, late = 0;
   let cap = c.qualityTiers[index].pixelRatio;
   // World3D also adjusts resolution for transient load. Cap its public resize
   // request before allocation so it never resizes twice in a single frame.
   renderer.resizeToDisplaySize = function(ratio = globalThis.devicePixelRatio || 1) {
+    const canvas = renderer.canvas;
+    if (detail && ratio >= 1 && 'clientWidth' in canvas && canvas.clientWidth && canvas.clientHeight) {
+      const area = canvas.clientWidth * canvas.clientHeight;
+      const budget = Math.min(1.5, globalThis.devicePixelRatio || 1, Math.sqrt(700_000 / area));
+      if (budget > 1) return originalResize.call(this, budget);
+    }
     return originalResize.call(this, Math.min(ratio, cap));
   };
   let frames = 0, lowerings = 0, raisings = 0, lastTime = 0;
@@ -80,6 +91,15 @@ export function arenaQuality(g: Game, w: Wing, c: Content, island: Reflection, h
     const ms = lastTime ? now - lastTime : 0;
     lastTime = paused ? 0 : now;
     if (paused || !ms) return;
+    // Ignore isolated transitions. If at least one frame in six misses the
+    // target, revert once for this arena. No mid-fight resolution oscillation.
+    if (detail) {
+      if (ms > c.rules.qualityDropMs) late++;
+      if (++seen === 36) {
+        if (late >= 6) detail = false;
+        seen = late = 0;
+      }
+    }
     const old = governor.index, next = governor.update(ms);
     if (next !== old) {
       if (next < old) lowerings++;

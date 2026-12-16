@@ -1,9 +1,9 @@
 /** 把摇杆和羽翼按键转换为受岛岸约束的移动、冲刺和滑翔。 */
 import type { Content, Island } from './content.ts';
-import type { Point, Run } from './state.ts';
+import type { Enemy, Point, Run } from './state.ts';
 import type { CombatEvent } from './rules.ts';
 import { passive } from './artStats.ts';
-import { excludeWalls } from './navigation.ts';
+import { clearSegment, excludeWalls } from './navigation.ts';
 
 /** Stick axes are held levels, dash is a single down-edge, glide is a held level. */
 export interface MoveInput extends Point {
@@ -49,6 +49,37 @@ export function displace(p: Point, dx: number, dz: number, map: Island, margin: 
   }
 }
 
+export function dashTicks(c: Content): number {
+  return Math.max(1, Math.ceil(c.mobility.dashSeconds * c.rules.ticksPerSecond - 1e-8));
+}
+
+/** A lateral hit shifts the lane but must never turn or extend a locked charge. */
+export function rushRemaining(e: Enemy): number {
+  return Math.max(0, (e.targetX - e.x) * Math.sin(e.facing) + (e.targetZ - e.z) * Math.cos(e.facing));
+}
+
+/** Share the remaining rush lane between the turquoise cue and the counter.
+ * Include the radius at the far end, never the ground behind the attacker. */
+export function inRushLane(p: Point, e: Enemy, c: Content): boolean {
+  const dx = p.x - e.x, dz = p.z - e.z, fx = Math.sin(e.facing), fz = Math.cos(e.facing);
+  const along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+  const end = rushRemaining(e);
+  const reach = c.species[e.kind].reach!;
+  return end > 0 && along >= 0 && Math.abs(side) <= reach &&
+    (along <= end || (along - end) ** 2 + side ** 2 <= reach ** 2) && clearSegment(c.map, p, e, 0);
+}
+
+/** A counter advances only the charge currently filling. A new one starts at full duration. */
+export function rechargeDash(r: Run, c: Content, advance = 0): void {
+  if (!r.dashRechargeAt) return;
+  r.dashRechargeAt -= advance;
+  if (r.tick < r.dashRechargeAt) return;
+  r.dashCharges++;
+  const seconds = c.mobility.rechargeSeconds + passive(r, c, 'recharge');
+  r.dashRechargeAt = r.dashCharges < c.mobility.chargeCount
+    ? r.tick + Math.max(1, Math.ceil(seconds * c.rules.ticksPerSecond - 1e-8)) : 0;
+}
+
 export function moveHero(r: Run, c: Content, input: MoveInput, events: CombatEvent[]): void {
   const hz = c.rules.ticksPerSecond, m = c.mobility;
   const ticks = (seconds: number) => Math.max(1, Math.ceil(seconds * hz - 1e-8));
@@ -60,10 +91,7 @@ export function moveHero(r: Run, c: Content, input: MoveInput, events: CombatEve
     r.glideNeedsRelease = false;
     r.glideHoldTicks = 0;
   }
-  if (r.dashRechargeAt && r.tick >= r.dashRechargeAt) {
-    r.dashCharges++;
-    r.dashRechargeAt = r.dashCharges < c.mobility.chargeCount ? r.tick + ticks(m.rechargeSeconds + passive(r, c, 'recharge')) : 0;
-  }
+  rechargeDash(r, c);
   const beginDash = !!input.dash && r.tick >= r.dashUntil && r.dashCharges > 0;
   if (r.glideActive && (!held || beginDash || r.tick - r.glideStarted >= ticks(m.glideSeconds))) {
     r.glideActive = false;
@@ -85,7 +113,7 @@ export function moveHero(r: Run, c: Content, input: MoveInput, events: CombatEve
   if (beginDash) {
     r.dashes.push({ from: { x: r.x, z: r.z }, to: { x: r.x, z: r.z } });
     r.dashAngle = x || z ? Math.atan2(x, z) : r.facing;
-    r.dashUntil = r.tick + ticks(m.dashSeconds);
+    r.dashUntil = r.tick + dashTicks(c);
     r.dashImmuneUntil = r.tick + ticks(m.dashImmuneSeconds);
     r.dashCharges--;
     r.dashCount++;
@@ -107,7 +135,7 @@ export function moveHero(r: Run, c: Content, input: MoveInput, events: CombatEve
 
   const lastX = r.x, lastZ = r.z;
   if (dashing) {
-    const speed = m.dashMeters * hz / ticks(m.dashSeconds);
+    const speed = m.dashMeters * hz / dashTicks(c);
     r.vx = Math.sin(r.dashAngle) * speed;
     r.vz = Math.cos(r.dashAngle) * speed;
   } else {

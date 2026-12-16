@@ -77,6 +77,16 @@ export function stageSounds(game: PlayGame, accelerated: () => boolean) {
 
 export function setupAudio(game: PlayGame, wing: WingContext): void {
   for (const effect of rows<Cue>(wing, 'sounds')) game.sfx.define(effect.id, effect.recipe);
+  // A wooden clack and a rising string on the catch, then the open fifth
+  // rings through the held pose. Both follow the same effects bus as the steps.
+  game.sfx.define('pluck', [
+    {wave:'noise',from:1680,to:390,seconds:.032,volume:.2,decay:5},
+    {wave:'triangle',from:293,to:587,seconds:.18,volume:.37,decay:3}
+  ]);
+  game.sfx.define('flourish', [
+    {wave:'sine',from:880,to:880,seconds:.39,volume:.30,decay:4},
+    {wave:'sine',from:1323,to:1320,seconds:.28,volume:.17,decay:4}
+  ]);
   pits.get(game)?.dispose();
   const pit: Pit = { wing, songs: new Map(rows<Song>(wing,'music').map(s => [s.id,s])),
     sounds: new Map(), requested: '', line:0, dispose() {} };

@@ -4,6 +4,7 @@ import { data,enemyOf } from '../data.ts';
 import type { Point,Run } from '../state.ts';
 import { cream,gold,ink,mist,type } from './paper.ts';
 import { spriteSheetBatch } from './swarm.ts';
+import { beacons } from '../beacons.ts';
 import { effectTexture } from './effectTexture.ts';
 
 export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
@@ -21,6 +22,13 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
     faultBatch=spriteSheetBatch(game,warnings,scope.use(lease),data.rules.foeCap,undefined,true);
   });
   const lines=game.sprite(undefined,layer);
+  // During the sparse first tide an arrival can still be behind a HUD plate.
+  // Point to its real position until the body itself clears the plate.
+  const arrivals=Array.from({length:6},()=>game.sprite(g=>{
+    g.lineStyle(2,0x071928).beginFill(0xff9960)
+      .moveTo(9,0).lineTo(-6,-7).lineTo(-3,0).lineTo(-6,7).lineTo(9,0).endFill()
+      .lineStyle(1.5,0xffdf8b).moveTo(-10,-5).lineTo(-7,0).lineTo(-10,5).endFill();
+  },layer));
   const badge=game.sprite(undefined,game.ui);
   badge.x=480;badge.y=83;badge.visible=false;
   const words=type(game,'',0,0,15,cream,true,badge,'center');
@@ -28,7 +36,7 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
   const panel=game.sprite(undefined,currentMap),dot=game.sprite(g=>g.beginFill(gold).drawCircle(0,0,2.8).endFill(),currentMap);
   const m=data.map,maxW=m.width+(m.rings-1)*m.expandWidth,maxH=m.height+(m.rings-1)*m.expandHeight;
   const scale=Math.min(140/maxW,52/maxH);
-  let oldRing=0,until=0,clock=0;
+  let oldRing=0,until=0,clock=0,oldLights=-1;
   let origin:Point|undefined;
   const lanes=game.sprite(g=>{
     g.lineStyle(1.5,0xaff5df,.84);
@@ -54,7 +62,9 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
     const whale=r.bossSpawned&&!r.bossDefeated;
     currentMap.y=whale?141:96;badge.y=whale?463:83;
     if(badge.visible){badge.alpha=Math.max(0,Math.min(1,(until-clock)*3));badge.visible=clock<until;}
-    if(oldRing!==r.ring) {
+    const lights=Number(!!r.litAt[0])+2*Number(!!r.litAt[1])+4*Number(!!r.litAt[2])+8*Number(r.ember);
+    if(oldRing!==r.ring || oldLights!==lights) {
+      oldLights=lights;
       oldRing=r.ring;const g=panel.graphics.clear();
       g.lineStyle(1,0x7a7864,.72).beginFill(ink,.89).drawRoundRect(-48,-30,96,60,4).endFill();
       for(let i=m.rings;i>0;i--){
@@ -66,13 +76,31 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
       for(const landmark of data.landmarks.filter(l=>l.ring<=r.ring)) {
         g.beginFill(mist).lineStyle().drawRect(landmark.x*scale-1,landmark.y*scale-1,2,2).endFill();
       }
+      for(let i=0;i<beacons.length;i++){
+        const x=beacons[i].x*scale,y=beacons[i].y*scale;
+        const on=r.litAt[i]>0;
+        g.lineStyle(1.2,on?gold:r.ember?0xe2fff6:mist).beginFill(on?gold:ink)
+          .moveTo(x-3,y).lineTo(x,y-4).lineTo(x+3,y).lineTo(x,y+4).lineTo(x-3,y).endFill();
+      }
     }
     dot.x=r.x*scale;dot.y=r.y*scale;
     const g=lines.graphics.clear();
     faultBatch?.begin();
     g.lineStyle(1.35,0xffbd78,.9);
+    let count=0;
     for(const f of r.foes) {
       if(f.rank)continue;
+      if(r.wave===1 && r.foes.length<=18 && count<arrivals.length){
+        const x=f.x-game.view.x,y=f.y-game.view.y;
+        const top=x>740&&x<880?141:94;
+        const px=Math.max(23,Math.min(937,x)),py=Math.max(top,Math.min(485,y));
+        if((x-px)**2+(y-py)**2>16**2){
+          const mark=arrivals[count++];
+          mark.visible=true;mark.x=game.view.x+px;mark.y=game.view.y+py;
+          mark.rotation=Math.atan2(y-py,x-px)*180/Math.PI;
+          mark.alpha=f.telegraph>0?.67:.94;
+        }
+      }
       if(f.x<game.view.x-32 || f.x>game.view.x+992 || f.y<game.view.y-32 || f.y>game.view.y+572)continue;
       if(f.telegraph>0){
         const radius=enemyOf(f.kind).radius;
@@ -90,6 +118,7 @@ export function makeTideSignals(game:PlayGame,wing:WingContext,layer:Sprite) {
       }
     }
     g.endFill();
+    for(let i=count;i<arrivals.length;i++)arrivals[i].visible=false;
     faultBatch?.finish();
     for(const shot of r.shots) {
       if(shot.x<game.view.x-20 || shot.x>game.view.x+980 || shot.y<game.view.y-20 || shot.y>game.view.y+560)continue;

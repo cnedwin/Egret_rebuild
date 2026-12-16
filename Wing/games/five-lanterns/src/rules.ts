@@ -215,7 +215,7 @@ export function forecastCast(card:Card,who:Fighter,opponent:Fighter,side:Side) {
   resolveHits(card,ctx,preview);
   rememberCard(actor,card);
   if(actor.hp && target.hp) applyChill(card,ctx);
-  return {actor,target,preview};
+  return {actor,target,preview,effects:ctx.effects};
 }
 
 export function previewCardAgainst(card:Card,actor:Fighter,target:Fighter,side:Side):CardPreview {

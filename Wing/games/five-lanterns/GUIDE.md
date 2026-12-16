@@ -1,6 +1,12 @@
 # Lanterns of the Five · Egret Wing template
 
-## Playing and editing the 7.2.1 edition
+## The first exchange and cast preview
+
+Look for the folded gold egret above the title. Slide the fire bead up to move the earth bead aside. Release when the three rings light up, or drag out of the column and release to cancel. Tapping the fire bead changes the prompt for the second tap.
+
+Select a card you cannot afford. If a swap remains and a matching move is available, follow its arrow to collect the missing element.
+
+Select Spark to compare fire and enemy health before committing. Its base hit of 6 becomes 7 against the first metal opponent. The preview uses the live board without casting or drawing a refill.
 
 Slide the fire bead beneath the lantern upward, tap it and then the earth bead above it, or press ↑. The four beads come from the first live board. After the trails reach the wells, select the first fire card and play it. Fire drops from 4 to 1 and the opponent goes from 24 health to 17. A saved run can be resumed directly.
 
@@ -231,11 +237,12 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 14 test files with 59 tests and two helpers, `tests/project-data.ts` (loads the project's tables) and `tests/journey-fixture.ts`; they import only rules modules and data files. At this revision all 59 pass.
+**Rule tests.** `tests/` holds 15 test files with 66 tests and two helpers, `tests/project-data.ts` (loads the project's tables) and `tests/journey-fixture.ts`; they import only rules modules and local helpers.
 
 | File | Tests | Covers |
 | --- | ---: | --- |
 | `tests/balance.test.ts` | 1 | twelve seeded journeys (below) |
+| `tests/battle-preview.test.ts` | 7 | First clears, charging an unaffordable card, water targets, lethal hits, previews for all 15 cards and drag reversals |
 | `tests/board.test.ts` | 4 | the opening fire swap (fire 1 → 4), illegal swaps change nothing, a cross of five pays once, 100 seeds reshuffle to a playable board |
 | `tests/bonds.test.ts` | 9 | Blade and Ward on all nine pairs and its 1-metal floor, Chain only after a second batch (8 + 4), forecasts equal casts, bonds end with the turn, a version-2 save |
 | `tests/cards.test.ts` | 4 | Spark pays only its own element and hits the Smith for ×1.25, shared cast limit, ward expiry, piles kept whole, reshuffles only on a deal |

@@ -65,7 +65,7 @@ export function sceneArt(page:string, s:GameState, data:MarketData, cell=-1):str
     } else if(page==='decor') Object.values(data.decorations).forEach(row=>put(row.slot));
     else if(page==='food') dish(s.board[cell]);
     else if(page==='receipt' && s.receipt) {
-      put('ui-seal');
+      put('ui-seal','ui-xp',data.residents[s.receipt.customer].slot);
       s.receipt.needs.forEach(n=>dish(n.item));
     } else if(page==='feast' && s.feast) {
       put('finale-frame','pier-lamp-lit');

@@ -6,7 +6,7 @@ import type {RaceData} from './defaults.ts';
 import {angleDelta,clamp,projectCourse,sampleCourse,wrap,type Course} from './course.ts';
 import {driveAI,maxYawRate,rivalDriveFactor} from './ai.ts';
 
-export interface Drive {throttle:number; brake:number; steer:number;drift?:boolean;item?:boolean}
+export interface Drive {throttle:number; brake:number; steer:number;drift?:boolean;trim?:boolean;item?:boolean}
 export interface VehiclePose {x:number; y:number; z:number; yaw:number; speedMps:number; wheels:WheelContact[];cap?:number;push?:number}
 export interface ContactProvider {
   (car:CarState,drive:Drive,dt:number,candidate:VehiclePose):VehiclePose|void;
@@ -76,6 +76,7 @@ function rescue(race:RaceState,car:CarState,course:Course,data:RaceData) {
   const previous=(car.completedLaps+(car.nextGate===0?0:gates[car.nextGate-1]))*course.lengthM;
   const f=car.feature,layout=featuresFor(course),base=car.completedLaps*course.lengthM;
   let local=previous-base+.45;
+  delete f.bankWind;
   f.branch=false;f.gliding=false;f.lake=false;f.wingOpen=0;f.bankArmed=false;f.bankFallMps=0;f.lakeDetached=false;
   if(car.completedLaps===race.lapGoal-1){
     // A checkpoint may lie on the approach, or even in the unsupported part of the crossing.
@@ -98,7 +99,7 @@ function advanceVehicle(race:RaceState,car:CarState,course:Course,data:RaceData,
   const spin=(seat?.spinS??0)>0;
   if(spin)drive={...drive,steer:0,throttle:0,brake:0,drift:false};
   car.steer+=clamp(drive.steer-car.steer,-dt*r.steerRate,dt*r.steerRate);
-  driftStep(car,data,!!drive.drift,car.steer,dt,spin);
+  driftStep(car,data,!!drive.drift,car.steer,dt,spin,drive.trim);
   car.protectionS=Math.max(0,car.protectionS-dt);
   if(f.gliding){
     const landing=airborneStep(car,course,data,drive.steer,dt,seat?.pendingSpin,contact?.tyreRay);
@@ -293,7 +294,7 @@ export function raceReplay<T extends ContactProvider|undefined>(live:RaceState,c
         ![input.throttle,input.brake].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||
         !Number.isFinite(input.steer)||Math.abs(input.steer)>1||
         !Object.entries(input).every(([key,v])=>key==='look'?Number.isFinite(v)&&Math.abs(v)<=1:
-          key==='item'||key==='drift'?typeof v==='boolean':['throttle','brake','steer'].includes(key)))
+          key==='item'||key==='drift'||key==='trim'?typeof v==='boolean':['throttle','brake','steer'].includes(key)))
         throw Error('Invalid race input');
       if(copy.race.phase==='finished')coastAfterRace(copy.race,course,data,stepSeconds);
       else stepRace(copy.race,course,data,input,stepSeconds,copy.contacts);

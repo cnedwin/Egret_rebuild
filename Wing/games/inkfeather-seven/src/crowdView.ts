@@ -78,8 +78,8 @@ export function crowdView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content,
       const walk = foe.windup || foe.recoverUntil > run.tick ? 0 : Math.sin(time * gait + phase);
       const recoil = Math.max(0, (hitUntil.get(foe.id) ?? 0) - time) / .14;
       const attack = Math.max(0, (attackUntil.get(foe.id) ?? 0) - time) / .21;
-      const height = Math.abs(walk) * (hound ? .11 : .055) + recoil * .055;
-      const lean = hound ? (foe.windup ? -13 : foe.rushSpeed ? 10 : walk * 3) :
+      const height = Math.abs(walk) * (hound ? .11 : ant ? .031 : .055) + recoil * .055;
+      const lean = ant ? (foe.windup ? -12 : foe.rushSpeed ? 9 : walk*2.8) : hound ? (foe.windup ? -13 : foe.rushSpeed ? 10 : walk * 3) :
         guard ? (foe.windup ? -11 : foe.recoverUntil > run.tick ? 7 : 0) :
         behavior === 'archer' && foe.windup ? -7 : 0;
       const pitch = (lean + 8 * attack - 10 * recoil) * radians;

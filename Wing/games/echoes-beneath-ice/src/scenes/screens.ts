@@ -74,6 +74,19 @@ export function registerScreens(w:Wing) {
     subtitle.size=17;
     const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',40,185,18,0xb1e4f2);
     stepHint.size=16;
+    // An artist's seal over the sky. Keep the duellists and the menu clear.
+    const sign = g.sprite(p => {
+      p.beginFill(0x731f1b,.93).moveTo(831,20).lineTo(937,19).lineTo(936,54)
+        .lineTo(832,55).endFill();
+      p.lineStyle(1,0xffd7a2,.81).drawRect(835,23,97,28);
+      p.beginFill(0xffe5c4).moveTo(840,31).lineTo(848,35).lineTo(852,32)
+        .lineTo(861,28).lineTo(855,36).lineTo(848,41).lineTo(842,39).endFill();
+      p.lineStyle(1.4,0xffe5c4,.97).moveTo(847,39).curveTo(854,36,851,31)
+        .curveTo(852,27,862,32).moveTo(848,41).lineTo(842,45);
+    },g.ui);
+    sign.touchEnabled=false;
+    const maker=words(g,w.language==='zh'?'白鹭 7':'Egret 7',896,27,17,0xffebc9,true,'center');
+    maker.size=16;
     // Two sheets of snow at different speeds, each tiled vertically at a fixed cost.
     const snow=[0,1].map(depth=>{
       const sheet=g.sprite(p=>{

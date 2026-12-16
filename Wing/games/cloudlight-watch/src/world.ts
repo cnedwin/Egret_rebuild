@@ -4,18 +4,21 @@ import type { Game, Wing } from './data.ts';
 import {effectiveRank, type Content} from './content.ts';
 import type { Run } from './state.ts';
 import type { Fact } from './rules.ts';
-import { arrivalCamera, cameraFrame, finaleCamera, openingPlot, pickFramePlot, volleyCamera, whaleBearing, whaleCamera } from './camera.ts';
+import type { SitePreview } from './sitePreview.ts';
+import { arrivalCamera, cameraFrame, deploymentFrame, finaleCamera, openingPlot, pickFramePlot, volleyCamera, whaleBearing, whaleCamera } from './camera.ts';
 import type { VolleyShot } from './autoplay.ts';
 import { capePennants } from './islandTerrain.ts';
+import { poseCrystal } from './crystalTower.ts';
 import { shoreLights, whaleView } from './whaleView.ts';
 import {whaleFallPosition} from './boss.ts';
+import { skyReefs } from './skyReefs.ts';
 import { cloudSea } from './sky.ts';
 import { weaponView } from './weaponView.ts';
 import { crown } from './crownModels.ts';
 import { specialist } from './specialists.ts';
 import { specialistView } from './specialistView.ts';
 import * as m from './models.ts';
-import { contactShadow, groundContacts, harbourSignal, marchingShadows, rangeMarkers, statusMark } from './modelEffects.ts';
+import { signalPaths, commissioning, contactShadow, groundContacts, harbourSignal, marchingShadows, rangeMarkers, statusMark } from './modelEffects.ts';
 
 function at(body: PlayThing3D, x: number, y: number, z: number) {
     body.x = x;
@@ -60,6 +63,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     groundContacts(g,c);
     cloudSea(g);
     m.distant(g);
+    skyReefs(g);
     const broken = r.outcome === 'lost';
     const core = broken ? w.slot3d('crystal-broken',{width:2,height:1,depth:2,fallback:()=>m.crystal(g,true)}) : w.slot3d('crystal', { width: 2, height: 2.5, depth: 2, fallback: () => m.crystal(g, broken) });
     w.tag(core, { id: 'heart', label: w.text('coreHp'), role: 'objective' });
@@ -111,13 +115,14 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     const halo = g.cylinder(.98, .035, 0xedc574);
     halo.opacity = .25;
     const showRange=rangeMarkers(g);
+    const showPaths=signalPaths(g,c), showSeal=commissioning(g);
     const ordnance = weaponView(g,w);
     const specialists = specialistView(g,w);
     let t = 0, bearing:number|undefined, bearingOffset=0, manualOrbit=false;
     const fixedObstacles=[...gates,{x:0,z:0},...c.level.lamps.map(([x,z])=>({x,z})),
         ...(c.level.landscape==='cape'?capePennants.map(([x,z])=>({x,z})):[])];
     let playerOrbit={...r.camera},drawnFrame=cameraFrame(r.camera,title,c.level.lens);
-    function draw(dt: number, events: Fact[] = [], previewType=c.towers[0].id,volley?:VolleyShot) {
+    function draw(dt: number, events: Fact[] = [], previewType=c.towers[0].id,volley?:VolleyShot,sight?:SitePreview) {
         t += dt;
         const sweep = w.tune('bossSweep', c.tuning.bossSweep);
         const motion = battleMotion(w.settings.values.calm, g.reducedMotion);
@@ -126,7 +131,9 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         const viewpoint = lastGate
             ? {...r.camera, yaw: Math.atan2(lastGate[0],lastGate[1])*180/Math.PI-30, pitch:44, distance:34}
             : r.camera;
-        const player = cameraFrame(viewpoint,title || r.outcome !== 'playing',c.level.lens);
+        const player = r.selected && !title && r.outcome==='playing' && !w.autoplay && r.bossPhase!==1 && r.bossPhase!==4
+            ? deploymentFrame(c, viewpoint, c.waves[r.wave].groups.length>2)
+            : cameraFrame(viewpoint,title || r.outcome !== 'playing',c.level.lens);
         const arrival = r.bossPhase===1 && r.bossPose ? c.routes[r.bossPose.route] : null;
         liveFoes.clear();
         for(const foe of r.foes) liveFoes.set(foe.id,foe);
@@ -167,8 +174,10 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         core.visible=clearsWhale(0,0) && !(volley?.kind==='chain' && !calm && volley.points.some(p=>Math.hypot(p.x,p.z)<2.7));
         lights(motion.lamps(r.litLamps,falling,r.bossClock,c.rules.lightDelay),falling?r.bossClock:t,falling,calm);
         whale(dt,t,events,sweep,whalePosition??undefined);
-        core.rotationY = broken ? 0 : title ? 115+14*Math.sin(t*.63) : t * 13;
-        core.y = broken ? 0 : Math.sin(t * 2) * .045;
+        if (!broken && !poseCrystal(core,t,dt,calm,title,r.phase==='march',events.some(e=>e.kind==='leak'))) {
+            core.rotationY = title ? 115+14*Math.sin(t*.63) : t * 13;
+            core.y = Math.sin(t * 2) * .045;
+        }
         const selected = plotById.get(r.selected);
         const next = selected ?? (!r.towers.length ? recommended : undefined);
         halo.visible = !!next && r.outcome==='playing';
@@ -194,7 +203,9 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         }
         const rangePlot=title?undefined:selected;
         const selectedTower=rangePlot && r.towers.find(tower=>tower.plot===rangePlot.id);
-        const radius=rangePlot?effectiveRank(c,selectedTower??{type:previewType,level:1},r.research).range:0;
+        const radius=sight?.range ?? (rangePlot?effectiveRank(c,selectedTower??{type:previewType,level:1},r.research).range:0);
+        showPaths(sight);
+        showSeal(dt,calm,plotById.get(events.find(e=>e.kind==='build')?.plot));
         showRange(rangePlot,radius);
         gateSignal.forEach(b=>b.visible=false);
         for (const gate of gates) {
@@ -231,7 +242,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                 shade.scaleZ=1.64;
                 shade.rotationY=Math.atan2(shadowX,shadowZ)*180/Math.PI;
                 collars.set(p.id,[]);
-                if (events.some(e => e.kind === 'build' && e.plot === p.id)) {
+                if (!calm && events.some(e => e.kind === 'build' && e.plot === p.id)) {
                     b.scaleY = .08;
                     g.tween(b).to({ scaleY: 1.13 }, .21, 'quadOut').to({scaleY:1},.12,'quadOut');
                     g.burst(p.x,.38,p.z,{color:0xffd460,count:12});
@@ -399,5 +410,5 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     }
     draw(0);
     if(title)prepareHarbour(g);
-    return { draw, plots, core, pick:(x:number,y:number)=>pickFramePlot(drawnFrame,c.plots,x,y,c.level.lens) };
+    return { draw, plots, core, frame:()=>drawnFrame, pick:(x:number,y:number)=>pickFramePlot(drawnFrame,c.plots,x,y,c.level.lens) };
 }

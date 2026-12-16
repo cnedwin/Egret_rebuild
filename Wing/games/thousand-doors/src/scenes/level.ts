@@ -5,7 +5,9 @@ import type { PlayButton, Sprite } from '@egret/2d';
 import { beginPlay, enemyPoint, fireEncore, fireShot, trajectoryInfo, initializeFront, nudgeAim, selectTube, setAim } from '../rules.ts';
 import { gameRows, countText, countWord,feel, content } from '../data.ts';
 import { state } from '../state.ts';
-import { keeperLine, speakKeeper, music, sound } from '../audio.ts';
+import { keeperLine, speakKeeper, music, sound, drumSound } from '../audio.ts';
+import { strikeDrum } from '../projectiles.ts';
+import { firePad, mountSaluteDrum } from './salute-drum.ts';
 import { save, resume, unfinishedSave } from '../persistence.ts';
 import { cartouche, drawStreet, label } from './street.ts';
 import { makeStreetPhysics } from './physics.ts';
@@ -106,11 +108,12 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   cartouche(game,225,messageBase,422,23);
   const helper=label(game,'',225,messageBase,16);
   const lesson=firstWatchGuide(game,w,!w.autoplay && !front);
-  const firstMessage=()=>lesson.message() || (fullSalute?w.text('rowSalute',{n:countWord(rules.maxBounces,w.language)}):speaking>0?keeperLine(w,'start'):
+  const drum=!front && !w.autoplay?mountSaluteDrum(game,w,beat):null;
+  const firstMessage=()=>drum?.message() || lesson.message() || (fullSalute?w.text('rowSalute',{n:countWord(rules.maxBounces,w.language)}):speaking>0?keeperLine(w,'start'):
     state.ammoSpent===0?w.text('hintCorridor'):front?w.text('hintDrag'):w.text('currentTube',{name:tubeName(w)}));
   helper.text=firstMessage();
   const mountFire=()=>w.ui.button(w.text(resumed||savedAtGate?'continue':'fire'),
-    {x:354,y:665,width:168,height:76,size:24,role:'primary'},savedAtGate?continueAtGate:fire);
+    {...firePad,size:24,role:'primary'},savedAtGate?continueAtGate:fire);
   let primary=front?undefined:mountFire();
   let locale=w.language, wording=aimWords(w);
   const angleValue=()=>Math.round(state.aimAngle)+'°';
@@ -200,7 +203,10 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
         !!mark.continues,mark.points.length,mark.bounces??0);
       art.weapon(mark);
     },
-    bounce:art.bounce,
+    bounce(p,obstacle,face) {
+      drum?.contact(p,face);
+      art.bounce(p,obstacle,face);
+    },
     bloom:art.bloom,
     corridor:art.corridor,
     salvo(_p,rowY,face) {
@@ -275,6 +281,12 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     save(w,'level');
     return true;
   }
+  function beat() {
+    if(disposed || transitioning || w.pause.paused || drum?.cue()!=='open' || !strikeDrum()) return;
+    art.beat();
+    drumSound(game);
+    save(w,'level');
+  }
   function fire() {
     if(!ready()) return;
     if(resumed) { transitioning=true; dispose(); resume(game,w); return; }
@@ -334,10 +346,17 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   // a direction; the visible launch control or a second tap on the desk commits it. Returning a
   // drag to its origin cancels it. Native buttons own their own pointer presses.
   function controls(dt:number) {
-    if(!ready()) {grab=null;return;}
+    const canFire=ready();
+    if(!canFire && drum?.cue()!=='open') {cancelGrab();return;}
     const keys=game.keys;
     const semantic=readerHasFocus();
-    if(!semantic && (keys.pressed('space')||keys.pressed('pad:a')||keys.pressed('enter'))) {fire();return;}
+    const pressed=!semantic && (keys.pressed('space')||keys.pressed('pad:a')||keys.pressed('enter'));
+    if(!canFire) {
+      cancelGrab();
+      if(pressed) beat();
+      return;
+    }
+    if(pressed) {fire();return;}
     const axis=semantic?0:keys.axis().x;
     if(Math.abs(axis)>.12) {
       const side=axis<0?-1:1;
@@ -446,19 +465,28 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
       } else world.advance(preview.slowFlight()?preview.seconds(real,game.timeScale):dt);
     }
     flutter(dt);
-    art.update(preview.slowFlight()?preview.seconds(real,game.timeScale):dt,real);
+    // 仅借实际拖距做蓄势，松手条件、角度和弹速仍由原输入及物理步决定。
+    const pull=grab?.wasDrag?Math.hypot(game.pointer.x-grab.x,game.pointer.y-grab.y)/rules.dragThreshold:0;
+    art.update(preview.slowFlight()?preview.seconds(real,game.timeScale):dt,real,pull);
     updateRack();
     const canFire=ready();
     lesson.draw(canFire);
     const angle=angleValue();
     if(angleLabel.text!==angle) angleLabel.text=angle;
     warning.visible=!front && state.enemies.some(enemy=>enemyPoint(enemy).y>=threshold-rules.rowPitch);
-    const stamp=[w.language,state.turn,state.phase,canFire].join('/');
+    drum?.update(real);
+    const cue=drum?.cue();
+    const stamp=[w.language,state.turn,state.phase,canFire,cue].join('/');
     if(stamp!==previousDisplay) {
       previousDisplay=stamp;
       for(const knob of knobs) knob.alpha=canFire?1:.5;
       if(turn) turn.text=w.text('turn',{n:state.turn});
       if(grab===null) helper.text=firstMessage();
+      if(drum && primary) primary.sprite.visible=cue!=='open' && cue!=='locked';
+      if(hints && !hintEnded) {
+        const action=drum && cue==='open'?drum.action:canFire?w.text('fire'):'';
+        hints.set(action?[{action,key:'space',pad:'a',touch:cue==='open'?action:w.text('hintRelease')}]:[]);
+      }
       if(!front && !canFire) {
         primary?.disable(blockReason());
       } else if(primary) {

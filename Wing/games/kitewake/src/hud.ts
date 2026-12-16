@@ -13,8 +13,23 @@ import type { LakeLanding } from './race-features.ts';
 
 export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const ink=0x162e37, cream=0xfff4db, gold=0xffc873, pale=0xc5d9d4;
+  // Fixed silk backplates share the menu's hem. Build them once, independently of the changing readouts.
   function panel(x:number,y:number,width:number,height:number){
-    const p=game.rect(x,y,width,height,ink,game.ui);p.alpha=0.90;return p;
+    const l=-width/2, t=-height/2, r=-l, b=-t;
+    const cut=Math.min(height*.16,9);
+    const p=game.sprite(g=>{
+      g.lineStyle(1,0xffe093,.76).beginLinearGradientFill(l,t,r,b,[
+        {offset:0,color:0x0b2c38},{offset:.9,color:0x164344},{offset:1,color:0x123638}
+      ]).moveTo(l,t).lineTo(r,t).lineTo(r,b-cut).lineTo(r-cut,b).lineTo(l,b).lineTo(l,t).endFill();
+      g.lineStyle(1.5,gold,.87).moveTo(r-cut*2.5,b-4).lineTo(r-cut-2,b-4)
+        .lineTo(r-4,b-cut-2).lineTo(r-4,b-cut*2.5);
+      if(height>50){
+        g.lineStyle().beginFill(0xd85532).moveTo(l+2,t+2).lineTo(l+15,t+2)
+          .lineTo(l+2,t+15).lineTo(l+2,t+2).endFill();
+      }
+    },game.ui);
+    p.x=x;p.y=y;p.alpha=.9;p.touchEnabled=false;
+    return p;
   }
   function label(words:string,x:number,y:number,size:number,color=cream,bold=false,
                  align:'left'|'right'|'center'='left') {
@@ -119,6 +134,14 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const leftPad=panel(67,386,104,38),rightPad=panel(893,386,104,38);
   const left=label(wing.text('turnLeft'),67,374,20,gold,true,'center');
   const right=label(wing.text('turnRight'),893,374,20,gold,true,'center');
+  // Repeat the live charge under the drifting thumb. The brighter end of each
+  // segment reaches the seam at exactly the same instant as the speedometer.
+  const thumbFire=tiers.map((tier,i)=>{
+    const fill=game.rect(741+32*i,429,29,5,parseInt(tier.color.slice(1),16),game.ui);
+    fill.visible=false;
+    return fill;
+  });
+  const turnMarks=[-1,1].map(side=>({side,bar:game.rect(side<0?67:893,401,88,4,gold,game.ui)}));
   const modePanel=panel(112,518,196,28);
   const mode=label('',108,505,18,pale,true,'center');
   const toolBox=panel(655,463,108,76), tool=label('',655,451,18,cream,true,'center');
@@ -178,6 +201,22 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     const line=game.rect(side<0?50:910,y,90+(i%3)*17,2,i%3===0?0x6dded1:0xffdb93,game.ui);
     line.rotation=side*Math.atan2(y-269,430)*180/Math.PI;line.visible=false;return line;
   });
+  // A short, directional lacquer chip stays outside the driving line and the pedals.
+  const chips=[-1,1].map(side=>{
+    const mark=game.sprite(p=>{
+      p.beginFill(0x672d26).moveTo(0,-62).lineTo(36,0).lineTo(0,62).endFill();
+      p.beginFill(0xff773f).moveTo(0,-54).lineTo(30,0).lineTo(0,54).endFill();
+      p.beginFill(0xffebae).moveTo(0,-27).lineTo(19,0).lineTo(0,27).endFill();
+      p.beginFill(gold).moveTo(34,-23).lineTo(50,0).lineTo(34,23).lineTo(42,0).endFill();
+    },game.ui);
+    mark.x=side<0?0:960;mark.y=269;mark.scaleX=-side;
+    mark.touchEnabled=false;mark.visible=false;
+    return {side,mark};
+  });
+  let impactSide=0,impactLeft=0;
+  function impact(side:number,wall:boolean){
+    impactSide=side;impactLeft=wall?.36:.22;
+  }
   let shownGate=-1, shownPosition=-1, shownCount='';
   function accent(target:ReturnType<typeof label>, strength:number) {
     if(game.reducedMotion) return;
@@ -235,13 +274,25 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     }
     gas(touch&&!automatic);brake(touch);drift(touch);modePanel.visible=mode.visible=left.visible=right.visible=leftPad.visible=rightPad.visible=touch;
     mode.text=wing.text(automatic?'autoGas':'manualGas');
+    for(const {side,bar} of turnMarks){
+      bar.visible=touch&&car.steer*side>.03;
+      bar.scaleX=Math.min(1,Math.abs(car.steer)*1.65);
+    }
+    for(const {side,mark} of chips){
+      mark.visible=driving&&impactLeft>0&&(!impactSide||impactSide===side);
+      mark.alpha=game.reducedMotion?.82:Math.min(1,impactLeft*7);
+    }
+    impactLeft=Math.max(0,impactLeft-realDt);
     const best=car.finishMs===null && f && f.driftBoostS>0 ? f.lastTier : 0;
-    for(const {base,glow,x,tier,previous} of fireGauge){
+    for(const [i,{base,glow,x,tier,previous}] of fireGauge.entries()){
       base.visible=car.finishMs===null && (f.chargeS>0 || best>0);
       const amount=f.chargeS>0?clamp((f.chargeS-previous)/Math.max(.001,tier.thresholdS-previous),0,1):
         tier.tier<=best?1:0;
       glow.visible=base.visible&&amount>0;
       glow.scaleX=amount;glow.x=x+28*amount;
+      const thumb=thumbFire[i];
+      thumb.visible=touch&&glow.visible;
+      thumb.scaleX=amount;thumb.x=741+32*i-14.5*(1-amount);
     }
     const layout=featuresFor(session.course);
     const toFork=layout.branchStart-wrap(car.stationM,session.course.lengthM);
@@ -316,13 +367,16 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     waterAlert.visible=driving&&f.gliding&&landing?.kind==='water';
     waterWarning.visible=waterAlert.visible;
     effect.text=!driving?'':seat && seat.spinS>0?wing.text('spinHit'):
-      f.gliding||landingLeft>0?wing.text(f.gliding?'flightMetres':'landedMetres',{n:Math.floor(f.glideDistanceM)}):best?wing.text('surge',{n:best}):
+      f.gliding||landingLeft>0?wing.text(f.gliding?'flightMetres':f.tailwindLanding?'bankTailwind':'landedMetres',{n:Math.floor(f.glideDistanceM)}):best?wing.text('surge',{n:best}):
       seat?.shieldS>0?wing.text('guardReady'):seat?.decoyS>0?wing.text('decoyReady'):seat?.boostS>0?wing.text('reedBoost'):
       f?.driftTier?wing.text('charge',{n:f.driftTier}):f?.stripBoostS>0?wing.text('tailwind'):'';
     const flightReadout=f.gliding||landingLeft>0;
     effectPlate.x=effect.x=flightReadout?(english?163:145):480;
     // In flight the readout sits over the speed panel; on a touch screen above the left turn key, not over it.
-    effectPlate.y=flightReadout?(touch?345:411):98;
+    const itemReadout=seeking || !!rear;
+    // Clear the residual boost bars at y=418 on the first frames off the lip.
+    effectPlate.y=flightReadout?(touch?345:itemReadout?327:387):98;
+    effect.scaleX=Math.min(1,(english?282:237)/Math.max(1,effect.width));
     effect.y=effectPlate.y-16;
     effect.visible=effectPlate.visible=effectPlateUp(true);
     const cup=session.run&&session.data.cups.find(c=>c.id===session.run?.cupId);
@@ -358,5 +412,5 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
       if(bar)bar.set(list);else bar=game.hints(list);
     }
   }
-  return {draw,learnedCast,ready:Promise.all(loads).then(()=>{}),lastLap(){noticeLeft=.8;},dispose(){active=false;bar?.dispose();}};
+  return {draw,impact,learnedCast,ready:Promise.all(loads).then(()=>{}),lastLap(){noticeLeft=.8;},dispose(){active=false;bar?.dispose();}};
 }

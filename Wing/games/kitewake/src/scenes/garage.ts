@@ -45,7 +45,7 @@ export function registerGarage(wing:Wing) {
   let preview:ReturnType<typeof createKart> | undefined;
   let focused=0, padDirection=0, confirmHeld=false, backHeld=false, ready=false;
   let wheelInput=0, tapDirection=0, tapTime=0, maxTurn=0;
-  let displayTime=0, spinDemo=0;
+  let displayTime=0;
   let changeRibbon:(()=>void)|undefined, ribbonHeld=false, viewingTail=false;
   let readAngle:PlayText;
   const displayYaw=-.075;
@@ -57,7 +57,7 @@ export function registerGarage(wing:Wing) {
       const screen=w.scenes.scope.signal;
       ready=false; stepSelection=undefined; launch=undefined; testWheel=undefined;
       changeRibbon=undefined;viewingTail=!!session.profile.equippedRibbon;ribbonHeld=Boolean(game.keys.gamepad()?.value(3));
-      focused=0; padDirection=0; wheelInput=0; tapDirection=0; tapTime=0;displayTime=0;spinDemo=0;viewYaw=displayYaw;
+      focused=0; padDirection=0; wheelInput=0; tapDirection=0; tapTime=0;displayTime=0;viewYaw=displayYaw;
       confirmHeld=Boolean(game.keys.gamepad()?.value(0)); backHeld=Boolean(game.keys.gamepad()?.value(1));
       playMood(game,'shed');
       game.look({ background:0xd37a42,sky:0xfff2da,ground:0x586879,light:1.04,sun:0xffd098,sunFrom:[-3,4,4],sunIntensity:1.65,fog:.018 });
@@ -291,13 +291,10 @@ export function registerGarage(wing:Wing) {
       wheelInput+=clamp(target-wheelInput,-dt*5,dt*5);
       const degrees=Math.round(wheelInput*maxTurn);
       readAngle.text=(degrees<0?'‹ ':degrees>0?'› ':'')+Math.abs(degrees)+'°';
-      if(!game.reducedMotion){
-        if(target===0 && wheelInput===0)displayTime+=dt;
-        spinDemo+=dt*1.35;
-      }
+      if(!game.reducedMotion && target===0 && wheelInput===0)displayTime+=dt;
       const viewTarget=(viewingTail||focused===2) && !target && !wheelInput?-2.233:displayYaw;
       viewYaw+=(viewTarget-viewYaw)*(game.reducedMotion?1:1-Math.exp(-dt*7));
-      preview?.pose(.15,0,.35,viewYaw+.11*Math.sin(displayTime*.45),0,0,0,-wheelInput*maxTurn,[spinDemo,spinDemo,spinDemo*.88,spinDemo*.88],displayTime,4);
+      preview?.pose(.15,0,.35,viewYaw+.11*Math.sin(displayTime*.45),0,0,0,-wheelInput*maxTurn,undefined,displayTime);
     }
   });
 }

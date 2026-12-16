@@ -1,6 +1,8 @@
 import type { Input } from '../state.ts';
 
 export const AIM_TRIGGER = .84;
+// The held trigger and the drawn button must share a hit area.
+export const triggerArea={x:706,y:284,width:101,height:76};
 type Axis = { x: number; y: number };
 export const northOfferArea=(touch:boolean)=>touch?{x:143,y:247,width:249,height:76}:{x:151,y:179,width:250,height:76};
 export function insideControl(p:Axis,b:{x:number;y:number;width:number;height:number}){

@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/cloudlight-watch/src/crystalTower.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/harbourArt.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/sitePreview.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/src/skyReefs.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/harbour.test.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/cloudlight-watch/tests/sitePreview.test.ts",
+      "originRole": "First-party Egret Wing cloudlight-watch playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/riposte-guide.test.ts",
+      "originRole": "First-party Egret Wing echoes-beneath-ice playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/battle-preview.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/gate-tools.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/lantern-ink.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/original-print.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/src/scenes/relay.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/battle-preview.test.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/lanterns.test.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/tests/original-print.test.ts",
+      "originRole": "First-party Egret Wing five-lanterns playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/checks/swarm.test.mjs",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/beacons.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/beaconView.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/crossingArt.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/harborPrint.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/swarmSkin.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/src/scenes/waterfront.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/fogharbor-lamplighter/tests/beacons.test.ts",
+      "originRole": "First-party Egret Wing fogharbor-lamplighter playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/src/frontispiece.ts",
+      "originRole": "First-party Egret Wing inkfeather-seven playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/src/ink-beasts.ts",
+      "originRole": "First-party Egret Wing inkfeather-seven playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/src/ink-surface.ts",
+      "originRole": "First-party Egret Wing inkfeather-seven playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/src/moyu.ts",
+      "originRole": "First-party Egret Wing inkfeather-seven playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/tests/riposte.test.ts",
+      "originRole": "First-party Egret Wing inkfeather-seven playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/tests/autoplay.test.ts",
+      "originRole": "First-party Egret Wing kitewake playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/ink-branch.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/poem-scroll.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/river-crane.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lamplit-verse/src/scenes/river-landscape.ts",
+      "originRole": "First-party Egret Wing lamplit-verse playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/rules/prep.ts",
+      "originRole": "First-party Egret Wing lantern-bay-market playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/prep-note.ts",
+      "originRole": "First-party Egret Wing lantern-bay-market playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/steamer.ts",
+      "originRole": "First-party Egret Wing lantern-bay-market playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/tests/prep-plan.test.ts",
+      "originRole": "First-party Egret Wing lantern-bay-market playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/bellSpire.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/patrolArt.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/quayForm.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/rainGear.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/boarding-pass.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/scenes/field.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/signals.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/src/sim/time-step.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/last-fogbell/tests/cable.test.ts",
+      "originRole": "First-party Egret Wing last-fogbell playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/paper-stage.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/performer.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/playbill.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/scenes/shadow-thread.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/src/silk-lift.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/stitch-of-light/tests/silk-lift.test.ts",
+      "originRole": "First-party Egret Wing stitch-of-light playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/paper-beats.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/chime-cuts.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/folded-cast.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/gate-mark.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/keeper-paper.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/paper-cuts.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/salute-drum.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/slip-ink.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/slip-pairings.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/tests/drum.test.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/tests/paper-beats.test.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/tests/print-replacement.test.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/tests/slip-pairings.test.ts",
+      "originRole": "First-party Egret Wing thousand-doors playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/exposure.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/harbor.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/original-print.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/paper-wake.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/scenes/tide-glass.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/src/turn-preview.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/exposure.test.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/original-print.test.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/tidelight/tests/turn-preview.test.ts",
+      "originRole": "First-party Egret Wing tidelight playable template source and behavior checks. Original code developed with OpenAI Codex assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

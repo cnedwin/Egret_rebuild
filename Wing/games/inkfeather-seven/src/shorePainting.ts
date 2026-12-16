@@ -291,7 +291,8 @@ export function paintShingle(game: Play3DGame, rx: number, rz: number, lakeX: nu
 /** Pale, dry impressions from the original hand-painted atlas. Four uneven
  * banks of silt follow the lake; on the other island the snow blows across the
  * flagstones. All impressions share one static draw beneath the combat ink. */
-export function paintGroundStrokes(game:Play3DGame,url:string | null,rx:number,rz:number,lakeX:number,lakeZ:number) {
+export function paintGroundStrokes(game:Play3DGame,url:string | null,rx:number,rz:number,lakeX:number,lakeZ:number,
+  bamboo: ReadonlyArray<readonly [number, number, number, number]> = []) {
   const snow = lakeX === 0, positions:number[]=[], uvs:number[]=[], indices:number[]=[];
   let seed = snow ? 92163 : 84613;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296;};
@@ -323,6 +324,19 @@ export function paintGroundStrokes(game:Play3DGame,url:string | null,rx:number,r
     const span=1.4+4.3*random()**1.4;
     if(i%3===0) impression(x,z,span,span*(.15+.31*random()),angle+(i%2)*Math.PI,8+i%2);
     if(i%2===0) impression(x+.4,z-.2,span*1.7,span*.69,angle,i%5);
+  }
+  // Anchor each stand to the sand. Stems and leaf fans follow the key light
+  // in world space and share the shore atlas, including on shadowless phones.
+  for (const [x, z, size, angle] of bamboo) {
+    impression(x, z, size * 2.4, size * 1.1, .08, 1);
+    impression(x, z, size * 1.8, size * .72, -.13, 3);
+    for (const stem of [-1, 0, 1]) {
+      const length = size * (4.6 - Math.abs(stem) * .85);
+      const theta = -.49 + stem * .14 + Math.sin(angle * Math.PI / 180) * .08;
+      const dx = Math.cos(theta) * length, dz = Math.sin(theta) * length;
+      impression(x + dx * .5, z + dz * .5, length, size * .28, theta, 8);
+      impression(x + dx * .86, z + dz * .86, size * 2, size * 1.16, theta + stem, 2 + stem);
+    }
   }
   const geo=createGeometry3D({positions,uvs,indices});
   const mat=createUnlitMaterial3D({side:'double',alphaMode:'blend',depthWrite:false,opacity:snow?.27:.38});

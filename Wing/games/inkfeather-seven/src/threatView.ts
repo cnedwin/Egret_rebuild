@@ -1,6 +1,7 @@
 import { createGeometry3D, createUnlitMaterial3D, InstancedMesh3D, type Play3DGame } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { isBossKind, type Content } from './content.ts';
+import { dashTicks, inRushLane, rushRemaining } from './movement.ts';
 import type { CombatEvent } from './rules.ts';
 import type { Enemy, Run } from './state.ts';
 // All enemy warnings use paper over graphite. Thin contrasting insets survive both
@@ -32,7 +33,7 @@ function strokes() {
   function make() { return createGeometry3D({ positions, colors }); }
   return { tri, flat, band, arc, make, black, grey, white };
 }
-function arrow() {
+function arrow(ready = false) {
   const s = strokes();
   // Keep the two sides of the marked bite visible through the player. A dry
   // centre and tapered barbs show the rush direction on both sand and stains.
@@ -44,6 +45,14 @@ function arrow() {
   for (let i=0;i<4;i++) {
     const z=.15+i*.15;
     s.flat(-.065,z,.065,z,0,z+.10,s.black);
+  }
+  if (ready) {
+    // A second, hooked pair of barbs opens sideways to signal the exit.
+    // Shape and contrast carry the cue even without the turquoise accent.
+    for (const side of [-1,1]) {
+      s.flat(side*.09,.12,side*.51,.54,side*.31,.78,s.black,.005);
+      s.flat(side*.13,.18,side*.43,.55,side*.30,.69,s.white,.008);
+    }
   }
   return s.make();
 }
@@ -181,8 +190,10 @@ function reedThrust() {
 export function threatView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content, r: Run) {
   const scope = w.scenes.scope;
   const material = scope.use(createUnlitMaterial3D({ vertexColors: true, side: 'double', fog: false }));
+  const counterMaterial = scope.use(createUnlitMaterial3D({ color: 0x2ef7d7, vertexColors: true, side: 'double', fog: false }));
+  const counterTicks = dashTicks(c);
   const unit = 128;
-  function batch(geo: ReturnType<typeof createGeometry3D>, name: string) {
+  function batch(geo: ReturnType<typeof createGeometry3D>, name: string, ink = material) {
     const geometry = scope.use(geo), pages: InstancedMesh3D[] = [];
     let used = 0;
     return {
@@ -191,7 +202,7 @@ export function threatView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
         const page = Math.floor(used / unit), index = used % unit;
         let mesh = pages[page];
         if (!mesh) {
-          mesh = new InstancedMesh3D(geometry, material, unit);
+          mesh = new InstancedMesh3D(geometry, ink, unit);
           mesh.name = name;
           mesh.castShadow = mesh.receiveShadow = mesh.pickable = mesh.frustumCulled = false;
           pages.push(g.scene.addChild(mesh));
@@ -209,10 +220,11 @@ export function threatView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     };
   }
   const arrows = batch(arrow(), 'Locked rush'), sights = batch(aim(), 'Ink string'), lanes = batch(lane(), 'Twin strokes'), guard = batch(circle(false), 'Guard seal'), paper = batch(circle(true), 'Burst seal'), projectiles = batch(bolt(), 'Elevated ink shafts');
+  const counters = batch(arrow(true), '回翎斩 · 扑线', counterMaterial);
   const tiles = batch(roofTile(), 'Eave tiles'), breakers = batch(movingWave(), 'Breakers either side of clear water');
   const bossLines = batch(bossRails(), 'Boss brush lanes');
   const stones = batch(fallingStone(), 'Falling inkstones'), thrusts = batch(reedThrust(), 'Reed strike fibres');
-  const batches = [arrows, sights, lanes, guard, paper, projectiles, tiles, breakers, bossLines, stones, thrusts];
+  const batches = [arrows, counters, sights, lanes, guard, paper, projectiles, tiles, breakers, bossLines, stones, thrusts];
   const soundReady = new Map<string, number>();
   let clock = 0, splashBudget = 4;
   function sound(key: string, e: CombatEvent, volume: number, gate = .18) {
@@ -338,7 +350,7 @@ export function threatView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     for (const b of batches)
       b.reset();
     for (const e of r.enemies) {
-      if (e.windup <= 0)
+      if (e.windup <= 0 && !e.rushSpeed)
         continue;
       const s = c.species[e.kind];
       if (isBossKind(c, e.kind)) {
@@ -347,8 +359,11 @@ export function threatView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
           Math.max(0, Math.min(1, 1 - e.windup / Math.max(1, e.bossTellTicks ?? e.windup))), false);
       }
       else if (s.behavior === 'hound' || (s.behavior === 'ant' && e.rushSpeed)) {
-        const dx = e.targetX - e.x, dz = e.targetZ - e.z;
-        arrows.add(e.x, .083, e.z, Math.atan2(dx, dz), s.reach! * 2, Math.hypot(dx, dz));
+        const length = rushRemaining(e);
+        if (length > 0) {
+          const ready = e.windup <= counterTicks && r.tick >= r.dashUntil && r.dashCharges > 0 && inRushLane(r, e, c);
+          (ready ? counters : arrows).add(e.x, .083, e.z, e.facing, s.reach! * 2, length);
+        }
       }
       else if (s.behavior === 'guard') {
         guard.add(e.targetX, .087, e.targetZ, 0, s.range!, s.range!);

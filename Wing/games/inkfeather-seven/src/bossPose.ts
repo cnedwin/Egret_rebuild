@@ -7,6 +7,7 @@ interface BossRig {
   left?: Object3D;
   right?: Object3D;
   split?: Object3D;
+  mask?: Object3D;
 }
 const rigs = new WeakMap<PlayThing3D, BossRig>();
 
@@ -16,7 +17,7 @@ export function poseBoss(body: PlayThing3D, e: Enemy, behavior: FoeBehavior, tic
   let rig = rigs.get(body);
   if (!rig) {
     const joint = (name: string) => body.node.getObjectByName(name) ?? undefined;
-    rig = { weapon: joint('boss-weapon'), left: joint('boss-arm-left'), right: joint('boss-arm-right'), split: joint('boss-fissure') };
+    rig = { weapon: joint('boss-weapon'), left: joint('boss-arm-left'), right: joint('boss-arm-right'), split: joint('boss-fissure'), mask: joint('boss-mask') };
     rigs.set(body, rig);
   }
   const ready = e.windup > 0, recovery = !ready && e.recoverUntil > tick;
@@ -41,10 +42,19 @@ export function poseBoss(body: PlayThing3D, e: Enemy, behavior: FoeBehavior, tic
     rig.weapon?.setScale(phaseTwo ? 1.12 : 1, phaseTwo ? 1.13 : 1, 1);
   } else {
     const slam = e.bossMove === 'inkstone';
-    body.rotationX = recovery ? 9 : -9 * raise;
+    // Preserve the last part of the telegraph. Both hands arrive on the
+    // damage tick, then the mask dips behind the sleeve during the recoil.
+    const fall = slam && ready ? Math.max(0, 1 - e.windup / 6) : 0;
+    const reach = raise * (1 - fall * fall * fall);
+    const lean = ready ? Math.sin(t * Math.PI) : 0;
+    body.rotationX = recovery ? 9 : -9 * reach + 4 * fall;
+    rig.mask?.setRotation(recovery ? .17 : .076 * lean - .119 * reach,
+      .031 * step - .071 * lean, -.023 * step + .095 * lean);
     for (const [side, arm] of [[-1, rig.left], [1, rig.right]] as const) {
-      const throwOut = ready && !slam ? .33 * raise : .075;
-      arm?.setRotation(recovery ? .25 : -(slam ? 1.23 : .66) * raise, 0, side * (throwOut + step * .029));
+      // Open the palms outside the mask before a slam, visible even from behind the hero.
+      const throwOut = .075 + (slam ? .49 : .255) * reach + .079 * lean * side;
+      arm?.setRotation(recovery ? .25 : -(slam ? 1.51 : .66) * reach + side * .16 * lean,
+        side * (.18 * lean - .135 * reach), side * (throwOut + step * .029));
     }
     rig.split?.setScale(phaseTwo ? 1.96 : .81, phaseTwo ? 1.14 : .96, phaseTwo ? 1.13 : 1);
   }

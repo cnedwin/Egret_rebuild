@@ -52,6 +52,14 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       ? wing.slot3d('part-brace',{width:1.88,height:.71,depth:.35,fallback:()=>braceModel.add(game)})
       : wing.slot3d('part-plain',{width:1.92,height:.31,depth:.48,fallback:()=>plainModel.add(game)});
   const driver=wing.slot3d('driver-'+driverArt,{width:.82,height:1.03,depth:.66,fallback:()=>driverModel(driverArt).add(game)});
+  const look=driver.node.getObjectByName('look');
+  const silk=driver.node.getObjectByName('kerchief');
+  if(silk && look) {
+    const [x,y,z]=silk.position;
+    silk.removeFromParent();
+    look.addChild(silk);
+    silk.setPosition(x-look.position[0],y-look.position[1],z-look.position[2]);
+  }
   const livery=wing.slot3d('livery-'+driverArt,{width:1.86,height:.35,depth:.85,fallback:()=>personalLivery(driverArt).add(game)});
   const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>foldedSail(driverArt,marked).add(game)});
   const open=wing.slot3d('kite-open-'+driverArt,{width:4.32,height:2.03,depth:2.35,fallback:()=>openSail(driverArt,marked).add(game)});
@@ -91,8 +99,15 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
     // Seat driver so outstretched hands wrap directly onto steering wheel rim, leaning & looking into corner apex!
     mount(driver,-.18,ferry?.56:.58);
     const steerNorm=clamp(steerDeg/28,-1.2,1.2);
-    driver.rotationZ+=steerNorm*6.5;
-    driver.rotationY+=steerDeg*.38;
+    // The palms stay on the wheel. Turn the gaze independently, and let the
+    // scarf stream outwards under lateral acceleration instead of following yaw.
+    const still=game.reducedMotion;
+    const running=still?0:Math.min(1,Math.abs(speedMps)/19);
+    const beat=Math.sin(flutterPhase*11.2);
+    driver.rotationZ+=steerNorm*(look?2.5:6.5);
+    driver.rotationY+=steerDeg*(look?.11:.38);
+    look?.setRotation(.085*running-.16*spread+.017*running*beat,steerNorm*.32,steerNorm*.093);
+    silk?.setRotation(.14+running*(.26+.145*beat),-.57*steerNorm,.16*running*Math.sin(flutterPhase*8.1));
 
     mount(livery,-1.28,ferry?.38:.41);
     const windTremor=game.reducedMotion?0:Math.sin(flutterPhase*(3.6+speedMps*.24))*(1.6+Math.min(4.2,speedMps*.13));
@@ -112,7 +127,8 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
     if(open.visible){
       mount(open,-.88,.90+.16*spread,.34*(1-spread));
       open.rotationX=pitch*.3+windPitch*.45;
-      open.scale=.31+.69*spread;
+      const unfold=game.reducedMotion?spread:spread*(2-spread);
+      open.scale=.31+.69*unfold;
       open.rotationZ-=13*(1-spread)-windTremor*.55-steerNorm*4;
     }
     if(tail){
@@ -236,7 +252,7 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
     age+=dt; frame++;
     const calm=game.reducedMotion;
     // Hero kart sits in the open right-center bay; the left third stays clear for the title scroll card.
-    heroKart.pose(-2.55,0,1.75,2.52,calm?0:Math.sin(age*1.1)*.6,0,0,12,[.3,.3,.2,.2],age,6);
+    heroKart.pose(-2.55,0,1.75,2.52,0,0,0,12,undefined,age);
 
     if(!calm){
       willows.forEach((w,i)=>{w.rotationZ=Math.sin(age*1.3+i*1.8)*1.8;});
@@ -411,7 +427,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   sight.addChild(outline);
   const shadows=team.map(()=>{const mesh=new Mesh3D(shadowGeometry,shadowMaterial);mesh.castShadow=false;game.scene.addChild(mesh);return mesh;});
 
-  let packLift=0;
+  let packLift=0,bankFraming=0;
   let fresh=true, cameraYaw=0, fov=54, sparks=0, camElastic=0;
   const kick=cars.map(()=>0);
   // Spring-damped chassis roll (lean), squat/dive pitch, longitudinal accel & integrated wheel spin per kart
@@ -446,7 +462,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       launched[i]=f.lastLaunchLap;
       const road=f?sampleRoute(course,f,c.stationM):sampleCourse(course,c.stationM);
       const behindLip=layout.ramp-(c.stationM%course.lengthM);
-      const step=f.lake&&behindLip>=0&&behindLip<.85?-.8:.8;
+      const step=(f.lake||f.bankArmed)&&behindLip>=0&&behindLip<.85?-.8:.8;
       const ahead=sampleRoute(course,f,c.stationM+step,c.offsetM);
       const groundHere=sampleRoute(course,f,c.stationM,c.offsetM);
       const slope=Math.atan2((ahead.y-groundHere.y)*Math.sign(step),Math.max(.1,Math.hypot(ahead.x-groundHere.x,ahead.z-groundHere.z)))*DEG;
@@ -517,7 +533,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         worldClock+i*1.3,
         Math.abs(c.speedMps)
       );
-      const shade=shadows[i]!;shade.visible=!(f.gliding&&f.lake);shade.setPosition(-c.x,road.y+.055,c.z);shade.setRotation(-slope/DEG,-c.yaw,0);
+      const shade=shadows[i]!;shade.visible=!(f.gliding&&f.lake);shade.setPosition(-c.x,groundHere.y+.055,c.z);shade.setRotation(-slope/DEG,-c.yaw,0);
       kick[i]=Math.max(0,kick[i]!-dt*2.4);
     });
 
@@ -598,6 +614,33 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const a=fresh?1:1-Math.exp(-Math.max(0,dt)*8.5);
     const lakeShot=show.finalLake;
     const local=((c.stationM%course.lengthM)+course.lengthM)%course.lengthM;
+    const toBank=layout.ramp-local;
+    const lowBank=c.finishMs===null&&c.completedLaps<race.lapGoal-1&&!c.feature.branch&&!c.feature.lake;
+    const {bank,egret}=landscape;
+    bank.posts.mesh.visible=lowBank&&toBank>-4&&toBank<69;
+    const laneError=c.offsetM-layout.bankLane;
+    const linedUp=clamp(1-Math.abs(laneError)/(layout.bankHalfWidth*2),0,1);
+    for(const flag of bank.tails){
+      const ahead=flag.station-local;
+      flag.mesh.visible=bank.posts.mesh.visible&&ahead>-.5;
+      if(!flag.mesh.visible)continue;
+      const wind=game.reducedMotion?1:clamp((38-ahead)/28,0,1)*(.46+.54*linedUp);
+      const flutter=game.reducedMotion?0:Math.sin(worldClock*7+flag.station)*.045;
+      flag.mesh.setRotation(0,flag.yaw+clamp(laneError*.085,-.4,.4),-.78+.86*wind+flutter);
+    }
+    const reveal=lowBank&&toBank>0?clamp((43-toBank)/26,0,1):0;
+    const bankView=game.reducedMotion?0:lowBank&&flying?1:reveal*.65;
+    bankFraming+=(bankView-bankFraming)*(fresh||skipped||game.reducedMotion?1:1-Math.exp(-safeDt*7));
+    const overWater=c.feature.lake&&local>=layout.ramp&&local<layout.landingStart;
+    egret.visible=flying&&c.feature.wingOpen>.16&&(lowBank||overWater)&&c.feature.airS<1.15;
+    if(egret.visible){
+      const scale=game.reducedMotion?1:c.feature.wingOpen*clamp((1.15-c.feature.airS)/.28,0,1);
+      const ground=sampleCourse(course,c.stationM,c.offsetM);
+      const slope=overWater?0:Math.atan2(sampleCourse(course,c.stationM+1,c.offsetM).y-ground.y,1);
+      egret.setScale(scale,1,scale);
+      egret.setPosition(-c.x,overWater?lakeLevelY+.075:ground.y+.11,c.z);
+      egret.setRotation(-slope,-c.yaw,0);
+    }
     const approachingLake=c.finishMs===null && c.completedLaps===race.lapGoal-1 && local<layout.ramp;
     const approach=clamp((local-layout.ramp+40)/23,0,1);
     const framing=!show.lakeCamera?0:approachingLake?approach:lakeShot&&(flying||c.feature.lastLaunchLap!==c.completedLaps)?1:0;
@@ -626,12 +669,12 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const lipReveal=clamp((local-layout.ramp+9)/9,0,1);
     const shoreArm=-(6.4+8*lipReveal)*lakeFraming;
     const pastPier=Math.max(0,(c.x-deckNose.x)*deckNose.tx+(c.z-deckNose.z)*deckNose.tz);
-    const distance=wing.tune('cameraDistance',session.tuning.cameraDistance)+camElastic+(game.reducedMotion?0:.48*speed+(full?.72:flying?.85:0))+(3.5+pastPier*.22)*lakeFraming+.95*crowded;
+    const distance=wing.tune('cameraDistance',session.tuning.cameraDistance)+camElastic+(game.reducedMotion?0:.48*speed+(full?.72:flying?.85:0))+(3.5+pastPier*.22)*lakeFraming+.95*crowded+.86*bankFraming;
     const sx=Math.sin(cameraYaw),cz=Math.cos(cameraYaw);
     const eyeX=-c.x-sx*distance+cz*shoreArm;
     const eyeZ=c.z-cz*distance-sx*shoreArm;
     // Low-slung high-speed chase camera at c.y + 1.82m (packLift capped <= 0.85m!)
-    const chaseY=c.y+1.82+.24*speed+.82*packLift;
+    const chaseY=c.y+1.82+.24*speed+.82*packLift+1.23*bankFraming;
     const eyeY=chaseY*(1-lakeFraming)+(c.y+7.4-.6*descent)*lakeFraming;
 
     const follow=skipped?1:lakeFraming+a*(1-lakeFraming);
@@ -709,9 +752,10 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     game.app.renderer.postProcess.bloomIntensity=wing.tune('lakeBloom',session.tuning.lakeBloom)*(1-lakeFraming);
     for(let i=1;i<now.length;i++)team[i]!.showSolid();
     const showSight=sight.visible;
-    sight.visible=false;
+    const showPrint=egret.visible;
+    sight.visible=egret.visible=false;
     landscape.update(Math.max(0,dt),lakeFraming);
-    sight.visible=showSight;
+    sight.visible=showSight;egret.visible=showPrint;
     if(!festival.length){
       const actor=team[0]!,wingTip=actor.open.visible?actor.open:actor.kite;
       const protectedPoints=[pilot,...actor.rearTargets(),
@@ -743,7 +787,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   }
   render(cars,0);
   return {render,get showingFinish(){return festival.length>0&&celebration<session.data.raceRules[0].finishShotS;},cast(index:number){wing.act(team[index]!.driver,'attack');},
-    hit(index:number){if(!team[index])return;kick[index]=1;wing.act(team[index]!.driver,'hit');},
+    hit(index:number){if(!team[index])return;kick[index]=game.reducedMotion?0:1;wing.act(team[index]!.driver,'hit');},
     finish(index:number){
       if(team[index])wing.act(team[index]!.driver,'cheer');
       if(festival.length||!raceShowcase(session.race,game.reducedMotion).festival)return;

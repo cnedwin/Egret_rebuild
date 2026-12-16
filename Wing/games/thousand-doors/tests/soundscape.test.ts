@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setupAudio, music, sound, stepAudio } from '../src/audio.ts';
+import { setupAudio, music, sound, stepAudio, drumSound } from '../src/audio.ts';
 
 const sheets = JSON.parse(readFileSync(new URL('../tables.json', import.meta.url), 'utf8'));
 
@@ -38,6 +38,18 @@ test('六曲按场景换拍，同柜翻页接原曲；二十一种声效和六�
     assert.ok(line.zh && line.en && line.rate>0 && line.pitch>0);
     assert.ok(manifest.slots.some((s:{id:string;kind:string;line:string})=>s.id===id && s.kind==='audio_voice' && s.line===line.zh));
   }
+});
+
+test('右手敲鼓用现有两种音色叠出鼓槌与鼓皮，满响前不压低伴奏',()=>{
+  const {g,hits,definitions}=concert();
+  music(g,'lane');
+  const level=g.music.intensity;
+  drumSound(g);
+  assert.equal(hits.length,2);
+  assert.ok(hits.every(h=>definitions.has(h.id) && h.pan>0));
+  const [stick,skin]=hits.map(h=>definitions.get(h.id).from*h.pitch);
+  assert.ok(stick>skin*2 && skin<150);
+  assert.equal(g.music.intensity,level);
 });
 
 test('左右两坊的撞点分别送至左右声道，满响让出伴奏后回到本波强度',()=>{

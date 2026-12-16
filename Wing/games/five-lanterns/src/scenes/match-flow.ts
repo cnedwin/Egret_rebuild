@@ -1,114 +1,188 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import { elementRules } from '../data.ts';
-import { cellPoint, energyWell, type BoardLayout } from './board-view.ts';
+import type { Side } from '../state.ts';
+import { brush, gateSeal, lampFlower } from './lantern-ink.ts';
+import { burstPlan, cellPoint, energyWell, flight, kindle, unit, type BoardLayout, type Point } from './relay.ts';
+export { burstPlan } from './relay.ts';
 
-type Point = {x:number; y:number};
+type Mark = (age:number)=>void;
+const gold=0xffcf69, ivory=0xfff2c1;
+const radians=180/Math.PI;
 
-/** One layer per wave, one stroke per shared edge. A cross scores its centre only once. */
-export function burstPlan(cells:readonly number[], board:readonly number[]) {
-  const hits = [...new Set(cells)].sort((a,b)=>a-b);
-  const lines:[number,number][]=[];
-  const covered=new Set(hits);
-  for(const a of hits){
-    for(const b of [a+1,a+8]){
-      if(b===a+1 && b%8===0)continue;
-      if(covered.has(b) && board[a]===board[b]) lines.push([a,b]);
-    }
-  }
-  return {hits,lines};
+/** A small static brush with a moving tangent. No new graphics paths during flight. */
+function stroke(g:PlayGame,layer:Sprite,color:number,from:Point,to:Point,bowX:number,bowY:number) {
+  const tail=g.sprite(p=>brush(p,color),layer);
+  const dx=to.x-from.x,dy=to.y-from.y;
+  return (f:number,size:number)=>{
+    const arc=4*f*(1-f), slope=4-8*f;
+    tail.x=from.x+dx*f+arc*bowX;
+    tail.y=from.y+dy*f+arc*bowY;
+    tail.rotation=radians*Math.atan2(dy+slope*bowY,dx+slope*bowX);
+    tail.scaleX=size*(.28+1.13*Math.sin(Math.PI*f));
+    tail.scaleY=size;
+    tail.alpha=unit(12*f)*unit(12*(1-f));
+  };
 }
 
+function reveal(g:PlayGame,layer:Sprite,elem:number,at:Point,size:number) {
+  if(elem===0 || elem===1){
+    const stamp=elem===0?lampFlower(g,layer):gateSeal(g,layer);
+    stamp.root.x=at.x;
+    stamp.root.y=at.y+size*12;
+    return (u:number)=>{
+      const open=1-(1-unit(u*1.82))**3;
+      stamp.unfold(open);
+      stamp.root.alpha=unit(u*9)*unit((1-u)*2.6);
+      stamp.root.scaleX=size*(.44+.56*open);
+      stamp.root.scaleY=size*(.48+.68*open+.15*Math.sin(Math.PI*u));
+      stamp.root.y=at.y+size*(14-9*u*u);
+    };
+  }
+  const color=elementRules[elem].color;
+  const halves=[-1,1].map(s=>g.sprite(p=>{
+    p.lineStyle(3,color).moveTo(0,-20).lineTo(s*17,0).lineTo(0,20)
+      .lineStyle(1.5,ivory).moveTo(0,-15).lineTo(s*12,0).lineTo(0,15);
+  },layer));
+  return (u:number)=>{
+    const d=1-(1-u)**3;
+    for(const [j,node] of halves.entries()){
+      node.x=at.x+(j*2-1)*size*d*15;
+      node.y=at.y; node.scaleX=node.scaleY=size*(.7+d*.45);
+      node.alpha=unit(2-2*u);
+    }
+  };
+}
+
+/** Each beat borrows existing game time. No callbacks into rules or the input queue. */
 export class MatchFlow {
-  private pulses: {layer:Sprite; step:(dt:number)=>boolean}[]=[];
-  constructor(private g:PlayGame, private layout:BoardLayout) {}
+  private pulses:{layer:Sprite; age:number; end:number; paint:Mark}[]=[];
+  private g:PlayGame;
+  private layout:BoardLayout;
+  constructor(g:PlayGame, layout:BoardLayout) {this.g=g;this.layout=layout;}
+  private beat(end:number,build:(layer:Sprite)=>Mark) {
+    if(this.g.reducedMotion)return;
+    const layer=this.g.sprite(undefined,this.g.ui);
+    layer.touchChildren=layer.touchEnabled=false;
+    const paint=build(layer);
+    paint(0);
+    this.pulses.push({layer,age:0,end,paint});
+  }
   step(dt:number){
     for(let j=this.pulses.length-1;j>=0;j--){
       const p=this.pulses[j];
-      if(p.layer.isDisposed || this.g.reducedMotion || !p.step(dt)){
+      p.age+=dt;
+      if(p.layer.isDisposed || this.g.reducedMotion || p.age>=p.end){
         if(!p.layer.isDisposed)this.g.remove(p.layer);
         this.pulses.splice(j,1);
-      }
+      }else p.paint(p.age);
     }
   }
-  ignite(cells:number[],board:number[],wave:number,enemy:boolean,english:boolean) {
-    if(this.g.reducedMotion)return;
-    const {hits,lines}=burstPlan(cells,board);
-    if(!hits.length)return;
-    const layer=this.g.sprite(undefined,this.g.ui);
-    const strength=Math.min(3,wave+(hits.length>=4?1:0));
-    const positions=new Map<number,Point>();
-    const beads=hits.map((cell,j)=>{
-      const index=board[cell],pos=cellPoint(cell,this.layout);
-      positions.set(cell,pos);
-      return {...pos,index,delay:Math.min(.048,j*.014),dest:energyWell(index,enemy),
-        color:elementRules[index].color};
-    });
-    const centre=beads[Math.floor(beads.length/2)];
-    const heading=wave>0?(english?'CHAIN × ':'连消 × ')+(wave+1):hits.length>3?
-      (english?hits.length+' BEADS':hits.length+' 珠齐破'):'';
-    let seal:Sprite|undefined;
-    if(heading){
-      seal=this.g.sprite(p=>p.beginFill(0x240e08,.94).drawRoundRect(-69,-19,138,38,19).endFill()
-        .lineStyle(1.6,0xffca6b).drawRoundRect(-67,-17,134,34,17),layer);
-      this.g.text(heading,{x:0,y:0,layer:seal,align:'center',baseline:'middle',color:0xffe197,bold:true,size:22});
-      seal.x=Math.min(365,Math.max(85,centre.x));
-    }
-    let clock=0;
-    const step=(dt:number)=>{
-      clock+=dt;
-      if(clock>.43)return false;
-      const pen=layer.graphics;
-      pen.clear();
-      if(clock<.146){
-        const z=clock/.146;
+  ignite(cells:number[],board:number[],wave:number,enemy:boolean,english:boolean,
+    gains:ReadonlyMap<number,number>,seeds:number[]) {
+    if(this.g.reducedMotion || !cells.length)return cells;
+    const {hits,lines,flying}=burstPlan(cells,board,seeds,gains);
+    const g=this.g, pos=(i:number)=>cellPoint(i,this.layout);
+    this.beat(.43,layer=>{
+      // A shared underprint handles large clears. Limit full flowers and flights independently.
+      const seam=g.sprite(p=>{
         for(const [a,b] of lines){
-          const from=positions.get(a)!,to=positions.get(b)!;
-          pen.lineStyle(19*(1-z)+1,elementRules[board[a]].color,.58*(1-z)).moveTo(from.x,from.y).lineTo(to.x,to.y)
-            .lineStyle(5*(1-z)+1,0xfff8cb,1-z).moveTo(from.x,from.y).lineTo(to.x,to.y);
+          const v=pos(a),w=pos(b);
+          p.lineStyle(10,elementRules[board[a]].color,.8).moveTo(v.x,v.y).lineTo(w.x,w.y)
+            .lineStyle(2.5,ivory).moveTo(v.x,v.y).lineTo(w.x,w.y);
         }
-      }
-      for(const [j,b] of beads.entries()){
-        const s=clock-b.delay;
-        if(s<0)continue;
-        if(s<.215){
-          const u=s/.215,fade=1-u,ring=9+(1-fade*fade)*(24+strength*4);
-          pen.lineStyle(2.8*fade+.2,b.color,fade).drawCircle(b.x,b.y,ring);
-          if(u<.45)pen.lineStyle(0).beginFill(0xfff6c6,.68*(1-u/.45)).drawCircle(b.x,b.y,21*(1-u/.45)).endFill();
-          // Cap total debris even if a custom board clears all 64 beads.
-          if(j<14)for(let k=0;k<6+strength;k++){
-            const a=j*1.57+k*2.39996,r=ring*(k%2?1.37:.95);
-            const x=Math.cos(a),y=Math.sin(a);
-            pen.lineStyle(2.6*fade+.2,k%2?0xfff4bc:b.color,fade)
-              .moveTo(b.x+x*r,b.y+y*r).lineTo(b.x+x*(r+12*fade),b.y+y*(r+12*fade));
-          }
+        for(const i of hits){
+          const {x,y}=pos(i);
+          p.lineStyle(2,gold).drawCircle(x,y,23);
         }
-        if(j>=14 || s<.062 || s>.343)continue;
-        const t=Math.min(1,(s-.062)/.221);
-        const pos=(f:number)=>({
-          x:b.x+(b.dest.x-7-b.x)*f+Math.sin(Math.PI*f)*(j%2?29:-29),
-          y:b.y+(b.dest.y-b.y)*f-46*(1-f)*f
-        });
-        const pt=pos(t*t);
-        if(t<1){
-          for(let k=1;k<=5;k++){
-            const a=pos(Math.max(0,t-.029*k)**2),end=pos(Math.max(0,t-.029*(k-1))**2);
-            pen.lineStyle(6-k,b.color,.95-k*.15).moveTo(a.x,a.y).lineTo(end.x,end.y);
-          }
-          pen.lineStyle(0).beginFill(b.color,.59).drawCircle(pt.x,pt.y,7).endFill()
-            .beginFill(0xfffbdd).drawCircle(pt.x,pt.y,3.6).endFill();
-        }else{
-          const f=(s-.283)/.06;
-          pen.lineStyle(2,b.color,Math.max(0,1-f)).drawCircle(pt.x,pt.y,8+12*f);
+      },layer);
+      const flowers=hits.slice(0,10).map(i=>reveal(g,layer,board[i],pos(i),.88+Math.min(2,wave)*.095));
+      const paths=flying.map((i,j)=>{
+        const elem=board[i], color=elementRules[elem].color, well=energyWell(elem,enemy);
+        const end={x:well.x-7,y:well.y};
+        const streak=stroke(g,layer,color,pos(i),end,(j%3-1)*31,-32);
+        const catchLight=g.sprite(p=>p.lineStyle(2,ivory).drawCircle(0,0,10)
+          .lineStyle(1.2,color).drawCircle(0,0,13),layer);
+        catchLight.x=end.x;catchLight.y=end.y;
+        return (clock:number)=>{
+          const t=flight(clock,j);
+          streak(t,1.03);
+          const u=unit((clock-.245-Math.min(3,j)*.012)/.085);
+          catchLight.alpha=unit(u*10)*(1-u);
+          catchLight.scaleX=catchLight.scaleY=.69+.72*u;
+        };
+      });
+      const centre=pos(hits[Math.floor(hits.length/2)]);
+      const sealY=centre.y<450?Math.max(...hits.map(i=>pos(i).y))+61:Math.min(...hits.map(i=>pos(i).y))-51;
+      const heading=wave>0?(english?'CHAIN × ':'连消 × ')+(wave+1):hits.length>3?
+        (english?hits.length+' BEADS':hits.length+' 珠齐破'):'';
+      let seal:Sprite|undefined;
+      if(heading){
+        seal=g.sprite(p=>p.beginFill(0x240e08,.94).drawRoundRect(-69,-19,138,38,19).endFill()
+          .lineStyle(1.6,0xffca6b).drawRoundRect(-67,-17,134,34,17),layer);
+        g.text(heading,{x:0,y:0,layer:seal,align:'center',baseline:'middle',color:0xffe197,bold:true,size:22});
+        seal.x=Math.min(365,Math.max(85,centre.x));
+      }
+      return clock=>{
+        seam.alpha=unit(1-clock/.143);
+        for(let j=0;j<flowers.length;j++)flowers[j](unit((clock-kindle(j))/.177));
+        for(const paint of paths)paint(clock);
+        if(seal){
+          seal.y=Math.min(627,Math.max(287,sealY))-clock*30;
+          seal.alpha=unit((.43-clock)*8);
+          seal.scaleX=seal.scaleY=1+.16*Math.sin(unit(clock*7)*Math.PI);
         }
-      }
-      if(seal){
-        seal.y=Math.max(256,centre.y-35)-clock*51;
-        seal.alpha=Math.min(1,Math.max(0,(.43-clock)*8));
-        seal.scaleX=seal.scaleY=1+.16*Math.sin(Math.min(1,clock*7)*Math.PI);
-      }
-      return true;
-    };
-    step(0);
-    this.pulses.push({layer,step});
+      };
+    });
+    return hits;
+  }
+
+  /** Close the short circuit from the energy well into a newly funded fee stamp. */
+  fund(elem:number,to:Point){
+    this.beat(.143,layer=>{
+      const well=energyWell(elem,false),color=elementRules[elem].color;
+      const run=stroke(this.g,layer,color,{x:well.x-7,y:well.y},to,0,-10);
+      const rim=this.g.sprite(p=>p.lineStyle(2.4,gold).drawRoundRect(-11,-12,38,24,6),layer);
+      rim.x=to.x;rim.y=to.y;
+      return age=>{
+        run(unit(age/.082),.64);
+        rim.alpha=Math.sin(Math.PI*unit((age-.056)/.087));
+      };
+    });
+  }
+
+  cast(side:Side,elem:number,from:Point,attack:boolean,seconds:number){
+    const player=side==='player', color=elementRules[elem].color;
+    const lamp={x:84,y:75},jaw={x:356,y:74};
+    const start=player?lamp:jaw, end=player?jaw:lamp;
+    this.beat(seconds,layer=>{
+      const gather=stroke(this.g,layer,color,from,start,player?-19:18,-12);
+      const lift=reveal(this.g,layer,elem,start,.65);
+      // Follow the quiet rule under the intent heading, not the lines of type.
+      const arc=attack?stroke(this.g,layer,color,start,end,0,-11):null;
+      return age=>{
+        const t=unit(age/seconds);
+        gather(unit(t/.42),.91);
+        lift(unit((t-.2)/.67));
+        if(arc)arc(unit((t-.47)/.53),.72);
+      };
+    });
+  }
+
+  contact(side:Side,elem:number,blocked:boolean){
+    this.beat(.31,layer=>{
+      const x=side==='foe'?364:84;
+      const open=reveal(this.g,layer,blocked?1:elem,{x,y:75},blocked ? .77 : .86);
+      const cut=this.g.sprite(p=>{
+        p.lineStyle(2,ivory).moveTo(-19,1).lineTo(5,-1).lineTo(24,-11);
+        p.beginFill(gold).moveTo(-20,3).lineTo(1,-4).lineTo(14,-3).lineTo(-20,3).endFill();
+      },layer);
+      cut.x=x;cut.y=75;cut.scaleX=side==='foe'?1:-1;
+      cut.visible=!blocked;
+      return age=>{
+        open(unit(.08+age/.34));
+        cut.alpha=unit(1-age/.117);
+        cut.scaleY=.4+unit(age/.117)*1.8;
+      };
+    });
   }
 }

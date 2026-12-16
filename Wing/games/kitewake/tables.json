@@ -1977,6 +1977,11 @@
         "en": "Glide · {n} m"
       },
       {
+        "id": "bankTailwind",
+        "zh": "顺风落地 · {n} 米",
+        "en": "Tailwind · {n} m"
+      },
+      {
         "id": "landedMetres",
         "zh": "落岸 · 飞过 {n} 米",
         "en": "Landed · {n} m flown"

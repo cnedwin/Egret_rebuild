@@ -1,5 +1,11 @@
 # Tidelight · Egret Wing template
 
+## Hold a mirror to try a turn
+
+Turn a mirror with a tap, or hold it for 0.3 seconds. A silver line keeps the previous path visible as the new light reaches the receiver. The lower ribbon counts the crystals the turn would light. Slide off to discard it or release on the mirror to spend one move. A preview never earns a star, changes the save or adds an undo step. With a mirror focused, hold Enter or Space and press Esc to discard. On a controller, hold A and cancel with B.
+
+The folded Egret 7 bird on the first chart is drawn in `src/scenes/paper-wake.ts`. The trial in `src/turn-preview.ts` uses the level’s own mirror rules. After editing a puzzle, compare the projected ray with the committed turn, then undo it.
+
 ## Playing and editing the 7.2.1 edition
 
 Tap the angled mirror on the water to send light to the crystal. The beacon follows, three stars fly to the counter and a piece of the moon joins the chart. The grid appears in the second puzzle. Turn the lower movable mirror first, then the upper mirror. Undo reverses a turn. Reopening a solved plate offers **View stars** to return to its result.
@@ -47,14 +53,14 @@ On level 19, the first gold mix, `goldExposure` in `src/demo-timing.ts` holds th
 | --- | --- | --- | --- |
 | Turn a mirror or prism | tap it, or press *Turn* | arrows move the focus, Enter or Space | d-pad, A |
 | Place from the tray | tap *Mirror tray* (or a numbered tray item), then a free socket; or drag the item onto the board | Tab to the tray, Enter, then a socket | shoulder buttons, A |
-| Move a placed piece | drag it to another socket or back to the tray, or select it and tap the target | Enter on the piece, then on the target | A |
+| Move a placed piece | drag to another socket or back to the tray, or select **Move** in the tray and tap the destination | Tab to the tray, select the piece, then confirm the socket | shoulder buttons to the tray, A to select and confirm |
 | Push a salt stone | drag it one cell along its rail, or tap it and then the cell | Enter on the stone, then the cell | A |
 | Inspect a cell | tap a beacon, crystal, filter or gate to read its colours | Enter on it | A |
 | Undo, restart, hint, chart | the four keys at the bottom | Z, R, H, M | X, —, Y, — |
 | Cancel a selection | | Backspace | B |
 | Pause | the button at the top right | Esc | Start |
 
-The title screen is level 1's worktable: tap the mirror, or press *Turn*, and the first move lights the crystal and starts the return. With a save, the wide button reads *Continue*. *Settings* and *Credits* sit at the bottom of the title.
+The title screen is level 1's worktable: tap the mirror, or press *Turn*, and the first move lights the crystal and starts the return. For an unfinished save, choose *Continue* before turning. A solved plate offers *View stars* instead. *Settings* and *Credits* sit at the bottom of the title.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. With `"exampleOf": "levels"` in `wing.project.json`, Wing gives its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the `levels` skeleton.
 

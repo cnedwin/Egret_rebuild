@@ -1,6 +1,6 @@
 import { picture } from '../art.ts';
 import type { Play3DGame, PlayTextOptions, Sprite } from '@egret/3d';
-import type { WingContext, WingUiRole } from '@egret/wing/runtime';
+import type { WingContext, WingUiRole, WingUiButton } from '@egret/wing/runtime';
 import { playMood } from '../audio.ts';
 import { session, startNew, resumeSaved, selectedTrack, nextRound, settleRace, resultDestination } from '../session.ts';
 import { standings, raceClock } from '../championship.ts';
@@ -134,6 +134,100 @@ async function replaceRace(game: Game, w: Wing) {
   if (yes && !leaving && w.scenes.current==='title') launchFromTitle(w);
 }
 
+/** Tailored silk and staggered chevrons use the original Wing button and its focus rectangle. */
+function ribbon(button: WingUiButton, width: number, gold = false, height = gold ? 68 : 64) {
+  const x = width / 2, y = height/2-2;
+  const g = button.sprite.graphics.clear();
+  const outline = gold ? 0x852d16 : 0x06282d;
+  for (const offset of [4, 0]) {
+    if (offset) g.beginFill(outline);
+    else g.lineStyle(1.5, gold ? 0xffffcc : 0xf3cd82).beginLinearGradientFill(-x, -y, x, y, [
+      { offset: 0, color: gold ? 0xfff0a4 : 0x17534e },
+      { offset: 1, color: gold ? 0xffaa29 : 0x082b38 }
+    ]);
+    g.moveTo(-x, y+offset).lineTo(-x+10,-y+offset).lineTo(x,-y+offset)
+      .lineTo(x-10,y+offset).lineTo(-x,y+offset).endFill();
+  }
+  g.lineStyle(2,outline,.65).moveTo(-x+6,y-4).lineTo(x-15,y-4);
+  const caption=(button.sprite as WingUiButton['sprite'] & {label?: {width:number;scaleX:number}}).label;
+  if (caption && caption.width > width-31) caption.scaleX=(width-31)/caption.width;
+  button.sprite.hitArea={x:-x,y:-height/2,width,height};
+}
+
+/** Leave the lake, kite silhouette and driver's line of sight unobstructed. */
+function regatta(game:Game,w:Wing,cup:boolean) {
+  const top = 182, bottom = cup ? 373 : 300;
+  const poster=game.sprite(g=>{
+    g.beginLinearGradientFill(0,0,404,0,[
+      {offset:0,color:0x102639,alpha:.86},{offset:.66,color:0x1b2033,alpha:.6},
+      {offset:1,color:0x082742,alpha:0}
+    ]).drawRect(0,0,404,385).endFill();
+    // A tail crossing the mast, with two strands whipping above the title.
+    g.beginFill(0xc33b20).moveTo(0,19).lineTo(364,19).lineTo(317,37)
+      .lineTo(343,55).lineTo(0,63).lineTo(0,19).endFill();
+    g.lineStyle(2,color.gold).moveTo(0,61).lineTo(324,54);
+    for(const i of [0,1,2]){
+      g.lineStyle(2-i*.5,0xffda89,.86-i*.18).moveTo(0,167+i*4)
+        .curveTo(96,174+i*2,201,150+i*5).curveTo(278,133+i*8,370-i*15,149+i*12);
+    }
+    g.lineStyle(1.2,0xf0bf6f,.8).beginLinearGradientFill(0,0,365,0,[
+      {offset:0,color:0x092435,alpha:.98},{offset:.68,color:0x0b3637,alpha:.91},{offset:1,color:0x0b3432,alpha:.76}
+    ]).moveTo(-2,top).lineTo(381,top).lineTo(362,bottom).lineTo(-2,bottom).lineTo(-2,top).endFill();
+    g.lineStyle().beginFill(0xd94125).drawRect(9,top+1,6,bottom-top-2).endFill();
+    g.lineStyle(1,color.gold,.48).moveTo(31,top+47).lineTo(360,top+47);
+    for(let i=0;i<4;i++){
+      g.lineStyle(1.3,0x76c8b8,.2).moveTo(148,bottom-6-i*4)
+        .curveTo(224,bottom-21-i*6,259,bottom-8-i*5);
+    }
+    for(let i=0;i<7;i++){
+      const x=280+10*i;
+      g.lineStyle().beginFill(color.gold,.55).drawRect(x,bottom-13-i%2*8,8,8).endFill();
+    }
+    // The garage badge and woven Egret label sit on the pier.
+    g.lineStyle(1.5,color.gold).beginFill(0x062d34,.95).moveTo(0,391)
+      .lineTo(312,391).lineTo(299,466).lineTo(0,466).endFill();
+    g.lineStyle().beginFill(0x97291a).moveTo(0,466).lineTo(201,466).lineTo(177,485)
+      .lineTo(189,501).lineTo(0,501).endFill();
+    g.lineStyle(1,0xffdb86).moveTo(0,499).lineTo(183,499);
+    const x=34;
+    g.lineStyle(1.8,color.paper).moveTo(x-14,481).curveTo(x-5,479,x,486)
+      .curveTo(x+4,478,x+16,476).moveTo(x,486).lineTo(x-6,492);
+    // Set the acceleration marks outside the button, clear of translated and saved route names.
+    for(const x of [687,699]) {
+      g.lineStyle(5,0x883015).moveTo(x-5,414).lineTo(x+4,429).lineTo(x-10,444);
+      g.lineStyle(2,0xffed87).moveTo(x-6,414).lineTo(x+3,429).lineTo(x-11,444);
+    }
+  },game.ui);
+  poster.touchEnabled=false;
+  // A loose flock traces the same mark as the cloth tag. One bounded pass, no animation in calm mode.
+  if (!game.reducedMotion && !w.settings.values.calm) {
+    for(const [index,offset] of [-20,0,21].entries()){
+      const bird=game.sprite(g=>{
+        g.lineStyle(1.8,0xffefcc).moveTo(-10,-4).curveTo(-4,-4,0,2).curveTo(4,-4,12,-5);
+        g.lineStyle(1.2,0xffefcc).moveTo(0,2).lineTo(-4,5);
+      },game.ui);
+      bird.touchEnabled=false;
+      bird.x=404-Math.abs(offset);bird.y=128+offset*.4;bird.alpha=0;
+      game.tween(bird).wait(.4+index*.19).to({alpha:.96},.42,'quadOut').wait(2.1)
+        .to({alpha:0},1,'quadIn').call(()=>{if(!bird.isDisposed)game.remove(bird);});
+      game.tween(bird).wait(.4+index*.19).to({x:712,y:33+offset},3.4,'quadOut');
+      game.tween(bird).to({scaleY:-.48},.42,'quadInOut').to({scaleY:1.15},.49,'quadInOut').loop(3);
+    }
+  }
+  const club=words(game,w.text('grid.club'),79,27,20,color.paper,{bold:true});
+  club.scaleX=Math.min(1,229/Math.max(1,club.width));
+  const zh=w.language==='zh';
+  const title=w.text('grid.title');
+  for(const [offset,tone] of [[6,0x672017],[3,0xe25725],[0,0xfff1bc]]) {
+    const lettering=words(game,title,24+offset*.53,66+offset,zh?78:70,tone,{fontFamily:titleFace(w),bold:true});
+    lettering.scaleX=Math.min(1,322/Math.max(1,lettering.width));
+    lettering.rotation=-3;
+    entrance(game,lettering);
+  }
+  const maker=words(game,zh?'白鹭引擎 7':'Egret Engine 7',58,473,17,0xffedbe,{bold:true});
+  maker.scaleX=Math.min(1,114/Math.max(1,maker.width));
+}
+
 export function registerScreens(wing: Wing): void {
   let hero: Sprite | undefined;
   let showcase: ReturnType<typeof createTitleShowcase> | undefined;
@@ -142,7 +236,7 @@ export function registerScreens(wing: Wing): void {
 
   wing.scenes.register('title', {
     label: wing.text('grid.title'), icon: '🪁', pause: false,
-    front: { y: 506, resume(_game, w) { resume(w); } },
+    front: { customControls:true, y: 506, resume(_game, w) { resume(w); } },
     async setup(game, w) {
       // Ends when this screen does: a picture that comes after lands on no layer, and is not this screen's.
       const screen=w.scenes.scope.signal;
@@ -152,10 +246,10 @@ export function registerScreens(wing: Wing): void {
       leaving = false; retryGrid=undefined; hero = undefined; showcase = undefined; age = 0;
       game.timeScale = 1;
       playMood(game, 'shed');
-      // Drive the live 3D Golden Dusk Ferry Showcase stage!
+      // Keep the live course behind the regatta banners.
       showcase = createTitleShowcase(game, w);
       w.scenes.scope.use({ dispose(){ showcase?.dispose(); showcase = undefined; } });
-      // Keep back-grid loaded as a subtle instant-boot curtain that immediately yields the stage to live 3D.
+      // Keep the 2D backdrop available without covering the 3D scene.
       const background=backdrop(game,w).then(node=>{
         if(!node||screen.aborted)return;
         hero=node;
@@ -169,43 +263,18 @@ export function registerScreens(wing: Wing): void {
       const cupId=saved?session.run?.cupId:session.choice.mode==='cup'?session.choice.id:undefined;
       const cup=session.data.cups.find(c=>c.id===cupId);
 
-      // Smooth translucent Guofeng ink-teal scroll cards instead of 12 stepped bars & double solid-black bottom wall!
-      const chrome = game.sprite(pen => {
-        // Left vertical scroll card holding title & cup itinerary (leaves centre & right golden bay 100% unobstructed!)
-        pen.beginFill(0x0d2128, 0.78).drawRoundRect(20, 18, 354, cup ? 364 : 292, 16).endFill();
-        pen.lineStyle(1.6, color.gold, 0.58).drawRoundRect(20, 18, 354, cup ? 364 : 292, 16);
-        pen.lineStyle(1, 0x6f948e, 0.28).drawRoundRect(25, 23, 344, cup ? 354 : 282, 13);
-        // Inner itinerary inset
-        pen.lineStyle().beginFill(0x132c35, 0.72).drawRoundRect(30, 192, 334, cup ? 178 : 106, 11).endFill();
-        pen.lineStyle(1, color.gold, 0.25).drawRoundRect(30, 192, 334, cup ? 178 : 106, 11);
-
-        // Lower-left floating driver badge card
-        pen.lineStyle().beginFill(0x0d2128, 0.84).drawRoundRect(20, 392, 286, 74, 14).endFill();
-        pen.lineStyle(1.5, color.gold, 0.62).drawRoundRect(20, 392, 286, 74, 14);
-
-        // Soft floating pill behind Wing's centered front settings/credits footer at y=506
-        const footerW = w.progress.latest() ? 496 : 336;
-        pen.lineStyle().beginFill(0x0c1d24, 0.62).drawRoundRect(480 - footerW / 2, 480, footerW, 50, 14).endFill();
-        pen.lineStyle(1, 0x6f948e, 0.30).drawRoundRect(480 - footerW / 2, 480, footerW, 50, 14);
-      }, game.ui);
-      chrome.touchEnabled = false;
-
-      const emblem = picture(w,'icon');
-      const icon=emblem?game.image(emblem, { x: 56, y: 50, width: 42, height: 42, layer: game.ui }):undefined;
-      words(game, w.text('grid.club'), 86, 39, 19, color.mist);
-      surface(game, 36, 88, 52, 3, color.gold);
-      const title = words(game, w.text('grid.title'), 34, 104, w.language === 'zh' ? 56 : 50,
-        color.paper, { fontFamily: titleFace(w), bold: true });
-      entrance(game, title);
+      regatta(game,w,!!cup);
+      const emblem=picture(w,'icon');
+      const icon=emblem?game.image(emblem,{x:44,y:40,width:40,height:40,layer:game.ui}):undefined;
 
       let action=saved?'grid.continue':'grid.start',round=1;
       if(cup){
         round=cup.tracks.indexOf(track.id)+1;
-        words(game,w.text('cup.gridTitle',{cup:cup[w.language],cars:session.race.cars.length}),42,202,22,color.gold,{bold:true});
+        words(game,w.text('cup.gridTitle',{cup:cup[w.language],cars:session.race.cars.length}),42,195,22,color.gold,{bold:true});
         const firstRound=Math.floor((Math.max(1,round)-1)/3)*3;
         cup.tracks.slice(firstRound,firstRound+3).forEach((id,i)=>{
           const venue=session.data.tracks.find(t=>t.id===id)!;
-          const y=242+i*35,active=firstRound+i+1===round;
+          const y=235+i*35,active=firstRound+i+1===round;
           if(active)surface(game,32,y-1,4,26,color.gold);
           const tone=active?color.paper:color.mist;
           words(game,String(firstRound+i+1).padStart(2,'0'),44,y,19,active?color.gold:color.mist);
@@ -217,10 +286,10 @@ export function registerScreens(wing: Wing): void {
         words(game,w.text('grid.stage',{track:track[w.language]}),42,204,22,color.gold,{bold:true});
         words(game,w.text('grid.spec',{laps:track.laps,cars:session.race.cars.length}),42,238,19);
       }
-      words(game,w.text('race.limit',{s:track.timeLimitS}),42,cup?344:270,18,color.gold);
+      words(game,w.text('race.limit',{s:track.timeLimitS}),42,cup?341:270,18,color.gold);
       if(saved && session.stage==='end')action='result.sheet';
       if(saved && session.stage==='podium')action='cup.podium';
-      titleMenu.button(w.text('grid.map'),{x:842,y:42,width:162,height:64,role:'secondary',size:20},()=>go(w,'courses'));
+      ribbon(titleMenu.button(w.text('grid.map'),{x:842,y:42,width:162,height:64,role:'secondary',size:20},()=>go(w,'courses')),162);
 
       const face=portrait(game,w,64,427,76).then(image=>{
         if(image)image.name=w.text('grid.drivenBy',{name:nameOf(w,session.loadout.driverId)});
@@ -229,16 +298,20 @@ export function registerScreens(wing: Wing): void {
       const frame=session.data.vehicles.find(r=>r.id===session.loadout.vehicleId);
       const part=session.data.parts.find(r=>r.id===session.loadout.partId);
       const kart=words(game, [frame?.[w.language],part?.[w.language]].join(' · '), 108, 432, w.language==='zh'?18:17, color.mist);
-      if(kart.width>186)kart.scaleX=kart.scaleY=186/kart.width;
-      titleMenu.button(w.text('grid.garage'),{x:399,y:429,width:165,height:64,role:'secondary',size:20},()=>openGarage(w));
+      if(kart.width>186)kart.scaleX=186/kart.width;
+      ribbon(titleMenu.button(w.text('grid.garage'),{x:399,y:429,width:165,height:64,role:'secondary',size:20},()=>openGarage(w)),165);
       if (saved) {
-        titleMenu.button(w.text('grid.restart'),{x:591,y:429,width:151,height:64,role:'secondary',size:20},()=>void replaceRace(game,w));
+        ribbon(titleMenu.button(w.text('grid.restart'),{x:591,y:429,width:151,height:64,role:'secondary',size:20},()=>void replaceRace(game,w)),151);
       }
       const launchButton=titleMenu.button(w.text(action,{n:round}),{x:824,y:429,width:208,height:68,role:'primary',size:26},()=>startFromGrid(w),true);
-      // Wing draws this centred footer after setup. Include its existing actions in the same focus order.
-      const footer=[...(w.progress.latest()?[()=>resume(w)]:[]),()=>w.settings.open(),()=>w.credits()];
-      footer.forEach((tap,i)=>titleMenu.add({x:480+(i-(footer.length-1)/2)*162,y:506,width:150,height:44,tap}));
-      markGridRetry=()=>{launchButton.text=w.text('grid.retryStart');};
+      ribbon(launchButton,208,true);
+      // The launch ribbon already resumes the saved round. Keep a single action for it.
+      const zh=w.language==='zh';
+      ribbon(titleMenu.button(zh?'设置':'Settings',
+        {x:399,y:506,width:155,height:46,role:'secondary',size:19},()=>w.settings.open()),155,false,46);
+      ribbon(titleMenu.button(zh?'制作人员':'Credits',
+        {x:562,y:506,width:155,height:46,role:'secondary',size:19},()=>w.credits()),155,false,46);
+      markGridRetry=()=>{launchButton.text=w.text('grid.retryStart');ribbon(launchButton,208,true);};
       await Promise.all([background,icon,face]);
       void hero;
     },
