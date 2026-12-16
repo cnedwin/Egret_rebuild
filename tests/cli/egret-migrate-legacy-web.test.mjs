@@ -123,6 +123,62 @@ test('closing the resource owner cancels a pending URL without calling old busin
   assert.deepEqual([reads, callbacks], [2, 0]);
 });
 
+test('retiring a pending Bones atlas allows retry without publishing stale rigs or group failures', async () => {
+  const { sdk, canvas } = host();
+  const failures = [],
+    compiled = [];
+  const start = Promise.withResolvers(),
+    late = Promise.withResolvers();
+  let res,
+    atlasReads = 0;
+  canvas.ownerDocument.defaultView.fetch = async url => {
+    if (url === 'art/atlas.bin') {
+      if (++atlasReads === 1) {
+        start.resolve();
+        return late.promise;
+      }
+      return new Response('fresh');
+    }
+    return new Response('{"id":1}');
+  };
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 200,
+    height: 100,
+    projectId: 'p_bones_retry',
+    resources,
+    bones7: {
+      bindings: [{ skeleton: 'level', playback: { mode: 'bones7', document: 'art/doc.json', atlas: 'art/atlas.bin' } }],
+      compile(document, text) {
+        compiled.push(text);
+        return document;
+      }
+    },
+    onError: e => failures.push(e),
+    createMain({ egret, RES }) {
+      res = RES;
+      return new egret.DisplayObjectContainer();
+    }
+  });
+  try {
+    await res.loadConfig(resources.configUrl, resources.root);
+    let groups = 0;
+    res.addEventListener(res.ResourceEvent.GROUP_COMPLETE, () => groups++);
+    const rejected = assert.rejects(res.loadGroup('preload'), { code: 'LEGACY_RESOURCE_RETIRED' });
+    await start.promise;
+    assert.equal(res.destroyRes('level'), true);
+    await res.loadGroup('preload');
+    late.resolve(new Response('stale'));
+    await rejected;
+    assert.equal(groups, 1);
+    assert.deepEqual(await res.getResAsync('level'), { id: 1 });
+    assert.deepEqual(compiled, ['fresh']);
+    assert.deepEqual(failures, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('a released URL cannot report an old failure against a new load with the same key', async () => {
   const { sdk, canvas } = host();
   let res,

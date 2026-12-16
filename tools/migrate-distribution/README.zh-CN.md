@@ -2,20 +2,24 @@
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 是将受支持的经典白鹭 5（Egret 5）游戏迁移至**白鹭引擎 7** 的一体化命令行工具、AI 编码 Agent 技能包（`SKILL.md` / `SKILL.zh-CN.md`）与运行时兼容桥接套件，旨在配合 **Codex / Claude Code / WorkBuddy** 自动完成旧工程盘点、转换、重建与双端实机对照，保留原有玩法与交互体验。
+`egret-migrate` 是将受支持的经典白鹭 5（Egret 5）游戏迁移至**白鹭引擎 7** 的一体化命令行工具、AI 编码 Agent 技能包（`SKILL.md` / `SKILL.zh-CN.md`）与运行时兼容桥接套件，旨在配合 **Codex / Claude Code / WorkBuddy** 自动完成旧工程盘点、转换、重建与新旧版本浏览器对照，保留原有玩法与交互体验。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
-Migrate 1.1.2 默认将新工程迁移到白鹭 7.2.6。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.2` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
+命令行包内含龙骨 7.1.0 播放模块，只有成功转换到龙骨 7 的工程才会复制这组文件。技能 ZIP 仅含指引。
+
+经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md)。
+
+Migrate 1.2.0 默认将新工程迁移到白鹭 7.2.6。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.2.0` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
 
 ```sh
-npm install --save-exact @egret/migrate@1.1.2
+npm install --save-exact @egret/migrate@1.2.0
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.1.2
+npm install --save-exact @cnedwin/egret-migrate@1.2.0
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：

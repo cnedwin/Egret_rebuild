@@ -79,7 +79,7 @@ npm start
 | [龙骨 7 独立播放器](Bones/README.zh-CN.md) | 用 `@egret/bones` 播放 Wing 导出的骨骼动画，支持独立采样，也可接入白鹭 Mesh2D。 |
 | [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
 | [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | 支持使用 Apple 登录与 StoreKit 交易验证。客户端使用引擎 7.2.6。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.2) | 受支持的白鹭 5 Web 2D 工程首次迁移时默认选择本地引擎 7.2.6。符合要求且带内容凭证的 PNG 会保留原始字节。`rebuild` 沿用锁定的引擎。 |
+| [Egret Migrate 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.2.0) | 新工程默认使用白鹭 7.2.6。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.0 或保留兼容播放，并记录原因。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

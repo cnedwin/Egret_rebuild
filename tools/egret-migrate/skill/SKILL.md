@@ -13,7 +13,11 @@ Start by checking environment readiness with `egret-migrate doctor` (which looks
 
 For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--profile eraser-lobby` route with the unmodified repository root. Compare two browser sessions on the original server. Record the actual selected room, join action and server-confirmed match start. For a playable two-seat table choose `--profile eraser-table`, compare per-seat moves and HP through the server's winner announcement and next deal, and report disconnection behavior separately.
 
-## Prepare a classic project with Migrate 1.1.2
+## DragonBones migration
+
+For projects declaring dragonBones, pass `--auto-bones` to both inspection and conversion. Review `original.bones[].playback` in `conversion.json` per RES triple. Use a reviewed `--bones` map for ambiguous names. Keep the original inputs and any `compat` reason. Set `"compatibilityOnly": true` for a single mapped rig when comparison calls for the previous player. Never discard unsupported tracks. For `bones7`, verify the generated skeleton, atlas, page and player hashes with `verify`. Check poses, slot order, event counts, fades, loop seams, restart and save restoration against the old build. Report visual differences separately from gameplay checks. Rebuild changed outputs before verifying again.
+
+## Prepare a classic project with Migrate 1.2.0
 
 - Check `adapters` in `gap-report` for modules and repeated calls needing host work. Resolve them before strict conversion. For semantic checks use the original `lib/typescript.js` from a separate `typescript@5.9.3` installation. The CLI verifies its SHA-256 before loading.
 - If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, pass `--auto-source-order` with `--typescript` to `gap-report`, `inspect` and `convert`. Check `sourceOrderPlan.ordered` against actual startup. For a cycle or ambiguous order, switch to an explicit `--source-order <order.json>`.
@@ -39,4 +43,4 @@ For a 7.2.6 target, confirm the exact bundle and its optional ports. Use `conver
 
 A successful migration delivers an editable Egret 7 project, a zero-dependency Web build, verified gameplay checkpoints, and optional Egret 7 experience upgrades. If a dependency, source, permission, or external server is unavailable, retain existing artifacts and report the exact stopping point. Keep sources and reports local unless the user authorizes distribution.
 
-For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](../README.md#inspect-both-routes-before-choosing-a-target).
+For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.md#inspect-both-routes-before-choosing-a-target).
