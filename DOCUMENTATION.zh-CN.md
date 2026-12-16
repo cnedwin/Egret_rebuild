@@ -6,10 +6,11 @@
 
 ## 当前项目入口
 
-[首页版本表](README.zh-CN.md#发行版本与更新记录)列出白鹭引擎、Wing、RSDK、游戏服务器和迁移工具的正式发行版。请按安装版本查阅对应标签下的文档。主干可能包含尚未发布的功能。[历史版本](https://github.com/cnedwin/Egret_rebuild/releases) · [官网](https://www.egret.com/)
+[首页版本表](README.zh-CN.md#发行版本与更新记录)列出白鹭引擎、Wing、龙骨、RSDK、游戏服务器和迁移工具的正式发行版。请按安装版本查阅对应标签下的文档。主干可能包含尚未发布的功能。[历史版本](https://github.com/cnedwin/Egret_rebuild/releases) · [官网](https://www.egret.com/)
 
 - **先体验游戏。** [试玩社区游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [查看游戏源代码](https://github.com/cnedwin/PortedGamesEgret) · [26 款游戏的迭代与复测](knowledge-base/Cns/docs/game-iteration.md)
 - **用模板做游戏。** [安装并启动 Wing](Wing/npm/README.zh-CN.md) · [在副本上试一条玩法规则](Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [Wing 使用指南](Wing/README.zh-CN.md)
+- **制作角色动画。** [在 Wing 中创建和调整动作](Wing/README.zh-CN.md#调整角色动作并用于场景) · [用龙骨播放导出的动画](Bones/README.zh-CN.md)
 - **用代码或 AI 助手开发。** [2D 游戏](knowledge-base/Cns/docs/play.md) · [3D 游戏](knowledge-base/Cns/docs/play3d.md) · [单文件](knowledge-base/Cns/docs/single-file.md) · [公共导入入口](knowledge-base/Cns/docs/entry-points.md) · [llms.txt](llms.txt) · [建项与离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)
 - **联机试玩。** [开一局多人游戏](GameServer/README.zh-CN.md) · [安装与升级](GameServer/release/README.zh-CN.md) · [Wing 联调](GameServer/wing/README.zh-CN.md)
 - **用 Wing 1.1.0 打包移动应用。** [选择 RSDK 原生或离线 H5 模式并核对本机签名工具](knowledge-base/Cns/docs/wing-mobile-builds.md)
