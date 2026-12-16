@@ -17,6 +17,10 @@
       {
         "en": "Cancel or retry a design without changing the project. Editing a description discards the old preview and protects existing characters.",
         "zh": "设计过程可取消或重试，确认前不会写入项目。修改描述会清除旧预览，已有角色不会被覆盖。"
+      },
+      {
+        "en": "Wing can now restart after an update when npm has installed its dependencies in a shared parent directory.",
+        "zh": "修复部分 npm 安装环境中，更新后重启时因找不到依赖而退回旧版的问题。"
       }
     ]
   },

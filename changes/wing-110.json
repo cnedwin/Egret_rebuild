@@ -2,10 +2,10 @@
   "date": "2026-12-16",
   "en": {
     "title": "Egret Wing 1.1.0 brings character design to Retro",
-    "body": "Preview a human, a winged dragon or a wolf with its own skeleton and four animations. Choose AI Design to request a layered character and motion from the selected model. Inspect the artwork, bone count and animation names before saving to a new or empty slot."
+    "body": "Preview a human, a winged dragon or a wolf with its own skeleton and four animations. Choose AI Design to request a layered character and motion from the selected model. Inspect the artwork, bone count and animation names before saving to a new or empty slot. Updates now use the installed packages when npm places dependencies in a shared parent directory."
   },
   "zh": {
     "title": "Egret Wing 1.1.0 在复古模式中加入角色设计",
-    "body": "人形、西方龙和灰狼预设各有独立骨架和四个动作。也可点击「AI 设计」，由选中的模型生成分层角色和动作。预览原画、骨骼数量和动作名，确认后保存到新建或空白角色槽。"
+    "body": "人形、西方龙和灰狼预设各有独立骨架和四个动作。也可点击「AI 设计」，由选中的模型生成分层角色和动作。预览原画、骨骼数量和动作名，确认后保存到新建或空白角色槽。修复了 npm 将依赖安装在上层目录时，更新后重启会退回旧版本的问题。"
   }
 }
