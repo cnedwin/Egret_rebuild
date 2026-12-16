@@ -3,6 +3,11 @@
   "documents": [],
   "files": [
     {
+      "path": "Wing/server/retro-human-palette.mjs",
+      "originRole": "First-party Wing. Local human palette and accessory selection shared by the preview and generator. Extracted with AI assistance from Wing's character generator. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/server/retro-rig-design.mjs",
       "originRole": "First-party Wing. Validated, cancellable proposals for layered vector characters. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
