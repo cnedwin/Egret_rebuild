@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.1.0",
+    "points": [
+      {
+        "en": "Create a human, winged dragon or wolf in Retro. Each local preset has its own skeleton and four editable animations.",
+        "zh": "复古模式新增西方龙和灰狼，连同人形共三套本地预设，每套都有独立骨架和四个可编辑动作。"
+      },
+      {
+        "en": "Choose AI Design to turn a description into a layered character, a skeleton and basic motion using your selected model.",
+        "zh": "点击「AI 设计」，让选中的模型根据描述生成分层角色、骨架和基础动作。"
+      },
+      {
+        "en": "Check the artwork, bone count and animation names before saving. If the description is ambiguous, Wing asks you to choose a rig.",
+        "zh": "保存前可预览角色原画、骨骼数量和动作名。描述有歧义时，由你选择骨架类型。"
+      },
+      {
+        "en": "Cancel or retry a design without changing the project. Editing a description discards the old preview and protects existing characters.",
+        "zh": "设计过程可取消或重试，确认前不会写入项目。修改描述会清除旧预览，已有角色不会被覆盖。"
+      }
+    ]
+  },
+  {
     "version": "1.0.9",
     "points": [
       {
@@ -84,27 +105,6 @@
       {
         "en": "Prepare Android, HarmonyOS and iOS projects on desktop.",
         "zh": "在桌面端准备 Android、鸿蒙和 iOS 工程。"
-      }
-    ]
-  },
-  {
-    "version": "1.0.5",
-    "points": [
-      {
-        "en": "All twelve templates now use Egret Engine 7.2.4.",
-        "zh": "12 款模板全部升级到白鹭引擎 7.2.4。"
-      },
-      {
-        "en": "Custom touch controls can switch fingers and resume dragging after a pinch.",
-        "zh": "自定义触控支持中途换指，双指缩放后可继续拖动。"
-      },
-      {
-        "en": "Record and replay touch input frame by frame.",
-        "zh": "可录制触控轨迹，逐帧回放操作。"
-      },
-      {
-        "en": "Add soft contact shadows and align the feet of 3D characters with slopes.",
-        "zh": "3D 角色可使用接触软阴影，双脚可贴合坡面。"
       }
     ]
   }

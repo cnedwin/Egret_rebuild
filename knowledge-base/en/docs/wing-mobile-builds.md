@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/wing-mobile-builds.md)
 
-This guide covers [Wing 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.9). For the bundled Engine 7.2.6, install the [RSDK 1.0.9 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) for your platform. Existing projects keep their pinned engine. Check `engineVersion` in `kit.json` against that selection before building.
+This guide covers [Wing 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.1.0). For the bundled Engine 7.2.6, install the [RSDK 1.0.9 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) for your platform. Existing projects keep their pinned engine. Check `engineVersion` in `kit.json` against that selection before building.
 
 Use **发布与测试 → 移动应用** with a saved game you trust. **原生发行** is the default in the panel and CLI. Wing bundles the selected entry, modules, layout, assets, tuning and tables into a portable RSDK game. iOS uses JavaScriptCore and Metal, Android uses V8 and OpenGL ES, and HarmonyOS uses JSVM and OpenGL ES. A failed native build stops with an error. It never switches to a web view automatically.
 
