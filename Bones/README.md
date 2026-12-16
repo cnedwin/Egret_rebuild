@@ -38,6 +38,8 @@ The runtime version is independent of the engine and Wing. This package contains
 
 ### Maintainers
 
-Run `node Bones/pack.mjs <new-directory>` from a clean checkout. A `bones-vX.Y.Z` tag on main must match Bones/manifest.json. The release workflow checks the archive in empty projects, then attaches the tested tarball and bones-release.json. The first npm publication needs an authorized maintainer. For subsequent versions configure npm trusted publishing for this repository, `npm-publish.yml` and the `npm` environment. Dispatch that workflow from main with the tag, source commit and record digest printed by the release job. Confirm both npm tags and the downloaded archive before announcing a release.
+Run `node Bones/pack.mjs <new-directory>` to inspect a build from a clean checkout. To release, push a `bones-vX.Y.Z` tag matching `Bones/manifest.json` on a commit merged into `main`. Once the tested archive and `bones-release.json` are verified on GitHub, the release job starts `npm-publish.yml` on `main` and waits for its result.
+
+The trusted publisher publishes `@egret/bones` under `latest`. A separate job installs it without a version in an empty project, checks the version and source commit and runs the kite example. Then the workflow updates a missing or older `next` and reads back both tags. It preserves a newer preview. For recovery, follow the [release guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/release-archives.md).
 
 Apache-2.0. See LICENSE and NOTICE.

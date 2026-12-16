@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Automatic npm releases for Egret Bones",
+    "body": "Stable bones-vX.Y.Z tags now publish the verified GitHub archive to npm, test a default install and synchronize next with latest while preserving newer previews."
+  },
+  "zh": {
+    "title": "龙骨正式版自动发布到 npm",
+    "body": "推送正式标签 bones-vX.Y.Z 后，发行流程自动将核验过的 GitHub 归档发布到 npm，验证默认安装，并让 next 跟进 latest，同时保留版本更高的预览版。"
+  }
+}

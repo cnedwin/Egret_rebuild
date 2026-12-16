@@ -10,6 +10,7 @@ on:
       - 'Wing/public/runtime/bones-player.mjs'
       - 'Wing/public/runtime/motionforge/pose.mjs'
       - 'Wing/server/motionforge/lib/pose.mjs'
+      - 'Wing/server/motionforge/lib/atlas.mjs'
       - 'tools/motionforge/lib/pose.mjs'
       - 'tools/motionforge/lib/atlas.mjs'
       - 'Wing/public/runtime/motionforge/atlas.mjs'
@@ -129,3 +130,47 @@ jobs:
             jq -e --arg n "$file" --arg h "sha256:$digest" '.draft == false and .prerelease == false and ([.assets[] | select(.name==$n) | .digest]==[$h])' "$RUNNER_TEMP/meta.json"
           done
           echo "npm-publish.yml · $TAG · $SOURCE · $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  npm:
+    # Only dispatch the trusted workflow on main. Never check out tagged code with Actions write access.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: write
+    env:
+      TAG: ${{ github.ref_name }}
+      SOURCE: ${{ needs.pack.outputs.commit }}
+      DIGEST: ${{ needs.pack.outputs.digest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the verified release through the npm trusted publisher
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^bones-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          # The dispatch response identifies this exact run, even during another product's release.
+          run=$(gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/npm-publish.yml/dispatches" \
+            -H "X-GitHub-Api-Version: 2026-03-10" -f ref=main \
+            -f "inputs[tag]=$TAG" -f "inputs[source_commit]=$SOURCE" -f "inputs[manifest_sha256]=$DIGEST" \
+            -F 'inputs[tags_only]=false' --jq '.workflow_run_id')
+          [[ "$run" =~ ^[1-9][0-9]*$ ]]
+          echo "[npm · $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)" >> "$GITHUB_STEP_SUMMARY"
+          # Retry transient reads only. Repeating the POST could start another publication.
+          while true; do
+            for delay in 0 5 15 30; do
+              sleep "$delay"
+              if result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // "pending"') && [[ -n "$result" ]]; then
+                break
+              fi
+              result=
+            done
+            test -n "$result"
+            if [[ "$result" != pending ]]; then
+              echo "npm · $TAG · $result" | tee -a "$GITHUB_STEP_SUMMARY"
+              test "$result" = success
+              break
+            fi
+            sleep 15
+          done

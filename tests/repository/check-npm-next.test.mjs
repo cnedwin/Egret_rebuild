@@ -168,3 +168,28 @@ test('NX09 allow registry propagation without rewriting an acknowledged tag', as
   });
   assert.equal(writes, 1);
 });
+
+test('NX10 a Bones release updates only its own next once and cannot roll either channel back', async () => {
+  const tag = 'bones-v7.0.1';
+  const tags = { latest: '7.0.1', next: '7.0.0' };
+  const writes = [];
+  const options = {
+    agentTools: true,
+    read: async name => {
+      assert.equal(name, '@egret/bones');
+      return tags;
+    },
+    write: async (name, version) => {
+      writes.push([name, version]);
+      tags.next = version;
+    },
+    wait: noWait
+  };
+  await reconcileNext(tag, options);
+  await reconcileNext(tag, options);
+  tags.next = '7.1.0-rc.1';
+  await reconcileNext(tag, options);
+  await assert.rejects(reconcileNext('bones-v7.0.0', { ...options, preflight: true }), /rollback/);
+  assert.deepEqual(writes, [['@egret/bones', '7.0.1']]);
+  assert.deepEqual(tags, { latest: '7.0.1', next: '7.1.0-rc.1' });
+});

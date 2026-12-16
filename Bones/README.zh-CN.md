@@ -38,6 +38,8 @@ try {
 
 ### 维护者发布
 
-在干净的检出目录运行 `node Bones/pack.mjs <新目录>`。主干上的 `bones-vX.Y.Z` 标签必须匹配 Bones/manifest.json。发行流程先在空工程验证，再附上通过检查的归档和 bones-release.json。首次发布 npm 需要维护者授权。后续版本在 npm 上为本仓库、`npm-publish.yml` 和 `npm` 环境配置受信发布，使用发行任务给出的标签、源提交及清单摘要从 main 调用该工作流。对外宣布前核对两个 npm 标签和实际下载的包。
+在干净的检出目录运行 `node Bones/pack.mjs <新目录>` 可检查本地构建。正式发布时，在已合入 `main` 的提交上推送与 `Bones/manifest.json` 一致的 `bones-vX.Y.Z` 标签。发行任务核对 GitHub 上的测试归档和 `bones-release.json` 后，自动启动 `main` 上的 `npm-publish.yml` 并等待结果。
+
+受信发布流程将 `@egret/bones` 发布到 `latest`。独立作业在空工程中不指定版本安装，核对版本和源提交，再运行风筝示例。随后工作流补齐缺失或落后的 `next`，读回两个标签。若 `next` 已指向更高版本的预览版，则保留该版本。中断恢复见[发行指南](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/release-archives.md)。
 
 采用 Apache-2.0 许可证，详见 LICENSE 和 NOTICE。

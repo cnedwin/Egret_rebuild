@@ -209,7 +209,9 @@ RSDK 和 Egret Migrate 的发行版也用同样的方式发到 npm，而且只�
 
 EGS 使用 `egs-v<version>` 和 `egs-release.json`。工作流校验 `@egret/egs`、`@egret/egs-client`，在空目录安装后运行两局。启用可信更新前，先按[首次发布和恢复步骤](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)操作。Wing 使用独立工作流。
 
-龙骨使用 `bones-v<version>` 和 `bones-release.json`。[播放器指南](https://github.com/cnedwin/Egret_rebuild/blob/main/Bones/README.zh-CN.md)介绍了独立归档和可选的白鹭适配器。首次将验证过的 `@egret/bones` 归档按 `latest` 暂存。批准后核对安装内容，设置受信任发布者，勾选 `tags_only` 运行工作流以同步 `next`。
+发布[龙骨](https://github.com/cnedwin/Egret_rebuild/blob/main/Bones/README.zh-CN.md)时，在已合入 `main` 的提交上推送与 `Bones/manifest.json` 一致的正式标签 `bones-vX.Y.Z`。`bones-release.yml` 校验 GitHub 附件后，将标签、源提交和 `bones-release.json` 的 SHA-256 交给 `main` 上的 `npm-publish.yml`，并等待本次运行结束。工作流将已核验的归档发布到 `latest`，在空工程里不指定版本安装并运行风筝示例，再补齐缺失或落后的 `next` 并读回两个标签。若 `next` 已指向更高版本的预览版，则保留该版本。
+
+流程中断时，先从发行摘要打开对应的 npm 运行记录。可以重跑失败作业，也可以用原来的三项参数重新启动 npm 工作流。已发布且内容相同的归档会跳过，同版本内容不一致时停止发布。只有归档已上线且 `latest` 正确时，才使用 `tags_only`。
 
 此工作流涵盖十五个包（引擎九个、RSDK 两个、Migrate 一个、EGS 两个、龙骨一个），都要在 npm 已有的[受信任发布者](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)配置中同时开启 **Allow npm dist-tag** 和 **Allow npm publish**。仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`。标签同步作业校验并使用 npm CLI 11.21.0，通过 OIDC 写入标签，无需保存 npm 令牌或改动工程的 Node 版本。
 
