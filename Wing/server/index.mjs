@@ -10,6 +10,7 @@ import { previewArtwork, previewArtworkLayers } from './bones-artwork.mjs';
 import { adviseLayers } from './bones-layer-advice.mjs';
 import { reviewMotion } from './retro-motion-review.mjs';
 import { proposeMotion } from './retro-motion.mjs';
+import { proposeRigDesign } from './retro-rig-design.mjs';
 import {
   browseCode,
   commitSources,
@@ -2457,6 +2458,18 @@ export async function createWingServer(options = {}) {
         } catch (error) {
           throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
         }
+        return;
+      }
+      const designMatch = /^\/api\/projects\/([^/]+)\/retro-rig-design$/.exec(pathname);
+      if (designMatch && req.method === 'POST') {
+        if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内设计角色。');
+        const body = await readBodyJson(req, 8192).catch(() => null);
+        const project = editorProject(workspace, designMatch[1], owner);
+        await retroPreview(res, async signal => {
+          const result = await proposeRigDesign(body, byok, signal);
+          editorProject(workspace, project.id, owner);
+          return result;
+        });
         return;
       }
       const layerMatch = /^\/api\/projects\/([^/]+)\/retro-layer-advice$/.exec(pathname);

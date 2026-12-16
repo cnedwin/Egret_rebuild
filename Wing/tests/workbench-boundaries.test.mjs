@@ -48,6 +48,18 @@ test('the browser can use only the portable Wing game helpers, with no native or
   }
 });
 
+test('the local rig preview worker only uses the two portable drawing modules', async () => {
+  const entry = 'src/retro-rig-human.worker.mjs';
+  const inputs = await graph([entry], 'browser');
+  assert.deepEqual(Object.keys(inputs).sort(), [
+    'server/motionforge/lib/procedural.mjs',
+    'server/motionforge/lib/raster.mjs',
+    entry
+  ]);
+  for (const [file, mod] of Object.entries(inputs))
+    for (const dependency of mod.imports) assert.ok(!dependency.external, file + ' -> ' + dependency.path);
+});
+
 test('measuring workspace inputs does not load the compiler, exporters or project manager', async () => {
   const entry = 'server/workspace-worker.mjs';
   const modules = await graph([entry], 'node');

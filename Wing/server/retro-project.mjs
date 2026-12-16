@@ -487,10 +487,17 @@ export function previewRetarget(project, body) {
 async function createRig(workspace, source, body, busy) {
   if (body.prompt !== undefined && (typeof body.prompt !== 'string' || body.prompt.length > 1000))
     invalid('角色描述最多 1000 字。');
+  const importing = [body.bonesArchive, body.dragonBones, body.artwork].some(input => input !== undefined);
+  if (body.baseRig !== undefined && (body.baseRig !== 'human' || importing)) invalid('请选择一种创建方式。');
+  if (!importing && body.prompt?.trim() && body.baseRig !== 'human')
+    invalid('请先确认角色结构，再创建骨架。旧版页面请刷新后重试。');
   const sourceKey = projectKey(source);
   const data = readProject(source.dir, () => slotsOf(source.dir));
   const prior = Object.hasOwn(body, 'slotId') ? slotOf(data, body.slotId) : null;
-  if (prior && (prior.url || prior.file || prior.previewUrl || prior.glbUrl || prior.taskId || prior.spineMeta))
+  if (
+    prior &&
+    (prior.url || prior.file || prior.previewUrl || prior.glbUrl || prior.taskId || prior.spineMeta || prior.bonesMeta)
+  )
     throw new RetroError(409, 'SLOT_OCCUPIED', '槽位已有资源，请选择空骨骼槽位或新建。');
   const slotId = prior?.id ?? 'retro-' + randomUUID().slice(0, 8);
   checkAssets(source.dir);
@@ -530,7 +537,9 @@ async function createRig(workspace, source, body, busy) {
       text.replaceAll('/games-live/retro-base/', () => '/games-live/' + encodeURIComponent(target.id) + '/');
     const slot = matches[0] ?? {
       id: slotId,
-      label: body.bonesArchive ? '独立角色' : body.dragonBones ? '龙骨角色' : body.artwork ? '原画角色' : '基础角色',
+      label:
+        body.prompt?.trim().replace(/\s+/g, ' ').slice(0, 32) ||
+        (body.bonesArchive ? '独立角色' : body.dragonBones ? '龙骨角色' : body.artwork ? '原画角色' : '基础角色'),
       prompt: body.prompt?.trim() || ''
     };
     if (!prior) latest.slots.push(slot);
@@ -595,7 +604,7 @@ async function createRig(workspace, source, body, busy) {
 export async function saveRetroRig(workspace, id, body, busy) {
   const allowed =
     body?.create === true
-      ? ['create', 'slotId', 'prompt', 'dragonBones', 'artwork', 'bonesArchive']
+      ? ['create', 'slotId', 'prompt', 'baseRig', 'dragonBones', 'artwork', 'bonesArchive']
       : ['slotId', 'version', 'animations', 'commands'];
   if (!record(body) || Object.keys(body).some(key => !allowed.includes(key))) invalid('请检查骨骼编辑参数。');
   if (busy()) throw new RetroError(409, 'PROJECT_BUSY', '项目正在构建，请稍后再试。');

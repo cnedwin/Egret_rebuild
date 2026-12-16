@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/retro-rig-design.mjs",
+      "originRole": "First-party Wing. Validated, cancellable proposals for layered vector characters. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-beast.ts",
+      "originRole": "First-party Wing. Original articulated wolf artwork and key poses. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-create.css",
+      "originRole": "First-party Wing. Retro character creator styles. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/src/retro-rig-create.tsx",
+      "originRole": "First-party Wing. Preview, confirmation and cancellation for Retro character creation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-design.ts",
+      "originRole": "First-party Wing. Local silhouette selection and layered character rasterization. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-dragon.ts",
+      "originRole": "First-party Wing. Original articulated dragon artwork and key poses. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-rig-human.worker.mjs",
+      "originRole": "First-party Wing. Offline character preview isolated from editor input. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/retro-creation.test.mjs",
+      "originRole": "First-party Wing. Browser verification of nonhuman rig creation, cancellation and slot publication. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-rig-design.test.mjs",
+      "originRole": "First-party Wing. Controls for rig design proposals, geometry and timing limits. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
