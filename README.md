@@ -79,7 +79,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | [Egret Bones 7 player](Bones/README.md) | Play Wing animations with `@egret/bones`. Sample poses independently or render with Egret Mesh2D. |
 | [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
 | [Egret Game Server (EGS) 0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | Optionally enable Sign in with Apple and StoreKit transaction verification. The client uses Engine 7.2.6. [Install and upgrade](GameServer/release/README.md) |
-| [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.2) | New conversions of supported Egret 5 Web 2D projects select a local 7.2.6 engine by default. Supported PNGs with content credentials keep their original bytes. `rebuild` preserves the pinned engine. |
+| [Egret Migrate 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.2.0) | New conversions target Egret 7.2.6. Each supported DragonBones 5.x set uses Bones 7.1.0 or keeps compatibility playback with a recorded reason. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

@@ -1286,6 +1286,23 @@ test('conversion admits an exact DragonBones image pair and writes only neutral 
   assert.equal(generated('web/resource/rig.json').schema, 'egret.migrate-bones/1');
   assert.equal(result.browserFiles.includes('legacy-bones.mjs'), true);
   assert.deepEqual(generated('bones-map.json'), bones);
+  // A valid first pair must not hide a broken second one.
+  write('resource/second_ske.json', { ...skeleton, name: 'second' });
+  write('resource/second_tex.json', { ...atlas, name: 'second', imagePath: 'missing.png' });
+  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'resource/default.res.json')));
+  manifest.resources.push(
+    { name: 'second_ske', type: 'json', url: 'second_ske.json' },
+    { name: 'second_tex', type: 'json', url: 'second_tex.json' }
+  );
+  write('resource/default.res.json', manifest);
+  assert.throws(
+    () => inspectLegacyProject(folder, { autoBones: true }),
+    error => error.code === 'MIGRATE_BONES_MANIFEST' && /second_ske/.test(error.message)
+  );
+  write('resource/second_tex.json', { ...atlas, name: 'second' });
+  const paired = inspectLegacyProject(folder, { autoBones: true });
+  assert.equal(paired.bones.length, 2);
+  assert.ok(paired.bones.every(b => b.texture === 'page'));
   write('resource/atlas.json', { ...atlas, imagePath: 'wrong.png' });
   assert.throws(() => inspectLegacyProject(folder, { bones }), { code: 'MIGRATE_BONES_MANIFEST' });
 });

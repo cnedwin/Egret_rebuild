@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Egret Migrate 1.2.0",
+    "body": "Use --auto-bones or a reviewed RES map to convert supported DragonBones rigs to Bones 7.1.0 with Wing’s importer. Keep legacy playback per rig, inspect the reasons and verify the generated animation files before playtesting."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.2.0",
+    "body": "使用 --auto-bones 或核对后的 RES 映射，通过 Wing 导入器将受支持的 DragonBones 素材转换为龙骨 7.1.0。可逐组保留兼容播放并查看原因，试玩前自动校验动画文件。"
+  }
+}

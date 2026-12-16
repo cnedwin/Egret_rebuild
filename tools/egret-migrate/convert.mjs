@@ -11,6 +11,7 @@ import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { loadTypeScript } from './semantic-usage.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
+import { bonesPlayerFiles, bonesResourcePaths, playerVersion } from './bones7.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
 import { collectAssetUses, hasPngSignature, normalizeLegacyPng } from './legacy-assets.mjs';
@@ -280,7 +281,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
   return { store, layoutAsset, receipt: importResult.receipt, repair: edited.receipt };
 }
 
-export function buildGameModuleSource(sources, entry, theme, network) {
+export function buildGameModuleSource(sources, entry, theme, network, withBones7 = false) {
   const registrations = (theme?.customComponents ?? [])
     .map(name => {
       if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(name))
@@ -327,9 +328,10 @@ export function buildGameModuleSource(sources, entry, theme, network) {
   const skinBindings = Object.keys(aliases).length
     ? 'const skins = Object.freeze(Object.assign(Object.create(null),' + JSON.stringify(aliases) + '));\n'
     : '';
+  const bonesImport = withBones7 ? "import {createBonesRig as compileBones7} from './bones7/egret-bones.mjs';\n" : '';
   const prefix = `import * as sdk from './egret2d.mjs';
 import { launchLegacyWeb } from './legacy-web.mjs';
-${lobbyImport}${tableImport}const response = await fetch('./project.json');
+${bonesImport}${lobbyImport}${tableImport}const response = await fetch('./project.json');
 if (!response.ok) throw new Error('Could not open the migrated project');
 const project = await response.json();
 const client = project.entities.find(item => item.id === 'e_client').data;
@@ -343,7 +345,7 @@ if (client.layoutFile) {
 }
 ${socketSetup}${skinBindings}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
   canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId, engineVersion: project.versions.engineVersion,
-  theme, sheets, moviePages, nativeBones: bones !== undefined, particles: particles === true, upgrade,
+  theme, sheets, moviePages, nativeBones: bones !== undefined, ${withBones7 ? 'bones7: {compile: compileBones7, bindings:bones}, ' : ''}particles: particles === true, upgrade,
   resources: {
     configUrl: manifest,
     ...(admittedConfigs ? { admittedConfigs } : {}),
@@ -418,7 +420,9 @@ function reviewEngine(selection, apiReview, bytes) {
 
 export async function convertProject(options) {
   const owner = path.resolve(options.source);
-  const selection = inspectLegacyProject(owner, options);
+  const boneAssets = [];
+  const selection = inspectLegacyProject(owner, options, boneAssets);
+  const playerFiles = boneAssets.length ? bonesPlayerFiles() : [];
   if (selection.conversion?.status === 'review-required') {
     refuse(
       'MIGRATE_REVIEW_REQUIRED',
@@ -509,7 +513,7 @@ export async function convertProject(options) {
         });
       return { key: file.destinationPath, bytes, png: use.imageFile && hasPngSignature(bytes) };
     });
-  assets.push(...movie.assets);
+  assets.push(...movie.assets, ...boneAssets);
   const assetFiles = assets.map(({ key, bytes, png }, index) => {
     const extension = path.posix.extname(key).toLowerCase();
     const declared = extraAssetMimes[extension] ?? browserBuildTypes[extension]?.split(';')[0];
@@ -566,7 +570,7 @@ export async function convertProject(options) {
     prefixLines,
     namespaceScript,
     wrap
-  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network);
+  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network, playerFiles.length > 0);
   let bundled;
   let diagnosticOffset = prefixLines;
   try {
@@ -610,9 +614,22 @@ export async function convertProject(options) {
     );
   }
   const snapshot = take(serializeProjectSnapshot(store.getSnapshot()));
+  // Bind the generated rig, its normalized page and the exact browser player.
+  const inputs = playerFiles.length ? bonesResourcePaths(selection.bones, selection.resources) : undefined;
   const report = {
     schemaVersion: 1,
     status: 'converted',
+    ...(playerFiles.length
+      ? {
+          bones7: {
+            version: playerVersion,
+            files: [...playerFiles, ...boneAssets, ...assets.filter(a => inputs.has(a.key))].map(({ key, bytes }) => ({
+              path: key,
+              sha256: hash(bytes)
+            }))
+          }
+        }
+      : {}),
     original: selection,
     apiReview,
     engineReview,
@@ -643,6 +660,7 @@ export async function convertProject(options) {
     browserFiles: [
       'game.mjs',
       ...browserModules,
+      ...playerFiles.map(file => file.key),
       'egret2d.mjs',
       ...(network ? lobbyFiles : []),
       ...(network?.table ? ['table-session.mjs', 'EraserSanGuoSha-LICENSE.txt'] : []),
@@ -683,6 +701,7 @@ export async function convertProject(options) {
   }
   write(out, 'web/index.html', network ? lobbyHtml(network.vendorSha256) : entryHtml);
   write(out, 'web/game.mjs', bundled.code);
+  for (const { key, bytes } of playerFiles) write(out, 'web/' + key, bytes);
   for (const name of browserModules) write(out, 'web/' + name, fs.readFileSync(new URL(name, import.meta.url)));
   write(out, 'web/egret2d.mjs', engine);
   write(out, 'web/project.json', snapshot);

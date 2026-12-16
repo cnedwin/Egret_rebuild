@@ -4,7 +4,7 @@
 
 Egret Migrate 是面向受支持的经典白鹭 5 Web 2D 源工程的本地 CLI。它复用白鹭 7 的工程存储和现有浏览器验收工具。保留旧源码和可运行的浏览器构建，用它们对照验收新工程。
 
-Migrate 1.1.2 的 CLI 和技能默认以白鹭 7.2.6 为新工程的迁移目标。自动发现仅选择本地版本为 7.2.6 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-726-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
+Migrate 1.2.0 的 CLI 和技能默认以白鹭 7.2.6 为新工程的迁移目标。自动发现仅选择本地版本为 7.2.6 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-726-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
 
 可选的本地包 `@egret/legacy` 通过 `@egret/legacy/web` 提供原浏览器适配器，通过 `@egret/legacy/protocol` 提供无需 DOM 的二进制协议读写。从源码目录运行 `npm install ./tools/egret-migrate` 即可安装。转换产物已包含这些模块。字段类型和容量边界见[协议兼容指南](compat/README.zh-CN.md)。
 
@@ -97,10 +97,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.2` 后，可从该版本下载 CLI 归档。也可在对应注册表列出该版本后，从公共 npm 安装 `@egret/migrate@1.1.2`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.1.2`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
+[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.2.0` 后，可从该版本下载 CLI 归档。也可在对应注册表列出该版本后，从公共 npm 安装 `@egret/migrate@1.2.0`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.2.0`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
 
 ```text
-npm install --save-exact @egret/migrate@1.1.2
+npm install --save-exact @egret/migrate@1.2.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -108,7 +108,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.2.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.2.0.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
@@ -183,6 +183,22 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 在 `inspect` 和 `convert` 中传入 `--bones <映射.json>`。这些名称是 RES 键，图集声明必须匹配选定的 PNG 及其尺寸。已确认的图集页改名需要在该映射中显式设置 `"allowRenamedPage": true`，报告保存原路径并检查尺寸。转换后的 Web JSON 路径保存中性的原生骨骼描述，兼容工厂通过白鹭 7 显示节点、纹理租约和引擎时钟播放。新游戏没有随附 DragonBones 运行时或商用 Spine SDK，可编辑输出保留原资源。
 
+### Migrate 1.2.0 的龙骨播放方式
+
+对声明了 dragonBones 模块的经典工程，在两个命令中都使用 `--auto-bones`。名称有歧义时，改为传入同一份 `--bones` 映射。
+
+```sh
+egret-migrate inspect --source ./legacy --auto-bones
+egret-migrate convert --source ./legacy --auto-bones --out ./converted
+```
+
+检查时查看 `bones[].playback`，转换后查看 `conversion.json` 的 `original.bones[].playback`。同一个工程可同时使用两种播放方式。
+
+- **bones7** 复用 Wing 的导入器。转换器在 PNG 旁生成 `egret.bones/1` 骨架和 UTF-8 图集（`.atlas.bin`，按文本读取），将龙骨 7.1.0 独立播放器复制一份到 `web/bones7/`。运行游戏无需安装 Wing 或在线下载播放器。按报告路径读取 JSON 和图集即可调用 `createBonesRig(document, atlasText)`。旧时钟仍控制循环次数。有限次循环的导出片段按最后一轮停在末帧，原次数见 `clips[].playTimes`。
+- **compat** 沿用原有图片骨骼播放器，并记录原因。例如关闭缩放继承、多个骨架，或姿态对比未通过。需要指定某一组保留原算法时，在显式映射的对应项加上 `"compatibilityOnly": true` 后重新转换。没有合适素材的工程不会额外携带播放器。RES 绑定错误、PNG 尺寸不符以及超出旧版支持范围的数据仍须修正。
+
+两种方式均沿用 `EgretFactory`、纹理租约、显示顺序、插槽效果、动画事件和播放控制。淡入过渡、骨骼覆盖或循环衔接方式不同时沿用旧插值。转换器对每个片段最多做 33 次常规采样，并补查阶跃关键帧两侧，骨骼矩阵每个分量的容差为 0.001。采样无法证明画面完全一致，仍需在新旧版对照原动作、切换和重开。`verify` 会在启动浏览器前核对播放器、骨架、图集和贴图的哈希。产物变化后，用 `rebuild` 输出到新目录再复验。
+
 当前支持局部变换的 DragonBones 5.x 刚性图片骨骼、父节点优先的层级、普通附件顺序、裁切和旋转矩形、有限的动画通道、线性与阶跃插值、符合要求的曲线数据、有限和循环片段以及受支持的插槽显示和透明度变化。0.3 版新增关闭缩放继承、单帧保持姿态和加法混合图片插槽。权重网格、IK、形变时间线、动态绘制顺序、未支持的缓动和多层混合仍需单独转换，遇到超出支持范围的声明会给出诊断。Agent 可在工程所有者授权下适配源码或导出，也可通过白鹭 7 的 Spine 路径接入具备单独许可的数据，再做姿态与行为验证。自动转换至 Spine 和任意 DragonBones 骨骼仍待完成。
 
 基础布局支持边约束和百分比尺寸。`eui.ArrayCollection` 变更会更新使用自定义行渲染器的 `List` 或 `DataGroup`。应与旧版对照选中、取消、行顺序和纵向滚动。固定行高的纵向虚拟列表会复用滚出视区的列表项，行高不一致时保留完整布局。普通 Group 也可作为 Scroller 视口。通过旧版容器移动它时，滚动状态会随即解除。混用白鹭 7 原生容器时，应先设置 `scroller.viewport = null`，再移动 Group。按行排列的 TileLayout 支持固定尺寸的单元格、横纵间距和内边距。每个按钮各自拥有内联皮肤的命名部件。用可运行的旧版对照导航、状态切换和存档进度。按列排列、运行中换肤和描边文字仍需单独适配。自定义事件支持冒泡和取消，指针和舞台事件由引擎派发。
@@ -195,7 +211,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 ## 核对白鹭 7.2.6 迁移结果
 
-用 `egret-migrate --version` 确认版本为 1.1.2。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
+用 `egret-migrate --version` 确认版本为 1.2.0。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
@@ -266,6 +282,12 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 - `egret-migrate convert` 与 `rebuild`：自动完成 `const enum` 展开与 `egret.registerClass` 反射元数据注入、编译报错精确回溯至 `src/*.ts:行号`、`.res.json` 与图集子帧 `scale9grid` 九宫格及旋转子图、文本/XML/JSON/多页位图字体、`particle.GravityParticleSystem` 粒子系统、支持的 EUI 表单控件/边缘约束/虚拟化 `List` 与 `TileLayout` / `Scroller` 惯性投掷滚动、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）、多路并发音效池与背景音乐、`URLLoader` 以及龙骨 `EventObject` 事件/曲线缓动/淡入融合/插槽染色。
 - `egret-migrate verify [--old <旧版HTML>] --converted <新工程> --scenario <场景脚本.mjs> --out <证据目录>`：提供 `--old` 时执行原版与转换版的同场景对照；缺少旧版编译产物时可省略 `--old`，独立完成五步闭环验收。
 - `egret-migrate upgrade --source <已转换工程> --out <升级工程> --preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic`：在完整保留 `projectId` 存档命名空间的前提下，一键开启 WebGPU 优先渲染、2× HiDPI 超清或像素整数倍缩放、硬件采样快路径、静态图层缓存、移动端 44px 触控热区自适应扩展，以及面向读屏软件与浏览器 Agent 的实时 EUI DOM ARIA 语义树投影。
+
+## 1.2.0 浏览器验证
+
+在 Windows 的 Chrome 157 上，以 640 × 1136 运行[白鹭 5.2.2 的 dbplay 工程](https://github.com/xiashu/egret-code/tree/8f4a47b79fd574913689936ecd5c16462dc576ba)原有的 `run` 动作。37 根骨骼的角色通过 `compat` 保留关闭缩放继承的行为。测试脚本额外将工程自带的地面光效放上同一舞台，使用龙骨 7.1.0 播放 `newAnimation`，该光效通过 33 个时刻的骨骼变换对照。光效第 1、9、19 帧分别配合人物第 2、18、38 帧，Migrate 1.1.2 和 1.2.0 同以白鹭 7.2.6 为目标，三组画面 RGBA 逐像素一致。与白鹭 5 原版相比，9.24% 至 9.87% 的像素至少一个 RGB 通道相差超过 10，边缘平滑和光效亮度仍有差异。该教学工程没有完整对局或存档，其美术资源未加入发行包。
+
+另用[Lantern Guardian 样例](https://github.com/cnedwin/Egret_rebuild/tree/migrate-v1.2.0/tests/fixtures/egret-migrate-eui)在同一浏览器对照 5.2.7 原版和迁移版，首次操作、结算、重开、再次操作和读档均通过。本次记录只覆盖桌面 Web。
 
 ## 首次验收
 

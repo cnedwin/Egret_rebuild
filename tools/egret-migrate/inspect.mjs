@@ -8,6 +8,7 @@ import { fingerprintFile, logicalPath } from '../lib/file-identity.mjs';
 import { inspectClassicInventory, inspectHtmlBootstrap } from './intake.mjs';
 import { discoverLegacySkins } from './exml.mjs';
 import { isEraserProfile, inspectEraserLobby } from './lobby-profile.mjs';
+import { planBones7 } from './bones7.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
 import { discoverExtraResourceItems, mergeResourceManifestTexts, planMigratedResources } from './legacy-assets.mjs';
 
@@ -218,19 +219,25 @@ function autoDiscoverDragonBonesPairs(plan, read) {
   for (const ske of skeletons) {
     const skeStem = ske.sourcePath.replace(/(?:_ske)?\.json$/i, '');
     const candidates = atlases.filter(a => !usedAtlases.has(a.name));
+    const byPath = candidates.filter(a => a.sourcePath.replace(/(?:_tex)?\.json$/i, '') === skeStem);
+    const matches = byPath.length ? byPath : candidates.filter(a => ske.data.name && a.data.name === ske.data.name);
     const matched =
-      candidates.find(a => a.sourcePath.replace(/(?:_tex)?\.json$/i, '') === skeStem) ??
-      candidates.find(a => a.data.name === ske.data.name) ??
-      (skeletons.length === 1 && candidates.length === 1 ? candidates[0] : undefined);
-    if (!matched) continue;
+      matches.length === 1 ? matches[0] : skeletons.length === 1 && candidates.length === 1 ? candidates[0] : undefined;
+    if (!matched)
+      refuse('MIGRATE_BONES_MANIFEST', 'Review the unmatched or ambiguous skeleton and supply --bones.', {
+        skeleton: ske.name
+      });
     let expectedPage;
     try {
       expectedPage = logicalPath(path.posix.dirname(matched.sourcePath) + '/' + logicalPath(matched.data.imagePath));
     } catch {
-      continue;
+      refuse('MIGRATE_BONES_MANIFEST', 'Expected a local atlas page for ' + ske.name + '.');
     }
     const texture = imagesByPath.get(expectedPage);
-    if (!texture) continue;
+    if (!texture)
+      refuse('MIGRATE_BONES_MANIFEST', 'Review the missing page for ' + ske.name + ' and supply --bones.', {
+        expectedPage
+      });
     usedAtlases.add(matched.name);
     pairs.push({ skeleton: ske.name, atlas: matched.name, texture });
   }
@@ -260,7 +267,7 @@ function findResManifestPaths(owner, resourceRoot) {
   return found.sort();
 }
 
-export function inspectLegacyProject(folder, options = {}) {
+export function inspectLegacyProject(folder, options = {}, bonesAssets) {
   const owner = path.resolve(folder);
   const limit = resolveSourceLimit(options);
   if (options.autoSourceOrder && (options.sources !== undefined || options.profile !== undefined))
@@ -322,7 +329,7 @@ export function inspectLegacyProject(folder, options = {}) {
     const capturedDiagnostics = [];
     if (!issues.length) {
       try {
-        const selected = inspectClassic(owner, properties, options, read, true, limit);
+        const selected = inspectClassic(owner, properties, options, read, true, limit, bonesAssets);
         for (const source of inventory.scripts.declarations) read(source);
         if (fs.readdirSync(owner).includes('tsconfig.json')) read('tsconfig.json');
         return recordInputs(owner, files, read, {
@@ -361,10 +368,10 @@ export function inspectLegacyProject(folder, options = {}) {
       }
     });
   }
-  return recordInputs(owner, files, read, inspectClassic(owner, properties, options, read, false, limit));
+  return recordInputs(owner, files, read, inspectClassic(owner, properties, options, read, false, limit, bonesAssets));
 }
 
-function inspectClassic(owner, properties, options, read, classic53, limit) {
+function inspectClassic(owner, properties, options, read, classic53, limit, bonesAssets) {
   const family = classicFamily(properties);
   const wing5015 = family === 'wing-5.0.15';
   const classic51 = family === '5.1';
@@ -459,12 +466,16 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
       if (!resource) refuse('MIGRATE_BONES_MANIFEST', 'The mapping must name declared RES resources.', { name, type });
       return result.plan.files[resource.fileIndex].sourcePath;
     };
-    bones = resolvedBonePairs.map(pair => {
+    const occupied = new Set(result.plan.files.map(f => f.destinationPath.toLowerCase()));
+    bones = resolvedBonePairs.map((pair, index) => {
       if (
         !pair ||
         Array.isArray(pair) ||
-        Object.keys(pair).some(key => !['atlas', 'skeleton', 'texture', 'allowRenamedPage'].includes(key)) ||
+        Object.keys(pair).some(
+          key => !['atlas', 'skeleton', 'texture', 'allowRenamedPage', 'compatibilityOnly'].includes(key)
+        ) ||
         !['atlas', 'skeleton', 'texture'].every(key => typeof pair[key] === 'string') ||
+        (pair.compatibilityOnly !== undefined && pair.compatibilityOnly !== true) ||
         (pair.allowRenamedPage !== undefined && pair.allowRenamedPage !== true)
       )
         refuse('MIGRATE_BONES_MANIFEST', 'Expected a skeleton, atlas and texture RES name.');
@@ -489,7 +500,8 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
           'Mapped texture does not match the authored atlas page. A known rename requires allowRenamedPage.',
           { atlasPath, texturePath, expectedPage }
         );
-      const descriptor = convertDragonBones(readJSON(read, skeletonPath), atlas);
+      const skeleton = readJSON(read, skeletonPath);
+      const descriptor = convertDragonBones(skeleton, atlas);
       const { bytes: png } = read(texturePath);
       if (
         png.length < 24 ||
@@ -505,6 +517,17 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
         atlasPath,
         texturePath,
         ...(expectedPage === texturePath ? {} : { originalPage: expectedPage }),
+        playback: pair.compatibilityOnly
+          ? { mode: 'compat', reason: 'Explicit compatibilityOnly mapping' }
+          : planBones7({
+              skeleton,
+              atlas,
+              descriptor,
+              index,
+              occupied,
+              assets: bonesAssets,
+              page: result.plan.files.find(f => f.sourcePath === texturePath).destinationPath
+            }),
         descriptor
       };
     });

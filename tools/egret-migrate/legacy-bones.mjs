@@ -257,22 +257,23 @@ function sample(keys, at, duration, wrap, angle = -1) {
   });
 }
 
-function sampleLocalOffsets(armature, clip, frame, wrap) {
-  const offsets = Array.from({ length: armature.bones.length }, () => neutral);
+function sampleLocalOffsets(armature, clip, frame, wrap, sampleBones = true) {
+  const offsets = sampleBones ? Array.from({ length: armature.bones.length }, () => neutral) : undefined;
   const selected = armature.slots.map(slot => slot.displayIndex);
   const colors = armature.slots.map(slot => slot.colorAlpha);
   const tints = armature.slots.map(slot => slot.colorTint ?? neutralTint);
   if (clip) {
     const { duration } = clip;
-    for (const track of clip.boneTracks) {
-      if (track.all) offsets[track.bone] = sample(track.all, frame, duration, wrap, 2);
-      else
-        offsets[track.bone] = [
-          ...(track.translate ? sample(track.translate, frame, duration, wrap) : [0, 0]),
-          ...(track.rotate ? sample(track.rotate, frame, duration, wrap, 0) : [0, 0]),
-          ...(track.scale ? sample(track.scale, frame, duration, wrap) : [1, 1])
-        ];
-    }
+    if (sampleBones)
+      for (const track of clip.boneTracks) {
+        if (track.all) offsets[track.bone] = sample(track.all, frame, duration, wrap, 2);
+        else
+          offsets[track.bone] = [
+            ...(track.translate ? sample(track.translate, frame, duration, wrap) : [0, 0]),
+            ...(track.rotate ? sample(track.rotate, frame, duration, wrap, 0) : [0, 0]),
+            ...(track.scale ? sample(track.scale, frame, duration, wrap) : [1, 1])
+          ];
+      }
     for (const track of clip.slotTracks) {
       if (track.display) selected[track.slot] = sample(track.display, frame, duration, wrap)[0];
       if (track.alpha) colors[track.slot] = sample(track.alpha, frame, duration, wrap)[0];
@@ -302,10 +303,27 @@ function blendLocalStates(fromState, toState, weight) {
   return { offsets, selected: toState.selected, colors, tints };
 }
 
-function evaluateWorldPose(armature, localState, boneOverrides, slotOverrides) {
-  const world = [];
+// Egret Bones uses Y-up row matrices. Legacy display objects use Y-down column tuples.
+export function bonesWorld(armature, rig, clip, frame) {
+  const pose = rig.pose({ animation: clip.name, time: Math.fround(frame / armature.frameRate) });
+  if (pose.bones.length !== armature.bones.length) refuse('Bones rig size changed.');
+  return pose.bones.map(({ name, a, b, c, d, worldX, worldY }, i) => {
+    if (name !== armature.bones[i].name) refuse('Bones hierarchy changed.');
+    return [a, -c, -b, d, worldX, -worldY];
+  });
+}
+
+// Conversion uses the same legacy math as fades, overrides and old projects.
+export function legacyWorld(armature, clip, frame, wrap) {
+  return evaluateWorldPose(armature, sampleLocalOffsets(armature, clip, frame, wrap), new Map(), new Map()).world;
+}
+
+function evaluateWorldPose(armature, localState, boneOverrides, slotOverrides, sampled) {
+  const world = sampled ?? [];
   const opacity = [];
   for (const [index, bone] of armature.bones.entries()) {
+    opacity.push(bone.alpha * (bone.parent < 0 ? 1 : opacity[bone.parent]));
+    if (sampled) continue;
     const extra = boneOverrides.get(index);
     const value = bone.bind.map((bind, i) => {
       const anim = localState.offsets[index][i];
@@ -329,7 +347,6 @@ function evaluateWorldPose(armature, localState, boneOverrides, slotOverrides) {
         ])
       );
     } else world.push(multiply(parent, matrix(value)));
-    opacity.push(bone.alpha * (bone.parent < 0 ? 1 : opacity[bone.parent]));
   }
   const slotPoses = armature.slots.map((slot, index) => {
     const override = slotOverrides.get(index);
@@ -368,7 +385,15 @@ const materialBlendMap = {
   erase: 'erase'
 };
 
-export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Container = sdk.DisplayObjectContainer }) {
+export function createLegacyBones({
+  sdk,
+  game,
+  getTexture,
+  LegacyEvent,
+  Container = sdk.DisplayObjectContainer,
+  rigs
+}) {
+  const playback = new WeakMap();
   const leaseFor = getTexture;
   const activeArmatures = new Set();
   let sharedClockSub;
@@ -413,6 +438,7 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
     #fadeTotal = 0;
     #fadeElapsed = 0;
     #lastLocalState;
+    #lastSample;
     #boneWorlds = [];
     #boneOverrides = new Map();
     #slotOverrides = new Map();
@@ -585,6 +611,7 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
           if (!clip) refuse('Unknown native animation: ' + String(chosen));
           if (!Number.isInteger(playTimes) || playTimes < -1 || playTimes > 10000) refuse('Invalid native play count.');
           const effectiveFade = fadeTime < 0 ? (clip.fadeInTime ?? 0) : fadeTime;
+          if (effectiveFade > 0 && display.#lastSample) display.#lastLocalState = display.#lastSample();
           if (effectiveFade > 0 && display.#lastLocalState) {
             display.#fadeFrom = display.#lastLocalState;
             display.#fadeTotal = effectiveFade;
@@ -598,7 +625,8 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
           display.#elapsed = Math.max(0, Math.min(clip.duration, startFrame));
           display.#plays = playTimes < 0 ? clip.playTimes : playTimes;
           display.#playing = playing;
-          display.#completed = false;
+          // A stopped seek at 100% holds the last key without dispatching events.
+          display.#completed = !playing && display.#elapsed === clip.duration;
           if (playing) {
             activeArmatures.add(display);
             ensureSharedClock();
@@ -764,12 +792,28 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
       const duration = this.#clip?.duration ?? 1;
       const frame = this.#completed ? duration : this.#elapsed % duration;
       const wrap = !this.#completed && (this.#plays === 0 || this.#elapsed < duration * (this.#plays - 1));
-      let localState = sampleLocalOffsets(armature, this.#clip, frame, wrap);
+      // One clock owns play counts and events. A final held cycle, a fade or an
+      // override may need different interpolation from the exported clip.
+      const clip = this.#clip;
+      const rig = playback.get(armature);
+      const sampled =
+        rig && clip && !this.#fadeFrom && !this.#boneOverrides.size && wrap === (clip.playTimes === 0)
+          ? bonesWorld(armature, rig, clip, frame)
+          : undefined;
+      // Only reconstruct the outgoing local pose if the next play actually fades.
+      this.#lastSample = sampled ? () => sampleLocalOffsets(armature, clip, frame, wrap) : undefined;
+      let localState = sampleLocalOffsets(armature, clip, frame, wrap, !sampled);
       if (this.#fadeFrom && this.#fadeTotal > 0) {
         localState = blendLocalStates(this.#fadeFrom, localState, this.#fadeElapsed / this.#fadeTotal);
       }
       this.#lastLocalState = localState;
-      const { world, slotPoses } = evaluateWorldPose(armature, localState, this.#boneOverrides, this.#slotOverrides);
+      const { world, slotPoses } = evaluateWorldPose(
+        armature,
+        localState,
+        this.#boneOverrides,
+        this.#slotOverrides,
+        sampled
+      );
       this.#boneWorlds = world;
       for (const [index, value] of slotPoses.entries()) {
         const state = this.#bitmaps[index];
@@ -937,7 +981,14 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
       const old = this.#data.get(key);
       if (old && JSON.stringify(old) !== JSON.stringify(data))
         refuse('Skeleton alias already refers to different content.');
-      if (!old) this.#data.set(key, data);
+      if (!old) {
+        const entry = rigs?.get(source);
+        // Developers can edit RES data before registration. A precompiled
+        // pose must never override those edits during playback or a fade.
+        if (entry && data.armatures.length === 1 && entry.snapshot === JSON.stringify(source))
+          playback.set(data.armatures[0], entry.rig);
+        this.#data.set(key, data);
+      }
       return Object.freeze({ name: key, armatureNames: Object.freeze(data.armatures.map(armature => armature.name)) });
     }
 

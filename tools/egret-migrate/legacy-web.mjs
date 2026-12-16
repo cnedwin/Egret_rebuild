@@ -314,7 +314,19 @@ function resourcesFor(
       const text = await leaf(() => readAsset({ ...item, type: 'text' }));
       return ports.parseXml ? ports.parseXml(text) : String(text);
     }
-    return leaf(() => readAsset(item));
+    const value = await leaf(() => readAsset(item));
+    const playback = plan.bones7?.byName.get(item.name);
+    if (playback) {
+      // Admit both extra reads through the same RES generation, without taking
+      // another page lease or scheduling a second animation clock.
+      generation.check();
+      const document = await leaf(() => readAsset({ name: item.name, type: 'json', url: playback.document }));
+      generation.check();
+      const atlas = await leaf(() => readAsset({ name: item.name, type: 'text', url: playback.atlas }));
+      generation.check();
+      plan.bones7.rigs.set(value, { snapshot: JSON.stringify(value), rig: plan.bones7.compile(document, atlas) });
+    }
+    return value;
   }
 
   function requireOpen() {
@@ -562,13 +574,15 @@ function resourcesFor(
       };
       const handlesFailure = dispatcher.hasEventListener(ResourceEvent.GROUP_LOAD_ERROR);
       const task = Promise.resolve().then(run);
-      if (handlesFailure)
+      if (handlesFailure || dispatcher.hasEventListener(ResourceEvent.GROUP_COMPLETE))
         observe(
           task.catch(error => {
-            if (!handled || error !== reportedFailure) throw error;
+            // A retired load rejects its own promise, but cannot fail a newer
+            // load of the same group through an event-based startup observer.
+            if (error?.code === 'LEGACY_RESOURCE_RETIRED' || error?.code === 'SCOPE_CLOSED') return;
+            if (!handlesFailure || !handled || error !== reportedFailure) throw error;
           })
         );
-      else if (dispatcher.hasEventListener(ResourceEvent.GROUP_COMPLETE)) observe(task);
       return task;
     },
     isGroupLoaded(name) {
@@ -2783,11 +2797,22 @@ export function createLegacyBindings(sdk, game, options, ports) {
     }
   }
 
+  let bones7;
+  if (options.bones7) {
+    const byName = new Map();
+    for (const { skeleton, playback } of options.bones7.bindings) {
+      if (playback?.mode !== 'bones7') continue;
+      if (!localPath(playback.document) || !localPath(playback.atlas))
+        refuse('LEGACY_BONES_UNSUPPORTED', 'Expected project-local Bones assets.');
+      byName.set(skeleton, playback);
+    }
+    bones7 = { byName, rigs: new WeakMap(), compile: options.bones7.compile };
+  }
   const RES = resourcesFor(
     sdk,
     game,
     ports.readAsset ?? ports.readJson,
-    options.resources,
+    bones7 ? { ...options.resources, bones7 } : options.resources,
     textures,
     textureTypes,
     bitmapFonts,
@@ -2847,6 +2872,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
   const dragonBones = options.nativeBones
     ? createLegacyBones({
         sdk,
+        rigs: bones7?.rigs,
         game,
         Container,
         LegacyEvent,
