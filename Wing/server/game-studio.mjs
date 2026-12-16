@@ -2925,8 +2925,16 @@ export async function runStudio({
       });
       const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
       // With fresh sessions, each milestone is a session of its own, which its checks below continue.
-      const shot = index === 0 ? firstShotBrief(dir) : '';
-      let answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: fresh, shot }), {
+      // An interrupted builder may already have saved a new art direction in design.md.
+      const buildPrompt = (retry = false) =>
+        milestonePrompt(plan, index, {
+          look,
+          through: now,
+          journal: fresh,
+          retry,
+          shot: index === 0 ? firstShotBrief(dir) : ''
+        });
+      let answer = await turn(buildPrompt(), {
         creative: index === 0,
         guidePhase: index === 0 ? 'prototype' : 'content',
         images: lookImages,
@@ -2938,7 +2946,7 @@ export async function runStudio({
       // An agent that crashed under way builds the milestone again in a new session, from what the first one left.
       if (fresh && !answer.ok && answer.crashed) {
         report('milestone', `⚠️ 第 ${index + 1} 步时 AI 意外退出（${answer.error}），正在开一个新会话重做这一步…`);
-        answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: true, retry: true, shot }), {
+        answer = await turn(buildPrompt(true), {
           creative: index === 0,
           guidePhase: index === 0 ? 'prototype' : 'content',
           images: lookImages,

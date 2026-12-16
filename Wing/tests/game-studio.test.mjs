@@ -2941,6 +2941,25 @@ test('without fresh sessions one session runs the whole build, and every turn is
   assert.equal(fs.existsSync(path.join(dir, '.wing', 'journal.md')), false);
 });
 
+test('a fresh retry reads the first shot left by the interrupted builder', async t => {
+  const dir = tempDir(t, 'studio-retry-shot');
+  plannedGame(dir);
+  const design = path.join(dir, 'design.md');
+  const saved = fs.readFileSync(design, 'utf8');
+  const describe = text => fs.writeFileSync(design, saved.replace('主角立绘', '【主角】' + text));
+  describe('青衣侧影');
+  const agent = sessionAgent((prompt, index) => {
+    if (index !== 1) return null;
+    describe('白衣红缨');
+    return { ok: false, crashed: true, error: 'interrupted' };
+  }, dir);
+  const result = await runPlanned(dir, agent.run, { freshSessions: true });
+  assert.equal(result.ok, true, result.error);
+  assert.match(agent.turns[1].prompt, /青衣侧影/);
+  assert.match(agent.turns[2].prompt, /白衣红缨/);
+  assert.doesNotMatch(agent.turns[2].prompt, /青衣侧影/);
+});
+
 test('a milestone whose agent crashed is built again in a new session, and one that fails twice is left for later', async t => {
   const crash = {
     ok: false,

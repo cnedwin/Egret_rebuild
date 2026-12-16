@@ -33,8 +33,9 @@ export function readFrame({ targets = [], followActors = false } = {}) {
       meshes = 0;
     const mix = (h, v) => Math.imul(h ^ v, 16777619);
     function visit(node, kit = false) {
+      if (++nodes > 256) return false;
       if (node.visible === false) return true;
-      if (++nodes > 256 || !Array.isArray(node.children) || node.children.length > 256) return false;
+      if (!Array.isArray(node.children) || node.children.length > 256) return false;
       shape = mix(shape, node.children.length);
       if (node !== root) {
         if (node.matrix?.length !== 16) return false;
@@ -120,6 +121,10 @@ export function readFrame({ targets = [], followActors = false } = {}) {
     }
     view.anchors = view.anchors.concat(requested, scenery).slice(0, 48);
     if (followActors && runtime.mode === '3d') {
+      // The SDK may have switched scenes before the game's reported state catches up.
+      const active = controller.wing?.scenes?.current;
+      if (typeof active === 'string' && active.length <= 100) sample.activeScene = active;
+      else if (active != null) sample.unknownScene = true;
       // A moving camera, a sliding root and a running character all change pixels. Inspect only
       // descendant transforms of an unambiguous, visible kit model. Never force a world update.
       const holders = controller.getStandIns?.() ?? [];

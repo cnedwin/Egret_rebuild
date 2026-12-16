@@ -19,6 +19,7 @@ const layout = f => {
     bottom,
     f.quality,
     f.seed,
+    f.activeScene,
     f.state?.scene,
     f.state?.level,
     f.state?.trackId,

@@ -395,6 +395,12 @@ test('camera travel and root translation alone cannot account for movement insid
     samples[3].after = read();
     assert.deepEqual(study().joints, ['unknown']);
     holder.count = 1;
+    // A scene change can reuse the same hero and projection before the HUD reports the cut.
+    globalThis.window.__wingController.wing = { scenes: { current: 'harbour' } };
+    samples[3].after = read();
+    assert.equal(study(), null);
+    root.children = [limb, ...Array(255).fill({ visible: false })];
+    assert.equal(read().view.anchors[0].pose, undefined);
     root.children = Array(259).fill(limb);
     assert.equal(read().view.anchors[0].pose, undefined);
     assert.equal(readFrame().view.anchors[0].pose, undefined);
