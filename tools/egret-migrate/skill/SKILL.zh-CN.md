@@ -13,7 +13,11 @@ description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经
 
 迁移白鹭 5.0.14 的《橡皮三国杀》大厅时，按指南使用 `--profile eraser-lobby` 并传入未经修改的仓库根目录，用两个浏览器会话对照原服务端的选房、加入与开局。需要可玩双人牌桌时选择 `--profile eraser-table`，逐座位对照出牌、血量结算与下一局发牌，并单独记录断线表现。
 
-## 用 Migrate 1.1.2 准备经典工程
+## DragonBones 迁移
+
+工程声明了 dragonBones 时，在检查和转换中都传入 `--auto-bones`。逐组核对 `conversion.json` 的 `original.bones[].playback`，名称有歧义时使用经核对的 `--bones` 映射。保留原始输入和每项 `compat` 原因。对照结果要求保留旧播放器时，在该组映射中添加 `"compatibilityOnly": true`。不得删除不支持的轨道。对于 `bones7`，用 `verify` 核对导出的骨架、图集、贴图和播放器哈希。对照旧版检查姿态、插槽顺序、事件次数、淡入、循环衔接、重开和读档。画面差异与玩法结果分开记录。产物变化后先重建再复验。
+
+## 用 Migrate 1.2.0 准备经典工程
 
 - 查看 `gap-report` 的 `adapters`，在严格转换前处理需要宿主适配的模块和重复调用。语义检查使用单独安装的 `typescript@5.9.3` 中的原始 `lib/typescript.js`。CLI 在加载前会校验 SHA-256。
 - 受支持的 5.0.15、5.1 或 5.2 工程缺少 `manifest.json` 时，在 `gap-report`、`inspect` 和 `convert` 中同时使用 `--auto-source-order` 和 `--typescript`。按实际启动行为核对 `sourceOrderPlan.ordered`。遇到循环依赖或顺序存疑，改用显式的 `--source-order <order.json>`。
@@ -37,4 +41,4 @@ description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经
 
 成功的迁移交付可编辑的白鹭 7 源码工程、零外部运行时依赖的 Web 构建、通过验收的玩法检查点报告以及可选的白鹭 7 体验升级产物。缺少依赖、源码、权限或外部服务端时，保留已有产物并准确报告阻碍和已完成的步骤。未经用户授权不得外发源码或报告。
 
-接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。[双路线接手说明](../README.zh-CN.md#选择目标前同时查看两条路线)。
+接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。[双路线接手说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md#选择目标前同时查看两条路线)。

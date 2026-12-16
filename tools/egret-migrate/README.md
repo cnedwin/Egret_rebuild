@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 Egret Migrate is a local CLI for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. Keep the old project and its runnable browser build alongside the new project.
 
-Migrate 1.1.2 targets Egret 7.2.6 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.2.6. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-726-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
+Migrate 1.2.0 targets Egret 7.2.6 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.2.6. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-726-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
 
 An optional local package, `@egret/legacy`, exposes the browser bindings under `@egret/legacy/web` and the DOM-free packet codec under `@egret/legacy/protocol`. From a source checkout, install it with `npm install ./tools/egret-migrate`. Generated games already include these bindings. Read the [packet guide](compat/README.md) for wire types and limits.
 
@@ -97,10 +97,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Look for `migrate-v1.1.2` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.1.2` from public npm or `@cnedwin/egret-migrate@1.1.2` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
+Look for `migrate-v1.2.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.2.0` from public npm or `@cnedwin/egret-migrate@1.2.0` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
 
 ```text
-npm install --save-exact @egret/migrate@1.1.2
+npm install --save-exact @egret/migrate@1.2.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -108,7 +108,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.2.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.2.0.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -181,6 +181,22 @@ Supply a local JSON mapping for every admitted DragonBones skeleton/atlas/textur
 
 Pass `--bones <mapping.json>` to both `inspect` and `convert`. These names are RES keys. The declared atlas page must match the selected PNG and its dimensions. A known page rename requires `"allowRenamedPage": true` on that mapping; the report records the original path and checks the dimensions. The converter writes editable original source and neutral native bone descriptors at the corresponding Web JSON resource paths. The compatibility factory accepts those descriptors and plays them using Egret 7 display nodes, texture leases and the engine clock. No DragonBones runtime or licensed Spine SDK is distributed with the new game. The original resources remain in the editable output.
 
+### DragonBones playback in Migrate 1.2.0
+
+For a classic project with the dragonBones module, use `--auto-bones` on both commands, or use the same explicit `--bones` file when names are ambiguous.
+
+```sh
+egret-migrate inspect --source ./legacy --auto-bones
+egret-migrate convert --source ./legacy --auto-bones --out ./converted
+```
+
+Read `bones[].playback` in the inspection and `original.bones[].playback` in `conversion.json`. A single game can use both paths.
+
+- **bones7** uses Wing's importer. The generated `egret.bones/1` skeleton and UTF-8 atlas (`.atlas.bin`, read as text) sit next to the PNG. The converter copies the standalone Bones 7.1.0 modules to `web/bones7/` once. The game needs no Wing install or network download at runtime. Use the paths in the report to open the JSON and atlas with `createBonesRig(document, atlasText)`. The old clock still controls play counts. A finite clip in the exported file holds its last cycle. Check `clips[].playTimes` for the original count.
+- **compat** keeps the previous region player and records a reason. Examples include disabled scale inheritance, multiple armatures and a failed pose comparison. To stay on this path for one pair, add `"compatibilityOnly": true` to that entry in an explicit map and convert again. A project with no eligible pair carries no extra player. Invalid RES bindings, mismatched PNG dimensions and unsupported legacy data still require correction.
+
+Both paths keep `EgretFactory`, the existing texture lease, display order, slot effects, events and animation controls. The bridge uses legacy interpolation for fade transitions, bone overrides and cycles whose wrap mode differs. The converter checks bone transforms at up to 33 regular times per clip and on both sides of stepped keys with a tolerance of 0.001 per matrix component. Sampling cannot establish visual parity. Exercise the original actions, transitions and restart in both versions. `verify` checks the recorded hashes for the player, skeleton, atlas and page before it launches a browser. If an output changed, use `rebuild` into a new directory and run the comparison again.
+
 The supported skeletal subset is local-transform DragonBones 5.x rigid region rigs, parent-first bones, ordinary attachment order, trimmed and rotated rectangles, bounded animation channels, linear and stepped interpolation, supported curve data, finite and looping clips, and admitted slot display/alpha changes. Version 0.3 adds disabled scale inheritance, held single-frame poses and additive region slots. Weighted meshes, IK, deformation timelines, animated draw order, unsupported easing and layered blending require further conversion. The importer diagnoses unsupported declarations. An Agent can adapt the source/export with its owner, or produce separately licensed Spine data using the Egret 7 Spine path and verify the pose and behavior. Automated conversion to Spine and arbitrary DragonBones skeletons is pending.
 
 Basic layout resolves edge constraints and percent dimensions. `eui.ArrayCollection` changes update a `List` or `DataGroup` with typed item renderers. Verify selection, cancellation, row ordering and vertical scroll against the old game. With a fixed row height, a vertical virtual list reuses renderers as items enter and leave the viewport. Variable-height rows use the full layout. A Scroller can also host a plain Group. Reparenting it through a legacy container releases scrolling immediately. When mixing in a raw Egret 7 container, clear `scroller.viewport = null` before moving the Group. Row-major TileLayout supports fixed-size cells, horizontal and vertical gaps, and padding. Inline button skins give each button its own named parts. Check navigation, state changes and saved progress against a runnable copy of the original game. Other tile orientations, live skin replacement and stroked text need separate migration rules. Custom legacy events can bubble and be canceled. The engine retains ownership of pointer and stage events.
@@ -193,7 +209,7 @@ For a LAN test, choose a private local address and install the [qrcode-generator
 
 ## Check an Egret 7.2.6 migration
 
-Run `egret-migrate --version` to confirm 1.1.2. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
+Run `egret-migrate --version` to confirm 1.2.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
@@ -264,6 +280,12 @@ Use the `skill/SKILL.md` shipped in the package in each client. Install the same
 - `egret-migrate convert` & `rebuild`: Supports automatic `const enum` expansion and `egret.registerClass` metadata injection, exact `src/*.ts:line` compile error mapping, `.res.json` & spritesheet `scale9grid` and rotated frames, BMFont text/XML/JSON/multi-page fonts, `particle.GravityParticleSystem`, supported EUI controls/constraints/virtualized `List` & `TileLayout` + `Scroller` throw inertia, multi-filter chains (`ColorMatrixFilter`, `BlurFilter`, `GlowFilter`, `DropShadowFilter`), concurrent `Sound.EFFECT` SFX + `Sound.MUSIC` BGM, `URLLoader`, and DragonBones `EventObject`/curves/crossfades/slot tints.
 - `egret-migrate verify [--old <old-index.html>] --converted <new-project> --scenario <scenario.mjs> --out <evidence-dir>`: Runs side-by-side baseline comparison when `--old` is provided, or standalone converted-only checkpoint verification when no old HTML build exists.
 - `egret-migrate upgrade --source <converted-project> --out <upgraded-project> --preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic`: Preserves the deterministic `projectId` save namespace while unlocking WebGPU-first `backend: 'auto'`, 2× HiDPI crispness or integer pixel scaling, hardware texture sampling, static layer caching, 44px ergonomic touch targets, and live DOM ARIA semantics projection for screen readers and browser agents.
+
+## 1.2.0 browser checks
+
+On Windows in Chrome 157 at 640 × 1136, the [Egret 5.2.2 dbplay project](https://github.com/xiashu/egret-code/tree/8f4a47b79fd574913689936ecd5c16462dc576ba) ran its original `run` clip. The 37-bone character retained disabled scale inheritance through `compat`. A test script also placed the project's separate ground effect on the same stage and played `newAnimation` through Bones 7.1.0. That effect passed 33 transform samples. The two Migrate versions (1.1.2 and 1.2.0, both targeting 7.2.6) produced identical RGBA pixels at effect frames 1, 9 and 19 with the character at frames 2, 18 and 38. Compared with Egret 5, 9.24–9.87% of pixels differed by more than 10 in at least one RGB channel. Edge smoothing and effect brightness still differ. The teaching project has no game round or save. Its artwork is excluded from the distribution.
+
+The separate [Lantern Guardian fixture](https://github.com/cnedwin/Egret_rebuild/tree/migrate-v1.2.0/tests/fixtures/egret-migrate-eui) compared the original 5.2.7 build and the conversion in the same browser. The first action, round end, restart, next action and restored save passed. These results cover desktop Web only.
 
 ## First verification
 

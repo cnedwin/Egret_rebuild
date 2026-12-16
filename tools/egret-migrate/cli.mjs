@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { bonesResourcePaths, bonesRuntimePaths } from './bones7.mjs';
 import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
 import { samePhysicalPath } from '../lib/file-identity.mjs';
@@ -103,7 +104,9 @@ export async function verifyMigration(options) {
   const scenarioPath = path.resolve(options.scenario);
   const scenarioBytes = fs.readFileSync(scenarioPath);
   const proof = readJSON(path.join(root, 'conversion.json'));
-  const project = readJSON(path.join(root, 'web', 'project.json'));
+  const projectFile = readProjectFile(root, 'web/project.json');
+  const project = JSON.parse(projectFile.bytes);
+  const projectHash = projectFile.identity.sha256;
   const engine = readProjectFile(root, 'web/egret2d.mjs');
   const declared = engineBannerVersion(engine.bytes);
   if (
@@ -117,6 +120,35 @@ export async function verifyMigration(options) {
     engine.identity.sha256 !== proof.target.sha256
   ) {
     refuse('MIGRATE_VERIFY_TARGET', 'Restore the converted project and its pinned engine before verification.');
+  }
+  const client = project.entities?.find(entity => entity.id === 'e_client')?.data;
+  const bindings = proof.original?.bones?.map(({ descriptor: _descriptor, ...binding }) => binding) ?? [];
+  const plans = bindings.filter(b => b.playback?.mode === 'bones7');
+  if (plans.length || proof.bones7 || client?.bones?.some(b => b.playback?.mode === 'bones7')) {
+    if (!isDeepStrictEqual(client?.bones, bindings) || !isDeepStrictEqual(client?.resources, proof.original?.resources))
+      refuse('MIGRATE_VERIFY_BONES', 'The converted RES bindings changed. Rebuild before verification.');
+    const files = proof.bones7?.files;
+    const expected = new Set([
+      ...bonesRuntimePaths(),
+      ...bonesResourcePaths(bindings, proof.original.resources),
+      ...plans.flatMap(({ playback: p }) => [p.document, p.atlas, p.page])
+    ]);
+    if (
+      !plans.length ||
+      !Array.isArray(files) ||
+      files.length !== expected.size ||
+      plans.some(b => b.playback.version !== proof.bones7.version) ||
+      files.some(
+        file =>
+          !expected.delete(file.path) ||
+          !proof.browserFiles.includes(file.path) ||
+          readProjectFile(root, 'web/' + file.path).identity.sha256 !== file.sha256
+      )
+    )
+      refuse(
+        'MIGRATE_VERIFY_BONES',
+        'Rebuild the converted project to restore its Bones player, skeleton, atlas and page before verification.'
+      );
   }
   const playwrightPath = discoverModulePath(options.playwright, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', root);
   if (!playwrightPath)
@@ -171,12 +203,20 @@ export async function verifyMigration(options) {
         threshold === undefined ? undefined : Number(threshold)
       )
     : undefined;
+  // Verify what the browser actually ran, even if the old game or its scenario
+  // changed a generated resource after the initial validation.
+  if (plans.length) {
+    const staged = new Map(next.artifact.files.map(f => [f.path, f.sha256]));
+    if (proof.bones7.files.some(f => staged.get(f.path) !== f.sha256) || staged.get('project.json') !== projectHash)
+      refuse('MIGRATE_VERIFY_BONES', 'The staged Bones files or bindings changed before playtesting.');
+  }
   const matchingEngine = next.artifact.files.some(
     file => file.path === 'egret2d.mjs' && file.sha256 === proof.target.sha256
   );
   const verdict = {
     schemaVersion: 1,
     target: proof.target,
+    ...(plans.length ? { bones7: { version: proof.bones7.version, verifiedFiles: proof.bones7.files.length } } : {}),
     ...(visual ? { visual } : {}),
     mode: options.old ? 'side-by-side' : 'converted-only',
     status: oldPassed && matchingEngine && next.status === 'passed' && visual?.passed !== false ? 'passed' : 'failed',

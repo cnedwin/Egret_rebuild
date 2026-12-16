@@ -6,16 +6,20 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-Migrate 1.1.2 targets Egret 7.2.6 by default for new conversions. Look for `migrate-v1.1.2` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
+The CLI includes the Bones 7.1.0 playback modules. It copies them to a game only when a rig qualifies. The portable skill ZIP contains instructions only.
+
+Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.md).
+
+Migrate 1.2.0 targets Egret 7.2.6 by default for new conversions. Look for `migrate-v1.2.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
 
 ```sh
-npm install --save-exact @egret/migrate@1.1.2
+npm install --save-exact @egret/migrate@1.2.0
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.1.2
+npm install --save-exact @cnedwin/egret-migrate@1.2.0
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):

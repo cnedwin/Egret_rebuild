@@ -81,6 +81,77 @@ async function checkConversion(dir, bin, esbuild) {
   env.EGRET_MIGRATE_ENGINE = path.join(source, 'egret2d.mjs');
   const pinned = convert(path.join(dir, 'explicit'));
   assert.deepEqual(pinned.target, { version: '7.2.5', sha256: sha(old) });
+  assert.ok(!report.bones7 && !report.browserFiles.some(f => f.startsWith('bones7/')));
+  // Exercise the bundled importer outside the checkout, with no Wing installation.
+  delete env.EGRET_MIGRATE_ENGINE;
+  const guardian = path.join(dir, 'guardian');
+  const args = [
+    '--source',
+    path.join(root, 'tests/fixtures/egret-migrate-eui/project'),
+    '--esbuild',
+    esbuild,
+    '--engine',
+    path.join(source, 'node_modules/@egret/2d/egret2d.mjs')
+  ];
+  const invoke = (...args) =>
+    spawnSync(process.execPath, [bin, ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+  const result = invoke('convert', ...args, '--auto-bones', '--out', guardian);
+  assert.equal(result.status, 0, result.stderr);
+  const data = JSON.parse(result.stdout);
+  assert.equal(data.bones7.version, '7.1.0');
+  const binding = data.original.bones[0].playback;
+  assert.equal(binding.mode, 'bones7');
+  assert.match(binding.atlas, /\.atlas\.bin$/);
+  assert.ok(binding.samples > 0);
+  assert.equal(data.bones7.files.length, 8);
+  const webFile = key => path.join(guardian, 'web', key);
+  const { createBonesRig } = await import(pathToFileURL(webFile('bones7/egret-bones.mjs')).href);
+  const rig = createBonesRig(
+    JSON.parse(fs.readFileSync(webFile(binding.document))),
+    fs.readFileSync(webFile(binding.atlas), 'utf8')
+  );
+  assert.equal(rig.pose({ animation: 'idle', time: 0 }).bones.length, 3);
+  for (const f of data.bones7.files) {
+    assert.ok(data.browserFiles.includes(f.path));
+    assert.equal(sha(fs.readFileSync(path.join(guardian, 'web', f.path))), f.sha256);
+  }
+  const rebuilt = invoke('rebuild', '--source', guardian, '--esbuild', esbuild, '--out', path.join(dir, 'rebuilt'));
+  assert.equal(rebuilt.status, 0, rebuilt.stderr);
+  assert.deepEqual(JSON.parse(rebuilt.stdout).bones7, data.bones7);
+  const override = path.join(dir, 'override.json');
+  const mapping = JSON.parse(fs.readFileSync(path.join(guardian, 'bones-map.json'), 'utf8'));
+  mapping[0].compatibilityOnly = true;
+  fs.writeFileSync(override, JSON.stringify(mapping));
+  const compat = invoke('convert', ...args, '--bones', override, '--out', path.join(dir, 'compat'));
+  assert.equal(compat.status, 0, compat.stderr);
+  const kept = JSON.parse(compat.stdout);
+  assert.equal(kept.original.bones[0].playback.mode, 'compat');
+  assert.ok(!kept.bones7);
+  const refused = () => {
+    const check = invoke(
+      'verify',
+      '--converted',
+      guardian,
+      '--scenario',
+      path.join(root, 'tests/fixtures/egret-migrate-eui/scenario.mjs'),
+      '--out',
+      path.join(dir, 'verify')
+    );
+    assert.notEqual(check.status, 0);
+    assert.match(check.stderr + check.stdout, /MIGRATE_VERIFY_BONES/);
+  };
+  const original = fs.readFileSync(webFile('project.json'));
+  const project = JSON.parse(original);
+  project.entities.find(e => e.id === 'e_client').data.bones[0].skeleton = 'unused';
+  fs.writeFileSync(webFile('project.json'), JSON.stringify(project));
+  refused();
+  fs.writeFileSync(webFile('project.json'), original);
+  for (const key of [data.original.bones[0].skeletonPath, binding.atlas]) {
+    const bytes = fs.readFileSync(webFile(key));
+    fs.appendFileSync(webFile(key), 'changed');
+    refused();
+    fs.writeFileSync(webFile(key), bytes);
+  }
 }
 
 test('source-bound Egret Migrate packages carry unified CLI, Agent skill and subpath bridges', async t => {
@@ -99,9 +170,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.1.2');
+    assert.equal(manifest.version, '1.2.0');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.1.2.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.2.0.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -175,7 +246,8 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
         assert.match(guide, /egret-migrate compatibility/);
         assert.match(guide, /--typescript/);
-        assert.ok(guide.includes('Migrate 1.1.2'));
+        assert.ok(guide.includes('Migrate ' + manifest.version));
+        assert.ok(guide.includes('compatibilityOnly'));
         assert.ok(guide.includes('--engine-version 7.2.6'));
       }
 
@@ -186,7 +258,8 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       assert.equal(JSON.parse(exportSkill.stdout).version, manifest.version);
       for (const edition of ['SKILL.md', 'SKILL.zh-CN.md']) {
         const instructions = fs.readFileSync(path.join(skillsOut, 'egret-migrate', edition), 'utf8');
-        assert.ok(instructions.includes('Migrate 1.1.2'));
+        assert.ok(instructions.includes('Migrate ' + manifest.version));
+        assert.ok(instructions.includes('original.bones[].playback'));
         assert.ok(instructions.includes('--engine-version 7.2.6'));
         assert.ok(instructions.includes('caBX'));
       }

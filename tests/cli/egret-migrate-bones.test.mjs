@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { planBones7 } from '../../tools/egret-migrate/bones7.mjs';
+import { createBonesRig } from '../../Wing/public/runtime/egret-bones.mjs';
 import assert from 'node:assert/strict';
 import * as sdk from '@egret/engine';
 import { convertDragonBones } from '../../tools/egret-migrate/dragonbones.mjs';
@@ -111,7 +114,7 @@ function closeTo(value, target) {
   assert.ok(Math.abs(value - target) < 1e-8, value + ' differs from ' + target);
 }
 
-async function host() {
+async function host(rigs, width = 8, height = 8) {
   const engine = await sdk.createEngine({
     host: { surface: {}, start() {}, stop() {}, async close() {}, setTimeout: () => () => {} }
   });
@@ -122,7 +125,9 @@ async function host() {
   engine.assets.register(type, {
     async load() {
       allocated++;
-      return sdk.createTexture(sdk.createImageData2D({ width: 8, height: 8, pixels: new Uint8Array(256).fill(255) }));
+      return sdk.createTexture(
+        sdk.createImageData2D({ width, height, pixels: new Uint8Array(width * height * 4).fill(255) })
+      );
     },
     dispose(value) {
       released++;
@@ -132,6 +137,7 @@ async function host() {
   const lease = scope.use(await engine.assets.acquire(sdk.createAssetRef(type, 'sheet')));
   const token = Object.freeze({});
   const dragonBones = createLegacyBones({
+    rigs,
     sdk,
     game: { engine, stage: engine.stage, scope },
     getTexture: value => (value === token ? lease : undefined)
@@ -365,6 +371,188 @@ test('animated parent stretch moves the joint on every tick without stretching i
       closeTo(blade.y, 20);
       closeTo(blade.scaleX, 1);
       closeTo(blade.scaleY, 1);
+    }
+  } finally {
+    await instance.engine.dispose();
+  }
+});
+
+function planGuardian(change = () => {}, occupied = new Set()) {
+  const read = kind =>
+    JSON.parse(
+      readFileSync(
+        new URL('../fixtures/egret-migrate-eui/project/resource/guardian_' + kind + '.json', import.meta.url),
+        'utf8'
+      )
+    );
+  const skeleton = read('ske'),
+    atlas = read('tex'),
+    assets = [];
+  change(skeleton.armature[0]);
+  const descriptor = convertDragonBones(skeleton, atlas);
+  const playback = planBones7({
+    descriptor,
+    skeleton,
+    atlas,
+    index: 0,
+    page: 'art/guardian_tex.png',
+    occupied,
+    assets
+  });
+  return { descriptor, assets, playback };
+}
+test('Bones 7 shares a page and clock with legacy controls, including a finite last cycle and fades', async () => {
+  const { descriptor, assets, playback } = planGuardian(a => {
+    a.animation[1].playTimes = 2;
+  });
+  assert.equal(playback.mode, 'bones7', playback.reason);
+  assert.equal(playback.clips[1].playTimes, 2);
+  assert.equal(assets.length, 2);
+  const rig = createBonesRig(JSON.parse(assets[0].bytes), assets[1].bytes.toString());
+  let samples = 0;
+  const instance = await host(
+    new WeakMap([
+      [
+        descriptor,
+        {
+          snapshot: JSON.stringify(descriptor),
+          rig: {
+            pose(options) {
+              samples++;
+              return rig.pose(options);
+            }
+          }
+        }
+      ]
+    ]),
+    128,
+    64
+  );
+  try {
+    const { dragonBones, engine } = instance;
+    const create = (name, data) => {
+      const factory = dragonBones.EgretFactory.factory;
+      factory.parseDragonBonesData(data, name);
+      factory.parseTextureAtlasData(data, instance.token, name);
+      const display = factory.buildArmatureDisplay('Guardian', name);
+      engine.stage.addChild(display);
+      return display;
+    };
+    const actor = create('native', descriptor),
+      baseline = create('old', structuredClone(descriptor));
+    const events = [];
+    actor.hasEventListener = () => true;
+    actor.dispatchEvent = e => {
+      events.push(e.type);
+      return true;
+    };
+    const compare = () => {
+      assert.equal(actor.animation.currentTime, baseline.animation.currentTime);
+      for (let i = 0; i < actor.numChildren; i++) {
+        const a = actor.getChildAt(i),
+          b = baseline.getChildAt(i);
+        for (const k of ['x', 'y', 'scaleX', 'scaleY', 'rotation'])
+          assert.ok(Math.abs(a[k] - b[k]) < 0.001, k + ' ' + a[k] + ' vs ' + b[k]);
+      }
+    };
+    const both = fn => {
+      for (const d of [actor, baseline]) fn(d.animation);
+      compare();
+    };
+    both(a => a.play('idle'));
+    engine.advanceTime(0);
+    engine.advanceTime(0.1);
+    assert.ok(samples > 0);
+    both(a => a.fadeIn('strike', 0.1));
+    const before = samples;
+    for (let n = 2; n <= 32; n++) {
+      engine.advanceTime(n / 10);
+      compare();
+    }
+    assert.ok(samples > before);
+    assert.equal(actor.animation.isCompleted, true);
+    assert.equal(events.filter(e => e === dragonBones.EventObject.COMPLETE).length, 1);
+    assert.equal(events.filter(e => e === dragonBones.EventObject.LOOP_COMPLETE).length, 2);
+    both(a => a.gotoAndStopByFrame('strike', 3));
+    both(a => a.play('idle'));
+    both(a => a.stop());
+    both(a => a.reset());
+    actor.dispose();
+    baseline.dispose();
+  } finally {
+    await instance.engine.dispose();
+  }
+  assert.deepEqual(instance.counts(), [1, 1]);
+});
+test('a non-inheriting bone or a reserved asset path preserves the legacy playback path', () => {
+  for (const { assets, playback } of [
+    planGuardian(a => {
+      a.bone[1].inheritScale = false;
+    }),
+    planGuardian(undefined, new Set(['art/egret-bones-0.atlas.bin']))
+  ]) {
+    assert.equal(playback.mode, 'compat');
+    assert.match(playback.reason, /inheritScale|occupies/);
+    assert.deepEqual(assets, []);
+  }
+});
+
+test('stepped keys at 24 fps and a stopped seek to the end preserve the requested pose', async () => {
+  const { descriptor, assets, playback } = planGuardian(a => {
+    const strike = a.animation.find(c => c.name === 'strike');
+    strike.duration = 36;
+    strike.bone = [
+      {
+        name: 'body',
+        translateFrame: [
+          { duration: 1, x: 0, y: 0 },
+          { duration: 35, x: 100, y: 0 }
+        ]
+      }
+    ];
+  });
+  assert.equal(playback.mode, 'bones7', playback.reason);
+  const rig = createBonesRig(JSON.parse(assets[0].bytes), assets[1].bytes.toString());
+  const edited = structuredClone(descriptor);
+  const entry = { snapshot: JSON.stringify(descriptor), rig };
+  const instance = await host(
+    new WeakMap([
+      [descriptor, entry],
+      [edited, entry]
+    ]),
+    128,
+    64
+  );
+  edited.armatures[0].bones[0].bind[0] += 30;
+  try {
+    const factory = instance.dragonBones.EgretFactory.factory;
+    for (const [key, data] of [
+      ['original', descriptor],
+      ['edited', edited]
+    ]) {
+      factory.parseDragonBonesData(data, key);
+      factory.parseTextureAtlasData(data, instance.token, key);
+      const actor = factory.buildArmatureDisplay('Guardian', key);
+      instance.engine.stage.addChild(actor);
+      const anim = actor.animation;
+      anim.gotoAndStopByFrame('strike', 0);
+      const body = actor.getChildAt(0),
+        initial = body.x;
+      anim.gotoAndStopByFrame('strike', 1);
+      closeTo(body.x, initial + 100);
+      anim.gotoAndPlayByFrame('strike', 1);
+      closeTo(body.x, initial + 100);
+      for (const seek of [
+        () => anim.gotoAndStopByFrame('strike', 36),
+        () => anim.gotoAndStopByProgress('strike', 1),
+        () => anim.gotoAndStopByTime('strike', 1.5)
+      ]) {
+        seek();
+        closeTo(anim.currentTime, 1.5);
+        closeTo(body.x, initial + 100);
+        assert.equal(anim.isPlaying, false);
+      }
+      actor.dispose();
     }
   } finally {
     await instance.engine.dispose();
