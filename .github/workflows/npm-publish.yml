@@ -28,7 +28,8 @@ on:
 permissions: {}
 concurrency:
   group: publish-egret-npm
-  cancel-in-progress: false
+  # Keep queued releases when multiple products finish together.
+  queue: max
 
 env:
   TAG: ${{ inputs.tag }}

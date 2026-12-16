@@ -136,7 +136,7 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
     needs: [pack, release]
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 180
     permissions:
       actions: write
     env:
@@ -157,8 +157,16 @@ jobs:
             -F 'inputs[tags_only]=false' --jq '.workflow_run_id')
           [[ "$run" =~ ^[1-9][0-9]*$ ]]
           echo "[npm · $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)" >> "$GITHUB_STEP_SUMMARY"
+          # Retry transient reads only. Repeating the POST could start another publication.
           while true; do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // "pending"')
+            for delay in 0 5 15 30; do
+              sleep "$delay"
+              if result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // "pending"') && [[ -n "$result" ]]; then
+                break
+              fi
+              result=
+            done
+            test -n "$result"
             if [[ "$result" != pending ]]; then
               echo "npm · $TAG · $result" | tee -a "$GITHUB_STEP_SUMMARY"
               test "$result" = success
