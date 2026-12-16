@@ -84,7 +84,7 @@ export function reviewPrompt({ seen = null, findings = [], names = [] } = {}) {
         ].join('\n')
       : 'Wing has no pictures of the game this time; judge it from its files.',
     '',
-    ...compositionLines(seen),
+    ...compositionLines(seen && { ...seen, shots: pictures }),
     findings.length ? ['What Wing found:', ...findings.map(line => `- ${line}`)].join('\n') : '',
     '',
     'Answer with one JSON block and nothing else:',
@@ -148,7 +148,7 @@ export function recheckPrompt({ issues = [], seen = null, names = [], said = '' 
           ...pictures.map((shot, at) => `${at + 1}. ${names[at] ?? shot.name}: ${shot.says ?? shot.label ?? ''}`)
         ].join('\n')
       : 'Wing has no pictures of the changed build; judge it from its files.',
-    ...compositionLines(seen),
+    ...compositionLines(seen && { ...seen, shots: pictures }),
     '',
     'The issues you raised:',
     ...issues.map(

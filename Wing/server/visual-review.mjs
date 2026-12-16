@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { decodePngToRgba } from './atlas-baker.mjs';
 
 /** Serialized into the stage. Keep optional editor instrumentation out of the model-readiness decision. */
-export function readFrame({ targets = [] } = {}) {
+export function readFrame({ targets = [], followActors = false } = {}) {
   const controller = window.__wingController;
   const runtime = controller?.runtime;
   const game = runtime?.rawGame;
@@ -24,6 +24,37 @@ export function readFrame({ targets = [] } = {}) {
     pending,
     error: runtime?.errors?.[0] && String(runtime.errors[0])
   };
+  // Only small change indicators cross the browser boundary. Ignore sub-pixel numerical noise,
+  // skip custom or skinned trees and discard a whole sample on overflow.
+  function rigidPose(root) {
+    let shape = 17,
+      local = 17,
+      nodes = 0,
+      meshes = 0;
+    const mix = (h, v) => Math.imul(h ^ v, 16777619);
+    function visit(node, kit = false) {
+      if (node.visible === false) return true;
+      if (++nodes > 256 || !Array.isArray(node.children) || node.children.length > 256) return false;
+      shape = mix(shape, node.children.length);
+      if (node !== root) {
+        if (node.matrix?.length !== 16) return false;
+        for (const v of node.matrix) {
+          if (!Number.isFinite(v)) return false;
+          local = mix(local, Math.round(v * 10000));
+        }
+      }
+      const name = typeof node.name === 'string' ? node.name : '';
+      const kind = name.startsWith('model3d:');
+      if (kind) for (const c of name.slice(0, 96)) shape = mix(shape, c.codePointAt(0));
+      if (node.geometry) {
+        if (!kit || node.skeleton || node.isSkinnedMesh || node.geometry.morphTargets?.length) return false;
+        meshes++;
+        shape = mix(shape, node.geometry.drawCount);
+      }
+      return node.children.every(child => visit(child, kind));
+    }
+    return visit(root) && meshes ? { shape, local } : null;
+  }
   // Avoid copying arbitrary game state, including references back into a scene graph, over the browser channel.
   const state = runtime?.latestState || {};
   for (const key of ['scene', 'phase', 'level', 'bossId', 'bossPhase', 'trackId', 'frame', 'outcome', 'gameOver']) {
@@ -72,9 +103,9 @@ export function readFrame({ targets = [] } = {}) {
       const anchors =
         actor.test(role) || actor.test(id)
           ? view.anchors
-          : wanted.has(slot) || wanted.has(source)
+          : wanted.has(slot) || wanted.has(source) || (followActors && /^enemy$/i.test(role))
             ? requested
-            : source
+            : source && !followActors
               ? scenery
               : null;
       if (!anchors || anchors.length >= 48) continue;
@@ -88,6 +119,20 @@ export function readFrame({ targets = [] } = {}) {
       });
     }
     view.anchors = view.anchors.concat(requested, scenery).slice(0, 48);
+    if (followActors && runtime.mode === '3d') {
+      // A moving camera, a sliding root and a running character all change pixels. Inspect only
+      // descendant transforms of an unambiguous, visible kit model. Never force a world update.
+      const holders = controller.getStandIns?.() ?? [];
+      for (const anchor of view.anchors.slice(0, 2)) {
+        if (!anchor.slot || anchor.source) continue;
+        const holder = holders.find(h => h.slotId === anchor.slot);
+        if (holder?.count !== 1) continue;
+        const root = holder.thing?.node;
+        if (!root || root.visible === false) continue;
+        const pose = rigidPose(root);
+        if (pose) anchor.pose = pose;
+      }
+    }
   } catch {
     // Older or booting stages still supply the ordinary composition record.
   }

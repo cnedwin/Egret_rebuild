@@ -52,6 +52,14 @@ function shotNotes(label, text) {
   return notes;
 }
 
+// The planner chooses a design. Carry its decisions, not a list of aesthetic adjectives, into production.
+const shotDesign = [
+  'Art direction. Find a physical cause for the emotion and a trace of the subject’s life or environment. Contrast two different distributions of mass. Keep the one legible against the level at play size. Choose one dominant value group, one quiet countershape and one small accent. Specify which edge, material change or gap conveys each essential word of the brief. Avoid a generic accessory or an icon in place of the form.',
+  'Spatial design. Project the chosen pose from the play camera and the worst ordinary turn. Locate the weight, the support and an opening between overlapping forms. Name one likely occlusion and how the geometry avoids it. Check depth as well as width. A side view alone can hide severe foreshortening.',
+  'Motion design. Stage a readable change of weight, a brief decisive contact and a settling response. Choose timing from the action. State what plants and what continues moving. When stillness is intentional, preserve it.',
+  'For each key 3D actor keep its art line under 360 characters. After the identifying features add 【取景】 with the view and silhouette to protect, 【动作】 with a pivot, contact and follow-through, and 【识别】 with one specific failure a player could see. Keep these on the same line. Use real nouns and observable outcomes.'
+].join('\n');
+
 export function firstLook({ label = '', intent = '', asset = false, edit = false, mode = '3d' } = {}) {
   const text = String(intent).slice(0, 6000);
   if (
@@ -77,7 +85,8 @@ export function firstLook({ label = '', intent = '', asset = false, edit = false
           'Resolve the main verb into what the player does, what changes in the world and the first visible response. Infer who or what carries that action even when no role was named. For an abstract game use the moving piece and its target. Do not add characters, combat or a camera change to satisfy a checklist.',
           'Keep the defining object legible from the main view AND a common turn. Verify the silhouette still reads when the accent is hidden. Show the specific condition the creator described through form. A change of color alone cannot convey damage, load or speed.',
           mode === '3d'
-            ? 'Plan the actual play shot before modeling. Stage the important subjects together. Keep contact, direction and the anticipation pose clear from the play camera, including on the lower detail tier.'
+            ? 'Plan the actual play shot before modeling. Stage the important subjects together. Keep contact, direction and the anticipation pose clear from the play camera, including on the lower detail tier.\n' +
+              (edit ? 'Keep the original shot and its protected silhouette unless the requested change requires another.' : shotDesign)
             : 'Plan the playable frame before drawing. Check the silhouettes together at sprite size. Leave room for the action and controls. Preserve edge clarity between poses.'
         ]),
     asset

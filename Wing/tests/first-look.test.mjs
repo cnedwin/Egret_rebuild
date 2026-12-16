@@ -109,3 +109,24 @@ test('ordinary slot evidence separates loaded, pending and procedural holders fr
   delete controller.getStandIns;
   assert.equal(sampleModelView(page).count, 0);
 });
+
+test('one idea carries the camera, articulation and failure case to the code author without a questionnaire', t => {
+  const brief = '做一个在潮线飞行、能用喙叼起贝壳的游戏。';
+  const plan = studioTask({ mode: '3d', brief, splitGuides: true });
+  assert.match(plan, /physical cause/);
+  assert.match(plan, /support and an opening/);
+  assert.match(plan, /【取景】.*【动作】.*【识别】/);
+  assert.doesNotMatch(studioTask({ mode: '2d', brief }), /【取景】|Build the pose into the geometry/);
+  const full = studioTask({ mode: '3d', brief });
+  assert.match(full, /Match planted travel/);
+  assert.match(full, /crossing and the loop seam/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-pose-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const note = '向下俯冲【取景】背后看见喙尖【动作】翼根先收【识别】喙不能埋进海面';
+  fs.writeFileSync(path.join(dir, 'design.md'), '## 美术\n- diver：【主角】' + note);
+  const shot = firstShotBrief(dir);
+  assert.equal(JSON.parse(shot.split('\n')[1])[0].description, note);
+  assert.match(shot, /Place the contact and pivots first/);
+  const task = milestonePrompt({ milestones: [{ title: '潮线', systems: [] }] }, 0, { shot });
+  assert.ok(task.includes(note));
+});

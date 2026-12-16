@@ -707,6 +707,20 @@ ${
   Read the contour at phone size. Check the visible side, limb gaps, supported weight and the motion cue before
   adding trim. If only the phone loses detail, check the chosen model, quality tier and canvas pixels first.
   For continuous surfaces taper sections and smooth within each form. Preserve edges between separate layers.
+- **Build the pose into the geometry.** Read the shot, motion and recognition notes in the art line. Set a
+  common body unit and sketch the depths of the main masses in local coordinates. Project shoulder, hip,
+  support point and signature contour onto the camera's right/up axes at the key poses. If two features merge,
+  change their depth or the arc of the joint. Keep breathing room at the narrowest gap even in the small view.
+  Preserve the supporting surface through the full movement. Shape decisive breaks into the outline itself.
+- **Give the motion a cause.** Put moving groups under their actual hinges. In the Wing model kit, a kind merges
+  surfaces by material. Use separate kinds per rigid moving group, each built once, and parent their objects to
+  joint pivots. Place the geometry relative to each pivot. Match planted travel to world speed × contact time.
+  For air or water use the corresponding lift, thrust or drag. Lead with mass, delay light parts, then settle.
+  Check the extremes, the crossing and the loop seam. Keep damage, load or age legible without glow or labels.
+- **Review in play.** In the first available sequence look at the small frames first. Can you identify the
+  action before impact and see which surface takes the weight? Locate any disappearing feature in the matching
+  crop. Distinguish camera movement from actor movement. Investigate the earliest visible failure at its source.
+  If a turn, contact or frame is missing, report that gap. Never infer motion quality from a beauty shot.
 - **Model for the shot and the target device.** Spend triangles where the outline bends, simplify distant repeats
   and share meshes. Use deliberate facets for a faceted design. For a flowing form, shape cross sections instead
   of stacking primitives. Read \`src/kit/model3d.ts\`: \`defineModel('<kind>', m => { ... })\` builds named parts,
