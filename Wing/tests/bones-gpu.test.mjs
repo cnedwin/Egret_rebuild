@@ -78,6 +78,76 @@ test('deforms, very large palettes and wide blends keep all CPU weights', () => 
   }
   assert.ok(createBonesRig(documentFor(4, 60), atlas).renderPose().draws[0].binding);
 });
+
+function rigidDocument(bones = 2) {
+  const rig = documentFor(2, bones);
+  rig.slots[0].bone = 'b1';
+  rig.skins[0].attachments.part = {
+    wing: { width: 16, height: 16 },
+    folded: { path: 'wing', width: 12, height: 16, rotation: 23, scaleX: -1, x: 2, y: 3 }
+  };
+  delete rig.animations.lift.attachments;
+  return rig;
+}
+test('rigid region binding is opt-in, shared per attachment and independent of mutable inspections', () => {
+  const rig = createBonesRig(rigidDocument(), atlas);
+  const options = { animation: 'lift', time: 0.5 };
+  const expected = rig.pose(options);
+  const next = rig.renderPose(options, { regionBindings: true }).draws[0];
+  assert.equal(rig.hasWeightedMeshes, false);
+  assert.ok(Object.isFrozen(next.binding));
+  assert.equal(next.binding.bytes, 300);
+  const { influences } = next.binding.buffers();
+  for (const [i, xy] of [
+    [-8, -8],
+    [-8, 8],
+    [8, 8],
+    [8, -8]
+  ].entries()) {
+    assert.deepEqual([...influences.slice(i * 16, i * 16 + 16)], [...xy, 1, 1, ...Array(12).fill(0)]);
+  }
+  for (const key of ['positions', 'uvs', 'triangles']) {
+    assert.equal(typeof Object.getOwnPropertyDescriptor(next, key).get, 'function');
+    assert.equal(next[key], next[key]);
+    assert.deepEqual(next[key], expected.draws[0][key]);
+    next[key].fill(0);
+  }
+  for (const buffer of Object.values(next.binding.buffers())) buffer.fill(0);
+  const moved = rig.renderPose({ animation: 'lift', time: 1 }, { regionBindings: true }).draws[0];
+  assert.equal(moved.binding, next.binding);
+  assert.deepEqual(moved.binding.buffers().influences, influences);
+  for (const key of ['uvs', 'triangles']) assert.deepEqual(moved.binding.buffers()[key], expected.draws[0][key]);
+  assert.deepEqual(moved.positions, rig.pose({ animation: 'lift', time: 1 }).draws[0].positions);
+  const swap = { ...options, attachments: { part: 'folded' } };
+  const folded = rig.renderPose(swap, { regionBindings: true }).draws[0];
+  assert.notEqual(folded.binding, next.binding);
+  assert.deepEqual(folded.positions, rig.pose(swap).draws[0].positions);
+  assert.deepEqual(rig.pose(options), expected);
+  assert.deepEqual(rig.renderPose(options), expected);
+  assert.deepEqual(rig.renderPose(options, { regionBindings: 1 }), expected);
+  const player = createBonesPlayer(rig, { gpu: true });
+  try {
+    player.play('lift');
+    player.update(0.5);
+    assert.deepEqual(player.pose(), expected);
+  } finally {
+    player.dispose();
+  }
+});
+test('rigid regions fall back with oversized palettes, matrices or local coordinates', () => {
+  const huge = rigidDocument();
+  huge.skins[0].attachments.part.wing.x = 2e7;
+  for (const [doc, opts] of [
+    [rigidDocument(61), {}],
+    [rigidDocument(), { x: 1e8 }],
+    [huge, {}]
+  ]) {
+    const rig = createBonesRig(doc, atlas);
+    assert.deepEqual(rig.renderPose(opts, { regionBindings: true }), rig.pose(opts));
+  }
+  const rig = createBonesRig(rigidDocument(60), atlas);
+  assert.ok(rig.renderPose({}, { regionBindings: true }).draws[0].binding);
+});
 test('offline WebGL skinning matches CPU pixels without skinning twice or reuploading each frame', {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE for WebGL'
 }, async () => {
@@ -88,7 +158,7 @@ test('offline WebGL skinning matches CPU pixels without skinning twice or reuplo
     await page.context().setOffline(true);
     await page.addScriptTag({ content: evaluatorScript() + '\nglobalThis.viewer=MotionForgePose;' });
     const result = await page.evaluate(
-      ({ data, atlas }) => {
+      ({ data, rigid, atlas }) => {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 64;
         const image = document.createElement('canvas');
@@ -128,11 +198,40 @@ test('offline WebGL skinning matches CPU pixels without skinning twice or reuplo
         for (let i = 0; i < 130; i++)
           surface.draw(viewer.createBonesRig(data, atlas).renderPose(), 1 / 16, 1 / 16, 0, 0);
         const edited = surface.stats();
+        const regionRig = viewer.createBonesRig(rigid, atlas);
+        let regionDifferences = 0,
+          regionVisible = 0;
+        for (const time of [0, 0.5, 1]) {
+          const options = { animation: 'lift', time };
+          const pose = regionRig.renderPose(options, { regionBindings: true });
+          // A cached region draw must not expand the inspected CPU geometry.
+          for (const key of ['positions', 'uvs', 'triangles'])
+            Object.defineProperty(pose.draws[0], key, {
+              get() {
+                throw Error('unexpected region inspection');
+              }
+            });
+          const rendered = pixels(pose);
+          const expected = pixels(regionRig.pose(options));
+          regionDifferences += rendered.filter((v, i) => Math.abs(v - expected[i]) > 1).length;
+          regionVisible += rendered.filter((v, i) => i % 4 === 3 && v > 0).length;
+        }
+        const regions = surface.stats();
         surface.dispose();
         surface.dispose();
-        return { different, visible, stats, edited, disposed: surface.stats(), error: gl.getError() };
+        return {
+          different,
+          visible,
+          stats,
+          edited,
+          regions,
+          regionDifferences,
+          regionVisible,
+          disposed: surface.stats(),
+          error: gl.getError()
+        };
       },
-      { data: documentFor(), atlas }
+      { data: documentFor(), rigid: rigidDocument(), atlas }
     );
     assert.equal(result.error, 0);
     assert.equal(result.different, 0);
@@ -142,6 +241,11 @@ test('offline WebGL skinning matches CPU pixels without skinning twice or reuplo
     assert.equal(result.stats.cpuDraws, 4);
     assert.equal(result.edited.bytes, result.stats.bytes * 128);
     assert.equal(result.disposed.bytes, 0);
+    assert.equal(result.regionDifferences, 0);
+    assert.ok(result.regionVisible > 0);
+    assert.equal(result.regions.gpuDraws - result.edited.gpuDraws, 3);
+    assert.equal(result.regions.cpuDraws - result.edited.cpuDraws, 3);
+    assert.equal(result.regions.uploads - result.edited.uploads, 1);
     await page.goto('about:blank');
     await page.setContent(
       previewHtml({

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/tests/bones-pose-cache.test.mjs",
+      "originRole": "First-party tests of exact immutable pose output reuse, actor isolation, cache limits and bypasses. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/bones-curves.test.mjs",
+      "originRole": "First-party checks for bounded curve point storage, exact fallback and single-bone region output. AI-assisted, Apache-2.0."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Share matching puppet poses and prepare fewer repeated triangle corners",
+    "body": "Games can use createBonesPoseCache to share immutable geometry across players of one rig while preserving individual clocks and events. The opt-in regionBindings setting on renderPose exposes single-bone cutouts to skinning renderers. Shared 2D drawing reuses transformed mesh corners and writes triangle rows directly. WebGL2 reuses up to 2 MiB of CPU memory for immediate vertex uploads. Staged uploads retain their own data."
+  },
+  "zh": {
+    "title": "龙骨支持跨角色复用相同姿势，白鹭减少重复的三角形顶点处理",
+    "body": "游戏可通过 createBonesPoseCache 让同一骨架的角色共享完全匹配的不可变几何数据，保留各自的时钟和事件。renderPose 新增可选的 regionBindings，供蒙皮渲染器读取单骨绑定的皮片。共享 2D 绘制复用已变换的顶点，直接写入三角形数据。WebGL2 即时上传可复用至多 2 MiB 的 CPU 缓冲区，分阶段上传仍独立持有数据。"
+  }
+}
