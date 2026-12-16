@@ -1,0 +1,47 @@
+{
+  "name": "@egret/bones",
+  "version": "7.0.0",
+  "description": "Egret Bones 7 · 龙骨 7 — standalone 2D skeletal animation playback and an optional Egret Mesh2D adapter",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./egret-bones.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./egret-bones.mjs"
+    },
+    "./egret": {
+      "types": "./egret.d.ts",
+      "import": "./bones-player.mjs"
+    },
+    "./package.json": "./package.json",
+    "./llms.txt": "./llms.txt",
+    "./guide/*": "./guide/*",
+    "./examples/kite": "./examples/kite.mjs"
+  },
+  "peerDependencies": {
+    "@egret/engine": ">=7.2.6 <8"
+  },
+  "peerDependenciesMeta": {
+    "@egret/engine": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "egret",
+    "bones",
+    "2d",
+    "skeletal-animation",
+    "egret-wing"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cnedwin/Egret_rebuild.git",
+    "directory": "Bones"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -410,8 +410,14 @@ async function mountPrepared(
     for (const page of rig.pages) {
       const url = pageUrl(page.name);
       // RSDK must assign a physical project page as well as a logical texture lease.
-      if (nativeTextures && !page.pma) leases.push(await nativeTextures.loadTexture(url));
-      else if (nativeTextures) {
+      if (nativeTextures && !page.pma) {
+        const lease = await nativeTextures.loadTexture(url);
+        // Take ownership before inspecting the texture so failure releases every page.
+        leases.push(lease);
+        const texture = lease.value;
+        if (texture && (texture.width !== page.width || texture.height !== page.height))
+          throw new Error('Bones atlas size mismatch');
+      } else if (nativeTextures) {
         const image = await pixels(url, page.width, page.height, true);
         leases.push(await nativeTextures.textureFromPixels(image.width, image.height, image.pixels));
       } else leases.push(await pageLease(engine, egret, page, url));

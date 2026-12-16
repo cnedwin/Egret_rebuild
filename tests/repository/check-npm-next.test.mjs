@@ -39,6 +39,7 @@ test('NX02 a stable release distinguishes missing, older, unreadable and current
 });
 
 test('NX03 product prefixes are separate from prerelease suffixes', () => {
+  assert.deepEqual(releaseTarget('bones-v7.0.0'), { version: '7.0.0', names: ['@egret/bones'] });
   assert.deepEqual(releaseTarget('v7.2.1'), {
     version: '7.2.1',
     names: ['contracts', 'runtime', 'engine', 'project', 'spine', '2d', '3d'].map(n => '@egret/' + n)

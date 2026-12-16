@@ -256,6 +256,7 @@ function compileRig(skeletonJson, atlas, native) {
     eventDefinitions
   });
 
+  prepareCurvePoints(animations);
   const setup = new Float64Array(bones.length * CHANNELS);
   bones.forEach((bone, index) => {
     const base = index * CHANNELS;
@@ -272,21 +273,28 @@ function compileRig(skeletonJson, atlas, native) {
   // Native rigs can carry a named wardrobe without a skin called "default".
   // An omitted selection starts on the same skin as the standalone viewer.
   const initialSkin = native && !skins.has('default') ? (skins.keys().next().value ?? 'default') : 'default';
+  const baseSkin = skins.get('default');
+  const selected = skins.get(initialSkin);
   const context = {
     info,
     bones,
     boneIndex,
     slots,
     slotIndex,
+    attachments: slots.map(slot => slot.attachment),
     skins,
     animations,
     setup,
     eventDefinitions,
     expressions,
+    // Keep one direct lookup per setup slot. A different skin or key resolves
+    // against the same compiled maps when the actor samples it.
+    initialDraws: slots.map((slot, i) => resolveAttachment(selected, baseSkin, i, slot.attachment)),
     snapshots: native ? new WeakMap() : null,
     initialSkin
   };
 
+  context.regions = setupRegions(context);
   const definitions = deepFreeze(
     [...eventDefinitions.values()].map(definition => ({
       name: definition.name,
@@ -303,6 +311,7 @@ function compileRig(skeletonJson, atlas, native) {
    */
   const events = query => (query === undefined ? definitions : firedEvents(context, query));
 
+  let regionBindings;
   return Object.freeze({
     skeleton: deepFreeze({ ...info }),
     bones: deepFreeze(bones.map(bone => ({ ...bone, parent: bone.parent === -1 ? null : bones[bone.parent].name }))),
@@ -325,7 +334,16 @@ function compileRig(skeletonJson, atlas, native) {
             [...skins.values()].some(skin =>
               [...skin.values()].some(slot => [...slot.values()].some(record => record.binding))
             ),
-          renderPose: (options = {}) => evaluatePose(context, options, undefined, true),
+          // Rigid regions opt in per render call. A request never changes the default
+          // preview choice or the weighted-mesh flag of this rig.
+          renderPose: (options = {}, upload) =>
+            evaluatePose(
+              context,
+              options,
+              undefined,
+              true,
+              upload?.regionBindings === true ? (regionBindings ??= new WeakMap()) : undefined
+            ),
           // Flatten only the base of an interrupted fade. Keeping a token instead
           // of exposing the channels makes it reusable only on the originating rig.
           captureMix(animation, time, mix, constraints) {
@@ -713,15 +731,23 @@ function readAttachment(map, { skin, slot, key, id, boneCount, regionsByName, pa
   return record;
 }
 
-function meshBinding(record) {
+function meshBinding(record, regionBone) {
   // No mutable view of the compiled rig escapes to the uploader or inspectors.
-  const { starts, influenceValues: values, influenceBones, vertexCount, uvs, triangles } = record;
+  const { starts, influenceValues: values, influenceBones, vertexCount, uvs, triangles, local } = record;
   return Object.freeze({
     bytes: vertexCount * 64 + uvs.byteLength + triangles.byteLength,
     buffers() {
       const influences = new Float32Array(vertexCount * 16);
       for (let i = 0; i < vertexCount; i++) {
         let target = i * 16;
+        if (regionBone !== undefined) {
+          // One unit influence at the compiled corner. The other three have zero weight.
+          influences[target] = local[i * 2];
+          influences[target + 1] = local[i * 2 + 1];
+          influences[target + 2] = 1;
+          influences[target + 3] = regionBone;
+          continue;
+        }
         for (let j = starts[i]; j < starts[i + 1]; j++) {
           influences[target++] = values[j * 3];
           influences[target++] = values[j * 3 + 1];
@@ -1099,6 +1125,47 @@ function spineBezier(time1, value1, cx1, cy1, cx2, cy2, time2, value2, time) {
   return py + ((time - px) / (time2 - px)) * (value2 - py);
 }
 
+// Cache the evaluator's original nine interior points, preserving binary64
+// operations and their order even for crossing or coincident Bézier handles.
+// Larger clips keep the original sampler after this rig's 256 KiB allowance.
+function prepareCurvePoints(animations) {
+  let available = 256 * 1024;
+  for (const clip of animations.values()) {
+    for (const { curve } of clip.boneTimelines) {
+      const { times, values, channels, types, beziers } = curve;
+      const count = (times.length - 1) * channels * 18;
+      if (!count || count * 8 > available || !types.includes(BEZIER)) continue;
+      const points = new Float64Array(count);
+      curve.points = points;
+      available -= points.byteLength;
+      for (let key = 0; key < times.length - 1; key++) {
+        if (types[key] !== BEZIER) continue;
+        for (let c = 0; c < channels; c++) {
+          const i = key * channels + c,
+            b = i * 4;
+          let p = i * 18;
+          for (let k = 1; k < 10; k++) {
+            points[p++] = cubic(times[key], beziers[b], beziers[b + 2], times[key + 1], k / 10);
+            points[p++] = cubic(values[i], beziers[b + 1], beziers[b + 3], values[i + channels], k / 10);
+          }
+        }
+      }
+    }
+  }
+}
+
+function sampledBezier(points, start, px, py, time2, value2, time) {
+  const end = start + 18;
+  for (let i = start; i < end; i += 2) {
+    const x = points[i],
+      y = points[i + 1];
+    if (x >= time) return x === px ? y : py + ((time - px) / (x - px)) * (y - py);
+    px = x;
+    py = y;
+  }
+  return py + ((time - px) / (time2 - px)) * (value2 - py);
+}
+
 /** Writes the curve timeline's channel values at `time` into `out`. */
 function sampleCurve(curve, time, out) {
   const { times, values, channels, types, beziers } = curve;
@@ -1115,6 +1182,13 @@ function sampleCurve(curve, time, out) {
     for (let c = 0; c < channels; c++) {
       const v0 = values[base + c];
       out[c] = v0 + (values[base + channels + c] - v0) * percent;
+    }
+    return;
+  }
+  if (curve.points) {
+    for (let c = 0; c < channels; c++) {
+      const n = base + c;
+      out[c] = sampledBezier(curve.points, n * 18, t0, values[n], t1, values[n + channels], time);
     }
     return;
   }
@@ -1166,18 +1240,21 @@ function sampleDeform(timeline, time, out) {
 
 /** Local bone channels for an animation at a time (setup values for untouched channels). */
 function animatedLocals(context, animation, time) {
-  const locals = Float64Array.from(context.setup);
+  const locals = new Float64Array(context.setup);
   if (!animation) return locals;
   const values = new Float64Array(2);
-  for (const timeline of animation.boneTimelines) {
+  const timelines = animation.boneTimelines;
+  for (let t = 0; t < timelines.length; t++) {
+    const timeline = timelines[t];
     // Before a timeline's first key the runtimes show the setup pose, not the first key.
     if (time < timeline.curve.times[0]) continue;
     sampleCurve(timeline.curve, time, values);
     const base = timeline.bone * CHANNELS;
-    timeline.channels.forEach((channel, index) => {
-      const setup = context.setup[base + channel];
-      locals[base + channel] = timeline.multiply ? setup * values[index] : setup + values[index];
-    });
+    for (let index = 0; index < timeline.channels.length; index++) {
+      const k = base + timeline.channels[index];
+      const setup = context.setup[k];
+      locals[k] = timeline.multiply ? setup * values[index] : setup + values[index];
+    }
   }
   return locals;
 }
@@ -1550,6 +1627,51 @@ function poseOverflow(guard) {
   throw Object.assign(new RangeError('Expression exceeds the float32 pose range'), { code: 'EXPRESSION_OVERFLOW' });
 }
 
+// Many cutout rigs keep the same region in each slot. Resolve the setup
+// colors and attachment choices once. Edited poses and all meshes continue
+// through the ordinary slot evaluator.
+function setupRegions(context) {
+  if (context.initialDraws.some(record => record && record.type !== 'region')) return;
+  const regions = [];
+  for (let i = 0; i < context.slots.length; i++) {
+    const slot = context.slots[i],
+      record = context.initialDraws[i];
+    if (!record) continue;
+    const color = slot.color.map((value, k) => value * record.color[k]);
+    if (color[3] > 0) regions.push({ slot, record, color });
+  }
+  return regions;
+}
+
+function poseRegions(regions, bones) {
+  const draws = new Array(regions.length);
+  for (let i = 0; i < regions.length; i++) {
+    const { slot, record, color } = regions[i];
+    const { a, b, c, d, worldX: x, worldY: y } = bones[slot.bone];
+    const local = record.local;
+    const positions = new Float32Array(8);
+    for (let k = 0; k < 8; k += 2) {
+      const lx = local[k],
+        ly = local[k + 1];
+      positions[k] = a * lx + b * ly + x;
+      positions[k + 1] = c * lx + d * ly + y;
+    }
+    draws[i] = {
+      slot: slot.name,
+      attachment: slot.attachment,
+      type: 'region',
+      vertexCount: 4,
+      page: record.page,
+      positions,
+      uvs: new Float32Array(record.uvs),
+      triangles: new Uint16Array(record.triangles),
+      color: color.slice(),
+      blend: slot.blend
+    };
+  }
+  return { bones, draws };
+}
+
 function mixedBase(context, animation, time, mix, constraints) {
   const where = 'rig.pose';
   // Local bone values, optionally blended toward a second animation.
@@ -1587,7 +1709,11 @@ function mixedBase(context, animation, time, mix, constraints) {
   return locals;
 }
 
-function evaluatePose(context, options, drivers, render = false) {
+function resolveAttachment(skin, baseSkin, slot, key) {
+  return skin?.get(slot)?.get(key) ?? baseSkin?.get(slot)?.get(key) ?? null;
+}
+
+function evaluatePose(context, options, drivers, render = false, regionBindings) {
   const where = 'rig.pose';
   if (!isPlainObject(options)) throw new TypeError(`${where}: options must be an object`);
   const { bones, slots, skins } = context;
@@ -1602,7 +1728,6 @@ function evaluatePose(context, options, drivers, render = false) {
   const skin = skins.get(skinName) ?? null;
   if (skin === null && skinName !== 'default') throw new Error(`${where}: skin "${skinName}" is not defined`);
   const defaultSkin = skins.get('default') ?? null;
-  const resolve = (slot, key) => skin?.get(slot)?.get(key) ?? defaultSkin?.get(slot)?.get(key) ?? null;
 
   const locals = mixedBase(context, animation, time, options.mix, options.constraints);
   if (options.layers !== undefined) applyLayers(context, locals, options.layers, time);
@@ -1628,7 +1753,18 @@ function evaluatePose(context, options, drivers, render = false) {
   const guard = expression || ((options.layers || options.constraints) && 'control');
 
   // World transforms.
-  const world = new Float64Array(bones.length * 6);
+  // Static regions can read the parent pose objects directly. Keep the flat
+  // world matrix array for mesh, control, wardrobe and GPU evaluations.
+  const candidates =
+    !render &&
+    !guard &&
+    skinName === context.initialSkin &&
+    !animation?.attachmentTimelines.length &&
+    !animation?.colorTimelines.length &&
+    !animation?.drawOrder &&
+    context.regions;
+  const regions = candidates && options.attachments === undefined ? candidates : undefined;
+  const world = regions ? null : new Float64Array(bones.length * 6);
   const poseBones = new Array(bones.length);
   for (let i = 0; i < bones.length; i++) {
     const base = i * CHANNELS;
@@ -1658,17 +1794,17 @@ function evaluatePose(context, options, drivers, render = false) {
       wx = lx * skeletonScaleX + skeletonX;
       wy = ly * skeletonScaleY + skeletonY;
     } else {
-      const p = parent * 6;
-      const pa = world[p];
-      const pb = world[p + 1];
-      const pc = world[p + 2];
-      const pd = world[p + 3];
+      const p = poseBones[parent];
+      const pa = p.a;
+      const pb = p.b;
+      const pc = p.c;
+      const pd = p.d;
       a = pa * la + pb * lc;
       b = pa * lb + pb * ld;
       c = pc * la + pd * lc;
       d = pc * lb + pd * ld;
-      wx = pa * lx + pb * ly + world[p + 4];
-      wy = pc * lx + pd * ly + world[p + 5];
+      wx = pa * lx + pb * ly + p.worldX;
+      wy = pc * lx + pd * ly + p.worldY;
     }
     if (
       guard &&
@@ -1679,7 +1815,15 @@ function evaluatePose(context, options, drivers, render = false) {
           )))
     )
       poseOverflow(guard);
-    world.set([a, b, c, d, wx, wy], i * 6);
+    if (world) {
+      const w = i * 6;
+      world[w] = a;
+      world[w + 1] = b;
+      world[w + 2] = c;
+      world[w + 3] = d;
+      world[w + 4] = wx;
+      world[w + 5] = wy;
+    }
     poseBones[i] = {
       name: bones[i].name,
       x: lx,
@@ -1700,8 +1844,10 @@ function evaluatePose(context, options, drivers, render = false) {
 
   // Legacy poses let the timeline replace the setup choice. In Egret Bones,
   // an explicit wardrobe choice pins only that slot until the actor clears it.
-  const attachments = slots.map(slot => slot.attachment);
-  if (options.attachments !== undefined) {
+  if (regions) return poseRegions(regions, poseBones);
+  const attachments = context.attachments.slice();
+  // A candidate that reached this branch already had an attachment override.
+  if (candidates || options.attachments !== undefined) {
     if (!isPlainObject(options.attachments)) throw new TypeError(`${where}: "attachments" must be an object`);
     for (const [slotName, key] of Object.entries(options.attachments)) {
       const slot = context.slotIndex.get(slotName);
@@ -1709,7 +1855,7 @@ function evaluatePose(context, options, drivers, render = false) {
       if (key !== null && typeof key !== 'string') {
         throw new TypeError(`${where}: attachments: slot "${slotName}" needs an attachment name or null`);
       }
-      if (key !== null && resolve(slot, key) === null) {
+      if (key !== null && resolveAttachment(skin, defaultSkin, slot, key) === null) {
         throw new Error(
           `${where}: attachments: attachment "${key}" is not defined for slot "${slotName}" in skin "${skinName}"`
         );
@@ -1717,7 +1863,8 @@ function evaluatePose(context, options, drivers, render = false) {
       attachments[slot] = key;
     }
   }
-  const colors = slots.map(slot => [...slot.color]);
+  // Copy only animated slot colors. RGB and alpha keys may target the same slot.
+  let colors;
   let order = null;
   if (animation) {
     for (const timeline of animation.attachmentTimelines) {
@@ -1726,11 +1873,14 @@ function evaluatePose(context, options, drivers, render = false) {
         continue;
       attachments[timeline.slot] = timeline.names[keyIndex(timeline.times, time)];
     }
-    const values = new Float64Array(4);
+    let values;
     for (const timeline of animation.colorTimelines) {
       if (time < timeline.curve.times[0]) continue;
+      colors ??= new Array(slots.length);
+      const color = (colors[timeline.slot] ??= [...slots[timeline.slot].color]);
+      values ??= new Float64Array(4);
       sampleCurve(timeline.curve, time, values);
-      for (let k = 0; k < timeline.count; k++) colors[timeline.slot][timeline.first + k] = values[k];
+      for (let k = 0; k < timeline.count; k++) color[timeline.first + k] = values[k];
     }
     if (animation.drawOrder && animation.drawOrder.times.length > 0 && time >= animation.drawOrder.times[0]) {
       order = animation.drawOrder.orders[keyIndex(animation.drawOrder.times, time)];
@@ -1746,13 +1896,34 @@ function evaluatePose(context, options, drivers, render = false) {
     const slot = slots[slotIndex];
     const key = attachments[slotIndex];
     if (key === null) continue;
-    const record = resolve(slotIndex, key);
+    const record =
+      skinName === context.initialSkin && key === slot.attachment
+        ? context.initialDraws[slotIndex]
+        : resolveAttachment(skin, defaultSkin, slotIndex, key);
     if (record === null) continue;
-    const slotColor = colors[slotIndex];
-    const drawColor = [0, 1, 2, 3].map(k => clamp01(slotColor[k]) * record.color[k]);
+    const slotColor = colors?.[slotIndex] ?? slot.color;
+    const drawColor = [
+      clamp01(slotColor[0]) * record.color[0],
+      clamp01(slotColor[1]) * record.color[1],
+      clamp01(slotColor[2]) * record.color[2],
+      clamp01(slotColor[3]) * record.color[3]
+    ];
     if (drawColor[3] <= 0) continue;
     const timeline = animation ? animation.deformTimelines.get(record.id) : undefined;
-    if (palette && record.binding && (!timeline || time < timeline.times[0])) {
+    let binding;
+    if (palette && (!timeline || time < timeline.times[0])) {
+      binding = record.binding;
+      if (regionBindings && record.type === 'region') {
+        // A compiled attachment belongs to one skin and slot. All actors using this rig
+        // can reuse its static buffer while retaining separate world matrices.
+        binding = regionBindings.get(record);
+        if (binding === undefined) {
+          binding = record.local.every(value => Math.abs(value) <= 1e7) ? meshBinding(record, slot.bone) : null;
+          regionBindings.set(record, binding);
+        }
+      }
+    }
+    if (binding) {
       let points, tex, indices;
       draws.push({
         slot: slot.name,
@@ -1760,22 +1931,23 @@ function evaluatePose(context, options, drivers, render = false) {
         type: record.type,
         vertexCount: record.vertexCount,
         page: record.page,
-        binding: record.binding,
+        binding,
         color: drawColor,
         blend: slot.blend,
         // Hit tests and the selected mesh overlay can still request exact CPU data.
         get positions() {
           if (!points) {
             points = new Float32Array(record.vertexCount * 2);
-            skinWeighted(record, world, null, points, guard);
+            if (record.type === 'region') transformPoints(record.local, world, slot.bone * 6, points, guard);
+            else skinWeighted(record, world, null, points, guard);
           }
           return points;
         },
         get uvs() {
-          return (tex ??= record.uvs.slice());
+          return (tex ??= new Float32Array(record.uvs));
         },
         get triangles() {
-          return (indices ??= record.triangles.slice());
+          return (indices ??= new Uint16Array(record.triangles));
         }
       });
       continue;
@@ -1804,8 +1976,8 @@ function evaluatePose(context, options, drivers, render = false) {
       vertexCount: record.vertexCount,
       page: record.page,
       positions,
-      uvs: record.uvs.slice(),
-      triangles: record.triangles.slice(),
+      uvs: new Float32Array(record.uvs),
+      triangles: new Uint16Array(record.triangles),
       color: drawColor,
       blend: slot.blend
     });
@@ -1890,6 +2062,10 @@ function firedEvents(context, query) {
   const fired = [];
   const firstCycle = Math.max(0, Math.floor(from / duration) - 1);
   const lastCycle = Math.max(0, Math.floor(to / duration) + 1);
+  // Above the safe integer range, adding one can leave a cycle index unchanged.
+  if (!Number.isSafeInteger(firstCycle) || !Number.isSafeInteger(lastCycle)) {
+    throw new RangeError('rig.events: cycle outside the safe integer range');
+  }
   for (let cycle = firstCycle; cycle <= lastCycle; cycle++) {
     list.forEach((event, order) => {
       const at = event.time + cycle * duration;
