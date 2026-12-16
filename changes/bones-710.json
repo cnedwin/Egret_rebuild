@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Egret Bones 7.1.0",
+    "body": "The standalone @egret/bones package adds createBonesPoseCache and optional single-bone region bindings. Games can keep using their existing Wing exports."
+  },
+  "zh": {
+    "title": "龙骨 7.1.0",
+    "body": "独立播放器 @egret/bones 新增跨角色姿势缓存和可选的单骨绑定接口。游戏可继续使用原有的 Wing 导出文件。"
+  }
+}

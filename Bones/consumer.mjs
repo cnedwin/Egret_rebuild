@@ -2,7 +2,7 @@
 // Copy this file to an empty consumer after installing only the tarball.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createBonesPlayer, createBonesRig } from '@egret/bones';
+import { createBonesPlayer, createBonesPoseCache, createBonesRig } from '@egret/bones';
 import { prepareBones, mountBones } from '@egret/bones/egret';
 import { skeleton, atlasText, sampleKite } from '@egret/bones/examples/kite';
 
@@ -20,6 +20,19 @@ const a = createBonesPlayer(rig);
 const b = createBonesPlayer(rig);
 a.play('rise', { loop: false });
 b.play('rise');
+// Matching poses can share immutable geometry without sharing player clocks.
+const cache = createBonesPoseCache(rig, pose => {
+  const positions = Object.freeze(Array.from(pose.draws[0].positions));
+  return Object.freeze({ positions, logicalByteLength: positions.length * Float64Array.BYTES_PER_ELEMENT });
+});
+const first = cache.sample(a);
+assert.equal(cache.sample(b), first);
+assert.equal(cache.stats().hits, 1);
+cache.clear();
+assert.equal(cache.stats().size, 0);
+const bound = rig.renderPose({ animation: 'rise', time: 0.5 }, { regionBindings: true }).draws[0];
+assert.equal(bound.binding.buffers().triangles.length, 6);
+assert.deepEqual(Array.from(bound.positions), Array.from(rig.pose({ animation: 'rise', time: 0.5 }).draws[0].positions));
 assert.deepEqual(
   a.update(1.5).map(e => [e.clip, e.name, e.time]),
   [['rise', 'crest', 0.5]]
@@ -42,4 +55,4 @@ b.dispose();
 assert.deepEqual(b.update(1), []);
 assert.equal(typeof prepareBones(skeleton, atlasText), 'function');
 await assert.rejects(mountBones({ skeleton: { format: 'egret.bones/2' }, atlasText }), /egret.bones\/1/);
-console.log('Verified independent playback, markers, overrides, adapter resolution and teardown.');
+console.log('Verified shared poses, region bindings, independent playback, markers, overrides, adapter resolution and teardown.');

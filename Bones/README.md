@@ -32,6 +32,10 @@ See [Author a first clip](guide/animate.md) to change timing, keyframes and even
 
 Install `npm install @egret/engine @egret/bones` (engine 7.2.6 or later in 7.x). Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
 
+## New in 7.1
+
+When several characters share a rig, `createBonesPoseCache` can reuse geometry for matching poses. Each player keeps its own time and events. Custom renderers can request single-bone region bindings with `rig.renderPose(options, { regionBindings: true })`. Check each draw for a binding and fall back to CPU positions when needed. See the [renderer examples](guide/playback.md). Existing exports and ordinary playback need no changes.
+
 ## Distribution
 
 The runtime version is independent of the engine and Wing. This package contains the same playback sources as Wing at its recorded commit. Existing Wing exports need no changes. For DragonBones 5.x, convert skeleton JSON, atlas JSON and a single PNG in Wing first. The importer covers one armature with local transforms, a default skin and image attachments. Keep originals. Binary data, editor projects, nested rigs, constraints and mesh deformation fall outside the importer. Raw DragonBones and Spine documents are outside this entry point. Bring your own authorized artwork.

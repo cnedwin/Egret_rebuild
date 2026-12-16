@@ -9,3 +9,5 @@
 - [No-download kite fixture](examples/kite.mjs)
 
 Import createBonesRig and createBonesPlayer from @egret/bones. Import prepareBones or mountBones from @egret/bones/egret only for an Egret stage. Reuse the rig, advance each actor once per game tick in seconds and dispose on removal. Do not infer clip names, treat atlas names as URLs or assume support for raw DragonBones or Spine data.
+
+For @egret/bones 7.1 and later, use createBonesPoseCache only for matching poses of the same rig. Keep each player's clock and events independent. Custom renderers can request regionBindings with rig.renderPose and must support draws without a binding. See guide/playback.md.
