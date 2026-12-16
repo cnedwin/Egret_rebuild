@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startWorkbenchServer } from './workbench-server.mjs';
+import { retainedFrame } from './workbench-interaction.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
@@ -192,6 +193,9 @@ test('the project hub keeps typing after a rename and follows the other window',
   };
   const here = await hub(editor);
   const there = await hub(peer);
+  const stage = await (await peer.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await stage.waitForFunction(() => window.__wingController?.runtime.hubVisible);
+  await retainedFrame(stage);
   await here.edit('月亮初稿');
   await delayResponse(editor.page, project + '/rename', here.submit, async saved => {
     assert.equal(saved.project.title, '月亮初稿');
@@ -211,6 +215,9 @@ test('the project hub keeps typing after a rename and follows the other window',
   assert.equal((await editor.read()).project.title, '月下团圆');
   await editor.checkStage();
   await peer.checkStage();
+  const steps = await stage.evaluate(() => window.__wingController.runtime.frameCount);
+  await peer.page.getByTestId('hub-back').click();
+  await stage.waitForFunction(n => window.__wingController.runtime.frameCount > n, steps);
 });
 
 test('an older project GET arriving last cannot rewind a title, draft or game', { skip }, async t => {

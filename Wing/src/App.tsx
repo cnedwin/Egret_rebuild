@@ -629,7 +629,6 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string>(activeId);
   const loadedStageProjectRef = useRef<string>('');
-  const hubAutoPausedRef = useRef<boolean>(false);
   const healAttemptsRef = useRef<Record<string, number>>({});
   const autoHealingRef = useRef<boolean>(false);
 
@@ -1570,19 +1569,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!previewOrigin || stageDraft) return;
-    if (projectHubOpen) {
-      if (!paused) {
-        hubAutoPausedRef.current = true;
-        postToStage({ type: 'set-paused', paused: true, inspect: false });
-      }
-    } else if (hubAutoPausedRef.current) {
-      hubAutoPausedRef.current = false;
-      if (!paused) {
-        postToStage({ type: 'set-paused', paused: false, inspect: false });
-      }
-    }
-  }, [projectHubOpen, previewOrigin, stageDraft]);
+    if (!previewOrigin || stageDraft || inRetro) return;
+    postToStage({ type: 'hub-visible', stage: liveStage, visible: projectHubOpen });
+  }, [projectHubOpen, previewOrigin, stageDraft, inRetro, liveStage]);
 
   useEffect(() => {
     void loadBootstrap();
@@ -1883,6 +1872,8 @@ export default function App() {
       }
       if (d.type === 'ready') {
         if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
+        // The hub can open before a newly navigated stage has installed its listener.
+        if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -1909,9 +1900,10 @@ export default function App() {
         }
         // The keys go to the game when nothing else on the page has them.
         if (
-          !document.activeElement ||
-          document.activeElement === document.body ||
-          document.activeElement === mainIframeRef.current
+          !projectHubOpen &&
+          (!document.activeElement ||
+            document.activeElement === document.body ||
+            document.activeElement === mainIframeRef.current)
         )
           focusStage();
       } else if (d.type === 'telemetry') {
@@ -2052,7 +2044,7 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets, liveStage]);
+  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets, liveStage, projectHubOpen]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {

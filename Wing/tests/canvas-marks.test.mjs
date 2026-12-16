@@ -12,7 +12,7 @@ import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { MAX_MARK_PINS, markedPrompt, prepareEditPictures, readCanvasMarks } from '../server/canvas-marks.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
-import { watchWorkbench } from './workbench-interaction.mjs';
+import { retainedFrame, watchWorkbench } from './workbench-interaction.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
@@ -359,6 +359,13 @@ test('the creator circles and pins on the paused stage, writes notes, and the ma
   assert.equal(await send.isDisabled(), true);
   await page.getByTestId('mark-note-1').fill('海豹换成企鹅');
   await page.getByTestId('mark-note-2').fill('这里加一颗流星');
+  // Visiting the hub must not release the creator's pause or clear the marks.
+  await page.getByTestId('open-project-hub').click();
+  await content.waitForFunction(() => window.__wingController.runtime.hubVisible);
+  await page.getByTestId('hub-back').click();
+  await content.waitForFunction(() => !window.__wingController.runtime.hubVisible);
+  assert.equal(await content.evaluate(() => window.__wingController.runtime.pausedByStudio), true);
+  await retainedFrame(content);
   const { response } = await input.click(send, {
     label: 'Send marked frame',
     testId: 'chat-send',

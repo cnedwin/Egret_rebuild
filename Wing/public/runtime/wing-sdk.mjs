@@ -1246,7 +1246,14 @@ function createWingShell(deps) {
       const pressed = latched || (held.escape && !heldAtFrameEnd.escape) || (held.start && !heldAtFrameEnd.start);
       Object.assign(heldAtFrameEnd, held);
       if (!pressed || updated || !ready || g?.paused || keyTaken(g)) return;
-      if (runtime.pausedByStudio || runtime.modalPaused || runtime.shellPaused || runtime.replaying) return;
+      if (
+        runtime.pausedByStudio ||
+        runtime.hubVisible ||
+        runtime.modalPaused ||
+        runtime.shellPaused ||
+        runtime.replaying
+      )
+        return;
       pressBack();
     },
     /**
@@ -1788,6 +1795,7 @@ function stageReplay(runtime, currentScene, report) {
         time: 0
       };
       runtime.replaying = true;
+      if (runtime.retainPausedFrame) runtime.rawGame?.invalidate?.();
       report('replay-started', { frames: playing.frames });
       return packet;
     } catch {
@@ -1816,6 +1824,7 @@ function stageReplay(runtime, currentScene, report) {
       error = true;
     }
     runtime.replaying = false;
+    if (runtime.retainPausedFrame) runtime.rawGame?.invalidate?.();
     if (error) reject('回放中断，已停止模拟。');
     else report('replay-finished', { frames: p.frames, cancelled, matched, paused: runtime.pausedByStudio });
   }
@@ -2160,7 +2169,7 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /** Whether the game's sound is held: the stage paused from the workbench, or the game paused, as by its pause menu. */
   function soundHeld() {
-    return Boolean(runtime.pausedByStudio || runtime.rawGame?.paused);
+    return Boolean(runtime.previewPaused || runtime.rawGame?.paused);
   }
 
   /**
@@ -2498,7 +2507,11 @@ function createWingController(mode, initialConfig, kit = null) {
     fpsAccum: 0,
     fpsFrames: 0,
     pausedByStudio: retro,
-    retainLayout: false,
+    hubVisible: false,
+    get previewPaused() {
+      return this.pausedByStudio || this.hubVisible;
+    },
+    retainPausedFrame: false,
     modalPaused: false,
     lowEndSim: false,
     inspectMode: false,
@@ -2639,9 +2652,9 @@ function createWingController(mode, initialConfig, kit = null) {
     runtime.updated = false;
     const g = runtime.rawGame;
     if (!g) return;
-    // The layout and its playtest share a loop. Keep the normal cadence throughout play,
+    // Editing and play share a loop. Keep the normal cadence throughout play and replay,
     // including static frames used for timeline pictures.
-    if (runtime.retainLayout && !runtime.pausedByStudio) g.invalidate();
+    if (runtime.retainPausedFrame && (!runtime.previewPaused || runtime.replaying)) g.invalidate?.();
     try {
       if (awaitingControls && nextControl) {
         awaitingControls = false;
@@ -2748,7 +2761,7 @@ function createWingController(mode, initialConfig, kit = null) {
   /** Waits for the next animation frame, whose callbacks run after the engine has drawn it. */
   function afterNextFrame() {
     // The browser may have discarded the drawing buffer of a retained frame.
-    if (runtime.retainLayout) runtime.rawGame?.invalidate();
+    if (runtime.retainPausedFrame) runtime.rawGame?.invalidate?.();
     return new Promise(resolve =>
       typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : resolve()
     );
@@ -3362,7 +3375,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (playing) {
         // Ignore later controls created by gameplay after an empty first screen.
         awaitingControls = false;
-        if (runtime.retainLayout) game.invalidate();
+        if (runtime.retainPausedFrame) game.invalidate?.();
         game.resume();
       } else {
         game.pause();
@@ -7670,11 +7683,19 @@ function createWingController(mode, initialConfig, kit = null) {
       const model = holdsModels(slotId) || isModelUrl(url) || (!url && isModelUrl(slots[slotId]));
       return model ? applySlot3D(slotId, url, revision) : applySlot2D(slotId, url);
     },
+    // The hub covers the preview without changing edit mode, marks or the game's own pause.
+    setHubVisible(visible) {
+      if (visible === runtime.hubVisible) return;
+      runtime.hubVisible = visible;
+      if (runtime.retainPausedFrame && !runtime.previewPaused) runtime.rawGame?.invalidate?.();
+      followPause();
+    },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
+      if (runtime.retainPausedFrame && !runtime.previewPaused) runtime.rawGame?.invalidate?.();
       replay.cancel();
       followPause();
-      // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
+      // Keep the presentation clock alive so dragging and editing can still redraw.
       if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
         runtime.rawGame.resume();
       }
@@ -7934,10 +7955,14 @@ export async function wingPlay(options) {
     !playOptions.onFrameTiming;
   ctrl.runtime.canYieldPreview = defaultDrawing;
   // Pausing simulation alone still submits the entire scene on every refresh. On a software
-  // renderer this can starve even file copies. Retain only the editor's static 2D layout.
-  if (ctrl.applyRetroLayout && defaultDrawing && new URLSearchParams(window.location.search).get('resume') !== '1') {
-    ctrl.runtime.retainLayout = true;
-    playOptions.renderMode = 'on-demand';
+  // renderer this can starve even file copies. Only opt in the main and layout editors.
+  if (defaultDrawing && typeof window !== 'undefined' && window.parent !== window && window.location) {
+    const params = new URLSearchParams(window.location.search);
+    const main = params.has('wingStage') && !params.has('rev') && !params.has('draft');
+    if (main || (ctrl.applyRetroLayout && params.get('resume') !== '1')) {
+      ctrl.runtime.retainPausedFrame = true;
+      playOptions.renderMode = 'on-demand';
+    }
   }
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
   if (playOptions.semantics === undefined) {
@@ -8004,7 +8029,7 @@ export async function wingPlay(options) {
     update(dt) {
       ctrl.runtime.updated = true;
       if (ctrl.advanceReplay(dt)) return;
-      if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if ((ctrl.runtime.previewPaused || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
       if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
       ctrl.shell.watch(ctrl.runtime.rawGame);
       if (ctrl.runtime.lowEndSim && !ctrl.runtime.replaying) {
@@ -8122,7 +8147,7 @@ export async function wingPlay3d(options) {
     update(dt) {
       ctrl.runtime.updated = true;
       if (ctrl.advanceReplay(dt)) return;
-      if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
+      if ((ctrl.runtime.previewPaused || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
       if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
       ctrl.shell.watch(ctrl.runtime.rawGame);
       stepOne(dt);

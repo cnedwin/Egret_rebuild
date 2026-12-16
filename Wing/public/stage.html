@@ -936,7 +936,8 @@
         if (document.hasFocus() || runtime.replaying || loop.state !== 'running' ||
             window.__wingController?.runtime.rawGame?.browser?.loop !== loop) return;
         const elapsed = performance.now() - started;
-        if ((loop.snapshot().frames - frames) * 1000 >= elapsed * 15) return;
+        const submitted = loop.snapshot().frames - frames;
+        if ((runtime.previewPaused && !submitted) || submitted * 1000 >= elapsed * 15) return;
         loop.stop();
         yieldedLoop = loop;
         // A disconnected parent must never strand the preview.
@@ -1020,6 +1021,10 @@
         return;
       }
 
+      if (msg.type === 'hub-visible') {
+        if (stage && msg.stage === stage && typeof msg.visible === 'boolean') ctrl.setHubVisible(msg.visible);
+        return;
+      }
       if (msg.type === 'template-write') {
         if (!stage || msg.stage !== stage || window.parent === window || params.has('draft') || params.has('rev')) return;
         if (msg.active === true) watchTemplateWrite();

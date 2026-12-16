@@ -7,6 +7,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { retainedFrame } from './workbench-interaction.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
 const fixture = `import { wingPlay, wingPlay3d } from '/runtime/wing-sdk.mjs';
@@ -231,23 +232,6 @@ test('a slow primary preview yields for its own template write and wakes on rele
   await write(false);
   assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.paused), true);
 });
-
-// A skipped submission under backpressure is not a retained frame. Observe real clock steps.
-async function retainedFrame(frame) {
-  const idle = await frame.evaluate(async () => {
-    const { loop } = window.__wingController.runtime.rawGame.browser;
-    let before = loop.snapshot();
-    for (let i = 0; i < 24; i++) {
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      const next = loop.snapshot();
-      if (next.frames !== before.frames || next.skipped !== before.skipped) before = next;
-      if (next.frames && next.steps >= before.steps + 3) return next.frames;
-    }
-    return null;
-  });
-  assert.ok(idle, 'the static layout must tick without submitting unchanged frames');
-  return idle;
-}
 
 test('a static Retro layout redraws edits and captures, preserving play and custom frame policies', {
   skip
