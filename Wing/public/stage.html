@@ -472,7 +472,22 @@
 
   <script type="module">
     const params = new URLSearchParams(location.search);
+    import { createEditorPreview3D } from './runtime/editor-preview-3d.mjs';
     const stage = params.get('wingStage');
+    const livePreview = stage && window.parent !== window && !params.has('draft') && !params.has('rev') && !params.has('autoplay');
+    let worldPreview;
+    function connectWorldPreview() {
+      const runtime = window.__wingController?.runtime;
+      if (livePreview && !worldPreview && runtime?.canRetainWorld) {
+        worldPreview = runtime.editorPreview3D = createEditorPreview3D(runtime, window);
+        window.addEventListener('resize', worldPreview.refresh);
+        window.addEventListener('webglcontextrestored', worldPreview.refresh, true);
+        window.addEventListener('pagehide', worldPreview.close);
+        window.addEventListener('pageshow', worldPreview.refresh);
+        window.addEventListener('focus', worldPreview.interact);
+        window.addEventListener('pointerenter', worldPreview.interact, true);
+      }
+    }
     const projectId = params.get('project') || 'inkfeather-seven';
     const rev = params.get('t') || Date.now();
     const inspectLayer = document.getElementById('inspect-layer');
@@ -910,7 +925,9 @@
     // The preview may install capture listeners for its own pause menu and save buttons.
     // Block new interactions during playback. Let releases through to clear held controls.
     window.addEventListener('wing-stage-event', e => {
+      if (e.detail?.type === 'pause-changed') worldPreview?.refresh();
       if (e.detail?.type?.startsWith('replay-')) {
+        worldPreview?.refresh();
         document.documentElement.classList.toggle('watching-replay', Boolean(window.__wingController?.runtime?.replaying));
       }
     });
@@ -947,7 +964,10 @@
     window.addEventListener('pagehide', releasePreview);
     window.addEventListener('focus', releasePreview);
     function guardReplay(e) {
-      if (e.isTrusted && e.type !== 'pointermove') releasePreview();
+      if (e.isTrusted && e.type !== 'pointermove') {
+        releasePreview();
+        worldPreview?.interact();
+      }
       if (!window.__wingController?.runtime?.replaying) return;
       if (e.cancelable) e.preventDefault();
       e.stopImmediatePropagation();
@@ -1021,18 +1041,38 @@
         return;
       }
 
+      connectWorldPreview();
+      if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
+        if (!worldPreview || msg.stage !== stage) return;
+        if (msg.type === 'editor-activity') worldPreview.edit();
+        else if (typeof msg.visible === 'boolean') worldPreview.cover(msg.visible);
+        return;
+      }
       if (msg.type === 'hub-visible') {
-        if (stage && msg.stage === stage && typeof msg.visible === 'boolean') ctrl.setHubVisible(msg.visible);
+        if (stage && msg.stage === stage && typeof msg.visible === 'boolean') {
+          ctrl.setHubVisible(msg.visible);
+          worldPreview?.refresh();
+        }
         return;
       }
       if (msg.type === 'template-write') {
         if (!stage || msg.stage !== stage || window.parent === window || params.has('draft') || params.has('rev')) return;
+        if (worldPreview && typeof msg.active === 'boolean') return worldPreview.write(msg.active);
         if (msg.active === true) watchTemplateWrite();
         if (msg.active === false) releasePreview();
         return;
       }
       // An edit, capture or replay takes priority over background work.
       releasePreview();
+      const finish = worldPreview?.begin();
+      try {
+        await applyCommand(ctrl, msg, e.origin);
+      } finally {
+        finish?.();
+      }
+    });
+
+    async function applyCommand(ctrl, msg, origin) {
       if (msg.type === 'tuning-patch') {
         ctrl.patchTuning(msg.patch);
       } else if (msg.type === 'tables-patch') {
@@ -1067,7 +1107,7 @@
         window.parent.postMessage({
           source: 'egret-wing-stage', type: 'slot-delivery', stage, slotId, operationId,
           state: result?.state ?? 'received'
-        }, e.origin === 'null' ? '*' : e.origin);
+        }, origin === 'null' ? '*' : origin);
       } else if (msg.type === 'set-paused') {
         scrubOverlay.classList.remove('visible');
         ctrl.setPaused(!!msg.paused);
@@ -1243,7 +1283,7 @@
         }, '*');
         if (reloading) location.reload();
       }
-    });
+    }
 
     // Loading an agent draft does not mean it has been played. Report one trusted
     // interaction after boot, with no key, pointer position or other input data.
@@ -1292,6 +1332,8 @@
       if (params.has('rev')) query.set('rev', params.get('rev'));
       await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);
       ready = true;
+      connectWorldPreview();
+      worldPreview?.refresh();
     } catch (err) {
       // Every cause down the chain, as an engine error says only that its cause is in `cause`: the innermost names
       // what refused, as a browser's graphics that did not start.

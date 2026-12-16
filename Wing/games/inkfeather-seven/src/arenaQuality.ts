@@ -76,7 +76,7 @@ export function arenaQuality(g: Game, w: Wing, c: Content, island: Reflection, h
   } });
   function sample(now:number) {
     ticket=requestAnimationFrame(sample);
-    const paused = document.hidden || w.pause.paused || inactive();
+    const paused = document.hidden || g.app.view?.paused || w.pause.paused || inactive();
     const ms = lastTime ? now - lastTime : 0;
     lastTime = paused ? 0 : now;
     if (paused || !ms) return;

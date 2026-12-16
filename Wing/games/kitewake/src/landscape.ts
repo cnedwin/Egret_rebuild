@@ -474,7 +474,7 @@ export function createLandscape(game:Play3DGame,course:Course){
       mirrorMaterial.reflectionStrength=.76+.15*lakeFraming;
       mirrorMaterial.reflectionDistortion=.004-.003*lakeFraming;
       water.update(dt);reflectionFrame++;
-      if(lakeFraming>.1||reflectionFrame%5===1)water.renderReflection(game.app.renderer,game.scene,game.camera.node);
+      if(!game.app.view?.paused&&(lakeFraming>.1||reflectionFrame%5===1))water.renderReflection(game.app.renderer,game.scene,game.camera.node);
     },
     dispose(){for(const object of [sky.mesh,road.mesh,lift.mesh,land,water])object.removeFromParent();
       sky.dispose();road.dispose();lift.dispose();land.dispose();terrainMaterial.dispose();water.dispose();}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Wing 1.0.9 gives editor actions priority over background 3D drawing",
+    "body": "Paused and covered main 3D previews can retain their image. Wing redraws for captures and replay, keeps the game's quality settings and avoids resizing 3D targets through intermediate toolbar layouts. Three templates with water also skip unnecessary reflection passes. This release includes faster template saves and shared pose geometry for Egret Bones."
+  },
+  "zh": {
+    "title": "Wing 1.0.9 减少编辑时的 3D 重复绘制",
+    "body": "默认 3D 主舞台暂停或被弹窗遮挡时可保留画面，截图和回放时恢复绘制。试玩保留原画质设置，工具栏变化时直接切换到目标尺寸。三套水景模板同步减少额外反射绘制。新版也包含模板保存加速和龙骨姿势几何复用。"
+  }
+}

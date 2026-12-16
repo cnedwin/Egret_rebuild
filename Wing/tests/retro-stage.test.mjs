@@ -233,6 +233,58 @@ test('a slow primary preview yields for its own template write and wakes on rele
   assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.paused), true);
 });
 
+test('only the current main 3D view yields and a covered capture includes fresh world pixels', {
+  skip,
+  timeout: 45000
+}, async t => {
+  const { load, page } = await bridge(t);
+  const frame = await load('&wingStage=live&mode3d');
+  const cover = (visible, stage = 'live') =>
+    page.evaluate(
+      message => {
+        const iframe = document.querySelector('iframe');
+        iframe.contentWindow.postMessage(message, new URL(iframe.src).origin);
+      },
+      { target: 'egret-wing-stage', type: 'editor-cover', stage, visible }
+    );
+  await frame.waitForFunction(() => window.steps > 1);
+  await cover(true, 'old');
+  const read = () =>
+    frame.evaluate(async () => {
+      const ctrl = window.__wingController;
+      const app = ctrl.runtime.rawGame.app;
+      const before = app.renderer.info.frame;
+      const image = await ctrl.captureStage(160, 90);
+      const pixels = image.getContext('2d').getImageData(0, 0, 160, 90).data;
+      // The fixture's cube is red and central. The transparent HUD's label
+      // is well outside the sample region.
+      let red = 0;
+      for (let y = 36; y < 54; y++)
+        for (let x = 71; x < 89; x++) {
+          const at = (y * 160 + x) * 4;
+          if (pixels[at] > 70 && pixels[at] > pixels[at + 1] * 1.6 && pixels[at] > pixels[at + 2] * 1.6) red++;
+        }
+      return { red, frames: app.renderer.info.frame - before };
+    });
+  await frame.evaluate(() => new Promise(requestAnimationFrame));
+  assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.app.view.paused), false);
+  const initial = await read();
+  assert.ok(initial.red > 0);
+  await cover(true);
+  await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
+  const captured = await read();
+  assert.ok(captured.frames > 0 && captured.red > 0);
+  await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
+  await cover(false);
+  await frame.waitForFunction(() => !window.__wingController.runtime.rawGame.app.view.paused);
+  for (const query of ['&wingStage=live&custom', '&wingStage=live&timing', '&wingStage=live&draft=1', '']) {
+    const other = await load('&mode3d' + query);
+    await cover(true);
+    await other.waitForFunction(() => window.steps > 2);
+    assert.equal(await other.evaluate(() => window.__wingController.runtime.rawGame.app.view.paused), false);
+  }
+});
+
 test('a static Retro layout redraws edits and captures, preserving play and custom frame policies', {
   skip
 }, async t => {
