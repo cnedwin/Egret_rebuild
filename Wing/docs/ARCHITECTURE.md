@@ -72,6 +72,7 @@ Wing/
 │   ├── graphics-info.mjs         # A browser's version, WebGL renderers and WebGPU, told when its graphics refuse a game
 │   ├── kits/model3d.ts           # The modeling kit every 3D game holds as src/kit/model3d.ts
 │   ├── model-kit.mjs             # Writes the modeling kit into a 3D game
+│   ├── first-look.mjs            # Directs the first playable shot from the creator's idea
 │   ├── model-check.mjs           # Checks the models a game builds in code, draws them in a sheet, and sets the game beside its style picture
 │   ├── model-design.mjs          # Manages temporary Agent previews and applies a confirmed slot replacement
 │   ├── parametric-model.mjs      # Validates part descriptions and builds static GLB meshes
@@ -552,6 +553,15 @@ OpenAI Codex CLI built each in Wing's studio from a first-party brief, in about 
 The last six were added on 7 and 8 December 2026 in the same way, each from a brief for the whole game. The curation and interface passes of the first four were followed by an independent review by Claude Code, which read each game against its brief, data, tests and design, and wrote the requests of its final pass; to ship them on the day, The Last Fogbell took a short last pass for three findings of Wing's checks instead, and Kitewake its curation pass alone.
 
 The scripts of this pipeline are kept in `scripts/templates/`, and its [README](../scripts/templates/README.md) gives its ten steps: the build, the curation and interface passes (`curate-requests.json`, run by `template-polish.mjs`), an independent review and a final consistency pass, the staged art made smaller, a check against the standard, the import of the game with its English design and guides (with a dry run), its place in `FEATURED_TEMPLATE_IDS` and the pull request.
+
+### From one sentence to the first playable shot
+
+The creator can start with “A lighthouse keeper catches falling stars before they reach the sea.” Wing keeps the original words. The planning agent decides what the player does and what visibly changes, then chooses a camera, proportions, a pose and a few identifying details. For example, a raised net could make the catch readable in profile. An overhead version would need the hoop clear of the keeper's head. These choices can change. An explicit request or a locked project setting wins over a suggestion.
+
+- **Plan.** `first-look.mjs` selects short, conditional reminders about roles, motion, viewing angle and phone scale. The agent interprets the whole idea, including unnamed roles. An abstract puzzle may only need a piece and its destination. The planner writes one line per key subject in the existing art section of `design.md`, for example `- keeper：【主角】…` and `- star：【互动】…`. Each description names the play view, apparent size, action, three identifying features, physical contact and one visual error to avoid.
+- **Build.** Wing passes the first distinct slot for each marker to the first build session and its retry as design data, up to 360 characters each. The builder uses it for the model or sprite and the editable slot prompt. Unmarked designs keep the usual document handoff. No extra model call or approval step is required. A visual edit should trace the active asset and its fallback before changing either.
+- **Preview.** The art panel uses the same cue selection for a new Agent model. It sends the label and description separately from the fixed directions. The existing JSON recipe, geometry limits, local preview and explicit replacement remain in force. A refinement still edits existing parts. A different topology needs a new preview.
+- **Check.** When observed, the ordinary 3D playtest reports a sample of ready and pending glTF slots, stand-in holders and up to three canvas CSS and backing sizes. A pending replacement can also have a stand-in. Slot status cannot establish visibility or cover arbitrary direct meshes. Compare the real play shot, a typical turn and the action at small size before relying on the close-up. A phone-sized viewport alone provides no device timing.
 
 ### Models built in code
 

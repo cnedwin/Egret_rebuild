@@ -8,6 +8,7 @@ import { loadGltf3D } from '../public/vendor/egret/egret3d.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import {
   compileParametricModel,
+  modelDesignRequest,
   PARAMETRIC_MODEL_PROMPT,
   modelRecipe,
   refineRecipe
@@ -182,7 +183,9 @@ test('a chosen agent bypasses cloud models, failed plans keep existing assets, z
     ...opts,
     providerOverride: 'agent-model',
     modelPlanner: async ({ systemPrompt, userPrompt }) => {
-      assert.equal(systemPrompt, PARAMETRIC_MODEL_PROMPT);
+      assert.equal(systemPrompt, modelDesignRequest(opts.label, opts.prompt).systemPrompt);
+      assert.ok(systemPrompt.startsWith(PARAMETRIC_MODEL_PROMPT));
+      assert.match(systemPrompt, /physically supported pose/);
       assert.match(userPrompt, /a silver bird/);
       return { text: JSON.stringify({ parts: [curved] }), provider: 'test-agent' };
     }

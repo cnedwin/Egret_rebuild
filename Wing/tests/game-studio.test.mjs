@@ -3248,6 +3248,8 @@ test('a design document is read against the plan once, and the reply says what i
     }
     if (asked.length === 2) {
       writeDesign(dir, { systems: ['外交', '内政'], tables: ['cities'] });
+      const design = path.join(dir, 'design.md');
+      fs.writeFileSync(design, fs.readFileSync(design, 'utf8').replace('主角立绘', '【主角】将军侧身持印，向城门望去'));
       return { ok: true, text: 'PLANNED', session: 's' };
     }
     fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -3280,6 +3282,7 @@ test('a design document is read against the plan once, and the reply says what i
   assert.match(asked[2], /^MILESTONE 1 of 1: 核心\./);
   assert.match(asked[2], /Build to design\.md: its rules and numbers, its screens, its content/);
   assert.match(asked[2], /holds every picture, sound and screen of design\.md/);
+  assert.match(asked[2], /将军侧身持印，向城门望去/);
   // A whole design is not asked again, and the reply says what it holds.
   assert.deepEqual(designProblems(dir, readStudioPlan(dir)), []);
   assert.deepEqual(outcome.design, { sections: 7, art: 5, sounds: 3, checks: 3 });

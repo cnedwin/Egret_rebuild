@@ -950,6 +950,7 @@ async function selfPlay(
     // of a tower defence covered it with a panel.
     let world = null;
     let worldMost = 0;
+    let modelView = null;
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
@@ -983,7 +984,17 @@ async function selfPlay(
         const kept = await collectModels(page);
         if (kept > modelsKept) settledAt = Date.now() + 1000;
         modelsKept = kept;
-        const onStage = style && !endedState(state) ? await standInsOnStage(page) : 0;
+        // Reuse the sampling cadence. A GLB-only game has no stand-ins but still needs binding evidence.
+        const view = endedState(state) ? null : await page.evaluate(sampleModelView).catch(() => null);
+        if (
+          view &&
+          (!modelView ||
+            view.ready.length > modelView.ready.length ||
+            (view.ready.length === modelView.ready.length && view.count >= modelView.count))
+        ) {
+          modelView = { ...view, sample: samples.length };
+        }
+        const onStage = style ? view?.count || 0 : 0;
         if (onStage > worldMost) {
           worldMost = onStage;
           world = (await page.screenshot().catch(() => null)) || world;
@@ -1111,6 +1122,7 @@ async function selfPlay(
           }
         : {}),
       ...(models ? { models } : {}),
+      ...(modelView ? { modelView } : {}),
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
@@ -1318,13 +1330,32 @@ async function openStage(page, url, { timeoutMs, errors, mark = errors?.length ?
   return { ...second, retried: first.bootError };
 }
 
-/** How many things of the game's 3D models stand on its stage now: 0 for a 2D game. */
-function standInsOnStage(page) {
-  return page
-    .evaluate(() =>
-      (window.__wingController?.getStandIns?.() || []).reduce((sum, entry) => sum + (Number(entry.count) || 0), 0)
-    )
-    .catch(() => 0);
+// Executed in the playtest page. Return bounded data only, never scene objects, asset URLs or pixels.
+// Slot status cannot establish visibility in the camera frustum or the identity of a custom direct mesh.
+export function sampleModelView(page = window) {
+  const controller = page.__wingController;
+  const holders = controller?.getStandIns?.() || [];
+  const status = controller?.getModelStatus?.();
+  if (!holders.length && !status?.ready?.length && !status?.pending?.length) return null;
+  const names = ids => (ids || []).slice(0, 8).map(id => String(id).slice(0, 64));
+  const canvases = [];
+  for (const canvas of page.document.querySelectorAll('canvas:not([data-wing-overlay])')) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    canvases.push({
+      css: [Math.round(rect.width), Math.round(rect.height)],
+      buffer: [canvas.width, canvas.height]
+    });
+    if (canvases.length === 3) break;
+  }
+  return {
+    count: holders.reduce((sum, entry) => sum + (Number(entry.count) || 0), 0),
+    standIns: names(holders.map(entry => entry.slotId)),
+    ready: names(status?.ready),
+    pending: names(status?.pending),
+    statusKnown: !!status,
+    canvases
+  };
 }
 
 /** How far into a self-play its four moments of play are taken, at most: before most self-plays reach an end. */
