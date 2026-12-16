@@ -1,0 +1,43 @@
+# Egret Bones 7 · 龙骨 7
+
+English · [简体中文](README.zh-CN.md)
+
+Play skeletal animations exported by Egret Wing in any ESM project. The player works without the editor, a DOM or an engine. The optional adapter renders through Egret Engine 7 using its existing texture leases and Mesh2D.
+
+```sh
+npm install @egret/bones
+node --input-type=module -e "import { sampleKite } from '@egret/bones/examples/kite'; console.log(sampleKite())"
+```
+
+The kite reaches height 12 and raises the `crest` event after half a second. This example generates a pose without fetching an image.
+
+```js
+import { createBonesRig, createBonesPlayer } from '@egret/bones';
+import { skeleton, atlasText } from '@egret/bones/examples/kite';
+
+const rig = createBonesRig(skeleton, atlasText);
+const actor = createBonesPlayer(rig);
+try {
+  actor.play('rise');
+  const events = actor.update(0.5);
+  console.log(actor.pose().bones[1].worldY, events[0].name);
+} finally {
+  actor.dispose();
+}
+```
+
+See [Author a first clip](guide/animate.md) to change timing, keyframes and events.
+
+## Add the character to a game
+
+Install `npm install @egret/engine @egret/bones` (engine 7.2.6 or later in 7.x). Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
+
+## Distribution
+
+The runtime version is independent of the engine and Wing. This package contains the same playback sources as Wing at its recorded commit. Existing Wing exports need no changes. For DragonBones 5.x, convert skeleton JSON, atlas JSON and a single PNG in Wing first. The importer covers one armature with local transforms, a default skin and image attachments. Keep originals. Binary data, editor projects, nested rigs, constraints and mesh deformation fall outside the importer. Raw DragonBones and Spine documents are outside this entry point. Bring your own authorized artwork.
+
+### Maintainers
+
+Run `node Bones/pack.mjs <new-directory>` from a clean checkout. A `bones-vX.Y.Z` tag on main must match Bones/manifest.json. The release workflow checks the archive in empty projects, then attaches the tested tarball and bones-release.json. The first npm publication needs an authorized maintainer. For subsequent versions configure npm trusted publishing for this repository, `npm-publish.yml` and the `npm` environment. Dispatch that workflow from main with the tag, source commit and record digest printed by the release job. Confirm both npm tags and the downloaded archive before announcing a release.
+
+Apache-2.0. See LICENSE and NOTICE.

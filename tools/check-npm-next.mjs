@@ -43,9 +43,9 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** Parse the product prefix once. Both independently versioned products have a hyphen even on stable releases. */
+/** Parse the product prefix once. Independently versioned products have a hyphen even on stable releases. */
 export function releaseTarget(tag, agentTools = false) {
-  const match = /^(?:(rsdk|migrate|egs)-)?v(.+)$/.exec(tag);
+  const match = /^(?:(rsdk|migrate|egs|bones)-)?v(.+)$/.exec(tag);
   if (!match || !valid(match[2])) throw new TypeError('Invalid npm release tag');
   return {
     version: match[2],

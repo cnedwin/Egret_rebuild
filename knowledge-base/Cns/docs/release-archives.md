@@ -209,11 +209,13 @@ RSDK 和 Egret Migrate 的发行版也用同样的方式发到 npm，而且只�
 
 EGS 使用 `egs-v<version>` 和 `egs-release.json`。工作流校验 `@egret/egs`、`@egret/egs-client`，在空目录安装后运行两局。启用可信更新前，先按[首次发布和恢复步骤](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)操作。Wing 使用独立工作流。
 
-此工作流涵盖十四个包（引擎九个、RSDK 两个、Migrate 一个、EGS 两个），都要在 npm 已有的[受信任发布者](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)配置中同时开启 **Allow npm dist-tag** 和 **Allow npm publish**。仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`。标签同步作业校验并使用 npm CLI 11.21.0，通过 OIDC 写入标签，无需保存 npm 令牌或改动工程的 Node 版本。
+龙骨使用 `bones-v<version>` 和 `bones-release.json`。[播放器指南](https://github.com/cnedwin/Egret_rebuild/blob/main/Bones/README.zh-CN.md)介绍了独立归档和可选的白鹭适配器。首次将验证过的 `@egret/bones` 归档按 `latest` 暂存。批准后核对安装内容，设置受信任发布者，勾选 `tags_only` 运行工作流以同步 `next`。
 
-工作流在发布前检查标签。正式版发布到 `latest`，完整性和安装检查通过后，补齐缺失或落后的 `next`，保留更高版本的预览。例如发布 7.2.6 时，已指向 7.3.0-rc.1 的 `next` 保持不变。预发行版只发布到 `next`，版本必须高于 `latest`，且不能低于已有的预览版。四个产品独立比较版本。发行版本过旧、标签无法读取或读回校验失败时，作业会报错。
+此工作流涵盖十五个包（引擎九个、RSDK 两个、Migrate 一个、EGS 两个、龙骨一个），都要在 npm 已有的[受信任发布者](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)配置中同时开启 **Allow npm dist-tag** 和 **Allow npm publish**。仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`。标签同步作业校验并使用 npm CLI 11.21.0，通过 OIDC 写入标签，无需保存 npm 令牌或改动工程的 Node 版本。
 
-只读检查可运行 `EGRET_AGENT_PACKAGES=true node tools/check-npm-next.mjs --plan v7.2.6`，也可传入以 `rsdk-v`、`egs-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
+工作流在发布前检查标签。正式版发布到 `latest`，完整性和安装检查通过后，补齐缺失或落后的 `next`，保留更高版本的预览。例如发布 7.2.6 时，已指向 7.3.0-rc.1 的 `next` 保持不变。预发行版只发布到 `next`，版本必须高于 `latest`，且不能低于已有的预览版。五个产品独立比较版本。发行版本过旧、标签无法读取或读回校验失败时，作业会报错。
+
+只读检查可运行 `EGRET_AGENT_PACKAGES=true node tools/check-npm-next.mjs --plan v7.2.6`，也可传入以 `rsdk-v`、`egs-v`、`bones-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
 
 使用 npm 暂存发布时，默认只按顺序选取 `registry` 数组中的归档，不使用文件名通配符。仅在核实两个工具包的归属且明确批准发布后，才追加 `agentTools`。通过脚本发布时需显式传入 `--agent-tools`。逐一核验所选归档后运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
 

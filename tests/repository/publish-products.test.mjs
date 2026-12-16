@@ -146,3 +146,13 @@ test('PR05 tag-only verification refuses missing archives on npm without calling
   assert.throws(() => publishRegistry({ ...options, inspect: () => 'different' }), coded('REGISTRY_TAKEN'));
   assert.equal(publishRegistry({ ...options, inspect: () => pkg.integrity })[0].state, 'already published');
 });
+
+test('Bones is independent of the editor and engine release channels', t => {
+  const { directory } = release(t, 'bones', { version: '7.0.0' });
+  assert.deepEqual(
+    checkProductRelease(directory, 'bones').map(p => [p.name, p.version, p.tag]),
+    [['@egret/bones', '7.0.0', 'latest']]
+  );
+  const { directory: invalid } = release(t, 'bones', { rows: ['@egret/wing'] });
+  assert.throws(() => checkProductRelease(invalid, 'bones'), coded('PRODUCT_PACKAGES'));
+});

@@ -1,0 +1,11 @@
+# Egret Bones 7 · 龙骨 7
+
+> Standalone ESM playback for egret.bones/1. Read the installed package.json for the runtime version and optional peer range.
+
+- [Sample poses and events](README.md) · [独立播放](README.zh-CN.md)
+- [Author a first clip](guide/animate.md) · [制作第一个动作](guide/animate.zh-CN.md)
+- [Mount with Egret Engine](guide/playback.md) · [挂载和释放](guide/playback.zh-CN.md)
+- [Player declarations](index.d.ts) · [Mesh2D adapter declarations](egret.d.ts)
+- [No-download kite fixture](examples/kite.mjs)
+
+Import createBonesRig and createBonesPlayer from @egret/bones. Import prepareBones or mountBones from @egret/bones/egret only for an Egret stage. Reuse the rig, advance each actor once per game tick in seconds and dispose on removal. Do not infer clip names, treat atlas names as URLs or assume support for raw DragonBones or Spine data.
