@@ -1284,7 +1284,10 @@ test('template actors build without model files and both Moyu coats articulate a
     const whale = whaleHull(scene).node;
     assert.ok(hasMesh(towerRoot) && hasMesh(whale), quality);
     assert.ok(towerRoot.children.filter(child => hasMesh(child)).length >= 4, 'core and three vanes');
-    assert.ok(whale.children.some(child => child.children.some(hasMesh)), 'hinged tail and fluke');
+    assert.ok(
+      whale.children.some(child => child.children.some(hasMesh)),
+      'hinged tail and fluke'
+    );
   }
   for (const model of [salvager.object(), tower.object()]) assert.ok(hasMesh(model), model.name);
 });
