@@ -472,9 +472,11 @@
 
   <script type="module">
     const params = new URLSearchParams(location.search);
-    import { createEditorPreview3D } from './runtime/editor-preview-3d.mjs';
     const stage = params.get('wingStage');
     const livePreview = stage && window.parent !== window && !params.has('draft') && !params.has('rev') && !params.has('autoplay');
+    // Other hosts (including EGS) reuse stage.html with a smaller asset set.
+    // Only the workbench main iframe serves and needs this editor adapter.
+    const createEditorPreview3D = livePreview && (await import('./runtime/editor-preview-3d.mjs')).createEditorPreview3D;
     let worldPreview;
     function connectWorldPreview() {
       const runtime = window.__wingController?.runtime;
@@ -1044,8 +1046,10 @@
       connectWorldPreview();
       if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
         if (!worldPreview || msg.stage !== stage) return;
-        if (msg.type === 'editor-activity') worldPreview.edit();
-        else if (typeof msg.visible === 'boolean') worldPreview.cover(msg.visible);
+        if (msg.type === 'editor-activity') {
+          if (msg.approach === true) worldPreview.approach();
+          else worldPreview.edit();
+        } else if (typeof msg.visible === 'boolean') worldPreview.cover(msg.visible);
         return;
       }
       if (msg.type === 'hub-visible') {

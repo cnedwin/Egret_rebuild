@@ -84,6 +84,28 @@ test('a game with focus, pointer lock, controller, deferred drawing or its own p
   assert.ok(app.view.paused);
 });
 
+test('only a slow idle game yields to deliberate pointer travel over an editor control', () => {
+  const { preview, view, runtime, page, timers } = harness();
+  page.document.hasFocus = () => true;
+  runtime.currentRunInputs = [{ held: ['l'] }];
+  preview.approach();
+  assert.equal(view.paused, false);
+  runtime.currentRunInputs = [{ pDown: true }];
+  preview.approach();
+  assert.equal(view.paused, false);
+  runtime.currentRunInputs = [{ held: [] }];
+  preview.approach();
+  assert.ok(view.paused);
+  assert.equal(timers.size, 1);
+  preview.interact();
+  assert.equal(view.paused, false);
+  assert.equal(timers.size, 0);
+  runtime.rawGame.app.qualityStats = { frameMs: 16 };
+  runtime.fps = 60;
+  preview.approach();
+  assert.equal(view.paused, false);
+});
+
 test('concurrent reads and replay take priority and the restored world draws before sleeping', () => {
   const { preview, view, runtime, draw, raf } = harness();
   const first = preview.begin();

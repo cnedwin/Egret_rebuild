@@ -55,14 +55,14 @@ export function createEditorPreview3D(runtime, page) {
 
   // Only an actual editor action, never focus loss by itself, can yield an
   // uncovered view. A slow input burst or file write has a bounded lifetime.
-  function edit(write = false) {
+  function edit(write = false, approaching = false) {
     const game = runtime.rawGame;
     if (
       parked() ||
       readers ||
       runtime.replaying ||
       writing ||
-      page.document.hasFocus() ||
+      (!approaching && page.document.hasFocus()) ||
       page.document.pointerLockElement ||
       game?.keys?.gamepad?.()
     )
@@ -74,13 +74,19 @@ export function createEditorPreview3D(runtime, page) {
     writing = write;
     editing = true;
     page.clearTimeout(timer);
-    timer = page.setTimeout(endEdit, write ? 20000 : 350);
+    timer = page.setTimeout(endEdit, write ? 20000 : approaching ? 900 : 350);
   }
 
   return {
     refresh,
     edit,
-    endEdit,
+    approach() {
+      // The OS transfers focus on click. Until then protect keyboard, drag,
+      // pointer-lock and gamepad play even when the cursor crosses a button.
+      const sample = runtime.currentRunInputs?.at(-1);
+      if (sample?.held?.length || sample?.pDown || runtime.rawGame?.pointer?.down) return;
+      edit(false, true);
+    },
     get retained() {
       return held !== undefined && held === current() && held.paused;
     },

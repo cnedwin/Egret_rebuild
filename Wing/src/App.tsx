@@ -3251,14 +3251,26 @@ export default function App() {
     if (editorCovered || projectHubOpen || !projectIs3d) return;
     let last = -Infinity;
     const notifyActivity = (event: Event) => {
-      if (!event.isTrusted || document.activeElement === mainIframeRef.current) return;
+      if (!event.isTrusted) return;
+      // A pointer can reach a toolbar long before its first click moves focus
+      // out of the iframe. Ignore idle hover, drags and movement over the game.
+      const approach = event.type === 'pointermove';
+      if (approach) {
+        if (
+          !(event instanceof PointerEvent) ||
+          event.buttons ||
+          !(event.target instanceof Element) ||
+          !event.target.closest('button, input, textarea, select, [role="button"]')
+        )
+          return;
+      } else if (document.activeElement === mainIframeRef.current) return;
       const now = performance.now();
       if (now - last < 125) return;
       last = now;
-      postToStage({ type: 'editor-activity', stage: liveStage });
+      postToStage({ type: 'editor-activity', stage: liveStage, approach });
     };
     // The iframe's own inputs never bubble here. No traffic during gameplay.
-    const events = ['input', 'wheel', 'pointerdown', 'click'];
+    const events = ['input', 'wheel', 'pointerdown', 'click', 'pointermove'];
     for (const name of events) window.addEventListener(name, notifyActivity, { passive: true });
     return () => {
       for (const name of events) window.removeEventListener(name, notifyActivity);
