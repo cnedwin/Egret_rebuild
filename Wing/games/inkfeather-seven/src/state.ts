@@ -83,6 +83,8 @@ export interface MobilityState {
   dashImmuneUntil: number;
   dashAngle: number;
   dashCount: number;
+  riposteDash: number;
+  ripostes: number;
   glideActive: boolean;
   glideStarted: number;
   glideHoldTicks: number;
@@ -95,7 +97,7 @@ export interface MobilityState {
 }
 function restedWings(capacity: number): MobilityState {
   return { dashCharges: capacity, dashRechargeAt: 0, dashUntil: 0, dashImmuneUntil: 0, dashAngle: 0,
-    dashCount: 0, glideActive: false, glideStarted: 0, glideHoldTicks: 0, glideReadyAt: 0,
+    dashCount: 0, riposteDash: 0, ripostes: 0, glideActive: false, glideStarted: 0, glideHoldTicks: 0, glideReadyAt: 0,
     glideNeedsRelease: false, glideMeters: 0, altitude: 0, landingFrom: 0, landingTick: 0 };
 }
 export type PilotPolicy = 'strong' | 'casual';
@@ -304,7 +306,10 @@ function readRun(saved: SavedRun | null, painting: Painting | null): Run | null 
       route: painting.route, marks: painting.marks, dashes: painting.dashes, bossFalls: painting.bossFalls
     } : null;
   if (saved.overflowCrystals !== undefined && !count(saved.overflowCrystals)) return null;
-  return drawing ? { ...saved, overflowCrystals: saved.overflowCrystals ?? 0, ...drawing } : null;
+  const { ripostes = 0, riposteDash = 0 } = saved;
+  if (!count(ripostes) || !count(riposteDash) || ripostes > riposteDash || riposteDash > saved.dashCount ||
+      (ripostes === 0) !== (riposteDash === 0)) return null;
+  return drawing ? { ...saved, ripostes, riposteDash, overflowCrystals: saved.overflowCrystals ?? 0, ...drawing } : null;
 }
 function availableBuild(build: Run | Painting, c: Content): boolean {
   return Object.hasOwn(c.mapById,build.mapId) && Object.hasOwn(c.difficultyById,build.difficultyId) &&
@@ -361,7 +366,8 @@ export function report(run: Run | null, profile: Profile): Record<string, unknow
     tideNumber: run ? run.nextTide + 1 : 0, activeFoes: run?.enemies.length ?? 0,
     elitesDefeated: run?.eliteKills ?? 0, activeHazards: run?.hazards.length ?? 0,
     pressurePerMinute: run?.pressurePerMinute ?? 0, peakHordeSize: run?.peakHordeSize ?? 0, incomingDamage: run?.incomingDamage ?? 0,
-    dashCharges: run?.dashCharges ?? 0, dashCount: run?.dashCount ?? 0, dashRechargeAt: run?.dashRechargeAt ?? 0,
+    dashCharges: run?.dashCharges ?? 0, dashCount: run?.dashCount ?? 0, ripostes: run?.ripostes ?? 0,
+    dashRechargeAt: run?.dashRechargeAt ?? 0,
     dashActive: !!run && run.tick < run.dashUntil, glideMeters: run?.glideMeters ?? 0,
     glideActive: run?.glideActive ?? false, altitude: run?.altitude ?? 0 };
 }

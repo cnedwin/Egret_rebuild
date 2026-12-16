@@ -1,19 +1,21 @@
 import type { PlayGame, PlayText, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { adjacent } from '../board.ts';
-import { actorAt, bondRules, cardOf, cards, elementRules, isFinalStage, stageAt, stageCount, tuning, type Card } from '../data.ts';
-import { canPlay, castCard, currentScene, endTurn, previewCard, restore, snapshot, startRun, swap, targetOptions, type CardPreview, type Exchange } from '../rules.ts';
+import { aimWater, chargeMove, readClear, readSwap, swapDest, waterPlans } from '../battle-preview.ts';
+import { actorAt, bondRules, cardOf, cards, elementRules, isFinalStage, stageAt, stageCount, type Card } from '../data.ts';
+import { canPlay, castCard, currentScene, endTurn, forecastCast, previewCard, restore, snapshot, startRun, swap, targetOptions, type CardPreview, type Exchange } from '../rules.ts';
 import { forecastIntent } from '../policy.ts';
 import { openingGuide, type OpeningGuide } from '../tutorial.ts';
 import { state, type Fighter, type GameState, type Side } from '../state.ts';
-import { cue, speak } from '../sound.ts';
+import { cue, speak, wavePitch } from '../sound.ts';
 import { makeActors } from './actors.ts';
 import { generationCue, lastGateCue } from '../light-cue.ts';
 import { FiveLights } from './five-lights.ts';
 import { journeySlot, savedJourney } from '../stage.ts';
-import { bondHint, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
+import { bondHint, castReadout, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
 import { confirmingJourney, lanternTheme } from './interface.ts';
 import { MatchFlow } from './match-flow.ts';
+import { paidAt } from './relay.ts';
 import { nightWatch } from './night-watch.ts';
 import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX } from './board-view.ts';
 
@@ -50,6 +52,7 @@ class Arena {
   private cover?: ReturnType<typeof nightWatch>;
   private labels: Record<string, PlayText> = {};
   private hpBars: Sprite[] = [];
+  private previewBars: Sprite[] = [];
   private intentPanel!: Sprite;
   private intents: IntentCard[] = [];
   private resolvingIntent: IntentCard | null = null;
@@ -58,19 +61,23 @@ class Arena {
   private timeLeft = 0;
   private scenePending = false;
   private selectedCard = -1;
+  private fundedPreview = -1;
   private selectedBead = -1;
   private tutorial: OpeningGuide | null = null;
   private focus: Focus = 'board';
   private focusCell = 45;
   private focusButton = 1;
   private keyFocus = false;
-  private drag: { i: number; x: number; y: number } | null = null;
+  private drag: { i:number; x:number; y:number; moved:boolean } | null=null;
+  private charge:ReturnType<typeof chargeMove>=null;
+  private lastGain='';
+  private waveLine='';
   private hover = -1;
   private notice = '';
   private noticeEnds = 0;
   private pendingRow: {side: Side; row: Row} | null = null;
   private pendingVitals: Record<Side,Vitals> | null = null;
-  private targetMode: {options: number[][]; picked: number[]} | null = null;
+  private targetMode: {plans: ReturnType<typeof waterPlans>; picked:number[]} | null = null;
   private pipLights: Sprite[] = [];
   private badges: Partial<Record<Side,Sprite[]>> = {};
   private handStamp = '';
@@ -158,12 +165,12 @@ class Arena {
     g.rect(225,headlineY,450,headlineY*2,palette.surface,ui);
     const gate=getName(stageAt(state.stageIndex),w,'gate');
     const heading=this.caption(gate,12,headlineY,22,paper,'left',ui,true);
-    this.fit(heading,91);
-    this.labels.turn=this.caption('',374,20,16,paper,'right');
+    this.fit(heading,77);
+    this.labels.turn=this.caption('',378,20,16,paper,'right');
     this.labels.turn.visible=true;
     const count=stageCount(), spacing=Math.min(18,60/count);
     for(let i=0;i<count;i++) {
-      const lamp=this.art.picture(ui,'icon-lamp',136+(i-(count-1)/2)*spacing,20,13,19);
+      const lamp=this.art.picture(ui,'icon-lamp',119+(i-(count-1)/2)*spacing,20,13,19);
       lamp.visible=true;
       lamp.alpha=i<state.gatesCleared?1:i===state.stageIndex?.67:.22;
       this.lamps.push(lamp);
@@ -171,18 +178,16 @@ class Arena {
     const combat=g.sprite(undefined,ui);
     combat.visible=true;
     this.intentPanel=g.sprite(undefined,combat);
-    this.intentPanel.graphics.beginFill(0x041922,.92).drawRoundRect(112,41,226,96,11).endFill()
+    this.intentPanel.graphics.beginFill(0x041922,.94).drawRoundRect(112,41,226,96,11).endFill()
       .lineStyle(1,0xeecc82,.55).drawRoundRect(112,41,226,96,11)
-      .lineStyle(1,0xbca36f,.45).moveTo(224,65).lineTo(224,117);
-    const intentTitle=this.caption(w.text('intent'),118,52,16,brass,'left',combat,true);
-    intentTitle.visible=true;
-    this.labels.foeImprint=this.caption('',332,52,16,paper,'right');
-    this.labels.foeImprint.visible=true;
+      .lineStyle(1,0xeecc82,.24).moveTo(120,65).lineTo(330,65).moveTo(120,112).lineTo(330,112);
+    this.caption(w.text('intent'),122,53,16,brass,'left',combat,true);
+    this.labels.foeImprint=this.caption('',328,53,16,paper,'right');
     for(let i=0;i<2;i++) {
-      const x=118+i*110;
-      this.labels['intent'+i]=this.caption('',x,72,16,paper,'left',combat,true);
-      this.labels['intentFee'+i]=this.caption('',x,91,16,paper,'left',combat);
-      this.labels['intentWhy'+i]=this.caption('',x,111,16,brass,'left',combat);
+      const y=77+i*22;
+      this.labels['intent'+i]=this.caption('',122,y,16,paper,'left',combat,true);
+      this.labels['intentFee'+i]=this.caption('',218,y,16,paper,'center',combat);
+      this.labels['intentWhy'+i]=this.caption('',328,y,16,paper,'right',combat);
     }
     for(const [i,side] of (['player','foe'] as const).entries()) {
       const x=i?343:6, who=state[side];
@@ -193,6 +198,8 @@ class Arena {
       g.rect(x+50,135,98,4,0x493d37,combat);
       const bar=g.sprite(gr=>gr.beginFill(i?0xff6855:0x6cf5c5).drawRect(0,-2,98,4).endFill(),combat);
       bar.x=x+1; bar.y=135; this.hpBars.push(bar);
+      const loss=g.sprite(gr=>gr.beginFill(0xffdb86).drawRect(0,-2,98,4).endFill(),combat);
+      loss.y=135; loss.visible=false; this.previewBars.push(loss);
       this.badges[side]=statusKeys.map((key,j)=>{
         const badge=g.sprite(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-15,-10,32,20,4).endFill(),combat);
         badge.x=x+16+j*33; badge.y=84;
@@ -201,27 +208,25 @@ class Arena {
         return badge;
       });
     }
-    g.rect(225,148,450,22,0x092f39,ui);
+    g.rect(225,151,450,28,0x092f39,ui);
     for(let i=0;i<5;i++) {
       for(const foe of [false,true]) {
         const at=energyWell(i,foe);
-        this.art.bead(foe?combat:ui,i,at.x-7,at.y,16,16);
+        this.art.bead(foe?combat:ui,i,at.x-7,at.y,foe?16:20,foe?16:20);
         this.labels[(foe?'foeE':'e')+i]=this.caption('',at.x+4,at.y,16,paper,'left',foe?combat:ui,true);
       }
     }
-    this.feeMarker=g.sprite(gr=>gr.lineStyle(1.4,paper).drawRoundRect(-17,-10,34,20,5),ui);
-    this.feeMarker.y=148;
-    this.labels.imprint=this.caption('',203,148,16,brass);
-    this.labels.reserve=this.caption('',438,148,16,paper,'right');
-    for(let i=0;i<6;i++) this.pipLights.push(g.rect(304+i*10,148,7,4,brass,ui));
-    this.labels.allowance=this.caption('',174,20,16,brass);
-    this.labels.allowance.visible=true;
-    g.sprite(gr=>gr.beginLinearGradientFill(0,673,0,800,[
+    this.feeMarker=g.sprite(gr=>gr.lineStyle(1.4,paper).drawRoundRect(-19,-11,40,22,6),ui);
+    this.feeMarker.y=151;
+    this.labels.imprint=this.caption('',247,151,16,brass);
+    this.labels.reserve=this.caption('',436,151,16,paper,'right');
+    for(let i=0;i<6;i++) this.pipLights.push(g.rect(342+i*9,151,6,5,brass,ui));
+    this.labels.allowance=this.caption('',157,20,16,brass);
+    g.sprite(gr=>gr.beginLinearGradientFill(0,668,0,800,[
       {offset:0,color:0x103e49,alpha:1},{offset:1,color:0x03141d,alpha:1}
-    ]).drawRect(0,673,450,127).endFill(),ui);
-    this.labels.detail=this.caption('',225,681,font.body,paper,'center');
-    this.labels.detail2=this.caption('',225,699,16,brass,'center');
-    this.labels.linkGuide=this.caption('',225,717,16,paper,'center');
+    ]).drawRect(0,668,450,132).endFill(),ui);
+    this.labels.detail=this.caption('',225,685,font.body,paper,'center',ui,true);
+    this.labels.detail2=this.caption('',225,709,16,brass,'center');
   }
   showNotice(words: string, duration = 1.25) {
     this.notice = words;
@@ -249,17 +254,17 @@ class Arena {
     const reduction=(short || paid || showBalance) && preview.cost!==card.cost ? ' ('+price+')' : '';
     return amount+' '+elementName(w,card.elem)+reduction;
   }
-  private intentEffect(card:Card,entry:IntentCard) {
+  private intentEffect(card:Card,entry:IntentCard,full=false) {
     const {w}=this;
     const effects:string[]=[];
-    if(card.hits) effects.push(w.text('damage')+' '+hitTotal(entry.preview)+' → '+w.text('playerSide'));
-    else if(card.block) effects.push(w.text('shield')+' '+card.block+' → '+w.text('foeSide'));
-    else if(card.chill) effects.push(w.text('chill')+' '+card.chill+' → '+w.text('foeSide'));
-    if(card.targets) {
+    if(card.hits) effects.push(w.text('playerSide')+' −'+(full?hitTotal(entry.preview):entry.preview.damage));
+    if(card.block) effects.push(w.text('shield')+' +'+card.block);
+    if(card.chill) effects.push(w.text('chill')+' +'+card.chill);
+    if(full && card.targets) {
       const cells=entry.targets?.map(i=>String.fromCharCode(65+i%8)+(1+Math.floor(i/8))).join('+');
       effects.push(w.text('boardTarget')+' '+(cells || '×'+card.targets));
     }
-    return effects.join(' · ');
+    return (full?effects:effects.slice(0,1)).join(' · ');
   }
   private refreshIntent() {
     const energy=this.row('foe').energy.slice();
@@ -270,26 +275,63 @@ class Arena {
     });
     this.intents=this.resolvingIntent ? [this.resolvingIntent,...upcoming].slice(0,2) : upcoming;
   }
+  private gainLine(gains:Map<number,number>) {
+    return Array.from(gains,([elem,n])=>elementName(this.w,elem)+(n?' +'+n:this.w.language==='en'?' full':' 已满')).join('   ');
+  }
+  private readBoard(from:number,to:number) {
+    this.fundedPreview=-1;
+    const {w}=this,en=w.language==='en', who=state.player, mode=this.targetMode;
+    const focus=this.drag?.i ?? this.focusCell;
+    if(mode) {
+      const aim=aimWater(mode.plans,mode.picked,focus);
+      const complete=aim && (aim.group.length===1 || (mode.picked.length && !mode.picked.includes(focus)));
+      const due=previewCard(this.selectedCard,'player')!;
+      const plan=complete && !aim.terminal ? readClear(aim.board,aim.cells,who,due.cost) : null;
+      this.board.preview(-1,-1,plan??undefined);
+      const count=mode.plans[0].group.length;
+      const title=w.text(count===2?'targetPair':'targetOne')+'  '+mode.picked.length+'/'+count;
+      const tip=en?'A + marks an instant match':'带 + 的珠子可直接消除';
+      const result=!aim?w.text('noTarget'):aim.terminal
+        ? (en?'Final hit · No water conversion':'交战结束，不再化水') : !plan?tip:
+        (en?'Water ':'水 ')+who.energy[3]+' → '+(who.energy[3]-due.cost)+
+        (plan.cells.length?' → '+plan.energy[3]+'  ·  '+(en?'Clear ':'消 ')+plan.cells.length:(en?'  ·  No match':'  ·  不消珠'));
+      return [title,this.notice || result];
+    }
+    const canSwap=who.swapsLeft && !this.busy && state.active==='player';
+    const valid=canSwap && adjacent(from,to);
+    const clear=valid ? readSwap(state.board,from,to,who) : undefined;
+    this.board.preview(canSwap?from:-1,to,clear);
+    if(!clear) return null;
+    if(!clear.cells.length) return [w.text('invalid'),en?'No move spent':'不消耗换珠次数'];
+    this.fundedPreview=clear.funded;
+    const rewards=clear.drops.map(id=>getName(cardOf(id),w,'hand'));
+    const card=clear.funded>=0 ? getName(cardOf(who.hand[clear.funded]),w,'hand') : '';
+    const title=(en?'First clear · ':'首消 · ')+this.gainLine(clear.gains);
+    const tip=[card && card+(en?' ready':' 可出'),rewards.length?(en?'Draw ':'落牌 ')+rewards.join(' / '):''].filter(Boolean);
+    return [title,tip.join('  ·  ') || w.text('drop')+' '+(who.dropPips+clear.cells.length)+'/6'];
+  }
   private updateHud() {
     const { w } = this;
     const active = state.active, side = state[active];
     const row = this.row('player'), foeRow = this.row('foe');
     const available = row.energy;
     const vitals = this.pendingVitals ?? state;
+    const from=this.drag?.i ?? this.selectedBead;
+    const to=this.hover>=0?this.hover:this.keyFocus && this.focus==='board'?this.focusCell:-1;
     const stamp = [active, state.turn, state.intent, ...(['player','foe'] as const).flatMap(s =>
       [vitals[s].hp,vitals[s].block,...statusKeys.map(key=>vitals[s][key]),state[s].lastElement,
         state[s].turnTag,state[s].cascaded,state[s].hand,state[s].energy]),
       row.dropPips,row.reserve.length,available,foeRow.dropPips,foeRow.energy,side.swapsLeft,side.castsLeft,
       this.resolvingIntent?.id,this.resolvingIntent?.targets,
       this.selectedCard, this.targetMode?.picked, !!this.targetMode, this.keyFocus, this.focus, this.focusButton,
-      this.notice, this.saved, state.playerCleared, this.busy,
+      this.notice,this.waveLine,this.lastGain,from,to,this.focusCell,this.saved,state.playerCleared,this.busy,
       state.energySpent, state.stageIndex===0 && !state.energySpent ? state.board.join('') : ''].join('|');
     if (this.hudStamp === stamp) return;
     this.hudStamp = stamp;
     this.tutorial = this.busy || this.saved || this.targetMode ? null : openingGuide();
     const teach = this.tutorial;
     const showSwapHints=!this.title && !this.saved && active==='player' && state.stageIndex===0 && state.turn===1 &&
-      !state.playerCleared && !state.energySpent && this.selectedCard<0 && !this.targetMode;
+      !state.playerCleared && !state.energySpent && this.selectedCard<0 && !this.targetMode && from<0 && !this.busy;
     if(showSwapHints && !this.swapHints) {
       this.swapHints=this.g.hints([{action:w.text('focusBoard'),key:'enter',pad:'a',touch:w.text('touchSwap')}]);
     } else if(!showSwapHints && this.swapHints) {
@@ -299,7 +341,13 @@ class Arena {
     this.labels.playerHp.text = (vitals.player.block ? '◇' + vitals.player.block + '   ' : '') + vitals.player.hp + '/' + state.player.maxHp;
     this.labels.foeHp.text = vitals.foe.hp + '/' + state.foe.maxHp + (vitals.foe.block ? '   ◇' + vitals.foe.block : '');
     (['player','foe'] as const).forEach((s,i) => {
-      this.g.tween(this.hpBars[i]).to({scaleX: vitals[s].hp / state[s].maxHp}, .15, 'quadOut');
+      const hp=vitals[s].hp/state[s].maxHp;
+      const bar=this.hpBars[i];
+      if(bar.scaleX!==hp) {
+        if(this.g.reducedMotion) bar.scaleX=hp;
+        else this.g.tween(bar).to({scaleX:hp},.15,'quadOut');
+      }
+      this.previewBars[i].visible=false;
       statusKeys.forEach((key,j) => {
         this.badges[s]![j].visible = vitals[s][key] > 0;
         this.labels[s+key].text = vitals[s][key];
@@ -307,7 +355,9 @@ class Arena {
     });
     this.labels.imprint.text = w.text('drop')+' '+row.dropPips+'/6';
     this.labels.reserve.text = row.reserve.length ? w.text('reserve')+' '+row.reserve.length : '';
-    this.pipLights.forEach((light,i) => { light.visible = i<row.dropPips; });
+    this.fit(this.labels.imprint,88);
+    this.fit(this.labels.reserve,92);
+    this.pipLights.forEach((light,i) => { light.visible = !row.reserve.length; light.alpha=i<row.dropPips?1:.24; });
     this.labels.foeImprint.text = w.text('drop')+' '+foeRow.dropPips+'/6';
     this.fit(this.labels.foeImprint,74);
     this.refreshIntent();
@@ -316,88 +366,92 @@ class Arena {
       const c = entry && cardOf(entry.id);
       const label = this.labels['intent' + i];
       label.text = c && p ? getName(c,w,'foe') : '';
-      this.fit(label,102);
+      this.fit(label,56);
       label.color = c ? elementRules[c.elem].color : brass;
       const fee = this.labels['intentFee' + i];
       fee.text = entry && c ? this.costText(c,entry.preview,entry.available,entry.paid,true) : '';
       fee.color = c ? elementRules[c.elem].color : paper;
-      this.fit(fee,102);
+      this.fit(fee,70);
       const why = this.labels['intentWhy'+i];
       why.text = c && entry ? this.intentEffect(c,entry) : '';
-      this.fit(why,102);
+      this.fit(why,69);
     }
     this.labels.allowance.text = (active === 'foe' ? w.text('waiting') : w.text('swaps', {n: side.swapsLeft}) + ' · ' + w.text('casts', {n: side.castsLeft}));
     for (let i = 0; i < 5; i++) {
       this.labels['e' + i].text = String(available[i]);
       this.labels['foeE' + i].text = String(foeRow.energy[i]);
     }
-    let top = '', bottom = '';
-    const selected = cardOf(state.player.hand[this.selectedCard]);
-    const projection = selected && active==='player' ? previewCard(this.selectedCard,'player') : null;
-    const guidance = active==='player' && !this.targetMode && !this.saved && !projection?.sameOrigin && !projection?.chain
-      ? bondHint(w,side,selected) : '';
-    const modifiers = projection ? factors(w,projection) : '';
-    let cardPrompt='';
-    if(selected && teach?.type==='play') {
-      const name=getName(cardOf(side.hand[teach.index]),w,'hand');
-      cardPrompt=teach.index===this.selectedCard ? w.text('hintConfirmNow',{name}) :
-        w.text('hintCastNow',{name,n:teach.cost,elem:elementName(w,teach.elem)});
-    }
-    this.labels.linkGuide.text = modifiers || cardPrompt || guidance ||
-      (active==='player' && !this.saved && !this.targetMode && side.castsLeft ? generationHint(w,side.lastElement) : '');
-    this.fit(this.labels.linkGuide,424);
-    this.fit(this.labels.allowance,116);
-    const guidedMetal = !selected && active==='player' && side.turnTag==='shield' && side.castsLeft>0;
-    const teachingElement = teach && teach.type!=='end' ? teach.elem : undefined;
-    this.feeMarker.visible = !!projection || teachingElement!==undefined || guidedMetal;
+    let top='',bottom='';
+    const en=w.language==='en',selected=cardOf(state.player.hand[this.selectedCard]);
+    const preview=selected && active==='player' && !this.busy ? forecastCast(selected,side,state.foe,'player') : null;
+    const p=preview?.preview;
+    this.actors.aim(!!p && !p.missing && !!side.castsLeft && !!selected?.hits && !this.targetMode);
+    this.charge=selected && p?.missing && !this.targetMode ? chargeMove(state.board,side,selected.elem) : null;
+    const teachingElement=teach && teach.type!=='end'?teach.elem:undefined;
+    const guidedMetal=!selected && active==='player' && side.turnTag==='shield' && side.castsLeft>0;
+    this.feeMarker.visible=!!p || teachingElement!==undefined || guidedMetal;
     if(this.feeMarker.visible) this.feeMarker.x=wellX(selected?.elem ?? teachingElement ?? 2);
-    if (this.targetMode) {
-      top = w.text(selected?.targets === 2 ? 'targetPair' : 'targetOne');
-      bottom = this.notice || this.targetMode.picked.length+'/'+selected?.targets;
-    } else if (this.title && this.saved) top = '';
-    else if(selected && projection && projection.missing) {
-      top = this.costText(selected,projection,available[selected.elem])+' · '+shortage(w,selected.elem,projection.missing);
-      bottom = selected.hits ? w.text('damage')+' '+hitTotal(projection) : (w.language==='en' ? selected.descEn : selected.descZh);
-    }
-    else if (this.notice) top = this.notice;
-    else if (selected && projection) {
-      top = w.language === 'en' ? selected.descEn : selected.descZh;
-      const fee = this.costText(selected,projection,available[selected.elem]);
-      const consequence = selected.hits ? w.text('damage')+' '+hitTotal(projection) : cardPips(selected,w);
-      const need = !side.castsLeft ? w.text('endTurn') : projection.missing ? shortage(w,selected.elem,projection.missing) :
-        selected.targets && !targetOptions(this.selectedCard).length ? w.text('noTarget') : '';
-      bottom = [fee,consequence,need].filter(Boolean).join(' · ');
-    } else {
-      if(active==='foe') {
-        const entry=this.intents[0], card=entry && cardOf(entry.id);
-        if(card) {
-          top=(w.language==='en'?card.descEn:card.descZh);
-          const short=entry.preview.cost-entry.available;
-          bottom=[!entry.paid && short>0 ? shortage(w,card.elem,short) : '',factors(w,entry.preview)].filter(Boolean).join(' · ');
+    this.fit(this.labels.allowance,139);
+    this.fit(this.labels.turn,75);
+    const boardInfo=this.readBoard(from,to);
+    if(boardInfo) [top,bottom]=boardInfo;
+    else if(this.title && this.saved) top='';
+    else if(this.busy && this.waveLine) {
+      top=this.waveLine;
+      bottom=this.lastGain || this.notice;
+    } else if(selected && preview && p) {
+      const result=castReadout(w,selected,side,state.foe,preview);
+      const reason=!side.castsLeft?w.text('castsUsed'):selected.targets && !targetOptions(this.selectedCard).length?w.text('noTarget'):'';
+      const modifiers=factors(w,p);
+      const hint=!modifiers && !result.extras ? bondHint(w,side,selected) : '';
+      top=result.headline;
+      bottom=[result.fee,reason || result.extras,reason?'':modifiers || hint].filter(Boolean).join('  ·  ');
+      if(this.charge) bottom=[result.fee,w.text('swapArrow'),result.extras].filter(Boolean).join(' · ');
+      if(!reason && !p.missing) {
+        for(const [i,after] of [preview.actor,preview.target].entries()) {
+          const before=i?state.foe:state.player;
+          if(after.hp>=before.hp) continue;
+          const loss=this.previewBars[i];
+          loss.x=this.hpBars[i].x+98*after.hp/before.maxHp;
+          loss.scaleX=(before.hp-after.hp)/before.maxHp;
+          loss.visible=true;
         }
       }
-      else if(teach?.type==='swap') top=teach.opening ? w.text('hintSwap') : w.text('hintMove',{elem:elementName(w,teach.elem)});
-      else if(teach?.type==='play') {
-        const name=getName(cardOf(side.hand[teach.index]),w,'hand');
-        top=w.text('hintCastNow',{name,n:teach.cost,elem:elementName(w,teach.elem)});
-      } else if(!this.busy) top=w.text(teach?.type==='end' || (!side.swapsLeft && !side.castsLeft) ? 'hintPassNow' : 'hintEnd');
-      if(this.title && !state.playerCleared) bottom=w.text('clears',{n:state.gatesCleared,total:stageCount()});
-      if (guidedMetal) {
-        const needs = side.hand.flatMap((id,index)=>{
-          const option=cardOf(id)?.tag==='sword' ? previewCard(index,active) : null;
-          return option ? [option.missing] : [];
-        });
-        if (needs.length && Math.min(...needs)>0) bottom=shortage(w,2,Math.min(...needs));
+    } else if(active==='foe') {
+      const entry=this.intents[0],c=entry && cardOf(entry.id);
+      if(c) {
+        top=getName(c,w,'foe')+'  ·  '+this.intentEffect(c,entry,true);
+        bottom=this.notice || [this.costText(c,entry.preview,entry.available,entry.paid),factors(w,entry.preview)].filter(Boolean).join(' · ');
+      } else top=this.notice || w.text('waiting');
+    } else if(teach?.type==='play') {
+      const c=cardOf(side.hand[teach.index])!;
+      const name=getName(c,w,'hand');
+      top=w.text('hintCastNow',{name,n:teach.cost,elem:elementName(w,teach.elem)});
+      const forecast=forecastCast(c,side,state.foe,'player');
+      bottom=elementName(w,c.elem)+' '+available[c.elem]+'   ·   '+(c.hits ?
+        w.text('damage')+' '+forecast.preview.damage+'   ·   '+(en?'Foe HP ':'敌方生命 ')+state.foe.hp+' → '+forecast.target.hp :
+        cardPips(c,w));
+    } else if(teach?.type==='swap') {
+      top=this.notice || (teach.opening ? w.text('hintSwap') : w.text('hintMove',{elem:elementName(w,teach.elem)}));
+      const clear=readSwap(state.board,teach.a,teach.b,side);
+      bottom=elementName(w,teach.elem)+' '+available[teach.elem]+' → '+clear.energy[teach.elem];
+    } else {
+      const done=!side.swapsLeft && !side.castsLeft;
+      top=this.notice || (this.busy?w.text('resolving'):w.text(done || teach?.type==='end'?'hintPassNow':'hintEnd'));
+      if(!this.busy && side.castsLeft) {
+        bottom=bondHint(w,side) || generationHint(w,side.lastElement);
+        if(guidedMetal) {
+          const needs=side.hand.flatMap((id,index)=>cardOf(id)?.tag==='sword'?[previewCard(index,active)!.missing]:[]);
+          if(needs.length && Math.min(...needs)>0) bottom+='  ·  '+shortage(w,2,Math.min(...needs));
+        }
       }
+      if(!this.busy && !bottom) bottom=this.lastGain;
     }
-    const threeLines=!!top && !!bottom && !!this.labels.linkGuide.text;
-    this.labels.detail.y=showSwapHints || threeLines?685:689;
-    this.labels.detail2.y=threeLines?702:709;
-    this.labels.linkGuide.y=threeLines?720:bottom?720:709;
-    this.labels.detail.text = showSwapHints ? [top,bottom].filter(Boolean).join(' · ') : top;
-    this.labels.detail2.text = showSwapHints ? '' : bottom;
-    this.fit(this.labels.detail,426);
-    this.fit(this.labels.detail2,426);
+    this.labels.detail.y=showSwapHints?684:bottom?685:696;
+    this.labels.detail.text=showSwapHints?[top,bottom].filter(Boolean).join(' · '):top;
+    this.labels.detail2.text=showSwapHints?'':bottom;
+    this.fit(this.labels.detail,414);
+    this.fit(this.labels.detail2,414);
     this.drawButtons();
   }
   refreshControls() { this.buttonStamp=''; this.drawButtons(); }
@@ -421,12 +475,14 @@ class Arena {
       controls.push({id:1,key:'endTurn',primary:pass});
       if(!pass) {
         const move=this.tutorial?.type==='swap' ? this.tutorial : null;
-        const key=selected?'play':ready?'selectCard':move?.opening?'pushEmber':move?'swapArrow':'pickSwap';
-        controls.push({id:0,key,primary:true,why:selected?this.castReason():undefined});
+        const key=this.charge?'swapArrow':selected?'play':ready?'selectCard':move?.opening?'pushEmber':move?'swapArrow':'pickSwap';
+        controls.push({id:0,key,primary:true,why:selected && !this.charge?this.castReason():undefined});
       }
     }
-    const buttonY=this.swapHints ? 724 : 764;
-    const stamp=JSON.stringify([controls,buttonY,this.busy,this.keyFocus && this.focus==='controls'?this.focusButton:-1]);
+    const buttonY=this.swapHints ? 725 : 758;
+    const funding=this.charge && state.player.hand[this.selectedCard];
+    const chargeLabel=funding ? (w.language==='en'?'Swap · ':'换珠 · ')+elementName(w,cardOf(funding)!.elem)+' +'+this.charge!.gain : '';
+    const stamp=JSON.stringify([controls,buttonY,chargeLabel,this.busy,this.keyFocus && this.focus==='controls'?this.focusButton:-1]);
     if(stamp===this.buttonStamp) return;
     this.buttonStamp=stamp;
     this.buttons.forEach(button=>button.remove());
@@ -437,7 +493,8 @@ class Arena {
       const x=control.primary ? controls.length===1?225:299 : 86;
       const width=control.primary?250:138;
       const why=control.why || (this.busy?w.text('resolving'):'');
-      const button=w.ui.button(w.text(control.key),{x,y:buttonY,width,height:this.swapHints?44:undefined,layer:this.ribbons,
+      const label=control.key==='swapArrow' && chargeLabel ? chargeLabel : w.text(control.key);
+      const button=w.ui.button(label,{x,y:buttonY,width,height:this.swapHints?44:56,layer:this.ribbons,
         role:control.primary?'primary':'secondary',size:control.primary?24:18,disabled:!!why,why},
         ()=>{if(!this.busy && !w.pause.paused && !g.asking) this.activateControl(control.id);});
       this.buttons.push(button);
@@ -462,12 +519,12 @@ class Arena {
       state.player.lastElement,state.player.turnTag,state.player.cascaded,state.player.growth,
       state.foe.chill,state.foe.hp,state.foe.block,state.foe.counter,state.player.hp,
       this.intents.map(p=>[p.id,p.preview.cost,p.preview.hits,p.available,p.paid,p.targets,factors(w,p.preview)]),
-      this.selectedCard,this.tutorial?.type==='play' ? this.tutorial.index : -1].join('|');
+      this.fundedPreview,this.selectedCard,this.tutorial?.type==='play' ? this.tutorial.index : -1].join('|');
     if (stamp === this.handStamp) return;
     this.handStamp = stamp;
     g.remove(this.handLayer);
     this.handLayer = g.sprite(undefined, this.ui);
-    this.handLayer.y=-106;
+    this.handLayer.y=168;
     if (state.active === 'foe' || ids.length === 0) {
 
       for (let slot=0;slot<this.intents.length;slot++) {
@@ -476,12 +533,12 @@ class Arena {
         const x = 18+slot*211, width=this.intents.length===1 ? 414 : 202;
         const panel = g.sprite(p=>p.beginFill(entry.paid?0x382e27:0x242528).drawRoundRect(0,0,width,59,5).endFill()
           .lineStyle(entry.paid?1.6:1,entry.paid?elementRules[c.elem].color:0x705a42).drawRoundRect(0,0,width,59,5),this.handLayer);
-        panel.x=x; panel.y=270;
+        panel.x=x; panel.y=5;
         this.art.picture(panel,c.slot,32,29,49,44);
         this.fit(this.caption(getName(c,w,'intent'),61,12,14,elementRules[c.elem].color,'left',panel,true),width-69);
         const fee=this.costText(c,entry.preview,entry.available,entry.paid,true);
         this.fit(this.caption(fee,61,29,12,elementRules[c.elem].color,'left',panel),width-69);
-        this.fit(this.caption(this.intentEffect(c,entry),61,46,12,paper,'left',panel),width-69);
+        this.fit(this.caption(this.intentEffect(c,entry,true),61,46,12,paper,'left',panel),width-69);
       }
       return;
     }
@@ -490,47 +547,63 @@ class Arena {
     const origin = 225 - stride * (ids.length - 1) / 2;
     ids.forEach((id, i) => {
       const c = cardOf(id); if (!c) return;
-      const x = origin + i * stride, y = this.selectedCard === i ? 264 : 266;
-      const p = state.player.hand[i]===id ? previewCard(i,'player') : null;
-      const ready = !!p && available[c.elem] >= p.cost && canPlay(i);
-      const taught = this.tutorial?.type==='play' && this.tutorial.index===i && ready;
-      const border = this.selectedCard === i ? paper : taught ? 0xffdc87 : ready ? elementRules[c.elem].color : 0x50727a;
-      const tile = g.sprite(gr => {
-        gr.beginFill(0x0a303e).drawRoundRect(-cw / 2, 0, cw, 67, 5).endFill()
-          .lineStyle(taught ? 3 : this.selectedCard === i ? 2.4 : 1.2, border).drawRoundRect(-cw / 2, 0, cw, 67, 5);
-        gr.beginFill(ready ? elementRules[c.elem].color : 0x3a6670).drawRect(-cw/2 + 4, 65, cw - 8, 2).endFill();
-      }, this.handLayer);
-      tile.x=x; tile.y=y;
-      if((taught || (ready && this.selectedCard<0 && state.turn===1)) && !g.reducedMotion){
-        const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,67,6),tile);
-        g.tween(crest).to({scaleX:1.13,scaleY:1.09,alpha:0},.34,'quadOut');
+      const x=origin+i*stride;
+      const p=state.player.hand[i]===id ? previewCard(i,'player') : null;
+      const ready=!!p && available[c.elem]>=p.cost && canPlay(i);
+      const chosen=this.selectedCard===i;
+      const taught=this.selectedCard<0 && this.tutorial?.type==='play' && this.tutorial.index===i && ready;
+      const active=chosen || taught;
+      const color=elementRules[c.elem].color;
+      const border=active?0xffe09a:ready?color:0x466577;
+      const tile=g.sprite(gr=>{
+        gr.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e).drawRoundRect(-cw/2,0,cw,70,7).endFill()
+          .lineStyle(active?2.5:1.2,border).drawRoundRect(-cw/2,0,cw,70,7);
+        if(active) gr.lineStyle(0).beginFill(border).moveTo(-6,70).lineTo(6,70).lineTo(0,75).lineTo(-6,70).endFill();
+      },this.handLayer);
+      tile.x=x; tile.y=0;
+      if(taught && !g.reducedMotion) {
+        const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6),tile);
+        g.tween(crest).to({scaleX:1.08,scaleY:1.04,alpha:0},.38,'quadOut');
       }
-      w.tag(tile,{id:'hand-'+i,label:getName(c,w,'hand'),role:'card'});
-      this.art.picture(tile,c.slot,0,18,cw-5,33,'cover').alpha=ready?1:.78;
-      const discounted = p && p.cost!==c.cost;
-      const fee=p?.missing ? available[c.elem]+'/'+p.cost : discounted ? c.cost+'→'+p.cost : String(p?.cost ?? c.cost);
-      const feeWidth=fee.length>1 ? Math.min(35,cw-33) : 23;
-      g.sprite(gr => gr.beginFill(discounted?0x574528:0x031720,0.96).drawRoundRect(-cw/2 + 3, 2, feeWidth, 22, 4).endFill()
-        .lineStyle(discounted?2:1,elementRules[c.elem].color).drawRoundRect(-cw/2 + 3,2,feeWidth,22,4),tile);
-      this.fit(this.caption(fee,-cw/2+3+feeWidth/2,13,16,paper,'center',tile,true),feeWidth-3);
-      const marked = p?.chain || p?.sameOrigin;
-      const sealWidth = w.language==='en' ? 31 : 21;
-      const seal = g.sprite(gr=>gr.beginFill(marked?0x625037:0x061a22,.96)
-        .drawRoundRect(-sealWidth/2,-9,sealWidth,18,4).endFill()
-        .lineStyle(marked?1.8:.8,elementRules[c.elem].color).drawRoundRect(-sealWidth/2,-9,sealWidth,18,4),tile);
-      seal.x=cw/2-sealWidth/2-3; seal.y=12;
-      this.fit(this.caption(markName(w,c.elem),0,0,w.language==='en'?10:12,elementRules[c.elem].color,'center',seal,true),sealWidth-3);
-      if (row.tempHand[i]) {
-        g.sprite(gr=>gr.beginFill(0x221e29,.95).drawCircle(cw/2-9,36,7).endFill()
-          .lineStyle(1.6,0xffdb89).drawCircle(cw/2-9,36,4.5),tile);
-      }
-      this.fit(this.caption(getName(c,w,'hand'),0,42,w.language === 'en' ? 11 : 15,paper,'center',tile,true),cw-6);
       const estimate=c.hits && p ? '↗ '+p.damage : cardPips(c,w);
-      this.caption(estimate,0,58,16,paper,'center',tile);
-      tile.alpha=ready?1:.92;
+      const name=getName(c,w,'hand');
+      const cost=p?.cost??c.cost;
+      const accessible=[name,w.text('cost')+' '+cost+' '+elementName(w,c.elem),c.hits && p?w.text('damage')+' '+p.damage:estimate,
+        p?.missing?shortage(w,c.elem,p.missing):''].filter(Boolean).join(' · ');
+      w.tag(tile,{id:'hand-'+i,label:accessible,role:'card'});
+      this.art.picture(tile,c.slot,0,17,cw-5,29,'cover').alpha=ready?1:.44;
+      const marked=p?.chain || p?.sameOrigin;
+      const left=-cw/2+4;
+      g.sprite(gr=>gr.beginFill(marked?0x523b17:0x031720,.96).drawRoundRect(left,4,36,22,6).endFill()
+        .lineStyle(marked?2:1,color).drawRoundRect(left,4,36,22,6),tile);
+      this.art.bead(tile,c.elem,left+10,15,17,17);
+      const last=state.player.lastElement;
+      const inherits=ready && last!=null && elementRules[last]?.generates===c.elem;
+      if(i===this.fundedPreview || inherits || active){
+        const edge=g.sprite(gr=>{
+          gr.lineStyle(1.6,0xffdfa0).moveTo(-3,9).lineTo(-3,4).lineTo(2,0).lineTo(11,0)
+            .moveTo(26,24).lineTo(34,24).lineTo(39,19).lineTo(39,13);
+          if(inherits)gr.lineStyle(0).beginFill(elementRules[last!].color)
+            .moveTo(5,26).lineTo(15,22).lineTo(25,26).lineTo(15,29).lineTo(5,26).endFill();
+        },tile);
+        edge.x=left;edge.y=3;
+      }
+      this.fit(this.caption(String(cost),left+26,15,16,marked?brass:paper,'center',tile,true),16);
+      if(row.tempHand[i]) {
+        g.sprite(gr=>gr.beginFill(ink,.93).drawCircle(cw/2-11,12,8).endFill()
+          .lineStyle(1.8,0xffdb89).drawCircle(cw/2-11,12,5),tile);
+      } else if(marked || chosen) {
+        const x=cw/2-12;
+        g.sprite(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill(),tile);
+        this.fit(this.caption(w.language==='en'?markName(w,c.elem)[0]:markName(w,c.elem),x,14,16,color,'center',tile,true),17);
+      }
+      const fg=chosen?ink:ready?paper:0xc2ced1;
+      this.fit(this.caption(name,0,41,16,fg,'center',tile,true),cw-7);
+      const value=p && available[c.elem]<cost ? available[c.elem]+'/'+cost : estimate;
+      this.fit(this.caption(value,0,59,16,chosen?ink:ready?color:0xb5c7d1,'center',tile,true),cw-6);
       g.onTap(tile,()=>{
-        if(!this.cover && !this.busy && state.active==='player' && !this.w.pause.paused && !g.asking) this.chooseCard(i);
-      },{name:getName(c,w,'hand')+' · '+(p?this.costText(c,p,available[c.elem]):String(c.cost))});
+        if(!this.cover && !this.busy && !this.drag && state.active==='player' && !this.w.pause.paused && !g.asking) this.chooseCard(i);
+      },{name:accessible});
     });
   }
   private render() { this.updateHud(); this.renderHand(); }
@@ -553,6 +626,7 @@ class Arena {
   private committed() {
     this.clearSwapHints();
     this.resolvingIntent = null;
+    this.waveLine='';
     this.pendingRow = null;
     this.pendingVitals = null;
     this.w.progress.save(journeySlot(this.w),snapshot());
@@ -576,7 +650,8 @@ class Arena {
     const n = Math.max(1,row.hand.length);
     const handX = 225 + Math.min(88,420/n)*(n-1)/2;
     const dest = actor==='foe' ? {x:reserve?294:225,y:reserve?52:93} :
-      reserve ? {x:421,y:148} : {x:handX,y:198};
+      reserve ? {x:421,y:151} : {x:handX,y:202};
+    if(this.g.reducedMotion) { cue(this.g,'drop'); return; }
     const leaf = this.art.picture(this.ui,card.slot,x,y,44,49);
     leaf.rotation = -14;
     this.g.tween(leaf).to({x:(x+dest.x)/2,y:Math.min(y,dest.y)-22,rotation:3},.15,'quadOut')
@@ -584,26 +659,43 @@ class Arena {
     this.g.after(.35,()=>{if(!leaf.isDisposed) this.g.remove(leaf);});
     cue(this.g,'drop');
   }
-  private animateWaves(actor: Side, result: Exchange) {
+  private animateWaves(actor: Side, result: Exchange, seeds:number[]=[]) {
     const {g,w} = this;
     const row = this.row(actor);
     for (const [waveIndex,wave] of result.waves.entries()) {
       this.enqueue(.151,()=>{
-        this.flow.ignite(wave.cleared,wave.before,waveIndex,actor==='foe',w.language==='en');
-        this.board.clear(wave.cleared,waveIndex);
-        cue(g,waveIndex || wave.cleared.length>=4?'cascade':'match',1+Math.min(waveIndex,4)*.085);
+        const en=w.language==='en';
+        const chain=waveIndex ? (en?'Chain × ':'连消 × ')+(waveIndex+1) : (en?'Clear ':'消除 ')+wave.cleared.length+(en?'':' 珠');
+        const gain=readClear(wave.before,wave.cleared,row);
+        this.waveLine=chain+'   ·   '+this.gainLine(gain.gains);
+        this.lastGain='';
+        const order=this.flow.ignite(wave.cleared,wave.before,waveIndex,actor==='foe',en,
+          gain.gains,waveIndex===0?seeds:[]);
+        this.board.clear(order,waveIndex);
+        cue(g,waveIndex || wave.cleared.length>=4?'cascade':'match',wavePitch(waveIndex));
       });
       this.enqueue(.133,()=>this.board.fall(wave.cleared,wave.after));
       this.enqueue(wave.drops?.length ? .33 : .126,()=> {
-        const counts = new Map<number,number>();
-        wave.cleared.forEach(i=>counts.set(wave.before[i],1+(counts.get(wave.before[i])??0)));
-        for(const [elem,count] of counts) {
-          const gain = Math.min(count,Math.max(0,tuning.energyCap-row.energy[elem]));
-          row.energy[elem] += gain;
-          const well=energyWell(elem,actor==='foe');
-          w.juice.popup(well.x,well.y,
-            gain?'+'+gain:row.energy[elem]+'/'+tuning.energyCap,{color:elementRules[elem].color,size:16,rise:13});
+        const gain=readClear(wave.before,wave.cleared,row);
+        // The pending hand still has its pre-credit balance. Only light a real threshold.
+        const funded=actor==='player' && state.player.castsLeft && !g.reducedMotion ?
+          row.hand.findIndex((id,i)=>{
+            const c=cardOf(id);
+            if(!c || state.player.hand[i]!==id || !canPlay(i))return false;
+            const price=previewCard(i,'player')!.cost;
+            return row.energy[c.elem]<price && gain.energy[c.elem]>=price;
+          }) : -1;
+        const balances:string[]=[];
+        for(const [elem,n] of gain.gains) {
+          balances.push(elementName(w,elem)+' '+row.energy[elem]+' → '+gain.energy[elem]);
+          row.energy[elem]=gain.energy[elem];
+          const label=this.labels[(actor==='foe'?'foeE':'e')+elem];
+          if(!g.reducedMotion && n) {
+            label.scaleX=label.scaleY=1.36;
+            g.tween(label).to({scaleX:1,scaleY:1},.19,'quadOut');
+          }
         }
+        this.lastGain=balances.join('   ·   ');
         const previous = row.dropPips;
         row.dropPips=(previous+wave.cleared.length)%6;
         for(const [j,id] of (wave.drops??[]).entries()) {
@@ -614,7 +706,11 @@ class Arena {
           else {row.hand.push(id); row.tempHand.push(true);}
           this.flyCard(id,actor,from.x,from.y,full);
         }
-        cue(g,'energy');
+        if(funded>=0)this.flow.fund(cardOf(row.hand[funded])!.elem,paidAt(row.hand.length,funded));
+        if(wave.drops?.length) {
+          const names=wave.drops.map(id=>getName(cardOf(id),w,'hand'));
+          this.lastGain+=(w.language==='en'?'   ·   Draw ':'   ·   落牌 ')+names.join(' / ');
+        } else cue(g,'energy',wavePitch(waveIndex));
       });
     }
     this.enqueue(.03,()=>{
@@ -644,8 +740,7 @@ class Arena {
           this.lamps.forEach(lamp=>{lamp.alpha=1;});
         }
         if(!linkedHit) cue(g,'hit');
-        if(!(g.reducedMotion && (linkedHit || finale)))
-          g.burst(x,122,{color:elementRules[elem].color,count:12,size:3,speed:90,life:.32});
+        if(!finale)this.flow.contact(side,elem,false);
         if(!g.reducedMotion && !linkedHit && !finale) {
           g.shake(value>=6?4:2,.13);
           if(value>=6) g.hitStop(value>=10?.05:.025);
@@ -658,6 +753,7 @@ class Arena {
         if(v) v.block-=value;
         cue(g,kind==='pierce'?'break':'guard');
         if(kind==='absorb') this.actors.act(side,'guard');
+        this.flow.contact(side,elem,kind==='absorb');
         popup(w.text(kind==='pierce'?'armorBreak':'shield')+' −'+value,elementRules[2].color,148);
         break;
       case 'critical':
@@ -668,13 +764,14 @@ class Arena {
       case 'chill':
       case 'growth':
         if(v) v[kind]+=value;
+        if(kind==='block')this.flow.contact(side,elem,true);
         cue(g,kind==='growth'?'grow':kind==='chill'?'shift':'guard');
         popup(w.text(kind==='block'?'shield':kind)+' +'+value,elementRules[kind==='growth'?4:kind==='chill'?3:1].color);
         break;
       case 'heal':
         if(v) v.hp+=value;
         cue(g,'grow'); popup('+'+value,elementRules[4].color,124,23);
-        g.burst(x,134,{color:elementRules[4].color,count:7,size:2,life:.35});
+        if(!g.reducedMotion) g.burst(x,134,{color:elementRules[4].color,count:7,size:2,life:.35});
         break;
       case 'reduce':
         if(v) v.chill=0;
@@ -689,8 +786,10 @@ class Arena {
   private refreshTargets() {
     const mode=this.targetMode;
     if(!mode) return;
-    const choices=mode.options.filter(group=>mode.picked.every(i=>group.includes(i))).flat();
-    this.board.waterChoices(choices,mode.picked);
+    const plans=mode.plans.filter(({group})=>mode.picked.every(i=>group.includes(i)));
+    const choices=plans.flatMap(plan=>plan.group);
+    const scoring=new Set(plans.filter(plan=>plan.cells.length).flatMap(plan=>plan.group));
+    this.board.waterChoices(choices,mode.picked,scoring);
   }
   private showLink(actor:Side, p:CardPreview, generationFrom:number|null) {
     const w=this.w, g=this.g;
@@ -703,7 +802,7 @@ class Arena {
     }
     if (!bonded && !p.generating && !p.overcoming) return;
     const x = actor==='player' ? 104 : 346;
-    if (bonded && light?.kind!=='glow') {
+    if (bonded && !g.reducedMotion && light?.kind!=='glow') {
       const seal=this.art.picture(this.ui,p.chain?bondRules.chain.slot:bondRules.origin.slot,x,117,30,30);
       g.tween(seal).to({y:94,scaleX:1.18,scaleY:1.18},.21,'quadOut').to({alpha:0},.37,'quadOut');
       g.after(.64,()=>{if(!seal.isDisposed) g.remove(seal);});
@@ -728,8 +827,9 @@ class Arena {
       if(!options.length) {cue(g,'return');this.showNotice(w.text('noTarget'));return false;}
       this.selectedCard=index;
       this.focus='board';
-      this.targetMode={options,picked:[]};
-      this.focusCell=options[0][0];
+      const plans=waterPlans(state.board,options,forecastCast(card,who,state.foe,'player'));
+      this.targetMode={plans,picked:[]};
+      this.focusCell=plans[0].group[0];
       this.keyFocus=true;
       this.refreshTargets();
       cue(g,'select');
@@ -737,6 +837,7 @@ class Arena {
       return true;
     }
     const before=rowOf(who);
+    const fee=actor==='player'?paidAt(before.hand.length,index):{x:50,y:202};
     const converted=state.board.slice();
     for(const i of targets??[]) converted[i]=3;
     const vitals={player:{...state.player},foe:{...state.foe}};
@@ -768,6 +869,12 @@ class Arena {
       before.hand.push(next);before.tempHand.push(true);
       this.flyCard(next,actor,actor==='foe'?294:425,actor==='foe'?52:148,false);
     }
+    if(actor==='player') {
+      const paid=result.preview.cost, remaining=before.energy[card.elem];
+      this.waveLine=getName(card,w,'hand')+'   ·   '+elementName(w,card.elem)+' '+(remaining+paid)+' → '+remaining;
+      if(card.hits) this.lastGain=w.text('damage')+' '+hitTotal(result.preview)+'   ·   '+
+        (w.language==='en'?'Foe HP ':'敌方生命 ')+vitals.foe.hp+' → '+state.foe.hp;
+    }
     this.actors.act(actor,card.kind==='block'?'guard':'attack');
     cue(g,'cast');
     const foeId=actorAt('foe',state.stageIndex).id;
@@ -785,10 +892,11 @@ class Arena {
     if(result.generationFrom!==null || result.preview.overcoming || result.preview.chain || result.preview.sameOrigin) {
       this.enqueue(.12,()=>this.showLink(actor,result.preview,result.generationFrom));
     } else this.timeLeft=.25;
+    this.flow.cast(actor,card.elem,fee,card.kind==='attack',this.timeLeft===.14 ? .26 : .25);
     for(const item of result.effects) {
       if(item.kind==='shift') {
         this.enqueue(.23,()=>{cue(g,'shift');this.board.convert(targets??[],converted);});
-        if(result.exchange) this.animateWaves(actor,result.exchange);
+        if(result.exchange) this.animateWaves(actor,result.exchange,targets);
       } else {
         const beat=item.kind==='damage' ? .39 : item.kind==='critical' ? .14 : item.kind==='pierce' ? .20 : .13;
         this.enqueue(beat,
@@ -813,7 +921,7 @@ class Arena {
     if(this.title && this.saved) {this.begin();return true;}
     const actor=state.active;
     this.selectedBead=this.hover=-1;
-    this.notice='';
+    this.notice=this.lastGain='';
     if(action.type==='play') return this.cast(action.index,action.targets);
     if(action.type==='swap') {
       if(!adjacent(action.a,action.b)) return false;
@@ -833,7 +941,7 @@ class Arena {
       if(firstLight && result.waves[0].cleared.some(i=>result.waves[0].before[i]===0)) {
         speak(w,'voice-keeper-start');this.showNotice(w.text('lineKeeperStart'),1.4);
       }
-      this.animateWaves(actor,result);
+      this.animateWaves(actor,result,[action.b,action.a]);
       this.enqueue(0,()=>this.committed());
     } else {
       this.resetTargets();
@@ -860,16 +968,17 @@ class Arena {
       if(mode.picked.includes(i)) {mode.picked=[]; this.notice=''; cue(this.g,'select');}
       else {
         const picked=[...mode.picked,i];
-        const options=mode.options.filter(group=>picked.every(cell=>group.includes(cell)));
-        if(!options.length) {cue(this.g,'return');this.showNotice(this.w.text('noTarget'));return;}
-        if(picked.length===options[0].length) {this.action({type:'play',index:this.selectedCard,targets:options[0]});return;}
+        const plan=aimWater(mode.plans,mode.picked,i);
+        if(!plan) {cue(this.g,'return');this.showNotice(this.w.text('noTarget'));return;}
+        if(picked.length===plan.group.length) {this.action({type:'play',index:this.selectedCard,targets:plan.group});return;}
         mode.picked=picked;
-        this.focusCell=options[0].find(cell=>!picked.includes(cell)) ?? i;
+        this.focusCell=plan.group.find(cell=>!picked.includes(cell)) ?? i;
         this.notice='';
         cue(this.g,'select');
       }
       this.refreshTargets(); this.render(); return;
     }
+    if(!state.player.swapsLeft) {cue(this.g,'return');this.showNotice(this.w.text('swaps',{n:0}));return;}
     if (this.selectedBead>=0 && adjacent(this.selectedBead,i)) {
       this.action({type:'swap',a:this.selectedBead,b:i}); return;
     }
@@ -881,10 +990,13 @@ class Arena {
     if (i<0 || i>=state.player.hand.length) return;
     if (this.title && this.saved) { this.begin(); return; }
     this.focus='hand'; this.selectedBead=-1;
-    if (confirm && this.selectedCard===i) { this.action({type:'play',index:i}); return; }
+    if (confirm && this.selectedCard===i) {
+      if(this.charge) { this.selectedCard=-1; this.focus='board'; this.render(); return; }
+      this.action({type:'play',index:i}); return;
+    }
     this.selectedCard=i; this.notice=''; cue(this.g,'select'); this.render();
     const reason=this.castReason();
-    if(confirm && reason) this.w.ui.toast(reason);
+    if(confirm && reason && !this.charge) this.w.ui.toast(reason);
   }
   private activateControl(which: number) {
     if(this.targetMode && which===0) {this.chooseCell(this.focusCell);return;}
@@ -899,8 +1011,13 @@ class Arena {
       else this.begin(which===0 && !!this.saved);
       return;
     }
+    if(which===0 && this.charge) {
+      const {a,b}=this.charge;
+      this.action({type:'swap',a,b});
+      return;
+    }
     if(which===0 && this.selectedCard<0) {
-      const ready=state.player.hand.findIndex((_,i)=>canPlay(i));
+      const ready=this.tutorial?.type==='play'?this.tutorial.index:state.player.hand.findIndex((_,i)=>canPlay(i));
       if(ready>=0) this.chooseCard(ready,false);
       else if(this.tutorial?.type==='swap') {
         const {a,b}=this.tutorial;
@@ -916,31 +1033,63 @@ class Arena {
     if(which===0) this.action({type:'play',index:this.selectedCard});
     else this.action({type:'end'});
   }
+  private cancelDrag() {
+    this.board.release();
+    this.drag=null;
+    this.hover=-1;
+  }
   private pointer() {
     const p=this.g.pointer;
-    const i=cellAt(p.x,p.y,this.title ? titleLayout : battleLayout);
+    const layout=this.title ? titleLayout : battleLayout;
+    const i=cellAt(p.x,p.y,layout);
     if(p.pressed) {
       this.keyFocus=false;
-      if(i>=0) this.drag={i,x:p.x,y:p.y};
+      this.cancelDrag();
+      if(i>=0) {
+        this.drag={i,x:p.x,y:p.y,moved:false};
+        this.notice='';
+        this.focus='board';
+      }
     }
-    if(!this.drag) return;
-    const dx=p.x-this.drag.x,dy=p.y-this.drag.y;
-    const swipe=Math.max(Math.abs(dx),Math.abs(dy))>=23;
-    let dest=-1;
-    if(swipe) dest=Math.abs(dx)>=Math.abs(dy) ? neighbor(this.drag.i,Math.sign(dx),0) : neighbor(this.drag.i,0,Math.sign(dy));
-    this.hover=this.targetMode?-1:dest;
-    if(!this.targetMode && p.down)this.board.track(this.drag.i,dx,dy);
-    if(p.released) {
-      if(!swipe || dest<0 || this.targetMode)this.board.release();
-      const first=this.drag.i; this.drag=null; this.hover=-1;
-      if(this.targetMode) {if(!swipe && i===first) this.chooseCell(first);}
-      else if(swipe && dest>=0) this.action({type:'swap',a:first,b:dest});
-      else if(!swipe && i===first) this.chooseCell(first);
-    } else if(!p.down) { this.board.release();this.drag=null; this.hover=-1; }
+    const drag=this.drag;
+    if(!drag) return;
+    if(this.g.keys.pressed('Backspace','pad:b','x') || (!p.down && !p.released)) {
+      this.cancelDrag();
+      return;
+    }
+    const dx=p.x-drag.x,dy=p.y-drag.y;
+    const swiping=Math.max(Math.abs(dx),Math.abs(dy))>=23;
+    drag.moved ||= swiping || i<0;
+    const dest=i<0 || this.targetMode ? -1 : swapDest(drag.i,dx,dy,layout.pitch);
+    this.hover=dest;
+    if(!p.released) {
+      if(!this.targetMode && state.player.swapsLeft && i>=0 && (!swiping || dest>=0))
+        this.board.track(drag.i,dx,dy,dest);
+      else this.board.release();
+      return;
+    }
+    this.drag=null;
+    this.hover=-1;
+    if(dest>=0 && state.player.swapsLeft) {
+      this.focusCell=dest;
+      this.action({type:'swap',a:drag.i,b:dest});
+      return;
+    }
+    this.board.release();
+    if(!drag.moved && i===drag.i) this.chooseCell(i);
+    else if(!this.targetMode && dest>=0) this.showNotice(this.w.text('swaps',{n:0}));
+    else if(this.targetMode) this.keyFocus=true;
   }
   private keyboard() {
     const k=this.g.keys;
-    if(this.targetMode && k.pressed('Backspace','pad:b','x')) {this.activateControl(1);return;}
+    if(k.pressed('Backspace','pad:b','x')) {
+      if(this.targetMode) this.activateControl(1);
+      else {
+        this.selectedBead=this.selectedCard=-1;
+        this.focus='board'; this.notice=''; cue(this.g,'return');
+      }
+      return;
+    }
     if(k.pressed('Tab','pad:rb')) {
       this.keyFocus=true;
       this.focus=this.targetMode ? this.focus==='board'?'controls':'board' :
@@ -1003,7 +1152,7 @@ class Arena {
     this.timeLeft=Math.max(0,this.timeLeft-elapsed);
     if(this.notice && this.t>=this.noticeEnds) { this.notice=''; this.hudStamp=''; }
     if(this.drag && (this.busy || this.w.pause.paused || confirmingJourney() || this.g.asking)){
-      this.board.release();this.drag=null;this.hover=-1;
+      this.cancelDrag();
     }
     if(!this.busy && currentScene()==='battle' && state.active==='player' && !this.w.pause.paused && !confirmingJourney() && !this.g.asking && !this.w.autoplay) {
       this.pointer();
@@ -1015,9 +1164,10 @@ class Arena {
       return;
     }
     this.render();
-    const move=this.tutorial?.type==='swap' ? this.tutorial : null;
-    const showMove=move && !this.drag && (this.selectedBead<0 || this.selectedBead===move.a);
-    this.board.mark(this.drag?.i ?? this.selectedBead, this.hover>=0?this.hover:this.keyFocus&&this.focus==='board'?this.focusCell:-1,
+    const move=this.charge ?? (this.selectedCard<0 && this.tutorial?.type==='swap'?this.tutorial:null);
+    const showMove=move && !this.drag && this.selectedBead<0;
+    this.board.mark(this.targetMode?-1:this.drag?.i ?? this.selectedBead,
+      this.targetMode?(this.drag?.i ?? this.focusCell):this.hover>=0?this.hover:this.keyFocus&&this.focus==='board'?this.focusCell:-1,
       showMove ? move : null,this.t);
   }
 }

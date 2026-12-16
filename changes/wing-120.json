@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Egret Wing 1.2.0 revisits all twelve playable templates",
+    "body": "Start a new project to try the egret’s articulated flight, the duel on the ice and the mountain whale carrying islands. The 2D templates tie actions such as serving a dish, moving a shadow puppet and turning a mirror to changes on stage. Five bundled models now come from editable code and still have replacement slots. Wing carries camera and silhouette cues from your brief into modeling and can show matching actor crops across four play frames."
+  },
+  "zh": {
+    "title": "Egret Wing 1.2.0 更新全部十二款可玩模板",
+    "body": "新建工程即可体验墨羽振翅、冰湖交锋和负山鲸入场。2D 模板把夜市交单、皮影借势、转镜折光等操作落实到画面上。五个随附模型改为代码生成，保留原有模型替换入口。Wing 把创作需求中的镜头、轮廓和动作带入建模，在可追踪同一角色时展示四个试玩瞬间的局部对照。"
+  }
+}

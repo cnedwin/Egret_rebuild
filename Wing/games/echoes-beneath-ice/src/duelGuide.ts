@@ -1,9 +1,10 @@
 import {canExecute} from './execution.ts';
-import type { GameState } from './state.ts';
+import { snapshot, type GameState } from './state.ts';
+import { step } from './rules.ts';
 import { catalog, openingSword, enemyMove, sword, windupFor } from './data.ts';
 import { coastingPosition,direction } from './footwork.ts';
 import { formValue } from './forms.ts';
-import { canBlockAt } from './swordplay.ts';
+import { canBlockAt, swordReach } from './swordplay.ts';
 import { crossedRuler, cupLanding, insideKeeperStrike } from './keeper.ts';
 import { floodPush } from './phase.ts';
 import type {GuideDevice} from './actionBindings.ts';
@@ -97,7 +98,34 @@ export function guardCue(s:GameState) {
     }
     return canBlockAt(s,contact)?'guard':undefined;
 }
-export function primaryAction(s:GameState):'light'|'heavy'|'guard'|'dodge'|'stick'|'hold'|'ultimate'|undefined {
+export interface RiposteCue {
+    kind:'step'|'ready'|'rest';
+    gap:number;
+}
+
+/** 只在回剑可操作时试走一次轻击。用副本逐帧走到有效段末，包含借檐、冰面余速和守关者恢复走动。
+ *  距离仅供标尺使用，亮剑必须等到这次出招在副本里真正命中。 */
+export function riposteCue(s:GameState):RiposteCue|undefined {
+    if(!s.riposteBonusDamage || s.frame>=s.riposteUntil || s.campaignStage!=='duel' || s.outcome!=='playing' ||
+        s.comboNode!=='idle' || (s.defenseMode!=='idle' && s.defenseMode!=='guard') ||
+        (s.bossStage!=='parried' && s.bossStage!=='approach' && s.bossStage!=='recover' && s.bossStage!=='hurt') ||
+        (s.floodStage!=='clear' && floodPush(s,s.heroX,s.heroZ)) || Number.isFinite(shotArrival(s)))return;
+    const copy=snapshot(s);
+    let events=step(copy,{light:true,guard:s.defenseMode==='guard'});
+    const draw=events.find(e=>e.kind==='riposte');
+    if(!draw)return events.some(e=>e.shortage==='stamina')?{kind:'rest',gap:0}:undefined;
+    const move=sword(draw.move!)!,reach=swordReach(s,move);
+    let gap=Infinity;
+    for(let f=1;f<=move.windup+move.active;f++){
+        if(f>1)events=step(copy);
+        if(events.some(e=>e.kind==='hit' && e.move===move.id))return {kind:'ready',gap:0};
+        if(copy.comboNode!==move.id || copy.outcome!=='playing')return;
+        if(f>move.windup)gap=Math.min(gap,direction(copy).distance-reach);
+    }
+    return {kind:'step',gap:Math.max(0,gap)};
+}
+
+export function primaryAction(s:GameState,counter=riposteCue(s)):'light'|'heavy'|'guard'|'dodge'|'stick'|'hold'|'ultimate'|undefined {
     if(s.campaignStage!=='duel'||s.outcome!=='playing'||s.bossStage==='submerged'||s.bossStage==='execution')return;
     if(s.floodStage!=='clear' && floodPush(s,s.heroX,s.heroZ))return 'stick';
     if(s.defenseMode==='hurt'||s.defenseMode==='dodge'||s.comboNode!=='idle')return;
@@ -125,13 +153,16 @@ export function primaryAction(s:GameState):'light'|'heavy'|'guard'|'dodge'|'stic
         return insideKeeperStrike(s)?'stick':undefined;
     }
     if(s.bossStage==='broken'&&distance>r.executionRange)return 'stick';
+    if(counter)return counter.kind==='ready'?'light':counter.kind==='step'?'stick':undefined;
+    // 若试剑途中已被打断，不再用静止射程补出一次轻击指令。
+    if(s.riposteBonusDamage>0 && s.frame<s.riposteUntil)return;
     if(s.qi>=p.qi && s.defenseMode==='idle' && !s.guardHeld && !s.riposteBonusDamage)
         return distance<=sword('ultimate')!.range?'ultimate':'stick';
     const chain=s.chainUntil>=s.frame+1?sword(s.lastNode):undefined;
     const light=sword(chain?.nextLight ?? '') ?? openingSword('light');
-    const reaches=(move:typeof light)=>distance<=move.range+formValue(s,'range',move.id);
+    const reaches=(move:typeof light)=>distance<=swordReach(s,move);
     const affordable=(move:typeof light)=>s.stamina>=Math.max(0,move.cost+formValue(s,'cost',move.id));
-    if(s.defenseMode==='guard' && !s.riposteBonusDamage){
+    if(s.defenseMode==='guard'){
         if(s.bossStage==='recover' && !reaches(light))return 'stick';
         return;
     }

@@ -40,33 +40,49 @@ function textFiles(dir) {
  */
 const TEMPLATE_TESTS_TIMEOUT_MS = 5 * 60 * 1000;
 
-test('inkfeather-seven ships a skinned Moyu with wing sockets and action clips', () => {
-  const gameFile = file => fs.readFileSync(path.join(games, 'inkfeather-seven', file));
-  const file = 'assets/hero-moyu.glb';
-  for (const manifest of ['slots.json', 'wing.game.json']) {
-    const slot = JSON.parse(gameFile(manifest).toString()).slots.find(s => s.id === 'hero-moyu');
-    assert.equal(slot.file, file);
-    assert.equal(slot.rig, true);
+test('Wing verifies the fitted details against the bundled illustrations', async () => {
+  for (const [game, ids] of [
+    ['five-lanterns', ['actor-keeper', 'actor-smith', 'actor-mason', 'actor-boatman', 'tile-fire']],
+    ['tidelight', ['light-source', 'crystal', 'mirror']]
+  ]) {
+    const { originalPrint, originals } = await import(`../games/${game}/src/scenes/original-print.ts`);
+    assert.deepEqual(Object.keys(originals).sort(), [...ids].sort());
+    for (const id of ids) {
+      const bytes = fs.readFileSync(path.join(games, game, 'assets', id + '.png'));
+      const matches = () => originalPrint(id, 'data:image/png;base64,' + bytes.toString('base64'));
+      assert.equal(await matches(), true, id);
+      bytes[bytes.length - 20] ^= 1;
+      assert.equal(await matches(), false, id);
+    }
   }
-  const bytes = gameFile(file);
-  assert.equal(bytes.readUInt32LE(0), 0x46546c67);
-  assert.equal(bytes.readUInt32LE(8), bytes.length);
-  const glb = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
-  const primitive = glb.meshes[0].primitives[0];
-  assert.ok(glb.accessors[primitive.indices].count <= 12500 * 3);
-  const count = glb.accessors[primitive.attributes.POSITION].count;
-  for (const attr of ['JOINTS_0', 'WEIGHTS_0']) {
-    assert.equal(glb.accessors[primitive.attributes[attr]].count, count);
-  }
-  const joints = glb.skins[0].joints.map(id => glb.nodes[id].name);
-  for (const name of ['moyu-keel', 'moyu-fold-left', 'moyu-fold-right', 'moyu-pinion-right', 'moyu-head']) {
-    assert.ok(joints.includes(name), name);
-  }
-  for (const name of ['idle', 'walk', 'attack', 'jump', 'hit']) {
-    assert.ok(
-      glb.animations.some(clip => clip.name === name && clip.channels.length > 1),
-      name
-    );
+});
+
+test('Wing builds the five former file slots in code and keeps them replaceable', () => {
+  const builtIn = {
+    'inkfeather-seven': ['hero-moyu'],
+    'cloudlight-watch': ['crystal', 'enemy-boss'],
+    'last-fogbell': ['city-belltower', 'salvager-foldlamp']
+  };
+  for (const [id, names] of Object.entries(builtIn)) {
+    const dir = path.join(games, id);
+    const slots = readJson(path.join(dir, 'slots.json')).slots;
+    const published = readJson(path.join(dir, 'wing.game.json')).slots;
+    for (const name of names) {
+      for (const manifest of [slots, published]) {
+        const slot = manifest.find(s => s.id === name);
+        assert.equal(slot?.kind, 'model3d', name);
+        assert.ok(!slot.file && !slot.url && !slot.glbUrl, name);
+        if (name === 'hero-moyu') assert.equal(slot.rig, true);
+      }
+      assert.ok(!fs.existsSync(path.join(dir, 'assets', name + '.glb')), name);
+      for (const platform of ['wechat', 'douyin']) {
+        const file = path.join(dir, platform + '.loading.json');
+        if (!fs.existsSync(file)) continue;
+        const config = readJson(file);
+        const assets = [...(config.startup ?? []), ...Object.values(config.stages ?? {}).flat()];
+        assert.ok(!assets.includes(name) && !assets.includes('assets/' + name + '.glb'), file);
+      }
+    }
   }
 });
 

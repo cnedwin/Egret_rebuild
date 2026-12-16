@@ -2,6 +2,28 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext, WingSlotOptions } from '@egret/wing/runtime';
 import { indexedPrint } from './print-bindings.ts';
 
+// 配件按原 PNG 的落点绘制。只在挂载时核对槽和实际资源，换图、骨骼或未知来源均交给原生演员。
+export function isOriginalPrint(wing:WingContext,id:string):boolean {
+  const file='assets/'+id+'.png';
+  const live='/games-live/thousand-doors/'+file;
+  function matches(source:unknown) {
+    if(typeof source!=='string') return false;
+    const path=source.split(/[?#]/,1)[0].replaceAll('\\','/');
+    if(path===file || path==='./'+file || path==='/'+file || path===live) return true;
+    if(!path.endsWith('/'+file)) return false;
+    const page=globalThis.location;
+    try {
+      if(page && (path===page.origin+live || path===new URL(file,page.href).href)) return true;
+      return path===new URL('../../'+file,import.meta.url).href;
+    } catch {
+      return false; // 内嵌页面的地址可能不支持解析相对路径。
+    }
+  }
+  const slot=wing.slots?.[id];
+  const resolved=wing.asset?wing.asset(id):slot;
+  return matches(resolved) && (slot===undefined || slot===resolved || matches(slot));
+}
+
 // Loading through the same engine texture cache as slot2d also warms the
 // browser cache for the next scene. Each lease is owned by the current scope.
 export function warmPrints(game:PlayGame,w:WingContext,ids:string[]) {

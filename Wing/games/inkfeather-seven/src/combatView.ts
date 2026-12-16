@@ -62,6 +62,7 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
         growth.event(e);
         weapons.event(e);
         switch (e.kind) {
+          case 'riposte':
           case 'hit':
             windows.hit(e,wallTime);
             break;
@@ -77,6 +78,11 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
         }
       }
       windows.flush(wallTime, event => digits.show(event,false), (amount, contact) => {
+        if (contact.kind === 'riposte') {
+          // Hold the silhouette without moving the lane under the player's thumb.
+          g.hitStop(calm() ? c.rules.calmFreezeSeconds : c.impacts.at(-1)!.freeze);
+          return;
+        }
         const { shake, freeze } = impactFor(amount, calm(), c);
         if (shake > 0) g.shake(shake * impactStrength(), w.tune<number>('impactShakeSeconds'));
         g.hitStop(freeze);

@@ -72,7 +72,7 @@
 // - A model is one mesh for each material: a part that moves of its own, as a turret that turns or a wheel that
 //   spins, is a kind of its own, added as a thing that follows its body.
 import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
-import { Mesh3D, Object3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
+import { Mesh3D, Object3D, Texture3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
 export type Side = 'left' | 'right' | 'front' | 'back' | '+x' | '-x' | '+z' | '-z';
@@ -90,6 +90,8 @@ export interface Offset {
 export interface ModelOptions {
   /** A model that flies or hangs: its base need not be on y = 0. */
   readonly floats?: boolean;
+  /** Use the template’s generated dry ink on swept surfaces only. */
+  readonly brush?: boolean;
   /** The triangles it may have; 3000 unless given. */
   readonly budget?: number;
   /**
@@ -135,6 +137,7 @@ interface PartData {
   material: MaterialKind;
   /** Its triangles' corners, x, y and z in a row, in the model's space. */
   points: number[];
+  ink?: { normals: number[]; colors: number[]; uv: number[] };
 }
 
 // The kit's own names live in this closure: Wing bundles a game's modules into one scope, where a top-level `ring`
@@ -812,6 +815,17 @@ class ModelBuilder {
     return this.#parts;
   }
 
+  /** Final model-space strokes. Keep the vertex wash and normals in the same
+   * batch and part inspector as the ordinary pieces. Only translate after painting. */
+  inkSurface(points: number[], normals: number[], pigments: number[], uv: number[], label: string): void {
+    if (uv.length !== pigments.length * 2 || points.length % 9 || normals.length !== points.length || pigments.length * 3 !== points.length)
+      fail('incomplete ink surface');
+    const piece = this.#make(points, pigments[0], label);
+    const colors: number[] = [];
+    for (const color of pigments) colors.push(...linear(color));
+    piece.partsOf()[0].ink = { normals, colors, uv };
+  }
+
   /** A box; `bevel` cuts its edges at 45° by so much, which catches the light as a made thing does. */
   box(width: number, height: number, depth: number, color: number, options: { readonly bevel?: number } = {}): ModelPiece {
     finite(width, height, depth);
@@ -1098,13 +1112,15 @@ function arrays(
         positions[o] = p[i + corner * 3]!;
         positions[o + 1] = p[i + corner * 3 + 1]!;
         positions[o + 2] = p[i + corner * 3 + 2]!;
-        normals[o] = nx;
-        normals[o + 1] = ny;
-        normals[o + 2] = nz;
-        const light = lit(p[i + corner * 3 + 1]!) * skyLight;
-        colors[o] = rgb[0] * light;
-        colors[o + 1] = rgb[1] * light;
-        colors[o + 2] = rgb[2] * light;
+        const k = i + corner * 3;
+        const { ink } = part;
+        normals[o] = ink?.normals[k] ?? nx;
+        normals[o + 1] = ink?.normals[k + 1] ?? ny;
+        normals[o + 2] = ink?.normals[k + 2] ?? nz;
+        const light = lit(p[k + 1]!) * skyLight;
+        colors[o] = (ink?.colors[k] ?? rgb[0]) * light;
+        colors[o + 1] = (ink?.colors[k+1] ?? rgb[1]) * light;
+        colors[o + 2] = (ink?.colors[k+2] ?? rgb[2]) * light;
       }
     }
     at += p.length;
@@ -1113,9 +1129,48 @@ function arrays(
 }
 
 /** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
-function materialOf(part: PartData): Material3D {
+let fibres: Texture3D | undefined;
+
+/** The game holds one small deterministic texture for the lifetime of the shared
+ * actor meshes. Columns follow the vane, rows follow its paired barb directions. */
+function dryInk() {
+  if (fibres) return fibres;
+  const width = 256, height = 128, data = new Uint8Array(width * height * 4);
+  let seed = 71231;
+  function random() {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    return (seed >>> 0) / 4294967296;
+  }
+  for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+    const x = col / width, v = row / height * 2 - 1;
+    const y = Math.abs(v + .014 * Math.sin(17*x));
+    const fiber = x - y * (.203 + .057 * Math.sin(x * 14)) + .024 * v*v;
+    const grain = Math.sin(247 * fiber + 3 * Math.sin(86 * fiber)) * .5 + .5;
+    const slit = Math.pow(.5 + .5 * Math.cos(83 * fiber + 3 * Math.sin(17 * fiber)), 12);
+    const pigment = .91 - .195 * y - .182 * grain - .43 * y * slit + .064 * random();
+    const shade = y < .024 || col < 3 ? 255 : Math.max(35, Math.round(255 * pigment));
+    const at = (row * width + col) * 4;
+    data[at] = data[at+1] = data[at+2] = shade;
+    data[at+3] = 255;
+  }
+  fibres = new Texture3D({ width, height, data }, { name: '墨羽 · 飞白', mipmaps: true,
+    minFilter:'linear', magFilter:'linear' });
+  return fibres;
+}
+
+function brushUV(group: PartData[]) {
+  const uvs = new Float32Array(group.reduce((size,p) => size + p.points.length / 3 * 2, 0));
+  let offset = 0;
+  for (const part of group) {
+    if (part.ink) uvs.set(part.ink.uv, offset);
+    offset += part.points.length / 3 * 2;
+  }
+  return uvs;
+}
+
+function materialOf(part: PartData, brush: boolean): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
-  return createStandardMaterial3D({ vertexColors: true, ...MATERIALS[part.material] });
+  return createStandardMaterial3D({ vertexColors: true, ...(brush ? {map:dryInk()} : {}), ...MATERIALS[part.material] });
 }
 
 interface Built {
@@ -1177,9 +1232,11 @@ class ModelKind {
       if (group) group.push(part);
       else groups.set(key, [part]);
     }
+    const painted = !!this.#options.brush && !simple;
     const meshes = [...groups.values()].map(group => ({
-      geometry: createGeometry3D(arrays(group, group[0]!.glow ? UNSHADED : shading, simple && !group[0]!.glow)),
-      material: simple ? createUnlitMaterial3D({vertexColors:true}) : materialOf(group[0]!),
+      geometry: createGeometry3D({ ...arrays(group, group[0]!.glow ? UNSHADED : shading, simple && !group[0]!.glow),
+        ...(painted ? {uvs: brushUV(group)} : {}) }),
+      material: simple ? createUnlitMaterial3D({vertexColors:true}) : materialOf(group[0]!, painted),
       joint: group[0]!.joint
     }));
     const triangles = parts.reduce((sum, part) => sum + part.points.length / 9, 0);

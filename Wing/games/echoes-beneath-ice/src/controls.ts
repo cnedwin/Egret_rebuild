@@ -3,7 +3,7 @@ import {state as live} from './state.ts';
 import {catalog,enemyMove,openingSword,sword} from './data.ts';
 import {formValue} from './forms.ts';
 import {floodPush} from './phase.ts';
-import {compactLandscape,guideDevice,guidedStep,guardCue,primaryAction,shotArrival} from './duelGuide.ts';
+import {compactLandscape,guideDevice,guidedStep,guardCue,primaryAction,shotArrival,type RiposteCue} from './duelGuide.ts';
 import { moveFromCamera,projectGuide,ultimateInput, type GuideDevice,type GuideHeading } from './actionBindings.ts';
 import type { Play3DGame } from '@egret/3d';
 import type { Sprite as UiSprite } from '@egret/2d';
@@ -157,7 +157,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         if(action==='guard')return s.frame+1<s.guardReady?'waitGuard':'';
         if(action==='dodge')return s.frame+1<s.dodgeReady?'waitDodge':s.stamina<p.dodgeCost?'lowStamina':'';
         if(action==='heavy' && canExecute(s))return '';
-        if(guardTarget && !(action==='light' && s.riposteBonusDamage>0))return 'releaseGuard';
+        if(guardTarget && !(action==='light' && s.riposteBonusDamage>0 && s.frame<s.riposteUntil))return 'releaseGuard';
         const chain=s.frame+1<=s.chainUntil?sword(s.lastNode):undefined;
         const move=sword((action==='heavy'?chain?.nextHeavy:chain?.nextLight)??'')??openingSword(action);
         return s.stamina+1e-8<Math.max(0,move.cost+formValue(s,'cost',move.id))?'lowStamina':'';
@@ -306,12 +306,12 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         }
     });
     let guide:GuideHeading|undefined;
-    function present(bearing:number,state=live){
+    function present(bearing:number,state=live,counter?:RiposteCue){
         layer.visible=state.campaignStage==='duel' && state.outcome==='playing';
         const canMove=state.campaignStage==='duel' && state.outcome==='playing' &&
             state.bossStage!=='execution' && state.bossStage!=='submerged' &&
             state.comboNode==='idle' && (state.defenseMode==='idle'||state.defenseMode==='guard');
-        const primary=options.front?undefined:primaryAction(state)??(canMove?(guardTarget?'guard':'stick'):undefined);
+        const primary=options.front?undefined:primaryAction(state,counter)??(canMove&&counter?.kind!=='rest'?(guardTarget?'guard':'stick'):undefined);
         const defense=primary==='guard' && guardCue(state);
         stickFaces.show(primary==='stick'||primary==='hold');
         const threatened=state.bossStage==='windup'||state.bossStage==='active';
@@ -330,7 +330,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         arrow.visible=primary==='stick'||primary==='dodge';
         guide=arrow.visible?projectGuide(guidedStep(state),bearing):undefined;
         if(guide){
-            arrow.scaleX=arrow.scaleY=primary==='dodge'?1.22:1;
+            arrow.scaleX=arrow.scaleY=primary==='dodge'||counter?.kind==='step'?1.22:1;
             arrow.rotation=guide.rotation;
         }
         const queued=state.queuedNode?sword(state.queuedNode)?.kind:undefined;
@@ -350,7 +350,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             halo.visible=leading || guarding || buffered;
             halo.alpha=buffered||pulse?1:leading?.88:.72;
             const calm=wing.settings.values.calm||game.reducedMotion;
-            halo.scaleX=halo.scaleY=pulse?(calm?1.18:1.12+.12*Math.cos(state.bossActionFrame*.8)):1;
+            halo.scaleX=halo.scaleY=leading&&counter?.kind==='ready'?1.18:pulse?(calm?1.18:1.12+.12*Math.cos(state.bossActionFrame*.8)):1;
             label.color=leading?wing.ui.tokens.palette.onPrimary:wing.ui.tokens.palette.onSecondary;
             const on = held(spec.id) || (spec.id === 'guard' ? guardTarget : edges.has(spec.id));
             // A key that cannot act keeps its disc: only its picture and words dim, still legible over bright ice.

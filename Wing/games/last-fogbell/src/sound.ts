@@ -8,6 +8,9 @@ import { state } from './state.ts';
 
 // 两种木敲、两种簧击与失谐铜泛音构成整套港区声纹，音量由 Wing 设置统管。
 const recipes: Record<string, SfxRecipe> = {
+  cable:[{wave:'noise',from:1580,to:220,seconds:.075,volume:.32,decay:6},
+    {wave:'triangle',from:805,to:540,seconds:.115,volume:.3},
+    {wave:'saw',from:68,to:154,seconds:.37,volume:.13,noise:.32}],
   dry:{wave:'triangle',from:1280,to:270,seconds:.038,volume:.27,decay:7},
   lift:[{wave:'noise',from:740,to:180,seconds:.15,volume:.19},{wave:'triangle',from:132,to:62,seconds:.68,volume:.35,noise:.2}],
   clockTick:[{wave:'noise',from:1230,to:390,seconds:.026,volume:.23},{wave:'triangle',from:705,to:430,seconds:.066,volume:.22,decay:7}],
@@ -201,7 +204,7 @@ export function createStreetAudio(game: Play3DGame, wing: WingContext<Play3DGame
       const name = event.type==='shot'?content.weapon.shotSound:event.type==='guardstep'&&event.kind?(enemyKind(event.kind).stepSound??'guardstep'):event.type==='reload'&&event.kind==='ready'?'lock':event.type;
       if (!recipes[name]||fieldPaused) return;
       // 随身动作使用近身声效，街面声源保留方位。
-      if(['take','pack','reload','lock','roll','hurt','dry','selector'].includes(name)){
+      if(['take','pack','reload','lock','roll','hurt','dry','selector','cable'].includes(name)){
         game.sfx.play(name,{volume:.78});
         return;
       }

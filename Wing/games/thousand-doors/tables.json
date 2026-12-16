@@ -1686,7 +1686,19 @@
       {
         "id": "rowSalute",
         "zh": "{n}响 · 满街开花",
-        "en": "{n} chimes · Sky in bloom"
+        "en": "{n} chimes · Sky in bloom",
+        "beatZh": "敲鼓",
+        "beatEn": "Drum",
+        "setZh": "已定",
+        "setEn": "Locked",
+        "listenZh": "第 {n} 响鼓亮，敲鼓打近门排",
+        "listenEn": "At {n}, tap the drum for the front row",
+        "practiceZh": "敲鼓试手 · 多排时能改打近门排",
+        "practiceEn": "Try it · The drum targets the front row",
+        "chooseZh": "敲鼓打近门排 · 不敲照常开花",
+        "chooseEn": "Tap for the front row · Skip for auto",
+        "lockedZh": "金线已定 · 第 {n} 响掀起近门排",
+        "lockedEn": "Front row locked · Salute at {n}"
       },
       {
         "id": "bossVitals",

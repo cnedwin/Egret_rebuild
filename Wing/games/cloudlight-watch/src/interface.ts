@@ -8,6 +8,19 @@ export { interfaceTheme, ink, ivory, muted, amber, blue } from './uiTheme.ts';
 
 export function panel(g: Game, x: number, y: number, width: number, height: number, color = ink, opacity = .95) {
     const box = g.rect(x + width / 2, y + height / 2, width, height, color, g.ui);
+    // Draw only the long plates. Short bars also use panel() for fills and selection.
+    if (color === ink && width >= 300 && height >= 55) {
+        const left = -width / 2, top = -height / 2, right = -left, bottom = -top;
+        const p = box.graphics.clear();
+        p.beginLinearGradientFill(left, top, right, bottom, [
+            {offset: 0, color: 0x12415d}, {offset: .54, color: ink}, {offset: 1, color: 0x07192f}
+        ]).moveTo(left, top).lineTo(right - 12, top).lineTo(right, top + 12)
+            .lineTo(right, bottom).lineTo(left + 12, bottom).lineTo(left, bottom - 12).endFill();
+        p.lineStyle(1, 0xffdc91, .84).moveTo(left + 3, top + 2)
+            .lineTo(right - 13, top + 2).lineTo(right - 2, top + 13);
+        p.lineStyle(1, 0x8cdae7, .65).moveTo(left + 2, bottom - 12)
+            .lineTo(left + 13, bottom - 2).lineTo(left + 63, bottom - 2);
+    }
     box.alpha = opacity;
     return box;
 }

@@ -1,9 +1,11 @@
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { content, countText } from '../data.ts';
+import { paperImpact } from '../paper-beats.ts';
 import { corridorReady } from '../rules.ts';
 import { state } from '../state.ts';
 import { uiFont } from './street.ts';
+import { mountBellows, mountVane } from './chime-cuts.ts';
 
 const amber=0xffb94d, ivory=0xffe9a5;
 
@@ -26,6 +28,10 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
         .lineTo(half-tip,tip).lineTo(0,0).endFill().beginFill(amber).drawCircle(0,0,3).endFill();
     }
   });
+  const vane=mountVane(game);
+  const bellows=mountBellows(game);
+  const vaneHeight=vane.scaleY;
+  let vaneAge=1;
   const etching=game.sprite();
   const mouth=game.sprite();
   const readout=game.sprite(undefined,game.ui);
@@ -47,7 +53,7 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
     const y=c.bottom-(i+.5)*(c.bottom-c.top)/steps;
     etching.graphics.lineStyle(1.4,rowColor,.58).moveTo(railX,y).lineTo(railX+sign*(i%4===3?9:5),y);
   }
-  function update(elapsed:number,onTarget:boolean,contact:number,guided:boolean,finishing:boolean) {
+  function update(elapsed:number,onTarget:boolean,contact:number,guided:boolean,finishing:boolean,pressure:number,dt:number) {
     wheel.rotation=state.rotorAngle;
     const flight=!!state.shot;
     shade.visible=flight;
@@ -58,6 +64,12 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
     const available=corridorReady();
     const braces=mouth.graphics;
     const selected=available && onTarget;
+    vane.rotation=wheel.rotation;
+    const dent=game.reducedMotion?0:paperImpact(vaneAge);
+    vane.scaleY=vaneHeight*(1-.19*dent);
+    vane.alpha=flight?.48+.3*Math.max(0,dent):.86;
+    vaneAge+=dt;
+    bellows(dt,pressure,selected&&!flight,guided,available);
     const bright=available||guided||finishing;
     const color=bright?amber:0xa39179;
     const pulse=game.reducedMotion?1:.86+.14*Math.sin(elapsed*4.2);
@@ -87,5 +99,5 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
       available?w.text('corridorReady'):countText(w,'corridorCooling',{n:Math.max(0,state.corridorReadyTurn-state.turn)});
     if(words!==lastWords){caption.text=words;lastWords=words;}
   }
-  return {update,wheel};
+  return {update,wheel,strikeVane(){vaneAge=0;}};
 }

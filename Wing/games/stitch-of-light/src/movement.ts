@@ -1,5 +1,6 @@
 import { content, type Level, type Shuttle, type TileQuery } from './data.ts';
 import { talentStats } from './talents.ts';
+import { canLift, castTicks, eave, maxLiftTicks, tension } from './silk-lift.ts';
 import { ventDrift } from './wind.ts';
 import type { Body, GameState } from './state.ts';
 import type { Input, FrameEvent } from './rules.ts';
@@ -34,15 +35,29 @@ export function movePlayer(s: GameState, level: Level, tile: TileQuery, input: I
   } else if (p.coyote <= 1e-8) {
     p.jumpsRemaining = Math.min(1, p.jumpsRemaining);
   }
-  if (axis && !p.dodgeTime) p.facing = Math.sign(axis);
+  if (p.liftTick) {
+    if (p.jumpBuffer > 0 || input.down) delete p.liftTick;
+    else p.liftTick++;
+  }
+  if (axis && !p.dodgeTime && !p.liftTick) p.facing = Math.sign(axis);
   if (dodgePress && p.dodgeCooldown <= 0 && (p.grounded || !p.airDodgeUsed)) {
+    if (p.facing > 0 && !p.jumpBuffer && !input.down && canLift(s, level)) p.liftTick = 1;
     p.dodgeDirection = p.facing;
     p.dodgeTime = content.rules.dodge.dodgeTime;
     p.dodgeCooldown = stats.dodgeCooldown;
     p.airDodgeUsed = !p.grounded;
-    events.push({type:'dodge', x:p.x, y:p.y, id:'player'});
+    events.push({type:'dodge', x:p.x, y:p.y, id:'player', kind:p.liftTick ? 'thread' : undefined});
   }
-  p.vx = p.dodgeTime > 0 ? p.dodgeDirection * content.rules.dodge.dodgeSpeed
+  if (p.liftTick) {
+    tension(p, level, axis, DT);
+    if (p.liftTick === castTicks + 1) {
+      p.dodgeTime = 0;
+      p.jumpsRemaining = Math.min(1, p.jumpsRemaining);
+      p.coyote = 0;
+      p.airDodgeUsed = true;
+      events.push({type:'taut', ...eave(level), id:level.secret.id});
+    }
+  } else p.vx = p.dodgeTime > 0 ? p.dodgeDirection * content.rules.dodge.dodgeSpeed
     : toward(p.vx, axis * stats.speed, DT * (axis ? m.accel : m.brake) * (p.grounded ? 1 : m.airControl));
   const oldRide = s.ridingMechanismId, shuttles = level.shuttles ?? [];
   const carrier = shuttles.find(shuttle => shuttle.id === oldRide);
@@ -62,7 +77,7 @@ export function movePlayer(s: GameState, level: Level, tile: TileQuery, input: I
     p.coyote = 0;
     p.jumpBuffer = 0;
   }
-  const oldY = p.y;
+  const oldY = p.y, beforeSweep = p.vx;
   // Horizontal carry goes through the same solid wall sweep, without adding momentum every tick.
   const drift = carrier && wasGrounded ? (shuttleAt(carrier, s.elapsed).x - shuttleAt(carrier, s.elapsed - DT).x) / DT : 0;
   p.vx += drift;
@@ -90,6 +105,15 @@ export function movePlayer(s: GameState, level: Level, tile: TileQuery, input: I
     p.airDodgeUsed = false;
     if (!wasGrounded) events.push({type:'land', x:p.x, y:p.y, id:'player'});
   } else if (!wasGrounded) p.coyote = Math.max(0, p.coyote - DT);
+  if (p.liftTick) {
+    const pulling = p.liftTick > castTicks;
+    if ((beforeSweep && !p.vx) || (pulling && (p.grounded || !p.vy)) || p.liftTick >= maxLiftTicks) {
+      delete p.liftTick;
+    } else if (pulling && p.y <= eave(level).deck - 20) {
+      delete p.liftTick;
+      events.push({type:'unhook', x:p.x, y:p.y, id:level.secret.id});
+    }
+  }
   if (p.dodgeTime > 0 && !p.vx) p.dodgeTime = 0;
 }
 

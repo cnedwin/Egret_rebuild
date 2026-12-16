@@ -1,3 +1,5 @@
+import { signalStall } from './scenes/street.ts';
+import { liftLid } from './scenes/steamer.ts';
 import { playScore } from './score.ts';
 import { feel } from './content.ts';
 import { lightTheQuay } from './scenes/fireworks.ts';
@@ -24,7 +26,8 @@ export function flyCoins(game:PlayGame, wing:WingContext, gold:number, x:number,
   if (gold<=0) return;
   game.sfx.play('coin');
   wing.juice.popup(x,y,'+'+gold,{color:0xffce68,size:18,rise:22});
-  const count=game.reducedMotion ? 1 : Math.min(4,gold);
+  if(game.reducedMotion || wing.settings.values.calm)return;
+  const count=Math.min(4,gold);
   const seconds=feel('coinFlight');
   for (let i=0;i<count;i++) {
     const coin=wing.slot2d('ui-coin',{x,y,width:18,height:18,layer:game.ui,fallbackDraw:()=>{}});
@@ -44,14 +47,22 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
     return;
   }
   const point=Number.isInteger(result.to) ? cellCenter(result.to!,data.board) : STALL_POINT;
+  const calm=game.reducedMotion || wing.settings.values.calm;
   switch (result.kind) {
     case 'merge': {
       const tier=data.items[result.item!].tier;
       const center=data.board.x+data.board.columns*data.board.cellWidth/2;
       const pan=.55*(point.x-center)/(center-data.board.x);
       game.sfx.play('merge',{pitch:1+(tier-2)*.06,pan});
-      if(!game.reducedMotion) game.burst(point.x,point.y,{color:0xffce75,count:10,speed:48,life:.32,size:2});
-      wing.juice.popup(point.x,point.y-12,wing.text('dishTier',{n:tier}),{color:0x793113,size:17,rise:34});
+      const dish=data.items[result.item!], basket=tier>=data.displayTier;
+      if(!calm){
+        liftLid(game,wing,data,point,basket,pan);
+        if(basket)signalStall(game,data.chains[dish.chain].stall);
+      }
+      const top=point.y-data.board.y<data.board.cellHeight;
+      const y=top?point.y+52:point.y-21;
+      wing.juice.popup(Math.min(362,Math.max(88,point.x)),y,basket?dish[wing.language]:wing.text('dishTier',{n:tier}),
+        {color:0x642804,size:17,rise:calm?0:top?15:32});
       wing.emitEvent('hit','merge',{tier});
       const count=mergeBlooms(data,result);
       if (count>0) lightTheQuay(game,wing,data,point,count);
@@ -72,14 +83,15 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       break;
     case 'generate':
       game.sfx.play(data.generators[data.chains[data.items[result.item!].chain].generator].sound);
-      game.burst(point.x,point.y,{color:0xf2e7c5,count:6,speed:30,life:.25,size:2});
+      if(!calm)game.burst(point.x,point.y,{color:0xf2e7c5,count:6,speed:30,life:.25,size:2});
       break;
     case 'stock': {
       game.sfx.play('display');
       const stallId=data.chains[data.items[result.item!].chain].stall;
       const pos=data.street.stalls.find(s=>s.id===stallId);
       const x=pos?.x??STALL_POINT.x, y=pos?50+pos.y:STALL_POINT.y;
-      if(!game.reducedMotion && !wing.settings.values.calm && result.from!==undefined) {
+      if(!calm && result.from!==undefined) {
+        signalStall(game,stallId);
         // One short delivery arc for a committed display action. The stall
         // already owns the dish even if the scene closes halfway through it.
         const start=cellCenter(result.from,data.board);
@@ -94,11 +106,33 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       wing.emitEvent('milestone','stock');
       break;
     }
-    case 'deliver':
+    case 'deliver': {
       game.sfx.play('serve');
-      flyCoins(game,wing,result.gold || 0,348,195);
-      wing.juice.popup(224,199,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0x98dfb6,size:15,rise:24});
+      const stall=data.street.stalls.find(s=>s.id===result.stall);
+      if(stall && wing.scenes.current==='market' && !calm){
+        signalStall(game,stall.id);
+        // Only animate the squares the ticket actually took. The handoff,
+        // payment and save are already complete if a page opens mid-flight.
+        for(const [i,{cell,item}] of (result.served??[]).slice(0,4).entries()){
+          const start=cellCenter(cell,data.board);
+          const plate=wing.slot2d(data.items[item].slot,{
+            ...start,layer:game.ui,width:45,height:42,fallbackDraw:()=>{}
+          });
+          plate.touchEnabled=false;
+          game.tween(plate).wait(.032*i)
+            .to({x:(start.x+stall.x)/2+18*(i%2?1:-1),y:start.y-(start.y-stall.y-30)*.64},.14,'quadOut')
+            .to({x:stall.x-10,y:50+stall.y-5,scaleX:.36,scaleY:.36,alpha:.65},.12,'quadIn')
+            .call(()=>{
+              if(plate.isDisposed)return;
+              game.remove(plate);
+              if(i===0 && wing.scenes.current==='market')game.sfx.play('stamp',{pitch:1.22,volume:.52});
+            });
+        }
+      }
+      flyCoins(game,wing,result.gold || 0,348,153);
+      wing.juice.popup(224,166,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0x98dfb6,size:15,rise:calm?0:16});
       break;
+    }
     case 'selectOrder': case 'selectChain': case 'guide': game.sfx.play('tap'); break;
     default: game.sfx.play('place');
   }

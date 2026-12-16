@@ -1,6 +1,6 @@
 import type { WingContext } from '@egret/wing/runtime';
 import { bondRules, cards, elementRules, type Card } from '../data.ts';
-import type { CardPreview } from '../rules.ts';
+import type { CardPreview, forecastCast } from '../rules.ts';
 import type { Fighter } from '../state.ts';
 
 export function elementName(w: WingContext, elem: number) {
@@ -61,4 +61,36 @@ export function bondHint(w: WingContext, who: Fighter, card?: Card) {
   if (tag === origin.to) return mark(origin.from)+' → '+mark(origin.to)+' · '+(en ? origin.en : origin.zh)+' −'+origin.discount;
   if (tag === chain.to) return mark(chain.from)+' → '+mark(chain.to)+' · '+chainHint;
   return '';
+}
+
+/** Describe the resolved effects, including caps, blocked hits and retaliation, without quoting base damage. */
+export function castReadout(w:WingContext, card:Card, who:Fighter, foe:Fighter, cast:ReturnType<typeof forecastCast>) {
+  const p=cast.preview, en=w.language==='en';
+  const main:string[]=[], extras:string[]=[];
+  const range=(a:number,b:number)=>a+' → '+b;
+  const name=en?card.en:card.zh;
+  const remaining=who.energy[card.elem]-p.cost;
+  const fee=remaining<0 ? shortage(w,card.elem,-remaining) :
+    elementName(w,card.elem)+' '+range(who.energy[card.elem],remaining)+' (−'+p.cost+')';
+  if(card.hits) {
+    main.push(w.text('damage')+' '+hitTotal(p));
+    main.push((en?'Foe HP ':'敌方生命 ')+range(foe.hp,cast.target.hp));
+  }
+  for(const {kind,side,value} of cast.effects) {
+    if(kind==='damage' && side==='player') extras.unshift((en?'You −':'我方 −')+value);
+    if(kind==='absorb' && side==='player') extras.push((en?'Your ward −':'我方盾 −')+value);
+    if(kind==='heal') extras.push((en?'Heal +':'回血 +')+value);
+    if(kind==='pierce') extras.push(w.text('armorBreak')+' '+value);
+    if(kind==='growth') extras.push(w.text('growth')+' +'+value);
+    if(kind==='block' || kind==='counter' || kind==='chill') {
+      const key=kind==='block'?'shield':kind;
+      (card.hits ? extras : main).push(w.text(key)+' +'+value);
+    }
+  }
+  if(card.targets && cast.actor.hp && cast.target.hp)
+    extras.push((en?'Turn to water ×':'化水 ×')+card.targets);
+  if(!card.hits && !main.length) main.push(en?'No increase':'状态无提升');
+  if(foe.block>cast.target.block && !card.pierce) extras.push((en?'Foe ward −':'敌方盾 −')+(foe.block-cast.target.block));
+  if(!cast.actor.hp) main.push(en?'Defeat':'落败');
+  return {headline:[name,...main].join('  ·  '),fee,extras:extras.join(' · ')};
 }

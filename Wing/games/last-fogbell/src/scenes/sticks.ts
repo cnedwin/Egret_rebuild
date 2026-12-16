@@ -1,6 +1,6 @@
 import { type Game, type Wing, group, label, muted, brass, gold } from './paper.ts';
 
-import {AIM_TRIGGER,worldMouse} from '../sim/controls.ts';
+import {AIM_TRIGGER,insideControl,triggerArea,worldMouse} from '../sim/controls.ts';
 
 export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>boolean) {
   const root=group(g),touch=typeof navigator!=='undefined'&&((navigator.maxTouchPoints??0)>0||matchMedia('(pointer: coarse)').matches);
@@ -11,7 +11,7 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
       p.lineStyle(i?2:1,i?gold:brass,i?.84:.5).drawCircle(0,0,i?37*AIM_TRIGGER:33);
       for(let n=0;n<4;n++){const a=n*Math.PI/2;p.moveTo(45*Math.cos(a),45*Math.sin(a)).lineTo(51*Math.cos(a),51*Math.sin(a));}
     },root);back.x=s.x;back.y=s.y;
-    return label(g,w.text(i?'aim':'move'),s.x,i?s.y-72:s.y+56,15,muted,root,false,'center');
+    return label(g,w.text(i?'aim':'move'),s.x,i?s.y-84:s.y+56,15,muted,root,false,'center');
   });
   const handles=sticks.map(s=>{
     const knob=g.sprite(p=>p.beginFill(0x223c3e,.9).lineStyle(1,gold,.8).drawCircle(0,0,15).endFill(),root);
@@ -23,6 +23,18 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
   },root);
   const hold=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,23).lineStyle(1,0xa9f6dc).drawCircle(0,0,29),root);
   for(const cue of [bearing,hold]){cue.x=sticks[0].x;cue.y=sticks[0].y;cue.visible=false;}
+  // Mirror the bearing at the thumb. The player still supplies the aim vector.
+  const lamp=g.sprite(p=>{
+    p.lineStyle(9,0x102529).moveTo(-10,-38).lineTo(0,-48).lineTo(10,-38);
+    p.lineStyle(5,0xffbe63).moveTo(-10,-38).lineTo(0,-48).lineTo(10,-38);
+  },root);
+  const aligned=g.sprite(p=>p.lineStyle(3,0xa9f6dc).drawCircle(0,0,47),root);
+  for(const mark of [lamp,aligned]){mark.x=sticks[1].x;mark.y=sticks[1].y;mark.visible=false;}
+  function setLamp(active:boolean,angle:number,centered:boolean){
+    if(!touch)return;
+    lamp.visible=active&&!centered;aligned.visible=active&&centered;
+    if(lamp.visible)lamp.rotation=angle;
+  }
   let previousCue='';
   function setBoarding(cue:string,dx:number,dz:number){
     if(!touch)return;
@@ -52,7 +64,7 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
     }
     if(!enabled||e.pointerType==='mouse'||w.pause.paused||w.scenes.current!=='mission')return;
     const p=point(e);
-    if(Math.abs(p.x-608)<=50.5&&Math.abs(p.y-318)<=38){triggerFinger=e.pointerId;capture(e);return;}
+    if(insideControl(p,triggerArea)){triggerFinger=e.pointerId;capture(e);return;}
     if(overButton(p))return;
     const s=sticks.find(s=>s.id===-1&&Math.hypot(p.x-s.x,p.y-s.y)<=64);
     if(s){s.id=e.pointerId;capture(e);move(e);}
@@ -79,5 +91,5 @@ export function glassControls(g:Game,w:Wing,overButton:(p:{x:number;y:number})=>
     manualMode=manual;
     legends[1].text=w.text(manual?'aimHold':'aim');
   }
-  return {touch,mouse,resetAll,setManual,setBoarding,get firing(){return enabled&&triggerFinger!==-1;},left:sticks[0],right:sticks[1],dispose,show(show:boolean){enabled=touch&&show;root.visible=enabled;resetAll();}};
+  return {touch,mouse,resetAll,setManual,setBoarding,setLamp,get firing(){return enabled&&triggerFinger!==-1;},left:sticks[0],right:sticks[1],dispose,show(show:boolean){enabled=touch&&show;root.visible=enabled;resetAll();}};
 }

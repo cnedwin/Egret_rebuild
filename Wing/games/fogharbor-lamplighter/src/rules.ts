@@ -1,4 +1,5 @@
 import { bindVoyage, data, enemyOf } from './data.ts';
+import { borrowFire, litCount, beacons } from './beacons.ts';
 import { fire, releaseEvolvedFirst } from './combat.ts';
 import { advanceEvolution, beginPresentation, blocksDraft, finishGalaxy, flyStar } from './evolutions.ts';
 import { draft } from './drafting.ts';
@@ -16,7 +17,7 @@ import { state, migrateCareer, initialLootSeed, forecastBossHp, pendingDraftSave
 export interface CombatEvent extends Point {
   type:'attack'|'hit'|'kill'|'hurt'|'gem'|'level'|'wave'|'end'|'impact'|'return'|'tide'|'formation'|'windup'|'hostileShot'
     |'encounterWarning'|'encounterStart'|'specialWindup'|'specialStrike'|'belly'|'bag'
-    |'evolutionStart'|'evolutionFirst'|'evolutionEnd'|'pulseWindup'|'pulseRelease'|'pulseHit'|'pulseEnd'|'galaxyEnd'|'downed';
+    |'evolutionStart'|'evolutionFirst'|'evolutionEnd'|'pulseWindup'|'pulseRelease'|'pulseHit'|'pulseEnd'|'galaxyEnd'|'downed'|'beacon';
   fromX?:number; fromY?:number; targetId?:number; value?:number; weapon?:string; enemy?:string;
   evolution?:string;castId?:number;pickup?:string;
 }
@@ -27,6 +28,7 @@ export function createVoyage(seed:number, voyage:number):Run {
   const starter = data.character.starter;
   const r:Run = {
     characterId:data.character.id,mapId:data.map.id,movingSeconds:0,
+    litAt:[0,0,0],ember:false,
     reviveUsed:false,reviveProtectionLeft:0,
     id:seed + '-' + voyage, seed, rng:seed >>> 0, nextId:1,
     lootRng:initialLootSeed(seed),nextLootId:-1,xpRemainder:0,campRanks:{...state.career.campRanks},
@@ -121,11 +123,13 @@ function collect(r:Run,dt:number,wall:number,pickRadius:number,xpFactor:number,e
     if(gem.flight?flyStar(r,gem,wall):reachesKeeper(r,gem,dt,pickRadius)) {
       const scaled=gem.value*xpFactor+r.xpRemainder,credited=Math.floor(scaled+1e-9);
       r.xpRemainder=Math.max(0,scaled-credited);r.xp+=credited;r.picked+=credited;
+      if(!r.ember && litCount(r)<beacons.length)r.ember=true;
       if(gem.flight && r.galaxy?.castId===gem.flight.cast)r.galaxy.credited+=credited;
       events.push({type:'gem',x:gem.x,y:gem.y,value:credited,targetId:gem.id,castId:gem.flight?.cast});
       recycleDrop(r,gem);
     } else r.gems[write++]=gem;
   }
+  if(write!==r.gems.length)borrowFire(r,events);
   r.gems.length=write;
   write=0;
   for(const bag of r.bags) {
@@ -178,6 +182,7 @@ function tick(r:Run,dt:number,move:Point,events:CombatEvent[]):void {
   updateTide(r,events);
   const before=r.distanceWalked;
   walk(r,move,dt,stats.walkSpeed);
+  borrowFire(r,events);
   if(data.character.movingBonus>0)
     r.movingSeconds=(move.x || move.y) && r.distanceWalked>before+1e-8?r.movingSeconds+dt:0;
   scheduleEncounters(r,from,events);

@@ -5,10 +5,12 @@ import { createParticleEmitter, type ParticleEmitter } from '@egret/engine/parti
 import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import type { Bill, ScoreStep } from '../state.ts';
-import { scoreRecital, type RecitalBeat } from '../recital.ts';
+import { poemFrame, scoreRecital, type RecitalBeat } from '../recital.ts';
 import { scoreTone, sfx } from '../sound.ts';
 import { text as phrase } from '../words.ts';
-import { folioStrip } from './chapter-paper.ts';
+import { writingCrane } from './river-crane.ts';
+import { cardOf } from './desk-art.ts';
+import { paintScroll } from './poem-scroll.ts';
 
 export interface ScoreAnchor { id: string; x: number; y: number; node?: DisplayObject }
 export interface ScoreShowOptions {
@@ -20,6 +22,7 @@ export interface ScoreShowOptions {
   bloomMultiplier: number;
   pattern: string;
   verse: string;
+  verseId: string;
   onBeat?: (subtotal: number) => void;
   onDone: () => void;
 }
@@ -122,9 +125,20 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
   const stamps = new Map<number, Sprite>();
   const strokes: { node: Sprite; x: number; y: number; age: number; color: number }[] = [];
   const calm = () => wing.settings.values.calm || game.reducedMotion;
-  let poem: Sprite | undefined;
+  // The fifth seal can start at x=301 with a rotated half-width of 40.
+  // Mirror the perch below the target and keep even the longest branch clear.
+  const branch = writingCrane(game,ledger,413,246,opts.sealAnchors.length>=4 ? -.32 : -.4);
+  const written: ReturnType<typeof cardOf>[] = [];
+  // Prepare the borrowed slip art while the strings are sounding. No decode
+  // or animation callback gates settlement, and a losing hand builds none of it.
+  const paper = won ? game.sprite(g => {
+    g.beginFill(0x102122,.95).drawRect(0,253,450,201).endFill()
+      .beginFill(0xeed8ac).drawRect(23,209,404,244).endFill();
+  }, ledger) : undefined;
+  if (paper) paper.visible = false;
+  const scroll = paper && paintScroll(game,wing,paper,opts.verse,bill.cardIds,opts.verseId);
   let reveal: Sprite | undefined;
-  let paper: Sprite | undefined;
+  let opened = false;
   let flame: Sprite | undefined;
   let charMask: Sprite | undefined;
   let leftEdge = 0;
@@ -231,6 +245,12 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       n.renderEffect = { glow: { color: colors.gold, blur: 5, strength: 2.6, alpha: .85 } };
     }
     const isSeal = step.kind === 'seal';
+    if (isSeal) branch.rustle();
+    else if (step.cardId) {
+      written.push(cardOf(step.cardId));
+      branch.set(written);
+      branch.tick(0,calm());
+    }
     if (!calm()) strokes.push({ node: game.sprite(undefined, root), x: a.x, y: a.y - 21,
       age: 0, color: isSeal ? 0xe77e53 : colors.gold });
     if (isSeal) {
@@ -288,38 +308,38 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     formula.visible = false;
     status.visible = false;
     tally.visible = false;
-    poem = game.sprite(undefined, ledger);
-    paper = game.sprite(g => {
-      g.beginFill(0xeed8ac).moveTo(39, 211).lineTo(95, 210).lineTo(155, 212).lineTo(241, 209)
-        .lineTo(323, 211).lineTo(412, 209).lineTo(408, 249).lineTo(344, 247).lineTo(243, 250)
-        .lineTo(180, 248).lineTo(88, 250).lineTo(42, 248).endFill();
-      g.lineStyle(1, 0xad6b3a, .55).moveTo(51, 245).lineTo(401, 244);
-    }, poem);
-    // The folio as a nine-slice, so its corners keep their shape on so thin a strip.
-    folioStrip(game, wing, paper, 225, 230, 368, 39);
-    // 英译按词分成两行，避免把七言诗的长译文缩成手机上无法读的小字。
-    const words = opts.verse.split(' ');
-    let splitAt = 0;
-    if (wing.language === 'en' && opts.verse.length > 40) {
-      for (let i = 1; i < words.length; i++)
-        if (Math.abs(words.slice(0, i).join(' ').length - opts.verse.length / 2) <
-            Math.abs(words.slice(0, splitAt).join(' ').length - opts.verse.length / 2)) splitAt = i;
+    branch.root.visible = false;
+    if (paper) {
+      paper.visible = true;
+      reveal = game.sprite(g=>{
+        g.beginFill(0xac3d0c,.84).moveTo(0,210).lineTo(-5,224).lineTo(1,248)
+          .lineTo(-3,269).lineTo(2,301).lineTo(-5,339).lineTo(1,358)
+          .lineTo(-6,397).lineTo(0,432).lineTo(-1,452).lineTo(4,452).lineTo(3,210).endFill()
+          .lineStyle(2,0xffd879,.93).moveTo(1,211).lineTo(0,247)
+          .lineTo(2,310).lineTo(-2,390).lineTo(1,452);
+      },ledger);
+      // Clip the entire folio once. A moving polygon mask intersects every painted slip,
+      // mountain and feather on each tick. A narrow, independent scorch keeps the rough edge.
+      paper.clipRect={x:0,y:207,width:1,height:248};
     }
-    const lines = splitAt ? [words.slice(0, splitAt).join(' '), words.slice(splitAt).join(' ')] : [opts.verse];
-    const lettering = game.sprite(undefined, paper);
-    lettering.renderEffect = { outline: { color: 0xffbd51, width: 1, alpha: 1 } };
-    lines.forEach((line, i) => text(line, 225, lines.length === 1 ? 229 : 221 + i * 16,
-      wing.language === 'zh' ? 26 : 15, 0x4f2819, lettering));
-    reveal = game.sprite(undefined, poem);
-    paper.mask = reveal;
   }
 
-  function revealPoem(t: number): void {
-    if (!reveal) return;
-    if (calm()) {
+  function revealPoem(ageMs: number, durationMs: number): void {
+    if (!paper || !reveal || !scroll) return;
+    const quiet=calm();
+    if (opened) {
+      scroll.fly(1,elapsed-(verseVisibleSince??elapsed),quiet);
+      return;
+    }
+    const {fire:t, unfurled} = poemFrame(ageMs,durationMs,quiet);
+    scroll.fly(unfurled,0,quiet);
+    if (unfurled === 1) {
+      opened = true;
       if (flame) flame.visible = false;
       forTarget.visible = false;
-      reveal.graphics.clear().beginFill(0xffffff).drawRect(24,203,400,52).endFill();
+      reveal.visible = false;
+      paper.clipRect = undefined;
+      sfx(game, 'win');
       return;
     }
     // 火从分数字脚向目标分窜过去，再沿下一行的纸纤维行走。内外两层火舌共一条根线。
@@ -355,12 +375,13 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
         } else forTarget.visible = false;
       }
     }
-    const x = 35 + 382 * Math.max(0, Math.min(1, (t - .13) / .47));
-    reveal.graphics.clear().beginFill(0xffffff).moveTo(24, 203).lineTo(x, 203)
-      .lineTo(x - 6, 216).lineTo(x + 3, 225).lineTo(x - 2, 233).lineTo(x + 5, 255)
-      .lineTo(24, 255).endFill();
-    if (x - leftEdge > 10 && x < 414) {
-      burst('ember', x, 238, 3); burst('gold', x, 226, 3);
+    const x = 10 + 430 * unfurled;
+    // The incoming crane must stay inside the left margin as it passes the frame.
+    paper.clipRect={x:23,y:207,width:Math.max(1,x-23),height:248};
+    reveal.x=x;
+    reveal.visible=x>23 && x<427;
+    if (x - leftEdge > 10 && x < 420) {
+      burst('ember', x, 243, 3); burst('gold', x, 320, 3);
       leftEdge = x;
     }
   }
@@ -374,7 +395,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     bigText?.dispose();
     if (!wash.isDisposed) { wash.mask = null; wash.renderEffect = undefined; }
     maskBitmap?.dispose();
-    if (paper && !paper.isDisposed) paper.mask = null;
+    if (paper && !paper.isDisposed) paper.clipRect = undefined;
     if (charMask && !forTarget.isDisposed) forTarget.mask = null;
     if (!root.isDisposed) game.remove(root);
   }
@@ -385,6 +406,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     if (disposed || root.isDisposed || game.paused) return;
     for (const e of Object.values(emitters)) e.update(dt);
     elapsed += dt;
+    if (branch.root.visible) branch.tick(dt,calm());
     for (let i = strokes.length - 1; i >= 0; i--) {
       const stroke = strokes[i];
       stroke.age += dt;
@@ -402,8 +424,17 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
       };
       const tail = Math.max(0, t - .26);
       const from = point(tail), mid = point((t+tail)/2), end = point(t);
-      g.lineStyle(1.4,stroke.color,.7).moveTo(from.x,from.y).lineTo(mid.x,mid.y).lineTo(end.x,end.y);
-      g.beginFill(colors.paper,.94).drawEllipse(end.x-1.3,end.y-2,2.6,4).endFill();
+      // A pressure stroke along the same path as the moving score, with a split dry tail.
+      const dx=end.x-from.x, dy=end.y-from.y;
+      const width=(1+2.1*Math.sin(Math.PI*t))/Math.max(1,Math.hypot(dx,dy));
+      const nx=-dy*width, ny=dx*width;
+      g.beginFill(stroke.color,.86).moveTo(from.x,from.y)
+        .curveTo(mid.x+nx,mid.y+ny,end.x+nx,end.y+ny)
+        .lineTo(end.x-nx*.35,end.y-ny*.35)
+        .curveTo(mid.x-nx,mid.y-ny,from.x,from.y).endFill()
+        .beginFill(colors.paper,.95).moveTo(from.x-nx,from.y-ny)
+        .curveTo(mid.x,mid.y,end.x+nx*.65,end.y+ny*.65)
+        .lineTo(end.x-nx*.5,end.y-ny*.5).endFill();
     }
     if (roll < 1) {
       roll = calm() ? 1 : Math.min(1, roll + dt / .11);
@@ -443,11 +474,12 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     if (index !== recital.beats.length || elapsed < finishTime) return;
     if (won && recital.poemReadableAt !== null) {
       if (burnStarted === undefined) { burnStarted = elapsed; scorch(); }
-      const fireAge = elapsed - burnStarted;
-      revealPoem(fireAge);
+      const fireAge = (elapsed - burnStarted) * 1000;
+      const revealMs = recital.poemReadableAt - recital.settleAt;
+      revealPoem(fireAge, revealMs);
       // Measure the reading pause from the first completely uncovered frame.
       // A slow compositor must not spend the hold time catching up on the fire.
-      if (fireAge < (recital.poemReadableAt - recital.settleAt) / 1000) return;
+      if (fireAge < revealMs) return;
       verseVisibleSince ??= elapsed;
       if (elapsed - verseVisibleSince < (recital.doneAt - recital.poemReadableAt) / 1000) return;
     } else if (elapsed < recital.doneAt / 1000 + delay) return;

@@ -147,8 +147,7 @@
       "label": "六棱琥珀晶核悬在三只铜爪之间",
       "kind": "model3d",
       "rig": false,
-      "prompt": "晶莹剔透的蜜糖金晶核，三片白瓷羽翼与铜环，青瓷与黄铜叠座。",
-      "file": "assets/crystal.glb"
+      "prompt": "晶莹剔透的蜜糖金晶核，三片白瓷羽翼与铜环，青瓷与黄铜叠座。"
     },
     {
       "id": "plot",
@@ -755,8 +754,7 @@
       "label": "负山鲸",
       "kind": "model3d",
       "rig": true,
-      "prompt": "负山鲸，背生青山和松林，金眼，海蓝皮肤与象牙白的喉褶，宽胸鳍，分叉尾。整体朝前。",
-      "file": "assets/enemy-boss.glb"
+      "prompt": "负山鲸，背生青山和松林，金眼，海蓝皮肤与象牙白的喉褶，宽胸鳍，分叉尾。整体朝前。"
     },
     {
       "id": "sfx-boss",

@@ -1,9 +1,10 @@
+import { writingCrane } from './river-crane.ts';
 import { viewArt, hostArt } from './art-slots.ts';
 import type { PlayGame, PlayText, Sprite } from '@egret/2d';
 import type { WingContext, WingUiButton } from '@egret/wing/runtime';
 import { data } from '../data.ts';
 import { recitalPitch } from '../recital.ts';
-import { currentStage, currentEncounter, currentHost, currentPlayLimit, discardSelected, moveCard, moveSeal, preview, submitSelected, toggleCard } from '../rules.ts';
+import { currentStage, currentEncounter, currentHost, currentPlayLimit, discardSelected, moveCard, moveSeal, preview, previewSealMove, submitSelected, toggleCard } from '../rules.ts';
 import { checkpoint, ensureDesk, finishReceipt, isChangingScene, navigate, tutorialComplete } from '../session.ts';
 import { music, sfx } from '../sound.ts';
 import { state, type Bill } from '../state.ts';
@@ -19,7 +20,8 @@ import { cardDetail, cardName, cardOf, draftPoint, gold, hair, handPoint, ink, l
   pale, paper, paragraph, plate, seal, sealPoint, sealWidth, slip, squeeze, teal, words, type Point } from './desk-art.ts';
 
 type Kind = 'card'|'seal';
-type Piece = { kind: Kind, id: string, node: Sprite, point: Point, editId?:string, frozen?:boolean, stopInput?:()=>void };
+type Piece = { kind: Kind, id: string, node: Sprite, point: Point, editId?:string, frozen?:boolean,
+  veil?:Sprite, motion?:{stop():void}, stopInput?:()=>void };
 let active: Desk | undefined;
 
 /** Keyboard, touch and the fair autoplay policy all issue the same commands. */
@@ -51,6 +53,8 @@ class Desk {
   fee: PlayText;
   pattern: PlayText;
   forecast: PlayText;
+  branch: ReturnType<typeof writingCrane>;
+  private branchFits = false;
   amount: PlayText;
   stock: PlayText;
   private hint?: ReturnType<PlayGame['hints']>;
@@ -60,6 +64,11 @@ class Desk {
   focus?: Piece;
   hovering?: Piece;
   dragging?: Piece;
+  private draftOwner?: Sprite;
+  private sealTarget = -1;
+  private comparison: Sprite;
+  private trialScore: PlayText;
+  private difference: PlayText;
   held?: Piece;
   ignoreTapUntil=0;
   mouseOnDesk = false;
@@ -71,7 +80,7 @@ class Desk {
   spoken?: SpeechSynthesisUtterance;
   show?: ReturnType<typeof createScoreShow>;
   leaving=false;
-  get ready() { return this.wing.scenes.current==='table' && !isChangingScene() && !this.leaving && !this.show && !this.popup && !this.folio && !this.wing.pause.paused; }
+  get ready() { return !this.dragging && !this.draftOwner && this.wing.scenes.current==='table' && !isChangingScene() && !this.leaving && !this.show && !this.popup && !this.folio && !this.wing.pause.paused; }
 
   constructor(game:PlayGame, wing:WingContext) {
     this.game=game; this.wing=wing;
@@ -121,6 +130,15 @@ class Desk {
     // The form's name sits clear of the host's caption strip above it (181–205).
     this.pattern=words(game,this.hero,'',24,220,24,pale,'left',true);
     this.forecast=words(game,this.hero,'',25,243,16,gold);
+    this.branch=writingCrane(game,this.hero,446,244,-.94);
+    // Borrow the forecast row above the finger, clear of both the edict and the seal rack.
+    this.comparison=plate(game,this.hero,225,229,424,46,0x122725,.98,hair,3);
+    this.comparison.graphics.lineStyle(1,hair).moveTo(69,-15).lineTo(69,15)
+      .lineStyle(2,gold).moveTo(-205,-8).lineTo(-205,-17).lineTo(-193,-17)
+      .moveTo(205,8).lineTo(205,17).lineTo(193,17);
+    this.trialScore=words(game,this.comparison,'',-70,0,22,pale,'center',true);
+    this.difference=words(game,this.comparison,'',139,0,26,gold,'center',true);
+    this.comparison.visible=false;
     // The host leans forward on entry over the purse; the purse stays readable above the portrait.
     game.toFront(purse);game.toFront(this.fee);
     wing.slot2d('table-desk',{x:225,y:527,width:450,height:548,layer,role:'furniture',
@@ -203,30 +221,43 @@ class Desk {
   refresh() {
     this.refreshPieces('card',state.hand,this.cards);
     this.refreshPieces('seal',state.sealOrder,this.seals);
+    this.draftOwner=undefined;
     for(const d of this.drafts){d.stopDrag();this.game.remove(d.node);}
     for(const note of this.draftNotes)this.game.remove(note);
     this.draftNotes=[];
     this.drafts=[];
     const ordered=state.hand.filter(id=>state.selected.includes(id));
+    this.branch.set(ordered.map(cardOf));
     const bill=preview(), beats=bill?.steps.filter(s=>s.kind==='card');
     ordered.forEach((id,index)=>{
       const p=draftPoint(index);
       const node=slip(this.game,this.wing,this.layer,id,true,state.cardEdits[id]);
       node.x=p.x; node.y=p.y;
-      if(!this.game.reducedMotion){
+      const calm=()=>this.game.reducedMotion||this.wing.settings.values.calm;
+      let slide:{stop():void}|undefined;
+      if(!calm()){
         node.y-=4;node.alpha=.74;
-        this.game.tween(node).to({y:p.y,alpha:1},.13,'quadOut');
+        slide=this.game.tween(node).to({y:p.y,alpha:1},.13,'quadOut');
       }
-      this.game.onTap(node,()=>this.select(id),{name:cardName(this.wing,id,state.cardEdits[id])});
+      this.game.onTap(node,()=>{if(performance.now()>=this.ignoreTapUntil)this.select(id);},{name:cardName(this.wing,id,state.cardEdits[id])});
       const stopDrag=this.game.gestures(node,{drag:d=>{
-        if(!this.ready)return;
-        if(d.phase==='start')this.game.toFront(node);
+        // A draft and a seal share the desk. Only the first drag can commit a change.
+        if(d.phase==='start'){
+          if(!this.ready)return;
+          slide?.stop();node.alpha=1;
+          this.draftOwner=node;
+          this.game.toFront(node);
+        }
+        if(this.draftOwner!==node)return;
         if(d.phase==='move'||d.phase==='start') {
           node.x=p.x+d.totalX;node.y=p.y+d.totalY;
           return;
         }
-        if(d.phase==='end'&&this.placeDraft(id,p.x+d.totalX,p.y+d.totalY))return;
-        this.game.tween(node).to({x:p.x,y:p.y},.12,'quadOut');
+        this.draftOwner=undefined;
+        this.ignoreTapUntil=performance.now()+100;
+        if(d.phase==='end'&&this.ready&&this.placeDraft(id,p.x+d.totalX,p.y+d.totalY))return;
+        if(calm()||d.phase==='cancel'){node.x=p.x;node.y=p.y;}
+        else slide=this.game.tween(node).to({x:p.x,y:p.y},.12,'quadOut');
       }});
       this.drafts.push({id,x:p.x,y:p.y,node,stopDrag});
       if(currentEncounter().hasEdict && beats?.[index]){
@@ -265,6 +296,7 @@ class Desk {
       if (this.focus===p) this.focus=undefined;
       if (this.hovering===p) this.hovering=undefined;
       p.stopInput?.();
+      p.motion?.stop();
       this.game.remove(p.node); map.delete(id);
     }
     ids.forEach((id,index)=>{
@@ -275,15 +307,17 @@ class Desk {
         const node=kind==='card'?slip(this.game,this.wing,this.layer,id,false,editId):seal(this.game,this.wing,this.layer,id,ids.length);
         node.x=at.x; node.y=at.y+(this.game.reducedMotion?0:6);
         const frozen=frozenIds.includes(id);
-        if(frozen) {
+        let veil:Sprite|undefined;
+        if(frozenIds.length) {
           const small=ids.length>2, x=small?0:-39, y=small?-10:0;
-          const veil=plate(this.game,node,x,y,small?48:49,small?28:35,0x282b2a,.91,0xcca87d,2);
+          veil=plate(this.game,node,x,y,small?48:49,small?28:35,0x282b2a,.91,0xcca87d,2);
           fitLine(this.game,veil,text(this.wing,'desk_frozen'),0,0,44,15,0xffdfb2,'center',true);
         }
-        p={id,kind,node,point:at,editId,frozen}; map.set(id,p);
+        p={id,kind,node,point:at,editId,frozen,veil}; map.set(id,p);
         this.input(p);
       }
       p.point=at;
+      if(p.veil)p.veil.visible=!!p.frozen;
       const selected=kind==='card' && state.selected.includes(id);
       p.node.renderEffect=selected?{outline:{color:gold,width:2,alpha:1}}:undefined;
       this.pose(p);
@@ -291,12 +325,15 @@ class Desk {
     if(focusedId)this.focus=map.get(focusedId);
   }
 
-  pose(p:Piece) {
+  pose(p:Piece,at=p.point) {
     if(this.dragging===p) return;
-    if(this.game.reducedMotion || this.wing.autoplay){p.node.x=p.point.x;p.node.y=p.point.y;p.node.rotation=0;return;}
+    p.motion?.stop();
+    if(this.game.reducedMotion || this.wing.settings.values.calm || this.wing.autoplay){
+      p.node.x=at.x;p.node.y=at.y;p.node.rotation=0;return;
+    }
     const raised=p===this.hovering?8:p.kind==='card'&&state.selected.includes(p.id)?4:0;
     const tilt=p===this.hovering && !this.game.reducedMotion?(p.point.x<225?-3:3):0;
-    this.game.tween(p.node).to({x:p.point.x,y:p.point.y-raised,rotation:tilt},.13,'quadOut');
+    p.motion=this.game.tween(p.node).to({x:at.x,y:at.y-raised,rotation:tilt},.13,'quadOut');
   }
 
   setScore(n:number) {
@@ -305,17 +342,19 @@ class Desk {
     this.meter.scaleX=Math.max(.001,Math.min(1,n/state.target));
   }
 
-  updateHero() {
-    const over=this.hovering??this.focus;
-    const proposed=preview();
+  private describePiece(over?:Piece) {
     if(over?.kind==='card') this.stock.text=cardDetail(this.wing,over.id,state.cardEdits[over.id]);
     else if(over?.kind==='seal') {
       const item=data.seals.find(s=>s.id===over.id)!;
-      this.stock.text=localized(item,this.wing)+' · '+(this.wing.language==='zh'?item.shortZh:item.shortEn);
-      if(over.frozen)this.stock.text+=' · '+text(this.wing,'desk_frozen');
-    }
-    else this.stock.text=this.wing.text('desk_stock',{n:state.deck.length});
+      this.stock.text=localized(item,this.wing)+' · '+(this.wing.language==='zh'?item.shortZh:item.shortEn)
+        +(over.veil?.visible?' · '+text(this.wing,'desk_frozen'):'');
+    } else this.stock.text=this.wing.text('desk_stock',{n:state.deck.length});
     squeeze(this.stock,this.stock.text,310,15);
+  }
+
+  updateHero() {
+    this.describePiece(this.hovering??this.focus);
+    const proposed=preview();
     if(proposed) {
       this.pattern.text=localized(data.patterns.find(p=>p.id===proposed.patternId)!,this.wing);
       this.forecast.text=this.wing.text('desk_preview',{b:proposed.base,m:proposed.multiplier,n:proposed.total});
@@ -336,10 +375,14 @@ class Desk {
     }
     // Measured before the field is laid out: the name shrinks toward 16 and then narrows to the row's 400.
     const name=this.pattern.text, full=this.wing.language==='zh'?24:23;
-    const size=Math.min(full,Math.max(16,Math.floor(full*400/Math.max(1,measure(name,full,true)))));
+    const natural=measure(name,full,true);
+    const size=Math.min(full,Math.max(16,Math.floor(full*400/Math.max(1,natural))));
     this.pattern.size=size;
     squeeze(this.pattern,name,400,size,true);
-    squeeze(this.forecast,this.forecast.text,401,16);
+    const width=measure(this.forecast.text,16);
+    this.forecast.scaleX=Math.min(1,401/Math.max(1,width));
+    this.branchFits=Math.max(natural,width)<218;
+    this.branch.root.visible=this.branchFits && !this.comparison.visible;
   }
 
   fail(key:string) { sfx(this.game,'no'); this.wing.ui.toast(this.wing.text(key)); return false; }
@@ -448,6 +491,7 @@ class Desk {
     sfx(this.game,'submit');
     this.show=createScoreShow(this.game,this.wing,{bill,priorScore:prior,target:state.target,
       bloomMultiplier:currentEncounter().bloomMultiplier,
+      verseId:currentStage().verseId,
       verse:localized(data.verses.find(row=>row.id===currentStage().verseId)!,this.wing),
       pattern:localized(data.patterns.find(p=>p.id===bill.patternId)!,this.wing),
       cardAnchors:this.drafts,sealAnchors:Array.from(this.seals.values(),p=>({id:p.id,x:p.point.x-(state.sealOrder.length<=2?39:0),y:p.point.y-(state.sealOrder.length<=2?0:10),node:p.node})),
@@ -471,7 +515,44 @@ class Desk {
   focusMarker() {
     const p=this.focus;
     this.focusMark.visible=!!p && !this.popup && !this.show;
-    if(p) {this.focusMark.x=p.point.x;this.focusMark.y=p.point.y+(p.kind==='card'?46:28);}
+    if(p) {
+      this.focusMark.x=p.point.x;this.focusMark.y=p.point.y+(p.kind==='card'?46:28);
+      this.focusMark.scaleX=p.kind==='card'?1:Math.min(1,(sealWidth(state.sealOrder.length)-6)/80);
+    }
+  }
+
+  // Hit the fixed centres even while displaced stones slide into the proposed order.
+  private sealDestination(p:Piece,x:number,y:number) {
+    const order=state.sealOrder;
+    const reach=(sealWidth(order.length)+4)/2;
+    return order.findIndex(id=>{
+      const q=this.seals.get(id)!;
+      return q!==p && Math.abs(x-q.point.x)<reach && Math.abs(y-q.point.y)<29;
+    });
+  }
+
+  private trySeal(p:Piece,index:number) {
+    if(index===this.sealTarget)return;
+    this.sealTarget=index;
+    const trial=index<0?null:previewSealMove(p.id,index);
+    const order=trial?.order??state.sealOrder;
+    order.forEach((id,i)=>{
+      const stone=this.seals.get(id)!, slot=this.seals.get(state.sealOrder[i])!;
+      if(stone.veil)stone.veil.visible=!!slot.frozen;
+      if(stone!==p)this.pose(stone,slot.point);
+    });
+    this.describePiece(p);
+    this.focusMark.x=index<0?p.point.x:sealPoint(index,order.length).x;
+    this.comparison.visible=!!trial?.bill;
+    this.pattern.visible=this.forecast.visible=!this.comparison.visible;
+    this.branch.root.visible=this.branchFits && !this.comparison.visible;
+    if(!trial?.bill || trial.delta===null)return;
+    const {bill,delta}=trial;
+    this.trialScore.text=this.wing.text('desk_preview',{b:bill.base,m:bill.multiplier,n:bill.total});
+    this.difference.text=delta>0?'+'+delta:delta<0?'−'+(-delta):'±0';
+    this.difference.color=delta>0?0x98edc2:delta<0?0xff9979:gold;
+    squeeze(this.trialScore,this.trialScore.text,256,22,true);
+    squeeze(this.difference,this.difference.text,110,26,true);
   }
 
   input(p:Piece) {
@@ -479,36 +560,40 @@ class Desk {
     const name=p.kind==='card'?cardName(wing,p.id,p.editId):localized(data.seals.find(s=>s.id===p.id)!,wing)
       +(p.frozen?' · '+text(wing,'desk_frozen'):'');
     game.onTap(p.node,()=>{
-      if(!this.ready || this.dragging || performance.now()<this.ignoreTapUntil) return;
+      if(!this.ready || performance.now()<this.ignoreTapUntil) return;
       this.focus=p;
       if(p.kind==='card') this.select(p.id); else this.detail(p);
     },{name});
     const stopGesture=game.gestures(p.node,{
       hold:()=>{if(this.ready){this.held=p;this.detail(p);}},
       drag:d=>{
-        if(!this.ready) return;
         if(d.phase==='start') {
+          if(!this.ready)return;
+          p.motion?.stop();
           this.dragging=p; this.hovering=undefined; this.focus=p; this.focusMarker();
           game.toFront(p.node); sfx(game,'lift');
         }
         if(this.dragging!==p)return;
+        const x=p.point.x+d.totalX,y=p.point.y+d.totalY;
         if(d.phase==='start'||d.phase==='move') {
-          p.node.x=p.point.x+d.totalX; p.node.y=p.point.y+d.totalY;
-          p.node.rotation=game.reducedMotion?0:3;
+          p.node.x=x; p.node.y=y;
+          p.node.rotation=game.reducedMotion||wing.settings.values.calm?0:3;
+          if(p.kind==='seal')this.trySeal(p,this.sealDestination(p,x,y));
           return;
         }
         this.dragging=undefined;
         // A moving sprite can still be the native release target. Consume only
         // that release so it cannot select a slipped card or reopen a stone.
         this.ignoreTapUntil=performance.now()+100;
-        const point={x:p.point.x+d.totalX,y:p.point.y+d.totalY};
-        if(d.phase==='end' && p.kind==='card' && this.placeDraft(p.id,point.x,point.y))return;
-        const map=p.kind==='card'?this.cards:this.seals;
-        const target=Array.from(map.values()).find(q=>Math.abs(point.x-q.point.x)<(p.kind==='card'?54:(sealWidth(state.sealOrder.length)+4)/2) &&
-          Math.abs(point.y-q.point.y)<(p.kind==='card'?55:29));
-        if(d.phase==='end'&&target&&target!==p) {
-          const ids=p.kind==='card'?state.hand:state.sealOrder;
-          this.move(p.kind,p.id,ids.indexOf(target.id));
+        const released=d.phase==='end' && this.ready;
+        if(p.kind==='seal'){
+          const target=released?this.sealDestination(p,x,y):-1;
+          this.trySeal(p,-1);
+          if(target>=0 && this.move('seal',p.id,target))return;
+        } else if(released) {
+          if(this.placeDraft(p.id,x,y))return;
+          const target=Array.from(this.cards.values()).find(q=>Math.abs(x-q.point.x)<54 && Math.abs(y-q.point.y)<55);
+          if(target&&target!==p && this.move('card',p.id,state.hand.indexOf(target.id)))return;
         }
         this.pose(p);
       }
@@ -761,6 +846,7 @@ class Desk {
   update(dt:number) {
     if(this.leaving)return;
     if(this.show) {this.show.update(dt);return;}
+    if(!this.wing.pause.paused)this.branch.tick(dt,this.game.reducedMotion||this.wing.settings.values.calm);
     const k=this.game.keys;
     // A focused accessibility button receives its own native Enter/Space click.
     // Consuming that same key here could submit the line while selecting a slip.
@@ -772,7 +858,7 @@ class Desk {
       return;
     }
     if(!this.ready)return;
-    const hover=this.mouseOnDesk&&!this.game.pointer.down&&!this.dragging
+    const hover=this.mouseOnDesk&&!this.game.pointer.down
       ?[...this.cards.values(),...this.seals.values()].find(p=>this.game.pointer.over(p.node)):undefined;
     if(hover!==this.hovering) {
       const old=this.hovering;this.hovering=hover;
@@ -785,7 +871,6 @@ class Desk {
     if(k.pressed('d','pad:x')) {this.discard();return;}
     if(k.pressed('g','pad:back')) {this.book();return;}
     if(k.pressed('h')) {this.hostPage();return;}
-    if(this.dragging) return;
     const order=[...state.sealOrder.map(id=>this.seals.get(id)!),...state.hand.map(id=>this.cards.get(id)!)];
     let i=this.focus?order.indexOf(this.focus):-1;
     const left=k.pressed('left','arrowleft','pad:left'), right=k.pressed('right','arrowright','pad:right');

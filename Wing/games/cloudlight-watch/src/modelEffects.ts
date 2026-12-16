@@ -1,4 +1,5 @@
 import { createGeometryBuilder3D, createBoxGeometry3D, createSphereGeometry3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, Mesh3D, InstancedMesh3D, type Geometry3D } from '@egret/3d';
+import type { SitePreview } from './sitePreview.ts';
 import type { Content } from './content.ts';
 import type { Game } from './data.ts';
 import { capePennants } from './islandTerrain.ts';
@@ -127,6 +128,86 @@ export function rangeMarkers(g:Game) {
             const a=i*Math.PI/16,half=(-a-Math.PI/2)/2;
             mesh.setTransformAt(i,[radius*Math.cos(a),0,radius*Math.sin(a)],[0,Math.sin(half),0,Math.cos(half)]);
         }
+    };
+}
+
+// One unlit instance stream per signal. The dark enamel border stays visible on
+// sunlit paving. Forward chevrons point at the crystal, paired bars link allies.
+export function signalPaths(g: Game, c: Content) {
+    const routes = Object.values(c.routes);
+    const capacity = routes.reduce((n, road) => n + road.lengths.reduce((k,d) => k + Math.ceil(d),0), 0);
+    function batch(link: boolean, count: number) {
+        const geometry = effectGeometry(link?'signal-link':'signal-lane', p => {
+            if (link) {
+                p.box([0,0,0],[.16,.024,1],0x2c4c40);
+                p.box([0,.022,0],[.084,.02,.99],0xe9ff86);
+            } else {
+                p.box([0,0,0],[.56,.026,1],0x103849);
+                p.box([0,.018,0],[.44,.018,1],0x05b4a5);
+                for (const side of [-1,1]) {
+                    p.beam([side*.18,.04,-.12],[0,.04,.12],.079,0xeaffca);
+                }
+            }
+        });
+        const mesh = new InstancedMesh3D(geometry, signalLight, Math.max(1,count));
+        mesh.castShadow=mesh.receiveShadow=mesh.pickable=mesh.frustumCulled=mesh.visible=false;
+        g.add(mesh);
+        return mesh;
+    }
+    let lanes:InstancedMesh3D|undefined, links:InstancedMesh3D|undefined;
+    let last:SitePreview|undefined;
+    return (s?:SitePreview) => {
+        if (last===s) return;
+        last=s;
+        let n=0;
+        if (s?.lanes.length) {
+            lanes ??= batch(false,capacity);
+            for (const lane of s.lanes) for (const span of lane.spans) {
+                const {x,z,dx,dz} = span, length = span.to-span.from;
+                const steps = Math.ceil(length), size = length/steps, half = Math.atan2(dx,dz)/2;
+                for (let i=0; i<steps; i++) {
+                    const d = (i+.5)*size;
+                    lanes.setTransformAt(n++, [x+dx*d,.212,z+dz*d], [0,Math.sin(half),0,Math.cos(half)], [1,1,size]);
+                }
+            }
+        }
+        if (lanes) { lanes.count=n; lanes.visible=n>0; }
+        n=0;
+        if (s?.allies.length) {
+            links ??= batch(true,c.plots.length);
+            for (const p of s.allies) {
+                const dx=p.x-s.plot.x,dz=p.z-s.plot.z,half=Math.atan2(dx,dz)/2;
+                links.setTransformAt(n++, [s.plot.x+dx/2,.41,s.plot.z+dz/2],
+                    [0,Math.sin(half),0,Math.cos(half)], [1,1,Math.hypot(dx,dz)]);
+            }
+        }
+        if (links) { links.count=n; links.visible=n>0; }
+    };
+}
+
+// A single short-lived expanding seal, reused by the next construction.
+export function commissioning(g:Game) {
+    let seal: ReturnType<typeof effect>|undefined, elapsed=1;
+    return (dt:number, calm:boolean, site?:{x:number;z:number})=>{
+        if(site){
+            seal ??= effect(g,'commissioning',p=>{
+                for(let i=0;i<12;i++){
+                    const a=i*Math.PI/6,b=a+.39;
+                    p.beam([Math.sin(a),0,Math.cos(a)],[Math.sin(b),0,Math.cos(b)],.065,0xffd770);
+                    if(i%3===0) p.gem([Math.sin(a)*1.12,.04,Math.cos(a)*1.12],[.09,.22,.09],0xc1fff1);
+                }
+            },signalLight);
+            seal.x=site.x;seal.z=site.z;
+            elapsed=0;
+        }else elapsed+=dt;
+        if(!seal || (!site && !seal.visible))return;
+        seal.visible=elapsed<.46;
+        if(!seal.visible)return;
+        const u=calm ? 0 : elapsed/.46;
+        seal.y=.39+.19*u;
+        seal.scale=1+u*(2-u)*.81;
+        seal.scaleY=1-u;
+        seal.rotationY=u*25;
     };
 }
 

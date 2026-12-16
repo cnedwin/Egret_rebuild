@@ -1,4 +1,4 @@
-import { effectiveRank, type Content } from './content.ts';
+import { effectiveRank, inRange, type Content } from './content.ts';
 import type { Fact } from './rules.ts';
 import { strongestSlow, type Enemy, type Run } from './state.ts';
 
@@ -14,7 +14,7 @@ export function refreshFields(run: Run, c: Content, dt = 0, events: Fact[] = [])
         let boost = 0;
         if (receives) {
             for (const source of sources) {
-                if (Math.hypot(source.plot.x - plot.x, source.plot.z - plot.z) <= source.rank.range) {
+                if (inRange(source.plot, plot, source.rank.range)) {
                     boost = Math.max(boost, source.rank.boost!);
                 }
             }
@@ -36,7 +36,7 @@ export function refreshFields(run: Run, c: Content, dt = 0, events: Fact[] = [])
         } else if (!foe.hidden && !foe.revealedFor) continue;
         let duration = Math.max(0, (foe.revealedFor ?? 0) - dt);
         for (const { rank, plot } of sources) {
-            if (Math.hypot(foe.x - plot.x, foe.z - plot.z) <= rank.range) {
+            if (inRange(foe, plot, rank.range)) {
                 duration = Math.max(duration, rank.reveal ?? 0);
             }
         }

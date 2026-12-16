@@ -1,4 +1,5 @@
 import { sword } from './data.ts';
+import type { RiposteCue } from './duelGuide.ts';
 import type {CombatInput} from './duelInput.ts';
 export type GuideDevice = 'touch' | 'keyboard' | 'gamepad';
 export interface GuideHeading {
@@ -56,6 +57,19 @@ export function formButtons(device:GuideDevice,text:(key:string)=>string) {
         return steps.join(' → ');
     }
     return {light,heavy,guard,sequence};
+}
+
+export function ripostePrompt(device:GuideDevice,cue:RiposteCue,guide:GuideHeading|undefined,
+    text:(key:string,values?:Record<string,string>)=>string) {
+    if(cue.kind==='rest')return text('lowStamina');
+    if(cue.kind==='ready'){
+        const button=device==='touch'?'':' ('+formButtons(device,text).light+')';
+        return text('riposteNow')+button;
+    }
+    if(!guide)return text('duelMove');
+    const direction=(device==='keyboard'?guide.keys:text('duelStick'))+' '+guide.arrow;
+    if(!cue.gap)return direction+' · '+text('duelMove');
+    return text('riposteStep',{direction,gap:cue.gap<.1?'<0.1':cue.gap.toFixed(1)});
 }
 
 export function recoveryPrompt(device:GuideDevice,attack:'light'|'heavy',fullQi:boolean,

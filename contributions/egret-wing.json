@@ -178,14 +178,6 @@
       "originRole": "Illustration generated with OpenAI ImageGen from a first-party Egret Wing brief and prepared for the cloudlight-watch template. No third-party artwork included."
     },
     {
-      "path": "Wing/games/cloudlight-watch/assets/crystal.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
-    },
-    {
-      "path": "Wing/games/cloudlight-watch/assets/enemy-boss.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template. Local skinning and keyframe animation. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
-    },
-    {
       "path": "Wing/games/cloudlight-watch/assets/front-plate.png",
       "originRole": "Illustration generated with OpenAI ImageGen from a first-party Egret Wing brief and prepared for the cloudlight-watch template. No third-party artwork included."
     },
@@ -2632,10 +2624,6 @@
     {
       "path": "Wing/games/inkfeather-seven/assets/ground-wash.jpg",
       "originRole": "Official Egret Wing template game Inkfeather Seven, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard in a curation pass, a visual pass, an interface pass, the fixes of an independent review by Claude Code (Anthropic) and a consistency pass; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and pictures stored again without loss. The official Egret Engine 7 logos in assets/brand/ are first-party files copied unchanged from Wing/public/brand; the three finale layers were split from the stacked mark pixel for pixel by Claude Code (Anthropic); Apache-2.0."
-    },
-    {
-      "path": "Wing/games/inkfeather-seven/assets/hero-moyu.glb",
-      "originRole": "Moyu, an original Wing game character. Base mesh and PBR textures generated with Tripo P1 (20260311) from text. Game-space fitting, skin weights, a 19-joint skeleton and five animation clips authored locally for Inkfeather Seven. No external game artwork or motion libraries imported. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/inkfeather-seven/assets/hud-clean.png",
@@ -5274,10 +5262,6 @@
       "originRole": "Illustration generated with OpenAI ImageGen from a first-party Egret Wing brief and prepared for the last-fogbell template. No third-party artwork included."
     },
     {
-      "path": "Wing/games/last-fogbell/assets/city-belltower.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
-    },
-    {
       "path": "Wing/games/last-fogbell/assets/decal-hole.png",
       "originRole": "Official Egret Wing template game The Last Fogbell, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn, its models built in code and its music and sounds made by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) wrote the requests of its polishing passes and pointed its design at the shrunk style picture."
     },
@@ -5408,10 +5392,6 @@
     {
       "path": "Wing/games/last-fogbell/assets/portrait-foldlamp.png",
       "originRole": "Illustration generated with OpenAI ImageGen from a first-party Egret Wing brief and prepared for the last-fogbell template. No third-party artwork included."
-    },
-    {
-      "path": "Wing/games/last-fogbell/assets/salvager-foldlamp.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template. Local skinning and keyframe animation. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/last-fogbell/assets/sfx-bell.wav",

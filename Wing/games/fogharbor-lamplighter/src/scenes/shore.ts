@@ -2,6 +2,7 @@ import { artSlot } from '../artSlot.ts';
 import { Bitmap, type PlayGame, type Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data } from '../data.ts';
+import { waterfront } from './waterfront.ts';
 import { H,W } from '../stage.ts';
 import type { Run } from '../state.ts';
 
@@ -12,12 +13,13 @@ export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
   const tiles=game.sprite(undefined,layer);
   const wash=game.sprite(g=>g.beginFill(map.washColor,map.washAlpha)
     .drawRect(-maxW/2,-maxH/2,maxW,maxH).endFill(),layer);
+  const wharf=waterfront(game,layer,map.id==='dock');
   const objects=game.sprite(undefined,layer);
   const tide=game.sprite(undefined,layer);
   const scope=game.scope;
   const blocks:{node:Sprite;x:number;y:number}[]=[];
   const anchorNodes:{node:Sprite;ring:number;x:number;y:number;departure:boolean}[]=[];
-  const jobs:Promise<unknown>[]=[];
+  const jobs:Promise<unknown>[]=[wharf.ready];
   const sky=artSlot(wing,map.sky);
   if(sky) jobs.push(game.image(sky,{layer:sea,x:0,y:0,width:maxW+256,height:maxH+256}));
   const url=artSlot(wing,map.floor);
@@ -49,10 +51,11 @@ export function makeShore(game:PlayGame,wing:WingContext,layer:Sprite) {
     if(previousRing!==r.ring){elapsed=previousRing?0:2;previousRing=r.ring;}
     elapsed=Math.min(2,elapsed+dt);
     const x=game.view.x,y=game.view.y;
-    const p=1-(1-Math.min(1,elapsed/1.3))**3;
+    const p=game.reducedMotion?1:1-(1-Math.min(1,elapsed/1.3))**3;
     const hw=r.halfWidth-(1-p)*map.expandWidth/2,hh=r.halfHeight-(1-p)*map.expandHeight/2;
     // A receding edge uncovers the next strip without rescaling the stonework or its landmarks.
-    const edge=19+6*Math.sin(r.time*.55);
+    wharf.update(hh,r.time);
+    const edge=19+(game.reducedMotion?0:6*Math.sin(r.time*.55));
     sea.x=(x+W/2)*0.18;sea.y=(y+H/2)*0.18;
     const bounds={x:-hw+edge,y:-hh+edge,width:(hw-edge)*2,height:(hh-edge)*2};
     const atEdge=x<bounds.x+5 || x+W>bounds.x+bounds.width-5 || y<bounds.y+5 || y+H>bounds.y+bounds.height-5;

@@ -51,8 +51,9 @@ export function guardStep(s: GameState, dt: number, events: SimEvent[]) {
       if (!g.windup) {
         if(g.pulse)events.push({type:'pulse',id:g.id,x:g.x,z:g.z});
         if(k.aimWidth)events.push({type:'enemyshot',id:g.id,x:g.x,z:g.z});
+        const searching=!!s.searchId;
         if(strikeReaches(g,s.player) && damagePlayer(s,g.pulse?k.pulseDamage:k.damage))
-          events.push({type:'hurt',id:g.id,x:s.player.x,z:s.player.z});
+          events.push({type:'hurt',id:g.id,kind:searching?'search':undefined,x:s.player.x,z:s.player.z});
       }
     }
     let target: Spot, speed = k.speed;

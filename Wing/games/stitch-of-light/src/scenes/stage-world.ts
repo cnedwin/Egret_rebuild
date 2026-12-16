@@ -8,6 +8,8 @@ import { actOf,bossOf,content,enemyOf,heroOf,ultimateOf } from '../data.ts';
 import { shuttleAt } from '../movement.ts';
 import { pressAt } from '../press.ts';
 import { W, H } from '../stage.ts';
+import { moonWindow, scallopedStage } from './paper-stage.ts';
+import { hangThread } from './shadow-thread.ts';
 import { hangLamp } from './lamp.ts';
 import { hangVent } from './vent.ts';
 import { curtainPrint, puppetTextureUrl } from './curtain-art.ts';
@@ -77,6 +79,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
   game.sprite(g=>g.beginLinearGradientFill(0,215,0,454,[
     {offset:0,color:0xffdfa4,alpha:0}, {offset:0.57,color:0xffe1ad,alpha:0.36},
     {offset:1,color:0xffdda2,alpha:0.49}]).drawRect(0,215,W,240).endFill());
+  const moon = level.place==='place-drying' ? moonWindow(game) : undefined;
   const world = game.sprite();
   const light=await hangLamp(game,wing,world,level,glow);
   const size = level.tileSize;
@@ -101,6 +104,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     rack.alpha=0.34;
   }
   world.addChild(tiles.display);
+  scallopedStage(game,world,level.map,size,act.tiles);
   const seam=content.secrets.find(s=>s.levelId===level.id);
   const seamSlot=seam?.slot??'seam', seamWidth=seam?.slot?87:64;
   const flapOptions=seam && {...stageArt,x:seam.entry.x+seam.entry.width/2,
@@ -141,6 +145,8 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     return {pic,wick,phase:i*1.8};
   });
   const actors=game.sprite(undefined, world);
+  const thread=flap && await hangThread(game,wing,world,flap);
+  let lift=0;
   light?.cast('goal',78,124,()=>({x:goal.x,y:goal.y+62,rotation:goal.rotation}));
   light?.cast('anchor',56,78,()=>({x:anchor.x,y:anchor.y+39}));
   if(flap) light?.cast(seamSlot,seamWidth,76,()=>({x:flap.x,y:flap.y+38,scaleX:flap.scaleX}));
@@ -193,7 +199,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     const value=materials[row]?.[col];
     return value==='#'||value==='=' ? value : '.';
   }
-  function update(dt:number) {
+  function update(dt:number,pressingDown:boolean) {
     const t=state.elapsed;
     if(alley){
       // The darker workshop cloth comes into the light near the final tassel.
@@ -207,16 +213,19 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     const delta=state.player.facing*lead-look;
     look+=Math.sign(delta)*Math.min(Math.abs(delta),2*lead*dt/turnTime);
     camera.update(dt);
-    tiles.cull(camera.snapshot().view);
+    const view=camera.snapshot().view;
+    tiles.cull(view);
+    moon?.(view.x);
     glow.alpha=game.reducedMotion ? .84 : .84+Math.sin(t*2.4)*.1;
     for (const {pic,wick,phase} of pickups) {
       pic.visible=!state.pickedIds.includes(wick.id) && (wick.id!==seam?.wickId || state.secretRouteId===seam.id);
       if(pic.visible) {pic.y=wick.y+Math.sin(t*3.3+phase)*3; pic.rotation=Math.sin(t*2.1+phase)*4;}
     }
     goal.rotation=Math.sin(t*2.3)*1.2;
+    lift=thread?.update(pressingDown) ?? 0;
     if(flap && seam) {
       const open=state.secretRouteId===seam.id;
-      const amount=dt===0?1:1-Math.exp(-9*dt);
+      const amount=dt===0 || game.reducedMotion ? 1 : 1-Math.exp(-(lift?17:9)*dt);
       const width=open ? 0.25 : 1;
       flap.scaleX+=(width-flap.scaleX)*amount;
       flap.x+=(seam.entry.x+seam.entry.width*(open ? 0.88 : 0.5)-flap.x)*amount;
@@ -252,7 +261,8 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     if(sparks.alive) sparks.update(dt);
     for(const emitter of shreds.values()) if(emitter.alive) emitter.update(dt);
   }
-  return {world,actors,camera,anchor,goal,presses,light,query,update,burst,shred};
+  return {world,actors,camera,anchor,goal,presses,light,query,update,burst,shred,
+    thread, liftPose:()=>lift, releaseThread:()=>thread?.release()};
 }
 
 export type StageWorld=Awaited<ReturnType<typeof hangStage>>;

@@ -11,12 +11,15 @@ import {strikeOutline} from './sim/strikes.ts';
 import {bellSeconds,boardSeconds,introDrawer,timetable} from './sim/ferries.ts';
 import {content,enemyKind} from './data.ts';
 import {state,type SimEvent} from './state.ts';
-import {routeRail,shiftFlags,cup,quill,mite,keyGate,oilBarge,tideGauge,saltYard,salvager,ticker,deck,stoneQuay,quayWall,spool,drawer,locker,strongbox,bundle,remains,weighHouse,ticketHouse,berthHouse,ferry,tower,clockHammer,lampPost,markings,dialPlate,pinGun,dockCrane} from './models.ts';
+import {routeRail,shiftFlags,keyGate,oilBarge,tideGauge,saltYard,deck,stoneQuay,quayWall,spool,drawer,locker,strongbox,bundle,remains,weighHouse,ticketHouse,berthHouse,ferry,clockHammer,lampPost,markings,dialPlate,pinGun,dockCrane} from './models.ts';
+import {makeFoldlamp} from './rainGear.ts';
+import {makeWatch,warningLift,type WatchPose} from './patrolArt.ts';
+import {bellSpire} from './bellSpire.ts';
 import {dockWeather,poolGeometry,freeDistance} from './dockfx.ts';
 import {connectStreetQueries} from './nativeStreet.ts';
 import {createStreetAudio} from './sound.ts';
 
-import {foundryPaving,foundryHouses,motherWeight,warden,mantle,reedGun,dialGun,marketPaving,marketHouses} from './marketModels.ts';
+import {foundryPaving,foundryHouses,motherWeight,reedGun,dialGun,marketPaving,marketHouses} from './marketModels.ts';
 
 const degrees=180/Math.PI;
 function imprint(boot:boolean){
@@ -81,7 +84,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   for(const w of map.walls){
     let body:PlayThing3D;
     if(w.kind==='tower'){
-      body=wing.slot3d('city-belltower',opts(tower,w.x,w.z));
+      body=wing.slot3d('city-belltower',opts(bellSpire,w.x,w.z));
       clockX=w.x;clockZ=w.z;clockScale=w.w/3.36;
       body.scale=clockScale;
       body.scaleY=clockScale*1.22;
@@ -165,7 +168,15 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     place(wing.slot3d('quay-marking',opts(markings,x,z)),x,z,floor);
   }
   }
-  const player=place(wing.slot3d(content.salvager.model,opts(salvager,map.spawn.x,map.spawn.z)),0,6);
+  // 替换资产仍由原槽位选择。只有代码分支创建关节，避免重复挂载。
+  let rain:ReturnType<typeof makeFoldlamp>|undefined;
+  const player=place(wing.slot3d(content.salvager.model,{
+    width:1.16,height:1.85,depth:1.43,
+    fallback:()=>{
+      rain=makeFoldlamp();
+      return game.add(rain.node,{x:map.spawn.x,y:0,z:map.spawn.z});
+    }
+  }),0,6);
   const gunType=title?content.weapons[0]:content.weapon;
   const gun=place(wing.slot3d(gunType.model,opts(gunType.model==='gun-reed'?reedGun:gunType.model==='gun-dial'?dialGun:pinGun,0,6)),0,6);
   const playerPool=pool(0,6,1.15,0xffc87c,.22);
@@ -208,6 +219,17 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const column=own(new Mesh3D(shaftGeo,columnInk));column.setPosition(exit.x,.34,exit.z);column.visible=false;column.renderOrder=3;
     return {body,pad,rim,column,columnInk,exit};
   });
+  // A single reusable line runs from the harness to the active ferry's
+  // drum. The ferrule rides up the line as the real remaining length falls.
+  const tow=title?undefined:{
+    line:place(game.box(.078,.078,1,0xffbe62),0,0),
+    ferrule:place(game.box(.13,.13,.24,0xfff1c4),0,0),
+    wakes:[-1,1].map(side=>({side,trail:place(game.box(.055,.018,1,0x99efff),0,0)}))
+  };
+  if(tow){
+    tow.line.glow=.68;tow.ferrule.glow=1.2;
+    for(const {trail} of tow.wakes){trail.glow=.4;trail.opacity=.64;}
+  }
   const crateBodies=new Map<string,PlayThing3D>(),guardBodies=new Map<string,PlayThing3D>();
   const fixedCrates=title?map.crates:state.crates.filter(c=>!c.carrierId && c.kind!=='fallen' && c.kind!=='groundBundle');
   for(const c of fixedCrates){
@@ -229,7 +251,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   materials.push(alarmInk);
   const eyePairs=new Map<string,[Mesh3D,Mesh3D]>();
   const guards=title?map.patrols.map(g=>({id:g.id,kind:g.kind,...g.route[0]})):state.guards;
-  const bodies:Record<string,ModelKind>={cup,quill,mite,ticker,mantle,warden};
+  const watchPoses=new Map<string,WatchPose>();
   const sectors=new Map<string,Mesh3D>();
   const skins=new Map<string,Map<Material3D,Material3D>>();
   function showGuard(id:string,actor:PlayThing3D,opacity:number){
@@ -250,7 +272,15 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   }
   const tellLines=new Map<string,PlayThing3D>();
   for(const guard of guards){
-    const actor=place(wing.slot3d(enemyKind(guard.kind).model,opts(bodies[enemyKind(guard.kind).model.slice(6)]??ticker,guard.x,guard.z)),guard.x,guard.z);
+    const slot=enemyKind(guard.kind).model;
+    const actor=place(wing.slot3d(slot,{
+      width:1.26,height:enemyKind(guard.kind).eyeHeight+.42,depth:1.17,
+      fallback:()=>{
+        const rig=makeWatch(slot.slice(6));
+        watchPoses.set(guard.id,rig.pose);
+        return game.add(rig.node,{x:guard.x,y:0,z:guard.z});
+      }
+    }),guard.x,guard.z);
     guardBodies.set(guard.id,actor);
     // Meshes remain shared. Each guard's fog fade owns its material instances.
     const skin=new Map<Material3D,Material3D>();skins.set(guard.id,skin);
@@ -401,6 +431,8 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     if(e.type==='pulse'&&!game.reducedMotion){const d=Math.hypot(e.x-state.player.x,e.z-state.player.z),keeper=state.guards.find(g=>g.id===e.id);if(d<10)game.shake(.13,.18);if(keeper&&d<=enemyKind(keeper.kind).pulseRange)game.hitStop(.045);}
     if(e.type==='tell'&&e.id){clearSector(e.id);const actor=guardBodies.get(e.id);if(actor)wing.act(actor,'attack');}
     if(e.type==='hurt'){wing.act(player,'hit');game.flash(0xa13f31,.085);if(!game.reducedMotion)game.shake(feel('hurtShake'),.17);}
+    if(e.type==='cable'&&!game.reducedMotion)
+      game.burst(e.x,.11,e.z,{color:0xb7f3ff,count:7,speed:1.65,gravity:7,life:.28,size:.055});
     if(e.type==='roll')wing.act(player,'jump');
     if(e.type==='bell'){
       bellAt=now;
@@ -433,15 +465,49 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const roll=!title&&state.stance==='roll';
     player.x=x;player.z=z;player.y=bodyY;player.rotationY=(roll?Math.atan2(state.rollDir.x,state.rollDir.z):a)*degrees;
     stanceHeight+=((crouch?.73:1)-stanceHeight)*(1-Math.exp(-dt*18));player.scaleX=player.scaleZ=1.14;player.scaleY=stanceHeight*1.14;
-    player.rotationX=roll?Math.min(1,state.rollAge/content.salvager.rollSeconds)*360:0;
+    const rollPhase=roll?Math.min(1,state.rollAge/content.salvager.rollSeconds):0;
+    player.rotationX=rain && player.node.visible?0:rollPhase*360;
     recoil=Math.max(0,recoil-dt*8);
+    if(tow){
+      const exit=calling && calling.exit.id===state.cableExitId && state.active?calling.exit:undefined;
+      tow.line.visible=tow.ferrule.visible=!!exit;
+      for(const {trail} of tow.wakes)trail.visible=!!exit&&!game.reducedMotion;
+      player.rotationZ=0;
+      if(exit){
+        const dx=exit.x-x,dz=exit.z-z,span=Math.max(.001,Math.hypot(dx,dz)),ux=dx/span,uz=dz/span;
+        const anchorZ=exit.z-(exit.fee?1.14:1.28),anchorY=exit.fee==='cell'?1.13:exit.fee==='key'?3.7:4;
+        const waist=bodyY+stanceHeight*.98,runZ=anchorZ-z,rise=anchorY-waist;
+        const {line,ferrule}=tow;
+        line.x=x+dx*.5;line.y=waist+rise*.5;line.z=z+runZ*.5;
+        line.scaleZ=Math.hypot(dx,rise,runZ);line.node.lookAt(exit.x,anchorY,anchorZ);
+        const t=game.reducedMotion?.22:Math.max(.16,.88-(span-exit.radius)*.24);
+        ferrule.x=x+dx*t;ferrule.y=waist+rise*t;ferrule.z=z+runZ*t;
+        ferrule.node.lookAt(exit.x,anchorY,anchorZ);
+        if(!game.reducedMotion){
+          player.rotationX=-13*(fx*ux+fz*uz);player.rotationZ=13*(fz*ux-fx*uz);
+          for(const {side,trail} of tow.wakes){
+            const length=.85+.18*Math.sin(now*24+side);
+            trail.x=x-ux*length*.6+side*uz*.25;trail.z=z-uz*length*.6-side*ux*.25;
+            trail.y=.085;trail.rotationY=Math.atan2(ux,uz)*degrees-side*9;trail.scaleZ=length;
+          }
+        }
+      }
+    }
+    if(rain && player.node.visible){
+      const vx=title?0:state.vx,vz=title?0:state.vz;
+      rain.pose({dt,time:now,angle:a,across:vx*fz-vz*fx,along:vx*fx+vz*fz,
+        load:title?0:state.carriedGrams/Math.max(1,state.fieldGear.capacity),
+        search:title?0:state.searchProgress,crouch,roll:rollPhase,tow:!!tow?.line.visible,
+        lift:extractionProgress,bob:(bodyY-floor-extractionProgress*1.25)/player.scaleY,
+        reduced:game.reducedMotion});
+    }
     const reload=title||!state.reloadLeft?0:Math.sin(Math.PI*state.reloadLeft/content.weapon.reload);
     const reach=.34-.18*recoil-.12*reload;
     gun.rotationY=a*degrees;gun.rotationX=-recoil*12+reload*35;gun.rotationZ=reload*28;
     gun.x=x+.32*fz+fx*reach;gun.z=z-.32*fx+fz*reach;gun.y=bodyY+1.04-(1-stanceHeight)-reload*.15;
     gun.visible=!roll;
     const lit=!title&&state.guards.find(enemy=>enemy.hp>0&&enemy.id===state.litThreatId&&visible(state.player,enemy));
-    lockRing.visible=!!lit;if(lit){lockRing.setPosition(lit.x,.095,lit.z);lockRing.setScale(lit.windup>0?.60+.10*Math.sin(now*22):.53);}
+    lockRing.visible=!!lit;if(lit){lockRing.setPosition(lit.x,.095,lit.z);lockRing.setScale(lit.windup>0&&!game.reducedMotion?.60+.10*Math.sin(now*22):.53);}
 
     heroRing.setPosition(x,.078,z);playerPool.setPosition(x,.06,z);
     audio.update();
@@ -492,8 +558,9 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
         }continue;
       }
       const b=patrol?.route[0];
+      const moved=!title&&guard?Math.hypot(guard.x-g.x,guard.z-g.z):0;
       if(!title&&guard){
-        const travel=(guardStrides.get(id)??0)+Math.hypot(guard.x-g.x,guard.z-g.z);
+        const travel=(guardStrides.get(id)??0)+moved;
         if(travel>=content.salvager.stepMeters&&Math.hypot(guard.x-x,guard.z-z)<22){
           audio.play({type:'guardstep',kind:guard.kind,x:guard.x,z:guard.z});
         }
@@ -512,7 +579,11 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       g.y=guard?.kind==='mite'?0:.016+.018*Math.abs(Math.sin(now*5+g.x));
       const warning=!title&&guard&&guard.windup>0;
       const flash=Math.max(0,Math.min(1,((flashes.get(id)??0)-now)/.08));
-      g.glow=flash*2.8+(warning && guard.kind==='mantle'?.36*(1+Math.sin(now*19)):0);g.rotationX=warning?-13:flash*11;g.scaleY=warning?1.055:1;
+      const articulate=g.node.visible?watchPoses.get(id):undefined;
+      g.glow=flash*2.8+(warning && guard.kind==='mantle'?.36*(1+Math.sin(now*19)):0);
+      // 分件起手不歪斜整具机身，红眼仍落在原标高和前缘。
+      g.rotationX=warning&&!articulate?-13:flash*11;
+      g.scaleY=warning&&!articulate?1.055:1;
       const distance=Math.hypot(g.x-x,g.z-z);
       const clear=title?distance<.001||freeDistance(x,z,(g.x-x)/distance,(g.z-z)/distance,map.walls,distance)>=distance-.0001:visible(hero,g);
       const bearing=g.rotationY/degrees,gx=Math.sin(bearing),gz=Math.cos(bearing);
@@ -526,6 +597,15 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       const opacity=clear?Math.max(fog.body,flash,beacon):0;
       if(beacon && clear)g.glow+=beacon*.12;
       showGuard(id,g,opacity);
+      if(articulate && g.visible){
+        const spec=enemyKind(kind),pulse=!!(!title && guard?.pulse);
+        const duration=pulse?(spec.pulseTell??spec.windup):spec.windup;
+        const raised=warning?warningLift(guard.windup,duration):0;
+        const after=!title && guard?spec.cooldown-duration-guard.cooldown:1;
+        const release=!warning && after>=0 && after<.27?1-after/.27:0;
+        const advance=moved>.001&&!warning?Math.sin((guardStrides.get(id)??0)*Math.PI*2/content.salvager.stepMeters):0;
+        articulate(now,advance,raised,release,pulse,game.reducedMotion);
+      }
       if(warning && enemyKind(guard.kind).strikeArc){
         const old=sectors.get(id);
         if(old && (old.position[0]!==Math.fround(guard.x) || old.position[2]!==Math.fround(guard.z)))clearSector(id);
@@ -558,7 +638,8 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
         core.visible=glint;
         if(core.visible){
           core.setPosition(eye.position[0],eye.position[1]+.08,eye.position[2]+.035);
-        core.setRotation(.59,0,0);core.setScale(eyeOnly||bellEyes?.19:.13,1,eyeOnly||bellEyes?.25:.17);
+          const narrow=(warning && articulate && kind==='ticker' && !eyeOnly) ? .62 : 1;
+          core.setRotation(.59,0,0);core.setScale(eyeOnly||bellEyes?.19:.13,1,(eyeOnly||bellEyes?.25:.17)*narrow);
         }
         eye.setRotation(.59,0,0);
         const flare=(inBeam?1.23:1)*(bellEyes?1.12+(game.reducedMotion?0:.10*Math.cos(now*5)):1);

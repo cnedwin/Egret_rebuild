@@ -13,8 +13,67 @@ import { music, sfx } from '../audio.ts';
 import { carryDeparture } from '../input.ts';
 import { art, button, cream, gold, ink, mist, navigation, rule, scrim, type } from './paper.ts';
 
+/** The signature on the chart is a resting bird. The light makes one crossing,
+ * then the title is still again. Nothing here takes the first steering touch. */
+function lamplight(g:PlayGame,w:WingContext) {
+  const brass=0xe4b570;
+  const mark=g.sprite(p=>{
+    p.lineStyle(1.6,brass).moveTo(-14,-6).lineTo(-6,-9)
+      .curveTo(3,-10,-3,-4).curveTo(-12,5,6,3)
+      .moveTo(-7,0).curveTo(-6,8,2,7).lineTo(-1,12)
+      .moveTo(-5,12).lineTo(4,12);
+    p.lineStyle(1.25,0x9fdcc9).moveTo(0,1).curveTo(8,-5,13,8);
+    p.beginFill(cream).drawCircle(13,8,1.3).endFill();
+  },g.ui);
+  mark.x=54; mark.y=53;
+  const halo=g.sprite(p=>p.beginRadialGradientFill(0,0,68,[
+    {offset:0,color:0xfff6bf,alpha:.92},
+    {offset:.26,color:0xffbf54,alpha:.55},
+    {offset:1,color:0xff8117,alpha:0}
+  ]).drawRect(-68,-68,136,136).endFill(),g.ui);
+  halo.x=406;halo.y=269;
+  const body=g.sprite(p=>{
+    p.lineStyle(1.4,0xffecaf).moveTo(-9,-4).curveTo(-1,-3,3,1).lineTo(11,3);
+    p.lineStyle(1,brass).moveTo(-10,-4).lineTo(-18,-2);
+    p.lineStyle().beginFill(0xfffbcb).drawEllipse(-5,-1,11,4).endFill();
+  },g.ui);
+  const wings=g.sprite(p=>{
+    p.beginFill(0xffedb4).moveTo(-3,0).curveTo(-8,-10,-19,-11)
+      .curveTo(-12,-6,-5,2).lineTo(0,1).curveTo(13,-8,21,-12)
+      .curveTo(9,-13,-3,0).endFill();
+    p.lineStyle(1,0xace6cd).moveTo(5,-2).curveTo(12,-6,18,-7);
+  },body);
+  const ash=Array.from({length:12},(_,i)=>g.sprite(p=>{
+    p.beginFill(i%3===0?cream:brass).drawEllipse(-1.3,-.9,2.6,1.8).endFill();
+  },g.ui));
+  let start=.32;
+  const x=(t:number)=>406-352*t+75*Math.sin(t*Math.PI);
+  const y=(t:number)=>269-216*t-110*Math.sin(t*Math.PI);
+  return (time:number)=>{
+    const calm=g.reducedMotion||w.settings.values.calm;
+    if(!calm&&g.pointer.pressed&&Math.hypot(g.pointer.x-406,g.pointer.y-269)<62 && time-start>2.8)start=time;
+    const t=(time-start)/2.35;
+    halo.alpha=calm ? .14:.29+.13*Math.cos(time*3.3)+.36*Math.max(0,1-Math.abs(t)*7);
+    body.visible=!calm&&t>0&&t<1;
+    if(body.visible){
+      body.x=x(t);body.y=y(t);
+      body.rotation=Math.max(-14,35-52*t);
+      body.alpha=Math.min(1,t*8,(1-t)*10);
+      wings.scaleY=.3+.76*Math.sin(5*Math.PI*t);
+    }
+    mark.alpha=body.visible ? .44:1;
+    for(let i=0;i<ash.length;i++){
+      const dot=ash[i], u=t-(i+1)*.014;
+      dot.visible=!calm&&u>0&&u<1;
+      if(!dot.visible)continue;
+      dot.x=x(u)+i*.44;dot.y=y(u)+Math.sin(3*i)*i*.6;
+      dot.alpha=Math.min(1,u*9,(1-u)*9)*(1-i/ash.length);
+    }
+  };
+}
+
 // Leave the lamp, rain cloak and whale silhouette clear of every title action.
-function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:string) {
+function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:string,fresh:boolean) {
   const cn=w.language==='zh';
   const artLayer=g.sprite();
   const loaded=art(g,w,'front-pier',480,270,960,540,artLayer);
@@ -25,11 +84,15 @@ function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:stri
     // Shallow vignette under the controls, with a brass tide line.
     for(let i=0;i<9;i++)p.beginFill(0x031620,.09+i*.085).drawRect(0,390+i*17,960,17.5).endFill();
     p.lineStyle(1,brass,.65).moveTo(23,412).lineTo(933,412).endFill();
-    for(let i=0;i<3;i++)p.beginFill(brass).moveTo(38+i*10,55).lineTo(41+i*10,51)
-      .lineTo(44+i*10,55).lineTo(41+i*10,59).lineTo(38+i*10,55).endFill();
-    p.lineStyle(1,brass,.56).moveTo(72,55).lineTo(129,55).endFill();
+    p.lineStyle(1,brass,.6).moveTo(205,55).lineTo(237,55);
+    p.lineStyle().beginFill(brass).moveTo(216,55).lineTo(221,51)
+      .lineTo(226,55).lineTo(221,59).lineTo(216,55).endFill();
   },g.ui);
-  face(port,142,54,17,brass,true);
+  const stamp=face(cn?'白 鹭 引 擎 7':'Egret Engine 7',77,54,17,brass,true,true);
+  stamp.scaleX=Math.min(1,121/Math.max(1,stamp.width));
+  const route=face(port,247,54,17,cream,true);
+  route.scaleX=Math.min(1,144/Math.max(1,route.width));
+  const signal=lamplight(g,w);
   const title=w.text('title');
   if(cn){
     face(title.slice(0,2),34,130,88,cream,true,true);
@@ -41,15 +104,20 @@ function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:stri
     face('雾 港 借 火 人',42,258,19,0xb8dad8,true);
   }
   face(w.text('subtitle'),42,317,cn?23:21,cream,true,true);
-  face(cn?'走位引开雾群，守灯十分钟。':'Keep moving. Hold the lamp for 10 min.',42,353,17,0xd5e8e6);
+  const cue=fresh
+    ? (cn?'从提灯处拖动出航，守灯十分钟。':'Drag from the lamp. Hold out for 10 min.')
+    : (cn?'走位引开雾群，守灯十分钟。':'Keep moving. Hold the lamp for 10 min.');
+  const line=face(cue,42,353,17,0xd5e8e6);
+  line.scaleX=Math.min(1,376/Math.max(1,line.width));
   face(keeper+'   /   '+tool+(cn?' · 自动迎敌':' · Auto'),42,381,16,brass);
   const flecks=Array.from({length:16},(_,i)=>g.sprite(p=>{
     const d=i%4===0?2:1;
     p.beginFill(i%3?brass:0xfffadc).moveTo(-d,0).lineTo(0,-d*2.5).lineTo(d,0).lineTo(0,d*2.5).lineTo(-d,0).endFill();
   },g.ui));
   return {loaded,draw(time:number){
+    signal(time);
     flecks.forEach((dot,i)=>{
-      dot.visible=!g.reducedMotion;
+      dot.visible=!g.reducedMotion&&!w.settings.values.calm;
       if(!dot.visible)return;
       const f=(i*.618+time*(.16+(i%4)*.04))%1;
       dot.x=405+f*(i%3?1:-1)*(48+i*10)+Math.sin(i+f*6)*13;
@@ -108,7 +176,7 @@ export function registerScreens(w:WingContext):void {
       const keeper=data.characters.find(r=>r.id===(pending?state.run!.characterId:state.career.selectedCharacter))!;
       const port=data.maps.find(r=>r.id===(pending?state.run!.mapId:state.career.selectedMap))!;
       const cover=pierTitle(g,w,port[w.language],keeper[w.language],
-        data.weapons.find(row=>row.id===keeper.starter)![w.language]);
+        data.weapons.find(row=>row.id===keeper.starter)![w.language],!pending && !saved);
       const loaded=cover.loaded;
       const play=()=>{sfx(g,'confirm');if(pending || saved)resumeGame(g,w);else start(g);};
       const camp=button(g,w,w.text('camp'),383,480,150,()=>visit(g,'camp'));

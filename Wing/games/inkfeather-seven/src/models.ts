@@ -1,6 +1,9 @@
 // Matched to assets/style.jpg: an ivory S neck over fitted black flight feathers,
 // five thin empty rings, a needle-fine sword. Rock faces are dry greys under paper light.
 import { defineModel, type ModelBuilder, type Vec3 } from './kit/model3d.ts';
+import { moyuPlumage } from './moyu.ts';
+export { antModel, abyssModel } from './ink-beasts.ts';
+
 const plume = { black: 0x171a1d, ink: 0x302f32, slate: 0x545457, grey: 0x838180,
   silk: 0xc5c1b8, paper: 0xd7d2c6, silver: 0xa8a59e, aqua: 0x65dcd1 };
 function taperedStroke(m: ModelBuilder, from: Vec3, to: Vec3, radius: number, end: number, color: number, name: string) {
@@ -16,104 +19,12 @@ function vane(m: ModelBuilder, root: Vec3, tip: Vec3, spread: number, lift: numb
   return m.hull([root, [x - wx, y, z - wz], [x, y + lift, z],
     [x + wx, y, z + wz], [x, y - lift * 0.35, z], tip], color).name(name);
 }
-/** Two folded sections share one rib. Its curved leading edge and thin split tip
- * remain legible when the flight feathers overlap in the moving silhouette. */
-function flightFeather(m:ModelBuilder,root:Vec3,tip:Vec3,width:number,color:number) {
-  const dx=tip[0]-root[0], dz=tip[2]-root[2], length=Math.hypot(dx,dz);
-  const section=(t:number,spread:number,bend:number):Vec3[]=>{
-    const x=root[0]+t*dx+Math.sign(dx)*bend, y=root[1]+t*(tip[1]-root[1])-.025,
-      z=root[2]+t*dz-.10*Math.sin(t*Math.PI);
-    const wx=-dz/length*spread, wz=dx/length*spread;
-    return [[x-wx,y,z-wz],[x,y+.045,z],[x+wx,y,z+wz],[x,y-.016,z]];
-  };
-  const belly=section(.35,width,.09), wrist=section(.68,width*.63,.12);
-  m.hull([root,...belly,...wrist],color).name('叠羽阔面');
-  m.hull([...wrist,tip],color).name('飞羽回锋');
-}
 // A tapered ink contour follows the nape even where the sky behind the egret is paper white.
 function neckContour(m: ModelBuilder, centers: Vec3[], radii: number[]) {
   const point = (i: number): Vec3 => [centers[i][0]+radii[i] * .34, centers[i][1], centers[i][2] - radii[i] * .84];
   for (let i = 2; i < centers.length; i++)
     taperedStroke(m, point(i - 1), point(i), radii[i - 1] * .29, radii[i] * .29, plume.slate, '后颈墨线');
 }
-const moyuPlumage = (snow: boolean) => defineModel(snow ? 'moyu-snow-plumage' : 'hero-moyu', m => {
-  const { black, ink, slate, grey, silk, paper, silver } = plume;
-  for (const side of [-1, 1]) {
-    const footZ = side * 0.35;
-    const ankle: Vec3 = [side * 0.32, 0.12, footZ];
-    const knee: Vec3 = [side * 0.28, 0.55, footZ + .11];
-    taperedStroke(m, knee, ankle, 0.064, 0.043, slate, '墨色跗骨');
-    taperedStroke(m, [side * 0.11, 0.86, -0.03], knee, 0.14, 0.076, ink, '下摆与腿');
-    for (const toe of [-1, 0, 1]) {
-      taperedStroke(m, ankle, [ankle[0] + toe * 0.13, 0.026, footZ + 0.26 - Math.abs(toe) * 0.05], 0.042, 0.009, black, '分趾');
-    }
-  }
-  m.ball(0.39, silk).scale(0.84, 1.15, 1.30).at(0, 1.02, -0.03).name('白胸');
-  m.ball(0.39, black).scale(0.87, 0.68, 1.34).at(0, 1.10, -0.12).name('覆羽');
-  m.ball(0.28, slate).scale(1.12, 0.45, 1.30).at(0, 0.86, -0.03).name('束带');
-  // A forward, offset S stays visible from the front and from the shoreline camera.
-  const neckPoints: Vec3[] = [[0,1.15,.18], [-.12,1.37,.35], [-.18,1.54,.29], [-.13,1.70,.11],
-    [.015,1.87,.105], [.18,2.06,.22], [.31,2.16,.44]];
-  const neckWidth = [.20,.173,.146,.132,.130,.124,.138];
-  for (let i = 1; i < neckPoints.length; i++) {
-    const porcelain = i <= 2 ? 0xd9d9ce : 0xf1eee3;
-    taperedStroke(m, neckPoints[i - 1], neckPoints[i], neckWidth[i - 1], neckWidth[i], porcelain, '骨白颈弯');
-    if (i < neckPoints.length - 1)
-      m.ball(neckWidth[i], porcelain, 0).at(...neckPoints[i]).name('颈节');
-  }
-  neckContour(m, neckPoints, neckWidth);
-  const head = m.ball(.185, 0xedece1).scale(.82,.89,1.52).at(.32,2.167,.49).name('鹭首');
-  for (const side of [-1, 1]) {
-    m.ball(0.046, black, 0).scale(0.50, 0.75, 1.65).beside(head, side > 0 ? 'right' : 'left', { y: 0.022, z: 0.077 }).sink(0.022).name('眼纹');
-    vane(m,[.31+side*.055,2.24,.41],[-.05+side*.13,2.44,-.37],.075,.036,side<0 ? grey : paper,'冠翎');
-  }
-  taperedStroke(m,[.33,2.16,.64],[.79,2.01,1.40],.11,.004,black,'针喙');
-  vane(m,[.33,2.24,.64],[.76,2.04,1.35],.043,.03,silver,'喙脊亮面');
-  for (const side of [-1, 1]) {
-    m.articulated(side < 0 ? 'pinion-left' : 'pinion-right', [side * .19, 1.25, -.06], () => {
-      // Umbrella of coverts along the arm, split tips behind it like dry-brush strokes.
-      m.hull([[side * 0.12, 1.24, 0.11], [side * 0.39, 1.39, 0.12], [side * 0.98, 1.62, -0.21],
-        [side * 1.43, 1.65, -0.69], [side * 0.68, 1.13, -0.93], [side * 0.17, 1.15, -0.40],
-        [side * 0.64, 1.49, -0.21]], ink).name('翼肩');
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5;
-        // The hooked primaries rise at the wrist, then break into softer uneven brush points.
-        const root: Vec3 = [side * (0.20 + 0.87 * t), 1.24 + 0.30 * t, -0.10 - 0.23 * t];
-        const tip: Vec3 = [side*(.45+2.08*t), .78+1.23*Math.sin(t*2.10)-(i%2)*.13,
-          -1.04-.94*Math.sin(t*2.35)-(i%2)*.31];
-        // A broad continuous black fan with a few dry splits reads at the gameplay camera distance.
-        const width = snow ? .53-t*.14 : .47-t*.15;
-        flightFeather(m,root,tip,width,[ink,0x525553,black,0x3e4241,black,0x323737][i]);
-        // Silvery barbs break the exposed trailing edge like the dry tip of a brush.
-        // Their shoulders meet the vane and their pale tips extend beyond its outline.
-        if (i === 1 || i === 3 || i === 5) {
-          const barb: Vec3 = [root[0]*.38+tip[0]*.62, root[1]*.38+tip[1]*.62+.027, root[2]*.38+tip[2]*.62];
-          vane(m,barb,[tip[0]+side*.045,tip[1]+.018,tip[2]-.14],.049,.019,i===3 ? silver : silk,'岔羽留白');
-        }
-      }
-      // A split kingfisher-blue marking follows each shoulder joint, even in a tight turn.
-      const mark = snow ? 0x9cbeca : 0x3b9997;
-      vane(m, [side*.56,1.52,-.30], [side*1.64,1.79,-1.34], .092, .042, mark, '青翎');
-      vane(m, [side*.77,1.56,-.45], [side*1.24,1.55,-1.46], .058, .026, silver, '银翎');
-      // Two ivory coverts catch skylight in front of the dark wings from either side.
-      vane(m, [side * 0.10, 1.30, 0.21], [side * 0.83, 1.47, -0.25], 0.146, 0.074, silk, '骨白肩羽');
-      vane(m, [side * 0.16, 1.30, 0.10], [side * 0.57, 1.39, -0.59], 0.098, 0.065, silver, '肩羽覆片');
-    });
-    vane(m, [side * 0.14, 0.97, -0.20], [side * 0.53, 0.52, -1.36], 0.13, 0.062, slate, '垂尾');
-    // A split travel coat follows the stride, leaving a gap around each ankle.
-    vane(m,[side*.16,.91,.02],[side*.48,.28,-.68+side*.19],.24,.075,side>0?ink:slate,'斜裁袍摆');
-    vane(m,[side*.20,.90,.09],[side*.37,.47,-.28+side*.18],.115,.05,side>0?silver:paper,'交叠白衬');
-  }
-  vane(m, [0, 0.96, -0.20], [-0.27, 0.51, -1.65], 0.14, 0.065, silk, '纸白尾翎');
-  // growthView attaches the five open wing rings to this model's right joint from the editor table.
-  const hand: Vec3 = [0.57, 1.02, 0.47];
-  taperedStroke(m, [0.19, 1.25, 0.10], hand, 0.117, 0.073, ink, '执剑翼臂');
-  taperedStroke(m, [0.50, 1.00, 0.36], [0.68, 1.03, 0.64], 0.049, 0.047, black, '剑柄');
-  m.ball(0.095, silver, 0).scale(1.25, 0.45, 1).at(0.68, 1.03, 0.63).name('剑格');
-  vane(m, [0.67, 1.03, 0.62], [1.32, 1.08, 1.66], 0.087, 0.028, silver, '剑身').material('metal');
-  taperedStroke(m, [0.71, 1.054, 0.70], [1.32, 1.085, 1.66], 0.025, 0.003, 0xb9d4cf, '飞白刃线').material('metal');
-  m.all().ground();
-}, { shade: 0.20, budget: 4200 });
 export const heroModel = moyuPlumage(false);
 export const snowHeroModel = moyuPlumage(true);
 /** A light grey-capped egret with a short mantle and a long, forked brush tail.
@@ -175,32 +86,6 @@ export const jilingModel = defineModel('hero-jiling', m => {
   }
   m.all().ground();
 }, { shade: .18, budget: 3100 });
-export const antModel = defineModel('foe-ant', m => {
-  const ink = 0x172022, steel = 0x3a4242;
-  const thorax = m.ball(0.235, ink, 0).scale(0.82, 0.9, 1).at(0, 0.32, 0).name('蚁胸');
-  m.ball(0.29, 0x252d2d, 1).scale(0.94, 0.84, 1.38).beside(thorax, 'back', { y: 0.025 }).sink(0.11).name('墨腹');
-  const head = m.ball(0.225, steel, 0).scale(1.01, 0.86, 1.03).beside(thorax, 'front', { y: 0.018 }).sink(0.10).name('蚁首');
-  // The extra pale shoulders read at the desktop viewing distance.
-  if (!m.simple) {
-    for (const side of [-1, 1]) {
-      taperedStroke(m, [side * .21, .46, -.17], [side * .095, .56, .14], .087, .029, 0xf2f3ef, '蚁肩枯白');
-      taperedStroke(m, [side * .22, .495, -.68], [side * .11, .59, -.32], .068, .018, 0xc4c8c5, '墨腹折光');
-    }
-  }
-  for (const side of [-1, 1]) {
-    for (let leg = 0; leg < 3; leg++) {
-      const z = (leg - 1) * 0.17;
-      const knee: Vec3 = [side * (0.37 + 0.065 * (1 - Math.abs(leg - 1))), 0.35, z * 2.05];
-      taperedStroke(m, [side * 0.11, 0.28, z], knee, 0.063, 0.042, ink, '蚁腿上节');
-      taperedStroke(m, knee, [side * 0.61, 0.018, z * 2.8 - 0.046], 0.044, 0.012, ink, '蚁腿下节');
-    }
-    const jaw: Vec3 = [side * 0.16, 0.27, 0.52];
-    taperedStroke(m, [side * 0.11, 0.32, 0.42], jaw, 0.060, 0.044, ink, '颚根');
-    taperedStroke(m, jaw, [side * 0.075, 0.31, 0.68], 0.043, 0.005, ink, '颚尖');
-    m.ball(0.051, 0xccd1c6, 0).beside(head, side > 0 ? 'right' : 'left', { y: 0.050, z: 0.055 }).sink(0.033).name('灰白复眼');
-  }
-  m.all().ground();
-}, { shade: 0.18 });
 // Each rank uses one matte mesh. The animal's nose, a guard's breastplate, and
 // both brush tips all face positive Z, the common attack direction in the simulation.
 const foeInk = { wet: 0x171619, dry: 0x343237, grey: 0x615d5d, ash: 0xaaa8a0, bone: 0xeee9dd };
@@ -400,43 +285,6 @@ export const eaveBossModel = defineModel('boss-eave', m => {
   m.all().ground();
 }, { shade: .19, budget: 2100 });
 
-export const abyssModel = defineModel('boss-abyss', m => {
-  const ink = 0x161c1d, slate = 0x3e4746;
-  const base = m.rock(2.24, 1.42, 1.55, ink, { seed: 14, corners: 15 }).ground().name('沉砚底座');
-  const chest = m.rock(2.10, 1.65, 1.30, slate, { seed: 36, corners: 16 }).on(base, { z: 0.02 }).sink(0.43).name('墨渊胸甲');
-  const face = m.rock(0.95, 0.91, 0.75, 0x202727, { seed: 16, corners: 9 }).on(chest, { z: 0.02 }).sink(0.18).name('裂面');
-  for (const side of [-1, 1]) {
-    const crown: Vec3 = [side*.13,face.middle[1]+.04,face.middle[2]];
-    const broken: Vec3 = [side*.75,face.middle[1]+.96,-.35];
-    vane(m,crown,broken,.26,.14,ink,'断砚双峰');
-    taperedStroke(m,[crown[0],crown[1],crown[2]+.026],broken,.056,.018,0xb1aea3,'砚锋露白');
-    for (let i = 0; i < 4; i++) {
-      const z = -.50 + i * .25, root: Vec3 = [side * .36, 2.47, z * .78], tip: Vec3 = [side * (.97 + .06 * i), .77 + .13 * Math.abs(i - 1), z * 1.42];
-      vane(m, root, tip, .235, .114, i % 2 ? 0x353335 : 0x262527, '披肩墨幔');
-      if (i % 2 === 0) vane(m, [side * .48, 2.25, z * .90], [side * .87, 1.31, z * 1.37], .052, .048, 0x87847d, '披领枯笔');
-    }
-    m.articulated(side < 0 ? 'boss-arm-left' : 'boss-arm-right', [side * .78, 2.04, .02], () => {
-      m.rock(0.66, 0.80, 0.74, ink, { seed: 22 + side }).ground(0.10).move(side * 1.43, 0, 0.44).name('垂墨之掌');
-      const shoulder: Vec3 = [side * 0.78, 2.04, 0.02], wrist: Vec3 = [side * 1.46, 0.58, 0.41];
-      taperedStroke(m, shoulder, wrist, 0.42, 0.26, ink, '层叠垂臂');
-      for (let i = 0; i < 3; i++)
-        vane(m, [side * (0.34 + i * 0.18), 2.17 - i * 0.07, 0], [side * (1.12 + 0.28 * i), 2.92 - 0.31 * i, -0.52 - 0.11 * i], 0.24, 0.10, i === 1 ? slate : ink, '肩锋');
-    });
-    for (let i = 0; i < 3; i++)
-      vane(m, [side * (0.26 + i * 0.22), 1.42, 0.33], [side * (0.60 + i * 0.26), 0.10, 0.68 - 0.12 * i], 0.145, 0.048, ink, '垂墨');
-    m.hull([[side * 0.13, face.middle[1] + 0.03, 0.37], [side * 0.35, face.middle[1] + 0.11, 0.30],
-    [side * 0.30, face.middle[1] - 0.007, 0.37], [side * 0.18, face.middle[1] + 0.030, 0.39]], 0xdbddd3).name('面裂');
-  }
-  m.articulated('boss-fissure', [0, 1.72, .0], () => {
-    // Both ends of the split emerge through the mantle. Broadening it in
-    // phase two leaves a white lightning-shaped opening against either side.
-    for (const sign of [-1, 1]) {
-      taperedStroke(m, [-.13, 2.53, sign * .38], [.08, 1.86, sign * .63], .104, .076, 0xeee9de, '额下白隙');
-      taperedStroke(m, [.08, 1.86, sign * .63], [-.095, 1.64, sign * .72], .085, .067, 0xf3eee3, '折裂');
-      taperedStroke(m, [-.095, 1.64, sign * .72], [.12, 1.03, sign * .76], .066, .014, 0xdcd9d0, '入砚白隙');
-    }
-  });
-});
 export const featherModel = defineModel('pickup-feather', m => {
   // A matte vane carries the pigment; only the fine shaft emits light.
   vane(m, [-.22,.075,-.03], [.24,.65,.18], .120,.042, 0x164d4b, '墨青背羽');

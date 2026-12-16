@@ -6,8 +6,7 @@
       "label": "折灯",
       "rig": true,
       "prompt": "折灯，救援橙兜帽雨衣、青色护目镜、深蓝背包和高筒雨靴，直立。",
-      "url": "/games-live/last-fogbell/assets/salvager-foldlamp.glb",
-      "file": "assets/salvager-foldlamp.glb"
+      "url": null
     },
     {
       "id": "enemy-ticker",
@@ -87,8 +86,7 @@
       "label": "三区共见的钟楼",
       "rig": false,
       "prompt": "港口钟楼，蓝瓦尖顶、铸铜檐口、夜光钟面和暖灯高窗。",
-      "url": "/games-live/last-fogbell/assets/city-belltower.glb",
-      "file": "assets/city-belltower.glb"
+      "url": null
     },
     {
       "id": "clock-hammer",

@@ -17,6 +17,8 @@ import { H, W } from '../stage.ts';
 import { state, type Run, type Point } from '../state.ts';
 import { makeEvolutionView } from './evolutionView.ts';
 import { makeEncounterView } from './encounterView.ts';
+import { guardLeft, beacons } from '../beacons.ts';
+import { makeBeaconView } from './beaconView.ts';
 import { harborAir } from './harborAir.ts';
 import { makeShore } from './shore.ts';
 import { makeSwarm,spriteSheetBatch } from './swarm.ts';
@@ -56,11 +58,12 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   plate.visible=false;
   const shore=makeShore(game,wing,terrain);
   const air=harborAir(game,groundLight,layer());
+  const beaconView=makeBeaconView(game,wing,groundLight);
   const cardArt=loadGearArt(game,wing);
   const drawWeapons=makeWeaponEffects(game,lightning,cardArt,omenFloor);
   const swarm=makeSwarm(game,wing,foeLayer);
   const signals=makeTideSignals(game,wing,zone);
-  const artLoads:Promise<unknown>[]=[air.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
+  const artLoads:Promise<unknown>[]=[air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
   const hero = actorArt(wing,data.character.slot, { layer: heroLayer, x: 0, y: 0,
     width: 44, height: 51, label: data.character[wing.language], role: 'player', fallbackDraw: () => {} });
   const joints=data.character.id==='cen' ? lampwright(game,wing,heroLayer,hero) : undefined;
@@ -79,7 +82,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   }
 
   const glow=game.sprite(undefined,groundLight);
-  const rescueHalo=game.sprite(g=>{
+  const guardHalo=game.sprite(g=>{
     g.lineStyle(3.2,0x96e7cf,.43).drawCircle(0,0,29).endFill()
       .lineStyle(1.1,0xf6dfa0,.98).drawCircle(0,0,27).endFill();
     for(let i=0;i<8;i++){
@@ -88,7 +91,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         .lineTo(34*Math.cos(a),34*Math.sin(a)).endFill();
     }
   },zone);
-  rescueHalo.visible=false;
+  guardHalo.visible=false;
   // Rasterize the soft lamp once. Re-tessellating even a static radial gradient taxes crowd frames.
   artLoads.push(effectTexture(game,96,96,brush=>{
     const gradient=brush.createRadialGradient(48,48,2,48,48,47);
@@ -241,7 +244,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
           // Only the first segment comes from the lamp. Bounces still connect
           // the actual hit positions so the line never jumps back to the hero.
           const first=joints?.active && (e.fromX??run.x)===run.x && (e.fromY??run.y)===run.y;
-          const origin=first ? {x:run.x+run.facing*15,y:run.y-31} :
+          const origin=first ? {x:run.x+run.facing*18,y:run.y-36} :
             {x:e.fromX??run.x,y:(e.fromY??run.y)-8};
           wire(origin,{x:e.x,y:e.y-8},e.targetId??1);
         }
@@ -312,6 +315,19 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         if(!e.castId || !game.reducedMotion)ring(run.x,run.y - 5,16,0.14,salt);
         sound('gem',0.075);
         break;
+      case 'beacon': {
+        const crossing=e.value===beacons.length;
+        const label=wing.language==='zh'?'引航灯':'Beacons';
+        wing.emitEvent('milestone',label+' '+e.value+'/'+beacons.length,{seconds:run.time,beaconsLit:e.value});
+        sound(crossing?'departure':'relight',.18);
+        if(!game.reducedMotion){
+          joints?.strike();
+          ring(e.x,e.y-28,48,.47,amber);
+          ring(e.x,e.y,85,.65,salt);
+        }
+        if(run.phase==='field')saveGame(wing);
+        break;
+      }
       case 'level':
         wing.act(hero,'cheer');
         ring(run.x,run.y,76,0.34,amber);
@@ -393,7 +409,8 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     frameCamera(game,run);
     const signs = zone.graphics.clear();
     shore.update(run,realDt);
-    air.paint(run,realDt,compact);
+    const opening=beaconView.paint(run,compact);
+    air.paint(run,realDt,compact,opening);
     swarm.paint(run,compact);
     encounters.paint(run);
     if(run.bossSpawned&&!run.bossDefeated&&!whaleEnraged){
@@ -433,21 +450,23 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     const pace = Math.sin(run.distanceWalked / 6);
     // The body stands at its parent's origin. A turn mirrors it exactly once, even at a slow walking speed.
     heroLayer.x = run.x;
-    heroLayer.y = run.y - 16;
-    heroLayer.scaleX = run.facing;
+    heroLayer.y = run.y - 19;
+    heroLayer.scaleY = 1.17;
+    heroLayer.scaleX = run.facing*heroLayer.scaleY;
     hero.y = -Math.abs(pace) * walk * 2;
     hero.scaleY = 1 + Math.sin(realTime * 3.2) * 0.018 + Math.abs(pace) * walk * 0.025;
     hero.rotation = pace * walk * 2.3;
-    const protectedByRescue=run.reviveProtectionLeft>0;
-    rescueHalo.visible=protectedByRescue;
-    if(protectedByRescue){
-      rescueHalo.x=run.x;rescueHalo.y=run.y-13;
-      rescueHalo.rotation=realTime*24;
-      rescueHalo.alpha=.58+.37*Math.min(1,run.reviveProtectionLeft);
+    const guard=Math.max(run.reviveProtectionLeft,guardLeft(run));
+    guardHalo.visible=guard>0;
+    if(guard>0){
+      guardHalo.x=run.x;guardHalo.y=run.y-17;
+      guardHalo.rotation=game.reducedMotion?0:realTime*24;
+      guardHalo.alpha=.58+.37*Math.min(1,guard);
     }
-    hero.alpha = run.invulnerable > 0 && !protectedByRescue ? 0.69 + 0.30 * Math.abs(Math.cos(realTime * 25)) : 1;
+    hero.alpha = run.invulnerable > 0 && !guard && !game.reducedMotion ? 0.69 + 0.30 * Math.abs(Math.cos(realTime * 25)) : 1;
     glow.x = run.x; glow.y = run.y;
-    glow.alpha = 0.88 + 0.12 * Math.sin(realTime * 2.4);
+    glow.alpha = game.reducedMotion ? 1 : 0.88 + 0.12 * Math.sin(realTime * 2.4);
+    glow.scaleX=glow.scaleY=run.ember ? 1.38 : 1.07;
     if(run.phase==='rescue'){
       hero.rotation=-62;
       hero.y=12;
@@ -456,10 +475,10 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     }
     poseKeeper(frameDt);
     marks.paint(realDt);
-    if (run.invulnerable > 0 && !protectedByRescue) {
+    if (run.invulnerable > 0 && !guard) {
       signs.lineStyle(1,amber,0.86);
       for (let i = 0; i < 6; i++) {
-        const a = i*Math.PI/3 + realTime;
+        const a = i*Math.PI/3 + (game.reducedMotion?0:realTime);
         signs.moveTo(run.x + 18*Math.cos(a),run.y + 18*Math.sin(a)).drawArc(run.x,run.y,18,a,a+0.57);
       }
       signs.endFill();
@@ -520,7 +539,9 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     realTime += realDt;
     const focus=!!(run.evolutionScene && Object.keys(run.evolved).length===1) ||
       realTime<pulseShot.until || realTime<showWhaleUntil;
-    const normalSpeed=focus&&wing.autoplay?1:wing.autoplay? (run.levelSlow>0 && showAutoplayDraft(run)?1:voyagePlaybackSpeed(run)):1;
+    const atNormalSpeed=!wing.autoplay || focus || run.levelSlow>0 && showAutoplayDraft(run);
+    const previewSpeed=atNormalSpeed?1:voyagePlaybackSpeed(run);
+    const normalSpeed=guardLeft(run)>0 ? Math.min(3,previewSpeed) : previewSpeed;
     // The engine's clock speeds up the field; the remaining factor is integrated in fixed ticks.
     // VFX lifetimes use display seconds, so the first attack and upgrade stay legible on autoplay.
     game.timeScale = normalSpeed > 1 ? 3 : 1;
@@ -544,7 +565,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         if(wing.autoplay && followDischarge(pulseShot,e,realTime))pulseFrame=true;
         event(e);
       }
-      const showMoment=wing.autoplay && (pulseFrame || events.some(e=>e.type==='evolutionStart' ||
+      const showMoment=wing.autoplay && (pulseFrame || events.some(e=>e.type==='evolutionStart' || e.type==='beacon' ||
         e.type==='formation' && run.time<201 ||
         e.type==='encounterStart' && data.enemies.find(row=>row.id===e.enemy)?.rank==='boss'));
       if(showMoment){accumulator=0;break;}

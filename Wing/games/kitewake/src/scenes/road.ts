@@ -7,9 +7,10 @@ import { predictLakeLanding } from '../race-features.ts';
 import { createItemWorld } from '../item-view.ts';
 import { createRaceWorld } from '../world.ts';
 import { createVehicleContactProvider } from '../physics.ts';
+import { manualSteer,thumbTrim } from '../touch-driving.ts';
 import { createControls } from '../controls.ts';
 import { createHud } from '../hud.ts';
-import { approachingLakeLip, automaticFinishDelay, finalLapApproach, selfDrive, selfPlayStepTime, showingFirstCharge, enteringFirstFork, showingWindBox } from '../autoplay.ts';
+import { approachingLakeLip, automaticFinishDelay, finalLapApproach, selfDrive, selfPlayStepTime, showingFirstBank, showingFirstCharge, enteringFirstFork, showingWindBox } from '../autoplay.ts';
 import { startCourseMusic } from '../course-music.ts';
 import { featuresFor } from '../course-features.ts';
 import { ensureItems } from '../items.ts';
@@ -134,7 +135,9 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       const startStation=car.stationM,expectedGate=car.nextGate;
       const gates=car.gatesPassed, walls=car.wallHits, bumps=car.bodyHits;
       const rescues=car.rescues, previousFinish=car.finishMs;
+      let impactSide=0,impactSpeed=0,bankPaid=false;
       const manual=controls.input(dt);pendingUse ||= manual.item;
+      const autoStart=controls.touch&&controls.automatic&&!controls.learned.steer&&!manual.brake;
       const before=car.feature, oldTier=before.driftTier, oldRelease=before.driftReleased,oldStrip=before.lastStrip;
       const oldLand=before.landingCount, wasAir=before.gliding, oldBroken=race.brokenObstacles.length;
       const oldSpread=before.wingOpen;
@@ -152,9 +155,16 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         }
       }
       while(remainder+1e-9>=step && race.phase!=='finished') {
-        const input=w.autoplay?selfDrive():{...manual,item:pendingUse};
+        const threshold=session.data.raceRules[0].driftSteer;
+        const input:Drive=w.autoplay?selfDrive():{...manual,item:pendingUse,
+          steer:manualSteer(car,session.course,manual.steer,manual.drift,threshold,autoStart)};
+        if(!w.autoplay&&manual.drift&&thumbTrim(manual.steer,input.steer,car.feature.driftSide,threshold)){
+          input.trim=true;
+        }
         const previousSpeed=car.speedMps,previousYaw=car.yaw,previousReleases=car.feature.driftReleased;
         const airborneBeforeStep=car.feature.gliding,finishedBeforeStep=car.finishMs!==null;
+        const landingsBefore=car.feature.landingCount,wallBefore=car.wallHits,bodyBefore=car.bodyHits;
+        const sideBefore=car.sideSpeed;
         const approaching=w.autoplay && game.timeScale===8 && finalLapApproach();
         const noTarget=race.items?.seats[0]?.noTargetSerial??0;
         const warnings=race.items?.seats[0]?.warningSerial??0;
@@ -162,6 +172,13 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         const resultBefore=new Set(race.items?.seats[0]?.results?.map(r=>r.serial));
         record?.(input);
         stepRace(race,session.course,session.data,input,step,contacts);pendingUse=false;
+        if(car.wallHits>wallBefore || (car.bodyHits>bodyBefore && car.wallHits===walls)){
+          // Use the contact step. The rebound may already have cleared the rail by draw time.
+          const impulse=sideBefore-car.sideSpeed;
+          impactSide=car.wallHits>wallBefore?car.wallSide:Math.abs(impulse)>.55?Math.sign(impulse):0;
+          impactSpeed=previousSpeed;
+        }
+        if(car.feature.landingCount>landingsBefore&&car.feature.tailwindLanding)bankPaid=true;
         const warned=race.items?.seats[0];
         if((warned?.noTargetSerial??0)>noTarget){
           w.ui.toast(w.text('seekerKept'));game.sfx.play('silk-kiteWait');
@@ -177,13 +194,13 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
           for(const marker of warned.warnings)if(marker.first)game.sfx.play('silk-warning',{pan:marker.side*.72});
         }
         if(car.speedMps>1 && input.throttle>.1 && car.speedMps>previousSpeed)controls.learned.throttle=true;
-        if(car.speedMps>1 && Math.abs(input.steer)>.18 && car.yaw!==previousYaw)controls.learned.steer=true;
+        if(car.speedMps>1 && Math.abs(manual.steer)>.18 && car.yaw!==previousYaw)controls.learned.steer=true;
         if(input.brake>.1 && previousSpeed>1 && previousSpeed>car.speedMps)controls.learned.brake=true;
         if(car.feature.driftReleased>previousReleases)controls.learned.drift=true;
         remainder-=step;
         // 批量快进恰好停在开翼、三级放火或冲线的物理步，让下一帧从动作起点展示。
         if(w.autoplay && game.timeScale===8 && !session.run?.rounds.length &&
-          (enteringFirstFork() || showingFirstCharge() || showingWindBox() || approachingLakeLip() || (!approaching && finalLapApproach()) || (!airborneBeforeStep && car.feature.gliding && car.feature.lake) ||
+          (enteringFirstFork() || showingFirstCharge() || showingWindBox() || showingFirstBank() || approachingLakeLip() || (!approaching && finalLapApproach()) || (!airborneBeforeStep && car.feature.gliding && car.feature.lake) ||
            (!session.run?.rounds.length && car.feature.driftReleased>previousReleases && car.feature.lastTier===3) ||
            (!finishedBeforeStep && car.finishMs!==null))){
           remainder=0;break;
@@ -197,6 +214,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       const overLake = (toLip>=0 && toLip<car.speedMps*120/session.course.track.tempo)
         || (car.feature.gliding && car.feature.lake);
       score.mix(finalLap, finalLap && overLake, race.countdownS>0 || race.elapsedS<.24);
+      if(car.wallHits>walls||car.bodyHits>bumps)hud.impact(impactSide,car.wallHits>walls);
       world.render(race.cars,dt,dt/Math.max(.1,game.timeScale),manual.look,landing);
       tools.render(race);hud.draw(race,controls,dt/Math.max(.1,game.timeScale),world.showingFinish,landing);
       const post=race.items?.seats[0];
@@ -221,14 +239,18 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         skid??=game.sfx.loop('silk-drift',{volume:.18,fadeIn:.08});
       }else if(skid){skid.stop(.09);skid=undefined;}
       if(car.feature.driftTier>oldTier)game.sfx.play(car.feature.driftTier===3?'silk-chargeThree':car.feature.driftTier===2?'silk-chargeTwo':'silk-charge');
-      if(car.feature.lastStrip!==oldStrip)game.sfx.play('silk-strip');
+      if(bankPaid)game.sfx.play('silk-strip',{pitch:1.18});
+      else if(car.feature.lastStrip!==oldStrip)game.sfx.play('silk-strip');
       if(car.feature.driftReleased>oldRelease){
         game.sfx.play('silk-boost');w.emitEvent('milestone','drift',{tier:car.feature.lastTier});
         if(!w.save.get('drift-learned',false)){
           w.save.set('drift-learned',true);w.commercial.track('tutorial_step',{step:'release_drift',tier:car.feature.lastTier,level:session.data.tracks.findIndex(row=>row.id===race.trackId)+1,seconds:race.elapsedS});
         }
       }
-      if(!wasAir&&car.feature.gliding){game.sfx.play('silk-glide');w.emitEvent('milestone',car.feature.lake?'lake-glide':'bank-glide');}
+      if(!wasAir&&car.feature.gliding){
+        game.sfx.play('silk-glide',{pitch:car.feature.bankWind?1.22:1});
+        w.emitEvent('milestone',car.feature.lake?'lake-glide':'bank-glide');
+      }
       if(raceShowcase(race,game.reducedMotion).flight && oldSpread<1 && car.feature.wingOpen===1){
         w.emitEvent('milestone','lake-kite-open',{airS:car.feature.airS,metres:car.feature.glideDistanceM});
       }
@@ -244,10 +266,16 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       motor.pitch=0.58+Math.max(0,car.speedMps)/car.top*1.32;
       if(oldCount!==Math.ceil(race.countdownS/0.5)) game.sfx.play(race.countdownS>0?'silk-count':'silk-go');
       if(car.wallHits>walls || car.bodyHits>bumps) {
-        world.hit(0);game.sfx.play(car.wallHits>walls?'silk-wall':'silk-body');
-        game.burst(-car.x,car.y+0.5,car.z,{color:0xffbb61,count:8,life:0.25,speed:2.8,size:0.08});
-        game.shake(w.tune('impactShake',session.tuning.impactShake)*(game.reducedMotion?0.2:1),0.15);
-        if(car.wallHits>walls) game.hitStop(0.045);
+        const wall=car.wallHits>walls,force=Math.min(1,impactSpeed/20);
+        world.hit(0);
+        game.sfx.play(wall?'silk-wall':'silk-body',{pan:impactSide*.72,pitch:1.12-.25*force});
+        if(!game.reducedMotion){
+          const rim=impactSide*1.12;
+          game.burst(-car.x-rim*Math.cos(car.yaw),car.y+.58,car.z-rim*Math.sin(car.yaw),
+            {color:wall?0xffae46:0xffedbc,count:wall?12:6,life:.24,speed:2.1+force*1.8,size:.105});
+          game.shake(w.tune('impactShake',session.tuning.impactShake)*(.25+.75*force)*(wall?1:.6),.15);
+          if(wall)game.hitStop(.025+.02*force);
+        }
         w.emitEvent('hit',car.wallHits>walls?'wall':'kart');
       }
       if(car.rescues>rescues) {game.sfx.play('silk-retrieve');w.ui.toast(w.text('resetRace'));}

@@ -213,6 +213,8 @@ export interface Painting {
 }
 
 interface PartData {
+  /** Optional steering pivot in final metres. Static props keep their original grouping. */
+  swivel?: { name:string; at:Vec3 };
   name: string;
   color: number;
   glow: boolean;
@@ -1869,7 +1871,7 @@ class ModelKind {
     const groups = new Map<string, PartData[]>();
     for (const part of parts) {
       const { roughness, metallic } = surfaceOf(part);
-      const key = part.glow ? 'glow' : `${part.held ? 'held ' : ''}${roughness}:${metallic}`;
+      const key = (part.swivel?.name ?? '') + ':' + (part.glow ? 'glow' : `${part.held ? 'held ' : ''}${roughness}:${metallic}`);
       const group = groups.get(key);
       if (group) group.push(part);
       else groups.set(key, [part]);
@@ -2011,11 +2013,24 @@ class ModelKind {
   object(): Object3D {
     const root = new Object3D();
     root.name = 'model3d:' + this.kind;
-    for (const { geometry, material } of this.#made().meshes) {
+    for (const { geometry, material, parts } of this.#made().meshes) {
       const mesh = new Mesh3D(geometry, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      root.addChild(mesh);
+      const pivot = parts[0]?.swivel;
+      if (!pivot) root.addChild(mesh);
+      else {
+        let swivel = root.getObjectByName(pivot.name);
+        const [x,y,z] = pivot.at;
+        if (!swivel) {
+          swivel = new Object3D();
+          swivel.name = pivot.name;
+          swivel.setPosition(x,y,z);
+          root.addChild(swivel);
+        }
+        mesh.setPosition(-x,-y,-z);
+        swivel.addChild(mesh);
+      }
     }
     return root;
   }

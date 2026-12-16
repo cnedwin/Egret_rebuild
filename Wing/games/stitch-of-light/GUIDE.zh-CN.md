@@ -1,5 +1,11 @@
 # 一灯缀夜 · Egret Wing 模板
 
+**借影上檐**
+
+点绣带左右两端换角，戏单上的小白鹭会跟着台上影人一同亮相。也可以点两旁的影人，或用左右方向键。
+
+在晾签巷跳过第一道台阶，继续向右。跑到高帘下，见金线探向肩钉，朝右点「闪」（键盘 L、手柄右肩键）。绷紧的线会把影人挑过檐口，松线后往前走收下灯芯。途中按跳或向下可脱线。仍能用二段跳上檐，低处的暗口依旧从脚下进入。
+
 **7.2.1 试玩**
 
 原有皮影刻纹、暖色幕布、戏台和七段场景音乐全部保留。点两旁的影人换角，操纵杆跟着影人移动，选中的角色稍一欠身再立定。点「开演」，左手向右推，右手点「跳」，靠近第一位对手后依次点轻、轻、重。收招提示放在上方，脚下的落点始终可见。
@@ -138,7 +144,8 @@
 | --- | --- | --- | --- |
 | 挑偶登台（`heroId`） | `scenes/screens.ts` 的 `title`（`choose`、`begin`）、`openRun`；`startRun`、`selectHero`；`talentStats` | `heroes`、`ultimates`、`talents` | `casting.test.ts`、`routes-arena.test.ts` |
 | 踏布行走（`farthestColumn`） | `movePlayer`、`moveBody`；`step`；`scenes/stage-world.ts` 中的瓦片地图与 `query`；摄像机 | `ruleSets.motion`、`levels.map`；`cameraLead`、`cameraTurn` 和死区滑杆 | `movement.test.ts`、`routes-campaign.test.ts` |
-| 借线二跳（`jumpsRemaining`） | `movePlayer` 的跳跃分支；`actionEdges`、`stageInputs` | `jumps`；`ruleSets.motion` 的 `coyote`、`jumpBuffer`、`dropTime` | `acrobatic-movement.test.ts`、`input-edges.test.ts` |
+| 借线二跳（`jumpsRemaining`） | `movePlayer` 的跳跃分支；`actionEdges`、`stageInputs` | `jumps`；`ruleSets.motion` 的 `coyote`、`jumpBuffer`、`dropTime` | `silk-lift.test.ts` | 5 | 三位影人、高低帘口、脱线与中断、提线中存取、自动试玩经暗路通关 |
+| `acrobatic-movement.test.ts`、`input-edges.test.ts` |
 | 轻重合拍（`comboStep`） | `advanceAttack`、`hurt`；`scenes/level.ts` 的 `feedback` | `strikes`；`ruleSets.combat` 的 `comboWindow`、`comboLimit`、`finisherScale`、`finisherPush`；`heroes.light`、`heavy`；打击滑杆 | `combat.test.ts` |
 | 敌偶攻防（`foeIntent`） | `advanceFoe`；`opponents.ts`；`makePuppet`、`dyePuppet` | `enemies`、`levels.foes` | `opponents.test.ts`、`combat-projectiles-and-shields.test.ts`、`combat-flight-and-fuses.test.ts` |
 | 挑穗接幕（`clearedLevels`） | `step` 中的幕穗判定；`scenes/screens.ts` 的 `openRun`、`advanceResult` 和幕表的 `availability` | `levels.goal`、`levels.arena`、`ruleSets.stage.goalRadius` | `curtain.test.ts`、`routes-campaign.test.ts`、`routes-arena.test.ts` |
@@ -303,7 +310,7 @@
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 31 个测试文件、91 个测试和夹具 `tests/fixture.ts`，夹具安装 `tables.json` 并保存平衡策略。测试导入规则模块和数据文件，另外导入 `voice.ts` 和 `content.ts`。在当前版本，在模板文件夹中用 Node 26 运行 `node --test`，91 个测试全部通过，用时不到一秒。Wing 的运行器在不带 `assets/` 的副本上运行，因此通过 90 个，并跳过需要读取图片的 `rig-signatures.test.ts`。
+**规则测试。** `tests/` 中有 32 个测试文件、96 个测试和夹具 `tests/fixture.ts`，夹具安装 `tables.json` 并保存平衡策略。测试导入规则模块和数据文件，另外导入 `voice.ts` 和 `content.ts`。在当前版本，在模板文件夹中用 Node 26 运行 `node --test`，96 个测试全部通过。Wing 的运行器在不带 `assets/` 的副本上运行，因此通过 95 个，并跳过需要读取图片的 `rig-signatures.test.ts`。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |

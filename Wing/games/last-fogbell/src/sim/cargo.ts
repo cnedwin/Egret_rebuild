@@ -38,3 +38,10 @@ export function unstageCargo(s:GameState,kind:string){
   for(let i=s.loadout.length-1;i>=0;i--)if(s.loadout[i].kind===kind){s.loadout.splice(i,1);return true;}
   return false;
 }
+
+/** Any cell of the highlighted footprint selects the same slot and orientation as quick-stow. */
+export function slotAt(item:Item,hint:Item|null,col:number,row:number,rotate:boolean){
+  if(hint?.id===item.id && col>=hint.col && col<hint.col+hint.w && row>=hint.row && row<hint.row+hint.h)
+    return {col:hint.col,row:hint.row,rotate:item.w!==hint.w};
+  return {col,row,rotate};
+}

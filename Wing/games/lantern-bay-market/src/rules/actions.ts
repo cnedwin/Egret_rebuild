@@ -18,6 +18,7 @@ export interface Result {
   stall?:string;levelsGained?:number[];unlockedChains?:string[];unlockedStalls?:string[];unlockedDecorations?:string[]
   fromGrade?:number;toGrade?:number;price?:number
   decorId?:string;billId?:number;multiplier?:1|2
+  served?:{cell:number;item:string}[]
   feastOpened?:true
 }
 export function reject(reason:string):Result {return {ok:false,kind:'refused',reason}}

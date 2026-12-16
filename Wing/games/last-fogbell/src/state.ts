@@ -49,6 +49,7 @@ export interface Input {
   aimX?: number;
   aimZ?: number;
   fareExitId?: string;
+  cableExitId?: string;
   fire?: boolean;
   reload?: boolean;
   roll?: boolean;
@@ -113,6 +114,7 @@ export function createState() {
     guidedExitId:'',
     trackWeight:false,
     authorizedExitId: '',
+    cableExitId: '',
     rallyExitId: '',
     lastBell: '',
     searchId: '',
@@ -167,6 +169,7 @@ export function report(s = state): Record<string, unknown> {
     packedItems:s.bag.length,stagedItems:s.loadout.length,lastNewGrams:s.lastNewGrams,
     insuredItemId: s.insured?.id ?? '',
     openExitId: s.openExitId,
+    cableExitId:s.cableExitId,searchId:s.searchId,searchProgress:s.searchProgress,
     rallyExitId: s.rallyExitId,
     lastRecoveredGrams: s.lastRecoveredGrams,
     outcome: s.outcome,

@@ -1,8 +1,14 @@
+import { followsPreview } from '../battle-preview.ts';
 import { Bitmap, Sprite } from '@egret/2d';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
+import { adjacent, inspectSwap } from '../board.ts';
 import { elementRules } from '../data.ts';
 import { lanternTheme } from './interface.ts';
+import { originalPrint } from './original-print.ts';
+import { enamel } from './lantern-ink.ts';
+import { battleLayout, cellPoint, kindle } from './relay.ts';
+export { battleLayout, cellPoint, energyWell, wellX, type BoardLayout } from './relay.ts';
 
 export const ink = lanternTheme.palette.surface;
 export const paper = lanternTheme.palette.onSurface;
@@ -15,6 +21,7 @@ export class Gallery {
   private requests: (() => Promise<void>)[] = [];
   private loading = 0;
   private shelf: Sprite;
+  private firePrint?: Promise<boolean>;
   constructor(private game: PlayGame, private wing: WingContext) {
     this.shelf = game.sprite();
     this.shelf.visible = false;
@@ -49,6 +56,10 @@ export class Gallery {
         catch { done(undefined); }
       });
     });
+    if(id==='tile-fire') {
+      this.firePrint=Promise.all([promise,originalPrint(id,url,this.game.scope?.signal)])
+        .then(([bitmap,original])=>original && !!bitmap?.textureLease);
+    }
     this.sources.set(id, promise);
     this.pump();
   }
@@ -64,7 +75,20 @@ export class Gallery {
   }
   bead(layer:Sprite, elem:number, x:number, y:number, width:number, height:number) {
     const row=elementRules[elem];
-    const node=this.picture(layer,row.slot,x,y,width,height);
+    // Keep the enamel above the print even when its texture arrives asynchronously.
+    const decorated=row.slot==='tile-fire' && width>=44;
+    const node=decorated?this.game.sprite(undefined,layer):this.picture(layer,row.slot,x,y,width,height);
+    if(decorated){
+      node.x=x; node.y=y;
+      this.picture(node,row.slot,0,0,width,height);
+      // Share one check with every pooled bead borrowing this scene's bitmap.
+      void this.firePrint?.then(original=>{
+        if(!original || node.isDisposed || this.shelf.isDisposed)return;
+        const rim=this.game.sprite(enamel,node);
+        rim.touchEnabled=false;
+        rim.scaleX=width/45; rim.scaleY=height/45;
+      });
+    }
     node.name=this.wing.language==='en' ? row.shapeEn : row.shapeZh;
     return node;
   }
@@ -95,16 +119,7 @@ export class Gallery {
   }
 }
 
-export interface BoardLayout { x: number; y: number; pitch: number }
-export const battleLayout = { x: 5, y: 230, pitch: 55 };
 export const titleLayout = battleLayout;
-export const wellX = (element: number) => 23 + 37 * element;
-export function energyWell(element: number, foe: boolean) {
-  return foe ? {x: 150 + 35 * element, y: 130} : {x: wellX(element), y: 148};
-}
-export function cellPoint(i: number, {x: X, y: Y, pitch: P} = battleLayout) {
-  return { x: X + (i % 8 + 0.5) * P, y: Y + (Math.floor(i / 8) + 0.5) * P };
-}
 export function cellAt(x: number, y: number, {x: X, y: Y, pitch: P} = battleLayout) {
   const c = Math.floor((x - X) / P), r = Math.floor((y - Y) / P);
   return c < 0 || c > 7 || r < 0 || r > 7 ? -1 : r * 8 + c;
@@ -131,6 +146,8 @@ export class BoardView {
   private target: Sprite;
   private guide: Sprite;
   private waterMarks: Sprite;
+  private path: Sprite;
+  private previewKey='';
   private pool: Sprite[][] = [[], [], [], [], []];
   private motions = new WeakMap<Sprite,{stop():void}>();
   constructor(private game: PlayGame, private art: Gallery, board: number[], private layout = battleLayout) {
@@ -141,6 +158,8 @@ export class BoardView {
       for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
         g.beginFill((row + col) % 2 ? 0x174353 : 0x021524, 0.38)
           .drawRect(X + col * P, Y + row * P, P, P).endFill();
+        // One stationary recess per cell. The lacquer lifts clear of it during a swap.
+        g.beginFill(0x010f19,.55).drawEllipse(X+col*P+6,Y+row*P+36,40,14).endFill();
       }
       g.lineStyle(0.75, 0x74bbbc, 0.15);
       for (let i = 0; i <= 8; i++) {
@@ -154,6 +173,7 @@ export class BoardView {
     this.selection = bracket(game, game.world, 0xffd18b);
     this.target = bracket(game, game.world, 0xfff1c7);
     this.waterMarks = game.sprite();
+    this.path = game.sprite();
     this.selection.visible = this.target.visible = false;
     this.guide = game.sprite(g => {
       g.lineStyle(1.2,0xffd18b,.7).drawRoundRect(-P/2+4,-1.5*P+4,P-8,P-8,6)
@@ -166,7 +186,7 @@ export class BoardView {
     this.sync(board);
   }
   private take(elem: number, i: number) {
-    const node = this.pool[elem].pop() ?? this.art.bead(this.layer,elem, 0, 0, 48, 48);
+    const node = this.pool[elem].pop() ?? this.art.bead(this.layer,elem, 0, 0, 45, 45);
     Object.assign(node, cellPoint(i, this.layout), { visible: true, alpha: 1, scaleX: 1, scaleY: 1 });
     return node;
   }
@@ -189,19 +209,67 @@ export class BoardView {
     }
     this.elements = board.slice();
   }
-  /** Small rings mark selectable beads without replacing their element silhouettes. */
-  waterChoices(choices: number[], picked: number[]) {
-    const pen = this.waterMarks.graphics;
+  /** Highlight profitable water targets and distinguish them by shape as well as colour. */
+  waterChoices(choices:number[], picked:number[], scoring=new Set<number>()) {
+    const pen=this.waterMarks.graphics;
     pen.clear();
-    for (const index of new Set([...choices, ...picked])) {
-      const at = cellPoint(index, this.layout);
-      const chosen = picked.includes(index);
-      pen.lineStyle(chosen ? 2.4 : 1.1, chosen ? 0xffdf94 : 0x8ecfe2, chosen ? 1 : .75)
-        .drawRoundRect(at.x - 19, at.y - 19, 38, 38, 8);
+    if(!choices.length) return;
+    const allowed=new Set(choices);
+    for(let i=0;i<64;i++) {
+      const {x,y}=cellPoint(i,this.layout);
+      if(!allowed.has(i)) {
+        pen.lineStyle(0).beginFill(0x02141e,.63).drawRoundRect(x-25,y-25,50,50,7).endFill();
+      } else if(picked.includes(i)) {
+        pen.lineStyle(3,paper).drawRoundRect(x-23,y-23,46,46,9);
+      } else if(scoring.has(i)) {
+        pen.lineStyle(2,0x8affef).drawRoundRect(x-23,y-23,46,46,9)
+          .beginFill(0x053c50).drawCircle(x+15,y-15,8).endFill()
+          .lineStyle(2,paper).moveTo(x+11,y-15).lineTo(x+19,y-15)
+          .moveTo(x+15,y-19).lineTo(x+15,y-11);
+      }
+    }
+  }
+  /** One static overlay per changed aim. Empty neighbours show directions only while a bead is held. */
+  preview(from:number, to:number, clear?:{board:number[];cells:number[]}) {
+    const key=from+'/'+to+'/'+(clear?.cells.join(',')??'');
+    if(key===this.previewKey) return;
+    this.previewKey=key;
+    const pen=this.path.graphics;
+    pen.clear();
+    if(clear) {
+      for(const i of clear.cells) {
+        const {x,y}=cellPoint(i,this.layout);
+        const color=elementRules[clear.board[i]].color;
+        if(clear.board[i]===0 && from>=0){
+          pen.lineStyle(3,0x451414,.92).drawCircle(x,y,24)
+            .lineStyle(1.9,0xffdc78).drawCircle(x,y,24)
+            .lineStyle(0).beginFill(paper).moveTo(x-5,y+22).lineTo(x,y+18)
+            .lineTo(x+5,y+22).lineTo(x,y+26).lineTo(x-5,y+22).endFill();
+          continue;
+        }
+        pen.lineStyle(2.2,color).beginFill(color,.16).drawRoundRect(x-24,y-24,48,48,10).endFill();
+        pen.lineStyle(2,paper).moveTo(x-6,y+20).lineTo(x,y+23).lineTo(x+6,y+20);
+      }
+      if(from>=0 && !clear.cells.length) {
+        const {x,y}=cellPoint(to,this.layout);
+        pen.lineStyle(3,0xff8869).moveTo(x-10,y-10).lineTo(x+10,y+10)
+          .moveTo(x+10,y-10).lineTo(x-10,y+10);
+      }
+    } else if(from>=0) {
+      const at=cellPoint(from,this.layout);
+      for(const dest of [from-8,from+8,from-1,from+1]) {
+        if(!adjacent(from,dest) || !inspectSwap(this.elements,from,dest).length) continue;
+        const pos=cellPoint(dest,this.layout);
+        const x=(at.x+pos.x)/2,y=(at.y+pos.y)/2,dx=Math.sign(pos.x-at.x),dy=Math.sign(pos.y-at.y);
+        pen.lineStyle(1.4,brass).beginFill(ink).drawCircle(x,y,9).endFill()
+          .lineStyle(2.4,paper).moveTo(x-2*dx-4*dy,y-2*dy+4*dx).lineTo(x+3*dx,y+3*dy)
+          .lineTo(x-2*dx+4*dy,y-2*dy-4*dx);
+      }
     }
   }
   convert(indices: number[], changed: number[]) {
     this.sync(changed);
+    if(this.game.reducedMotion) return;
     for (const i of indices) {
       const bead = this.cells[i];
       bead.scaleX = .5;
@@ -226,13 +294,25 @@ export class BoardView {
     }
   }
   exchange(a: number, b: number, valid: boolean) {
+    if (this.held >= 0 && !followsPreview(this.held, this.partner, a, b)) this.release();
     const an = this.cells[a], bn = this.cells[b];
     const ac = cellPoint(a, this.layout), bc = cellPoint(b, this.layout);
-    this.held=-1;
-    an.scaleX=an.scaleY=1;
+    const tracked=this.held===a && this.partner===b;
+    this.held=this.partner=-1;
+    an.scaleX=an.scaleY=bn.scaleX=bn.scaleY=1;
     if (valid) {
-      this.move(an).to(bc, 0.094, 'quadOut');
-      this.move(bn).to(ac, 0.094, 'quadOut');
+      if(!tracked && !this.game.reducedMotion){
+        // A tap, a key and the four-bead cover get the same lifted crossing as a drag.
+        const dx=(bc.y-ac.y)*.24,dy=(ac.x-bc.x)*.24;
+        const x=(ac.x+bc.x)/2,y=(ac.y+bc.y)/2;
+        this.move(an).to({x:x-dx,y:y+dy,scaleX:1.12,scaleY:1.06},.044,'quadOut')
+          .to({...bc,scaleX:1,scaleY:1},.05,'quadIn');
+        this.move(bn).to({x:x+dx,y:y-dy,scaleX:.86,scaleY:.92},.044,'quadOut')
+          .to({...ac,scaleX:1,scaleY:1},.05,'quadIn');
+      } else {
+        this.move(an).to(bc,.094,'quadOut');
+        this.move(bn).to(ac,.094,'quadOut');
+      }
       [this.cells[a], this.cells[b]] = [bn, an];
       [this.elements[a], this.elements[b]] = [this.elements[b], this.elements[a]];
     } else {
@@ -241,20 +321,33 @@ export class BoardView {
     }
   }
   private held=-1;
-  track(cell:number,dx:number,dy:number) {
-    if(this.game.reducedMotion)return;
-    const node=this.cells[cell],at=cellPoint(cell,this.layout);
+  private partner=-1;
+  track(cell:number,dx:number,dy:number,dest:number) {
+    this.release();
+    if(this.game.reducedMotion) return;
+    const node=this.cells[cell], at=cellPoint(cell,this.layout);
     this.held=cell;
-    const horiz=Math.abs(dx)>Math.abs(dy),limit=this.layout.pitch*.66;
-    node.x=at.x+(horiz?Math.max(-limit,Math.min(limit,dx*.86)):0);
-    node.y=at.y+(horiz?0:Math.max(-limit,Math.min(limit,dy*.86)));
-    node.scaleX=node.scaleY=1.13;
+    const horiz=Math.abs(dx)>=Math.abs(dy);
+    const amount=Math.min(1,Math.max(Math.abs(dx),Math.abs(dy))/this.layout.pitch);
+    node.scaleX=node.scaleY=1.1;
+    if(dest<0) {
+      node.x+=horiz?dx*.43:0;
+      node.y+=horiz?0:dy*.43;
+      return;
+    }
+    this.partner=dest;
+    const other=this.cells[dest], end=cellPoint(dest,this.layout);
+    const bend=Math.sin(Math.PI*amount)*14;
+    const x=(end.x-at.x)*amount+(horiz?0:bend), y=(end.y-at.y)*amount-(horiz?bend:0);
+    node.x=at.x+x; node.y=at.y+y;
+    other.x=end.x-x; other.y=end.y-y;
+    other.scaleX=other.scaleY=.91;
   }
   release() {
-    if(this.held<0)return;
-    const node=this.cells[this.held];
-    Object.assign(node,cellPoint(this.held,this.layout),{scaleX:1,scaleY:1});
-    this.held=-1;
+    for(const i of [this.held,this.partner]) {
+      if(i>=0) Object.assign(this.cells[i],cellPoint(i,this.layout),{scaleX:1,scaleY:1});
+    }
+    this.held=this.partner=-1;
   }
   clear(indices:number[], wave:number) {
     for (const [j,i] of indices.entries()) {
@@ -264,8 +357,9 @@ export class BoardView {
         continue;
       }
       const size=1.24+Math.min(wave,3)*.05;
-      this.move(node).to({scaleX:size,scaleY:size},.05+Math.min(.04,j*.011),'quadOut')
-        .to({scaleX:.12,scaleY:.12,alpha:0},.056,'quadIn');
+      this.move(node).to({scaleX:1.14,scaleY:.81},.025+kindle(j),'quadIn')
+        .to({scaleX:size*.82,scaleY:size},.031,'quadOut')
+        .to({scaleX:.13,scaleY:.36,alpha:0},.047,'quadIn');
     }
   }
   private settle(node:Sprite,cell:number){

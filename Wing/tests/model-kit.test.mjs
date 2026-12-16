@@ -1261,3 +1261,33 @@ test('a stand-in of many meshes is told apart from its shape, and alike models a
   assert.deepEqual(measure.problems, { MANY_MESHES: 1 });
   assert.deepEqual(modelLines(null), []);
 });
+
+test('template actors build without model files and both Moyu coats articulate at the shoulders', async () => {
+  const { heroModel, snowHeroModel } = await import('../games/inkfeather-seven/src/models.ts');
+  for (const kind of [heroModel, snowHeroModel]) {
+    assert.ok(kind.triangles > 0 && kind.triangles <= 12500, kind.kind);
+    const model = kind.object();
+    const left = model.getObjectByName('pinion-left');
+    const right = model.getObjectByName('pinion-right');
+    assert.ok(left?.children.length && right?.children.length, kind.kind);
+    assert.notEqual(left, right);
+    assert.notEqual(right, kind.object().getObjectByName('pinion-right'));
+  }
+  const { crystal } = await import('../games/cloudlight-watch/src/models.ts');
+  const { whaleHull } = await import('../games/cloudlight-watch/src/whaleModels.ts');
+  const { salvager, tower } = await import('../games/last-fogbell/src/models.ts');
+  // Capture what the template hands to the scene, using the actual engine geometry.
+  const hasMesh = node => node instanceof E.Mesh3D || node.children.some(hasMesh);
+  for (const quality of ['high', 'low']) {
+    const scene = { app: { quality }, add: node => ({ node }) };
+    const towerRoot = crystal(scene).node;
+    const whale = whaleHull(scene).node;
+    assert.ok(hasMesh(towerRoot) && hasMesh(whale), quality);
+    assert.ok(towerRoot.children.filter(child => hasMesh(child)).length >= 4, 'core and three vanes');
+    assert.ok(
+      whale.children.some(child => child.children.some(hasMesh)),
+      'hinged tail and fluke'
+    );
+  }
+  for (const model of [salvager.object(), tower.object()]) assert.ok(hasMesh(model), model.name);
+});

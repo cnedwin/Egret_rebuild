@@ -39,7 +39,9 @@ const foeKinds: Record<Species['behavior'], ModelKind> = {
 export function makeFoe(game: Play3DGame, wing: Wing, species: Species) {
   const model = foeKinds[species.behavior];
   const options = shape(game, model);
-  if (mobilePresentation()) options.fallback = () => game.add(model.object(true));
+  // Keep the mask, arm joints, and phase crack on the single ink demon.
+  // A touch device may still batch its swarm using the smaller painted ant.
+  if (species.behavior !== 'abyss' && mobilePresentation()) options.fallback = () => game.add(model.object(true));
   return wing.slot3d(species.model, options);
 }
 export function makeFeather(game: Play3DGame, wing: Wing) {
@@ -91,9 +93,9 @@ function lakeTerrain(game:Play3DGame,wing:Wing,map:Island) {
       // water, cold reflected light settles into the darker sediment.
       const opening=.5+.5*Math.cos(x*.154-z*.093+.54*Math.sin(z*.24));
       const tint=Math.max(.073,raw*(.85+.19*opening)+.025);
-      out[0]=tint*(1.052+.040*opening-.075*swash);
-      out[1]=tint*1.014;
-      out[2]=tint*(.948+.12*swash);
+      out[0]=tint*(.934+.125*opening-.19*swash);
+      out[1]=tint*1.028;
+      out[2]=tint*(.972+.18*swash);
     } });
   terrain.name = '竹林墨湖 · 白沙岸线';
   game.scene.addChild(terrain);
@@ -106,7 +108,7 @@ function lakeWater(game:Play3DGame,map:Island) {
   // Keep reflection costs bounded. The solid shoreline is the very same height field that
   // defines the elliptical lake. Only the exposed water in its hollow reaches the screen.
   const water = createWater3D({ width: rx * 2 + 216, depth: rz * 2 + 186, segments: low ? 40 : 72,
-    color: 0x5e696a, deepColor: 0x303c3e, roughness: .35, amplitude: .014, wavelength: 3.6,
+    color: 0x325f64, deepColor: 0x193f43, roughness: .35, amplitude: .014, wavelength: 3.6,
     speed: .32, direction: [.78, .62], rippleStrength: .042, rippleLength: 1.08, clarity: mobilePresentation() ? 0 : .30,
     thickness: .24, foamWidth: .052, depthFade: .72, caustics: .009, reflectionSize: low ? 128 : 256 });
   water.setPosition(0, -0.21, 0);
@@ -140,7 +142,7 @@ function lakeRipples(game:Play3DGame,map:Island,shoreBamboo:Position[]) {
   }
   // Choppy light lying in near-horizontal broken strokes as viewed from the bank.
   const glintColors: number[] = [];
-  for (let i = 0; i < glints.length / 3; i++) glintColors.push(.24, .27, .27);
+  for (let i = 0; i < glints.length / 3; i++) glintColors.push(.27, .51, .47);
   let seed = 63118;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < 65; i++) {
@@ -150,7 +152,7 @@ function lakeRipples(game:Play3DGame,map:Island,shoreBamboo:Position[]) {
     const width = .014 + .033 * random(), value = i % 3 === 0 ? .11 : .26 + .13 * random();
     glints.push(x-len,0,z+.043, x-len*.21,0,z+width, x+len,0,z-.035,
       x-len,0,z+.043, x+len,0,z-.035, x+len*.27,0,z-width);
-    for (let j = 0; j < 6; j++) glintColors.push(value, value, value);
+    for (let j = 0; j < 6; j++) glintColors.push(value * .84, value * 1.07, value);
   }
   // Broken strokes in the water follow the three bamboo clumps on the north
   // shore. They retain the reflection on low quality, without a reflection RT.
@@ -192,6 +194,7 @@ function placeLakeScenery(game:Play3DGame,wing:Wing,map:Island,stone:ReturnType<
   // submit each kind once, keeping replacement slots on their own actor path.
   const mobile = mobilePresentation();
   const fixed: PlayThing3D[] = [];
+  const bamboo: Position[] = [];
   function scatter(model: ModelKind, at: Position, y = 0) {
     const options = shape(game, model);
     if (mobile) options.fallback = () => game.add(model.object(true));
@@ -212,6 +215,7 @@ function placeLakeScenery(game:Play3DGame,wing:Wing,map:Island,stone:ReturnType<
         return body;
       }});
     }
+    if (model.kind === 'grove-bamboo' && !wing.slots['grove-bamboo']) bamboo.push(at);
     thing.x = at[0];
     thing.y = y;
     thing.z = at[1];
@@ -294,6 +298,7 @@ function placeLakeScenery(game:Play3DGame,wing:Wing,map:Island,stone:ReturnType<
     game.scene.addChild(batch);
     wing.scenes.scope.use({dispose: () => batch.removeFromParent()});
   }
+  return bamboo;
 }
 
 function makeLake(game: Play3DGame, wing: Wing, map: Island) {
@@ -309,12 +314,12 @@ function makeLake(game: Play3DGame, wing: Wing, map: Island) {
   const panorama=wing.asset('lake-panorama');
   if (panorama) void distantRidges.panorama(panorama, headlandsUrl(wing));
   const shoreBrush = paintShingle(game, rx, rz, lakeX, lakeZ);
-  const groundStrokes = paintGroundStrokes(game,wing.asset('ink-marks'),rx,rz,lakeX,lakeZ);
   const water=lakeWater(game,map);
   const shoreBamboo:Position[]=[[-lakeX*.48,-lakeZ*.94,.85,24],
     [-lakeX*.04,-lakeZ*1.10,1.04,-14],[lakeX*.39,-lakeZ*.99,.78,48]];
   const {ripples,rippleGeo,rippleMaterial}=lakeRipples(game,map,shoreBamboo);
-  placeLakeScenery(game,wing,map,stone,shoreBamboo);
+  const bamboo = placeLakeScenery(game,wing,map,stone,shoreBamboo);
+  const groundStrokes = paintGroundStrokes(game,wing.asset('ink-marks'),rx,rz,lakeX,lakeZ,bamboo);
   let closed = false;
   const lake = {
     setWaterQuality(row: {reflectionSize:number; reflectionInterval:number}) {

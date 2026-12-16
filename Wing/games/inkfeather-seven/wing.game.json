@@ -126,8 +126,7 @@
       "label": "墨羽",
       "kind": "model3d",
       "rig": true,
-      "prompt": "Moyu, a white egret spirit with a curved neck and charcoal beak, trailing white crest, jade eyes, two separate dark legs, spread ink-tipped wings, ivory shoulders. Hand-painted ink-wash style. No base. The game attaches five turquoise rings at runtime.",
-      "file": "assets/hero-moyu.glb"
+      "prompt": "Moyu, a white egret spirit with a curved neck and charcoal beak, trailing white crest, jade eyes, two separate dark legs, spread ink-tipped wings, ivory shoulders. Hand-painted ink-wash style. No base. The game attaches five turquoise rings at runtime."
     },
     {
       "id": "foe-ant",

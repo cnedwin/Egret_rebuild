@@ -13,11 +13,16 @@ export function checkSource(s:GameState,index:number,expected?:string):Result|nu
   return null
 }
 
+/** Match the preview and the transaction even when the selection has become occupied. */
+export function prepLanding(s:GameState,selected=-1) {
+  return inBoard(s,selected) && s.board[selected]===null ? selected : s.board.indexOf(null)
+}
+
 export function generate(s:GameState,data:MarketData,a:Extract<Action,{type:'generate'}>):Result {
   const chain=data.chains[a.chain??s.activeChain]
   const gen=chain && data.generators[chain.generator]
   if(!gen || chain.minLevel>s.marketLevel) return reject('err_locked')
-  const to=a.at!==undefined && inBoard(s,a.at) && !s.board[a.at] ? a.at : s.board.indexOf(null)
+  const to=prepLanding(s,a.at)
   if(to<0) return reject('err_full')
   if(s.energy<gen.cost) return reject('err_energy')
   s.energy-=gen.cost

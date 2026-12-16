@@ -5,12 +5,13 @@ import { content, strikeOf } from '../data.ts';
 import { rigActor, type Rig } from './puppet-rig.ts';
 import type { Foe } from '../state.ts';
 import { dyePuppet } from './dye-puppets.ts';
+import { dressLead, leadingPose } from './performer.ts';
 import { curtainPrint } from './curtain-art.ts';
 
 export interface Pose {
   foe?: Foe;
   x: number; y: number; facing: number; speed: number; verticalSpeed?: number;
-  air?: boolean; dodge?: boolean; guard?: boolean; broken?: boolean;
+  air?: boolean; lift?: number; dodge?: boolean; guard?: boolean; broken?: boolean;
   attack?: 'light' | 'heavy' | 'windup' | 'strike'; attackTime?: number; dead?: boolean;
 }
 
@@ -56,6 +57,17 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
     .lineStyle(.9, 0x795235, .49).moveTo(width*.24,-height*.48).lineTo(width*.56,15), figure);
   const slot = actorSlot(w, id, figure, width, height);
   const fitted = rig && rigActor(game, w, slot, rig);
+  const perform = lead && rig && fitted ? dressLead(game,rig,fitted) : undefined;
+  // Convert only when the eave thread is on screen. Both ends use the same
+  // world transform, including the live slot's hit reaction and mirrored hand.
+  function threadPin(world:Sprite) {
+    if (!perform || !fitted?.active) return;
+    // The seal bearer grips the back of the stamp. Anchor the cord at
+    // its leading brass corner so a vertical pull clears his profile.
+    const hand=fitted.joints.hand;
+    const point=rig.style==='weight'?hand.localToGlobal(18,6):hand.localToGlobal();
+    return world.globalToLocal(point.x,point.y);
+  }
   const warning = game.sprite(g => g.lineStyle(2,0xf5bd75,.94).moveTo(0,0).lineTo(36,-4)
     .lineStyle(1,0xe79452,.85).moveTo(2,3).lineTo(27,3),figure);
   warning.x = width * .23; warning.y = -height * .48; warning.visible = false;
@@ -84,7 +96,8 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
     const recoil = Math.max(0, flash / flashSeconds);
     flash = Math.max(0, flash - dt);
     if (!flash || game.reducedMotion) fitted?.flash(false);
-    const run = Math.min(1, Math.abs(p.speed) / 165);
+    const lift = p.attack ? 0 : (p.lift ?? 0);
+    const run = (1-lift) * Math.min(1, Math.abs(p.speed) / 165);
     stride += Math.abs(p.speed) * dt / (rig?.motion.run.stride ?? 23);
     const gait = Math.sin(stride);
     const breath = Math.sin(time * 2 * Math.PI / (rig?.breathSeconds ?? 1.6));
@@ -99,11 +112,12 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
     figure.scaleY = 1 - crouch * .25 - landing * .08;
     warning.visible = p.attack === 'windup';
     if (warning.visible) warning.alpha = game.reducedMotion ? .94 : .6 + .4 * Math.abs(Math.sin(time * 14));
-    rods.rotation = -release * 7 + draw * 4 + gait * run * 2.5;
+    rods.rotation = -release * 7 + draw * 4 + gait * run * 2.5 - lift * 14;
     shadow.scaleY = air ? .58 : 1;
     shadow.alpha = air ? .60 : 1;
     if (!rig || !fitted) return;
     fitted.update(time);
+    rods.visible=!perform || !fitted.active;
     if (!fitted.active) return;
     const j = fitted.joints;
     j.hip.x = fitted.hip.x + release * 8 - draw * 3 - recoil * 3 + crouch * 3;
@@ -125,12 +139,21 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
     const follow = game.reducedMotion || p.foe ? 0 : 4*run*Math.sin(stride-.78)+3*release*draw;
     j.hand.rotation = follow + draw * 9 - release * rig.motion.attack.wrist
       + recoil * 7 + fall * 7 + breath * still * 1.3;
+    // The shoulder rises before the cuff opens. The heavy puppet's bent arm
+    // starts on the opposite side of the torso, so its elbow turns outward.
+    if (lift) {
+      j.torso.rotation -= lift * 8;
+      j.head.rotation -= lift * 5;
+      j.arm.rotation += lift * (rig.style === 'weight' ? -44 : -31);
+      j.forearm.rotation += lift * (rig.style === 'weight' ? -26 : 13);
+      j.hand.rotation += lift * 16;
+    }
     function leg(side: string, phase: number, near: boolean) {
       const wave = Math.sin(stride + phase) * run;
       const bend = Math.max(0, Math.cos(stride + phase)) * run;
       const thigh = wave * rig.motion.run.thigh - tuck * (near ? rig.motion.jump.tuck : -13)
         + fall * (near ? -5 : 8) + landing * (near ? -9 : 9)
-        + crouch * (near ? -23 : 16) + release * (near ? -8 : 7);
+        + crouch * (near ? -23 : 16) + release * (near ? -8 : 7) + lift * (near ? -14 : 13);
       const calf = bend * rig.motion.run.knee + tuck * (near ? rig.motion.jump.fold : 18)
         + landing * 14 + crouch * 15 - release * 5;
       j[side + 'Thigh'].rotation = thigh;
@@ -139,10 +162,17 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
     }
     leg('far', Math.PI, false);
     leg('near', 0, true);
+    if (perform) {
+      const {sway,lag}=leadingPose(fitted,rig,{stride,run,draw,release,lift,tuck,fall,landing,
+        dodge:crouch,recoil,breath,reduced:game.reducedMotion});
+      figure.scaleY=1-crouch*.115-landing*.044;
+      figure.y=air?-Math.abs(gait)*run:0;
+      perform(!air,sway,lag);
+    }
     if (hound) {
       leg('rear', .24, false);
       leg('front', Math.PI + .24, true);
     }
   }
-  return {root, shadow, act, pose, width, height, shadowOffset: 0};
+  return {root, shadow, act, pose, width, height, threadPin, shadowOffset: 0};
 }

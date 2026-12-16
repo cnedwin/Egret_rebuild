@@ -1,5 +1,11 @@
 # 一响千门 · Egret Wing 模板
 
+## 鼓响定排
+
+沿金线发射第一枚爆竹。第 16 至 31 响之间，发射键变成鼓面。点一下，或重新按空格、回车或手柄 A，第 32 响就会落到最靠近门槛的一排。放过鼓点则照常结算。首波只有一排，适合练习。第二波试试保门和多清后排两种打法。
+
+在花签摊点选竹筒签，可以预看收签后与每位搭档还差几级。竹筒已满和已经合成有单独的标记，三张都看完再收签也可以。
+
 **7.2.1 试玩**
 
 首发沿初始角度点「发射」，观察第一道折点，清完第一波可直接选签。纸兽背后有一层深色衬影，便于在灯笼前辨认。菱形标出首个可预测的折点，纸花只在实际击破或满响时亮起。减少动态效果时仍保留静态折点。
@@ -21,7 +27,7 @@
 | 入廊 | 入口是 `src/scenes/physics.ts` 中的一个传感器刚体。`corridorCrossing` 和 `enterCorridor`（`src/mechanisms.ts`）只接收在 `corridorReady` 时向上穿过入口、尚未分裂的母弹，按 `corridorSlope`（0.19）设定速度方向，并让入口关闭 `corridorCooldown`（3）个回合 |
 | 计响 | 在 `src/scenes/physics.ts` 的 `tick` 中，一次接触 `begin` 只有在爆竹此前已离开那个实体（`touchingSolids`）时才算一声，墙角在同一步里碰到的两个面只算一次；`noteBounce`（`src/projectiles.ts`）增加该弹的计数和 `longestRicochet` |
 | 音高与火花 | `src/scenes/fight-view.ts` 的 `bounce` 以 2^((n−1)/`bouncePitchSteps`) 的音高播放 `bounce`（`bouncePitchSteps` 为 24），按碰点横坐标定左右声道。`contactInk`（`src/impact-frame.ts`）给第 n 声一个火花档位（每四声升一档）、2 + n 粒火星（不超过该档上限）和 3 到 10 宽的亮芯。响柱每碰一次亮一道刻痕，下方的牌子显示「{n} 响」 |
-| 第 32 声 | `src/projectiles.ts` 的 `resolveSalvo`：与爆竹高度最近的有妖横排（同距取靠门一排）一次性承受该弹伤害 + `salvoBonus`（12）。任何路线上的任何一枚爆竹，只要达到 `maxBounces`（32）都一样 |
+| 第 32 声 | `src/projectiles.ts` 的 `resolveSalvo`：击鼓锁定的近门排，或未击鼓时与爆竹高度最近的有妖横排（同距取靠门一排）一次性承受该弹伤害 + `salvoBonus`（12）。任何路线上的任何一枚爆竹，只要达到 `maxBounces`（32）都一样 |
 | 礼花 | `src/scenes/fight-effects.ts` 的 `salute` 和 `drawShow` 在短暂的夜墨下，用 `signature.sweep`（0.3 秒）把金线从碰点沿整排画过去，并从 `signature.firstCrown`（0.84 秒）起开出六朵 `saluteBlooms`。`salvoPose`（`src/signature-timing.ts`）在金线到达时把每只纸偶掀起（`rise` 0.23 秒，停到 `apexUntil` 0.82 秒，`fall` 0.34 秒）。播放 `salvo`，重击顿帧与震屏（`heavyHitStop` 0.055 秒、`heavyHitShake` 3），音乐压低 0.46 秒（`src/audio.ts` 的 `sound`）；提示行写「三十二响 · 满街开花」，等 `saluteHold`（1.28 秒）后进入花签摊 |
 | 合花 | `exchangeMaterials`（`src/fusion.ts`）扣掉两件材料，装上成品，并把它加入 `pendingIgnitionIds`；演出开始前已经存档 |
 | 双火缠绕 | `src/scenes/fusion.ts` 的 `mountWeave`：一层暗幕，两件材料的图片沿 `flamePoint`（相位相反，一圈半）在 `signature.weave`（1.2 秒）内飞行，成品在 `reveal`（0.4 秒）内显形，再停留 `display`（0.76 秒）；播放 `weave` 和守灯人的合花台词。「跳过演出」可提前结束 |
@@ -290,7 +296,7 @@
 
 ## 质量标准
 
-**规则测试。** `tests/` 中有 24 个测试文件、87 个测试和一个夹具 `tests/fixture.ts`；它们导入规则模块和数据文件，`tests/content-extension.test.ts` 另外导入 `scenes/prints.ts`。在当前版本，用 Wing 的运行器在 Node 26 下 87 个测试全部通过，用时约两秒半。
+**规则测试。** `tests/` 中有 26 个测试文件、94 个测试和一个夹具 `tests/fixture.ts`；它们导入规则模块和数据文件，`tests/content-extension.test.ts` 另外导入 `scenes/prints.ts`。使用 Node 26 运行测试。
 
 | 文件 | 测试数 | 覆盖内容 |
 | --- | ---: | --- |
@@ -306,6 +312,8 @@
 | `foundation.test.ts` | 2 | 首批图片和商店图标都声明为 PNG 或 JPEG 文件；双语字纸、六段乐曲、合法的音效配方、三行署名 |
 | `fusion.test.ts` | 5 | 两处场地从响廊一发到第 6 波点灯；六份配方各经正常选签、合花和首发取得；二级材料、重叠配方与留用；提线婶补血；旧版五波存档 |
 | `gate.test.ts` | 2 | 十八次打空后同时越线判负，没有清波赏；真实弹道下的失守 |
+| `drum.test.ts` | 4 | 有效时机、近门排、读档与原有结算 |
+| `slip-pairings.test.ts` | 2 | 收签预览、竹筒已满和已合成 |
 | `impact-frame.test.ts` | 2 | 同一帧内同一只兽的伤害合计；火花档位和第 32 响时 10 宽的亮芯 |
 | `ledger.test.ts` | 1 | 六次击破加一波清场入账 9 文，只记一次 |
 | `mechanisms.test.ts` | 4 | 四类机关来自表格；风车转速、撞后增速与回落，以及叶片后方的虚线预览；簧舌及其 3 回合冷却；响廊内存档 |
@@ -317,7 +325,7 @@
 | `salvo.test.ts` | 2 | 每处场地的响廊一发：响柱上 32 次接触，然后一次清掉六只；普通路线的满响、靠门一排优先、先扣护甲 |
 | `save.test.ts` | 3 | 分瓣途中存档能续上同一发；已结算或超出波数的存档被拒收；只有未打完的一夜，或待放谢幕一发的成品，才提供「继续守街」 |
 | `signature-timing.test.ts` | 3 | 满响的扫光和掀起先于礼花；近撞后庙灯仍亮 1.12 秒；减少动态效果 |
-| `soundscape.test.ts` | 2 | 六段乐曲按画面与拍速切换，21 个音效和六句台词都有槽；按碰点分声道，满响时压低伴奏 |
+| `soundscape.test.ts` | 3 | 叠音鼓点， 六段乐曲按画面与拍速切换，21 个音效和六句台词都有槽；按碰点分声道，满响时压低伴奏 |
 
 **平衡测试。** `tests/balance.test.ts` 用缀禾、缝灯巷、零手艺把种子 1～12 各打完一整夜，新手策略（`noviceAngle`：在可见金线内尝试最前三个目标和开放的坊口）和熟手策略（`keeperAngle`：能入廊就打响廊，否则以 2° 步长扫角）各跑一遍，两者都每四发带一次按种子决定的 ±6° 手误，选签都用 `keeperSlip`。它检查每一次发签，并在每局结束后核对账本和钱包。等效时长按每发瞄准 2.4 秒、飞行时间、每次选签 3 秒和演出时间累计。
 
@@ -334,7 +342,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| 规则测试 | 24 个文件，87 个通过 |
+| 击鼓和配签前的规则测试 | 24 个文件，87 个通过 |
+| 包含击鼓和配签的规则测试 | 26 个文件，94 个通过 |
 | 商业化就绪 | 16 项全部满足 |
 | 系统运转 | 23 秒自动试玩中 13 个系统全部出现：掌火瞄射、门线守夜、岁序布阵、守岁结局、坊间机巧、三十二响、十筒爆法、花签选三、双芯合花、岁兽甲阵、赏钱归账、花坊开埠、手艺传家 |
 | 自动试玩的反馈 | 每分钟 450 次动画、500 次音效 |

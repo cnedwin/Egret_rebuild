@@ -2,11 +2,12 @@ import { bossMoveOf, bossOf, content, enemyOf, gridQuery, heroOf, ultimateOf, ty
 import { currentLevel, type GameState } from './state.ts';
 import type { FrameEvent, Input } from './rules.ts';
 import { shuttleAt } from './movement.ts';
+import { canLift } from './silk-lift.ts';
 import { ventAt } from './wind.ts';
 // One normal action per fixed tick. The driver observes the same actors, pickups and terrain as a player.
 // The seed varies reaction timing. It never writes a position, deals damage, or awards a collectible.
 
-export function steer(s: GameState, seed = 1, takeSecret = true): Input {
+export function steer(s: GameState, seed = 1, takeSecret = true, approach: 'jump' | 'thread' = 'jump'): Input {
   if (!s.levelId || s.outcome !== 'playing')
     return { move: 0 };
   const level = currentLevel(s), tile = gridQuery(level), p = s.player, size = level.tileSize;
@@ -61,6 +62,9 @@ export function steer(s: GameState, seed = 1, takeSecret = true): Input {
   }
   const secret = content.secrets.find(route => route.levelId === level.id)!;
   const target = level.wicks.filter(w => !s.pickedIds.includes(w.id) && (takeSecret || w.id !== secret.wickId)).sort((a, b) => a.x - b.x)[0];
+  if (approach === 'thread' && level.showOpening && target?.id === secret.wickId &&
+      s.secretRouteId && !p.grounded && p.y <= secret.entry.y + secret.entry.height)
+    return {move: Math.abs(target.x - p.x) < 8 ? 0 : Math.sign(target.x - p.x)};
   // Catch the curtain with a final forward dash when the ground to it is clear.
   if (!target && p.grounded && !p.dodgeCooldown && level.goal.y === p.y
     && level.goal.x - p.x > 70 && level.goal.x - p.x < 145) return {move: 1, dodge: true};
@@ -84,6 +88,11 @@ export function steer(s: GameState, seed = 1, takeSecret = true): Input {
   }
   if (target?.id === secret.wickId && !s.secretRouteId) {
     const entrance = secret.entry;
+    // The opening performance runs under the first plank and taps the same dodge
+    // as a thumb. Other runs can still show the original two jumps.
+    if (level.showOpening && approach === 'thread' && (p.liftTick || canLift(s, level))) {
+      return { move: 1, dodge: !p.liftTick && p.x >= entrance.x - 3 * size };
+    }
     foot = { x: entrance.x + entrance.width / 2, y: Math.min(entrance.y + entrance.height, foot.y) };
     if (foot.y > p.y + 25 && Math.abs(foot.x - p.x) < 16 && p.grounded)
       return {move:0, down:true, jump:!p.jumpHeld};
@@ -152,6 +161,7 @@ export function previewPacing(seen = new Set<string>(), fullShow = false) {
         watchUntil = Math.max(watchUntil, s.elapsed + .65);
         airPull = e.kind === 'air';
       }
+      if (e.type === 'dodge' && e.kind === 'thread') feature('thread', s.elapsed + .94);
       if (e.type === 'bossFlip' && !seen.has('flip')) {
         const flip = bossOf(s.boss!.id).flipTime;
         lampUntil = s.elapsed + flip;
@@ -171,6 +181,8 @@ export function previewPacing(seen = new Set<string>(), fullShow = false) {
       if (e.type === 'ride' && !seen.has('ride')) { riding = true; seen.add('ride'); }
       if (e.type === 'dodge' && currentLevel(s).showDodge) feature('dodge', s.elapsed + (fullShow ? .28 : .9));
     }
+    if (fullShow && currentLevel(s).showOpening && canLift(s, currentLevel(s)))
+      feature('approach', s.elapsed + .65);
     if (!s.ridingMechanismId) riding = false;
     // Follow the first crossing until the bank actually supports the puppet again.
     if (riding) return fullShow ? .5 : 1;

@@ -5,7 +5,6 @@
   ],
   "stages": {
     "arena": [
-      "hero-moyu",
       "ink-headlands",
       "ground-wash",
       "hud-dash",

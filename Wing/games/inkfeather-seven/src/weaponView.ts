@@ -52,6 +52,23 @@ function sevenInk() {
   s.ribbon(35,(t,e)=>stroke(.035+.88*t,e,.16,.079*nibPressure(t),.024),pigment.silk);
   return s.geometry();
 }
+/** Split vane and a paper-white shaft. Seven copies arc off the contact,
+ * each keeping its own bend as the leading stroke dries. */
+function counterFeather() {
+  const s = brushGeometry();
+  function vane(t: number, side: number, offset: number, width: number): Vertex {
+    const bend = t * t;
+    return [.19 * bend + (offset + side * width) * nibPressure(t), .16 * t + .27 * bend, t];
+  }
+  s.ribbon(10, (t, side) => vane(t, side, 0, .145), pigment.ink);
+  s.ribbon(10, (t, side) => vane(t, side, .043, .071), pigment.jade);
+  for (let i = 0; i < 4; i++) {
+    const u = .08 + .156 * i;
+    s.tri(vane(u, 0, 0, 0), vane(u + .21, 0, -.19, 0), vane(u + .13, 0, 0, 0), pigment.ink);
+  }
+  s.ribbon(10, (t, side) => vane(t, side, .003, .022), pigment.silk);
+  return s.geometry();
+}
 function sweepInk(arc: number, returning: boolean, simple: boolean) {
   const s = brushGeometry(simple);
   const brush = (t:number,side:number,offset:number,half:number,y:number): Vertex => {
@@ -201,6 +218,8 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     };
   }
   const line = batch(sevenInk(), '七斩 · 落墨');
+  const quills = batch(counterFeather(), '回翎斩 · 飞白');
+  let counter: CombatEvent | undefined, counterAt = 0, chimed = false;
   const fans = new Map<string,ReturnType<typeof batch>>();
   function fanMesh(kind:'wind'|'brush'|'return', arc:number) {
     const simple = arenaQualityTier(g,c).id === 'low';
@@ -287,6 +306,12 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
   }
   function event(e: CombatEvent) {
     switch (e.kind) {
+      case 'riposte':
+        counter = e;
+        counterAt = clock;
+        chimed = false;
+        g.sfx.play('returnBrush', { volume: .87, pitch: .82, pan: Math.sin(e.angle) * .5 });
+        break;
       case 'slash':
       case 'returnSlash':
         while (sweeps.length >= cap.sweeps) sweeps.shift();
@@ -331,6 +356,30 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
         break;
     }
   }
+  function drawCounter(e: CombatEvent, calm: boolean) {
+    const age = clock - counterAt, tip = e.to!;
+    // The low rush thud and tearing brush share contact. The high note
+    // answers as the second wing opens, without a timer surviving pause.
+    if (!chimed && age >= .11) {
+      chimed = true;
+      g.sfx.play('ringAwake', { volume: .59, pitch: 1.25 });
+    }
+    if (age >= .42) { counter = undefined; return; }
+    const fade = Math.min(1, (.42 - age) / .23);
+    stroke(e, tip, calm ? .46 : .86 * fade, .89, (calm ? .58 : .96) * fade);
+    // A single instanced page carries the whole fan, including on mobile.
+    const count = calm ? 0 : 7;
+    for (let i = 0; i < count; i++) {
+      const side = 2 * i / (count - 1) - 1;
+      const t = Math.max(0, age - .042 * Math.abs(side)) / .42;
+      const lift = 1 - (1 - t) ** 3;
+      const angle = e.angle + side * (.78 + .64 * lift);
+      const size = (1.82 - .64 * Math.abs(side) - .24 * (i % 2)) * (.68 + .32 * lift);
+      const d = .02 + lift * (.78 + (i % 2) * .32);
+      quills.add(tip.x + Math.sin(angle) * d, .72 + 3.5 * t * (1 - t), tip.z + Math.cos(angle) * d,
+        angle + side * t * .42, size * fade, size, fade);
+    }
+  }
   function draw(dt: number) {
     clock += dt;
     cap = limits();
@@ -341,6 +390,7 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     while (dartTrails.size > cap.darts) dartTrails.delete(dartTrails.keys().next().value!);
     while (pulses.size > cap.vortices) pulses.delete(pulses.keys().next().value!);
     const calm = w.settings.values.calm || g.reducedMotion;
+    if (counter) drawCounter(counter, calm);
     const sweepLife = Math.max(.10, w.tune<number>('brushTrailSeconds'));
     for (let i = sweeps.length - 1; i >= 0; i--) {
       const {e, born, height} = sweeps[i], t = (clock - born) / sweepLife;
@@ -449,7 +499,7 @@ export function weaponView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
       stroke(a, b, note.width, .155, 1 - t * t);
       stroke(b, end, note.width, .174, 1 - t * t);
     }
-    for (const b of [line, whirl, darts, trails, bolts, needles, eye, bloom, ...fans.values()])
+    for (const b of [line, quills, whirl, darts, trails, bolts, needles, eye, bloom, ...fans.values()])
       b.flush();
   }
   return { sample, event, draw };

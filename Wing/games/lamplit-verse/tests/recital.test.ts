@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreRecital, recitalPitch } from '../src/recital.ts';
+import { poemFrame, scoreRecital, recitalPitch } from '../src/recital.ts';
 import { evaluateVerse } from '../src/verse.ts';
 import { data } from '../src/data.ts';
 import { loadTestTables } from './catalog.ts';
@@ -17,6 +17,23 @@ test('the opening recital strikes three slips and two seals by 1000 ms, then bur
   assert.deepEqual(r.beats.filter(b => b.bloom).map(b => b.at), [1000]);
   assert.deepEqual([r.burnAt, r.poemReadableAt, r.doneAt], [1230, 1830, 3030]);
   assert.ok(r.doneAt - r.poemReadableAt! >= 1200);
+});
+
+test('the fire and scroll share the reveal interval, with a still final frame for reduced motion', () => {
+  const complete = {fire:.6,unfurled:1};
+  for (const duration of [250,600,1200]) {
+    assert.deepEqual(poemFrame(0,duration,false),{fire:0,unfurled:0});
+    assert.equal(poemFrame(duration*.2,duration,false).unfurled,0);
+    const halfway = poemFrame(duration*.5,duration,false);
+    assert.equal(halfway.fire,.3);
+    assert.ok(halfway.unfurled>0 && halfway.unfurled<1);
+    assert.ok(poemFrame(duration-1,duration,false).unfurled<1);
+    assert.deepEqual(poemFrame(duration,duration,false),complete);
+    assert.deepEqual(poemFrame(duration+750,duration,false),complete);
+    assert.deepEqual(poemFrame(0,duration,true),complete);
+  }
+  assert.equal(poemFrame(130,600,false).unfurled,0);
+  assert.equal(poemFrame(131,600,false).unfurled>0,true);
 });
 
 test('a dormant winter stamp and a sealed right edge take their places without sounding or advancing the scale', () => {

@@ -1,12 +1,19 @@
+import { showingGreeting } from './voices.ts';
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { GameState } from '../state.ts';
 import type { MarketData } from '../data.ts';
-import { stallFacade, stallRate } from '../rules.ts';
+import { canDeliver, stallFacade, stallRate } from '../rules.ts';
 import { keeperOffsetX, residentMotion } from '../resident-motion.ts';
 import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
 
-const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void}>();
+const streetLayers=new WeakMap<PlayGame,{fronts:Sprite;scene:Sprite;decor:Map<string,Sprite>;lookUp:()=>void;fresh:(stall:string)=>void}>();
+
+/** Scene-local response only. Street paths, admission and ticket clocks never change. */
+export function signalStall(game:PlayGame,stall:string) {
+  const street=streetLayers.get(game);
+  if(street && !street.scene.isDisposed && street.scene.parent)street.fresh(stall);
+}
 
 export function watchFireworks(game:PlayGame) {
   const street=streetLayers.get(game);
@@ -55,6 +62,35 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
     {offset:1,color:0x19394b,alpha:.68}
   ]).drawRect(0,48,450,126).endFill(),scene);
+  // Put the ferry in the gap under the bridge. A fixed boat in calm mode
+  // leaves the same foreground silhouettes, including the roof's two ends.
+  const ferry = game.sprite(undefined,scene);
+  const hull = game.sprite(g=>{
+    g.beginFill(0x172739).moveTo(-30,-7).curveTo(-13,-1,29,-7)
+      .curveTo(22,2,12,1).lineTo(-21,1).lineTo(-30,-7).endFill();
+    g.beginFill(0x7f3526).drawRect(-15,-16,25,11).endFill();
+    for(let i=0;i<4;i++){
+      g.beginFill(i%2?0xfdab46:0xffdd83).drawRect(-13+i*5.6,-15,4,8).endFill();
+    }
+    g.beginFill(0x172739).moveTo(-21,-15).curveTo(-8,-29,15,-17)
+      .lineTo(15,-15).lineTo(-21,-15).endFill();
+    g.lineStyle(1,0xe5a96b).moveTo(-20,-16).curveTo(-7,-27,14,-17);
+    g.lineStyle(1.2,0xd98247).moveTo(-26,-6).curveTo(-3,-3,25,-6);
+    g.lineStyle(1,0x2b2332).moveTo(18,-6).lineTo(18,-23).lineTo(24,-23);
+    g.lineStyle().beginFill(0xd63721).drawEllipse(20,-22,7,9).endFill();
+    g.beginFill(0xffea94).drawEllipse(22,-21,3,6).endFill();
+  },ferry);
+  const pole = game.sprite(g=>{
+    g.lineStyle(1.3,0x41283a).moveTo(0,-4).lineTo(0,14);
+    g.lineStyle(2.6,0xfac07e).moveTo(0,10).lineTo(0,14);
+  },hull);
+  pole.x=-19;pole.y=-10;
+  const ripples = game.sprite(g=>{
+    for(let i=0;i<6;i++)g.beginFill(0xffb757,.75-i*.1)
+      .drawEllipse(-13+i%2*4,i*1.9,21-i*2,1.3).endFill();
+    g.beginFill(0xffedb6,.6).drawEllipse(-39,1,23,1).drawEllipse(18,2,9,1).endFill();
+  },ferry);
+  ferry.touchEnabled=false;
   art(wing, scene, 'bay-quay',225,153.5,450,40);
   // Subtle glaze behind the painted street sign keeps the distant shore visible.
   const glaze=game.sprite(g => {
@@ -100,6 +136,24 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   keeperRoot.x=sx+keeperOffsetX;keeperRoot.y=sy+10;
   const keeperPose=game.sprite(undefined,keeperRoot);
   const keeper=art(wing,keeperPose,data.keeper.slot,0,-23,42,53);
+  // A blue-and-white service plate sits on the keeper's sleeve. The
+  // plate travels to the hand-off point before the wrapped parcel moves.
+  const tray = game.sprite(g=>{
+    g.beginFill(0xa62b1b).moveTo(-17,2).lineTo(-8,-4).lineTo(-3,2).lineTo(-11,6).endFill();
+    g.beginFill(0xffcc94).drawEllipse(-10,-1,9,6).endFill();
+    g.beginFill(0x175260).drawEllipse(-12,-2,24,9).endFill();
+    g.beginFill(0xffebbe).drawEllipse(-12,-3,24,6).endFill();
+    // A lidded bamboo steamer signals readiness without implying a recipe.
+    g.beginFill(0x71372a).drawRoundRect(-9,-9,18,10,4).endFill();
+    g.beginFill(0xe6a457).drawRoundRect(-9,-9,18,7,3).endFill();
+    g.beginFill(0xffdd85).drawEllipse(-10,-12,20,7).endFill();
+    g.beginFill(0xb24b21).drawEllipse(-3,-13,6,4).endFill();
+    g.lineStyle(1,0xa26129).moveTo(-9,-5).lineTo(9,-5).lineStyle();
+  },keeperPose);
+  tray.touchEnabled=false;
+  let offered = 0, serving = 0;
+  let nextTrayCheck = 0;
+  let trayTicket: number | undefined;
   type GuestActor={root:Sprite;pose:Sprite;body:Sprite;parcel:Sprite;joy:Sprite;visit:number;phase:string;step:number;lastFoot:number};
   const people=new Map<string,GuestActor>();
   // Keep replacement clips. A single painted PNG already has its own pose
@@ -107,7 +161,23 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   function playClip(slot:string,actor:Sprite,action:string) {
     if(/\.(bones|spine|sheet)\.json(?:[?#]|$)/i.test(wing.asset(slot)??''))wing.act(actor,action);
   }
-  streetLayers.set(game,{fronts:facades,scene,decor,lookUp:()=>{
+  let aromaAge=2, aromaStall='';
+  const radiance=game.sprite(g=>{
+    g.beginRadialGradientFill(0,0,54,[
+      {offset:0,color:0xffec9f,alpha:.9},{offset:.42,color:0xffac3a,alpha:.4},{offset:1,color:0xff983e,alpha:0}
+    ]).drawRect(-54,-54,108,108).endFill();
+    for(const side of [-1,1]){
+      star(g,side*22,-9,3,7,0xffefaa);
+      star(g,side*31,3,2,4,0xffdd85);
+    }
+  },scene);
+  radiance.visible=false;
+  streetLayers.set(game,{fronts:facades,scene,decor,fresh:id=>{
+    const anchor=data.street.stalls.find(row=>row.id===id);
+    if(!anchor||!state.stalls[id]||game.reducedMotion||wing.settings.values.calm)return;
+    aromaAge=0;aromaStall=id;
+    radiance.x=anchor.x; radiance.y=50+anchor.y-52;
+  },lookUp:()=>{
     wing.act(keeper,'cheer');
     for(const person of people.values()){
       if(person.root.visible && person.phase==='waiting')wing.act(person.body,'cheer');
@@ -142,8 +212,17 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     clock += dt;
     const levelFraction=(state.marketLevel-1)/Math.max(1,data.levels.length-1);
     nightAir.alpha=.38-.25*levelFraction;
-    for(const {id,pool} of lights)pool.visible=Boolean(state.stalls[id]?.item);
     const calm = game.reducedMotion || wing.settings.values.calm;
+    aromaAge=calm?2:Math.min(2,aromaAge+dt);
+    const glow=aromaAge<1.2?Math.sin(Math.PI*Math.sqrt(aromaAge/1.2)):0;
+    radiance.visible=glow>0;
+    radiance.alpha=glow;
+    radiance.scaleX=radiance.scaleY=.55+glow*.62;
+    for(const {id,pool} of lights){
+      const stocked=!!state.stalls[id]?.item;
+      pool.visible=stocked || (glow>0 && id===aromaStall);
+      pool.alpha=stocked?1:id===aromaStall?glow:0;
+    }
     for(const [i,wisp] of steam.entries()){
       const q=(clock*.49+i*.2)%1;
       wisp.x=sx-13+i*7+Math.sin(q*5+i)*4;
@@ -193,18 +272,20 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       person.step+=walking?Math.min(16,moved):0;
       const motion=residentMotion(guest,state.streetMs,clock,data.economy.walkSpeed,calm);
       person.pose.scaleX=motion.facing;
-      person.pose.y=-motion.lift;
-      person.pose.rotation=motion.angle;
+      const notice=guest.stall===aromaStall && phase!=='leaving' && aromaAge<.8
+        ? Math.sin(Math.PI*aromaAge/.8)**2 : 0;
+      person.pose.y=-motion.lift-notice*4;
+      person.pose.rotation=motion.angle+notice*motion.facing*5;
       person.parcel.visible=motion.parcelAlpha>0;
       person.parcel.alpha=motion.parcelAlpha;
       person.parcel.x=motion.parcelX;person.parcel.y=motion.parcelY;
       person.parcel.rotation=motion.parcelAngle;
-      person.joy.visible=motion.joy>0;
+      person.joy.visible=motion.joy>0 || notice>0;
       if(person.joy.visible) {
-        // Let the small heart rise from the counter while the guest walks down to the road.
-        person.joy.alpha=motion.joy;
+        person.joy.alpha=Math.max(motion.joy,notice);
+        person.joy.scaleX=person.joy.scaleY=1+motion.joy*.95+notice*.55;
         person.joy.x=14;
-        person.joy.y=(guest.path[0]?.[1]??y)-y-39-motion.joyLift;
+        person.joy.y=notice?-45-notice*9:(guest.path[0]?.[1]??y)-y-42-motion.joyLift;
       }
       if(guest.stall===stall.id&&phase==='leaving'&&guest.startedAt>lastHandoff) {
         lastHandoff=guest.startedAt;
@@ -224,8 +305,27 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     depth.sort((a,b)=>a.y-b.y||a.key.localeCompare(b.key));
     const order=depth.map(a=>a.key).join('|');
     if(order!==depthOrder){for(const a of depth)game.toFront(a.root);depthOrder=order;}
+    const ticket = state.ordersByStall[stall.id];
+    // Only the decorative pose is sampled. Delivery still validates the live board on tap.
+    if (ticket?.ticket !== trayTicket || (ticket && clock >= nextTrayCheck)) {
+      trayTicket = ticket?.ticket;
+      serving = ticket && canDeliver(state, data, ticket.ticket) ? 1 : 0;
+      nextTrayCheck = clock + .1;
+    }
+    offered = calm ? serving : offered+(serving-offered)*(1-Math.exp(-dt*13));
+    tray.visible=offered>.04;
+    tray.alpha=offered;
+    tray.x=12+4*offered; tray.y=-12-8*offered-keeperBow*1.5;
+    tray.rotation=calm?0:-4*keeperBow-7*(1-offered);
+    const tide=calm?0:clock;
+    ferry.x=210+Math.sin(tide*.097)*38;
+    ferry.y=122+Math.sin(tide*1.3)*1.1;
+    hull.rotation=1.9*Math.sin(tide*1.5);
+    pole.rotation=31+23*Math.sin(tide*2.2);
+    ripples.x=2*Math.sin(tide*2.6);
+    ripples.scaleX=1+Math.sin(tide*3.3)*.15;
     keeperPose.rotation=calm?0:Math.sin(clock*1.65)*1.1+keeperBow*5;
-    keeperPose.y=Math.max(0,keeperBow)*.6;
+    keeperPose.y=Math.max(0,keeperBow)*.6-(aromaStall===stall.id?glow*3:0);
     for(const id of state.installedDecorIds){
       const row=data.decorations[id];let anchor=decor.get(id);
       if(!anchor){
@@ -304,6 +404,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     const busy=opened===data.street.stalls.length&&opened>1;
     title.scaleX=title.scaleY=busy?.55:1;
     title.x=busy?195:0;title.y=busy?13:0;subtitle.visible=!busy;
+    title.visible=!showingGreeting(game);
     const signAlpha=fireworksInSky()?0:1;
     title.alpha+=Math.sign(signAlpha-title.alpha)*Math.min(Math.abs(signAlpha-title.alpha),dt*5);
     glaze.alpha=busy?.27:1;

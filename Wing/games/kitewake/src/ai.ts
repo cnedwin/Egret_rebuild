@@ -42,7 +42,7 @@ function brakingLimit(course:Course,car:CarState,rules:RaceData['raceRules'][num
 }
 
 /** All eight seats use ordinary pedals and steering. Targets stay local to the legal lane. */
-export function driveAI(race: RaceState, car: CarState, course: Course, data: RaceData): Drive {
+export function driveAI(race: RaceState, car: CarState, course: Course, data: RaceData,showBank=false): Drive {
   if(car.finishMs!==null) return {throttle:0,brake:1,steer:0};
   const rules=data.raceRules[0], profile=data.rivals[Math.max(0,car.rivalIndex)%data.rivals.length];
   // Keep the demonstration driver's steering and corner speed fixed across the three fields.
@@ -85,6 +85,12 @@ export function driveAI(race: RaceState, car: CarState, course: Course, data: Ra
   // After repeatedly missing a gate, sight the road immediately ahead and keep the rear tyres planted.
   const preciseRetry=retry&&(car.recoveryAttempts??0)>=2;
   if(preciseRetry&&!approachBranch&&!approachLake){look=Math.min(look,aim*.67);lane=0;}
+  // Allow one steering sweep to change lanes before the timber. With a drift boost,
+  // sight far enough ahead to unwind the wheel before the rear tyres leave the lip.
+  const sweepM=showBank?car.speedMps/rules.steerRate:0;
+  const bank=showBank&&demonstration&&!retry&&!f.branch&&!f.lake&&car.completedLaps===0&&
+    s>=layout.ramp-2*layout.bankRun-sweepM&&(f.gliding||s<=layout.ramp+3&&f.lastLaunchLap!==0);
+  if(bank){lane=layout.bankLane;look=Math.max(9,2*sweepM);}
   car.aimStationM=car.stationM+look;
   let target=sampleRoute(course,f,car.aimStationM,lane);
   if(approachBranch&&s+look>=layout.branchStart)target=sampleBranch(course,car.aimStationM);
@@ -111,9 +117,24 @@ export function driveAI(race: RaceState, car: CarState, course: Course, data: Ra
   const error=goal-car.speedMps;
   // Hold ordinary steering input while cross-sliding. Correct small alternating yaw errors
   // through the steering wheel, then release the highest earned tier on a clear exit.
-  const drift=!preciseRetry&&!f.gliding&&!f.lake&&!f.branch&&!approachBranch&&!approachLake&&car.speedMps>=rules.driftMinSpeed&&
+  if(bank&&f.gliding)steer=clamp(-car.offsetM,-1,1);
+  const drift=!bank&&!preciseRetry&&!f.gliding&&!f.lake&&!f.branch&&!approachBranch&&!approachLake&&car.speedMps>=rules.driftMinSpeed&&
     (f.driftHeld?f.driftTier<3 && (f.chargeS>0 || Math.abs(steer)>.22):Math.abs(steer)>.28&&f.driftBoostS<.1);
   if(drift&&Math.abs(steer)<rules.driftSteer+.015)
     steer=(Math.sign(steer)||Math.sign(target.curvature)||1)*(rules.driftSteer+.015);
   return {steer,drift,item:itemDecision(race,car,course,data),throttle:clamp(0.45+error*0.65,0,1),brake:clamp((-error-.18)*.36,0,.9)};
+}
+
+export function driveDemo(race:RaceState,course:Course,data:RaceData,openingRound:boolean,showcaseRelease:number):Drive {
+  const car=race.cars[0];
+  const input=driveAI(race,car,course,data,openingRound&&race.trackId==='silk');
+  const seat=race.items?.seats[0];
+  if(seat?.heldItemId&&!seat.warningId&&seat.pickups===1&&race.elapsedS-seat.pickedAtS<.5)input.item=false;
+  // Carry the first full charge through the last fraction of the bend using ordinary held input.
+  if(openingRound && !showcaseRelease && car.feature.driftTier===3 && car.feature.driftGraceS===0 &&
+    Math.abs(input.steer)>=data.raceRules[0].driftSteer){
+    const top=data.driftTiers.find(t=>t.tier===3);
+    if(top && car.feature.chargeS<top.thresholdS+.28)input.drift=true;
+  }
+  return input;
 }

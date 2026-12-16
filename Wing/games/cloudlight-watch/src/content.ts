@@ -248,6 +248,10 @@ export function effectiveRank(c: Content, tower: { type: string; level: number; 
     return rank;
 }
 
+export function inRange(a: {x:number; z:number}, b: {x:number; z:number}, radius: number) {
+    return Math.hypot(a.x - b.x, a.z - b.z) <= radius;
+}
+
 export function location(route: Course, travel: number) {
     let left = Math.max(0, travel);
     for (let i = 0; i < route.lengths.length; i++) {

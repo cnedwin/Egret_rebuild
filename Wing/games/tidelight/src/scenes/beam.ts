@@ -1,4 +1,5 @@
 import { returnFront } from '../reveal.ts';
+import { crestSpacing } from './exposure.ts';
 import { setting, type Spectrum } from '../content.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -78,7 +79,8 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
   }
   steady.blendMode = 'normal';
 
-  function rebuild(segments: Segment[], width: number, occupied: Set<number>) {
+  function rebuild(segments: Segment[], width: number, occupied: Set<number>,
+      trial?: {cell:number; original:Segment[]}) {
     const physical=segments.filter(edge=>edge.kind!=='portal');
     const incoming=new Map<number,Segment[]>(), outgoing=new Map<number,Set<number>>();
     for(const edge of physical) {
@@ -130,6 +132,28 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
     for(let depth=0;depth<=lastDepth;depth++) returnStops.push(returnStops[depth]+(jumpDepths.has(depth)?3.5:1));
     const g = steady.graphics.clear();
     const f = foil.graphics.clear();
+    // Etch only the abandoned paths. Shared or reversed spans keep the
+    // proposed spectrum, and a ferry jump never draws a line over the sea.
+    if (trial) {
+      const span = (s:Segment) => s.to < 0 ? s.from + ':' + s.dir + ':out'
+        : Math.min(s.from,s.to) + ':' + Math.max(s.from,s.to);
+      const inUse = new Set(physical.map(span));
+      for (const s of trial.original) {
+        if (s.kind === 'portal' || inUse.has(span(s))) continue;
+        inUse.add(span(s));
+        const a = center(s.from), distance = s.to < 0 ? pitch/2 : pitch;
+        const at = (t:number) => ({x:a.x+dx[s.dir]*t, y:a.y+dy[s.dir]*t});
+        stroke(g,a,at(distance),3.6,0x102844,.48);
+        stroke(g,a,at(distance),1.2,0xc1e8fa,.77);
+        const mid = at(distance*.5);
+        g.lineStyle(0).beginFill(0xecfcff,.94).drawCircle(mid.x,mid.y,2).endFill();
+      }
+      // Launch the next crest from the turning face instead of waiting for
+      // a lamp pulse to reach it. Only the live commit can run in reverse.
+      elapsed = physical.find(s=>s.from===trial.cell)?.sourceDepth ?? 0;
+    }
+    // A narrow ink keyline holds the spectral core against the pale sails.
+    for (const e of edges) stroke(g,e.start,e.end,Math.max(5,width*.57),0x082342,.55);
     // Soft shoulders, a saturated center, and a pale filament remain distinct on glass.
     for (const [breadth, opacity] of [[2.4, .042], [1.65, .095], [1.1, .15], [.62, .42], [.34, .98], [.095, .99]]) {
       for (const e of edges) {
@@ -201,7 +225,7 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
       wakeDepth=completedDepth;
     }
     for (const e of edges) {
-      const phase = ((elapsed - e.phase) % 2.55 + 2.55) % 2.55;
+      const phase = ((elapsed - e.phase) % crestSpacing + crestSpacing) % crestSpacing;
       if (flow.visible && !game.reducedMotion && phase*pitch>=e.skipStart && phase*pitch<=e.length*pitch-e.skipEnd) {
         const px = e.a.x + dx[e.direction] * phase * pitch;
         const py = e.a.y + dy[e.direction] * phase * pitch;

@@ -1,6 +1,12 @@
 # Echoes Beneath the Ice · Egret Wing template
 
-Echoes Beneath the Ice (冰下还声) is a landscape 3D lock-on action duel. The wandering swordsman Tan She crosses a frozen lake and the temple on its island to bring back the six tolls of a silent bell: at each of six shores he fights one keeper spirit, locked on, with light and heavy combos, a dodge with invulnerability frames, a guard whose fresh press just before contact is a perfect parry, and stamina paying for all of it. Parries and heavy strikes fill the keeper's posture until it breaks and an execution cuts the rest of the phase away; hits and parries fill qi for the special art, Crossing Note. Every keeper has two phases sharing one life bar notched at half: when the first is spent the lake's ice breaks, the keeper sinks and rises again with a signature move, and waves start running across the broken ice. After each win the swordsman learns one of three sword forms that change a combo node or the parry. Counted from the files: 6 shores and 6 keepers, each with 6 basic moves in the 6 telegraphed families (sweep, thrust, leap, charge, shot and grab) and one multi-beat signature move (42 boss moves, 12 phases), 6 phase-two floods in 5 shapes, 6 combo nodes plus Crossing Note and the Restore the Echo execution (8 player moves), 18 sword forms offered 3 at a time, 6 instrument echoes, 18 content tables, 15 sliders, 20 model slots (7 articulated characters, 11 scenery and ice slots, 2 optional costumes), 44 picture slots including 7 character sheets, 46 synthesized sounds, 5 scores, 2 voice lines, 132 interface strings in two languages, and the 14 systems of `plan.json`. The stage is 960×540 landscape and plays with keyboard and mouse, gamepad and touch (a stick and four keys).
+## The step after a parry
+
+Press Guard just before the first sweep and hold through contact. Look at the ice beneath the fighters. Amber chevrons mark the gap. Step toward the keeper until the marks close into a diamond, then tap Light. On the default keyboard the opening sequence is L, D, J. With touch, hold Guard until the parry, move toward the keeper with the stick and tap Light. The cue uses the active sword form, motion on the ice and the hit window. It accepts no input on your behalf.
+
+Tan She’s travelling cape and the first keeper’s woven brim are built in `src/models.ts`. Check their silhouettes from the starting camera and during the parry before changing a costume.
+
+Echoes Beneath the Ice (冰下还声) is a landscape 3D lock-on action duel. The wandering swordsman Tan She crosses a frozen lake and the temple on its island to bring back the six tolls of a silent bell: at each of six shores he fights one keeper spirit, locked on, with light and heavy combos, a dodge with invulnerability frames, a guard whose fresh press just before contact is a perfect parry, and stamina paying for all of it. Parries and heavy strikes fill the keeper's posture until it breaks and an execution cuts the rest of the phase away; hits and parries fill qi for the special art, Crossing Note. Every keeper has two phases sharing one life bar notched at half: when the first is spent the lake's ice breaks, the keeper sinks and rises again with a signature move, and waves start running across the broken ice. After each win the swordsman learns one of three sword forms that change a combo node or the parry. Counted from the files: 6 shores and 6 keepers, each with 6 basic moves in the 6 telegraphed families (sweep, thrust, leap, charge, shot and grab) and one multi-beat signature move (42 boss moves, 12 phases), 6 phase-two floods in 5 shapes, 6 combo nodes plus Crossing Note and the Restore the Echo execution (8 player moves), 18 sword forms offered 3 at a time, 6 instrument echoes, 18 content tables, 15 sliders, 20 model slots (7 articulated characters, 11 scenery and ice slots, 2 optional costumes), 44 picture slots including 7 character sheets, 46 synthesized sounds, 5 scores, 2 voice lines, 133 interface strings in two languages, and the 14 systems of `plan.json`. The stage is 960×540 landscape and plays with keyboard and mouse, gamepad and touch (a stick and four keys).
 
 ## The wow moment
 
@@ -194,7 +200,7 @@ Each check key is sent every frame through `wing.state` by `main.ts:36–40`: `r
 | `touchButtons` | 4 | a touch key | `id` (`light`, `heavy`, `dodge`, `guard`), `text` (a `strings` id), `x`, `y`, `r` | `createControls` |
 | `music` | 5 | a score | `id` (the `audio_bgm` slot), `mood`, `seed`, `tempo`, `bars`, `intensity` | `score` in `audio.ts` checks the `id`. The other fields describe the score. To change the recorded loop, replace the audio in its `*-bgm` slot. |
 | `soundCues` | 46 | a synthesized sound | `id`, `recipe` (`wave`, `from`, `to`, `seconds`, `volume`, `noise`; a list for layered sounds) | `prepareAudio` |
-| `strings` | 132 | an interface word or line | `id`, `zh`, `en` | `wing.text` |
+| `strings` | 133 | an interface word or line | `id`, `zh`, `en` | `wing.text` |
 | `credits` | 3 | a credits line | `id`, `role`, `name`, `roleZh`, `roleEn`, `nameZh`, `nameEn` | Wing's credits panel, the ending |
 
 **A keeper and its shore.** The six rows of `bosses` are the shores in order: the next keeper is the next row (`rewardFor(…).nextBossId`), and the first one opens with the taught sweep (`openingSweep` in `fresh`). `preferred` names two families that weigh `preferredWeight` (3) instead of `defaultWeight` (1); `windupOffset` is added to every basic windup and `damageFactor` multiplies basic damage (`windupFor`, `keeperDamage`). `arenaId` names the `arenas` row, `slot` the keeper's model slot, `modelKind` the kit model and skeleton it is built from (`pole`, `heron`, `winch`, `cup`, `eave` or `bell`), `modelScale` its size, `contactRadius` its contact shadow and `executionChestHeight` where the execution camera aims.
@@ -305,10 +311,11 @@ How the rows connect: a keeper's `arenaId` and an arena's `bossId` name each oth
 
 ## Quality it meets
 
-**Rule tests.** Node 26 ran 151 tests across 31 files. Try `node --test "tests/*.test.ts"` here. To check the feel, press light again just after the first hit, then heavy after the second. A confirmed hit accepts the next valid input immediately. On a miss, the original eight-frame recovery window still applies. A ring shows the queued action on touch screens. The shoulders anticipate it during recovery, but the next stroke starts only when recovery ends. Footstep cues follow alternating foot plants.
+**Rule tests.** Node 26 ran 162 tests across 32 files. Try `node --test "tests/*.test.ts"` here. To check the feel, press light again just after the first hit, then heavy after the second. A confirmed hit accepts the next valid input immediately. On a miss, the original eight-frame recovery window still applies. A ring shows the queued action on touch screens. The shoulders anticipate it during recovery, but the next stroke starts only when recovery ends. Footstep cues follow alternating foot plants.
 
 | File | Tests | Covers |
 | --- | ---: | --- |
+| `riposte-guide.test.ts` | 8 | Hold through contact, step into range, time the riposte and check input prompts and sound cues |
 | `actionBindings.test.ts` | 7 | the side-dodge prompt following the lock-on camera on all three devices; Twin Ferry Tap's second beat and the last ring's prompts; U, RB and the swipe at 99 and 100 qi; the folds' controls by device; the recovery prompt choosing light or heavy by reach |
 | `art.test.ts` | 2 | every picture the landing, the keepers, the keys and the eighteen forms need has its slot and file; the fallback of every picture slot is its own file |
 | `balance.test.ts` | 4 | White Reed Wharf for twelve seeds (prints `slice`); the first shore through parry, riposte, break, rise, sinking, Twin Ferry Tap and the first echo; the whole journey for both policies (prints two `balance` lines); every keeper beaten alone |
@@ -357,7 +364,7 @@ How the rows connect: a keeper's `arenaId` and an arena's `bossId` name each oth
 
 | Check | Result |
 | --- | --- |
-| Rule tests | 149 passed in 31 files |
+| Rule tests | 162 passed in 32 files |
 | Commercial readiness | 17 of 17 |
 | Systems at work | 14 of 14 seen in autoplay: lock-on footwork, light and heavy sword paths, stamina, guard and dodge, the keepers' move choice, perfect parry, posture and guard break, execution, the lake-sinking phase change, floods, Crossing Note, learning from three folds, six shores, resuming the journey |
 | Autoplay | about 27 seconds, reaching the ending with no errors |
@@ -371,7 +378,7 @@ How the rows connect: a keeper's `arenaId` and an arena's `bossId` name each oth
 
 | Item | In the game |
 | --- | --- |
-| Two languages | `strings` (132 rows), Zh/En pairs on content rows, credits in both languages, `release.json`; the language in Wing's settings, which reloads the screen |
+| Two languages | `strings` (133 rows), Zh/En pairs on content rows, credits in both languages, `release.json`; the language in Wing's settings, which reloads the screen |
 | Title | the landing itself, live; *Step onto the ice* or *Continue journey*, *Lake chart*, *Sword folds*, *Settings*, *Credits*, *Start anew* behind a confirmation |
 | Pause | `pauseButton` in `wingPlay3d`, Esc and Start; *Save and return* or *Leave practice* and *Lake chart* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 1; the whole state saved at every gate of the journey and at the moments of a duel; every field checked on loading; a duel resumes frame for frame; a failed save says so and keeps the player where they are |

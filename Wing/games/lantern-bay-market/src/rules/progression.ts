@@ -1,12 +1,17 @@
 import type { MarketData } from '../data.ts'
 import type { GameState, Ticket } from '../state.ts'
 
-/** The ticket stream is independent of which resident enters next and of how often the frame is drawn. */
-export function issueTicket(s:GameState,data:MarketData,stall:string,customer:string):Ticket {
+/** Inspect all possible menus without rolling, reserving a ticket or choosing a guest. */
+export function ticketPool(s:GameState,data:MarketData,stall:string) {
   const level=data.levels.find(row=>row.level===s.marketLevel)!
   const candidates=Object.values(data.orders).filter(o=>o.stall===stall && o.id!==data.economy.firstOrder &&
     o.minLevel<=level.level && o.needs.every(n=>level.chains.includes(data.items[n.item].chain)))
-  const pool=candidates.length>1?candidates.filter(o=>o.id!==s.lastOrderByStall[stall]):candidates
+  return candidates.length>1?candidates.filter(o=>o.id!==s.lastOrderByStall[stall]):candidates
+}
+
+/** The ticket stream is independent of which resident enters next and of how often the frame is drawn. */
+export function issueTicket(s:GameState,data:MarketData,stall:string,customer:string):Ticket {
+  const pool=ticketPool(s,data,stall)
   let index=0
   if(pool.length>1) {
     s.orderRng=(Math.imul(s.orderRng,1664525)+1013904223)>>>0

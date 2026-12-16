@@ -1,4 +1,8 @@
 import { mountPrint } from './prints.ts';
+import { makeKeeper } from './keeper-paper.ts';
+import { makePuppet } from './folded-cast.ts';
+import { drumShell } from '../projectiles.ts';
+import { landingTurn, rhythm, type Rhythm } from '../paper-beats.ts';
 import { formationAtRest } from '../formation-sight.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -42,7 +46,10 @@ function tubeSilhouette(g:Graphics) {
     .lineStyle(1.6,ivory).moveTo(-4,-6).lineTo(4,-6).moveTo(-4,6).lineTo(4,6);
 }
 
-interface ImpArt { root: Sprite; actor: Sprite; plate:Sprite; gridY: number; x: number; index: number; hp:number; armor:number; posture:string; folded:boolean; boss:boolean }
+interface ImpArt {
+  root:Sprite; actor:Sprite; plate:Sprite; paper:ReturnType<typeof makePuppet>;
+  gridY:number; x:number; index:number; hp:number; armor:number; posture:string;
+}
 interface Mark { x: number; y: number; t: number }
 interface FlightArt { marks:Mark[]; display?:{art:Sprite;trail:Sprite}; age:number; tube:string; charges:number; rotation:number; small:boolean }
 interface Thrown { imp:ImpArt; x:number; y:number; dx:number; height:number; spin:number; age:number; time:number; killed:boolean; arrival?:number }
@@ -95,7 +102,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   cradle.x = rules.originX;
   cradle.y = rules.originY + 22;
   w.slot2d('firing-desk',{x:rules.originX,y:rules.originY+28,width:114,height:29,role:'launcher-base'});
-  const hero = mountPrint(game,w,content.hero.slot, {x:rules.originX, y:rules.originY-7, width:75, height:93, role:'player',fallbackDraw:keeperSilhouette});
+  const keeper=makeKeeper(game,w,keeperSilhouette);
   const chambers=new Map(Object.keys(state.inventory).map(id=>[id,mountPrint(game,w,content.tubes[id].slot,
     {x:rules.originX,y:rules.originY,width:17,height:27,role:'launcher',fallbackDraw:tubeSilhouette})]));
   const pulse = game.sprite();
@@ -172,9 +179,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     for (const [index, enemy] of state.enemies.entries()) {
       if (enemy.hp <= 0) continue;
       const pos = enemyPoint(enemy);
-      const boss=!!content.bosses[enemy.kind];
-      const folded=enemy.shell==='folded';
-      const posture=[enemy.shell,enemy.exposed,enemy.intent?.kind,enemy.armorBrokenTurn===state.turn,
+      const posture=[enemy.row,enemy.col,enemy.shell,enemy.exposed,enemy.intent?.kind,enemy.intent?.col,enemy.armorBrokenTurn===state.turn,
         enemy.lastCast?.turn===state.turn-1?enemy.lastCast.kind:''].join('/');
       const present = imps.get(enemy.id);
       if (present) {
@@ -192,7 +197,8 @@ export function makeFightView(game: PlayGame, w: WingContext) {
             showStatus(content.enemies[enemy.kind][w.language==='en'?'en':'zh']+' +'+(enemy.hp-present.hp));
           }
           markEnemy(present.plate,enemy);
-          present.hp=enemy.hp; present.armor=enemy.armor; present.posture=posture; present.folded=folded;
+          present.paper.sync(enemy);
+          present.hp=enemy.hp; present.armor=enemy.armor; present.posture=posture;
         }
         if (present.gridY !== pos.y || present.x !== pos.x) {
           present.gridY = pos.y; present.x = pos.x;
@@ -212,11 +218,10 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       shadow.y = 1;
       game.sprite(v => v.lineStyle(1.4,0xffad55,.72)
         .moveTo(-17,16).curveTo(-2,22,15,16),root);
-      const actor = mountPrint(game,w,content.enemies[enemy.kind].slot, {x:0,y:boss?-5:0,width:boss?75:45,
-        height:boss?72:51,role:boss?'boss':'enemy',id:enemy.id,layer:root,fallbackDraw:impSilhouette});
+      const paper=makePuppet(game,w,root,enemy,index,impSilhouette);
       const plate=game.sprite(undefined,root);
       markEnemy(plate,enemy);
-      imps.set(enemy.id,{root,actor,plate,x:pos.x,gridY:pos.y,index,hp:enemy.hp,armor:enemy.armor,posture,folded,boss});
+      imps.set(enemy.id,{root,actor:paper.actor,paper,plate,x:pos.x,gridY:pos.y,index,hp:enemy.hp,armor:enemy.armor,posture});
     }
     const live = new Set(state.enemies.filter(e => e.hp>0).map(e => e.id));
     for (const [id, imp] of imps) if (!live.has(id)) {
@@ -357,7 +362,10 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     w.emitEvent('hit',tubeName(w),{id,damage});
     const imp=imps.get(id);
     if (!imp) return;
-    if (!salvo && !killed) return;
+    if (!salvo && !killed) {
+      imp.paper.struck(damage);
+      return;
+    }
     if (killed) imps.delete(id);
     const side = imp.x<rules.originX?-1:1;
     // Keep the whole puppet intact while it is lifted. Living targets settle back on their
@@ -367,14 +375,16 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     thrown.set(id,{imp,x:imp.root.x,y:imp.root.y,dx:side*(salvo?18+imp.index%3*5:26),
       height:salvo?54+imp.index%3*12:32,spin:side*(salvo?65:51),age:0,time:last?.45:.35,killed,arrival});
   }
-  function updateThrown(dt:number,real:number) {
+  function updateThrown(dt:number,real:number,beat:Rhythm) {
     for(const [id,b] of thrown) {
       b.age+=b.arrival===undefined?dt:real;
       const t=Math.min(1,b.age/b.time);
       const pose=b.arrival===undefined?undefined:salvoPose(b.age,b.arrival,game.reducedMotion);
       const lift=game.reducedMotion?0:pose?.lift??Math.sin(t*Math.PI);
       const {root}=b.imp;
-      const turn=pose?.turn??(b.killed?t:lift);
+      // 金线没扫到该列之前，不能先播压扁和掀角。
+      b.imp.paper.pose(elapsed,dt,beat,b.age-(b.arrival??0));
+      const turn=pose&&!b.killed?landingTurn(b.age,pose.turn):pose?.turn??(b.killed?t:lift);
       root.x=b.x+(game.reducedMotion?0:b.dx)*turn;
       root.y=b.y-b.height*lift-(game.reducedMotion?0:b.killed?22*turn:0);
       root.rotation=game.reducedMotion?0:b.spin*turn;
@@ -386,6 +396,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
         if(now-lastFall>=90){sound(game,'fall',1,root.x);lastFall=now;}
       } else {
         root.x=b.imp.x;root.y=b.imp.gridY;root.rotation=0;root.alpha=1;
+        b.imp.paper.land();
         w.act(b.imp.actor,'hit');
       }
       thrown.delete(id);
@@ -404,10 +415,11 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     if(obstacle==='rotor') sound(game,'rotor');
     const prop=props.get(obstacle);
     if (prop && !game.reducedMotion && now-(lastProp.get(obstacle)??-Infinity)>80) {
+      if(obstacle==='rotor')mechanism.strikeVane();
       lastProp.set(obstacle,now);w.juice.squash(prop,1.12,.86,.14);
     }
   }
-  function update(seconds:number,real=0) {
+  function update(seconds:number,real=0,pull=0) {
     elapsed += seconds;
     saluteLeft=Math.max(0,saluteLeft-real);
     const hash = [state.wave,state.hp,state.ammo,state.turn,w.language].join('/');
@@ -418,17 +430,17 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       ammo.text=countText(w,'shotsLeft',{n:state.ammo});
     }
     lights.update(real);alignTargets(); enemySigns();
-    for (const p of imps.values()) {
-      const beat=elapsed*2.8 + p.index*.81;
-      const stoop=p.folded?4:p.boss?-5:0;
-      p.actor.rotation=game.reducedMotion || p.folded?0:Math.sin(beat)*(p.boss?1.4:3.8);
-      p.actor.y=stoop-(game.reducedMotion||p.folded?0:Math.max(0,Math.sin(beat))*2.8);
-    }
-    hero.y=rules.originY-7+(game.reducedMotion?0:Math.sin(elapsed*2.2)*1.3);
+    // 只动内层，根节点继续负责格位补间和 settledFormation。
     cradle.alpha=game.reducedMotion?1:.78+.17*Math.cos(elapsed*3.1);
     drawAim(); ribbons();
-    mechanism.update(elapsed,!!preview?.entry,liveContact,ringing&&!!state.shot,saluteLeft>0);
-    effects.update(seconds,real);updateThrown(seconds,real);
+    // A new shot owns the counter immediately, even while the previous bloom fades.
+    const fresh=state.shot && state.shot.id!==lastShot;
+    const celebrating=saluteLeft>0 && (!state.shot || (!fresh && liveContact===rules.maxBounces));
+    const beat=rhythm(drumShell(),state.enemies,celebrating);
+    for(const [id,p] of imps) if(!thrown.has(id)) p.paper.pose(elapsed,seconds,beat);
+    keeper.update(real,elapsed,state.aimAngle,pull,beat);
+    mechanism.update(elapsed,!!preview?.entry,fresh?0:liveContact,!fresh&&ringing&&!!state.shot,celebrating,beat.count,real);
+    effects.update(seconds,real);updateThrown(seconds,real,beat);
     if(seconds>0) paintImpacts(seconds);
   }
   return {update, travel, hit, bounce, settledFormation, weapon(mark:WeaponMark) {
@@ -447,12 +459,13 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   salvo(face:Point,rowY:number) {
     saluteLeft=signatureTiming().saluteEnd; liveContact=rules.maxBounces;
     saluteOriginX=face.x;foregroundSalute=!w.autoplay||(state.runId===1 && state.wave===1 && state.ammoSpent===1);
+    keeper.salute();
     effects.salute(face,rowY);
     sound(game,'salvo');
     if(!game.reducedMotion){game.hitStop(feel(w,'heavyHitStop'));game.shake(feel(w,'heavyHitShake'),feel(w,'hitShakeTime'));}
-  }, launch() {
+  }, beat:keeper.beat, launch() {
     lights.launch();
-    w.act(hero,'attack');
+    keeper.launch();
     sound(game,'launch');
     effects.contact(rules.originX,rules.originY-16,4,rules.maxBounces);
   }};

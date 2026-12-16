@@ -1,6 +1,14 @@
 # Lantern Bay Market · Egret Wing template
 
-## Opening and checks on 7.2.1
+## From the bamboo basket to the second customer
+
+Pick up one of Ruo’s parcels. The card above the steamer shows the dish the two parcels actually make. Drag it onto its twin or tap the matching parcel. Put the result on display, make a rice ball and serve the boatman. The counter carries a small Egret Engine 7 maker’s mark.
+
+Return from the receipt. At the starting stall both possible next orders need a leaf parcel. Prepare two rice balls and combine them. Once the customer arrives, follow the missing ingredients on their slip. Keep the portions already promised to the customer. Only a deliberate action spends energy or combines food.
+
+When editing recipes, change the item’s `next`, its picture and its names together. The basket reads this same table. Try changing the two menus so they no longer share a parcel. With no customer waiting the hint should then stay quiet.
+
+## Opening checks on 7.2.1
 
 The 72 editable images include the new entrance, 30 dishes, 7 characters, 9 stall fronts and the ledger art. The separate reference is `assets/style.jpg`. The opening pair comes from the actual board, so reopening never supplies an extra pair.
 

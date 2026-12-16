@@ -1,8 +1,12 @@
-import { effectiveRank, location, type Content, type Plot, type Rank } from './content.ts';
+import { effectiveRank, inRange, location, type Species, type TowerType, type Content, type Plot, type Rank } from './content.ts';
 import { strongestSlow, type Discharge, type Enemy, type Run, type Shell } from './state.ts';
 import type { Fact } from './rules.ts';
 import { travelTime } from './fields.ts';
 import { bossCinematicActive, marchSpeed, resolveBossHit } from './boss.ts';
+
+export function canTarget(attack: TowerType['attack'], species: Species) {
+    return attack !== 'aura' && !(attack === 'shell' && species.airborne);
+}
 
 export function visible(foe: Enemy) {
     return foe.hp > 0 && (!foe.hidden || (foe.revealedFor ?? 0) > 0);
@@ -89,8 +93,8 @@ export function fireTowers(run: Run, content: Content, dt: number, events: Fact[
         if (attack === 'aura') continue;
         const plot=content.plots.find(p=>p.id===tower.plot)!;
         const remaining=(f:Enemy)=>content.routes[f.route].length-f.travel;
-        const candidates=run.foes.filter(f=>visible(f) && !(attack==='shell' && content.enemies[f.type].airborne)
-            && Math.hypot(f.x-plot.x,f.z-plot.z)<=rank.range)
+        const candidates=run.foes.filter(f=>visible(f) && canTarget(attack, content.enemies[f.type])
+            && inRange(f, plot, rank.range))
             .sort((a,b)=>remaining(a)-remaining(b) || a.id-b.id);
         const target = candidates[0];
         if (!target) continue;

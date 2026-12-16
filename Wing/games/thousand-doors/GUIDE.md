@@ -1,5 +1,11 @@
 # A Thousand Doors · Egret Wing template
 
+## Play the second half of the volley
+
+Send the first shot along the gold guide. Chimes 16–31 turn the fire button into a drum. Tap it once, press Space or Enter again, or press A to send the 32nd chime to the row nearest your gate. Skipping the beat preserves normal targeting. The first wave lets you practise on one row. In wave two, compare saving the gate against clearing the larger rear row.
+
+At the stall, tap a tube slip to see the ranks still needed with each partner after taking it. A full rack and an existing fusion get separate marks. You can inspect all three before committing.
+
 **Playing on 7.2.1**
 
 Fire once at the opening angle. Follow the first bounce and clear the wave to choose a slip. A dark backing separates paper spirits from the lanterns. A diamond marks the first projected contact. Rosettes require a real defeat or salvo. Reduced motion keeps the marker still.
@@ -21,7 +27,7 @@ The brief in `wing.project.json` names two moments and asks for both to be seen 
 | Entering the corridor | The mouth is a sensor body in `src/scenes/physics.ts`. `corridorCrossing` and `enterCorridor` (`src/mechanisms.ts`) take only an unsplit parent shell crossing upward while `corridorReady`, give it the slope `corridorSlope` (0.19) and close the mouth for `corridorCooldown` (3) turns |
 | Counting chimes | In `tick` of `src/scenes/physics.ts` a contact `begin` is a chime only if the shell has left that solid since (`touchingSolids`), and the two faces of a corner in one step count once; `noteBounce` (`src/projectiles.ts`) raises the shell's count and `longestRicochet` |
 | Pitch and sparks | `bounce` in `src/scenes/fight-view.ts` plays `bounce` at pitch 2^((n−1)/`bouncePitchSteps`), with `bouncePitchSteps` 24, panned by the contact's x. `contactInk` (`src/impact-frame.ts`) gives chime n a spark tier (one per four chimes), 2 + n sparks up to the tier's cap and a core from 3 to 10 units wide. The rails light one notch per contact, and the plate below reads *{n} chimes* |
-| The 32nd chime | `resolveSalvo` (`src/projectiles.ts`): the occupied row nearest in height to the shell, the row nearer the gate on a tie, takes the shell's damage + `salvoBonus` (12) in one pass. Any shell on any route that reaches `maxBounces` (32) does the same |
+| The 32nd chime | `resolveSalvo` (`src/projectiles.ts`): the front row on a drum strike or otherwise the occupied row nearest in height to the shell, the row nearer the gate on a tie, takes the shell's damage + `salvoBonus` (12) in one pass. Any shell on any route that reaches `maxBounces` (32) does the same |
 | The salute | `salute` and `drawShow` in `src/scenes/fight-effects.ts` draw the gold line from the contact along the row over `signature.sweep` (0.3 s) under a brief ink wash, and open the six `saluteBlooms` from `signature.firstCrown` (0.84 s). `salvoPose` (`src/signature-timing.ts`) lifts each puppet as the line reaches it (`rise` 0.23 s, held to `apexUntil` 0.82 s, `fall` 0.34 s). The `salvo` sound, a heavy hit-stop and shake (`heavyHitStop` 0.055 s, `heavyHitShake` 3), the music ducked for 0.46 s (`sound` in `src/audio.ts`); the line reads *32 chimes · Sky in bloom*, and the stall opens after `saluteHold` (1.28 s) |
 | Binding | `exchangeMaterials` (`src/fusion.ts`) removes both materials, equips the result and adds it to `pendingIgnitionIds`; the save is written before the ceremony begins |
 | The weave | `mountWeave` in `src/scenes/fusion.ts`: a dark veil, the two material pictures flying along `flamePoint` (opposite phases, a turn and a half) over `signature.weave` (1.2 s), the result revealed over `reveal` (0.4 s) and held for `display` (0.76 s); the `weave` sound and the keeper's binding line. *Skip ceremony* ends it |
@@ -290,7 +296,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 ## Quality it meets
 
-**Rule tests.** `tests/` holds 24 test files with 87 tests and the fixture `tests/fixture.ts`; they import the rules modules and the data files, and `tests/content-extension.test.ts` also `scenes/prints.ts`. At this revision all 87 pass with Wing's runner under Node 26 in about two and a half seconds.
+**Rule tests.** `tests/` holds 26 test files with 94 tests and the fixture `tests/fixture.ts`; they import the rules modules and the data files, and `tests/content-extension.test.ts` also `scenes/prints.ts`. Run the test files under Node 26.
 
 | File | Tests | Covers |
 | --- | ---: | --- |
@@ -306,6 +312,8 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | `foundation.test.ts` | 2 | the first pictures and the store icon declared as PNG or JPEG files; strings in both languages, six scores, valid sound recipes, three credits |
 | `fusion.test.ts` | 5 | both venues from the corridor shot to the wave-6 lanterns; each of the six recipes through ordinary slips, binding and first shot; level-2 materials, overlapping recipes and keeping; Thread Mender's heal; old five-wave saves |
 | `gate.test.ts` | 2 | eighteen misses lose on simultaneous breaches with no wave reward; a loss through real trajectories |
+| `drum.test.ts` | 4 | Strike timing, front row, saved shots and default targeting |
+| `slip-pairings.test.ts` | 2 | Pair forecasts, full pouch and crafted tubes |
 | `impact-frame.test.ts` | 2 | hits on one beast summed per frame; spark tiers and the 10-unit core at the 32nd chime |
 | `ledger.test.ts` | 1 | six defeats and a cleared wave bank 9 coins once |
 | `mechanisms.test.ts` | 4 | the four mechanisms from the table; the pinwheel's speed, boost and decay and the dotted preview behind it; the reed tongue and its 3-turn cooldown; a save inside the corridor |
@@ -317,7 +325,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | `salvo.test.ts` | 2 | the corridor shot in every venue: 32 rail contacts, then six imps cleared at once; the full chime on an ordinary route, the row nearer the gate, armor first |
 | `save.test.ts` | 3 | a save mid-split continues the shot; settled or out-of-range saves refused; only an unfinished night, or a creation still owed its curtain call, is offered as *Continue* |
 | `signature-timing.test.ts` | 3 | the salute's sweep and lift before the fireworks; the 1.12 s lantern light after a close hit; reduced motion |
-| `soundscape.test.ts` | 2 | six scores by scene and tempo, 21 sounds and six lines with their slots; panning by contact and ducking at the full chime |
+| `soundscape.test.ts` | 3 | layered drum cue,  six scores by scene and tempo, 21 sounds and six lines with their slots; panning by contact and ducking at the full chime |
 
 **Balance test.** `tests/balance.test.ts` plays seeds 1–12 through the whole night with Zhuihe, Lantern Stitch Lane and no crafts, once with the novice policy (`noviceAngle`: the three nearest front targets and the open mouth, within the visible gold line) and once with the expert (`keeperAngle`: the corridor when it can be entered, otherwise a sweep in 2° steps), both with a seeded ±6° error on every fourth shot and `keeperSlip` for the slips. It checks every deal of slips and, after each run, the ledger and the purse. Equivalent time counts 2.4 s of aiming per shot, the flight, 3 s per slip and the shows.
 
@@ -334,7 +342,8 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 | Check | Result |
 | --- | --- |
-| Rule tests | 87 passed in 24 files |
+| Rule tests before the drum and pairing changes | 87 passed in 24 files |
+| Rule tests with the drum and pairings | 94 passed in 26 files |
 | Commercial readiness | 16 of 16 |
 | Systems at work | 13 of 13 seen in a 23-second autoplay: aim and fire, the gate line, wave formations, the night's end, street mechanisms, thirty-two chimes, ten firecrackers, pick of three, twin-flame binding, armored year beasts, banking the coins, workshop permits, lasting crafts |
 | Feedback in autoplay | 450 animations and 500 sounds per minute |

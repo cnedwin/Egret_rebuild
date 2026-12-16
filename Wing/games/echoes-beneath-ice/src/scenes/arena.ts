@@ -1,6 +1,7 @@
 import { previewBattleClock,previewOutro } from '../autoplay.ts';
 import {beginPractice} from '../campaign.ts';
-import { combatSound,playEcho,score } from '../audio.ts';
+import { combatSound,playEcho,riposteNotes,score } from '../audio.ts';
+import { riposteCue, type RiposteCue } from '../duelGuide.ts';
 import { createControls } from '../controls.ts';
 import { catalog,rewardFor,sword } from '../data.ts';
 import { createHud } from '../hud.ts';
@@ -61,11 +62,22 @@ export function registerArena(w:Wing) {
     const previewStep=previewBattleClock(state,{combatRate:tune(w,'previewCombatRate'),
       parryHold:tune(w,'parryHoldSeconds'),repeatHold:tune(w,'repeatParryHoldSeconds'),parrySpeed:tune(w,'parryTimeScale')});
     let lastPreviewTime=performance.now();
+    const note=riposteNotes();
+    let lastShown:typeof state|undefined,lastFrame=-1,counter:RiposteCue|undefined;
     const draw=(dt:number,events:ReturnType<typeof step>,shown=state)=>{
-      world.sync(shown,dt,events,{replay:shown!==state,yaw:controls.yawOffset*Math.PI/180,
+      // 慢放时多次绘制同一帧，手柄、触键、声画只共用一份试剑结果。
+      if(shown!==lastShown || shown.frame!==lastFrame){
+        lastShown=shown;lastFrame=shown.frame;
+        counter=riposteCue(shown);
+      }
+      world.sync(shown,dt,events,{counter,replay:shown!==state,yaw:controls.yawOffset*Math.PI/180,
         pitch:(controls.pitch-catalog.inputFeel[0].restPitch)*Math.PI/180,compact:controls.compactLayout});
-      controls.present(world.bearing,shown);
-      hud.update(shown,dt,events);
+      controls.present(world.bearing,shown,counter);
+      hud.update(shown,dt,events,counter);
+      if(shown===state){
+        const sound=note(shown.perfectParries,shown.bossId,counter,dt);
+        if(sound && w.settings.values.sfx && !g.sfx.muted)g.sfx.play(sound,{volume:shown.bossIndex===0?.86:.58});
+      }
     };
     const record=w.autoplay?undefined:w.replay?.bind({
       ...duelReplay(state),stepSeconds:1/fps,
@@ -138,7 +150,7 @@ export function registerArena(w:Wing) {
         const kind=event.kind;
         const sound=combatSound(event);
         if(kind==='bossStrike' && event.move==='pole-sweep' && state.firstSweepLesson){
-          hud.sweepContact();
+          hud.sweepContact(events.some(e=>e.kind==='parry'));
         }
         if(sound&&kind!=='light'&&kind!=='heavy'){
           const heavy=kind==='hit'&&sword(event.move??'')?.kind==='heavy';

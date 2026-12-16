@@ -4,7 +4,7 @@ import { makeEvent, type CombatEvent } from './combat.ts';
 import { isBossKind, type Content, type Evolution, type Weapon } from './content.ts';
 import { dropFeather } from './growth.ts';
 import { armHazard } from './hunt.ts';
-import { displace } from './movement.ts';
+import { displace, inRushLane, rechargeDash } from './movement.ts';
 import { groundCenterZ } from './shoreCamera.ts';
 import { clearSegment } from './navigation.ts';
 import { nearbyFoes, movedFoes } from './hordeGrid.ts';
@@ -288,8 +288,38 @@ function advanceSevens(r: Run, c: Content, events: CombatEvent[]): void {
   }
 }
 
+/** The enemy must still be rushing towards the take-off point when the
+ * swordsman clears its lane. Use the constrained path, never stick intent. */
+function riposte(r: Run, c: Content, events: CombatEvent[]): void {
+  if (r.tick >= r.dashUntil || r.riposteDash === r.dashCount || r.hp <= 0) return;
+  const from = r.dashes.at(-1)?.from;
+  if (!from) return;
+  let attacker: Enemy | undefined;
+  for (const e of r.enemies) {
+    if (!e.rushSpeed || e.windup || e.hp <= 0 || (attacker && e.id > attacker.id)) continue;
+    if (!inRushLane(from, e, c)) continue;
+    const reach = c.species[e.kind].reach!, fx = Math.sin(e.facing), fz = Math.cos(e.facing);
+    const side = (from.x - e.x) * fz - (from.z - e.z) * fx;
+    const across = (r.x - from.x) * fz - (r.z - from.z) * fx;
+    if (Math.abs(across) < reach || Math.abs(side + across) <= reach || !clearSegment(c.map, r, e, 0)) continue;
+    attacker = e;
+  }
+  if (!attacker) return;
+  r.riposteDash = r.dashCount;
+  r.ripostes++;
+  // Spending the last feather risks an empty escape reserve. Only that
+  // counter earns time back, without advancing the following charge.
+  if (!r.dashCharges) rechargeDash(r, c, c.rules.ticksPerSecond);
+  // Return the attacker's own base power, independent of the automatic arts.
+  const damage = c.species[attacker.kind].damage;
+  events.push({ ...makeEvent('riposte', r, attacker.id, damage, angleTo(r, attacker)),
+    to: { x: attacker.x, z: attacker.z } });
+  hit(r, c, attacker, r, damage, events);
+}
+
 export function advanceArts(r: Run, c: Content, events: CombatEvent[]): void {
   const previousKills = r.defeated;
+  riposte(r, c, events);
   for (const id in r.weapons) {
     if (!r.weapons[id] || r.tick < (r.artReady[id] || 0)) continue;
     const w = c.weapons[id];

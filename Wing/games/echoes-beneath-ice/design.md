@@ -76,7 +76,7 @@ The table below is the editable catalogue of the finished game. The game's entry
 |touchButtons|4|The text key, position and touch size of light, heavy, dodge and guard.|
 |music|5|The score slot, synthesized mood, seed, tempo, loop bars and intensity.|
 |soundCues|46|One sound name and its synthesized recipe a row. A single tone records the wave, start and end frequencies, duration, volume and an optional amount of noise. A layered sound lists each part in order.|
-|strings|132|The Chinese and English of the interface, control prompts, the chart, the homecoming and the causes of defeat.|
+|strings|133|The Chinese and English of the interface, control prompts, the chart, the homecoming and the causes of defeat.|
 |credits|3|Design, art, engine, models and score adaptation.|
 
 When extending, a player's sword path names the previous strike with `after`, and the move prompts for keyboard and mouse, gamepad and touch are generated from the sword path. Boss moves join the move pool by `bossId` and `fromPhase`. Sword forms join the reward pool by their boss, `art` may reuse an existing brush picture, and `{value}` in the bilingual descriptions follows the value in play. When a shore has more than three forms, the journey's seed decides which three folds open this time, and resuming shows the original choice. The next shore follows the order of the bosses.
@@ -141,7 +141,7 @@ The duels at White Reed Wharf and Gauge Terrace use a 45° field of view, and th
 
 The acceptance of resuming actually chooses "Save and return" from the pause and then presses "Continue journey" on the front. A snapshot is read before leaving the screen and again before the first simulation step after restoring, checking both fighters' life, the current move and its frame, the seed cursor and the learned forms; the same commands then run 60 frames forward and must equal, item by item, the branch from the same starting point that never left. A separate resume replay at Gauge Terrace checks this round trip.
 
-The ochre-gold oilcloth on Tan She's back is cut into nine pieces, and its staggered hem lets the direction read even when he circles with his back to the camera. The distant bell hall is outlined by two tiers of snowy eaves and orange lamps, the broken gold under the lamps reflects on the indigo water, and the ice and the distant mountains are layered by light and dark. The flood mark ring of Gauge Terrace lies between the sixth and seventh graduations. The outer edge of an attack area is a pale line on a fixed ink ground, while the five gold arrow teeth of the sweep, the eight arrow teeth of the falling ring and the cross arrow of the thrust advance separately to show the time of contact.
+The ochre-gold oilcloth on Tan She's back is made of four joined sections, and its staggered hem lets the direction read even when he circles with his back to the camera. The distant bell hall is outlined by two tiers of snowy eaves and orange lamps, the broken gold under the lamps reflects on the indigo water, and the ice and the distant mountains are layered by light and dark. The flood mark ring of Gauge Terrace lies between the sixth and seventh graduations. The outer edge of an attack area is a pale line on a fixed ink ground, while the five gold arrow teeth of the sweep, the eight arrow teeth of the falling ring and the cross arrow of the thrust advance separately to show the time of contact.
 
 ## Interface
 
@@ -179,7 +179,7 @@ Across the six shores the sky changes from moonlight to dawn. Mist separates thr
 
 **World models.** Wing's modeling kit v4 builds the first-party TypeScript models. Astra 6.3 Ultra assisted with the models, motion and shore scenery. An earlier version used four Tripo P1 GLBs for two costumes, the bell hall and the frame. The current game ships without those files. See [the guide](GUIDE.md) for whole-model replacements and optional costumes.
 
-- `hero` — Tan She's nine ochre oilcloth panels open over an indigo lining. Red ties trail behind him. Three riveted copper plates protect his right shoulder. Two ship nails form the sword guard.
+- `hero` — Tan She's folded ochre oilcloth panels open over an indigo lining. Red ties trail behind him. Three riveted copper plates protect his right shoulder. Two ship nails form the sword guard.
 - `boss-pole` — The Pole Mantle wears a wooden mask and layered rushes. The hat turns with the head while the coat follows the turn with a slight delay.
 - `boss-heron` — The Gauge Heron folds its neck and opens its lower bill beneath the measuring marks on the upper beak. Crest and tail move independently.
 - `boss-winch` — The Cable Claw walks on six legs in alternating groups of three. Rope winds around a moving drum between two articulated pincers.

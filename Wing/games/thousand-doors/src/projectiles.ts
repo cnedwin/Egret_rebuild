@@ -65,15 +65,39 @@ function hurt(enemy:Enemy,power:number,secondary:boolean) {
   return {damage,killed};
 }
 export interface SalvoResult {x:number;y:number;row:number;hits:{id:string;x:number;y:number;damage:number;killed:boolean}[];last:boolean}
-/** The shell that actually reaches its own threshold spends itself. The nearest
- * occupied row gets one simultaneous damage pass; ties favour the gate. */
+// The drum belongs to the shell in the chime corridor. No flight clock,
+// lifetime high score or sum of child contacts can stand in for its own count.
+export const drumBeat=()=>Math.ceil(content.rules.maxBounces/2);
+export function drumWindow(p:Projectile):boolean {
+  return p.generation===0 && !!p.guided && p.bounces>=drumBeat() && p.bounces<content.rules.maxBounces;
+}
+export function frontRank(enemies:Enemy[]):number {
+  return enemies.reduce((row,e)=>Math.max(row,e.row),-1);
+}
+export function drumShell():Projectile|undefined {
+  if(state.phase!=='flight' || !state.enemies.length) return;
+  return state.shot?.projectiles.find(p=>p.guided && p.generation===0);
+}
+export function strikeDrum():boolean {
+  const p=drumShell();
+  if(!p || !drumWindow(p) || p.drumRow!==undefined) return false;
+  p.drumRow=frontRank(state.enemies);
+  return true;
+}
+
+/** Only a full count spends the shell. The drum changes the destination of
+ * that single pass. Otherwise use the nearest occupied row, ties to the gate. */
 export function resolveSalvo(p:Projectile):SalvoResult|null {
   const shot=state.shot;
   if(!shot?.projectiles.includes(p) || p.bounces<content.rules.maxBounces || !state.enemies.length) return null;
-  let row=-1,nearest=Infinity;
-  for(const e of state.enemies) {
-    const dist=Math.abs(enemyPoint(e).y-p.y);
-    if(dist<nearest || (dist===nearest && e.row>row)){row=e.row;nearest=dist;}
+  let row=p.drumRow;
+  if(row===undefined) {
+    row=-1;
+    let nearest=Infinity;
+    for(const e of state.enemies) {
+      const dist=Math.abs(enemyPoint(e).y-p.y);
+      if(dist<nearest || (dist===nearest && e.row>row)){row=e.row;nearest=dist;}
+    }
   }
   const hits=state.enemies.filter(e=>e.row===row).map(e=>({id:e.id,...enemyPoint(e),...hurt(e,p.damage+content.rules.salvoBonus,p.generation===1)}));
   retireProjectile(p.id);

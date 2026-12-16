@@ -1,7 +1,8 @@
+import {FIXED_STEP} from './time-step.ts';
 import {feel} from './catalog.ts';
 import {content} from '../data.ts';
-import type {GameState,Item,Spot} from '../state.ts';
-import {distance,walkingDistance} from './geometry.ts';
+import type {GameState,Item,Spot,Crate} from '../state.ts';
+import {angleTo,distance,walkingDistance,wallDistance} from './geometry.ts';
 import {weightSource} from './pendulum.ts';
 
 export type Ferry = typeof content.exits[number];
@@ -14,9 +15,24 @@ export function currentFerry(s:GameState){
 export function atFareDesk(s:GameState,exit:Ferry|undefined){
   return !!exit?.fee && distance(s.player,exit)<=exit.radius+1.2;
 }
+// The winch can only pull straight. Sweep the player's full width and still
+// use the ordinary character motor for every step of the actual crossing.
+export function canGrabCable(s:GameState,exit:Ferry){
+  const left=exit.end-s.elapsed;
+  if(!s.active || s.player.hp<=0 || s.stance==='roll' || exit.district!==s.currentDistrictId ||
+    s.elapsed<exit.start || left<=0 || left>Math.min(4,boardSeconds())+.00001)return false;
+  const span=distance(s.player,exit),gap=span-exit.radius;
+  if(gap<=.00001 || gap>3.00001 || (exit.fee && (s.authorizedExitId!==exit.id || missingFare(s,exit))))return false;
+  return wallDistance(s.player,angleTo(s.player,exit),span,content.salvager.radius)>=span-.0001;
+}
+export function cableSpeed(s:GameState){
+  const load=Math.max(0,Math.min(1,s.carriedGrams/Math.max(1,s.fieldGear.capacity)));
+  return 8.4-3.8*load;
+}
 export function boardingCue(s:GameState,live:Ferry|undefined,targetId?:string){
   if(!live || live.id!==s.rallyExitId || live.id!==targetId)return;
   if(live.fee && s.authorizedExitId!==live.id && atFareDesk(s,live))return 'fareAuthorize';
+  if(canGrabCable(s,live))return s.cableExitId===live.id?'hauling':'grabCable';
   return distance(live,s.player)<=live.radius?'ringHold':'ringApproach';
 }
 export function fareItem(s:GameState,exit:Ferry){
@@ -25,7 +41,9 @@ export function fareItem(s:GameState,exit:Ferry){
 }
 export function missingFare(s:GameState,exit:Ferry){
   if(!exit.fee)return 0;
-  return Math.max(0,(exit.quantity??1)-s.bag.filter(i=>i.kind===exit.fee).length);
+  let missing=exit.quantity??1;
+  for(const item of s.bag)if(item.kind===exit.fee && --missing===0)return 0;
+  return Math.max(0,missing);
 }
 export function validateFare(s:GameState){
   if(!s.authorizedExitId)return;
@@ -61,7 +79,14 @@ export function reachableFerry(s:GameState,schedule=timetable(s.currentDistrictI
   const {walk,accel}=content.salvager;
   return schedule.find(exit=>{
     if(exit.end<=s.elapsed || (exit.fee && !fareItem(s,exit)))return false;
-    if(distance(s.player,exit)-exit.radius >= (exit.end-s.elapsed)*walk)return false;
+    const gap=distance(s.player,exit)-exit.radius;
+    // Don't redirect to the next sailing just as the winch becomes the only way in.
+    if(canGrabCable(s,exit)){
+      // tick() advances the clock before moving. A tick at closing belongs to the next shift.
+      const steps=Math.ceil((exit.end-s.elapsed)/FIXED_STEP-1e-7)-1;
+      if(gap<=steps*FIXED_STEP*cableSpeed(s)+1e-8)return true;
+    }
+    if(gap >= (exit.end-s.elapsed)*walk)return false;
     const meters=Math.max(0,walkingDistance(s.player,exit)-exit.radius);
     const accelerationDistance=walk*walk/(2*accel);
     const travel=meters<=accelerationDistance?Math.sqrt(2*meters/accel):walk/accel+(meters-accelerationDistance)/walk;
@@ -82,7 +107,9 @@ export function guideLocation(player:Spot,target:Spot){
   const dirs=['north','ne','east','se','south','sw','west','nw'];
   return {dir:dirs[(Math.round(Math.atan2(dx,-dz)/(Math.PI/4))+8)%8],meters:Math.round(Math.hypot(dx,dz))};
 }
-export function drawerNameKey(id:string){
+export function drawerNameKey(id:string,crate?:Pick<Crate,'kind'|'items'>){
+  if(crate && (crate.kind==='fallen'||crate.kind==='groundBundle') && !crate.items.some(it=>it.kind==='heart'))
+    return crate.kind;
   if(id.startsWith('clasp-'))return 'cradleGoal';
   if(id.startsWith('husk-'))return 'wardenRemains';
   if(id.startsWith('bundle-'))return 'looseWeight';

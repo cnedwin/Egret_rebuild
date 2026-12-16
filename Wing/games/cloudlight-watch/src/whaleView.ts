@@ -4,7 +4,7 @@ import type {Content} from './content.ts';
 import type {Run} from './state.ts';
 import type {Fact} from './rules.ts';
 
-import {whaleHull, whaleFin, whaleRidge, whalePleats} from './whaleModels.ts';
+import {whaleHull, whaleFin, whaleRidge, whalePleats, whaleLamp, saddles, swimTail} from './whaleModels.ts';
 
 // A lantern is only a few pixels across in the coast-wide reveal. The two
 // light volumes keep their round silhouette and share one mesh per layer.
@@ -72,9 +72,9 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content,harbour=false){
         const species=c.enemies[r.foes.find(f=>f.id===r.bossPose?.id)?.type] ?? Object.values(c.enemies).find(row=>row.boss)!;
         const body=w.slot3d('enemy-'+species.skin,{id:'mountain-whale',label:species[w.language],width:2.56,height:2.1,depth:5.16,fallback:()=>whaleHull(g)});
         w.tag(body,{id:'mountain-whale',label:species[w.language],role:'boss'});
-        const ridges=[0,1,2].map(i=>w.slot3d('whale-ridge',{id:'whale-ridge-'+i,width:1.4,height:1.09,depth:1.19,fallback:()=>whaleRidge(g)}));
+        const ridges=[0,1,2].map(i=>w.slot3d('whale-ridge',{id:'whale-ridge-'+i,width:1.4,height:1.09,depth:1.19,fallback:()=>whaleRidge(g,i)}));
         const fins=[0,1].map(i=>w.slot3d('whale-fin',{id:'whale-fin-'+i,width:1.86,height:.30,depth:1.09,fallback:()=>whaleFin(g)}));
-        const fires=[0,1,2].map(()=>{const f=g.sphere(.28,0xffc45e);f.glow=1.12;return f;});
+        const fires=saddles.map(()=>whaleLamp(g));
         const pleats=whalePleats(g);
         return {body,ridges,fins,fires,pleats};
     }
@@ -111,42 +111,49 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content,harbour=false){
         // Lift into the lethal hit, roll against the distant sky, then settle
         // onto the road. The hull and mounted fins stay above the island deck.
         const heave=fall>0?1.06*Math.sin(Math.PI*fall):0;
-        if(harbour)body.scale=body.node.visible?1:1.4;
-        body.y=(harbour ? -.52 : .41)+.115*Math.sin(t*2.1)-emergence*3.2+heave+dive*.93;
+        const assembled=body.node.visible;
+        if(harbour)body.scale=assembled?1.19:1.4;
+        const scale=body.scale;
+        const stroke=t*2.15;
+        swimTail(body,stroke,dive,calm);
+        body.y=(harbour ? -.52 : .41)+.115*Math.sin(t*2.1)-emergence*3.2+heave+dive*1.117;
         body.rotationY=pose.yaw;
-        body.rotationZ=-2.8*Math.sin(t*2.15)-dive*76;
-        body.rotationX=2.1*Math.sin(t*1.42+.7)-emergence*13-dive*18;
+        body.rotationZ=-2.8*Math.sin(stroke)*(1-dive)-dive*75;
+        body.rotationX=2.1*Math.sin(t*1.42+.7)*(1-dive)-emergence*13-dive*1.5;
         body.node.updateWorldMatrix();
         const opened=r.bossPhase>=3;
         mount(body,pleats,0,0,0);
-        // The complete mesh includes fins and ridges. Keep the removable parts
-        // on the fallback until the slot has actually switched to the loaded mesh.
-        const assembled=body.node.visible;
+        // A complete file replacement already carries its fins and skyline.
         pleats.visible=opened && assembled;
+        pleats.scale=scale;
         if(opened && openTime<0)openTime=events.some(e=>e.kind==='bossRupture')?0:1;
         if(opened)openTime+=dt;
-        const spine=[[1.05,1.54,.82],[.10,1.72,1.10],[-.93,1.43,.72]];
         ridges.forEach((part,i)=>{
-            const [z,y,scale]=spine[i],side=i===1?1:-1;
-            const a=opened?Math.max(0,Math.min(1,(openTime-i*.09)/.38)):0;
+            const {z,y,size,side}=saddles[i];
+            const a=opened ? (calm?1:Math.max(0,Math.min(1,(openTime-i*.09)/.38))) : 0;
             const s=a*a*(3-2*a);
-            mount(body,part,side*(s*.48+dive*.06*i),y+s*.06-dive*.09*i,z-dive*i*.08);
-            part.rotationZ+=side*(-48*s-6*dive);
-            part.rotationX+=i===2?-10:0;
-            part.scale=scale;
+            // Rotate each island around the outer trunnion, keeping the axle
+            // seated through the full stroke, including in the falling shot.
+            const angle=s*(i===1?59:64)+dive*4;
+            const sin=Math.sin(angle*Math.PI/180),loss=1-Math.cos(angle*Math.PI/180);
+            mount(body,part,side*size*(.545*loss-.015*sin),y+size*(.545*sin+.015*loss),z);
+            part.rotationZ-=side*angle;
+            part.scale=size*scale;
             part.visible=assembled;
             const fire=fires[i];
-            mount(body,fire,0,y+.26,z);
+            mount(body,fire,-side*.138*size,y+.097,z);
             fire.visible=a>.05;
-            fire.scale=scale*a*(.92+.08*Math.sin(t*6+i));
-            fire.scaleY=fire.scale*.60;
+            fire.scale=size*scale*s*(1.11+.08*Math.sin(t*6+i));
+            fire.scaleY=fire.scale*1.14;
         });
         fins.forEach((part,i)=>{
             const side=i===0?-1:1;
-            const flap=13*Math.sin(t*2.15+.4)-18*dive;
-            mount(body,part,-side*1.53,.71+.15*Math.sin(t*2.15+.4),.42);
+            const sweep=calm?0:Math.sin(stroke+.42+side*.24);
+            const flap=(-3+16*sweep)*(1-dive)+(side<0?79:12)*dive;
+            mount(body,part,-side*1.057,.916,.532);
             part.visible=assembled;
-            part.scaleX=side;
+            part.scaleX=side*scale;
+            part.scaleY=part.scaleZ=scale;
             part.rotationZ-=side*flap;
         });
         for(const e of events){

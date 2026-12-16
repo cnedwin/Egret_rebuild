@@ -4,7 +4,7 @@
 
 白鹭引擎 [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) 新增两款 AI 编码助手工具。可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) 建立可玩的游戏，或在现有项目中通过 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6) 查询接口。
 
-下表固定到 7.2.6 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.1.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.0/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.2.6 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.2.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.0/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) 从提交 [`ae9cdef4`](https://github.com/cnedwin/Egret_rebuild/commit/ae9cdef4c91847a6694d1d07277a66910f3e0c0b) 构建，共有 19 个发行附件。参见 [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49355899892) 安装检查和 [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49355922173) 浏览器合集检查。
 

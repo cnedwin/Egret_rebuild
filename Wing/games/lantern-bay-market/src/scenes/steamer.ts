@@ -1,0 +1,63 @@
+import type { PlayGame, Sprite } from '@egret/2d';
+import type { WingContext } from '@egret/wing/runtime';
+import type { MarketData } from '../data.ts';
+import { star } from './widgets.ts';
+
+// One short-lived reveal at a time, even if several pairs land in a single frame.
+const reveals=new WeakMap<PlayGame,Sprite>();
+
+export function liftLid(game:PlayGame,wing:WingContext,data:MarketData,point:{x:number;y:number},basket:boolean,pan:number) {
+  if(game.reducedMotion || wing.settings.values.calm)return;
+  const last=reveals.get(game);
+  if(last && !last.isDisposed)game.remove(last);
+  const root=game.sprite(undefined,game.ui), b=data.board;
+  reveals.set(game,root);
+  root.touchEnabled=false;
+  root.clipRect={x:b.x,y:b.y,width:b.cellWidth*b.columns,height:b.cellHeight*b.rows};
+  const ring=game.sprite(g=>{
+    g.lineStyle(2.8,0xc67119,.86).drawEllipse(-32,-27,64,54);
+    g.lineStyle(1.8,0xfff5b7).drawEllipse(-30,-25,60,50);
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4;
+      star(g,Math.cos(angle)*34,Math.sin(angle)*28,i%2?2:4,i%2?4:7,0xfff7c6);
+    }
+  },root);
+  ring.x=point.x;ring.y=point.y;ring.scaleX=ring.scaleY=.6;
+  game.tween(ring).to({scaleX:1,scaleY:1},.16,'quadOut')
+    .to({scaleX:1.36,scaleY:1.36,alpha:0},.32,'quadOut');
+  const side=point.x>b.x+b.cellWidth*b.columns/2?-1:1;
+  const firstRow=point.y-b.y<b.cellHeight;
+  if(basket){
+    const lid=game.sprite(g=>{
+      g.lineStyle(1.6,0x793513).beginFill(0xbb601c).drawEllipse(-31,-8,62,26).endFill();
+      g.lineStyle(1.6,0x884017).beginFill(0xffce73).drawEllipse(-31,-13,62,25).endFill();
+      g.lineStyle(1.2,0xbc6d22).beginFill(0xe89b43).drawEllipse(-26,-10,52,19).endFill();
+      for(let i=-3;i<=3;i++){
+        const u=i*6,v=7-i*i*.48;
+        g.lineStyle(2.4,0xffcd73).moveTo(u-5,-v).lineTo(u+5,v);
+        g.lineStyle(1.2,0xb86a26).moveTo(u+4,-v).lineTo(u-4,v);
+      }
+      g.lineStyle(4,0x653014).moveTo(-7,-2).curveTo(0,-18,7,-2);
+      g.lineStyle(2,0xffdc83).moveTo(-7,-3).curveTo(0,-19,7,-3);
+    },root);
+    lid.x=point.x;lid.y=point.y;
+    game.tween(lid).to({x:point.x+side*17,y:point.y-(firstRow?7:32),rotation:side*24},.19,'quadOut')
+      .call(()=>{
+        if(root.isDisposed || !root.parent || wing.scenes.current!=='market')return;
+        game.sfx.play('display',{volume:.48,pitch:1.32,pan});
+      })
+      .to({x:point.x+side*53,y:point.y+(firstRow?16:-43),rotation:side*54,alpha:0},.29,'quadOut');
+    for(const i of [-1,0,1]){
+      const steam=game.sprite(g=>{
+        for(const [width,alpha] of [[7,.23],[2.5,.93]]){
+          g.lineStyle(width,0xfffce1,alpha).moveTo(0,0)
+            .curveTo(-12,-10,0,-20).curveTo(9,-28,1,-36);
+        }
+      },root);
+      steam.x=point.x+i*11;steam.y=point.y+6;steam.scaleY=.15;steam.alpha=0;
+      game.tween(steam).wait(.07+Math.abs(i)*.08).to({alpha:.96,scaleY:.79,y:point.y-7},.22,'quadOut')
+        .to({alpha:0,scaleY:1.36,x:point.x+i*19,y:point.y-32},.47,'quadOut');
+    }
+  }
+  game.tween(root).wait(basket?.88:.5).call(()=>{if(!root.isDisposed)game.remove(root);});
+}

@@ -9,7 +9,7 @@ export function boostEnvelope(car:CarState,data:RaceData,wind:boolean|string=fal
   return {factor:Math.max(tier?.topFactor??1,f.stripBoostS>0?r.stripTop:1,reed?.topFactor??1),
     push:Math.max(tier?.extraAccel??0,f.stripBoostS>0?r.stripAccel:0,reed?.extraAccel??0)};
 }
-export function driftStep(car:CarState,data:RaceData,held:boolean,turn:number,dt:number,spin=false){
+export function driftStep(car:CarState,data:RaceData,held:boolean,turn:number,dt:number,spin=false,trim=false){
   const f=car.feature,r=data.raceRules[0];
   f.driftBoostS=Math.max(0,f.driftBoostS-dt);f.stripBoostS=Math.max(0,f.stripBoostS-dt);
   const ground=car.wheels.filter(w=>w.grounded).length>=2;
@@ -18,7 +18,7 @@ export function driftStep(car:CarState,data:RaceData,held:boolean,turn:number,dt
     const tier=data.driftTiers.find(row=>row.tier===f.driftTier);
     if(tier){f.lastTier=tier.tier;f.driftBoostS=tier.durationS;f.driftReleased++;}
   }
-  if(held&&eligible&&Math.abs(turn)>=r.driftSteer){
+  if(held&&eligible&&!trim&&Math.abs(turn)>=r.driftSteer){
     const side=Math.sign(turn);
     if(f.driftSide && side!==f.driftSide)f.chargeS=0;
     f.driftSide=side;
@@ -26,7 +26,10 @@ export function driftStep(car:CarState,data:RaceData,held:boolean,turn:number,dt
     f.driftTier=data.driftTiers.reduce((v,row)=>f.chargeS+1e-9>=row.thresholdS?Math.max(v,row.tier):v,0);
   } else {
     f.driftGraceS=Math.min(r.driftGraceS+1,f.driftGraceS+dt);
-    if(!held||!eligible||f.driftGraceS>r.driftGraceS+1e-9){f.chargeS=0;f.driftTier=0;f.driftSide=0;}
+    // A thumb can still be holding drift as the shoulder guard unwinds the wheel.
+    // Bank only an earned tier. No extra charge or extended partial progress.
+    const grace=trim&&f.driftTier>0?r.driftGraceS*3:r.driftGraceS;
+    if(!held||!eligible||f.driftGraceS>grace+1e-9){f.chargeS=0;f.driftTier=0;f.driftSide=0;}
   }
   f.driftHeld=held;
 }
@@ -83,6 +86,10 @@ export function updateCourseTriggers(race:RaceState,car:CarState,c:Course,data:R
   if(lakeDeparture)f.lakeDetached=false;
   const bankLaunch=f.bankArmed&&s>=layout.ramp-r.wheelbase/2&&car.speedMps>=r.ordinaryGlideMin&&car.wheels.every(w=>!w.grounded);
   if(!f.gliding&&f.lastLaunchLap!==lap&&(lakeLaunch||bankLaunch)){
+    // Carry a live drift release over the low timber. Its ordinary timer still ticks
+    // in flight. Only a supported landing pays out the same tailwind as a weave.
+    if(bankLaunch&&f.driftBoostS>0)f.bankWind=true;
+    else delete f.bankWind;
     f.lastLaunchLap=lap;
     f.gliding=true;f.bankArmed=false;f.launchY=car.y;f.launchSpeed=car.speedMps;
     f.glideDistanceM=0;f.airS=0;f.wingOpen=0;f.chargeS=0;f.driftTier=0;
@@ -209,6 +216,11 @@ export function airborneStep(car:CarState,c:Course,data:RaceData,steer:number,dt
   const hits=heights.filter((h):h is number=>h!==undefined);
   if(hits.length)car.y=Math.max(car.y,...hits);
   if(hits.length>=2){
+    if(f.bankWind&&!f.lake&&!hitInAir){
+      f.stripBoostS=Math.max(f.stripBoostS,r.stripDurationS);
+      f.tailwindLanding=true;
+    }else delete f.tailwindLanding;
+    delete f.bankWind;
     f.gliding=false;f.bankFallMps=0;f.landingCount++;
     delete car.suspension;
     // At the nose or side of the pier the chassis centre can still be over the lake.

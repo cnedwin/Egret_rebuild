@@ -1,7 +1,7 @@
 import {baseDamageBonus,bindStreet,clearReward,gateCapacity,openStarterPermits,validWorkshopSave} from './workshop.ts';
 import {eligibleRecipes,exchangeMaterials,takeIgnition} from './fusion.ts';
 export {eligibleRecipes} from './fusion.ts';
-import {detonatePetal,enemyPoint,hasShotWork,impactEnemy,noteBounce,resolveEchoes,resolveSalvo,retireProjectile,steerProjectile} from './projectiles.ts';
+import {detonatePetal,drumWindow,frontRank,enemyPoint,hasShotWork,impactEnemy,noteBounce,resolveEchoes,resolveSalvo,retireProjectile,steerProjectile} from './projectiles.ts';
 export {enemyPoint,hasShotWork,impactEnemy,noteBounce,resolveEchoes,resolveSalvo,retireProjectile,steerProjectile,type SalvoResult} from './projectiles.ts';
 import { content, type Point } from './data.ts';
 import { state, type GameState, type Enemy, type Shot, type Projectile } from './state.ts';
@@ -279,6 +279,8 @@ export function restoreGame(saved:unknown):boolean {
     if(raw.phase==='encore' && shot.ignitionId!==tube.id) return false;
     const maxContacts=tube.pierceTargets??1+(tube.returns??0);
     for(const projectile of shot.projectiles) {
+      if(projectile.drumRow!==undefined && (raw.phase!=='flight' || !raw.enemies.length ||
+        shot.projectiles.length!==1 || !drumWindow(projectile) || projectile.drumRow!==frontRank(raw.enemies))) return false;
       if(projectile.targetId!==undefined && (!tube.forkRadius || projectile.generation!==1 ||
         typeof projectile.targetId!=='string' || !projectile.targetId)) return false;
       const seen=projectile.hitEnemyIds;

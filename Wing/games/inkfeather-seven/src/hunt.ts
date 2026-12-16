@@ -1,7 +1,7 @@
 /** 普通墨魇的追击、预告、攻击与高低位弹道判定。 */
 import { isBossKind, type Content } from './content.ts';
 import type { Run, Enemy } from './state.ts';
-import { constrain } from './movement.ts';
+import { constrain, rushRemaining } from './movement.ts';
 import { clearSegment, walkable } from './navigation.ts';
 import { makeEvent, type CombatEvent } from './combat.ts';
 
@@ -44,6 +44,11 @@ export function advanceHazards(r: Run, c: Content, events: CombatEvent[]): void 
   r.hazards.length = write;
 }
 
+function finishRush(e: Enemy, tick: number, recovery: number | undefined, hz: number): void {
+  delete e.rushSpeed;
+  e.recoverUntil = tick + Math.round((recovery ?? 0) * hz);
+}
+
 function hunt(r: Run, c: Content, e: Enemy, events: CombatEvent[]): void {
   const hz = c.rules.ticksPerSecond, s = c.species[e.kind];
   const dx = r.x - e.x, dz = r.z - e.z, d2 = dx * dx + dz * dz;
@@ -55,7 +60,9 @@ function hunt(r: Run, c: Content, e: Enemy, events: CombatEvent[]): void {
     }
     if (--e.windup !== 0) return;
     if (e.rushSpeed) {
-      events.push(makeEvent('rush', e, e.id, Math.hypot(e.targetX - e.x, e.targetZ - e.z), e.facing));
+      const length = rushRemaining(e);
+      if (length > 0) events.push(makeEvent('rush', e, e.id, length, e.facing));
+      else finishRush(e, r.tick, s.recovery, hz);
     } else if (s.behavior === 'guard') {
       const mark = { x: e.targetX, z: e.targetZ };
       events.push(makeEvent('guardSlam', mark, e.id, s.range!));
@@ -75,7 +82,8 @@ function hunt(r: Run, c: Content, e: Enemy, events: CombatEvent[]): void {
     return;
   }
   if (e.rushSpeed) {
-    const remaining = Math.hypot(e.targetX - e.x, e.targetZ - e.z);
+    const remaining = rushRemaining(e);
+    if (!remaining) return finishRush(e, r.tick, s.recovery, hz);
     const stride = Math.min(e.rushSpeed / hz, remaining);
     const oldX = e.x, oldZ = e.z;
     e.x += Math.sin(e.facing) * stride;
@@ -83,8 +91,7 @@ function hunt(r: Run, c: Content, e: Enemy, events: CombatEvent[]): void {
     constrain(e, c.map, c.rules.heroRadius);
     if ((r.x - e.x) ** 2 + (r.z - e.z) ** 2 <= s.reach! ** 2) wound(r, c, e, events);
     if (remaining <= stride + .001 || Math.hypot(e.x - oldX, e.z - oldZ) < stride * .8) {
-      delete e.rushSpeed;
-      e.recoverUntil = r.tick + Math.round((s.recovery ?? 0) * hz);
+      finishRush(e, r.tick, s.recovery, hz);
     }
     return;
   }

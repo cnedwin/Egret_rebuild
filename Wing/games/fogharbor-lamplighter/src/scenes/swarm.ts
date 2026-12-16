@@ -1,24 +1,53 @@
+import { effectTexture } from './effectTexture.ts';
 import { actorArt } from '../actorArt.ts';
 import { createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type AssetLease, type PlayGame, type Sprite, type SharedMaterial2D, type Texture } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { data } from '../data.ts';
+import { data, type Enemy } from '../data.ts';
+import { originalMoth } from './swarmSkin.ts';
 import type { Run } from '../state.ts';
 
 // Shared vertex storage for one species. Egret takes an immutable copy only on a new animation frame.
-export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<Texture>, capacity:number,material?:SharedMaterial2D,reuseUnchanged=false) {
+export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<Texture>, capacity:number,material?:SharedMaterial2D,reuseUnchanged=false, winged=false) {
+  // A moth has two independently projected wings and a rigid centre strip.
+  // All three use the same atlas, tint and draw. No per-enemy sprites or leases.
+  const strips = winged ? 3 : 1;
+  capacity *= strips;
   const xy=new Float32Array(capacity*8),uv=new Float32Array(capacity*8);
   const colors=new Float32Array(capacity*16).fill(1),indices=new Uint16Array(capacity*6);
   for(let i=0;i<capacity;i++){
     uv.set([0,0,1,0,1,1,0,1],i*8);
     const j=i*4;indices.set([j,j+1,j+2,j,j+2,j+3],i*6);
   }
-  let n=0,renderedCount=0,changed=false,mesh:Mesh2D|undefined;
+  function panel(index:number, l:number, r:number, y0:number, y1:number, half:number, u0:number, u1:number, alpha:number) {
+    const i=index*8,j=index*16;
+    xy[i]=xy[i+6]=l;xy[i+2]=xy[i+4]=r;
+    xy[i+1]=y0-half;xy[i+3]=y1-half;xy[i+5]=y1+half;xy[i+7]=y0+half;
+    uv[i]=uv[i+6]=u0;uv[i+2]=uv[i+4]=u1;
+    colors[j+3]=colors[j+7]=colors[j+11]=colors[j+15]=alpha;
+  }
+  let n=0,renderedCount=0,changed=false,split=false,mesh:Mesh2D|undefined;
   return {
-    begin(){n=0;changed=false;},
-    add(x:number,y:number,w:number,h:number,face:number,alpha:number){
+    rebind(next:AssetLease<Texture>){
+      if(mesh){mesh.visible=false;mesh.clear();}
+      lease=next;
+      renderedCount=0;
+    },
+    begin(animate=false){n=0;changed=false;split=winged && animate;},
+    get submitted(){return n;},
+    add(x:number,y:number,w:number,h:number,face:number,alpha:number,stroke=0){
       if(n>=capacity) return;
       const i=n*8,j=n*16;
       const left=face<0?1:0;
+      if (split) {
+        const shoulder=w*.083, radius=w*.417, angle=.21+.69*stroke;
+        const span=shoulder+radius*Math.cos(angle), rise=radius*.62*Math.sin(angle);
+        const sign=1-2*left, a=left+sign*.417,b=left+sign*.583;
+        panel(n++,x-span,x-shoulder,y-rise,y,h*.5,left,a,alpha);
+        panel(n++,x-shoulder,x+shoulder,y,y,h*.5,a,b,alpha);
+        panel(n++,x+shoulder,x+span,y,y-rise,h*.5,b,1-left,alpha);
+        changed=true;
+        return;
+      }
       // Arrival cracks do not move until their enemy enters. Their previous mesh can
       // serve the entire warning, including frames in which the camera pans across it.
       if(reuseUnchanged && !changed && n<renderedCount && xy[i]===Math.fround(x-w/2)
@@ -46,72 +75,163 @@ export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<T
   };
 }
 
-// The USB profiler attaches only during a QA run. Submitted quads inside the
-// viewport and reused slot bodies can be checked independently of rule counts.
-type SwarmProfile={visible:number;slots:number;quads:number;slotReassignments:number};
+// quads counts visible batched foes for compatibility. submittedQuads counts
+// actual enemy panels in both passes, including telegraphs and the culling margin.
+type SwarmProfile={visible:number;slots:number;quads:number;submittedQuads:number;slotReassignments:number};
 let profile:SwarmProfile|undefined;
 export function profileSwarm():SwarmProfile {
-  return profile={visible:0,slots:0,quads:0,slotReassignments:0};
+  return profile={visible:0,slots:0,quads:0,submittedQuads:0,slotReassignments:0};
 }
 
 // Each slot supplies both detailed actors and the shared skin for its distant swarm.
 // Nearby contacts keep individual actor actions. All on-screen enemies retain their real position and pose.
 export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
   const scope=game.scope;
-  const classes=new Map<string,{batch:ReturnType<typeof spriteSheetBatch>;flash:ReturnType<typeof spriteSheetBatch>;actors:Sprite[];used:number;w:number;h:number}>();
+  type Batch=ReturnType<typeof spriteSheetBatch>;
+  type Skin={batch:Batch;flash:Batch;actors:Sprite[];used:number;w:number;h:number;actorHeight:number;
+    original:boolean;animate:boolean;useActors:boolean};
+  const classes=new Map<string,Skin>();
   const ids=new Map<number,Sprite>();
   const assigned=new WeakMap<Sprite,number>();
   let lastPaint=-100, latestAction=-10;
-  const ready=Promise.all(data.enemies.filter(e=>e.rank==='ordinary').map(async enemy=>{
-    const url=wing.asset(enemy.slot);
-    if(!url) return;
-    const lease=await game.browser.loadTexture(url);
+  // A single batched bed of dark water and copper foam separates the early
+  // silhouettes from both the lamp reflections and the bright compass stone.
+  const shoal=game.sprite(undefined,layer);
+  let wakes:ReturnType<typeof spriteSheetBatch>|undefined;
+  const water=effectTexture(game,72,56,c=>{
+    c.translate(36,28);c.scale(1,.72);
+    const shade=c.createRadialGradient(0,0,7,0,0,34);
+    shade.addColorStop(0,'#02111ff2');shade.addColorStop(.62,'#061322af');shade.addColorStop(1,'#03101d00');
+    c.fillStyle=shade;c.fillRect(-36,-36,72,72);
+    c.strokeStyle='#ff9371';c.lineWidth=2.6;
+    c.beginPath();c.ellipse(0,8,18,10,0,.32,Math.PI-.32);c.stroke();
+  }).then(lease=>{
+    if(!lease)return;
     if(scope.state!=='open'){lease.release();return;}
-    scope.use(lease);
-    const batch=spriteSheetBatch(game,layer,lease,data.rules.foeCap);
-    const w=enemy.artWidth??Math.max(24,enemy.radius*2.5),h=w*lease.value.height/lease.value.width;
-    const flash=spriteSheetBatch(game,layer,lease,data.rules.foeCap,hitLight);
-    const actors:Sprite[]=[];
-    for(let i=0;i<3;i++){
-      const actor=actorArt(wing,enemy.slot,{layer,width:w,height:h,label:enemy[wing.language],role:'enemy',fallbackDraw:()=>{}});
-      actor.visible=false;actors.push(actor);
+    wakes=spriteSheetBatch(game,shoal,scope.use(lease),48);
+  });
+  // Poll once per species, never per foe. Keep the two meshes and the three
+  // Wing slot actors across edits. Only their shared texture changes hands.
+  function watch(enemy:Enemy){
+    const canSplit=enemy.id==='moth' && data.rules.foeCap<=5461;
+    const w=enemy.artWidth??Math.max(24,enemy.radius*2.5);
+    let requested:string|null|undefined, revision=0, current:AssetLease<Texture>|undefined;
+    let skin:Skin|undefined, pending:{lease:AssetLease<Texture>;original:boolean}|undefined;
+    let probe:AbortController|undefined;
+    scope.use({dispose(){
+      revision++;
+      probe?.abort();
+      pending?.lease.release();
+      current?.release();
+    }});
+    async function load(url:string,ticket:number){
+      const lease=await game.browser.loadTexture(url);
+      if(scope.state!=='open' || revision!==ticket){lease.release();return;}
+      let original=false;
+      if(canSplit && lease.value.width===90 && lease.value.height===75){
+        probe=new AbortController();
+        original=await originalMoth(url,probe.signal);
+        if(scope.state!=='open' || revision!==ticket){lease.release();return;}
+        probe=undefined;
+      }
+      // Start the slot actors during initial loading, as before. Defer edits
+      // until the next paint so a paused frame never loses its old mesh.
+      if(!skin && wing.asset(enemy.slot)===url)apply(lease,original);
+      else pending={lease,original};
     }
-    classes.set(enemy.id,{batch,flash,actors,used:0,w,h});
-    lastPaint=-100;
-  }));
+    function apply(lease:AssetLease<Texture>,original:boolean){
+      const h=w*lease.value.height/lease.value.width;
+      if(!skin){
+        const actors:Sprite[]=[];
+        for(let i=0;i<3;i++){
+          const actor=actorArt(wing,enemy.slot,{layer,width:w,height:h,label:enemy[wing.language],role:'enemy',fallbackDraw:()=>{}});
+          actor.visible=false;actors.push(actor);
+        }
+        const batch=spriteSheetBatch(game,layer,lease,data.rules.foeCap,undefined,false,canSplit);
+        const flash=spriteSheetBatch(game,layer,lease,data.rules.foeCap,hitLight,false,canSplit);
+        skin={batch,flash,actors,used:0,w,h,actorHeight:h,original,animate:false,useActors:true};
+        classes.set(enemy.id,skin);
+      }else{
+        skin.batch.rebind(lease);
+        skin.flash.rebind(lease);
+        skin.h=h;
+        skin.original=original;
+        skin.useActors=true;
+      }
+      current?.release();
+      current=lease;
+      lastPaint=-100;
+    }
+    return function sync(initial=false){
+      const url=wing.asset(enemy.slot);
+      if(pending){
+        if(url===requested)apply(pending.lease,pending.original);
+        else pending.lease.release();
+        pending=undefined;
+      }
+      if(url===requested)return;
+      probe?.abort();
+      probe=undefined;
+      requested=url;
+      const ticket=++revision;
+      // Until a replacement decodes, use the last good batch at both distances.
+      if(skin)skin.useActors=false;
+      lastPaint=-100;
+      if(url)return load(url,ticket).catch(error=>{
+        if(initial && ticket===revision && scope.state==='open')throw error;
+      });
+    };
+  }
+  const watchers=data.enemies.filter(e=>e.rank==='ordinary').map(watch);
+  const ready=Promise.all([water,...watchers.map(sync=>sync(true))]);
+  let lastCompact=false,lastReduced=false;
   function paint(r:Run,compact=false) {
-    if(lastPaint===r.time) return;
+    for(const sync of watchers)void sync();
+    if(lastPaint===r.time && compact===lastCompact && game.reducedMotion===lastReduced) return;
+    lastCompact=compact;lastReduced=game.reducedMotion;
     lastPaint=r.time;ids.clear();
-    if(profile){profile.visible=0;profile.slots=0;profile.quads=0;}
-    for(const c of classes.values()){c.batch.begin();c.flash.begin();c.used=0;}
+    if(profile){profile.visible=0;profile.slots=0;profile.quads=0;profile.submittedQuads=0;}
+    const clarity=compact?0:Math.max(0,Math.min(1,(48-r.foes.length)/18));
+    const scale=1+.22*clarity;
+    wakes?.begin();
+    for(const c of classes.values()){
+      c.animate=c.original && !compact && !game.reducedMotion;
+      c.batch.begin(c.animate);c.flash.begin(c.animate);c.used=0;
+    }
     for(const f of r.foes){
       if(f.x<game.view.x-32||f.x>game.view.x+992||f.y<game.view.y-32||f.y>game.view.y+572)continue;
-      const c=classes.get(f.kind??data.rules.openingEnemy);
+      const kind=f.kind??data.rules.openingEnemy;
+      const c=classes.get(kind);
       if(!c)continue;
-      const beat=Math.sin(r.time*8+f.id*2.4);
-      const w=c.w*(1+beat*.042),h=c.h*(f.action==='shell'?.67:1-beat*.035);
-      const y=f.y-5+beat*1.6;
-      const alpha=f.telegraph>0?0.5+0.22*Math.cos(f.telegraph*11):1;
+      const beat=game.reducedMotion?0:Math.sin(r.time*8+f.id*2.4);
+      const w=c.w*scale*(1+beat*.042),h=c.h*scale*(f.action==='shell'?.67:1-beat*.035);
+      const y=f.y-5+beat*(kind==='crab'?.72:1.6);
+      const stroke=c.animate?Math.sin(r.time*16.2+f.id*2.4):0;
+      const alpha=f.telegraph>0?(game.reducedMotion?.72:.66+.16*Math.cos(f.telegraph*11)):1;
+      if(clarity)wakes?.add(f.x,f.y-4,72,56,1,alpha*clarity);
       const near=(f.x-r.x)**2+(f.y-r.y)**2<(compact?95**2:155**2);
       const visible=profile && f.hp>0 && f.telegraph<=0 && f.x>=game.view.x && f.x<game.view.x+960 &&
         y>=game.view.y && y<game.view.y+540;
       if(visible)profile!.visible++;
-      if(near && c.used<(compact?1:c.actors.length)){
+      if(c.useActors && near && c.used<(compact?1:c.actors.length)){
         const actor=c.actors[c.used++];actor.visible=true;actor.x=f.x;actor.y=y;
         if(profile){
           const old=assigned.get(actor);if(old!==undefined&&old!==f.id)profile.slotReassignments++;
           assigned.set(actor,f.id);if(visible)profile.slots++;
         }
-        actor.scaleX=f.facing*w/c.w;actor.scaleY=h/c.h;actor.alpha=alpha;
+        actor.rotation=kind==='crab'?beat*f.facing*4:0;
+        actor.scaleX=f.facing*w/c.w*(1-.13*stroke);actor.scaleY=h/c.actorHeight;actor.alpha=alpha;
         actor.sharedMaterial=f.flash>0?hitLight:null;ids.set(f.id,actor);
       }else{
         if(visible)profile!.quads++;
-        (f.flash>0?c.flash:c.batch).add(f.x,y,w,h,f.facing,alpha);
+        (f.flash>0?c.flash:c.batch).add(f.x,y,w,h,f.facing,alpha,stroke);
       }
     }
+    wakes?.finish();
     for(const c of classes.values()){
       for(let i=c.used;i<c.actors.length;i++)c.actors[i].visible=false;
       c.batch.finish();c.flash.finish();
+      if(profile)profile.submittedQuads+=c.batch.submitted+c.flash.submitted;
     }
   }
   function act(id:number|undefined, action:'attack'|'hit'|'die', clock:number) {

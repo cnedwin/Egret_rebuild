@@ -38,11 +38,21 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   const ready = source ? builtInPortrait(source,request.signal).then(ok => {
     stock = ok && scope.state === 'open' && source === wing.asset('hero-cen');
   }) : Promise.resolve();
+  // Feet cross the water line at opposite phases. The two wakes are
+  // drawn behind the boots, not in front of a contact or a pickup.
+  const steps = [-1, 1].map(side => {
+    const ring = joint(root,'foam-' + side,0,25);
+    ring.graphics.lineStyle(1.8,0x98e8ec).drawArc(0,0,12,.15,2.6).endFill()
+      .lineStyle(1.3,0xffda96).drawArc(0,0,17,2.4,3.35).endFill();
+    return ring;
+  });
   const hips = joint(root, 'hips', 0, 0);
   const cape = joint(hips, 'cape', -7, -13);
   cut(cape, 0x984721, [0,0,-17,14,-36,22,-21,23,-26,30,-8,25,7,29,10,12], 2);
   cut(cape, coat, [0,0,-17,14,-34,22,-16,20,-19,25,2,16]);
   cut(cape, sun, [-5,8,-19,17,-30,21,-18,19]);
+  cape.graphics.lineStyle(1.4,0xffeb9d).drawArc(-9,23,5,Math.PI,2*Math.PI)
+    .drawArc(1,23,5,Math.PI,2*Math.PI).endFill().lineStyle();
   function leg(side: number) {
     const near = side > 0;
     const thigh = joint(hips, near?'thigh':'rear-thigh', side*5, 0);
@@ -74,6 +84,7 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   cut(scarf,scarlet,[0,-3,-12,-6,-23,-2,-22,3,-12,1,0,5],1.3);
   const tip = joint(scarf,'streamer-tip',-21,0);
   cut(tip,0xff5632,[1,-3,-10,-2,-21,-6,-16,0,-20,3,-6,5,1,2],1.2);
+  cut(tip,0xffb743,[-18,-4,-8,0,0,-1,-9,1]);
   const head = joint(chest,'hood',3,-23);
   cut(head,ink,[-13,-12,12,-13,12,-5,7,3,-5,4,-16,-1]);
   cut(head,coat,[-22,-3,-17,-11,-6,-23,-1,-24,7,-15,20,-9,21,-5,3,-7,-8,0,-9,5,-19,1],2);
@@ -83,6 +94,16 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   head.graphics.lineStyle(1.5,ink).beginFill(salt).drawCircle(11,-4,4).drawCircle(2,-3,5).endFill()
     .lineStyle().beginFill(0xf5ffff).drawCircle(1,-5,2).endFill();
   cut(head,scarlet,[-10,0,5,3,10,0,9,5,-7,7,-13,4],1);
+  cut(head,0x854423,[-9,-7,3,-11,19,-8,23,-5,7,-8,-5,-6]);
+  cut(head,0xffec99,[-9,-8,2,-12,21,-8,23,-6,2,-10]);
+  // Salt-stiffened hood: a dark leeward fold, a copper keeper and a
+  // double pennant mounted at the seam. Leave the goggle line clear.
+  cut(head,0x77342a,[-21,-4,-14,-5,-8,-9,-10,1,-16,2]);
+  cut(head,brass,[-20,-6,-14,-7,-8,-10,-12,-5,-19,-2]);
+  const pennant = joint(head,'hood-tie',-15,-10);
+  cut(pennant,0x0b5364,[1,-1,-11,-6,-22,-5,-15,-1,-23,1,-10,3,1,2],1.6);
+  cut(pennant,salt,[-2,-1,-14,-4,-18,-4,-13,-2,-4,1]);
+  head.graphics.lineStyle(1,ink).beginFill(sun).drawCircle(-14,-9,3).endFill();
   const arm = joint(chest,'elbow',1,-14);
   cut(arm,coat,[-5,-5,7,-5,14,0,12,9,0,8,-4,6],1.6);
   cut(arm,sun,[-3,-4,5,-4,13,0,1,1]);
@@ -91,11 +112,29 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   cut(hand,brass,[0,-4,4,-4,5,4,2,4]);
   const lamp = joint(hand,'lamp',13,0);
   const halo = joint(lamp,'halo',0,12);
+  const flame = joint(lamp,'wick',0,15);
+  const cage = joint(lamp,'crown',0,0);
   for (let r=23;r>=9;r-=5) halo.graphics.beginFill(0xffb524,.12).drawCircle(0,0,r).endFill();
   lamp.graphics.lineStyle(1.6,ink).drawCircle(0,3,4).endFill()
     .beginFill(0xff8b0e).drawRoundRect(-6,5,12,15,4).endFill().lineStyle()
     .beginFill(0xfffbb8).drawRoundRect(-4,7,8,11,3).endFill()
     .beginFill(0x8c411c).drawRect(-7,4,14,3).drawRect(-7,18,14,3).endFill();
+  cut(lamp,0xfffede,[-4,15,-2,10,1,8,1,12,4,11,2,16,-2,16]);
+  cut(lamp,brass,[-9,6,-3,2,3,2,9,6],1);
+  lamp.graphics.lineStyle(1.6,ink).moveTo(-6,7).lineTo(-6,17)
+    .moveTo(6,7).lineTo(6,17).endFill().lineStyle()
+    .beginFill(sun).drawCircle(0,23,1.9).endFill();
+  // A second pivot lets the flame seek vertical while the housing swings.
+  cut(flame,0xff8126,[-4,0,-5,-4,-2,-6,0,-17,4,-8,3,-6,5,-4,3,1]);
+  cut(flame,0xfffce4,[-3,0,-1,-5,1,-9,3,-2,1,1]);
+  cut(cage,0x673122,[-10,7,-5,2,0,0,5,2,10,7,6,8,-7,8],1.2);
+  cut(cage,sun,[-9,6,-1,1,3,2,-2,5,9,6]);
+  cut(cage,0x50272a,[-9,18,9,18,6,22,1,24,-4,23],1.2);
+  cut(cage,brass,[-7,18,7,18,6,20,-5,20]);
+  cage.graphics.lineStyle(1.4,ink).moveTo(-7,7).lineTo(-8,13).lineTo(-6,19)
+    .moveTo(7,7).lineTo(8,13).lineTo(6,19).endFill();
+  const drop = joint(cage,'plummet',0,23);
+  cut(drop,salt,[0,-1,3,4,0,9,-3,4],1.2);
   let attack = 0, hurt = 0, floor = 0;
   return {ready, get active(){return stock;}, strike(){attack = 1;}, hurt(){hurt = 1;},
     draw(clock:number,dt:number,distance:number,walk:number,down:boolean) {
@@ -122,6 +161,16 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
       head.rotation = -chest.rotation*.55 + pace*3 - 7*impulse;
       head.y = -23 + breath*.7;
       sleeve.rotation = 30+pace*37;
+      for (let i=0; i<steps.length; i++) {
+        const ring=steps[i], t=(phase/6.2831853+i*.5)%1;
+        ring.visible=!calm && walk>.1 && t<.48 && !down;
+        if (!ring.visible) continue;
+        ring.x=7-t*43;
+        ring.scaleX=.38+t*2.35;
+        ring.scaleY=.18+t*.64;
+        ring.alpha=(1-t/.48)*walk;
+      }
+      pennant.rotation=8+walk*14+swing*.7-impulse*24;
       spool.rotation = calm ? 0 : distance*2+120*(1-attack)**2;
       cape.rotation = 6+walk*21+swing*.6;
       scarf.rotation = 8+walk*10+swing*.45;
@@ -129,6 +178,11 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
       arm.rotation = 16 - impulse*60 - pace*14;
       hand.rotation = -20 - impulse*8 + pace*19;
       lamp.rotation = -arm.rotation-hand.rotation-chest.rotation+swing*.65+impulse*16;
+      const pendulum = calm ? 0 : Math.sin((1-attack)*2*Math.PI)*impulse;
+      lamp.rotation += pendulum*33;
+      drop.rotation = -swing*.48 - pendulum*38;
+      flame.scaleY = .78 + impulse*.74 + breath*.1;
+      flame.rotation = -swing*.55 - pendulum*22;
       halo.scaleX = halo.scaleY = 1+breath*.08+impulse*.62;
       attack = Math.max(0,attack-dt/.24);
       hurt = Math.max(0,hurt-dt/.19);

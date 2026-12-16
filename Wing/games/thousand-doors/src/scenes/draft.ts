@@ -1,10 +1,12 @@
+import { pairLabel, prediction, selection } from './slip-ink.ts';
+import { slipPairings } from '../slip-pairings.ts';
 import { mountCounterPrint, mountPrint } from './prints.ts';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { sound } from '../audio.ts';
 import { gameRows, content } from '../data.ts';
 import { save } from '../persistence.ts';
-import { partnersOf, passiveValue, previewUpgrade, slipDetails, turnCapacity } from '../rewards.ts';
+import { passiveValue, previewUpgrade, slipDetails, turnCapacity } from '../rewards.ts';
 import { state } from '../state.ts';
 import { baseDamageBonus } from '../workshop.ts';
 import { cream, gold, label } from './street.ts';
@@ -68,8 +70,7 @@ export function mountSlips(g:PlayGame,w:WingContext) {
     const item=row.kind==='passive'?content.passives[row.target]:content.tubes[row.target];
     const delta=previewUpgrade(id);
     const metric=row.kind!=='passive'?'draftLevel':'draftHeld';
-    const tube=row.kind==='passive'?null:content.tubes[row.target];
-    const partners=tube?partnersOf(tube.id).map(key=>content.tubes[key]):[];
+    const partners=slipPairings(id);
     return {id,caption:row[w.language],name:en?item.en:item.zh,slot:item.slot,partners,comparison:effectComparison(id,w),summary:effectComparison(id,w,true),
       kind:w.text(row.kind==='new'?'draftNew':row.kind==='level'?'draftPolish':'draftCharm'),
       description:slipDetails(id,en?'en':'zh'),
@@ -78,7 +79,6 @@ export function mountSlips(g:PlayGame,w:WingContext) {
   let selected=offers.indexOf(state.selectedOffer);
   const status=w.text('draftStatus',{wave,used:Object.keys(state.inventory).length,limit:content.rules.limitTubes});
   label(g,status,225,154,17,cream);
-  const ring=g.sprite(undefined,g.ui);
   for(const [i,card] of cards.entries()) {
     const x=centers[i];
     w.slot2d('ui-slip',{x,y:300,width:123,height:245,layer:g.ui,role:'scenery',
@@ -109,32 +109,24 @@ export function mountSlips(g:PlayGame,w:WingContext) {
     label(g,card.summary,x,356,18,ruby,true);
     label(g,card.change,x,378,18,ink);
   }
-  // Mark selection with both a bright outline and a check in the margin.
-  const tick=g.sprite(v=>{
-    v.beginFill(ruby).lineStyle(2,gold).drawCircle(0,0,12).endFill();
-    v.lineStyle(3,cream).moveTo(-6,0).lineTo(-1,5).lineTo(7,-5);
-  },g.ui);
-  tick.y=191;
+  const accent=selection(g,centers);
   const heading=label(g,'',225,449,22,gold,true);
   const body=Array.from({length:4},(_,i)=>label(g,'',225,480+i*22,18,cream));
   const partnerText=label(g,'',225,596,16,cream);
-  const seals=cards.map(card=>card.partners.map((partner,i)=>{
+  const seals=cards.map(card=>card.partners.map((entry,i)=>{
+    const partner=entry.pair;
     const x=card.partners.length===1?225:i===0?139:311;
     // The partner's picture and name are centred together, the picture just before the name.
     const words=en?partner.en:partner.zh,left=x-(31+textWidth(words,18))/2;
-    const icon=mountPrint(g,w,partner.slot,{x:left+11.5,y:595,width:23,height:23,layer:g.ui,
+    const icon=mountPrint(g,w,partner.slot,{x:left+11.5,y:584,width:22,height:22,layer:g.ui,
       fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,2).endFill();}});
-    const text=label(g,words,left+31+textWidth(words,18)/2,595,18,cream);
-    return {icon,text};
+    const text=label(g,words,left+31+textWidth(words,18)/2,584,18,cream);
+    const note=pairLabel(g,w,entry,x,card.partners.length===1?342:164);
+    return {icon,text,note};
   }));
-  const partnerCaption=label(g,w.text('draftMateCaption'),225,570,18,gold);
+  const partnerCaption=label(g,w.text('draftMateCaption'),225,562,18,gold);
   const redraw=()=>{
-    ring.graphics.clear();tick.visible=selected>=0;
-    if(selected>=0) {
-      const x=centers[selected];
-      ring.graphics.lineStyle(3,gold).drawRoundRect(x-64,175,128,251,10);
-      tick.x=x+47;
-    }
+    accent(selected);
     const card=cards[selected];
     heading.text=card?card.comparison:w.text('draftPick');
     const description=card?card.description:w.text(wave===state.runLength?'draftLastHint':'draftPickHint');
@@ -142,16 +134,13 @@ export function mountSlips(g:PlayGame,w:WingContext) {
     body.forEach((field,i)=>{field.text=lines[i]??'';});
     partnerText.text=card&&!card.partners.length?card.change:'';
     partnerCaption.visible=!!card?.partners.length;
-    seals.forEach((group,i)=>group.forEach(({icon,text})=>{icon.visible=text.visible=i===selected;}));
+    seals.forEach((group,i)=>group.forEach(({icon,text,note})=>{icon.visible=text.visible=note.visible=i===selected;}));
   };
   const select=(index:number)=>{
     if(state.phase!=='draft'||state.wave!==wave||state.runId!==run||!cards[index]) return false;
     selected=index;state.selectedOffer=cards[index].id;
     redraw();sound(g,'switch');
-    if(!g.reducedMotion) {
-      tick.scaleX=tick.scaleY=.78;
-      g.tween(tick).to({scaleX:1,scaleY:1},.13,'quadOut');
-    }
+
     save(w,'draft');
     return true;
   };
@@ -162,7 +151,7 @@ export function mountSlips(g:PlayGame,w:WingContext) {
         const hit=g.sprite(v=>v.beginFill(0xffffff,.001).drawRect(-62,-123,124,246).endFill(),g.ui);
         hit.x=centers[i];hit.y=300;
         g.onTap(hit,()=>onSelect(i),{name:[card.caption,card.change,card.comparison,card.description,
-          ...card.partners.map(p=>en?p.en:p.zh)].join(' · ')});
+          ...card.partners.map(p=>p.pair[w.language]+' '+prediction(w,p))].join(' · ')});
       }
     }
   };

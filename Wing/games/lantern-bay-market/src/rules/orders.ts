@@ -33,6 +33,7 @@ export function deliver(s:GameState,data:MarketData,ticket:number):Result {
   const picked=reserved(s,data,current)
   if(!picked) return reject('err_missing')
   const order=data.orders[current.id]
+  const served=picked.map(cell=>({cell,item:s.board[cell]!}))
   for(const index of picked) s.board[index]=null
   s.gold+=order.gold
   s.xp+=order.xp
@@ -46,5 +47,5 @@ export function deliver(s:GameState,data:MarketData,ticket:number):Result {
   depart(s,data,order.stall,current.customer)
   s.order=focusedTicket(s)??current
   const growth=reconcileStreet(s,data)
-  return {ok:true,kind:'deliver',gold:order.gold,xp:order.xp,stall:order.stall,...growth}
+  return {ok:true,kind:'deliver',served,gold:order.gold,xp:order.xp,stall:order.stall,...growth}
 }

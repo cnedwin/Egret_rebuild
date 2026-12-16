@@ -134,10 +134,19 @@ async function openLevel(game:PlayGame,w:WingContext) {
         break;
       case 'dodge':
         player.act('dodge'); sound('dodge'); stage.burst(ev.x,ev.y-12,false,9); break;
+      case 'taut':
+        sound('pluck');
+        if (!game.reducedMotion) game.hitStop(.055 / Math.max(1, playback));
+        break;
+      case 'unhook':
+        stage.releaseThread(); sound('flourish');
+        if (!game.reducedMotion) game.hitStop(.065 / Math.max(1, playback));
+        break;
       case 'ride':
         sound('step'); w.emitEvent('milestone',ev.id); break;
       case 'secret':
-        sound('secret'); stage.burst(ev.x,ev.y-40,false,16);
+        if (!state.player.liftTick) sound('secret');
+        stage.burst(ev.x,ev.y-40,false,16);
         if(!w.autoplay || playback===1) w.ui.toast(w.text('foundRoute'),{seconds:1.1}); w.emitEvent('milestone',ev.id); break;
       case 'warning':
         sound('warning'); break;
@@ -234,10 +243,11 @@ async function openLevel(game:PlayGame,w:WingContext) {
   }
   function draw(dt:number) {
     const p=state.player,t=state.elapsed;
-    stage.update(dt);
-    player.pose({x:p.x,y:p.y,facing:p.facing,speed:p.vx,verticalSpeed:p.vy,air:!p.grounded,dodge:p.dodgeTime>0,
+    stage.update(dt,controls.pressingDown);
+    player.pose({x:p.x,y:p.y,facing:p.facing,speed:p.vx,verticalSpeed:p.vy,air:!p.grounded,dodge:p.dodgeTime>0,lift:stage.liftPose(),
       attack:p.attack?.kind,attackTime:p.attack?.age},t,dt);
     player.root.visible=!state.ultimate;
+    if(stage.thread?.attached) stage.thread.tie('threadPin' in player ? player.threadPin(stage.world) : undefined);
     const view=stage.camera.snapshot().view;
     for(const foe of state.foes) {
       let actor=foes.get(foe.id);
@@ -264,7 +274,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
     bossView?.update(dt);
     stage.light?.update(view.x,view.width);
     showTrio(dt);
-    hud();
+    hud(controls.pressingDown);
   }
   draw(0);
   return (seconds:number)=>{
@@ -281,7 +291,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
     while(accumulator+1e-9>=DT && state.outcome==='playing') {
       accumulator-=DT;
       simulated+=DT;
-      const command=w.autoplay?steer(state):controls.next();
+      const command=w.autoplay?steer(state,1,true,'thread'):controls.next();
       const before=state.player.energy;
       const events=step(state,command,stage.query);
       for(const ev of events) feedback(ev);

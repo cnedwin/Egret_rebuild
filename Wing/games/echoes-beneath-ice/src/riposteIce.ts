@@ -1,4 +1,7 @@
 import { Object3D, ParticleEmitter3D, type Material3D, type Play3DGame } from '@egret/3d';
+import type { RiposteCue } from './duelGuide.ts';
+import type { GameState } from './state.ts';
+import { direction } from './footwork.ts';
 import { bow, clamp01, iceInk, type IcePoint, type IceStroke } from './lakeInk.ts';
 
 const arcPoint=(x:number,z:number):IcePoint=>[x,z+.17];
@@ -29,7 +32,55 @@ function fractures(layer:'split'|'wall'|'lip'):IceStroke[]{
   return strokes;
 }
 
+// 两道铜锋的间隔随缺口收窄；进入剑距时合成一枚穿心冰菱。深色底笔在雪地倒影上也能读出轮廓。
+function stepEcho(game:Play3DGame){
+  const ink=(path:IcePoint[],color:number,width:number):IceStroke[]=>[
+    {path,color:0x0b2335,width:width+.042,joined:true},{path,color,width,joined:true}
+  ];
+  const chevron:IcePoint[]=[[-.64,-.19],[0,.16],[.64,-.19]];
+  const wake=iceInk('踏声 · 后锋',ink(chevron,0xffb658,.053),.096);
+  const point=iceInk('踏声 · 引步',[
+    ...ink(chevron,0xffdc87,.075),
+    {path:[[-.39,-.042],[0,.17],[.39,-.042]],width:.027,color:0xfffae4,joined:true}
+  ],.097);
+  const seal=iceInk('踏声 · 合刃',[
+    ...ink([[-.74,0],[0,.4],[.74,0],[0,-.4],[-.74,0]],0x60f6ee,.066),
+    ...ink([[0,-.52],[0,.56]],0xf4ffe9,.054),
+    {path:[[-.29,0],[0,.14],[.29,0],[0,-.14],[-.29,0]],color:0xf4ffe9,width:.054,joined:true}
+  ],.099);
+  const marks=[wake,point,seal];
+  for(const mark of marks){
+    mark.mesh.renderOrder=7;mark.mesh.visible=false;game.scene.addChild(mark.mesh);
+  }
+  let age=0,previous:RiposteCue['kind']|undefined;
+  function draw(s:GameState,cue:RiposteCue|undefined,dt:number,quiet:boolean){
+    age=previous===cue?.kind?age+dt:0;
+    previous=cue?.kind;
+    wake.mesh.visible=point.mesh.visible=cue?.kind==='step';
+    seal.mesh.visible=cue?.kind==='ready';
+    if(!cue||cue.kind==='rest')return;
+    const a=direction(s),yaw=Math.atan2(a.x,a.z),middle=a.distance*.5;
+    function place(mark:typeof point,along:number,scale:number){
+      mark.mesh.setPosition(s.heroX+a.x*along,0,s.heroZ+a.z*along);
+      mark.mesh.setRotation(0,yaw,0);
+      mark.mesh.setScale(scale,1,scale);
+    }
+    if(cue.kind==='ready'){
+      const strike=quiet?0:1-clamp01(age/.17);
+      place(seal,middle,Math.min(1,middle/.7)*(1+.22*strike*strike));
+    }else{
+      // 两锋始终朝着世界中的对手，镜头转动不改落点。末段短促地踏向前锋。
+      const spread=Math.min(middle*.55,.2+cue.gap*.5);
+      const step=quiet?0:Math.sin(Math.PI*clamp01(age/.32));
+      place(wake,middle-spread+.13*step,.81);
+      place(point,middle+spread,1);
+    }
+  }
+  return {marks,draw};
+}
+
 export function riposteIce(game:Play3DGame,slowTime:number){
+  const echo=stepEcho(game);
   const arcShine=iceInk('弹反 · 冰上留弧',[
     {path:arc,color:0x16788c,width:u=>.127*Math.sin(Math.PI*u)**.65+.004},
     {path:arc,color:0x5fe9ee,width:u=>.061*Math.sin(Math.PI*u)**.75+.003},
@@ -47,6 +98,7 @@ export function riposteIce(game:Play3DGame,slowTime:number){
   const rims=iceInk('弹反 · 裂纹水光',fractures('lip'),.074);
   darkCracks.mesh.renderOrder=3;walls.mesh.renderOrder=4;rims.mesh.renderOrder=5;arcShine.mesh.renderOrder=6;
   const traces=[darkCracks,walls,rims,arcShine];
+  const onIce=[...traces,...echo.marks];
   for(const item of traces){item.mesh.visible=false;game.scene.addChild(item.mesh);}
   // 在世界空间发出铜星，角色退开后星点仍从原接触点散开。停格仅减慢粒子的物理时间。
   const sparks=new ParticleEmitter3D({capacity:24,rate:0,lifetime:[.32,.68],speed:[1.15,4.8],direction:[0,1,0],spread:1.6,
@@ -66,7 +118,7 @@ export function riposteIce(game:Play3DGame,slowTime:number){
   let age=2,quiet=false;
   function clear(){
     age=fractureTime;sparks.reset();sparks.visible=copperStar.visible=fire.visible=false;
-    for(const item of traces)item.mesh.visible=false;
+    for(const item of onIce)item.mesh.visible=false;
   }
   function start(hx:number,hz:number,yaw:number,bx:number,bz:number,reduced:boolean,contact?:readonly [number,number,number]){
     age=0;quiet=reduced;
@@ -83,7 +135,9 @@ export function riposteIce(game:Play3DGame,slowTime:number){
       item.material.opacity=1;item.reveal(quiet?1:.29);
     }
   }
-  function update(dt:number,bearing:number,reduced:boolean){
+  function update(dt:number,bearing:number,reduced:boolean,state:GameState,cue?:RiposteCue){
+    // 引步跟随规则窗口；读档或重放可从留弧演出之后的任意一帧进入。
+    echo.draw(state,cue,dt,reduced);
     if(age>=fractureTime&&!sparks.visible)return;
     if(reduced&&!quiet)sparks.reset();
     quiet=reduced;
@@ -111,8 +165,8 @@ export function riposteIce(game:Play3DGame,slowTime:number){
     sparks.update(dt*(age<slowTime?.40:1));sparks.visible=sparks.aliveCount>0;
     fire.intensity=quiet?0:2.8*(1-clamp01(age/.25));fire.visible=fire.intensity>.01;
   }
-  return {start,update,clear,onIce:traces.map(t=>t.mesh),get holding(){return age<slowTime;},dispose(){
-    nib.dispose();traces.forEach(t=>t.dispose());star.dispose();copperStar.removeFromParent();sparks.removeFromParent();sparks.geometry.dispose();
+  return {start,update,clear,onIce:onIce.map(t=>t.mesh),get holding(){return age<slowTime;},dispose(){
+    nib.dispose();onIce.forEach(t=>t.dispose());star.dispose();copperStar.removeFromParent();sparks.removeFromParent();sparks.geometry.dispose();
     const materials:Material3D[]=Array.isArray(sparks.material)?sparks.material:[sparks.material];materials.forEach(m=>m.dispose());game.remove(fire);
   }};
 }

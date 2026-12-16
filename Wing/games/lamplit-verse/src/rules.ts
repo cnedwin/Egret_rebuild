@@ -91,6 +91,16 @@ function picked(): string[] {
 }
 export function preview(): Bill | null { return scoreCards(picked()); }
 
+/** Try the same insertion as moveSeal on a copy. An empty or discard-only
+ * draft can still rearrange the stones, but has no score to compare. */
+export function previewSealMove(id: string, index: number) {
+  const order = [...state.sealOrder];
+  if (!active() || !move(order, id, index)) return null;
+  const before = preview();
+  const bill = before && scoreCards(before.cardIds, order);
+  return { order, bill, delta: before && bill ? bill.total - before.total : null };
+}
+
 function replaceUsed(ids: string[], pile: string[]): void {
   state.hand = replaceSlips(state.hand, state.deck, ids, pile);
   state.selected = [];

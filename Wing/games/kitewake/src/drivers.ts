@@ -78,7 +78,8 @@ export function driverModel(id:string){
 
     // The knees clear the steering post. Shoulders roll forward into a dropped elbow, with both
     // thumbs hooked inside the leather rim at its widest points (±232, 420, 340).
-    form('lap',ink,10,[[0,165,104,-8],[44,206,137,0],[145,178,124,0]]);
+    // The chassis covers the seat and footwell. Spend silhouette detail above the wheel.
+    form('lap',ink,8,[[0,165,104,-8],[44,206,137,0],[145,178,124,0]]);
     form('tunic',coat,12,[[116,178*w,137,-6],[241,163*w,126,-4],[408,215*w,155,12],
       [479,218*w,153,27],[536,158*w,113,36],[564,85,82,46]]);
     form('waist-sash',sash,10,[[130,202*w,153,-3,0,-6],[189,187*w,148,0,0,4,-13]]);
@@ -90,7 +91,7 @@ export function driverModel(id:string){
     for(const side of sides){
       const x=side*w;
       sweep('thigh',ink,across,[[110*x,83,24,89,77],[139*x,117,246,83,75],[145*x,110,317,66,64]],6);
-      form('boot',leather,8,[[0,71,110,365,144*x],[53,74,103,371,144*x],[119,63,67,317,144*x]]);
+      form('boot',leather,6,[[0,71,110,365,144*x],[53,74,103,371,144*x],[119,63,67,317,144*x]]);
       sweep('short-sleeve',sleeve,across,[[142*x,465,10,65],[207*x,461,47,92],
         [245*x,426,100,94],[270*x,387,152,90]],8);
       sweep('sleeve-facing',id==='lin'||joiner?0xca8f57:gold,across,
@@ -166,6 +167,7 @@ export function driverModel(id:string){
     // Head-local coordinates start between the eyes. The chin projects ahead of the neck.
     // Interpolate the actual polygonal facial profile to set each inlay flush with the cheek.
     const start=m.partsOf().length;
+    let streamerStart = -1;
     const jaw=broad ? 1.18 : id==='ge' ? 1.05 : id==='yan' ? .88 : id==='sui'||id==='xiu' ? .92 : 1;
     const face:Row[]=[[-194,37*jaw,40,120],[-171,94*jaw,97,106],
       [-100,176*jaw,159,86],[-43,209,192,69],[46,217,190,68],[116,203,175,66],[172,145,133,63],[195,0,0,60]];
@@ -395,11 +397,27 @@ export function driverModel(id:string){
       sweep('silk-crease',0xffda63,vertical,[[-127,164,-184,4,11],[-37,139,-237,36,17],
         [81,89,-239,32,15],[213,48,-150,0]],4);
       form('kerchief-knot',0xf7891b,6,[[-19,36,32,-148,193],[21,58,61,-147,207],[87,41,36,-129,180]]);
-      tails(193,23,-146,0xffb62b,0xee8114);
+      // The tie faces the chase camera. It echoes the fork in Suilan's
+      // racing pennant and stays attached to the knot above the left ear.
+      streamerStart=m.partsOf().length;
+      sweep('silk-shadow',0xb43721,vertical,[[193,23,-146,21,18],[237,15,-205,43,15],
+        [267,-24,-311,49,10],[247,-65,-402,37,8],[266,-121,-518,0,0]],5);
+      sweep('festival-knot',0xffb629,vertical,[[195,28,-145,18,12],[244,19,-205,39,15],
+        [272,-20,-308,46,11],[251,-62,-401,34,9],[272,-115,-520,0,0]],5);
+      sweep('gold-rib',0xffef9a,vertical,[[206,45,-158,5,4],[250,43,-203,10,7],
+        [279,9,-310,11,5],[256,-41,-402,8,4],[268,-90,-491,0,0]],4);
+      sweep('short-fork',0xff741c,vertical,[[190,22,-138,20,16],[234,69,-190,44,13],
+        [312,72,-268,30,12],[373,111,-338,0,0]],5);
     }
 
     const head=new ModelPiece(m.partsOf().slice(start));
-    head.move(0,id==='ge'?784:805,0);
+    const neck = id==='ge'?784:805;
+    head.move(0,neck,0);
+    for (let i=start;i<m.partsOf().length;i++){
+      m.partsOf()[i].swivel=streamerStart>=0&&i>=streamerStart
+        ? {name:'kerchief',at:[.193,.828,-.146]}
+        : {name:'look',at:[0,(neck-147)*.001,.038]};
+    }
     const all=m.all(),[x,y,z]=all.middle;
     all.scale(.001).move(-x*.999,-y*.999,-z*.999);
   });

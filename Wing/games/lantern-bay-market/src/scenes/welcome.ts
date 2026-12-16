@@ -47,6 +47,28 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     seal.rotation=-7;
     text('手',63,162,16);text('作',65,180,16);
   }
+  // A maker's mark on the counter, never an extra stop on the way in.
+  game.sprite(g=>{
+    g.lineStyle(1,0xe8b979,.75).moveTo(83,642).lineTo(137,642).moveTo(313,642).lineTo(367,642);
+    for(const x of [139,311]) star(g,x,642,3,5,gold);
+    g.lineStyle(1.8,cream).moveTo(151,635).lineTo(160,632)
+      .curveTo(170,627,165,637).curveTo(158,646,176,646)
+      .moveTo(160,639).curveTo(158,650,169,649).lineTo(165,654)
+      .moveTo(162,654).lineTo(169,654);
+    g.lineStyle(1.4,gold).moveTo(165,641).curveTo(173,635,180,648);
+  },root);
+  const maker=text(cn?'白 鹭 引 擎 7':'Egret Engine 7',243,642,17,0xffd99d);
+  maker.scaleX=Math.min(1,114/Math.max(1,maker.width));
+  // Small rising plumes leave the character's face and actionable dishes clear.
+  const steam = pair.length ? [0,1,2,3].map(i=>{
+    const plume=game.sprite(g=>{
+      g.lineStyle(1.6,0xfff5cf).moveTo(0,0).curveTo(11,-10,2,-20).curveTo(-7,-29,5,-40);
+      g.lineStyle(3,0xfff5cf,.42).moveTo(-2,-3).curveTo(6,-11,0,-17);
+    },root);
+    plume.x=115+i*57;
+    plume.scaleX=i%2?1:-1;
+    return plume;
+  }) : [];
   const petals=Array.from({length:15},(_,i)=>{
     const fleck=game.sprite(g=>star(g,0,0,1+i%3,2+i%4,i%3?gold:cream),root);
     fleck.x=12+(i*113)%413;
@@ -55,6 +77,8 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
 
   const y=457, left=161, right=252;
   const px=[left,right], rings:ReturnType<typeof game.sprite>[]=[], faces:ReturnType<typeof game.sprite>[]=[];
+  const tasting=game.sprite(undefined,root);
+  tasting.x=207; tasting.y=371; tasting.visible=false;
   let selected=-1, focus=2, keyMode=false, dragging=-1, elapsed=0;
   function commit(i:number) {
     const from=pair[i],to=pair[1-i];
@@ -77,6 +101,15 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
         g.lineStyle(1,0xffde91).beginFill(0xffdf9e,.8).drawCircle(x,y,33).endFill();
       }
     },root);
+    // Preview the actual next recipe. Edited recipes keep their own name and art.
+    const recipe=data.items[item.next!];
+    box(game,tasting,0,0,cn?155:206,49,21,teal,0xffda84);
+    const imageX=cn?-51:-76;
+    art(wing,tasting,recipe.slot,imageX,0,42,42);
+    const caption=label(game,tasting,recipe[wing.language],19,0,cn?20:17,cream,
+      {bold:true,align:'center'});
+    caption.scaleX=Math.min(1,(cn?91:140)/Math.max(1,caption.width));
+    game.sprite(g=>g.beginFill(0xffda84).moveTo(-7,25).lineTo(7,25).lineTo(0,32).lineTo(-7,25).endFill(),tasting);
     for(const [i,x] of px.entries()){
       rings.push(game.sprite(g=>g.lineStyle(3,0xffffce).drawCircle(x,y,40).endFill(),root));
       const plate=game.sprite(undefined,root);
@@ -154,15 +187,28 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
       }
     }
     if(!calm())elapsed+=dt;
+    for (const [i,plume] of steam.entries()){
+      const t=(elapsed*.42+i*.61)%1;
+      plume.visible=!calm()&&selected<0&&dragging<0;
+      plume.alpha=.55*Math.sin(t*Math.PI);
+      plume.y=401-(i%3)*7-55*t;
+      plume.scaleY=.44+t;
+      plume.rotation=Math.cos(t*3+i)*12;
+    }
     for(const [i,s] of petals.entries()){
       const f=(i*.618+elapsed*(.071+.008*(i%4)))%1;
       s.y=656-f*319;
       s.alpha=(calm() ? .23 : .73)*Math.sin(f*Math.PI);
       s.rotation=f*160;
     }
+    const picked=dragging>=0?dragging:selected;
+    tasting.visible=picked>=0 && (dragging<0 || Math.abs(faces[dragging].y-y)<50);
     for(const [i,plate] of faces.entries()){
-      const held=selected===i||dragging===i;
-      rings[i].visible=held||keyMode&&focus===i;
+      const held=picked===i;
+      const match=picked>=0 && !held;
+      rings[i].alpha=match && !calm() ? .7+.25*Math.cos(elapsed*8) : 1;
+      rings[i].scaleX=rings[i].scaleY=match && !calm() ? 1.05+.06*Math.sin(elapsed*8) : 1;
+      rings[i].visible=match||keyMode&&focus===i;
       plate.scaleX=plate.scaleY=held?1.14:1+.035*Math.sin(elapsed*3.1+i*Math.PI);
     }
     ring.visible=keyMode&&focus===2;

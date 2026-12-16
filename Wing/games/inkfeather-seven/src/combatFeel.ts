@@ -28,11 +28,41 @@ export function heroGesture(primaryDart: boolean) {
         return 'hit';
       }
       if (kind === 'takeoff') jump = true;
-      if (kind === 'slash' || kind === 'returnSlash' || (primaryDart && kind === 'dart')) strike = true;
+      if (kind === 'riposte' || kind === 'slash' || kind === 'returnSlash' || (primaryDart && kind === 'dart')) strike = true;
     }
     if (time < braceUntil) return;
     if (jump) return 'jump';
     if (strike) return 'attack';
+  };
+}
+
+/** The near wing snaps out first. The other wing follows as the torso
+ * unwinds. Sample absolute display time so a skipped frame cannot prolong it. */
+export function riposteResponse() {
+  const pose = { twist: 0, left: 0, right: 0 };
+  let start = -Infinity, side = 1;
+  function open(t: number) {
+    if (t <= 0 || t >= .28) return 0;
+    return Math.sin(Math.PI * (t / .28) ** .62) ** 2;
+  }
+  return {
+    begin(time: number, angle: number, heading: number) {
+      start = time;
+      side = Math.sin(angle - heading) < 0 ? -1 : 1;
+    },
+    sample(time: number, suppressed: boolean) {
+      if (suppressed) start = -Infinity;
+      const age = time - start;
+      if (age >= .328) {
+        pose.twist = pose.left = pose.right = 0;
+        return pose;
+      }
+      const lead = open(age + .035), follow = open(age - .048);
+      pose.twist = side * (.64 * lead - .39 * follow);
+      pose.left = side < 0 ? -.79 * lead : -.48 * follow;
+      pose.right = side > 0 ? -.79 * lead : -.48 * follow;
+      return pose;
+    }
   };
 }
 
@@ -100,7 +130,9 @@ export function strikeWindows(seconds: number) {
     hit(e: CombatEvent, time: number) {
       // Select one contact in this frame. Later hits still contribute to their
       // target's number, but cannot queue another stop inside the quiet period.
-      if (time >= nextImpact && e.amount > (strongest?.amount ?? 0)) strongest = e;
+      // One deliberate counter replaces the ordinary stop, including in a dense combo.
+      if (e.kind === 'riposte' || (strongest?.kind !== 'riposte' &&
+          time >= nextImpact && e.amount > (strongest?.amount ?? 0))) strongest = e;
       if (e.kind !== 'hit') return;
       const group = targets.get(e.id);
       if (group) {

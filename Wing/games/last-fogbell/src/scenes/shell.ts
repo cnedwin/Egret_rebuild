@@ -1,3 +1,4 @@
+import { boardingPass } from './boarding-pass.ts';
 import type { PlayButton, ViewDescription, ViewPart, ViewPanel } from '@egret/3d';
 import { type Game, type Wing, art, pic } from './paper.ts';
 import { ticketTheme } from './theme.ts';
@@ -95,7 +96,7 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
     if(main){
       const words=node.label.text;
       g.remove(node);
-      w.ui.button(words,{x:800,y:462,width:246,height:height.primary,size:font.body,role:'primary'},resumeTitle);
+      boardingPass(w.ui.button(words,{x:800,y:462,width:246,height:height.primary,size:font.body,role:'primary'},resumeTitle));
       return;
     }
     const bounds=node.getBounds();
@@ -105,5 +106,12 @@ export function fitShellButtons(g:Game,w:Wing,resumeTitle:()=>void){
     node.label.scaleX=1/node.scaleX;
     node.label.scaleY=1/node.scaleY;
     node.label.size=font.caption;
+    const p=node.graphics,width=bounds.width,h=bounds.height;
+    p.clear().beginFill(0x132e3f,.91).drawRoundRect(-width/2,-h/2,width,h,4).endFill();
+    p.lineStyle(1,0x88baca,.68).drawRoundRect(-width/2+2,-h/2+2,width-4,h-4,4);
+    p.lineStyle();
+    for(const x of [-1,1])for(const y of [-1,1]){
+      p.beginFill(0xffc374,.8).drawCircle(x*(width/2-6),y*(h/2-6),1.2).endFill();
+    }
   });
 }

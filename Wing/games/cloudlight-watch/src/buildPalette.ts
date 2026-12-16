@@ -2,24 +2,58 @@ import type {Game,Wing} from './data.ts';
 import {effectiveRank, topRank, type Content, type Rank} from './content.ts';
 import {rankPrice} from './research.ts';
 import type {Run} from './state.ts';
-import {action,availability,arenaArt,bundled,panel,label,amber,muted,ivory} from './interface.ts';
+import {action,availability,arenaArt,bundled,panel,label,amber,muted,ivory,ink} from './interface.ts';
+import {sitePreview, type SitePreview} from './sitePreview.ts';
 import {crownPalette} from './crownPalette.ts';
+
+export const paletteTop = 288;
+
+function advice(s: SitePreview, zh: boolean) {
+    if (s.support) {
+        const boost = zh ? '加速 '+s.allies.length+' 座塔' : 'Boosts '+s.allies.length+' tower'+(s.allies.length===1?'':'s');
+        if (s.lanes.length) return boost + (zh?' · 显形 ':' · Reveals on ') + s.lanes.map(l=>l.id).join(' / ');
+        if (s.allies.length) return boost;
+        return zh ? '此处无加速目标 · 靠近攻击塔' : 'No boost here · Move near an attack tower';
+    }
+    if (!s.lanes.length) {
+        if (s.hiddenInReach) return zh ? '隐身敌人途经射程 · 支援塔可显形' : 'Cloaked route · Try a signal tower';
+        if (s.groundOnly) return zh ? '无可拦截地面目标 · 试试对空塔' : 'No ground targets here · Try air defence';
+        return zh ? '拦不到本波 · 换个塔基试试' : 'Out of reach · Try another site';
+    }
+    const lanes = s.lanes.map(l=>l.id+' '+(l.fraction<.01?'<1':Math.round(l.fraction*100))+'%').join('   ');
+    const condition = s.groundOnly ? (zh?' · 仅地面':' · Ground only') : s.cloaked ? (zh?' · 仅显形时':' · Visible only') : '';
+    return (zh?'本波覆盖  ':'Route coverage  ')+lanes+condition;
+}
 
 const numerals=['','Ⅰ','Ⅱ','Ⅲ'];
 const tierName=(n:number)=>numerals[n] ?? String(n);
 const value=(n:number)=>String(Number(n.toFixed(2)));
 
-export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>void,refit:(level:number)=>void,crown:(id:string)=>void,close:()=>void) {
-    const back=panel(g,12,265,936,263);
-    const heading=label(g,'',27,275,22,ivory,true);
-    const detail=label(g,'',932,276,18,muted,false,'right');
+export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>void,refit:(level:number)=>void,crown:(id:string)=>void,close:()=>void,nextSite:()=>void) {
+    const back=panel(g,12,paletteTop,936,528-paletteTop,ink,.84);
+    const heading=label(g,'',27,290,22,ivory,true);
+    const detail=label(g,'',932,291,18,muted,false,'right');
     const comparison=label(g,'',230,340,24,ivory,true);
     const trait=label(g,'',230,379,18,muted);
     const footer=label(g,'',175,450,17,muted);
-    const dismiss=action(g,w,w.text('close'),92,477,130,close,'text');
+    const dismiss=action(g,w,w.text('close'),72,477,106,close,'text');
+    const move=action(g,w,w.text('focusPlot'),190,477,122,nextSite);
     const crowns=crownPalette(g,w,c,run,show);
     const pageSize=5;
     let index=0;
+    let sight:SitePreview|undefined, lastWave=-1, checkedAt=-Infinity;
+    function forecast() {
+        if (!run.selected || towerAtSite()) return sight=undefined;
+        const type=c.towers[index].id;
+        if (sight?.plot.id!==run.selected || sight.type!==type || lastWave!==run.wave || run.elapsed-checkedAt>=.125) {
+            sight=sitePreview(c,run,c.plots.find(p=>p.id===run.selected)!,type);
+            lastWave=run.wave;
+            checkedAt=run.elapsed;
+            detail.text=advice(sight,w.language==='zh');
+            detail.color=sight.lanes.length || sight.allies.length ? 0x91ffdc : amber;
+        }
+        return sight;
+    }
     const towerAtSite=()=>run.towers.find(t=>t.plot===run.selected);
     function confirm() {
         if (!run.selected) return;
@@ -30,7 +64,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
         else if(!tower.branch && crowns.current()) crown(crowns.current()!.id);
         else close();
     }
-    const commit=action(g,w,w.text('build',{name:c.towers[0][w.language]}),728,477,414,confirm,'primary');
+    const commit=action(g,w,w.text('build',{name:c.towers[0][w.language]}),742,477,386,confirm,'primary');
     const page=c.towers.length>pageSize ? action(g,w,w.text('nextTowerPage'),274,477,200,()=>{
         index=(Math.floor(index/pageSize)+1)*pageSize;
         if(index>=c.towers.length)index=0;
@@ -68,6 +102,10 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
         back.visible=heading.visible=detail.visible=commit.sprite.visible=open;
         dismiss.sprite.visible=open && !tower?.branch && !(max&&!crownMode);
         if(page)page.sprite.visible=open && !tower;
+        move.sprite.visible=open && (!!tower || !page);
+        footer.x=264;
+        footer.y=tower?450:432;
+        if(tower)detail.color=muted;
         comparison.visible=trait.visible=open && !!tower && !crownMode;
         footer.visible=open && (!page || !!tower);
         if(cardBack)cardBack.visible=false;
@@ -83,6 +121,8 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             const rank=effectiveRank(c,{type:v.type.id,level:1},run.research);
             v.cost.text=tower?w.text('levelOf',{n:tierName(tower.level)}):w.text('cost',{n:rank.price});
             v.stripe.alpha=tower || i===index?1:.35;
+            v.tile.label.color=!tower && i===index?amber:ivory;
+            v.stripe.scaleY=!tower && i===index?2:1;
             if(cardBack && (tower||i===index)){
                 cardBack.x=x+89;
                 cardBack.visible=true;
@@ -91,7 +131,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
                     const base=layer.getChildIndex(v.tile);
                     layer.setChildIndex(cardBack,base+(layer.getChildIndex(cardBack)>base?1:0));
                     // Show the chosen copper frame without covering the card's own label.
-                    cardBack.alpha=.27;
+                    cardBack.alpha=.16;
                 }
             }
         });
@@ -104,8 +144,11 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             price=rank.price;
             const power=type.attack==='aura'?w.text('hintSupport',{n:Math.round(100*(rank.boost??0))}):w.text('damage',{n:value(rank.damage)});
             const targets=type.attack==='aura'?w.text('supportAura'):type.attack==='shell'?w.text('targetGround'):w.text('targetGround')+' / '+w.text('targetAir');
-            detail.text=targets+'  ·  '+w.text('range',{n:value(rank.range)})+'  ·  '+power;
-            footer.text=type[w.language==='zh'?'traitZh':'traitEn']+(type.attack==='aura'?'':'  ·  '+w.text('reload',{n:value(rank.reload)}));
+            const trait=type[w.language==='zh'?'traitZh':'traitEn'];
+            const range=w.text('range',{n:value(rank.range)});
+            footer.text=type.attack==='aura' ? targets+' · '+range+'\n'+power :
+                (type.attack==='arrow'||type.attack==='shell'?trait:trait+' · '+targets)+'\n'+range+' · '+power+'\n'+w.text('reload',{n:value(rank.reload)});
+            forecast();
             commit.text=w.text('build',{name:type[w.language]})+' · '+w.text('cost',{n:price});
         } else if(crownMode && chose) {
             detail.text=w.text(tower.branch?'lockedCrown':'chooseCrown');
@@ -125,11 +168,12 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             commit.text=next?detail.text+' · '+w.text('cost',{n:price}):w.text('close');
             footer.text=w.text('sand')+' · '+run.sand;
         }
+        footer.scaleX=Math.min(1,268/Math.max(1,footer.width));
         availability(commit,price>run.sand?w.text('missingSand',{n:price-run.sand}):'');
     }
     show();
     let lastX=NaN,lastY=NaN;
-    return {show,type:()=>c.towers[index].id,confirm,
+    return {show,forecast,type:()=>c.towers[index].id,confirm,
         focusCrown:(id:string)=>{show();crowns.focus(id);show();},
         cycle:(d:number)=>{if(towerAtSite())crowns.cycle(d);else index=(index+d+views.length)%views.length;show();},
         preview:()=>{

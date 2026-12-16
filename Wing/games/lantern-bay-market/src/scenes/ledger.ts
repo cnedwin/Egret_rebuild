@@ -5,7 +5,7 @@ import { displayDish } from './display-dish.ts';
 import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { canDeliver, countItem, focusedTicket, renovationOffer, stallFacade, stallRate, type Action } from '../rules.ts';
-import { art, box, buttonArea, fitPicture } from './widgets.ts';
+import { art, box, buttonArea, fitPicture, label, star } from './widgets.ts';
 import { buildBill, type AdState } from './bill.ts';
 import { buildCalendar } from './calendar.ts';
 import { buildFeast, drawFeastRequirements } from './feast.ts';
@@ -41,9 +41,17 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
   const rule=(y:number)=>game.rect(225,y,324,1,0xbca882,game.ui);
   game.rect(225,400,450,800,0x062c31);
   plate('bay-skyline',225,87,556,175);
-  game.rect(225,144,450,45,0x103941,game.ui);
-  text(t('counter.title'),32,144,19,0xf0c880,'left',true);
-  const purse=text(t('countGold',{n:state.gold}),412,144,15,0xffda89,'right');
+  // The torn paper edge extends above the sheet. Keep the balance above both cords.
+  game.sprite(g=>{
+    g.beginLinearGradientFill(0,98,450,140,[{offset:0,color:0x134a49},{offset:1,color:0x092831}])
+      .drawRect(0,98,450,42).endFill();
+    for(const y of [98,139])g.lineStyle(1,0xdeb16b).moveTo(0,y).lineTo(450,y);
+    star(g,225,119,4,7,0xf2c378);
+  },game.ui);
+  text(t('counter.title'),32,119,19,0xffe5ac,'left',true);
+  const purse=text(t('countGold',{n:state.gold}),418,119,17,0xffdf94,'right',true);
+  const fitPurse=()=>{purse.scaleX=Math.min(1,173/Math.max(1,purse.width));};
+  fitPurse();
   // The receipt is one continuous sheet. Long translated lines wrap only at word boundaries.
   game.rect(230,448,390,569,0x162527,game.ui);
   game.rect(225,442,390,569,0xf3e8cf,game.ui);
@@ -151,15 +159,52 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
     }
   } else if(page==='receipt' && state.receipt) {
     const receipt=state.receipt;
-    text(name(data.residents[receipt.customer])+' · '+name(data.street),62,312,16,sepia);
-    text(name(data.orders[receipt.orderId]),62,351,27,ink,'left',true);
-    receipt.needs.forEach((need,i)=>itemRow(need.item,need.qty,404+i*52,false));
-    rule(505);
-    text(t('countGold',{n:receipt.gold}),70,552,28,red,'left',true);
-    text(t('counter.experience',{n:receipt.xp}),382,552,18,sepia,'right');
-    plate('ui-seal',326,595,42);
-    text(t('err_offline_bill'),225,595,21,red,'center',true);
-    text(data.residents[receipt.customer].voice[wing.language],225,632,16,sepia,'center');
+    const customer=data.residents[receipt.customer], cn=wing.language==='zh';
+    const calm=game.reducedMotion||wing.settings.values.calm;
+    // A portrait set into a brass ferry token above the actual items paid for.
+    game.sprite(g=>{
+      g.lineStyle(1.5,0xa6602b).beginFill(0xffdc90).drawCircle(101,326,42).endFill();
+      g.lineStyle(1,0xfaedb9).beginFill(0x14504c).drawCircle(101,326,38).endFill();
+      for(const x of [62,140])star(g,x,326,4,6,0xffefb9);
+      for(const x of [67,383])star(g,x,238,5,9,0xb76a2d);
+      for(let x=64;x<385;x+=9)g.lineStyle(1,0xab7446,.65).moveTo(x,376).lineTo(x+5,376);
+    },game.ui);
+    plate(customer.slot,101,325,57,78);
+    const fit=(node:ReturnType<typeof text>,max:number)=>{node.scaleX=Math.min(1,max/Math.max(1,node.width));};
+    fit(text(name(customer)+' · '+name(data.street),155,309,16,sepia),228);
+    fit(text(name(data.orders[receipt.orderId]),155,342,cn?27:22,ink,'left',true),228);
+    const spacing=104/Math.max(2,receipt.needs.length);
+    receipt.needs.forEach((need,i)=>{
+      const y=378+(i+.5)*spacing;
+      plate(data.items[need.item].slot,85,y,Math.min(43,spacing-1));
+      fit(text(name(data.items[need.item]),114,y,cn?19:17,ink,'left',true),210);
+      text('×'+need.qty,379,y,18,moss,'right',true);
+    });
+    box(game,game.ui,225,515,332,56,13,0x104745,0xbd7739);
+    box(game,game.ui,225,515,324,48,10,0x103f40,0xd4af66);
+    plate('ui-coin',87,515,28);
+    plate('ui-xp',265,515,26,31);
+    fit(text(t('countGold',{n:'+'+receipt.gold}),109,515,23,0xffdc81,'left',true),130);
+    fit(text(t('counter.experience',{n:'+'+receipt.xp}),284,515,18,0xffedc4,'left',true),94);
+    const stamp=game.sprite(undefined,game.ui);
+    stamp.x=225;stamp.y=581;stamp.rotation=-4;stamp.touchEnabled=false;
+    game.sprite(g=>{
+      g.lineStyle(2.5,red,.87).drawRoundRect(-92,-21,184,42,8);
+      g.lineStyle(1,red,.76).drawRoundRect(-88,-17,176,34,6);
+      for(const x of [-76,76])star(g,x,0,4,7,red);
+    },stamp);
+    label(game,stamp,t('err_offline_bill'),0,0,cn?22:19,red,{align:'center',bold:true});
+    art(wing,stamp,'ui-seal',114,-4,43,45);
+    fit(text('“'+customer.voice[wing.language]+'”',225,630,17,sepia,'center'),320);
+    if(!calm){
+      stamp.alpha=0;stamp.scaleX=stamp.scaleY=1.38;
+      game.tween(stamp).wait(.12).to({alpha:1,scaleX:.96,scaleY:.96},.16,'quadIn')
+        .call(()=>{
+          if(stamp.isDisposed||!stamp.parent||wing.scenes.current!=='receipt')return;
+          game.sfx.play('stamp',{volume:.66});
+          game.burst(327,570,{count:9,color:0xe8a142,speed:62,life:.32,size:2});
+        }).to({scaleX:1,scaleY:1},.1,'quadOut');
+    }
     const first=renovationOffer(state,data,data.keeper.preferredStall);
     if(first.fromGrade===1&&first.eligible)
       commands.push({text:t('renBuild',{n:first.price}),run:()=>api.open('stalls',0)});
@@ -280,7 +325,7 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
       }
     }
     commands.push({text:name(data.goals.feast),role:'secondary',run:()=>api.open('goal')});
-    wing.ui.button(t(state.tutorialHidden?'showGuide':'hideGuide'),{x:107,y:90,width:161,role:'secondary',size:16},
+    wing.ui.button(t(state.tutorialHidden?'showGuide':'hideGuide'),{x:107,y:63,width:161,role:'secondary',size:16},
       ()=>api.act({type:'guide',hidden:!state.tutorialHidden}));
   } else if(page==='decor') {
     const entries=Object.values(data.decorations).sort((a,b)=>a.minLevel-b.minLevel);
@@ -374,7 +419,8 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
   const syncButtons:(()=>void)[]=[];
   function place(cmd:Command,x:number,y:number,width:number,main=false) {
     const role=main?'primary':cmd.role==='danger'?'danger':'secondary';
-    const face=wing.ui.button(cmd.text,{x,y,width,role,size:main?18:16},cmd.run);
+    const size=page==='receipt'?{height:main?marketTheme.height.primary:marketTheme.height.secondary}:{};
+    const face=wing.ui.button(cmd.text,{x,y,width,...size,role,size:main?18:16},cmd.run);
     if(cmd.why)syncButtons.push(()=>{
       const reason=cmd.why!();
       if(reason && (!face.disabled||face.why!==reason))face.disable(reason);
@@ -388,15 +434,15 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
     const row=Math.floor(i/columns),count=Math.min(columns,others.length-row*columns);
     const width=count===1?248:(390-(count-1)*6)/count;
     const x=225+(i%columns-(count-1)/2)*(width+6);
-    place(cmd,x,681-(rowCount-1-row)*59,width);
+    place(cmd,x,(page==='receipt'?677:681)-(rowCount-1-row)*59,width);
   });
-  place(primary,225,755,390,true);
+  place(primary,225,page==='receipt'?757:755,390,true);
   syncButtons.forEach(sync=>sync());
   return Object.assign((direction:number)=>turnTab?.(direction),{update:()=>{
     if(purse.isDisposed||game.scope.signal.aborted||wing.scenes.current!==page)return;
     if(isStall&&state.pendingBills.length!==billsAtOpen){api.open('stalls',cell);return;}
     const value=t('countGold',{n:state.gold});
-    if(purse.text!==value)purse.text=value;
+    if(purse.text!==value){purse.text=value;fitPurse();}
     if(isStall&&game.keys.pressed('d','pad:y')){api.open('decor');return;}
     syncButtons.forEach(sync=>sync());
     updateStall?.();

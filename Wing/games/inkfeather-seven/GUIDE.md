@@ -1,5 +1,7 @@
 # Inkfeather Seven · Egret Wing template
 
+**Feather Riposte.** Watch the charge lane. When it turns jade, dash sideways out of the lane as the attacker lunges. Use Shift or the dash button. A clean dodge turns one attacker's base damage back on it. If you spent your last dash, the current recharge also shortens by up to one second. Dashing along the lane or into a wall does not count.
+
 On a touch device, select Full screen in the standalone title screen. Rotate the phone if the browser cannot lock orientation. Steer with your left thumb, tap Dash or hold Glide with the right, then release to land. Exit from the title screen or use the system back gesture.
 
 Welcome to Egret Wing. Wing is a game studio that runs on your own machine: you describe a game in words, an AI agent designs and builds it on Egret Engine 7, and Wing plays it, tests it and helps you shape it until it is ready to publish. The official templates are whole games made this way and then polished to Wing's template standard, so that you can play them, read how they are made and start your own game from one. This guide is the map of one of them. You do not need to read it from top to bottom: play the game first, then read *The wow moment* and *Play and clone*, and come back to the tables when you want to change something.
@@ -53,6 +55,10 @@ The three layers are the same size as the complete mark (1600 × 1444) and line 
 
 ## Play and clone
 
+**Cast study.** Check the trailing jade ties, wing rings and red ant eyes in the opening rear view. The head leads a turn and the ties follow. Look for clear space beside the mask when the Abyss raises both hands. Keep the camera, speed and collision fixed.
+
+The models in `src/moyu.ts` and `src/ink-beasts.ts` use `src/ink-surface.ts` and a local extension to `src/kit/model3d.ts`. Keep the two files together. The hero and boss share a generated 256×128 brush texture. Touch play retains the full boss and batches simplified ants. On dense displays extra sampling is capped at 1.5× and 700,000 pixels. If six or more of 36 active frame intervals exceed the quality drop threshold, this arena drops the extra sampling. The cap only applies to the extra samples.
+
 **Moyu in motion.** Steer with WASD, change direction, then tap Shift to tuck the legs and sweep the wings back. Hold Space to rise and release it to land. Starting from rest takes five 60 Hz steps. Releasing the stick at full speed stops Moyu in four. A sweep turns the upper body while the feet keep their heading. On contact a short ivory stroke marks the target, with a directional thump. Reduce motion hides that stroke and the impact recoil.
 
 A dash pressed in the final 100 ms of a lock or recharge fires on the first legal combat tick. Holding the key does not repeat the dash. A menu, an upgrade choice or a loss of window focus clears the press. The jade bar shows current health. The fading red stroke marks the last loss and disappears immediately with reduced motion.
@@ -73,9 +79,9 @@ The title is the lakeshore. *Enter the island* starts a run with the saved sword
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. The game was built on the `action3d` skeleton (`skeleton` in `wing.project.json`), and its kind is `survivors` (`gameGenre`). As an official template, `exampleOf` in its `wing.project.json` names the skeleton it is the example of. When a new game starts from that skeleton, Wing gives its agent this template's `src/`, `tests/`, both editions of the design and of this guide, `plan.json`, `tables.json` and `release.json` as the worked example, but not its art; where several templates are examples of one skeleton, it takes the one whose own kinds come first among the kinds it reads in the new brief (`templateFit` and `copyTemplateExample` in Wing's `server/game-studio.mjs`).
 
-### Direct the existing GLB
+### Animate the built-in egret
 
-Use the five embedded clips for the hero. In `src/combatFeel.ts`, a hit takes priority over a simultaneous attack. A dash folds the wings without requesting a slash. Inspect the first dash frame, the apex and the compression and rebound on landing. In `src/wingMotionView.ts`, keep the contact shadow on the ground. Repeat with reduced motion and the fallback character. These offsets have no authority over collision or damage.
+`src/models.ts` builds the ink and snow coats with independent `pinion-left` and `pinion-right` pivots. `src/wingMotionView.ts` turns the wings and projects their contact shadow. Check a turn, dash, landing and hit with both coats, then with reduced motion. The movement offsets leave collision and damage unchanged. A replacement with a named `moyu-rig` can still use its own clips and sockets.
 
 ## Architecture map
 
@@ -334,9 +340,9 @@ The feel is made of short, readable reactions to real events of the rules, all o
 
 ### Replace a model, picture or sound
 
-Moyu’s `assets/hero-moyu.glb` uses a Tripo P1 mesh and PBR textures generated from a text description. The 12,273 triangles carry a locally authored jade feather tint, skin weights and a 19-joint rig. The `idle`, `walk`, `attack`, `jump` and `hit` clips drive the base motion. `wingMotionView.ts` adds steering, wing folds and landing on separate parent nodes. Keep `moyu-rig` and its named controls when editing the rig. The five rings are game objects. Replacing the model does not require baking them into it.
+The five rings attach in the game. Keep them separate when changing the model. The [earlier Tripo P1 model](https://github.com/cnedwin/Egret_rebuild/blob/4a908e089dff06acbe8dbaec4a7e343ca988d769/contributions/egret-wing.json#L2637) and its local skin and clips are part of the previous edition only.
 
-1. **Models.** Of the 21 `model3d` slots, `hero-moyu` includes a GLB. All slots retain their kit fallback from `models.ts` or `templeModels.ts`. A `.glb` or `.gltf` placed in a slot replaces it, fitted to the slot's box. The two swordsmen and the nine foes are marked `rig: true` and receive `wing.act` with `attack`, `hit`, `die`, `idle` and `cheer`. Foes of a kind are drawn as instanced pages of the built-in model; once a slot holds a file, or its family slot does (`foe` for `foe-ant`), each foe of that kind becomes its own actor (`slotField.ts:28–30`, `:51–55`). On phones the built-in foes, the feathers and the lake's scenery use their simpler variants (`world.ts:42`, `:47`, `:197`).
+1. **Models.** All 21 `model3d` slots use the models built by `models.ts` or `templeModels.ts`. A `.glb` or `.gltf` placed in a slot replaces it, fitted to the slot's box. The two swordsmen and the nine foes are marked `rig: true` and receive `wing.act` with `attack`, `hit`, `die`, `idle` and `cheer`. Foes of a kind are drawn as instanced pages of the built-in model; once a slot holds a file, or its family slot does (`foe` for `foe-ant`), each foe of that kind becomes its own actor (`slotField.ts:28–30`, `:51–55`). On phones the built-in foes, the feathers and the lake's scenery use their simpler variants (`world.ts:42`, `:47`, `:197`).
 2. To change a model in code, edit it in `models.ts` or `templeModels.ts`; parts are placed against each other with the kit (`.on`, `.beside`, `.sink`, `m.mirror`) and named. The kit's reference is the top of `kit/model3d.ts`.
 3. **Pictures** are 48 `sprite2d` slots in `wing.game.json` and `slots.json`, with their files in `assets/`: JPEGs for the paper sheets, maps, portraits and cards, PNGs for the icons, the HUD and the ink atlas (`artUrl`, `data.ts:17–21`). `assets/style.jpg` is the style picture the art was drawn from; no slot uses it. The eight `egret7-` slots hold the official logos (see *The wow moment*); replace them only with official files.
 4. **Sounds** are the 50 recipes of `sounds`, defined with `game.sfx.define` (`sound.ts:4–6`). Each of the 46 `audio_sfx` slots lists the recipes it replaces; a file in a slot replaces all of them. The glide's sustained `wind` is the engine's own loop, listed in `sfx-glide`.

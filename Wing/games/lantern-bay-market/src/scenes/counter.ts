@@ -2,9 +2,11 @@ import { openBasket } from './welcome.ts';
 import { marketTheme } from './theme.ts';
 import type { PlayButton, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import type { GameState } from '../state.ts';
+import type { GameState, Guest, Ticket } from '../state.ts';
 import type { MarketData } from '../data.ts';
 import { canDeliver, countItem, focusedTicket, nextOpeningAction, rate, type Action } from '../rules.ts';
+import { planPrep, type PrepPlan } from '../rules/prep.ts';
+import { prepLine } from './prep-note.ts';
 import { buildBoard } from './board.ts';
 import { buildStreet } from './street.ts';
 import { fireworksPlaying } from './fireworks.ts';
@@ -79,20 +81,40 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
   const serve=box(game,root,393,199,78,33,10,0x80513f,0xc28b5b);
   const serveLabel=label(game,root,wing.text('counter.serve'),393,199,15,0xffedc8,{bold:true,align:'center'});
   const guideMark=game.sprite(g=>g.lineStyle(2,0xf9e18d).drawRoundRect(352,181,82,36,9),root);
-  buttonArea(game,root,176,199,328,46,wing.text('counter.orders'),()=>api.open('orders'));
-  const serveHit=buttonArea(game,root,393,199,90,50,wing.text('counter.serve'),()=>{
-    const ticket=focusedTicket(state);if(ticket)api.act({type:'deliver',ticket:ticket.ticket});
-  });
-  let ticketKey='',guidance='',readyWas:boolean|undefined;
-  return (instruction:string,serveNext:boolean)=>{
-    const head=focusedTicket(state),order=head?data.orders[head.id]:undefined,key=head?String(head.ticket):'empty';
+  const ordersHit=namedButtonArea(game,root,176,199,328,51,wing.text('counter.orders'),()=>api.open('orders'));
+  let shownTicket=-1, switchTo='';
+  function activate() {
+    const head=focusedTicket(state);
+    if(!head){api.open('orders');return;}
+    if(head.ticket!==shownTicket)return;
+    if(switchTo) {
+      const step=planPrep(state,data)?.step;
+      if(step?.type==='selectChain' && step.chain===switchTo)api.act(step);
+    } else api.act({type:'deliver',ticket:shownTicket});
+  }
+  const serveHit=namedButtonArea(game,root,393,199,90,51,wing.text('counter.serve'),activate);
+  let ticketKey='',guidance='',buttonStyle='',lastStatus='';
+  const update=(head:Ticket|null,inventory:string,instruction:string,serveNext:boolean,plan:PrepPlan|null)=>{
+    const order=head?data.orders[head.id]:undefined;
+    const arriving=head?undefined:state.guests.reduce<Guest|undefined>((first,g)=>
+      g.phase==='approaching' && g.queueIndex===0 && (!first||g.endsAt<first.endsAt)?g:first,undefined);
+    const seconds=arriving?Math.max(1,Math.ceil((arriving.endsAt-state.streetMs)/1000)):0;
+    const queued=state.guests.filter(g=>g.phase==='waiting'&&(!order||g.stall===order.stall)).length;
+    const status=[inventory,arriving?.visit,seconds,queued,instruction,serveNext,head?0:rate(state,data)].join('|');
+    if(lastStatus===status)return;
+    lastStatus=status;
+    const customer=head?.customer??arriving?.id;
+    const key=head?String(head.ticket):'empty-'+(customer??'');
+    shownTicket=head?.ticket??-1;
+    switchTo=plan?.step?.type==='selectChain'?plan.step.chain:'';
     serve.visible=serveLabel.visible=serveHit.visible=!!head;
     if(key!==ticketKey) {
+      guidance='';
       for(const face of dishes.values()){face.icon.visible=false;face.count.visible=false;}
       needs=[];
       for(const face of people.values()) face.visible=false;
-      if(head){
-        const resident=data.residents[head.customer];
+      if(customer){
+        const resident=data.residents[customer];
         if(!people.has(resident.id))people.set(resident.id,art(wing,hold,resident.slot,34,198,37,46));
         people.get(resident.id)!.visible=true;
       }
@@ -118,9 +140,17 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
       if(n.count.text!==words) n.count.text=words;
       n.count.color=amount>=n.qty?0x305e48:0x794936;
     }
-    const queued=state.guests.filter(g=>g.phase==='waiting'&&(!order||g.stall===order.stall)).length;
+    if(arriving){
+      const arrival=wing.text('counter.arriving',{name:data.residents[arriving.id][wing.language],n:seconds});
+      if(title.text!==arrival){
+        title.text=arrival;title.scaleX=Math.min(1,277/Math.max(1,title.width));
+      }
+    }
     const next=instruction||(head?data.residents[head.customer][wing.language]+(queued>1?' · '+wing.text('queueWaiting',{n:queued}):'')
-      :wing.text('queueWaiting',{n:queued}));
+      :wing.text('counter.rate',{n:rate(state,data)}));
+    const spoken=[wing.text('counter.orders'),title.text,head?data.residents[head.customer][wing.language]:'',next]
+      .filter((v,i,all)=>v&&all.indexOf(v)===i).join(' · ');
+    if(ordersHit.label.text!==spoken)ordersHit.label.text=spoken;
     guideMark.visible=serveNext;
     if(next!==guidance) {
       tip.size=16;
@@ -129,12 +159,18 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
       guidance=next;
     }
     const ready=!!head&&canDeliver(state,data,head.ticket);
-    if(ready!==readyWas) {
-      serve.graphics.clear().lineStyle(1,ready?0xffdda0:0xa67e65).beginFill(ready?0xc13e18:0x745947)
-        .drawRoundRect(-39,-16.5,78,33,10).endFill();
-      serveLabel.color=ready?0xfff3c6:0xfff9e3;serve.alpha=ready?1:.82;readyWas=ready;
+    const style=ready?'serve':switchTo?'switch':'pending';
+    if(style!==buttonStyle) {
+      serve.graphics.clear().lineStyle(1,ready?0xffdda0:0xa67e65)
+        .beginFill(ready?0xc13e18:switchTo?0x12504e:0x745947).drawRoundRect(-39,-16.5,78,33,10).endFill();
+      serveLabel.color=ready?0xfff3c6:0xfff9e3;serve.alpha=ready||switchTo?1:.82;
+      serveLabel.text=wing.text(switchTo?'counter.switch':'counter.serve');
+      buttonStyle=style;
     }
+    const actionName=switchTo?serveLabel.text+' · '+instruction:serveLabel.text;
+    if(serveHit.label.text!==actionName)serveHit.label.text=actionName;
   };
+  return {update,activate};
 }
 
 function navButton(game:PlayGame,wing:WingContext,root:Sprite,x:number,y:number,key:string,slot:string,action:()=>void) {
@@ -160,7 +196,11 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     if(!state.board[i])selected=-1;
   }
   function generate() {
+    const before=state.prepEnergySpent, prior=chosen();
     api.act({type:'generate',at:selected>=0?selected:undefined,chain:state.activeChain});
+    // A successful new batch releases the previous serving so the next tap
+    // can pick up a fresh pair instead of trying to drop the old dish on it.
+    if(prior && state.prepEnergySpent>before && state.tutorialStep>=data.tutorial.length)selected=-1;
   }
   function touchCell(i:number) {
     focusCell=i; zone=0;
@@ -179,7 +219,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     api.open('stalls',index??data.street.stalls.findIndex(s=>s.id===data.chains[state.activeChain].stall));
   }
   const updateStreet=buildStreet(game,wing,layer,state,data,goStall,()=>fireworksPlaying(game));
-  const updateOrder=orderStrip(game,wing,layer,state,data,api);
+  const strip=orderStrip(game,wing,layer,state,data,api);
   const updateBoard=buildBoard(game,wing,layer,state,data,{
     tap:i=>{usingKeys=false;touchCell(i);},drag:move,stock,info:i=>api.open('food',i),
   });
@@ -286,7 +326,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
       usingKeys=true;
       if(zone===0)touchCell(focusCell);
       else if(front)api.start();
-      else if(zone===1){const head=focusedTicket(state);if(head)api.act({type:'deliver',ticket:head.ticket});else api.open('orders');}
+      else if(zone===1)strip.activate();
       else if(zone===2)generate();
       else if(zone===3)goStall();
       else if(zone===4)api.open('calendar');
@@ -327,17 +367,26 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
   const scene=front?'title':'market';
   const releaseTab=game.keys.claim('Tab',()=>wing.scenes.current===scene&&!wing.pause.paused&&!layer.isDisposed);
   game.scope.use({dispose:releaseTab});
-  let guideState='', guideAction:Action|null=null, instruction='';
+  let guideState='', guideAction:Action|null=null, instruction='', plan:PrepPlan|null=null;
   const update=(dt:number)=>{
     if(layer.isDisposed||!layer.parent||game.scope.signal.aborted)return;
     // A keyboard activation can synchronously tear down this scene and its render tree.
     if(dt>0&&(wing.scenes.current!==scene||(!game.asking&&keyboard())))return;
     if(front && dt>0)layoutFrontFooter();
-    const inventory=[state.tutorialStep,state.tutorialHidden,state.energy,selected,state.board.join('.')].join('|');
+    const head=focusedTicket(state);
+    const inventory=[state.tutorialStep,state.tutorialHidden,state.energy,state.marketLevel,state.activeChain,
+      head?.ticket,selected,state.board.join('.')].join('|');
     if(inventory!==guideState){
+      plan=front?null:planPrep(state,data,selected);
       guideAction=state.tutorialHidden?null:nextOpeningAction(state,data,state.clockMs,selected);
       instruction='';
-      if(guideAction?.type==='drop') {
+      if(plan){
+        guideAction=plan.step;
+        instruction=prepLine(wing,state,data,plan);
+        if(guideAction?.type==='drop' && selected>=0 && state.board[selected] && selected!==guideAction.from){
+          guideAction=null;instruction='';
+        }
+      } else if(guideAction?.type==='drop') {
         const dish=data.items[state.board[guideAction.from]!];
         instruction=wing.text('counter.guidePair',{dish:dish[wing.language]});
       } else if(guideAction?.type==='stock') {
@@ -349,12 +398,12 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     const needsPrep=guideAction?.type==='generate';
     if(generatorHighlight){
       generatorHighlight.visible=needsPrep;
-      if(needsPrep)generatorHighlight.alpha=game.reducedMotion ? .86 : .72+Math.sin(game.time*4.8)*.24;
+      if(needsPrep)generatorHighlight.alpha=game.reducedMotion || wing.settings.values.calm ? .86 : .72+Math.sin(game.time*4.8)*.24;
     }
     updateResources(dt);updateStreet(dt);updateGenerator();
     const boardHint=game.time<keyHintUntil && guideAction?.type==='drop'?keyHintText:instruction;
-    const shownOnBoard=updateBoard.update(dt,selected,usingKeys&&zone===0?focusCell:-1,guideAction,boardHint);
-    updateOrder(shownOnBoard?'':boardHint,guideAction?.type==='deliver');
+    const shownOnBoard=updateBoard.update(dt,selected,usingKeys&&zone===0?focusCell:-1,guideAction,boardHint,plan);
+    strip.update(head,inventory,shownOnBoard?'':boardHint,guideAction?.type==='deliver',plan);
     keyMark.visible=usingKeys&&zone!==0;
     if(keyMark.visible) {
       if(front){keyMark.x=225;keyMark.y=718;keyMark.scaleX=5.9;keyMark.scaleY=1.1;}

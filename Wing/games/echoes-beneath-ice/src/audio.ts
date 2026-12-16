@@ -2,11 +2,41 @@ import type { Game,Wing } from './presentation.ts';
 import type {createBrowserAudio, AudioSound, SfxRecipe} from '@egret/3d';
 import {catalog,enemyMove,rewardFor} from './data.ts';
 import type { CombatEvent } from './duelInput.ts';
+import type { RiposteCue } from './duelGuide.ts';
 export function prepareAudio(g:Game,w:Wing,makeAudio:typeof createBrowserAudio) {
   if(!players.has(g.canvas))players.set(g.canvas,lakePlayer(g,w,makeAudio));
   g.sfx.define('iceThump',[{wave:'sine',from:122,to:40,seconds:.16,volume:.64,noise:.12},
     {wave:'noise',from:4400,to:350,seconds:.28,volume:.19}]);
   for(const {id,recipe} of catalog.soundCues) g.sfx.define(id,recipe as SfxRecipe);
+  g.sfx.define('iceStep',[{wave:'triangle',from:310,to:106,seconds:.12,volume:.5,noise:.17,decay:3}]);
+  // 只借本岸器物的起音。完整还声仍留给胜利，不在交锋中加载录音或拖出长尾。
+  for(const {bossId,echoSound} of catalog.rewards){
+    const recipe=catalog.soundCues.find(c=>c.id===echoSound)?.recipe;
+    const onset=Array.isArray(recipe)?recipe[0]:recipe;
+    g.sfx.define('iceAnswer-'+bossId,[
+      {wave:'sine',from:806,to:1210,seconds:.15,volume:.32,decay:3},
+      ...(onset?[{...onset,seconds:Math.min(.11,onset.seconds)}]:[])
+    ] as SfxRecipe);
+  }
+}
+
+/** 让开触刃的第一声。每次弹反各响一次，冰上反复进出剑距不连响。 */
+export function riposteNotes() {
+  let parry=-1,age=0,approached=false,answered=false;
+  return (count:number,bossId:string,cue:RiposteCue|undefined,dt:number)=>{
+    if(parry!==count){
+      parry=count;age=0;approached=answered=false;
+    }else age+=dt;
+    if(age<.075)return;
+    if(cue?.kind==='step'&&!approached){
+      approached=true;
+      return 'iceStep';
+    }
+    if(cue?.kind==='ready'&&!answered){
+      answered=true;
+      return 'iceAnswer-'+bossId;
+    }
+  };
 }
 
 /** The same instrument answers its shore and the closing phrase. The selected sword form can transpose the final note. */

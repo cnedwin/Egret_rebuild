@@ -114,14 +114,6 @@ function stroke(pose:'light'|'backhand'|'heavy'|'thrust'|'ultimate'):Motion {
 
 const human:Partial<Record<Pose,Motion>>={
  idle:rest,light:stroke('light'),backhand:stroke('backhand'),heavy:stroke('heavy'),thrust:stroke('thrust'),ultimate:stroke('ultimate'),
- guard:{time:.19,times:[0,.29,.62,1],drop:[-.039,-.091,-.075,-.057],advance:[0,-.055,-.01,0],
-   frames:[ready,stance({spine:[15,6,3],armR:[-62,28,5],elbowR:[-38,8,-14],handR:[25,9,-20],thighR:[-43,0,-8],shinR:[51,0,0]}),
-    stance({spine:[9,13,3],armR:[-49,42,3],handR:[8,5,-22],armL:[-38,-7,14]}),
-    stance({spine:[8,11,2],armR:[-53,35,4],handR:[14,7,-18],armL:[-34,-6,12]})]},
- hit:{time:.245,times:[0,.18,.39,.69,1],drop:[-.045,-.068,-.096,-.084,-.039],advance:[0,-.067,-.112,-.078,0],
-   frames:[stance({spine:[1,-6,-4]}),stance({spine:[-17,-23,-13],head:[5,16,4],armR:[-34,-22,-12],armL:[-16,6,23]}),
-    stance({spine:[-12,-29,-16],head:[-18,14,10],armR:[-26,-41,-6],armL:[-32,12,24],thighL:[-25,0,7],shinL:[52,0,0]}),
-    stance({spine:[13,-18,-7],head:[-1,17,4],armR:[-18,-23,3],handR:[57,2,7]}),ready]},
  walk:{time:.51,loop:true,frames:[ready,inhaling,ready]},
 };
 for(const [wind,attack] of [['windSweep','light'],['windThrust','thrust']] as const){
@@ -131,10 +123,123 @@ for(const [wind,attack] of [['windSweep','light'],['windThrust','thrust']] as co
     {...swing.frames[2],head:[-6,31,6]},swing.frames[3],swing.frames[4]]};
 }
 
+// Bake the stance once. During a brace the toe stays on its mark while the hips
+// recede, so the short reaction can be sampled at any frame without a foot solver.
+function planted(clip:Motion,pole=false,front=.307,back=-.076):Motion {
+  const deg=180/Math.PI;
+  const lowerZ=.015+(pole?.136:.145)*.98;
+  const upper=Math.hypot(.4,.025),lower=Math.hypot(.47,lowerZ);
+  function leg(frame:Stance,i:number,right:boolean){
+    // Include the loss of vertical reach from the boot's outward roll.
+    const h=.87+clip.drop![i]+(right?.008:.012),travel=clip.advance![i];
+    // When the weight surges forward, the lead boot takes a step. Stop the
+    // sole rolling onto the heel at maximum extension. The rear toe stays put.
+    const flat=lowerZ+Math.sqrt(Math.max(0,upper*upper-(h-.47)**2));
+    const z=right?Math.min(flat,front-travel+1.36*Math.max(0,travel)):back-travel;
+    const reach=Math.min(upper+lower-.0001,Math.hypot(h,z));
+    const bend=Math.acos((reach*reach-upper*upper-lower*lower)/(2*upper*lower));
+    const pitch=Math.atan2(z,h)+Math.atan2(lower*Math.sin(bend),upper+lower*Math.cos(bend));
+    const offset=Math.atan2(.025,.4);
+    frame[right?'thighR':'thighL']=[deg*(offset-pitch),0,right?-7:8];
+    frame[right?'shinR':'shinL']=[deg*(bend-offset+Math.atan2(lowerZ,.47)),0,0];
+  }
+  return {...clip,frames:clip.frames.map((f,i)=>{
+    const frame={...f};
+    leg(frame,i,true);leg(frame,i,false);
+    return frame;
+  })};
+}
+
+// 同一次交锋的两端。先接住，后肩下沉，再从屈膝处起身。反击时右手前留出空隙。
+const cover=stance({spine:[11,6,3],head:[-9,-2,-2],armR:[-52,29,3],elbowR:[-34,-4,-5],
+  handR:[14,-7,-16],armL:[-33,-9,18],elbowL:[-51,-19,-3]});
+const brace=stance({spine:[16,-4,6],head:[-11,5,-3],armR:[-49,21,4],elbowR:[-39,-11,-7],
+  handR:[18,-6,-23],armL:[-38,0,15],elbowL:[-62,-29,-12]});
+human.guard=planted({time:.185,times:[0,.24,.58,1],drop:[-.039,-.085,-.094,-.072],
+  advance:[0,-.036,.009,.022],frames:[ready,brace,{...cover,armR:[-59,30,6]},cover]});
+human.bind=planted({time:.22,times:[0,.16,.36,.63,.83,1],
+  drop:[-.072,-.112,-.131,-.094,-.055,-.073],advance:[.022,-.016,-.041,.028,.052,.041],
+  frames:[cover,{...brace,head:[-3,8,2],armR:[-54,25,5]},
+    {...brace,spine:[10,-9,-4],head:[1,9,-4],armR:[-52,28,0],elbowR:[-45,-12,-9]},
+    stance({spine:[8,14,-9],head:[-6,-13,5],armR:[-65,39,7],elbowR:[-24,-4,0],
+      handR:[12,-18,-9],armL:[4,-25,21],elbowL:[-31,0,-5]}),
+    stance({spine:[5,24,-6],head:[-3,-21,4],armR:[-69,48,8],elbowR:[-18,-6,0],
+      handR:[14,-28,-7],armL:[16,-15,31]}),
+    stance({spine:[11,15,-4],head:[-8,-12,3],armR:[-53,27,1],elbowR:[-16,1,3],
+      handR:[22,-14,-7],armL:[12,-8,23]})]});
+
+// Hit starts at the ribs. The head lags by two keys, then the shoulder gathers
+// over the supporting boot. Short enough for the keeper's seven-frame flinch.
+function stagger(pole:boolean):Motion {
+  const clip=planted({time:pole?.173:.232,times:[0,.13,.3,.48,.7,.86,1],
+    drop:[-.049,-.071,-.108,-.132,-.097,-.06,-.039],
+    advance:[0,-.059,-.112,-.127,-.081,-.021,0],
+    frames:[ready,
+      stance({spine:[-10,-18,-12],head:[14,19,8],armR:[-26,-8,-9],armL:[0,3,24]}),
+      stance({spine:[-21,-27,-16],head:[5,22,5],armR:[-36,-27,-9],armL:[-18,22,32],elbowL:[-13,0,16]}),
+      stance({spine:[-10,-33,-17],head:[-19,19,-4],armR:[-21,-42,-4],handR:[43,11,7],
+        armL:[-43,12,35],elbowL:[-29,19,9]}),
+      stance({spine:[16,-21,-5],head:[-7,13,8],armR:[-6,-24,3],handR:[57,2,7],armL:[-26,-13,13]}),
+      stance({spine:[12,-13,1],head:[8,11,0],elbowR:[-31,-5,-7]}),ready]},pole);
+  if(pole){
+    // 受击时远肩跟着胸腔松开，桨叶落向身后，让出近身反击的轮廓。
+    Object.assign(clip.frames[1],{armR:[-2,-12,-3],elbowR:[-17,-9,4],handR:[48,-17,8]});
+    Object.assign(clip.frames[2],{armR:[20,-42,6],elbowR:[-4,-21,5],handR:[65,-60,20]});
+    Object.assign(clip.frames[3],{armR:[23,-43,8],elbowR:[-3,-22,3],handR:[62,-53,16]});
+    Object.assign(clip.frames[4],{armR:[5,-27,5],elbowR:[-16,-8,5],handR:[46,-27,6]});
+  }
+  return clip;
+}
+human.hit=stagger(false);
+// 横扫先显出身后完整的桨叶，点桩压低前肩。上身仍在 .42 接回原有接触姿势。
+function gather(sweep:boolean):Motion {
+  const wind=human[sweep?'windSweep':'windThrust']!;
+  const set=stance({spine:[12,-43,-10],head:[-16,40,11],armR:[-8,-38,1],
+    elbowR:[-12,-20,2],handR:[25,-66,-16],armL:[-45,4,33],elbowL:[-22,15,1]});
+  const pike=wind.frames[2];
+  return planted({...wind,
+    times:[0,.2,.53,.74,.87,1],
+    frames:[ready,wind.frames[1],
+      sweep?{...set,spine:[8,-39,-8],head:[-10,35,9],handR:[34,-59,-12]}:pike,
+      sweep?set:{...pike,spine:[5,-38,6],head:[-7,35,-3],handR:[52,48,8]},
+      sweep?{...set,spine:[17,-31,-13],head:[-18,29,9],armR:[-14,-31,5],handR:[26,-48,-12]}:
+        {...pike,spine:[11,-28,3],head:[-8,23,-2],elbowR:[-28,9,-10],handR:[54,38,10]},
+      wind.frames[5]]},true,.283,-.121);
+  return pull;
+}
+const reeled=stance({spine:[-9,-6,10],head:[9,9,-11],armR:[-25,15,-16],
+  elbowR:[-33,10,8],handR:[57,-15,5],armL:[21,-18,44],elbowL:[-11,9,11]});
+// Reuse the same marks on the ice through idle, wind-up and release. The
+// shoulder, hand, root track and contact clock come from the authored clips.
+const poleMotions:Partial<Record<Pose,Motion>>={
+  hit:stagger(true),windSweep:gather(true),windThrust:gather(false),
+  parried:planted({time:.57,times:[0,.072,.15,.26,.38,.59,.81,1],
+    drop:[-.096,-.121,-.114,-.064,-.039,-.083,-.097,-.039],
+    advance:[.154,.132,.055,-.023,-.072,-.031,.005,0],
+    frames:[human.light!.frames[4],
+      stance({spine:[18,19,-4],head:[-10,-16,2],armR:[-38,3,-6],elbowR:[-15,0,2],
+        handR:[52,0,0],armL:[15,8,21]}),
+      stance({spine:[12,9,5],head:[4,-12,-4],armR:[-41,3,-11],elbowR:[-17,5,-1],
+        handR:[51,3,-5],armL:[14,17,26]}),
+      stance({spine:[-3,-1,10],head:[12,4,-6],armR:[-33,8,-16],elbowR:[-22,6,-4],
+        handR:[53,2,4],armL:[17,16,31]}),reeled,
+      {...reeled,spine:[-10,-19,13],head:[-2,19,-12],armR:[-21,21,-19],elbowR:[-27,10,0],
+        handR:[48,-1,-3],armL:[23,-8,43]},
+      stance({spine:[12,-24,-5],head:[3,19,5],armR:[-20,16,-11],handR:[56,11,8],armL:[-12,4,27]}),
+      ready]},true,.307,-.123)
+};
+for(const pose of ['idle','light','backhand','heavy','thrust','ultimate'] as const){
+  const clip=human[pose]!;
+  poleMotions[pose]=planted(clip,true,.283,-.121);
+  human[pose]=planted(clip);
+}
+
 // Forward and lateral speed in body space, in world units per second.
 export interface MotionCue {
   phase?:number;
   recoil?:number;
+  blocked?:boolean;
+  quiet?:boolean;
   prepare?:Pose;
   onPlant?:(left:boolean)=>void;
   forward?:number;
@@ -233,9 +338,9 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
     const batch:BankEntry[]=[];
     const jointParts=parts.filter(p=>p.name.startsWith(joint+'/'));
     const surfaceOf=(p:typeof parts[number])=>p.glow?1:p.material==='metal'?2:p.material==='gem'?6:
-      kind==='hero'&&['head/脸','head/鼻梁','handL/掌','handR/掌'].includes(p.name)?3:
+      kind==='hero'&&(/^(head\/(脸|颊|鼻梁|耳)|hand[LR]\/掌)/.test(p.name))?3:
       kind==='pole'&&(p.name.startsWith('head/面')||p.name.startsWith('handR/')&&p.name!=='handR/掌')?5:
-      kind==='pole'&&/蓑|箬|帽|篾|草梢|芦/.test(p.name)?4:0;
+      kind==='pole'&&/蓑裙|肩篾|箬|帽|篾骨|草梢|芦芯|芦颈|芦刺|芦关节/.test(p.name)?4:0;
     // 手持物（`.held()`）单独成网格：设定图不画它，上色时保留原色。
     const keyOf=(p:typeof parts[number])=>surfaceOf(p)+(p.held?':held':'');
     for(const key of new Set(jointParts.map(keyOf))){
@@ -255,8 +360,11 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
         const normals=Array.from(smoothNormals(pos));
         // Keep faces and ribbons in their carved colours. The five guardians print across the shell as well.
         const traveller=kind==='hero'||kind==='pole';
-        const jacket=surface===4||(surface===0&&['root','spine','mantle','armL','armR','elbowL','elbowR','thighL','thighR'].includes(joint));
-        const printable=!held&&surface!==1&&!(kind==='hero'&&joint==='mantle')&&(traveller?jacket:bodyJoints.includes(joint as Joint)||['neck','bellYoke','drum','tilesL','tilesR'].includes(joint));
+        // Keep the woven plate on the brim and the carved edges of the cape.
+        // Only the broad reed panels take the portrait wash. It must not cover the eye line.
+        const jacket=kind==='pole'?surface===4&&joint!=='head':
+          surface===0&&['root','spine','armL','armR','elbowL','elbowR','thighL','thighR'].includes(joint);
+        const printable=!held&&surface!==1&&(traveller?jacket:bodyJoints.includes(joint as Joint)||['neck','bellYoke','drum','tilesL','tilesR'].includes(joint));
         const base=traveller?.32:.76;
         const printColors=printable?color.map(v=>base+(1-base)*Math.sqrt(v)):undefined;
         batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,printColors,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
@@ -380,7 +488,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      joint.setQuaternion(u*inv,v*inv,s*inv,t*inv);
    }
  }
- const motion=(key:Pose)=>(biped?human[key]:undefined)??poses[key];
+ const motion=(key:Pose)=>(kind==='pole'?poleMotions[key]:undefined)??(biped?human[key]:undefined)??poses[key];
  for(const key of Object.keys(poses) as Pose[]){
    const def=motion(key);
    const times=def.frames.map((_,i)=>(def.times?.[i]??i/(def.frames.length-1))*def.time);
@@ -461,7 +569,8 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  return {thing,tip,sleeveTip,grip,shell,elbow:bones.get('elbowR')!,chest:bones.get('head')!,foot,apply(pose:Pose,dt:number,white:number,wet=0,cue:MotionCue={}){
    const paced=biped&&cue.phase!==undefined;
    if(machine.current!==pose){
-     const fade=pose==='hit'?.023:pose==='die'?.035:paced?.039:.082;
+     const catching=(kind==='hero'&&(pose==='guard'||pose==='bind'))||(kind==='pole'&&pose==='parried');
+     const fade=catching?.029:pose==='hit'?.023:pose==='die'?.035:paced?.039:.082;
      machine.play(pose,fade);
    }
    // Re-entering a clip during its fade-out keeps its old time. If the simulation
@@ -484,7 +593,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
    const ownsCostume=Boolean(costume && costume.scene.parent===root);
    if(ownsCostume)dress();
-   solid.roughness=.91-.24*wet;metal.roughness=.22-.07*wet;
+   solid.roughness=.91-.24*wet;metal.roughness=(kind==='hero'?.34:.22)-.07*wet;
    if(kind==='pole')reed.roughness=.90-.20*wet;
    for(const [base,painted] of paintedMaterials)painted.roughness=base.roughness;
    for(const {mat,bounce,costume:isCostume} of litSurfaces){

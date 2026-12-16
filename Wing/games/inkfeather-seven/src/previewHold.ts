@@ -24,6 +24,10 @@ export function previewHold(run: Run, content: Content, batch: CombatEvent[], se
     seenWarnings.add(newStroke.evolution);
     return .32;
   }
+  if (!seenWarnings.has('riposte') && batch.some(e => e.kind === 'riposte')) {
+    seenWarnings.add('riposte');
+    return .42;
+  }
   const mark = batch.find(e => (e.kind === 'houndTell' || e.kind === 'eliteTell' || e.kind === 'seven' ||
     e.kind === 'dash' || e.kind === 'takeoff') && !seenWarnings.has(e.kind));
   if (mark) {

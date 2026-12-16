@@ -113,7 +113,7 @@ The Quay's teaching scale drawer is anchored at (18,71), about 4.5 m from the sp
 |bag1 Bellows Gusset|Start|2 Oilcloth + 1 Coil Spring|4×3→4×4, 8→10 kg|
 |bag2 Load Rails|Table, Bellows Gusset|2 Blued Shells + 1 Oilcloth|4×4→5×4, 10→13 kg; the secure pocket stays one cell|
 
-**strings · Interface text, 246 rows.** Time, cells, counts, fares and missing-item prompts fill the Chinese and English text through named parameters. District, gun, guard and item names follow the language column of their content rows. The outfitting timetable shows localized ferry names and the four-second boarding windows; the manifest shows the shift number, the actual fare, what was secured and what was lost; the clock frame records ferry service after the chime is restored.
+**strings · Interface text, 255 rows.** Time, cells, counts, fares and missing-item prompts fill the Chinese and English text through named parameters. District, gun, guard and item names follow the language column of their content rows. The outfitting timetable shows localized ferry names and the four-second boarding windows; the manifest shows the shift number, the actual fare, what was secured and what was lost; the clock frame records ferry service after the chime is restored.
 
 **credits · One row.** Art and adaptation by Egret Wing, music by Edvard Grieg.
 

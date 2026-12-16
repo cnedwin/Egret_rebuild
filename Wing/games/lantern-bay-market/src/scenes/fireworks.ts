@@ -14,7 +14,7 @@ export function fireworksPlaying(game:PlayGame):boolean {
 
 /** The ember follows the same three landmarks at all tiers. Higher tiers add flowers along the flight. */
 export function lightTheQuay(game:PlayGame,wing:WingContext,data:MarketData,origin:{x:number;y:number},flowers:number) {
-  const mode=celebrationMode(flowers,game.reducedMotion);
+  const mode=celebrationMode(flowers,game.reducedMotion || wing.settings.values.calm);
   if(mode==='none')return;
   const streetTop=50, h=data.street.height, width=data.street.width;
   const root=game.sprite(undefined,game.ui);

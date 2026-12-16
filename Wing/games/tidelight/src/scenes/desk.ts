@@ -11,6 +11,9 @@ import { filterReading } from './filter.ts';
 import { art, backdrop, brass, button, cream, label, mist, panel, theme } from './chrome.ts';
 import { createHintDialog, hintInstruction, type HintPhase } from './hint.ts';
 import { inlayNativePause } from './pause-inlay.ts';
+import { mountPaperWake } from './paper-wake.ts';
+import { harborLight } from './harbor.ts';
+import { createTurnHold } from '../turn-preview.ts';
 import { readComponents } from '../spectrum-reading.ts';
 
 export interface DeskControls {
@@ -33,42 +36,6 @@ export function saveGame(wing: WingContext): boolean {
   return wing.autoplay ? wing.progress.save('preview',snapshot()) : wing.progress.save('auto',snapshot());
 }
 
-/** The first mirror floats in the harbor. Only the scenery moves: the real
- * lamp, crystal and all hit targets stay on their original optical cells. */
-function harborLight(game: PlayGame, layer: ReturnType<typeof backdrop>) {
-  const fan = game.sprite(g => {
-    g.beginLinearGradientFill(0, 0, 310, 0, [
-      {offset:0, color:0xffe8a2, alpha:.88},
-      {offset:1, color:0xffe8a2, alpha:0}
-    ]).moveTo(0, -4).lineTo(315, -42).lineTo(315, 42).lineTo(0, 4).endFill();
-    g.beginFill(0xfff3c8, .95).drawCircle(0, 0, 6).endFill();
-  }, layer);
-  fan.x = 45;
-  fan.y = 180;
-  const crests = Array.from({length: 3}, (_, i) => {
-    const line = game.sprite(g => {
-      for (const [x, y, width] of [[0, 0, 95], [68, 6, 50], [148, 0, 17]]) {
-        g.beginFill(0xb4f1ff, .62).drawRoundRect(x, y, width, 2, 1).endFill();
-      }
-    }, layer);
-    line.y = 291 + i * 102;
-    return line;
-  });
-  let arrival = 0;
-  return (time: number, dt: number) => {
-    // Keep the beacon off the receiver until the player has solved the path.
-    arrival = state.won ? Math.min(1, arrival + dt * 3) : 0;
-    const phase = game.reducedMotion ? 0 : time;
-    const idle = -7 + 4 * Math.sin(phase * .92);
-    fan.rotation = game.reducedMotion ? -7 : idle + (18 - idle) * arrival;
-    for (const [i, crest] of crests.entries()) {
-      const a = phase * 1.5 + i * 2.4;
-      crest.x = (i === 1 ? 265 : 142) + 13 * Math.sin(a);
-      crest.alpha = .32 + .18 * Math.cos(a);
-    }
-  };
-}
-
 export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go: (scene: string) => void, resume:()=>void): DeskControls {
   const level = currentLevel();
   const awaitingContinue = front && state.won;
@@ -89,7 +56,9 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const attempt=()=>({level:state.current+1,levelId:level.id,chapter:level.chapter,
     seconds:Math.round(elapsed),moves:state.moves,score:state.won ? starsFor(state.moves,level.par) : 0});
   let trayDragging = false;
-  const hint = (en ? level.tutorialEn : level.tutorialZh) || t(level.tutorial);
+  const tutorial = (en ? level.tutorialEn : level.tutorialZh) || t(level.tutorial);
+  const hint = level.demo !== 'first' ? tutorial :
+    en ? 'Tap to turn. Hold to preview.' : '轻点转镜，按住试光，让金光照进晶体。';
   const terms = opticalWords(wing);
   const chapter = rowsOf<Record<string,string>>(wing,'chapters').find(row=>row.id===level.chapter);
   const returnText = chapter?.[en?'returnEn':'returnZh'] || t('cleared');
@@ -98,7 +67,9 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const shore = backdrop(game, wing, level.chapter);
   const openWater = front && level.demo === 'first' && level.chapter === 'harbor' &&
     level.size === 5 && level.mirrors.length === 1 && !level.mirrors[0].portable;
-  const beam = openWater ? harborLight(game, shore) : undefined;
+  const beacon=chapter?.backdrop==='harbor-night' && level.targets.length ?
+    harborLight(game,shore,openWater,boardCellCenter(level.targets[0].cell,level.size)) : undefined;
+  beacon?.(0,false,state.trace.lit.length>0,-1);
   const header = chapter?.[en ? 'headerEn' : 'headerZh'] || t('introChapter');
   const heading = front ? t('title') : level[en ? 'en' : 'zh'];
   if (openWater) {
@@ -106,6 +77,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     label(game, header, 225, 7, 17, brass, 'center');
     label(game, heading, 227, 30, 46, 0x14204d, 'center', true);
     label(game, heading, 225, 27, 46, cream, 'center', true);
+    mountPaperWake(game, wing);
   } else {
     label(game, header, 20, 4, 17, brass);
     label(game, heading, 20, 26, front ? theme.font.display : theme.font.title, cream, 'left', true);
@@ -123,7 +95,11 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const chapterLine = label(game, level.id+'  ·  '+name, 30, statusY - 9, 17);
   const moves = label(game, t('steps',{n:state.moves}), 302, statusY - 9, 17, cream, 'right', true);
   label(game, t('par', {n:level.par}), 421, statusY - 9, 17, brass, 'right');
-  const board = createBoard(game, wing, {cell:pressCell, drop:(from,to) => {
+  const turns = createTurnHold(game,
+    cell => !blocked() && !trayDragging && (selected === null || selected === cell),
+    pressCell, opening => sound(game, opening ? 'guide' : 'tap', opening ? 1.12 : .76));
+  const stopBack = wing.pause.back(() => turns.cancel(false));
+  const board = createBoard(game, wing, {turns, cell:pressCell, drop:(from,to) => {
     if(state.board.some(piece=>piece.cell===from && piece.kind==='stone')) pushStone(from,to);
     else movePiece(from,to);
   }}, openWater);
@@ -133,7 +109,13 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   function setNotice(message: string) {
     if (message === shownNotice) return;
     shownNotice=message;
-    const lines=wrapPlayWords(message,en ? 40 : 23);
+    // The wrapper counts ems, not letters. Keep three full lines available
+    // for later chapters and measure the actual font before showing them.
+    let units = 22;
+    let lines = wrapPlayWords(message,units);
+    while (lines.length > notices.length && units < message.length) {
+      lines = wrapPlayWords(message,++units);
+    }
     for(let i=1;i<lines.length;i++) {
       const punctuation=lines[i].match(/^[，。？！、；：）》”’」』]+/);
       if(punctuation) {lines[i-1]+=punctuation[0];lines[i]=lines[i].slice(punctuation[0].length);}
@@ -142,7 +124,11 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     for(const [i,node] of notices.entries()) {
       node.visible=Boolean(lines[i]);
       node.text=lines[i] ?? '';
-      if(node.visible) node.y=positions[i];
+      if (node.visible) {
+        node.y=positions[i];
+        node.scaleX=1;
+        if (node.width > 390) node.scaleX=390/node.width;
+      }
     }
   }
   setNotice(awaitingContinue ? t('cleared') : hint);
@@ -197,16 +183,20 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   });
   const savedFront=front && Boolean(wing.progress.latest());
   const besideTray=trayEntries.length>0;
-  const primary=wing.ui.button(actionName(),{x:besideTray?332:225,y:633,width:besideTray?206:284,role:'primary'},()=>{
+  const primaryX = besideTray ? 332 : 225, primaryWidth = besideTray ? 206 : 284;
+  const primary=wing.ui.button(actionName(),{x:primaryX,y:633,width:primaryWidth,role:'primary'},()=>{
     if(blocked()) return;
-    if(savedFront) {resume();return;}
     if(awaitingContinue) {go('result');return;}
+    if(savedFront) {resume();return;}
     if(state.won) {wing.ui.toast(t('developing'));return;}
     if(selected===null && !state.board.some(p=>p.cell===focus) && portable.some(i=>state.board[i].cell<0)) {
       chooseTray(portable.find(i=>state.board[i].cell<0));return;
     }
     pressCell(focus);
   });
+  if (!savedFront && !awaitingContinue) turns.bind(primary.sprite,
+    () => primary.disabled ? -1 : focus,
+    (x,y) => Math.abs(x-primaryX) <= primaryWidth/2 && Math.abs(y-633) <= theme.height.primary/2);
   const readableCells=new Set([...level.sources,...level.targets,...(level.filters??[])].map(item=>item.cell));
   for(const cell of [...level.walls,...level.sockets,...(level.prismSockets??[]),
       ...(level.portals??[]).flat(),...(level.rails??[]).flat()]) readableCells.add(cell);
@@ -259,7 +249,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const hintDialog=createHintDialog(game,wing,message=>feedback(message,2),board.inputEnabled);
   let shownHint=state.hintAction;
   let hintText=hintInstruction(wing);
-  function blocked() {return confirming || changing || wing.pause.paused || hintDialog.phase()!=='closed';}
+  function blocked() {return confirming || changing || game.paused || wing.pause.paused || hintDialog.phase()!=='closed';}
   function requestHint() {if(state.won) wing.ui.toast(t('developing'));else if(!blocked()) hintDialog.open();}
   music(game,chapter!.music);
   function feedback(message: string, seconds = 1.4) {
@@ -287,7 +277,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     clearSelection();
     persist();
     if (state.won) {
-      feedback(returnText,6);
+      // Publish the return caption in update, alongside the committed crystal count.
       const gain = state.records[level.id].stars - priorStars;
       const lastCrystal = boardCellCenter(state.trace.lit.find(cell=>!previouslyLit.includes(cell)) ?? level.targets[0].cell,level.size);
       if(!game.reducedMotion) {game.hitStop(setting(wing,'crystalStop'));game.shake(setting(wing,'crystalShake'),setting(wing,'shakeDuration'));}
@@ -407,6 +397,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     clearSelection(); sound(game,'undo'); feedback(t('undo')); persist();
   }
   function cancel() {
+    if(turns.cancel(false)) return;
     if(hintDialog.phase()!=='closed') {hintDialog.cancel();return;}
     clearSelection(); showQuestion(false);
   }
@@ -421,6 +412,11 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   }
   function update(dt: number) {
     if(changing) return;
+    if (blocked() || game.keys.pressed('Tab','pad:r1','pad:l1','left','right','up','down',
+        'pad:left','pad:right','pad:up','pad:down','z','pad:x','r','h','pad:y','m')) turns.cancel();
+    if (game.keys.pressed('pad:b','Backspace','escape') && turns.cancel(false)) return;
+    turns.update(dt);
+    const preview = turns.preview();
     if(hintDialog.phase()!=='closed') { hintDialog.keys();return; }
     if (confirming) {
       if(game.keys.pressed('escape','enter','space','pad:a','pad:b')) cancel();
@@ -428,14 +424,19 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       return;
     }
     elapsed+=dt; noteTime-=dt;
-    beam?.(elapsed, dt);
     if(shownHint!==state.hintAction) {
       shownHint=state.hintAction;hintText=hintInstruction(wing);noteTime=0;
     }
-    if (noteTime <= 0 && !state.won) setNotice(hintText || hint);
+    if (preview) {
+      const lit = preview.trace.lit.length + '/' + level.targets.length;
+      const exit = preview.key ? (preview.key === 'pad:a' ? 'B' : 'Esc') : '';
+      setNotice(en ? 'Preview ' + lit + '\nRelease to turn. ' + (exit || 'Slide off') + ' to cancel.'
+        : '试光 ' + lit + '  ·  松开转镜，' + (exit || '滑出') + '取消');
+      noteTime = 0;
+    } else if (noteTime <= 0 && !state.won) setNotice(hintText || hint);
     moves.text=t('steps',{n:state.moves});
     chapterLine.text=level.id+'  ·  '+t('lit',{n:state.trace.lit.length,total:level.targets.length});
-    const title=actionName();
+    const title=preview && !savedFront ? (en ? 'Release to turn' : '松开转镜') : actionName();
     if(primary.text!==title) primary.text=title;
     let why='';
     if(state.won && !awaitingContinue) why=t('developing');
@@ -463,6 +464,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       if(pin.visible) pin.alpha=game.reducedMotion ? 1 : .78+.22*Math.sin(game.time*4);
     }
     board.update(dt, group===0 && !state.won ? focus : -1, selected, chosenPiece);
+    beacon?.(elapsed,!!preview,(preview?.trace ?? state.trace).lit.length>0,board.winTime());
     if(state.won) {
       const time = board.winTime();
       const lead = board.returnStartsAt();
@@ -494,13 +496,16 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     }
     const onTools=group===(hasTray?2:1);
     for(let i=0;i<tools.length;i++) tools[i].scaleX=tools[i].scaleY=keyboard&&onTools&&tool===i?1.06:1;
-    if(game.keys.pressed('enter','space','pad:a')) {
+    const actionKey = ['enter','space','pad:a'].find(key => game.keys.pressed(key));
+    if(actionKey) {
       if(group===0 && savedFront) resume();
-      else if(group===0) pressCell(focus);
+      else if(group===0) {
+        if(!turns.key(actionKey,focus)) pressCell(focus);
+      }
       else if(onTools) [rewind,requestReset,requestHint,toMap][tool]();
       else chooseTray();
     }
   }
   return {cell:pressCell,tray:chooseTray,movePiece,pushStone,rewind,reset:requestReset,cancel,resetPending:()=>confirming,update,
-    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose:()=>{showQuestion(false);hintDialog.dispose();}};
+    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose:()=>{turns.dispose();stopBack();showQuestion(false);hintDialog.dispose();}};
 }

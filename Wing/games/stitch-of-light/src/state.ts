@@ -1,6 +1,7 @@
 import { content, enemyOf, heroOf, ultimateOf, type Point, type StrikeKind } from './data.ts';
 import { validBossSnapshot, type Boss, type WindShot } from './boss.ts';
 import { bestStarsTotal, type ResultRating } from './ratings.ts';
+import { eave, maxLiftTicks } from './silk-lift.ts';
 import { talentStats, unlockedTalentCount } from './talents.ts';
 
 export interface Body extends Point {
@@ -28,6 +29,7 @@ export interface Player extends Body {
   jumpHeld: boolean;
   dodgeHeld: boolean;
   dodgeTime: number;
+  liftTick?: number;
   dodgeCooldown: number;
   dodgeDirection: number;
   airDodgeUsed: boolean;
@@ -181,6 +183,8 @@ export function restore(input: unknown, s = state): boolean {
       || !run.foes.some(f => f.id === shot.ownerId && enemyOf(f.kind)?.behavior === 'ranged') || !Number.isFinite(shot.x)
       || !Number.isFinite(shot.y) || ![-1, 1].includes(shot.facing) || !Number.isFinite(shot.remaining) || shot.remaining < 0))
     return false;
+  const lift = run.player.liftTick;
+  if (lift !== undefined && (!Number.isInteger(lift) || lift < 1 || lift >= maxLiftTicks || !eave(level) || run.ultimate)) return false;
   const cast = run.ultimate, art = ultimateOf(run.lastUltimateId);
   if (typeof run.ultimateHeld !== 'boolean' || typeof run.lastUltimateId !== 'string' || (run.lastUltimateId !== '' && art?.id !== heroOf(run.heroId).ultimateId)) return false;
   if (cast !== null && (!cast || !art || cast.id !== art.id || !Number.isFinite(cast.x) || !Number.isFinite(cast.y)
@@ -205,7 +209,7 @@ export function report(s = state): Record<string, unknown> {
     hp: s.player.hp, maxHp: s.player.maxHp, energy: s.player.energy, lastUltimateId: s.lastUltimateId,
     ultimateAge: s.ultimate?.age ?? null, ultimatePulse:s.ultimate?.nextHit ?? 0, damageTaken: s.damageTaken, elapsed: s.elapsed,
     farthestColumn: s.farthestColumn, comboStep: s.comboStep, foeIntent: focus?.intent ?? '', wicksHeld: s.pickedIds.length,
-    jumpsRemaining: s.player.jumpsRemaining, dodgeCooldown: s.player.dodgeCooldown, ridingMechanismId: s.ridingMechanismId, secretRouteId: s.secretRouteId,
+    jumpsRemaining: s.player.jumpsRemaining, dodgeCooldown: s.player.dodgeCooldown, liftTick: s.player.liftTick ?? 0, ridingMechanismId: s.ridingMechanismId, secretRouteId: s.secretRouteId,
     clearedLevels: s.clearedIds.length, savedAnchorId: s.savedAnchorId, levelResult: s.outcome,
     outcome: s.outcome === 'won' && !atFinalCurtain ? 'playing' : s.outcome };
 }

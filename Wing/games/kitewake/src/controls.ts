@@ -91,7 +91,10 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
       const delta=finger.x-finger.startX;
       goal=thumbSteer(finger.side,delta);
     }
-    steering+=(goal-steering)*(1-Math.exp(-dt*wing.tune('steerResponse',session.tuning.steerResponse)));
+    // The wheel already has a fixed-step return rate. Drop the thumb filter on lift
+    // so letting go of both fingers can immediately unwind the exit.
+    if(finger)steering+=(goal-steering)*(1-Math.exp(-dt*wing.tune('steerResponse',session.tuning.steerResponse)));
+    else steering=0;
     const axis=game.keys.axis();
     const keyboardTurn=Number(game.keys.down('d','right'))-Number(game.keys.down('a','left'));
     const analog=source.pad?stick:0;

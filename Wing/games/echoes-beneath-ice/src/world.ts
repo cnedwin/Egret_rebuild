@@ -17,6 +17,7 @@ import { makeFighter, paintFigure, type Pose,type MotionCue } from './rig.ts';
 import { winterAir } from './lake.ts';
 import { keeperSigns } from './guardianSigns.ts';
 import { riposteIce } from './riposteIce.ts';
+import type { RiposteCue } from './duelGuide.ts';
 import { tune } from './tuning.ts';
 import { splitLake } from './splitLake.ts';
 import { surgingWaters } from './surgingWater.ts';
@@ -25,7 +26,7 @@ import { landscapePigment } from './woodcut.ts';
 import { slotFile } from './hudArt.ts';
 
 const DEG=180/Math.PI;
-type WorldOptions={title?:boolean;replay?:boolean;yaw?:number;pitch?:number;compact?:boolean};
+type WorldOptions={counter?:RiposteCue;title?:boolean;replay?:boolean;yaw?:number;pitch?:number;compact?:boolean};
 type ModelRig=ReturnType<typeof makeFighter>;
 function jointPosition(node:ModelRig['shell']){
   if(!node)return;
@@ -316,10 +317,11 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       phase(action,swing.windup,swing.active,swing.recovery+formValue(state,'recovery',swing.id)):undefined;
     function motion(forward:number,side:number,yaw:number):MotionCue{
       const s=Math.sin(yaw),c=Math.cos(yaw);
-      return {forward:forward*s+side*c,side:forward*c-side*s};
+      return {forward:forward*s+side*c,side:forward*c-side*s,quiet};
     }
     const heroCue=motion(state.heroVx,state.heroVz,state.heroYaw);
     heroCue.phase=release;
+    heroCue.blocked=!quiet&&hp==='guard'&&events.some(e=>e.kind==='block');
     if(state.queuedNode)heroCue.prepare=sword(state.queuedNode)?.pose as Pose;
     if(!title&&!wing.autoplay)heroCue.onPlant=footfall;
     const gap=Math.hypot(hx-bx,hz-bz)||1;
@@ -344,7 +346,9 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       }
     }
     heroRig?.apply(hp,riposte.holding&&hp==='bind'?dt:heroDt,heroFlash/.08,0,heroCue);
-    bossRig?.apply(bp,bossDt*(bp==='light'||bp==='thrust'?1.8:1),bossFlash/.08,!title&&state.bossPhase===2?1:0,bossCue);
+    // 留弧期间两人共用显示时钟。只推动弹开姿势，蓄势和接触依然跟随模拟。
+    const rebound=modelKind==='pole'&&bp==='parried'&&riposte.holding;
+    bossRig?.apply(bp,rebound?dt:bossDt*(bp==='light'||bp==='thrust'?1.8:1),bossFlash/.08,!title&&state.bossPhase===2?1:0,bossCue);
     // 刃尖在各自手骨下，拖尾本身在场景根。外部替换模型从实体的朝向按出剑时相补足刀尖。
     for(let i=0;i<2;i++){
       const trail=traces[i],rig=i?bossRig:heroRig,body=i?boss:hero;
@@ -359,7 +363,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       trail.update(riposte.holding?dt*parrySpeed:dt);
     }
     ultimate.draw(state.heroActionFrame,!title&&move==='ultimate',calm(),hx,hz,state.swordYaw);
-    signs.update(state,dt,!title);riposte.update(dt,follow.bearing,quiet);
+    signs.update(state,dt,!title);riposte.update(dt,follow.bearing,quiet,state,options.counter);
     const reveal=underwater&&!quiet?ease(phaseFrame/20)*(1-ease((phaseFrame-78)/18)):0;
     const tidePoint=!title&&!underwater&&state.floodStage!=='clear'?floodGeometry(state):undefined;
     const tideX=tidePoint?.shape==='edge'?tidePoint.side*arena.halfX:tidePoint?.x;
