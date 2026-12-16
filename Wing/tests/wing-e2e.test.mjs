@@ -19,7 +19,7 @@ const FIXTURE_GAMES = path.join(ROOT_DIR, 'tests', 'fixtures', 'games');
 const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version;
 const [major, minor, patch] = currentVersion.split('.').map(Number);
 const zipVersion = `${major}.${minor}.${patch + 1}`;
-const npmVersion = `${major}.${minor}.${patch + 2}`;
+const npmVersion = `${major}.${minor + 1}.0`;
 
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
