@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Preview character anatomy before creating a Wing rig",
+    "body": "Retro offers local human, winged dragon and wolf rigs. An unknown description waits for a selection. Choose AI Design to request an original layered vector character and motion from the selected model. Inspect the preview before saving to a separate or empty slot."
+  },
+  "zh": {
+    "title": "Wing 复古模式可在创建骨架前预览角色结构",
+    "body": "本地可选人形、西方龙和狼形四足兽。描述无法识别时等待选择，避免误建人形。主动选择「AI 设计」可向所选模型请求分层矢量角色和基础动作。预览确认后才写入新槽位或空槽位。"
+  }
+}

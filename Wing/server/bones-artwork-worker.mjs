@@ -115,6 +115,33 @@ function refineContacts(parts, originals, images) {
   return corrections;
 }
 
+// New vector designs have individual PNG layers but no original illustration.
+// Reconstruct once in straight RGBA in this bounded worker. Imported artwork
+// still has to match its own original byte-for-byte at every visible pixel.
+function composeDesign(files) {
+  const key = 'parts/rig-design.json';
+  const plan = files.get(key);
+  if (!plan) return;
+  const { width, height, parts } = plan;
+  requireInput(
+    Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0 && width <= 1280 && height <= 1024
+  );
+  requireInput(Array.isArray(parts) && parts.length >= 2 && parts.length <= 24);
+  requireInput(files.size === parts.length + 2 && files.has('motion-brief.json'));
+  const source = createRaster(width, height);
+  for (const [index, part] of parts.entries()) {
+    const { file, left, top } = part;
+    requireInput(file === 'layer-' + index + '.png' && Number.isInteger(left) && Number.isInteger(top));
+    const image = files.get('parts/' + file);
+    requireInput(image && image.width === part.width && image.height === part.height);
+    requireInput(left >= 0 && top >= 0 && left + image.width <= width && top + image.height <= height);
+    alphaComposite(source, image, left, top);
+  }
+  files.delete(key);
+  files.set('parts/manifest.json', plan);
+  files.set('source/character.png', source);
+}
+
 function readArtwork(input, preview) {
   const single =
     input.has('source/character.png') && (input.size === 1 || (input.size === 2 && input.has('joints.json')));
@@ -122,6 +149,7 @@ function readArtwork(input, preview) {
   const layersOnly = preview === 'layers';
   requireInput(!preview || (single && input.size === (layersOnly ? 2 : 1)), '请选择单张透明 PNG。');
   const files = decodeInput(input, single);
+  if (!preview && !single) composeDesign(files);
   const get = (name, suffix) => {
     requireInput(artworkPath(name).toLowerCase().endsWith(suffix) && files.has(name), '分层目录缺少文件：' + name);
     return files.get(name);

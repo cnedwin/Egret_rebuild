@@ -17,6 +17,7 @@ const slots = {
     { id: 'hero', kind: 'spine2d', url: '/games-live/five-lanterns/assets/hero.png', custom: 7 },
     { id: 'avatar', kind: 'spine2d', file: 'assets/avatar.png' },
     { id: 'pawn', kind: 'model3d' },
+    { id: 'reserved', kind: 'spine2d', bonesMeta: { runtime: 'egret.bones/1' } },
     { id: 'empty', type: 'spine2d', label: 'Test', prompt: 'knight', custom: 11 }
   ]
 };
@@ -107,10 +108,20 @@ test('layout checks the unmodified starting point before copying and shares the 
   assert.deepEqual(legacy.layout, { ...original, props: [], uiWidgets: [] });
 });
 
+test('a free-form creature description cannot silently save a human or create a project copy', async t => {
+  const { copies, request } = await project(t);
+  await request('retro-rig', { create: true, prompt: '一只西方的火龙' }, 400);
+  await request('retro-rig', { create: true, prompt: '灰狼', baseRig: 'unknown' }, 400);
+  assert.deepEqual(fs.readdirSync(copies), []);
+  const human = await request('retro-rig', { create: true, baseRig: 'human', prompt: '一名红衣骑士' });
+  assert.ok(human.document.bones.some(bone => bone.name === 'arm_front'));
+});
+
 test('offline rig creation protects occupied slots and template files even in a 3D project', async t => {
   const { dir, copies, request } = await project(t);
   await request('retro-rig', { create: true, slotId: 'hero' }, 409);
   await request('retro-rig', { create: true, slotId: 'avatar' }, 409);
+  await request('retro-rig', { create: true, slotId: 'reserved' }, 409);
   for (const slotId of ['pawn', 'unknown', '', '../outside']) await request('retro-rig', { create: true, slotId }, 400);
   await request('retro-rig?slotId=hero', undefined, 400);
   assert.deepEqual(fs.readdirSync(copies), []);

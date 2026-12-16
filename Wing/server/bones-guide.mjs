@@ -119,6 +119,14 @@ export const bonesGuide = {
     inspect:
       'GET /retro-rig?slotId=hero&view=guide returns the version, names, clip timing and character-specific examples. Inspect before generating, using the actual slot ID.',
     read: 'GET /retro-rig?slotId=hero',
+    create: {
+      design:
+        'With explicit approval POST /retro-rig-design with {prompt}. The configured model receives only the description. In Retro, review the assembled artwork, bone count and clip names before confirming. Inspect the hierarchy and play the clips after saving. A proposal never writes a slot.',
+      local:
+        'Local creation offers a human, a western dragon and a wolf. In the editor select the intended silhouette. For the human generator only, POST /retro-rig with {create:true,baseRig:"human",prompt:"red knight"}. A prompt alone cannot rig an arbitrary creature.',
+      custom:
+        'For authored anatomy use a layered illustration or a character archive. The single-image joint estimator expects a front-facing standing person.'
+    },
     artwork: {
       estimate:
         'POST /api/retro/artwork-preview (absolute path, no project prefix) with {artwork:[{path:"source/character.png",data:base64}]}. Use a front-facing standing character. Coordinates in source pixels, origin top left, y down.',

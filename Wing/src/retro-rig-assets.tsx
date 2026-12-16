@@ -7,6 +7,7 @@ import type { RigCommand } from '../server/retro-rig-edit.mjs';
 import { nativeRig, readableRig, type Animations, type Document } from './retro-rig-model';
 
 import { SingleArtwork } from './retro-rig-joints';
+import { useRigDesign } from './retro-rig-create';
 import { portraitArtwork, portraitReady, type Prepared } from './retro-rig-portrait';
 import { base64, readArtwork, readBundle, selectArtwork, type Bundle, type Artwork } from './retro-rig-import';
 
@@ -15,13 +16,7 @@ type Role = { id: string; label?: string };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const label = (s: Role) => (s.label && s.label !== s.id ? s.label + ' · ' + s.id : s.id);
 
-export function CreateRig({
-  projectId,
-  projectKey,
-  empty,
-  busy,
-  create
-}: {
+type CreateProps = {
   projectId: string;
   projectKey: string;
   empty: Role[];
@@ -32,12 +27,19 @@ export function CreateRig({
       create: true;
       slotId?: string;
       prompt?: string;
+      baseRig?: 'human';
       bonesArchive?: string;
       dragonBones?: Bundle;
       artwork?: Artwork;
     }
   ) => void;
-}) {
+};
+
+export function CreateRig(props: CreateProps) {
+  return <CreateRigForm key={JSON.stringify([props.projectId, props.projectKey])} {...props} />;
+}
+
+function CreateRigForm({ projectId, projectKey, empty, busy, create }: CreateProps) {
   const [target, setTarget] = useState('');
   const [mode, setMode] = useState<CreateMode>('generate');
   const [previewing, setPreviewing] = useState(false);
@@ -46,10 +48,16 @@ export function CreateRig({
     single = mode === 'single',
     legacy = mode === 'dragonBones',
     artwork = mode === 'artwork';
-  const [prompt, setPrompt] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
+  const generating = mode === 'generate';
+  const design = useRigDesign(projectId, projectKey, generating, busy || reading);
+  const ready = generating ? !!design.body : single ? !previewing && portraitReady(prepared) : files.length > 0;
+  const sending = useRef(false);
+  useEffect(() => {
+    if (!busy) sending.current = false;
+  }, [busy]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -66,7 +74,8 @@ export function CreateRig({
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (reading || busy || (single && (previewing || !portraitReady(prepared)))) return;
+    if (reading || busy || sending.current || !ready) return;
+    sending.current = true;
     setError('');
     try {
       setReading(true);
@@ -86,16 +95,17 @@ export function CreateRig({
             ? { artwork: await readArtwork(files) }
             : legacy
               ? { dragonBones: await readBundle(files) }
-              : { prompt: prompt.trim() || undefined };
-      if (mounted.current) create(target, { create: true, slotId: target || undefined, ...body });
+              : design.body;
+      if (mounted.current && body) create(target, { create: true, slotId: target || undefined, ...body });
     } catch (error) {
+      sending.current = false;
       setError(message(error));
     } finally {
       setReading(false);
     }
   }
   return (
-    <form className="rr-welcome rr-create" data-single={single} onSubmit={submit}>
+    <form className="rr-welcome rr-create" data-single={single} data-generating={generating} onSubmit={submit}>
       <div className="rr-brand">
         <svg viewBox="0 0 84 72" aria-hidden="true">
           <path
@@ -270,19 +280,7 @@ export function CreateRig({
           </small>
         </label>
       ) : (
-        <label>
-          角色描述 <small>可选 · 留空使用默认角色</small>
-          <textarea
-            data-testid="retro-rig-description"
-            disabled={busy || reading}
-            maxLength={1000}
-            rows={3}
-            value={prompt}
-            onChange={e => setPrompt(e.target.value)}
-            placeholder="例如，一名系着红色披风的骑士，手持长剑"
-          />
-          <small>本地生成贴图、骨架与基础动作，不调用在线模型。</small>
-        </label>
+        design.content
       )}
       <div className="rr-row">
         <select
@@ -298,13 +296,7 @@ export function CreateRig({
             </option>
           ))}
         </select>
-        <button
-          data-testid="retro-create-rig"
-          className="btn-primary"
-          disabled={
-            busy || reading || (single ? previewing || !portraitReady(prepared) : mode !== 'generate' && !files.length)
-          }
-        >
+        <button data-testid="retro-create-rig" className="btn-primary" disabled={busy || reading || !ready}>
           {reading || busy
             ? '处理中…'
             : artwork || single
@@ -313,7 +305,7 @@ export function CreateRig({
                 ? '导入角色包'
                 : legacy
                   ? '转换并导入'
-                  : '创建基础骨架'}
+                  : design.label}
         </button>
       </div>
       {error && (
