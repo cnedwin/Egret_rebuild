@@ -793,6 +793,7 @@ export default function App() {
     } catch {}
   }
 
+  const editorCoverRef = useRef(false);
   const browsingAssets = dockTab === 'assets' && uiMode !== 'retro';
   useEffect(() => {
     postToStage({ type: 'asset-workspace', active: browsingAssets });
@@ -1874,6 +1875,8 @@ export default function App() {
         if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
+        if (editorCoverRef.current && d.mode === '3d')
+          postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -1901,6 +1904,7 @@ export default function App() {
         // The keys go to the game when nothing else on the page has them.
         if (
           !projectHubOpen &&
+          !editorCoverRef.current &&
           (!document.activeElement ||
             document.activeElement === document.body ||
             document.activeElement === mainIframeRef.current)
@@ -3222,6 +3226,57 @@ export default function App() {
     }
   });
 
+  // Only blocking editor surfaces cover the playable area. The dock and
+  // profiler can stay open throughout an ordinary full-quality playtest.
+  const editorCovered = !!(
+    quickSparkOpen ||
+    aboutOpen ||
+    newSparkModal ||
+    byokModal ||
+    codeModal ||
+    publishModal ||
+    mobileModal ||
+    migrateModal ||
+    desktopModal ||
+    buildsOpen ||
+    queueOpen ||
+    versions.dialog ||
+    confirmRequest ||
+    modelDesign?.project === activeId
+  );
+  useEffect(() => {
+    editorCoverRef.current = editorCovered;
+    if (!previewOrigin || stageDraft || inRetro) return;
+    postToStage({ type: 'editor-cover', stage: liveStage, visible: editorCovered });
+    if (editorCovered || projectHubOpen || !projectIs3d) return;
+    let last = -Infinity;
+    const notifyActivity = (event: Event) => {
+      if (!event.isTrusted) return;
+      // A pointer can reach a toolbar long before its first click moves focus
+      // out of the iframe. Ignore idle hover, drags and movement over the game.
+      const approach = event.type === 'pointermove';
+      if (approach) {
+        if (
+          !(event instanceof PointerEvent) ||
+          event.buttons ||
+          !(event.target instanceof Element) ||
+          !event.target.closest('button, input, textarea, select, [role="button"]')
+        )
+          return;
+      } else if (document.activeElement === mainIframeRef.current) return;
+      const now = performance.now();
+      if (now - last < 125) return;
+      last = now;
+      postToStage({ type: 'editor-activity', stage: liveStage, approach });
+    };
+    // The iframe's own inputs never bubble here. No traffic during gameplay.
+    const events = ['input', 'wheel', 'pointerdown', 'click', 'pointermove'];
+    for (const name of events) window.addEventListener(name, notifyActivity, { passive: true });
+    return () => {
+      for (const name of events) window.removeEventListener(name, notifyActivity);
+    };
+  }, [previewOrigin, stageDraft, inRetro, projectIs3d, liveStage, editorCovered, projectHubOpen]);
+
   const pinnedSet = useMemo(() => {
     return new Set<string>((bundle?.pins || []).map((p: PinEntry) => p.key));
   }, [bundle?.pins]);
@@ -4091,7 +4146,9 @@ export default function App() {
               </div>
             )}
 
-            <div className={`canvas-frame ${viewMode === 'split' ? 'split' : viewMode}`}>
+            <div
+              className={`canvas-frame ${viewMode === 'split' ? 'split' : viewMode}${projectIs3d ? ' world-stage' : ''}`}
+            >
               {viewMode === 'split' && (
                 <div className="split-tag" style={{ borderColor: 'rgba(251,191,36,0.6)', color: 'var(--gold-text)' }}>
                   当前最新 r{bundle?.project?.revision || 1}

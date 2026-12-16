@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/public/runtime/editor-preview-3d.mjs",
+      "originRole": "First-party Wing stage scheduling for editor-owned 3D views, overlapping reads, replay and activity. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/editor-preview-3d.test.mjs",
+      "originRole": "First-party Wing checks for 3D editor scheduling with test-owned clocks and view fixtures. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

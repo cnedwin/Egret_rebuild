@@ -376,6 +376,12 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     impact.update(dt,quiet||title||underwater);
     layout.clearView(game.camera,hx,hz,bx,bz,dt,!title);
     water.update(riposte.holding?dt*parrySpeed:dt);reflectClock+=dt;
+    // The editor can retain the world while input recording continues. Both
+    // reflection passes are explicit draws outside the view's own render loop.
+    if(game.app.view?.paused){
+      reflectClock=iceAge=1;
+      return;
+    }
     const renderer=game.app.renderer;
     // A camera cut invalidates both planes. At rest the shoreline may update more slowly.
     const delta=Math.max(Math.abs(camera.x-lastEye.x),Math.abs(camera.z-lastEye.z),

@@ -40,6 +40,7 @@ const historyPolicy = [
 
 const stageFiles = new Set([
   'stage.html',
+  'runtime/editor-preview-3d.mjs',
   'runtime/wing-sdk.mjs',
   'runtime/spine-player.mjs',
   'runtime/bones-player.mjs',

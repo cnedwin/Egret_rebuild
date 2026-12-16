@@ -330,7 +330,7 @@ function makeLake(game: Play3DGame, wing: Wing, map: Island) {
         return;
       water.update(dt);
       ripples.setScale(1 + 0.022 * Math.sin(water.time * 0.72), 1, 1 + 0.017 * Math.sin(water.time * 0.72));
-      if (water.reflection)
+      if (water.reflection && !game.app.view?.paused)
         water.renderReflection(game.app.renderer, game.scene, game.camera.node);
     },
     dispose() {

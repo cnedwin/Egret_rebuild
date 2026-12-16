@@ -408,6 +408,12 @@ button:disabled {
   transition: width 0.22s ease, height 0.22s ease;
 }
 
+/* A 3D viewport allocates color, depth and post-process targets on resize.
+   Apply the final layout once when the editor toolbar changes. */
+.canvas-frame.world-stage {
+  transition: none;
+}
+
 .canvas-frame.landscape {
   width: min(100cqw, calc(100cqh * 16 / 9));
   height: min(100cqh, calc(100cqw * 9 / 16));

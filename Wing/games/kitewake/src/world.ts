@@ -264,7 +264,7 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
     game.camera.node.lookAt(aimX,aimY,aimZ);
 
     water.update(Math.max(0,dt));
-    if(frame===1||frame%4===0)water.renderReflection(game.app.renderer,game.scene,game.camera.node);
+    if(!game.app.view?.paused&&(frame===1||frame%4===0))water.renderReflection(game.app.renderer,game.scene,game.camera.node);
   }
   step(0);
   return {

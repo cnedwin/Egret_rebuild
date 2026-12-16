@@ -175,6 +175,31 @@ test('a saved moment survives reload, refuses a different scene and replays with
       throw error;
     }
   }
+  async function retained(frame, label, playing) {
+    // The transparent HUD and 3D scene have independent clocks. Observe actual render
+    // submissions, including the clock that continues recording while writing a note.
+    await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
+    const sample = await frame.evaluate(async () => {
+      const { runtime } = window.__wingController;
+      const { app } = runtime.rawGame;
+      const start = app.renderer.info.frame;
+      const ticks = runtime.frameCount;
+      const scale = app.resolutionScale;
+      const quality = app.quality;
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      return {
+        draws: app.renderer.info.frame - start,
+        updates: runtime.frameCount - ticks,
+        sameQuality: app.resolutionScale === scale && app.quality === quality,
+        quality,
+        scale
+      };
+    });
+    t.diagnostic(label + ' ' + JSON.stringify(sample));
+    assert.equal(sample.draws, 0);
+    assert.equal(sample.updates > 0, playing);
+    assert.ok(sample.sameQuality);
+  }
   async function openSpark(label) {
     const testId = 'open-quick-spark';
     return input.click(get(testId), { label: label + ' quick spark', testId, opens: get('quick-spark-input') });
@@ -224,6 +249,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
     .first()
     .waitFor();
   t.diagnostic('Capture with replay shown after ' + capture.elapsed() + ' ms.');
+  await retained(first, 'Writing a note', true);
   await get('quick-spark-input').fill('留住这次格挡');
   const { response } = await input.click(get('quick-spark-save'), {
     label: 'Save moment',
@@ -232,6 +258,7 @@ test('a saved moment survives reload, refuses a different scene and replays with
   });
   const { spark, sparks } = await response.json();
   assert.equal(spark.replay, undefined);
+  await first.waitForFunction(() => !window.__wingController.runtime.rawGame.app.view.paused);
   const clip = sparks.find(s => s.id === spark.id).replay;
   assert.equal(clip.scene, 'arena');
   assert.ok(clip.actions.some(action => action.guard));
@@ -260,8 +287,12 @@ test('a saved moment survives reload, refuses a different scene and replays with
       return [runtime.round, runtime.frameCount, runtime.latestState, JSON.stringify(localStorage)];
     });
   const before = await live();
+  await retained(second, 'Paused arena', false);
   assert.equal(await replayResult(replay, 'Replay saved moment'), '当前 · 终点状态一致');
+  await retained(second, 'After saved replay', false);
   assert.deepEqual(await live(), before);
+  await get('btn-pause-resume').click();
+  await renderedScene(second, 'Continued', 'arena', 30_000);
   assert.deepEqual(errors, []);
 });
 

@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.0.9",
+    "points": [
+      {
+        "en": "The main 3D preview can skip repeated draws when paused or behind an editor dialog. Playtests keep their usual quality settings.",
+        "zh": "主舞台暂停或被编辑器弹窗遮挡时，3D 预览可减少重复绘制。正常试玩沿用原有画质设置。"
+      },
+      {
+        "en": "Paused 2D previews redraw on demand by default. Slow background previews can yield while Wing saves a template as a personal copy.",
+        "zh": "默认 2D 预览在暂停时按需重绘。从模板创建个人副本时，帧率过低的后台预览可暂时让出资源。"
+      },
+      {
+        "en": "The project hub preserves manual pauses and annotations. Wing checks the saved design bible if the confirmation is lost.",
+        "zh": "关闭项目主页后，手动暂停状态和批注照常保留。若未收到设定集保存回执，Wing 会自动核实保存结果。"
+      },
+      {
+        "en": "Characters using the same Egret Bones rig can share matching pose geometry while keeping their own timing and events.",
+        "zh": "使用同一龙骨骨架的角色可复用相同姿势的几何数据，各自保留独立的播放进度和动画事件。"
+      }
+    ]
+  },
+  {
     "version": "1.0.8",
     "points": [
       {
@@ -84,27 +105,6 @@
       {
         "en": "Add soft contact shadows and align the feet of 3D characters with slopes.",
         "zh": "3D 角色可使用接触软阴影，双脚可贴合坡面。"
-      }
-    ]
-  },
-  {
-    "version": "1.0.4",
-    "points": [
-      {
-        "en": "Update the desktop app without downloading the full installer.",
-        "zh": "桌面端可单独更新应用内容，无需重新下载整个安装包。"
-      },
-      {
-        "en": "Wing rolls back automatically after two failed launches of an update.",
-        "zh": "更新后连续两次启动失败，自动回退到上一版本。"
-      },
-      {
-        "en": "Improved support for importing Spine animations and texture atlases.",
-        "zh": "改进 Spine 动画和图集的导入。"
-      },
-      {
-        "en": "Use new UI prefabs for portrait games.",
-        "zh": "新增适合竖屏游戏的界面预制件。"
       }
     ]
   }

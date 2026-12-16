@@ -2772,6 +2772,15 @@ function createWingController(mode, initialConfig, kit = null) {
    * canvases show something; the last one tried when none does. Null when there is no stage to draw.
    */
   async function captureStage(width, height, frames = 12) {
+    const finish = runtime.editorPreview3D?.begin();
+    try {
+      return await readStage(width, height, frames);
+    } finally {
+      finish?.();
+    }
+  }
+
+  async function readStage(width, height, frames) {
     const picture = document.createElement('canvas');
     picture.width = width;
     picture.height = height;
@@ -2813,6 +2822,9 @@ function createWingController(mode, initialConfig, kit = null) {
       state: { ...runtime.latestState },
       event: eventLabel
     };
+    // A retained world has no readable drawing buffer. Do not replace a
+    // timeline picture with just the transparent HUD while the editor covers it.
+    if (runtime.editorPreview3D?.retained && runtime.inFrame) return Promise.resolve(null);
     if (runtime.inFrame) return Promise.resolve().then(() => keepThumb(taken));
     const [width, height] = thumbSize();
     return captureStage(width, height).then(picture => (picture ? keepPicture(taken, picture) : null));
@@ -8089,6 +8101,8 @@ export async function wingPlay3d(options) {
     typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
   );
   const { pauseButton, ...playOptions } = options;
+  ctrl.runtime.canRetainWorld =
+    !options.beforeRender && !options.afterFrame && !options.onFrameTiming && options.renderMode === undefined;
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
   if (playOptions.semantics === undefined) {
     const tree = wingSemanticsTree(ctrl.kit);
