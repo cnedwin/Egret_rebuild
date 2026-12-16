@@ -15,6 +15,7 @@ import { graphicsInfo, graphicsLine } from './graphics-info.mjs';
 import { collectModels, compositionLines, inspectModels, modelLines } from './model-check.mjs';
 import { uiFindings, uiLines } from './ui-design.mjs';
 import { readFrame, reviewShot } from './visual-review.mjs';
+import { actionStudy } from './action-study.mjs';
 export { linkVisualRetest } from './visual-review.mjs';
 
 /**
@@ -433,6 +434,7 @@ export async function playtestGame({
             height,
             outDir,
             seconds: autoplaySeconds,
+            followActors: seen.mode === '3d',
             timeoutMs,
             art,
             style,
@@ -488,6 +490,7 @@ export async function playtestGame({
         ...(autoplay?.sceneShots || []),
         ...(autoplay?.shot ? [autoplay.shot] : []),
         ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
+        ...(autoplay?.actionShot ? [autoplay.actionShot] : []),
         ...(autoplay?.models?.style?.shot ? [autoplay.models.style.shot] : []),
         ...(autoplay?.models?.shot ? [autoplay.models.shot] : []),
         ...(autoplay?.models?.sheets?.shot ? [autoplay.models.sheets.shot] : []),
@@ -884,7 +887,19 @@ async function onAPhone(page, { outDir, scenes, goto }) {
 
 async function selfPlay(
   browser,
-  { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true, style = null, figures = [] }
+  {
+    url,
+    width,
+    height,
+    outDir,
+    seconds,
+    timeoutMs,
+    art = new Map(),
+    walk = true,
+    style = null,
+    figures = [],
+    followActors = false
+  }
 ) {
   const errors = [];
   const overlaps = new Map();
@@ -950,12 +965,14 @@ async function selfPlay(
     // of a tower defence covered it with a panel.
     let world = null;
     let worldMost = 0;
+    let modelView = null;
     let last = { frames: await page.evaluate(() => Number(window.__wingPlaytestFrames) || 0), at: Date.now() };
     // A picture holds the page up for a moment: the frame rate is read once a second has gone by since the last.
     let settledAt = started + 1500;
     // Four moments of play, taken while the game plays rather than once it has ended: a card game's self-play reached
     // its end screen, and four pictures of a still screen read as a game in which nothing moves.
     let moments = null;
+    const tracking = [];
     const motionAt = started + Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
     while (watching()) {
       await page.waitForTimeout(500);
@@ -983,7 +1000,17 @@ async function selfPlay(
         const kept = await collectModels(page);
         if (kept > modelsKept) settledAt = Date.now() + 1000;
         modelsKept = kept;
-        const onStage = style && !endedState(state) ? await standInsOnStage(page) : 0;
+        // Reuse the sampling cadence. A GLB-only game has no stand-ins but still needs binding evidence.
+        const view = endedState(state) ? null : await page.evaluate(sampleModelView).catch(() => null);
+        if (
+          view &&
+          (!modelView ||
+            view.ready.length > modelView.ready.length ||
+            (view.ready.length === modelView.ready.length && view.count >= modelView.count))
+        ) {
+          modelView = { ...view, sample: samples.length };
+        }
+        const onStage = style ? view?.count || 0 : 0;
         if (onStage > worldMost) {
           worldMost = onStage;
           world = (await page.screenshot().catch(() => null)) || world;
@@ -1027,7 +1054,7 @@ async function selfPlay(
         continue;
       }
       if (!moments && at >= motionAt) {
-        moments = await fourMoments(page);
+        moments = await fourMoments(page, followActors ? tracking : null, figures);
         settledAt = Date.now() + 1000;
       }
     }
@@ -1049,7 +1076,11 @@ async function selfPlay(
     // characters stand frozen looked as finished as one that lives. A self-play that ended before they were taken
     // shows its end, whose movement is not judged. Then what the game did to answer its player.
     const playing = Boolean(moments);
-    const motion = motionSheet(moments ?? endMoments ?? (await fourMoments(page)), path.join(outDir, '8-motion.png'));
+    const motion = motionSheet(
+      moments ?? endMoments ?? (await fourMoments(page)),
+      path.join(outDir, '8-motion.png'),
+      tracking
+    );
     const answered = await page.evaluate(() => window.__wingController?.getFeelReport?.() ?? null).catch(() => null);
     const feel = answered ? feelOf(answered, playing ? motion.moved : null) : null;
     // The end as it first showed, or where the self-play got to when its time was up.
@@ -1104,13 +1135,16 @@ async function selfPlay(
               name: '8-motion.png',
               label: '动态',
               says: playing
-                ? 'four moments of the self-play a sixth of a second apart, while it played, left to right then top to bottom: what moves between them'
-                : 'four moments a sixth of a second apart on the screen the self-play ended on, left to right then top to bottom',
+                ? 'four moments during play, with 160 ms waits between captures, left to right then top to bottom. What moves between them?'
+                : 'four moments on the screen the self-play ended on, with 160 ms waits between captures, left to right then top to bottom',
               file: motion.file
             }
           }
         : {}),
       ...(models ? { models } : {}),
+      ...(modelView ? { modelView } : {}),
+      ...(motion.actionShot ? { actionShot: motion.actionShot } : {}),
+      ...(followActors && !motion.actionShot ? { actionGap: true } : {}),
       shot: {
         name: '4-autoplay.png',
         label: '自动试玩',
@@ -1318,24 +1352,46 @@ async function openStage(page, url, { timeoutMs, errors, mark = errors?.length ?
   return { ...second, retried: first.bootError };
 }
 
-/** How many things of the game's 3D models stand on its stage now: 0 for a 2D game. */
-function standInsOnStage(page) {
-  return page
-    .evaluate(() =>
-      (window.__wingController?.getStandIns?.() || []).reduce((sum, entry) => sum + (Number(entry.count) || 0), 0)
-    )
-    .catch(() => 0);
+// Executed in the playtest page. Return bounded data only, never scene objects, asset URLs or pixels.
+// Slot status cannot establish visibility in the camera frustum or the identity of a custom direct mesh.
+export function sampleModelView(page = window) {
+  const controller = page.__wingController;
+  const holders = controller?.getStandIns?.() || [];
+  const status = controller?.getModelStatus?.();
+  if (!holders.length && !status?.ready?.length && !status?.pending?.length) return null;
+  const names = ids => (ids || []).slice(0, 8).map(id => String(id).slice(0, 64));
+  const canvases = [];
+  for (const canvas of page.document.querySelectorAll('canvas:not([data-wing-overlay])')) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    canvases.push({
+      css: [Math.round(rect.width), Math.round(rect.height)],
+      buffer: [canvas.width, canvas.height]
+    });
+    if (canvases.length === 3) break;
+  }
+  return {
+    count: holders.reduce((sum, entry) => sum + (Number(entry.count) || 0), 0),
+    standIns: names(holders.map(entry => entry.slotId)),
+    ready: names(status?.ready),
+    pending: names(status?.pending),
+    statusKnown: !!status,
+    canvases
+  };
 }
 
 /** How far into a self-play its four moments of play are taken, at most: before most self-plays reach an end. */
 const MOTION_AFTER_MS = 8000;
 
-/** Four pictures of the page a sixth of a second apart. */
-async function fourMoments(page) {
+/** Leave 160 ms between captures. Bracket each tracked screenshot, which can itself span several ticks. */
+async function fourMoments(page, tracking, targets = []) {
+  const sample = () => page.evaluate(readFrame, { targets, followActors: true }).catch(() => null);
   const moments = [];
   for (let at = 0; at < 4; at++) {
     if (at) await page.waitForTimeout(160);
+    const before = tracking ? await sample() : null;
     moments.push(await page.screenshot());
+    if (tracking) tracking.push({ before, after: await sample() });
   }
   return moments;
 }
@@ -1345,7 +1401,7 @@ async function fourMoments(page) {
  * stage changed from the first to the last, as the share of its pixels that moved. `file` is null when the pictures
  * could not be read.
  */
-export function motionSheet(buffers, file) {
+export function motionSheet(buffers, file, tracking) {
   try {
     const frames = buffers.map(buffer => decodePngToRgba(buffer));
     const { width, height } = frames[0];
@@ -1380,7 +1436,21 @@ export function motionSheet(buffers, file) {
       }
       if (counted) moved = Math.max(moved, changed / counted);
     }
-    return { file, moved: Math.round(moved * 1000) / 1000 };
+    const result = { file, moved: Math.round(moved * 1000) / 1000 };
+    if (tracking?.length) {
+      try {
+        const study = actionStudy(frames, tracking);
+        if (study) {
+          const name = '8-motion-focus.png';
+          const target = path.join(path.dirname(file), name);
+          fs.writeFileSync(target, study.png);
+          result.actionShot = { name, file: target, label: '动作局部', says: study.says };
+        }
+      } catch {
+        // Optional actor evidence must never suppress the ordinary motion sheet.
+      }
+    }
+    return result;
   } catch {
     return { file: null, moved: 0 };
   }

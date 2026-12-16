@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/action-study.mjs",
+      "originRole": "First-party Egret Wing matching actor crops and motion evidence from four ordinary playtest frames. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/first-look.mjs",
+      "originRole": "First-party Egret Wing art direction for the first playable view from a short creative brief. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/first-look.test.mjs",
+      "originRole": "First-party Egret Wing first-shot planning, handoff, model selection and playtest regressions. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

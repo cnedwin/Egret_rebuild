@@ -20,6 +20,7 @@ import { studioTexture, hasPngManifest, displayTextureName } from './studio-text
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodeRgbaToPng } from './atlas-baker.mjs';
+import { firstLook } from './first-look.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { readRetroMotionSource } from './retro-project.mjs';
 import { studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
@@ -29,6 +30,7 @@ import {
   designPrompt,
   designSummary,
   designTaskSection,
+  firstShotBrief,
   undrawnArt,
   undrawnArtPrompt
 } from './game-design.mjs';
@@ -700,6 +702,25 @@ ${
   \`assets/style.png\` or \`assets/style.svg\`. Set an art direction before modeling: camera distance, focal silhouette
   and pose, proportions, shape language, main light, contact shadows, palette and material contrast. Set
   \`game.look\` and \`worldLook\` to support it. Give the most screen space and detail to what the player must read.
+- **Establish the cast in play.** Use the first shot in design.md. Check the selected asset and its code
+  fallback separately. Keep the old binding until the replacement holds up from the same moving camera.
+  Read the contour at phone size. Check the visible side, limb gaps, supported weight and the motion cue before
+  adding trim. If only the phone loses detail, check the chosen model, quality tier and canvas pixels first.
+  For continuous surfaces taper sections and smooth within each form. Preserve edges between separate layers.
+- **Build the pose into the geometry.** Read the shot, motion and recognition notes in the art line. Set a
+  common body unit and sketch the depths of the main masses in local coordinates. Project shoulder, hip,
+  support point and signature contour onto the camera's right/up axes at the key poses. If two features merge,
+  change their depth or the arc of the joint. Keep breathing room at the narrowest gap even in the small view.
+  Preserve the supporting surface through the full movement. Shape decisive breaks into the outline itself.
+- **Give the motion a cause.** Put moving groups under their actual hinges. In the Wing model kit, a kind merges
+  surfaces by material. Use separate kinds per rigid moving group, each built once, and parent their objects to
+  joint pivots. Place the geometry relative to each pivot. Match planted travel to world speed × contact time.
+  For air or water use the corresponding lift, thrust or drag. Lead with mass, delay light parts, then settle.
+  Check the extremes, the crossing and the loop seam. Keep damage, load or age legible without glow or labels.
+- **Review in play.** In the first available sequence look at the small frames first. Can you identify the
+  action before impact and see which surface takes the weight? Locate any disappearing feature in the matching
+  crop. Distinguish camera movement from actor movement. Investigate the earliest visible failure at its source.
+  If a turn, contact or frame is missing, report that gap. Never infer motion quality from a beauty shot.
 - **Model for the shot and the target device.** Spend triangles where the outline bends, simplify distant repeats
   and share meshes. Use deliberate facets for a faceted design. For a flowing form, shape cross sections instead
   of stacking primitives. Read \`src/kit/model3d.ts\`: \`defineModel('<kind>', m => { ... })\` builds named parts,
@@ -984,6 +1005,10 @@ The game is ${dimension}, on a stage ${width}×${height}.
 Current explicit requests take precedence over project art choices, which take precedence over optional past preferences. Respect locked values and runtime constraints. Where a reference conflicts, drop the conflicting suggestion.
 Choose one signature action. In design.md show how the player discovers it, the immediate response, a consequential choice and a fast retry. Keep those visible from the actual play camera.
 ${firstPlayCheck(example, brief)}
+
+## First playable shot
+
+${firstLook({ intent: brief, mode })}
 
 ## What done means
 
@@ -1386,7 +1411,7 @@ function scaleLine(plan) {
 export function milestonePrompt(
   plan,
   index,
-  { look = '', through = plan.milestones.length, journal = false, retry = false } = {}
+  { look = '', through = plan.milestones.length, journal = false, retry = false, shot = '' } = {}
 ) {
   const milestone = plan.milestones[index];
   const count = plan.milestones.length;
@@ -1405,6 +1430,7 @@ export function milestonePrompt(
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
     scaleLine(plan),
+    index === 0 ? shot : '',
     'Build to design.md: its rules and numbers, its screens, its content, the pictures of its 美术 and the sounds of its 声音 that this milestone brings, each meeting its 验收. Where the game takes another way, change design.md with it.',
     'Write tests/<system>.test.ts for the rules this milestone brings (see Tests), and keep the earlier tests passing.',
     index === 0
@@ -1627,6 +1653,8 @@ with code.
 ${request}
 ${references.length ? `\nPictures from the creator: ${references.map(file => `\`${file}\``).join(', ')}. Look at each one.\n` : ''}${brief ? `\nThe game was first described as: ${brief}\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator and this game:\n${memoryBrief}\n` : ''}
 ## How to change it
+
+${firstLook({ intent: request, mode, edit: true })}
 
 1. **Read before you change.** Read the modules under \`src/\` to see how the game is built, and change it the way it is
    built.
@@ -2897,7 +2925,16 @@ export async function runStudio({
       });
       const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
       // With fresh sessions, each milestone is a session of its own, which its checks below continue.
-      let answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: fresh }), {
+      // An interrupted builder may already have saved a new art direction in design.md.
+      const buildPrompt = (retry = false) =>
+        milestonePrompt(plan, index, {
+          look,
+          through: now,
+          journal: fresh,
+          retry,
+          shot: index === 0 ? firstShotBrief(dir) : ''
+        });
+      let answer = await turn(buildPrompt(), {
         creative: index === 0,
         guidePhase: index === 0 ? 'prototype' : 'content',
         images: lookImages,
@@ -2909,7 +2946,7 @@ export async function runStudio({
       // An agent that crashed under way builds the milestone again in a new session, from what the first one left.
       if (fresh && !answer.ok && answer.crashed) {
         report('milestone', `⚠️ 第 ${index + 1} 步时 AI 意外退出（${answer.error}），正在开一个新会话重做这一步…`);
-        answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: true, retry: true }), {
+        answer = await turn(buildPrompt(true), {
           creative: index === 0,
           guidePhase: index === 0 ? 'prototype' : 'content',
           images: lookImages,

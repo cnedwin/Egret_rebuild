@@ -173,6 +173,14 @@ test('a picture is read by its header, and two looks are compared by their hashe
   assert.equal(hashDistance('00000000000000f0', '0000000000000000'), 4);
 });
 
+test('motion details keep a distinct caption from their four wide shots', async t => {
+  const film = new BuildFilm(tempDir(t, 'motion'), { build: { id: 'build-focus-0001', title: '动作' } });
+  const detail = await film.take(picture(1), { at: 1000, source: 'playtest', name: '8-motion-focus.png' });
+  const wide = await film.take(picture(3), { at: 8000, source: 'playtest', name: '8-motion.png' });
+  assert.equal(detail.taken.caption, 'Wing 试玩：角色动作局部');
+  assert.equal(wide.taken.caption, 'Wing 试玩：连续四个瞬间');
+});
+
 test('the film takes a new picture and passes over the tiny, the blank, the same and the nearly the same', async t => {
   const dir = tempDir(t, 'film');
   const film = new BuildFilm(dir, { build: { id: 'build-take-0001', title: '试拍' } });

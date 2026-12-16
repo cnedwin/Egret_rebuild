@@ -72,6 +72,7 @@ Wing/
 │   ├── graphics-info.mjs         # A browser's version, WebGL renderers and WebGPU, told when its graphics refuse a game
 │   ├── kits/model3d.ts           # The modeling kit every 3D game holds as src/kit/model3d.ts
 │   ├── model-kit.mjs             # Writes the modeling kit into a 3D game
+│   ├── first-look.mjs            # Directs the first playable shot from the creator's idea
 │   ├── model-check.mjs           # Checks the models a game builds in code, draws them in a sheet, and sets the game beside its style picture
 │   ├── model-design.mjs          # Manages temporary Agent previews and applies a confirmed slot replacement
 │   ├── parametric-model.mjs      # Validates part descriptions and builds static GLB meshes
@@ -553,7 +554,24 @@ The last six were added on 7 and 8 December 2026 in the same way, each from a br
 
 The scripts of this pipeline are kept in `scripts/templates/`, and its [README](../scripts/templates/README.md) gives its ten steps: the build, the curation and interface passes (`curate-requests.json`, run by `template-polish.mjs`), an independent review and a final consistency pass, the staged art made smaller, a check against the standard, the import of the game with its English design and guides (with a dry run), its place in `FEATURED_TEMPLATE_IDS` and the pull request.
 
+### From one sentence to the first playable shot
+
+The creator can start with “A lighthouse keeper catches falling stars before they reach the sea.” Wing keeps the original words. The planning agent decides what the player does and what visibly changes, then chooses a camera, proportions, a pose and a few identifying details. For example, a raised net could make the catch readable in profile. An overhead version would need the hoop clear of the keeper's head. These choices can change. An explicit request or a locked project setting wins over a suggestion.
+
+- **Plan.** `first-look.mjs` selects short, conditional reminders about roles, motion, viewing angle and phone scale. The agent interprets the whole idea, including unnamed roles. An abstract puzzle may only need a piece and its destination. The planner writes one line per key subject in the existing art section of `design.md`, for example `- keeper：【主角】…` and `- star：【互动】…`. Each description names the play view, apparent size, action, three identifying features, physical contact and one visual error to avoid.
+- **Build.** Wing passes the first distinct slot for each marker to the first build session and its retry as design data, up to 360 characters each. The builder uses it for the model or sprite and the editable slot prompt. Unmarked designs keep the usual document handoff. No extra model call or approval step is required. A visual edit should trace the active asset and its fallback before changing either.
+- **Preview.** The art panel uses the same cue selection for a new Agent model. It sends the label and description separately from the fixed directions. The existing JSON recipe, geometry limits, local preview and explicit replacement remain in force. A refinement still edits existing parts. A different topology needs a new preview.
+- **Check.** When observed, the ordinary 3D playtest reports a sample of ready and pending glTF slots, stand-in holders and up to three canvas CSS and backing sizes. A pending replacement can also have a stand-in. Slot status cannot establish visibility or cover arbitrary direct meshes. Compare the real play shot, a typical turn and the action at small size before relying on the close-up. A phone-sized viewport alone provides no device timing.
+
 ### Models built in code
+
+**From an idea to a moving figure.** The creator can start with a sentence. Wing asks the planner to find the visible cause of a feeling, compare two distributions of mass, then protect an outline, a physical connection and a small accent that matter at play size. For a hurried courier, the bag can lag behind a turn. From behind, the tail still has to leave the letter in view.
+
+1. In the art section of `design.md`, the first lead and interaction lines can include **【取景】** for camera and silhouette, **【动作】** for pivot, support and follow-through, and **【识别】** for one observable failure. The first build and its retries read these notes from the project. Inferred choices remain editable. Existing projects without the notes still work.
+2. Build the heavy forms and contact points first. Consider how shapes overlap along the camera's line of sight at the extremes and when limbs cross. Attach a moving part at its pivot before adding surface detail. Compare planted travel with the distance covered during contact. Preserve stillness or flight when the brief calls for it.
+3. In ordinary 3D self-play, `server/action-study.mjs` reuses the four pictures in `8-motion.png`. When a subject can be tracked, `8-motion-focus.png` follows up to two projected anchors, one row per subject, from left to right. Use the full frames for ground contact, clipping and the direction a player could take before impact. A crop includes scenery and can cut off a large shape. Missing poses stay unverified.
+
+Wing records camera changes and the frame counts around each capture. For an unambiguous code figure with at most 256 nodes it also compares the local transforms inside the model, excluding its root. A moving accessory alone can change this signal. It cannot establish foot contact or good timing. A cut, unstable subject or changing asset can invalidate a row. With no usable row the full frames remain available. Both the builder and reviewer are asked to name the affected frame before suggesting a change. The game runtime and the number of screenshots stay the same.
 
 The studio asks the agent to deliver a complete 3D model in code for each kind of object, even without an image tool or a 3D service. Codex had stacked the engine's boxes, balls, cylinders and cones at coordinates it guessed, each a mesh and a material of its own. Wing's check, run on four 3D games Codex built in the studio benchmark of 5 and 6 December 2026, found 16 of their 51 models with parts that floated loose, left a crack, hid wholly inside another or went over the budget of triangles; a model was 9.4 meshes on average, and the models on their stages were 1,346 draws ([`verification/wing-model-kit-baseline-20261207.json`](../../verification/wing-model-kit-baseline-20261207.json)).
 

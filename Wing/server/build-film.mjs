@@ -296,6 +296,7 @@ const PLAYTEST_LABELS = [
   [/^5-scene/, '自动试玩的一个画面'],
   [/^6-screen/, '一个界面'],
   [/^7-language/, '换一种语言'],
+  [/^8-motion-focus/, '角色动作局部'],
   [/^8-motion/, '连续四个瞬间'],
   [/^9-phone/, '手机上']
 ];

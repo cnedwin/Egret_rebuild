@@ -2,6 +2,7 @@
 // The model provider supplies data only. The same validated surfaces feed contact checks, the preview and the GLB.
 import { isDeepStrictEqual } from 'node:util';
 import { settleParts } from './model-check.mjs';
+import { firstLook } from './first-look.mjs';
 
 const MAX_PARTS = 64,
   MAX_TRIANGLES = 32768,
@@ -14,6 +15,14 @@ Example curved part:
 Optional paint blends from low through color to high on existing vertices. Give low and/or high (#RRGGBB), or a pattern. Axis "height" (default) follows vertical after rotation, "x", "y", "z" follow local axes. Patterns "rim" (edges), "bands" (stripes), "veins" (flowing grain), "flecks" (spots) require accent (#RRGGBB), with optional strength 0..1 and integer frequency 1..8. Prefer 1–3 broad repeats on curved surfaces with enough rings. Boxes have only corners; use simple gradients there. clearcoat and clearcoatRoughness are optional 0..1.
 Use unique names, +Y up, +Z forward, base on y=0. Each shape is loft, sphere, cylinder, cone or box. Only use the fields shown and optional "scale":[1,1,1]. Primitives are centered unit shapes, so scale gives full dimensions. For a loft use 2–32 local elliptical sections [x,y,z,rx,rz] in increasing Y (minimum gap 0.0001), shifting x and z for bends. Both radii are positive except a pointed end can use two zeros. At least one ring must have width. Only loft accepts sections, steps (1–8) and caps. Round shapes accept sides (3–48) and smooth. Scale, then rotate about local origin in X, Y, Z order (degrees -360..360), then add pos. Coordinates within ±100, positive sizes 0.001..100, metallic, roughness and emissive 0..1, color #RRGGBB.
 Fit 1–${MAX_PARTS} parts and at most ${MAX_TRIANGLES} triangles total, ${PART_TRIANGLES} per part. A loft costs up to 2 × sides × (steps × (sections.length - 1) + 1). Use only as much detail as the subject needs.`;
+
+// Keep the recipe schema and user request identical for local and hosted planners.
+export function modelDesignRequest(label, prompt) {
+  return {
+    systemPrompt: PARAMETRIC_MODEL_PROMPT + '\n' + firstLook({ label, intent: prompt, asset: true }),
+    userPrompt: `Design a 3D game asset for "${label}": ${prompt}`
+  };
+}
 
 function check(ok, reason) {
   if (!ok) throw Object.assign(new Error('无效的三维模型方案 · ' + reason), { code: 'MODEL_PLAN_INVALID' });

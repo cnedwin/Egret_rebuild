@@ -455,6 +455,11 @@ test('a playtest sets a 3D game beside its style picture, and names the colours 
   });
   assert.equal(seen.bootError, '');
   assert.deepEqual(seen.errors, []);
+  const view = seen.autoplay.modelView;
+  assert.deepEqual(view.standIns, ['tower']);
+  assert.equal(view.count, 3);
+  assert.deepEqual(view.ready, []);
+  assert.ok(view.canvases.some(surface => surface.css.every(n => n > 0) && surface.buffer.every(n => n > 0)));
   const inspected = seen.autoplay.models;
   assert.deepEqual(inspected.models.find(model => model.slotId === 'tower')?.problems, []);
   assert.deepEqual(

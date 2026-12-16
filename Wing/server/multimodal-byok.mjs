@@ -27,7 +27,7 @@ import { getUserWingHome } from './memory-engine.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
-import { compileParametricModel, PARAMETRIC_MODEL_PROMPT } from './parametric-model.mjs';
+import { compileParametricModel, modelDesignRequest } from './parametric-model.mjs';
 export { settleParametricParts } from './parametric-model.mjs';
 import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
 
@@ -2329,10 +2329,7 @@ export class MultimodalByokHub {
         };
       }
 
-      const request = {
-        systemPrompt: PARAMETRIC_MODEL_PROMPT,
-        userPrompt: `Design a 3D game asset for "${label || slotId}": ${effectivePrompt}`
-      };
+      const request = modelDesignRequest(label || slotId, effectivePrompt);
       // A selected planner owns this request. Invalid output must never silently replace the model with a stand-in.
       if (chosen3d === 'agent-model' || chosen3d === 'agent') {
         if (typeof modelPlanner !== 'function') throw unavailable('请选择美术面板的 Agent 建模，先生成预览。');

@@ -4,9 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
-import { captureComposition, describeLook, describePlaytest, linkVisualRetest } from '../server/playtest.mjs';
-import { reviewPrompt } from '../server/game-review.mjs';
+import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import {
+  captureComposition,
+  describeLook,
+  describePlaytest,
+  linkVisualRetest,
+  motionSheet
+} from '../server/playtest.mjs';
+import { actionStudy } from '../server/action-study.mjs';
+import { reviewPrompt, recheckPrompt } from '../server/game-review.mjs';
 import { readFrame, reviewShot } from '../server/visual-review.mjs';
 
 function stripes(lo, hi) {
@@ -135,6 +142,12 @@ test('readFrame samples only bounded actor coordinates and the actual canvas ins
     const crowded = readFrame({ targets: ['coat'] });
     assert.equal(crowded.view.anchors.length, 48);
     assert.equal(crowded.view.anchors[0].id, 'hero');
+    boxes.push({ id: 'wave', role: 'enemy', slotId: 'fin', cx: 21, cy: 18 });
+    const chase = readFrame({ followActors: true });
+    assert.deepEqual(
+      chase.view.anchors.map(a => a.id),
+      ['hero', 'wave']
+    );
     assert.doesNotMatch(JSON.stringify(reviewed(sample)), /private/);
     assert.equal(reviewed(sample, sample, stripes(5, 230)).visual.tone.low, 5);
     // Excluding the dark frame around a plain white stage avoids a misleading range.
@@ -266,5 +279,133 @@ test('a real 3D stage locates a shared replacement inside and outside the camera
     if (previous === undefined) delete process.env.EGRET_WING_HOME;
     else process.env.EGRET_WING_HOME = previous;
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+function chaseFrames() {
+  return [0.1, 0.29, 0.72, 0.95].map((x, at) => {
+    const sample = { ...withAnchor({ x }), tick: at * 6 };
+    sample.view.camera = [...sample.view.camera];
+    sample.view.camera[12] += at;
+    return { before: sample, after: { ...sample, tick: sample.tick + 1 } };
+  });
+}
+
+test('four ordinary pictures supply one ordered action strip and the same evidence to both reviews', t => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-action-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const pictures = [1, 2, 3, 4].map(i => stripes(i, 100 + i));
+  const motion = motionSheet(pictures, path.join(out, '8-motion.png'), chaseFrames());
+  const { actionShot } = motion;
+  const { width, height, rgba } = decodePngToRgba(fs.readFileSync(actionShot.file));
+  assert.equal(width % 4, 0);
+  const centers = pictures.map(
+    (_, i) => rgba[(Math.floor(height / 2) * width + Math.floor(((i + 0.5) * width) / 4)) * 4]
+  );
+  assert.deepEqual(centers, [1, 2, 103, 104]);
+  assert.match(actionShot.says, /Rows: hero.*changed.*advanced.*0–1/);
+  const report = { shots: [{ name: '8-motion.png' }, actionShot], autoplay: { actionShot } };
+  for (const lines of [describePlaytest(report), reviewPrompt({ seen: report }), recheckPrompt({ seen: report })]) {
+    assert.match(lines, /8-motion-focus\.png/);
+    assert.match(lines, /weight at contact/);
+    assert.match(lines, /safe response/);
+  }
+  report.shots.pop();
+  assert.match(reviewPrompt({ seen: report }), /No comparable tracked/);
+  const repeated = motionSheet(pictures, path.join(out, 'flat.png'));
+  assert.equal(repeated.actionShot, undefined);
+  assert.deepEqual(fs.readFileSync(motion.file), fs.readFileSync(repeated.file));
+});
+
+test('moving anchors, cuts, absent frames and asset changes cannot fabricate an actor strip', () => {
+  const images = Array.from({ length: 4 }, () => decodePngToRgba(normal));
+  for (const patch of [
+    null,
+    { ...frame, mode: '2d' },
+    { ...frame, pending: ['coat'] },
+    { ...frame, ready: [] },
+    { ...frame, state: { scene: 'elsewhere' } },
+    { ...frame, drawn: false },
+    { ...frame, view: { ...frame.view, anchors: [anchor, anchor] } },
+    withAnchor({ x: -0.01 }),
+    withAnchor({ x: 0.95 }),
+    withAnchor({ id: 'other' }),
+    withAnchor({ source: '' })
+  ]) {
+    const pairs = chaseFrames();
+    pairs[0].after = patch;
+    assert.equal(actionStudy(images, pairs), null);
+  }
+  assert.equal(actionStudy(images.slice(0, 3), chaseFrames()), null);
+  const stopped = Array.from({ length: 4 }, () => chaseFrames()[0]);
+  assert.equal(actionStudy(images, stopped).time, 'unconfirmed');
+  const offset = chaseFrames();
+  for (const pair of offset) {
+    Object.assign(pair.before.view, { width: 64, height: 36, top: 8, bottom: 28, left: 15, right: 49 });
+  }
+  for (const pic of images) {
+    for (let y = 0; y < pic.height; y++)
+      for (let x = 0; x < pic.width; x++) {
+        if (x < 30 || x >= 98 || y < 16 || y >= 56) pic.rgba[(y * pic.width + x) * 4] = 250;
+      }
+  }
+  const strip = decodePngToRgba(actionStudy(images, offset).png);
+  assert.ok(!strip.rgba.some((value, i) => i % 4 === 0 && value === 250));
+});
+
+test('camera travel and root translation alone cannot account for movement inside a code-built figure', () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const matrix = () => [...frame.view.camera];
+  const limb = { matrix: matrix(), children: [], geometry: { drawCount: 48 } };
+  const root = { name: 'model3d:bird', matrix: matrix(), children: [limb] };
+  const holder = { slotId: 'bird', count: 1, thing: { node: root } };
+  const camera = matrix();
+  const game = {
+    app: { renderer: { info: { triangles: 16 } } },
+    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 128, height: 72 }) },
+    camera: { node: { viewProjectionMatrix: camera } }
+  };
+  try {
+    globalThis.window = {
+      innerWidth: 128,
+      innerHeight: 72,
+      __wingController: {
+        runtime: { mode: '3d', rawGame: game },
+        getStandIns: () => [holder],
+        getEntityScreenBoxes: () => [{ slotId: 'bird', id: 'hero', role: 'player', cx: 60, cy: 42 }]
+      }
+    };
+    const read = () => readFrame({ followActors: true });
+    const samples = Array.from({ length: 4 }, (_, i) => {
+      root.matrix[12] = i * 3;
+      camera[12] = -i;
+      return { before: read(), after: read() };
+    });
+    const study = () =>
+      actionStudy(
+        samples.map(() => decodePngToRgba(normal)),
+        samples
+      );
+    assert.equal(study().camera, 'changed');
+    assert.deepEqual(study().joints, ['no sampled change']);
+    limb.matrix[13] = 0.35;
+    samples[3] = { before: read(), after: read() };
+    assert.deepEqual(study().joints, ['changed']);
+    holder.count = 2;
+    samples[3].after = read();
+    assert.deepEqual(study().joints, ['unknown']);
+    holder.count = 1;
+    // A scene change can reuse the same hero and projection before the HUD reports the cut.
+    globalThis.window.__wingController.wing = { scenes: { current: 'harbour' } };
+    samples[3].after = read();
+    assert.equal(study(), null);
+    root.children = [limb, ...Array(255).fill({ visible: false })];
+    assert.equal(read().view.anchors[0].pose, undefined);
+    root.children = Array(259).fill(limb);
+    assert.equal(read().view.anchors[0].pose, undefined);
+    assert.equal(readFrame().view.anchors[0].pose, undefined);
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'window', prior);
+    else delete globalThis.window;
   }
 });
