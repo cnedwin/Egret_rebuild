@@ -5,6 +5,42 @@ const session = workbenchId();
 let writes = 0;
 let freeze: { nonce: string; socket: WebSocket; inert: boolean } | undefined;
 
+// The live template preview is local to this tab. Give only its own writes a chance to
+// relieve rendering pressure, without waiting for the frame or sharing editor credentials.
+let preview: { project: string; key: string; begin: () => () => void } | undefined;
+export function observeTemplateWrites(project: string, key: string, notify: (active: boolean) => void) {
+  let pending = 0;
+  const owner = {
+    project: encodeURIComponent(project),
+    key,
+    begin() {
+      if (++pending === 1) notify(true);
+      return () => {
+        if (--pending === 0 && preview === owner) notify(false);
+      };
+    }
+  };
+  preview = owner;
+  return () => {
+    if (preview === owner) preview = undefined;
+    if (pending) notify(false);
+  };
+}
+
+// A save that verifies a lost receipt and opens a copy owns all of its requests together.
+export function beginTemplateSave(project: string, key: string) {
+  if (preview?.key === key && preview.project === encodeURIComponent(project)) return preview.begin();
+}
+
+function templateWrite(path: string, headers: Headers) {
+  if (!preview || headers.get('x-wing-project-key') !== preview.key) return;
+  const write =
+    /^\/api\/projects\/([^/]+)\/(?:git\/save|tuning|layout|tables|files|upgrade-modular|slots\/[^/]+\/generate)$/.exec(
+      path
+    );
+  if (write?.[1] === preview.project) return preview.begin();
+}
+
 export function resumeWindow(socket: WebSocket, nonce?: string) {
   if (!freeze || socket !== freeze.socket || (nonce !== undefined && nonce !== freeze.nonce)) return;
   document.body.inert = freeze.inert;
@@ -51,6 +87,7 @@ export const workbenchFetch: typeof fetch = async (input, init) => {
   headers.set('x-wing-session', session);
   if (!headers.has('x-wing-operation')) headers.set('x-wing-operation', workbenchId());
   const update = /^\/api\/desktop\/(apply|rollback)-update$/.test(url.pathname);
+  const release = method === 'POST' ? templateWrite(url.pathname, headers) : undefined;
   if (!update) writes++;
   try {
     return await globalThis.fetch(input, { ...init, headers });
@@ -64,5 +101,6 @@ export const workbenchFetch: typeof fetch = async (input, init) => {
     throw error;
   } finally {
     if (!update) writes--;
+    release?.();
   }
 };

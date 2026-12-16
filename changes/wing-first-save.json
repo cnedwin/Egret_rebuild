@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Wing reduces competition between 2D previews and template saves",
+    "body": "With default 2D rendering, the main stage and Retro layout editor retain paused frames until an edit or a capture needs fresh pixels. Closing the project hub preserves the creator's pause and marks. When creating a personal copy of a template, Wing can briefly suspend updates and drawing in a slow, unfocused 2D preview. It resumes on completion or stage interaction, with a 20-second fallback. Git, backup and verification steps are unchanged."
+  },
+  "zh": {
+    "title": "Wing 减少 2D 预览与模板保存之间的资源争用",
+    "body": "采用默认 2D 绘制时，主舞台和复古布局编辑器会在暂停编辑时保留画面，场景变化或截图时重新绘制。关闭项目主页会保留手动暂停和批注。创建模板的个人副本时，未聚焦且帧率过低的 2D 预览可暂时停止更新和绘制。操作完成或用户与舞台交互时恢复，另设 20 秒自动恢复保护。Git、备份和校验步骤保持不变。"
+  }
+}

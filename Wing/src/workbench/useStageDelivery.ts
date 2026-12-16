@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { SlotInbox } from './slot-inbox';
-import { workbenchId } from './request';
+import { observeTemplateWrites, workbenchId } from './request';
 
 type Options = {
   project: string;
   origin: string;
   revision: number;
   view: string;
+  template: boolean;
   socket: RefObject<WebSocket | null>;
   iframe: RefObject<HTMLIFrameElement | null>;
   enabled: boolean;
   report: (message: string) => void;
 };
 
-export function useStageDelivery({ project, origin, revision, view, socket, iframe, enabled, report }: Options) {
+export function useStageDelivery({
+  project,
+  origin,
+  revision,
+  view,
+  template,
+  socket,
+  iframe,
+  enabled,
+  report
+}: Options) {
   const reportRef = useRef(report);
   reportRef.current = report;
   const active = useMemo(() => {
@@ -33,6 +44,16 @@ export function useStageDelivery({ project, origin, revision, view, socket, ifra
     );
     return { stage, inbox, subscribe };
   }, [project, origin, revision, view, enabled, socket, iframe]);
+
+  useEffect(() => {
+    if (!enabled || !template || !view || !project || !origin) return;
+    return observeTemplateWrites(project, view, writing => {
+      iframe.current?.contentWindow?.postMessage(
+        { target: 'egret-wing-stage', type: 'template-write', stage: active.stage, active: writing },
+        origin
+      );
+    });
+  }, [active, enabled, template, view, project, origin, iframe]);
 
   // The socket lives longer than one iframe. Route callbacks only to the live destination.
   const live = useRef(active);

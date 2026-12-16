@@ -1,8 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { observeTemplateWrites, workbenchFetch } from '../src/workbench/request.ts';
 import { SlotInbox } from '../src/workbench/slot-inbox.ts';
 import { SlotStream, sendBounded } from '../server/workbench/slot-stream.mjs';
+
+test('only matching template writes share a preview hold, including failure and project changes', async t => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { value: new URL('http://localhost/'), configurable: true });
+  t.after(() => {
+    if (location) Object.defineProperty(globalThis, 'location', location);
+    else delete globalThis.location;
+  });
+  const events = [];
+  const stop = observeTemplateWrites('moon', 'mine', active => events.push(active));
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/api/projects/moon/git/save') return first.promise;
+    if (url === '/api/projects/moon/tables') return second.promise;
+    return new Response();
+  });
+  const post = (url, key = 'mine') => workbenchFetch(url, { method: 'POST', headers: { 'x-wing-project-key': key } });
+  await post('/api/projects/other/files');
+  await post('/api/projects/moon/files', 'other');
+  await post('/api/projects/moon/iterate');
+  assert.deepEqual(events, []);
+  const version = post('/api/projects/moon/git/save');
+  const document = post('/api/projects/moon/tables');
+  first.reject(Error('offline'));
+  await assert.rejects(version, /offline/);
+  assert.deepEqual(events, [true]);
+  stop();
+  const close = observeTemplateWrites('next', 'next-key', active => events.push('next ' + active));
+  try {
+    second.resolve(new Response());
+    await document;
+    await post('/api/projects/next/slots/win/generate', 'next-key');
+    assert.deepEqual(events, [true, false, 'next true', 'next false']);
+  } finally {
+    close();
+  }
+});
 
 const slot = (slotId, url) => ({ projectId: 'moon', slotId, url, stageUrl: url });
 const event = (seq, id = 'music', url = 'sound.wav') => ({

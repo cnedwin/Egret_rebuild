@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startWorkbenchServer } from './workbench-server.mjs';
+import { retainedFrame } from './workbench-interaction.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
@@ -192,6 +193,9 @@ test('the project hub keeps typing after a rename and follows the other window',
   };
   const here = await hub(editor);
   const there = await hub(peer);
+  const stage = await (await peer.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await stage.waitForFunction(() => window.__wingController?.runtime.hubVisible);
+  await retainedFrame(stage);
   await here.edit('月亮初稿');
   await delayResponse(editor.page, project + '/rename', here.submit, async saved => {
     assert.equal(saved.project.title, '月亮初稿');
@@ -211,6 +215,9 @@ test('the project hub keeps typing after a rename and follows the other window',
   assert.equal((await editor.read()).project.title, '月下团圆');
   await editor.checkStage();
   await peer.checkStage();
+  const steps = await stage.evaluate(() => window.__wingController.runtime.frameCount);
+  await peer.page.getByTestId('hub-back').click();
+  await stage.waitForFunction(n => window.__wingController.runtime.frameCount > n, steps);
 });
 
 test('an older project GET arriving last cannot rewind a title, draft or game', { skip }, async t => {
@@ -627,6 +634,13 @@ test('a lost first template receipt follows only the operation’s copy and keep
   // Keep the full game and its backup. Let the real preview finish loading, then pause it so software
   // rendering and the initial asset requests don't compete with the copy or its verification read.
   await pauseGame(editor.page);
+  const preview = await (await editor.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await preview.evaluate(() => {
+    window.writeEvents = [];
+    window.addEventListener('message', e => {
+      if (e.source === window.parent && e.data?.type === 'template-write') window.writeEvents.push(e.data.active);
+    });
+  });
   const refreshes = [];
   editor.page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -662,12 +676,16 @@ test('a lost first template receipt follows only the operation’s copy and keep
     assert.equal(request.headers()['x-wing-project-key'], result.projectKey);
     assert.equal(await editor.page.getByTestId('project-select').inputValue(), official);
     await editor.checkStage();
+    // A lost POST is followed by verification and a read of the exact copy. Both still belong to this save.
+    assert.deepEqual(await preview.evaluate(() => window.writeEvents), [true]);
     assert.equal(await editor.input.inputValue(), '正在输入');
     await editor.input.fill(next);
   } finally {
     resume.resolve();
   }
+  const released = performance.now();
   await editor.waitTitle(result.copy.title);
+  t.diagnostic('Saved copy selected after release (ms) ' + Math.round(performance.now() - released));
   assert.equal(refreshes.filter(path => path === '/api/projects/' + result.projectId).length, 1);
   assert.equal(await editor.page.getByTestId('project-select').inputValue(), result.projectId);
   assert.equal(await editor.input.inputValue(), next);

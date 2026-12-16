@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 
 const now = () => performance.timeOrigin + performance.now();
 
+// A skipped submission under backpressure is not a retained frame. Observe real clock steps.
+export async function retainedFrame(frame) {
+  const idle = await frame.evaluate(async () => {
+    const { loop } = window.__wingController.runtime.rawGame.browser;
+    let before = loop.snapshot();
+    for (let i = 0; i < 24; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const next = loop.snapshot();
+      if (next.frames !== before.frames || next.skipped !== before.skipped) before = next;
+      if (next.frames && next.steps >= before.steps + 3) return next.frames;
+    }
+    return null;
+  });
+  assert.ok(idle, 'the static layout must tick without submitting unchanged frames');
+  return idle;
+}
+
 // The target also exists in the unfiltered list. Wait for the search result
 // itself before measuring the time to click a stable button.
 export async function filterWorkbenchSlot(page, slot, timeout) {
