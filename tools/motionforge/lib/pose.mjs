@@ -1890,6 +1890,10 @@ function firedEvents(context, query) {
   const fired = [];
   const firstCycle = Math.max(0, Math.floor(from / duration) - 1);
   const lastCycle = Math.max(0, Math.floor(to / duration) + 1);
+  // Above the safe integer range, adding one can leave a cycle index unchanged.
+  if (!Number.isSafeInteger(firstCycle) || !Number.isSafeInteger(lastCycle)) {
+    throw new RangeError('rig.events: cycle outside the safe integer range');
+  }
   for (let cycle = firstCycle; cycle <= lastCycle; cycle++) {
     list.forEach((event, order) => {
       const at = event.time + cycle * duration;

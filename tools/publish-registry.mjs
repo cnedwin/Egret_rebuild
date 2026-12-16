@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs]
+// Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs|bones]
 //                                        [--agent-tools] [--trusted] [--dry-run | --verify-only]
 // Publishes the five registry archives of a release to the public npm registry, each after those it depends on. The
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
@@ -11,7 +11,7 @@
 // the person running it, or with --trusted the trusted publishing of a GitHub Actions job; with --dry-run npm only shows
 // what it would send. --verify-only requires every version to be present with matching bytes and never runs publish.
 //
-// With --product, the directory holds a product release record and its archives. RSDK, Egret Migrate and EGS
+// With --product, the directory holds a product release record and its archives. RSDK, Egret Migrate, Bones and EGS
 // use separate records and the same public registry byte checks.
 import fs from 'node:fs';
 import { AGENT_PACKAGES } from './agent-kit/stage.mjs';
@@ -30,6 +30,7 @@ export const BROWSER_PACKAGES = Object.freeze(['@egret/2d', '@egret/3d']);
  * release attaches and the packages it lists for npm, in the order they are published.
  */
 export const PRODUCT_RELEASES = Object.freeze({
+  bones: Object.freeze({ manifest: 'bones-release.json', packages: Object.freeze(['@egret/bones']) }),
   egs: Object.freeze({
     manifest: 'egs-release.json',
     packages: Object.freeze(['@egret/egs', '@egret/egs-client'])
@@ -138,7 +139,7 @@ export function checkBrowserRelease(release, directory) {
 }
 
 /**
- * The public-registry archives of the RSDK, Egret Migrate or EGS release in `directory`. The release record must name a
+ * The public-registry archives of the RSDK, Egret Migrate, Bones or EGS release in `directory`. The release record must name a
  * release version and list exactly the product's npm packages; each archive is held to the size, SHA-256 and integrity
  * recorded there and to its manifest's name and version. Archives the record lists for another registry are not read.
  */
@@ -258,7 +259,7 @@ export function publishRegistry({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const usage =
-    'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs]' +
+    'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate|egs|bones]' +
     ' [--agent-tools] [--trusted] [--dry-run | --verify-only]';
   const args = process.argv.slice(2),
     options = {};

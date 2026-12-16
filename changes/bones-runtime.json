@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-16",
+  "en": {
+    "title": "Egret Bones 7 standalone playback",
+    "body": "Play Wing exports from @egret/bones without installing the editor. The optional @egret/bones/egret adapter shares Mesh2D and texture leases with your game. The package includes TypeScript declarations, an offline example and bilingual integration guides."
+  },
+  "zh": {
+    "title": "龙骨 7 独立播放器",
+    "body": "游戏可用 @egret/bones 独立播放 Wing 导出的骨骼动画。按需引入 @egret/bones/egret 即可复用游戏的 Mesh2D 和纹理管理。包内提供 TypeScript 类型、离线示例和双语接入指南。"
+  }
+}

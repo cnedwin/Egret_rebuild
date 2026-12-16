@@ -1,0 +1,131 @@
+name: Egret Bones runtime
+
+on:
+  push:
+    tags: ['bones-v*']
+  pull_request:
+    paths:
+      - 'Bones/**'
+      - 'Wing/public/runtime/egret-bones.mjs'
+      - 'Wing/public/runtime/bones-player.mjs'
+      - 'Wing/public/runtime/motionforge/pose.mjs'
+      - 'Wing/server/motionforge/lib/pose.mjs'
+      - 'tools/motionforge/lib/pose.mjs'
+      - 'tools/motionforge/lib/atlas.mjs'
+      - 'Wing/public/runtime/motionforge/atlas.mjs'
+      - '.github/workflows/bones-release.yml'
+      - '.github/workflows/npm-publish.yml'
+      - 'tools/publish-registry.mjs'
+      - 'tools/check-npm-next.mjs'
+
+permissions: {}
+concurrency:
+  group: egret-bones-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.pack.outputs.commit }}
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Check the shared runtime and package only playback files
+        id: pack
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version Bones/manifest.json)
+          commit=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "bones-v$version"
+            test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
+          for file in pose.mjs atlas.mjs; do
+            cmp "tools/motionforge/lib/$file" "Wing/public/runtime/motionforge/$file"
+            cmp "tools/motionforge/lib/$file" "Wing/server/motionforge/lib/$file"
+          done
+          node --test Wing/tests/egret-bones{,-controls}.test.mjs tests/repository/{publish-products,check-npm-next}.test.mjs
+          node Bones/pack.mjs "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          jq -e --arg c "$commit" --arg v "$version" '.sourceCommit==$c and .version==$v' bones-release.json
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum bones-release.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Install without Wing, then exercise the optional Mesh2D adapter
+        run: |
+          set -euo pipefail
+          consumer=$(mktemp -d)
+          cp Bones/{consumer.mjs,consumer.mts,browser.mjs} "$consumer/"
+          cd "$consumer"
+          printf '%s\n' '{"name":"bones-consumer","private":true,"type":"module"}' > package.json
+          npm install --ignore-scripts --offline --no-audit --no-fund "$RUNNER_TEMP/release/"*.tgz
+          timeout 30 node consumer.mjs
+          npm install --ignore-scripts --no-audit --no-fund @egret/engine@7.2.6 typescript@7.0.2 esbuild@0.25.12 playwright-core@1.65.2
+          node_modules/.bin/tsc --noEmit --strict --target es2022 --module nodenext consumer.mts
+          node browser.mjs "$(command -v google-chrome)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+        with:
+          name: egret-bones-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      SOURCE: ${{ needs.pack.outputs.commit }}
+      DIGEST: ${{ needs.pack.outputs.digest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-bones-release
+          path: ${{ runner.temp }}/release
+      - name: Attach the tested archive and manifest without changing the engine's latest release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE"
+          echo "$DIGEST  bones-release.json" | sha256sum -c -
+          jq -r '.packages[] | "\(.sha256)  \(.file)"' bones-release.json | sha256sum -c --strict
+          version=$(jq -er .version bones-release.json)
+          base="https://github.com/$GITHUB_REPOSITORY/blob/$TAG/Bones"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Egret Bones $version** · [Player and Mesh2D guide]($base/README.md)
+
+          Play Wing skeletal animations without installing the editor. The attached archive works with npm install. Verify its checksum against bones-release.json.
+
+          **龙骨 $version** · [播放与接入说明]($base/README.zh-CN.md)
+
+          游戏可独立播放 Wing 导出的骨骼动画。下载附件后用 npm install 安装，校验值见 bones-release.json。
+
+          Source / 源提交 · $SOURCE
+          SHA-256 · bones-release.json · $DIGEST
+          EOF
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release create "$TAG" bones-release.json *.tgz -R "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Egret Bones $version · 龙骨 $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/meta.json"
+          for file in bones-release.json *.tgz; do
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg n "$file" --arg h "sha256:$digest" '.draft == false and .prerelease == false and ([.assets[] | select(.name==$n) | .digest]==[$h])' "$RUNNER_TEMP/meta.json"
+          done
+          echo "npm-publish.yml · $TAG · $SOURCE · $DIGEST" >> "$GITHUB_STEP_SUMMARY"

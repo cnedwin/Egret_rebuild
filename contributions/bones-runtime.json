@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": ".github/workflows/bones-release.yml",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/README.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/README.zh-CN.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/browser.mjs",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Bones/consumer.mjs",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/consumer.mts",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/egret.d.ts",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/examples/kite.d.mts",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/examples/kite.mjs",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/guide/playback.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/guide/playback.zh-CN.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/index.d.ts",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/llms.txt",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/manifest.json",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/pack.mjs",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Bones/guide/animate.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Bones/guide/animate.zh-CN.md",
+      "originRole": "First-party Egret Bones player distribution, types, guides and isolated consumer verification. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Bones/README.md",
+      "zh": "Bones/README.zh-CN.md"
+    },
+    {
+      "en": "Bones/guide/playback.md",
+      "zh": "Bones/guide/playback.zh-CN.md"
+    },
+    {
+      "en": "Bones/guide/animate.md",
+      "zh": "Bones/guide/animate.zh-CN.md"
+    }
+  ]
+}
