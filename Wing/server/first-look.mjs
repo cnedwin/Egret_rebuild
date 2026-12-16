@@ -86,7 +86,9 @@ export function firstLook({ label = '', intent = '', asset = false, edit = false
           'Keep the defining object legible from the main view AND a common turn. Verify the silhouette still reads when the accent is hidden. Show the specific condition the creator described through form. A change of color alone cannot convey damage, load or speed.',
           mode === '3d'
             ? 'Plan the actual play shot before modeling. Stage the important subjects together. Keep contact, direction and the anticipation pose clear from the play camera, including on the lower detail tier.\n' +
-              (edit ? 'Keep the original shot and its protected silhouette unless the requested change requires another.' : shotDesign)
+              (edit
+                ? 'Keep the original shot and its protected silhouette unless the requested change requires another.'
+                : shotDesign)
             : 'Plan the playable frame before drawing. Check the silhouettes together at sprite size. Leave room for the action and controls. Preserve edge clarity between poses.'
         ]),
     asset
