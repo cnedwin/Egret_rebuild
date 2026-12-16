@@ -10,6 +10,8 @@ on:
       - 'Wing/public/runtime/bones-player.mjs'
       - 'Wing/public/runtime/motionforge/pose.mjs'
       - 'Wing/server/motionforge/lib/pose.mjs'
+      - 'tools/motionforge/lib/pose.mjs'
+      - 'tools/motionforge/lib/atlas.mjs'
       - 'Wing/public/runtime/motionforge/atlas.mjs'
       - '.github/workflows/bones-release.yml'
       - '.github/workflows/npm-publish.yml'
@@ -49,7 +51,10 @@ jobs:
             test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
             git merge-base --is-ancestor "$commit" origin/main
           fi
-          cmp Wing/public/runtime/motionforge/pose.mjs Wing/server/motionforge/lib/pose.mjs
+          for file in pose.mjs atlas.mjs; do
+            cmp "tools/motionforge/lib/$file" "Wing/public/runtime/motionforge/$file"
+            cmp "tools/motionforge/lib/$file" "Wing/server/motionforge/lib/$file"
+          done
           node --test Wing/tests/egret-bones{,-controls}.test.mjs tests/repository/{publish-products,check-npm-next}.test.mjs
           node Bones/pack.mjs "$RUNNER_TEMP/release"
           cd "$RUNNER_TEMP/release"
