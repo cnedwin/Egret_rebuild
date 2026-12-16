@@ -476,17 +476,27 @@
     const livePreview = stage && window.parent !== window && !params.has('draft') && !params.has('rev') && !params.has('autoplay');
     // Other hosts (including EGS) reuse stage.html with a smaller asset set.
     // Only the workbench main iframe serves and needs this editor adapter.
-    const createEditorPreview3D = livePreview && (await import('./runtime/editor-preview-3d.mjs')).createEditorPreview3D;
+    let createEditorPreview3D;
+    if (livePreview) {
+      try {
+        ({ createEditorPreview3D } = await import('./runtime/editor-preview-3d.mjs'));
+      } catch (error) {
+        console.warn('3D preview scheduling unavailable. Continuing with live rendering.', error);
+      }
+    }
     let worldPreview;
     function connectWorldPreview() {
       const runtime = window.__wingController?.runtime;
-      if (livePreview && !worldPreview && runtime?.canRetainWorld) {
+      if (createEditorPreview3D && !worldPreview && runtime?.canRetainWorld) {
         worldPreview = runtime.editorPreview3D = createEditorPreview3D(runtime, window);
         window.addEventListener('resize', worldPreview.refresh);
         window.addEventListener('webglcontextrestored', worldPreview.refresh, true);
         window.addEventListener('pagehide', worldPreview.close);
         window.addEventListener('pageshow', worldPreview.refresh);
         window.addEventListener('focus', worldPreview.interact);
+        window.addEventListener('keydown', worldPreview.key, true);
+        window.addEventListener('keyup', worldPreview.key, true);
+        window.addEventListener('blur', worldPreview.blur);
         window.addEventListener('pointerenter', worldPreview.interact, true);
       }
     }

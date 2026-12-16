@@ -285,6 +285,18 @@ test('only the current main 3D view yields and a covered capture includes fresh 
   }
 });
 
+test('a missing editor adapter leaves the live game running', { skip }, async t => {
+  const { load, page } = await bridge(t);
+  let requested = false;
+  await page.route('**/runtime/editor-preview-3d.mjs', route => {
+    requested = true;
+    return route.abort();
+  });
+  const frame = await load('&wingStage=live&mode3d');
+  await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.renderer.info.frame > 2);
+  assert.ok(requested);
+});
+
 test('a static Retro layout redraws edits and captures, preserving play and custom frame policies', {
   skip
 }, async t => {

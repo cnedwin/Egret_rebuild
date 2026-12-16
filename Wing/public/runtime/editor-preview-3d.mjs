@@ -3,6 +3,8 @@
 // latter keep recording input and handling commands. Never change a game's quality,
 // time scale, controls, app loop or explicit pause. No work runs per frame in play.
 export function createEditorPreview3D(runtime, page) {
+  // The replay sample omits custom bindings and can trail a physical press.
+  const down = new Set();
   let held, pending, timer;
   let covered = false,
     writing = false,
@@ -62,6 +64,8 @@ export function createEditorPreview3D(runtime, page) {
       readers ||
       runtime.replaying ||
       writing ||
+      down.size ||
+      game?.pointer?.down ||
       (!approaching && page.document.hasFocus()) ||
       page.document.pointerLockElement ||
       game?.keys?.gamepad?.()
@@ -80,11 +84,21 @@ export function createEditorPreview3D(runtime, page) {
   return {
     refresh,
     edit,
+    key(event) {
+      if (!event.isTrusted) return;
+      if (event.type === 'keydown') {
+        down.add(event.code);
+        if (editing) endEdit();
+      } else down.delete(event.code);
+    },
+    blur() {
+      down.clear();
+    },
     approach() {
       // The OS transfers focus on click. Until then protect keyboard, drag,
       // pointer-lock and gamepad play even when the cursor crosses a button.
       const sample = runtime.currentRunInputs?.at(-1);
-      if (sample?.held?.length || sample?.pDown || runtime.rawGame?.pointer?.down) return;
+      if (sample?.held?.length || sample?.pDown) return;
       edit(false, true);
     },
     get retained() {
@@ -115,6 +129,7 @@ export function createEditorPreview3D(runtime, page) {
       };
     },
     close() {
+      down.clear();
       endEdit();
       show();
     }

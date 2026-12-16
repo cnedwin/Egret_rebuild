@@ -94,6 +94,18 @@ test('only a slow idle game yields to deliberate pointer travel over an editor c
   preview.approach();
   assert.equal(view.paused, false);
   runtime.currentRunInputs = [{ held: [] }];
+  const key = (type, code) => preview.key({ type, code, isTrusted: true });
+  key('keydown', 'KeyQ');
+  key('keydown', 'KeyR');
+  key('keyup', 'KeyQ');
+  preview.approach();
+  assert.equal(view.paused, false);
+  key('keyup', 'KeyR');
+  preview.approach();
+  assert.ok(view.paused);
+  key('keydown', 'KeyQ');
+  assert.equal(view.paused, false);
+  preview.blur();
   preview.approach();
   assert.ok(view.paused);
   assert.equal(timers.size, 1);
