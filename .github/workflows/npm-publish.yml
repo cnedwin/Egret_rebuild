@@ -205,7 +205,19 @@ jobs:
             migrate) names=("@egret/migrate") ;;
             *) exit 1 ;;
           esac
-          npm install --save-exact --ignore-scripts --no-audit --no-fund "${names[@]/%/@$VERSION}"
+          if [[ "$PRODUCT" == bones && "$VERSION" != *-* ]]; then
+            # Exercise the default install. Allow the public latest metadata to catch up with the archive.
+            for _ in {1..12}; do
+              if [[ "$(npm view @egret/bones dist-tags.latest --prefer-online --fetch-retries=0)" == "$VERSION" ]]; then
+                break
+              fi
+              sleep 10
+            done
+            npm install --save-exact --ignore-scripts --no-audit --no-fund --prefer-online @egret/bones
+            test "$(jq -er .sourceCommit node_modules/@egret/bones/package.json)" = "$SOURCE_COMMIT"
+          else
+            npm install --save-exact --ignore-scripts --no-audit --no-fund "${names[@]/%/@$VERSION}"
+          fi
           for name in "${names[@]}"; do
             # Read from the installed folder: a package's exports need not admit ./package.json.
             test "$(jq -r .version "node_modules/$name/package.json")" = "$VERSION"
