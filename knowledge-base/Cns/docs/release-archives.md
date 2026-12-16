@@ -4,7 +4,7 @@
 
 白鹭引擎 [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) 新增两款 AI 编码助手工具。可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) 建立可玩的游戏，或在现有项目中通过 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6) 查询接口。
 
-下表固定到 7.2.6 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.1.0/Wing/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.2.6 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.1.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.0/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) 从提交 [`ae9cdef4`](https://github.com/cnedwin/Egret_rebuild/commit/ae9cdef4c91847a6694d1d07277a66910f3e0c0b) 构建，共有 19 个发行附件。参见 [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49355899892) 安装检查和 [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49355922173) 浏览器合集检查。
 
@@ -111,7 +111,7 @@ RSDK 1.0.5、Egret Migrate 1.0.4 和 Egret Wing 0.9 也由 7.2.1 的同一源提
 
 ## 7.0.5 更新内容
 
-白鹭引擎 7.0.5 于 2026 年 12 月 1 日（UTC）完成 17 项发行附件、七个公共 npm 包和 GitHub Packages 浏览器合集的验证。RSDK 1.0.2 也在 GitHub Releases、公共 npm 和 GitHub Packages 完成验证。[7.0.5 源码](https://github.com/cnedwin/Egret_rebuild/commit/539382742202f4dabbf30e9400e1a7e5d63469eb) · [RSDK 1.0.2 源码](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) · [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) · [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)
+白鹭引擎 7.0.5 于 2026 年 12 月 1 日（UTC）完成 17 项发行附件、七个公共 npm 包和 GitHub Packages 浏览器合集的验证。RSDK 1.0.2 也在 GitHub Releases、公共 npm 和 GitHub Packages 完成验证。[7.0.5 源码](https://github.com/cnedwin/Egret_rebuild/commit/539382742202f4dabbf30e9400e1a7e5d63469eb) · [RSDK 1.0.2 源码](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) · [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) · [RSDK 1.0.1](https://www.npmjs.com/package/@egret/rsdk/v/1.0.1)
 
 - **共享 UI 与输入。** 浏览器 Play 与明确支持的便携原生宿主共用声明式视图会话、绘制器、裁剪及激活／焦点逻辑。保留现有浏览器入口，新增公共核心视图／会话入口和共享拖放运行时。确认、取消、滚动、重开及复用拖放辅助对象遵循同一所有权规则。[Play 指南](play.md) · [原生声明式视图](rsdk-native-declarative-views.md)
 - **World3D。** 方向光级联与点光源阴影规划使用共享的无 DOM 规划器；自定义着色器及后处理描述可明确提供原生 Metal 源码，并不在浏览器中启用 Metal 钩子，也不会隐式转换 GLSL／WGSL。内置水材质提供源码身份校验供有类型的原生渲染路径使用；浏览器 WebGPU 和 WebGL2 仍采用各自原渲染路径。[World3D 指南](world3d.md) · [阴影图集](rsdk-native-shadow-atlas-contract.md) · [显式 Metal 钩子](rsdk-native-metal-hooks.md)
@@ -126,7 +126,7 @@ RSDK 1.0.5、Egret Migrate 1.0.4 和 Egret Wing 0.9 也由 7.2.1 的同一源提
 - **Android 高级 World3D。** 可选 v8 Standard 透明混合、v9 声明式自定义片元着色钩子和 v10 单平面反射复用现有原生流式几何路径，分别有针对性的 Fold7 真机证据。它们并未覆盖任意浏览器着色器、完整 Water3D、通用实例化或完整后处理；iOS 和鸿蒙尚未验收 v8–10 可选能力。[便携 World3D](native-portable-project.md) · [片元着色配置](runtime-sdk-native-custom-fragment.md) · [平面反射](runtime-sdk-native-planar-reflection.md)
 - **原生平台服务。** Android 的有界网络配置扩展 HTTP 方法并提供明确的严格 WSS 重定向策略，已有本地 TLS 与 Fold7 真机证据。鸿蒙拒绝严格 WSS 而非静默接受重定向。真人在 Fold7 核对了原生中文文字输入和游戏听感，但这不代表完整键盘或音频设备矩阵通过。[网络接口](native-network-production.md) · [真机与真人检查](runtime-sdk-android-parity.md)
 
-独立版本的 [RSDK 1.0.1 构建工具包](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.1/knowledge-base/Cns/docs/rsdk-developer-preview.md) 保留其[历史发行标签](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1)和注册表分发包。仅安装下列浏览器包，不能直接制作 Android、iOS 或鸿蒙原生应用。[原生打包指南](rsdk-developer-preview.md)
+独立版本的 [RSDK 1.0.1 构建工具包](https://github.com/cnedwin/Egret_rebuild/blob/d8de6278bc4409427182c6eb4474c6d8e738221c/knowledge-base/Cns/docs/rsdk-developer-preview.md) 可从 npm 获取 [SDK](https://www.npmjs.com/package/@egret/rsdk/v/1.0.1) 和[构建工具](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.0.1)。仅安装下列浏览器包，不能直接制作 Android、iOS 或鸿蒙原生应用。[原生打包指南](rsdk-developer-preview.md)
 
 ## 7.0.3 更新内容
 
