@@ -51,7 +51,7 @@ const ROW = SHARED_VERTEX_BYTES_2D / 4,
 /** The height, in backing pixels, under which a triangle that turns the wrong way counts as collapsed. */
 const SLIVER_HEIGHT = 1 / 1024;
 // One polygon's represented corners. Packing is synchronous and calls no caller code, so the storage is shared.
-let corners = new Float32Array(64 * ROW);
+let fan = new Float32Array(64 * ROW);
 const address = (value: string): number => (value === 'repeat' ? 1 : value === 'mirror-repeat' ? 2 : 0);
 /** The region table of one frame. Every region is written, whether or not a draw of the frame uses it. */
 export function packSharedRegions2D(frame: PreparedSharedFrame2D['frame']): Uint32Array<ArrayBuffer> {
@@ -350,8 +350,13 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
       const uvDomain = sharedUVDomain(draw, frame);
       for (const polygon of draw.polygons) {
         const count = polygon.length;
-        if (count * ROW > corners.length) corners = new Float32Array(count * ROW);
-        for (let i = 0, o = 0; i < count; i++, o += ROW) {
+        // The common three-corner fan already has final row order. Store and qualify it in place.
+        // A collapsed or refused triangle never advances used, so its rows cannot enter a draw.
+        const direct = count === 3;
+        if (!direct && count * ROW > fan.length) fan = new Float32Array(count * ROW);
+        const corners = direct ? rows : fan,
+          start = direct ? used : 0;
+        for (let i = 0, o = start; i < count; i++, o += ROW) {
           const p = polygon[i]!;
           // A typed store rounds to f32 exactly as Math.fround does.
           corners[o] = p.x;
@@ -391,13 +396,13 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
           if (uvDomain !== undefined) qualifySharedUVIn(corners[o + 2]!, corners[o + 3]!, uvDomain);
         }
         for (let i = 1; i + 1 < count; i++) {
-          const b = i * ROW,
+          const b = start + i * ROW,
             c = b + ROW;
           // Preparation normalizes clockwise backing-space polygons. A
           // represented reversal refuses; a represented collapse stays a barrier.
           const sign = packedOrientation(
-            corners[0]!,
-            corners[1]!,
+            corners[start]!,
+            corners[start + 1]!,
             corners[b]!,
             corners[b + 1]!,
             corners[c]!,
@@ -411,21 +416,22 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
             // corner of a turned rectangle all but touches the edge of the view and its two crossings of that edge
             // land a rounding error apart. It covers nothing, so it is left out like a collapse; a reversal with
             // any body to it still refuses.
-            const ux = corners[b]! - corners[0]!,
-              uy = corners[b + 1]! - corners[1]!,
-              vx = corners[c]! - corners[0]!,
-              vy = corners[c + 1]! - corners[1]!,
+            const ux = corners[b]! - corners[start]!,
+              uy = corners[b + 1]! - corners[start + 1]!,
+              vx = corners[c]! - corners[start]!,
+              vy = corners[c + 1]! - corners[start + 1]!,
               wx = vx - ux,
               wy = vy - uy;
             const longest = Math.sqrt(Math.max(ux * ux + uy * uy, vx * vx + vy * vy, wx * wx + wy * wy));
             if (!(Math.abs(ux * vy - uy * vx) <= longest * SLIVER_HEIGHT)) sharedFailure('precision');
             continue;
           }
-          for (let k = 0; k < ROW; k++) {
-            rows[used + k] = corners[k]!;
-            rows[used + ROW + k] = corners[b + k]!;
-            rows[used + 2 * ROW + k] = corners[c + k]!;
-          }
+          if (!direct)
+            for (let k = 0; k < ROW; k++) {
+              rows[used + k] = corners[k]!;
+              rows[used + ROW + k] = corners[b + k]!;
+              rows[used + 2 * ROW + k] = corners[c + k]!;
+            }
           used += 3 * ROW;
           vertices += 3;
         }

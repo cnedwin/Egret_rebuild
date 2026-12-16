@@ -7,7 +7,10 @@ import test from 'node:test';
 import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
-import { prepareSharedDraws2D } from '../../packages/engine/dist/rendering/prepareSharedDraws2D.js';
+import {
+  prepareSharedDraws2D,
+  prepareSharedDrawsForSubmission2D
+} from '../../packages/engine/dist/rendering/prepareSharedDraws2D.js';
 import { packSharedDraws2D } from '../../packages/engine/dist/rendering/packSharedDraws2D.js';
 import { Preparation } from '../../packages/engine/dist/rendering/prepareRectangles2D.js';
 import { TexturedPreparationBudget2D } from '../../packages/engine/dist/rendering/texturedPreparationBudget2D.js';
@@ -83,7 +86,9 @@ async function withFrame(specs, body, parentFor = engine => engine.stage) {
   }
 }
 const prep = (frame, limits = LIMITS, engineOwned = false) =>
-  prepareSharedDraws2D(frame, SIZE.width, SIZE.height, limits, undefined, engineOwned);
+  engineOwned === 'submission'
+    ? prepareSharedDrawsForSubmission2D(frame, SIZE.width, SIZE.height, limits)
+    : prepareSharedDraws2D(frame, SIZE.width, SIZE.height, limits, undefined, engineOwned);
 const reason = run => {
   try {
     run();
@@ -586,4 +591,67 @@ test('SAT06 contained spans across partial clips preserve packed attributes and 
       return parent;
     }
   );
+});
+
+test('SAT07 indexed submission places a shared corner once per draw while charging both triangles', async () => {
+  const indices = [0, 1, 3, 3, 2, 0];
+  await withFrame(
+    [
+      { indices, transform: { x: 20, y: 12, scaleX: 0.68, scaleY: 0.68 } },
+      { indices, transform: { x: 20, y: 12, scaleX: -0.68, scaleY: 0.68 } }
+    ],
+    frame => {
+      for (const pixelRatio of [1, 1.5, 16 / 9]) {
+        const limits = { ...LIMITS, pixelRatio };
+        const submitted = prepareSharedDrawsForSubmission2D(frame, SIZE.width, SIZE.height, limits);
+        const [left, right] = submitted.entries.filter(entry => entry.kind === 'draw').map(entry => entry.polygons);
+        assert.equal(left[0][0], left[1][2]);
+        assert.equal(left[0][2], left[1][0]);
+        assert.equal(right[0][0], right[1][2]);
+        assert.equal(right[0][2], right[1][0]);
+        assert.notEqual(left[0][0], right[0][2]);
+        assert.deepEqual(submitted.budget.snapshot(), {
+          sourceTrianglesCharged: 4,
+          preparedVerticesCharged: 12,
+          predicatesCharged: 2 * 9 + 4 * 54,
+          tupleComparisonsCharged: 4 * 54
+        });
+        assert.deepEqual(outcome(frame, limits, 'submission'), outcome(frame, limits));
+      }
+    },
+    (engine, scope) => {
+      const world = engine.stage.addChild(scope.use(new egret.Sprite()));
+      world.clipRect = { x: 0, y: 0, width: 48, height: 32 };
+      return world;
+    }
+  );
+});
+
+test('SAT08 a paid prefix leaves the first cut, collapse or refusal and every prior charge unchanged', async t => {
+  let ledger;
+  const admit = TexturedPreparationBudget2D.prototype.admitSourceTriangles;
+  t.mock.method(TexturedPreparationBudget2D.prototype, 'admitSourceTriangles', function (count) {
+    ledger = this;
+    return admit.call(this, count);
+  });
+  for (const spec of [
+    {},
+    { positions: [0, 0, 10, 0, 0, 8, 110, 15] },
+    { positions: [0, 0, 10, 0, 0, 8, 5, 4] },
+    { positions: [0, 0, 10, 0, 0, 8, 2 ** 20, 8], transform: { scaleX: 2 } },
+    { uvs: [0, 0, 1, 0, 0, 1, 131073, 1] }
+  ])
+    await withFrame([spec], frame => {
+      const run = (limits, mode) => {
+        ledger = undefined;
+        const result = outcome(frame, limits, mode);
+        return { result, ledger: ledger.snapshot() };
+      };
+      // A contained triangle and no authored clip: 30 predicates and 30 comparisons.
+      const checks = [LIMITS];
+      for (const key of ['maxClipEdgeTests', 'maxTupleComparisons'])
+        for (const limit of [1, 29, 30, 31, 59, 60, 61, 62]) checks.push({ ...LIMITS, [key]: limit });
+      for (const limit of [2, 3, 5, 6]) checks.push({ ...LIMITS, maxPreparedVertices: limit });
+      for (const limits of checks) assert.deepEqual(run(limits, 'submission'), run(limits, false));
+    });
 });

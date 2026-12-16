@@ -8,6 +8,7 @@ import {
   planSharedWebGL2Arenas,
   checkSharedWebGL2ArenaCapacity,
   packSharedWebGL2Vertices,
+  SharedWebGL2VertexUpload,
   packSharedWebGL2Uniforms,
   packSharedWebGL2RegionTable
 } from '../../packages/engine/dist/web/webgl2/sharedWebGL2Arena.js';
@@ -414,4 +415,41 @@ test('UNIT GLP10 each buffer of a record is one block: rows one after another, b
   assert.equal(packSharedWebGL2RegionTable(one.regionTable), one.regionTable.windows[0].data);
   // The draws' own arrays are not written.
   assert.deepEqual([...draws[1].uniform], Array(128).fill(9));
+});
+
+test('Immediate vertex uploads reuse bounded storage, never the staged or single-draw rows', () => {
+  const upload = new SharedWebGL2VertexUpload();
+  const large = planSharedWebGL2Arenas([draw(9, 3), draw(6, 5)], 256);
+  const small = planSharedWebGL2Arenas([draw(3, 8), draw(3, 9)], 256);
+  const staged = packSharedWebGL2Vertices(large);
+  let first;
+  upload.write(large, data => {
+    first = data.buffer;
+    assert.notEqual(first, staged.buffer);
+    upload.write(small, inner => {
+      assert.notEqual(inner.buffer, first);
+      assert.deepEqual(inner, packSharedWebGL2Vertices(small));
+    });
+    assert.deepEqual(data, staged);
+  });
+  assert.throws(
+    () =>
+      upload.write(large, () => {
+        throw Error('lost');
+      }),
+    /lost/
+  );
+  upload.write(small, data => {
+    assert.equal(data.buffer, first);
+    assert.equal(data.byteLength, small.vertexBytes);
+    assert.deepEqual(data, packSharedWebGL2Vertices(small));
+  });
+  const one = draw(3);
+  upload.write(planSharedWebGL2Arenas([one], 256), data => assert.equal(data, one.data));
+  const huge = planSharedWebGL2Arenas([draw(30000), draw(30000)], 256);
+  upload.write(huge, data => assert.equal(data.byteLength, huge.vertexBytes));
+  upload.write(large, data => assert.equal(data.buffer, first));
+  upload.clear();
+  upload.write(large, data => assert.notEqual(data.buffer, first));
+  assert.deepEqual(staged, packSharedWebGL2Vertices(large));
 });

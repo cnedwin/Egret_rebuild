@@ -70,6 +70,11 @@ export interface BonesTransform {
   shearX: number;
   shearY: number;
 }
+/** Immutable identity for one compiled attachment. Each buffers() call returns private copies. */
+export interface BonesBinding {
+  readonly bytes: number;
+  buffers(): { influences: Float32Array; uvs: Float32Array; triangles: Uint16Array };
+}
 export interface BonesPose {
   bones: (BonesTransform & { a: number; b: number; c: number; d: number; worldX: number; worldY: number })[];
   draws: {
@@ -78,6 +83,8 @@ export interface BonesPose {
     type: 'region' | 'mesh';
     page: number;
     vertexCount: number;
+    /** Available on eligible renderPose draws. Always allow CPU fallback. */
+    readonly binding?: BonesBinding;
     /** Skeleton coordinates are y-up. Atlas UVs are v-down. */
     positions: Float32Array;
     uvs: Float32Array;
@@ -119,6 +126,8 @@ export interface BonesRig {
   events(query: { animation: string; from: number; to: number; loop?: boolean }): BonesTimedMarker[];
   canSetAttachment(slot: string, key?: string | null, skin?: string): boolean;
   pose(options?: BonesPoseOptions): BonesPose;
+  /** Request optional single-bone region bindings. Reading positions expands the CPU vertices. */
+  renderPose(options?: BonesPoseOptions, upload?: { regionBindings?: boolean }): BonesPose;
 }
 export interface BonesTimedMarker extends BonesMarker {
   time: number;
@@ -142,3 +151,16 @@ export interface BonesPlayer extends BonesControls {
 }
 export function createBonesRig(skeleton: unknown, atlasText: string): BonesRig;
 export function createBonesPlayer(rig: BonesRig): BonesPlayer;
+
+/** For players of one compiled rig. Geometry must be immutable and independent of the actor. */
+export interface BonesPoseCache<T> {
+  sample(actor: BonesPlayer): T;
+  stats(): { hits: number; misses: number; bypasses: number; size: number };
+  clear(): void;
+}
+/** Use a pure builder returning frozen shared geometry. Capacity is an integer from 1 to 32. */
+export function createBonesPoseCache<T extends { readonly logicalByteLength: number }>(
+  rig: BonesRig,
+  build: (pose: BonesPose) => T,
+  options?: { capacity?: number }
+): BonesPoseCache<T>;
