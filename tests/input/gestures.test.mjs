@@ -306,6 +306,93 @@ test('GE07 only the primary mouse button makes gestures; a still right press is 
     );
   }));
 
+// Break caught: a second pinch measured from where the finger that stayed was when the first pinch ended, a pinch that
+// does not follow that finger, or that finger alone told as a drag, a swipe, a long press or a tap.
+test('GE08 the finger that stays after a pinch makes the next pinch from where it is, and alone makes nothing', () =>
+  fixture(({ engine, scope, pad, input, finger }) => {
+    const pinches = [],
+      others = [];
+    createGestures({
+      engine,
+      scope,
+      input,
+      target: pad,
+      onPinch: pinch =>
+        pinches.push([
+          pinch.phase,
+          Number(pinch.scale.toFixed(3)),
+          Number(pinch.rotation.toFixed(1)),
+          pinch.x,
+          pinch.y
+        ]),
+      onDrag: drag => others.push(['drag', drag.phase]),
+      onSwipe: () => others.push(['swipe']),
+      onHold: () => others.push(['hold']),
+      onTap: () => others.push(['tap'])
+    });
+    let now = 0;
+    const run = seconds => {
+      for (const end = now + seconds; now < end - 1e-9; ) engine.advanceTime((now = Math.min(end, now + 0.1)));
+    };
+    engine.advanceTime(0);
+    // The first pinch ends when the second finger lifts; the first finger stays down.
+    const a = finger(1, 40, 100, 0),
+      b = finger(2, 140, 100, 10);
+    b.move(160, 100, 20);
+    b.up(160, 100, 30);
+    assert.deepEqual(pinches, [
+      ['start', 1, 0, 90, 100],
+      ['move', 1.2, 0, 100, 100],
+      ['end', 1.2, 0, 100, 100]
+    ]);
+    pinches.length = 0;
+    // Alone it moves well past the slop and rests past the long-press time: it is no drag and no long press.
+    a.move(20, 100, 40);
+    run(0.8);
+    assert.deepEqual([pinches, others], [[], []], 'the finger that stayed makes nothing alone');
+    // A new second finger: the pinch starts from where the first finger is now, 20, not from where the first pinch
+    // left it, 40.
+    const c = finger(3, 120, 100, 900);
+    assert.deepEqual(pinches, [['start', 1, 0, 70, 100]], 'measured from where both fingers are now');
+    // And it follows the finger that stayed as well as the new one.
+    a.move(0, 100, 910);
+    c.move(0, 220, 920);
+    c.up(0, 220, 930);
+    assert.deepEqual(pinches, [
+      ['start', 1, 0, 70, 100],
+      ['move', 1.2, 0, 60, 100],
+      ['move', 1.2, 90, 0, 160],
+      ['end', 1.2, 90, 0, 160]
+    ]);
+    pinches.length = 0;
+    // After the second pinch it is done again: a long move, a rest and a lift are no drag, swipe, long press or tap.
+    a.move(100, 100, 940);
+    run(0.8);
+    a.up(100, 100, 1800);
+    assert.deepEqual([pinches, others], [[], []], 'done again after the second pinch');
+    // The other way round: the first finger lifts, the second stays, and it is the one that lifts from the next pinch.
+    const d = finger(4, 40, 100, 2000),
+      e = finger(5, 140, 100, 2010);
+    d.up(40, 100, 2020);
+    e.move(190, 100, 2030);
+    const f = finger(6, 90, 100, 2040);
+    e.move(240, 100, 2050);
+    e.up(240, 100, 2060);
+    f.move(10, 100, 2070);
+    f.up(10, 100, 2080);
+    assert.deepEqual(pinches, [
+      ['start', 1, 0, 90, 100],
+      ['end', 1, 0, 90, 100],
+      ['start', 1, 0, 140, 100],
+      ['move', 1.5, 0, 165, 100],
+      ['end', 1.5, 0, 165, 100]
+    ]);
+    assert.deepEqual(others, []);
+    // Nothing is left over: a finger alone taps as before.
+    finger(7, 30, 30, 3000).up(30, 30, 3040);
+    assert.deepEqual(others, [['tap']]);
+  }));
+
 test('drag owner cannot be ended by a second source contact and retires a removed source ghost', () =>
   fixture(({ engine, scope, input, finger }) => {
     assert.equal(createDragAndDrop, gameDragRuntime.createDragAndDrop);
