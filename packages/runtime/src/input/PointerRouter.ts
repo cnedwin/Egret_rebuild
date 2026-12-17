@@ -197,8 +197,11 @@ export function createPointerRouter<T extends object>(options: PointerRouterOpti
       checking.delete(target);
     }
   }
+  // A contact belongs to the target its begin was routed to and, while it is captured, to its capture target.
+  // What a released contact was last over is only where its latest event went: that target may leave the scene
+  // without ending the contact.
   function valid(entry: Entry<T>): boolean {
-    const targets = new Set([entry.owner, entry.captured ? entry.captureTarget : entry.lastTarget]);
+    const targets = new Set([entry.owner, entry.captured ? entry.captureTarget : undefined]);
     for (const target of targets) {
       if (target !== undefined && !isEligible(target)) return false;
       if (!alive(entry)) return false;
@@ -217,7 +220,9 @@ export function createPointerRouter<T extends object>(options: PointerRouterOpti
   }
   function cancelEntry(entry: Entry<T>, reason: PointerCancelReason): boolean {
     if (!alive(entry)) return false;
-    const target = valid(entry) ? (entry.captured ? entry.captureTarget : entry.lastTarget) : undefined;
+    let target = valid(entry) ? (entry.captured ? entry.captureTarget : entry.lastTarget) : undefined;
+    // A released contact names what it was last over only while that target can still be told.
+    if (target !== undefined && !entry.captured && target !== entry.owner && !isEligible(target)) target = undefined;
     if (!alive(entry)) return false;
     const contact = snapshot(entry.session, entry.contact);
     remove(entry);

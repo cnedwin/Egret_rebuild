@@ -358,6 +358,80 @@ test('M3 pointer UNIT a callback invalidating another contact cannot strand that
   router.dispose();
 });
 
+test('M3 pointer UNIT a contact that began on nothing is not owned by a target it passes over', () => {
+  for (const when of ['between samples', 'in its own move']) {
+    const bubble = { name: 'bubble', live: true },
+      trace = [];
+    const router = createPointerRouter({
+      pick: x => (x >= 10 && x < 20 && bubble.live ? bubble : undefined),
+      eligible: target => target.live,
+      dispatch(kind, contact, target, reason) {
+        trace.push([kind, target?.name ?? null, reason ?? null]);
+        // A collected thing leaves the scene from inside the listener the contact reached it with.
+        if (when === 'in its own move' && target === bubble) bubble.live = false;
+      }
+    });
+    const session = router.begin(sample(1, { globalX: 0 }));
+    assert.equal(router.move(session, update({ globalX: 15 })), true, when);
+    bubble.live = false;
+    router.sync();
+    assert.equal(router.contacts.length, 1, when);
+    assert.equal(router.move(session, update({ globalX: 25 })), true, when);
+    assert.equal(router.end(session, update({ globalX: 30, buttons: 0 })), true, when);
+    assert.deepEqual(
+      trace,
+      [
+        ['begin', null, null],
+        ['move', 'bubble', null],
+        ['move', null, null],
+        ['end', null, null]
+      ],
+      when
+    );
+    router.dispose();
+  }
+});
+
+test('M3 pointer UNIT a released contact outlives what it passes over and is cancelled with its owner', () => {
+  const { router, a, b, trace } = fixture();
+  const session = router.begin(sample(1));
+  assert.equal(router.releaseCapture(session), true);
+  assert.equal(router.move(session, update({ globalX: 20 })), true);
+  b.live = false;
+  router.sync();
+  // The node it merely passed over is gone; the node its begin was routed to still owns it.
+  assert.equal(router.contacts.length, 1);
+  assert.equal(router.move(session, update({ globalX: 4 })), true);
+  assert.equal(router.move(session, update({ globalX: 20 })), true);
+  a.live = false;
+  router.sync();
+  assert.deepEqual(
+    trace.map(row => row.slice(0, 4)),
+    [
+      ['begin', 1, 'a', null],
+      ['move', 1, 'b', null],
+      ['move', 1, 'a', null],
+      ['move', 1, null, null],
+      ['cancel', 1, null, 'owner']
+    ]
+  );
+  assert.equal(router.contacts.length, 0);
+});
+
+test('M3 pointer UNIT a cancel names what a released contact was last over only while that can be told', () => {
+  for (const live of [true, false]) {
+    const { router, b, trace } = fixture();
+    const session = router.begin(sample(1));
+    router.releaseCapture(session);
+    router.move(session, update({ globalX: 20 }));
+    b.live = live;
+    assert.equal(router.cancel(session, 'pointercancel'), true);
+    assert.deepEqual(trace.at(-1).slice(0, 4), ['cancel', 1, live ? 'b' : null, 'pointercancel']);
+    assert.equal(router.state, 'active');
+    router.dispose();
+  }
+});
+
 test('M3 pointer UNIT later cancellation callbacks recheck contacts already inspected by sync', () => {
   let firstTarget;
   const { router, a, b, trace } = fixture({
