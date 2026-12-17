@@ -153,7 +153,7 @@ const wanted = bundle.entries('hero', quality).map(entry => entry.name);
 const files = await bundle.read(wanted);
 ```
 
-文件由 12 字节的文件头、记录名称、偏移、大小、类型、标签和校验值的 JSON 索引，以及依次排列的各条目组成，每个条目从 4 字节的整数倍处开始。打开时先请求前 64 KB，索引更长时再请求一次。`read` 取回指定条目，相距不到 64 KB 的条目合并为一次请求，并逐个按索引校验。`bundle.ranged` 说明服务器是否响应了范围请求，`bundle.transferred` 给出已传输的字节数。游戏手头已有字节时，可用 `readAssetBundleIndex`、`sliceAssetBundle` 和 `planAssetBundleRanges` 做同样的处理。
+文件由 12 字节的文件头、记录名称、偏移、大小、类型、标签和校验值的 JSON 索引，以及依次排列的各条目组成，每个条目从 4 字节的整数倍处开始。打开时先请求前 64 KB，索引更长时再请求一次，范围恰为文件头和索引。较小的包会使这次回答提前结束；只要回答已包含完整索引就接受，即使响应没有可读的 `Content-Range`（例如不暴露该头的跨源服务器）。空条目直接给出空字节，不发请求。`read` 取回指定条目，相距不到 64 KB 的条目合并为一次请求，并逐个按索引校验。`bundle.ranged` 说明服务器是否响应了范围请求，`bundle.transferred` 给出已传输的字节数。游戏手头已有字节时，可用 `readAssetBundleIndex`、`sliceAssetBundle` 和 `planAssetBundleRanges` 做同样的处理。
 
 ## 按画质选择模型
 
