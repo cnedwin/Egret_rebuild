@@ -8,6 +8,11 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/server/retro-motion-inspection.mjs",
+      "originRole": "First-party Wing. Whole-body pose selection and validation of bounded edits to saved animation keys. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/server/retro-rig-design.mjs",
       "originRole": "First-party Wing. Validated, cancellable proposals for layered vector characters. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -15,6 +20,11 @@
     {
       "path": "Wing/server/rig-craft.mjs",
       "originRole": "First-party Wing. Procedural feather layers, weighted tips and secondary motion for editable rigs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rig-freehand.mjs",
+      "originRole": "First-party Wing. Creative direction and contact checks for original, free-form Bones characters. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {
@@ -71,6 +81,11 @@
     {
       "path": "Wing/src/retro-rig-human.worker.mjs",
       "originRole": "First-party Wing. Offline character preview isolated from editor input. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/retro-strike-check.ts",
+      "originRole": "First-party Wing. Rehearsal hints for the reach and ground contact of a strike. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {
