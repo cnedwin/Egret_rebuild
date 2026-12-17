@@ -219,6 +219,7 @@ export class Geometry3D extends Resource3D {
       }
     }
     this.#morphTargets = targets.map(target => Object.freeze({ ...target }));
+    this.invalidateBounds();
     this.#layoutVersion++;
     this.touch();
     return this;

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-morph-bounds.json",
+      "originRole": "First-party work. Bilingual changelog entry for World3D geometry bounds after morph targets are set. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

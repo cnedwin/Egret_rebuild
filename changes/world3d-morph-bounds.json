@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "World3D bounds follow morph targets set later",
+    "body": "Geometry3D.setMorphTargets now finds the geometry's bounds again. A mesh whose morph targets are set after its bounds were first read, for example after a frame was drawn, is no longer culled by the earlier, smaller bounds."
+  },
+  "zh": {
+    "title": "World3D 包围盒随后设置的形变目标更新",
+    "body": "Geometry3D.setMorphTargets 现在会重新计算几何体的包围盒。包围盒已被读取（例如已绘制过一帧）后才设置形变目标的网格，不再按此前较小的包围盒被剔除。"
+  }
+}
