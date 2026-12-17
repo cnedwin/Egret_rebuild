@@ -4,6 +4,8 @@ import test from 'node:test';
 import * as spine from '../public/vendor/spine/spine-core-4.3.13.min.mjs';
 import { applyPose, at, editTrack, localDelta, readableRig, sampleTime, tracksOf } from '../src/retro-rig-model.ts';
 
+import { inspectStrike } from '../src/retro-strike-check.ts';
+
 const cursor = { clip: 'idle', bone: 'arm', channel: 'rotate', time: 0.5 };
 const bones = [{ name: 'root' }, { name: 'arm', parent: 'root', rotation: 5, x: 10, scaleX: 2 }];
 
@@ -149,4 +151,25 @@ test('deleting an inserted key restores the original attack curve, even across a
       assert.ok(Math.abs(pose(original, t).rotation - pose(restored, t).rotation) < 1e-4);
     }
   }
+});
+
+test('ground contact hints follow deformed mesh edges and remain advisory', () => {
+  function player(gap) {
+    return {
+      animations: [{ name: 'attack', duration: 2 }],
+      pose({ time }) {
+        const y = gap + 80 * Math.abs(time - 1);
+        return {
+          draws: [
+            { slot: 'foreleg_l', positions: new Float32Array([10, 0, 10, 150]) },
+            { slot: 'claw_r', positions: new Float32Array([0, y, 100, y + 25]) }
+          ]
+        };
+      }
+    };
+  }
+  assert.equal(inspectStrike(player(32)).at, 0.5);
+  assert.equal(inspectStrike(player(0)), undefined);
+  assert.equal(inspectStrike({ animations: [] }), undefined);
+  assert.match(inspectStrike({ ...player(0), pose: () => ({ draws: [] }) }).note, /手动/);
 });

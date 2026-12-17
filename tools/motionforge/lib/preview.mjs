@@ -139,7 +139,30 @@ function frameBounds() {
   const y = info.y == null && y1 > y0 ? (y0 + y1) / 2 : (info.y ?? 0) + (info.height ?? 0) / 2;
   return { x, y, width, height };
 }
-const bounds = frameBounds();
+const setup = frameBounds();
+// A folded wing or a trailing ribbon can extend far beyond the resting art.
+// Select a stable frame once per action. Sampling never advances the player,
+// and idle frames, scrubbing and mirror changes reuse the result.
+let framedClip, framedSkin, framedBounds;
+function actionBounds() {
+  if (!nativeBones || !(clip.duration > 0)) return setup;
+  if (framedClip === clip && framedSkin === skin.value) return framedBounds;
+  let left = setup.x - setup.width / 2, right = left + setup.width;
+  let bottom = setup.y - setup.height / 2, top = bottom + setup.height;
+  for (let i = 0; i <= 24; i++) {
+    const pose = rig.pose({animation:clip.name,time:clip.duration*i/24,skin:skin.value || undefined});
+    for (const {positions:p} of pose.draws) {
+      for (let j = 0; j < p.length; j += 2) {
+        left = Math.min(left,p[j]); right = Math.max(right,p[j]);
+        bottom = Math.min(bottom,p[j+1]); top = Math.max(top,p[j+1]);
+      }
+    }
+  }
+  framedClip = clip;
+  framedSkin = skin.value;
+  framedBounds = { x:(left+right)/2, y:(bottom+top)/2, width:right-left, height:top-bottom };
+  return framedBounds;
+}
 // Tint the UV footprint, not the whole atlas for every triangle. Most sprites
 // are white with straight alpha and use the original image without a readback.
 // Cache by crop and 8-bit tint, bounded even for animated color timelines.
@@ -201,7 +224,8 @@ function draw() {
     pose = rig.pose(options);
   }
   const w = canvas.width, h = canvas.height;
-  const fit = Math.min(w / Math.max(1, bounds.width * 1.3), h / Math.max(1, bounds.height * 1.3)) * ui('zoom').value / 100;
+  const bounds = actionBounds(), margin = nativeBones && clip.duration > 0 ? 1.1 : 1.3;
+  const fit = Math.min(w / Math.max(1, bounds.width * margin), h / Math.max(1, bounds.height * margin)) * ui('zoom').value / 100;
   context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h);
   const cx = w / 2 - bounds.x * fit * (ui('mirror').checked ? -1 : 1), cy = h / 2 + bounds.y * fit;
   const sx = fit * (ui('mirror').checked ? -1 : 1), sy = -fit;

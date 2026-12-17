@@ -56,10 +56,12 @@ type Props = {
   memory?: { rig?: RigCheckpoint };
   projectId: string;
   projectKey: string;
+  stage?: { width: number; height: number };
   onUseSlot?: (slotId: string, code: string) => void;
   slots: Slot[];
   isTemplate: boolean;
   initialSlotId?: string;
+  rigBrief?: string;
   onContext?: (summary: string) => void;
   onSaved: (result: Saved) => void;
   onState: (dirty: boolean, busy: boolean) => void;
@@ -147,9 +149,11 @@ function RigProject({
   projectId,
   projectKey,
   onUseSlot,
+  stage,
   slots,
   isTemplate,
   initialSlotId,
+  rigBrief,
   onSaved,
   onState,
   onContext
@@ -168,7 +172,7 @@ function RigProject({
       !s.bonesMeta
   );
   const first = usable.find(s => s.id === memory?.rig?.slotId) ?? usable.find(s => s.id === initialSlotId) ?? usable[0];
-  const [slot, setSlot] = useState(first?.id ?? '');
+  const [slot, setSlot] = useState(rigBrief === undefined ? (first?.id ?? '') : '');
   const [source, setSource] = useState<Loaded | null>(null);
   const [skin, setSkin] = useState('');
   const [listen, setListen] = useState(false);
@@ -363,7 +367,7 @@ function RigProject({
               data-testid="retro-use-slot"
               disabled={busy || dirty}
               title={dirty ? '先保存动画' : '在源代码编辑器中插入当前槽位的角色代码'}
-              onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId, skin, !!hasEvents && listen))}
+              onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId, skin, !!hasEvents && listen, stage))}
             >
               用于场景
             </button>
@@ -418,6 +422,8 @@ function RigProject({
           projectId={projectId}
           projectKey={projectKey}
           empty={empty}
+          initialPrompt={rigBrief}
+          initialTarget={rigBrief !== undefined ? initialSlotId : undefined}
           busy={busy}
           create={(target, body) => void send(target, body)}
         />
@@ -818,9 +824,13 @@ function RigEditor({
     const rig = editRig({ ...doc, animations: data }, command);
     rig.animations[draft.name] = draft.animation;
     const tracks = draft.animation.bones ?? {};
-    const axis = draft.reference
-      ? 'rotate'
-      : channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
+    const finding = draft.diagnosis?.findings.find(item => item.edits.length);
+    const first = finding?.edits[0];
+    const axis = first
+      ? first.channel
+      : draft.reference
+        ? 'rotate'
+        : channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
     if (!axis) throw Error('当前骨骼没有得到有效的动作，请重试。');
     remember(snapshot);
     resetClipTools();
@@ -829,7 +839,12 @@ function RigEditor({
       data: rig.animations,
       rig,
       commands: [command],
-      cursor: { clip: draft.name, bone, channel: axis, time: 0 }
+      cursor: {
+        clip: draft.name,
+        bone: finding?.bone ?? bone,
+        channel: axis,
+        time: first && finding ? (tracks[finding.bone]?.[axis]?.[first.key]?.time ?? 0) : 0
+      }
     });
     const review = draft.review;
     const note = review?.issues[0];

@@ -312,7 +312,7 @@ export async function forgeCharacter(
   if (!native) document._wingSpineMeta = meta;
   const file = stem + (native ? '.bones.json' : '.spine.json');
   files.set(stem + '.atlas', atlasText);
-  files.set(stem + '-preview.png', encodePng(thumbnail(character.source, 160)));
+  files.set(stem + '-preview.png', encodePng(thumbnail(character.source, native && artwork ? 512 : 160)));
   const text = JSON.stringify(document, null, 2) + '\n';
   if (native && Buffer.byteLength(text) > 8 * 1024 * 1024) throw new Error('骨骼文件超过 8 MiB，请减少网格或关键帧。');
   files.set(file, text);

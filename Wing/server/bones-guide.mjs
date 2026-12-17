@@ -121,9 +121,9 @@ export const bonesGuide = {
     read: 'GET /retro-rig?slotId=hero',
     create: {
       design:
-        'With explicit approval POST /retro-rig-design with {prompt}. The configured model receives only the description. In Retro, review the assembled artwork, bone count and clip names before confirming. Inspect the hierarchy and play the clips after saving. A proposal never writes a slot.',
+        'With explicit approval POST /retro-rig-design with {prompt,quality:"studio"} for freehand illustration. For a phoenix or western dragon, quality:"directed" uses a local rig and model-directed colors and movement. The directed dragon returns dragonDirection for the bundled renderer. Only the description goes to the selected model. Describe anatomy, materials and the gameplay actions. Count articulated layers, flexible tips and the root. In freehand results inspect review.authored and review.supplied separately. Check review.adjustments, warnings and spots. Rehearse the specified action at game scale and inspect the grip, footfalls and strike contact before confirming. Use fitRig:"contain" with wing.slot2d to center the initial idle pose inside its slot. A proposal never writes a slot.',
       local:
-        'Local creation offers a human, a western dragon and a wolf. In the editor select the intended silhouette. For the human generator only, POST /retro-rig with {create:true,baseRig:"human",prompt:"red knight"}. A prompt alone cannot rig an arbitrary creature.',
+        'Local creation offers a human, a western dragon, a wolf and a phoenix. In the editor select the intended silhouette. For the human generator only, POST /retro-rig with {create:true,baseRig:"human",prompt:"red knight"}. A prompt alone cannot rig an arbitrary creature.',
       custom:
         'For authored anatomy use a layered illustration or a character archive. The single-image joint estimator expects a front-facing standing person.'
     },
@@ -149,15 +149,17 @@ export const bonesGuide = {
         prompt: 'Anticipate, nod twice and settle with feet planted.'
       },
       visual: {
+        inspect:
+          'For a full-body check add inspect:true to BOTH requests. No need to preselect the failing joint. The approved 8 poses include projected joint coordinates, occlusion estimates and a bounded list of existing keys. Report diagnosis.findings with frame, seconds, bone and reason. Treat unchanged as a final report, never retry automatically or create a copy. Otherwise inspect the copy and factor (1 or 0.5). Only interior rotate, translatex and translatey keys and adjoining curve handles may change. Timing edits are restricted to rhythm findings. Events and artwork stay intact.',
         preview:
           'Use mode "ai", reference set to the saved clip name, its duration in seconds, an unused name for the copy, the selected bone, prompt, version and slotId. Set visual to "preview" and optionally set skin. Display the local 8-frame sheet, recipient and request to the creator. No model runs at this step.',
         confirm:
           'Only after consent repeat the same request changing just visual to the returned digest. Never send the project key to a model. A changed target, clip or prompt requires a fresh preview.',
         compare:
-          'Inspect comparison.sheet, frames and clipped beside the original at the original camera and times. Adjacent cells can be very close in time. Only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
+          'Inspect comparison.sheet, frames and clipped beside the original at the original camera and times. Adjacent cells can be very close in time. With inspect omitted only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
       },
       limits:
-        '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
+        '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Without inspect, optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
     },
     review:
       'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Append &bone=arm with a real bone name for review.direction. Drafts use the selected bone. Check skin, complete, samples, triangles and issues. Zero triangles means no mesh check. Rehearse at game size and verify rule timing separately. Preserve the source.',

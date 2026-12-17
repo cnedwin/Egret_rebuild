@@ -476,6 +476,18 @@
 .rr-sheet form {
   gap: 8px;
 }
+.rr-side-by-side {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.rr-side-by-side > div {
+  width: min(calc(50% - 4px), 27vh);
+  aspect-ratio: 250 / 360;
+  background-repeat: no-repeat;
+  background-size: 400% 200%;
+  border-radius: 6px;
+}
 .rr-direction {
   padding: 8px 10px;
   border: 1px solid var(--border-subtle);

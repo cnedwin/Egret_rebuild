@@ -102,7 +102,12 @@ function makeMesh(spec, sprite, part, pivots, boneIds, scale, sharedGrid) {
   const { left, top, width, height } = spec;
   const radius = part.joint_radius ?? 115;
   if (!(radius > 0)) fail('joint radius must be positive: ' + name);
-  if (binding !== 'weighted' && binding !== 'rigid') fail('unknown binding ' + binding + ' on ' + name);
+  // A sliding tip follows its part and distal bone. Blending its root back
+  // into the parent would pin vertices during extension and fold the mesh.
+  if (binding === 'sliding' && (!joint || !parent || anchor || groundPin || sharedGrid))
+    fail('a sliding part requires a parent and its own tip joint: ' + name);
+  if (binding !== 'weighted' && binding !== 'rigid' && binding !== 'sliding')
+    fail('unknown binding ' + binding + ' on ' + name);
   if (binding === 'rigid' && (groundPin || anchor || joint || sharedGrid))
     fail('a rigid part cannot also deform, pin to the ground or blend a joint: ' + name);
   let ax, ay, dx, dy, lengthSquared, fixed, free;

@@ -386,3 +386,38 @@ test('AI seam suggestions are bound to the approved pixels and re-cut before any
   await assert.rejects(call(p.digest));
   assert.deepEqual(artwork, before);
 });
+
+test('a sliding tip follows its moving base without folding at the parent attachment', async t => {
+  const options = project(t);
+  const { files, manifest } = art();
+  Object.assign(manifest.parts[1], {
+    binding: 'sliding',
+    pivot: [16, 16],
+    mesh_joint: { name: 'tip', pivot: [16, 10], towards: [16, 4], transition: 5, grid: 3 }
+  });
+  files[1] = item('parts/manifest.json', manifest);
+  files.push(
+    item('motion-brief.json', {
+      clips: [
+        { name: 'idle', loop: true, duration: 1, keys: [{ at: 0.5, pose: { body: { y: 1 } } }] },
+        {
+          name: 'extend',
+          duration: 1,
+          units: 'world',
+          keys: [{ at: 0.5, pose: { head: { x: 24 }, tip: { rotate: 4 } } }]
+        }
+      ]
+    })
+  );
+  const result = await generateArtworkCharacter(options, files);
+  assert.equal(result.qa.passed, true);
+  const rig = load(options, result);
+  const points = time => rig.pose({ animation: 'extend', time }).draws.find(d => d.slot === 'head').positions;
+  const rest = points(0),
+    extended = points(0.5);
+  assert.ok(rest.length > 8);
+  for (let i = 0; i < rest.length; i += 2) assert.ok(Math.abs(extended[i] - rest[i] - 24) < 1);
+  delete manifest.parts[1].mesh_joint;
+  files[1] = item('parts/manifest.json', manifest);
+  await assert.rejects(generateArtworkCharacter(options, files));
+});

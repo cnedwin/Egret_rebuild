@@ -20,6 +20,8 @@ type CreateProps = {
   projectId: string;
   projectKey: string;
   empty: Role[];
+  initialPrompt?: string;
+  initialTarget?: string;
   busy: boolean;
   create: (
     target: string,
@@ -39,8 +41,9 @@ export function CreateRig(props: CreateProps) {
   return <CreateRigForm key={JSON.stringify([props.projectId, props.projectKey])} {...props} />;
 }
 
-function CreateRigForm({ projectId, projectKey, empty, busy, create }: CreateProps) {
-  const [target, setTarget] = useState('');
+function CreateRigForm({ projectId, projectKey, empty, busy, create, initialPrompt, initialTarget }: CreateProps) {
+  // Occupied slots are immutable creation targets. Start a separate version.
+  const [target, setTarget] = useState(empty.find(s => s.id === initialTarget)?.id ?? '');
   const [mode, setMode] = useState<CreateMode>('generate');
   const [previewing, setPreviewing] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
@@ -52,7 +55,7 @@ function CreateRigForm({ projectId, projectKey, empty, busy, create }: CreatePro
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const generating = mode === 'generate';
-  const design = useRigDesign(projectId, projectKey, generating, busy || reading);
+  const design = useRigDesign(projectId, projectKey, generating, busy || reading, initialPrompt);
   const ready = generating ? !!design.body : single ? !previewing && portraitReady(prepared) : files.length > 0;
   const sending = useRef(false);
   useEffect(() => {

@@ -70,6 +70,41 @@ function fit(poses) {
   };
 }
 
+// Track the first opaque overdraw of each part at sheet resolution. Transparent
+// padding, glows and colour filters must not count as solid obstacles. The
+// resulting percentages are cues, not proof that the layering is wrong.
+function coverage(rig) {
+  const ids = new Map(rig.bones.map((b, i) => [b.name, i]));
+  const owners = new Int16Array(area).fill(-1);
+  const bySlot = new Map(rig.slots.map(s => [s.name, ids.get(s.bone)]));
+  const n = ids.size,
+    counts = new Uint32Array(n),
+    pairs = new Uint32Array(n * n);
+  return {
+    draw(slot, blend) {
+      const id = bySlot.get(slot);
+      if (id === undefined || (blend && blend !== 'normal')) return;
+      return index => {
+        const beneath = owners[index];
+        if (beneath === id) return;
+        if (beneath >= 0) pairs[beneath * n + id]++;
+        owners[index] = id;
+        counts[id]++;
+      };
+    },
+    report() {
+      const covered = [];
+      for (let i = 0; i < n; i++)
+        if (counts[i] >= 12)
+          for (let j = 0; j < n; j++) {
+            const percent = Math.round((pairs[i * n + j] * 100) / counts[i]);
+            if (percent >= 20) covered.push({ part: 'b' + i, by: 'b' + j, percent });
+          }
+      return covered.sort((a, b) => b.percent - a.percent).slice(0, 12);
+    }
+  };
+}
+
 function render(source, request, animation, texture, marks, camera) {
   try {
     const rig = createBonesRig({ ...source.document, animations: { take: animation } }, source.atlasText);
@@ -92,7 +127,9 @@ function render(source, request, animation, texture, marks, camera) {
     let clipped = false;
     const frames = poses.map(({ bones, draws, time }, index) => {
       data.fill(background);
-      for (const { triangles: t, positions: p, uvs: u, page, color, blend } of draws) {
+      const layers = request.inspect ? coverage(rig) : null;
+      for (const { triangles: t, positions: p, uvs: u, page, color, blend, slot } of draws) {
+        const cover = layers?.draw(slot, blend);
         const image = texture(rig.pages[page]);
         for (let i = 0; i < t.length; i += 3) {
           const a = t[i] * 2,
@@ -108,7 +145,16 @@ function render(source, request, animation, texture, marks, camera) {
           if (l < 0 || r > width || top < 0 || bottom > height) clipped = true;
           if ((pixels -= (Math.ceil(r) - Math.floor(l) + 1) * (Math.ceil(bottom) - Math.floor(top) + 1)) < 0)
             throw tooLarge();
-          fillTriangle(cell, image, vertices, [u[a], u[a + 1], u[b], u[b + 1], u[c], u[c + 1]], color, blend, true);
+          fillTriangle(
+            cell,
+            image,
+            vertices,
+            [u[a], u[a + 1], u[b], u[b + 1], u[c], u[c + 1]],
+            color,
+            blend,
+            true,
+            cover
+          );
         }
       }
       let visible = 0;
@@ -134,7 +180,15 @@ function render(source, request, animation, texture, marks, camera) {
       const children = [];
       for (const [i, b] of source.document.bones.entries())
         if (b.parent === request.bone && children.length < 4) children.push({ id: 'b' + i, ...point(bones[i]) });
-      return { time: marks?.[index]?.time ?? round(time), ...point(focus), degrees: round(focus.rotation), children };
+      return {
+        time: marks?.[index]?.time ?? round(time),
+        ...point(focus),
+        degrees: round(focus.rotation),
+        children,
+        ...(request.inspect
+          ? { covered: layers.report(), joints: bones.map((b, i) => ({ id: 'b' + i, ...point(b) })) }
+          : {})
+      };
     });
     const sheet = prefix + encodeRgbaToPng(width * columns, height * 2, rgba).toString('base64');
     return { sheet, frames, camera, rgba, clipped };
@@ -230,13 +284,13 @@ export function prepareMotionSheet(source, request, context) {
   const target = visualDestination(context.byok);
   const texture = textures(source);
   // Compare both sheets with the saved clip's camera and timing, even if the new peak moves.
-  const marks = context.report.direction?.marks;
+  const marks = context.marks ?? context.report.direction?.marks;
   const rendered = render(source, request, source.document.animations[request.reference], texture, marks);
   const { sheet, frames, camera } = rendered;
   const { version, slotId, projectId } = source;
   const { name, reference, skin } = request;
   const user = JSON.stringify({ ...context.message, frames });
-  const system = context.instruction + ' ' + visualDirection;
+  const system = context.inspect ? context.instruction : context.instruction + ' ' + visualDirection;
   const digest = createHmac('sha256', consentKey)
     .update(
       JSON.stringify([
@@ -284,7 +338,27 @@ export function prepareMotionSheet(source, request, context) {
       }
     },
     compare(animation) {
-      const { sheet, frames, clipped } = render(source, request, animation, texture, marks, camera);
+      const { sheet, frames, clipped, rgba } = render(source, request, animation, texture, marks, camera);
+      // Compare pose pixels, not compressed PNG bytes. A neighbouring frame
+      // changing alone is insufficient evidence for the reported pose.
+      if (request.inspect)
+        for (const [index, frame] of frames.entries()) {
+          const offset = (Math.floor(index / columns) * area * columns + (index % columns) * width) * 4;
+          let changed = 0;
+          for (let row = 0; row < height; row++) {
+            const start = offset + row * width * columns * 4;
+            for (let j = start; j < start + width * 4; j += 4) {
+              if (
+                Math.abs(rgba[j] - rendered.rgba[j]) +
+                  Math.abs(rgba[j + 1] - rendered.rgba[j + 1]) +
+                  Math.abs(rgba[j + 2] - rendered.rgba[j + 2]) >
+                12
+              )
+                changed++;
+            }
+          }
+          frame.changedPixels = changed;
+        }
       return { sheet, frames, clipped };
     }
   };

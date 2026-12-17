@@ -1,26 +1,60 @@
 // SPDX-License-Identifier: Apache-2.0
+import { creature, minimumBones } from '../server/rig-subject.mjs';
 import { base64, type Artwork } from './retro-rig-import';
 
-export type RigKind = 'human' | 'dragon' | 'beast';
-export type RigDraft = { title: string; preview: string; bones: number; clips: string[]; artwork: Artwork };
+export type RigKind = 'human' | 'dragon' | 'beast' | 'phoenix';
+type MotionReview = {
+  groundStrike?: boolean;
+  authored: string[];
+  supplied: string[];
+  adjustments: string[];
+  warnings: string[];
+  spots: { clip: string; at: number; part: string; distance: number }[];
+};
+type MotionKey = { pose?: Record<string, { x?: number; y?: number }> };
+export type RigDraft = {
+  review?: MotionReview;
+  title: string;
+  preview: string;
+  bones: number;
+  clips: string[];
+  artwork: Artwork;
+  size?: [number, number];
+  scale?: number;
+  repaint?: (scale: number, signal: AbortSignal) => Promise<RigDraft>;
+};
 type DesignRequest = {
   projectId: string;
   projectKey: string;
   prompt: string;
-  kind: RigKind | 'ai';
+  kind: RigKind | 'ai' | 'directed';
   signal: AbortSignal;
 };
 type Layer = { name: string; parent: string | null; pivot: [number, number] };
 type PaintedLayer = Layer & { svg: string };
-type Shape = { d: string; fill: string; stroke?: string; lineWidth?: number };
-type GeneratedLayer = Layer & { paths: Shape[] };
-type Design = { title: string; width: number; height: number; parts: GeneratedLayer[]; clips: { name: string }[] };
+type Shape = {
+  d: string;
+  fill: string;
+  stroke?: string;
+  lineWidth?: number;
+  gradient?: [number, number, number, number, string, string?];
+  opacity?: number;
+};
+type GeneratedLayer = Layer & { paths: Shape[]; bend?: [number, number, number, number] };
+export type Design = {
+  title: string;
+  width: number;
+  height: number;
+  parts: GeneratedLayer[];
+  clips: { name: string }[];
+};
 
 // Match the subject conservatively. Dragon riders, Chinese dragons, props and
 // unsupported creatures should never be silently converted to a biped.
 export function recognizeRig(prompt: string): RigKind | null {
   const s = prompt.trim().toLowerCase();
   if (!s) return 'human';
+  if (creature(s) === 'phoenix' && !/龙|狼|dragon|wolf/.test(s)) return 'phoenix';
   if (
     /龙骑士|龙骑兵|屠龙|驯龙|龙女|龙王|龙人|龙袍|dragon[ -]?(knight|rider|slayer)|werewolf|狼人|人马|骑着|骑在|东方龙|中国龙|蛟龙|神龙|舞龙|chinese dragon|eastern dragon|恐龙|飞龙在天|龙虾|龙舟|火龙果/.test(
       s
@@ -38,16 +72,19 @@ export function recognizeRig(prompt: string): RigKind | null {
   return dragon ? 'dragon' : beast ? 'beast' : 'human';
 }
 
-async function propose({ projectId, projectKey, prompt, signal }: DesignRequest): Promise<Design> {
+async function propose({ projectId, projectKey, prompt, signal, kind }: DesignRequest): Promise<Plan> {
   const response = await fetch('/api/projects/' + encodeURIComponent(projectId) + '/retro-rig-design', {
     method: 'POST',
     signal,
     headers: { 'Content-Type': 'application/json', 'x-wing-project-key': projectKey },
-    body: JSON.stringify({ prompt: prompt.trim() })
+    body: JSON.stringify({ prompt: prompt.trim(), quality: kind === 'directed' ? 'directed' : 'studio' })
   });
   const result = await response.json();
   signal.throwIfAborted();
   if (!response.ok) throw Error(result.error || '未能完成角色设计，请重试。');
+  if (kind === 'directed' && result.dragonDirection) {
+    return { title: result.title, ...(await import('./retro-rig-dragon-art')).directDragon(result.dragonDirection) };
+  }
   return { ...result, clips: result.clips.map((clip: object) => ({ ...clip, units: 'world' })) };
 }
 
@@ -82,13 +119,21 @@ async function paintLocal(ctx: CanvasRenderingContext2D, part: PaintedLayer) {
 }
 
 // Only the bundled illustrations above can reach the image decoder. Model
-// replies supply bounded path coordinates and solid colors, never markup.
+// replies supply bounded path coordinates and validated color stops, never markup.
 function paintPaths(ctx: CanvasRenderingContext2D, part: GeneratedLayer) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  for (const { d, fill, stroke, lineWidth } of part.paths) {
+  for (const { d, fill, stroke, lineWidth, gradient, opacity } of part.paths) {
     const path = new Path2D(d);
-    ctx.fillStyle = fill;
+    ctx.globalAlpha = opacity ?? 1;
+    if (gradient) {
+      const [x, y, u, v, mid, end] = gradient;
+      const paint = ctx.createLinearGradient(x, y, u, v);
+      paint.addColorStop(0, fill);
+      if (end) paint.addColorStop(0.5, mid);
+      paint.addColorStop(1, end ?? mid);
+      ctx.fillStyle = paint;
+    } else ctx.fillStyle = fill;
     ctx.fill(path);
     if (stroke) {
       ctx.strokeStyle = stroke;
@@ -144,45 +189,152 @@ async function humanPreview({ prompt, signal }: DesignRequest): Promise<RigDraft
 }
 
 export async function designRig(request: DesignRequest): Promise<RigDraft> {
-  const { kind, signal } = request;
+  const { kind, signal, prompt } = request;
   signal.throwIfAborted();
-  if (kind === 'human') return humanPreview(request);
+  const goal = minimumBones(prompt);
+  if (kind === 'human') {
+    if (creature(prompt)) throw Error('描述与人形骨架不匹配，请切换本地骨架或使用 AI 设计。');
+    const draft = await humanPreview(request);
+    checkCount(goal, draft.bones);
+    return draft;
+  }
   const plan =
-    kind === 'ai'
+    kind === 'ai' || kind === 'directed'
       ? await propose(request)
-      : kind === 'dragon'
-        ? { title: '西方火龙', ...(await import('./retro-rig-dragon')).dragonParts() }
-        : { title: '四足兽 · 灰狼', ...(await import('./retro-rig-beast')).beastParts() };
+      : kind === 'phoenix'
+        ? (await import('../server/rig-phoenix.mjs')).localPhoenix(prompt)
+        : kind === 'dragon'
+          ? { title: '西方火龙', ...(await import('./retro-rig-dragon')).dragonParts() }
+          : { title: '四足兽 · 灰狼', ...(await import('./retro-rig-beast')).beastParts() };
+  return renderDraft(plan, goal, signal, plan.parts.every(p => 'paths' in p) ? 1.5 : 1);
+}
+
+function checkCount(goal: number, actual: number) {
+  if (actual < goal)
+    throw Error('当前骨架为 ' + actual + ' 根，描述要求至少 ' + goal + ' 根。请调整设计或导入分层原画。');
+}
+
+type Plan = {
+  review?: MotionReview;
+  title: string;
+  width: number;
+  height: number;
+  parts: (GeneratedLayer | PaintedLayer)[];
+  clips: { name: string; keys?: MotionKey[] }[];
+};
+function scaleMotion(clips: Plan['clips'], scale: number) {
+  const copy = structuredClone(clips) as {
+    name: string;
+    keys?: { pose?: Record<string, { x?: number; y?: number }> }[];
+  }[];
+  // Translations are in artwork pixels, angles and stretch factors are dimensionless.
+  for (const clip of copy)
+    for (const key of clip.keys ?? [])
+      for (const p of Object.values(key.pose ?? {})) {
+        if (p.x !== undefined) p.x *= scale;
+        if (p.y !== undefined) p.y *= scale;
+      }
+  return copy;
+}
+
+// Re-rasterizing for a different target never calls a model or changes the design.
+async function renderDraft(plan: Plan, goal: number, signal: AbortSignal, scale: number): Promise<RigDraft> {
   signal.throwIfAborted();
-  const { width, height, clips } = plan;
+  const width = Math.round(plan.width * scale),
+    height = Math.round(plan.height * scale);
   const preview = canvas(width, height),
     layer = canvas(width, height);
+  // Fit a small subject before rasterization. Translation keys, pivots and end
+  // joints use the same transform as the artwork, including any motion margin.
+  let factor = scale,
+    dx = 0,
+    dy = 0;
+  if (plan.parts.every(p => 'paths' in p)) {
+    // Measure at source resolution before choosing a final raster density.
+    for (const part of plan.parts) paintPaths(layer, part as GeneratedLayer);
+    const rect = bounds(layer);
+    const ratio = Math.max(rect.width / plan.width, rect.height / plan.height);
+    if (ratio < 0.68) {
+      if (ratio < 0.14) throw Error('主体太小，无法可靠地检查轮廓。请重新设计。');
+      factor *= 0.84 / ratio;
+      dx = width / 2 - (rect.left + rect.width / 2) * factor;
+      dy = height / 2 - (rect.top + rect.height / 2) * factor;
+    }
+  }
+  const toPixel = (n: number, i: number) => n * factor + (i % 2 ? dy : dx);
   const parts = [],
     artwork: Artwork = [];
+  let bones = 1,
+    pixels = 0;
   for (const [i, part] of plan.parts.entries()) {
     signal.throwIfAborted();
     layer.clearRect(0, 0, width, height);
-    if (kind === 'ai') paintPaths(layer, part as GeneratedLayer);
-    else await paintLocal(layer, part as PaintedLayer);
-    signal.throwIfAborted();
+    layer.save();
+    layer.translate(dx, dy);
+    layer.scale(factor, factor);
+    if ('paths' in part) paintPaths(layer, part);
+    else await paintLocal(layer, part);
+    layer.restore();
     const rect = bounds(layer);
+    pixels += rect.width * rect.height;
+    if (pixels > 16 * 1024 * 1024) throw Error('角色图层总面积超过 1600 万像素，请减少重叠。');
     const out = canvas(rect.width, rect.height);
     out.drawImage(layer.canvas, -rect.left, -rect.top);
     const file = 'layer-' + i + '.png';
-    const { name, parent, pivot } = part;
-    // These cutouts carry their own hidden joint overlap. Parent falloff can
-    // invert the wing or jaw mesh during large rotations and squash.
-    parts.push({ name, parent, pivot, file, binding: 'rigid', ...rect });
+    const { name, parent } = part;
+    const pivot = part.pivot.map(toPixel);
+    const bend = 'bend' in part ? part.bend : undefined;
+    // Rigid overlaps protect jaws and eyes. A free tip instead uses a bounded
+    // two-bone mesh with a soft transition and a short parent attachment radius.
+    const length = bend ? Math.hypot(bend[2] - bend[0], bend[3] - bend[1]) * factor : 0;
+    // Explicit extension must carry the base of the mesh with it. Otherwise
+    // parent weights resist the translation and can invert cells near the hinge.
+    const sliding =
+      bend &&
+      parent &&
+      plan.review &&
+      plan.clips.some(clip =>
+        clip.keys?.some(k => {
+          const pose = k.pose?.[name];
+          return pose && Math.hypot(pose.x ?? 0, pose.y ?? 0) > 0;
+        })
+      );
+    const binding = bend
+      ? {
+          binding: sliding ? 'sliding' : 'weighted',
+          joint_radius: Math.max(3, Math.min(length * 0.22, 18 * scale)),
+          mesh_joint: {
+            name: name + '_bend',
+            pivot: bend.slice(0, 2).map(toPixel),
+            towards: bend.slice(2).map(toPixel),
+            transition: Math.max(5, length * 0.65),
+            grid: Math.max(6, Math.ceil(Math.max(rect.width, rect.height) / 16))
+          }
+        }
+      : { binding: 'rigid' };
+    parts.push({ name, parent, pivot, file, ...binding, ...rect });
+    bones += bend ? 2 : 1;
     preview.drawImage(out.canvas, rect.left, rect.top);
     artwork.push({ path: 'parts/' + file, data: await png(out, signal) });
   }
+  checkCount(goal, bones);
+  const visible = bounds(preview);
+  if (Math.max(visible.width / width, visible.height / height) < 0.48)
+    throw Error('主体占画面过小，请放大原画并保留关节重叠后重新设计。');
   const bytes = await png(preview, signal);
-  artwork.push(json('parts/rig-design.json', { width, height, parts }), json('motion-brief.json', { clips }));
+  artwork.push(
+    json('parts/rig-design.json', { width, height, parts }),
+    json('motion-brief.json', { clips: scaleMotion(plan.clips, factor) })
+  );
   return {
     title: plan.title,
-    bones: parts.length + 1,
+    ...(plan.review && { review: plan.review }),
+    bones,
     preview: 'data:image/png;base64,' + bytes,
-    clips: clips.map(c => (c as { name: string }).name),
-    artwork
+    clips: plan.clips.map(c => c.name),
+    artwork,
+    size: [visible.width, visible.height],
+    scale,
+    repaint: plan.parts.every(p => 'paths' in p) ? (next, abort) => renderDraft(plan, goal, abort, next) : undefined
   };
 }

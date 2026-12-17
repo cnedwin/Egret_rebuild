@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Egret Bones uses the same offline player as the game. The preview only accepts
 // local data pages and the bundled runtimes, never project scripts or remote URLs.
+import { inspectStrike } from './retro-strike-check';
 import { sampleMotion } from '../server/retro-motion-sample.mjs';
 import { nativeRig, sampleTime } from './retro-rig-model';
 import type { Animations, Basis, Channel, Document } from './retro-rig-model';
@@ -189,7 +190,12 @@ function stage(canvas: HTMLCanvasElement, images: HTMLImageElement[], pages: Pla
   };
 }
 
-export async function createRigView(canvas: HTMLCanvasElement, source: RigSource, signal: AbortSignal) {
+export async function createRigView(
+  canvas: HTMLCanvasElement,
+  source: RigSource,
+  signal: AbortSignal,
+  fitAction = false
+) {
   let load: ((document: Document, text: string) => Playback) | undefined;
   let player: Playback;
   if (nativeRig(source.document)) {
@@ -246,6 +252,23 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
     dispose();
     throw error;
   }
+  // Rehearsals can swing a wing far outside the setup pose. Hold a fixed
+  // frame per clip so the camera never pumps while a character moves.
+  const rest = { x0, y0, x1, y1 };
+  const frames = new Map<string, typeof rest>();
+  function fit(clip: string, duration: number) {
+    const cached = frames.get(clip);
+    if (cached) {
+      ({ x0, y0, x1, y1 } = cached);
+      return;
+    }
+    ({ x0, y0, x1, y1 } = rest);
+    for (let sample = 0; sample <= 24; sample++) {
+      for (const draw of player.pose({ animation: clip, time: (duration * sample) / 24 }).draws)
+        for (let i = 0; i < draw.positions.length; i += 2) include(draw.positions[i], draw.positions[i + 1]);
+    }
+    frames.set(clip, { x0, y0, x1, y1 });
+  }
   function dispose() {
     surface?.dispose();
     display?.dispose();
@@ -253,6 +276,7 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
   }
   return {
     dispose,
+    inspectStrike: () => inspectStrike(player),
     review(clip: string, skin: string, bone?: string) {
       if (!load) throw Error('仅白鹭龙骨支持动作检查。');
       return sampleMotion(player, clip, skin || undefined, current[clip], bone);
@@ -278,13 +302,15 @@ export async function createRigView(canvas: HTMLCanvasElement, source: RigSource
       const animation = player.animations.find(a => a.name === clip);
       if (!animation) throw new Error('没有可播放的动作。');
       const duration = animation.duration;
+      if (fitAction) fit(clip, duration);
       const other = mix && player.animations.find(a => a.name === mix.animation);
       const width = Math.max(1, canvas.clientWidth),
         height = Math.max(1, canvas.clientHeight);
       const ratio = Math.min(devicePixelRatio || 1, 2);
       if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
       if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
-      const scale = Math.min(width / Math.max(1, x1 - x0), height / Math.max(1, y1 - y0)) * zoom * 0.78;
+      const scale =
+        Math.min(width / Math.max(1, x1 - x0), height / Math.max(1, y1 - y0)) * zoom * (fitAction ? 0.9 : 0.78);
       const ox = width / 2 - ((x0 + x1) * scale) / 2 + pan.x;
       const oy = height / 2 + ((y0 + y1) * scale) / 2 + pan.y;
       let clear = true;

@@ -3784,9 +3784,27 @@ function createWingController(mode, initialConfig, kit = null) {
           const mount = batch ? batch.mount : await prepareSpine(spineDoc, meta.atlasUrl);
           if (stale()) return;
           const skelH = Number(spineDoc.skeleton?.height) || 144;
-          const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
+          const contain = bones && holder.fitRig === 'contain';
+          const box = (contain ? mount.idleBounds?.() : null) ?? spineDoc.skeleton;
+          const fit =
+            contain &&
+            box?.width > 0 &&
+            box?.height > 0 &&
+            [box.width, box.height, box.x ?? 0, box.y ?? 0, holder.width, holder.height].every(Number.isFinite) &&
+            holder.width > 0 &&
+            holder.height > 0;
+          const rigScale = fit
+            ? Math.min(holder.width / box.width, holder.height / box.height)
+            : Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
           const rootNode = g.sprite(undefined, holder.container);
           rootNode.scaleX = rootNode.scaleY = rigScale;
+          // The player turns bone Y up into screen Y down. Center the visible
+          // idle rectangle, keeping the same anchor through animation and flips.
+          const centeredX = fit ? -((box.x ?? 0) + box.width / 2) * rigScale : 0;
+          if (fit) {
+            rootNode.x = centeredX;
+            rootNode.y = ((box.y ?? 0) + box.height / 2) * rigScale;
+          }
           let player;
           try {
             player = await mount({
@@ -3819,7 +3837,7 @@ function createWingController(mode, initialConfig, kit = null) {
             throw error;
           }
           clearMountedVisuals();
-          holder.spineRig = { spineDoc, rootNode, rigScale, player, animTime: 0 };
+          holder.spineRig = { spineDoc, rootNode, rigScale, centeredX, player, animTime: 0 };
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
           postToWorkbench('slot-applied', { slotId: source, url, spine: !bones, bones, animations: player.clips });
           return;
@@ -5283,6 +5301,7 @@ function createWingController(mode, initialConfig, kit = null) {
         fallbackSprite,
         imageSprite: null,
         animSprites: [],
+        fitRig: opts.fitRig,
         width,
         height,
         role: opts.role || 'actor',
@@ -7024,6 +7043,7 @@ function createWingController(mode, initialConfig, kit = null) {
             return undefined;
           };
           rig.rootNode.scaleX = rig.rigScale * h.facing;
+          if (rig.centeredX) rig.rootNode.x = rig.centeredX * h.facing;
           rig.rootNode.scaleY = rig.rigScale;
           rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
           // Only an explicit action restarts a clip. Finish applying its last key

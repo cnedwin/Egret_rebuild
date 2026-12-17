@@ -24,6 +24,13 @@ async function graph(entryPoints, platform) {
 }
 
 test('the browser can use only the portable Wing game helpers, with no native or server authority', async () => {
+  // Local rehearsal and the server share only the subject rules and pure pose builders.
+  // Pin their entire import graph so a new dependency cannot pull in a provider or file access.
+  const rigImports = new Map([
+    ['server/rig-subject.mjs', []],
+    ['server/rig-craft.mjs', []],
+    ['server/rig-phoenix.mjs', ['server/rig-craft.mjs']]
+  ]);
   const shared = new Set(
     [
       'creation-format',
@@ -36,6 +43,14 @@ test('the browser can use only the portable Wing game helpers, with no native or
     ].map(name => 'server/' + name + '.mjs')
   );
   const inputs = await graph(['src/main.tsx'], 'browser');
+  for (const [file, imports] of rigImports) {
+    assert.deepEqual(
+      inputs[file]?.imports.map(edge => edge.path),
+      imports,
+      file
+    );
+    shared.add(file);
+  }
   for (const [file, mod] of Object.entries(inputs)) {
     if (file.startsWith('server/')) assert.ok(shared.has(file), file);
     assert.ok(!file.startsWith('desktop/'), file);

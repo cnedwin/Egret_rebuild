@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-.rr-shell .rr-create[data-generating="true"] {
-  width: min(640px, 95%);
+.rr-shell .rr-create[data-generating='true'] {
+  width: min(800px, 95%);
   padding: 16px 20px;
   gap: 10px;
   flex: none;
 }
-.rr-create[data-generating="true"] .rr-brand {
+.rr-create[data-generating='true'] .rr-brand {
   align-items: center;
 }
-.rr-create[data-generating="true"] .rr-brand svg {
+.rr-create[data-generating='true'] .rr-brand svg {
   width: 42px;
 }
-.rr-create[data-generating="true"] h2 {
+.rr-create[data-generating='true'] h2 {
   font-size: 18px;
 }
 .rr-create .rr-design {
@@ -83,7 +83,7 @@
 .rr-design-preview img {
   display: block;
   width: 100%;
-  height: clamp(110px, 26cqh, 199px);
+  height: clamp(180px, 35cqh, 360px);
   padding: 6px;
   object-fit: contain;
   background:
@@ -98,7 +98,7 @@
   font-size: 12px;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
-  max-height: clamp(110px, 26cqh, 199px);
+  max-height: clamp(180px, 35cqh, 360px);
   overflow: auto;
 }
 .rr-design-preview strong {
@@ -119,19 +119,19 @@
   max-width: 100%;
 }
 @container (max-height: 595px) {
-  .rr-shell .rr-create[data-generating="true"] {
+  .rr-shell .rr-create[data-generating='true'] {
     gap: 6px;
     padding-block: 10px;
   }
-  .rr-create[data-generating="true"] .rr-brand {
+  .rr-create[data-generating='true'] .rr-brand {
     margin: 0;
   }
-  .rr-create[data-generating="true"] .rr-brand > div {
+  .rr-create[data-generating='true'] .rr-brand > div {
     display: flex;
     align-items: center;
     gap: 10px;
   }
-  .rr-create[data-generating="true"] .rr-brand svg {
+  .rr-create[data-generating='true'] .rr-brand svg {
     width: 30px;
   }
   .rr-create .rr-design {
@@ -140,11 +140,11 @@
   }
   .rr-design-preview img,
   .rr-design-preview figcaption {
-    max-height: 22cqh;
+    max-height: 30cqh;
   }
 }
 @container (max-width: 460px) {
-  .rr-shell .rr-create[data-generating="true"] {
+  .rr-shell .rr-create[data-generating='true'] {
     padding-inline: 10px;
   }
   .rr-design .rr-design-preview {
@@ -153,10 +153,104 @@
   .rr-design-preview .rr-design-clips {
     margin-top: 1px;
   }
-  .rr-create[data-generating="true"] .rr-row:last-of-type {
+  .rr-create[data-generating='true'] .rr-row:last-of-type {
     flex-wrap: wrap;
   }
-  .rr-create[data-generating="true"] .rr-row:last-of-type > * {
+  .rr-create[data-generating='true'] .rr-row:last-of-type > * {
     flex-basis: 140px;
   }
+}
+
+.rr-art-actions,
+.rr-rehearsal header,
+.rr-rehearsal footer > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rr-shell .rr-art-actions button:first-child,
+.rr-rehearsal button[aria-pressed='true'] {
+  background: var(--cyan-glow);
+  color: var(--accent-text);
+  border-color: var(--accent-text);
+}
+.rr-rehearsal[open] {
+  width: min(1140px, 95vw);
+  height: min(900px, 94dvh);
+  max-height: 94dvh;
+  max-width: 95vw;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border-bright);
+  background: var(--bg-panel);
+  color: var(--text-main);
+}
+.rr-rehearsal::backdrop {
+  background: #050816d1;
+  backdrop-filter: blur(7px);
+}
+.rr-rehearsal header strong {
+  font-size: 17px;
+}
+.rr-rehearsal header span {
+  margin-right: auto;
+}
+.rr-rehearsal header span,
+.rr-rehearsal footer span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.rr-rehearsal .rr-stage-art {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  position: relative;
+  background: radial-gradient(ellipse at 50% 48%, #243451, #0b1221 78%);
+}
+.rr-rehearsal .rr-stage-art[data-light='true'] {
+  background: radial-gradient(ellipse at 50% 48%, #fffefb, #e5e2d8);
+}
+.rr-rehearsal .rr-stage-art img,
+.rr-rehearsal canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.rr-stage-art span {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  right: 12px;
+  text-align: center;
+  background: #121921ed;
+  color: #fff;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.rr-rehearsal footer {
+  display: grid;
+  gap: 12px;
+}
+.rr-rehearsal input[type='range'] {
+  accent-color: var(--accent-text);
+  vertical-align: middle;
+}
+.rr-rehearsal footer input[aria-label='动作进度'] {
+  flex: 1;
+  min-width: 90px;
+}
+
+.rr-motion-review {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.rr-motion-review span {
+  display: inline-block;
+  margin-inline-start: 1em;
 }

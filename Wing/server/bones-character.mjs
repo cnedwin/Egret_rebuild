@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // MotionForge produces the artwork. Validate the native document through the same entry as the game.
+import { creature } from './rig-subject.mjs';
 import { compileExpressions, createBonesRig } from './motionforge/lib/pose.mjs';
 import { forgeCharacter, publishCharacter } from './motionforge-character.mjs';
 export { motionforgePreviewPage, WING_ACTIONS, wingClip } from './motionforge-character.mjs';
@@ -35,6 +36,12 @@ export async function generateAgentBonesCharacter(options) {
     const { generateLocalArtwork } = await import('./bones-artwork.mjs');
     return generateLocalArtwork(options);
   }
+  // This entry can only paint a human. Let an explicit creature request reach
+  // the character designer rather than publishing an unrelated placeholder.
+  if (creature(options.prompt))
+    throw new Error(
+      '当前快捷骨架仅支持人形。请在「骨骼动画 → 生成角色」选择对应物种或使用 AI 设计，也可以传入分层原画。'
+    );
   return publishCharacter(options.projectDir, await prepareNativeCharacter(options));
 }
 

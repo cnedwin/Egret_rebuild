@@ -8,9 +8,46 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/server/retro-motion-inspection.mjs",
+      "originRole": "First-party Wing. Whole-body pose selection and validation of bounded edits to saved animation keys. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/server/retro-rig-design.mjs",
       "originRole": "First-party Wing. Validated, cancellable proposals for layered vector characters. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rig-craft.mjs",
+      "originRole": "First-party Wing. Procedural feather layers, weighted tips and secondary motion for editable rigs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rig-freehand.mjs",
+      "originRole": "First-party Wing. Creative direction and contact checks for original, free-form Bones characters. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rig-phoenix.d.mts",
+      "originRole": "First-party Wing. Types for the layered phoenix used by the character designer. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/rig-phoenix.mjs",
+      "originRole": "First-party Wing. Original layered phoenix artwork and key poses for local and directed character design. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rig-subject.d.mts",
+      "originRole": "First-party Wing. Types for subject recognition and bone counts. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/rig-subject.mjs",
+      "originRole": "First-party Wing. Recognition of supported rig subjects and minimum joint counts. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/RetroRehearsal.tsx",
+      "originRole": "First-party Wing. Temporary artwork playback, action selection, scrubbing and atlas estimates. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "Wing/src/retro-rig-beast.ts",
@@ -32,6 +69,11 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/src/retro-rig-dragon-art.ts",
+      "originRole": "First-party Wing. Lighting, color and motion direction for the bundled dragon. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/src/retro-rig-dragon.ts",
       "originRole": "First-party Wing. Original articulated dragon artwork and key poses. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -42,12 +84,21 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/src/retro-strike-check.ts",
+      "originRole": "First-party Wing. Rehearsal hints for the reach and ground contact of a strike. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/tests/retro-creation.test.mjs",
       "originRole": "First-party Wing. Browser verification of nonhuman rig creation, cancellation and slot publication. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "Wing/tests/retro-rig-design.test.mjs",
       "originRole": "First-party Wing. Controls for rig design proposals, geometry and timing limits. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-studio.test.mjs",
+      "originRole": "First-party Wing. Browser controls for artwork rehearsal, saving, slot framing and offline gameplay. Independently authored with AI assistance. Apache-2.0."
     }
   ]
 }

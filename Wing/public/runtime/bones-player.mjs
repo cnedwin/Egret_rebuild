@@ -236,7 +236,33 @@ export function prepareBones(skeleton, atlasText) {
     if (candidate.length + atlasText.length <= 524288) source = candidate;
   }
   const size = { width: skeleton.skeleton?.width, height: skeleton.skeleton?.height };
-  return options => mountPrepared(options, rig, source, atlasText, size);
+  const mount = options => mountPrepared(options, rig, source, atlasText, size);
+  // An attack-only attachment (e.g. dragon breath) can dwarf the resting body.
+  // Evaluate once for the batch, only on opt-in. Never chase the animated bounds.
+  let bounds;
+  mount.idleBounds = () => {
+    if (bounds !== undefined) return bounds;
+    const idle = rig.animations.find(a => /^(idle|stand|wait|rest)/i.test(a.name));
+    if (!idle) return (bounds = null);
+    let left = Infinity,
+      right = -Infinity,
+      bottom = Infinity,
+      top = -Infinity;
+    for (const { positions } of rig.pose({ animation: idle.name, time: 0 }).draws) {
+      for (let i = 0; i < positions.length; i += 2) {
+        left = Math.min(left, positions[i]);
+        right = Math.max(right, positions[i]);
+        bottom = Math.min(bottom, positions[i + 1]);
+        top = Math.max(top, positions[i + 1]);
+      }
+    }
+    bounds =
+      left < right && bottom < top && Number.isFinite(left + right + top + bottom)
+        ? { x: left, y: bottom, width: right - left, height: top - bottom }
+        : null;
+    return bounds;
+  };
+  return mount;
 }
 
 async function mountPrepared(
