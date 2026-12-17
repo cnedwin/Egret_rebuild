@@ -128,7 +128,10 @@ export async function runPublicRegistry(argv, { output = process.env.GITHUB_OUTP
   );
   const release = await readArchive(directory, tag, source);
   // Each attempt bounds all three requests together, including reading their bodies.
-  const attempts = mode === 'plan' ? 3 : 40;
+  // Registry metadata can reach the CDN several minutes before the archive.
+  // Bound the verification window independently of publish authorization.
+  const attempts = mode === 'plan' ? 3 : 100;
+  const deadline = performance.now() + 17 * 60 * 1000;
   // A later cache miss cannot authorize publication after either endpoint has served this version.
   const observed = { target: false };
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -140,7 +143,7 @@ export async function runPublicRegistry(argv, { output = process.env.GITHUB_OUTP
     } catch (error) {
       const transient =
         error instanceof Pending || error === signal.reason || (error instanceof TypeError && error.cause);
-      if (!transient || attempt === attempts) throw error;
+      if (!transient || attempt === attempts || performance.now() + 10000 >= deadline) throw error;
       await pause(10000);
     }
   }

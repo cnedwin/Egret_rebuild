@@ -4,7 +4,7 @@
 
 白鹭引擎[7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7) 支持按需预绘背景，改善密集场景绘制和旧游戏贴图采样。
 
-下表固定到 7.2.7 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.1/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.1/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.2.7 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.1/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.2/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 | 开发方式 | 下载 |
 | --- | --- |

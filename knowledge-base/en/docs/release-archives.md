@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/release-archives.md)
 
 Egret Engine [7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7) adds optional background preparation, reduces repeated work in busy scenes and improves texture sampling for migrated games.
 
-The links below pin the editable starter, browser files and modular archives to 7.2.7. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.1/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
+The links below pin the editable starter, browser files and modular archives to 7.2.7. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.2/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
 | Use case | Download |
 | --- | --- |

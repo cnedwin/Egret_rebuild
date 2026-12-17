@@ -1,18 +1,20 @@
-# Android、iOS 和 HarmonyOS RSDK 1.0.9 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.0.10 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.0.9** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.0.10** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.0.9 包含的内容
+## 1.0.10 包含的内容
 
-准备项目之前，将 `kit.json` 中的 `engineVersion` 与 Wing 所选引擎核对。1.0.9 套件配套白鹭引擎 7.2.6。在 iOS 上，先验证本地媒体，再测试断网和恢复联网时的按需下载。发行前需单独核查隐私声明和签名。
+从白鹭 5 迁移的项目请用 Migrate 1.2.1 重新生成适配代码。龙骨皮片有透明留边时，Android 仍在图集子区域内采样。整页采样与 sRGB 平滑滤波仅在支持该组合的浏览器宿主上启用。
 
-三个套件采用为白鹭引擎 7.2.6 准备的 World3D 源码。[便携模型构建工具](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/Cns/docs/world3d-offline-lod.md)可为符合条件的静态 GLB 模型生成远景索引缓冲。支持几何驻留的播放器可在远景切换到该缓冲，拾取仍使用原网格。旧播放器保留完整网格。
+准备项目之前，将 `kit.json` 中的 `engineVersion` 与 Wing 所选引擎核对。1.0.10 套件配套白鹭引擎 7.2.7。在 iOS 上，先验证本地媒体，再测试断网和恢复联网时的按需下载。发行前需单独核查隐私声明和签名。
 
-Android 和 iOS 上的[自动画质](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/Cns/docs/rsdk-native-full-runtime.md)依据已确认的帧区分绘制压力和游戏逻辑耗时。在支持的系统上，播放器会根据热压力自动限帧，纯 2D 游戏也会生效。稳定运行在目标 30 帧/秒的游戏可以按该节奏恢复细节。设备降温后逐步解除热限制。游戏时钟和 HUD 分辨率保持不变。
+三个套件采用为白鹭引擎 7.2.7 准备的 World3D 源码。[便携模型构建工具](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.10/knowledge-base/Cns/docs/world3d-offline-lod.md)可为符合条件的静态 GLB 模型生成远景索引缓冲。支持几何驻留的播放器可在远景切换到该缓冲，拾取仍使用原网格。旧播放器保留完整网格。
 
-兼容的 Android 和 iOS 宿主可在内存紧张时缩小符合条件的 [ETC2 纹理](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md)分配，在需要高清晰度的视图中恢复原始细节。持续性能和温度仍需在目标设备上实测。HarmonyOS 沿用原有的帧率与纹理策略。
+Android 和 iOS 上的[自动画质](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.10/knowledge-base/Cns/docs/rsdk-native-full-runtime.md)依据已确认的帧区分绘制压力和游戏逻辑耗时。在支持的系统上，播放器会根据热压力自动限帧，纯 2D 游戏也会生效。稳定运行在目标 30 帧/秒的游戏可以按该节奏恢复细节。设备降温后逐步解除热限制。游戏时钟和 HUD 分辨率保持不变。
+
+兼容的 Android 和 iOS 宿主可在内存紧张时缩小符合条件的 [ETC2 纹理](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.10/knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md)分配，在需要高清晰度的视图中恢复原始细节。持续性能和温度仍需在目标设备上实测。HarmonyOS 沿用原有的帧率与纹理策略。
 
 ### 历史 1.0.7 收录内容
 
@@ -63,13 +65,13 @@ Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检
 
 RSDK 1.0.8 从提交 [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e) 构建。GitHub 上 10 个发行附件的 SHA-256 均已核对。源码归档包和启动工具包已分别通过 [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114858728) 和 [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114185648) 的安装验证。
 
-### 安装 1.0.9
+### 安装 1.0.10
 
 确认所选分发平台已提供该版本后，执行下面的命令。
 
-- 从 [rsdk-v1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) 下载三个平台归档和 `SHA256SUMS`。
-- 使用公共 npm 时，运行 `npm install --save-exact @egret/rsdk@1.0.9` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.9` 安装启动工具。
-- 使用 GitHub Packages 时，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.9` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.9` 安装启动工具。
+- 从 [rsdk-v1.0.10](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.10) 下载三个平台归档和 `SHA256SUMS`。
+- 使用公共 npm 时，运行 `npm install --save-exact @egret/rsdk@1.0.10` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.10` 安装启动工具。
+- 使用 GitHub Packages 时，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.10` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.10` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 
@@ -99,7 +101,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.9.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.10.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

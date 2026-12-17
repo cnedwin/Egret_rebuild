@@ -2,7 +2,7 @@
 
 [English](dependencies.md) | 简体中文 · [项目](../README.zh-CN.md) · [模型与 WebAssembly](compute-and-models.zh-CN.md)
 
-**2026 年 12 月 13 日核对源码，12 月 15 日复核客户端引擎。** 两个第一方 crate 为 `egret-game-server` 0.4.3 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。已发布的 EGS 0.4.2 客户端固定使用 `@egret/engine` 7.2.4。0.4.3 客户端从同一提交的 [Wing 2D 包](../../Wing/vendor/egret2d/package.json)读取精确版本，当前为 7.2.6。
+**2026 年 12 月 13 日核对源码，12 月 17 日复核客户端引擎。** 两个第一方 crate 为 `egret-game-server` 0.4.3 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。已发布的 EGS 0.4.2 客户端固定使用 `@egret/engine` 7.2.4。已发布的 0.4.3 客户端固定使用 7.2.6。当前源码从同一提交的 [Wing 2D 包](../../Wing/vendor/egret2d/package.json)读取精确版本，当前为 7.2.7。
 
 ## Rust 依赖包
 
@@ -88,7 +88,7 @@
 ## 客户端 SDK 与已有包
 
 - [客户端适配器](../client/engine.mjs)导入 [`@egret/engine`](../../packages/engine/package.json) 公开入口。该工作区中这个包、[`@egret/runtime`](../../packages/runtime/package.json) 和 [`@egret/contracts`](../../packages/contracts/package.json) 均为私有版本 `0.0.0`。第一方代码采用仓库的 [Apache-2.0 许可](../../LICENSE)。
-- 对于仓库自带的工程，[资源收集器](../src/project.rs)将 Wing 中 [`@egret/2d` 7.2.6](../../Wing/vendor/egret2d/package.json) 的 ES 模块作为 `client/engine.mjs` 提供，许可为 Apache-2.0。[构建记录](../../Wing/vendor/studio-engine.json)标明源提交为 `ae9cdef4c91847a6694d1d07277a66910f3e0c0b`，打包工具为 [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md)（MIT）。实际模块的 SHA-256 与 `e2c14005e47570973cab563f4d768c23229ed79180b4ece3484b136c42614b2d` 一致。Wing 用 [7.2.6 正式发行版](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6)中的软件包构建了该 Studio 模块。
+- 对于仓库自带的工程，[资源收集器](../src/project.rs)将 Wing 中 [`@egret/2d` 7.2.7](../../Wing/vendor/egret2d/package.json) 的 ES 模块作为 `client/engine.mjs` 提供，许可为 Apache-2.0。[构建记录](../../Wing/vendor/studio-engine.json)标明源提交为 `f670961f39832a38852c8fa17fc77df96bc6492a`，打包工具为 [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md)（MIT）。实际模块的 SHA-256 与 `26513420e665907e7d602be402543b2180f10057cbaea8c1a1cb6e22ab7d3a38` 一致。Wing 用 [7.2.7 正式发行版](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7)中的软件包构建了该 Studio 模块。
 - 2D 模块包含 [robust-predicates 3.0.3](https://github.com/mourner/robust-predicates)，采用 [Unlicense](../../third-party/robust-predicates-3.0.3.LICENSE)。仓库 [NOTICE](../../NOTICE) 也提到项目工具使用的 [jsonc-parser 3.3.1](https://github.com/microsoft/node-jsonc-parser)，采用 [MIT](../../third-party/jsonc-parser-3.3.1.LICENSE)。EGS 客户端没有直接导入该解析器。仓库保留的两个第三方许可文件均与本机已安装包中的文件字节一致。根目录的 LICENSE、NOTICE 和 robust-predicates 许可也与构建记录一致。
 
 ## 交付范围

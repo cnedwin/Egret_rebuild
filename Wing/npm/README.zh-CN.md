@@ -37,4 +37,4 @@ npx --no-install wing-douyin five-lanterns
 
 MCP 客户端可以连接工作台的 `http://127.0.0.1:4777/mcp`，也可以从工程的 npm 命令目录启动独立的标准输入输出命令 `egret-wing-mcp`。在工作台打开游戏即可查看玩法基因建议。让编程 Agent 修改工程需要先配置 Agent，浏览器试玩需要本机安装受支持的浏览器。Node 依赖各自保留原许可。包内附白鹭许可与声明、前端依赖许可，以及 `dist/vendor/spine/LICENSE` 中的 Spine 运行时许可。
 
-用 `npx --no-install egret-wing mobile --help` 查看移动导出选项。默认导出原生工程。使用引擎 7.2.6 时，请将 `EGRET_RSDK_ROOT` 设为对应平台 RSDK 1.0.9 工具包解压后的根目录绝对路径。离线网页游戏可选 `--runtime h5`。[移动打包指南](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)介绍本机构建、签名和 Android Studio、Xcode、DevEco Studio 工程同步。
+用 `npx --no-install egret-wing mobile --help` 查看移动导出选项。默认导出原生工程。使用引擎 7.2.7 时，请将 `EGRET_RSDK_ROOT` 设为对应平台 RSDK 1.0.10 工具包解压后的根目录绝对路径。离线网页游戏可选 `--runtime h5`。[移动打包指南](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)介绍本机构建、签名和 Android Studio、Xcode、DevEco Studio 工程同步。

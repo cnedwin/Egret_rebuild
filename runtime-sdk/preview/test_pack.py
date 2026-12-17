@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.0.9"
+VERSION = "1.0.10"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -143,7 +143,9 @@ class PreviewKitTest(unittest.TestCase):
                                  "handoff.mjs", "prepare-original5.mjs", "original5-abi.mjs", "check-page-alignment.mjs"):
                         self.assertEqual("runtime-sdk/android/player/" + file in members, target == "android")
                     self.assertEqual("runtime-sdk/project/trimmed-unicode-regex.mjs" in members, target == "android")
-                    self.assertEqual("tools/egret-migrate/package.json" in members, target == "android")
+                    for file in ("package.json", "legacy-web.mjs", "legacy-eui.mjs", "legacy-bones.mjs",
+                                 "compat/versions.mjs"):
+                        self.assertEqual("tools/egret-migrate/" + file in members, target == "android", file)
                     for language in ("en", "Cns"):
                         for file in ("rsdk-trimmed-unicode.md", "android-migration-build-kit.md"):
                             self.assertEqual("knowledge-base/" + language + "/docs/" + file in members,

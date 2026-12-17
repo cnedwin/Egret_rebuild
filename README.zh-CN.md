@@ -36,11 +36,11 @@ npm start
 
 ### 用 Egret Wing 试玩并改造模板
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.1/EgretWing-Setup-1.3.1-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.1/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/EgretWing-Setup-1.3.2-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.3.1
+npm install --ignore-scripts --save-exact @egret/wing@1.3.2
 npx --no-install egret-wing --no-open
 ```
 
@@ -73,7 +73,7 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
-**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-android-1.0.9.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-ios-1.0.9.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-harmonyos-1.0.9.zip)
+**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-android-1.0.10.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-ios-1.0.10.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-harmonyos-1.0.10.zip)
 
 已有游戏可以通过[可移植游戏入口](knowledge-base/Cns/docs/native-portable-project.md)复用玩法逻辑和资源。请对照[渲染能力与设备实测记录](knowledge-base/Cns/docs/rsdk-native-full-runtime.md)核对用到的效果，按目标平台适配依赖浏览器的接口。
 
@@ -84,9 +84,9 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.2.7) | 可在独立 Worker 预绘原分辨率背景。World3D 减少重复的碰撞求解和深度绘制，共享 2D 渲染复用更多几何数据。 |
-| [Egret Wing 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.3.1) | 从 12 款游戏开始，预演龙骨角色，并排对照局部动作修复。内置引擎 7.2.6。 |
+| [Egret Wing 1.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.3.2) | 从 12 款游戏开始，预演龙骨角色，并排对照局部动作修复。内置引擎 7.2.7。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
-| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
+| [RSDK 1.0.10](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.10) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.0.10) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
 | [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.4.3) | 支持使用 Apple 登录与 StoreKit 交易验证。客户端使用引擎 7.2.6。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.2.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.2.1) | 新迁移目标为引擎 7.2.7。改善经典龙骨的背景合成、旋转附件着色和边缘采样。重建保留已锁定引擎。 |
 

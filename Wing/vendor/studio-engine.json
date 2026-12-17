@@ -1,27 +1,27 @@
 {
-  "version": "7.2.6",
+  "version": "7.2.7",
   "profile": "studio",
-  "sourceCommit": "ae9cdef4c91847a6694d1d07277a66910f3e0c0b",
+  "sourceCommit": "f670961f39832a38852c8fa17fc77df96bc6492a",
   "bundler": "esbuild 0.25.12",
-  "releaseJsonSha256": "7df65838c44207834bd23c1af561c53b510923d2dbcfbb567f0d7a088163de98",
-  "browserZipSha256": "5aa6220d3a16581c75b0c0d2607e8162c3e7130daa27b1e6fd88adde04101f00",
+  "releaseJsonSha256": "f275a32a66446b951230a57c99e8e48110a40938d2fef189d7c72fe296e06f47",
+  "browserZipSha256": "30c4b2d4f7b2ffde989d4788b5ad0a14129ed0cd06063a18201fae8835708cd3",
   "packages": {
-    "@egret/contracts": "23e9cfdf823eb95c59b15dd48e6f02db82ffeac896f945220a16d3b91efa5bbb",
-    "@egret/runtime": "ad0d96b26673397aba246db9addd7131b00253424b424567a1b6e1f91096b77c",
-    "@egret/engine": "87a73321d6fc7d00d3b086ce2d03171b36c83c956fe4e7bc4e096e7fc8551309"
+    "@egret/contracts": "37b8a00538684723cb288bd21445b174e634c58fed1a743b3194d7459a2405cd",
+    "@egret/runtime": "41ccbddb00b24d3013a62d15d3573337564a6857e31c1f73391ed951fb80ec4b",
+    "@egret/engine": "f1c5c5f2c670ed005a1ab5f8b0f4cc26c968d8d3693ce919c9c76eb2d490fdf4"
   },
   "sha256": {
-    "egret2d.js": "a1eec1329b88885d7c0a0477966f17db9af178dfb297a3c88b23098a8f8d4ab2",
-    "egret2d.mjs": "e2c14005e47570973cab563f4d768c23229ed79180b4ece3484b136c42614b2d",
-    "egret2d.d.ts": "694a366b7fd1595dc747d8900c2628f9d0bf13a5c90191248d07c9e55092de89",
-    "egret2d.ambient.d.ts": "b26853cce01825c0740a2b1c79372ac1b964bb16480e078adb91d102b2bc038d",
-    "egret3d.js": "442f4d76132c8400bf6aee75b8b73e89b4cbe8d4e2778e52324775ddaa6b05ac",
-    "egret3d.mjs": "cb105aeda1b09e8f73834729d91c7421bd1979e89d2b351f1579a00237a4b5e0",
-    "egret3d.d.ts": "487a7848fc8b5f01a1e1fc1c2b88c1c1b82251b2efa75209b9ae6179d6eac782",
-    "egret3d.ambient.d.ts": "f3ed3f552e5a90356aed62903416440626d46a85d59fad6b0fac7463c8564155",
+    "egret2d.js": "487a5aa0a62a3f383d316d9c633d7bf57ec5e4b4c5a6c456b0a70d005ee21667",
+    "egret2d.mjs": "26513420e665907e7d602be402543b2180f10057cbaea8c1a1cb6e22ab7d3a38",
+    "egret2d.d.ts": "03c7075f61a6a26c7195d3a6ea7bdfe1f3a9cbe6d84761477b7653e6897e0826",
+    "egret2d.ambient.d.ts": "322efa2a4e4c46752bf1f5522a5c05d89d4cbff0f19a7766fc6d84bd37b953ca",
+    "egret3d.js": "93f59ffbeb8dc2f4886ee8fb064026b06d63e2c317e980585739740859ed3df5",
+    "egret3d.mjs": "9ff26d6c5c57ee63be7056682cb485f2833f0004d01424d8eb2a7d3dac50c1d8",
+    "egret3d.d.ts": "574acf0b39a0cb3db56ed5159615c419cd40abbd4b791f208f45ddc911bf4e5f",
+    "egret3d.ambient.d.ts": "21c895f1456fb5bcef2afe79f065059f15ca79853c764199d65368ba7fcd8faa",
     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "NOTICE": "45ca1fe45273afe691d3bf0d34d22c7541dac7da389a85665a8df9d8b992f070",
     "robust-predicates.LICENSE": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
-    "llms.txt": "b1907ca13fc3e0faae9d42d2b70945e7ff9d1ab4690e263f30b1f2aaf83c1b92"
+    "llms.txt": "7d52b1242100e7176dee58b8aa5ab9c11141fd5524b209647ba37098849a4740"
   }
 }

@@ -234,7 +234,7 @@ test('persistent CDN misses exhaust each retry budget without setting publish', 
   );
   for (const [mode, expected] of [
     ['plan', 3],
-    ['wait', 40]
+    ['wait', 100]
   ]) {
     let pauses = 0;
     attempts = 0;

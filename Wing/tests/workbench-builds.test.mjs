@@ -504,27 +504,47 @@ test('a new game stopped while its agent works makes no game and is remembered a
   const app = await createWingServer({ gamesRoot, port: 0 });
   t.after(() => app.close());
 
-  const making = fetch(`${app.url}/api/projects/spark-create`, {
+  // Give each phase its own socket. A stopped worker can take longer than the server's idle timeout.
+  async function request(route, options) {
+    const start = Date.now();
+    try {
+      return await fetch(app.url + route, {
+        ...options,
+        headers: { ...options?.headers, Connection: 'close' }
+      });
+    } catch (cause) {
+      throw new Error(route + ' failed after ' + (Date.now() - start) + ' ms', { cause });
+    }
+  }
+  const making = request('/api/projects/spark-create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ brief: '海湾拾贝', buildId: 'stop-test-build' })
-  });
-  while (!fs.existsSync(pids)) await new Promise(resolve => setTimeout(resolve, 50));
-  const running = await (await fetch(`${app.url}/api/builds`)).json();
+  }).catch(error => ({ error }));
+  const startLimit = Date.now() + 30_000;
+  while (!fs.existsSync(pids) || !fs.readFileSync(pids, 'utf8').trim()) {
+    assert.ok(Date.now() < startLimit, 'The game agent did not publish its PID');
+    const early = await Promise.race([making, new Promise(resolve => setTimeout(resolve, 50))]);
+    if (early?.error) throw early.error;
+    if (early) assert.fail('Game creation ended before the agent was stopped: ' + early.status);
+  }
+  const running = await (await request('/api/builds')).json();
   assert.equal(running.running[0].id, 'stop-test-build');
   assert.equal(running.running[0].kind, 'create');
   assert.equal(running.running[0].stage, 'plan');
   assert.equal(running.running[0].agent, 'OpenAI Codex CLI');
 
-  const stop = await fetch(`${app.url}/api/builds/stop-test-build/stop`, { method: 'POST' });
+  const stop = await request('/api/builds/stop-test-build/stop', { method: 'POST' });
   assert.equal(stop.status, 200);
+  await stop.arrayBuffer();
   const answer = await making;
+  if (answer.error) throw answer.error;
   assert.equal(answer.status, 409);
   assert.equal((await answer.json()).code, 'BUILD_STOPPED');
-  const after = await (await fetch(`${app.url}/api/builds`)).json();
+  const after = await (await request('/api/builds')).json();
   assert.equal(after.recent[0].state, 'stopped');
   // No game was made beside the one there was, and the working folder is gone.
-  const catalog = await (await fetch(`${app.url}/api/workspace`)).json();
+  const catalog = await (await request('/api/workspace')).json();
   assert.deepEqual(
     catalog.userProjects.map(project => project.id),
     ['catch-the-moon']

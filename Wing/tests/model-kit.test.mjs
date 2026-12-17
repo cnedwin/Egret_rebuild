@@ -1106,6 +1106,7 @@ test('a figure painted from its model sheet is laid on the sheet after a playtes
     outDir: path.join(home, 'playtest'),
     autoplaySeconds: 3
   });
+  assert.equal(seen.skipped, undefined, seen.skipped);
   assert.equal(seen.bootError, '');
   assert.deepEqual(seen.errors, []);
   const laid = seen.autoplay.models.sheets?.models?.find(entry => entry.slotId === 'figure');

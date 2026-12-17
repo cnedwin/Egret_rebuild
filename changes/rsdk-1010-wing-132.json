@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Match Wing previews and mobile exports to Engine 7.2.7",
+    "body": "Wing 1.3.2 includes Engine 7.2.7 and its types in all twelve templates. RSDK 1.0.10 uses the same engine for Android, iOS and HarmonyOS. The Android kit keeps migrated Bones cutouts inside their atlas regions."
+  },
+  "zh": {
+    "title": "统一 Wing 预览和移动导出的引擎版本",
+    "body": "Wing 1.3.2 的 12 款模板内置白鹭引擎 7.2.7 和配套类型声明。RSDK 1.0.10 的 Android、iOS 和 HarmonyOS 工具包配套使用同版引擎。Android 迁移适配代码将龙骨皮片采样限定在图集子区域内。"
+  }
+}
