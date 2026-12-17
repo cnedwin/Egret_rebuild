@@ -4,6 +4,8 @@ on:
     paths: &inputs
       - '.github/workflows/rsdk-preview.yml'
       - 'runtime-sdk/**'
+      - 'Wing/server/model-lod.mjs'
+      - 'Wing/vendor/studio-engine.json'
       - 'packages/**'
       - 'third-party/**'
       - 'tools/**'

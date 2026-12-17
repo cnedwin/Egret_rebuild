@@ -1102,7 +1102,7 @@ declare module '__egret_types_egret2d__/packages/contracts/dist/SharedMaterial2D
 const sharedMaterial2DBrand: unique symbol;
 type Blend = 'normal' | 'add-accumulate' | 'add-preserve' | 'multiply-factor' | 'screen' | 'erase';
 type Domain = 'page' | 'region';
-type Filter = 'nearest' | 'linear';
+type Filter = 'nearest' | 'linear' | 'linear-srgb';
 type Address = 'clamp-to-edge' | 'repeat' | 'mirror-repeat';
 type Isolation = 'bounded' | 'strict';
 /** `linear` samples a texture drawn smaller than it is from its smaller copies, blended between the two nearest. */
@@ -1113,6 +1113,7 @@ export interface SharedMaterialInput2D {
     readonly dark?: readonly number[] | undefined;
     readonly blend?: Blend | undefined;
     readonly samplingDomain?: Domain | undefined;
+    /** 'linear' interpolates light. 'linear-srgb' interpolates premultiplied sRGB codes at level zero before tint. */
     readonly filter?: Filter | undefined;
     /**
      * What is read across, past the edge of what is sampled: its edge held (the default), the image repeated, or, for a
@@ -6965,6 +6966,8 @@ export const POLYGON_LIMIT = 1024;
 export function coordinate(value: number): number;
 export function same(a: PreparedPoint2D, b: PreparedPoint2D): boolean;
 export function before(a: PreparedPoint2D, b: PreparedPoint2D): boolean;
+/** A zero here is inconclusive. The ordinary path charges and evaluates its robust predicate. */
+export function strictTurn2D(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number;
 export class Preparation {
     private readonly options;
     private readonly budget?;
@@ -7013,7 +7016,7 @@ import type { PreparedStageCost2D } from '__egret_types_egret2d__/packages/engin
 import type { PreparedSharedDraw2D, SharedDrawCommand2D, SharedPoint2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts';
 import type { PackedSharedDraw2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/packSharedDraws2D.d.ts';
 /**
- * What one Host keeps of the last frame it prepared, so that a draw which is the same in the next frame is
+ * A Host keeps its last frame and at most one dormant background mesh. A repeated draw is
  * not clipped and packed again, and a batch that takes the same draws is not joined again: only the rows of
  * its draws that changed are written. A kept result is used only for a draw whose every input is the same
  * value, and only after its recorded charges fit the frame's budget, so a frame prepared with kept results
@@ -7133,6 +7136,8 @@ export class SharedPreparationRetention2D {
     keepPacked(entry: RetainedSharedDraw2D, packed: PackedSharedDraw2D): boolean;
     /** Starts the batches of a frame. Until they are complete, the batches kept before stay kept. */
     beginBatches(): void;
+    /** A batch may retain a whole draw only while its packed record is charged to the draw. */
+    holdsPacked(draw: PackedSharedDraw2D): boolean;
     /** The kept batch whose first draw was at this place in its frame. */
     findBatch(ordinal: number): RetainedSharedBatch2D | undefined;
     /** A kept batch that is a batch of this frame stays kept. */
@@ -7191,7 +7196,7 @@ export function packSharedRegions2D(frame: PreparedSharedFrame2D['frame']): Uint
 /**
  * Backing coordinates stay backing coordinates until the fixed vertex shader. A draw whose geometry was kept
  * from the last frame takes the rows kept with it, once the charges recorded with those rows fit: the rows of
- * a draw depend on its geometry alone, except the place of its region and its opacity, which are written anew.
+ * a draw depend on its geometry alone, except the place of its region and its opacity, which are written anew only when their represented values change.
  * A kept draw that rested, whose record preparation gave again, is packed once and its packed record kept:
  * the next frame is given that record, while the draw goes on resting, for the charges alone.
  */
@@ -12872,6 +12877,133 @@ export interface Video {
     snapshot(): VideoSnapshot;
     dispose(): void;
 }
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/background.d.ts' {
+export { createBackgroundLayer } from '__egret_types_egret2d__/packages/engine/dist/web/background/layer.d.ts';
+export { mountBackgroundPainter } from '__egret_types_egret2d__/packages/engine/dist/web/background/worker.d.ts';
+export type { BackgroundAdapter, BackgroundLayer, BackgroundLayerOptions, BackgroundLayerStatus, BackgroundPainter, BackgroundPaintContext, BackgroundPatch, BackgroundTiming } from '__egret_types_egret2d__/packages/engine/dist/web/background/types.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/background/layer.d.ts' {
+import type { BackgroundAdapter, BackgroundLayer, BackgroundLayerOptions } from '__egret_types_egret2d__/packages/engine/dist/web/background/types.d.ts';
+/** Attach to one dedicated Canvas 2D context. Worker failure falls back to the same painter at full resolution. */
+export function createBackgroundLayer<Input, Record>(ctx: CanvasRenderingContext2D, adapter: BackgroundAdapter<Input, Record>, { workerURL, budgetBytes, deadlineMs, warmTTL, host }?: BackgroundLayerOptions): BackgroundLayer<Input>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/background/types.d.ts' {
+/** Backing pixels, including both old and new coverage of changed content. */
+export interface BackgroundPatch {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+}
+/** Canvas 2D on the page or in a module worker. */
+export type BackgroundPaintContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+/** A retained painter owns any decoder resources it creates. */
+export interface BackgroundPainter<Record> {
+    /** Update the entire retained image. Return null for no change, or the regions to transfer.
+     * The first draw must be complete, including any transparent pixels. */
+    draw(ctx: BackgroundPaintContext, record: Record): BackgroundPatch | readonly BackgroundPatch[] | null | undefined;
+    /** Local resources or an old working surface being replaced. A terminated worker may not run JS cleanup. */
+    dispose?(): void;
+}
+/** A projection on the page and a painter factory shared with the worker. */
+export interface BackgroundAdapter<Input, Record> {
+    /** Additional full-sized working surfaces held only on the worker. */
+    readonly extraSurfaces?: number;
+    /** Project every pixel-affecting input, including transforms and asset revisions, to plain JSON data. */
+    capture(ctx: CanvasRenderingContext2D, input: Input): Record;
+    create(inWorker: boolean): BackgroundPainter<Record> | Promise<BackgroundPainter<Record>>;
+}
+/** Limits and browser capabilities of one layer. */
+export interface BackgroundLayerOptions {
+    /** A trusted, same-origin module. Omit to use the local painter. */
+    readonly workerURL?: string | URL | null;
+    /** Retained surfaces and transferred pixels, excluding the front canvas and decoded assets. Default 80 MiB. */
+    readonly budgetBytes?: number;
+    /** Worker response or local initialization deadline. Default 15000 ms. */
+    readonly deadlineMs?: number;
+    /** Lifetime in milliseconds of one completed prediction. Default 5000. */
+    readonly warmTTL?: number;
+    /** Browser capabilities, resolved only when the layer is used. Defaults to globalThis. */
+    readonly host?: Partial<Pick<typeof globalThis, 'Worker' | 'OffscreenCanvas' | 'createImageBitmap' | 'requestIdleCallback' | 'cancelIdleCallback'>>;
+}
+/** CPU milliseconds for a single delivery and the number of pixels it moved. */
+export interface BackgroundTiming {
+    readonly initMs: number;
+    readonly paintMs: number;
+    readonly snapshotMs: number;
+    readonly transportMs: number;
+    readonly pixels: number;
+}
+/** A detached snapshot of demand, speculative work, memory reservations and delivery times. */
+export interface BackgroundLayerStatus {
+    readonly mode: 'idle' | 'local' | 'worker' | 'disposed';
+    readonly active: number;
+    readonly requested: number;
+    readonly presented: number;
+    readonly pending: boolean;
+    readonly hasPrediction: boolean;
+    readonly reason: string;
+    readonly requests: number;
+    readonly coalesced: number;
+    readonly hits: number;
+    readonly promotions: number;
+    readonly wasted: number;
+    readonly pixels: number;
+    readonly copiedPixels: number;
+    readonly bytesReserved: number;
+    readonly peakReserved: number;
+    readonly last: (BackgroundTiming & {
+        readonly id: number;
+        readonly hit: boolean;
+        readonly mode: BackgroundLayerStatus['mode'];
+        readonly queueMs: number;
+        readonly presentMs: number;
+        /** Request to canvas commit. A cached hit excludes the work measured under lastWarm. */
+        readonly readyMs: number;
+    }) | null;
+    readonly lastWarm: (BackgroundTiming & {
+        readonly elapsedMs: number;
+    }) | null;
+}
+/** One independently owned background layer with at most one queued replacement. */
+export interface BackgroundLayer<Input> {
+    /** Replace any uncommitted request. True when this request was presented. */
+    paint(input: Input): Promise<boolean>;
+    /** Speculate without updating the visible surface. Predictions can be cancelled, promoted or evicted. */
+    prepare(input: Input): Promise<boolean>;
+    /** Follow superseding visible requests until the latest one settles. */
+    ready(): Promise<boolean>;
+    status(): BackgroundLayerStatus;
+    /** Release background work and cached pixels. The visible canvas remains owned by the caller. */
+    trim(): void;
+    dispose(): void;
+}
+export type Duration = Omit<BackgroundTiming, 'pixels' | 'transportMs'>;
+export type Timing = Omit<BackgroundTiming, 'pixels'>;
+export type Transfer = BackgroundPatch & {
+    bitmap: ImageBitmap;
+};
+export type Delivery = {
+    id: number;
+    parts: Transfer[];
+    cost: Duration;
+    cancelled?: boolean;
+    error?: string;
+};
+export interface Task<Record> {
+    id: number;
+    width: number;
+    height: number;
+    warm: boolean;
+    record: Record;
+    visible: number;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/background/worker.d.ts' {
+import type { BackgroundAdapter } from '__egret_types_egret2d__/packages/engine/dist/web/background/types.d.ts';
+/** Call once at the top level of a dedicated module worker. All painter code is statically imported by the game. */
+export function mountBackgroundPainter<Record>(adapter: Pick<BackgroundAdapter<unknown, Record>, 'create'>): void;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/editing.d.ts' {
 export { createBrowserTextEditor } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextEditor.d.ts';

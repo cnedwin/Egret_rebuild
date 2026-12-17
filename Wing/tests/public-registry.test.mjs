@@ -221,6 +221,27 @@ test('wait stops immediately on an immutable collision even while latest lags', 
   assert.equal(retries, 0);
 });
 
+test('slow metadata reads leave time for installation without authorizing a publish', async t => {
+  const { run, output } = fixture(t);
+  let now = 0;
+  let pauses = 0;
+  t.mock.method(performance, 'now', () => now);
+  serve(
+    t,
+    () => 404,
+    () => 404
+  );
+  await assert.rejects(
+    run('wait', ms => {
+      pauses++;
+      now += 17 * 60 * 1000 - ms;
+    }),
+    /latest is missing/
+  );
+  assert.equal(pauses, 1);
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('persistent CDN misses exhaust each retry budget without setting publish', async t => {
   const { run, output } = fixture(t);
   let attempts;
@@ -234,7 +255,7 @@ test('persistent CDN misses exhaust each retry budget without setting publish', 
   );
   for (const [mode, expected] of [
     ['plan', 3],
-    ['wait', 40]
+    ['wait', 100]
   ]) {
     let pauses = 0;
     attempts = 0;

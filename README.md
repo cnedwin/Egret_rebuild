@@ -36,11 +36,11 @@ Already have a project? Run `npm install --save-exact @egret/engine@7.2.7` for m
 
 ### Play a template in Egret Wing
 
-- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.1/EgretWing-Setup-1.3.1-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.1/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
+- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/EgretWing-Setup-1.3.2-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
 - **macOS or Windows with npm** · Use Node.js 26.7.0 in an empty folder. Keep optional dependencies enabled. Open the local address printed by the second command.
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.3.1
+npm install --ignore-scripts --save-exact @egret/wing@1.3.2
 npx --no-install egret-wing --no-open
 ```
 
@@ -73,7 +73,7 @@ The browser can export a project ZIP without signing credentials. Wing Desktop c
 
 Start with the **Wind Pennant** example in the [build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md). Each kit includes the game and platform source. Use the target toolchain and your signing credentials to build an [Android APK or AAB](knowledge-base/en/docs/android-project-player.md), an [iOS app](runtime-sdk/ios/README.md) or a [HarmonyOS HAP](runtime-sdk/harmonyos/README.md).
 
-**Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-android-1.0.9.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-ios-1.0.9.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.9/egret-rsdk-harmonyos-1.0.9.zip)
+**Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-android-1.0.10.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-ios-1.0.10.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.0.10/egret-rsdk-harmonyos-1.0.10.zip)
 
 For an existing game, move shared rules and assets into a [portable game entry](knowledge-base/en/docs/native-portable-project.md). Check [rendering support and device results](knowledge-base/en/docs/rsdk-native-full-runtime.md) for the effects you use, and adapt browser-specific APIs to the target host.
 
@@ -84,9 +84,9 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | Release | npm | Highlights |
 | --- | --- | --- |
 | [Egret Engine 7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.2.7) | Prepare full-resolution backgrounds in a worker. World3D skips repeated contact and depth work, and 2D overlays reuse more geometry. |
-| [Egret Wing 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.3.1) | Start with 12 games, rehearse Bones characters and compare local motion corrections. Includes Engine 7.2.6. |
+| [Egret Wing 1.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.3.2) | Start with 12 games, rehearse Bones characters and compare local motion corrections. Includes Engine 7.2.7. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | Size a character from its idle pose so a large attack effect does not shrink the body. |
-| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.0.9) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
+| [RSDK 1.0.10](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.10) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.0.10) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
 | [Egret Game Server (EGS) 0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.4.3) | Optionally enable Sign in with Apple and StoreKit transaction verification. The client uses Engine 7.2.6. [Install and upgrade](GameServer/release/README.md) |
 | [Egret Migrate 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.2.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.2.1) | New conversions target Engine 7.2.7. Classic DragonBones playback restores background compositing, rotated attachment tint and smoother edges. Rebuilds keep their pinned engine. |
 

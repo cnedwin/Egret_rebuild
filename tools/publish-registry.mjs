@@ -7,7 +7,7 @@
 // version. With --browser, the two browser packages that tools/pack-browser-npm.mjs made from the same release follow,
 // each held to the browser-npm.json beside them. A package already on the registry at that version is not published
 // again: its integrity must equal the archive's. After publishing, the registry's integrity of each package is read back
-// and compared, waiting up to five minutes for the registry to serve the new version. Publishing uses the npm login of
+// and compared. Only a missing version allows another read within the retry budget. Publishing uses the npm login of
 // the person running it, or with --trusted the trusted publishing of a GitHub Actions job; with --dry-run npm only shows
 // what it would send. --verify-only requires every version to be present with matching bytes and never runs publish.
 //
@@ -209,7 +209,7 @@ const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
  * The integrity `view` reads for a version once a publish has been accepted. The registry can take a few minutes to
  * serve a new version, so an absent one (undefined) is asked for again, `waitMs` apart, up to `attempts` times.
  */
-export function readBack(view, attempts = 30, waitMs = 10000) {
+export function readBack(view, attempts = 100, waitMs = 10000) {
   for (let attempt = 1; ; attempt++) {
     const integrity = view();
     if (integrity !== undefined || attempt >= attempts) return integrity;
