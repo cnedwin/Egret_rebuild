@@ -111,6 +111,21 @@ In **动作意图**, describe the performance, for example “wind up, hold the 
 
 Findings point to a pose, time and joint for possible obstruction, separation, unsupported contact or rhythm problems. Only existing interior rotation or single-axis position keys can change, with small timing adjustments for rhythm. Adjacent curve handles follow the edit. Root, endpoints, event tracks, other actions and artwork stay intact. Wing samples the copy for speed and mesh warnings and compares it at the original times and scale. It can reduce a proposal by half or keep only the report. Check the motion between poses at game size before saving. A clean sheet cannot certify every instant or establish 3D contact from a 2D projection.
 
+If a rig omits its height, Wing measures the selected skin in the bind pose for this review only. For dense motion it considers up to 8,192 eligible keys locally and shares up to 1,024 in short sequences with their original indices. An edit requires both adjacent keys in the confirmed data. Between two similar peaks, an isolated reverse snap may still be corrected on a coordinated beat if it is visible in the sheet, clear of an event and the change stays near the surrounding range without retiming.
+
+**Game motion benchmark.** Run from the Wing directory with dependencies installed. Set `RESULTS` to an existing private directory outside the repository. Each run creates a new subdirectory. The first command needs only the Five Lanterns template. For the rest, set `GAMES` to a trusted [gallery checkout](https://github.com/cnedwin/PortedGamesEgret) and `WING_TEST_BROWSER_EXE` to a Chromium executable. The outfit extractor runs LoveElective locally in a fresh browser context. Other commands read assets as data.
+
+```sh
+node benchmarks/motion-games/run.mjs --out "$RESULTS/keeper"
+node benchmarks/motion-games/run.mjs --games "$GAMES" --out "$RESULTS/actions"
+node benchmarks/motion-games/wardrobe.mjs "$GAMES" "$RESULTS/outfits"
+node benchmarks/motion-games/run.mjs --wardrobe "$RESULTS/outfits" --out "$RESULTS/poses"
+```
+
+Each action has an untouched control and a copy with one known rotation or attachment fault. The default `oracle` supplies the answer locally to check the repair path. For authorized live tests only, append `--mode codex --model gpt-6.3-astra --send-sheets` to a **run** command. This sends Wing's sheet, motion data and instructions via the signed-in Codex CLI and can incur usage charges. To regrade saved answers offline, use `--mode replay --replay PRIOR_DIRECTORY` with the same inputs and a fresh output directory. A changed input or model request fails replay.
+
+In `graded.json`, check `alert` (originals flagged for review) separately from `edited` (originals with a changed draft). A control may contain a real issue. `detected` requires the expected kind, bone and time. `linked` also requires the right edit and a restored pose within 3° and 1% of height at 120 Hz, key times and events. Check `exact` separately and inspect residual differences in play. Results describe the selected 2D actions only.
+
 **Playback.** Retro and the offline viewer can skin meshes on WebGL. The optional `runtime/skin-gl.mjs` in a new ZIP uses a dedicated canvas. Follow the example in `README.txt`. It supports up to 60 bones and four influences per vertex. Active mesh deforms, larger blends and meshes outside the buffer budget use CPU vertices with all weights. Mesh inspection can also request CPU positions. Pausing the offline viewer stops continuous drawing.
 
 **Interrupt a fade.** Calling `player.play` again during a transition starts the next fade from the current local bone pose. The player keeps a single base snapshot. Live layers, expressions and constraints still apply once. A short or static action can reach its last key while the fade continues on game time. Continue calling `update` while displaying that pose. Only the destination clip supplies markers, attachments, color, draw order and mesh deformation. A joint with an active rotation limit follows its numeric interval. Other joints take the shortest turn. A continuous switch keeps spring lag. A hard cut (`mix: 0`) or explicit restart of the same action resets it. In games, `wing.act` still returns to automatic selection at clip completion. Use `wing.setAnimationState(actor, clip, { loop: false })` to hold the end.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Keep a completed tuning change when saving a Git version",
+    "body": "If an automatic tuning write finishes just before the toolbar updates, Save Version can still use that verified result. A new edit or a different project session prevents reuse."
+  },
+  "zh": {
+    "title": "调参自动保存刚完成时也能保存 Git 版本",
+    "body": "数值已写入、工具栏尚未刷新时，保存为版本仍可使用本轮已核验的结果。开始新一轮修改或切换工程会话后，旧结果不再可用。"
+  }
+}

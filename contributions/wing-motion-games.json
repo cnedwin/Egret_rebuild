@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/benchmarks/motion-games/cases.mjs",
+      "originRole": "First-party Wing. Original fault recipes and in-memory paired controls for the Five Lanterns template and optional local gallery assets. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/benchmarks/motion-games/codex.mjs",
+      "originRole": "First-party Wing. Opt-in isolated Codex CLI adapter from the Wing motion benchmark. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/benchmarks/motion-games/run.mjs",
+      "originRole": "First-party Wing. Offline controls, request-bound replay and opt-in live game motion runs. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/benchmarks/motion-games/score.mjs",
+      "originRole": "First-party Wing. Time, joint, scope and pose checks against unchanged game controls. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/benchmarks/motion-games/wardrobe.mjs",
+      "originRole": "First-party Wing. Local browser extraction and source receipts for original game outfits. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/motion-games-score.test.mjs",
+      "originRole": "First-party Wing. Positive and negative controls for motion benchmark scoring. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-motion-dense.test.mjs",
+      "originRole": "First-party Wing. Dense key selection, event alignment and edit boundary controls. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-motion-height.test.mjs",
+      "originRole": "First-party Wing. Missing, invalid and declared rig height controls. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

@@ -30,8 +30,11 @@ const sentence = (text, n) =>
   typeof text === 'string' && text.trim() && text.length <= n && !/[\x00-\x1f\x7f]/.test(text);
 const round = n => Math.round(n * 1e6) / 1e6;
 
+const tooManyKeys = () =>
+  new TableAdviceError(400, 'MOTION_INSPECTION_LIMIT', '本地检查的关键帧超过 8192 个，请改用单关节精修。');
 function editable(track) {
-  if (!Array.isArray(track) || track.length < 3 || track.length > 64) return false;
+  if (!Array.isArray(track) || track.length < 3) return false;
+  if (track.length > 8192) throw tooManyKeys();
   return track.every((key, i) => {
     const t = key.time ?? 0,
       c = key.curve;
@@ -39,7 +42,7 @@ function editable(track) {
       only(key, ['time', 'value', 'curve']) &&
       Number.isFinite(t) &&
       Number.isFinite(key.value ?? 0) &&
-      (!i || t - (track[i - 1].time ?? 0) > 0.0001) &&
+      (!i || t - (track[i - 1].time ?? 0) > 1e-6) &&
       (c === undefined ||
         (Array.isArray(c) &&
           c.length === 4 &&
@@ -62,12 +65,73 @@ function keyTable(bones, animation) {
       const keys = tracks[channel];
       if ((channel !== 'rotate' && tracks.translate) || !editable(keys)) continue;
       total += keys.length;
-      if (total > 1024)
-        throw new TableAdviceError(400, 'MOTION_INSPECTION_LIMIT', '可调关键帧超过 1024 个，请改用单关节精修。');
+      if (total > 8192) throw tooManyKeys();
       (table[b.id] ??= {})[channel] = keys.map((k, i) => [i, round(k.time ?? 0), round(k.value ?? 0)]);
     }
   }
   return table;
+}
+
+// Keep local indices intact. A sampled key can only be edited if its two
+// immediate neighbours were also present in the approved request. Entire
+// tracks stay local for interpolation, validation and the original clock.
+function visibleKeys(tracks, marks, height) {
+  const list = Object.entries(tracks).flatMap(([id, channels]) =>
+    Object.entries(channels).map(([channel, keys]) => ({ id, channel, keys }))
+  );
+  if (list.every(t => t.keys.length <= 64) && list.reduce((n, t) => n + t.keys.length, 0) <= 1024) return tracks;
+  const options = [];
+  for (const row of list) {
+    const { keys } = row;
+    row.selected = new Set();
+    for (const { time } of marks) {
+      let nearest = 1;
+      for (let i = 2; i + 1 < keys.length; i++) {
+        if (Math.abs(keys[i][1] - time) < Math.abs(keys[nearest][1] - time)) nearest = i;
+      }
+      const [a, b, c] = keys.slice(nearest - 1, nearest + 2);
+      if (time < a[1] - 0.001 || time > c[1] + 0.001) continue;
+      const bend = Math.abs(b[2] - a[2] - ((c[2] - a[2]) * (b[1] - a[1])) / (c[1] - a[1]));
+      options.push({ row, nearest, bend: bend / (row.channel === 'rotate' ? 35 : height * 0.06) });
+    }
+  }
+  let remaining = 1024;
+  for (const { row, nearest } of options.sort((a, b) => b.bend - a.bend)) {
+    const add = [nearest - 1, nearest, nearest + 1].filter(i => !row.selected.has(i));
+    if (add.length > remaining) continue;
+    remaining -= add.length;
+    for (const i of add) row.selected.add(i);
+  }
+  const shown = {};
+  for (const { id, channel, keys, selected } of list)
+    if (selected.size) (shown[id] ??= {})[channel] = keys.filter(([i]) => selected.has(i));
+  return shown;
+}
+
+// A repeated gesture can mask a one-key excursion. Require two flanking
+// keys on each side with a much smaller range, and movement on both sides.
+// The model still has to confirm the visual evidence before proposing a fix.
+function isolatedTurns(tracks, bones, events) {
+  const turns = [];
+  const names = new Map(bones.map(b => [b.id, b.name]));
+  for (const [id, t] of Object.entries(tracks)) {
+    const keys = t.rotate;
+    if (!keys) continue;
+    for (let i = 2; i + 2 < keys.length; i++) {
+      const [a, b, v, c, d] = keys.slice(i - 2, i + 3).map(row => row[2]);
+      if (Math.abs(b - a) < 0.01 || Math.abs(d - c) < 0.01) continue;
+      const low = Math.min(a, b, c, d),
+        high = Math.max(a, b, c, d);
+      if (Math.max(v - high, low - v) < Math.max(18, 2.5 * (high - low))) continue;
+      // Preserve a marked accent or a one-way turn. Only a reversal
+      // between two peaks pointing the same way may override phrasing.
+      const reversal = (b - a) * (c - d) > 0 && (v - b) * (b - a) < 0;
+      const marked = events?.some(e => Math.abs((e.time ?? 0) - keys[i][1]) < 0.001);
+      turns.push({ id, bone: names.get(id), key: i, time: keys[i][1], low, high, exception: reversal && !marked });
+    }
+  }
+  if (turns.length > 128) return [];
+  return turns.filter(t => !turns.some(other => other.id !== t.id && Math.abs(other.time - t.time) < 0.001));
 }
 
 // Translate adjacent Bezier handles with the edited value. Rescale their
@@ -168,7 +232,7 @@ function wholeBodyMarks(tracks, duration, report, height) {
 // Local channels do not count children that merely inherit their parent's motion.
 // A change of direction shared by several joints is evidence of a staged pose.
 // Keep the finding for the artist, but don't automatically flatten the pose.
-function preservePhrasing(diagnosis, tracks, bones, animation, height, fps) {
+function preservePhrasing(diagnosis, tracks, bones, animation, height, fps, impulses) {
   if (!diagnosis.findings.some(f => f.kind === 'timing' && f.edits.length)) return;
   const turns = [];
   const names = new Map(bones.map(b => [b.id, b.name]));
@@ -212,6 +276,13 @@ function preservePhrasing(diagnosis, tracks, bones, animation, height, fps) {
         t => t.bone === finding.bone && t.channel === edit.channel && t.first <= edit.key && edit.key <= t.last
       );
       if (!beat) return true;
+      if (edit.channel === 'rotate' && !edit.shift) {
+        const outlier = impulses.find(t => t.bone === beat.bone && t.key === edit.key);
+        if (outlier) {
+          const corrected = tracks[outlier.id].rotate[edit.key][2] + edit.delta;
+          if (corrected >= outlier.low - 2 && corrected <= outlier.high + 2) return true;
+        }
+      }
       const others = new Set();
       for (const t of turns) {
         // A narrow spike that immediately returns to baseline may land on
@@ -235,7 +306,7 @@ function preservePhrasing(diagnosis, tracks, bones, animation, height, fps) {
   }
 }
 
-function parse(answer, bones, table, frames, maxTranslation) {
+function parse(answer, bones, table, frames, maxTranslation, shown, original) {
   check(typeof answer === 'string' && answer.length <= 16384);
   let reply;
   try {
@@ -271,6 +342,12 @@ function parse(answer, bones, table, frames, maxTranslation) {
       const keys = table[f.bone]?.[e.channel];
       const { channel, key, delta = 0, shift = 0 } = e;
       check(keys && Number.isInteger(key) && key > 0 && key < keys.length - 1);
+      // Nearly coincident baked keys can be sampled, but never retimed or
+      // adjusted. Keep the original minimum gap on both sides of each edit.
+      const raw = original.bones[names.get(f.bone)][channel];
+      check(Math.min(raw[key].time - (raw[key - 1].time ?? 0), raw[key + 1].time - raw[key].time) > 0.0001);
+      if (shown !== table)
+        check([key - 1, key, key + 1].every(i => shown[f.bone]?.[e.channel]?.some(row => row[0] === i)));
       check(Number.isFinite(delta) && Math.abs(delta) <= (channel === 'rotate' ? 35 : maxTranslation));
       check(Number.isFinite(shift) && Math.abs(shift) <= 0.35 && (!shift || f.kind === 'timing') && (shift || delta));
       const id = [f.bone, channel, key].join('/');
@@ -309,23 +386,53 @@ export async function inspectMotion(request, source, byok, bones, signal) {
   const height = source.document.skeleton.height;
   const maxTranslation = round(height * 0.06);
   const tracks = keyTable(bones, original);
+  const marks = wholeBodyMarks(tracks, duration, report, height);
+  const shown = visibleKeys(tracks, marks, height);
+  const impulses = isolatedTurns(tracks, bones, original.events);
+  const cues = impulses
+    .filter(
+      t => shown[t.id]?.rotate?.some(row => row[0] === t.key) && marks.some(m => Math.abs(m.time - t.time) < 0.001)
+    )
+    .slice(0, 8);
+  let guidance = instruction;
+  if (shown !== tracks)
+    guidance +=
+      ' Dense motion uses local windows. Indices are ORIGINAL key numbers, not positions in the list. An edit needs the consecutive keys i-1, i, i+1 in the same channel. A gap in the listed indices is not a pause.';
+  if (cues.length)
+    guidance +=
+      ' Inspect the isolated local rotation excursions in rotationChecks. Compare both sides with nearby poses. Even during a coordinated gesture one joint may abruptly move far outside its own arc. Diagnose such a visible snap as timing, even if it also briefly obscures another part. If supported, restore only that key towards its time-interpolated neighbours. Preserve purposeful motion and use no edits when ambiguous.';
   const message = {
     prompt,
     duration,
     height,
     maxTranslation,
     bones,
-    tracks,
+    tracks: shown,
+    ...(cues.length ? { rotationChecks: cues.map(({ id, key }) => [id, key]) } : {}),
     focus: bones.find(b => b.name === bone).id,
     warnings: report.issues.map(({ time, bone, kind }) => ({ time, bone, kind }))
   };
-  const marks = wholeBodyMarks(tracks, duration, report, height);
-  const sheet = prepareMotionSheet(source, request, { message, instruction, byok, report, inspect: true, marks });
+  const sheet = prepareMotionSheet(source, request, {
+    message,
+    instruction: guidance,
+    byok,
+    report,
+    inspect: true,
+    marks
+  });
   if (request.visual === 'preview') return sheet.preview;
   const answer = await sheet.ask(signal);
   signal?.throwIfAborted();
-  const diagnosis = parse(answer, bones, tracks, sheet.preview.frames, maxTranslation);
-  preservePhrasing(diagnosis, tracks, bones, original, height, fps);
+  const diagnosis = parse(answer, bones, tracks, sheet.preview.frames, maxTranslation, shown, original);
+  preservePhrasing(
+    diagnosis,
+    tracks,
+    bones,
+    original,
+    height,
+    fps,
+    cues.filter(t => t.exception)
+  );
   const result = { name, reference, version, summary: diagnosis.observation, diagnosis };
   const patches = new Map();
   for (const item of diagnosis.findings)
