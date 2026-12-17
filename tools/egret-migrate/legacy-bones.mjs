@@ -427,6 +427,20 @@ export function createLegacyBones({
     return neutralMaterials.get(key);
   }
 
+  function applyMaterial(state, slot, node, tint, inherited) {
+    if (!sdk.createSharedMaterial2D) return;
+    const inherit = inherited && !tint && (!slot.blendMode || slot.blendMode === 'normal');
+    if (
+      state.inherit !== inherit ||
+      state.active !== node ||
+      (state.tint !== tint && (!state.tint || !tint || tint.some((v, i) => v !== state.tint[i])))
+    ) {
+      node.sharedMaterial = inherit ? null : material(slot, tint, state.domain, state.smoothing);
+      state.inherit = inherit;
+      state.tint = tint;
+    }
+  }
+
   function bindSmoothing(node, state, slot) {
     Object.defineProperty(node, 'smoothing', {
       configurable: true,
@@ -786,6 +800,39 @@ export function createLegacyBones({
       }
     }
 
+    #hasMaterial() {
+      for (let node = this; node; node = node.parent) if (node.sharedMaterial) return true;
+      return false;
+    }
+
+    // A paused display has no clock tick to refresh plain slots. Only update the
+    // material, leaving its sampled transforms, custom displays and events alone.
+    #refreshMaterials() {
+      const inherited = this.#hasMaterial();
+      for (const [index, state] of this.#bitmaps.entries()) {
+        if (state.active && !state.active.isDisposed)
+          applyMaterial(state, this.#armature.slots[index], state.active, state.tint, inherited);
+      }
+    }
+
+    get sharedMaterial() {
+      return super.sharedMaterial;
+    }
+
+    set sharedMaterial(value) {
+      super.sharedMaterial = value;
+      this.#refreshMaterials();
+    }
+
+    get blendMode() {
+      return super.blendMode;
+    }
+
+    set blendMode(value) {
+      super.blendMode = value;
+      this.#refreshMaterials();
+    }
+
     _advanceBoneTick(tick) {
       if (!this.#playing) {
         activeArmatures.delete(this);
@@ -863,8 +910,7 @@ export function createLegacyBones({
       );
       this.#boneWorlds = world;
       // A plain slot must still inherit a material authored on the armature or its parent.
-      let ancestor = this;
-      while (ancestor && !ancestor.sharedMaterial) ancestor = ancestor.parent;
+      const inherited = this.#hasMaterial();
       for (const [index, value] of slotPoses.entries()) {
         const state = this.#bitmaps[index];
         const slot = armature.slots[index];
@@ -928,17 +974,7 @@ export function createLegacyBones({
         const isNeutralTint = rM === 1 && gM === 1 && bM === 1 && rO === 0 && gO === 0 && bO === 0;
         // A rotated frame can replace the bitmap without changing any colour channel.
         const tint = isNeutralTint ? undefined : value.tint;
-        const inherit = !!ancestor && isNeutralTint && (!slot.blendMode || slot.blendMode === 'normal');
-        if (
-          sdk.createSharedMaterial2D &&
-          (state.inherit !== inherit ||
-            state.active !== targetNode ||
-            (state.tint !== tint && (!state.tint || !tint || tint.some((v, i) => v !== state.tint[i]))))
-        ) {
-          targetNode.sharedMaterial = inherit ? null : material(slot, tint, state.domain, state.smoothing);
-          state.inherit = inherit;
-          state.tint = tint;
-        }
+        applyMaterial(state, slot, targetNode, tint, inherited);
         state.active = targetNode;
         targetNode.visible = true;
       }

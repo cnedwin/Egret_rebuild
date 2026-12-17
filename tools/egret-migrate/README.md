@@ -187,6 +187,8 @@ Convert from the original project again to capture the page and player backgroun
 
 Both the compatibility and Bones 7 routes use the same slot painter. It smooths images by default. Select the pixel-crisp preset or set `slot.display.smoothing = false` for nearest sampling. A browser bundle supporting `filter: 'linear-srgb'` interpolates premultiplied sRGB values before tint. The released 7.2.6 bundle falls back to linear-light filtering and can retain small edge differences. Native frame encoders keep their existing filter vocabulary.
 
+Changing the armature display's own `sharedMaterial` or `blendMode` updates ordinary slots immediately, including on a stopped pose. After moving a stopped display to a different parent or changing an ancestor's material, call `display.armature.invalidUpdate()` to refresh inheritance. Slots with their own tint or blend keep their appearance.
+
 Region isolation is the default. Conversion admits page sampling only for a single binding with an unrotated atlas and a complete one-texel border of zero alpha around every region, including corners. The check covers at most 1,024 regions, 4,194,304 pixels and 1,048,576 border samples per page. Different texture bindings or rectangles restore region sampling. Reconvert after changing a PNG or its atlas. For visual checks, hold the pose, viewport and background fixed and compare both the final composite and transparent edges.
 
 ### DragonBones playback in Migrate 1.2.0

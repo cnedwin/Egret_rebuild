@@ -153,6 +153,31 @@ test('plain slots preserve an explicitly inherited material on pose changes', as
     assert.equal(active().sharedMaterial.filter, 'linear-srgb');
   });
 });
+test('stopped displays respond immediately to material and blend changes without advancing the pose', async () => {
+  await withActor({ blendMode: 'normal' }, (slot, active, actor) => {
+    const node = active();
+    const previous = node.sharedMaterial;
+    const multiply = sdk.createSharedMaterial2D({ blend: 'multiply-factor' });
+    actor.sharedMaterial = multiply;
+    assert.equal(actor.sharedMaterial, multiply);
+    assert.equal(node.sharedMaterial, null);
+    actor.sharedMaterial = null;
+    assert.equal(node.sharedMaterial, previous);
+    actor.blendMode = 'add';
+    assert.equal(actor.blendMode, 'add');
+    assert.equal(node.sharedMaterial, null);
+    slot.display.smoothing = false;
+    actor.sharedMaterial = null;
+    assert.equal(node.sharedMaterial.filter, 'nearest');
+    assert.equal(active(), node);
+  });
+  await withActor({ tint: [0.5, 1, 1, 0, 0, 0] }, (_, active, actor) => {
+    const original = active().sharedMaterial;
+    actor.blendMode = 'multiply';
+    assert.equal(active().sharedMaterial, original);
+  });
+});
+
 test('padding evidence is bound to the registered page and the converted rectangles', async () => {
   const padded = [
     [1, 1, 2, 2],
