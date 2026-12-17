@@ -106,7 +106,8 @@ function makeMesh(spec, sprite, part, pivots, boneIds, scale, sharedGrid) {
   // into the parent would pin vertices during extension and fold the mesh.
   if (binding === 'sliding' && (!joint || !parent || anchor || groundPin || sharedGrid))
     fail('a sliding part requires a parent and its own tip joint: ' + name);
-  if (binding !== 'weighted' && binding !== 'rigid' && binding !== 'sliding') fail('unknown binding ' + binding + ' on ' + name);
+  if (binding !== 'weighted' && binding !== 'rigid' && binding !== 'sliding')
+    fail('unknown binding ' + binding + ' on ' + name);
   if (binding === 'rigid' && (groundPin || anchor || joint || sharedGrid))
     fail('a rigid part cannot also deform, pin to the ground or blend a joint: ' + name);
   let ax, ay, dx, dy, lengthSquared, fixed, free;

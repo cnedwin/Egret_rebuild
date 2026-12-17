@@ -244,7 +244,10 @@ export function prepareBones(skeleton, atlasText) {
     if (bounds !== undefined) return bounds;
     const idle = rig.animations.find(a => /^(idle|stand|wait|rest)/i.test(a.name));
     if (!idle) return (bounds = null);
-    let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+    let left = Infinity,
+      right = -Infinity,
+      bottom = Infinity,
+      top = -Infinity;
     for (const { positions } of rig.pose({ animation: idle.name, time: 0 }).draws) {
       for (let i = 0; i < positions.length; i += 2) {
         left = Math.min(left, positions[i]);
@@ -253,9 +256,10 @@ export function prepareBones(skeleton, atlasText) {
         top = Math.max(top, positions[i + 1]);
       }
     }
-    bounds = left < right && bottom < top && Number.isFinite(left + right + top + bottom)
-      ? { x: left, y: bottom, width: right - left, height: top - bottom }
-      : null;
+    bounds =
+      left < right && bottom < top && Number.isFinite(left + right + top + bottom)
+        ? { x: left, y: bottom, width: right - left, height: top - bottom }
+        : null;
     return bounds;
   };
   return mount;

@@ -97,7 +97,14 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = [], signal, timeoutMs = TIMEOUT_MS) {
+export async function askOnce(
+  byok,
+  userPrompt,
+  systemPrompt = SYSTEM,
+  attachments = [],
+  signal,
+  timeoutMs = TIMEOUT_MS
+) {
   signal?.throwIfAborted();
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;

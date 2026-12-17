@@ -3786,9 +3786,13 @@ function createWingController(mode, initialConfig, kit = null) {
           const skelH = Number(spineDoc.skeleton?.height) || 144;
           const contain = bones && holder.fitRig === 'contain';
           const box = (contain ? mount.idleBounds?.() : null) ?? spineDoc.skeleton;
-          const fit = contain && box?.width > 0 && box?.height > 0 &&
+          const fit =
+            contain &&
+            box?.width > 0 &&
+            box?.height > 0 &&
             [box.width, box.height, box.x ?? 0, box.y ?? 0, holder.width, holder.height].every(Number.isFinite) &&
-            holder.width > 0 && holder.height > 0;
+            holder.width > 0 &&
+            holder.height > 0;
           const rigScale = fit
             ? Math.min(holder.width / box.width, holder.height / box.height)
             : Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));

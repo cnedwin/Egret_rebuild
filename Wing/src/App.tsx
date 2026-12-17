@@ -6031,7 +6031,9 @@ export default function App() {
                                                 }}
                                                 aria-busy={slotGenerating === 'spine'}
                                                 disabled={slotWork.size > 0}
-                                                onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt || slot.label)}
+                                                onClick={() =>
+                                                  void handleGenerateBonesSlot(slot.id, slot.prompt || slot.label)
+                                                }
                                                 title="快捷入口使用基础人形。需要自定义造型时请选择「设计龙骨角色」。"
                                               >
                                                 {slotGenerating === 'spine' ? '合成骨骼中…' : '快速人形'}
