@@ -2,13 +2,13 @@
 // Renderable nodes: meshes with optional skinning, morphing and instancing,
 // plus bones, skeletons and camera-facing sprites.
 import { World3DError, requireCount3D, shareResource3D } from './core3D.js';
+import { composeAt3D } from './composeAt3D.js';
 import { Geometry3D } from './Geometry3D.js';
 import { Material3D, createSpriteMaterial3D } from './Material3D.js';
 import type { SpriteMaterialOptions3D } from './Material3D.js';
 import {
   box3Empty,
   box3ExpandByPoint,
-  mat4Compose,
   mat4Copy,
   mat4Identity,
   mat4Invert,
@@ -257,6 +257,7 @@ function copiedSkeleton(skeleton: Skeleton3D, copies: ReadonlyMap<Object3D, Obje
   return copy;
 }
 
+const identityRotation = [0, 0, 0, 1] as const;
 const scratchScale = new Float32Array(3);
 interface InstanceStreamRevisions {
   observed: number;
@@ -324,7 +325,14 @@ export class InstancedMesh3D extends Mesh3D {
     this.capacity = requireCount3D(capacity, 'capacity', MESH3D_LIMITS.maxInstances);
     this.count = this.capacity;
     this.instanceMatrices = new Float32Array(this.capacity * 16);
-    for (let i = 0; i < this.capacity; i++) mat4Identity(this.instanceMatrices.subarray(i * 16, i * 16 + 16));
+    // The new stream is zero-filled. Only the four diagonal elements need writing.
+    for (let at = 0; at < this.instanceMatrices.length; at += 16) {
+      this.instanceMatrices[at] =
+        this.instanceMatrices[at + 5] =
+        this.instanceMatrices[at + 10] =
+        this.instanceMatrices[at + 15] =
+          1;
+    }
   }
   override get isInstanced(): boolean {
     return true;
@@ -338,14 +346,14 @@ export class InstancedMesh3D extends Mesh3D {
   setTransformAt(
     index: number,
     position: ArrayLike<number>,
-    quaternion: ArrayLike<number> = [0, 0, 0, 1],
+    quaternion: ArrayLike<number> = identityRotation,
     scale: ArrayLike<number> | number = 1
   ): void {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.capacity)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'instance index');
     const s =
       typeof scale === 'number' ? ((scratchScale[0] = scratchScale[1] = scratchScale[2] = scale), scratchScale) : scale;
-    mat4Compose(this.instanceMatrices.subarray(index * 16, index * 16 + 16), position, quaternion, s);
+    composeAt3D(this.instanceMatrices, index * 16, position, quaternion, s);
     this.touchInstanceStream('matrices', index);
   }
   setColorAt(index: number, r: number, g: number, b: number, a = 1): void {

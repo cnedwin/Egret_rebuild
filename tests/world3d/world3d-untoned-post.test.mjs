@@ -20,7 +20,11 @@ import {
   createUnlitMaterial3D
 } from '@egret/engine/world3d';
 import { captureCubeTexture3D as captureCubeWebGL2, createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
-import { captureCubeTexture3D as captureCubeWebGPU, createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
+import {
+  captureCubeTexture3D as captureCubeWebGPU,
+  createCustomPost3D,
+  createWebGPURenderer3D
+} from '@egret/engine/webgpu/world3d';
 
 /** Floats in the frame block, and where its tone mapping code sits: 0 none, 1 Reinhard, 2 ACES. */
 const FRAME_FLOATS = 360,
@@ -660,5 +664,223 @@ test('a captured cube is drawn without the tone curve, and the renderer keeps it
       renderer.dispose();
       fixture.dispose();
     }
+  }
+});
+
+test('WebGL2 keeps small reflected transmission storage separate but copies both views every time', () => {
+  const { canvas, calls, gl } = glStandIn();
+  const renderer = createWebGL2Renderer3D({ canvas });
+  const fixture = mirrorScene();
+  const mirror = new PlanarReflection3D({ width: 16, height: 16 });
+  const mesh = fixture.scene.children.find(child => child instanceof Mesh3D);
+  const old = mesh.material;
+  const glass = createStandardMaterial3D({});
+  glass.transmission = 0.8;
+  mesh.material = glass;
+  const draw = () => {
+    mirror.invalidate();
+    assert.ok(mirror.render(renderer, fixture.scene, fixture.camera, [0, 1, 0, 0]));
+    assert.ok(renderer.render(fixture.scene, fixture.camera));
+  };
+  try {
+    Object.assign(renderer.postProcess, { enabled: true, fxaa: false, bloom: false, msaa: false });
+    draw();
+    const used = new Set();
+    let destination;
+    for (const [name, target, framebuffer] of calls) {
+      if (name === 'bindFramebuffer' && target === gl.DRAW_FRAMEBUFFER) destination = framebuffer;
+      if (name === 'blitFramebuffer') used.add(destination);
+    }
+    assert.equal(used.size, 2);
+    calls.length = 0;
+    draw();
+    assert.equal(calls.filter(call => call[0] === 'blitFramebuffer').length, 2, 'both views stay current');
+    assert.equal(calls.filter(call => call[0] === 'texImage2D').length, 0, 'both allocations stay warm');
+    renderer.dispose();
+    for (const framebuffer of used)
+      assert.equal(calls.filter(call => call[0] === 'deleteFramebuffer' && call[1] === framebuffer).length, 1);
+  } finally {
+    mesh.material = old;
+    glass.dispose();
+    mirror.dispose();
+    renderer.dispose();
+    fixture.dispose();
+  }
+});
+
+test('WebGL2 stores built-in ambient occlusion in one full-size byte channel and preserves custom GLSL reads', () => {
+  const { canvas, calls, gl } = glStandIn();
+  const renderer = createWebGL2Renderer3D({ canvas });
+  const fixture = mirrorScene();
+  function draw() {
+    calls.length = 0;
+    assert.ok(renderer.render(fixture.scene, fixture.camera));
+    return calls
+      .filter(
+        call =>
+          call[0] === 'texImage2D' && call[4] === 32 && call[5] === 16 && (call[3] === gl.R8 || call[3] === gl.RGBA8)
+      )
+      .map(call => [call[3], call[7], call[8]]);
+  }
+  try {
+    Object.assign(renderer.postProcess, { enabled: true, ssao: true, ssaoIntensity: 1, bloom: false, fxaa: false });
+    const red = [[gl.R8, gl.RED, gl.UNSIGNED_BYTE]];
+    assert.deepEqual(draw(), red);
+    assert.deepEqual(draw(), []);
+    renderer.postProcess.custom = createCustomPost3D({
+      key: 'green-occlusion',
+      glsl: 'vec3 customPost(vec3 color, vec2 uv) { return color * texture(uAo, uv).g; }'
+    });
+    assert.deepEqual(draw(), [[gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]]);
+    assert.deepEqual(draw(), []);
+    renderer.postProcess.custom = undefined;
+    assert.deepEqual(draw(), red);
+  } finally {
+    renderer.dispose();
+    fixture.dispose();
+  }
+});
+
+/** A depth-writing box with a transparent, light-transmitting surface in front. */
+function softTransmissionFixture(t) {
+  const { canvas, gl, calls } = glStandIn();
+  // The recorder's generated constants need not be independent bits.
+  Object.assign(gl, { COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x0100 });
+  const renderer = createWebGL2Renderer3D({ canvas });
+  Object.assign(renderer.postProcess, { enabled: true, bloom: false, fxaa: false, msaa: false });
+  const scene = new Scene3D(),
+    camera = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 }),
+    geometry = createBoxGeometry3D({}),
+    solid = createStandardMaterial3D({}),
+    glass = createStandardMaterial3D({ alphaMode: 'blend' });
+  camera.setPosition(0, 0, 6).lookAt(0, 0, 0);
+  glass.softness = 1;
+  glass.transmission = 0.75;
+  scene.addChild(camera);
+  scene.addChild(new Mesh3D(geometry, solid));
+  scene.addChild(new Mesh3D(geometry, glass).setPosition(0, 0, 2));
+  t.after(() => {
+    renderer.dispose();
+    for (const resource of [geometry, solid, glass]) resource.dispose();
+  });
+  function frame() {
+    const start = calls.length,
+      previous = glDraws(gl, calls).length;
+    assert.ok(renderer.render(scene, camera));
+    const draws = glDraws(gl, calls).slice(previous),
+      current = calls.slice(start);
+    return {
+      masks: current.filter(c => c[0] === 'blitFramebuffer').map(c => c[9]),
+      prepass: draws.filter(d => d.defines.has('DEPTH_ONLY')).length,
+      soft: draws.filter(d => d.defines.has('USE_SOFT_DEPTH')).length,
+      transmission: draws.filter(d => d.defines.has('USE_TRANSMISSION')).length,
+      current
+    };
+  }
+  return { renderer, gl, calls, frame, solid, glass, scene };
+}
+
+test('WebGL2 grabs current opaque depth and color together, reuses the texture and releases it after resize', t => {
+  const { renderer, gl, calls, frame } = softTransmissionFixture(t);
+  const combined = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT;
+  const attached = new Map();
+  function capture() {
+    const { masks, prepass, soft, transmission, current } = frame();
+    assert.deepEqual(masks, [combined]);
+    assert.equal(prepass, 0);
+    assert.equal(soft, 1);
+    assert.equal(transmission, 1);
+    let source, destination, copied;
+    for (const [name, ...a] of current) {
+      if (name === 'bindFramebuffer') {
+        if (a[0] !== gl.READ_FRAMEBUFFER) destination = a[1];
+        if (a[0] !== gl.DRAW_FRAMEBUFFER) source = a[1];
+      } else if (name === 'framebufferTexture2D' && a[1] === gl.DEPTH_ATTACHMENT) {
+        attached.set(destination, a[3]);
+      } else if (name === 'blitFramebuffer') {
+        assert.ok(attached.get(source));
+        copied = attached.get(destination);
+        assert.ok(copied);
+        assert.notEqual(copied, attached.get(source), 'the shader cannot sample its own depth attachment');
+        assert.deepEqual(a.slice(0, 8), [
+          0,
+          0,
+          gl.drawingBufferWidth,
+          gl.drawingBufferHeight,
+          0,
+          0,
+          gl.drawingBufferWidth,
+          gl.drawingBufferHeight
+        ]);
+        assert.equal(a[9], gl.NEAREST);
+      }
+    }
+    assert.ok(current.some(c => c[0] === 'bindTexture' && c[2] === copied));
+    return copied;
+  }
+  const first = capture();
+  assert.equal(capture(), first, 'reuse storage but blit on every frame');
+  gl.drawingBufferWidth = 64;
+  gl.drawingBufferHeight = 32;
+  const second = capture();
+  assert.notEqual(second, first);
+  renderer.dispose();
+  renderer.dispose();
+  for (const texture of [first, second])
+    assert.equal(calls.filter(c => c[0] === 'deleteTexture' && c[1] === texture).length, 1);
+});
+
+test('WebGL2 uses the depth prepass again as soon as the opaque image is incompatible', t => {
+  const { renderer, gl, frame, solid, glass, scene } = softTransmissionFixture(t);
+  function check(prepass, masks, transmission = 1, soft = 1) {
+    const result = frame();
+    assert.equal(result.prepass, prepass);
+    assert.deepEqual(result.masks, masks);
+    assert.equal(result.soft, soft);
+    assert.equal(result.transmission, transmission);
+  }
+  const color = gl.COLOR_BUFFER_BIT,
+    both = color | gl.DEPTH_BUFFER_BIT;
+  check(0, [both]);
+  renderer.viewport = [0, 0, 0.5, 1];
+  check(1, [color]);
+  renderer.viewport = undefined;
+  renderer.postProcess.msaa = true;
+  check(1, [color, both]); // The last blit resolves the multisampled scene.
+  renderer.postProcess.msaa = false;
+  scene.clippingPlanes = [[1, 0, 0, 0]];
+  check(1, [color]);
+  scene.clippingPlanes = [];
+  solid.wireframe = true;
+  check(1, [color]);
+  solid.wireframe = false;
+  solid.billboard = true;
+  check(0, [color]);
+  solid.billboard = false;
+  solid.toneMapped = false;
+  check(1, [color]);
+  solid.toneMapped = true;
+  glass.transmission = 0;
+  check(1, [], 0);
+  glass.transmission = 0.75;
+  glass.softness = 0;
+  check(0, [color], 1, 0);
+  glass.softness = 1;
+  check(0, [both]);
+});
+
+test('WebGL2 rechecks depth compatibility when shader source changes in place', t => {
+  const { gl, frame, solid } = softTransmissionFixture(t);
+  const shader = { key: 'coverage-test', uniforms: new Float32Array(16), glsl: '' };
+  solid.shader = shader;
+  const both = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT;
+  for (const field of ['glsl', 'glslNormal', 'glslVertex']) {
+    assert.deepEqual(frame().masks, [both]);
+    shader[field] = field === 'glslVertex' ? '// uCameraPosition' : '// discard';
+    solid.touch();
+    assert.deepEqual(frame().masks, [gl.COLOR_BUFFER_BIT]);
+    shader[field] = '';
+    solid.touch();
+    assert.deepEqual(frame().masks, [both]);
   }
 });

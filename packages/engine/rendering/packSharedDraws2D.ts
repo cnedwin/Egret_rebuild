@@ -183,12 +183,19 @@ function writeBlock(
     words[w + 17] = 1;
   }
 }
+/** Geometry reuse leaves just two per-draw attributes, present identically on every packed vertex. */
+function sameRowAttributes(draw: PreparedSharedDraw2D, rows: Float32Array): boolean {
+  if (rows.length === 0) return true;
+  const command = draw.command;
+  const slot = command.kind === 'rect' ? 0 : command.regionIndex % SHARED_REGION_WINDOW_2D;
+  return rows[11] === slot && Object.is(rows[12], Math.fround(command.opacity));
+}
 /** Blocks are allocated this many at a time: draws next to each other mostly share one. */
 const BLOCKS = 32;
 /**
  * Backing coordinates stay backing coordinates until the fixed vertex shader. A draw whose geometry was kept
  * from the last frame takes the rows kept with it, once the charges recorded with those rows fit: the rows of
- * a draw depend on its geometry alone, except the place of its region and its opacity, which are written anew.
+ * a draw depend on its geometry alone, except the place of its region and its opacity, which are written anew only when their represented values change.
  * A kept draw that rested, whose record preparation gave again, is packed once and its packed record kept:
  * the next frame is given that record, while the draw goes on resting, for the charges alone.
  */
@@ -207,7 +214,12 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     const draw = entries[entry]!;
     if (draw.kind === 'barrier') continue;
     const kept = retained?.[entry];
-    if (kept !== undefined && kept.rested && kept.rows !== undefined) continue;
+    if (kept?.rows !== undefined) {
+      // Fading a retained mesh only needs a copy of its rows. The original fan
+      // reservation also covers the full fallback when the replay budget runs out.
+      if (!kept.rested && !sameRowAttributes(draw, kept.rows)) capacity += kept.vertexReservation;
+      continue;
+    }
     if (isPreparedContainedQuad(draw)) capacity += 6;
     else for (const polygon of draw.polygons) if (polygon.length > 2) capacity += (polygon.length - 2) * 3;
   }
@@ -270,17 +282,19 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     }
     const kept = retained?.[entry],
       keptRows = kept?.rows;
-    if (keptRows !== undefined && kept!.rested) {
+    if (keptRows !== undefined && (kept!.rested || sameRowAttributes(draw, keptRows))) {
       if (budget.tryReplayStageCost(kept!.rowsCost!)) {
         // The record of a draw that rested since it was packed has this command, this page and these rows.
-        let packed = kept!.packed;
+        // Another command can have identical vertex bytes. Only its rows may be shared: the
+        // page, region window, material block and ordinal must still describe this command.
+        let packed = kept!.rested ? kept!.packed : undefined;
         if (packed === undefined || packed.prepared !== draw) {
           const index = draw.command.kind === 'rect' ? 0 : draw.command.regionIndex,
             slot = index % SHARED_REGION_WINDOW_2D,
             opacity = draw.command.opacity;
           let data = keptRows;
           // The kept rows have the place and the opacity of the frame that packed them. Kept rows are never written.
-          if (data.length > 0 && (data[11] !== slot || !Object.is(data[12], Math.fround(opacity)))) {
+          if (kept!.rested && !sameRowAttributes(draw, data)) {
             data = data.slice();
             for (let o = 11; o < data.length; o += ROW) {
               data[o] = slot;
@@ -302,7 +316,7 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
             pages
           };
           // Without room to keep it, the record is this frame's alone and is made again for the next.
-          if (retention!.keepPacked(kept!, packed)) rested = packed;
+          if (kept!.rested && retention!.keepPacked(kept!, packed)) rested = packed;
         } else rested = packed;
         result.push(packed);
         continue;
@@ -333,9 +347,14 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     if (replayed) {
       rows.set(keptRows, used);
       vertices = kept!.vertexCount;
-      for (let o = used + 11, end = used + keptRows.length; o < end; o += ROW) {
-        rows[o] = slot;
-        rows[o + 1] = opacity;
+      const end = used + keptRows.length;
+      if (keptRows[11] === slot) {
+        for (let o = used + 12; o < end; o += ROW) rows[o] = opacity;
+      } else {
+        for (let o = used + 11; o < end; o += ROW) {
+          rows[o] = slot;
+          rows[o + 1] = opacity;
+        }
       }
       used += keptRows.length;
     } else if (isPreparedContainedQuad(draw)) {

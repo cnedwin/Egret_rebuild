@@ -188,12 +188,12 @@
     "to": "export function prepareSharedBatches2D(input, maxBufferSize, scratch, kept, pageLimit = SHARED_BATCH_PAGES_2D) {\n    input = [...input].sort((a, b) => 'barrier' in a || 'barrier' in b ? 0 : (a.prepared.pageIndex ?? -1) - (b.prepared.pageIndex ?? -1));\n    const plan = {",
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "original": {
-      "bytes": 12202,
-      "sha256": "439165d6685da959685de68d5aed773162faaf4d82e720e83237ad9060fdb72c"
+      "bytes": 12288,
+      "sha256": "3db99c581420da9c9db123dd31797903f6b7941bc6b25d2a5c7543925f54a499"
     },
     "changed": {
-      "bytes": 12341,
-      "sha256": "e2c338cf19bd03e979aca1265542d8ef10c019e16387b834d071f9f9644d577d"
+      "bytes": 12427,
+      "sha256": "e3c74b3a92a3c1bd3d3af6ee3a7ea5d4f2102f54370ef7de1548ff9b558acc02"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   }

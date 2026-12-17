@@ -10,6 +10,7 @@ import {
   Bone3D,
   Geometry3D,
   InstancedMesh3D,
+  mat4Compose,
   Mesh3D,
   Object3D,
   Scene3D,
@@ -987,4 +988,43 @@ test('VS12 static streams are scoped to a renderer and remade on a restored devi
   }
   for (const buffer of first.buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 0);
   for (const buffer of second.buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 1);
+});
+
+test('instance transforms write one slot and preserve neighbours across sparse revision wrap', () => {
+  const mesh = new InstancedMesh3D(createBoxGeometry3D(), createStandardMaterial3D(), 101);
+  const expected = new Float32Array(16 * mesh.capacity);
+  for (let i = 0; i < mesh.capacity; i++) {
+    expected.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], i * 16);
+  }
+  assert.deepEqual(mesh.instanceMatrices, expected);
+  const version = mesh.instanceVersion;
+  for (let i = 0; i < 205; i++) {
+    const slot = (i * 73) % mesh.capacity;
+    const t = [i / 7, 5 - i, -0];
+    const q = i % 2 ? [0.5, -0.5, 0.5, 0.5] : undefined;
+    const scale = i % 3 ? [2, 1, -0.25] : 0.75;
+    mesh.setTransformAt(slot, t, q, scale);
+    mat4Compose(
+      expected.subarray(slot * 16),
+      t,
+      q ?? [0, 0, 0, 1],
+      Array.isArray(scale) ? scale : [scale, scale, scale]
+    );
+    assert.equal(mesh.instanceVersion, version + i + 1);
+    assert.deepEqual(mesh.instanceMatrices, expected);
+  }
+  assert.throws(() => mesh.setTransformAt(mesh.capacity, [1, 2, 3]), World3DError);
+  assert.deepEqual(mesh.instanceMatrices, expected);
+});
+
+test('matrix composition reads the translation before writing an overlapping destination', () => {
+  const matrix = new Float32Array(16);
+  matrix.set([3, 4, 5]);
+  mat4Compose(matrix, matrix, [0, 0, 0, 1], [1, 2, 3]);
+  assert.deepEqual(Array.from(matrix), [1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 3, 4, 5, 1]);
+  const mesh = new InstancedMesh3D(createBoxGeometry3D(), createStandardMaterial3D(), 2);
+  const second = mesh.instanceMatrices.subarray(16);
+  second.set([3, 4, 5]);
+  mesh.setTransformAt(1, second, undefined, [1, 2, 3]);
+  assert.deepEqual(second, matrix);
 });

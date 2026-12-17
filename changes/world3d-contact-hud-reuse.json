@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-15",
+  "en": {
+    "title": "Reduce repeated collision, instance and 2D overlay work",
+    "body": "World3D can skip redundant iterations for a settled, isolated linear contact with a static body. It writes instance transforms directly into the target stream. The WebGL2 renderer reuses compatible scene depth and keeps full-resolution ambient occlusion. Shared 2D rendering can retain reusable geometry within its existing limits. These changes preserve the public API and the configured physics step."
+  },
+  "zh": {
+    "title": "减少碰撞求解、实例变换和二维界面绘制的重复工作",
+    "body": "对于与静态刚体之间已经收敛的独立线性接触，World3D 可以跳过重复迭代。实例变换直接写入目标数据流。WebGL2 渲染器复用兼容的场景深度，并保留全分辨率环境光遮蔽。共享二维渲染可以在原有预算内保留可复用的几何数据。公开接口和配置的物理步长不变。"
+  }
+}

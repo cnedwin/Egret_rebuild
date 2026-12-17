@@ -25,6 +25,7 @@ interface Surface {
   framebuffer: WebGLFramebuffer;
   width: number;
   height: number;
+  format: number;
 }
 
 export class PostChainWebGL23D {
@@ -55,14 +56,17 @@ export class PostChainWebGL23D {
     this.#gl = gl;
     this.#resources = resources;
   }
-  private surface(existing: Surface | undefined, width: number, height: number, float: boolean): Surface {
+  private surface(existing: Surface | undefined, width: number, height: number, format: number): Surface {
     const gl = this.#gl;
-    if (existing && existing.width === width && existing.height === height) return existing;
+    if (existing && existing.width === width && existing.height === height && existing.format === format)
+      return existing;
     const texture = existing?.texture ?? gl.createTexture(),
       framebuffer = existing?.framebuffer ?? gl.createFramebuffer();
     if (!texture || !framebuffer) throw new World3DError('WORLD3D_CONTEXT_LOST', 'post surface');
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    if (format === gl.R8) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    else if (format === gl.RGBA16F)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -70,7 +74,7 @@ export class PostChainWebGL23D {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    return { texture, framebuffer, width, height };
+    return { texture, framebuffer, width, height, format };
   }
   private pass(
     program: Program3D,
@@ -145,7 +149,10 @@ export class PostChainWebGL23D {
     this.#outline = maskTexture ? settings : undefined;
     const useAo = settings.ssao && depthTexture !== undefined && settings.ssaoIntensity > 0;
     // Allocate before binding the shared units: allocation binds on the active unit.
-    const ao = useAo ? (this.#ao = this.surface(this.#ao, width, height, false)) : undefined;
+    // The built-in composite samples only red. A custom shader can read every channel.
+    const aoFormat = settings.custom?.glsl !== undefined ? gl.RGBA8 : gl.R8;
+    const ao = useAo ? (this.#ao = this.surface(this.#ao, width, height, aoFormat)) : undefined;
+    const hdrFormat = resources.floatTargets ? gl.RGBA16F : gl.RGBA8;
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, depthTexture ?? null);
     gl.activeTexture(gl.TEXTURE0);
@@ -167,7 +174,7 @@ export class PostChainWebGL23D {
     }
     if (settings.dof && depthTexture !== undefined && settings.dofRadius > 0) {
       // Everything after this reads the blurred image as the scene.
-      const dof = (this.#dof = this.surface(this.#dof, width, height, this.#resources.floatTargets));
+      const dof = (this.#dof = this.surface(this.#dof, width, height, hdrFormat));
       const program = resources.program('post/dof', () => ({
         vertex: POST_VERTEX_GLSL_3D,
         fragment: POST_DOF_GLSL_3D
@@ -196,7 +203,7 @@ export class PostChainWebGL23D {
           sourceHeight = h;
         w = Math.max(w >> 1, 1);
         h = Math.max(h >> 1, 1);
-        const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, this.#resources.floatTargets));
+        const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, hdrFormat));
         this.pass(
           down,
           source,
@@ -235,7 +242,7 @@ export class PostChainWebGL23D {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     }
     // Allocate the intermediate before binding unit 1: allocation binds on the active unit.
-    const ldr = settings.fxaa ? (this.#ldr = this.surface(this.#ldr, width, height, false)) : undefined;
+    const ldr = settings.fxaa ? (this.#ldr = this.surface(this.#ldr, width, height, gl.RGBA8)) : undefined;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, levels > 0 ? this.#levels[0]!.texture : this.#black);
     gl.activeTexture(gl.TEXTURE4);

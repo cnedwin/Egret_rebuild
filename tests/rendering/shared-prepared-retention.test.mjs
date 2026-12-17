@@ -711,6 +711,35 @@ test('RETAIN R11 a draw at rest is packed once: its packed record is kept and gi
     );
   }));
 
+test('RETAIN R19 a new command may take the same represented rows but must use its own record and charges', () =>
+  stage(({ engine, bitmap }) => {
+    const first = bitmap(0, 0, { x: 10, y: 10, alpha: 0.5 });
+    bitmap(0, 1, { x: 40, y: 10 });
+    const retention = new SharedPreparationRetention2D();
+    const step = () => both(engine.captureSharedFrame(SIZE), retention).kept;
+    step();
+    const atRest = step();
+    const rows = atRest.packed[0].data;
+    const prior = Array.from(rows);
+    // A new author value that has the same representation in the vertex buffer.
+    first.alpha = 0.5 + 2 ** -28;
+    const changed = step();
+    assert.notEqual(changed.packed[0], atRest.packed[0]);
+    assert.equal(changed.packed[0].prepared, changed.prepared.entries[0]);
+    assert.equal(changed.packed[0].data, rows);
+    assert.equal(retention.holdsPacked(changed.packed[0]), false);
+    assert.equal(retention.findBatch(0).members[0].data.length, 0);
+    assert.equal(retention.findBatch(0).members[1], atRest.packed[1]);
+    assert.equal(changed.plan.draws[0].prepared, changed.prepared.entries[0]);
+    assert.equal(changed.plan.draws[0].data, atRest.plan.draws[0].data);
+    assert.deepEqual(changed.value.budget, atRest.value.budget);
+    first.alpha = 0.25;
+    const faded = step();
+    assert.notEqual(faded.packed[0].data, rows);
+    assert.equal(faded.plan.draws[0].data[12], 0.25);
+    assert.deepEqual(Array.from(rows), prior);
+  }));
+
 test('RETAIN R12 a batch is joined once: after that, only the rows of the draws that changed are written, into the same array', () =>
   stage(({ engine, bitmap, rect }) => {
     const nodes = [];
@@ -1215,3 +1244,125 @@ test('RETAIN R10 scenes changed at random, frame after frame, are prepared with 
   assert.ok(batches > 40, 'batches ' + batches);
   assert.ok(narrowed > 20, 'narrowed ' + narrowed);
 });
+
+test('Large recurring radial fill reuses a single budgeted backdrop, with exact row opacity and expiry', () =>
+  stage(({ engine, bitmap, add }) => {
+    const shade = add(new egret.Sprite());
+    shade.graphics
+      .beginRadialGradientFill(
+        466,
+        160,
+        466,
+        [
+          { offset: 0, color: 0xa61937, alpha: 0 },
+          { offset: 0.56, color: 0xa61937, alpha: 0 },
+          { offset: 1, color: 0xd72858, alpha: 0.74 }
+        ],
+        160
+      )
+      .drawRect(0, 0, 932, 320)
+      .endFill();
+    const added = bitmap(1, 1, { x: 50, y: 20 });
+    added.visible = false;
+    const icon = bitmap(0, 0, { x: 20, y: 20 });
+    const size = { width: 932, height: 320 };
+    const retained = new SharedPreparationRetention2D();
+    const run = (opacity, cache = retained) => {
+      shade.alpha = opacity;
+      return both(engine.captureSharedFrame(size), cache, LIMITS, size).kept;
+    };
+    const first = run(0.65);
+    const rows = polygons(first)[0];
+    assert.ok(first.packed[0].vertexCount >= 2048);
+    const originalBytes = retained.bytes;
+    for (let i = 0; i < 230; i++) run(0);
+    assert.equal(retained.draws, 2);
+    assert.ok(retained.bytes <= originalBytes + 4096);
+    assert.equal(polygons(run(0.2))[0], rows);
+    run(0);
+    shade.x = 1;
+    assert.notEqual(polygons(run(0.65))[0], rows);
+    const second = polygons(run(0.35))[0];
+    for (let i = 0; i < 301; i++) run(0);
+    assert.equal(retained.draws, 1);
+    assert.notEqual(polygons(run(0.45))[0], second);
+    run(0);
+    retained.clear();
+    assert.equal(retained.draws, 0);
+    assert.equal(retained.bytes, 0);
+    const limited = new SharedPreparationRetention2D(16384);
+    for (const value of [0.6, 0, 0, 0.41]) {
+      run(value, limited);
+      assert.ok(limited.bytes <= 16384);
+    }
+    // A previous hit must fit after a new entry takes part of the old budget.
+    const exact = new SharedPreparationRetention2D(originalBytes);
+    run(0.65, exact);
+    run(0, exact);
+    added.visible = true;
+    run(0.6, exact);
+    assert.ok(exact.bytes <= originalBytes, String(exact.bytes - originalBytes));
+    added.visible = false;
+    // An abandoned frame must not renew an expiring backdrop.
+    run(0.65);
+    for (let i = 0; i < 299; i++) run(0);
+    assert.equal(retained.draws, 2);
+    icon.x = 1e300;
+    assert.match(run(0.6).value, /^refused:/);
+    icon.x = 20;
+    run(0);
+    assert.equal(retained.draws, 1);
+  }));
+
+test('A new earlier batch and a reused later batch stay within the same retention limit', () =>
+  stage(({ engine, bitmap, rect, add }) => {
+    rect(0x123456, { x: 5, y: 8 });
+    const image = bitmap(0, 0, { x: 25, y: 8 });
+    const replacement = rect(0xfefefe, { x: 25, y: 8, visible: false });
+    const group = add(new egret.Sprite(), { clipRect: { x: 0, y: 0, width: 256, height: 256 } });
+    bitmap(0, 1, { x: 20, y: 20 }, group);
+    bitmap(0, 2, { x: 40, y: 20 }, group);
+    const limit = 5700;
+    const retention = new SharedPreparationRetention2D(limit);
+    const step = () => both(engine.captureSharedFrame(SIZE), retention).kept.plan.logicalSpans.map(span => span.count);
+    assert.deepEqual(step(), [1, 1, 2]);
+    assert.equal(retention.batches, 1);
+    assert.ok(retention.bytes <= limit);
+    image.visible = false;
+    replacement.visible = true;
+    assert.deepEqual(step(), [2, 2]);
+    assert.ok(retention.bytes <= limit, retention.bytes + ' > ' + limit);
+  }));
+
+test('An inserted image cannot push a carried draw beyond the exact retention limit', () =>
+  stage(({ engine, bitmap, add }) => {
+    const shade = add(new egret.Sprite());
+    shade.graphics
+      .beginRadialGradientFill(
+        466,
+        160,
+        466,
+        [
+          { offset: 0, color: 0xa61937, alpha: 0 },
+          { offset: 0.56, color: 0xa61937, alpha: 0 },
+          { offset: 1, color: 0xd72858, alpha: 0.74 }
+        ],
+        160
+      )
+      .drawRect(0, 0, 932, 320)
+      .endFill();
+    const added = bitmap(1, 1, { x: 50, y: 20, visible: false });
+    bitmap(0, 0, { x: 20, y: 20 });
+    const size = { width: 932, height: 320 };
+    const limit = 1312440;
+    const retention = new SharedPreparationRetention2D(limit);
+    const step = () => both(engine.captureSharedFrame(size), retention, LIMITS, size).kept.packed.length;
+    shade.alpha = 0.65;
+    assert.equal(step(), 2);
+    assert.equal(retention.bytes, limit);
+    // Keep the shade visible to exercise carry even on Hosts without a dormant backdrop.
+    added.visible = true;
+    shade.alpha = 0.6;
+    assert.equal(step(), 3);
+    assert.ok(retention.bytes <= limit, retention.bytes + ' > ' + limit);
+  }));
