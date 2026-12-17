@@ -31,9 +31,9 @@ test('conversion and rebuild retain solid page and player colors without carryin
       '<div class="egret-player" style="background-color:#01aBcD" data-entry-class="Main" ' +
       'data-content-width="360" data-content-height="600" data-scale-mode="showAll"></div>'
   );
-  write('engine.mjs', '/*! Egret engine 7.2.6 */\nexport {};');
+  write('engine.mjs', '/*! Egret engine 7.2.7 */\nexport {};');
   const esbuild = { transform: async code => ({ code }) };
-  await convertProject({ source, out, engine: path.join(source, 'engine.mjs'), engineVersion: '7.2.6', esbuild });
+  await convertProject({ source, out, engine: path.join(source, 'engine.mjs'), engineVersion: '7.2.7', esbuild });
   await rebuildProject({ source: out, out: rebuilt, esbuild });
   for (const owner of [out, rebuilt]) {
     const read = key => fs.readFileSync(path.join(owner, 'web', key), 'utf8');
@@ -68,7 +68,7 @@ async function open(stage, { embedded = false, styled = true, fail = false } = {
       const image = engine.createAssetType('sprite', engine.isTexture);
       game.assets.register(image, {
         async load() {
-          return engine.createTexture(engine.createImageData2D({ width: 2, height: 2, pixels: new Uint8Array(16) }));
+          return engine.createTexture(engine.createImageData2D({ width: 4, height: 4, pixels: new Uint8Array(64) }));
         },
         dispose(texture) {
           texture.dispose();
@@ -104,7 +104,7 @@ async function open(stage, { embedded = false, styled = true, fail = false } = {
   return { game, frame, canvas, body };
 }
 
-test('the pixel-crisp upgrade reaches the DragonBones player without changing CSS compositing', async () => {
+test('Web uses page and linear-srgb for a padded atlas and keeps pixel-crisp within the region', async () => {
   const data = convertDragonBones(
     {
       name: 'sprite',
@@ -124,12 +124,13 @@ test('the pixel-crisp upgrade reaches the DragonBones player without changing CS
     {
       name: 'atlas',
       imagePath: 'atlas.png',
-      width: 2,
-      height: 2,
-      SubTexture: [{ name: 'tile', x: 0, y: 0, width: 2, height: 2 }]
+      width: 4,
+      height: 4,
+      SubTexture: [{ name: 'tile', x: 1, y: 1, width: 2, height: 2 }]
     },
-    { width: 2, height: 2, url: 'resource/atlas.png' }
+    { width: 4, height: 4, url: 'resource/atlas.png' }
   );
+  data.atlas.paddedPage = { texture: 'atlas', bounds: [[1, 1, 2, 2]] };
   for (const preset of ['classic-parity', 'pixel-crisp']) {
     let actor;
     const { game, frame } = await open({
@@ -155,9 +156,10 @@ test('the pixel-crisp upgrade reaches the DragonBones player without changing CS
     });
     try {
       assert.equal(frame.clearAlpha, 0);
-      assert.equal(
-        actor.armature.getSlot('part').display.sharedMaterial?.filter,
-        preset === 'pixel-crisp' ? 'nearest' : 'linear-srgb'
+      const { samplingDomain, filter } = actor.armature.getSlot('part').display.sharedMaterial;
+      assert.deepEqual(
+        [samplingDomain, filter],
+        preset === 'pixel-crisp' ? ['region', 'nearest'] : ['page', 'linear-srgb']
       );
     } finally {
       await game.dispose();

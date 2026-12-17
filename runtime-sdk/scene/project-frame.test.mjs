@@ -345,6 +345,82 @@ test('a public sprite sheet and sequence keep their logical frame when its packe
   }
 });
 
+// The same migrated atlas reaches the native frame encoder and the browser launcher.
+async function paddedBoneFrame(t, ports) {
+  const sdk = await import('@egret/engine');
+  const { captureHost } = await import('./scene.mjs');
+  const { convertDragonBones } = await import('../../tools/egret-migrate/dragonbones.mjs');
+  const { createLegacyBindings, launchLegacyWeb } = await import('../../tools/egret-migrate/legacy-web.mjs');
+  const engine = await sdk.createEngine({ host: captureHost() });
+  t.after(() => engine.dispose());
+  const scope = engine.createScope();
+  const pixels = new Uint8Array(4 * 4 * 4);
+  for (const offset of [5, 6, 9, 10]) pixels.fill(255, offset * 4, offset * 4 + 4);
+  const source = sdk.createImageData2D({ width: 4, height: 4, pixels });
+  const type = sdk.createAssetType('padded-bone-atlas', sdk.isTexture);
+  engine.assets.register(type, {
+    async load() { return sdk.createTexture(source); },
+    dispose(texture) { texture.dispose(); }
+  });
+  const game = {
+    engine, scope, stage: engine.stage, pointer: { events: { tap: sdk.createEventType('tap') } },
+    async loadTexture(url) { return scope.use(await engine.assets.acquire(sdk.createAssetRef(type, url))); },
+    loop: { start() {} }, dispose: () => engine.dispose()
+  };
+  const data = convertDragonBones({
+    name: 'rig', version: '5.5', armature: [{
+      name: 'actor', bone: [{ name: 'root' }], slot: [{ name: 'part', parent: 'root' }],
+      skin: [{ name: 'default', slot: [{ name: 'part', display: [{ name: 'tile' }] }] }]
+    }]
+  }, { name: 'atlas', imagePath: 'atlas.png', width: 4, height: 4,
+    SubTexture: [{ name: 'tile', x: 1, y: 1, width: 2, height: 2 }] });
+  data.atlas.paddedPage = { texture: 'page', bounds: [[1, 1, 2, 2]] };
+  const options = {
+    width: 32, height: 32, projectId: 'p_bone_crop', nativeBones: true,
+    resources: { root: 'art/', configUrl: 'art/res.json',
+      resources: [{ name: 'page', type: 'image', url: 'atlas.png' }] },
+    async createMain({ RES, dragonBones }) {
+      await RES.loadConfig('art/res.json', 'art/');
+      const factory = new dragonBones.EgretFactory();
+      factory.parseDragonBonesData(data);
+      factory.parseTextureAtlasData(data, await RES.getResAsync('page'));
+      return scope.use(factory.buildArmatureDisplay('actor'));
+    }
+  };
+  if (ports) {
+    const { api, mount } = createLegacyBindings(sdk, game, options, ports);
+    await mount(await options.createMain(api));
+  } else {
+    const canvas = { ownerDocument: { defaultView: { AbortController } } };
+    await launchLegacyWeb({ ...sdk, createBrowserGame: async () => game }, { ...options, canvas });
+  }
+  const captured = engine.captureSharedFrame({ width: 32, height: 32 });
+  const draw = captured.commands.find(command => command.kind === 'image');
+  assert.deepEqual(captured.regions[draw.regionIndex].packed, { x: 1, y: 1, width: 2, height: 2 });
+  return { captured, source, sampling: captured.materials[draw.materialIndex] };
+}
+
+test('padded bone crops encode region UVs on Android even with browser flags', async t => {
+  const { androidEnvironment } = await import('../../tools/egret-migrate/compat/host-environment.mjs');
+  const { captured, source, sampling } = await paddedBoneFrame(t, {
+    environment: androidEnvironment(), boneCodeFilter: true, bonePageSampling: true
+  });
+  const bytes = createCapturedProjectEncoder().encode(captured, 1, new Map([[source, 17]]));
+  assert.deepEqual([sampling.samplingDomain, sampling.filter], ['region', 'linear']);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.deepEqual(wordsAt(view, 20, 2), [1, 16]); // One linearly filtered image.
+  assert.equal(bytes[28], 17);
+  assert.deepEqual(floatsAt(view, 60, 4), [0.25, 0.25, 0.75, 0.75]);
+});
+
+test('padded bone crops use page sampling only when the browser opts in', async t => {
+  const { browserEnvironment } = await import('../../tools/egret-migrate/compat/host-environment.mjs');
+  const custom = await paddedBoneFrame(t, { environment: browserEnvironment(), boneCodeFilter: true });
+  assert.equal(custom.sampling.samplingDomain, 'region');
+  const { sampling } = await paddedBoneFrame(t);
+  assert.deepEqual([sampling.samplingDomain, sampling.filter], ['page', 'linear-srgb']);
+});
+
 test('project EGR5 retains shadow blends, linear puppet sampling and per-vertex particle light', () => {
   const multiply = {...material, blend: 'multiply-factor'};
   const linear = {...material, filter: 'linear', minFilter: 'linear', magFilter: 'linear'};

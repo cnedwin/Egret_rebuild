@@ -18,5 +18,21 @@ export interface MountedBones extends BonesControls {
   readonly visibleRig: boolean;
   update(seconds: number, view?: { width: number; height: number; actors: number; busy?: boolean }): BonesEvent[];
 }
-export function prepareBones(skeleton: unknown, atlasText: string): (host: BonesHost) => Promise<MountedBones>;
+/** Local skeleton coordinates (Y up). The lower-left corner is (x, y). */
+export interface BonesIdleBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+export interface PreparedBones {
+  (host: BonesHost): Promise<MountedBones>;
+  /**
+   * Sample the initial skin at time zero of the first clip starting with idle, stand, wait or rest
+   * (case-insensitive). Cache the frozen rectangle, or null if no clip matches or the pose
+   * has no finite, positive-area bounds. No actor or texture is needed.
+   */
+  idleBounds(): BonesIdleBounds | null;
+}
+export function prepareBones(skeleton: unknown, atlasText: string): PreparedBones;
 export function mountBones(options: BonesHost & { skeleton: unknown; atlasText: string }): Promise<MountedBones>;

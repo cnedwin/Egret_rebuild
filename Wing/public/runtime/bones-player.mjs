@@ -258,7 +258,7 @@ export function prepareBones(skeleton, atlasText) {
     }
     bounds =
       left < right && bottom < top && Number.isFinite(left + right + top + bottom)
-        ? { x: left, y: bottom, width: right - left, height: top - bottom }
+        ? Object.freeze({ x: left, y: bottom, width: right - left, height: top - bottom })
         : null;
     return bounds;
   };

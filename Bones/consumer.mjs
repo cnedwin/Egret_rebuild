@@ -53,6 +53,15 @@ assert.ok(Math.abs(b.pose().bones[1].worldX - 3) < 1e-9);
 a.dispose();
 b.dispose();
 assert.deepEqual(b.update(1), []);
-assert.equal(typeof prepareBones(skeleton, atlasText), 'function');
+const mount = prepareBones(skeleton, atlasText);
+assert.equal(typeof mount, 'function');
+assert.equal(mount.idleBounds(), null);
+const resting = prepareBones({ ...skeleton, animations: { idle: skeleton.animations.rise } }, atlasText);
+const box = resting.idleBounds();
+assert.deepEqual(box, { x: -8, y: -8, width: 16, height: 16 });
+assert.ok(Object.isFrozen(box));
+assert.equal(resting.idleBounds(), box);
 await assert.rejects(mountBones({ skeleton: { format: 'egret.bones/2' }, atlasText }), /egret.bones\/1/);
-console.log('Verified shared poses, region bindings, independent playback, markers, overrides, adapter resolution and teardown.');
+console.log(
+  'Verified shared poses, region bindings, independent playback, markers, overrides, idle bounds, adapter resolution and teardown.'
+);

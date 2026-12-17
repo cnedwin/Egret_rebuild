@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Match character framing and migrated graphics to the scene",
+    "body": "Engine 7.2.7 supports optional background prepainting and sRGB interpolation. Bones 7.1.1 measures the idle body independently of attack effects. Migrate 1.2.1 targets 7.2.7 for new projects and keeps verified rebuilds on their recorded bundle. Native Android migration keeps smoothed cutouts within their atlas region."
+  },
+  "zh": {
+    "title": "角色取景和迁移画面适配",
+    "body": "白鹭引擎 7.2.7 支持按需预绘背景和 sRGB 插值。龙骨 7.1.1 可按待机姿势取景，避免出招特效缩小角色。Migrate 1.2.1 新工程默认使用 7.2.7，重建沿用已记录的引擎。Android 原生迁移在图集子区域内对皮片做平滑采样。"
+  }
+}

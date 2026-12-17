@@ -17,12 +17,18 @@ on:
       - '.github/workflows/bones-release.yml'
       - '.github/workflows/npm-publish.yml'
       - 'tools/publish-registry.mjs'
+      - 'tools/verify-release.mjs'
+      - 'tools/lib/file-identity.mjs'
       - 'tools/check-npm-next.mjs'
 
 permissions: {}
 concurrency:
   group: egret-bones-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  PACKAGE: '@cnedwin/egret-bones'
+  REGISTRY: https://npm.pkg.github.com
 
 jobs:
   pack:
@@ -33,6 +39,8 @@ jobs:
     outputs:
       commit: ${{ steps.pack.outputs.commit }}
       digest: ${{ steps.pack.outputs.digest }}
+      version: ${{ steps.mirror.outputs.version }}
+      integrity: ${{ steps.mirror.outputs.integrity }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -74,8 +82,101 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund @egret/engine@7.2.6 typescript@7.0.2 esbuild@0.25.12 playwright-core@1.65.2
           node_modules/.bin/tsc --noEmit --strict --target es2022 --module nodenext consumer.mts
           node browser.mjs "$(command -v google-chrome)"
+      - name: Derive the GitHub archive from the verified npm package and compare every file
+        id: mirror
+        env:
+          SOURCE: ${{ steps.pack.outputs.commit }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { createHash } from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { canonicalTextBytes } from './tools/lib/file-identity.mjs';
+          import { archiveManifest, checkProductRelease } from './tools/publish-registry.mjs';
+          import { archiveFiles } from './tools/verify-release.mjs';
+
+          const { RUNNER_TEMP, GITHUB_OUTPUT, SOURCE, PACKAGE, REGISTRY } = process.env;
+          const [{ file, version }] = checkProductRelease(path.join(RUNNER_TEMP, 'release'), 'bones');
+          const original = archiveManifest(file);
+          assert.equal(original.sourceCommit, SOURCE);
+          assert.equal(original.repository.url, 'git+https://github.com/cnedwin/Egret_rebuild.git');
+          assert.deepEqual(original.publishConfig, { access: 'public' });
+          const manifest = { ...original, name: PACKAGE, publishConfig: { registry: REGISTRY } };
+          const bytes = canonicalTextBytes(JSON.stringify(manifest, null, 2));
+          const stage = fs.mkdtempSync(path.join(RUNNER_TEMP, 'bones-stage-'));
+          const dest = path.join(RUNNER_TEMP, 'github-bones');
+          fs.mkdirSync(dest);
+          execFileSync('tar', ['-xzf', file, '-C', stage, '--strip-components=1']);
+          fs.writeFileSync(path.join(stage, 'package.json'), bytes);
+          execFileSync('npm', ['pack', '--ignore-scripts', '--offline', '--pack-destination', dest], { cwd: stage });
+          const archive = path.join(dest, 'cnedwin-egret-bones-' + version + '.tgz');
+          // Compare the complete path and raw SHA-256 map, including the one expected replacement.
+          const expected = archiveFiles(file);
+          expected.set('package/package.json', createHash('sha256').update(bytes).digest('hex'));
+          assert.deepEqual(archiveFiles(archive), expected);
+          const integrity = 'sha512-' + createHash('sha512').update(fs.readFileSync(archive)).digest('base64');
+          fs.appendFileSync(GITHUB_OUTPUT, 'integrity=' + integrity + '\nversion=' + version + '\n');
+          JS
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > package.json
+          npm install --ignore-scripts --offline --no-audit --no-fund "$RUNNER_TEMP/github-bones/"*.tgz
+      - name: Check isolated GitHub package imports and playback
+        env:
+          LOCAL_ARCHIVE: 'true'
+          VERSION: ${{ steps.mirror.outputs.version }}
+          SOURCE: ${{ steps.pack.outputs.commit }}
+          INTEGRITY: ${{ steps.mirror.outputs.integrity }}
+        run: &check-bones |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/consumer"
+          env -u NODE_AUTH_TOKEN -u GH_TOKEN -u GITHUB_TOKEN timeout 30 node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const { PACKAGE, REGISTRY, VERSION, SOURCE, INTEGRITY } = process.env;
+          const location = 'node_modules/' + PACKAGE;
+          const lock = JSON.parse(fs.readFileSync('package-lock.json')).packages;
+          assert.deepEqual(Object.keys(lock).sort(), ['', location]);
+          if (process.env.LOCAL_ARCHIVE === 'true') assert.match(lock[location].resolved, /^file:/);
+          else assert.equal(new URL(lock[location].resolved).origin, REGISTRY);
+          assert.equal(lock[location].version, VERSION);
+          assert.equal(lock[location].integrity, INTEGRITY);
+          const manifest = JSON.parse(fs.readFileSync(location + '/package.json'));
+          assert.equal(manifest.name, PACKAGE);
+          assert.equal(manifest.version, VERSION);
+          assert.equal(manifest.sourceCommit, SOURCE);
+          assert.equal(manifest.publishConfig.registry, REGISTRY);
+          const { createBonesRig, createBonesPlayer } = await import('@cnedwin/egret-bones');
+          const { prepareBones } = await import('@cnedwin/egret-bones/egret');
+          const { sampleKite } = await import('@cnedwin/egret-bones/examples/kite');
+          assert.deepEqual(sampleKite(), { y: 12, events: ['crest'] });
+          const atlas = 'tile.png\nsize: 8,8\ntile\nbounds: 0,0,8,8\n';
+          const skeleton = {
+            format: 'egret.bones/1', skeleton: { width: 8, height: 8 },
+            bones: [{ name: 'root' }],
+            slots: [{ name: 'cell', bone: 'root', attachment: 'tile' }],
+            skins: [{ name: 'default', attachments: { cell: { tile: { width: 8, height: 8 } } } }],
+            animations: { idle: { bones: { root: { translatey: [{}, { time: 1, value: 8 }] } } } }
+          };
+          const actor = createBonesPlayer(createBonesRig(skeleton, atlas));
+          actor.play('idle');
+          actor.update(0.5);
+          assert.equal(actor.pose().bones[0].worldY, 4);
+          actor.dispose();
+          assert.equal(typeof prepareBones(skeleton, atlas), 'function');
+          JS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+        with:
+          name: egret-bones-github
+          path: ${{ runner.temp }}/github-bones/*.tgz
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
         with:
           name: egret-bones-release
           path: ${{ runner.temp }}/release/
@@ -83,7 +184,7 @@ jobs:
           retention-days: 3
 
   release:
-    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -130,6 +231,105 @@ jobs:
             jq -e --arg n "$file" --arg h "sha256:$digest" '.draft == false and .prerelease == false and ([.assets[] | select(.name==$n) | .digest]==[$h])' "$RUNNER_TEMP/meta.json"
           done
           echo "npm-publish.yml · $TAG · $SOURCE · $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  github-packages:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-egret-bones-github
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE: ${{ needs.pack.outputs.commit }}
+      INTEGRITY: ${{ needs.pack.outputs.integrity }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-bones-github
+          path: ${{ runner.temp }}/github-bones
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cnedwin'
+      - name: Publish the tested archive or verify the existing GitHub version
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/github-bones"
+          test "$GITHUB_REF_NAME" = "bones-v$VERSION"
+          test "$(GH_TOKEN="$NODE_AUTH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$SOURCE"
+          archive="cnedwin-egret-bones-$VERSION.tgz"
+          test "sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" = "$INTEGRITY"
+          tar -xOzf "$archive" package/package.json | jq -e --arg n "$PACKAGE" --arg v "$VERSION" --arg c "$SOURCE" --arg r "$REGISTRY" '
+            .name == $n and .version == $v and .sourceCommit == $c and .publishConfig.registry == $r'
+          owner=$(curl -sS -w '%{http_code}' -o owner.json -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$GITHUB_API_URL/users/cnedwin/packages/npm/egret-bones")
+          meta=$(curl -sS -w '%{http_code}' -o registry.json -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$REGISTRY/@cnedwin%2fegret-bones")
+          if [[ "$owner:$meta" == '200:200' ]]; then
+            jq -e --arg repo "$GITHUB_REPOSITORY" '.repository.full_name == $repo' owner.json
+            jq -e --arg n "$PACKAGE" '.name == $n and (.versions | type == "object")' registry.json
+            if jq -e --arg v "$VERSION" '.versions | has($v)' registry.json >/dev/null; then
+              jq -e --arg v "$VERSION" --arg h "$INTEGRITY" '.versions[$v].dist.integrity == $h' registry.json
+              # Check the distributed bytes too. Never republish or retag an existing version.
+              published=$(mktemp -d)
+              npm pack "$PACKAGE@$VERSION" --registry="$REGISTRY" --cache="$published/cache" --ignore-scripts --pack-destination="$published"
+              cmp "$archive" "$published/$archive"
+              exit 0
+            fi
+            latest=$(jq -er '.["dist-tags"].latest | select(test("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$"))' registry.json)
+            test "$latest" != "$VERSION"
+            test "$(printf '%s\n' "$VERSION" "$latest" | sort -V | tail -1)" = "$VERSION"
+          elif [[ "$owner:$meta" != '404:404' ]]; then
+            echo "Package ownership or registry lookup inconclusive ($owner/$meta)" >&2
+            exit 1
+          fi
+          npm publish "./$archive" --registry="$REGISTRY" --tag latest --ignore-scripts
+
+  verify-github:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, github-packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: read
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE: ${{ needs.pack.outputs.commit }}
+      INTEGRITY: ${{ needs.pack.outputs.integrity }}
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cnedwin'
+      - name: Install from GitHub Packages and record the actual repository, visibility and latest tag
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > package.json
+          for attempt in {1..8}; do
+            if npm install "$PACKAGE@$VERSION" --registry="$REGISTRY" --cache="$PWD/cache" --save-exact --ignore-scripts --no-audit --no-fund; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 5
+          done
+          owner=$(GH_TOKEN="$NODE_AUTH_TOKEN" gh api users/cnedwin/packages/npm/egret-bones)
+          visibility=$(jq -er --arg repo "$GITHUB_REPOSITORY" 'select(.repository.full_name == $repo) | .visibility | select(. == "public" or . == "private" or . == "internal")' <<< "$owner")
+          test "$(npm view "$PACKAGE@$VERSION" dist.integrity --registry="$REGISTRY")" = "$INTEGRITY"
+          latest=$(npm view "$PACKAGE" dist-tags.latest --registry="$REGISTRY")
+          [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(printf '%s\n' "$VERSION" "$latest" | sort -V | tail -1)" = "$latest"
+          printf '%s@%s · %s · %s · %s · %s · latest %s\n' "$PACKAGE" "$VERSION" "$REGISTRY" "$SOURCE" "$INTEGRITY" "$visibility" "$latest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify registry origin, installed bytes and playback without credentials
+        run: *check-bones
 
   npm:
     # Only dispatch the trusted workflow on main. Never check out tagged code with Actions write access.

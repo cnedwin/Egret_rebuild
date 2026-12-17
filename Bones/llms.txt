@@ -8,6 +8,8 @@
 - [Player declarations](index.d.ts) · [Mesh2D adapter declarations](egret.d.ts)
 - [No-download kite fixture](examples/kite.mjs)
 
-Import createBonesRig and createBonesPlayer from @egret/bones. Import prepareBones or mountBones from @egret/bones/egret only for an Egret stage. Reuse the rig, advance each actor once per game tick in seconds and dispose on removal. Do not infer clip names, treat atlas names as URLs or assume support for raw DragonBones or Spine data.
+Import createBonesRig and createBonesPlayer from @egret/bones. Import prepareBones or mountBones from @egret/bones/egret for the optional Egret stage adapter. Reuse the rig, advance each actor once per game tick in seconds and dispose on removal. Do not infer clip names, treat atlas names as URLs or assume support for raw DragonBones or Spine data.
+
+With @egret/bones 7.1.1, prepareBones(skeleton, atlasText) returns a callable PreparedBones. Use mount(host) with @egret/engine >=7.2.6 <8. For stable sizing, mount.idleBounds() caches a frozen Y-up rectangle from the first idle, stand, wait or rest prefix match at time zero (case-insensitive), or null if unavailable. See guide/playback.md.
 
 For @egret/bones 7.1 and later, use createBonesPoseCache only for matching poses of the same rig. Keep each player's clock and events independent. Custom renderers can request regionBindings with rig.renderPose and must support draws without a binding. See guide/playback.md.

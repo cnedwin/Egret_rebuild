@@ -9,6 +9,9 @@ import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { planLegacyResourceManifestConversion } from '../../packages/project/dist/legacy-res-plan.js';
 import { logicalPath } from '../lib/file-identity.mjs';
 
+// Rebuilding a pinned project must use the capabilities of its original Web texture loader.
+const caBXLoaders = ['7.2.6', '7.2.7'];
+
 // The classic player interpolates one texel across the trim edge. Prove this safe on
 // the normalized PNG at conversion time, without copying a texture in the browser.
 export function paddedBonePage({ width, height, regions }, bytes) {
@@ -314,8 +317,11 @@ export function normalizeLegacyPng(
     } else if (type === 'IHDR') {
       if (at !== 8) refused('Duplicate PNG header.', { path: key, type });
     } else if (type === 'caBX') {
-      if (engineVersion !== TARGET_ENGINE_VERSION)
-        refused('This PNG requires the Egret ' + TARGET_ENGINE_VERSION + ' Web texture loader.', { path: key, type });
+      if (!caBXLoaders.includes(engineVersion))
+        refused('This PNG requires the Egret ' + caBXLoaders.join(' or ') + ' Web texture loader.', {
+          path: key,
+          type
+        });
       if (chunks.has(type) || image.length || !length)
         refused('Expected one nonempty caBX chunk before the first IDAT.', { path: key, type });
       chunks.set(type, data);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRig } from '../public/runtime/motionforge/pose.mjs';
 import * as player from '../public/runtime/egret-bones.mjs';
+import { prepareBones } from '../public/runtime/bones-player.mjs';
 
 const atlas = 'bird.png\nsize: 16, 16\nwing\nbounds: 0,0,16,16\n';
 const doc = {
@@ -24,6 +25,48 @@ const doc = {
     }
   }
 };
+
+test('prepared idle bounds use the first matching clip at time zero and exclude an attack effect', () => {
+  const source = structuredClone(doc);
+  source.skeleton = { x: -8, y: -64, width: 512, height: 128 };
+  source.skins[0].attachments.part.wing.height = 20;
+  source.slots.push({ name: 'effect', bone: 'root' });
+  source.skins[0].attachments.effect = { burst: { path: 'wing', x: 248, width: 512, height: 128 } };
+  source.animations = {
+    attack: { slots: { effect: { attachment: [{ name: 'burst' }] } } },
+    StandRelaxed: {
+      bones: { root: { translatex: [{ value: 3 }, { time: 1, value: 23 }], translatey: [{ value: 12 }] } }
+    },
+    idle: doc.animations.idle
+  };
+  const attack = player.createBonesRig(source, atlas).pose({ animation: 'attack' });
+  assert.equal(attack.draws[1].attachment, 'burst');
+  assert.equal(Math.max(...attack.draws[1].positions), 504);
+
+  const mount = prepareBones(source, atlas);
+  const box = mount.idleBounds();
+  assert.deepEqual(box, { x: -5, y: 2, width: 16, height: 20 });
+  assert.throws(() => {
+    box.width = 512;
+  }, TypeError);
+  assert.equal(mount.idleBounds(), box);
+  assert.equal(mount.idleBounds().width, 16);
+});
+
+test('prepared idle bounds return null for a missing idle prefix or an empty first pose', () => {
+  const missing = prepareBones(
+    { ...doc, animations: { leap: doc.animations.leap, toIdle: doc.animations.idle } },
+    atlas
+  );
+  assert.equal(missing.idleBounds(), null);
+  assert.equal(missing.idleBounds(), null);
+  const hidden = { slots: { part: { attachment: [{ name: null }] } } };
+  const empty = prepareBones({ ...doc, animations: { wait: hidden, rest: doc.animations.idle } }, atlas);
+  assert.equal(empty.idleBounds(), null);
+  const resting = prepareBones({ ...doc, animations: { rest: doc.animations.idle } }, atlas);
+  assert.deepEqual(resting.idleBounds(), { x: -8, y: -8, width: 16, height: 16 });
+});
+
 test('native document, pages, event and skin without an external version or runtime', () => {
   const rig = player.createBonesRig(doc, atlas);
   assert.equal(rig.pages[0].name, 'bird.png');

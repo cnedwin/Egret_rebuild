@@ -14,7 +14,7 @@ engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
 
 Keep the original game playable. Start with `egret-migrate doctor --engine ./egret2d.mjs`. Run `gap-report` and `inspect` on a copy of the source before converting to a new directory. Check the actual script order, resource manifest, dynamic calls and host dependencies.
 
-For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Migrate 1.2.0 targets 7.2.6 by default. Match the doctor version and SHA-256 with the conversion receipt and run `convert` with `--strict-api`. Bundles of the same version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
+For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Migrate 1.2.1 targets 7.2.7 by default. Match the doctor version and SHA-256 with the conversion receipt and run `convert` with `--strict-api`. Bundles of the same version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
 
 For DragonBones 5.x, pass `--auto-bones` during inspection and conversion or use the same reviewed `--bones` map. Read `original.bones[].playback` per rig. Preserve each `compat` reason and test animation events, loop boundaries and slot order. To keep an old rig, set `"compatibilityOnly": true` on its mapping. For MIGRATE_VERIFY_BONES rebuild into a fresh folder and check the player, skeleton, atlas and page hashes.
 
