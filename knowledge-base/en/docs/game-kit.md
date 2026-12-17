@@ -115,6 +115,10 @@ const saved = dice.state();            // createRandom(saved) continues from her
 
 The same seed gives the same numbers on every engine and device. The generator is sfc32: quick and good for games, and not for secrets.
 
+`state()` is four whole numbers, plain data that a save can keep. `createRandom(saved)` gives the numbers the generator it was read from gives next, whatever was drawn before, normal values included: `normal()` draws the numbers it needs on every call and keeps nothing for the next one.
+
+Up to 7.2 `normal()` drew two values at a time and kept the second for its next call, outside the state, so a state saved between the two did not continue the run. Since 7.3.0 it keeps nothing. For a given seed the first value of `normal()` is the one 7.2 gave; its values from the second call on, and every number drawn after them, differ from 7.2. A game that never calls `normal()` gets the numbers it got before.
+
 ## Sound effects by name
 
 ```js

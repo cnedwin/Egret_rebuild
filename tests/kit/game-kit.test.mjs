@@ -354,6 +354,42 @@ test('GK08 the same seed gives the same numbers; forks and saved states repeat t
     forkB = createRandom(7).fork();
   assert.deepEqual(run(forkA), run(forkB));
   assert.equal(hashSeed('abc'), hashSeed('abc'));
+
+  // Break caught: a generator that kept the second value of a pair of normal values outside its state, so that one
+  // made again from a state saved between the two gave other numbers than the one that went on.
+  for (const drawn of [1, 3]) {
+    const original = createRandom('seed-42');
+    for (let i = 0; i < drawn; i++) original.normal();
+    // The state as a save keeps it: through JSON.
+    const kept = JSON.parse(JSON.stringify(original.state()));
+    assert.equal(kept.length, 4);
+    const restored = createRandom(kept);
+    assert.deepEqual(
+      [restored.normal(), restored.next(), restored.int(1, 6), restored.normal(10, 2)],
+      [original.normal(), original.next(), original.int(1, 6), original.normal(10, 2)],
+      `a state saved after ${drawn} normal value(s) continues as the generator it was read from`
+    );
+    assert.deepEqual(restored.state(), original.state());
+  }
+  // Each normal value is drawn whole from the numbers that follow, and nothing of it is left for the next call:
+  // the same values, and the same state after them, as the polar method worked by hand over next().
+  const polar = (random, mean = 0, deviation = 1) => {
+    let u = 0,
+      v = 0,
+      s = 0;
+    do {
+      u = random.next() * 2 - 1;
+      v = random.next() * 2 - 1;
+      s = u * u + v * v;
+    } while (s >= 1 || s === 0);
+    return mean + deviation * u * Math.sqrt((-2 * Math.log(s)) / s);
+  };
+  const built = createRandom(9),
+    byHand = createRandom(9);
+  for (let i = 0; i < 64; i++) {
+    assert.equal(built.normal(3, 0.5), polar(byHand, 3, 0.5), `normal value ${i}`);
+    assert.deepEqual(built.state(), byHand.state(), `state after normal value ${i}`);
+  }
 });
 
 test('GK09 helpers stay in range and are fair enough', () => {
@@ -373,9 +409,19 @@ test('GK09 helpers stay in range and are fair enough', () => {
   assert.ok(heavy.a > 8700 && heavy.a < 9300, JSON.stringify(heavy));
   const shuffled = random.shuffle([1, 2, 3, 4, 5]);
   assert.deepEqual([...shuffled].sort(), [1, 2, 3, 4, 5]);
-  let sum = 0;
-  for (let i = 0; i < 20000; i++) sum += random.normal(10, 2);
+  let sum = 0,
+    squares = 0,
+    near = 0;
+  for (let i = 0; i < 20000; i++) {
+    const value = random.normal(10, 2);
+    sum += value;
+    squares += (value - 10) ** 2;
+    if (Math.abs(value - 10) < 2) near++;
+  }
   assert.ok(Math.abs(sum / 20000 - 10) < 0.1);
+  // Its spread is the deviation asked for, and about 68 in 100 fall within one deviation of the mean.
+  assert.ok(Math.abs(Math.sqrt(squares / 20000) - 2) < 0.1, String(Math.sqrt(squares / 20000)));
+  assert.ok(Math.abs(near / 20000 - 0.6827) < 0.02, String(near / 20000));
   assert.ok(['x', 'y'].includes(random.pick(['x', 'y'])));
   for (const bad of [
     () => random.int(3, 1),
