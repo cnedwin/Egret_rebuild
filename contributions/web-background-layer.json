@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/background.ts",
+      "originRole": "First-party optional browser background drawing entry. Design reference: cnedwin/PortedGamesEgret #388 at 50a4b025d04e9f0ad19aa23ce3593e26b109dd43; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/background/layer.ts",
+      "originRole": "First-party retained canvas scheduler with speculative drawing, logical reservations and same-resolution fallback; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/background/regions.ts",
+      "originRole": "First-party physical pixel damage bounds and transfer region merging; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/background/types.ts",
+      "originRole": "First-party browser layer, painter, statistics and worker contracts; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/background/worker.ts",
+      "originRole": "First-party dedicated worker drawing and partial bitmap transfer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/background.json",
+      "originRole": "First-party strict compiler configuration for the optional background entry; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/background.ts",
+      "originRole": "First-party positive and negative public background painter type checks; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/background-layer.test.mjs",
+      "originRole": "First-party public browser background tests with controlled canvas and worker ports; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/background-layer.md",
+      "originRole": "First-party English guide to retained browser backgrounds, adapter ownership and verification; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/background-layer.md",
+      "originRole": "First-party Chinese guide to retained browser backgrounds, adapter ownership and verification; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/web-background-layer.json",
+      "originRole": "First-party bilingual release note for the optional browser background layer; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/background-layer.md",
+      "zh": "knowledge-base/Cns/docs/background-layer.md"
+    }
+  ]
+}

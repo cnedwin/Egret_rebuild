@@ -276,6 +276,11 @@ void main() {
     vec3 p = unprojectDepth(vUv, depth);
     // The surface normal comes from neighbouring depths, so no extra buffer is needed.
     vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+    // Derivatives above need the entire quad. Sky pixels need no neighbourhood taps.
+    if (depth >= 0.99999) {
+        outColor = vec4(1.0);
+        return;
+    }
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
     // The view-space length of one texel gives a local search radius for any projection.
     vec2 texel = uFlags.zw;
@@ -290,8 +295,6 @@ void main() {
         occlusion += max(dot(n, v) * inversesqrt(d2 + 0.000001) - uA.z, 0.0) / (1.0 + d2 / reach) * step(d2, reach * 4.0);
     }
     float open = clamp(1.0 - uA.y * occlusion / 12.0 * 2.5, 0.0, 1.0);
-    // The far plane is sky: never occluded.
-    if (depth >= 0.99999) open = 1.0;
     outColor = vec4(vec3(open), 1.0);
 }`;
 /** uA: xy source texel, z threshold, w knee. uB.x: 1 applies the brightness prefilter. */

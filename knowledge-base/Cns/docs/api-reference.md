@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1717 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 51 个入口、1727 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1656,6 +1656,21 @@
 | `BrowserVideoOptions` | 接口 | A browser video to make: its assets, its source or stream or element, and whether it loops, is muted and how loud. |
 | `BrowserVideoSource` | 接口 | One file of a film offered in several: its address and, when known, its media type. |
 | `createBrowserVideo` | 函数 | A video played by a page's video element and shown as a display object. |
+
+## `@egret/engine/web/background`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `BackgroundAdapter` | 接口 | A projection on the page and a painter factory shared with the worker. |
+| `BackgroundLayer` | 接口 | One independently owned background layer with at most one queued replacement. |
+| `BackgroundLayerOptions` | 接口 | Limits and browser capabilities of one layer. |
+| `BackgroundLayerStatus` | 接口 | A detached snapshot of demand, speculative work, memory reservations and delivery times. |
+| `BackgroundPaintContext` | 类型 | Canvas 2D on the page or in a module worker. |
+| `BackgroundPainter` | 接口 | A retained painter owns any decoder resources it creates. |
+| `BackgroundPatch` | 接口 | Backing pixels, including both old and new coverage of changed content. |
+| `BackgroundTiming` | 接口 | CPU milliseconds for a single delivery and the number of pixels it moved. |
+| `createBackgroundLayer` | 函数 | Attach to one dedicated Canvas 2D context. |
+| `mountBackgroundPainter` | 函数 | Call once at the top level of a dedicated module worker. |
 
 ## `@egret/engine/web/loop`
 

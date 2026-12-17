@@ -2,7 +2,7 @@
 
 [English](../../en/docs/entry-points.md) | 简体中文
 
-`@egret/engine` 有一个主入口和 42 个较小的入口。本页说明做一件事需要哪一个。[起步示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.zh-CN.md)只用到主入口和 `@egret/engine/web/game`（它会替游戏加载 Host），没有别的。
+`@egret/engine` 有一个主入口和多个按需使用的功能入口。本页说明做一件事需要哪一个。[起步示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.zh-CN.md)只用到主入口和 `@egret/engine/web/game`（它会替游戏加载 Host），没有别的。
 
 ## 入口是怎么划分的
 
@@ -23,6 +23,7 @@
 | 做一个完整的小游戏：画布、循环、键盘、指针、音效、重叠判断、定时器、文字、缓动 | [`play`](play.md) | `@egret/engine/play` |
 | 一次调用启动页面里的游戏：Host、Engine、输入和循环 | `createBrowserGame` | `@egret/engine/web/game` |
 | ……并查看每秒帧数和一帧的内容 | `createBrowserStatsPanel`，或 `stats: true` | `@egret/engine/web/game` |
+| 后台绘制独立 Canvas 2D 图层，只传输变化区域 | [`createBackgroundLayer`、`mountBackgroundPainter`](background-layer.md) | `@egret/engine/web/background` |
 | 显示器每显示一帧就驱动一次游戏 | `createBrowserFrameLoop` | `@egret/engine/web/loop` |
 | 按动作读取输入、改键、存档、可复现的随机数、触屏控件 | [`createInputActions`、`createSaveStore`、`createRandom`、`bindBrowserInputActions`、`createTouchStick`](game-kit.md) | `@egret/engine/kit`、`@egret/engine/web/kit` |
 | 把图片加载为纹理 | `createBrowserGame` 的 `game.loadTexture(url)`（代码画出的贴图用 `game.textureFromCanvas`、`game.textureFromPixels`）；确切的 PNG 用 `createBrowserTextureProvider`；任意图片或画好的画布用 [`decodeBrowserImage` 和 `textureFromCanvas`](browser-images.md) | `@egret/engine/web/game`、`@egret/engine/web/image`、`@egret/engine/web/kit` |

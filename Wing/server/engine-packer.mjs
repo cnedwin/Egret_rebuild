@@ -63,6 +63,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/ui/view-session',
   '@egret/engine/video',
   '@egret/engine/web/audio',
+  '@egret/engine/web/background',
   '@egret/engine/web/editing',
   '@egret/engine/web/gamepad',
   '@egret/engine/web/gestures',
@@ -326,7 +327,11 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
   for (const entry of SINGLE_FILE_ENTRIES_3D)
     if (!present(entry)) throw refuse('ENGINE_PACK_ENTRY', entry + ' is not in the engine ' + version);
   const studio = STUDIO_ENTRIES.filter(present);
-  const missingEntries = STUDIO_ENTRIES.filter(entry => !present(entry));
+  // Older engines do not declare the optional background layer. If a release does
+  // declare it, a missing file still makes that release incomplete.
+  const missingEntries = STUDIO_ENTRIES.filter(
+    entry => !present(entry) && (entry !== '@egret/engine/web/background' || modules.has(entry))
+  );
 
   // The banner names each third-party package the files hold, as the repository's packer names robust-predicates.
   const thirdParty = [...thirdPartyDependencies(packagesDir).keys()].sort().map(name => {

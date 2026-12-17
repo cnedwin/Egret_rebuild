@@ -19,6 +19,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { localPackage } from './lib/local-package.mjs';
 
 export const repository = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** Packed in dependency order. Only the last is a dependency the consumer declares. */
@@ -330,11 +331,18 @@ export function verifyCleanConsumer({ output, offline = false }) {
   }
   let thirdParty;
   if (offline) {
-    const installed = path.join(repository, THIRD_PARTY.owner, 'node_modules', THIRD_PARTY.name),
-      found = JSON.parse(fs.readFileSync(path.join(installed, 'package.json'), 'utf8'));
-    if (found.name !== THIRD_PARTY.name || found.version !== THIRD_PARTY.version)
-      throw refuse('CLEAN_CONSUMER_THIRD_PARTY', 'the installed ' + THIRD_PARTY.name + ' is ' + found.version);
-    const file = pack(pnpm, fs.realpathSync(installed), archives),
+    // pnpm may link the dependency at the engine or hoist it to this checkout's root.
+    const nested = path.join(repository, THIRD_PARTY.owner, 'node_modules', THIRD_PARTY.name);
+    const location = fs.lstatSync(nested, { throwIfNoEntry: false })
+      ? nested
+      : path.join(repository, 'node_modules', THIRD_PARTY.name);
+    let installed;
+    try {
+      installed = localPackage(repository, location, THIRD_PARTY.name, THIRD_PARTY.version);
+    } catch (error) {
+      throw refuse('CLEAN_CONSUMER_THIRD_PARTY', error.message);
+    }
+    const file = pack(pnpm, installed, archives),
       bytes = fs.readFileSync(path.join(archives, file));
     thirdParty = {
       ...THIRD_PARTY,

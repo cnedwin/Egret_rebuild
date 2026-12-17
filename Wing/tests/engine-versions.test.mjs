@@ -363,7 +363,16 @@ test('a third-party package the engine needs and Wing lacks comes from npm, chec
   );
 });
 
-test('an engine without an entry Wing packs is kept and called incompatible; one without a core entry fails', async t => {
+test('a release predating the optional background layer still runs in Wing', async t => {
+  const served = await sources(t, [['7.9.5', { drop: ['@egret/engine/web/background'] }]]);
+  const engines = new EngineVersions({ root: tempDir(t, 'engines'), sources: served.sources });
+  const release = await engines.prepare('7.9.5');
+  assert.deepEqual(release.missingEntries, []);
+  assert.equal(release.compatible, true);
+  assert.equal(engines.resolveChoice('7.9.5').builtin, false);
+});
+
+test('an engine without a required Wing entry is kept and called incompatible, and a missing core entry fails', async t => {
   const served = await sources(t, [
     ['7.9.6', { drop: ['@egret/engine/ui'] }],
     ['7.9.7', { drop: ['@egret/engine/play'] }]

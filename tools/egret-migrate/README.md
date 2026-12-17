@@ -181,6 +181,16 @@ Supply a local JSON mapping for every admitted DragonBones skeleton/atlas/textur
 
 Pass `--bones <mapping.json>` to both `inspect` and `convert`. These names are RES keys. The declared atlas page must match the selected PNG and its dimensions. A known page rename requires `"allowRenamedPage": true` on that mapping; the report records the original path and checks the dimensions. The converter writes editable original source and neutral native bone descriptors at the corresponding Web JSON resource paths. The compatibility factory accepts those descriptors and plays them using Egret 7 display nodes, texture leases and the engine clock. No DragonBones runtime or licensed Spine SDK is distributed with the new game. The original resources remain in the editable output.
 
+### Classic browser compositing and bone textures
+
+Convert from the original project again to capture the page and player backgrounds separately. An admitted solid CSS backdrop is displayed behind a transparent canvas, so additive effects see the game pixels first. An explicit clear takes precedence. Older records with only a clear color retain their opaque clear. The generated page owns its margins. An embedded canvas leaves its host page alone.
+
+Both the compatibility and Bones 7 routes use the same slot painter. It smooths images by default. Select the pixel-crisp preset or set `slot.display.smoothing = false` for nearest sampling. A browser bundle supporting `filter: 'linear-srgb'` interpolates premultiplied sRGB values before tint. The released 7.2.6 bundle falls back to linear-light filtering and can retain small edge differences. Native frame encoders keep their existing filter vocabulary.
+
+Changing the armature display's own `sharedMaterial` or `blendMode` updates ordinary slots immediately, including on a stopped pose. After moving a stopped display to a different parent or changing an ancestor's material, call `display.armature.invalidUpdate()` to refresh inheritance. Slots with their own tint or blend keep their appearance.
+
+Region isolation is the default. Conversion admits page sampling only for a single binding with an unrotated atlas and a complete one-texel border of zero alpha around every region, including corners. The check covers at most 1,024 regions, 4,194,304 pixels and 1,048,576 border samples per page. Different texture bindings or rectangles restore region sampling. Reconvert after changing a PNG or its atlas. For visual checks, hold the pose, viewport and background fixed and compare both the final composite and transparent edges.
+
 ### DragonBones playback in Migrate 1.2.0
 
 For a classic project with the dragonBones module, use `--auto-bones` on both commands, or use the same explicit `--bones` file when names are ambiguous.

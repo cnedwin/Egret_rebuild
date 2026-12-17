@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1717 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 51 entries, 1727 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1656,6 +1656,21 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserVideoOptions` | interface | A browser video to make: its assets, its source or stream or element, and whether it loops, is muted and how loud. |
 | `BrowserVideoSource` | interface | One file of a film offered in several: its address and, when known, its media type. |
 | `createBrowserVideo` | function | A video played by a page's video element and shown as a display object. |
+
+## `@egret/engine/web/background`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `BackgroundAdapter` | interface | A projection on the page and a painter factory shared with the worker. |
+| `BackgroundLayer` | interface | One independently owned background layer with at most one queued replacement. |
+| `BackgroundLayerOptions` | interface | Limits and browser capabilities of one layer. |
+| `BackgroundLayerStatus` | interface | A detached snapshot of demand, speculative work, memory reservations and delivery times. |
+| `BackgroundPaintContext` | type | Canvas 2D on the page or in a module worker. |
+| `BackgroundPainter` | interface | A retained painter owns any decoder resources it creates. |
+| `BackgroundPatch` | interface | Backing pixels, including both old and new coverage of changed content. |
+| `BackgroundTiming` | interface | CPU milliseconds for a single delivery and the number of pixels it moved. |
+| `createBackgroundLayer` | function | Attach to one dedicated Canvas 2D context. |
+| `mountBackgroundPainter` | function | Call once at the top level of a dedicated module worker. |
 
 ## `@egret/engine/web/loop`
 

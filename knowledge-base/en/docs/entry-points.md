@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/entry-points.md)
 
-`@egret/engine` has one main entry and 42 smaller ones. This page says which one a task needs. The [starter example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.md) uses the main entry and `@egret/engine/web/game`, which loads a Host for it, and nothing else.
+`@egret/engine` has one main entry and optional feature entries. This page says which one a task needs. The [starter example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.md) uses the main entry and `@egret/engine/web/game`, which loads a Host for it, and nothing else.
 
 ## How the entries are arranged
 
@@ -23,6 +23,7 @@ Every factory is named `create...` and returns an object with `dispose()`.
 | Make a whole small game: canvas, loop, keys, pointer, sound effects, overlap, timers, text, tweens | [`play`](play.md) | `@egret/engine/play` |
 | Start a game in a page with one call: Host, Engine, input and loop | `createBrowserGame` | `@egret/engine/web/game` |
 | ... and see frames a second and what a frame holds | `createBrowserStatsPanel`, or `stats: true` | `@egret/engine/web/game` |
+| Prepare a retained Canvas 2D layer and send only changed regions | [`createBackgroundLayer`, `mountBackgroundPainter`](background-layer.md) | `@egret/engine/web/background` |
 | Run the game on each frame the display shows | `createBrowserFrameLoop` | `@egret/engine/web/loop` |
 | Read input by action, rebind, save, repeat random numbers, add touch controls | [`createInputActions`, `createSaveStore`, `createRandom`, `bindBrowserInputActions`, `createTouchStick`](game-kit.md) | `@egret/engine/kit`, `@egret/engine/web/kit` |
 | Load an image as a texture | `game.loadTexture(url)` of `createBrowserGame` (and `game.textureFromCanvas`, `game.textureFromPixels` for a texture painted in code), `createBrowserTextureProvider` for exact PNG, or [`decodeBrowserImage` and `textureFromCanvas`](browser-images.md) for any picture or a painted canvas | `@egret/engine/web/game`, `@egret/engine/web/image`, `@egret/engine/web/kit` |

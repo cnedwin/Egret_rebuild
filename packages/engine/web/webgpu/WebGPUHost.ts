@@ -3392,7 +3392,11 @@ class WebGPUHostImplementation {
       const view = sampled ? realized.get(index)!.view : undefined,
         sampler = sampled
           ? this.sharedSamplers.get(
-              source.material.filter + ':' + source.material.addressU + ':' + source.material.addressV
+              (source.material.filter === 'linear-srgb' ? 'nearest' : source.material.filter) +
+                ':' +
+                source.material.addressU +
+                ':' +
+                source.material.addressV
             )
           : undefined;
       const key: DrawBindingKey = {
