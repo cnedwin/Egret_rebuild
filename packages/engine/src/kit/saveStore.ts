@@ -52,7 +52,9 @@ export interface SaveStore<T> {
   readonly loadedVersion: number | undefined;
   /**
    * Replaces the data and writes it. Returns false when the storage refused, as when it is full, or when the new
-   * data fails `validate`: then it is reported as `invalid` and the data stays as it was.
+   * data fails `validate`: then it is reported as `invalid` and the data stays as it was. Without an argument it
+   * writes the data as it is; either way the text is read back first as the next launch would read it, and data
+   * that JSON stores as something the check refuses (`NaN`, a `Set`) is reported as `invalid` and not written.
    */
   save(data?: T): boolean;
   /**
@@ -85,6 +87,49 @@ interface Envelope {
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
 
 /** Opens the save under `options.key`, migrating an older one. */
+/** Where `value` and its stored form (`stored`, as JSON parsed it) differ, worded for a person; undefined when they do not. */
+function firstLoss(value: unknown, stored: unknown, path = '', depth = 0): string | undefined {
+  const where = path === '' ? 'the data' : path;
+  if (depth > 64) return where + ' is nested deeper than 64 levels';
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return where + ': ' + String(value) + ' is stored as null';
+    return stored === value ? undefined : where + ' is not stored as it is';
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return stored === value ? undefined : where + ' is not stored as it is';
+  if (typeof value === 'bigint') return where + ': a bigint cannot be stored';
+  if (Array.isArray(value)) {
+    if (!Array.isArray(stored) || stored.length !== value.length) return where + ' is stored as another list';
+    for (let at = 0; at < value.length; at++) {
+      const item: unknown = at in value ? value[at] : undefined;
+      if (item === undefined || typeof item === 'function' || typeof item === 'symbol')
+        return where + '[' + at + ']: ' + (at in value ? typeof item : 'a hole') + ' is stored as null';
+      const loss = firstLoss(item, stored[at], where + '[' + at + ']', depth + 1);
+      if (loss !== undefined) return loss;
+    }
+    return undefined;
+  }
+  if (typeof value === 'object') {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if ((proto !== Object.prototype && proto !== null) || typeof (value as { toJSON?: unknown }).toJSON === 'function')
+      return (
+        where + ': ' + (Object.prototype.toString.call(value).slice(8, -1) || 'an object') + ' is stored as plain data'
+      );
+    if (!isObject(stored) || Array.isArray(stored)) return where + ' is stored as something other than a table';
+    const table = value as Record<string, unknown>;
+    const parsed = stored as Record<string, unknown>;
+    for (const name of Object.keys(table)) {
+      const item = table[name];
+      if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue;
+      if (!Object.prototype.hasOwnProperty.call(parsed, name)) return where + '.' + name + ' is not stored';
+      const loss = firstLoss(item, parsed[name], where === 'the data' ? name : where + '.' + name, depth + 1);
+      if (loss !== undefined) return loss;
+    }
+    return undefined;
+  }
+  return where + ': ' + typeof value + ' cannot be stored';
+}
+
 /** A deep copy: by `structuredClone` where the platform has it, else through JSON, as the save is stored. */
 function copyOf<V>(value: V): V {
   const clone = (globalThis as { structuredClone?: <W>(value: W) => W }).structuredClone;
@@ -104,7 +149,11 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   const validate = options.validate ?? ((data: unknown): data is T => isObject(data));
   const report = (kind: SaveProblemKind, cause?: unknown): void => {
     try {
-      options.onProblem?.({ kind, key, ...(cause === undefined ? {} : { cause }) });
+      options.onProblem?.({
+        kind,
+        key,
+        ...(cause === undefined ? {} : { cause })
+      });
     } catch {
       /* A failing listener must not break loading. */
     }
@@ -173,10 +222,41 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     );
     return false;
   };
-  const write = (): boolean => {
+  // The one place a save is stored. The text is built as it always was, and the function the next launch runs on it
+  // runs now: a text this store writes under `key` is a text this store reads back without a problem. Nothing is
+  // stored, and `data` is not replaced, when it would not be.
+  const commit = (next: T, replace: boolean): boolean => {
+    let text: string;
     try {
-      const envelope: Envelope = { version, savedAt: new Date().toISOString(), data };
-      storage.setItem(key, JSON.stringify(envelope));
+      text = JSON.stringify({
+        version,
+        savedAt: new Date().toISOString(),
+        data: next
+      } satisfies Envelope);
+    } catch (cause) {
+      report('write-failed', cause);
+      return false;
+    }
+    if (!('data' in read(text))) {
+      let loss: string | undefined;
+      try {
+        loss = firstLoss(next, (JSON.parse(text) as { data?: unknown }).data);
+      } catch {
+        /* The cause is worded without it. */
+      }
+      report(
+        'invalid',
+        new TypeError(
+          loss === undefined
+            ? 'The save data fails validate once it is stored, as the next launch would read it.'
+            : 'The save data does not survive being stored, and the next launch would not read it: ' + loss + '.'
+        )
+      );
+      return false;
+    }
+    if (replace) data = next;
+    try {
+      storage.setItem(key, text);
       return true;
     } catch (cause) {
       report('write-failed', cause);
@@ -184,7 +264,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     }
   };
   // A migrated save is written back at once in its new form.
-  if (loadedVersion !== undefined && loadedVersion < version) write();
+  if (loadedVersion !== undefined && loadedVersion < version) commit(data, false);
 
   const store: SaveStore<T> = {
     get data() {
@@ -194,11 +274,8 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       return loadedVersion;
     },
     save(next?: T): boolean {
-      if (next !== undefined) {
-        if (!validate(next)) return refuse(next);
-        data = next;
-      }
-      return write();
+      if (next !== undefined && !validate(next)) return refuse(next);
+      return commit(next === undefined ? data : next, next !== undefined);
     },
     update(change: (current: T) => T | void): boolean {
       if (typeof change !== 'function') throw new EgretError('SAVE_STORE_OPTIONS_INVALID');
@@ -207,12 +284,11 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       const result = change(draft);
       const next = result === undefined ? draft : result;
       if (!validate(next)) return refuse(next);
-      data = next;
-      return write();
+      return commit(next, true);
     },
     reset(): boolean {
       data = defaults();
-      return write();
+      return commit(data, false);
     },
     remove(): void {
       try {
@@ -222,7 +298,11 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       }
     },
     export(): string {
-      return JSON.stringify({ version, savedAt: new Date().toISOString(), data });
+      return JSON.stringify({
+        version,
+        savedAt: new Date().toISOString(),
+        data
+      });
     },
     import(imported: string): boolean {
       if (typeof imported !== 'string') return false;
@@ -231,8 +311,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         report(result.problem, result.cause);
         return false;
       }
-      data = result.data;
-      return write();
+      return commit(result.data, true);
     }
   };
   return store;
