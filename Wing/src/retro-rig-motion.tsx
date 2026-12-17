@@ -485,7 +485,9 @@ export function MotionPanel({
                   {preview.provider === '本机 Codex' ? '本机助手也可能访问云端模型。' : ''}
                   不发送原始图集、事件名或事件参数。
                 </small>
-                <small style={{ overflowWrap: 'anywhere' }}>{inspect ? '质检要求' : '精修要求'} · {brief}</small>
+                <small style={{ overflowWrap: 'anywhere' }}>
+                  {inspect ? '质检要求' : '精修要求'} · {brief}
+                </small>
               </>
             )}
             <button
