@@ -59,6 +59,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/ui/view-session',
   '@egret/engine/video',
   '@egret/engine/web/audio',
+  '@egret/engine/web/background',
   '@egret/engine/web/editing',
   '@egret/engine/web/gamepad',
   '@egret/engine/web/gestures',
@@ -301,6 +302,7 @@ async function main(args) {
   }
   if (!options.esbuild || !options.out) throw new TypeError('--esbuild and --out are required');
   const optional = new Map([
+    ['background', ['@egret/engine/web/background']],
     ['bitmapfont', ['@egret/engine/bitmapfont']],
     ['text-input', ['@egret/engine/web/text-input']],
     ['particles', ['@egret/engine/particles']],
@@ -327,7 +329,7 @@ async function main(args) {
   const selected = options.with === undefined ? [] : options.with.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
     throw new TypeError(
-      '--with accepts a comma-separated selection of bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, migrate-full, or studio.'
+      '--with accepts a comma-separated selection of background, bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, migrate-full, or studio.'
     );
   const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
   const out = path.resolve(options.out);
