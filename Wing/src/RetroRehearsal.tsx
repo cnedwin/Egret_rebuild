@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from 'react';
+import type { StrikeCheck } from './retro-strike-check';
 import type { RigDraft } from './retro-rig-design';
 import { createRigView, type RigSource } from './retro-rig-view';
 
@@ -12,6 +13,8 @@ export const actionLabel = (name: string) =>
       hit: '受击',
       rise: '腾空',
       dive: '俯冲',
+      draw: '拔刀',
+      quickdraw: '拔刀快斩',
       land: '落地'
     })
   ).get(name) ?? name;
@@ -23,6 +26,7 @@ export function RetroRehearsal({ draft, projectId, projectKey, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [take, setTake] = useState<Take>();
+  const [strike, setStrike] = useState<StrikeCheck>();
   const [error, setError] = useState('');
   const [light, setLight] = useState(false);
   const [clip, setClip] = useState('idle');
@@ -55,6 +59,7 @@ export function RetroRehearsal({ draft, projectId, projectKey, close }: Props) {
         return;
       }
       player.current = view;
+      if (draft.review?.groundStrike) setStrike(view.inspectStrike());
       setTake(data);
     }
     void load().catch(e => {
@@ -96,6 +101,15 @@ export function RetroRehearsal({ draft, projectId, projectKey, close }: Props) {
     };
   }, [take, clip, zoom, running, phase, error]);
 
+  function inspect(clipName: string, at: number) {
+    const view = player.current;
+    if (!view || !take) return;
+    const duration = view.show(take.document.animations, clipName, 0, zoom, { x: 0, y: 0 }).duration;
+    cursor.current = at * duration;
+    setClip(clipName);
+    setRunning(false);
+    setPhase(n => n + 1);
+  }
   return (
     <dialog
       className="rr-rehearsal"
@@ -143,6 +157,27 @@ export function RetroRehearsal({ draft, projectId, projectKey, close }: Props) {
                 }}
               >
                 {actionLabel(name)}
+              </button>
+            ))}
+            {strike && (
+              <button
+                type="button"
+                data-testid="retro-strike-check"
+                onClick={() => inspect('attack', strike.at)}
+                title="按攻击动作中武器或手部与足底的网格边界估计，请核对实际画面"
+              >
+                {strike.note}
+              </button>
+            )}
+            {draft.review?.spots.map(spot => (
+              <button
+                key={'spot-' + spot.clip}
+                type="button"
+                data-testid={'retro-spot-' + spot.clip}
+                title={'检查 ' + spot.part + ' 与相邻部件是否脱节'}
+                onClick={() => inspect(spot.clip, spot.at)}
+              >
+                检查关节 · {actionLabel(spot.clip)} {Math.round(spot.at * 100)}%
               </button>
             ))}
           </div>

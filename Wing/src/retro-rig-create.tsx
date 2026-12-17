@@ -267,6 +267,21 @@ export function useRigDesign(
                 {draft.size && <span>{draft.size.join(' × ')} px · 原画可见区域</span>}
               </figcaption>
             </figure>
+            {draft.review && (
+              <div className="rr-motion-review" data-testid="retro-motion-review">
+                <div>
+                  AI 编排 · {draft.review.authored.map(actionLabel).join('、')}
+                  {draft.review.supplied.length > 0 && (
+                    <span>Wing 补齐 · {draft.review.supplied.map(actionLabel).join('、')}</span>
+                  )}
+                </div>
+                {draft.review.adjustments.length > 0 && <div>本地校正 · {draft.review.adjustments.join('，')}</div>}
+                {draft.review.warnings.map(note => (
+                  <div key={note}>{note}</div>
+                ))}
+                {draft.review.spots.length > 0 && <div>有肢体大幅位移，请在动作预演里点击「检查关节」核对连接。</div>}
+              </div>
+            )}
             <div className="rr-art-actions">
               <button
                 type="button"

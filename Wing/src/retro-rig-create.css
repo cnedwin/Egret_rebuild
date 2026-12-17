@@ -243,3 +243,14 @@
   flex: 1;
   min-width: 90px;
 }
+
+.rr-motion-review {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.rr-motion-review span {
+  display: inline-block;
+  margin-inline-start: 1em;
+}

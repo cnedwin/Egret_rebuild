@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The only input to the model is the explicit description. No project handle, SVG document or script.
+import { choreography, restoreRoot, normalizePose, reviewMotion } from './rig-freehand.mjs';
 import { animate, tipName, unfold } from './rig-craft.mjs';
 import { phoenixPlan } from './rig-phoenix.mjs';
 import { creature, directionFor, minimumBones } from './rig-subject.mjs';
@@ -41,8 +42,7 @@ Choose distinct joints where movement changes, with delayed tails, hair, wings a
 often need 16-40 parts. Keep non-moving detail in the same layer. Include highlights, small focal detail,
 interior contours and shadow masses. Let the longer dimension fill at least 78% of the canvas.
 Author a looping idle and the most distinctive action the user asks for, with anticipation, follow-through
-and return to rest. Use sparse keys on the driving joints. Wing supplies missing move, attack and hit
-actions and delayed motion on bends and fans. Spend the response on drawing the actual character.
+and return to rest. Use sparse keys on the driving joints. Wing adds delayed motion on bends and fans. Spend the response on drawing the actual character.
 Avoid repetitive coordinates. Prefer fan groups for repeated feather shapes, bend for trailing joints,
 and multiple contours in a path for fixed detail using the same paint.
 Optional path fields: opacity 0.02..1 and gradient [x1,y1,x2,y2,"#mid","#end"] (or omit mid),
@@ -68,14 +68,15 @@ at least 12 paths total. Use the detail each part needs. Paint farthest first an
 Palette: 3-20 #RRGGBB colors from deep ink (index 0) to bright rim (last). Layers:
 [name,parent,pivotX,pivotY,paths,optionalBend]. Single null parent. Anatomical lowercase ASCII names,
 max 24 chars including digits and underscores. No root, name, pixels or close. Parents may come later.
+Every layer includes a parent field. Write null explicitly for the sole root layer. Never omit a field.
 At most 64 paths per layer. End the layers list with ] before the clips field.
 Each path is [zeroBasedPaletteIndex,"absolute path",optionalOpacity]. Use ONLY uppercase M L Q C Z with
 positive or zero coordinates inside canvas. Use opacity 0.02..1. Wing lights each layer's first path.
 For trailing cloth, tentacles and flexible tips add optionalBend [jointX,jointY,tipX,tipY] in canvas pixels.
 Use separate layers for individual limbs. Use meaningful motion including a looping idle. Short interior keys only
 (at strictly between 0 and 1, increasing). Pose named joints with rotate (degrees), x, y (UP), scaleX, scaleY
-(deltas from 1). Rest at both ends is automatic. Wing supplies secondary bends and missing move/attack/hit.
-Only add extra actions the user asks for. Compact the notation, not the character.`;
+(deltas from 1). Rest at both ends is automatic. Wing supplies secondary bends.
+At most 8 clips, 64 layers, 79 layers plus bends combined, 780 paths, 64 commands per path. Compact the notation, not the character.`;
 
 const failed = () =>
   new TableAdviceError(502, 'RIG_DESIGN_REPLY', 'AI 返回的图层、骨架或动作未通过结构检查，请重新设计。');
@@ -209,7 +210,7 @@ function checkParts(parts, studio = false) {
 const minimumGap = 0.00001;
 const nearEnd = at => at < minimumGap || at > 1 - minimumGap;
 
-function checkClips(clips, parts, limit = 6) {
+function checkClips(clips, parts, limit = 6, adjustments) {
   check(list(clips, 1, limit));
   const names = new Set();
   for (const clip of clips) {
@@ -228,6 +229,7 @@ function checkClips(clips, parts, limit = 6) {
       check(record(key.pose) && (endpoint || Object.keys(key.pose).length));
       for (const [bone, pose] of Object.entries(key.pose)) {
         check(parts.has(bone) && fields(pose, ['rotate', 'x', 'y', 'scaleX', 'scaleY']) && Object.keys(pose).length);
+        if (adjustments) normalizePose(bone, pose, adjustments);
         for (const [channel, value] of Object.entries(pose)) {
           if (channel === 'rotate') check(range(value, -180, 180));
           else if (channel === 'x' || channel === 'y') check(range(value, -240, 240));
@@ -265,8 +267,9 @@ function validateFan(fan) {
   check(fan.eye === undefined || typeof fan.eye === 'boolean');
 }
 
-function brushPlan({ title, palette, layers, clips }) {
+function brushPlan({ title, palette, layers, clips }, adjustments) {
   check(list(palette, 3, 20) && palette.every(color) && list(layers, 4, 64));
+  if (restoreRoot(layers)) adjustments.add('已补全唯一根图层的空父级');
   const parts = layers.map(layer => {
     check(list(layer, 5, 6));
     const [name, parent, x, y, paint, bend] = layer;
@@ -323,9 +326,9 @@ function checkIntent(parts, prompt, count) {
     qualityError('分层或绘画细节不足，请补充主体明暗、关节和轮廓后重新设计。');
 }
 
-function finishDesign(design, prompt, studio) {
+function finishDesign(design, prompt, studio, adjustments) {
   const parents = checkParts(design.parts, studio);
-  checkClips(design.clips, parents, studio ? 8 : 6);
+  checkClips(design.clips, parents, studio ? 8 : 6, adjustments);
   if (!studio) return design;
   const parts = unfold(design.parts);
   const bones = checkParts(parts, true);
@@ -337,9 +340,10 @@ function finishDesign(design, prompt, studio) {
     }
   check(bones.size < 80);
   checkIntent(parts, prompt, bones.size + 1);
+  const review = adjustments && reviewMotion(prompt, parts, design.clips, adjustments);
   const clips = animate(parts, design.clips);
   checkClips(clips, bones, 11);
-  return { ...design, parts, clips };
+  return { ...design, parts, clips, ...(review ? { review } : {}) };
 }
 
 // Direction is a small art brief, not an alternative way to upload artwork.
@@ -411,7 +415,10 @@ export async function proposeRigDesign(request, byok, signal) {
   const guide = directed
     ? directionGuide(directed)
     : studio
-      ? (brush ? brushGuide : instruction + studioGuide) + (goal ? '\nRequired minimum: ' + goal + ' real bones.' : '')
+      ? (brush ? brushGuide : instruction + studioGuide) +
+        '\n' +
+        choreography(request.prompt) +
+        (goal ? '\nRequired minimum: ' + goal + ' real bones.' : '')
       : instruction + '\nUse 2-24 parts, 1-6 clips, up to 180 paths and 2048 commands.';
   let reply;
   try {
@@ -444,12 +451,13 @@ export async function proposeRigDesign(request, byok, signal) {
     if (directed) return direct(design, directed, request.prompt);
     if (brush && Object.hasOwn(design, 'layers')) {
       check(fields(design, ['title', 'palette', 'layers', 'clips']));
-      return finishDesign(brushPlan(design), request.prompt, true);
+      const adjustments = new Set();
+      return finishDesign(brushPlan(design, adjustments), request.prompt, true, adjustments);
     }
     check(
       fields(design, ['title', 'width', 'height', 'parts', 'clips']) && design.width === 800 && design.height === 600
     );
-    return finishDesign(design, request.prompt, studio);
+    return finishDesign(design, request.prompt, studio, studio ? new Set() : undefined);
   } catch (error) {
     if (error instanceof TableAdviceError && error.code === 'RIG_DESIGN_QUALITY') throw error;
     // Do not expose provider output through parser or compiler diagnostics.

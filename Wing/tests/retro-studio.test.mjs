@@ -199,6 +199,53 @@ test(
     assert.deepEqual(custom.document.bones, dragon.document.bones);
     assert.notDeepEqual(custom.document.animations.move, dragon.document.animations.move);
     assert.deepEqual(fs.readFileSync(path.join(dir, 'slots.json')), original);
+    // A freehand draft reports action provenance and jumps to suspect
+    // joints without writing a slot or asking the provider again.
+    await page.unroute('**/retro-rig-design');
+    const palette = ['#101526', '#304351', '#ab782f', '#ffeedd'];
+    const layers = ['body', 'foot', 'hand', 'eye'].map((name, i) => [
+      name,
+      i ? 'body' : null,
+      400,
+      260 + i * 25,
+      [
+        [1, 'M160 240 L640 240 L640 350 L160 350 Z'],
+        [2, 'M180 245 L400 246 L410 340 Z'],
+        [3, 'M205 250 L310 250 L215 285 Z']
+      ]
+    ]);
+    const design = {
+      title: 'Brass bell',
+      palette,
+      layers,
+      clips: [
+        { name: 'idle', loop: true, duration: 2, keys: [{ at: 0.5, pose: { body: { y: 10 } } }] },
+        { name: 'attack', loop: false, duration: 1, keys: [{ at: 0.42, pose: { hand: { x: 80 } } }] }
+      ]
+    };
+    await page.route('**/retro-rig-design', async route => {
+      const json = await proposeRigDesign(route.request().postDataJSON(), {
+        loadRawConfig: () => ({ preferredBrain: 'openai' }),
+        pickAvailableLlm: () => 'openai',
+        generateMultimodalText: async () => ({ text: JSON.stringify(design) })
+      });
+      await route.fulfill({ json });
+    });
+    await id('rig-description').fill('机械怪跑动时挥拳砸地');
+    await id('design-ai').click();
+    await id('motion-review').waitFor();
+    await ready();
+    assert.match(await id('motion-review').innerText(), /Wing 补齐/);
+    await id('design-rehearse').click();
+    await id('spot-attack').click();
+    const dialog = id('rehearsal');
+    await dialog.getByRole('button', { name: '播放', exact: true }).waitFor();
+    await page.waitForFunction(
+      () => Math.abs(Number(document.querySelector('[aria-label="动作进度"]')?.value) - 0.42) < 0.002
+    );
+    await id('rehearsal-close').click();
+    assert.equal(models, 2);
+    assert.equal(writes, 1);
     assert.deepEqual(errors, []);
   }
 );

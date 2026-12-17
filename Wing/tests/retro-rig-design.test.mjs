@@ -428,3 +428,90 @@ test('compact freehand palettes expand to bounded local gradients with no templa
     await assert.rejects(proposeRigDesign(brief, model(bad)), { code: 'RIG_DESIGN_REPLY' });
   }
 });
+
+function freehandActor() {
+  return {
+    title: 'Moonlight',
+    palette,
+    layers: ['body', 'eye_l', 'hand', 'streamer'].map((id, i) => [
+      id,
+      i ? 'body' : null,
+      400,
+      260,
+      [
+        [2, 'M200 260 Q400 10 600 260 Q400 300 200 260 Z'],
+        [4, 'M210 258 Q400 214 590 258 L210 258 Z'],
+        [3, 'M260 175 Q320 135 430 143 L260 175 Z']
+      ]
+    ]),
+    clips: [
+      { name: 'idle', duration: 2, loop: true, keys: [{ at: 0.5, pose: { eye_l: { scaleY: -0.88 } } }] },
+      { name: 'attack', duration: 1, loop: false, keys: [{ at: 0.4, pose: { hand: { x: -241, y: 2 } } }] }
+    ]
+  };
+}
+
+test('freehand distinguishes authored movement, local repairs and joints to inspect in one request', async () => {
+  const source = freehandActor();
+  source.layers[0].splice(1, 1);
+  const calls = [];
+  const prompt = '戴面具的义士跑动中拔刀';
+  const plan = await proposeRigDesign({ prompt, quality: 'studio' }, model(source, calls));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].userPrompt), { prompt });
+  assert.match(calls[0].systemPrompt, /dedicated move clip/);
+  assert.match(calls[0].systemPrompt, /dedicated attack clip/);
+  assert.doesNotMatch(calls[0].systemPrompt, /戴面具/);
+  assert.equal(plan.parts[0].parent, null);
+  assert.equal(plan.clips[0].keys[0].pose.eye_l.scaleY, -0.75);
+  assert.equal(plan.clips[1].keys[0].pose.hand.x, -240);
+  assert.deepEqual(plan.review.authored, ['idle', 'attack']);
+  assert.deepEqual(plan.review.supplied, ['move', 'hit']);
+  assert.equal(plan.review.adjustments.length, 3);
+  assert.equal(plan.review.warnings.length, 1);
+  assert.deepEqual(
+    plan.review.spots.map(({ clip, at, part }) => [clip, at, part]),
+    [['attack', 0.4, 'hand']]
+  );
+});
+
+test('ambiguous parents, cycles and out-of-policy channels still stop freehand generation', async () => {
+  for (const change of [
+    x => x.layers[1].splice(1, 1),
+    x => {
+      x.layers[0].splice(1, 1);
+      x.layers[2].splice(1, 1);
+    },
+    x => {
+      x.layers[0].splice(1, 1);
+      x.layers[2][1] = 'streamer';
+      x.layers[3][1] = 'hand';
+    },
+    x => (x.clips[1].keys[0].pose.hand.x = -242),
+    x => (x.clips[1].keys[0].pose.hand.x = '241'),
+    x => (x.clips[0].keys[0].pose.eye_l.scaleY = -1.1),
+    x => (x.clips[0].keys[0].pose.body = { scaleY: -0.88 })
+  ]) {
+    const source = freehandActor();
+    change(source);
+    await assert.rejects(proposeRigDesign({ prompt: 'a traveler', quality: 'studio' }, model(source)), {
+      code: 'RIG_DESIGN_REPLY'
+    });
+  }
+});
+
+test('ground-strike guidance follows explicit action phrases and ignores negated requests', async () => {
+  for (const [prompt, expected] of [
+    ['六足机械蟹，双钳砸地', true],
+    ['a clockwork giant slamming the ground', true],
+    ['挥刀攻击，不要砸地', false],
+    ['机械蟹，只要待机，不需要跑动和攻击', false]
+  ]) {
+    const calls = [];
+    const plan = await proposeRigDesign({ prompt, quality: 'studio' }, model(freehandActor(), calls));
+    assert.equal(plan.review.groundStrike, expected);
+    assert.equal(calls[0].systemPrompt.includes('Ground strike:'), expected);
+    assert.match(calls[0].systemPrompt, /counterclockwise/);
+    if (prompt.includes('只要待机')) assert.doesNotMatch(calls[0].systemPrompt, /Include a dedicated/);
+  }
+});

@@ -3,7 +3,17 @@ import { creature, minimumBones } from '../server/rig-subject.mjs';
 import { base64, type Artwork } from './retro-rig-import';
 
 export type RigKind = 'human' | 'dragon' | 'beast' | 'phoenix';
+type MotionReview = {
+  groundStrike?: boolean;
+  authored: string[];
+  supplied: string[];
+  adjustments: string[];
+  warnings: string[];
+  spots: { clip: string; at: number; part: string; distance: number }[];
+};
+type MotionKey = { pose?: Record<string, { x?: number; y?: number }> };
 export type RigDraft = {
+  review?: MotionReview;
   title: string;
   preview: string;
   bones: number;
@@ -205,11 +215,12 @@ function checkCount(goal: number, actual: number) {
 }
 
 type Plan = {
+  review?: MotionReview;
   title: string;
   width: number;
   height: number;
   parts: (GeneratedLayer | PaintedLayer)[];
-  clips: { name: string }[];
+  clips: { name: string; keys?: MotionKey[] }[];
 };
 function scaleMotion(clips: Plan['clips'], scale: number) {
   const copy = structuredClone(clips) as {
@@ -276,9 +287,21 @@ async function renderDraft(plan: Plan, goal: number, signal: AbortSignal, scale:
     // Rigid overlaps protect jaws and eyes. A free tip instead uses a bounded
     // two-bone mesh with a soft transition and a short parent attachment radius.
     const length = bend ? Math.hypot(bend[2] - bend[0], bend[3] - bend[1]) * factor : 0;
+    // Explicit extension must carry the base of the mesh with it. Otherwise
+    // parent weights resist the translation and can invert cells near the hinge.
+    const sliding =
+      bend &&
+      parent &&
+      plan.review &&
+      plan.clips.some(clip =>
+        clip.keys?.some(k => {
+          const pose = k.pose?.[name];
+          return pose && Math.hypot(pose.x ?? 0, pose.y ?? 0) > 0;
+        })
+      );
     const binding = bend
       ? {
-          binding: 'weighted',
+          binding: sliding ? 'sliding' : 'weighted',
           joint_radius: Math.max(3, Math.min(length * 0.22, 18 * scale)),
           mesh_joint: {
             name: name + '_bend',
@@ -305,6 +328,7 @@ async function renderDraft(plan: Plan, goal: number, signal: AbortSignal, scale:
   );
   return {
     title: plan.title,
+    ...(plan.review && { review: plan.review }),
     bones,
     preview: 'data:image/png;base64,' + bytes,
     clips: plan.clips.map(c => c.name),
