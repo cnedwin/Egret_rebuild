@@ -228,15 +228,36 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(previewOrigin + '/stage.html?project=lantern-bay-market');
     // A state update can precede the first canvas submission. Click the actual play surface once.
-    await page.waitForFunction(() => {
-      const ctrl = window.__wingController;
-      if (ctrl?.runtime.latestState?.scene !== 'title') return false;
-      const game = ctrl.runtime.rawGame;
-      return (
-        game.browser.getStartupTiming().firstSubmitMs !== undefined &&
-        document.elementFromPoint(225, 712) === game.canvas
-      );
-    });
+    const start = performance.now();
+    try {
+      await page.waitForFunction(() => {
+        if (window.__stageBootError) throw Error(window.__stageBootError);
+        const ctrl = window.__wingController;
+        if (ctrl?.runtime.latestState?.scene !== 'title') return false;
+        const game = ctrl.runtime.rawGame;
+        return (
+          game.browser.getStartupTiming().firstSubmitMs !== undefined &&
+          document.elementFromPoint(225, 712) === game.canvas
+        );
+      });
+    } catch (error) {
+      const state = await page
+        .evaluate(() => {
+          const runtime = window.__wingController?.runtime;
+          const hit = document.elementFromPoint(225, 712);
+          return {
+            boot: window.__stageBootError,
+            scene: runtime?.latestState?.scene,
+            timing: runtime?.rawGame?.browser?.getStartupTiming(),
+            hit: hit?.tagName,
+            onCanvas: !!hit && hit === runtime?.rawGame?.canvas
+          };
+        })
+        .catch(() => null);
+      t.diagnostic(JSON.stringify({ method, state, errors }));
+      throw error;
+    }
+    t.diagnostic(`Lantern Bay ${method} title ready in ${Math.round(performance.now() - start)} ms`);
     // Record the first navigation before input. The tap saves synchronously, but the router waits
     // for the counter art to decode. Share the original 30s + 60s budget between loading and rendering.
     const route = await page.evaluateHandle(() => {

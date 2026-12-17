@@ -34,6 +34,11 @@ export function useTuningDraft(
   saved: (receipt: Receipt, version: number) => void
 ) {
   const lanes = useRef(new Map<string, Lane>());
+  // A click may still reach the preceding render between a verified tuning
+  // response and React retiring its writer. Keep only that session's last
+  // successful lane. A new edit invalidates it before starting any I/O.
+  const completed = useRef(new WeakMap<ProjectReads, Lane>());
+  const renderedSession = session.current;
   const [version, changed] = useReducer((v: number) => v + 1, 0);
   const lane = key ? lanes.current.get(key) : undefined;
   useLayoutEffect(
@@ -83,8 +88,10 @@ export function useTuningDraft(
       state.active = undefined;
       if (!Object.keys(state.pending).length) {
         lanes.current.delete(id);
-        if (origin === session.current)
+        if (origin === session.current) {
+          completed.current.set(origin, state);
           saved(state.fork ? { ...result, autoForked: true, projects: state.fork.projects } : result, version);
+        }
       } else if (!state.timer && !state.dragging) void flush(id, state, origin);
     } catch (error) {
       state.pending = { ...values, ...state.pending };
@@ -100,6 +107,7 @@ export function useTuningDraft(
     if (!id || id !== key) return;
     const state: Lane = lanes.current.get(id) ?? { target, base: valuesOf(tuning), pending: {}, dragging: false };
     const origin = session.current;
+    completed.current.delete(origin);
     lanes.current.set(id, state);
     Object.assign(state.pending, patch);
     state.dragging = dragging;
@@ -116,9 +124,9 @@ export function useTuningDraft(
     void flush(key, state, session.current);
   }
   async function saveForVersion() {
-    const state = key && lanes.current.get(key);
-    if (!key || !state) return;
-    const origin = session.current;
+    const state = lane;
+    const origin = renderedSession;
+    if (!key || !state || origin !== session.current) return;
     if (state.dragging) throw Error('请结束本次拖动再保存版本。');
     while (lanes.current.get(key) === state) {
       if (state.error) throw Error(state.error);
@@ -126,6 +134,8 @@ export function useTuningDraft(
       if (state.active) await state.writing;
       else await flush(key, state, origin);
     }
+    if (origin !== session.current || state.error || lanes.current.has(key) || completed.current.get(origin) !== state)
+      return;
     return state.fork ?? { projectId: state.target.id, projectKey: state.target.projectKey };
   }
   function discard() {

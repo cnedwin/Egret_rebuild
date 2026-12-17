@@ -172,6 +172,119 @@ test('one click saves the draft, isolated history plays and restores without ove
   assert.deepEqual(errors, []);
 });
 
+// The tuning request can settle between a toolbar render and its click.
+// Enter the previous render's writer synchronously in the save callback,
+// before React is allowed to publish the next toolbar. No timing sleeps.
+test('Git save joins only its own completed tuning write before React commits the next render', {
+  skip,
+  timeout: 60_000
+}, async t => {
+  const { build } = await import('esbuild');
+  const { chromium } = await import('playwright-core');
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: path.resolve(import.meta.dirname, '../src/workbench'),
+      loader: 'jsx',
+      contents: `
+        import {createRoot} from 'react-dom/client';
+        import {flushSync} from 'react-dom';
+        import {useTuningDraft} from './useTuningDraft';
+        import {prepareGame} from './git-editor';
+        const session = {current: {sectionVersion: () => 0}};
+        function Editor() {
+          window.draft = useTuningDraft('key', session, () => window.saved?.());
+          return null;
+        }
+        window.harness = {session, flushSync, prepareGame};
+        flushSync(() => createRoot(document.body).render(<Editor/>));
+      `
+    },
+    bundle: true,
+    write: false,
+    jsx: 'automatic'
+  });
+  const browser = await chromium.launch({ executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const writes = [];
+  await page.route('**/*', route => {
+    const request = route.request();
+    if (request.isNavigationRequest())
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' });
+    if (request.method() !== 'POST' || !request.url().endsWith('/api/projects/game/tuning')) return route.abort();
+    const { speed } = request.postDataJSON().values;
+    writes.push(speed);
+    const fork = speed === 4;
+    return route.fulfill({
+      json: {
+        projectId: fork ? 'copy' : 'game',
+        projectKey: fork ? 'copy-key' : 'key',
+        autoForked: fork,
+        // A 200 response containing the wrong value is not a receipt.
+        tuning: { parameters: [{ key: 'speed', value: speed === 3 ? 99 : speed }] }
+      }
+    });
+  });
+  await page.goto('https://wing.invalid/');
+  await page.addScriptTag({ content: outputFiles[0].text });
+  const outcome = await page.evaluate(async () => {
+    const { session, flushSync, prepareGame } = window.harness;
+    const owner = { id: 'game', projectKey: 'key' };
+    function edit(speed, target = owner) {
+      flushSync(() => window.draft.edit(target, { parameters: [{ key: 'speed', value: 0 }] }, { speed }, true));
+      const write = window.draft.saveForVersion;
+      if (!write) throw Error('Expected a pending writer');
+      return () =>
+        prepareGame(
+          target,
+          [write],
+          () => true,
+          () => true
+        ).then(
+          game => game.id,
+          () => null
+        );
+    }
+    function settle(speed, target) {
+      let previous;
+      const done = new Promise(resolve => {
+        window.saved = () => {
+          window.saved = undefined;
+          resolve(previous());
+        };
+        previous = edit(speed, target);
+      });
+      return { previous, done };
+    }
+    const { previous, done } = settle(1, owner);
+    const completed = await done;
+    const first = session.current;
+    session.current = { ...first };
+    const switched = await previous();
+    session.current = first;
+    const next = edit(2);
+    const [replaced, current] = await Promise.all([previous(), next()]);
+    const afterReplacement = await previous();
+    const reject = edit(3);
+    const failed = await reject();
+    flushSync(() => window.draft.discard());
+    const discarded = await reject();
+    const fork = await settle(4, { ...owner, isTemplate: true }).done;
+    return { completed, switched, replaced, current, afterReplacement, failed, discarded, fork };
+  });
+  assert.deepEqual(writes, [1, 2, 3, 4]);
+  assert.deepEqual(outcome, {
+    completed: 'game',
+    switched: null,
+    replaced: null,
+    current: 'game',
+    afterReplacement: null,
+    failed: null,
+    discarded: null,
+    fork: 'copy'
+  });
+});
+
 test('typing a newer Bible draft during a tuning write cancels the pending version without discarding text', {
   skip
 }, async t => {
@@ -216,7 +329,30 @@ test('the live workbench saves a template as a new Git project while the preview
   const { page, id, project, dir, home, errors, save } = await openGame(t, { template: true });
   await id('mode-pro').click();
   const stage = id('main-stage-iframe').contentFrame();
-  await stage.locator('canvas').first().waitFor();
+  const start = performance.now();
+  try {
+    await stage.locator('canvas').first().waitFor();
+  } catch (error) {
+    const state = await stage
+      .locator('body')
+      .evaluate(
+        body => {
+          const win = body.ownerDocument.defaultView;
+          return {
+            boot: win.__stageBootError,
+            scene: win.__wingController?.runtime.latestState?.scene,
+            frames: win.__wingController?.runtime.frameCount,
+            canvasCount: body.querySelectorAll('canvas').length
+          };
+        },
+        undefined,
+        { timeout: 1000 }
+      )
+      .catch(() => null);
+    t.diagnostic(JSON.stringify({ template: project, state, errors }));
+    throw error;
+  }
+  t.diagnostic(`Template canvas ready in ${Math.round(performance.now() - start)} ms`);
   const frame = await (await stage.locator('body').elementHandle()).ownerFrame();
   await frame.waitForFunction(() => window.__wingController?.runtime.frameCount > 1);
   const events = [];
