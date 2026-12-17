@@ -47,7 +47,7 @@ leave 会说明原因：
 | `owner` | 目标被隐藏、禁用或移除 |
 | `viewport` | 画布在页面上移动或改变了大小 |
 | `blur`、`hidden`、`pagehide` | 窗口或页面离开 |
-| `suspended`、`dispose`、`error` | 输入被暂停、关闭或失败 |
+| `suspended`、`dispose`、`error` | 输入被暂停或关闭、回调失败，或该指针的命中查询被拒绝 |
 
 手指不会悬停。触摸触点只交给触点输入。
 
@@ -83,12 +83,17 @@ Scope 释放和 Engine 关闭会结束输入：正在悬停的对象以 `dispose
 
 一个采样或滚轮正在路由时到来的另一个，会以 `HOVER_INPUT_REENTRANT` 拒绝。在回调里离开、暂停和释放是允许的。回调抛出异常会关闭输入：所有悬停对象以 `error` 原因离开，错误为 `HOVER_INPUT_CALLBACK_FAILED`，第一个失败在 `cause` 中，其后的在 `cleanupErrors` 中。浏览器适配器把同一个错误交给 `onError`；没有 `onError` 时作为未捕获错误报告给页面。
 
+命中查询是对场景的查询，不是失败的回调。查询被拒绝时（例如舞台节点数超过 `maxNodes` 时的 `HIT_TEST_TREE_LIMIT`），只拒绝这一次采样或滚轮：该指针以 `error` 原因离开正在悬停的对象，错误为 `HOVER_INPUT_CALLBACK_FAILED`，`cause` 为该拒绝，输入保持 `active`。`sync()` 先路由每个指针，再抛出第一个拒绝。省略 `maxNodes` 时可以命中一帧能够绘制的任何舞台；显式给出的值保持原有含义。有效性检查或回调失败时仍会关闭输入。
+
+浏览器适配器通过 `onError` 报告被输入拒绝的事件（指针过多或命中查询超出预算），并继续监听。它只报告一次，直到有采样被接受后才会再次报告，所以鼠标在过大的舞台上移动时不会每次移动都报告。只有输入已关闭，或适配器自身的操作失败时，才移除监听器。
+
 ## 已检查的内容
 
 | 检查 | 范围 |
 | --- | --- |
 | [`tests/input/hover-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/hover-input.test.mjs)，16 项 | 真实 Engine 上的逻辑输入：路由、原因、滚轮、版本、暂停、重入、失败和释放 |
-| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs)，15 项 | 适配器对照测试自有的页面替身，严格 TypeScript 消费者，以及精确的导出 |
+| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs)，16 项 | 适配器对照测试自有的页面替身，严格 TypeScript 消费者，以及精确的导出 |
+| [`tests/input/input-stage-limits.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/input-stage-limits.test.mjs)，5 项 | 真实 Engine 上接近节点预算的指针与悬停输入：被拒绝的命中查询，以及恰好 65,536 个节点的舞台 |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs)，9 个场景 | 无头 Chromium 软件 WebGL2 的真实页面：鼠标、手写笔、触摸和滚轮通过自动化协议注入。其中一个场景检查[列表的按键](ui-controls.md#按键) |
 
 向构建产物逐个写入了五十五个错误，单元测试发现了五十二个。其余三个不改变调用者能看到的任何行为：拾取之后重复的一次资格检查，以及关闭后的两处引用释放。

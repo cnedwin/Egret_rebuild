@@ -595,37 +595,152 @@ test('M3 pointer UNIT a thrown undefined cause remains present and never strands
   assert.equal(router.state, 'closed');
 });
 
-test('M3 pointer UNIT picking and eligibility failures also close active contacts', () => {
-  for (const port of ['pick', 'eligible']) {
-    let fail = false;
-    const cause = { port },
-      target = {},
-      seen = [];
-    const router = createPointerRouter({
-      pick() {
-        if (fail && port === 'pick') throw cause;
-        return target;
-      },
-      eligible() {
-        if (fail && port === 'eligible') throw cause;
-        return true;
-      },
-      dispatch(kind, contact, picked, reason) {
-        seen.push([kind, reason, picked]);
+test('M3 pointer UNIT eligibility failures close active contacts', () => {
+  let fail = false;
+  const cause = { port: 'eligible' },
+    target = {},
+    seen = [];
+  const router = createPointerRouter({
+    pick: () => target,
+    eligible() {
+      if (fail) throw cause;
+      return true;
+    },
+    dispatch(kind, contact, picked, reason) {
+      seen.push([kind, reason, picked]);
+    }
+  });
+  const session = router.begin(sample(1));
+  router.releaseCapture(session);
+  fail = true;
+  assert.throws(
+    () => router.move(session, update()),
+    error => error instanceof EgretError && error.cause === cause
+  );
+  assert.equal(router.state, 'closed');
+  assert.equal(router.contacts.length, 0);
+  assert.equal(seen.at(-1)[0], 'cancel');
+  assert.equal(seen.at(-1)[1], 'error');
+});
+
+// A pick is a query of the scene: when it refuses, nothing the router holds has changed yet.
+test('M3 pointer UNIT a refused pick refuses that begin and leaves the router and its contacts as they were', () => {
+  let refuse = false;
+  const cause = new EgretError('HIT_TEST_TREE_LIMIT');
+  const { router, trace } = fixture({
+    pick(x) {
+      if (refuse) throw cause;
+      return x < 10 ? { name: 'a', live: true } : undefined;
+    }
+  });
+  const held = router.begin(sample(1));
+  refuse = true;
+  assert.throws(
+    () => router.begin(sample(2, { timestamp: 1 })),
+    error =>
+      error instanceof EgretError &&
+      error.code === 'POINTER_INPUT_CALLBACK_FAILED' &&
+      error.cause === cause &&
+      error.cleanupErrors.length === 0
+  );
+  assert.equal(router.state, 'active');
+  assert.deepEqual(
+    router.contacts.map(contact => contact.session),
+    [held]
+  );
+  assert.deepEqual(
+    trace.map(row => row.slice(0, 4)),
+    [['begin', 1, 'a', null]]
+  );
+  // The refused sample is not observed: an earlier timestamp than it carried is still accepted.
+  refuse = false;
+  const next = router.begin(sample(2, { globalX: 20, timestamp: 0 }));
+  assert.equal(next.pointerId, 2);
+  assert.equal(router.end(next, update({ globalX: 20, buttons: 0 })), true);
+  assert.equal(router.end(held, update({ buttons: 0 })), true);
+  assert.deepEqual(
+    trace.map(row => row.slice(0, 4)),
+    [
+      ['begin', 1, 'a', null],
+      ['begin', 2, null, null],
+      ['end', 2, null, null],
+      ['end', 1, 'a', null]
+    ]
+  );
+  router.dispose();
+});
+
+test('M3 pointer UNIT a refused pick cancels only the released contact it was for', () => {
+  for (const kind of ['move', 'end']) {
+    let refuse = false;
+    const cause = { refused: kind };
+    const { router, trace } = fixture({
+      pick(x) {
+        if (refuse) throw cause;
+        return x < 10 ? { name: 'a', live: true } : undefined;
       }
     });
-    const session = router.begin(sample(1));
-    router.releaseCapture(session);
-    fail = true;
+    const released = router.begin(sample(1)),
+      held = router.begin(sample(2));
+    assert.equal(router.releaseCapture(released), true);
+    refuse = true;
     assert.throws(
-      () => router.move(session, update()),
-      error => error instanceof EgretError && error.cause === cause
+      () => router[kind](released, update({ timestamp: 1, buttons: kind === 'end' ? 0 : 1 })),
+      error => error instanceof EgretError && error.code === 'POINTER_INPUT_CALLBACK_FAILED' && error.cause === cause,
+      kind
     );
-    assert.equal(router.state, 'closed');
-    assert.equal(router.contacts.length, 0);
-    assert.equal(seen.at(-1)[0], 'cancel');
-    assert.equal(seen.at(-1)[1], 'error');
+    assert.equal(router.state, 'active', kind);
+    assert.deepEqual(
+      router.contacts.map(contact => contact.session),
+      [held],
+      kind
+    );
+    // A captured contact does not pick, so it goes on while the scene still refuses.
+    assert.equal(router.move(held, update({ timestamp: 0 })), true, kind);
+    assert.equal(router[kind](released, update({ timestamp: 1 })), false, kind);
+    assert.deepEqual(
+      trace.map(row => row.slice(0, 4)),
+      [
+        ['begin', 1, 'a', null],
+        ['begin', 2, 'a', null],
+        ['cancel', 1, 'a', 'error'],
+        ['move', 2, 'a', null]
+      ],
+      kind
+    );
+    router.dispose();
   }
+});
+
+test('M3 pointer UNIT a pick during which the router fails reports that failure, not a refusal', () => {
+  const inner = { observer: true },
+    outer = { pick: true };
+  let other,
+    closing = false;
+  const { router } = fixture({
+    pick() {
+      if (closing) {
+        try {
+          router.cancel(other, 'pointercancel');
+        } catch {
+          /* The router has closed; the pick then refuses as well. */
+        }
+        throw outer;
+      }
+      return undefined;
+    },
+    observe(kind) {
+      if (kind === 'cancel') throw inner;
+    }
+  });
+  other = router.begin(sample(1));
+  closing = true;
+  assert.throws(
+    () => router.begin(sample(2)),
+    error => error instanceof EgretError && error.code === 'POINTER_INPUT_CALLBACK_FAILED' && error.cause === inner
+  );
+  assert.equal(router.state, 'closed');
+  assert.equal(router.contacts.length, 0);
 });
 
 test('M3 pointer UNIT cancelling from an eligibility callback cannot recurse or duplicate terminals', () => {

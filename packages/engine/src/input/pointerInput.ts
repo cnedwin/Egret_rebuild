@@ -54,6 +54,11 @@ export function bindPointerSurface(input: PointerInput): SurfaceBinding {
 
 /** How far, in stage units, a contact may end from where it began and still be a tap. */
 const TAP_SLOP = 12;
+/**
+ * The node budget of a pick when the options give none: the nodes one frame takes (the node limit of the shared
+ * frame capture in `@egret/runtime`), so that a stage which can be drawn can be touched.
+ */
+const STAGE_NODES = 65536;
 /** Pointer input for the stage: touches, mouse buttons and pens become contacts delivered to the nodes under them. */
 export function createPointerInput(options: PointerInputOptions): PointerInput {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
@@ -64,7 +69,7 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
   let scope: ReturnType<MouseInputEnginePort['scope']> | undefined = owner.scope(options.scope);
   const width = options.width,
     height = options.height,
-    maxNodes = options.maxNodes ?? 4096;
+    maxNodes = options.maxNodes ?? STAGE_NODES;
   let observer = options.onContact;
   // Late subscribers to the same stream; the creation-time observer keeps its single slot.
   const listeners = new Set<(notification: PointerNotification) => void>();
@@ -75,7 +80,7 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
     height <= 0 ||
     !Number.isInteger(maxNodes) ||
     maxNodes < 1 ||
-    maxNodes > 65536 ||
+    maxNodes > STAGE_NODES ||
     (observer !== undefined && typeof observer !== 'function')
   )
     throw new EgretError('POINTER_INPUT_OPTIONS_INVALID');

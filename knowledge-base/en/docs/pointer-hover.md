@@ -47,7 +47,7 @@ A leave says why:
 | `owner` | The target was hidden, disabled or removed |
 | `viewport` | The canvas moved or changed size on the page |
 | `blur`, `hidden`, `pagehide` | The window or the page went away |
-| `suspended`, `dispose`, `error` | The input was suspended, closed or failed |
+| `suspended`, `dispose`, `error` | The input was suspended or closed, a callback failed, or the pick of this pointer was refused |
 
 A finger does not hover. Touch contacts go to the contact input only.
 
@@ -83,12 +83,17 @@ Scope disposal and Engine close end the input: what is hovered is left with reas
 
 A sample or a wheel that arrives while another is being routed is refused with `HOVER_INPUT_REENTRANT`. Leaving, suspending and disposing are allowed from inside a callback. A callback that throws closes the input: everything hovered is left with reason `error`, and the error is `HOVER_INPUT_CALLBACK_FAILED` with the first failure as its `cause` and later ones in `cleanupErrors`. From the browser adapter the same error reaches `onError`, or the page as an uncaught error when there is no `onError`.
 
+A pick is a query of the scene, not a callback that failed. When it refuses, as `HIT_TEST_TREE_LIMIT` does on a stage of more nodes than `maxNodes`, only that sample or wheel is refused: the pointer leaves what it hovers with reason `error`, the error is `HOVER_INPUT_CALLBACK_FAILED` with the refusal as its `cause`, and the input stays `active`. `sync()` routes every pointer and then throws the first refusal. An omitted `maxNodes` admits every stage a frame can draw; an explicit value keeps its meaning. A failure of the eligibility check or of a callback still closes the input.
+
+The browser adapter reports an event that the input refuses, a pointer too many or a pick over the budget, through `onError` and keeps listening. It reports once, and again only after a sample has been accepted, so a mouse that moves over a stage that is too large is not reported at every movement. Only a closed input, or a failure of the adapter's own work, removes the listeners.
+
 ## What was checked
 
 | Check | Scope |
 | --- | --- |
 | [`tests/input/hover-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/hover-input.test.mjs), 16 cases | The logical input on a genuine Engine: routing, reasons, wheel, revisions, suspension, reentry, failure and disposal |
-| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs), 15 cases | The adapter against a test-owned stand-in for the page, a strict TypeScript consumer and the exact exports |
+| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs), 16 cases | The adapter against a test-owned stand-in for the page, a strict TypeScript consumer and the exact exports |
+| [`tests/input/input-stage-limits.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/input-stage-limits.test.mjs), 5 cases | Pointer and hover input on a genuine Engine near their node budgets: refused picks, and a stage of exactly 65,536 nodes |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs), 9 scenarios | A real page in headless Chromium with software WebGL2: mouse, pen, touch and wheel injected through the automation protocol. One scenario checks the [keys of the list](ui-controls.md#keys) |
 
 Fifty-five faults were written into the built modules one at a time. The unit tests caught fifty-two. The other three change nothing a caller can see: a second eligibility check after a pick that already applies it, and two releases of references after close.

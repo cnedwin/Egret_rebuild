@@ -185,6 +185,20 @@ export function createPointerRouter<T extends object>(options: PointerRouterOpti
       return fail(cause);
     }
   }
+  // The pick is a query of the scene, not a notification: when it throws, nothing the router holds has changed,
+  // so the sample is refused and the router stays as it was. A nested call that closed the router wins.
+  function query(x: number, y: number): T | undefined {
+    const callback = ports?.pick;
+    let target: T | undefined;
+    try {
+      target = callback?.(x, y);
+    } catch (cause) {
+      if (failure !== undefined) throw failure;
+      throw new EgretError("POINTER_INPUT_CALLBACK_FAILED", { cause, cleanupErrors: [] });
+    }
+    if (failure !== undefined) throw failure;
+    return target;
+  }
   function isEligible(target: T): boolean {
     // A nested cancel may consult the same target while its eligibility port runs.
     // Let that terminal operation finish; its exact session check wins afterward.
@@ -259,8 +273,14 @@ export function createPointerRouter<T extends object>(options: PointerRouterOpti
   }
   function route(entry: Entry<T>, update: PointerUpdate): T | undefined {
     if (entry.captured) return entry.captureTarget;
-    const callback = ports?.pick;
-    const target = invoke(() => callback?.(update.globalX, update.globalY));
+    let target: T | undefined;
+    try {
+      target = query(update.globalX, update.globalY);
+    } catch (refusal) {
+      // A contact that cannot be routed ends alone, with reason error; the others go on.
+      if (!closed() && alive(entry)) cancelEntry(entry, "error");
+      throw refusal;
+    }
     return target === undefined || !isEligible(target) ? undefined : target;
   }
   function updateContact(kind: "move" | "end", session: PointerSession, input: PointerUpdate): boolean {
@@ -319,8 +339,8 @@ export function createPointerRouter<T extends object>(options: PointerRouterOpti
         if (!Number.isSafeInteger(nextId)) throw new EgretError("POINTER_INPUT_EXHAUSTED");
         synchronize();
         if (state !== "active") return undefined;
-        const callback = ports?.pick;
-        const picked = invoke(() => callback?.(copied.globalX, copied.globalY));
+        // Nothing is admitted before the pick: a refused pick leaves no session and no observation.
+        const picked = query(copied.globalX, copied.globalY);
         const owner = picked === undefined || !isEligible(picked) ? undefined : picked;
         if (state !== "active") return undefined;
         const session = Object.freeze({ generation, id: nextId++, pointerId, pointerType }) as PointerSession;

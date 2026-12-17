@@ -55,6 +55,11 @@ interface Entry {
   point: HoverPoint;
   target: DisplayObject | undefined;
 }
+/**
+ * The node budget of a pick when the options give none: the nodes one frame takes (the node limit of the shared
+ * frame capture in `@egret/runtime`), so that a stage which can be drawn can be hovered.
+ */
+const STAGE_NODES = 65536;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -72,7 +77,7 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
   let scope: ReturnType<MouseInputEnginePort['scope']> | undefined = owner.scope(options.scope);
   const width = options.width,
     height = options.height,
-    maxNodes = options.maxNodes ?? 4096,
+    maxNodes = options.maxNodes ?? STAGE_NODES,
     capacity = options.capacity ?? 4;
   let onHover = options.onHover,
     onWheel = options.onWheel;
@@ -83,7 +88,7 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
     height <= 0 ||
     !Number.isInteger(maxNodes) ||
     maxNodes < 1 ||
-    maxNodes > 65536 ||
+    maxNodes > STAGE_NODES ||
     !Number.isInteger(capacity) ||
     capacity < 1 ||
     capacity > 16 ||
@@ -221,13 +226,27 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
       return fail(cause);
     }
   }
+  /**
+   * What is under a point. The pick is a query of the scene: when it throws, as a stage over the node budget makes
+   * it, the sample is refused and the input stays open. The eligibility check that follows is the input's own
+   * bookkeeping, and its failure closes the input.
+   */
   function pick(x: number, y: number): DisplayObject | undefined {
-    return guarded(() => {
+    let target: DisplayObject | undefined;
+    try {
       owner!.assertReady();
       scope!.assertOpen();
-      const target = operations!.pick(x, y, maxNodes);
-      return target === undefined || !eligible(target) ? undefined : target;
-    });
+      target = operations!.pick(x, y, maxNodes);
+    } catch (cause) {
+      if (failure !== undefined) throw failure;
+      throw new EgretError('HOVER_INPUT_CALLBACK_FAILED', { cause, cleanupErrors: [] });
+    }
+    return guarded(() => (target === undefined || !eligible(target) ? undefined : target));
+  }
+  /** A pointer whose point cannot be routed leaves what it hovers, with reason error; the others go on. */
+  function refuse(id: number, refusal: unknown): never {
+    if (state !== 'closed') drop(id, 'error');
+    throw refusal;
   }
   /** Moves one pointer from what it was over to what it is over now. */
   function settle(
@@ -334,7 +353,12 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
           if (entry !== undefined && entry.point.pointerType !== pointerType)
             throw new EgretError('HOVER_INPUT_SAMPLE');
           if (entry === undefined && entries.size >= capacity) throw new EgretError('HOVER_INPUT_CAPACITY');
-          const next = pick(globalX, globalY);
+          let next: DisplayObject | undefined;
+          try {
+            next = pick(globalX, globalY);
+          } catch (refusal) {
+            refuse(pointerId, refusal);
+          }
           if (state !== 'active') return undefined;
           const point = stamp({ pointerId, pointerType, globalX, globalY, timestamp }) as HoverPoint;
           observedTime = timestamp;
@@ -423,10 +447,26 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
       invoke(() =>
         exclusive(() => {
           if (state !== 'active') return;
+          // Each pointer is routed on its own: one whose pick is refused leaves, and the first refusal is thrown
+          // once every other pointer has been routed.
+          let refused = false,
+            first: unknown;
           for (const [id, entry] of [...entries]) {
-            if (state !== 'active') return;
+            if (state !== 'active') break;
             if (entries.get(id) !== entry) continue;
-            const next = pick(entry.point.globalX, entry.point.globalY);
+            let next: DisplayObject | undefined;
+            try {
+              next = pick(entry.point.globalX, entry.point.globalY);
+            } catch (refusal) {
+              try {
+                refuse(id, refusal);
+              } catch (thrown) {
+                if (thrown !== refusal) throw thrown;
+              }
+              if (!refused) first = refusal;
+              refused = true;
+              continue;
+            }
             if (state !== 'active' || entries.get(id) !== entry || next === entry.target) continue;
             const reason: HoverLeaveReason =
               entry.target !== undefined && !guarded(() => eligible(entry.target!)) ? 'owner' : 'target';
@@ -444,6 +484,7 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
               reason
             );
           }
+          if (refused) throw first;
         })
       ),
     setViewportRevision: (next: number): void =>

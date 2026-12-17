@@ -342,17 +342,32 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       }
       diagnose(cause);
     }
+    // A failure of the adapter's own native work, or of a logical call that closed the input, ends the adapter.
     function guard(action: () => void): void {
       if (closed) return;
       try {
         action();
       } catch (cause) {
-        if (cause instanceof EgretError && cause.code === 'POINTER_INPUT_CAPACITY') diagnose(cause);
-        else fail(cause);
+        fail(cause);
+      }
+    }
+    /**
+     * One call into the logical input. When it throws and the input is still open, only that event was refused,
+     * as a pointer too many or a pick over the node budget is: the cause is reported and the adapter goes on.
+     * When the input has closed, the error goes on to `guard`, which lets go of the page. A refused call returns
+     * nothing.
+     */
+    function logical<R>(operation: () => R): R | undefined {
+      try {
+        return operation();
+      } catch (cause) {
+        if (closed || input.state === 'closed') throw cause;
+        diagnose(cause);
+        return undefined;
       }
     }
     function cancel(reason: PointerCancelReason): void {
-      input.cancelAll(reason);
+      logical(() => input.cancelAll(reason));
     }
     function refresh(force: boolean): Rectangle {
       const next = profile();
@@ -362,7 +377,7 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         assertOpen();
         // A terminal observer may itself commit another CSS layout change.
         const committed = profile();
-        input.setViewportRevision(input.viewportRevision + 1);
+        logical(() => input.setViewportRevision(input.viewportRevision + 1));
         bounds = committed;
       }
       return bounds;
@@ -386,16 +401,23 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         return undefined;
       return { id, type };
     }
-    function update(event: unknown, rect: Rectangle): PointerUpdate {
+    let observed = 0;
+    // The platform orders its events; a clock that steps back, even between two pointers, is not passed on as a
+    // refused sample.
+    const clock = (time: unknown): number => (observed = Math.max(observed, finite(time) && time > 0 ? time : 0));
+    /** What one event says of its contact, or nothing when it carries a value that cannot be used: that is told. */
+    function update(event: unknown, rect: Rectangle): PointerUpdate | undefined {
       const x = APPLY(clientX, event, []),
         y = APPLY(clientY, event, []);
       const heldButtons = APPLY(buttons, event, []),
-        time = APPLY(timestamp, event, []);
+        time = clock(APPLY(timestamp, event, []));
       const p = APPLY(pressure, event, []),
         w = APPLY(contactWidth, event, []),
         h = APPLY(contactHeight, event, []);
-      if (!finite(x) || !finite(y) || !finite(heldButtons) || !finite(time) || !finite(p) || !finite(w) || !finite(h))
-        throw new EgretError('POINTER_INPUT_EVENT_INVALID');
+      if (!finite(x) || !finite(y) || !finite(heldButtons) || !finite(p) || !finite(w) || !finite(h)) {
+        diagnose(new EgretError('POINTER_INPUT_EVENT_INVALID'));
+        return undefined;
+      }
       // Map CSS coordinates once. Device pixel ratio belongs to rendering only.
       const stage = stageSize();
       return {
@@ -443,10 +465,15 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       const rect = refresh(false);
       if (kind === 'down') {
         if (sessions.has(identity.id) || input.state !== 'active' || dom(visibility, document) !== 'visible') return;
-        const session = bridge.begin(
-          { pointerId: identity.id, pointerType: identity.type, ...update(event, rect) },
-          () => claimedDowns.add(event)
-        );
+        const values = update(event, rect);
+        const session =
+          values === undefined
+            ? undefined
+            : logical(() =>
+                bridge.begin({ pointerId: identity.id, pointerType: identity.type, ...values }, () =>
+                  claimedDowns.add(event)
+                )
+              );
         // A begin observer may synchronously cancel, suspend or close the input.
         if (session === undefined || closed || !input.contacts.some(contact => contact.session === session)) return;
         sessions.set(identity.id, session);
@@ -458,10 +485,16 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       }
       const session = sessions.get(identity.id);
       if (session === undefined || session.pointerType !== identity.type) return;
-      if (kind === 'move') input.move(session, update(event, rect));
-      else if (kind === 'up') input.end(session, update(event, rect));
-      else if (kind !== 'lost' || !logicalMouse.has(session))
-        input.cancel(session, kind === 'cancel' ? 'pointercancel' : 'lostcapture');
+      if (kind === 'move') {
+        const values = update(event, rect);
+        if (values !== undefined) logical(() => input.move(session, values));
+      } else if (kind === 'up') {
+        const values = update(event, rect);
+        // A native up always ends its contact: when its sample is refused, the contact is cancelled with error.
+        if (values === undefined || logical(() => input.end(session, values)) === undefined)
+          logical(() => input.cancel(session, 'error'));
+      } else if (kind !== 'lost' || !logicalMouse.has(session))
+        logical(() => input.cancel(session, kind === 'cancel' ? 'pointercancel' : 'lostcapture'));
     }
     function listen(target: EventTarget, type: string, capture: boolean, action: (event: Event) => void): void {
       assertOpen();
@@ -506,7 +539,7 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         mouseLocked = next;
         // A lock transition changes mouse ownership, not an independent touch.
         for (const session of [...sessions.values()])
-          if (session.pointerType === 'mouse') input.cancel(session, 'lostcapture');
+          if (session.pointerType === 'mouse') logical(() => input.cancel(session, 'lostcapture'));
       });
     listen(win, 'blur', false, () => cancel('blur'));
     listen(win, 'pagehide', false, () => cancel('pagehide'));
@@ -532,7 +565,7 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       });
     }
     // Restoration is intentionally application-owned: host readiness must precede resume.
-    listen(surface as EventTarget, 'webglcontextlost', false, () => input.setInteractive(false));
+    listen(surface as EventTarget, 'webglcontextlost', false, () => logical(() => input.setInteractive(false)));
     return input;
   } catch (cause) {
     cleanup();

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Pointer and hover input survive a refused pick",
+    "body": "A pick that the node budget refuses now refuses one sample instead of closing the input: a down admits no contact, a released contact whose move or end cannot be routed is cancelled with `error`, a hover pointer leaves what it hovers, and the input stays `active`. An omitted `maxNodes` admits every stage a frame can draw. The browser adapters report a refused event and keep listening, cancel a contact whose native up is refused, drop an event with values that are not finite, and pass timestamps through a clock that never steps back. A released contact is no longer cancelled when a node it merely passes over leaves the scene. See [multi-pointer input](docs/multi-pointer-input.md) and [hover and wheel](docs/pointer-hover.md)."
+  },
+  "zh": {
+    "title": "指针与悬停输入在命中查询被拒绝后继续工作",
+    "body": "节点预算拒绝的命中查询现在只拒绝一个采样，不再关闭输入：按下不建立触点，无法路由移动或抬起的已释放触点以 `error` 取消，悬停指针离开正在悬停的对象，输入保持 `active`。省略 `maxNodes` 时可以命中一帧能够绘制的任何舞台。浏览器适配器报告被拒绝的事件并继续监听，原生 up 被拒绝时取消对应触点，丢弃数值不是有限数的事件，并让时间戳经过不会回退的时钟。已释放的触点不再因为途经的节点离开场景而被取消。详见[多点指针输入](docs/multi-pointer-input.md)和[悬停与滚轮](docs/pointer-hover.md)。"
+  }
+}

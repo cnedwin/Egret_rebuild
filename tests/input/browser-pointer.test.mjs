@@ -528,6 +528,110 @@ test('MP browser capacity refusal preserves already accepted contact', async () 
     },
     { capacity: 5 }
   ));
+// A refused sample is told through the Engine's diagnostics and the page keeps its listeners.
+const refusedPick = d =>
+  d.code === 'POINTER_INPUT_HOST_FAILED' &&
+  d.cause?.code === 'POINTER_INPUT_CALLBACK_FAILED' &&
+  d.cause.cause?.code === 'HIT_TEST_TREE_LIMIT';
+test('MP browser a down the node budget refuses is reported, the listeners stay and a later down works', async () =>
+  fixture(
+    f => {
+      const input = f.factory({ ...f.settings, maxNodes: 4 });
+      const listening = f.browser.active().length;
+      const pooled = [new Sprite(), new Sprite()].map(node => f.scope.use(node));
+      for (const node of pooled) f.engine.stage.addChild(node);
+      f.browser.emit(f.browser.canvas, 'pointerdown');
+      assert.equal(input.state, 'active');
+      assert.equal(input.contacts.length, 0);
+      assert.equal(f.browser.captures.size, 0);
+      assert.equal(f.browser.active().length, listening);
+      assert.equal(f.diagnostics.length, 1);
+      assert.ok(refusedPick(f.diagnostics[0]));
+      for (const node of pooled) f.engine.stage.removeChild(node);
+      f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+      assert.equal(input.contacts.length, 1);
+      assert.deepEqual([...f.browser.captures], [2]);
+    },
+    { create: false }
+  ));
+test('MP browser a native up whose sample is refused still ends its contact, with error', async () =>
+  fixture(
+    f => {
+      const input = f.factory({ ...f.settings, maxNodes: 4 });
+      f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 1, clientX: 20 });
+      f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2, clientX: 120 });
+      assert.equal(input.releaseCapture(input.contacts[0].session), true);
+      for (const node of [new Sprite(), new Sprite()]) f.engine.stage.addChild(f.scope.use(node));
+      f.browser.emit(f.browser.window, 'pointerup', { pointerId: 1, clientX: 20, buttons: 0 });
+      assert.equal(input.state, 'active');
+      assert.deepEqual(
+        input.contacts.map(contact => contact.session.pointerId),
+        [2]
+      );
+      assert.deepEqual([...f.browser.captures], [2]);
+      assert.deepEqual(
+        [f.notifications.at(-1).kind, f.notifications.at(-1).reason, f.notifications.at(-1).target],
+        ['cancel', 'error', f.left]
+      );
+      assert.equal(f.diagnostics.length, 1);
+      assert.ok(refusedPick(f.diagnostics[0]));
+      // The captured contact does not pick: it ends on its own target over the same stage.
+      f.browser.emit(f.browser.window, 'pointerup', { pointerId: 2, clientX: 120, buttons: 0 });
+      assert.deepEqual(
+        [f.notifications.at(-1).kind, f.notifications.at(-1).target],
+        ['end', f.right]
+      );
+      assert.equal(f.browser.captures.size, 0);
+    },
+    { create: false }
+  ));
+test('MP browser an event with a value that cannot be used is dropped and told; such an up cancels', async () =>
+  fixture(f => {
+    f.browser.emit(f.browser.canvas, 'pointerdown');
+    f.browser.emit(f.browser.window, 'pointermove', { clientX: Number.NaN });
+    assert.equal(f.input.state, 'active');
+    assert.equal(f.input.contacts.length, 1);
+    assert.deepEqual(
+      f.notifications.map(n => n.kind),
+      ['begin']
+    );
+    f.browser.emit(f.browser.window, 'pointermove', { clientX: 60 });
+    f.browser.emit(f.browser.window, 'pointerup', { clientY: Number.POSITIVE_INFINITY, buttons: 0 });
+    assert.equal(f.input.state, 'active');
+    assert.deepEqual(
+      f.notifications.map(n => n.kind + (n.reason ? '/' + n.reason : '')),
+      ['begin', 'move', 'cancel/error']
+    );
+    assert.equal(f.browser.captures.size, 0);
+    assert.deepEqual(
+      f.diagnostics.map(d => [d.code, d.cause?.code]),
+      [
+        ['POINTER_INPUT_HOST_FAILED', 'POINTER_INPUT_EVENT_INVALID'],
+        ['POINTER_INPUT_HOST_FAILED', 'POINTER_INPUT_EVENT_INVALID']
+      ]
+    );
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+    assert.equal(f.input.contacts.length, 1);
+  }));
+test('MP browser a platform clock that steps back between two pointers is not a refused sample', async () =>
+  fixture(f => {
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 1 });
+    // Made now and dispatched after a later event of another pointer: its timestamp is the older one.
+    const stale = new globalThis.PointerEvent('pointermove', { pointerId: 1, clientX: 30 });
+    const made = performance.now();
+    while (performance.now() - made < 2);
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2, clientX: 120 });
+    const latest = f.notifications.at(-1).contact.timestamp;
+    assert.ok(stale.timeStamp < latest);
+    globalThis.EventTarget.prototype.dispatchEvent.call(f.browser.window, stale);
+    assert.equal(f.input.state, 'active');
+    assert.equal(f.input.contacts.length, 2);
+    assert.deepEqual(
+      [f.notifications.at(-1).kind, f.notifications.at(-1).contact.timestamp],
+      ['move', latest]
+    );
+    assert.equal(f.diagnostics.length, 0);
+  }));
 test('MP browser WebGL loss suspends until explicit interactive readiness', async () =>
   fixture(f => {
     f.browser.emit(f.browser.canvas, 'pointerdown');

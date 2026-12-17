@@ -637,3 +637,32 @@ test('HB15 each entry exports its factory and nothing else, and no other entry h
     assert.equal('createBrowserHoverInput' in values, false, entry);
   }
 });
+
+test('HB16 a sample the node budget refuses is told once an episode, and the input goes on', async () =>
+  fixture(({ canvas, create, emit, engine, scope, live, failures, kinds }) => {
+    const input = create({ maxNodes: 4 });
+    const listening = live().length;
+    emit(canvas, 'pointermove', over.a);
+    const pooled = [new DisplayObjectContainer(), new DisplayObjectContainer()].map(node => scope.use(node));
+    const grow = () => pooled.forEach(node => engine.stage.addChild(node));
+    grow();
+    emit(canvas, 'pointermove', over.a);
+    emit(canvas, 'pointermove', over.b);
+    emit(canvas, 'wheel', over.b);
+    assert.equal(input.state, 'active');
+    assert.equal(live().length, listening);
+    assert.deepEqual(kinds(), ['enter:a', 'leave/error:a']);
+    assert.deepEqual(
+      failures.map(cause => [cause.code, cause.cause?.code]),
+      [['HOVER_INPUT_CALLBACK_FAILED', 'HIT_TEST_TREE_LIMIT']]
+    );
+    pooled.forEach(node => engine.stage.removeChild(node));
+    emit(canvas, 'pointermove', over.b);
+    assert.equal(kinds().at(-1), 'enter:b');
+    // An accepted sample ends the episode: the next refusal is told again, once.
+    grow();
+    emit(canvas, 'pointermove', over.a);
+    emit(canvas, 'pointermove', over.a);
+    assert.equal(failures.length, 2);
+    assert.equal(input.state, 'active');
+  }));

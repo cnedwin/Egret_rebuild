@@ -176,20 +176,36 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       }
       for (const failure of failures) report(failure);
     }
+    // A failure of the adapter's own work, or of a logical call that closed the input, ends the adapter.
     function guard(action: () => void): void {
       if (closed) return;
       try {
         action();
       } catch (cause) {
-        // One pointer too many is told and the others go on hovering.
-        if (cause instanceof EgretError && cause.code === 'HOVER_INPUT_CAPACITY') report(cause);
-        else fail(cause);
+        fail(cause);
+      }
+    }
+    // Refusals come with every movement of the mouse: one is told, and the next only after an accepted sample.
+    let told = false;
+    /**
+     * One call into the logical input. When it throws and the input is still open, only that event was refused, as
+     * a pointer too many or a pick over the node budget is: the others go on hovering. When the input has closed,
+     * the error goes on to `guard`. A refused call returns nothing.
+     */
+    function logical<R>(operation: () => R): R | undefined {
+      try {
+        return operation();
+      } catch (cause) {
+        if (closed || input.state === 'closed') throw cause;
+        if (!told) report(cause);
+        told = true;
+        return undefined;
       }
     }
     /** What is hovered is told under the old mapping; the next movement uses the new one. */
     function remap(): void {
       const next = profile();
-      if (input.state !== 'closed') input.setViewportRevision(input.viewportRevision + 1);
+      if (input.state !== 'closed') logical(() => input.setViewportRevision(input.viewportRevision + 1));
       bounds = next;
     }
     function current(): Rectangle {
@@ -225,20 +241,24 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       if (identity === undefined || input.state !== 'active') return;
       // A pressed pointer belongs to the contact that began with the press.
       if (event.buttons !== 0) {
-        input.leave(identity.pointerId, 'contact');
+        logical(() => input.leave(identity.pointerId, 'contact'));
         return;
       }
       const point = page.visibilityState === 'visible' ? place(event) : undefined;
       // A captured pointer is still reported after it has left the canvas.
       if (point === undefined) {
-        input.leave(identity.pointerId, 'outside');
+        logical(() => input.leave(identity.pointerId, 'outside'));
         return;
       }
-      input.sample({ ...identity, ...point, timestamp: time(event) });
+      const accepted = logical(() => {
+        input.sample({ ...identity, ...point, timestamp: time(event) });
+        return true;
+      });
+      if (accepted === true) told = false;
     }
     function leave(event: PointerEvent, reason: HoverLeaveReason): void {
       const identity = identify(event);
-      if (identity !== undefined && input.state !== 'closed') input.leave(identity.pointerId, reason);
+      if (identity !== undefined && input.state !== 'closed') logical(() => input.leave(identity.pointerId, reason));
     }
     function wheel(event: WheelEvent): void {
       const point = input.state === 'active' ? place(event) : undefined;
@@ -247,7 +267,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
         const unit = units[event.deltaMode];
         if (unit === undefined || !finite(event.deltaX) || !finite(event.deltaY) || !finite(event.deltaZ))
           throw new EgretError('HOVER_INPUT_EVENT_INVALID');
-        consumed = input.wheel({
+        const sample = {
           ...point,
           deltaX: event.deltaX,
           deltaY: event.deltaY,
@@ -255,7 +275,10 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
           unit,
           timestamp: time(event),
           zoom: event.ctrlKey === true
-        });
+        };
+        const result = logical(() => input.wheel(sample));
+        if (result !== undefined) told = false;
+        consumed = result === true;
       }
       if ((wheelPage === 'never' || (wheelPage === 'unconsumed' && consumed)) && event.cancelable)
         event.preventDefault();
@@ -281,10 +304,10 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     listen(surface, 'pointercancel', event => leave(event as PointerEvent, 'pointercancel'));
     // A passive listener lets the page scroll without waiting for this one. It cannot hold the page.
     listen(surface, 'wheel', event => wheel(event as WheelEvent), { passive: wheelPage === 'always' });
-    listen(win, 'blur', () => input.leaveAll('blur'));
-    listen(win, 'pagehide', () => input.leaveAll('pagehide'));
+    listen(win, 'blur', () => logical(() => input.leaveAll('blur')));
+    listen(win, 'pagehide', () => logical(() => input.leaveAll('pagehide')));
     listen(page, 'visibilitychange', () => {
-      if (page.visibilityState !== 'visible') input.leaveAll('hidden');
+      if (page.visibilityState !== 'visible') logical(() => input.leaveAll('hidden'));
     });
     listen(win, 'resize', remap);
     listen(win, 'orientationchange', remap);
@@ -295,7 +318,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       listen(viewport, 'scroll', remap);
     }
     // Resuming is the application's to do, once its rendering host is ready again.
-    listen(surface, 'webglcontextlost', () => input.setInteractive(false));
+    listen(surface, 'webglcontextlost', () => logical(() => input.setInteractive(false)));
     return input;
   } catch (cause) {
     cleanup();
