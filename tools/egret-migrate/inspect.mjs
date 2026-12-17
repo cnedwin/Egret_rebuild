@@ -84,7 +84,7 @@ function readJSON(read, key) {
 
 // Preserve unambiguous solid colors only. Never transfer author CSS, URLs or expressions
 // to the new page. Player paint covers the body and the body covers the root.
-function classicClearColor(html, player) {
+function classicBackground(html, player) {
   const page = html.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
   const colors = new Map();
   function apply(selector, declarations) {
@@ -116,7 +116,12 @@ function classicClearColor(html, player) {
     if (inline && !apply(tag.toLowerCase(), inline)) return;
   }
   if (!apply('.egret-player', player.get('style') ?? '')) return;
-  return colors.get('.egret-player') ?? colors.get('body') ?? colors.get('html');
+  if (!colors.size) return;
+  const pageColor = colors.get('body') ?? colors.get('html');
+  return {
+    ...(pageColor !== undefined ? { page: pageColor } : {}),
+    ...(colors.has('.egret-player') ? { player: colors.get('.egret-player') } : {})
+  };
 }
 
 function readStage(html) {
@@ -127,7 +132,7 @@ function readStage(html) {
   const players = tags.filter(tag => tag.get('class')?.split(/\s+/).includes('egret-player'));
   if (players.length !== 1) refuse('MIGRATE_ENTRY', 'Expected one classic egret-player bootstrap.');
   const player = players[0];
-  const clearColor = classicClearColor(html, player);
+  const cssBackground = classicBackground(html, player);
   const entry = player.get('data-entry-class');
   const width = Number(player.get('data-content-width'));
   const height = Number(player.get('data-content-height'));
@@ -148,7 +153,8 @@ function readStage(html) {
     height,
     fit: scaleModes[scaleMode],
     ...(['portrait', 'landscape', 'landscapeFlipped'].includes(orientation) ? { orientation } : {}),
-    ...(clearColor !== undefined ? { clearColor } : {}),
+    // Older consumers and non-DOM hosts still use the solid clear.
+    ...(cssBackground ? { clearColor: cssBackground.player ?? cssBackground.page, cssBackground } : {}),
     ...(frameRate !== undefined ? { frameRate } : {})
   };
 }

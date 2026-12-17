@@ -14,7 +14,7 @@ import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { bonesPlayerFiles, bonesResourcePaths, playerVersion } from './bones7.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
-import { collectAssetUses, hasPngSignature, normalizeLegacyPng } from './legacy-assets.mjs';
+import { collectAssetUses, hasPngSignature, normalizeLegacyPng, paddedBonePage } from './legacy-assets.mjs';
 import { socketOrigin } from './lobby-session.mjs';
 import { buildMappedSources, mapGeneratedLine } from './ts-transform.mjs';
 
@@ -70,7 +70,7 @@ const entryHtml = `<!doctype html>
   <title>Egret game</title>
   <style>html,body,canvas{width:100%;height:100%;margin:0;display:block}body{background:#000}canvas{touch-action:none}</style>
 </head>
-<body>
+<body data-egret-migrate-page>
   <canvas></canvas>
   <script type="module" src="./game.mjs"></script>
 </body>
@@ -474,12 +474,8 @@ export async function convertProject(options) {
   if (options.strictApi && engineReview.missing.length)
     refuse('MIGRATE_ENGINE_FEATURES', 'The chosen browser bundle lacks required features.', engineReview);
   const sources = selection.sources.map(file => ({ key: file.path, bytes: read(file.path) }));
-  const replacements = new Map();
-  for (const conversion of selection.bones ?? []) {
-    const neutral = Buffer.from(json(conversion.descriptor));
-    replacements.set(conversion.skeletonPath, neutral);
-    replacements.set(conversion.atlasPath, neutral);
-  }
+  const bones = selection.bones ?? [];
+  const replaced = new Set(bones.flatMap(b => [b.skeletonPath, b.atlasPath]));
   const resourceTransforms = [];
   const uses = collectAssetUses(selection.resources);
   function normalizeImage(bytes, key, { imageFile, binaryFile } = {}) {
@@ -497,22 +493,37 @@ export async function convertProject(options) {
   for (let i = resourceTransforms.length - 1; i >= 0; i--)
     if (!movie.replaced.has(resourceTransforms[i].path)) resourceTransforms.splice(i, 1);
   resourceTransforms.push(...movie.transforms);
-  const assets = selection.resources.files
-    .filter(file => !movie.replaced.has(file.sourcePath))
-    .map(file => {
-      const original = read(file.sourcePath);
-      const count = resourceTransforms.length;
-      const use = uses.get(file.sourcePath);
-      const bytes = replacements.get(file.sourcePath) ?? normalizeImage(original, file.destinationPath, use);
-      if (bytes !== original && !replacements.has(file.sourcePath) && count === resourceTransforms.length)
-        resourceTransforms.push({
-          path: file.destinationPath,
-          rule: 'png-rgba8-lossless',
-          inputSha256: hash(original),
-          outputSha256: hash(bytes)
-        });
-      return { key: file.destinationPath, bytes, png: use.imageFile && hasPngSignature(bytes) };
-    });
+  const files = selection.resources.files.filter(file => !movie.replaced.has(file.sourcePath));
+  const assets = files.map(file => {
+    const original = read(file.sourcePath);
+    const count = resourceTransforms.length;
+    const use = uses.get(file.sourcePath);
+    const bytes = replaced.has(file.sourcePath) ? original : normalizeImage(original, file.destinationPath, use);
+    if (bytes !== original && count === resourceTransforms.length)
+      resourceTransforms.push({
+        path: file.destinationPath,
+        rule: 'png-rgba8-lossless',
+        inputSha256: hash(original),
+        outputSha256: hash(bytes)
+      });
+    return { key: file.destinationPath, bytes, png: use.imageFile && hasPngSignature(bytes) };
+  });
+  if (bones.length) {
+    const bySource = new Map(files.map((f, i) => [f.sourcePath, assets[i]]));
+    // A page shared by multiple bindings can have unlisted neighbours. Only admit exclusive pages.
+    const owners = new Map();
+    for (const { texturePath } of bones) owners.set(texturePath, (owners.get(texturePath) ?? 0) + 1);
+    for (const { descriptor, texture, texturePath, skeletonPath, atlasPath } of bones) {
+      const page = bySource.get(texturePath);
+      const bounds =
+        page?.png && owners.get(texturePath) === 1 ? paddedBonePage(descriptor.atlas, page.bytes) : undefined;
+      const neutral = Buffer.from(
+        json(bounds ? { ...descriptor, atlas: { ...descriptor.atlas, paddedPage: { texture, bounds } } } : descriptor)
+      );
+      bySource.get(skeletonPath).bytes = neutral;
+      bySource.get(atlasPath).bytes = neutral;
+    }
+  }
   assets.push(...movie.assets, ...boneAssets);
   const assetFiles = assets.map(({ key, bytes, png }, index) => {
     const extension = path.posix.extname(key).toLowerCase();

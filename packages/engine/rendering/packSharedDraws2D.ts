@@ -173,7 +173,8 @@ function writeBlock(
     words[w + 11] = material.samplingDomain === 'page' ? 1 : 0;
     words[w + 12] = address(material.addressU);
     words[w + 13] = address(material.addressV);
-    words[w + 14] = material.filter === 'linear' ? 1 : 0;
+    // The third mode assembles its four taps from nearest reads. Never batch it with a linear-light draw.
+    words[w + 14] = material.filter === 'linear-srgb' ? 2 : material.filter === 'linear' ? 1 : 0;
     words[w + 15] = material.regionIsolation === 'strict' ? 1 : 0;
     words[w + 18] = draw.command.kind === 'mesh' ? 2 : 1;
     words[w + 19] = strategy;
