@@ -226,7 +226,11 @@ test('slow metadata reads leave time for installation without authorizing a publ
   let now = 0;
   let pauses = 0;
   t.mock.method(performance, 'now', () => now);
-  serve(t, () => 404, () => 404);
+  serve(
+    t,
+    () => 404,
+    () => 404
+  );
   await assert.rejects(
     run('wait', ms => {
       pauses++;
