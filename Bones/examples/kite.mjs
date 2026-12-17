@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A moving paper kite. No network, art download or editor is needed for pose sampling.
-import { createBonesPlayer, createBonesRig } from '@egret/bones';
+import { createBonesPlayer, createBonesRig } from '../egret-bones.mjs';
 
 export const atlasText = 'paper.png\nsize: 16, 16\nkite\nbounds: 0,0,16,16\n';
 export const skeleton = {

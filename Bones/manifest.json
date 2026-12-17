@@ -1,6 +1,6 @@
 {
   "name": "@egret/bones",
-  "version": "7.1.0",
+  "version": "7.1.1",
   "description": "Egret Bones 7 · 龙骨 7 — standalone 2D skeletal animation playback and an optional Egret Mesh2D adapter",
   "license": "Apache-2.0",
   "type": "module",

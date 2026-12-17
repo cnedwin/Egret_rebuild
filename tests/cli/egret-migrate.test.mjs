@@ -277,7 +277,7 @@ test('compatibility query separates version eligibility, conditional bindings an
   ]) {
     const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
     assert.equal(report.source.family, family);
-    assert.equal(report.target, '7.2.6');
+    assert.equal(report.target, '7.2.7');
     assert.equal(report.entries.length, 1);
     assert.equal(report.entries[0].status, 'binding');
   }
@@ -756,7 +756,7 @@ function taggedCard(count) {
   return Buffer.concat([src.subarray(0, 33), ...Array(count).fill(credential), src.subarray(33)]);
 }
 
-test('Egret 5 RES preserves caBX bytes in editable and Web files on 7.2.6 and refuses an older target', async t => {
+test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit 7.2.7 upgrade', async t => {
   const { folder, write } = oldProject(t);
   const key = 'resource/card.png';
   const bytes = taggedCard(1);
@@ -781,7 +781,16 @@ test('Egret 5 RES preserves caBX bytes in editable and Web files on 7.2.6 and re
   const copy = path.join(dir, 'rebuilt');
   const rebuilt = await rebuildProject({ source: out, out: copy, esbuild });
   assert.deepEqual(rebuilt.target, report.target);
-  for (const root of [folder, out, path.join(out, 'web'), copy, path.join(copy, 'web')])
+  const { upgradeConvertedProject } = await import('../../tools/egret-migrate/upgrade.mjs');
+  write('engine.mjs', '/*! Egret engine 7.2.7 */\nexport {};');
+  const next = path.join(dir, 'upgraded');
+  const upgraded = await upgradeConvertedProject({ source: copy, out: next, engine, esbuild });
+  assert.deepEqual(upgraded.previousTarget, report.target);
+  assert.equal(upgraded.target.version, '7.2.7');
+  assert.equal(upgraded.receipt.source.toolVersion, '1.2.1');
+  assert.equal(upgraded.projectId, report.projectId);
+  assert.equal(upgraded.resourceTransforms, undefined);
+  for (const root of [folder, ...[out, copy, next].flatMap(dir => [dir, path.join(dir, 'web')])])
     assert.deepEqual(fs.readFileSync(path.join(root, key)), bytes);
 });
 
@@ -791,7 +800,7 @@ test('RES image declarations check PNG content across filenames and leave binary
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   write('engine.mjs', 'export {};');
   let id = 0;
-  const convert = (engineVersion = '7.2.6') =>
+  const convert = (engineVersion = '7.2.7') =>
     convertProject({
       source: folder,
       out: path.join(dir, String(++id)),
@@ -820,12 +829,12 @@ test('RES image declarations check PNG content across filenames and leave binary
       issues().map(item => item.assetPath),
       ['resource/' + url]
     );
-    await rejected(url, '7.2.6');
+    await rejected(url, '7.2.7');
   }
   const bin = { name: 'data', type: 'bin', url: 'card.dat' };
   manifest(bin, image('card.dat'));
   assert.equal(issues().length, 1);
-  await rejected('card.dat', '7.2.6');
+  await rejected('card.dat', '7.2.7');
   manifest(bin);
   assert.deepEqual(issues(), []);
   await convert('7.2.5');
@@ -884,7 +893,7 @@ test('RES refuses PNG re-encoding through a shared bin alias in either order and
       out,
       mergeManifests,
       engine: path.join(folder, 'engine.mjs'),
-      engineVersion: '7.2.6',
+      engineVersion: '7.2.7',
       esbuild: { transform: async code => ({ code }) }
     });
   put('card.dat', original);

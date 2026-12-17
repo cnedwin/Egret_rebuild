@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import * as egret from '@egret/engine';
 import { createBonesPlayer, createBonesPoseCache, createBonesRig, type BonesEvent } from '@egret/bones';
-import { prepareBones, type MountedBones } from '@egret/bones/egret';
+import { prepareBones, type BonesIdleBounds, type MountedBones, type PreparedBones } from '@egret/bones/egret';
 import { skeleton, atlasText } from '@egret/bones/examples/kite';
 
 const rig = createBonesRig(skeleton, atlasText);
@@ -32,11 +32,18 @@ actor.setConstraints([{ type: 'spring', bone: 'tip' }]);
 actor.setLayers([{ animation: 'rise', mask: [1] }]);
 const events: BonesEvent[] = actor.update(0.5);
 actor.dispose();
+
+const prepared = prepareBones(skeleton, atlasText) satisfies PreparedBones;
+const bounds = prepared.idleBounds();
+// @ts-expect-error a rig can have no idle pose
+const required: BonesIdleBounds = bounds;
+if (bounds) {
+  const center: [number, number] = [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2];
+  // @ts-expect-error the cached rectangle is read-only
+  bounds.width = 0;
+}
 export function mount(engine: egret.Engine): Promise<MountedBones> {
-  return prepareBones(
-    skeleton,
-    atlasText
-  )({
+  return prepared({
     egret,
     engine,
     parent: engine.stage,

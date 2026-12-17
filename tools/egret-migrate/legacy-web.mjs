@@ -2874,8 +2874,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
         sdk,
         rigs: bones7?.rigs,
         pixelArt: options.upgrade?.preset === 'pixel-crisp',
-        codeFilter: ports.boneCodeFilter === true,
-        matchesPage: (texture, name) => RES.getRes(name) === texture,
+        codeFilter: ports.environment?.runtimeType === 'web' && ports.boneCodeFilter === true,
+        // Native image draws require region UVs even when the atlas has a transparent border.
+        matchesPage:
+          ports.environment?.runtimeType === 'web' && ports.bonePageSampling === true
+            ? (texture, name) => RES.getRes(name) === texture
+            : undefined,
         game,
         Container,
         LegacyEvent,
@@ -3248,6 +3252,7 @@ export async function launchLegacyWeb(sdk, options) {
     const { api, mount, graphicsLogs } = createLegacyBindings(sdk, game, options, {
       sharedEffects: true,
       boneCodeFilter: true,
+      bonePageSampling: true,
       loadSound: browserClassicMusic(view, controller.signal),
       resourceUsage() {
         const labels = game.getLabelStatus();

@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import * as sdk from '@egret/engine';
 import { convertDragonBones } from '../../tools/egret-migrate/dragonbones.mjs';
 import { createLegacyBones } from '../../tools/egret-migrate/legacy-bones.mjs';
+import { createLegacyBindings } from '../../tools/egret-migrate/legacy-web.mjs';
+import { androidEnvironment } from '../../tools/egret-migrate/compat/host-environment.mjs';
 
 // Original region rig: two bones, two slots in explicit draw order and independent transform channels.
 function fixture() {
@@ -142,13 +144,53 @@ async function host(rigs, width = 8, height = 8) {
     game: { engine, stage: engine.stage, scope },
     getTexture: value => (value === token ? lease : undefined)
   });
-  return { engine, scope, token, dragonBones, counts: () => [allocated, released] };
+  return { engine, scope, token, lease, dragonBones, counts: () => [allocated, released] };
 }
 
 function converted() {
   const { skeleton, atlas } = fixture();
   return convertDragonBones(skeleton, atlas);
 }
+
+test('a native host ignores a browser sampling flag even with a shared SDK that supports linear-srgb', async t => {
+  const { engine, scope, lease } = await host();
+  t.after(() => engine.dispose());
+  const { api } = createLegacyBindings(
+    sdk,
+    {
+      engine,
+      scope,
+      stage: engine.stage,
+      pointer: { events: { tap: sdk.createEventType('tap') } },
+      loadTexture: async () => lease
+    },
+    {
+      width: 320,
+      height: 180,
+      projectId: 'p_native_bones',
+      nativeBones: true,
+      resources: {
+        root: 'art/',
+        configUrl: 'art/res.json',
+        resources: [{ name: 'page', type: 'image', url: 'fighter.png' }]
+      }
+    },
+    { environment: androidEnvironment(), boneCodeFilter: true, storage: () => ({}) }
+  );
+  await api.RES.loadConfig('art/res.json', 'art/');
+  const factory = new api.dragonBones.EgretFactory();
+  const data = converted();
+  factory.parseDragonBonesData(data);
+  factory.parseTextureAtlasData(data, await api.RES.getResAsync('page'));
+  const actor = factory.buildArmatureDisplay('actor');
+  const slot = actor.armature.getSlot('weapon');
+  assert.equal(slot.display.sharedMaterial.filter, 'linear');
+  slot.display.smoothing = false;
+  assert.equal(slot.display.sharedMaterial.filter, 'nearest');
+  slot.display.smoothing = true;
+  assert.equal(slot.display.sharedMaterial.filter, 'linear');
+  actor.dispose();
+});
 
 test('DragonBones region export becomes native parent-first descriptors with original slot order and trim pivots', () => {
   const descriptor = converted(),
@@ -406,6 +448,7 @@ test('Bones 7 shares a page and clock with legacy controls, including a finite l
     a.animation[1].playTimes = 2;
   });
   assert.equal(playback.mode, 'bones7', playback.reason);
+  assert.equal(playback.version, '7.1.1');
   assert.equal(playback.clips[1].playTimes, 2);
   assert.equal(assets.length, 2);
   const rig = createBonesRig(JSON.parse(assets[0].bytes), assets[1].bytes.toString());

@@ -2,7 +2,7 @@
 
 [English](playback.md) · [独立播放](../README.zh-CN.md)
 
-安装引擎和播放器。每组骨架和图集编译一次。用 Map 把允许的图页名映射到图片地址。每次调用挂载函数都会异步返回一个角色，分别计时。
+新项目可执行 `npm install @egret/engine@7.2.6 @egret/bones@7.1.1`。适配器支持白鹭引擎 7.2.6 及后续 7.x 版本。每组骨架和图集编译一次。用 Map 把允许的图页名映射到图片地址。每次调用挂载函数都会异步返回一个角色，分别计时。
 
 ```js
 import * as egret from '@egret/engine';
@@ -28,6 +28,25 @@ export function createCast(skeleton, atlasText, pageUrls) {
 4. 加载失败时，挂载函数释放已取得的纹理引用。修正图页映射或尺寸后重试。退出场景时在释放引擎之前调用 `actor.dispose()`。若场景在加载期间已关闭，仍要释放随后返回的角色。
 
 自定义渲染时保持 `player.pose().draws` 的顺序。每项包含页号、位置、UV、三角形索引、颜色和混合模式。独立采样示例未附 PNG，显示纸鸢可自行提供名为 `paper.png` 的 16 × 16 图页。
+
+## 按待机姿态缩放角色
+
+攻击特效的范围可能远大于角色身体。为了让角色在切换动作时保持大小和位置稳定，在 `const actor = await mount(host)` 之后调用一次 `fitIdle(mount, actor, width, height)`。这里的 `mount` 是同一个 `prepareBones` 返回的挂载函数。示例把未旋转的角色居中放入父容器中起点为 (0, 0)、宽高均为正数的矩形。
+
+```js
+function fitIdle(mount, actor, width, height) {
+  const box = mount.idleBounds();
+  if (!box) return;
+  const scale = Math.min(width / box.width, height / box.height);
+  actor.node.scaleX = actor.node.scaleY = scale;
+  actor.node.x = width / 2 - (box.x + box.width / 2) * scale;
+  actor.node.y = height / 2 + (box.y + box.height / 2) * scale;
+}
+```
+
+首次调用 `mount.idleBounds()` 时，挂载函数按骨架中的动作顺序，选取第一个名称以 `idle`、`stand`、`wait` 或 `rest` 开头的动作，忽略大小写。它根据初始皮肤在第 0 秒的绘制顶点计算边界。返回的 `{ x, y, width, height }` 已冻结，`(x, y)` 是骨架坐标系中的左下角，Y 轴向上。适配器将 Y 轴翻转到舞台坐标系，因此最后一行使用加号。
+
+没有匹配动作（如纸鸢示例），或该姿态无法形成宽高均为正数的有限矩形时，返回 `null`。示例此时保留节点原有的大小和位置，也可以改用导出文件中的骨架尺寸。每个挂载函数独立缓存结果，包括 `null`。播放进度、换肤和角色的附件覆盖不会改变缓存。加载纹理前即可查询。现有的 `prepareBones(skeleton, atlasText)(host)` 和 `mountBones(options)` 调用无需修改。
 
 ## 在自定义渲染器中复用相同姿势
 
