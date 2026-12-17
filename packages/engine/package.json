@@ -160,6 +160,10 @@
       "types": "./dist/web/video.d.ts",
       "import": "./dist/web/video.js"
     },
+    "./web/background": {
+      "types": "./dist/web/background.d.ts",
+      "import": "./dist/web/background.js"
+    },
     "./web/loop": {
       "types": "./dist/web/loop.d.ts",
       "import": "./dist/web/loop.js"

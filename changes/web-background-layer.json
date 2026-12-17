@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Prepare a full-resolution background before the scene changes",
+    "body": "The optional @egret/engine/web/background entry draws on a dedicated worker, reuses unchanged areas and can prepare one upcoming frame. It discards stale results and falls back to the same painter on the main thread when needed."
+  },
+  "zh": {
+    "title": "场景切换前可预绘原分辨率背景",
+    "body": "按需引入 @egret/engine/web/background 后，可在独立 Worker 绘制背景，复用未变化的区域并预绘下一帧。过期结果自动丢弃，必要时在主线程沿用同一绘制逻辑。"
+  }
+}

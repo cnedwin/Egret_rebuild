@@ -47,6 +47,7 @@
     "./bitmapfont": "bitmapfont",
     "./video": "video",
     "./web/video": "web/video",
+    "./web/background": "web/background",
     "./web/loop": "web/loop",
     "./web/screen": "web/screen",
     "./kit": "kit",
