@@ -1258,12 +1258,21 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
   assert.equal(created.status, 200, created.error);
   const [first] = claude.calls();
+  assert.match(path.basename(first.cwd), /^studio-/);
+  // Edits in its folder are accepted; its file tools are named for the session, none is approved by its bare name,
+  // and the limits on the folders it may reach come with the command (tests/agent-confinement.test.mjs).
+  const option = name => first.args[first.args.indexOf(name) + 1];
+  assert.equal(option('--permission-mode'), 'acceptEdits');
+  assert.equal(option('--tools'), 'Read,Write,Edit,Glob,Grep,TodoWrite');
+  assert.equal(option('--setting-sources'), 'user');
+  assert.ok(first.args.includes('--strict-mcp-config'));
   assert.deepEqual(
-    first.args.slice(first.args.indexOf('--permission-mode'), first.args.indexOf('--permission-mode') + 2),
-    ['--permission-mode', 'acceptEdits']
+    { ...JSON.parse(option('--settings')).permissions, deny: undefined },
+    { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: undefined }
   );
-  assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
-  assert.ok(!first.args.includes('Bash'));
+  assert.equal(JSON.parse(option('--settings')).disableAllHooks, true);
+  assert.ok(!first.args.includes('--allowedTools'));
+  for (const tool of ['Read', 'Write', 'Edit', 'Bash']) assert.ok(!first.args.includes(tool), tool);
   // One turn writes the game; the next is told of the slots its code shows that it did not declare, and the last of
   // the foundation it lacks.
   assert.equal(claude.calls().length, 3);
