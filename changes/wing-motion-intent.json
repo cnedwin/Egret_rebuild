@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Wing preserves deliberate beats during whole-body review",
+    "body": "Describe the performance in the optional intent field. Wing checks timing edits against coordinated turns and holds, shows where it kept the original timing and lets you inspect the saved pose even when no copy is created."
+  },
+  "zh": {
+    "title": "Wing 全身动作检查保留有意的表演节拍",
+    "body": "可以选填动作意图。Wing 会结合多处关节的转折和停顿核对节奏修改，标明保留原节拍的原因。即使没有生成副本，也能直接定位原版画面。"
+  }
+}
