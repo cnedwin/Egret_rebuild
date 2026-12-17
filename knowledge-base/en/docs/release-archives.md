@@ -6,6 +6,8 @@ Egret Engine [7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.
 
 The links below pin the editable starter, browser files and modular archives to 7.2.7. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.2.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.2/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
+When using the Bones mirror, set only `@cnedwin:registry=https://npm.pkg.github.com` in your npm configuration. Keep the public registry for `@egret/engine`. For the standalone player, install `@egret/bones` from public npm.
+
 | Use case | Download |
 | --- | --- |
 | Start with an editable 2D game | [Starter project](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.7/egret-first-game.zip) |

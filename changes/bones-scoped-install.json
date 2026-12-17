@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Verify the standalone Bones mirror and its optional engine separately",
+    "body": "GitHub Packages supplies @cnedwin/egret-bones while the engine comes from npm. Maintainers can verify an existing tag and its source without publishing it again."
+  },
+  "zh": {
+    "title": "分别核对独立龙骨包和可选的引擎集成",
+    "body": "从 GitHub Packages 获取 @cnedwin/egret-bones，引擎仍从公共 npm 安装。维护者可只读复核已有标签和源提交，无需重新发布。"
+  }
+}
