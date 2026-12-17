@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks the video example in a real browser with the browser's own keyboard, mouse and touch input.
 //
-//   node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> [software]
+//   node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> [software|headless]
 //
-// Without the third argument the installed Edge is launched headed. With `software` the browser that
-// Playwright bundles runs headless with software rendering. Input is injected through the browser's
+// Without the third argument the installed Edge is launched headed. With `headless` the same Edge is launched
+// headless, with no other flag, which leaves the screen free. With `software` the browser that Playwright bundles
+// runs headless with software rendering. The report names which one ran. Input is injected through the browser's
 // automation protocol; no person pressed a key. Colours are read from screenshots of the canvas.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,10 +21,11 @@ if (
   !path.isAbsolute(playwrightPath) ||
   !path.isAbsolute(out) ||
   fs.existsSync(out) ||
-  ![undefined, 'software'].includes(renderer)
+  ![undefined, 'software', 'headless'].includes(renderer)
 )
   throw new Error(
-    'Usage: node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> [software]'
+    'Usage: node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> ' +
+      '[software|headless]'
   );
 fs.mkdirSync(out, { recursive: true });
 const { chromium, devices } = await import(pathToFileURL(playwrightPath).href);
@@ -55,7 +57,7 @@ const report = {
   renderer:
     renderer === 'software'
       ? 'bundled Chromium, headless, software rendering'
-      : 'installed Edge, headed, default launch',
+      : 'installed Edge, ' + (renderer === 'headless' ? 'headless' : 'headed') + ', default launch',
   backends: [],
   cases: []
 };
@@ -72,7 +74,7 @@ const browser = await chromium.launch(
           '--use-vulkan=swiftshader'
         ]
       }
-    : { channel: 'msedge', headless: false }
+    : { channel: 'msedge', headless: renderer === 'headless' }
 );
 report.browser = browser.version();
 
@@ -102,14 +104,15 @@ const near = (actual, expected, tolerance, label) =>
     Math.abs(actual - expected) <= tolerance,
     label + ': ' + actual + ' is not within ' + tolerance + ' of ' + expected
   );
-async function scenario(name, context, body, query = '?backend=webgl2&manual') {
+/** `provoked` says which console errors a scenario causes on purpose, such as the browser's word of a missing file. */
+async function scenario(name, context, body, query = '?backend=webgl2&manual', provoked = () => false) {
   const owned = await browser.newContext(context),
     page = await owned.newPage(),
     row = { name, status: 'INCOMPLETE', errors: [] };
   report.cases.push(row);
   page.on('pageerror', error => row.errors.push(String(error)));
   page.on('console', message => {
-    if (message.type() === 'error') row.errors.push(message.text());
+    if (message.type() === 'error' && !provoked(message)) row.errors.push(message.text());
   });
   try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/examples/video/index.html' + query);
@@ -214,6 +217,150 @@ await scenario(
     assert.deepEqual([now.recorded.loop, now.recorded.state, now.ended], [true, 'playing', 1]);
   },
   '?backend=webgl2'
+);
+
+// Lists of files given as `src`. A file this check does not serve, a file that is no video, a type no browser plays
+// (so it is never asked for), and `'recorded'`, which stands for a second of video the page records itself.
+const MISSING = '/examples/video/absent.webm',
+  NOT_A_VIDEO = '/examples/video/README.md',
+  UNPLAYABLE = { src: '/examples/video/absent.egret', type: 'video/x-egret-none' },
+  REFUSED = 'VIDEO_PLAY_REFUSED <- NotSupportedError';
+const missingFile = message => message.location().url.endsWith(MISSING);
+/**
+ * Makes a video of each list in the page, through the public entries the example uses, and says what became of it:
+ * the states it went through, what a `play()` asked at once and one asked later came to, and whether a picture was
+ * shown. Every wait is bounded, so a video that never answers is reported and not waited for.
+ */
+const playLists = (page, lists) =>
+  page.evaluate(async lists => {
+    const { createEngine } = await import('@egret/engine'),
+      { createBrowserVideo } = await import('@egret/engine/web/video');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    // A second of a small canvas that changes colour, recorded as the example records its own.
+    const painter = document.createElement('canvas');
+    painter.width = 64;
+    painter.height = 36;
+    const paint = painter.getContext('2d');
+    let painted = 0;
+    const repaint = setInterval(() => {
+      paint.fillStyle = ['#d04040', '#40c060', '#4060d0'][painted++ % 3];
+      paint.fillRect(0, 0, painter.width, painter.height);
+    }, 50);
+    const recorder = new MediaRecorder(painter.captureStream(30), { mimeType: 'video/webm' }),
+      chunks = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const stopped = new Promise(resolve => {
+      recorder.onstop = resolve;
+    });
+    recorder.start();
+    await wait(1000);
+    recorder.stop();
+    await stopped;
+    clearInterval(repaint);
+    const recorded = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+    // An Engine of its own for the assets; it draws nothing.
+    const engine = await createEngine({
+      host: {
+        surface: document.createElement('canvas'),
+        start() {},
+        stop() {},
+        async close() {},
+        setTimeout(callback, ms) {
+          const timer = setTimeout(callback, ms);
+          return () => clearTimeout(timer);
+        }
+      }
+    });
+    const answer = (asked, ms) =>
+      Promise.race([
+        asked.then(
+          () => 'played',
+          error => error?.code + ' <- ' + error?.cause?.name
+        ),
+        wait(ms).then(() => 'no answer in ' + ms + ' ms')
+      ]);
+    const told = {};
+    for (const [name, list] of Object.entries(lists)) {
+      const video = createBrowserVideo({
+        assets: engine.assets,
+        loop: true,
+        src: list.map(item => (item === 'recorded' ? recorded : item))
+      });
+      const seen = [video.state],
+        early = answer(video.play(), 8000);
+      let shown = false;
+      // Until it has failed or shown a picture, for eight seconds at most.
+      const end = performance.now() + 8000;
+      while (performance.now() < end && video.state !== 'failed' && !shown) {
+        await wait(50);
+        shown = await video.update();
+        if (seen.at(-1) !== video.state) seen.push(video.state);
+      }
+      const result = {
+        seen,
+        early: await early,
+        late: await answer(video.play(), 2000),
+        shown,
+        width: video.width,
+        height: video.height
+      };
+      video.dispose();
+      told[name] = { ...result, closed: video.state };
+    }
+    await engine.dispose();
+    URL.revokeObjectURL(recorded);
+    return told;
+  }, lists);
+
+await scenario(
+  'a list of files of which none can be played fails, and a play asked of it is refused',
+  desktop,
+  async page => {
+    const told = await playLists(page, {
+      'a file that is no video, then a missing one': [NOT_A_VIDEO, MISSING],
+      'a missing file, then a type the browser cannot play': [MISSING, UNPLAYABLE],
+      'a type the browser cannot play, alone': [UNPLAYABLE]
+    });
+    for (const [name, video] of Object.entries(told))
+      assert.deepEqual(
+        video,
+        {
+          seen: ['loading', 'failed'],
+          early: REFUSED,
+          late: REFUSED,
+          shown: false,
+          width: 0,
+          height: 0,
+          closed: 'closed'
+        },
+        name + ': ' + JSON.stringify(video)
+      );
+  },
+  '?backend=webgl2',
+  missingFile
+);
+
+await scenario(
+  'a list whose first file cannot be played plays the next one',
+  desktop,
+  async page => {
+    const told = await playLists(page, {
+      'a missing file, then a recording': [MISSING, 'recorded'],
+      'a file that is no video, then a recording': [NOT_A_VIDEO, 'recorded'],
+      'a type the browser cannot play, then a recording': [UNPLAYABLE, 'recorded']
+    });
+    for (const [name, video] of Object.entries(told)) {
+      const label = name + ': ' + JSON.stringify(video);
+      assert.ok(!video.seen.includes('failed') && video.seen.at(-1) === 'playing', label);
+      assert.deepEqual(
+        [video.early, video.late, video.shown, video.width, video.height, video.closed],
+        ['played', 'played', true, 64, 36, 'closed'],
+        label
+      );
+    }
+  },
+  '?backend=webgl2',
+  missingFile
 );
 
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
