@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-physics-contacts.test.mjs",
+      "originRole": "First-party work. Public behaviour tests of World3D physics contact events when listeners remove, add again, put to sleep or filter bodies during a step or between steps, with seeded random listener actions. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-physics-contacts.json",
+      "originRole": "First-party work. Bilingual changelog entry for paired World3D physics contact events. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
