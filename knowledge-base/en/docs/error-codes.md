@@ -845,6 +845,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 
 | Code | Meaning |
 | --- | --- |
+| `SAVE_STORE_CONFLICT` | Another page stored a save since this store last read the key, so this save was not written over it. Make the save store again to read the other save, or give the store a merge function. |
 | `SAVE_STORE_OPTIONS_INVALID` | The options given to the save store are not valid: one is missing, of the wrong type or out of range. |
 
 ### SCOPE

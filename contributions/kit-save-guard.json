@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/kit-save-guard.json",
+      "originRole": "First-party bilingual changelog entry for the save store's optional guard and merge; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/kit/save-store-guard.test.mjs",
+      "originRole": "First-party public behavior tests of the save store's guard, backup, conflict and merge; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -33,6 +33,20 @@ export interface SaveStoreOptions<T> {
   readonly storage: SaveStorage;
   /** Told of every load or write that did not go as planned. */
   readonly onProblem?: (problem: SaveProblem) => void;
+  /**
+   * Protects what the storage already holds. The save this store loaded is kept once under `<key>.bak`, before the
+   * first write of the session, and is loaded when the save cannot be read. The key is read again before each
+   * write: a save that another page stored meanwhile, or a save of a newer version, is not written over. Data that
+   * JSON would store as something other than itself is refused. Needs only `getItem` and `setItem`. Since 7.3.0.
+   * Default false.
+   */
+  readonly guard?: boolean;
+  /**
+   * With `guard`: called when another page stored a save since this store last read the key. Returns the data to
+   * keep, from theirs and mine, and it must pass `validate`. Without it such a write is refused and reported as
+   * `write-failed` with the cause `SAVE_STORE_CONFLICT`. Since 7.3.0.
+   */
+  readonly merge?: (theirs: T, mine: T) => T;
 }
 
 /** What went wrong with a save: unreadable, invalid, too new or too old, or a migration or write that failed. */
@@ -145,6 +159,12 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   if (typeof defaults !== 'function') throw new EgretError('SAVE_STORE_OPTIONS_INVALID');
   if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function')
     throw new EgretError('SAVE_STORE_OPTIONS_INVALID');
+  if (options.guard !== undefined && typeof options.guard !== 'boolean')
+    throw new EgretError('SAVE_STORE_OPTIONS_INVALID');
+  if (options.merge !== undefined && typeof options.merge !== 'function')
+    throw new EgretError('SAVE_STORE_OPTIONS_INVALID');
+  const guard = options.guard === true;
+  const merge = options.merge;
   const migrations = options.migrations ?? {};
   const validate = options.validate ?? ((data: unknown): data is T => isObject(data));
   const report = (kind: SaveProblemKind, cause?: unknown): void => {
@@ -194,19 +214,41 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   let data: T = defaults();
   let loadedVersion: number | undefined;
   let text: string | null = null;
+  // With `guard`: the text under `key` as this store last read or wrote it; the text it loaded and has not yet backed
+  // up; and whether the key holds a save of a newer version.
+  let known: string | null = null;
+  let good: string | null = null;
+  let newer = false;
   try {
     text = storage.getItem(key);
   } catch (cause) {
     report('unreadable', cause);
   }
+  known = text;
   if (text !== null) {
     const result = read(text);
     if ('data' in result) {
       data = result.data;
       loadedVersion = result.from;
+      if (guard) good = text;
     } else {
       report(result.problem, result.cause);
       keepAside(text);
+      if (guard && result.problem === 'too-new') newer = true;
+      else if (guard) {
+        // The save of the session before is older by construction, but it reads.
+        let backup: string | null = null;
+        try {
+          backup = storage.getItem(key + '.bak');
+        } catch {
+          /* No backup to load. */
+        }
+        const earlier = backup === null ? undefined : read(backup);
+        if (earlier !== undefined && 'data' in earlier) {
+          data = earlier.data;
+          loadedVersion = earlier.from;
+        }
+      }
     }
   }
 
@@ -225,7 +267,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   // The one place a save is stored. The text is built as it always was, and the function the next launch runs on it
   // runs now: a text this store writes under `key` is a text this store reads back without a problem. Nothing is
   // stored, and `data` is not replaced, when it would not be.
-  const commit = (next: T, replace: boolean): boolean => {
+  const commit = (next: T, replace: boolean, merged = false): boolean => {
     let text: string;
     try {
       text = JSON.stringify({
@@ -254,9 +296,66 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       );
       return false;
     }
+    if (guard) {
+      let loss: string | undefined;
+      try {
+        loss = firstLoss(next, (JSON.parse(text) as { data?: unknown }).data);
+      } catch {
+        loss = 'the data cannot be compared with its stored form';
+      }
+      if (loss !== undefined) {
+        report('invalid', new TypeError('The save data is not stored as it is: ' + loss + '.'));
+        return false;
+      }
+      let current: string | null;
+      try {
+        current = storage.getItem(key);
+      } catch (cause) {
+        report('write-failed', cause);
+        return false;
+      }
+      if (newer) return false;
+      if (current !== null && current !== known) {
+        // Another page stored a save since this store last saw the key. It is never written over unseen.
+        const theirs = read(current);
+        if ('data' in theirs) {
+          known = current;
+          if (merge === undefined || merged) {
+            report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
+            return false;
+          }
+          let combined: T;
+          try {
+            combined = merge(theirs.data, next);
+          } catch (cause) {
+            report('write-failed', cause);
+            return false;
+          }
+          if (!validate(combined)) return refuse(combined);
+          return commit(combined, true, true);
+        }
+        if (theirs.problem === 'too-new') {
+          newer = true;
+          known = current;
+          report('too-new');
+          return false;
+        }
+        keepAside(current);
+        known = current;
+      }
+      if (good !== null) {
+        try {
+          storage.setItem(key + '.bak', good);
+          good = null;
+        } catch (cause) {
+          report('write-failed', cause);
+        }
+      }
+    }
     if (replace) data = next;
     try {
       storage.setItem(key, text);
+      known = text;
       return true;
     } catch (cause) {
       report('write-failed', cause);
@@ -293,6 +392,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     remove(): void {
       try {
         storage.removeItem(key);
+        known = null;
+        good = null;
+        if (guard) storage.removeItem(key + '.bak');
       } catch (cause) {
         report('write-failed', cause);
       }
