@@ -352,7 +352,7 @@ With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.3.2` in a l
 
 Install Git on your computer and configure your commit name and email to use this feature. Use trusted repositories. Git uses their local hooks and your signing configuration. If a file has partially staged edits, resolve them in Git first. From a terminal, use `npx --no-install egret-wing git save --project ./my-game` or `npx --no-install egret-wing git history --project ./my-game`. Substitute the path to your personal game. The command line reads files on disk, so save any editor drafts first.
 
-On Windows x64, download `EgretWing-Setup-1.3.2-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.0)
+On Windows x64, download `EgretWing-Setup-1.3.2-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.1)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

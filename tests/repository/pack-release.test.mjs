@@ -317,6 +317,12 @@ test('a version the registry does not serve yet is read again until it does, and
     undefined
   );
   assert.equal(asked, 4);
+  // A successful publish can take more than five minutes to appear on the public endpoint.
+  asked = 0;
+  assert.equal(
+    readBack(() => (++asked === 46 ? 'sha512-delayed' : undefined), undefined, 0),
+    'sha512-delayed'
+  );
   asked = 0;
   assert.equal(
     readBack(() => (asked++, 'sha512-at-once'), 4, 60_000),

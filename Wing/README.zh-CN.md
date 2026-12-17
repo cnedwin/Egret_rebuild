@@ -358,7 +358,7 @@ Wing 1.3.2 为 12 款离线模板内置白鹭引擎 7.2.7 和配套类型声明�
 
 使用此功能需要在电脑上安装 Git 并设置提交姓名和邮箱。请只在可信仓库中使用，Git 会执行仓库钩子并沿用本机签名配置。若同一文件中只有部分修改已暂存，请先在 Git 中处理。也可运行 `npx --no-install egret-wing git save --project ./my-game` 保存版本，或运行 `npx --no-install egret-wing git history --project ./my-game` 查看历史。把示例路径换成个人游戏目录。命令行读取磁盘文件，请先保存编辑器草稿。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-1.3.2-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.3.2 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.0)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.3.2-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.3.2 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.2) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.1)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 

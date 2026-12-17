@@ -209,7 +209,7 @@ const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
  * The integrity `view` reads for a version once a publish has been accepted. The registry can take a few minutes to
  * serve a new version, so an absent one (undefined) is asked for again, `waitMs` apart, up to `attempts` times.
  */
-export function readBack(view, attempts = 30, waitMs = 10000) {
+export function readBack(view, attempts = 100, waitMs = 10000) {
   for (let attempt = 1; ; attempt++) {
     const integrity = view();
     if (integrity !== undefined || attempt >= attempts) return integrity;
