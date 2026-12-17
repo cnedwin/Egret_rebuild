@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Keep classic backgrounds and smooth DragonBones edges during browser migration",
+    "body": "Migrate separates solid page colors from additive effects and keeps tint when attachments rotate. Shared WebGL2 and WebGPU hosts can interpolate premultiplied sRGB values with linear-srgb. The default engine filter is unchanged."
+  },
+  "zh": {
+    "title": "还原经典项目的背景合成与龙骨贴图边缘",
+    "body": "Migrate 分开处理网页纯色底和加色特效，切换旋转附件时保留插槽着色。共享 WebGL2 和 WebGPU 宿主可选用 linear-srgb 对预乘后的 sRGB 码值插值。引擎默认滤波方式保持不变。"
+  }
+}

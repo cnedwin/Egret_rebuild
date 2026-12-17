@@ -2873,6 +2873,9 @@ export function createLegacyBindings(sdk, game, options, ports) {
     ? createLegacyBones({
         sdk,
         rigs: bones7?.rigs,
+        pixelArt: options.upgrade?.preset === 'pixel-crisp',
+        codeFilter: ports.boneCodeFilter === true,
+        matchesPage: (texture, name) => RES.getRes(name) === texture,
         game,
         Container,
         LegacyEvent,
@@ -3168,18 +3171,56 @@ function browserSurfaceRasterizer(doc, game, graphicsLogs) {
   };
 }
 
+// Reproduce the page composite after transparent draws. An opaque clear would
+// add the entire backdrop during additive blending, even under opaque pixels.
+function classicBackdrop({ canvas, cssBackground, clearColor, clearAlpha }) {
+  if (!cssBackground || clearAlpha !== undefined || !canvas?.style) return;
+  const { page, player } = cssBackground;
+  const valid = color => Number.isInteger(color) && color >= 0 && color <= 0xffffff;
+  if (!valid(clearColor) || (player ?? page) !== clearColor) return;
+  if ([page, player].some(color => color !== undefined && !valid(color))) return;
+  return signal => {
+    function paint(style, color) {
+      const previous = style.backgroundColor;
+      style.backgroundColor = '#' + color.toString(16).padStart(6, '0');
+      const applied = style.backgroundColor; // CSSOM may serialize the hex triplet as rgb().
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (style.backgroundColor === applied) style.backgroundColor = previous;
+        },
+        { once: true }
+      );
+    }
+    // Only the generated full-page player owns the letterbox. An embedded
+    // canvas must leave the host document and its siblings alone.
+    const body = canvas.ownerDocument?.body;
+    if (
+      body?.style &&
+      canvas.parentElement === body &&
+      body.hasAttribute?.('data-egret-migrate-page') &&
+      page !== undefined
+    ) {
+      paint(body.style, page);
+      if (player !== undefined) paint(canvas.style, player);
+    } else paint(canvas.style, clearColor);
+  };
+}
+
 /** Start the newly generated page on the public Egret browser game. The original runtime is not loaded. */
 export async function launchLegacyWeb(sdk, options) {
   if (typeof options.projectId !== 'string' || !/^p_[A-Za-z0-9_-]{1,126}$/.test(options.projectId)) {
     refuse('LEGACY_WEB_PROJECT_INVALID', 'A portable project ID is required.');
   }
   const upgrade = options.upgrade ?? {};
+  const backdrop = classicBackdrop(options);
   const game = await sdk.createBrowserGame({
     canvas: options.canvas,
     width: options.width,
     height: options.height,
     fit: options.fit ?? 'contain',
     ...(options.clearColor !== undefined ? { clearColor: options.clearColor } : {}),
+    ...(backdrop ? { clearAlpha: 0 } : {}),
     backend: upgrade.backend ?? 'webgl2',
     blendSpace: upgrade.blendSpace ?? 'srgb',
     effects: true,
@@ -3194,6 +3235,7 @@ export async function launchLegacyWeb(sdk, options) {
     autoStart: false
   });
   try {
+    backdrop?.(game.scope.signal);
     const doc = options.canvas.ownerDocument,
       view = doc.defaultView;
     const controller = new view.AbortController();
@@ -3204,6 +3246,7 @@ export async function launchLegacyWeb(sdk, options) {
     let boundGraphicsLogs;
     const { api, mount, graphicsLogs } = createLegacyBindings(sdk, game, options, {
       sharedEffects: true,
+      boneCodeFilter: true,
       loadSound: browserClassicMusic(view, controller.signal),
       resourceUsage() {
         const labels = game.getLabelStatus();

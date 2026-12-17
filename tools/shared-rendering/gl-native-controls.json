@@ -4,17 +4,17 @@
     "caseId": "B00-black-white",
     "pointId": "wx0.5-wy0.5",
     "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
-    "from": "void main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = sampled(vertexUV);",
-    "to": "vec3 wrongEncode(vec3 value) {\n    return mix(12.92 * value, 1.055 * pow(value, vec3(1.0 / 2.4)) - vec3(0.055),\n        greaterThan(value, vec3(0.0031308)));\n}\nvec4 encodedTap(ivec2 index) {\n    vec4 value = regionTap(index); return vec4(wrongEncode(value.rgb), value.a);\n}\nvec4 encodedAverage(vec2 coordinate) {\n    vec2 extent = vec2(logicalTrim.xy);\n    vec2 q = clamp(coordinate * extent, vec2(0.0), extent) - vec2(0.5);\n    ivec2 base = ivec2(floor(q)); vec2 weight = fract(q);\n    vec4 average = mix(mix(encodedTap(base), encodedTap(base + ivec2(1, 0)), weight.x),\n        mix(encodedTap(base + ivec2(0, 1)), encodedTap(base + ivec2(1, 1)), weight.x), weight.y);\n    return vec4(decoded(average.rgb), average.a);\n}\nvoid main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = sampled(vertexUV);\n    if (domain.w == 0u && samplerPolicy.z != 0u) { value = encodedAverage(vertexUV); }",
+    "from": "void main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = samplerPolicy.z == 2u ? sampleCodes(texels, extent) : sampled(vertexUV);",
+    "to": "vec3 wrongEncode(vec3 value) {\n    return mix(12.92 * value, 1.055 * pow(value, vec3(1.0 / 2.4)) - vec3(0.055),\n        greaterThan(value, vec3(0.0031308)));\n}\nvec4 encodedTap(ivec2 index) {\n    vec4 value = regionTap(index); return vec4(wrongEncode(value.rgb), value.a);\n}\nvec4 encodedAverage(vec2 coordinate) {\n    vec2 extent = vec2(logicalTrim.xy);\n    vec2 q = clamp(coordinate * extent, vec2(0.0), extent) - vec2(0.5);\n    ivec2 base = ivec2(floor(q)); vec2 weight = fract(q);\n    vec4 average = mix(mix(encodedTap(base), encodedTap(base + ivec2(1, 0)), weight.x),\n        mix(encodedTap(base + ivec2(0, 1)), encodedTap(base + ivec2(1, 1)), weight.x), weight.y);\n    return vec4(decoded(average.rgb), average.a);\n}\nvoid main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = samplerPolicy.z == 2u ? sampleCodes(texels, extent) : sampled(vertexUV);\n    if (domain.w == 0u && samplerPolicy.z != 0u) { value = encodedAverage(vertexUV); }",
     "implementation": "For a linear region draw, re-encode each decoded canonical tap, interpolate the encoded RGB, then decode once. The original sampling still runs first, so every page sampler stays live and derivatives stay in uniform control flow.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 31127,
-      "sha256": "371eb25eda839fec66417549bdea582de71f0a39a38420cc262d220bfe402e44"
+      "bytes": 32566,
+      "sha256": "2659a09315b2c99e46c7cf38394f3501b77ded4e552951b367371d57a5524751"
     }
   },
   {
@@ -45,12 +45,12 @@
     "implementation": "Omit only material dark. The third value of viewport is always zero, so the impossible negative branch keeps the block member referenced and the linked block layout the Host qualifies unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30352,
-      "sha256": "8940e9edbbebb5a4d9e26200fdbab764bdef266f3001be3563ac0374e1f18128"
+      "bytes": 31791,
+      "sha256": "72e32aea389f4e4eae51eb52ceb64d631e479f5a038ee0f682ae2559285a0d8b"
     }
   },
   {
@@ -63,12 +63,12 @@
     "implementation": "Apply sampled alpha to already premultiplied RGB a second time; keep output alpha unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30323,
-      "sha256": "d9b250a609400c58c7a37348f4003c0d606ac14165d31dc4e12dbaedac5e9fa0"
+      "bytes": 31762,
+      "sha256": "d15b4908de38dc5d553d9b801c055975951f09377c285fda5ffa325c1bb8514d"
     }
   },
   {
@@ -81,12 +81,12 @@
     "implementation": "Omit bounded-region virtual trim coverage after the content sample of the exact sampling program; the hardware-sampled program is not used by the default Host and keeps its coverage.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30297,
-      "sha256": "9fc460b676fd293c553e3e19b0e747ce7356f266b890d01883492ac32470d5b2"
+      "bytes": 31736,
+      "sha256": "0784daa4da3f282903f4044521455741f589e1ae5f6b07076c08d13ee240e956"
     }
   },
   {
@@ -99,12 +99,12 @@
     "implementation": "Use logical edge coordinates as continuous content coordinates, exposing the blue page neighbor at the selected untrimmed red-region edge.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30269,
-      "sha256": "e4c2e403d2ff05bb2fb01af203660e9d32284554e6071799bdb3901898200aa0"
+      "bytes": 31708,
+      "sha256": "928ab0f80613d67b579c1cfe177973342f702cdba0f026845ac095b4b2f51b24"
     }
   },
   {
@@ -117,12 +117,12 @@
     "implementation": "Replace the factor-multiply source factor with one, yielding source-over for the selected opaque-white layers over transparent black.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30317,
-      "sha256": "0eab262d58382c9f632ad21845b477fbe50f76a6e49db238ba11b16578082fd4"
+      "bytes": 31756,
+      "sha256": "515eebe0649d0cf4b871efef49755f983cb79455dd48c054455dad56a5ee3421"
     }
   },
   {
@@ -135,12 +135,12 @@
     "implementation": "Output encoded internal PMA RGB instead of the transparent canvas resolve; retain alpha.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 30319,
-      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      "bytes": 31758,
+      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
     },
     "changed": {
-      "bytes": 30311,
-      "sha256": "cecb4c37587de8405c0e232e555eb1334d8f06a303fd2db49bad363c225e55c4"
+      "bytes": 31750,
+      "sha256": "3457f9271d3bbe3cbb245a08b2166e8831d663c56ce872a34d729d0d40de0377"
     }
   },
   {

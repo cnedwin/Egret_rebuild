@@ -76,7 +76,9 @@ region 域 Bitmap 使用完整逻辑四边形及虚拟透明 trim；page 域只�
 
 ## 材质与颜色解释
 
-材质保存 light RGBA、dark RGB、blend、samplingDomain、filter、addressU/V、regionIsolation、mipLevel、minFilter/magFilter、maxAnisotropy。默认恒等 light、零 dark、normal、region、nearest、clamp-to-edge、bounded、mip 0、各向异性 1。支持 nearest/linear，要求 minFilter = magFilter = filter。region 每个轴支持 clamp 或 repeat，page 另外支持 mirror-repeat。region 以其未裁边逻辑尺寸为周期重复：每个逻辑 tap 索引先折回 [0, 逻辑范围)，再做 trim、内容和 quarter-turn 映射，因此每一块中被裁掉的边都是透明的，也不会读取 packed 内容以外的纹素。重复的 region 在 linear 时无论隔离方式都读取四个折回的整数 tap，在 nearest 时读取一个折回的 tap；使用较小副本时，每个 tap 按该级别的范围折回，级别可达范围保证这一点精确成立。其坐标按 8,192 个纹素检查，与重复的 page 相同。不支持的请求明确拒绝。page 域 isolation 使用 bounded 占位值，strict 只用于区域隔离。
+材质保存 light RGBA、dark RGB、blend、samplingDomain、filter、addressU/V、regionIsolation、mipLevel、minFilter/magFilter、maxAnisotropy。默认恒等 light、零 dark、normal、region、nearest、clamp-to-edge、bounded、mip 0、各向异性 1。支持 nearest、linear 与 linear-srgb，要求 minFilter = magFilter = filter。region 每个轴支持 clamp 或 repeat，page 另外支持 mirror-repeat。region 以其未裁边逻辑尺寸为周期重复：每个逻辑 tap 索引先折回 [0, 逻辑范围)，再做 trim、内容和 quarter-turn 映射，因此每一块中被裁掉的边都是透明的，也不会读取 packed 内容以外的纹素。重复的 region 在 linear 时无论隔离方式都读取四个折回的整数 tap，在 nearest 时读取一个折回的 tap；使用较小副本时，每个 tap 按该级别的范围折回，级别可达范围保证这一点精确成立。其坐标按 8,192 个纹素检查，与重复的 page 相同。不支持的请求明确拒绝。page 域 isolation 使用 bounded 占位值，strict 只用于区域隔离。
+
+经典浏览器精灵可选用 `filter: 'linear-srgb'`。它在第 0 级按最近邻的寻址与裁边规则读取四个纹素。对于线性预乘样本 (P, a)，若 a 为正，将 clamp(P/a, 0, 1) 编码为 sRGB，再乘以 a。透明样本贡献为零。对码值与透明度按双线性权重插值，用得到的码值除以合成透明度，解码回线性光并重新预乘。合成透明度为零时返回透明黑。之后沿用原有着色与混合流程，混合空间可单独选择。此模式要求 `mipmapFilter: 'none'`，与其他滤波模式分批绘制。原有 `linear` 仍在线性光下插值。共享 WebGL2 与 WebGPU 宿主支持新模式，原生回放需单独接入。
 
 `mipmapFilter` 默认为 `none`。设为 `linear`（只能配合 linear 过滤）时，画得比纹素小的图片从页面的多级缩小副本采样，并在最近的两级之间混合。帧中只要有绘制这样采样某个页面，准备阶段就为该页生成全部层级，直到 1 个纹素；每级为上一级的一半并向下取整，其字节计入每帧页面上限。每级纹素是上一级 2×2 纹素在线性光、预乘 alpha 下的平均值，再按页面原有编码存储。两个 Host 都上传全部层级，并用显式层级读取。整页、未旋转、无裁边的绘制可读取所有层级，坐标按各级尺寸缩放。与其他区域共用页面的区域，只读取打包矩形、裁边和逻辑尺寸各边都能整除的层级，因此这些层级里不会混入相邻区域的纹素。第 0 级采样与不使用副本时相同。`examples/mipmaps/verify.mjs` 会在浏览器中绘制 `examples/mipmaps` 并读取像素。
 
