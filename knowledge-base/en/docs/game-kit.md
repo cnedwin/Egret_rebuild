@@ -47,7 +47,7 @@ Mouse buttons can be held together. For example, with `Mouse:2` held to aim, pre
 
 ## Rebinding
 
-`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
+`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `index` counts the slot as `bindingsOf` gives it when the call is made: the control at that place is replaced, the slot's length appends, and a control that was already in the slot leaves its old place. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
 
 ## Saves
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Rebinding a control within its own slot replaces the control at the index given",
+    "body": "`rebind(action, binding, { index })` of the input actions wrote one place too far when the control was already in the same slot at an earlier place: the control at `index` stayed bound and the one after it was lost, or the control was appended instead of put in place. With `['Key:Space', 'Key:KeyW', 'Key:ArrowUp']`, `rebind('jump', 'Key:Space', { index: 1 })` now gives `['Key:Space', 'Key:ArrowUp']`, where it gave `['Key:KeyW', 'Key:Space']`. `index` counts the slot as `bindingsOf` gives it when the call is made. Moves to an earlier place, appends, and moves between slots and between actions are as they were. A control that loaded bindings list twice in one slot is left once, at the place given."
+  },
+  "zh": {
+    "title": "在同一个槽位内改键时，替换的是所给位置上的控件",
+    "body": "输入动作的 `rebind(action, binding, { index })` 在控件已经位于同一槽位更靠前的位置时，会写到后一个位置上：`index` 处的控件仍然绑定着，它后面的控件却丢了，或者控件被追加到末尾而不是放到指定位置。对 `['Key:Space', 'Key:KeyW', 'Key:ArrowUp']` 调用 `rebind('jump', 'Key:Space', { index: 1 })`，现在得到 `['Key:Space', 'Key:ArrowUp']`，以前得到 `['Key:KeyW', 'Key:Space']`。`index` 按调用时 `bindingsOf` 给出的槽位顺序计数。移到更靠前的位置、追加到末尾、在槽位之间和动作之间移动，行为与以前相同。读入的绑定里在同一槽位出现两次的控件，改键后只保留所给位置上的一个。"
+  }
+}
