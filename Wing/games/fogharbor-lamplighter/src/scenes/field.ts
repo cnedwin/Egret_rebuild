@@ -1,5 +1,5 @@
 import { artSlot } from '../artSlot.ts';
-import { lampwright, contactInk } from './lampwright.ts';
+import { lampwright, contactInk, damageLabelX } from './lampwright.ts';
 import { actorArt } from '../actorArt.ts';
 // Rendering and input are adapters. The same fixed-step combat rules also run without Egret.
 import { Bitmap,type PlayGame } from '@egret/2d';
@@ -271,7 +271,9 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         if(onScreen) swarm.act(e.targetId,'hit',realTime);
         if (visible(game,e) && realTime - lastPopup >= 0.065) {
           lastPopup = realTime;
-          wing.juice.popup(e.x - game.view.x, e.y - game.view.y - 22, wing.text('field.number', { n: e.value ?? 0 }),
+          const y = e.y - game.view.y - 22;
+          const x = damageLabelX(e.x - game.view.x, y, run.x - game.view.x, run.y - game.view.y, W);
+          wing.juice.popup(x, y, wing.text('field.number', { n: e.value ?? 0 }),
             { color: 0xffe9ad, size: 21, rise: 19 });
         }
         sound('hit',0.12);
@@ -320,7 +322,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         const label=wing.language==='zh'?'引航灯':'Beacons';
         wing.emitEvent('milestone',label+' '+e.value+'/'+beacons.length,{seconds:run.time,beaconsLit:e.value});
         sound(crossing?'departure':'relight',.18);
-        if(!game.reducedMotion){
+        if(crossing && !game.reducedMotion){
           joints?.strike();
           ring(e.x,e.y-28,48,.47,amber);
           ring(e.x,e.y,85,.65,salt);
@@ -383,14 +385,16 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   let paintedAt=-1,paintedClock=0,compactUntil=-1;
   let previousTravel = run.distanceWalked;
   function poseKeeper(frameDt: number) {
-    if (!joints) return;
+    if (!joints) return beaconView.guideFrom(run);
     // Sample the last completed stride between ticks. Never move the hit box or
     // extrapolate travel beyond the distance allowed by the simulation.
     const speed = Math.hypot(run.vx, run.vy);
     const blend = wing.autoplay || run.phase !== 'field' || speed < 1
       ? 1 : Math.max(0, Math.min(1, accumulator / TICK));
     const travel = previousTravel + (run.distanceWalked - previousTravel) * blend;
-    joints.draw(realTime, frameDt, travel, Math.min(1, speed / data.rules.walkSpeed), run.phase === 'rescue');
+    const wick=joints.draw(realTime,frameDt,travel,Math.min(1,speed/data.rules.walkSpeed),
+      run.phase==='rescue',beaconView.lift,beaconView.light?.age);
+    beaconView.guideFrom(run,wick);
   }
   function paint(realDt: number) {
     // World art follows collision. The articulated keeper also poses on intervening frames.
@@ -410,8 +414,8 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     const signs = zone.graphics.clear();
     shore.update(run,realDt);
     const opening=beaconView.paint(run,compact);
-    air.paint(run,realDt,compact,opening);
-    swarm.paint(run,compact);
+    air.paint(run,realDt,compact,opening,beaconView.light);
+    swarm.paint(run,compact,beaconView.light);
     encounters.paint(run);
     if(run.bossSpawned&&!run.bossDefeated&&!whaleEnraged){
       const whale=run.foes.find(f=>f.rank==='boss');

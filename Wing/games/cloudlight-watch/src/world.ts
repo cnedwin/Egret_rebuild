@@ -1,4 +1,4 @@
-import { battleMotion } from './motion.ts';
+import { battleMotion, mortarMotion, mortarMuzzle } from './motion.ts';
 import { InstancedMesh3D, Mesh3D, type PlayThing3D, type Material3D } from '@egret/3d';
 import type { Game, Wing } from './data.ts';
 import {effectiveRank, type Content} from './content.ts';
@@ -25,6 +25,18 @@ function at(body: PlayThing3D, x: number, y: number, z: number) {
     body.y = y;
     body.z = z;
     return body;
+}
+
+// Roll away from the blast. For a hit along the road, let the front and
+// rear of the group tip in opposite directions instead of stacking together.
+function shellResponse(body: PlayThing3D, blast: Fact) {
+    const yaw = body.rotationY * Math.PI / 180;
+    const dx = body.x - blast.x!, dz = body.z - blast.z!;
+    const across = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    const along = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    const lean = Math.abs(across) > .06 ? across : along;
+    const distance = Math.max(.22, Math.hypot(dx,dz));
+    return {side:lean > 0 ? -1 : 1, x:dx/distance, z:dz/distance};
 }
 
 // Warm the battle's ordinary and instanced shader variants while the harbour
@@ -116,7 +128,12 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     halo.opacity = .25;
     const showRange=rangeMarkers(g);
     const showPaths=signalPaths(g,c), showSeal=commissioning(g);
-    const ordnance = weaponView(g,w);
+    const mortars = new Map<string, ReturnType<typeof mortarMotion>>();
+    const struck = new Map<number, ReturnType<typeof shellResponse> & {time:number}>();
+    const ordnance = weaponView(g,w,(x,z) => {
+        const plot = c.plots.find(p => p.x === x && p.z === z);
+        if (plot) return mortarMuzzle(towers.get(plot.id)?.node, crowns.get(plot.id)?.node);
+    });
     const specialists = specialistView(g,w);
     let t = 0, bearing:number|undefined, bearingOffset=0, manualOrbit=false;
     const fixedObstacles=[...gates,{x:0,z:0},...c.level.lamps.map(([x,z])=>({x,z})),
@@ -249,7 +266,19 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                     g.burst(p.x,1.1,p.z,{color:0xc1ffff,count:6});
                 }
             }
-            m.aimTower(b,kind.attack==='aura' ? 180+t*21 : tower.yaw);
+            if (kind.attack === 'shell' && !tower.branch) {
+                let track = mortars.get(p.id);
+                if (!track) {
+                    track = mortarMotion(tower);
+                    mortars.set(p.id, track);
+                }
+                const pose = track(r,c,p,dt,calm);
+                m.aimTower(b,pose.yaw);
+                m.rockMortar(b,pose.pitch,pose.recoil);
+            } else {
+                if (mortars.delete(p.id)) m.rockMortar(b,0,0);
+                m.aimTower(b,kind.attack==='aura' ? 180+t*21 : tower.yaw);
+            }
             if(tower.branch){
                 let top=crowns.get(p.id);
                 if(!top){
@@ -328,6 +357,19 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
             at(b, bodyX, air ? .17+(species.height??1.5)+.13*Math.sin(t*4+f.id) : .17+.055*Math.abs(step), bodyZ);
             b.rotationY = f.yaw;
             b.rotationZ = air ? -8*Math.sin(t*4+f.id) : -step*3;
+            const blow = struck.get(f.id);
+            if (blow) {
+                // The body banks away and plants its feet on the same moving path.
+                const u = Math.min(1,(t - blow.time) / .32);
+                if (calm || u >= 1) struck.delete(f.id);
+                else {
+                    const weight = Math.sin(Math.PI * Math.sqrt(u));
+                    b.x += .14 * blow.x * weight;
+                    b.z += .14 * blow.z * weight;
+                    b.y += .22 * weight;
+                    b.rotationZ += blow.side * 24 * weight;
+                }
+            }
             specialists.draw(f,b,t,species.skin);
             const elevation=air?.57:.13;
             const shadowScale=(f.scale??1)*(air?1.23:species.skin==='armor'||species.skin==='shield'?1.10:.85);
@@ -369,6 +411,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                 const b = crowns.get(e.plot!) ?? towers.get(e.plot!);
                 if (b) {
                     w.act(b, 'attack');
+                    if (mortars.has(e.plot!)) continue;
                     if(r.towers.find(tower=>tower.plot===e.plot)?.branch==='mist'){
                         g.tween(b).to({scaleX:1.24,scaleZ:1.24,scaleY:.79},.075).to({scaleX:1,scaleZ:1,scaleY:1},.14);
                     }else g.tween(b).to({ scaleZ: .91 }, .045).to({ scaleZ: 1 }, .1);
@@ -378,12 +421,29 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                 const b = foes.get(e.id!);
                 if (b)
                     w.act(b, e.kind);
-                g.burst(e.x!, e.kind === 'die' ? .45 : .75, e.z!, { color: e.kind === 'die' ? 0xd39761 : 0xffe4a1, count: e.kind === 'die' ? 8 : 4 });
+                const blast = b && !calm && e.sourceId !== undefined
+                    ? events.find(f => f.kind === 'impact' && f.id === e.sourceId) : undefined;
+                if (blast && e.kind === 'hit' && liveFoes.has(e.id!)) {
+                    struck.set(e.id!, {time:t, ...shellResponse(b,blast)});
+                }
+                if (!blast || e.kind === 'die') {
+                    g.burst(e.x!, e.kind === 'die' ? .45 : .75, e.z!, {
+                        color: e.kind === 'die' ? 0xd39761 : 0xffe4a1, count: blast ? 3 : e.kind === 'die' ? 8 : 4
+                    });
+                }
                 if (e.kind === 'die' && b) {
                     if ((e.amount ?? 0) >= 6)
                         g.hitStop(.035);
                     foes.delete(e.id!);
-                    g.tween(b).to({ scale: .05, rotationZ: -68 }, .16, 'quadOut').call(() => g.remove(b));
+                    struck.delete(e.id!);
+                    if (blast) {
+                        // Defeated units have left the run. Use the contact position,
+                        // preserving the side-by-side lanes of split offspring.
+                        if (b.scale === 1) at(b,e.x!,b.y,e.z!);
+                        const {side,x,z} = shellResponse(b,blast);
+                        g.tween(b).to({ x:b.x+.22*x, y:b.y+.32, z:b.z+.22*z, rotationZ:side*38 }, .10, 'quadOut')
+                            .to({ y:.18, scale:.05, rotationZ:side*106 }, .18, 'quadIn').call(() => g.remove(b));
+                    } else g.tween(b).to({ scale: .05, rotationZ: -68 }, .16, 'quadOut').call(() => g.remove(b));
                 }
             }
             if (e.kind === 'leak') {
@@ -398,6 +458,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         for (const [id, b] of foes)
             if (!liveFoes.has(id)) {
                 g.remove(b);
+                struck.delete(id);
                 foes.delete(id);
             }
         for (const [id, b] of arrows)

@@ -9,9 +9,38 @@ export function energyWell(element:number,foe:boolean) {
 export function cellPoint(i:number,{x,y,pitch}:BoardLayout=battleLayout) {
   return {x:x+(i%8+.5)*pitch,y:y+(Math.floor(i/8)+.5)*pitch};
 }
-export function paidAt(count:number,index:number) {
+export function handSlot(count:number,index:number) {
   const step=Math.min(88,420/Math.max(count,1));
-  return {x:225+step*(index-(count-1)/2)-Math.min(80,step-6)/2+14,y:183};
+  return {x:225+step*(index-(count-1)/2),width:Math.min(80,step-6)};
+}
+export function paidAt(count:number,index:number) {
+  const {x,width}=handSlot(count,index);
+  return {x:x-width/2+14,y:183};
+}
+
+type CardFace = Point & {scaleX:number;scaleY:number;alpha:number};
+
+/** Fold the actual print around its fee corner. A reserve can keep the row at six. */
+export function turnHand(tiles:CardFace[], index:number, after:number) {
+  const paid=tiles[index], count=tiles.length;
+  const {x,width}=handSlot(count,index);
+  const rest=tiles.filter(tile=>tile!==paid).map((tile,i)=>({
+    tile,from:tile.x,to:handSlot(after,i)
+  }));
+  return (t:number)=>{
+    const press=Math.sin(Math.PI*unit(t/.18));
+    const fold=unit((t-.14)/.32);
+    paid.scaleY=1-.1*press-.94*fold;
+    paid.scaleX=1+.035*press-.84*fold*fold;
+    paid.x=x+(14-width/2)*(1-paid.scaleX);
+    paid.y=15*(1-paid.scaleY);
+    paid.alpha=unit((.46-t)/.14);
+    const slide=1-(1-unit((t-.46)/.54))**3;
+    for(const {tile,from,to} of rest) {
+      tile.x=from+(to.x-from)*slide;
+      tile.scaleX=1+(to.width/width-1)*slide;
+    }
+  };
 }
 
 export const unit=(v:number)=>Math.max(0,Math.min(1,v));

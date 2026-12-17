@@ -77,7 +77,6 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       if(r.cars[0].finishMs!==null)world.finish(0);
       tools=createItemWorld(game,w,session.course,session.data);
       ensureItems(r,session.course,session.data);
-      tools.render(r);
       contacts=createVehicleContactProvider(session.course,session.data);
       controls=createControls(game,w);learnedCount=0;
       hud=createHud(game,w);
@@ -85,6 +84,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       const landing=predictLakeLanding(r.cars[0],session.course,session.data,r.items?.seats[0]?.pendingSpin,contacts.tyreRay);
       hud.draw(r,controls,0,true,landing);
       world.render(r.cars,0,0,0,landing);
+      tools.render(r,world.hiddenRivals);
       score=startCourseMusic(game,w,session.course.track);
       motor=game.sfx.loop('silk-motor',{volume:0.12,pitch:0.60,fadeIn:0.25});
       if(r.cars[0].finishMs!==null)offerResults(w);
@@ -106,7 +106,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
         const draw=({race,contacts}:ReturnType<typeof replay.restore>,dt:number,look:number)=>{
           const landing=predictLakeLanding(race.cars[0],session.course,session.data,race.items?.seats[0]?.pendingSpin,contacts.tyreRay);
           world.render(race.cars,dt,dt,look,landing,race);
-          tools.render(race);hud.draw(race,controls,dt,world.showingFinish,landing);
+          tools.render(race,world.hiddenRivals);hud.draw(race,controls,dt,world.showingFinish,landing);
         };
         record=w.replay.bind({...replay,draw,finish(){
           if(cleared)return;
@@ -216,7 +216,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       score.mix(finalLap, finalLap && overLake, race.countdownS>0 || race.elapsedS<.24);
       if(car.wallHits>walls||car.bodyHits>bumps)hud.impact(impactSide,car.wallHits>walls);
       world.render(race.cars,dt,dt/Math.max(.1,game.timeScale),manual.look,landing);
-      tools.render(race);hud.draw(race,controls,dt/Math.max(.1,game.timeScale),world.showingFinish,landing);
+      tools.render(race,world.hiddenRivals);hud.draw(race,controls,dt/Math.max(.1,game.timeScale),world.showingFinish,landing);
       const post=race.items?.seats[0];
       if((post?.pickups??0)>oldPick)game.sfx.play('silk-box');
       race.items?.seats.forEach((s,i)=>{

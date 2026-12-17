@@ -14,13 +14,14 @@ import {createSilkWake} from './silk-wake.ts';
 import {tileGate,shuttleGate,cloudGate,roofKiln,ridgeWinch,inletBeacon} from './dusk-landmarks.ts';
 
 import {worldLook} from './kit/model3d.ts';
-import {obscures,framePair,chaseAimHeight,packClearance,underKart,type SceneryBox,type ViewPoint} from './sightline.ts';
+import {obscures,framePair,chaseAimHeight,packClearance,rearPressure,blocksChase,followsKart,selectRaceOutput,underKart,type SceneryBox,type ViewPoint} from './sightline.ts';
 
 const DEG=180/Math.PI;
 type Wing=WingContext<Play3DGame>;
 
 /** 开启全场景级联实时方向光阴影，使赛车、门架、树木、染坊与渡亭在霞光路面上投下柔和斜长投影。 */
 export function enableDuskShadows(game:Play3DGame):void {
+  selectRaceOutput(game.app);
   game.app.renderer.shadowsEnabled=true;
   game.sun.castShadow=true;
   game.sun.shadow.mapSize=2048;
@@ -153,9 +154,21 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   }
   const components=[...body,kite,open];
   const raisedParts=[driver,livery,part,kite,open];
+  // A pursuer between the camera and rear axle must recede as one kart. Fading only
+  // intersected triangles leaves a floating driver and wheels in front of the player.
+  const hidden:typeof components=[];
   function showSolid(){
+    for(const part of hidden)part.visible=true;
+    hidden.length=0;
     for(const [mesh,material] of original)mesh.material=material;
     original.clear();
+  }
+  function clearRear(){
+    for(const part of components){
+      if(!part.visible)continue;
+      hidden.push(part);
+      part.visible=false;
+    }
   }
   function yieldSight(eye:ViewPoint,targets:ViewPoint[],ray:Raycaster3D,road=false){
     for(const target of targets){
@@ -173,7 +186,7 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       }
     }
   }
-  return {showSolid,yieldSight,chassis,driver,livery,kite,part,open,tail,pose,
+  return {showSolid,clearRear,yieldSight,chassis,driver,livery,kite,part,open,tail,pose,
     rearTargets(){
       if(!tally)return [];
       const yaw=tally.rotationY/DEG;
@@ -427,7 +440,11 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   sight.addChild(outline);
   const shadows=team.map(()=>{const mesh=new Mesh3D(shadowGeometry,shadowMaterial);mesh.castShadow=false;game.scene.addChild(mesh);return mesh;});
 
-  let packLift=0,bankFraming=0;
+  // Particle lifetime is independent of a temporary cut from the main camera.
+  const emitting=new Set<(typeof wheelEffects)[number]['dust']>();
+  const rearWeights=new Float32Array(team.length-1);
+  const hiddenRivals=team.map(()=>false);
+  let packLift=0,bankFraming=0,rearLift=0;
   let fresh=true, cameraYaw=0, fov=54, sparks=0, camElastic=0;
   const kick=cars.map(()=>0);
   // Spring-damped chassis roll (lean), squat/dive pitch, longitudinal accel & integrated wheel spin per kart
@@ -456,6 +473,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const attitudeAlpha=fresh?1:1-Math.exp(-safeDt*11);
     const pitchAlpha=fresh?1:1-Math.exp(-safeDt*9.5);
 
+    for(let i=1;i<now.length;i++)team[i]!.showSolid();
     now.forEach((c,i)=>{
       const f=c.feature;
       if(f.gliding&&launched[i]!==f.lastLaunchLap)wing.act(team[i]!.driver,'jump');
@@ -506,14 +524,15 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       function emit(emitter:typeof fx.dust,active:boolean,x:number,y:number,z:number){
         if(active){
           emitter.setPosition(x,y,z);emitter.setRotation(0,-c.yaw,0);
-          if(!emitter.visible)emitter.restart();
+          if(!emitting.has(emitter)){emitter.restart();emitting.add(emitter);}
           emitter.update(dt);
         }
+        if(!active)emitting.delete(emitter);
         emitter.visible=active;
       }
       emit(fx.dust,ground&&c.offRoadS>.08,-c.x+Math.sin(c.yaw)*.96,c.y+.10,c.z-Math.cos(c.yaw)*.96);
       fx.mist.forEach((plume,index)=>{
-        if(!ground&&!wake){plume.visible=false;return;}
+        if(!ground&&!wake){emitting.delete(plume);plume.visible=false;return;}
         const foot=tyreFootprint(index,rules.wheelbase,c.yaw-road.yaw);
         const wet=ground&&!f.lake&&c.wheels[index]!.grounded&&
           wetSurface(course,c.stationM+foot.along,c.offsetM+foot.across,f.branch);
@@ -573,11 +592,16 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       if(c.finishMs!==null || !(full || tier===(charging||releasing)))continue;
       const rim=wheel*(.76+.16*(tier-1));
       const x=-c.x-sy*1.39+cy*rim,z=c.z-cy*1.39-sy*rim,y=c.y+.29+.043*tier;
-      if(full){
-        trail.clear();trail.width=.29;trail.endWidth=.095;trail.endOpacity=.52;
-        const length=3.45+.36*tier;
+      if(full || (tier===releasing && !game.reducedMotion)){
+        // A first release earns a short, forked tail in the tier colour. The three
+        // overlapping ribbons and the long wake remain exclusive to full charge.
+        trail.clear();
+        trail.width=full?.29:.28+tier*.025;
+        trail.endWidth=full?.095:.044;
+        trail.endOpacity=full?.52:.22;
+        const length=full?3.45+.36*tier:(1.85+.55*tier)*(.54+.46*clamp(c.feature.driftBoostS/.16,0,1));
         for(let j=9;j>=0;j--){
-          const t=j/9,side=rim+wheel*(tier-2)*(.54*t)+wheel*.14*t;
+          const t=j/9,side=rim+wheel*(full?(tier-2)*(.54*t)+.14*t:.52*t*t);
           const p=wakeLine.point(1.39+length*t,side,.29+.043*tier+.11*t);
           trail.push(p.x,p.y,p.z);
           if(j)trail.update(trail.lifetime*.89/9);
@@ -669,12 +693,20 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const lipReveal=clamp((local-layout.ramp+9)/9,0,1);
     const shoreArm=-(6.4+8*lipReveal)*lakeFraming;
     const pastPier=Math.max(0,(c.x-deckNose.x)*deckNose.tx+(c.z-deckNose.z)*deckNose.tz);
-    const distance=wing.tune('cameraDistance',session.tuning.cameraDistance)+camElastic+(game.reducedMotion?0:.48*speed+(full?.72:flying?.85:0))+(3.5+pastPier*.22)*lakeFraming+.95*crowded+.86*bankFraming;
+    const chaseDistance=wing.tune('cameraDistance',session.tuning.cameraDistance);
+    // Prefer a continuous boom to flickering transparent pieces of a following kart.
+    // Ease back down slowly as a rival passes. Keep the signature lake shot intact.
+    const chasing=!flying && c.finishMs===null && !festival.length;
+    if(!chasing||fresh||skipped)hiddenRivals.fill(false);
+    const pressure=chasing?rearPressure(c,others,cameraYaw,chaseDistance,rearWeights):0;
+    const response=game.reducedMotion?2.2:pressure>rearLift?9:2;
+    rearLift+=(pressure-rearLift)*(fresh||skipped?1:1-Math.exp(-safeDt*response));
+    const liftBehind=rearLift*(1-lakeFraming);
+    const distance=chaseDistance-.36*liftBehind+camElastic+(game.reducedMotion?0:.48*speed+(full?.72:flying?.85:0))+(3.5+pastPier*.22)*lakeFraming+.95*crowded+.86*bankFraming;
     const sx=Math.sin(cameraYaw),cz=Math.cos(cameraYaw);
     const eyeX=-c.x-sx*distance+cz*shoreArm;
     const eyeZ=c.z-cz*distance-sx*shoreArm;
-    // Low-slung high-speed chase camera at c.y + 1.82m (packLift capped <= 0.85m!)
-    const chaseY=c.y+1.82+.24*speed+.82*packLift+1.23*bankFraming;
+    const chaseY=c.y+1.82+.24*speed+.82*packLift+1.23*bankFraming+1.04*liftBehind;
     const eyeY=chaseY*(1-lakeFraming)+(c.y+7.4-.6*descent)*lakeFraming;
 
     const follow=skipped?1:lakeFraming+a*(1-lakeFraming);
@@ -688,7 +720,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
 
     // Clamp max sprint FOV <= 72 degrees to eliminate fisheye distortion!
     const rawFov=wing.tune('chaseFov',session.tuning.chaseFov)+(game.reducedMotion?0:10.5*clamp(Math.abs(c.speedMps)/33,0,1)+(full?5.2:releasing?3.2:flying?4:0));
-    const targetFov=clamp(rawFov,48,72);
+    const targetFov=clamp(rawFov+(game.reducedMotion?0:3.8*liftBehind),48,72);
     const framedFov=targetFov+(68-targetFov)*lakeFraming;
     fov+=(framedFov-fov)*a;
 
@@ -750,7 +782,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     game.camera.node.setPosition(game.camera.x,game.camera.y,game.camera.z);
     game.camera.node.lookAt(aimX,aimY,aimZ);
     game.app.renderer.postProcess.bloomIntensity=wing.tune('lakeBloom',session.tuning.lakeBloom)*(1-lakeFraming);
-    for(let i=1;i<now.length;i++)team[i]!.showSolid();
     const showSight=sight.visible;
     const showPrint=egret.visible;
     sight.visible=egret.visible=false;
@@ -777,6 +808,18 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       for(let i=1;i<now.length;i++){
         const other=now[i]!;
         const envelope={x:-other.x,y:other.y-.20,z:other.z,radius:1.95+other.feature.wingOpen,height:3+other.feature.wingOpen};
+        // Cull only low, directly trailing traffic in the chase corridor. Keep alongside
+        // cars, jumps, the wide lake shot, and the finish camera fully visible.
+        hiddenRivals[i]=chasing && !other.feature.gliding && lakeFraming<.02 &&
+          blocksChase(rearWeights[i-1]!,hiddenRivals[i]!) && followsKart(c,other);
+        if(hiddenRivals[i]){
+          team[i]!.clearRear();
+          shadows[i]!.visible=false;
+          const wheel=wheelEffects[i]!;
+          wheel.dust.visible=false;
+          for(const plume of wheel.mist)plume.visible=false;
+          continue;
+        }
         const nearRays=protectedPoints.filter(point=>obscures(game.camera,point,envelope,.1));
         if(nearRays.length)team[i]!.yieldSight(game.camera,nearRays,sightRay);
         const roadRays=lanePoints.filter(point=>obscures(game.camera,point,envelope,.1));
@@ -786,7 +829,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     fresh=false;
   }
   render(cars,0);
-  return {render,get showingFinish(){return festival.length>0&&celebration<session.data.raceRules[0].finishShotS;},cast(index:number){wing.act(team[index]!.driver,'attack');},
+  return {render,hiddenRivals:hiddenRivals as readonly boolean[],get showingFinish(){return festival.length>0&&celebration<session.data.raceRules[0].finishShotS;},cast(index:number){wing.act(team[index]!.driver,'attack');},
     hit(index:number){if(!team[index])return;kick[index]=game.reducedMotion?0:1;wing.act(team[index]!.driver,'hit');},
     finish(index:number){
       if(team[index])wing.act(team[index]!.driver,'cheer');

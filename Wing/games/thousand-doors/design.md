@@ -241,6 +241,10 @@ Opening and dawn use `festival-front`. Battles use `festival-lane`. The shop and
 
 ## Acceptance
 
+- 【起手】On the first street, drag up from the launch lane. Bring the guide close to the second paper beast from the left, at about −11°.
+- 【回应】Two paper corners mark a clear first hit. Turn away or cross the vane’s sweep to clear them. Homing sections keep a dotted line without promising a target.
+- 【余韵】Release to fire and watch the first contact. Once the street settles, compare the remaining rounds and the new line before choosing another shot.
+
 The items below are the acceptance targets for the rest of production. The check keys are taken from the player's run state or the state outside runs, are written by the system they belong to and are reported flat every frame. The single outcome from the opening to the end is `playing`, `won` or `lost`.
 
 | System | What the player can reproduce, and the result | Checked state and assertions |

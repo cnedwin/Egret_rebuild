@@ -106,7 +106,11 @@ function copyOf(file, dir) {
  * `AGENT_PICTURE_KEEP_BYTES` or than `maxSide` on a side becomes a JPEG at most `maxSide` on its longer side, made once
  * and kept under the studio folder; any other picture, or one that cannot be read, is shown as it is.
  */
-export function pictureForAgent(file, dir, { maxSide = AGENT_PICTURE_SIDE, quality = AGENT_PICTURE_QUALITY } = {}) {
+export function pictureForAgent(
+  file,
+  dir,
+  { maxSide = AGENT_PICTURE_SIDE, quality = AGENT_PICTURE_QUALITY, refresh = false } = {}
+) {
   if (typeof file !== 'string' || !/\.png$/i.test(file)) return file;
   const size = pngSize(file);
   if (!size) return file;
@@ -119,7 +123,8 @@ export function pictureForAgent(file, dir, { maxSide = AGENT_PICTURE_SIDE, quali
   if (source.size <= AGENT_PICTURE_KEEP_BYTES && size.width <= maxSide && size.height <= maxSide) return file;
   const out = copyOf(file, dir);
   try {
-    if (fs.statSync(out).mtimeMs >= source.mtimeMs) return out;
+    // A timestamp cannot certify that a compressed review copy still depicts a verified source.
+    if (!refresh && fs.statSync(out).mtimeMs >= source.mtimeMs) return out;
   } catch {}
   try {
     const fitted = fitRgba(decodePngToRgba(fs.readFileSync(file)), maxSide);

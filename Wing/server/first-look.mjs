@@ -83,13 +83,22 @@ export function firstLook({ label = '', intent = '', asset = false, edit = false
       ? []
       : [
           'Resolve the main verb into what the player does, what changes in the world and the first visible response. Infer who or what carries that action even when no role was named. For an abstract game use the moving piece and its target. Do not add characters, combat or a camera change to satisfy a checklist.',
+          ...(edit
+            ? [
+                'Keep the player’s original decision and its visible consequence. Name the existing visual cue that must survive the change.'
+              ]
+            : [
+                'Producer and play designer: in ## 验收 write three short bullets starting with 【起手】, 【回应】 and 【余韵】. Use one concrete sequence from this game. Name the choice visible before input, what physically changes as the player acts, and the consequence that makes the next decision different. Include the observable rule or state behind each beat. When timing matters, show when to act and when to stop. At contact let both sides respond if the rules call for it. Keep the last result clear of the next target. Do not add a tutorial or a cutscene to stage them.',
+                'Art director and technical artist: give those beats one shared visual motif. Protect its silhouette at phone size. Spend detail where the player actually looks. Move the support, contact and trailing forms at different times when the action calls for it. Choose what to simplify first without losing the cue.'
+              ]),
           'Keep the defining object legible from the main view AND a common turn. Verify the silhouette still reads when the accent is hidden. Show the specific condition the creator described through form. A change of color alone cannot convey damage, load or speed.',
           mode === '3d'
             ? 'Plan the actual play shot before modeling. Stage the important subjects together. Keep contact, direction and the anticipation pose clear from the play camera, including on the lower detail tier.\n' +
               (edit
                 ? 'Keep the original shot and its protected silhouette unless the requested change requires another.'
                 : shotDesign)
-            : 'Plan the playable frame before drawing. Check the silhouettes together at sprite size. Leave room for the action and controls. Preserve edge clarity between poses.'
+            : 'Plan the playable frame before drawing. Check the silhouettes together at sprite size. Leave room for the action and controls. Preserve edge clarity between poses.\n' +
+              'For procedural 2D art, count the busiest visible frame, including static Graphics, repeated motifs, strokes, text and effects. Sketch a few broad shapes first. Use straight-edged filled silhouettes, small facets and tapered polygons for complex outlines. Spend curves on the focal action. Avoid dense rounded strokes and nested circles on every tile, feather or crumb. Prefer a shared texture for intricate static scenery when assets are allowed. A draw-once vector layer still contributes geometry until flattened. Leave ample room below 65,536 triangles. WebGL2 can exhaust geometry preparation earlier. Verify the first frame, peak action and restart in play.'
         ]),
     asset
       ? 'Design only the named asset. Express movement in one physically supported pose. Check the dominant view, reverse and profile mentally before returning the recipe. Vary thickness along curves. Check rotated endpoints and surface depth so markings stay visible and limbs meet their sockets. Keep negative space around the action. Output only the required parts JSON.'

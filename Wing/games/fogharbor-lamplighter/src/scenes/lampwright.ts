@@ -137,7 +137,7 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
   cut(drop,salt,[0,-1,3,4,0,9,-3,4],1.2);
   let attack = 0, hurt = 0, floor = 0;
   return {ready, get active(){return stock;}, strike(){attack = 1;}, hurt(){hurt = 1;},
-    draw(clock:number,dt:number,distance:number,walk:number,down:boolean) {
+    draw(clock:number,dt:number,distance:number,walk:number,down:boolean,lift=0,litAge=Infinity) {
       if (stock && source !== wing.asset('hero-cen')) stock = false;
       root.visible = stock;
       original.visible = !stock;
@@ -147,6 +147,12 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
       const pace = Math.sin(phase)*walk, impulse = calm ? 0 : attack;
       const pain = calm ? 0 : hurt, breath = calm ? 0 : Math.sin(clock*3);
       const swing = calm ? 0 : Math.sin(clock*6)*5 + pace*14;
+      // Tuck the wrist on approach, then reach past the brim. A weapon strike
+      // keeps priority over this gesture and the legs keep the player's stride.
+      const free = calm || down ? 0 : 1-impulse;
+      const drawBack = free*Math.max(lift,1-litAge/.15);
+      const reach = free*Math.max(0,Math.min(litAge/.15,(.52-litAge)/.37));
+      const follow = free*Math.max(0,Math.min((litAge-.10)/.17,(.71-litAge)/.44));
       const animate = (part:typeof near, side:number) => {
         part.thigh.rotation = pace*side*38 - 8*walk;
         part.shin.rotation = 4 + Math.max(0,side*Math.cos(phase))*walk*42;
@@ -157,7 +163,7 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
       root.rotation = -68*floor;
       root.y = 9*floor;
       hips.y = -Math.abs(pace)*2.7+pain*3;
-      chest.rotation = 7*walk - impulse*15 - pain*17 + breath*1.7;
+      chest.rotation = 7*walk - impulse*15 - pain*17 + breath*1.7 - 9*drawBack + 13*reach;
       head.rotation = -chest.rotation*.55 + pace*3 - 7*impulse;
       head.y = -23 + breath*.7;
       sleeve.rotation = 30+pace*37;
@@ -172,20 +178,23 @@ export function lampwright(game: PlayGame, wing: WingContext, layer: Sprite, ori
       }
       pennant.rotation=8+walk*14+swing*.7-impulse*24;
       spool.rotation = calm ? 0 : distance*2+120*(1-attack)**2;
-      cape.rotation = 6+walk*21+swing*.6;
-      scarf.rotation = 8+walk*10+swing*.45;
-      tip.rotation = swing;
-      arm.rotation = 16 - impulse*60 - pace*14;
-      hand.rotation = -20 - impulse*8 + pace*19;
+      cape.rotation = 6+walk*21+swing*.6+17*follow;
+      scarf.rotation = 8+walk*10+swing*.45+21*follow;
+      tip.rotation = swing-28*follow;
+      arm.x = 1+5*reach;
+      arm.rotation = 16 - impulse*60 - pace*14 - 26*drawBack - 73*reach;
+      hand.rotation = -20 - impulse*8 + pace*19 - 47*drawBack + 36*reach;
       lamp.rotation = -arm.rotation-hand.rotation-chest.rotation+swing*.65+impulse*16;
       const pendulum = calm ? 0 : Math.sin((1-attack)*2*Math.PI)*impulse;
-      lamp.rotation += pendulum*33;
-      drop.rotation = -swing*.48 - pendulum*38;
-      flame.scaleY = .78 + impulse*.74 + breath*.1;
-      flame.rotation = -swing*.55 - pendulum*22;
-      halo.scaleX = halo.scaleY = 1+breath*.08+impulse*.62;
+      const sway = 19*(follow-reach);
+      lamp.rotation += pendulum*33+sway;
+      drop.rotation = -swing*.48 - pendulum*38 - sway*1.6;
+      flame.scaleY = .78 + impulse*.74 + breath*.1 + .62*drawBack;
+      flame.rotation = -swing*.55 - pendulum*22 - sway;
+      halo.scaleX = halo.scaleY = 1+breath*.08+impulse*.62+.58*drawBack;
       attack = Math.max(0,attack-dt/.24);
       hurt = Math.max(0,hurt-dt/.19);
+      return flame;
     }};
 }
 
@@ -222,4 +231,13 @@ export function contactInk(game:PlayGame,layer:Sprite) {
       age+=dt;
     }
   };
+}
+
+// Keep the rising damage label away from the keeper's face and raised lamp.
+// All values are stage coordinates, including the camera-relative hit point.
+export function damageLabelX(x:number, y:number, heroX:number, heroY:number, width:number):number {
+  if(Math.abs(x-heroX)>=58 || y<heroY-92 || y>heroY+32) return x;
+  const side=x<heroX?-1:1;
+  const target=heroX+side*58;
+  return target>=22 && target<=width-22 ? target : heroX-side*58;
 }

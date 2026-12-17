@@ -5014,6 +5014,10 @@
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },
     {
+      "path": "Wing/games/lantern-bay-market/src/scenes/bay-glaze.ts",
+      "originRole": "First-party Egret Wing artwork drawn in code for Lantern Bay Market by OpenAI Codex. Apache-2.0."
+    },
+    {
       "path": "Wing/games/lantern-bay-market/src/scenes/bill.ts",
       "originRole": "Official Egret Wing template game Lantern Bay Market, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization, a smaller style picture and icon; Apache-2.0. Claude Code (Anthropic) made small consistency fixes after the build: two slot declarations an edit had not brought back and one repeated sentence of the store text."
     },

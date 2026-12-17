@@ -497,7 +497,7 @@ export function registerMission(w:Wing) {
         }
       }
       if(state.elapsed-lastSave>=5){checkpoint(w);lastSave=state.elapsed;}
-      world.update(realDt);
+      world.update(realDt,0,!!book.mode);
       if(!state.active)return;
       playScore(g,w,state.rallyExitId?'bell':state.guards.some(guard=>guard.hp>0 && guard.mode==='engage')?'alert':'streets');
       if(book.mode)book.draw();

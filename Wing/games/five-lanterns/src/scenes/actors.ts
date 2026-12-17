@@ -214,6 +214,13 @@ export function makeActors(game: PlayGame, w: WingContext, art: Gallery, playerS
   return {
     step,
     aim(active:boolean){aiming=active;},
+    wick(){
+      // Only the visible jointed print owns this flame. Replacement portraits
+      // keep their original screen anchor even while the hidden rig moves.
+      if(!player.lamp || !player.root.parent?.visible)return;
+      const p=player.lamp.localToGlobal(0,21);
+      return game.ui.globalToLocal(p.x,p.y);
+    },
     act(side: Side, move: string): void {
       const rig = rigs[side];
       const aliases: Record<string, string> = {

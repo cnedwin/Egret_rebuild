@@ -36,11 +36,11 @@ npm start
 
 ### 用 Egret Wing 试玩并改造模板
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.2.0/EgretWing-Setup-1.2.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.2.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.0/EgretWing-Setup-1.3.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.2.0
+npm install --ignore-scripts --save-exact @egret/wing@1.3.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -84,7 +84,7 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.2.6) | 建项时即可选择 2D 或 3D 玩法并获得离线指南。浏览器游戏可加载符合条件且带内容凭证的 PNG 纹理。 |
-| [Egret Wing 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.2.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.2.0) | 从十二款可编辑游戏开始。试试墨羽的水墨飞行、冰湖格挡和皮影借势。内置引擎 7.2.6。 |
+| [Egret Wing 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.3.0) | 从十二款可编辑游戏开始。在冰湖上格挡，沿河岸漂移，或在夜市逐单点亮灯火。内置引擎 7.2.6。 |
 | [龙骨 7.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.0) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.0) | 使用同一骨架的角色可在姿势相同时复用几何数据。自定义渲染器可读取单骨骼的图片区域绑定。 |
 | [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
 | [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.4.3) | 支持使用 Apple 登录与 StoreKit 交易验证。客户端使用引擎 7.2.6。[安装与升级](GameServer/release/README.zh-CN.md) |

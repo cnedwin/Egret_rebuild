@@ -23,7 +23,7 @@ export interface ScoreShowOptions {
   pattern: string;
   verse: string;
   verseId: string;
-  onBeat?: (subtotal: number) => void;
+  onVisibleTotal?: (total: number) => void;
   onDone: () => void;
 }
 export interface ScoreShow { update(seconds: number): void; dispose(): void }
@@ -50,8 +50,24 @@ function resources(game: PlayGame, wing: WingContext): Promise<Pages> {
   return ready;
 }
 
-export async function prepareScoreShow(game: PlayGame, wing: WingContext): Promise<void> {
-  await resources(game, wing);
+/** The seat and the rolling ledger share one glyph page. A PlayText texture can
+ * still be in flight when the next roll sample arrives, leaving a blank counter. */
+export async function prepareScoreShow(game: PlayGame, wing: WingContext, layer: Sprite,
+  fallback: Sprite, current: () => number, closed: () => boolean) {
+  const pages = await resources(game, wing);
+  if (closed() || layer.isDisposed || fallback.isDisposed) return;
+  const seat = createBitmapText({font: scoreFont, pages: [pages.digits], text: String(current()), letterSpacing: -7});
+  function update(n: number) {
+    seat.text = String(n);
+    const scale = Math.min(.5, 68 / Math.max(1, seat.width));
+    seat.display.scaleX = seat.display.scaleY = scale;
+    seat.display.x = fallback.x;
+    seat.display.y = fallback.y - seat.height * scale / 2;
+  }
+  update(current());
+  layer.addChild(seat.display);
+  fallback.visible = false;
+  return {update, dispose: () => seat.dispose()};
 }
 
 export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreShowOptions): ScoreShow {
@@ -143,7 +159,12 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
   let charMask: Sprite | undefined;
   let leftEdge = 0;
 
-  function setDigits(n: number): void {
+  let displayedTotal = opts.priorScore + startValue;
+  function setDigits(n: number, total = opts.priorScore + n): void {
+    // The ledger only rolls the current hand. Publish that same sample, with
+    // the prior hands included once, to both the seat counter and its meter.
+    if (total !== displayedTotal) opts.onVisibleTotal?.(total);
+    displayedTotal = total;
     shown = n;
     if (bigText) {
       bigText.text = String(n);
@@ -160,7 +181,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     bigText.display.scaleX = bigText.display.scaleY = .86;
     digits.addChild(bigText.display);
     fallback.visible = false;
-    setDigits(shown);
+    setDigits(shown, displayedTotal);
     maskBitmap = new Bitmap(pages.ink);
     for (const kind of ['red', 'gold', 'ink', 'ember'] as const) {
       const falling = kind === 'red' || kind === 'ink';
@@ -283,7 +304,6 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     digits.scaleX = digits.scaleY = calm() ? 1 : 1.15;
     motions.push(game.tween(digits).to({ scaleX: 1, scaleY: 1 }, .15, 'quadOut'));
     formula.text = step.base + ' × ' + step.multiplier;
-    opts.onBeat?.(step.subtotal);
     if (beat.bloom) startBloom();
   }
 
@@ -292,7 +312,8 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     // A crossing on a later hand burns the goal with the accumulated seat
     // score, even when the current hand alone is smaller than the goal.
     roll = 1;
-    setDigits(recital.finalScore);
+    // Burning switches the central number from this hand to the entire seat.
+    setDigits(recital.finalScore, recital.finalScore);
     if (!calm()) { game.shake(3, .14); game.hitStop(.045); }
     sfx(game, 'burn');
     if (!calm()) flame = game.sprite(undefined, ledger);
@@ -400,6 +421,7 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     if (!root.isDisposed) game.remove(root);
   }
 
+  opts.onVisibleTotal?.(displayedTotal);
   if (recital.initialBloom) startBloom();
   prepareStamp(recital.beats[0], 0, (recital.beats[0]?.at ?? 0) / 1000);
   return { dispose, update(dt) {
@@ -465,7 +487,6 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
         releaseHighlight();
         shownFrom = shown; shownTo = entry.subtotal; roll = 0;
         formula.text = phrase(wing, 'desk_cap', {a: entry.beforeBase, b: entry.base}) + '   × ' + entry.multiplier;
-        opts.onBeat?.(entry.subtotal);
       }
       const next = recital.beats[++index];
       if (next) prepareStamp(next, index, (next.at - beat.at) / 1000);

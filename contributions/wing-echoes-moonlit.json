@@ -12,6 +12,10 @@
     {
       "path": "Wing/games/echoes-beneath-ice/src/travellerMotion.ts",
       "originRole": "First-party Echoes Beneath Ice secondary joint animation for the traveller and ferryman, including cloth and headwear. Authored with OpenAI Astra 6.3 Ultra assistance using the template's own artwork and Wing modelling kit. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/tests/travellerMotion.test.ts",
+      "originRole": "First-party joint motion and planted foot tests for the traveller and ferryman, written with OpenAI Codex assistance. Apache-2.0."
     }
   ],
   "documents": []

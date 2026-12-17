@@ -325,6 +325,10 @@ The names in the credits can be changed to the creator's own in the credits tabl
 
 ## Acceptance
 
+- 【起手】Walk to the scale drawer on the Quay. Its brass diamond opens into a 1.7 m ring. Stop inside with a clear path. The rim glows and Foldlamp lowers her glove.
+- 【回应】Press E. Foldlamp crouches and feels the pan, lamp still aimed. Walk away to interrupt, then stop and search for a full second. The open pack still reads 0 g.
+- 【余韵】Stow Brass Teeth and close the pack. The parcel swings over her left shoulder to the blue roll. Carry 350 g toward the Scale Lift. Drop the last item to clear it.
+
 The keys after each item are owned by the matching rules, and the main loop hands them and `outcome` to `wing.state` every frame. The game starts as playing, a run ends with won or lost, and outside a run the latest manifest stays on show. Engine events, release statistics and presentation objects are kept separately.
 
 |System|What the player does to check, and what to expect|State key and exact values|

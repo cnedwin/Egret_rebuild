@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadTestTables } from './catalog.ts';
 import { data } from '../src/data.ts';
 import { beginRun, preview, previewSealMove, scoreCards, toggleCard, moveCard, moveSeal, submitSelected } from '../src/rules.ts';
+import { forecastInk } from '../src/verse.ts';
 import { state } from '../src/state.ts';
 
 const opening = ['spring2','summer3','autumn4'];
@@ -153,4 +154,12 @@ test('broken references identify the table, one-based row and field before repla
       new RegExp(table + ' 第 ' + (index + 1) + ' 行.*' + field));
     assert.equal(data.encounters, previous);
   }
+});
+
+test('a stroke starts at earned points and seals only a line reaching the target',()=>{
+  assert.deepEqual(forecastInk(0,180,200),{from:0,to:1,qualifies:true});
+  assert.deepEqual(forecastInk(20,180,159),{from:20/180,to:179/180,qualifies:false});
+  assert.deepEqual(forecastInk(20,180,160),{from:20/180,to:1,qualifies:true});
+  assert.equal(forecastInk(0,180,0),null);
+  assert.equal(forecastInk(180,180,36),null);
 });

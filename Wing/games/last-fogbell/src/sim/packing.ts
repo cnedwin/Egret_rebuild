@@ -141,14 +141,20 @@ export function packing(s: GameState, dt: number, input: Input, moving: boolean,
           s.insured=item;
         }else s.bag.push(item);
         s.firstPickupComplete=true;
-        if(!c.items.length&&(c.carrierId||c.kind==='groundBundle'))s.crates.splice(s.crates.indexOf(c),1);
+        const take = sound(s, 'take', item.kind, item.id);
+        if (!c.items.length && (c.carrierId || c.kind === 'groundBundle')) {
+          // The lift can start after the notebook closes, long after this crate is gone.
+          const {id, kind, x, z, opened} = c;
+          take.takeSource = {id, kind, x, z, opened};
+          s.crates.splice(s.crates.indexOf(c), 1);
+        }
         s.carriedGrams += item.grams;
         if(item.kind==='heart'){
           s.weightTakenAt=s.elapsed;
           if(c.carrierId)s.quietKeeperId=c.carrierId;
         }
         s.tutorialStep = Math.max(toPocket?4:3, s.tutorialStep);
-        events.push(sound(s, 'take', item.kind, item.id));
+        events.push(take);
         if(toPocket)events.push(sound(s,'pack',item.kind,item.id));
       }
     }

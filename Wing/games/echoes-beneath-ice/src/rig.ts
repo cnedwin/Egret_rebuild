@@ -205,7 +205,6 @@ function gather(sweep:boolean):Motion {
       sweep?{...set,spine:[17,-31,-13],head:[-18,29,9],armR:[-14,-31,5],handR:[26,-48,-12]}:
         {...pike,spine:[11,-28,3],head:[-8,23,-2],elbowR:[-28,9,-10],handR:[54,38,10]},
       wind.frames[5]]},true,.283,-.121);
-  return pull;
 }
 const reeled=stance({spine:[-9,-6,10],head:[9,9,-11],armR:[-25,15,-16],
   elbowR:[-33,10,8],handR:[57,-15,5],armL:[21,-18,44],elbowL:[-11,9,11]});
@@ -250,6 +249,7 @@ export interface MotionCue {
 // Solve the two links against a moving foothold. One boot plants while the other clears the ice.
 function strideAnimator(bones:Map<FigureJoint,Bone3D>,scale:number){
  let distance=0,strength=0,forward=1,side=0;
+ const gait={phase:0,strength:0,length:0,forward:1,side:0};
  const set=(bone:FigureJoint,pitch:number,yaw:number,roll:number)=>{
    const [x,y,z,w]=quat([pitch,yaw,roll]);bones.get(bone)!.setQuaternion(x,y,z,w);
  };
@@ -283,6 +283,11 @@ function strideAnimator(bones:Map<FigureJoint,Bone3D>,scale:number){
    set('elbowL',-24-strength*(15+14*Math.sin(phase-.61)),-18,4);
    set('armR',-18-strength*12*swing,2, -3-6*strength);
    set('handR',34+12*strength*Math.cos(phase-.30),18-5*strength*swing,1);
+   // Share the footfall clock in model space, including the keeper's display scale.
+   gait.phase=phase;gait.strength=strength;
+   gait.length=stride*scale/(root.parent?.scale[0]||scale);
+   gait.forward=forward;gait.side=side;
+   return gait;
  };
 }
 
@@ -581,7 +586,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
    }
    const delta=paced?Math.max(0,cue.phase!-machine.normalizedTime)*motion(pose).time:dt;
    machine.update(delta);
-   if(biped&&pose==='walk')stride(dt,cue);
+   const gait=biped&&pose==='walk'?stride(dt,cue):undefined;
    if(kind==='hero')anticipate(pose,cue,dt);
    if(biped&&cue.recoil){
      leanBack('spine',-14*cue.recoil);
@@ -589,7 +594,7 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      leanBack('armL',-16*cue.recoil);
    }
    elapsed+=dt;
-   secondary(pose,cue.phase??machine.normalizedTime,elapsed,dt,cue,wet);
+   secondary(pose,cue.phase??machine.normalizedTime,elapsed,dt,cue,wet,gait);
    if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
    const ownsCostume=Boolean(costume && costume.scene.parent===root);
    if(ownsCostume)dress();

@@ -6,6 +6,7 @@ export interface TurnPreview {
   piece: number;
   board: Board;
   trace: Trace;
+  extinguished: readonly number[];
   key?: string;
 }
 
@@ -135,7 +136,11 @@ export function createTurnHold(game: PlayGame, allowed: (cell:number) => boolean
     if (p.preview || p.age < .30) return;
     const board = applyAction(currentLevel(),p.board,{kind:'rotate',piece:p.piece});
     if (!board) { cancel(); return; }
-    p.preview = {piece:p.piece,board,trace:trace(currentLevel(),board),key};
+    // One trial can open a new crystal and cut light to a different one.
+    // Compare receivers by cell rather than comparing totals.
+    const trial = trace(currentLevel(),board);
+    const extinguished = state.trace.lit.filter(cell=>!trial.lit.includes(cell));
+    p.preview = {piece:p.piece,board,trace:trial,extinguished,key};
     if (typeof p.source !== 'string') spent.add(p.source);
     cue(true);
   }

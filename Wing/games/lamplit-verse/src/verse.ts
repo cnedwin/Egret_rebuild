@@ -165,3 +165,9 @@ export function* legalLines(hand: readonly string[], requiredFirst?: string, edi
   }
   yield* append(pin + 1);
 }
+
+/** The brush extends the booked score only as far as the current target. No ink means no playable line. */
+export function forecastInk(score:number,target:number,line:number) {
+  if (line<=0 || score>=target || target<=0) return null;
+  return {from:score/target, to:Math.min(1,(score+line)/target), qualifies:score+line>=target};
+}

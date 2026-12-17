@@ -301,3 +301,28 @@ test('replacing the mirror during a hold removes its copper fittings without cha
   assert.equal(d.commits(),1);
   d.turns.dispose();
 });
+
+test('试光先显示将熄灭的晶体，滑出撤回不扣步，确认和撤销都沿用真实光路',()=>{
+  const d=desk('17',2),finger={};
+  assert.deepEqual(state.trace.lit,[27]);
+  d.send('begin',finger);
+  d.step(.35);
+  assert.deepEqual(d.turns.preview()?.extinguished,[27]);
+  assert.deepEqual(state.trace.lit,[27]);
+  d.send('move',finger,65);
+  d.send('end',finger,65);
+  d.step(.02);
+  assert.equal(d.turns.preview(),undefined);
+  assert.equal(state.moves,0);
+  const again={};
+  d.send('begin',again);
+  d.step(.35);
+  d.send('end',again);
+  d.send('tap',again);
+  d.step(.02);
+  assert.equal(d.commits(),1);
+  assert.deepEqual(state.trace.lit,[]);
+  undo();
+  d.step(.02);
+  assert.deepEqual(state.trace.lit,[27]);
+});

@@ -1,3 +1,4 @@
+import { keeperOffsetX } from './resident-motion.ts';
 import { signalStall } from './scenes/street.ts';
 import { liftLid } from './scenes/steamer.ts';
 import { playScore } from './score.ts';
@@ -22,10 +23,10 @@ export function prepareSound(game:PlayGame,data:MarketData):void {
   for(const {id,recipe} of data.sounds) game.sfx.define(id,recipe);
 }
 
-export function flyCoins(game:PlayGame, wing:WingContext, gold:number, x:number, y:number, destination=GOLD_POINT):void {
+export function flyCoins(game:PlayGame, wing:WingContext, gold:number, x:number, y:number, destination=GOLD_POINT, rise=22):void {
   if (gold<=0) return;
   game.sfx.play('coin');
-  wing.juice.popup(x,y,'+'+gold,{color:0xffce68,size:18,rise:22});
+  wing.juice.popup(x,y,'+'+gold,{color:0xffce68,size:18,rise});
   if(game.reducedMotion || wing.settings.values.calm)return;
   const count=Math.min(4,gold);
   const seconds=feel('coinFlight');
@@ -111,6 +112,8 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       const stall=data.street.stalls.find(s=>s.id===result.stall);
       if(stall && wing.scenes.current==='market' && !calm){
         signalStall(game,stall.id);
+        const keeper=stall.id===data.keeper.preferredStall;
+        const rimX=stall.x+(keeper?keeperOffsetX+16:0), rimY=50+stall.y-(keeper?12:3);
         // Only animate the squares the ticket actually took. The handoff,
         // payment and save are already complete if a page opens mid-flight.
         for(const [i,{cell,item}] of (result.served??[]).slice(0,4).entries()){
@@ -119,9 +122,9 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
             ...start,layer:game.ui,width:45,height:42,fallbackDraw:()=>{}
           });
           plate.touchEnabled=false;
-          game.tween(plate).wait(.032*i)
-            .to({x:(start.x+stall.x)/2+18*(i%2?1:-1),y:start.y-(start.y-stall.y-30)*.64},.14,'quadOut')
-            .to({x:stall.x-10,y:50+stall.y-5,scaleX:.36,scaleY:.36,alpha:.65},.12,'quadIn')
+          game.tween(plate).wait(.022*i)
+            .to({x:(start.x+rimX)/2+18*(i%2?1:-1),y:start.y-(start.y-rimY)*.64},.10,'quadOut')
+            .to({x:rimX,y:rimY,scaleX:.22,scaleY:.22,alpha:.55},.082,'quadIn')
             .call(()=>{
               if(plate.isDisposed)return;
               game.remove(plate);
@@ -129,8 +132,17 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
             });
         }
       }
-      flyCoins(game,wing,result.gold || 0,348,153);
-      wing.juice.popup(224,166,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0x98dfb6,size:15,rise:calm?0:16});
+      // Keep the lantern announcement above both rewards throughout the tween.
+      // Wing treats a zero rise as the default 42-pixel lift, even in calm mode.
+      const rise=calm?8:14;
+      const level=result.levelsGained?.at(-1);
+      if(level!==undefined){
+        const unlocks=(result.unlockedChains??[]).map(id=>data.chains[id][wing.language]);
+        const lights=wing.text('marketLights',{n:level})+(unlocks.length?' · '+unlocks.join(' / '):'');
+        wing.juice.popup(225,135,lights,{color:0xffe5a1,size:16,rise});
+      }
+      flyCoins(game,wing,result.gold || 0,348,158,GOLD_POINT,rise);
+      wing.juice.popup(225,160,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0x98dfb6,size:15,rise});
       break;
     }
     case 'selectOrder': case 'selectChain': case 'guide': game.sfx.play('tap'); break;

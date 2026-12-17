@@ -62,9 +62,11 @@ export interface Input {
   arrange?: { col:number; row:number; rotate?:boolean };
   drop?:boolean;
 }
+export type TakeSource = Readonly<Pick<Crate, 'id' | 'kind' | 'x' | 'z' | 'opened'>>;
 export interface SimEvent extends Spot {
   type: string;
   reach?:number;
+  takeSource?: TakeSource;
   id?: string;
   kind?: string;
 }

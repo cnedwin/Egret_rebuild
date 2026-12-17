@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { formButtons,dodgePrompt,recoveryPrompt,ultimateInput,projectGuide,moveFromCamera } from '../src/actionBindings.ts';
+import { duelKey,formButtons,dodgePrompt,recoveryPrompt,ultimateInput,projectGuide,moveFromCamera } from '../src/actionBindings.ts';
 import {guidedStep,primaryAction} from '../src/duelGuide.ts';
 import {lockCamera} from '../src/lockCamera.ts';
 import {catalog} from '../src/data.ts';
@@ -100,4 +100,11 @@ test('同一收势按剑路射程选轻或重，提示随键盘、手柄、触�
             assert.deepEqual(prompts,expected);
         }
     }
+});
+
+test('combat legends follow the device and name the separate ultimate binding', () => {
+    const actions = ['light', 'heavy', 'guard', 'dodge', 'ultimate'] as const;
+    assert.deepEqual(actions.map(action => duelKey('keyboard', action)), ['J', 'K', 'L', 'Space', 'U']);
+    assert.deepEqual(actions.map(action => duelKey('gamepad', action)), ['X', 'Y', 'LB', 'B', 'RB']);
+    assert.ok(actions.every(action => duelKey('touch', action) === ''));
 });

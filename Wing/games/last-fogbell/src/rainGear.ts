@@ -1,5 +1,7 @@
 import { Object3D } from '@egret/3d';
 import { defineModel } from './kit/model3d.ts';
+import { bundle } from './models.ts';
+import type { SalvagePose } from './sim/presentation.ts';
 import { ease, joint, piping, shell, unit } from './quayForm.ts';
 
 // 潮线以下的布料偏黑褐，迎雨面偏橘红。帽沿、卷口包、摆动的黄领从上方也各占一块。
@@ -164,7 +166,33 @@ function strideLeg(parent:Object3D,s:number){
 
 export interface RainPose {
   dt:number; time:number; across:number; along:number; angle:number; load:number;
-  search:number; crouch:boolean; roll:number; tow:boolean; lift:number; bob:number; reduced:boolean;
+  salvage?:SalvagePose; crouch:boolean; roll:number; tow:boolean; lift:number; bob:number; reduced:boolean;
+}
+
+// Reuse the strapped ground bundle. Its origin is the sole, so the glove
+// carries its middle until the two brass bands seat across the dry roll.
+function packCargo(casework:Object3D,free:Object3D){
+  const hand=[0,0,0],grip=[-.105,-.605,.192];
+  let parcel:Object3D|undefined;
+  return (load:number,stow:number,tuck:number)=>{
+    if(!load){
+      if(parcel)parcel.visible=false;
+      return;
+    }
+    parcel??=joint(casework,bundle);
+    parcel.visible=true;
+    const size=.73+.26*load,seat=ease((stow-.46)/.23);
+    // The soft wrap folds into the frame as the back hits the wet boards.
+    parcel.setScale(size,size*(1-.56*tuck),size*(1-.32*tuck));
+    if(seat<1){
+      free.localToWorld(hand,grip);
+      casework.worldToLocal(hand,hand);
+    }
+    const loose=1-seat;
+    parcel.setPosition((hand[0]-.06)*loose-.18*seat,(hand[1]-.21*size)*loose+.19*seat-.20*tuck,
+      hand[2]*loose-.19*seat+.13*tuck);
+    parcel.setRotation(-.18*seat,.67*loose,-.38*loose-.095*seat);
+  };
 }
 
 export function makeFoldlamp(){
@@ -174,7 +202,10 @@ export function makeFoldlamp(){
   const free=joint(trunk,sleeve,-.312,1.179-beltY,.015);
   const lamp=joint(trunk,lightArm,.306,1.164-beltY,.012);
   const left=strideLeg(base,-1),right=strideLeg(base,1);
+  const carry=packCargo(casework,free);
+  const contact=[0,0,0],point=[0,0,0],elbowAxis=[1,0,0];
   let phase=0,walk=0,lag=0,previous=0,lean=0,lastX=0,lastZ=0;
+  let ready=0;
   function pose(p:RainPose){
     const speed=Math.hypot(p.across,p.along), carrying=unit(p.load);
     const tuck=Math.sin(Math.PI*p.roll),active=p.roll===0 && !p.tow && !p.lift;
@@ -188,12 +219,40 @@ export function makeFoldlamp(){
     lag=Math.max(-.43,Math.min(.43,lag));
     lean+=(carrying-lean)*follow;
     const wave=Math.cos(phase),step=Math.sin(phase),breath=Math.sin(p.time*2.24)*motion;
-    const work=Math.sin(Math.PI*unit(p.search)),brace=p.tow?1:0;
+    const {target,search=0,stow=1}=p.salvage??{};
+    const brace=p.tow?1:0, lifting=stow<1;
+    // Brace first, feel across the pan, then rise into the left shoulder.
+    // Pressing search never pre-empts the player's aim or claims the cargo.
+    ready+=(Number(!!target && !lifting)-ready)*follow;
+    if(ready<.001 || !active)ready=0;
+    const probe=p.reduced && search>0 ? 1 : ease(search/.32);
+    const sweep=motion*Math.sin(2*Math.PI*search)*probe;
+    const lift=ease((stow-.09)/.48),release=ease((stow-.68)/.32);
+    const impact=ease((stow-.51)/.16)*(1-ease((stow-.67)/.33));
+    const work=lifting?1-lift:Math.max(.28*ready,probe);
+    let bearing=0, side=0, forward=0;
+    if(target && work){
+      // Track the pan until the glove closes. Once lifted, the grip turns
+      // with the player, even on an immediate about-face toward the ferry.
+      if(!lifting || stow===0){
+        const waistHigh=target.kind==='drawer' || target.kind==='strongbox';
+        const height=target.kind==='locker' ? 1.16 : waistHigh ? .99 : .51;
+        point[0]=target.x;
+        point[1]=target.opened ? height*.77 : height;
+        point[2]=target.z;
+        node.worldToLocal(contact,point);
+      }
+      const span=Math.max(.4,Math.hypot(contact[0],contact[2]));
+      side=contact[0]/span;
+      forward=contact[2]/span;
+      bearing=Math.atan2(side,Math.max(.32,forward));
+    }
     const gait=walk*(p.reduced?.5:1)*(p.crouch?.67:1);
     const travel=wave*gait*.283, pad=.169*gait;
-    const y=beltY-.035*lean-.065*(p.crouch?1:0)-.068*work-.102*tuck-.061*brace
+    const y=beltY-.035*lean-.065*(p.crouch?1:0)-.146*work-.102*tuck-.061*brace-.078*impact
       -.039*gait*step*step+.008*breath;
-    const sway=.045*gait*step;
+    const sway=.045*gait*step+(.108+.15*side)*work-.058*impact;
+    const shift=.21*work*forward;
     // 以腰为翻滚中心。升降和抓缆仍完全交给街景根节点。
     // 帽檐着地时垫肩，背架擦过甲板时压低重心，随后用靴跟接回站姿。
     const brim=ease((p.roll-.23)/.11)*ease((.535-p.roll)/.115);
@@ -201,17 +260,42 @@ export function makeFoldlamp(){
     pivot.setPosition(0,.87+.119*brim-.213*back,0);
     pivot.setRotation(p.roll*2*Math.PI,0,0);
     base.setPosition(0,-.87-p.bob,0);
-    left(y,sway,-lastX*travel,-lastZ*travel,pad*Math.max(0,step)**2+.175*tuck);
-    right(y,sway,lastX*travel,lastZ*travel,pad*Math.max(0,-step)**2+.207*tuck);
-    const pitch=.061+.121*lean+.096*gait+.228*work+.11*Number(p.crouch)+.31*tuck;
-    trunk.setPosition(sway,y,0);
-    trunk.setRotation(pitch,.107*gait*wave-.38*lag,-.067*gait*step+.18*lag);
-    head.setRotation(-.66*pitch+.28*work+.017*breath,.46*lag-.078*gait*wave,.03*gait*step);
-    casework.setPosition(0,1.146-beltY-.033*lean+.026*gait*Math.sin(phase*2-.72),-.322-.025*lean);
-    casework.setRotation(-.087-.09*lean+.068*gait*wave,-.27*lag,.062*gait*Math.cos(phase-.42));
+    left(y,sway,-lastX*travel,-lastZ*travel-shift,pad*Math.max(0,step)**2+.175*tuck);
+    right(y,sway,lastX*travel,lastZ*travel-shift,pad*Math.max(0,-step)**2+.207*tuck);
+    const pitch=.061+.121*lean+.096*gait+(.07+.32*forward)*work+.11*Number(p.crouch)+.31*tuck+.13*impact;
+    const twist=.85*bearing*work+.13*sweep;
+    trunk.setPosition(sway,y,shift);
+    trunk.setRotation(pitch,.107*gait*wave-.38*lag+twist,-.067*gait*step+.18*lag-.22*work+.14*impact);
+    head.setRotation(-.66*pitch+.45*work+.017*breath,.46*lag-.078*gait*wave+.34*bearing*work,.03*gait*step);
+    casework.setPosition(0,1.146-beltY-.033*lean+.026*gait*Math.sin(phase*2-.72)-.105*impact,
+      -.322-.025*lean-.055*impact);
+    casework.setRotation(-.087-.09*lean+.068*gait*wave+.16*impact,-.27*lag,
+      .062*gait*Math.cos(phase-.42)+.19*impact);
     knot.setRotation(.18+.57*gait+.112*breath+.178*gait*wave,-lag,.13*step*gait);
-    free.setRotation(-.07+.64*gait*wave-1.07*work-.38*brace-.65*tuck,0,-.105-.12*gait);
-    lamp.setRotation(-.71*pitch+.045*gait*step+.285*work+.56*tuck,-.071*gait*wave,.075);
+    const swing=-.07+.64*gait*wave-.38*brace-.65*tuck;
+    if(work || lifting){
+      // Aim the sleeved arm in shoulder space. Leave the legs on their real
+      // stride even when the player turns away during the transfer.
+      let yaw=0,reach=-1.19;
+      if(target && work){
+        node.localToWorld(point,contact);
+        trunk.worldToLocal(point,point);
+        const dx=point[0]-free.position[0],dz=point[2]-free.position[2];
+        const span=Math.max(.64,Math.hypot(dx,dz));
+        yaw=Math.atan2(dx,dz)+.16+.24*sweep;
+        // Take the left arc around the coat for a drawer behind the player.
+        if(yaw>Math.PI*.76)yaw-=Math.PI*2;
+        reach=-1.26-Math.asin(Math.max(-.82,Math.min(.82,(point[1]-free.position[1])/span)));
+      }
+      const hook=lifting ? lift*(1-release) : 0;
+      const walkBlend=1-work-hook;
+      const arc=.32*Math.sin(lift*Math.PI);
+      free.setRotation(0,yaw*work-2.93*hook,(-.105-.12*gait)*walkBlend);
+      free.rotateOnAxis(elbowAxis,swing*walkBlend+reach*work-1.8*hook-arc);
+    }else free.setRotation(swing,0,-.105-.12*gait);
+    lamp.setRotation(-.71*pitch+.045*gait*step+.285*work+.56*tuck,-.071*gait*wave-twist,.075);
+    const onBack=ease((p.roll-.36)/.14)*ease((.83-p.roll)/.13);
+    carry(carrying,stow,onBack);
   }
   return {node,pose};
 }

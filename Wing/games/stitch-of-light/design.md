@@ -270,6 +270,10 @@ Raising the curtain, lifting the tassel, the lamp going out, the first-scene tut
 
 ## Acceptance
 
+- 【起手】Cycle through the three puppets. Compare headpieces, joints and rods against the paper. Start a new run with Tassel Needle.
+- 【回应】In Drying Alley move right, jump with Space and Slip with L. Check that the moving limbs and rods leave the landing visible.
+- 【余韵】Land and swing J at empty air. Step close and alternate J and K. Only a hit should produce the enemy reaction, damage and scraps. Check the cut edges as the puppet settles.
+
 Each item is checked from a screen that can be operated, and the following true values are reported every frame through `wing.state`. `levelResult` records whether the scene is being played, cleared or lost. A clear along the way sends `level_win`; the whole play's `outcome` stays `playing` until the Sky Terrace is cleared and the city's final curtain is revealed, and only then reports `won`. A hero out of vitality reports `lost`, and returns to `playing` after pressing replay. Also reported are the scene number, the current vitality, the actual damage taken, the lamp energy, the boss's health, the highest open scene and whether the whole play has taken its bow; while paused every value holds still. `wing.emitEvent` marks hits, misses, wins and losses, and milestones. Below are the production and test targets.
 
 |System|What the player does and can see|Which rule value to check|

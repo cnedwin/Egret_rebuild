@@ -465,6 +465,17 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       const r = pitch * .38;
       if (preview && lit && !state.trace.lit.includes(target.cell)) {
         brackets(g,p.x,p.y,pitch*.42,0xffefb9,.97);
+      } else if (preview?.extinguished.includes(target.cell)) {
+        // Two retreating rays leave a break in the old crystal's colour.
+        // Keep the centre free for the colours that will still reach it.
+        for (const side of [-1,1]) {
+          const tip = {x:p.x + side*r*.93, y:p.y - r*.97};
+          const end = {x:p.x + side*r*.54, y:p.y - r*.58};
+          stroke(g,end,tip,5,0x10203b,.98);
+          stroke(g,end,tip,2.5,color,.98);
+          const h = pitch*.048;
+          stroke(g,{x:end.x-side*h,y:end.y-h},{x:end.x+side*h,y:end.y+h},3,0xffad85,1);
+        }
       }
       if (lit && !game.reducedMotion && wonAt >= 0 && wonAt < .24) {
         const phase = wonAt / .24;

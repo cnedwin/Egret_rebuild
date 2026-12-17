@@ -15,7 +15,7 @@ import { journeySlot, savedJourney } from '../stage.ts';
 import { bondHint, castReadout, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
 import { confirmingJourney, lanternTheme } from './interface.ts';
 import { MatchFlow } from './match-flow.ts';
-import { paidAt } from './relay.ts';
+import { handSlot, paidAt, turnHand } from './relay.ts';
 import { nightWatch } from './night-watch.ts';
 import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX } from './board-view.ts';
 
@@ -47,6 +47,8 @@ class Arena {
   private lamps:Sprite[]=[];
   private ribbons: Sprite;
   private handLayer: Sprite;
+  private handTiles: Sprite[] = [];
+  private newlyFunded = -1;
   private ui: Sprite;
   private flow: MatchFlow;
   private cover?: ReturnType<typeof nightWatch>;
@@ -408,14 +410,8 @@ class Arena {
       bottom=[result.fee,reason || result.extras,reason?'':modifiers || hint].filter(Boolean).join('  ·  ');
       if(this.charge) bottom=[result.fee,w.text('swapArrow'),result.extras].filter(Boolean).join(' · ');
       if(!reason && !p.missing) {
-        for(const [i,after] of [preview.actor,preview.target].entries()) {
-          const before=i?state.foe:state.player;
-          if(after.hp>=before.hp) continue;
-          const loss=this.previewBars[i];
-          loss.x=this.hpBars[i].x+98*after.hp/before.maxHp;
-          loss.scaleX=(before.hp-after.hp)/before.maxHp;
-          loss.visible=true;
-        }
+        this.showLoss(0,preview.actor.hp);
+        this.showLoss(1,preview.target.hp);
       }
     } else if(active==='foe') {
       const entry=this.intents[0],c=entry && cardOf(entry.id);
@@ -512,6 +508,8 @@ class Arena {
     return canPlay(this.selectedCard)?'':this.w.text('noTarget');
   }
   private renderHand() {
+    // Keep the paid print in its old slot until the cast reaches the other side.
+    if(this.flow.paying) return;
     const {g,w} = this;
     const row = this.row('player');
     const ids = row.hand, available = row.energy;
@@ -522,6 +520,9 @@ class Arena {
       this.fundedPreview,this.selectedCard,this.tutorial?.type==='play' ? this.tutorial.index : -1].join('|');
     if (stamp === this.handStamp) return;
     this.handStamp = stamp;
+    const funded=this.newlyFunded;
+    this.newlyFunded=-1;
+    this.handTiles=[];
     g.remove(this.handLayer);
     this.handLayer = g.sprite(undefined, this.ui);
     this.handLayer.y=168;
@@ -542,25 +543,37 @@ class Arena {
       }
       return;
     }
-    const stride = Math.min(88, 420 / Math.max(1, ids.length));
-    const cw = Math.min(80, stride - 6);
-    const origin = 225 - stride * (ids.length - 1) / 2;
     ids.forEach((id, i) => {
       const c = cardOf(id); if (!c) return;
-      const x=origin+i*stride;
+      const {x,width:cw}=handSlot(ids.length,i);
       const p=state.player.hand[i]===id ? previewCard(i,'player') : null;
       const ready=!!p && available[c.elem]>=p.cost && canPlay(i);
       const chosen=this.selectedCard===i;
       const taught=this.selectedCard<0 && this.tutorial?.type==='play' && this.tutorial.index===i && ready;
       const active=chosen || taught;
       const color=elementRules[c.elem].color;
+      const spark=ready && id==='spark' && c.elem===0;
       const border=active?0xffe09a:ready?color:0x466577;
       const tile=g.sprite(gr=>{
-        gr.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e).drawRoundRect(-cw/2,0,cw,70,7).endFill()
-          .lineStyle(active?2.5:1.2,border).drawRoundRect(-cw/2,0,cw,70,7);
+        if(spark) {
+          // Lacquer under the print, with two brass petals folded around the foot.
+          gr.beginLinearGradientFill(0,29,0,70,[
+            {offset:0,color:chosen?0xfff1bb:0x9c3020,alpha:1},
+            {offset:1,color:chosen?0xffc056:0x481420,alpha:1}
+          ]).drawRoundRect(-cw/2,0,cw,70,7).endFill();
+          for(const sign of [-1,1]){
+            const edge=sign*cw/2;
+            gr.beginFill(chosen?0x93291a:0xffbe54)
+              .moveTo(edge,45).curveTo(edge-sign*2,61,edge-sign*15,68)
+              .lineTo(edge-sign*4,67).lineTo(edge,62).lineTo(edge,45).endFill();
+          }
+        } else gr.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e).drawRoundRect(-cw/2,0,cw,70,7).endFill();
+        gr.lineStyle(active?2.5:1.2,border).drawRoundRect(-cw/2,0,cw,70,7);
         if(active) gr.lineStyle(0).beginFill(border).moveTo(-6,70).lineTo(6,70).lineTo(0,75).lineTo(-6,70).endFill();
       },this.handLayer);
       tile.x=x; tile.y=0;
+      this.handTiles[i]=tile;
+      if(i===funded)this.flow.fund(c.elem,paidAt(ids.length,i),tile);
       if(taught && !g.reducedMotion) {
         const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6),tile);
         g.tween(crest).to({scaleX:1.08,scaleY:1.04,alpha:0},.38,'quadOut');
@@ -600,13 +613,30 @@ class Arena {
       const fg=chosen?ink:ready?paper:0xc2ced1;
       this.fit(this.caption(name,0,41,16,fg,'center',tile,true),cw-7);
       const value=p && available[c.elem]<cost ? available[c.elem]+'/'+cost : estimate;
-      this.fit(this.caption(value,0,59,16,chosen?ink:ready?color:0xb5c7d1,'center',tile,true),cw-6);
+      this.fit(this.caption(value,0,59,16,chosen?ink:spark?0xffe18e:ready?color:0xb5c7d1,'center',tile,true),cw-6);
       g.onTap(tile,()=>{
         if(!this.cover && !this.busy && !this.drag && state.active==='player' && !this.w.pause.paused && !g.asking) this.chooseCard(i);
       },{name:accessible});
     });
   }
-  private render() { this.updateHud(); this.renderHand(); }
+  private showLoss(i:0|1,after:number) {
+    const bar=this.hpBars[i],loss=this.previewBars[i];
+    const end=after/(i?state.foe:state.player).maxHp;
+    loss.visible=bar.scaleX>end;
+    if(!loss.visible)return;
+    loss.x=bar.x+98*end;
+    loss.scaleX=bar.scaleX-end;
+  }
+  private render() {
+    this.updateHud();
+    this.renderHand();
+    // Keep the promised slice gold through the wind-up. Its outer edge follows
+    // the live bar on each hit, including split damage and a counterattack.
+    if(this.pendingVitals && this.pendingRow?.side==='player'){
+      this.showLoss(0,state.player.hp);
+      this.showLoss(1,state.foe.hp);
+    }
+  }
   private goto(id: string) {
     this.scenePending = true;
     void this.ready().then(() => {
@@ -706,7 +736,7 @@ class Arena {
           else {row.hand.push(id); row.tempHand.push(true);}
           this.flyCard(id,actor,from.x,from.y,full);
         }
-        if(funded>=0)this.flow.fund(cardOf(row.hand[funded])!.elem,paidAt(row.hand.length,funded));
+        this.newlyFunded=funded;
         if(wave.drops?.length) {
           const names=wave.drops.map(id=>getName(cardOf(id),w,'hand'));
           this.lastGain+=(w.language==='en'?'   ·   Draw ':'   ·   落牌 ')+names.join(' / ');
@@ -745,7 +775,10 @@ class Arena {
           g.shake(value>=6?4:2,.13);
           if(value>=6) g.hitStop(value>=10?.05:.025);
         }
-        popup('−'+value,linkedHit && !g.reducedMotion?0xffe09b:paper,134,linkedHit && !g.reducedMotion?39:23);
+        // A small fire hit fits above the tongs, clear of the changing HP readout.
+        if(side==='foe' && elem===0 && !linkedHit && value<10){
+          w.juice.popup(365,60,'−'+value,{color:paper,size:23,rise:11});
+        } else popup('−'+value,linkedHit && !g.reducedMotion?0xffe09b:paper,134,linkedHit && !g.reducedMotion?39:23);
         w.emitEvent('hit',w.text('damage')+' '+value);
         break;
       case 'absorb':
@@ -892,7 +925,9 @@ class Arena {
     if(result.generationFrom!==null || result.preview.overcoming || result.preview.chain || result.preview.sameOrigin) {
       this.enqueue(.12,()=>this.showLink(actor,result.preview,result.generationFrom));
     } else this.timeLeft=.25;
-    this.flow.cast(actor,card.elem,fee,card.kind==='attack',this.timeLeft===.14 ? .26 : .25);
+    const hand=actor==='player' && !g.reducedMotion && !(w.autoplay && g.timeScale>=8) && this.handTiles[index]
+      ? {fold:turnHand(this.handTiles,index,before.hand.length),wick:this.actors.wick} : undefined;
+    this.flow.cast(actor,card.elem,fee,card.kind==='attack',this.timeLeft===.14 ? .26 : .25,hand);
     for(const item of result.effects) {
       if(item.kind==='shift') {
         this.enqueue(.23,()=>{cue(g,'shift');this.board.convert(targets??[],converted);});
@@ -1127,13 +1162,13 @@ class Arena {
   }
   update(dt: number) {
     this.t+=dt;
-    this.flow.step(dt);
     const realDt=dt/Math.max(.01,this.g.timeScale);
     if(state.levelSeconds!==null && currentScene()==='battle' && !this.w.pause.paused && !this.scenePending) {
       state.levelSeconds+=realDt;
     }
     this.lights.step(realDt);
     this.actors.step(this.lights.finale && !this.g.reducedMotion ? realDt*.53 : dt);
+    this.flow.step(dt);
     if(this.scenePending) return;
     if(this.cover){
       this.cover.update(this.t,!this.busy && !this.w.pause.paused && !confirmingJourney() && !this.g.asking);

@@ -8,7 +8,7 @@ import { currentStage, currentEncounter, currentHost, currentPlayLimit, discardS
 import { checkpoint, ensureDesk, finishReceipt, isChangingScene, navigate, tutorialComplete } from '../session.ts';
 import { music, sfx } from '../sound.ts';
 import { state, type Bill } from '../state.ts';
-import { craftContribution, patternStats } from '../verse.ts';
+import { craftContribution, forecastInk, patternStats } from '../verse.ts';
 import { text } from '../words.ts';
 import { createScoreShow, prepareScoreShow } from './score-show.ts';
 import { fitLine } from './chapter-paper.ts';
@@ -50,6 +50,8 @@ class Desk {
   drafts: { id:string, x:number, y:number, node:Sprite, stopDrag:()=>void }[] = [];
   draftNotes:PlayText[]=[];
   score: PlayText;
+  private seatDigits?: Awaited<ReturnType<typeof prepareScoreShow>>;
+  private visibleScore=0;
   fee: PlayText;
   pattern: PlayText;
   forecast: PlayText;
@@ -60,6 +62,7 @@ class Desk {
   private hint?: ReturnType<PlayGame['hints']>;
   buttons: {play:WingUiButton,discard:WingUiButton};
   meter: Sprite;
+  brush: Sprite;
   focusMark: Sprite;
   focus?: Piece;
   hovering?: Piece;
@@ -111,6 +114,8 @@ class Desk {
     game.rect(225,101,420,2,hair,layer);
     this.meter=game.rect(15,101,420,2,gold,layer);
     this.meter.anchorOffsetX=-210;
+    this.brush=game.sprite(undefined,layer);
+    this.brush.touchEnabled=false;
     this.hero=game.sprite(undefined,layer);
     this.hostMount=game.sprite(undefined,this.hero);
     this.hostMount.x=379;this.hostMount.y=152;
@@ -183,7 +188,10 @@ class Desk {
     canvas.addEventListener('pointermove',mouseKind);
     canvas.addEventListener('pointerdown',mouseKind);
     canvas.addEventListener('pointerleave',leave);
+    let closed=false;
     paperSceneScope(game).use({dispose:()=>{
+      closed=true;
+      this.seatDigits?.dispose();
       this.hint?.dispose();
       this.stopRecital();
       this.show?.dispose();
@@ -199,7 +207,9 @@ class Desk {
     music(game,encounter.hasEdict?'host':'table');
     sfx(game,'deal');
     this.refresh();
-    void prepareScoreShow(game,wing).catch(()=>{/* The score show supplies live fallback text while its page is unavailable. */});
+    void prepareScoreShow(game,wing,layer,this.score,()=>this.visibleScore,()=>closed)
+      .then(digits=>{if(closed) digits?.dispose(); else this.seatDigits=digits;})
+      .catch(()=>{/* Keep the text fallback if the glyph page was unavailable. */});
   }
 
   /** The editable slot plays one action per reading. Its enclosing mount carries
@@ -337,8 +347,12 @@ class Desk {
   }
 
   setScore(n:number) {
-    this.score.text=String(n);
-    this.score.size=n>9999?23:n>999?28:35;
+    this.visibleScore=n;
+    if(this.seatDigits) this.seatDigits.update(n);
+    else {
+      this.score.text=String(n);
+      this.score.size=n>9999?23:n>999?28:35;
+    }
     this.meter.scaleX=Math.max(.001,Math.min(1,n/state.target));
   }
 
@@ -352,9 +366,30 @@ class Desk {
     squeeze(this.stock,this.stock.text,310,15);
   }
 
+  // Keep the earned gold line in place while the player moves the seals.
+  // The proposed span follows the trial receipt and vanishes as scoring starts.
+  private traceLine(proposal:Bill|null) {
+    const p=this.brush.graphics.clear();
+    const line=forecastInk(state.score,state.target,state.playsLeft?proposal?.total??0:0);
+    if (!line) return;
+    const x=15+420*line.from,end=15+420*line.to;
+    const color=line.qualifies?0xffce74:0x91d9ca;
+    p.beginFill(color,.55).drawRect(x,97,end-x,3).endFill();
+    p.beginFill(color,.96).drawRect(x,99,end-x,1).endFill();
+    if (line.qualifies) {
+      // Vermilion chop at the end of the rule, away from the host portrait.
+      p.beginFill(0xa13a26).drawRoundRect(419,84,16,16,3).endFill();
+      p.lineStyle(1,0xffde9f).drawRoundRect(420,85,14,14,2);
+      p.lineStyle(2,0xffefca).moveTo(423,92).lineTo(426,95).lineTo(432,89);
+    } else {
+      p.lineStyle(2,color).moveTo(end,94).lineTo(end,101);
+    }
+  }
+
   updateHero() {
     this.describePiece(this.hovering??this.focus);
     const proposed=preview();
+    this.traceLine(proposed);
     if(proposed) {
       this.pattern.text=localized(data.patterns.find(p=>p.id===proposed.patternId)!,this.wing);
       this.forecast.text=this.wing.text('desk_preview',{b:proposed.base,m:proposed.multiplier,n:proposed.total});
@@ -481,6 +516,7 @@ class Desk {
     if(state.seatOutcome!=='playing') finishReceipt(this.wing);
     this.hovering=undefined;
     this.hero.visible=false;
+    this.traceLine(null);
     this.witness.visible=true;
     this.witness.addChild(this.hostMount);
     this.hostGesture(true);
@@ -495,7 +531,7 @@ class Desk {
       verse:localized(data.verses.find(row=>row.id===currentStage().verseId)!,this.wing),
       pattern:localized(data.patterns.find(p=>p.id===bill.patternId)!,this.wing),
       cardAnchors:this.drafts,sealAnchors:Array.from(this.seals.values(),p=>({id:p.id,x:p.point.x-(state.sealOrder.length<=2?39:0),y:p.point.y-(state.sealOrder.length<=2?0:10),node:p.node})),
-      onBeat:(subtotal:number)=>this.setScore(prior+subtotal),
+      onVisibleTotal:(total:number)=>this.setScore(total),
       onDone:()=>{
         this.show=undefined;
         this.witness.visible=false;
@@ -544,6 +580,7 @@ class Desk {
     this.describePiece(p);
     this.focusMark.x=index<0?p.point.x:sealPoint(index,order.length).x;
     this.comparison.visible=!!trial?.bill;
+    this.traceLine(trial?.bill??preview());
     this.pattern.visible=this.forecast.visible=!this.comparison.visible;
     this.branch.root.visible=this.branchFits && !this.comparison.visible;
     if(!trial?.bill || trial.delta===null)return;

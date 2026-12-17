@@ -12,8 +12,8 @@ const radians=180/Math.PI;
 /** A small static brush with a moving tangent. No new graphics paths during flight. */
 function stroke(g:PlayGame,layer:Sprite,color:number,from:Point,to:Point,bowX:number,bowY:number) {
   const tail=g.sprite(p=>brush(p,color),layer);
-  const dx=to.x-from.x,dy=to.y-from.y;
   return (f:number,size:number)=>{
+    const dx=to.x-from.x,dy=to.y-from.y;
     const arc=4*f*(1-f), slope=4-8*f;
     tail.x=from.x+dx*f+arc*bowX;
     tail.y=from.y+dy*f+arc*bowY;
@@ -27,9 +27,8 @@ function stroke(g:PlayGame,layer:Sprite,color:number,from:Point,to:Point,bowX:nu
 function reveal(g:PlayGame,layer:Sprite,elem:number,at:Point,size:number) {
   if(elem===0 || elem===1){
     const stamp=elem===0?lampFlower(g,layer):gateSeal(g,layer);
-    stamp.root.x=at.x;
-    stamp.root.y=at.y+size*12;
     return (u:number)=>{
+      stamp.root.x=at.x;
       const open=1-(1-unit(u*1.82))**3;
       stamp.unfold(open);
       stamp.root.alpha=unit(u*9)*unit((1-u)*2.6);
@@ -55,6 +54,8 @@ function reveal(g:PlayGame,layer:Sprite,elem:number,at:Point,size:number) {
 
 /** Each beat borrows existing game time. No callbacks into rules or the input queue. */
 export class MatchFlow {
+  private payment?:Sprite;
+  get paying() {return !!this.payment;}
   private pulses:{layer:Sprite; age:number; end:number; paint:Mark}[]=[];
   private g:PlayGame;
   private layout:BoardLayout;
@@ -72,6 +73,7 @@ export class MatchFlow {
       const p=this.pulses[j];
       p.age+=dt;
       if(p.layer.isDisposed || this.g.reducedMotion || p.age>=p.end){
+        if(p.layer===this.payment)this.payment=undefined;
         if(!p.layer.isDisposed)this.g.remove(p.layer);
         this.pulses.splice(j,1);
       }else p.paint(p.age);
@@ -137,31 +139,45 @@ export class MatchFlow {
   }
 
   /** Close the short circuit from the energy well into a newly funded fee stamp. */
-  fund(elem:number,to:Point){
+  fund(elem:number,to:Point,card:Sprite){
     this.beat(.143,layer=>{
+      // The bottom edge lifts as the stroke lands, then the paper seats itself.
+      this.g.tween(card).to({y:2,scaleY:.94},.046,'quadOut')
+        .to({y:-5,scaleY:1.035},.058,'quadOut').to({y:0,scaleY:1},.039,'quadOut');
       const well=energyWell(elem,false),color=elementRules[elem].color;
       const run=stroke(this.g,layer,color,{x:well.x-7,y:well.y},to,0,-10);
       const rim=this.g.sprite(p=>p.lineStyle(2.4,gold).drawRoundRect(-11,-12,38,24,6),layer);
-      rim.x=to.x;rim.y=to.y;
+      rim.x=to.x;
+      const rest=to.y;
       return age=>{
+        if(card.isDisposed){layer.visible=false;return;}
+        to.y=rest+card.y+15*(card.scaleY-1);
+        rim.y=to.y;
         run(unit(age/.082),.64);
         rim.alpha=Math.sin(Math.PI*unit((age-.056)/.087));
       };
     });
   }
 
-  cast(side:Side,elem:number,from:Point,attack:boolean,seconds:number){
+  cast(side:Side,elem:number,from:Point,attack:boolean,seconds:number,
+    hand?:{fold:Mark;wick:()=>Point|undefined}){
     const player=side==='player', color=elementRules[elem].color;
     const lamp={x:84,y:75},jaw={x:356,y:74};
     const start=player?lamp:jaw, end=player?jaw:lamp;
     this.beat(seconds,layer=>{
+      if(hand)this.payment=layer;
       const gather=stroke(this.g,layer,color,from,start,player?-19:18,-12);
       const lift=reveal(this.g,layer,elem,start,.65);
       // Follow the quiet rule under the intent heading, not the lines of type.
       const arc=attack?stroke(this.g,layer,color,start,end,0,-11):null;
       return age=>{
         const t=unit(age/seconds);
-        gather(unit(t/.42),.91);
+        if(hand){
+          hand.fold(t);
+          const wick=elem===0 ? hand.wick() : undefined;
+          if(wick)Object.assign(lamp,wick);
+        }
+        gather(hand?unit((t-.14)/.32):unit(t/.42),.91);
         lift(unit((t-.2)/.67));
         if(arc)arc(unit((t-.47)/.53),.72);
       };

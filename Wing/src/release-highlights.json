@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.3.0",
+    "points": [
+      {
+        "en": "Describe a game in a sentence. Check the first choice, its visible response and the next move in the plan for your new project.",
+        "zh": "用一句话描述游戏，在新工程的策划案里检查玩家的第一步、画面回应和接下来的选择。"
+      },
+      {
+        "en": "Compare earlier and current playtest shots in visual review. Wing flags mismatched views so a camera change is easier to spot.",
+        "zh": "视觉评审可以对照前后两次试玩画面。机位或采样帧对不上时，评审会标明差异。"
+      },
+      {
+        "en": "Read six different opponents on the ice. Parry the opening sweep, check your reach and step in for a counterattack.",
+        "zh": "《冰下还声》的六位守关者各有起手动作。格开横扫，看清距离再上前反击。"
+      },
+      {
+        "en": "Follow the riverbank through a drift in Kitewake. On WebGL2, a low-detail start can gain resolution without switching effects mid-race.",
+        "zh": "《霞渡放鸢》沿河岸漂移。WebGL2 低档起跑时，自动提高分辨率也能避免途中突然开启后期特效。"
+      },
+      {
+        "en": "Check the marked dishes before serving duplicate orders. Watch the market light up with the first three sales and return to the same stall.",
+        "zh": "《灯湾夜市》有多份同款菜时，出餐前就能看清要交哪一份。头三单逐一点亮船、塔和桥，重开还能回到原来的摊位。"
+      }
+    ]
+  },
+  {
     "version": "1.2.0",
     "points": [
       {
@@ -92,27 +117,6 @@
       {
         "en": "Keep typing while a save finishes. Track longer copies, backups and exports in a progress window.",
         "zh": "保存时可以继续输入，复制、备份和导出耗时较长时自动显示进度。"
-      }
-    ]
-  },
-  {
-    "version": "1.0.7",
-    "points": [
-      {
-        "en": "Start with a playable draft from one prompt or follow a guided workflow.",
-        "zh": "一句话生成可玩的初版，也可以分步制作。"
-      },
-      {
-        "en": "Replay inputs and check the final state in Echoes Beneath the Ice and Kitewake.",
-        "zh": "《冰下还声》和《霞渡放鸢》支持操作回放和终点状态检查。"
-      },
-      {
-        "en": "Mobile exports default to native RSDK projects. Offline H5 remains available.",
-        "zh": "移动端默认导出 RSDK 原生工程，也可选择离线 H5。"
-      },
-      {
-        "en": "Check camera framing during 3D playtests.",
-        "zh": "3D 试玩时可以检查镜头取景。"
       }
     ]
   }

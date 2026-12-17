@@ -23,9 +23,13 @@ function liveTicket(s:GameState,serial:number) {
 export function focusedTicket(s:GameState):Ticket|null {
   return liveTicket(s,s.order.ticket)??Object.values(s.ordersByStall)[0]??null
 }
-export function canDeliver(s:GameState,data:MarketData,ticket=s.order.ticket):boolean {
+/** Preview the same exact dishes consumed on confirmation. Never reserve stock across user actions. */
+export function deliveryCells(s:GameState,data:MarketData,ticket:number):number[]|null {
   const head=liveTicket(s,ticket)
-  return !!head && reserved(s,data,head)!==null
+  return head ? reserved(s,data,head) : null
+}
+export function canDeliver(s:GameState,data:MarketData,ticket=s.order.ticket):boolean {
+  return deliveryCells(s,data,ticket)!==null
 }
 export function deliver(s:GameState,data:MarketData,ticket:number):Result {
   const current=liveTicket(s,ticket)
