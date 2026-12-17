@@ -4,6 +4,7 @@ import { EgretError } from "./EgretError.js";
 import { recordVisualChange, releaseVisualReferences, VISUAL_STRUCTURE } from "./displayVisualState.js";
 import { engineOf } from "./engineAffinity.js";
 import { assertLive, childLists, nodes, parentOf, parents, roots, terminated } from "./displayNodeState.js";
+import { ended } from "./scopeHoldings.js";
 export {
   assertLive,
   childAtOf,
@@ -132,6 +133,8 @@ export function setNodeIndex(parent: DisplayObjectContainer, child: DisplayObjec
 
 export function terminateNode(node: DisplayObject): void {
   terminated.add(node);
+  // The one place a node becomes terminal: a scope that holds it lets go here and stays its owner. No callback runs.
+  ended(node);
   recordVisualChange(node, VISUAL_STRUCTURE);
   // A disposed node gives back the shape mask it took, and a disposed mask stops masking.
   releaseVisualReferences(node);

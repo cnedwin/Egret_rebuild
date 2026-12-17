@@ -1,6 +1,7 @@
 import { EgretError } from "./EgretError.js";
 import { commitBinding } from "./ownership.js";
 import type { EngineContext } from "./ownership.js";
+import { ended } from "./scopeHoldings.js";
 
 declare const LEASE_VALUE: unique symbol;
 const CREATION_TOKEN: unique symbol = Symbol("egret.assetLeaseFactory");
@@ -64,6 +65,8 @@ export class AssetLease<T> {
     const state = states.get(this);
     if (state === undefined || !state.active) return;
     state.active = false;
+    // A scope that holds this lease lets go before any callback, and stays its owner.
+    ended(this);
     const onRetired = state.onRetired;
     state.onRetired = undefined;
     onRetired?.();
@@ -76,6 +79,7 @@ export function revokeAssetLease(lease: AssetLease<unknown>): void {
   const state = states.get(lease);
   if (state === undefined || !state.active) return;
   state.active = false;
+  ended(lease);
   const onRetired = state.onRetired;
   state.onRetired = undefined;
   onRetired?.();
@@ -92,6 +96,12 @@ export function observeAssetLeaseRetirement(lease: unknown, onRetired: () => voi
 /** Runtime-private identity guard; proxies and lookalikes cannot supply entitlement. */
 export function isAssetLease(value: unknown): value is AssetLease<unknown> {
   return states.has(value as object);
+}
+
+/** Whether a value is a lease that was released or revoked: a scope that is given it has nothing to hold. */
+export function isReleasedAssetLease(value: unknown): boolean {
+  const state = states.get(value as object);
+  return state !== undefined && !state.active;
 }
 
 /** Read the manager-owned value, without overridable getters or descriptor callbacks. */
