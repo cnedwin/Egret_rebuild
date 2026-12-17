@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "tests/repository/tool-deletions.test.mjs",
+      "originRole": "First-party repository test. Every deletion call under tools/ with the reason it may delete, and the known violations reported apart. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/lib/owned-files.mjs",
+      "originRole": "First-party tool library. The record of the files a tool wrote into a folder it shares with its user, and the plan, refusals, claim and record of one run that it allows. Designed after the documented behaviour of package and build tools that keep a record of the files they installed; no third-party code was read or copied. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
