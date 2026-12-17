@@ -4,7 +4,7 @@
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
-**New in 1.3.1.** Describe a Bones character, rehearse its attack at game size and check a flagged pose beside the original. Keep the correction as a separate action without repainting the character.
+**New in 1.3.1.** Describe a Bones character, preview its attack before saving and check a flagged pose beside the original. Keep the correction as a separate action without repainting the character.
 
 **Try the twelve templates.** Start a fresh copy. In Echoes Beneath Ice, parry the oar and check the copper marks before you strike back. In Kitewake, follow the shore into a turn and watch the ribbons as you release a drift. At the night market, serve the dishes on the marked saucers. The first three orders light up the boat, pagoda and bridge. Your existing projects and saves stay in place.
 

@@ -7,8 +7,8 @@
         "zh": "用一句话描述龙骨角色和动作。即使没有匹配的预设，Wing 也能分层绘制角色并搭建骨架。"
       },
       {
-        "en": "Rehearse at game size before saving. Scrub to the strike and check the pose, reach and ground contact.",
-        "zh": "保存前按游戏中的实际大小预演，拖到出招瞬间检查姿势、攻击距离和落地位置。"
+        "en": "Rehearse the animation before saving. Scrub to the strike and check the pose, reach and ground contact.",
+        "zh": "保存前预演动作，拖到出招瞬间检查姿势、攻击距离和落地位置。"
       },
       {
         "en": "Preview eight poses before asking AI to check for blocked features, loose joints, floating feet and sudden changes in timing.",
