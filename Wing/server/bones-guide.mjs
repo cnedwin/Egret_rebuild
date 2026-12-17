@@ -149,15 +149,17 @@ export const bonesGuide = {
         prompt: 'Anticipate, nod twice and settle with feet planted.'
       },
       visual: {
+        inspect:
+          'For a full-body check add inspect:true to BOTH requests. No need to preselect the failing joint. The approved 8 poses include projected joint coordinates, occlusion estimates and a bounded list of existing keys. Report diagnosis.findings with frame, seconds, bone and reason. Treat unchanged as a final report, never retry automatically or create a copy. Otherwise inspect the copy and factor (1 or 0.5). Only interior rotate, translatex and translatey keys and adjoining curve handles may change. Timing edits are restricted to rhythm findings. Events and artwork stay intact.',
         preview:
           'Use mode "ai", reference set to the saved clip name, its duration in seconds, an unused name for the copy, the selected bone, prompt, version and slotId. Set visual to "preview" and optionally set skin. Display the local 8-frame sheet, recipient and request to the creator. No model runs at this step.',
         confirm:
           'Only after consent repeat the same request changing just visual to the returned digest. Never send the project key to a model. A changed target, clip or prompt requires a fresh preview.',
         compare:
-          'Inspect comparison.sheet, frames and clipped beside the original at the original camera and times. Adjacent cells can be very close in time. Only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
+          'Inspect comparison.sheet, frames and clipped beside the original at the original camera and times. Adjacent cells can be very close in time. With inspect omitted only the selected rotation may change. Review before adding the copy to the draft. Save separately.'
       },
       limits:
-        '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
+        '0.2..12 seconds, up to 128 bones for AI. Free new name. Offline modes nod, swing, jump, breath. Without inspect, optional reference is a saved clip name for AI rotation correction of just the focus bone. Retain its duration. Only continuous rotation tracks with at most 4096 keys. The model may adjust one joint by up to 45 degrees per correction key.'
     },
     review:
       'GET /retro-rig?slotId=hero&view=review&clip=idle for a saved clip. Append &bone=arm with a real bone name for review.direction. Drafts use the selected bone. Check skin, complete, samples, triangles and issues. Zero triangles means no mesh check. Rehearse at game size and verify rule timing separately. Preserve the source.',

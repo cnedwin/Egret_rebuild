@@ -5,7 +5,22 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { MotionReport } from '../server/retro-motion-sample.mjs';
 import type { Animations } from './retro-rig-model';
 
+const diagnosticLabels = { overlap: '穿插', disconnect: '脱节', float: '悬空', timing: '节奏' };
+const trackLabels = { rotate: '旋转', translatex: '横移', translatey: '纵移' };
+type Diagnosis = {
+  observation: string;
+  findings: {
+    kind: keyof typeof diagnosticLabels;
+    bone: string;
+    frame: number;
+    time: number;
+    reason: string;
+    edits: { channel: keyof typeof trackLabels; key: number; delta: number; shift: number }[];
+  }[];
+};
 export type MotionDraft = {
+  diagnosis?: Diagnosis;
+  factor?: number;
   reference?: string;
   review?: MotionReport;
   name: string;
@@ -158,7 +173,12 @@ export function MotionPanel({
       : null;
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const refine = mode === 'refine';
+  const [unchanged, setUnchanged] = useState<{ diagnosis: Diagnosis; unchanged: string }>();
+  const [detail, setDetail] = useState(0);
+  const inspect = mode === 'inspect';
+  const diagnosis = candidate?.diagnosis ?? unchanged?.diagnosis;
+  const brief = prompt.trim() || (inspect ? '结合动作画面检查穿插、脱节、悬空和节奏，保留有意的停顿与遮挡。' : '');
+  const refine = mode === 'refine' || inspect;
   const ai = mode === 'ai' || refine;
   useEffect(() => {
     dialog.current?.showModal();
@@ -167,17 +187,17 @@ export function MotionPanel({
   useEffect(() => {
     // A confirmation below the fold must reveal the next sheet from the top.
     dialog.current?.scrollTo(0, 0);
-  }, [preview, candidate]);
+  }, [preview, candidate, unchanged]);
   function dismiss() {
     pending.current?.abort();
     close();
   }
   async function generate(e: React.FormEvent) {
     e.preventDefault();
-    if (pending.current || (preview && !sheetReady)) return;
+    if (pending.current || unchanged || (preview && !sheetReady)) return;
     const action = name.trim();
     if (!action || Object.hasOwn(source.document.animations, action)) return setIssue('请输入未占用的新动作名。');
-    if (ai && !prompt.trim()) return setIssue('请描述你希望角色做的动作。');
+    if (ai && !brief) return setIssue('请描述你希望角色做的动作。');
     if (candidate) {
       try {
         apply(candidate);
@@ -204,7 +224,8 @@ export function MotionPanel({
           duration: refine ? Math.max(0.2, seconds) : Number(duration),
           ...(refine ? { reference: clip } : {}),
           ...(refine && visual ? { visual: preview?.digest ?? 'preview', skin: skin || undefined } : {}),
-          ...(ai ? { prompt: prompt.trim() } : {})
+          ...(inspect ? { inspect: true } : {}),
+          ...(ai ? { prompt: brief } : {})
         })
       });
       const result = await reply.json();
@@ -230,6 +251,14 @@ export function MotionPanel({
           setPreview(result);
           return;
         }
+        if (inspect) {
+          if (!result.diagnosis?.observation || !Array.isArray(result.diagnosis.findings))
+            throw Error('检查结果缺失，已保留原版。');
+          if (result.unchanged) {
+            setUnchanged(result);
+            return;
+          }
+        }
         if (
           !result.animation?.bones ||
           !result.comparison?.sheet?.startsWith('data:image/png;base64,') ||
@@ -238,6 +267,9 @@ export function MotionPanel({
         )
           throw Error('未能比较精修后的动作，已保留原版。');
         setSheetReady(false);
+        setDetail(
+          result.diagnosis?.findings.find((item: Diagnosis['findings'][number]) => item.edits.length)?.frame ?? 0
+        );
         setCandidate(result);
         setShowCopy(true);
         return;
@@ -261,7 +293,9 @@ export function MotionPanel({
       onCancel={dismiss}
     >
       <header>
-        <strong>{candidate ? '对比精修副本' : preview ? '确认动作样张' : '生成动作'}</strong>
+        <strong>
+          {unchanged ? '动作检查结果' : candidate ? '对比精修副本' : preview ? '确认动作样张' : '生成动作'}
+        </strong>
         <button type="button" aria-label="取消生成" onClick={dismiss}>
           ×
         </button>
@@ -270,11 +304,28 @@ export function MotionPanel({
         {preview ? (
           <>
             <small>
-              「{clip}」→「{name.trim()}」 · {preview.review.skin} · {bone} · {seconds.toFixed(2)} 秒
+              「{clip}」→「{name.trim()}」 · {preview.review.skin} · {inspect ? '全身' : bone} · {seconds.toFixed(2)} 秒
             </small>
             <div className="rr-row">
-              <strong>{showCopy ? '精修副本' : '已保存动作'}</strong>
-              {candidate && (
+              <strong>{detail ? '已保存动作 / 精修副本' : showCopy ? '精修副本' : '已保存动作'}</strong>
+              {candidate?.diagnosis && (
+                <select
+                  aria-label="对照画面"
+                  data-testid="retro-motion-frame"
+                  value={detail}
+                  onChange={e => setDetail(Number(e.target.value))}
+                >
+                  <option value={0}>完整八帧</option>
+                  {[...new Set(candidate.diagnosis.findings.map(item => item.frame))]
+                    .sort((a, b) => a - b)
+                    .map(i => (
+                      <option key={i} value={i}>
+                        第 {i} 帧 · {secondsText(preview.frames[i - 1].time)}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {candidate && !detail && (
                 <button
                   type="button"
                   data-testid="retro-motion-compare"
@@ -285,6 +336,21 @@ export function MotionPanel({
                 </button>
               )}
             </div>
+            {detail > 0 && candidate && (
+              <div className="rr-side-by-side" data-testid="retro-motion-pair">
+                {[preview.sheet, candidate.comparison.sheet].map((sheet, i) => (
+                  <div
+                    role="img"
+                    key={i}
+                    aria-label={(i ? '副本' : '原版') + '第' + detail + '帧'}
+                    style={{
+                      backgroundImage: 'url(' + sheet + ')',
+                      backgroundPosition: (((detail - 1) % 4) * 100) / 3 + '% ' + (detail > 4 ? '100%' : '0%')
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             <img
               key={showCopy ? 'candidate' : 'original'}
               data-testid="retro-motion-sheet"
@@ -300,10 +366,58 @@ export function MotionPanel({
                 setIssue('样张未能显示，请重新预览。');
               }}
               src={showCopy && candidate ? candidate.comparison.sheet : preview.sheet}
-              style={{ maxWidth: '100%', width: 'auto', maxHeight: '42vh', alignSelf: 'center', objectFit: 'contain' }}
+              style={{
+                display: detail ? 'none' : undefined,
+                maxWidth: '100%',
+                width: 'auto',
+                maxHeight: '42vh',
+                alignSelf: 'center',
+                objectFit: 'contain'
+              }}
               alt={showCopy ? '精修副本的八帧样张' : '已保存动作的八帧样张'}
             />
-            {(!candidate || candidate.review.direction) && (
+            {diagnosis && (
+              <section data-testid="retro-motion-diagnosis" style={{ overflowWrap: 'anywhere' }}>
+                <p>{diagnosis.observation}</p>
+                {diagnosis.findings
+                  .filter(item => !detail || item.frame === detail)
+                  .map((item, i) => (
+                    <p key={i}>
+                      <strong>
+                        {diagnosticLabels[item.kind]} · 第 {item.frame} 帧 · {secondsText(item.time)} · {item.bone}
+                      </strong>
+                      <br />
+                      {item.reason}
+                      <br />
+                      <small>
+                        {candidate && item.edits.length
+                          ? item.edits
+                              .map(e => {
+                                const key = candidate.animation.bones?.[item.bone]?.[e.channel]?.[e.key];
+                                const delta = e.delta * (candidate.factor ?? 1);
+                                return (
+                                  trackLabels[e.channel] +
+                                  ' · ' +
+                                  secondsText(key?.time ?? 0) +
+                                  (delta
+                                    ? ' · ' +
+                                      (delta > 0 ? '+' : '') +
+                                      Number(delta.toFixed(3)) +
+                                      (e.channel === 'rotate' ? '°' : '')
+                                    : '') +
+                                  (e.shift ? ' · 已调整节拍' : '')
+                                );
+                              })
+                              .join(' / ')
+                          : '仅提示，未改动'}
+                      </small>
+                    </p>
+                  ))}
+                {unchanged && <p role="status">{unchanged.unchanged}</p>}
+                {candidate?.factor === 0.5 && <small>完整调整未通过检查，副本采用一半改动幅度。</small>}
+              </section>
+            )}
+            {!inspect && (!candidate || candidate.review.direction) && (
               <MotionDirection
                 key={candidate ? 'copy' : 'saved'}
                 original={preview.review.direction}
@@ -312,10 +426,11 @@ export function MotionPanel({
             )}
             {candidate ? (
               <>
-                <p style={{ overflowWrap: 'anywhere' }}>{candidate.summary}</p>
+                {!inspect && <p style={{ overflowWrap: 'anywhere' }}>{candidate.summary}</p>}
                 {candidate.comparison.sheet === preview.sheet ? (
                   <small role="status">这八帧未见画面变化，请在时间轴复核帧间动作。</small>
                 ) : (
+                  !inspect &&
                   change && (
                     <small>
                       八帧中「{bone}」角度变化最大的是第 {change.index} 帧 · {secondsText(change.time)} ·{' '}
@@ -335,7 +450,7 @@ export function MotionPanel({
                   </small>
                 ))}
               </>
-            ) : (
+            ) : unchanged ? null : (
               <>
                 {preview.origin && (
                   <small data-testid="retro-motion-recipient" style={{ overflowWrap: 'anywhere' }}>
@@ -345,11 +460,13 @@ export function MotionPanel({
                 <small>
                   {waiting ? '已请求精修，可取消并保留原版。' : '从左至右，先上后下。确认后才会发送。'} 由{' '}
                   {preview.provider}{' '}
-                  接收这张含角色画面的八帧样张，以及动作描述、骨骼信息、角度、关节坐标、匿名事件时刻、节拍测量和检测提示。
+                  {inspect
+                    ? '接收八帧角色画面、描述、骨骼层级与姿势、各关节坐标、可调关键帧数值和抽检提示。'
+                    : '接收这张含角色画面的八帧样张，以及动作描述、骨骼信息、角度、关节坐标、匿名事件时刻、节拍测量和检测提示。'}
                   {preview.provider === '本机 Codex' ? '本机助手也可能访问云端模型。' : ''}
                   不发送原始图集、事件名或事件参数。
                 </small>
-                <small style={{ overflowWrap: 'anywhere' }}>精修要求 · {prompt.trim()}</small>
+                <small style={{ overflowWrap: 'anywhere' }}>精修要求 · {brief}</small>
               </>
             )}
             <button
@@ -358,6 +475,8 @@ export function MotionPanel({
               onClick={() => {
                 setPreview(undefined);
                 setCandidate(undefined);
+                setUnchanged(undefined);
+                setDetail(0);
                 setShowCopy(false);
                 setIssue('');
               }}
@@ -388,11 +507,22 @@ export function MotionPanel({
                 value={mode}
                 onChange={e => {
                   setMode(e.target.value);
-                  setVisual(false);
+                  setVisual(e.target.value === 'inspect');
+                  if (e.target.value === 'inspect' && !name.trim()) {
+                    let n = 1,
+                      next;
+                    do {
+                      next = Array.from(clip).slice(0, 26).join('') + '_fix' + n++;
+                    } while (Object.hasOwn(source.document.animations, next));
+                    setName(next);
+                  }
                   setIssue('');
                 }}
               >
                 <option value="ai">AI · 按描述编排</option>
+                <option value="inspect" disabled={!clip || seconds < 0.2 - 1e-6 || seconds > 12}>
+                  AI · 全身看图检查与局部修复
+                </option>
                 <option value="refine" disabled={!clip || seconds < 0.2 - 1e-6 || seconds > 12}>
                   AI · 精修当前骨骼的旋转
                 </option>
@@ -422,21 +552,23 @@ export function MotionPanel({
                     动作描述
                     <textarea
                       data-testid="retro-motion-prompt"
-                      required
+                      required={!inspect}
                       disabled={waiting}
                       rows={3}
                       value={prompt}
                       maxLength={1000}
                       onChange={e => setPrompt(e.target.value)}
                       placeholder={
-                        refine
-                          ? '例如，手臂起势提前些，停顿后再轻轻放下。'
-                          : '例如，先微微低头，再抬起手臂挥两下，最后轻轻回到站姿。'
+                        inspect
+                          ? '可留空。也可以指出哪里应当保持不变。'
+                          : refine
+                            ? '例如，手臂起势提前些，停顿后再轻轻放下。'
+                            : '例如，先微微低头，再抬起手臂挥两下，最后轻轻回到站姿。'
                       }
                     />
                   </label>
                 </div>
-                {refine && (
+                {refine && !inspect && (
                   <label>
                     <input
                       type="checkbox"
@@ -453,7 +585,12 @@ export function MotionPanel({
                   </label>
                 )}
                 <small>
-                  {refine ? (
+                  {inspect ? (
+                    <>
+                      从「{clip}
+                      」全身选八帧，检查穿插、脱节、悬空和节奏。只建议调整问题部位的已有旋转、位移和节拍。保留原画、原动作和事件。确认后还会发送可调关键帧数值与检测提示。
+                    </>
+                  ) : refine ? (
                     <>
                       复制「{clip}」，只重采样「{bone}」的旋转轨道，保留其他轨道与事件。额外发送该骨骼的 13
                       个角度样本、匿名事件时刻、节拍测量和检测提示。事件名称和参数留在本机。
@@ -485,19 +622,26 @@ export function MotionPanel({
           className="btn-primary"
           data-testid="retro-motion-submit"
           type="submit"
-          disabled={waiting || (!!preview && !sheetReady)}
+          disabled={!!unchanged || waiting || (!!preview && !sheetReady)}
         >
-          {waiting
-            ? '生成中…'
-            : candidate
-              ? '将副本加入草稿'
-              : preview
-                ? '确认发送样张并精修'
-                : visual
-                  ? '生成本地样张'
-                  : '生成并预览草稿'}
+          {unchanged
+            ? '已保留原版'
+            : waiting
+              ? '生成中…'
+              : candidate
+                ? '将副本加入草稿'
+                : preview
+                  ? inspect
+                    ? '确认发送样张并检查'
+                    : '确认发送样张并精修'
+                  : visual
+                    ? '生成本地样张'
+                    : '生成并预览草稿'}
         </button>
-        <small>可撤销、逐帧修改。点击「保存动画」才会写入项目。</small>
+        <small>
+          {diagnosis && candidate ? '选择「完整八帧」查看所有诊断。' : ''}
+          可撤销、逐帧修改。点击「保存动画」才会写入项目。
+        </small>
       </form>
     </dialog>
   );

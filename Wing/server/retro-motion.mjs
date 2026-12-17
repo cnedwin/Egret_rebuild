@@ -126,6 +126,7 @@ export async function proposeMotion(request, source, byok, signal) {
       'prompt',
       'reference',
       'visual',
+      'inspect',
       'skin'
     ]) ||
     request.slotId !== source.slotId ||
@@ -168,7 +169,11 @@ export async function proposeMotion(request, source, byok, signal) {
     throw invalid();
   if (skin !== undefined && (visual === undefined || !validName(skin) || !doc.skins?.some(item => item.name === skin)))
     throw invalid();
-  const plan = request.reference === undefined ? null : correctionPlan(source, request.reference, bone, duration, skin);
+  if (request.inspect !== undefined && (request.inspect !== true || visual === undefined)) throw invalid();
+  const plan =
+    request.inspect || request.reference === undefined
+      ? null
+      : correctionPlan(source, request.reference, bone, duration, skin);
   let summary, keys, sheet;
   if (mode === 'ai') {
     // IDs prevent model output from inventing bone names or addressing another asset.
@@ -184,6 +189,11 @@ export async function proposeMotion(request, source, byok, signal) {
       rotation
     }));
     try {
+      if (request.inspect) {
+        const { inspectMotion } = await import('./retro-motion-inspection.mjs');
+        signal?.throwIfAborted();
+        return await inspectMotion(request, source, byok, bones, signal);
+      }
       const message = { bones, focus: ids.get(bone), height, duration, prompt, reference: plan?.context };
       if (visual !== undefined) {
         const { prepareMotionSheet } = await import('./retro-motion-sheet.mjs');

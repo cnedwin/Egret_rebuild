@@ -824,9 +824,13 @@ function RigEditor({
     const rig = editRig({ ...doc, animations: data }, command);
     rig.animations[draft.name] = draft.animation;
     const tracks = draft.animation.bones ?? {};
-    const axis = draft.reference
-      ? 'rotate'
-      : channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
+    const finding = draft.diagnosis?.findings.find(item => item.edits.length);
+    const first = finding?.edits[0];
+    const axis = first
+      ? first.channel
+      : draft.reference
+        ? 'rotate'
+        : channels.find(c => tracks[bone]?.[c]?.some(key => Math.abs(key.value ?? 0) > 1e-7));
     if (!axis) throw Error('当前骨骼没有得到有效的动作，请重试。');
     remember(snapshot);
     resetClipTools();
@@ -835,7 +839,12 @@ function RigEditor({
       data: rig.animations,
       rig,
       commands: [command],
-      cursor: { clip: draft.name, bone, channel: axis, time: 0 }
+      cursor: {
+        clip: draft.name,
+        bone: finding?.bone ?? bone,
+        channel: axis,
+        time: first && finding ? (tracks[finding.bone]?.[axis]?.[first.key]?.time ?? 0) : 0
+      }
     });
     const review = draft.review;
     const note = review?.issues[0];

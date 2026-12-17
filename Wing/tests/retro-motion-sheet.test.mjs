@@ -367,3 +367,182 @@ test('visual correction uses the same camera and exact cue times even when the n
   assert.doesNotMatch(JSON.stringify(context), /private-event|cue|head|left|png/);
   assert.deepEqual(draft.animation.events, original.events);
 });
+
+// The assistant may point at a different bone from the selection. It never
+// returns a replacement animation, image, event or attachment.
+async function inspection(input, reply, overrides = {}) {
+  const sent = [];
+  const model = provider(sent);
+  model.generateMultimodalText = async call => {
+    sent.push(call);
+    const data = JSON.parse(call.userPrompt);
+    return { text: JSON.stringify(reply(data)) };
+  };
+  const params = { ...request, inspect: true, bone: 'root', ...overrides };
+  const preview = await proposeMotion(params, input, model);
+  assert.equal(sent.length, 0);
+  const confirmed = { ...params, visual: preview.digest };
+  const draft = await proposeMotion(confirmed, input, model);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].attachments[0].dataUrl, preview.sheet);
+  assert.doesNotMatch(sent[0].userPrompt, /private-event|cue|atlas|games-live|fixture-credential/);
+  return { preview, draft };
+}
+const inspectionReply = (frames, edits, options = {}) => ({
+  observation: '小脸上下移动。',
+  findings: [
+    {
+      kind: 'timing',
+      frame: 1 + frames.findIndex(f => f.time === 0.5),
+      bone: 'b1',
+      reason: '头部在中段停得过久。',
+      edits,
+      ...options
+    }
+  ]
+});
+
+test('whole-body inspection preserves source, unaffected beats and events, retimes only adjacent handles', async () => {
+  const input = source(),
+    a = input.document.animations.idle;
+  const track = (a.bones.head.translatey = [
+    { time: 0, value: 0 },
+    { time: 0.25, value: 1, curve: [0.3, 1, 0.45, 3] },
+    { time: 0.5, value: 3, curve: [0.55, 3, 0.7, 1] },
+    { time: 0.75, value: 1 },
+    { time: 1 }
+  ]);
+  a.bones.left = { rotate: [{}, { time: 0.5, value: 4 }, { time: 1 }] };
+  const saved = structuredClone(input);
+  const { preview, draft } = await inspection(input, ({ frames, tracks }) => {
+    assert.deepEqual(tracks.b1.translatey[2], [2, 0.5, 3]);
+    assert.equal(frames.length, 8);
+    assert.equal(frames[0].joints.length, 5);
+    assert.equal(frames[0].joints[1].id, 'b1');
+    return inspectionReply(frames, [{ channel: 'translatey', key: 2, delta: -2, shift: 0.2 }]);
+  });
+  assert.deepEqual(input, saved);
+  assert.equal(draft.diagnosis.findings[0].bone, 'head');
+  assert.equal(draft.factor, 1);
+  assert.notEqual(preview.sheet, draft.comparison.sheet);
+  assert.deepEqual(
+    draft.comparison.frames.map(f => f.time),
+    preview.frames.map(f => f.time)
+  );
+  assert.deepEqual(draft.animation, {
+    ...a,
+    bones: {
+      ...a.bones,
+      head: {
+        translatey: [
+          track[0],
+          { ...track[1], curve: [0.31, 1, 0.49, 1] },
+          { time: 0.55, value: 1, curve: [0.59, 1, 0.71, 1] },
+          track[3],
+          track[4]
+        ]
+      }
+    }
+  });
+});
+
+test('a brief reversal on a child is shown with both neighbours even when the root stays still', async () => {
+  const input = source();
+  input.document.animations.idle.bones.head.rotate = [
+    {},
+    { time: 0.3 },
+    { time: 0.36, value: 27 },
+    { time: 0.41 },
+    { time: 1 }
+  ];
+  const { preview, draft } = await inspection(input, () => ({ observation: '眼睛清楚。', findings: [] }));
+  for (const t of [0, 0.3, 0.36, 0.41, 0.5, 1]) assert.ok(preview.frames.some(f => Math.abs(f.time - t) < 1e-6));
+  assert.ok(draft.unchanged);
+  assert.equal(draft.animation, undefined);
+  assert.equal(draft.comparison, undefined);
+});
+
+test('only informed visual requests may inspect, invalid scope is rejected without mutating the source', async () => {
+  const input = source(),
+    saved = structuredClone(input);
+  const model = provider([]);
+  for (const patch of [{ visual: undefined }, { inspect: 'true' }, { reference: undefined }, { mode: 'nod' }]) {
+    await assert.rejects(proposeMotion({ ...request, inspect: true, ...patch }, input, model), {
+      code: 'MOTION_INVALID'
+    });
+  }
+  const plan = { channel: 'translatey', key: 1, delta: 2 };
+  const { digest } = await proposeMotion(request, input, model);
+  await assert.rejects(proposeMotion({ ...request, inspect: true, visual: digest }, input, model), {
+    code: 'MOTION_PREVIEW_STALE'
+  });
+  for (const [edits, props] of [
+    [[plan], { frame: 9 }],
+    [[plan], { bone: 'b0' }],
+    [[plan], { bone: 'head' }],
+    [[plan], { kind: 'redraw' }],
+    [[plan], { image: 'replacement' }],
+    [[plan, plan]],
+    [[{ ...plan, key: 0 }]],
+    [[{ ...plan, key: 2 }]],
+    [[{ ...plan, channel: 'rotate' }]],
+    [[{ ...plan, channel: 'scalex' }]],
+    [[{ ...plan, delta: 8 }]],
+    [[{ ...plan, shift: 0.36 }]],
+    [[{ ...plan, shift: 0.2 }], { kind: 'float' }]
+  ]) {
+    await assert.rejects(
+      inspection(input, ({ frames }) => inspectionReply(frames, edits, props)),
+      { code: 'MOTION_INSPECTION_REPLY' }
+    );
+  }
+  assert.deepEqual(input, saved);
+});
+test('occlusion is measured on the painted silhouette, a report alone cannot overwrite a clip', async () => {
+  const input = source();
+  input.document.animations.idle.bones.mouth = {
+    translatey: [{}, { time: 0.5, value: 23 }, { time: 1 }],
+    translatex: [{}, { time: 0.5, value: -22 }, { time: 1 }]
+  };
+  input.document.slots.find(s => s.name === 'mouth').attachment = 'grin';
+  const { draft } = await inspection(input, ({ frames }) => {
+    const eye = f => f.covered.find(p => p.part === 'b2' && p.by === 'b4')?.percent ?? 0;
+    assert.equal(eye(frames[0]), 0);
+    assert.ok(eye(frames.find(f => f.time === 0.5)) > 90);
+    return inspectionReply(frames, [], { kind: 'overlap', bone: 'b4', reason: '嘴部挡住了左眼。' });
+  });
+  assert.ok(draft.unchanged);
+  assert.equal(draft.animation, undefined);
+});
+test('a diagnosis cannot change unrelated beats or a track with stepped interpolation', async () => {
+  const input = source(),
+    tracks = input.document.animations.idle.bones.head;
+  tracks.translatey = [{}, { time: 0.1, value: 2 }, { time: 0.2 }, { time: 1 }];
+  const answer = ({ frames }) => inspectionReply(frames, [{ channel: 'translatey', key: 1, delta: 1 }]);
+  await assert.rejects(inspection(input, answer), { code: 'MOTION_INSPECTION_REPLY' });
+  tracks.translatey = [{ curve: 'stepped' }, { time: 0.5, value: 2 }, { time: 1 }];
+  await assert.rejects(inspection(input, answer), { code: 'MOTION_INSPECTION_REPLY' });
+});
+
+test('a correction must be visible at its cited pose, not just in an adjacent sample', async () => {
+  const input = source();
+  const { draft } = await inspection(input, ({ frames }) =>
+    inspectionReply(frames, [{ channel: 'translatey', key: 1, delta: -2 }], { frame: 1, kind: 'float' })
+  );
+  assert.ok(draft.unchanged);
+  assert.equal(draft.animation, undefined);
+});
+
+test('sample both ends of a sustained obstruction without moving the focus', async () => {
+  const input = source();
+  input.document.animations.idle.bones.head.rotate = [
+    {},
+    { time: 0.31, value: 3 },
+    { time: 0.42, value: -38 },
+    { time: 0.56, value: -39 },
+    { time: 0.8, value: 1 },
+    { time: 1 }
+  ];
+  const { preview } = await inspection(input, () => ({ observation: '蓄力停顿。', findings: [] }));
+  assert.ok([0.42, 0.56].every(t => preview.frames.some(f => Math.abs(f.time - t) < 1e-6)));
+});

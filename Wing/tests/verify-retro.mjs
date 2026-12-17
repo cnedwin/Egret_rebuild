@@ -345,7 +345,8 @@ try {
     pickAvailableLlm: () => 'openai',
     generateMultimodalText: async ({ userPrompt }) => {
       sent.push(userPrompt);
-      const { focus } = JSON.parse(userPrompt);
+      const { focus, tracks } = JSON.parse(userPrompt);
+      if (tracks) return { text: JSON.stringify({ observation: '提灯动作清楚。', findings: [] }) };
       const keys = [0.24, 0.44].map(at => ({ at, pose: { [focus]: { rotate: 3 } } }));
       return { text: JSON.stringify({ summary: '挑灯时抬高手臂。', keys }) };
     }
@@ -387,6 +388,21 @@ try {
     );
     await shot('03-copy');
     await click('retro-motion-compare');
+    await page.getByRole('button', { name: '取消生成', exact: true }).click();
+    assert.equal(await id('retro-rig-clip').inputValue(), 'attack');
+    assert.ok(await id('retro-rig-save').isDisabled());
+    // A clean inspection must not cost a second call or create a dummy clip.
+    await click('retro-motion');
+    await id('retro-motion-kind').selectOption('inspect');
+    await click('retro-motion-submit');
+    await id('retro-motion-sheet').waitFor();
+    assert.equal(sent.length, 1);
+    await click('retro-motion-submit');
+    await id('retro-motion-diagnosis').waitFor();
+    assert.match(await motion.innerText(), /提灯动作清楚/);
+    assert.equal(sent.length, 2);
+    assert.ok(await id('retro-motion-submit').isDisabled());
+    assert.equal(await id('retro-motion-compare').count(), 0);
     await page.getByRole('button', { name: '取消生成', exact: true }).click();
     assert.equal(await id('retro-rig-clip').inputValue(), 'attack');
     assert.ok(await id('retro-rig-save').isDisabled());

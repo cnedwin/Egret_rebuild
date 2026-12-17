@@ -83,7 +83,7 @@ function sample(page, u, v) {
 }
 
 /** One textured triangle, positions in pixels with y down. */
-export function fillTriangle(target, page, p, uv, color, additive, halfOpen = false) {
+export function fillTriangle(target, page, p, uv, color, additive, halfOpen = false, cover) {
   const [x0, y0, x1, y1, x2, y2] = p;
   const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
   if (Math.abs(area) < 1e-9) return;
@@ -110,6 +110,7 @@ export function fillTriangle(target, page, p, uv, color, additive, halfOpen = fa
           continue;
       } else if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
       const [r, g, b, a] = sample(page, w0 * uv[0] + w1 * uv[2] + w2 * uv[4], w0 * uv[1] + w1 * uv[3] + w2 * uv[5]);
+      if (cover && a * color[3] >= 0.8) cover(y * target.width + x);
       blendOver(target, (y * target.width + x) * 4, r * color[0], g * color[1], b * color[2], a * color[3], additive);
     }
 }
