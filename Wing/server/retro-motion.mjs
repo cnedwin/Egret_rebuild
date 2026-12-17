@@ -3,6 +3,7 @@
 // and rest keys of local gestures, agent drafts and generated characters.
 import { correctionPlan, reviewMotion } from './retro-motion-review.mjs';
 import { compileMotion } from './motionforge/lib/motion.mjs';
+import { createBonesRig } from './motionforge/lib/pose.mjs';
 import { askOnce, TableAdviceError } from './table-advice.mjs';
 
 const instruction = [
@@ -112,6 +113,30 @@ function checkKeys(reply, bones, focus) {
   return keys;
 }
 
+const validHeight = n => Number.isFinite(n) && n > 0 && n <= 100000;
+
+// Exported rigs may omit their design height. Use the selected skin's setup
+// vertices in world units, independent of the clip or any proposed edits.
+function withSetupHeight(source, skin) {
+  const doc = source.document;
+  let low = Infinity,
+    high = -Infinity;
+  try {
+    const rig = createBonesRig({ ...doc, animations: {} }, source.atlasText);
+    for (const { positions } of rig.pose({ skin }).draws) {
+      for (let i = 1; i < positions.length; i += 2) {
+        low = Math.min(low, positions[i]);
+        high = Math.max(high, positions[i]);
+      }
+    }
+  } catch {
+    throw invalid();
+  }
+  const height = high - low;
+  if (!validHeight(height)) throw invalid();
+  return { ...source, document: { ...doc, skeleton: { ...doc.skeleton, height } } };
+}
+
 export async function proposeMotion(request, source, byok, signal) {
   signal?.throwIfAborted();
   const doc = source.document;
@@ -150,8 +175,9 @@ export async function proposeMotion(request, source, byok, signal) {
     (mode === 'ai' && (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1000))
   )
     throw invalid();
-  const height = doc.skeleton.height;
-  if (!Number.isFinite(height) || height <= 0 || height > 100000) throw invalid();
+  const height = doc.skeleton?.height;
+  const measure = request.inspect === true && record(doc.skeleton) && !Object.hasOwn(doc.skeleton, 'height');
+  if (!measure && !validHeight(height)) throw invalid();
   // An existing clip can be playable but too long or ambiguous for the
   // editor's copy command. Reject it before any provider sees the request.
   if (
@@ -192,7 +218,8 @@ export async function proposeMotion(request, source, byok, signal) {
       if (request.inspect) {
         const { inspectMotion } = await import('./retro-motion-inspection.mjs');
         signal?.throwIfAborted();
-        return await inspectMotion(request, source, byok, bones, signal);
+        const input = measure ? withSetupHeight(source, skin) : source;
+        return await inspectMotion(request, input, byok, bones, signal);
       }
       const message = { bones, focus: ids.get(bone), height, duration, prompt, reference: plan?.context };
       if (visual !== undefined) {

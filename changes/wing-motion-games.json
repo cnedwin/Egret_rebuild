@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-17",
+  "en": {
+    "title": "Review dense game animations in Wing",
+    "body": "Whole-body review handles rigs without a declared height and checks short sequences of dense keys. Wing distinguishes an isolated reverse snap from a coordinated accent. A replayable game benchmark checks detections and unwanted edits separately."
+  },
+  "zh": {
+    "title": "Wing 全身检查支持密集游戏动作",
+    "body": "骨架未填写身高时可自动测量，密集关键帧按片段检查。区分孤立反向突跳与多关节协同重音。新增可回放的游戏动作基准，分别检查检出与误改。"
+  }
+}

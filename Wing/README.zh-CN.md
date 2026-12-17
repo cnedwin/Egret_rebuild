@@ -112,6 +112,21 @@ wing.setBoneConstraints(actor, [{ type: 'spring', bone: 'sleeve', frequency: 3, 
 
 检查结果会指出疑似穿插、脱节、悬空或节奏问题对应的画面、时间和骨骼。副本只调整已有旋转或单轴位移轨道的内部关键帧，节奏问题可微调时间。相邻曲线控制点随之调整。根骨、首尾关键帧、事件、其他动作和原画保持不变。Wing 会抽检速度和网格，用相同时间和机位对比，必要时减半改动幅度或只保留诊断。保存前请按游戏实际大小回放，尤其留意两帧之间的动作。二维画面无法证明真实空间接触，八帧也可能遗漏短暂问题。
 
+如果骨架未填写身高，Wing 仅为本次检查测量当前皮肤在绑定姿势下的可见高度。密集动作在本地最多分析 8,192 个符合条件的关键帧，按短片段分享至多 1,024 个，保留原始编号。只有两侧相邻键都在已确认资料内，才能提出修改。两个相似峰值之间若有孤立的反向突跳，即使多关节同时发力，也允许修正。突跳必须在帧图中可见、避开事件，修正值应接近周围的变化范围，时间不变。
+
+**游戏动作基准测试。** 安装依赖后从 Wing 目录运行。将 `RESULTS` 指向仓库外已有的私有目录，每次运行都会新建子目录。第一条命令只需《五行照夜》模板。运行其余命令时，将 `GAMES` 指向可信的[游戏案例库](https://github.com/cnedwin/PortedGamesEgret)本地检出目录，`WING_TEST_BROWSER_EXE` 指向 Chromium 系浏览器的可执行文件。换装提取器在全新浏览器上下文中运行本地《心动选修课》。其余命令只读取资产数据。
+
+```sh
+node benchmarks/motion-games/run.mjs --out "$RESULTS/keeper"
+node benchmarks/motion-games/run.mjs --games "$GAMES" --out "$RESULTS/actions"
+node benchmarks/motion-games/wardrobe.mjs "$GAMES" "$RESULTS/outfits"
+node benchmarks/motion-games/run.mjs --wardrobe "$RESULTS/outfits" --out "$RESULTS/poses"
+```
+
+每个动作保留一份原样对照，另在副本上注入一个已知的旋转或挂件故障。默认的 `oracle` 在本地用标准答案验证修复通路。仅在获准实测时，给 **run** 命令追加 `--mode codex --model gpt-6.3-astra --send-sheets`，通过已登录的 Codex CLI 发送 Wing 帧图、动作数据和指令，可能产生费用。离线复评使用相同输入和新输出目录，追加 `--mode replay --replay PRIOR_DIRECTORY`。输入或模型请求发生变化时回放失败。
+
+查看 `graded.json` 时，请分开统计原样对照的 `alert`（出现提示）和 `edited`（草稿被改动）。原样对照里也可能有真实问题。`detected` 要求类别、骨骼和时间都正确，`linked` 还要求改对目标键，并在每秒 120 次采样、关键帧和事件时刻满足 3° 和身高 1% 的恢复容差。另看 `exact` 统计精确恢复，在游戏中检查剩余差异。结果仅代表选取的 2D 动作。
+
 **播放。** 复古编辑器和离线预览可用 WebGL 计算蒙皮。新版角色包内的 `runtime/skin-gl.mjs` 使用独立画布，接入示例见 `README.txt`。支持最多 60 根骨骼、每顶点最多四个权重。正在做网格变形、超出权重数量或缓冲区预算的部件仍由 CPU 按完整权重计算。检查网格时也能读取 CPU 顶点。离线预览暂停后会停止持续绘制。
 
 **打断过渡。** 淡入过程中再次调用 `player.play`，下一次混合从当前骨骼的局部姿势开始。播放器只保留一份基础姿势，实时动作层、表情与约束仍各生效一次。短动作或静态动作到达最后一帧后，过渡仍按游戏时间推进。展示这个姿势时请继续调用 `update`。事件、附件、颜色、绘制顺序和网格变形只取目标动作。带旋转限位的关节按数值区间插值，其余关节走最短圆弧。连续切换保留弹簧滞后。直接切换（`mix: 0`）或显式重播同一动作会重置弹簧。游戏里的 `wing.act` 仍在片段结束时恢复自动选择。需要停留在末帧时请用 `wing.setAnimationState(actor, clip, { loop: false })`。
