@@ -4,14 +4,20 @@ import { at, channels, editTrack, localDelta, locked, sameTime, tracksOf } from 
 import type { Animations, Channel, Cursor, Document, Key } from './retro-rig-model.ts';
 import type { Joint, Mesh, Point } from './retro-rig-view.ts';
 
-export const slotSnippet = (slot: string, skin = '', withEvents = false) => {
+export const slotSnippet = (slot: string, skin = '', withEvents = false, stage?: { width: number; height: number }) => {
+  const placement = stage
+    ? {
+        x: Math.round(stage.width * 0.5),
+        y: Math.round(stage.height * 0.5),
+        width: Math.max(1, Math.round(stage.width * 0.68)),
+        height: Math.max(1, Math.round(stage.height * 0.54)),
+        fitRig: 'contain',
+        role: 'hero'
+      }
+    : { x: 160, y: 240, width: 110, height: 160, role: 'hero' };
   const variable = 'actor_' + slot.replace(/[^a-zA-Z0-9_]/g, '_');
   const lines = [
-    'const ' +
-      variable +
-      ' = wing.slot2d(' +
-      JSON.stringify(slot) +
-      ', { x: 160, y: 240, width: 110, height: 160, role: "hero" });'
+    'const ' + variable + ' = wing.slot2d(' + JSON.stringify(slot) + ', ' + JSON.stringify(placement) + ');'
   ];
   if (skin && skin !== 'default') lines.push('wing.setSkin(' + variable + ', ' + JSON.stringify(skin) + ');');
   if (withEvents)

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { phoenixPlan } from '../server/rig-phoenix.mjs';
+import { minimumBones, creature } from '../server/rig-subject.mjs';
 import { proposeRigDesign } from '../server/retro-rig-design.mjs';
 
 const request = { prompt: '一只西方的火龙' };
@@ -260,4 +262,169 @@ test('disconnect cancels the in-flight proposal and a late response cannot be us
   assert.equal(calls[0].signal.aborted, true);
   await assert.rejects(proposeRigDesign(request, model(design, calls), cancel.signal), { name: 'AbortError' });
   assert.equal(calls.length, 1);
+});
+
+test('studio expands a compact design to editable feathers and weighted tips with independently delayed curves', async () => {
+  const calls = [];
+  const prompt = '一只冰雪凤凰，绚丽，七彩羽翼，骨骼超过30个';
+  const initial = phoenixPlan(prompt);
+  initial.clips = initial.clips.slice(0, 1);
+  const draft = await proposeRigDesign({ prompt, quality: 'studio' }, model(initial, calls));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].userPrompt), { prompt });
+  assert.match(calls[0].systemPrompt, /Required minimum: 31/);
+  assert.doesNotMatch(calls[0].systemPrompt, /2000-3000|preferably 5-8/);
+  assert.deepEqual(
+    draft.clips.map(c => c.name),
+    ['idle', 'move', 'attack', 'hit']
+  );
+  assert.equal(draft.parts.length, 43);
+  assert.equal(draft.parts.filter(p => p.bend).length, 14);
+  assert.equal(
+    draft.parts.some(p => p.fan),
+    false
+  );
+  const sample = draft.clips[0].keys.find(k => k.at === 0.32).pose;
+  assert.notEqual(sample.wing_left_f0.rotate, sample.wing_left_f1.rotate);
+  assert.notEqual(sample.wing_left_f0.rotate, sample.wing_left_f0_bend.rotate);
+  for (const clip of draft.clips) assert.ok(clip.keys.some(k => k.pose.wing_left));
+});
+
+test('the studio refuses unsupported art, rigid placeholders and impossible counts before saving', async () => {
+  const calls = [];
+  await assert.rejects(proposeRigDesign({ prompt: '超过80根骨骼', quality: 'studio' }, model(design, calls)), {
+    code: 'RIG_DESIGN_QUALITY'
+  });
+  assert.equal(calls.length, 0);
+  assert.equal(minimumBones('冰雪凤凰，谷歌超过30个'), 31);
+  assert.equal(minimumBones('at least 42 bones'), 42);
+  assert.equal(minimumBones('最多20根骨骼'), 0);
+  assert.equal(creature('龙骑士'), undefined);
+  assert.equal(creature('一只火龙'), 'dragon');
+  const input = { prompt: '冰雪凤凰', quality: 'studio' };
+  await assert.rejects(proposeRigDesign(input, model(design)), { code: 'RIG_DESIGN_QUALITY' });
+  await assert.rejects(proposeRigDesign({ ...input, prompt: '凤凰，至少60根骨骼' }, model(phoenixPlan())), {
+    code: 'RIG_DESIGN_QUALITY'
+  });
+  for (const bad of [
+    p => (p.fan.count = 17),
+    p => (p.fan.colors = ['url(#asset)']),
+    p => (p.fan.width = -2),
+    p => (p.fan.tips[1] = [800, 0]),
+    p => (p.paths[0].opacity = 0),
+    p => (p.paths[0].gradient = [1, 1, 1, 1, '#ff0000']),
+    p => (p.paths[0].gradient = [1, 1, 3, 1, 'red']),
+    p => (p.bend = [10, 20, 10, 20])
+  ]) {
+    const art = phoenixPlan();
+    bad(art.parts[0]);
+    await assert.rejects(proposeRigDesign(input, model(art)), { code: 'RIG_DESIGN_REPLY' });
+  }
+});
+
+const palette = ['#182041', '#29316F', '#3679be', '#8ae4ff', '#f9fbff', '#ffcf4b'];
+const style = { title: 'Blue', palette, tempo: 0.92, stroke: 1.07 };
+const directed = { prompt: '冰雪凤凰，超过 30 根骨骼', quality: 'directed' };
+test('a compact direction controls feather geometry, materials and timing without accepting executable artwork', async () => {
+  const calls = [];
+  const art = { ...style, plumes: [...palette, '#f76372'], primaries: 14, train: 13, sweep: -1 };
+  const plan = await proposeRigDesign(directed, model(art, calls));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].userPrompt), { prompt: directed.prompt });
+  assert.deepEqual(calls[0].attachments, []);
+  assert.equal(plan.parts.length, 53);
+  assert.equal(plan.clips.length, 7);
+  assert.equal(plan.clips[0].duration, 3.4 / art.tempo);
+  assert.equal(plan.parts.find(p => p.name === 'wing_left_f0').paths[0].fill, palette[0]);
+  assert.ok(plan.parts.filter(p => p.bend).length > 10);
+  const small = await proposeRigDesign(directed, model({ ...art, primaries: 11, train: 9, sweep: 1 }));
+  assert.notDeepEqual(
+    small.parts.find(p => p.name === 'tail_f2').paths,
+    plan.parts.find(p => p.name === 'tail_f2').paths
+  );
+  for (const change of [
+    { stroke: 500 },
+    { tempo: 0 },
+    { palette: palette.map(() => palette[0]) },
+    { plumes: art.plumes.map(() => '<svg/>') },
+    { train: 64 },
+    { primaries: 7.5 },
+    { sweep: -8 },
+    { title: '<bad>' },
+    { parts: [] }
+  ]) {
+    await assert.rejects(proposeRigDesign(directed, model({ ...art, ...change })), { code: 'RIG_DESIGN_REPLY' });
+  }
+  const dragon = await proposeRigDesign({ ...request, quality: 'directed' }, model(style));
+  assert.deepEqual(dragon.dragonDirection, style);
+  for (const prompt of ['一只水母', '火龙，超过14根骨骼', '一只凤凰，60根骨骼', '一个龙骑士']) {
+    await assert.rejects(proposeRigDesign({ ...directed, prompt }, model(style, calls)), {
+      code: 'RIG_DESIGN_QUALITY'
+    });
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(minimumBones('不超过30根骨骼'), 0);
+});
+
+test('freehand artwork keeps authored joints even when a name resembles a generated plume', async () => {
+  const art = phoenixPlan();
+  const claw = art.parts.find(p => p.name === 'talon');
+  claw.name = 'claw_f0';
+  for (const { keys } of art.clips)
+    for (const { pose } of keys) {
+      pose.claw_f0 = pose.talon;
+      delete pose.talon;
+    }
+  const draft = await proposeRigDesign({ ...directed, quality: 'studio' }, model(art));
+  assert.deepEqual(draft.clips[0].keys.find(k => k.at === 0.17).pose.claw_f0, { rotate: -3.5 });
+});
+
+test('compact freehand palettes expand to bounded local gradients with no template substitution', async () => {
+  const brief = { prompt: 'a translucent jellyfish', quality: 'studio' };
+  const art = {
+    title: 'Sea',
+    palette,
+    layers: ['bell', 'inner', 'mouth', 'frill'].map((name, i) => [
+      name,
+      i ? 'bell' : null,
+      400,
+      260,
+      [
+        [2, 'M200 260 Q400 10 600 260 Q400 300 200 260 Z', 0.82],
+        [4, 'M210 258 Q400 214 590 258 Q400 220 210 258 Z'],
+        [3, 'M260 175 Q320 135 430 143 Q340 152 260 175 Z']
+      ]
+    ]),
+    clips: [{ name: 'idle', loop: true, duration: 2, keys: [{ at: 0.5, pose: { bell: { y: 12 } } }] }]
+  };
+  const calls = [];
+  const result = await proposeRigDesign(brief, model(art, calls));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].systemPrompt, /zeroBasedPaletteIndex/);
+  assert.deepEqual(result.parts[0].paths[0].gradient, [200, 10, 600, 300, palette[2], palette[0]]);
+  assert.equal(result.parts[0].paths[0].opacity, 0.82);
+  assert.equal(result.clips.length, 4);
+  // A detailed bell may need more paint than the old 32-path limit.
+  const detailed = structuredClone(art);
+  const bell = detailed.layers[0][4];
+  for (let i = 0; i < 33; i++)
+    bell.push([4, 'M' + (220 + i * 8) + ' 212 L' + (225 + i * 8) + ' 217 L' + (220 + i * 8) + ' 221 Z']);
+  const wire = JSON.stringify(detailed);
+  const repaired = await proposeRigDesign(brief, model(wire.replace('],"clips":', ',"clips":')));
+  assert.equal(repaired.parts[0].paths.length, 36);
+  assert.deepEqual(repaired, await proposeRigDesign(brief, model(wire)));
+  await assert.rejects(proposeRigDesign(brief, model(wire.slice(0, -2))), { code: 'RIG_DESIGN_REPLY' });
+  await assert.rejects(proposeRigDesign(brief, model(wire.replace(']],"clips":', ',"clips":'))), {
+    code: 'RIG_DESIGN_REPLY'
+  });
+  for (const patch of [
+    [99, 'M10 10 L25 25 Z'],
+    [2, 'M5 9 L910 55 Z'],
+    [0, '<path/>'],
+    [1, 'M10 10 L25 25 Z', 1.5]
+  ]) {
+    const bad = structuredClone(art);
+    bad.layers[0][4][0] = patch;
+    await assert.rejects(proposeRigDesign(brief, model(bad)), { code: 'RIG_DESIGN_REPLY' });
+  }
 });

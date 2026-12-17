@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { directionFor } from '../server/rig-subject.mjs';
 import { designRig, recognizeRig, type RigDraft, type RigKind } from './retro-rig-design';
+import { RetroRehearsal, actionLabel } from './RetroRehearsal';
 import './retro-rig-create.css';
 
-const names: Record<RigKind, string> = { human: '人形', dragon: '西方龙', beast: '狼形四足兽' };
-const clipLabels = new Map(Object.entries({ idle: '待机', move: '移动', attack: '攻击', hit: '受击' }));
+const names: Record<RigKind, string> = { human: '人形', dragon: '西方龙', beast: '狼形四足兽', phoenix: '凤凰' };
+
 type Choice = RigKind | 'auto';
-type Source = RigKind | 'ai';
+type Mode = 'ai' | 'directed';
+type Source = RigKind | Mode;
 type Result =
   | { state: 'idle' | 'working' | 'cancelled' }
   | { state: 'failed'; message: string }
@@ -14,16 +17,24 @@ type Result =
 
 // The host form owns the destination and write lock. Only a draft the editor
 // has actually displayed may reach that form. A preview never saves a project.
-export function useRigDesign(projectId: string, projectKey: string, active: boolean, disabled: boolean) {
-  const [prompt, setPrompt] = useState('');
+export function useRigDesign(
+  projectId: string,
+  projectKey: string,
+  active: boolean,
+  disabled: boolean,
+  initialPrompt = ''
+) {
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [choice, setChoice] = useState<Choice>('auto');
-  const [ai, setAI] = useState(false);
+  const [rehearse, setRehearse] = useState(false);
+  const [ai, setAI] = useState<Mode | false>(false);
   const [result, setResult] = useState<Result>({ state: 'idle' });
   const request = useRef<{ controller: AbortController; source: Source } | null>(null);
   const help = useId();
   const input = prompt.trim();
   const detected = input ? recognizeRig(input) : 'human';
   const kind = choice === 'auto' ? detected : choice;
+  const available = !!detected && directionFor(input) === detected && kind === detected;
   const localDraft = !ai && (kind !== 'human' || input) ? kind : null;
 
   function abort() {
@@ -31,16 +42,19 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
     request.current = null;
   }
   function clear() {
+    setRehearse(false);
     abort();
     setResult({ state: 'idle' });
   }
-  async function prepare(source: Source) {
-    if (!active || request.current || (source === 'ai' && !input)) return;
+  async function prepare(source: Source, repaint?: RigDraft) {
+    if (!active || request.current || ((source === 'ai' || source === 'directed') && !input)) return;
     const controller = new AbortController();
     request.current = { controller, source };
     setResult({ state: 'working' });
     try {
-      const draft = await designRig({ projectId, projectKey, prompt: input, kind: source, signal: controller.signal });
+      const draft = repaint?.repaint
+        ? await repaint.repaint(repaint.scale === 1 ? 1.5 : 1, controller.signal)
+        : await designRig({ projectId, projectKey, prompt: input, kind: source, signal: controller.signal });
       if (!controller.signal.aborted) setResult({ state: 'image', draft });
     } catch (error) {
       if (!controller.signal.aborted)
@@ -64,11 +78,11 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
   }, [active, localDraft, prompt, choice, projectId, projectKey]);
   useLayoutEffect(() => abort, []);
 
-  function sendAI() {
-    if (!input || disabled || request.current?.source === 'ai') return;
+  function sendAI(mode: Mode) {
+    if (!input || disabled || request.current?.source === 'ai' || request.current?.source === 'directed') return;
     clear();
-    setAI(true);
-    void prepare('ai');
+    setAI(mode);
+    void prepare(mode);
   }
 
   const draft = 'draft' in result ? result.draft : null;
@@ -82,11 +96,16 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
         : null;
   const label = ai ? '确认创建角色' : kind ? '创建' + names[kind] + '骨架' : '请先选择骨架';
   const recognition = choice !== 'auto' ? '手动选择' : !input ? '默认骨架' : detected ? '自动识别' : '未识别';
-  const notice = ai
-    ? '将描述交给已选模型，设计分层矢量角色、骨架与基础动作。确认前不写入项目。'
-    : kind
-      ? '本地使用预设原画和动作。想按描述定制外形？'
-      : '未识别角色类型，请手选骨架或改用 AI 设计。';
+  const notice =
+    ai === 'ai'
+      ? '自由精绘由 AI 从零绘制图层和动作，耗时较长。'
+      : available
+        ? detected === 'phoenix'
+          ? 'AI 编导沿用凤凰骨架，定制羽翼、尾羽、配色和动作节奏。'
+          : 'AI 编导沿用西方龙骨架，定制配色、振翅和动作节奏。'
+        : kind
+          ? '本地使用预设原画和动作。自由精绘可从零绘制新角色。'
+          : '未识别角色类型，请手选骨架或改用 AI 自由精绘。';
 
   return {
     body,
@@ -104,6 +123,7 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
             value={prompt}
             onChange={e => {
               clear();
+              if (ai === 'directed' && directionFor(e.target.value) !== detected) setAI('ai');
               setPrompt(e.target.value);
             }}
             placeholder="例如，一条有金色翼爪的西方火龙"
@@ -124,15 +144,27 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
           >
             本地骨架
           </button>
+          {available && (
+            <button
+              type="button"
+              data-testid="retro-design-directed"
+              aria-pressed={ai === 'directed'}
+              aria-describedby={help}
+              disabled={disabled || (!!ai && pending)}
+              onClick={() => sendAI('directed')}
+            >
+              {ai === 'directed' && draft ? '重新编导' : 'AI 编导'}
+            </button>
+          )}
           <button
             type="button"
             data-testid="retro-design-ai"
-            aria-pressed={ai}
+            aria-pressed={ai === 'ai'}
             aria-describedby={help}
-            disabled={disabled || !input || (ai && pending)}
-            onClick={sendAI}
+            disabled={disabled || !input || (!!ai && pending)}
+            onClick={() => sendAI('ai')}
           >
-            {ai && draft ? 'AI 重新设计' : 'AI 设计'}
+            {ai === 'ai' && draft ? '重新精绘' : 'AI 自由精绘'}
           </button>
           {!ai && (
             <select
@@ -148,13 +180,14 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
               <option value="auto">自动识别</option>
               <option value="human">人形</option>
               <option value="dragon">西方龙</option>
+              <option value="phoenix">凤凰 · 冰雪或火焰</option>
               <option value="beast">狼形四足兽</option>
             </select>
           )}
         </div>
         <small id={help}>
           {notice}
-          {!ai && ' 点击「AI 设计」将描述发送给已选模型。'}
+          {' 点击 AI 按钮只向所选模型发送角色描述。'}
         </small>
         <div data-testid="retro-design-status" role="status" aria-live="polite" className="rr-design-status">
           {!ai && (
@@ -163,7 +196,7 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
               {kind ? ' · ' + names[kind] : ''}
             </strong>
           )}
-          {ai && result.state === 'idle' && '请点击「AI 设计」生成新的预览。'}
+          {ai && result.state === 'idle' && '请点击 AI 按钮生成新的预览。'}
           {result.state === 'cancelled' && '已取消预览，项目未修改。'}
           {pending && (
             <>
@@ -171,7 +204,9 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
               {ai ? 'AI 正在设计角色…' : '正在准备原画…'}
             </>
           )}
-          {ai && result.state === 'ready' && <strong>AI 设计 · 等待确认</strong>}
+          {ai && result.state === 'ready' && (
+            <strong>{ai === 'directed' ? 'AI 编导' : 'AI 自由精绘'} · 等待确认</strong>
+          )}
           {result.state === 'failed' && <span className="rr-design-error">{result.message || '预览生成失败。'}</span>}
           {ai && pending && (
             <button
@@ -191,7 +226,7 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
               data-testid="retro-design-retry"
               disabled={disabled}
               onClick={() => {
-                if (ai) sendAI();
+                if (ai) sendAI(ai);
                 else if (localDraft) void prepare(localDraft);
               }}
             >
@@ -200,36 +235,68 @@ export function useRigDesign(projectId: string, projectKey: string, active: bool
           )}
         </div>
         {draft && (
-          <figure className="rr-design-preview">
-            <img
-              data-testid="retro-design-preview"
-              src={draft.preview}
-              alt={draft.title + '原画预览'}
-              onLoad={() =>
-                setResult(old => (old.state === 'image' && old.draft === draft ? { state: 'ready', draft } : old))
-              }
-              onError={() =>
-                setResult(old =>
-                  old.state === 'image' && old.draft === draft
-                    ? { state: 'failed', message: '原画显示失败，请重试。' }
-                    : old
-                )
-              }
-            />
-            <figcaption>
-              <strong>{draft.title}</strong>
-              <span>
-                {draft.bones} 根骨骼 · {draft.clips.length} 个动作
-              </span>
-              <div className="rr-design-clips">
-                {draft.clips.map(clip => (
-                  <span key={clip} title={clip}>
-                    {clipLabels.get(clip) ?? clip}
-                  </span>
-                ))}
-              </div>
-            </figcaption>
-          </figure>
+          <>
+            <figure className="rr-design-preview">
+              <img
+                data-testid="retro-design-preview"
+                src={draft.preview}
+                alt={draft.title + '原画预览'}
+                onLoad={() =>
+                  setResult(old => (old.state === 'image' && old.draft === draft ? { state: 'ready', draft } : old))
+                }
+                onError={() =>
+                  setResult(old =>
+                    old.state === 'image' && old.draft === draft
+                      ? { state: 'failed', message: '原画显示失败，请重试。' }
+                      : old
+                  )
+                }
+              />
+              <figcaption>
+                <strong>{draft.title}</strong>
+                <span>
+                  {draft.bones} 根骨骼 · {draft.clips.length} 个动作
+                </span>
+                <div className="rr-design-clips">
+                  {draft.clips.map(clip => (
+                    <span key={clip} title={clip}>
+                      {actionLabel(clip)}
+                    </span>
+                  ))}
+                </div>
+                {draft.size && <span>{draft.size.join(' × ')} px · 原画可见区域</span>}
+              </figcaption>
+            </figure>
+            <div className="rr-art-actions">
+              <button
+                type="button"
+                disabled={disabled || result.state !== 'ready'}
+                data-testid="retro-design-rehearse"
+                onClick={() => setRehearse(true)}
+              >
+                {draft.artwork.length ? '大图与动作预演' : '查看大图'}
+              </button>
+              {draft.repaint && (
+                <button
+                  type="button"
+                  disabled={disabled || result.state !== 'ready'}
+                  data-testid="retro-design-resolution"
+                  title="本地重新绘制相同设计，不会再次请求模型"
+                  onClick={() => void prepare(ai || kind!, draft)}
+                >
+                  {draft.scale === 1 ? '移动端 · 切换高清' : '高清 · 切换移动端'}
+                </button>
+              )}
+            </div>
+            {rehearse && (
+              <RetroRehearsal
+                projectId={projectId}
+                projectKey={projectKey}
+                draft={draft}
+                close={() => setRehearse(false)}
+              />
+            )}
+          </>
         )}
       </div>
     )

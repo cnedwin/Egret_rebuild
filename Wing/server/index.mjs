@@ -6,7 +6,7 @@ import * as slotJournal from './project/commit.mjs';
 import { moduleLimit, sourceLocation } from './project/source-files.mjs';
 import { suggestRetroEdit } from './retro-advice.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
-import { previewArtwork, previewArtworkLayers } from './bones-artwork.mjs';
+import { previewArtwork, previewArtworkLayers, rehearseArtwork } from './bones-artwork.mjs';
 import { adviseLayers } from './bones-layer-advice.mjs';
 import { reviewMotion } from './retro-motion-review.mjs';
 import { proposeMotion } from './retro-motion.mjs';
@@ -2466,6 +2466,22 @@ export async function createWingServer(options = {}) {
         } catch (error) {
           throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
         }
+        return;
+      }
+      const rehearseMatch = /^\/api\/projects\/([^/]+)\/retro-rig-rehearse$/.exec(pathname);
+      if (rehearseMatch && req.method === 'POST') {
+        if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内预演角色。');
+        const project = editorProject(workspace, rehearseMatch[1], owner);
+        const body = await readBodyJson(req, 20 * 1024 * 1024).catch(() => null);
+        await retroPreview(res, async signal => {
+          try {
+            const result = await rehearseArtwork(body?.artwork, signal);
+            editorProject(workspace, project.id, owner);
+            return result;
+          } catch (error) {
+            throw new RetroError(400, 'ARTWORK_PREVIEW', error.message);
+          }
+        });
         return;
       }
       const designMatch = /^\/api\/projects\/([^/]+)\/retro-rig-design$/.exec(pathname);

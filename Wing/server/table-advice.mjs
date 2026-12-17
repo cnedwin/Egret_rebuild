@@ -97,7 +97,7 @@ function checkedProposal(text, selected) {
   return { changes, summary: reply.summary.trim() };
 }
 
-export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = [], signal) {
+export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachments = [], signal, timeoutMs = TIMEOUT_MS) {
   signal?.throwIfAborted();
   const settings = byok.loadRawConfig();
   const { preferredBrain, preferredCli = 'auto' } = settings;
@@ -127,9 +127,11 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachmen
         const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, systemPrompt + '\n\n' + userPrompt, dir, {
           textOnly: true,
           signal,
-          timeoutMs: TIMEOUT_MS,
+          timeoutMs,
           sandbox: codexSandboxMode(settings)
         });
+        if (!result.ok && result.timedOut && timeoutMs !== TIMEOUT_MS)
+          throw new TableAdviceError(504, 'AI_TIMEOUT', '角色设计超时。请检查模型响应，或先用本地骨架预演。');
         if (!result.ok)
           throw new TableAdviceError(
             502,
@@ -153,7 +155,7 @@ export async function askOnce(byok, userPrompt, systemPrompt = SYSTEM, attachmen
     attachments,
     providerOverride: provider,
     strictProvider: true,
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
   });
   if (!reply) throw unavailable;
   return reply.text;

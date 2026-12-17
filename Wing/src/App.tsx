@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
+import { creature } from '../server/rig-subject.mjs';
 import { AboutWing } from './AboutWing';
 import { ProjectHistory } from './workbench/ProjectHistory';
 import { EditorForVersion, prepareGame, type EditorWriter } from './workbench/git-editor';
@@ -107,7 +108,7 @@ export default function App() {
   const [uiMode, setUiMode] = useState<WingMode>('simple');
   const [retroTab, setRetroTab] = useState<'layout' | 'rig' | 'source'>('layout');
   const [retroFile, setRetroFile] = useState<{ project: string; path: string } | null>(null);
-  const [retroSlot, setRetroSlot] = useState<{ project: string; slot: string } | null>(null);
+  const [retroSlot, setRetroSlot] = useState<{ project: string; slot: string; brief?: string } | null>(null);
   const [retroStatus, setRetroStatus] = useState({ dirty: false, busy: false });
   const retroOccupied = useRef(false);
   const retroState = useCallback((dirty: boolean, busy: boolean) => {
@@ -1378,8 +1379,16 @@ export default function App() {
     return writeModule('save');
   }
 
+  function startRigDesign(slotId: string, prompt: string) {
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    setRetroSlot({ project: activeId, slot: slotId, brief: String(prompt ?? '').slice(0, 1000) });
+    setRetroTab('rig');
+    changeMode('retro');
+  }
+
   async function handleGenerateBonesSlot(slotId: string, prompt: string) {
     if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
+    if (creature(prompt)) return startRigDesign(slotId, prompt);
     setSlotGenerating(slotId, 'spine');
     try {
       const res = await workFetch(
@@ -3794,6 +3803,7 @@ export default function App() {
                 origin={previewOrigin}
                 tab={retroTab}
                 slotId={retroSlot?.project === activeId ? retroSlot.slot : undefined}
+                rigBrief={retroSlot?.project === activeId ? retroSlot.brief : undefined}
                 onTab={tab => {
                   if (tab !== retroTab) leaveEditor(() => setRetroTab(tab));
                 }}
@@ -6003,6 +6013,15 @@ export default function App() {
                                               </button>
                                               <button
                                                 type="button"
+                                                data-testid={`btn-rig-design-${slot.id}`}
+                                                disabled={slotWork.size > 0}
+                                                onClick={() => startRigDesign(slot.id, slot.prompt || slot.label)}
+                                                title="在骨骼编辑器预览本地角色，或自行选择 AI 精绘。已有原画将保留。"
+                                              >
+                                                设计龙骨角色
+                                              </button>
+                                              <button
+                                                type="button"
                                                 data-testid={`btn-spine-${slot.id}`}
                                                 style={{
                                                   padding: '4px 9px',
@@ -6012,10 +6031,10 @@ export default function App() {
                                                 }}
                                                 aria-busy={slotGenerating === 'spine'}
                                                 disabled={slotWork.size > 0}
-                                                onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt)}
-                                                title="由 MotionForge 生成白鹭龙骨角色，含待机、移动、攻击和受击动作，可在复古模式下继续编辑"
+                                                onClick={() => void handleGenerateBonesSlot(slot.id, slot.prompt || slot.label)}
+                                                title="快捷入口使用基础人形。需要自定义造型时请选择「设计龙骨角色」。"
                                               >
-                                                {slotGenerating === 'spine' ? '合成骨骼中…' : '生成白鹭龙骨角色'}
+                                                {slotGenerating === 'spine' ? '合成骨骼中…' : '快速人形'}
                                               </button>
                                             </>
                                           )}

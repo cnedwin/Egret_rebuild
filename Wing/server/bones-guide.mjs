@@ -121,9 +121,9 @@ export const bonesGuide = {
     read: 'GET /retro-rig?slotId=hero',
     create: {
       design:
-        'With explicit approval POST /retro-rig-design with {prompt}. The configured model receives only the description. In Retro, review the assembled artwork, bone count and clip names before confirming. Inspect the hierarchy and play the clips after saving. A proposal never writes a slot.',
+        'With explicit approval POST /retro-rig-design with {prompt,quality:"studio"} for freehand illustration. For a phoenix or western dragon, quality:"directed" uses a local rig and model-directed colors and movement. The directed dragon returns dragonDirection for the bundled renderer. Only the description goes to the selected model. Describe anatomy, materials and the gameplay actions. Count articulated layers, flexible tips and the root. Inspect the silhouette and try each action in Retro before confirming. Use fitRig:"contain" with wing.slot2d to center the initial idle pose inside its slot. A proposal never writes a slot.',
       local:
-        'Local creation offers a human, a western dragon and a wolf. In the editor select the intended silhouette. For the human generator only, POST /retro-rig with {create:true,baseRig:"human",prompt:"red knight"}. A prompt alone cannot rig an arbitrary creature.',
+        'Local creation offers a human, a western dragon, a wolf and a phoenix. In the editor select the intended silhouette. For the human generator only, POST /retro-rig with {create:true,baseRig:"human",prompt:"red knight"}. A prompt alone cannot rig an arbitrary creature.',
       custom:
         'For authored anatomy use a layered illustration or a character archive. The single-image joint estimator expects a front-facing standing person.'
     },

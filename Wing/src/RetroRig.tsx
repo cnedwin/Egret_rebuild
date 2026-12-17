@@ -56,10 +56,12 @@ type Props = {
   memory?: { rig?: RigCheckpoint };
   projectId: string;
   projectKey: string;
+  stage?: { width: number; height: number };
   onUseSlot?: (slotId: string, code: string) => void;
   slots: Slot[];
   isTemplate: boolean;
   initialSlotId?: string;
+  rigBrief?: string;
   onContext?: (summary: string) => void;
   onSaved: (result: Saved) => void;
   onState: (dirty: boolean, busy: boolean) => void;
@@ -147,9 +149,11 @@ function RigProject({
   projectId,
   projectKey,
   onUseSlot,
+  stage,
   slots,
   isTemplate,
   initialSlotId,
+  rigBrief,
   onSaved,
   onState,
   onContext
@@ -168,7 +172,7 @@ function RigProject({
       !s.bonesMeta
   );
   const first = usable.find(s => s.id === memory?.rig?.slotId) ?? usable.find(s => s.id === initialSlotId) ?? usable[0];
-  const [slot, setSlot] = useState(first?.id ?? '');
+  const [slot, setSlot] = useState(rigBrief === undefined ? (first?.id ?? '') : '');
   const [source, setSource] = useState<Loaded | null>(null);
   const [skin, setSkin] = useState('');
   const [listen, setListen] = useState(false);
@@ -363,7 +367,7 @@ function RigProject({
               data-testid="retro-use-slot"
               disabled={busy || dirty}
               title={dirty ? '先保存动画' : '在源代码编辑器中插入当前槽位的角色代码'}
-              onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId, skin, !!hasEvents && listen))}
+              onClick={() => onUseSlot(source.slotId, slotSnippet(source.slotId, skin, !!hasEvents && listen, stage))}
             >
               用于场景
             </button>
@@ -418,6 +422,8 @@ function RigProject({
           projectId={projectId}
           projectKey={projectKey}
           empty={empty}
+          initialPrompt={rigBrief}
+          initialTarget={rigBrief !== undefined ? initialSlotId : undefined}
           busy={busy}
           create={(target, body) => void send(target, body)}
         />

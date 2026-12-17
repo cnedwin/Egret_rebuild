@@ -59,6 +59,8 @@ export interface WingEntityMeta {
 
 /** A replaceable art slot: a placeholder drawn until the workbench gives the slot an image or a Spine rig. */
 export interface WingSlotOptions extends WingEntityMeta {
+  /** Fit the first Bones idle pose to both axes, centered on the actor. Omit for legacy height scaling. */
+  readonly fitRig?: 'contain';
   readonly x?: number;
   readonly y?: number;
   readonly width?: number;

@@ -126,7 +126,7 @@ function composeDesign(files) {
   requireInput(
     Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0 && width <= 1280 && height <= 1024
   );
-  requireInput(Array.isArray(parts) && parts.length >= 2 && parts.length <= 24);
+  requireInput(Array.isArray(parts) && parts.length >= 2 && parts.length <= 64);
   requireInput(files.size === parts.length + 2 && files.has('motion-brief.json'));
   const source = createRaster(width, height);
   for (const [index, part] of parts.entries()) {

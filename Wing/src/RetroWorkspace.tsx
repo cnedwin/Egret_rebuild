@@ -39,6 +39,7 @@ export type EditorProps = {
 type Props = Omit<EditorProps, 'onContext'> & {
   slots: { id: string; label?: string; kind?: string; url?: string | null }[];
   tab: Tab;
+  rigBrief?: string;
   slotId?: string;
   files: SourceFile[];
   initialFile?: string;
@@ -133,6 +134,7 @@ export default function RetroWorkspace(props: Props) {
         />
       ) : tab === 'rig' ? (
         <RetroRig
+          stage={{ width: project.width, height: project.height }}
           memory={memory}
           projectId={project.id}
           projectKey={project.projectKey}
@@ -140,6 +142,7 @@ export default function RetroWorkspace(props: Props) {
           slots={props.slots}
           isTemplate={!!project.isTemplate}
           initialSlotId={props.slotId}
+          rigBrief={props.rigBrief}
           onSaved={onSaved}
           onState={report}
           onContext={setContext}

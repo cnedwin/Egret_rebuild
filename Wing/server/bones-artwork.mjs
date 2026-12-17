@@ -107,6 +107,27 @@ export async function previewArtworkLayers(files, signal, review = false) {
   return processArtwork(decodeFiles(files), { review }, 'layers', signal);
 }
 
+// Use the same bounded compiler and geometry checks as a save, entirely in memory.
+export async function rehearseArtwork(files, signal) {
+  const { files: outputs, result } = await processArtwork(
+    decodeFiles(files),
+    { projectId: 'review', slotId: 'draft' },
+    false,
+    signal
+  );
+  const read = url => outputs.get(path.posix.basename(url));
+  const document = JSON.parse(read(result.url));
+  const atlasText = read(result.atlasUrl);
+  const pages = {};
+  let textureBytes = 0;
+  for (const [name, url] of Object.entries(document._wingBonesMeta.pageUrls)) {
+    const page = Buffer.from(read(url));
+    textureBytes += page.readUInt32BE(16) * page.readUInt32BE(20) * 4;
+    pages[name] = 'data:image/png;base64,' + page.toString('base64');
+  }
+  return { document, atlasText, pages, textureBytes };
+}
+
 export async function generateArtworkCharacter({ projectId, projectDir, slotId, actions }, files) {
   const bundle = await processArtwork(decodeFiles(files), { projectId, slotId, actions }, false);
   return publishCharacter(projectDir, bundle);
