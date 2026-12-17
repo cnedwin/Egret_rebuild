@@ -4,7 +4,7 @@ import {catalog,enemyMove,openingSword,sword} from './data.ts';
 import {formValue} from './forms.ts';
 import {floodPush} from './phase.ts';
 import {compactLandscape,guideDevice,guidedStep,guardCue,primaryAction,shotArrival,type RiposteCue} from './duelGuide.ts';
-import { moveFromCamera,projectGuide,ultimateInput, type GuideDevice,type GuideHeading } from './actionBindings.ts';
+import { duelKey,moveFromCamera,projectGuide,ultimateInput, type GuideDevice,type GuideHeading } from './actionBindings.ts';
 import type { Play3DGame } from '@egret/3d';
 import type { Sprite as UiSprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -110,9 +110,16 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             for(let i=0;i<face.numChildren;i++)face.getChildAt(i).visible=false;
             face.touchChildren=false;
             const g=face.graphics.clear();
-            g.lineStyle(primary?3:1.5,primary?0xffcf87:0xadd7e2,.95)
-                .beginFill(primary?wing.ui.tokens.palette.primary:0x0b2038,primary?.98:pad?.68:.94).drawCircle(0,0,rim-2).endFill();
-            if(primary)g.lineStyle(1.5,0xffe8b0).drawCircle(0,0,rim);
+            // Copper inlay echoes the lake markings. Reserve vermilion for the health bar.
+            g.lineStyle(primary?3:1.25,primary?0xffcf87:0xadd7e2,.94)
+                .beginFill(primary?0x0c545a:0x0b2038,pad?.67:.92).drawCircle(0,0,rim-2).endFill();
+            if(primary) {
+                g.lineStyle(1,0xffe8b0,.8).drawCircle(0,0,rim-7);
+                for(let i=0;i<8;i++){
+                    const x=Math.cos(i*Math.PI/4),y=Math.sin(i*Math.PI/4);
+                    g.moveTo(x*(rim-6),y*(rim-6)).lineTo(x*(rim-1),y*(rim-1));
+                }
+            }
             for(const side of [-1,1]){
                 const x=(rim-5)*side;
                 g.lineStyle(1.4,0xf6d8a7,.9).moveTo(x-side*5,-7).lineTo(x,0).lineTo(x-side*5,7);
@@ -192,12 +199,17 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             .lineStyle(1.5,0xffedc8,.95).drawCircle(0,0,spec.r+7),button);halo.touchEnabled=false;halo.visible=false;
         // Draw words after the art layer so they remain legible across replacement slots.
 
-        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
+        const label=game.text(wing.text(spec.text), { x: 0, y: spec.r * .43, size: 23, retainLastText:true, color: 0xf0f5ef, align: 'center', baseline: 'middle', layer: button, bold: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
         label.touchEnabled=false;
         const executionArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-execute'),'key-execute',0,-10,32):undefined;
         const fullArt=spec.id==='heavy'?installArt(game,button,wing.asset('key-art'),'key-art',0,-10,32):undefined;
         if(executionArt)executionArt.visible=false;if(fullArt)fullArt.visible=false;
-        return { spec, button, pair, label,baseArt,executionArt,fullArt,halo };
+        // Inset the current binding into the seal. Keep the art as a watermark on desktop
+        // and restore its full contrast for touch without changing the target or its label.
+        const keyText=game.text('',{x:0,y:-13,size:spec.id==='dodge'?16:21,bold:true,
+            color:0xffdf9c,align:'center',baseline:'middle',layer:button});
+        keyText.touchEnabled=keyText.visible=false;
+        return { spec, button, pair, label,baseArt,executionArt,fullArt,halo,keyText };
     });
     const position = () => {
         const safe = game.safe, left = Math.max(0, safe.x), right = Math.min(960, safe.x + safe.width);
@@ -334,29 +346,40 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             arrow.rotation=guide.rotation;
         }
         const queued=state.queuedNode?sword(state.queuedNode)?.kind:undefined;
+        const device=inputDevice();
         for (const row of buttons) {
             const {spec,button,label,baseArt,executionArt,fullArt,halo}=row;
             const execute=primary==='heavy' && spec.id==='heavy' && canExecute(state);
             const full=spec.id==='heavy' && primary==='ultimate';
             if(executionArt)executionArt.visible=execute;if(fullArt)fullArt.visible=full;baseArt.visible=!full&&!execute;
-            const caption=wing.text(execute?'executeCue':full?'swipeArt':spec.text);
+            const rawCaption=wing.text(execute?'executeCue':full?'swipeArt':spec.text);
+            const caption=full && device!=='touch'?rawCaption.replace(/^↑\s*/, ''):rawCaption;
             if(label.text!==caption)label.text=caption;
             const leading=primary===spec.id || full;
             row.pair.show(leading);
+            const key=duelKey(device,full?'ultimate':spec.id);
+            row.keyText.visible=key!=='';
+            if(key && row.keyText.text!==key)row.keyText.text=key;
+            const labelSize=key ? (wing.language==='en'?16:19) : 23;
+            if(label.size!==labelSize)label.size=labelSize;
             if(row.pair.primary.text!==caption){row.pair.primary.text=caption;row.pair.secondary.text=caption;}
             const guarding=spec.id==='guard' && !!defense;
             const pulse=guarding && defense==='parry';
             const buffered=queued===spec.id;
-            halo.visible=leading || guarding || buffered;
+            halo.visible=guarding || buffered || (leading && (device==='touch' || counter?.kind==='ready'));
             halo.alpha=buffered||pulse?1:leading?.88:.72;
             const calm=wing.settings.values.calm||game.reducedMotion;
             halo.scaleX=halo.scaleY=leading&&counter?.kind==='ready'?1.18:pulse?(calm?1.18:1.12+.12*Math.cos(state.bossActionFrame*.8)):1;
-            label.color=leading?wing.ui.tokens.palette.onPrimary:wing.ui.tokens.palette.onSecondary;
+            // Keep the caption texture stable. The rim and scale already carry emphasis.
+            label.color=wing.ui.tokens.palette.onSecondary;
             const on = held(spec.id) || (spec.id === 'guard' ? guardTarget : edges.has(spec.id));
             // A key that cannot act keeps its disc: only its picture and words dim, still legible over bright ice.
             const resting = !full && !!unavailable(spec.id,state);
-            button.alpha = on||leading||buffered ? 1 : .85;
-            for(const picture of [baseArt,executionArt,fullArt])if(picture)picture.alpha=resting?.45:1;
+            button.alpha = on||leading||buffered ? 1 : device==='touch'?.88:.80;
+            const opacity=key ? .21 : resting ? .45 : 1;
+            baseArt.alpha=opacity;
+            if(executionArt)executionArt.alpha=opacity;
+            if(fullArt)fullArt.alpha=opacity;
             label.alpha=resting?.62:1;
             label.scaleX=label.scaleY=buffered&&!calm?1.14:leading?1.1:1;
         }

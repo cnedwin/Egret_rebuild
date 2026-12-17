@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { startRun, swap, snapshot } from '../src/rules.ts';
 import { state } from '../src/state.ts';
 import { readClear } from '../src/battle-preview.ts';
-import { burstPlan, flight, paidAt } from '../src/scenes/relay.ts';
+import { burstPlan, flight, handSlot, paidAt, turnHand } from '../src/scenes/relay.ts';
 
 test('首消从落点向左点火，三个灯芯都在结算时刻前抵达，不改掉落顺序或战局',()=>{
   startRun(3);
@@ -43,4 +43,33 @@ test('出牌取支付前牌列的费用图案中心',()=>{
   assert.deepEqual(paidAt(4,0),{x:67,y:183});
   assert.deepEqual(paidAt(6,0),{x:32,y:183});
   assert.deepEqual(paidAt(6,5),{x:382,y:183});
+});
+
+test('出牌只折实付那一张，费用角留在原位，火离手后其余牌才合拢',()=>{
+  for(let count=1;count<=6;count++) for(let index=0;index<count;index++){
+    for(const after of count===6?[5,6]:[count-1]){
+      const tiles=Array.from({length:count},(_,i)=>({
+        x:handSlot(count,i).x,y:0,scaleX:1,scaleY:1,alpha:1
+      }));
+      const paint=turnHand(tiles,index,after);
+      const paid=tiles[index], fee=paidAt(count,index);
+      const remaining=tiles.filter(tile=>tile!==paid);
+      const old=remaining.map(tile=>tile.x);
+      paint(.28);
+      assert.ok(paid.scaleY<1 && paid.scaleY>0 && paid.alpha>0);
+      const offset=14-handSlot(count,index).width/2;
+      assert.ok(Math.abs(paid.x+offset*paid.scaleX-fee.x)<1e-6);
+      assert.ok(Math.abs(168+paid.y+15*paid.scaleY-fee.y)<1e-6);
+      assert.deepEqual(remaining.map(tile=>tile.x),old);
+      paint(.5);
+      assert.equal(paid.alpha,0);
+      paint(1);
+      remaining.forEach((tile,i)=>{
+        const slot=handSlot(after,i);
+        assert.equal(tile.x,slot.x);
+        assert.equal(tile.scaleX*handSlot(count,0).width,slot.width);
+        assert.equal(tile.alpha,1);
+      });
+    }
+  }
 });

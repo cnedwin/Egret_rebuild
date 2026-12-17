@@ -4,7 +4,7 @@
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
-**Try the twelve templates in 1.2.0.** Start a fresh copy and play a round before editing. In Inkfeather Seven, hold Space to glide, release to land and press Shift to dash. Follow the brushstroke at each wingtip through a turn. In A Stitch of Light, press L when the gold thread appears to watch the two rods guide the shadow puppet. Try the lower mirror first in the second Tidelight puzzle to see where the light goes. Your existing projects and saves stay in place.
+**Try the twelve templates in 1.3.0.** Start a fresh copy. In Echoes Beneath Ice, parry the oar and check the copper marks before you strike back. In Kitewake, follow the shore into a turn and watch the ribbons as you release a drift. At the night market, serve the dishes on the marked saucers. The first three orders light up the boat, pagoda and bridge. Your existing projects and saves stay in place.
 
 [Try a gameplay gene](docs/GAMEPLAY-GENES.md) to compare one rule change on a copy, or save a pattern from your game for another project.
 
@@ -158,6 +158,14 @@ Open **美术与音效**. With more than four slots, filter by category or searc
 
 Wing loads pictures and animation previews near the visible cards. Scrolling away releases the previews and stops any sample audio. A focused form stays available. Expand the latest 3D model review to see its picture. While the asset tab is open, the studio takes fewer automatic timeline pictures and sends fewer performance updates. Leaving the tab restores the usual frequency. The game clock, recorded inputs and exported game keep their normal behavior.
 
+### Check a decision in play
+
+Give the Director a short idea. In a new studio plan, look under **验收** in `design.md` for the choice before input (【起手】), the first response (【回应】) and the consequence for the next move (【余韵】). Edit any assumption there. An unmarked older project still opens. These notes tell a builder and an independent reviewer what to look for. They never certify the result. Capture the instant after an action. Check whether a prompt still asks for a repeat or a score hides the next target.
+
+For 2D vector art, preview the busiest frame as well as the opening and a restart. Repeated shapes and curved outlines can dominate a frame even when drawn once. If the browser reports `FRAME_BUDGET_EXCEEDED`, check counts before simplifying. If it reports `Geometry preparation budget`, check complex paths and clipping even below the triangle limit. Isolate one layer, keep the hero and controls readable, then restore the full scene and replay on the same backend.
+
+When an independent review leads to another build, the recheck can include up to two earlier pictures among eight images. Current play, motion and phone evidence take priority. A matching scene alone cannot establish a pose change. Wing distinguishes that reference from a picture with the same sampled camera and tick. A phone-sized browser image cannot establish device speed or player preference.
+
 ### Shape and check a 3D model
 
 Start in the Director with one playable moment. Describe the subject, its silhouette in motion, the camera distance, the materials and what the player should see first. Ask the Agent to check the game at that distance, then inspect the sides and back. Wing can build curved models in code with `m.loft` and `.smooth()` in kit v4. An external modeling service is optional. An untouched older kit can upgrade automatically. A customized copy stays in the game and the Agent receives the newer kit beside it for reference.
@@ -307,17 +315,17 @@ References for the independently implemented exporter include the [Douyin guide]
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
 - **Windows installer.** `npm run build:desktop` uses Rust 1.100.0 to compile the mobile build worker. The x64 installer includes Node.js and the worker for Wing and H5 packaging. Native RSDK builds also require Rust and the target standard libraries. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
-- **Desktop updates.** Moving from 1.0.3? Install 1.2.0 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. A desktop update leaves the installed CLI and Windows build worker unchanged. For the 1.2.0 Git and mobile commands, install 1.2.0 with npm or the full Windows installer. Use the full installer if the Node.js major version changes.
+- **Desktop updates.** Moving from 1.0.3? Install 1.3.0 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. A desktop update leaves the installed CLI and Windows build worker unchanged. For the 1.3.0 Git and mobile commands, install 1.3.0 with npm or the full Windows installer. Use the full installer if the Node.js major version changes.
 
 ---
 
 ## Quick Start
 
-Wing 1.2.0 bundles Egret Engine 7.2.6 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. For native mobile exports with the bundled engine, download the [RSDK 1.0.9 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) for your target and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root.
+Wing 1.3.0 bundles Egret Engine 7.2.6 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. For native mobile exports with the bundled engine, download the [RSDK 1.0.9 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) for your target and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root.
 
 To enable the nine [EGS tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from a source checkout with `EGS_BIN` pointing to the separately built EGS binary and `EGS_WORKSPACE` to an existing private workspace. Use absolute physical paths for both. Only the configured stdio session loads these tools. The Wing installers do not bundle EGS.
 
-With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.2.0` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.2.0`. After either installation, run `npx --no-install egret-wing` to start Wing.
+With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.3.0` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.3.0`. After either installation, run `npx --no-install egret-wing` to start Wing.
 
 **3D preview during editing.** The default main 3D view holds its image while paused or behind a dialog. Input recording continues while taking notes. Captures, replays and playtests draw at the game's configured quality. A slow view may also yield briefly while you point to an editor control, edit or save a template. Active game input takes priority. For custom offscreen passes such as water reflections, skip the extra draw while `game.app.view?.paused` is true and keep the simulation running. Existing projects keep their code. Explicit frame callbacks, history, drafts and exported games keep their own rendering policy.
 
@@ -325,7 +333,7 @@ With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.2.0` in a l
 
 Install Git on your computer and configure your commit name and email to use this feature. Use trusted repositories. Git uses their local hooks and your signing configuration. If a file has partially staged edits, resolve them in Git first. From a terminal, use `npx --no-install egret-wing git save --project ./my-game` or `npx --no-install egret-wing git history --project ./my-game`. Substitute the path to your personal game. The command line reads files on disk, so save any editor drafts first.
 
-On Windows x64, download `EgretWing-Setup-1.2.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.2.0 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.2.0) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.1.0)
+On Windows x64, download `EgretWing-Setup-1.3.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.3.0 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.3.0) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.2.0)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

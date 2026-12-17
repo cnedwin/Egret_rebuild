@@ -40,9 +40,18 @@ export function ultimateInput(source:'U'|'RB'|'swipe',qi:number,capacity:number)
     return {ultimate:true,...(source==='swipe'&&qi<capacity?{heavy:true}:{})};
 }
 
+// The same legends drive the action discs and the move list. Touch keeps the authored icon.
+const bindings = {
+    keyboard: { light: 'J', heavy: 'K', guard: 'L', dodge: 'Space', ultimate: 'U' },
+    gamepad: { light: 'X', heavy: 'Y', guard: 'LB', dodge: 'B', ultimate: 'RB' }
+} as const;
+export function duelKey(device: GuideDevice, action: keyof typeof bindings.keyboard) {
+    return device === 'touch' ? '' : bindings[device][action];
+}
+
 export function formButtons(device:GuideDevice,text:(key:string)=>string) {
     const [light,heavy,guard]=device==='touch'?[text('duelLight'),text('duelHeavy'),text('duelGuard')]:
-        device==='keyboard'?['J','K','L']:['X','Y','LB'];
+        [duelKey(device, 'light'),duelKey(device, 'heavy'),duelKey(device, 'guard')];
     const parry=text('parryTitle')+' ('+guard+')';
     function sequence(node:string) {
         if(node==='parry')return parry;

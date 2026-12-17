@@ -305,6 +305,10 @@ In the table below the left column holds the slots a creator can replace, and th
 
 ## Acceptance
 
+- 【起手】Open the scroll. Look for the Egret 7 mark, the heron’s eye, long beak and the ink silhouette of the right wing.
+- 【回应】Hold Space to glide over ground enemies. Release to land. After cooldown, glide again and tap Shift. Watch the wings fold immediately into a dash.
+- 【余韵】Follow the brush trail along your heading. Check Dash charges separately from feather XP. Release Space before gliding again. Check paper grain and ink bleed at phone size.
+
 The values below are targets of the making. Every frame these fields and outcome are reported from the same game state. Victory and defeat are judged by the battle. On the frame the Ink Abyss falls, the battle rules judge the run won. Settlement first saves the run, wallet, receipts and painting, and only on success enters the rising ink. If the save fails, the battle clock stops, Wing receives playing / settling, and the game stays on the battlefield to retry. A win then reports won / finale (the rising ink), won / mounting (mounting the report) and won / results (painting and statistics ready) in turn. A loss keeps the pause on the fall, and reports lost / results when the report is ready.
 
 | System | What the player can reproduce and see | Evidence in the state |

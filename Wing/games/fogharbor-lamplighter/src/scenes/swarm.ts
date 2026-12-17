@@ -5,6 +5,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data, type Enemy } from '../data.ts';
 import { originalMoth } from './swarmSkin.ts';
 import type { Run } from '../state.ts';
+import type { BeaconLight } from './beaconView.ts';
 
 // Shared vertex storage for one species. Egret takes an immutable copy only on a new animation frame.
 export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<Texture>, capacity:number,material?:SharedMaterial2D,reuseUnchanged=false, winged=false) {
@@ -25,19 +26,40 @@ export function spriteSheetBatch(game:PlayGame, layer:Sprite, lease:AssetLease<T
     uv[i]=uv[i+6]=u0;uv[i+2]=uv[i+4]=u1;
     colors[j+3]=colors[j+7]=colors[j+11]=colors[j+15]=alpha;
   }
+  // Keep the amber edge on the lamp side regardless of texture facing. Match
+  // both sides of each wing seam and clear reused vertices after the light passes.
+  function tint(j:number,left:number,right:number){
+    colors[j+1]=colors[j+13]=1-.18*left;
+    colors[j+2]=colors[j+14]=1-.66*left;
+    colors[j+5]=colors[j+9]=1-.18*right;
+    colors[j+6]=colors[j+10]=1-.66*right;
+  }
   let n=0,renderedCount=0,changed=false,split=false,mesh:Mesh2D|undefined;
+  let tinted=0;
   return {
     rebind(next:AssetLease<Texture>){
       if(mesh){mesh.visible=false;mesh.clear();}
       lease=next;
       renderedCount=0;
     },
-    begin(animate=false){n=0;changed=false;split=winged && animate;},
+    begin(animate=false){
+      if(tinted)colors.fill(1,0,tinted);
+      tinted=0;n=0;changed=false;split=winged && animate;
+    },
     get submitted(){return n;},
-    add(x:number,y:number,w:number,h:number,face:number,alpha:number,stroke=0){
+    add(x:number,y:number,w:number,h:number,face:number,alpha:number,stroke=0,warmth=0,side=0){
       if(n>=capacity) return;
       const i=n*8,j=n*16;
       const left=face<0?1:0;
+      if(warmth){
+        const l=warmth*(.72-.28*side),r=warmth*(.72+.28*side);
+        if(split){
+          tint(j,l,.72*warmth);
+          tint(j+16,.72*warmth,.72*warmth);
+          tint(j+32,.72*warmth,r);
+        }else tint(j,l,r);
+        tinted=j+(split?48:16);
+      }
       if (split) {
         const shoulder=w*.083, radius=w*.417, angle=.21+.69*stroke;
         const span=shoulder+radius*Math.cos(angle), rise=radius*.62*Math.sin(angle);
@@ -185,7 +207,7 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
   const watchers=data.enemies.filter(e=>e.rank==='ordinary').map(watch);
   const ready=Promise.all([water,...watchers.map(sync=>sync(true))]);
   let lastCompact=false,lastReduced=false;
-  function paint(r:Run,compact=false) {
+  function paint(r:Run,compact=false,light?:BeaconLight) {
     for(const sync of watchers)void sync();
     if(lastPaint===r.time && compact===lastCompact && game.reducedMotion===lastReduced) return;
     lastCompact=compact;lastReduced=game.reducedMotion;
@@ -206,7 +228,13 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
       const beat=game.reducedMotion?0:Math.sin(r.time*8+f.id*2.4);
       const w=c.w*scale*(1+beat*.042),h=c.h*scale*(f.action==='shell'?.67:1-beat*.035);
       const y=f.y-5+beat*(kind==='crab'?.72:1.6);
-      const stroke=c.animate?Math.sin(r.time*16.2+f.id*2.4):0;
+      // A moth folds against the light and opens back into its own wingbeat.
+      // Never displace contacts, recolor a warning or replace a real hit flash.
+      const warmth=light && !f.flash && !f.telegraph && f.action==='walk'
+        ? light.strengthAt(f.x,f.y) : 0;
+      const side=light && warmth ? Math.max(-1,Math.min(1,(light.site.x-f.x)/65)) : 0;
+      const tuck=c.animate ? warmth*(2-warmth) : 0;
+      const stroke=c.animate ? Math.sin(r.time*16.2+f.id*2.4)*(1-tuck)+1.55*tuck : 0;
       const alpha=f.telegraph>0?(game.reducedMotion?.72:.66+.16*Math.cos(f.telegraph*11)):1;
       if(clarity)wakes?.add(f.x,f.y-4,72,56,1,alpha*clarity);
       const near=(f.x-r.x)**2+(f.y-r.y)**2<(compact?95**2:155**2);
@@ -219,12 +247,14 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
           const old=assigned.get(actor);if(old!==undefined&&old!==f.id)profile.slotReassignments++;
           assigned.set(actor,f.id);if(visible)profile.slots++;
         }
-        actor.rotation=kind==='crab'?beat*f.facing*4:0;
-        actor.scaleX=f.facing*w/c.w*(1-.13*stroke);actor.scaleY=h/c.actorHeight;actor.alpha=alpha;
-        actor.sharedMaterial=f.flash>0?hitLight:null;ids.set(f.id,actor);
+        actor.rotation=kind==='crab'?beat*f.facing*4:-side*tuck*14;
+        const fold=1-.13*stroke-.25*tuck;
+        actor.scaleX=f.facing*w/c.w*fold;actor.scaleY=h/c.actorHeight;actor.alpha=alpha;
+        actor.sharedMaterial=f.flash>0?hitLight:lamplight[Math.round(warmth*4)];
+        ids.set(f.id,actor);
       }else{
         if(visible)profile!.quads++;
-        (f.flash>0?c.flash:c.batch).add(f.x,y,w,h,f.facing,alpha,stroke);
+        (f.flash>0?c.flash:c.batch).add(f.x,y,w,h,f.facing,alpha,stroke,warmth,side);
       }
     }
     wakes?.finish();
@@ -240,4 +270,7 @@ export function makeSwarm(game:PlayGame,wing:WingContext,layer:Sprite) {
   }
   return {ready,paint,act};
 }
+const lamplight=[null,...[.25,.5,.75,1].map(k=>createSharedMaterial2D({
+  light:[1,1-.11*k,1-.46*k,1],dark:[.38*k,.16*k,.02*k]
+}))];
 const hitLight=createSharedMaterial2D({light:[1,0.98,0.86,1],dark:[1,0.98,0.86]});

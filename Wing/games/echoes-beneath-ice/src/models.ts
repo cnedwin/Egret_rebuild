@@ -62,6 +62,17 @@ function fittedLoft(m:ModelBuilder,rings:Vec3[][],color:number){
   return piece;
 }
 
+// A cut panel follows the same sweep as a loft, but leaves the last edge free.
+// Omit the closing quad of each span so a torn hem never wraps back to the collar.
+function panel(m:ModelBuilder,columns:Vec3[][],color:number){
+  const piece=fittedLoft(m,columns,color);
+  const part=piece.partsOf()[0];
+  const quad=2*3*3,span=columns[0].length*quad;
+  for(let end=part.points.length;end>0;end-=span)part.points.splice(end-quad,quad);
+  part.sideLength=part.points.length;
+  return piece;
+}
+
 // A band around a buried seam has no visible end disks.
 function binding(m:ModelBuilder,r:number,h:number,color:number,sides=8){
   return m.loft([[0,0,0,r,r],[0,h,0,r,r]],color,{sides,steps:1,caps:false});
@@ -229,101 +240,138 @@ function travellerCoat(m:ModelBuilder,b:Bind){
     b('spine','朱扣'+s,m.limb([0,1.443,.194],[s*.078,1.451,.183],.017,madder,{end:.009,sides:3}));
     b('spine','垂绳'+s,m.limb([0,1.443,.199],[s*.038,1.326+s*.026,.197],.009,cinnabar,{end:.014,sides:3}));
   }
-  b('root','宽革带',binding(m,.209,.116,leather,10).scale(1,1,.77).at(0,1.035,0));
+  // The belt cinches the coat above the split skirt. Both wraps feed into
+  // the same off-centre knot as the flying ends, even as the hips turn.
+  b('root','宽革带',binding(m,.211,.104,leather,10).scale(1,1,.77).at(0,1.028,0));
   for(const s of [-1,1]){
-    b('root','腰绳'+s,binding(m,.217,.031,s>0?madder:cinnabar,10).scale(1,1,.78).turn(4,0,9*s).at(0,1.031,0));
-    b('root','腰结'+s,knot(m,.051,madder).at(-.132,1.026,s*.13));
+    const wrap=(edge:number)=>Array.from({length:12},(_,i):Vec3=>{
+      const a=i*Math.PI/6,fold=.01*Math.sin(a*2+.4*s);
+      const y=1.03+.032*s*Math.sin(a+.8)+.012*Math.cos(a-.4);
+      return [(.226+fold)*Math.sin(a),y+edge*.022,(.172+fold)*Math.cos(a)];
+    });
+    b('root','腰绳'+s,fittedLoft(m,[wrap(1),wrap(-1)],s>0?madder:cinnabar));
   }
-  silk(m,b,'sash','长束带',[[-.13,1.024,-.134,.031],[-.205,.879,-.23,.032],
+  b('root','腰结',knot(m,.062,madder).scale(1.2,1,.87).at(-.146,1.026,-.131));
+  b('sash','结耳',knot(m,.047,0xda4327).scale(1.64,.75,.94).turn(-11,22,36).at(-.17,1.019,-.159));
+  b('sash','束带环',binding(m,.045,.028,brass,6).scale(1,.96,.72).turn(27,18,-35).at(-.177,.984,-.176));
+  silk(m,b,'sash','结绳',[[-.163,1.032,-.146,.018],[-.206,1.051,-.088,.021],
+    [-.222,1.042,-.037,.012],[-.213,1.012,.002,.008]],[madder,cinnabar]);
+  silk(m,b,'sash','长束带',[[-.138,1.012,-.141,.041],[-.205,.879,-.23,.038],
     [-.294,.739,-.33,.036],[-.333,.611,-.463,.02],[-.42,.552,-.588,.033],[-.475,.432,-.707,.003]],
     [madder,cinnabar,0xe23d23,madder,cinnabar]);
   silk(m,b,'sash','侧束带',[[-.137,1.016,-.128,.022],[-.142,.744,-.239,.026],
     [-.203,.626,-.374,.024],[-.17,.523,-.442,.012],[-.224,.33,-.51,.003]],[cinnabar,madder]);
-  // Split on the centre line. Each leaf falls over its own thigh and folds back underneath.
   for(const s of [-1,1]){
-    const hem=Array.from({length:10},(_,i):Vec3[]=>{
-      const a=s>0?Math.PI*(1-i/9):-Math.PI*i/9;
+    const hem=Array.from({length:13},(_,i):Vec3[]=>{
+      const a=(s>0?Math.PI:0)-Math.PI*i/12;
       const at=(w:number,h:number,d:number,twist=0):Vec3=>[w*Math.sin(a+twist),h,d*Math.cos(a+twist)];
-      const fold=.017*Math.sin(i*2.64+s),high=.085*Math.abs(Math.sin(a));
-      const low=.546+high+.043*Math.sin(i*2.4+s)+.052*Math.cos(a-1.1);
-      return [at(.185,.994,.139),at(.302+fold,.782,.19+fold,.025),
-        at(.33+fold,low,.222+fold,.072)];
+      const fold=.023*Math.sin(i*2.64+s),high=.094*Math.abs(Math.sin(a));
+      const low=.547+high+.038*Math.sin(i*2.4+s)+.069*Math.cos(a-.55);
+      return [at(.198,.992,.147),at(.296+fold,.804,.196+fold,.072),
+        at(.34+fold,low,.222+fold,.147)];
     });
-    b(s>0?'thighL':'thighR','裙裾'+s,fittedLoft(m,hem,s>0?0x333b41:0x3a4042));
+    b(s>0?'thighL':'thighR','裙裾'+s,panel(m,hem,s>0?0x333b41:0x3a4042));
+  }
+  oilskin(m,b);
+  sleeves(m,b);
+}
+
+function oilskin(m:ModelBuilder,b:Bind){
+  // Four gathered widths share their seams. Open the sword side above the
+  // waist knot and pull the longer folds diagonally across the opposite hip.
+  const gather=[0,.021,-.016,.032,.018,-.024, .031,.052,.017,-.012,-.029,
+    .024,.046,.006,-.021,.013, .027,-.011,.036,.02,0];
+  const folds=gather.map((fold,i)=>{
+    const a=(i-10)*.162,s=Math.sin(a),sweep=.12+.064*Math.sin(2*a);
+    const low=1.083-.079*s+.036*Math.sin(3*a+.4)-.65*fold+.024*Math.cos(2.3*i);
+    const at=(w:number,h:number,d:number,twist=0):Vec3=>[w*Math.sin(a+twist),h,-d*Math.cos(a+twist)-.021];
+    const neck=at(.147,1.554-.021*s*s,.117);
+    const shoulder=at(.328,1.486-.048*s*s,.211+fold*.36);
+    const pleat=at(.358+fold*.55,1.351-.017*s,.274+fold,.044);
+    const bend=at(.386+fold,low+.093,.313+fold,sweep*.7);
+    const edge=at(.409+fold,low,.347+fold,sweep);
+    const lining=at(.411+fold,low-.042-.028*Math.sin(i*2.23),.351+fold,sweep+.018);
+    const inside=at(.317+fold,1.276-.036*s,.223+fold,.061);
+    return {cloth:[neck,shoulder,pleat,bend,edge],turn:[edge,lining,inside]};
+  });
+  const ochre=[0x9d6342,0xc08a55,0xd19b61,0xa76a3e];
+  const umber=[0x663f32,0x845032,0x945939,0x744735];
+  for(let i=0;i<folds.length-1;i++){
+    const a=folds[i],z=folds[i+1],exposed=gather[i+1]>gather[i];
+    const tone=(exposed?ochre:umber)[Math.floor(i/5)];
+    b('mantle','油衣折'+i,panel(m,[a.cloth,z.cloth],tone));
+    b('mantle','靛衬'+i,panel(m,[a.turn,z.turn],exposed?0x365568:0x1b303e));
+  }
+  // Worn ridges taper back into the cloth instead of outlining every seam.
+  for(const i of [3,7,12,18]){
+    const ridge=folds[i].cloth.slice(1);
+    const raised=ridge.map(([x,y,z],j):Vec3=>{
+      const [u,v,w]=folds[i-1].cloth[j+1];
+      const t=[.06,.32,.27,.04][j],lift=j===1?.011:.006;
+      return [x+(u-x)*t+lift*Math.sign(x),y+(v-y)*t,z+(w-z)*t-lift];
+    });
+    b('mantle','褶脊'+i,panel(m,[raised,ridge],i===3?0xb37c51:0xdeab70));
   }
 
-  // The long side lifts clear of the sash. Carry each ridge from the neck through the shoulder to a
-  // single cut edge, with the indigo lining turned under it. The folds widen unevenly as they fall.
-  // 四片油布围成一件不对称的短氅。在肩胛处收褶，向下扭开，留出右臂的活动口。
-  const folds=[0,.032,-.022,.011,.052,.019,-.023,.017,.055,.01,-.029,.012,.047,.022,-.022,.021,0];
-  const panels=folds.map((fold,i)=>{
-    const a=(i-8)*.19,s=Math.sin(a);
-    const low=1.102-.081*s+.035*Math.sin(3*a+.3)-1.03*fold;
-    const at=(w:number,h:number,d:number,twist=0):Vec3=>[w*Math.sin(a+twist),h,-d*Math.cos(a+twist)-.021];
-    const shoulder=at(.326,1.463-.042*s*s,.207+fold*.35);
-    const pleat=at(.36+fold*.55,1.332+.042*s,.268+fold,.035);
-    const knee=at(.394+fold,low+.101,.298+fold,.087);
-    const edge=at(.419+fold,low,.345+fold,.148);
-    const lining=at(.415+fold,low-.059-.016*Math.sin(i*2.23),.34+fold,.165);
-    return {back:[at(.155,1.538,.099),shoulder,pleat,knee,edge,at(.31,1.256+.031*s,.21,.052)],
-      turn:[edge,lining,at(.36+fold,low-.019,.279+fold,.139)]};
+  // The rolled hood bridges the moving back and the chest. Its lower edge
+  // sits proud of the shoulder blades, casting a deep V over the pleats.
+  const hood=Array.from({length:11},(_,i)=>{
+    const a=(i-5)*.346,s=Math.sin(a),c=Math.cos(a),dip=1-Math.abs(s);
+    const at=(w:number,h:number,d:number):Vec3=>[w*s,h-.012*s,-d*c-.036];
+    const neck=at(.129,1.56,.106),roll=at(.182,1.574-.087*dip,.208);
+    const seam=at(.202,1.529-.127*dip,.247),lip=at(.211,1.51-.137*dip,.259);
+    return {outer:[neck,roll,seam],under:[seam,lip,at(.198,1.485-.116*dip,.206)]};
   });
-  const dye=[0x805039,0xb37a47,0xdba467,0x9c6039];
-  for(let i=0;i<16;i++){
-    const a=panels[i],z=panels[i+1];
-    const exposed=folds[i+1]>folds[i];
-    const tone=exposed?dye[Math.floor(i/4)]:(i<4?0x693f30:i<11?0xa26842:0x815034);
-    b('mantle','油衣折'+i,fittedLoft(m,[a.back,z.back],tone));
-    b('mantle','靛衬'+i,fittedLoft(m,[a.turn,z.turn],exposed?0x345266:0x192b39));
+  b('mantle','风帽',panel(m,hood.map(p=>p.outer),0x98603c));
+  b('mantle','帽折',panel(m,hood.map(p=>p.under),0x55352e));
+  for(const s of [-1,1]){
+    const collar=(w:number,h:number,d:number):Vec3[]=>[
+      [s*w,h+.037,d+.036],[s*(w+.021),h+.025,d-.017],
+      [s*w,h-.032,d-.023],[s*(w-.022),h-.026,d+.026]];
+    const fold=[collar(.096,1.494,.138),collar(.169,1.549,.043),
+      collar(.166,1.548,-.092),collar(.083,1.496,-.194)];
+    b('spine','翻领'+s,fittedLoft(m,s<0?fold:fold.reverse(),0xb27b4c));
   }
-  // 由同一道脊线分出浅色磨边，暗面留给内衬。肩到腰的折线在背光下仍分明。
-  for(const i of [1,4,8,12,15]){
-    const [,top,mid,low,edge]=panels[i].back;
-    const ridge=(v:Vec3,w:number):Vec3[]=>[
-      [v[0]+.004,v[1],v[2]-.005],[v[0]-w,v[1],v[2]-.002],[v[0],v[1],v[2]+.012]];
-    b('mantle','褶脊'+i,fittedLoft(m,[ridge(top,.002),ridge(mid,.014),ridge(low,.025),ridge(edge,.004)],0xe8b675));
-  }
+}
+
+function sleeves(m:ModelBuilder,b:Bind){
   for(const s of [-1,1]){
     const arm=s===1?'armL':'armR';
-    // 两道翻折领搭在披肩上，颈窝陷入深色里子。
-    const cowl=(w:number,h:number,d:number):Vec3[]=>[
-      [s*w,h+.039,d+.042],[s*(w+.015),h+.022,d-.012],[s*w,h-.038,d-.015],[s*(w-.014),h-.01,d+.03]];
-    const hood=[cowl(.182,1.522,.044),cowl(.19,1.534,-.079),
-      cowl(.117,1.483,-.197),cowl(.001,1.412,-.256)];
-    b('spine','风帽'+s,fittedLoft(m,s<0?hood:hood.reverse(),0x844a34));
-    b('spine','帽折'+s,m.hull([[s*.191,1.558,-.065],[s*.12,1.519,-.21],[0,1.414,-.27],
-      [s*.118,1.486,-.216],[s*.143,1.493,-.178]],0xe0a464));
-    const sleeve=(x:number,y:number,z:number,r:number,flare=0)=>Array.from({length:8},(_,i):Vec3=>{
-      const a=i*Math.PI/4,fold=flare*Math.sin(3*a+.7),radius=r+.43*fold;
-      return [s*x+radius*Math.sin(a),y+.29*s*radius*Math.sin(a)+fold,z+radius*Math.cos(a)];
-    });
-    const shoulder=sleeve(.315,1.425,.009,.123,.009);
-    const bend=sleeve(.399,1.299,.043,.127,.023);
-    const mouth=sleeve(.436,1.216,.053,.145,.048);
-    const roll=sleeve(.442,1.187,.057,.141,.048);
-    b(arm,'短袍袖',fittedLoft(m,[sleeve(.237,1.493,0,.072),shoulder,bend,mouth],0xb37e50));
-    b(arm,'袖口',fittedLoft(m,[mouth,roll,sleeve(.428,1.236,.051,.077,.012)],0x45373a));
-    for(const i of [0,3,5,7]){
-      const [x,y,z]=mouth[i];
-      b(arm,'袖褶'+i,m.hull([shoulder[i],bend[(i+1)%8],bend[i],
-        [x+(x-s*.436)*.16,y-.014,z+(z-.053)*.16],mouth[(i+1)%8]],i%3?0xc99961:0x925234));
-    }
+    // Gather the sleeve under the raised shoulder and twist the folds towards
+    // the trailing edge. Roll the cuff over the forearm along that same cut.
+    const sleeve=(x:number,y:number,z:number,r:number,flare:number,twist:number)=>
+      Array.from({length:10},(_,i):Vec3=>{
+        const a=i*Math.PI/5+twist,fold=flare*Math.sin(4*a+.7+s);
+        const radius=r+.53*fold;
+        return [s*x+radius*Math.sin(a),y+.34*s*radius*Math.sin(a)+fold,z+radius*Math.cos(a)];
+      });
+    const root=sleeve(.213,1.479,0,.078,0,0);
+    const shoulder=sleeve(.303,1.431,.003,.131,.008,.014*s);
+    const bend=sleeve(.393,1.302,.041,.124,.022,.076*s);
+    const mouth=sleeve(.43,1.224,.055,.142,.043,.138*s);
+    const roll=sleeve(.445,1.186,.058,.138,.039,.164*s);
+    b(arm,'短袍袖',fittedLoft(m,[root,shoulder,bend,mouth],0xb17a49));
+    b(arm,'袖口',fittedLoft(m,[mouth,roll,sleeve(.428,1.236,.051,.071,.012,.164*s)],0x393239));
   }
+
+  // Each copper plate cups the sleeve. Stagger the lower edges, turn the lip
+  // under and seat the two rivets on the same arc as the hammered surface.
   for(let i=0;i<3;i++){
-    const x=-.253-i*.064,y=1.488-.062*i,r=.147-i*.008;
-    const ring=(u:number,radius:number):Vec3[]=> [-1.524,-1.016,0,1.016,1.524].map((v):Vec3=>{
-      return [x-.68*u-.72*radius*Math.cos(v),y-.72*u+.68*radius*Math.cos(v),.019+radius*Math.sin(v)];
+    const x=-.256-i*.066,y=1.482-i*.061,r=.153-i*.006;
+    const angles=[1.71,1.13,.53,0,-.62,-1.15,-1.67];
+    const plate=angles.map(v=>{
+      const arch=Math.cos(v),fall=.038*arch+.011*Math.sin(v+i);
+      const at=(u:number,radius:number):Vec3=>[x-.68*u-.72*radius*arch,
+        y-.73*u+.68*radius*arch,.014+i*.013+radius*Math.sin(v)];
+      const top=at(-.061,r-.034),bend=at(.002,r-.005),edge=at(.041+fall,r);
+      const lip=at(.055+fall,r+.002),under=at(.062+fall,r-.021);
+      return {shell:[top,bend,edge],rim:[edge,lip,under],stud:at(.021+fall,r-.001)};
     });
-    b('armR','铜甲叠片'+i,m.hull([...ring(-.058,r-.023),...ring(.074,r)],
-      [0xc6814b,0xac6335,0x85432a][i]).material('metal'));
-    const turn=ring(.073,r+.002),lip=ring(.086,r-.01),rim=ring(.053,r-.001);
-    b('armR','甲沿'+i,fittedLoft(m,turn.map((v,j)=>[lip[j],v,rim[j]]),glint).material('metal'));
-    for(const d of [-1,1]){
-      // A shallow domed rivet, its base buried in the curved plate.
-      const v=d*1.016;
-      const rivet=m.loft([[0,0,0,.017,.017],[0,.011,0,0,0]],glint,{sides:4,steps:1,caps:false});
-      b('armR','船钉'+i+d,rivet.material('metal').turn(v*180/Math.PI,0,46.6)
-        .at(...ring(.042,r-.002)[2+d]));
+    b('armR','铜甲叠片'+i,panel(m,plate.map(v=>v.shell),[0xb97445,0x94502e,0x713d2e][i]).material('metal'));
+    b('armR','甲沿'+i,panel(m,plate.map(v=>v.rim),i===1?brass:0xd2995a).material('metal'));
+    for(const j of [1,5]){
+      const rivet=m.loft([[0,0,0,.018,.018],[0,.013,0,0,0]],glint,{sides:4,steps:1,caps:false});
+      b('armR','船钉'+i+j,rivet.material('metal').turn(angles[j]*180/Math.PI,0,46.6).at(...plate[j].stud));
     }
   }
 }
@@ -356,39 +404,78 @@ function ferrymanHead(m:ModelBuilder,b:Bind){
   b('head','面梁',m.hull([[0,1.851,.175],[0,1.744,.214],[0,1.701,.174],
     [-.026,1.802,.164],[.026,1.802,.164]],0xa96536));
 
-  // 远侧压低，迎脸的笠口向上挑。檐下回折到额头，留出一整道深影。
+  // The crown bends steeply at the binding, then flattens towards the brim.
+  // Lift the brow clear of the eyes. The soaked back corner sags below the rest.
   const sides=24;
-  const point=(i:number,r:number,y:number,wave=0):Vec3=>{
-    const a=i*2*Math.PI/sides,c=Math.cos(a);
-    const worn=.013*Math.sin(3*a+.6)+.008*Math.sin(7*a)+.046*c+.012*Math.cos(2*a);
-    return [r*Math.sin(a),y+wave*worn,.91*r*c-.018];
+  const point=(i:number,r:number,y:number,wear:number):Vec3=>{
+    const a=2*Math.PI*i/sides,s=Math.sin(a),c=Math.cos(a);
+    const curl=.049*c+.013*s+.012+.016*Math.sin(3*a+.45)+.006*Math.sin(5*a-.6);
+    const radius=r+wear*(.014*Math.cos(3*a-.6)+.009*Math.sin(7*a));
+    return [radius*s+.012*wear,y+curl*wear,.93*radius*c-.018];
   };
-  const ring=(r:number,y:number,wave=0)=>Array.from({length:sides},(_,i)=>point(i,r,y,wave));
-  const crown=ring(.039,2.132);
-  const weft=ring(.266,1.98,.38),lip=ring(.29,1.972,.44),rim=ring(.441,1.886,1);
-  // Roll the straw edge under the brim before the dark inner lining begins.
-  const turn=ring(.417,1.86,1);
-  b('head','漆箬',fittedLoft(m,[crown,weft],0x315556));
-  b('head','箬帽纬圈',fittedLoft(m,[weft,lip],straw));
-  b('head','帽沿',fittedLoft(m,[lip,rim],0x467071));
-  b('head','草梢',fittedLoft(m,[rim,turn],0x986037));
-  b('head','箬影',fittedLoft(m,[turn,ring(.095,1.936,.06)],coal));
-  b('head','帽顶',m.taper(.037,.057,.078,reed,6).at(0,2.158,-.018));
-  b('head','顶绳',binding(m,.055,.024,cinnabar,6).at(0,2.134,-.018));
-  // Eight ridges keep their original angles. Each bends at the gold weft
-  // and beds its flat underside in the hat, leaving the high edge in the light.
-  for(let i=0;i<sides;i+=3){
-    const stay=(r:number,y:number,w:number,k:number):Vec3[]=>[
-      point(i-k,r,y-.002,w),point(i,r,y+.013,w),point(i+k,r,y-.002,w)];
-    b('head','帽篾'+i,fittedLoft(m,[stay(.043,2.129,0,.29),stay(.274,1.98,.41,.16),
-      stay(.44,1.887,1,.105)],i%6?0xcc9251:straw));
+  const ring=(r:number,h:number,wear:number)=>Array.from({length:sides},(_,i)=>point(i,r,h,wear));
+  const tie=ring(.041,2.13,0),bend=ring(.116,2.046,.1),slope=ring(.247,1.966,.4);
+  const flare=ring(.368,1.917,.76),rim=ring(.455,1.889,1);
+  const torn=rim.map(([x,y,z],i):Vec3=>{
+    const split=.022*Math.sin(i*2.31)+.013*Math.sin(i*1.24);
+    return [x*(.993+split),y-.032-split*.77,z*(.993+split)];
+  });
+  b('head','漆箬',fittedLoft(m,[tie,bend,slope],0x284344));
+  b('head','箬帽腰',fittedLoft(m,[slope,flare],0x354d4a));
+  b('head','帽沿',fittedLoft(m,[flare,rim],0x4e5849));
+  b('head','草梢',fittedLoft(m,[rim,torn],0x875e3b));
+  b('head','箬影',fittedLoft(m,[torn,ring(.097,1.941,.06)],coal));
+  b('head','帽顶',shape(m,[[0,2.124,-.018,.04,.04],[.006,2.16,-.019,.048,.039],
+    [.015,2.196,-.027,.062,.053]],reed,5));
+  b('head','顶绳',binding(m,.054,.029,madder,6).at(0,2.138,-.018));
+
+  // Short, flattened splints lie along the weave. Some break at the bend,
+  // others trail past the edge. The dark gaps interrupt the radial pattern.
+  const ribs=[0,1,3,5,6,8,9,10,12,14,15,17,18,19,21,23];
+  for(const [j,i] of ribs.entries()){
+    const long=j%3===1,split=j%4===0;
+    const width=.11+.04*Math.sin(2.3*j),drift=.08*Math.sin(i*1.27);
+    const side=(k:number):Vec3[]=>[
+      long?point(i+k*.26,.042,2.134,0):point(i+k*.19,.116,2.052,.1),
+      point(i+drift+k*width,.247,1.972,.4),
+      point(i+k*width,.368,1.923,.76),
+      point(i+drift+k*width*(split?.43:1.26),split?.479:.453,split?1.843+k*.016:1.898,1)
+    ];
+    b('head','帽篾'+i,panel(m,[side(1),side(-1)],[0x91704a,0x615439,0xad8756,0x574d37,0x837152][j%5]));
   }
-  for(let i=0;i<sides;i+=2){
-    const tear=.029+.014*Math.cos(i*3.6),a=(i+1)%sides,d=(i+2)%sides;
-    b('head','箬缨'+i,m.hull([rim[i],rim[d],turn[a],point(i+.47,.451,1.891,1),
-      point(i+.85,.451+tear,1.87-tear,1)],i%4?0xc38e56:0x88603f));
+  for(const i of [2,7,13]){
+    const loose=point(i+.35,.478,1.817+.014*Math.sin(i),1);
+    b('head','箬缨'+i,m.hull([rim[i],torn[i],point(i+.39,.46,1.887,1),loose],i%2?reed:rush));
   }
   headTies(m,b,true);
+}
+
+type RushPath=(angle:number,relief:number,drop:number)=>[root:Vec3,bend:Vec3,tip:Vec3];
+type RushCut={
+  angle:number; width:number; fall:number; index:number;
+  tone:number; light:number; split?:boolean;
+};
+
+// A bundle bends over the course below it, then separates into uneven ends.
+// Raise individual fibres along the fold, keeping them on the same joint.
+function rushBundle(m:ModelBuilder,b:Bind,bone:Pivot,name:string,path:RushPath,cut:RushCut){
+  const {angle,width,fall,index,tone,light,split}=cut;
+  const lean=.074*Math.cos(index*1.72);
+  const edge=(t:number,rise:number,length:number):Vec3[]=>{
+    const a=angle+t*width;
+    const [root,bend]=path(a,rise,0);
+    const tip=path(a+lean-t*width*.17,rise,length)[2];
+    return [root,bend,tip];
+  };
+  const stalks=[edge(1,0,fall*.33),edge(.32,.023,fall),edge(-.2,.008,fall*.12)];
+  if(split)stalks.push(edge(-.84,.015,fall*.77));
+  b(bone,name+index,panel(m,stalks,tone));
+  const line=[edge(.56,.022,fall*.66),edge(.32,.029,fall+.036)];
+  b(bone,'苇丝'+index,panel(m,line,light));
+  if(split){
+    b(bone,'破丝'+index,panel(m,[edge(-.48,.017,fall*.52),edge(-.71,.021,fall+.014)],
+      index%3===0?0x574431:wetReed));
+  }
 }
 
 function rushCoat(m:ModelBuilder,b:Bind){
@@ -405,61 +492,71 @@ function rushCoat(m:ModelBuilder,b:Bind){
       [s*.275,.674,-.221,.027],[s*.322,.554,-.261,.018],[s*.353,.47,-.31,.003]],[madder,cinnabar]);
   }
   b('spine','渔结',knot(m,.056,cinnabar).at(.06,1.405,.213));
-  // Keep a split at the hips, with a shorter front and a low, rain-darkened back. The red ties
-  // lie over the turned edges and the legs still read separately when one knee comes forward.
+  // A dark, continuous underskirt remains visible between the heavier wet tails.
+  // Cut the front high at the knees and let the two sides follow their own thighs.
+  const reedTones=[0x926641,0x4e4536,0xb5804d,0x81573b,0x2c4646,0xa07849,0x504437];
   for(const s of [-1,1]){
     const bone=s>0?'thighL':'thighR';
-    const skirt=Array.from({length:13},(_,i)=>{
-      const a=s>0?Math.PI*(1-i/12):-Math.PI*i/12;
-      const c=Math.cos(a),fold=.013*Math.sin(2.46*i+s);
-      const low=.546+.106*c+.041*Math.sin(i*2.24)+.06*Math.abs(Math.sin(a));
+    const start=s>0?Math.PI:0;
+    const skirt:RushPath=(a,rise,drop)=>{
+      const c=Math.cos(a),fold=.013*Math.sin(9*a+.4);
+      const low=.591+.092*c+.034*Math.sin(5*a)+.049*Math.abs(Math.sin(a));
       const at=(r:number,h:number,d:number,k=0):Vec3=>[r*Math.sin(a+k),h,d*Math.cos(a+k)];
-      return [at(.156,1.025,.137),at(.246+fold,.829,.182+fold),
-        at(.294+fold,low,.223+fold,.042)];
-    });
-    b(bone,'蓑裙穗'+s,fittedLoft(m,skirt,reed));
-    for(const i of [1,3,5,7,9,11]){
-      const [,[x,y,z],tip]=skirt[i];
-      const trail=Math.max(0,-Math.cos(i*Math.PI/12)*(s>0?-1:1));
-      // Leave the knee clear and pull the long, soaked strands past the back hem.
-      b(bone,'垂蓑束'+i,m.hull([skirt[i][0],skirt[i-1][1],skirt[i+1][1],
-        [x*1.14,y-.021,z*1.14],[tip[0]*1.075,tip[1]-.035-.083*trail,tip[2]*1.09]],
-        i%4===1?wetReed:straw));
+      return [at(.17,1.029,.142),at(.254+fold+rise,.829,.192+fold+rise,.049),
+        at(.302+rise,low-drop,.225+rise,.096)];
+    };
+    const lining=Array.from({length:11},(_,i)=>skirt(start-i*Math.PI/10,0,0));
+    b(bone,'蓑裙穗'+s,panel(m,lining,wetReed));
+    for(let i=0;i<6;i++){
+      const a=start-(i+.51)*Math.PI/6;
+      const k=i+(s>0?0:6);
+      const drop=.057+.041*Math.sin(4.27*k)+.073*Math.max(0,-Math.cos(a));
+      rushBundle(m,b,bone,'垂蓑束',skirt,{
+        angle:a,width:.244,fall:drop,index:k,tone:reedTones[k%7],light:k%3===1?rush:0xc49a65
+      });
     }
   }
 
-  // Two overlapping shoulder cuts. Only the rear course takes the delayed motion of the mantle.
-  // Vary the fall in broad groups, opening the front above the fisherman's knot.
+  // Both courses overlap the side seams. Only the rear course rides the mantle.
+  // Sweep the upper rushes out over the shoulders and the lower ones down the back.
   for(const back of [false,true]){
-    const bone=back?'mantle':'spine';
-    const rain=Array.from({length:21},(_,i)=>{
-      const a=(back?Math.PI:0)+(10-i)*.17,s=Math.sin(a),c=Math.cos(a);
-      const fold=.027*Math.sin(2.39*i+.3)+.013*Math.sin(4*a);
-      const open=Math.max(0,c)**4;
-      const h=1.198+.205*open+.06*Math.sin(3*a+.46)+.039*Math.sin(i*2.86);
+    const bone=back?'mantle':'spine',centre=back?Math.PI:0;
+    const layer=(upper:boolean):RushPath=>(a,rise,drop)=>{
+      const s=Math.sin(a),c=Math.cos(a),open=Math.max(0,c)**4;
+      const fold=.012*Math.sin(11*a)+.017*Math.sin(4*a+.4);
+      const height=1.227+.216*open+.047*Math.sin(3*a+.34)+.043*c;
       const at=(w:number,y:number,d:number):Vec3=>[w*s,y,d*c];
-      const neck=at(.133,1.629+.011*c,.121);
-      const shoulder=at(.35+fold,1.499+.04*c*c,.235+fold*.59);
-      const edge=at(.462+fold,h,.327+fold-.117*open);
-      const inner=at(.309,1.463+.036*c*c,.178);
-      // The ochre cape already closes the span between neck and shoulder.
-      return {drape:[shoulder,edge,inner],
-        cape:[neck,at(.301+fold,1.566,.22+fold*.42),
-          at(.449+fold,1.385+.099*open+.041*Math.sin(5*a)-fold,.298+fold*.74-.078*open),
-          shoulder]};
+      const neck=at(.129,1.648+.012*c,.116);
+      const shoulder=at(.327+fold+rise,1.549+.028*c*c+rise,.243+fold+rise);
+      if(upper)return [neck,shoulder,at(.463+fold+rise,1.434+.094*open+fold-drop,.344+rise-.105*open)];
+      return [shoulder,at(.432+fold+rise,1.37+.116*open,.306+fold+rise-.089*open),
+        at(.477+fold+rise,height-drop,.366+rise-.141*open)];
+    };
+    const cape=layer(true),fringe=layer(false);
+    const lining=Array.from({length:17},(_,i)=>{
+      const a=centre+1.69-i*.211;
+      const [neck,shoulder]=cape(a,0,0);
+      const [,bend,edge]=fringe(a,-.021,.021*Math.cos(i*2.42));
+      return [neck,shoulder,bend,edge];
     });
-    b(bone,'蓑衣',fittedLoft(m,rain.map(p=>p.drape),wetReed));
-    b(bone,'肩篾',fittedLoft(m,rain.map(p=>p.cape),back?reed:0xc7955c));
-    // 以一宽一窄的整束缺口切开外轮廓，内层墨青在动作中露出。
-    for(let i=1;i<20;i+=2){
-      const [[x,y,z],edge]=rain[i].drape;
-      const tip=(length:number,flare:number):Vec3=>[edge[0]*flare,edge[1]-length,edge[2]*flare];
-      const gap=!back&&Math.abs(i-10)<3;
-      const end=tip(gap?.018:.063+.06*Math.sin(i*1.62),gap?1:1.116);
-      if(back || i!==9)b(bone,'芦束'+i,m.hull([rain[i-1].cape[2],rain[i+1].cape[2],[x,y,z],
-        [edge[0]*1.054,edge[1]+.045,edge[2]*1.054],end],i%4===1?straw:reed));
-      b(bone,'篾折'+i,m.hull([rain[i-1].cape[1],rain[i+1].cape[1],rain[i].cape[2],
-        [x*1.087,y+.025,z*1.09]],i%4===1?0xf4d497:0xb68143));
+    b(bone,'蓑衣',panel(m,lining,wetReed));
+    const cuts=back?[1.67,1.28,1.01,.54,.12,-.24,-.69,-.98,-1.39,-1.67]:
+      [1.68,1.39,.94,.61,.22,-.17,-.56,-1.01,-1.3,-1.68];
+    for(let i=0;i<cuts.length-1;i++){
+      const a=centre+(cuts[i]+cuts[i+1])*.5,width=(cuts[i]-cuts[i+1])*.61;
+      const k=i+(back?9:0),open=Math.max(0,Math.cos(a))**4;
+      const fall=(.113+.056*Math.sin(2.43*k+.7)+.033*Math.cos(4*a))*(1-.86*open);
+      if(back||i!==4){
+        // The broad splints take the sheet wash. Leave adjacent wet fibres in carved colour.
+        const name=k%3===0?'肩篾下束':'芦束';
+        rushBundle(m,b,bone,name,fringe,{
+          angle:a,width,fall,index:k,tone:reedTones[k%7],light:k%4===0?0x755638:0xc39a62,split:true
+        });
+      }
+      rushBundle(m,b,bone,'肩篾',cape,{
+        angle:a+.041,width:width*1.17,fall:.068+.038*Math.cos(k*1.64),
+        index:k+18,tone:reedTones[(k+3)%7],light:k%3?0xc99d62:0x735035
+      });
     }
   }
 }

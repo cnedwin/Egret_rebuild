@@ -7,6 +7,25 @@ import { print } from './harborPrint.ts';
 import { beacon, invitation, firelight, ferry, bellwhale } from './crossingArt.ts';
 
 const amber=0xffc065, seaGlass=0x95f7ef;
+
+// Only a real ignition sends light through the banks of fog. Sample voyage time
+// so pausing, resuming and walking away never restart or drag the light along.
+export function beaconLight(r:Run,calm:boolean){
+  const remaining=guardLeft(r);
+  if(calm || !remaining || litCount(r)===beacons.length)return;
+  const start=Math.max(...r.litAt),site=beacons[r.litAt.indexOf(start)];
+  const age=r.time-start;
+  function strengthAt(x:number,y:number){
+    const distance=Math.hypot(x-site.x,y-site.y);
+    const t=age-distance/480;
+    if(t<=0 || t>=.54)return 0;
+    const rise=Math.min(1,t/.12,(.54-t)/.42,remaining/.24);
+    return rise*rise*(3-2*rise)*(1-distance/1200);
+  }
+  return {site,age,strengthAt};
+}
+export type BeaconLight=ReturnType<typeof beaconLight>;
+
 export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
   const crossing=game.sprite(undefined,ground);
   const whale=game.sprite(undefined,crossing);
@@ -18,8 +37,9 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
     const cage=game.sprite(undefined,root),cold=game.sprite(undefined,root),lit=game.sprite(undefined,root);
     const glint=game.sprite(g=>{
       for(let j=0;j<7;j++){
-        const u=13*Math.sin(j*4);
-        g.beginFill(0xffdc79,.84).drawEllipse(u-6,13+j*6,10+j,1.6).endFill();
+        const u=(6+j*1.6)*Math.sin(j*4),width=13+5*Math.cos(j*2.6);
+        g.beginFill(j%2?0xffbd56:0xffed9e,.94-.09*j)
+          .drawEllipse(u-width/2,13+j*6,width,1.2+.34*(j%3)).endFill();
       }
     },root);
     return {root,cage,cold,lit,glint};
@@ -58,9 +78,36 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
       .lineTo(size,0).lineTo(0,size*1.5).lineTo(-size,0).endFill();
   },guide));
 
+  let light:BeaconLight, lift=0, nearest=-1, span=0, quiet=false;
+  // Read the actual wick after the keeper's joints have been posed. Both the
+  // wrist and the camera can turn while the star is travelling to the glass.
+  function guideFrom(r:Run,wick?:Sprite){
+    if(!guide.visible)return;
+    const target=beacons[nearest],reach=Math.min(146,span-30);
+    const dx=(target.x-r.x)/span,dy=(target.y-r.y)/span;
+    const drift=quiet?.6:(r.time*.91)%1;
+    const tip=lift && wick ? wick.localToGlobal(0,-5) : undefined;
+    const start=tip && ground.globalToLocal(tip.x,tip.y);
+    const blend=Math.min(1,lift*9);
+    for(let i=0;i<motes.length;i++){
+      const m=motes[i],travel=32+Math.max(0,reach-32)*drift-i*9;
+      m.x=r.x+dx*travel;m.y=r.y-16+dy*travel;
+      m.alpha=quiet?.85:.34+.66*Math.sin(drift*Math.PI);
+      if(!start)continue;
+      const u=Math.max(0,lift-.17*(2-i));
+      const x=start.x+(target.x-start.x)*u;
+      const y=start.y+(target.y-29-start.y)*u-52*u*(1-u);
+      m.x+=(x-m.x)*blend;
+      m.y+=(y-m.y)*blend;
+      m.alpha+=(.56+.22*i-m.alpha)*blend;
+    }
+  }
+
   function paint(r:Run,compact:boolean){
     const calm=game.reducedMotion, time=calm?0:r.time;
-    let nearest=-1,distance=Infinity;
+    light=beaconLight(r,calm);
+    nearest=-1;
+    let distance=Infinity;
     for(let i=0;i<lights.length;i++){
       const {root,cold,lit,glint}=lights[i];
       const dx=root.x-r.x,dy=root.y-r.y,d2=dx*dx+dy*dy;
@@ -71,25 +118,26 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
       const pulse=calm?0:Math.sin(time*3.8+i);
       cold.visible=!on && r.ember;
       cold.alpha=.78+.2*pulse;
+      const age=light?.site===beacons[i]?light.age:Infinity;
+      const flare=Math.max(0,Math.min(1,.32+age*6,(.48-age)/.36));
+      // Keep the hot core in the diamond while the reflected light spreads
+      // later and wider across the water below the foot of the cage.
       lit.visible=on;
-      lit.alpha=.92+.08*pulse;
+      lit.scaleX=lit.scaleY=1+.42*flare;
+      lit.y=29*(lit.scaleY-1);
+      lit.alpha=Math.min(1,.92+.08*pulse+.16*flare);
+      const wash=Math.max(0,Math.min(1,(age-.07)/.2,(.94-age)/.67));
+      glint.scaleX=1+4.2*wash;
+      glint.scaleY=1+1.25*wash;
       glint.visible=on && !compact;
       glint.x=calm?0:3*Math.sin(time*3+i);
-      glint.alpha=.46+.38*pulse;
+      glint.alpha=Math.min(1,.46+.38*pulse+.74*wash);
       root.alpha=compact?.64:1;
     }
     guide.visible=r.ember && nearest>=0 && distance>0;
-    if(guide.visible){
-      const target=beacons[nearest],span=Math.sqrt(distance);
-      const dx=(target.x-r.x)/span,dy=(target.y-r.y)/span;
-      const reach=Math.min(146,span-30);
-      for(let i=0;i<motes.length;i++){
-        const m=motes[i],u=(calm||compact) ? .6 : (time*.91)%1;
-        const travel=32+Math.max(0,reach-32)*u-i*9;
-        m.x=r.x+dx*travel;m.y=r.y-16+dy*travel;
-        m.alpha=(calm||compact) ? .85 : .34+.66*Math.sin(u*Math.PI);
-      }
-    }
+    span=Math.sqrt(distance);
+    quiet=calm || compact;
+    lift=guide.visible && !calm ? Math.max(0,Math.min(1,1-(span-borrowRadius)/78)) : 0;
     const remaining=guardLeft(r);
     crossing.visible=remaining>0 && litCount(r)===beacons.length;
     if(!crossing.visible)return 0;
@@ -106,5 +154,5 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
     boat.rotation=calm?0:1.6*Math.sin(p*24);
     return reveal;
   }
-  return {ready,paint};
+  return {ready,paint,guideFrom,get lift(){return lift;},get light(){return light;}};
 }

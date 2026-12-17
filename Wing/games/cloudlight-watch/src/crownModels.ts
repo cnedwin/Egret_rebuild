@@ -1,5 +1,6 @@
 import type { Game } from './data.ts';
 import { forwardModel } from './carving.ts';
+import { bloomRimY, meteorEmber, registerMortar } from './motion.ts';
 
 type V = [number,number,number];
 const bronze=0xb37c45, bright=0xf1bb72, iron=0x39475a, coal=0x343748;
@@ -7,7 +8,7 @@ const bronze=0xb37c45, bright=0xf1bb72, iron=0x39475a, coal=0x343748;
 // The brass socket is the common mounting datum. Each assembly has its own profile
 // above y=0 so the same piece can sit on a matched tower or a workshop turntable.
 export function crown(g:Game,id:string) {
-    return forwardModel('crown-'+id,p=>{
+    const top=forwardModel('crown-'+id,p=>{
         const shoe=p.m.taper(.62,.57,.24,iron,8).ground().name('shoe');
         const bearing=p.m.prism(.59,.10,bright,8).on(shoe).sink(.02).name('bearing');
         if(id==='piercer'){
@@ -36,13 +37,13 @@ export function crown(g:Game,id:string) {
             p.drum([0,.97,-.35],[.73,.30,.73],bronze,.97,8,a).name('breech');
             p.drum([0,1.21,-.50],[.65,.25,.65],bright,1,8,a).name('muzzle');
             p.drum([0,1.33,-.59],[.49,.035,.49],coal,1,8,a).name('bore');
-            p.drum([0,1.36,-.61],[.27,.035,.27],0xff8d41,1,8,a).name('ember');
+            p.drum(meteorEmber,[.27,.035,.27],0xff8d41,1,8,a).name('ember');
         }else if(id==='bloom'){
             p.drum([0,.49,0],[.35,.65,.35],bronze,1.28,8).name('socket');
             p.gem([0,.74,0],[.33,.43,.33],0xffa83e).name('chamber');
             for(let i=0;i<6;i++){
                 const a=i*Math.PI/3,x=Math.sin(a),z=Math.cos(a);
-                const root:V=[x*.23,.38,z*.23],tip:V=[x*.84,1.25,z*.84];
+                const root:V=[x*.23,.38,z*.23],tip:V=[x*.84,bloomRimY,z*.84];
                 const l:V=[x*.51-z*.18,.82,z*.51+x*.18],r:V=[x*.51+z*.18,.82,z*.51-x*.18];
                 p.facet(root,l,tip,0x9e5445).name('petal-left');p.facet(root,tip,r,0xdf8755).name('petal-right');
                 p.beam(l,tip,.075,bright).name('petal-rib');p.beam(r,tip,.075,bright).name('petal-rib');
@@ -85,4 +86,6 @@ export function crown(g:Game,id:string) {
             p.gem([.72,.73,-.13],[.15,.16,.14],bright).name('hammer');
         }
     }).add(g);
+    if(id==='meteor'||id==='bloom') registerMortar(top.node,id);
+    return top;
 }

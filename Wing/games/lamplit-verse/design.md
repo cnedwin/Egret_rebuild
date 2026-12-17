@@ -383,6 +383,10 @@ Six looping arrangements change with the seat and the screen; when a recording i
 
 ## Acceptance
 
+- 【起手】At the first table, play with the order of the two seals before submitting the spring, summer and autumn slips. The target is 180.
+- 【回应】At 200 the brush reaches the end and a red stamp appears. Drag the first seal over the second. At 150 the stroke shortens and the stamp vanishes. The seat still reads zero.
+- 【余韵】Return the seals to their original order and submit. The brush gives way to earned points as the slips and seals are read, then the receipt shows 200.
+
 Slip faces have a visual comparison of their own. Visit seats 1, 6, 9 and 12 in turn, put the second and third slips of the rack's top row into the draft, and compare the season name, the rank and the word before and after each face is swapped. At the large seat of Western Osmanthus Gallery, also take two slips the host and the player share, let the host put its sample line away, and hold back the final face until the second slip is scored; both while waiting and after the swap, the two hand slips and the two draft slips must keep their original strokes.
 
 Open the scroll at Mosslight Ferry. At the first seat the three given words cross the line in one hand; alternatively, submit low single slips one after another, and when the four hands are used look at the shortfall on the page where the brush is laid down. Check the scores, fees, allowances and verse leaves actually entered against the table below.

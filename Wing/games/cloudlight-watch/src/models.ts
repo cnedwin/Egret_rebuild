@@ -4,6 +4,7 @@ import { capePennants, deckTriangles, type IslandTerrain } from './islandTerrain
 import { defineModel } from './kit/model3d.ts';
 import { carved, forwardModel, jewel, spar, type Carving, type V } from './carving.ts';
 import { crystalTower } from './crystalTower.ts';
+import { registerMortar } from './motion.ts';
 import { Object3D } from '@egret/3d';
 
 const stone = 0x526478, slate = 0x25394d, brass = 0xd29a54, gold = 0xffcb63;
@@ -308,19 +309,30 @@ export function lamp(g:Game) {
 
 // The slot root owns both meshes, so building, hiding and replacing a tower
 // carries its entire assembly. Only the mechanism follows its aiming angle.
-const fixedFeet=new WeakMap<object,Object3D>();
+const batteries = new WeakMap<Object3D, {base: Object3D; carriage: Object3D}>();
 function battery(g:Game,id:string,foot:(p:Carving)=>void,gun:(p:Carving)=>void) {
     const root=new Object3D();
     const base=root.addChild(carved('tower-'+id+'-foot',foot).object());
-    root.addChild(forwardModel('tower-'+id+'-turntable',gun,{floats:true}).object());
+    const carriage = root.addChild(forwardModel('tower-'+id+'-turntable',gun,{floats:true}).object());
     const tower=g.add(root);
-    fixedFeet.set(tower.node,base);
+    batteries.set(tower.node, {base, carriage});
     return tower;
 }
 export function aimTower(tower:ReturnType<Game['add']>,yaw:number) {
     if(tower.rotationY===yaw) return;
     tower.rotationY=yaw;
-    fixedFeet.get(tower.node)?.setRotation(0,-yaw*Math.PI/180,0);
+    batteries.get(tower.node)?.base.setRotation(0,-yaw*Math.PI/180,0);
+}
+
+// Rock the carriage about the top of the brass bearing. Its cheeks slide
+// back into the seat, while the stone foot and upgrade bands stay planted.
+export function rockMortar(tower: ReturnType<Game['add']>, pitch: number, recoil: number) {
+    const gun = batteries.get(tower.node)?.carriage;
+    if (!gun) return;
+    const angle = pitch * Math.PI / 180;
+    const seat = .59;
+    gun.setRotation(angle, 0, 0);
+    gun.setPosition(0, seat * (1 - Math.cos(angle)) - .18 * recoil, -seat * Math.sin(angle) - .23 * recoil);
 }
 
 export function ballista(g:Game) {
@@ -428,7 +440,7 @@ export function distant(g:Game) {
 }
 
 export function mortar(g:Game) {
-    return battery(g,'cannon',p=>{
+    const tower = battery(g,'cannon',p=>{
         const base=p.m.taper(.9,.756,.44,slate,8).ground().name('矮炮座');
         p.m.taper(.73,.70,.16,brass,8).on(base).sink(.01).name('转盘');
     },p=>{
@@ -442,6 +454,8 @@ export function mortar(g:Game) {
         const ember=m.prism(.25,.035,0xff7a35,10).on(bore).sink(.019).name('膛火');
         m.group(tube,rim,bore,ember).turn(-39).at(0,1.23,-.14);
     });
+    registerMortar(tower.node,'cannon');
+    return tower;
 }
 export function tesla(g:Game) {
     return battery(g,'tesla',p=>{

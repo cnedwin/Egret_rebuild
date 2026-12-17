@@ -101,13 +101,13 @@ export function createItemWorld(game:Play3DGame,wing:Wing,course:Course,data:Rac
   const wire=createGeometry3D({positions:[-1,0,-.06,-1,0,.06,1,0,.06,-1,0,-.06,1,0,.06,1,0,-.06]});
   const puddle=createUnlitMaterial3D({color:0x25263c,side:'double',opacity:.88,alphaMode:'blend',depthWrite:false});
   const cord=createUnlitMaterial3D({color:0xffce77,side:'double'});
-  function render(race:RaceState){
+  function render(race:RaceState,hiddenRivals:readonly boolean[]){
     const world=race.items,used=new Set<string>(),marked=new Set<number>();
     boxes.forEach(({p,thing,phase},i)=>{
       thing.visible=!(world?.boxes[i]>0);
       thing.y=p.y+.16+.075*Math.sin(race.elapsedS*3.6+phase);thing.rotationY=-p.yaw*deg+10*Math.sin(race.elapsedS*1.7+phase);
     });
-    function show(key:string,id:string,x:number,y:number,z:number,yaw:number,scale=1){
+    function show(key:string,id:string,x:number,y:number,z:number,yaw:number,scale=1,visible=true){
       used.add(key);
       let e=tracked.get(key);
       if(e?.id!==id){
@@ -116,6 +116,8 @@ export function createItemWorld(game:Play3DGame,wing:Wing,course:Course,data:Rac
         const thing=makeTool(game,wing,art);if(!thing)return;
         e={id,thing};tracked.set(key,e);
       }
+      // Keep the same meshes resident. A released projectile has its own visibility.
+      e.thing.visible=visible;
       e.thing.x=-x;e.thing.y=y;e.thing.z=z;e.thing.rotationY=-yaw*deg;e.thing.scale=scale;
     }
     function groundMark(t:ActiveTool,kind:string,x:number,y:number,z:number,yaw:number,radius:number){
@@ -142,14 +144,14 @@ export function createItemWorld(game:Play3DGame,wing:Wing,course:Course,data:Rac
         const side=.79,back=.58;
         show('rack-'+i,s.heldItemId,
           car.x+side*Math.cos(car.yaw)-back*Math.sin(car.yaw),car.y+.73,
-          car.z-side*Math.sin(car.yaw)-back*Math.cos(car.yaw),car.yaw,.75);
+          car.z-side*Math.sin(car.yaw)-back*Math.cos(car.yaw),car.yaw,.75,!hiddenRivals[i]);
       }
       const tool=s.shieldS>0?(s.shieldId??data.items.find(row=>row.effect==='shield')?.id):
         s.decoyS>0?(s.decoyId??data.items.find(row=>row.effect==='decoy')?.id):
         s.boostS>0?(s.boostId??data.items.find(row=>row.effect==='boost')?.id):'';
       if(!tool)return;
       const angle=car.yaw+race.elapsedS*3.4;
-      show('guard-'+i,tool,car.x+Math.sin(angle)*.96,car.y+.86,car.z+Math.cos(angle)*.96,angle,.75);
+      show('guard-'+i,tool,car.x+Math.sin(angle)*.96,car.y+.86,car.z+Math.cos(angle)*.96,angle,.75,!hiddenRivals[i]);
     });
     for(const [key,e] of tracked)if(!used.has(key)){game.remove(e.thing);tracked.delete(key);}
     for(const [key,m] of footprints)if(!marked.has(key)){m.removeFromParent();footprints.delete(key);}

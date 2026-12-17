@@ -62,7 +62,8 @@ function resourceBar(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,
   };
 }
 
-function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,data:MarketData,api:CounterActions) {
+function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,data:MarketData,
+  api:CounterActions,deliver:(ticket:number)=>void) {
   box(game,root,225,199,442,49,10,0xffe6b0,0xb9814f);
   game.sprite(g=>{
     g.beginLinearGradientFill(0,176,0,222,[
@@ -85,12 +86,11 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
   let shownTicket=-1, switchTo='';
   function activate() {
     const head=focusedTicket(state);
-    if(!head){api.open('orders');return;}
-    if(head.ticket!==shownTicket)return;
+    if(!head || head.ticket!==shownTicket)return;
     if(switchTo) {
       const step=planPrep(state,data)?.step;
       if(step?.type==='selectChain' && step.chain===switchTo)api.act(step);
-    } else api.act({type:'deliver',ticket:shownTicket});
+    } else deliver(shownTicket);
   }
   const serveHit=namedButtonArea(game,root,393,199,90,51,wing.text('counter.serve'),activate);
   let ticketKey='',guidance='',buttonStyle='',lastStatus='';
@@ -151,7 +151,7 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
     const spoken=[wing.text('counter.orders'),title.text,head?data.residents[head.customer][wing.language]:'',next]
       .filter((v,i,all)=>v&&all.indexOf(v)===i).join(' · ');
     if(ordersHit.label.text!==spoken)ordersHit.label.text=spoken;
-    guideMark.visible=serveNext;
+    guideMark.visible=!!head && serveNext;
     if(next!==guidance) {
       tip.size=16;
       tip.text=next;
@@ -219,7 +219,13 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     api.open('stalls',index??data.street.stalls.findIndex(s=>s.id===data.chains[state.activeChain].stall));
   }
   const updateStreet=buildStreet(game,wing,layer,state,data,goStall,()=>fireworksPlaying(game));
-  const strip=orderStrip(game,wing,layer,state,data,api);
+  const strip=orderStrip(game,wing,layer,state,data,api,ticket=>{
+    // Only a dish taken by this sale loses selection. Keep a deliberate empty landing.
+    const held=chosen();
+    api.act({type:'deliver',ticket});
+    if(held && !state.board[selected])selected=-1;
+    if(!focusedTicket(state))releaseServeFocus();
+  });
   const updateBoard=buildBoard(game,wing,layer,state,data,{
     tap:i=>{usingKeys=false;touchCell(i);},drag:move,stock,info:i=>api.open('food',i),
   });
@@ -302,10 +308,20 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
   }
   const keyMark=game.sprite(g=>g.lineStyle(2.4,0xffdea3).drawRoundRect(-33,-25,66,50,10),dock);
   let keyHintUntil=0, keyHintText="";
-  function keyboard() {
+  function releaseServeFocus() {
+    if(front || zone!==1)return;
+    // A second confirm must first restore board focus, never activate a different control.
+    zone=-1;usingKeys=false;keyMark.visible=false;
+  }
+  function keyboard(hasOrder:boolean) {
     const k=game.keys,pressed=(...keys:string[])=>k.pressed(...keys);
     const tab=pressed('tab','pad:r1','pad:l1');
-    if(tab) {usingKeys=true;zone=(zone+(pressed('pad:l1')||k.down('shift')?6:1))%7;}
+    if(tab) {
+      usingKeys=true;
+      const step=pressed('pad:l1')||k.down('shift')?6:1;
+      zone=(Math.max(0,zone)+step)%7;
+      if(!front && !hasOrder && zone===1)zone=(zone+step)%7;
+    }
     if(!front&&pressed('g','pad:y')){api.open('chains');return true;}
     if(pressed('space')){usingKeys=true;if(front)api.start();else generate();return true;}
     const dx=Number(pressed('right','d','pad:right'))-Number(pressed('left','a','pad:left'));
@@ -324,6 +340,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     }
     if(pressed('enter','pad:a')) {
       usingKeys=true;
+      if(zone<0){zone=0;return false;}
       if(zone===0)touchCell(focusCell);
       else if(front)api.start();
       else if(zone===1)strip.activate();
@@ -370,10 +387,11 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
   let guideState='', guideAction:Action|null=null, instruction='', plan:PrepPlan|null=null;
   const update=(dt:number)=>{
     if(layer.isDisposed||!layer.parent||game.scope.signal.aborted)return;
-    // A keyboard activation can synchronously tear down this scene and its render tree.
-    if(dt>0&&(wing.scenes.current!==scene||(!game.asking&&keyboard())))return;
-    if(front && dt>0)layoutFrontFooter();
     const head=focusedTicket(state);
+    if(!head)releaseServeFocus();
+    // A keyboard activation can synchronously tear down this scene and its render tree.
+    if(dt>0&&(wing.scenes.current!==scene||(!game.asking&&keyboard(!!head))))return;
+    if(front && dt>0)layoutFrontFooter();
     const inventory=[state.tutorialStep,state.tutorialHidden,state.energy,state.marketLevel,state.activeChain,
       head?.ticket,selected,state.board.join('.')].join('|');
     if(inventory!==guideState){
@@ -404,7 +422,7 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
     const boardHint=game.time<keyHintUntil && guideAction?.type==='drop'?keyHintText:instruction;
     const shownOnBoard=updateBoard.update(dt,selected,usingKeys&&zone===0?focusCell:-1,guideAction,boardHint,plan);
     strip.update(head,inventory,shownOnBoard?'':boardHint,guideAction?.type==='deliver',plan);
-    keyMark.visible=usingKeys&&zone!==0;
+    keyMark.visible=usingKeys&&zone>0;
     if(keyMark.visible) {
       if(front){keyMark.x=225;keyMark.y=718;keyMark.scaleX=5.9;keyMark.scaleY=1.1;}
       else {

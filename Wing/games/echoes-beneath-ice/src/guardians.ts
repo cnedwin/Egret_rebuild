@@ -1,4 +1,4 @@
-import { defineModel, type ModelBuilder, type ModelPiece, type Vec3 } from './kit/model3d.ts';
+import { defineModel, type LoftSection, type ModelBuilder, type ModelPiece, type Vec3 } from './kit/model3d.ts';
 import { carving, pivots, polePivots, type Joint } from './models.ts';
 
 type Skeleton=Record<Joint,Vec3>;
@@ -55,11 +55,11 @@ const sideNames=['R','L'] as const;
 
 /** Camera target at the centre of the bell carried by the final keeper. */
 export const backBellCenter:Vec3=[0,1.73,-.04];
-/** 终殿钟架沿用完整钟壁和钟舌。负钟君另铸开窗的半面护钟。 */
+/** The hall bell has a full wall and clapper. The keeper wears a separate casting with a face window. */
 export function hollowBell(m:ModelBuilder,x:number,y:number,z:number,s:number,tilt:number){
  const shell:ModelPiece[]=[];
  const point=(angle:number,r:number,h:number):Vec3=>[x+Math.sin(angle)*r*s,y+h*s,z+Math.cos(angle)*r*s];
- // 每片铜壁由内外两面围成；翻起的钟唇接在壁下，留出真正开口。
+ // Turn the lip under the inner and outer walls to leave the mouth open.
  for(let i=0;i<12;i++){
    const angles=[i*Math.PI/6,(i+1)*Math.PI/6];
    const band=(bottom:number,rb:number,top:number,rt:number,color:number)=>{
@@ -74,6 +74,34 @@ export function hollowBell(m:ModelBuilder,x:number,y:number,z:number,s:number,ti
  shell.push(m.limb([x,y+.33*s,z],[x,y-.45*s,z],.043*s,0x6e4e3c),
    m.ball(.102*s,0xa3825d,1).at(x,y-.49*s,z).material('metal'));
  return m.group(...shell).turn(tilt,0,0);
+}
+
+// Sweep a rim, a roof slope or a bell wall on the same sixteen meridians.
+// A partial sweep uses only the requested bays, including both boundary edges.
+function profileShell(m:ModelBuilder,profile:[number,number][],color:number,
+  point:(angle:number,r:number,h:number)=>Vec3,first=0,count:2|14|16=16){
+  const sides=count===2?4:16;
+  const sections=profile.map((_,i):LoftSection=>[0,i,0,1,1]);
+  const piece=m.loft(sections,color,{sides,steps:1,caps:false});
+  const part=piece.partsOf()[0],points=part.points,mid=(sections.length-1)/2;
+  // Map the centred loft back to its row and corner, as in the ferryman's hat.
+  // Follow the outside upwards and the underside back down to keep the winding.
+  const rings=profile.map(([r,h])=>Array.from({length:sides},(_,j)=>{
+    const k=(first+j)%16;
+    return point((k<=8?-k:16-k)*Math.PI/8,r,h);
+  }));
+  for(let i=0;i<points.length;i+=3){
+    const row=Math.round(points[i+1]+mid);
+    const j=Math.round(Math.atan2(points[i+2],points[i])*sides/(2*Math.PI));
+    [points[i],points[i+1],points[i+2]]=rings[row][(j+sides)%sides];
+  }
+  if(count<sides){
+    // Drop the closing quads so neither the face window nor a roof seam is bridged.
+    const quad=2*3*3,trim=(sides-count)*quad;
+    for(let end=points.length;end>0;end-=sides*quad)points.splice(end-trim,trim);
+    part.sideLength=points.length;
+  }
+  return piece;
 }
 
 /** Keep the hand, elbow, knee and heel on the original pose chains. */
@@ -93,13 +121,13 @@ function limbs(m:ModelBuilder,p:Skeleton,b:Bind){
       b(sh,'膝枢',m.prism(.068,.189,bronze,8).turn(90,0,0).at(...p[sh]).material('metal'));
       b(sh,'胫瓷',m.loft([[d*.019,0,0,.046,.043],[d*.011,.116,0,.047,.061],
         [0,.235,.021,.075,.087],[0,.293,0,.048,.05]],ivory,{sides:8,steps:1}).at(d*.177,.29,0).material('gem'));
-      b(sh,'踝环',m.prism(.058,.026,guardianGold,8).at(d*.179,.191,0).material('metal'));
+      b(sh,'踝环',m.prism(.059,.034,guardianGold,8).at(d*.179,.191,0).material('metal'));
     }else{
       const w=wide ? .151 : .085;
       b(th,'裤褶',m.loft([[d*.012,0,0,w*.72,w*1.08],[d*.026,.077,.025,w,w*1.26],[0,.29,0,w*.97,w],
-        [0,.53,0,w*.81,w*.95]],guardianInk,{sides:8,steps:1}).at(d*(wide ? .17 : .16),.636,.013));
+        [0,.53,0,w*.81,w*.95]],guardianInk,{sides:6,steps:1}).at(d*(wide ? .17 : .16),.636,.013));
       b(sh,'裹腿',m.limb([x,.106,0],p[sh],boot*.69,guardianWood,{end:boot*.975,sides:7}));
-      for(let i=0;i<(wide?3:1);i++)b(sh,'束带'+i,m.prism(boot*(.81+.084*i),.031,bronze,7)
+      for(let i=0;i<(wide?3:1);i++)b(sh,'束带'+i,m.prism(boot*(.81+.084*i),.038,bronze,6)
         .turn(0,0,d*(i%2?12:-10)).at(x-d*(.009*i),.194+i*.061,i*.008));
     }
     // Span the clavicle to the pivot so the arm can swing clear of the shoulder plate.
@@ -110,13 +138,13 @@ function limbs(m:ModelBuilder,p:Skeleton,b:Bind){
     const elbow=p[el];
     const palm=p[hand];
     const upper=m.limb([d*(wide ? .45 : porcelain ? .316 : .293),p[arm][1]+(porcelain ? .053 : -.03),0],
-      elbow,wide ? .097 : .085,hide,{end:porcelain ? .06 : .084,sides:8});
-    const lower=m.limb(elbow,palm,wide ? .088 : .074,hide,{end:porcelain ? .044 : wide ? .061 : .091,sides:8});
+      elbow,wide ? .104 : .085,hide,{end:porcelain ? .06 : .084,sides:6});
+    const lower=m.limb(elbow,palm,wide ? .088 : .074,hide,{end:porcelain ? .044 : wide ? .061 : .098,sides:6});
     b(arm,'上臂',porcelain?upper.material('gem'):upper);
     b(el,'腕骨',porcelain?lower.material('gem'):lower);
-    if(porcelain||wide)b(el,'肘枢',m.prism(wide ? .095 : .057,.167,bronze,8).turn(90,0,0).at(...elbow).material('metal'));
+    if(porcelain||wide)b(el,'肘枢',m.prism(wide ? .095 : .061,.167,bronze,6).turn(90,0,0).at(...elbow).material('metal'));
     const cuff:Vec3=[palm[0]-d*.016,palm[1]+.037,palm[2]-.052];
-    b(el,'腕环',m.prism(porcelain ? .066 : wide ? .088 : .094,.055,porcelain?red:guardianGold,8)
+    b(el,'腕环',m.prism(porcelain ? .067 : wide ? .089 : .101,.065,porcelain?red:guardianGold,8)
       .turn(-52,0,d*21).at(...cuff));
     const handTone=porcelain?ivory:wide?guardianWood:0xd7b99e;
     const [u,v,z]=palm;
@@ -131,17 +159,23 @@ function limbs(m:ModelBuilder,p:Skeleton,b:Bind){
     b(hand,'掌',m.ball(porcelain ? .059 : .065,handTone,0).scale(.83,1.18,1.18).at(...palm));
     b(hand,'指节',m.hull([[u,v,z-.052],[u+d*.063,v,z+.043],[u-d*.026,v-.044,z+.057],
       [u+d*.033,v-.137,z+.082],[u+d*.067,v-.116,z+.025],[u+d*.014,v-.121,z-.017]],handTone));
-    b(hand,'拇指',m.limb([u,v,z],[u-d*.057,v-.084,z+.043],.025,handTone,{end:.017}));
+    b(hand,'拇指',m.limb([u,v,z],[u-d*.057,v-.084,z+.043],.025,handTone,{end:.017,sides:4}));
   }
 }
 
 /** Red ties catch against dark, ragged underlayers. The two loose ends move about a single knot. */
-function tassel(m:ModelBuilder,b:Bind,y:number,z:number){
-  b('knot','活结',m.ball(.067,red,0).scale(1.11,.85,.69).at(0,y,z));
+function tassel(m:ModelBuilder,b:Bind,y:number,z:number,loop:boolean){
+  b('knot','活结',m.ball(.071,red,0).scale(1.14,.88,.76).at(0,y,z));
   for(const d of [-1,1]){
-    const x=d*.046;
-    b('knot','绳尾'+d,m.hull([[0,y,z],[x,y,z-.024],[x*1.65,y-.24,z+.023],
-      [.075*d,y-.503,z+.015],[x*.39,y-.59+d*.088,z+.023],[d*.019,y-.32,z-.017]],red));
+    const x=d*.05,hem=y-(loop ? .55 : .62)+d*.093;
+    if(loop){
+      b('knot','绳圈'+d,m.hull([[0,y,z],[x,y+.039,z],[d*.161,y-.068,z-.014],
+        [d*.132,y-.121,z+.023],[x,y-.061,z+.034]],d<0?0xa72117:0xda4424));
+    }
+    // Turn the fold out from the waist so each tail catches light on a different edge.
+    b('knot','绳尾'+d,m.hull([[0,y,z],[x,y,z-.024],[x*.47,y-.23,z+.071],
+      [x*1.89,y-.27,z+.045],[x*1.72,hem+.087,z+.012],[x*.62,hem,z+.067],
+      [x*.94,y-.28,z+.029]],d<0?0xd93920:0x9e201c));
   }
 }
 
@@ -153,64 +187,94 @@ function heron(m:ModelBuilder,p:Skeleton,b:Bind){
     [0,.49,.01,.212,.257],[0,.64,.125,.13,.155]],teal,{sides:12,steps:1}).at(0,1.186,-.105));
   b('spine','颈根',m.loft([[0,0,0,.149,.132],[0,.142,.094,.101,.10],[0,.25,.158,.108,.10]],
     ivory,{sides:10,steps:1}).at(0,1.475,.135));
-  b('neck','折颈上节',m.loft([[0,0,.215,.115,.097],[0,.104,.119,.076,.091],[0,.208,.069,.071,.081],
-    [0,.321,.133,.082,.096],[0,.408,.254,.096,.124]],steel,{sides:10,steps:2}).at(0,1.76,.2));
-  for(const [i,y,z,r,angle] of [[0,1.53,.209,.099,13],[1,1.646,.147,.091,-32],
-    [2,1.768,.104,.078,1],[3,1.885,.147,.093,42]]){
-    b(i?'neck':'spine','锁颈铜节'+i,m.prism(r,.028,bronze,10).turn(angle,0,0).at(0,y,z).material('metal'));
+  // The throat pinches at the bend. Set each collar normal to the local curve.
+  b('neck','折颈上节',m.loft([[0,0,.251,.122,.109],[0,.111,.139,.094,.093],[0,.209,.08,.079,.083],
+    [0,.32,.126,.094,.102],[0,.416,.27,.106,.126]],0x597776,{sides:8,steps:1}).at(0,1.76,.196));
+  for(const [i,y,z,r,angle] of [[0,1.51,.181,.119,33],[1,1.634,.172,.116,-43],
+    [2,1.758,.086,.092,-3],[3,1.902,.158,.113,43]]){
+    b(i?'neck':'spine','锁颈铜节'+i,m.prism(r,.039,bronze,8).turn(angle,0,0).at(0,y,z).material('metal'));
   }
-  b('head','鹭首',m.loft([[0,0,.06,.067,.11],[0,.08,0,.102,.18],[0,.171,-.014,.09,.158],
-    [0,.213,-.017,.052,.103]],guardianGold,{sides:10,steps:1}).at(0,2.012,.327).material('metal'));
-  b('head','量水喙',m.hull([[-.063,1.995,.404],[.063,1.995,.404],[0,2.016,.405],
-    [-.061,1.93,.405],[.061,1.931,.405],[0,1.893,1.329],[0,1.91,1.24]],guardianGold).material('metal'));
-  b('head','尺喙中脊',m.limb([0,2.011,.462],[0,1.902,1.338],.019,gold,{end:.002,sides:4}).material('metal'));
-  b('bill','下喙',m.hull([[-.057,1.925,.405],[.057,1.925,.405],[-.052,1.873,.404],
-    [.052,1.873,.404],[0,1.749,1.216],[0,1.778,1.16]],bronze).material('metal'));
+  b('head','鹭首',m.loft([[0,0,.06,.067,.11],[0,.08,0,.108,.18],[0,.171,-.014,.105,.158],
+    [0,.221,-.017,.069,.103]],guardianGold,{sides:8,steps:1}).at(0,2.012,.327).material('metal'));
+  b('head','量水喙',m.hull([[-.069,2.011,.404],[.069,2.011,.404],[0,2.036,.405],
+    [-.068,1.918,.405],[.068,1.918,.405],[0,1.893,1.329],[0,1.93,1.179]],guardianGold).material('metal'));
+  b('head','尺喙中脊',m.limb([0,2.031,.447],[0,1.902,1.338],.023,gold,{end:.002,sides:4}).material('metal'));
+  b('bill','下喙',m.hull([[-.062,1.92,.405],[.062,1.92,.405],[-.045,1.854,.404],
+    [.045,1.854,.404],[0,1.749,1.216],[0,1.784,1.16]],0xaa6234).material('metal'));
+  b('bill','下喙金线',m.hull([[-.055,1.867,.41],[.055,1.867,.41],[0,1.839,.41],
+    [0,1.749,1.216],[0,1.781,1.1]],gold).material('metal'));
   for(const side of sideNames){
     const d=side==='R'?-1:1,th=`thigh${side}` as const,sh=`shin${side}` as const;
-    for(let i=0;i<7;i++){
-      const t=(i+1)*.109,x=d*.064*(1-t),y=2.006-.094*t,z=.402+.936*t;
-      b('head','喙侧尺刻'+side+i,m.limb([x,y,z],[x,y-(1-t)*(i%3 ? .027 : .053),z],.006,soot,{sides:4}));
+    for(let i=0;i<6;i++){
+      const t=.119*(i+1),x=d*.069*(1-t),y=2.011-.104*t,z=.404+.925*t;
+      const cut=(1-t)*(i%2 ? .041 : .079);
+      b('head','喙侧尺刻'+side+i,m.hull([[x,y,z-.014],[x,y,z+.014],
+        [x+d*.009,y-cut*.54,z-.009],[x,y-cut,z],[x-d*.008,y-.019,z]],soot));
     }
-    b('head','尺根铜铰',m.prism(.071,.05,bronze,10).turn(0,0,90).at(d*.092,2.008,.391).material('metal'));
-    b('head','铰心',m.prism(.048,.022,guardianInk,9).turn(0,0,90).at(d*.122,2.008,.391));
-    b('head','琥珀眼',m.ball(.024,0xffcb67,0).at(d*.139,2.008,.391).glow());
-    b('crest','墨翎',m.hull([[d*.048,2.077,.371],[d*.082,2.025,.326],[d*.122,2.078,.206],
-      [d*.136,2.019,.14],[d*.192,1.916,-.139],[d*.16,1.927,-.075]],guardianInk));
-    b('crest','细引翎',m.hull([[d*.037,2.083,.36],[d*.093,2.035,.305],[d*.136,2.057,.131],
-      [d*.135,2.036,.079],[d*.157,1.988,-.128]],bronze));
-    if(d>0)b('crest','垂缨',m.limb([d*.108,2.036,.208],[d*.14,1.794,-.049],.012,bronze));
-    if(d>0)b('crest','缨穗',m.taper(.031,.014,.127,guardianGold).at(d*.14,1.741,-.049));
-    b('spine','胸前铜绊',m.limb([0,1.307,.205],[d*.173,1.39,.11],.044,bronze,{sides:6}).material('metal'));
-    b('spine','垂朱绫',m.hull([[d*.053,1.314,.194],[d*.098,1.314,.17],[d*.112,1.023,.205],
-      [d*.124,.891,.187],[d*.152,.914,.167],[d*.117,.949,.138]],red));
-    b(th,'鹭腿上节',m.limb(p[th],p[sh],.055,bronze,{end:.027,sides:8}).material('metal'));
-    b(sh,'鹭膝铜节',m.prism(.046,.077,guardianGold,9).turn(0,0,90).at(...p[sh]).material('metal'));
+    b('head','尺根铜铰'+side,m.prism(.088,.055,bronze,8).turn(0,0,90).at(d*.092,2.008,.391).material('metal'));
+    b('head','铰心'+side,m.prism(.064,.026,soot,8).turn(0,0,90).at(d*.122,2.008,.391));
+    b('head','琥珀眼'+side,m.ball(.036,0xffac36,0).scale(.82,1,1.12).at(d*.139,2.008,.391).glow());
+    // A pair of swept quills and a single weighted cord trail the head during the lunge.
+    b('crest','墨翎'+side,m.hull([[d*.048,2.077,.371],[d*.082,2.025,.326],[d*.122,2.113,.193],
+      [d*.158,2.039,.11],[d*.227,1.89,-.178],[d*.215,1.968,-.09]],0x142735));
+    b('crest','细引翎'+side,m.hull([[d*.037,2.083,.36],[d*.093,2.035,.305],[d*.114,2.122,.121],
+      [d*.146,2.07,.046],[d*.153,2.075,-.19]],0xac6734));
+    if(d>0){
+      b('crest','垂缨',m.limb([.116,2.065,.182],[.181,1.853,-.047],.016,soot,{sides:4}));
+      b('crest','缨珠',m.ball(.037,gold,0).at(.181,1.853,-.047));
+      b('crest','缨穗',m.taper(.052,.018,.166,red).turn(13,0,0).at(.181,1.759,-.068));
+    }
+    b('spine','胸前铜绊'+side,m.limb([0,1.307,.205],[d*.173,1.39,.11],.053,bronze,{sides:5}).material('metal'));
+    b('spine','垂朱绫'+side,m.hull([[d*.053,1.314,.194],[d*.107,1.314,.17],[d*.09,1.023,.226],
+      [d*.143,.849,.156],[d*.162,.908,.141],[d*.125,.949,.122]],red));
+    b(th,'鹭腿上节',m.limb(p[th],p[sh],.060,bronze,{end:.032,sides:6}).material('metal'));
+    b(sh,'鹭膝铜节',m.prism(.057,.094,guardianGold,8).turn(0,0,90).at(...p[sh]).material('metal'));
     const heel:Vec3=[d*.17,.073,-.049];
-    b(sh,'细胫',m.limb(p[sh],heel,.028,bronze,{end:.023,sides:7}).material('metal'));
-    b(sh,'足环',m.prism(.044,.05,gold,8).at(d*.168,.145,.009).material('metal'));
+    b(sh,'细胫',m.limb(p[sh],heel,.034,bronze,{end:.025,sides:6}).material('metal'));
+    b(sh,'足环',m.prism(.041,.047,gold,6).at(d*.167,.143,-.03).material('metal'));
     for(let k=-1;k<=1;k++){
       const pos:Vec3=[d*.186+k*.149,.044,.38-Math.abs(k)*.123];
-      b(sh,'趾节'+k,m.limb(heel,pos,.03,guardianGold,{end:.018,sides:6}));
-      b(sh,'趾尖'+k,m.limb(pos,[pos[0]+k*.028,.005,pos[2]+.072],.021,guardianInk,{end:.001,sides:5}));
+      b(sh,'趾节'+k,m.limb(heel,pos,.031,guardianGold,{end:.017,sides:5}));
+      b(sh,'趾尖'+k,m.limb(pos,[pos[0]+k*.028,.005,pos[2]+.072],.021,guardianInk,{end:0,sides:4}));
     }
-    // Overlapping vanes change owners at both folds, so the long flight feathers can fan out.
-    b(`arm${side}`,'折翼肩',m.ball(.198,teal,1).scale(.57,.91,1.25).at(d*.239,1.318,-.122));
-    b(`arm${side}`,'翼根铆',m.prism(.068,.06,guardianGold,10).turn(90,0,0).at(d*.17,1.39,.114).material('metal'));
-    for(let row=0;row<3;row++)for(let j=0;j<6;j++){
-      const t=j/5,a=t*Math.PI*.85+.17;
-      const x=.203+.111*Math.sin(a),z=-.109+.224*Math.cos(a);
-      const y=1.449-row*.118-.048*Math.cos(a*2),length=.213+.131*row+.051*row*t;
-      const point=(u:number,v:number,h:number):Vec3=>[d*(x+v*Math.sin(a)+u*Math.cos(a)),y-h,z+v*Math.cos(a)-u*Math.sin(a)];
-      const vane=m.hull([point(-.046,0,0),point(.046,0,0),point(0,-.056,.11),
-        point(-.083,.046,length*.44),point(.074,.046,length*.44),point(0,.081,length*.55),
-        [d*(.248+.032*Math.sin(a)),y-length,z-.029]],row===0?steel:row===1?teal:guardianInk);
-      b(row===0?`arm${side}`:row===1?`elbow${side}`:`hand${side}`,'水翎'+row+'-'+j,vane);
+    // Stagger the leading edges on three moving folds. The primaries sweep
+    // back in progressively longer steps, leaving a notch above the legs.
+    b(`arm${side}`,'折翼肩',m.ball(.198,teal,1).scale(.61,.94,1.25).at(d*.239,1.318,-.122));
+    b(`arm${side}`,'翼根铆',m.prism(.074,.06,guardianGold,8).turn(90,0,0).at(d*.17,1.39,.114).material('metal'));
+    for(let row=0;row<3;row++){
+      const joint=row===0?`arm${side}` as const:row===1?`elbow${side}` as const:`hand${side}` as const;
+      const count=6-row,paint=row===0?0xb6c4b7:row===1?0x538282:0x213e4a;
+      for(let j=0;j<count;j++){
+        const t=j/(count-1),a=(j+.4*row)*.54+.19;
+        const x=.205+.126*Math.sin(a),z=-.111+.222*Math.cos(a);
+        const y=1.466-row*.131-.058*Math.cos(a*2)-.066*t;
+        const length=.215+.097*row+(.082+.153*row)*t;
+        const point=(u:number,v:number,h:number):Vec3=>[d*(x+v*Math.sin(a)+u*Math.cos(a)),
+          y-length*h,z+v*Math.cos(a)-u*Math.sin(a)-h*(.064+.071*row)];
+        const tip:Vec3=[d*(.271+.074*Math.sin(a)),y-length,z-.077-.069*row];
+        const vane=m.hull([point(-.063,0,0),point(.066,0,0),point(0,-.078,.27),
+          point(-.09,.049,.38),point(.092,.055,.45),point(0,.108,.42),tip],paint);
+        b(joint,'水翎'+row+'-'+j,vane);
+        if(row===2){
+          b(joint,'飞羽中脊'+j,m.hull([point(-.025,.09,.37),point(.025,.09,.37),point(0,.121,.42),tip],guardianGold));
+        }
+      }
     }
   }
+  // Carry the shoulder mantle across the back without bridging the moving wings.
   for(let j=-2;j<=2;j++){
-    b('tail','墨尾'+j,m.hull([[0,1.022,-.16],[.114,.967,-.161],[-.114,.967,-.161],
-      [j*.038,.752,-.332],[j*.042,.766,-.044],[j*.027,.363+Math.abs(j)*.083,-.213]],guardianInk));
+    const x=j*.067,h=1.43-.033*Math.abs(j);
+    b('spine','背甲羽'+j,m.hull([[x-.078,h,-.17],[x+.078,h,-.17],[x-.073,h-.17,-.368],
+      [x+.073,h-.17,-.368],[x,h-.131,-.408],[x*.82,h-.37,-.375]],teal));
+  }
+  b('spine','胸扣',m.prism(.068,.051,guardianGold,8).turn(90,0,0).at(0,1.314,.217).material('metal'));
+  // Split the tail in depth as well as width. A single flat fan vanishes edge-on.
+  const tailColors=[0x142632,0x34515a,0x1c3542,0x486467];
+  for(let j=-3;j<=3;j++){
+    const t=Math.abs(j)/3,x=j*.043;
+    b('tail','墨尾'+j,m.hull([[0,1.022,-.16],[x+.063,.967,-.161],[x-.063,.967,-.161],
+      [x,.763,-.358+t*.045],[x,.731,-.074],[x*1.3,.358+t*.24,-.423+t*.296]],
+      tailColors[Math.abs(j)]));
   }
 }
 
@@ -220,66 +284,88 @@ function winch(m:ModelBuilder,p:Skeleton,b:Bind){
     [0,.427,-.021,.366,.35],[0,.568,0,.249,.229]],guardianInk,{sides:12,steps:1}).at(0,.442,-.034));
   b('spine','锻铜背甲',m.loft([[0,0,0,.401,.384],[0,.11,0,.364,.351],[0,.203,0,.276,.257]],
     bronze,{sides:12,steps:1}).at(0,.56,-.02).material('metal'));
+  // A recessed core keeps the crossed turns continuous when seen from below.
+  b('root','绳芯',m.loft([[0,0,0,.147,.103],[0,.146,0,.221,.132],[0,.28,0,.157,.102]],
+    0x78502e,{sides:8,steps:1}).at(0,.388,.222));
   for(let i=0;i<5;i++){
-    const width=.193+.045*Math.sin(i*.78);
-    b('root','盘腹缆绳'+i,m.prism(width,.071,0xc09764,10).scale(1,.99,.64).turn(0,0,i%2?8:-8).at(0,.27+.061*i,.239));
+    const width=.192+.055*Math.sin(i*.78);
+    b('root','盘腹缆绳'+i,m.prism(width,.082,i%2?0xb58450:0xd4a768,8).scale(1,1,.69).turn(0,0,i%2?12:-12).at(0,.27+.061*i,.239));
   }
   b('spine','绞盘底',m.box(.677,.104,.405,guardianWood,{bevel:.023}).at(0,.69,-.10));
-  b('drum','主轴',m.limb([-.394,.88,-.10],[.394,.88,-.10],.031,bronze,{sides:8}).material('metal'));
-  // Bevels between the coils leave narrow shadowed grooves around the entire spindle.
-  for(let i=0;i<8;i++){
-    b('drum','盘缆绳股'+i,m.lathe([[0,0],[.115,0],[.139,.012],[.139,.029],[.115,.041],[0,.041]],
-      i%2?0xbf905f:0xcda371,8).turn(0,0,90).at(-.13125+i*.0375,.88,-.1));
+  b('drum','主轴',m.limb([-.394,.88,-.10],[.394,.88,-.10],.043,bronze,{sides:6}).material('metal'));
+  // Adjacent windings meet at their narrowest ring. The flanges close both ends.
+  for(let i=0;i<6;i++){
+    b('drum','盘缆绳股'+i,m.loft([[0,0,0,.13,.13],[0,.013,0,.156,.156],
+      [0,.039,0,.156,.156],[0,.052,0,.13,.13]],i%2?0xba8853:0xe3b978,{sides:8,steps:1,caps:false})
+      .turn(0,0,90).at((i-2.5)*.052,.88,-.1));
   }
   for(const side of sideNames){
     const d=side==='R'?-1:1,arm=`arm${side}` as const,el=`elbow${side}` as const,hand=`hand${side}` as const;
-    b('drum','轮缘'+side,m.prism(.193,.043,bronze,12).turn(0,0,90).at(d*.162,.88,-.1).material('metal'));
-    b('drum','轮毂'+side,m.taper(.081,.134,.044,guardianWood,10).turn(0,0,90*d).at(d*.198,.88,-.1));
-    b('drum','轴钉'+side,m.prism(.046,.052,guardianGold,8).turn(0,0,90).at(d*.372,.88,-.10).material('metal'));
-    b('drum','偏心销'+side,m.prism(.023,.036,gold,6).turn(0,0,90).at(d*.224,.958,-.104).material('metal'));
-    b('spine','轴架'+side,m.limb([d*.253,.637,-.1],[d*.253,.937,-.1],.056,bronze,{end:.042,sides:6}).material('metal'));
-    b('spine','回钩'+side,m.extrude([[-.04,.0],[.04,.0],[.041,.115],[-.021,.191],[-.116,.212],
-      [-.152,.189],[-.067,.162],[-.034,.098]],.054,bronze).turn(0,90,0).at(d*.253,.996,-.091).material('metal'));
-    b('head','缆眼'+side,m.limb([d*.087,.54,.257],[d*.116,.655,.29],.036,guardianGold,{end:.024,sides:7}).material('metal'));
-    b('head','牵绳灯'+side,m.ball(.025,0xffb75c,0).at(d*.117,.661,.291).glow());
+    b('drum','轮缘'+side,m.prism(.211,.048,bronze,12).turn(0,0,90).at(d*.171,.88,-.1).material('metal'));
+    b('drum','轮毂'+side,m.taper(.095,.161,.047,guardianWood,10).turn(0,0,90*d).at(d*.212,.88,-.1));
+    b('drum','轴钉'+side,m.prism(.059,.058,guardianGold,8).turn(0,0,90).at(d*.367,.88,-.10).material('metal'));
+    // Read the turn from the raked spokes, even at the end of the shaft.
+    for(let i=0;i<3;i++){
+      const a=i*Math.PI*2/3+.28;
+      const spoke=(r:number,t:number,x:number):Vec3=>[d*x,.88+r*Math.cos(t),-.1+r*Math.sin(t)];
+      b('drum','轮辐'+side+i,m.hull([spoke(.065,a-.55,.214),spoke(.065,a+.22,.219),
+        spoke(.191,a-.11,.193),spoke(.191,a+.19,.193),spoke(.161,a,.235),spoke(.073,a,.241)],guardianGold).material('metal'));
+    }
+    // The crank turns outboard of the stationary support.
+    b('drum','摇柄'+side,m.hull([[d*.364,.865,-.145],[d*.364,.874,-.055],[d*.405,.883,-.095],
+      [d*.364,1.014,-.09],[d*.364,.994,-.035],[d*.393,1.014,-.061]],bronze).material('metal'));
+    b('drum','偏心销'+side,m.prism(.038,.062,gold,6).turn(0,0,90).at(d*.388,1.007,-.064).material('metal'));
+    b('spine','轴架'+side,m.limb([d*.282,.637,-.1],[d*.282,.932,-.1],.063,bronze,{end:.048,sides:6}).material('metal'));
+    b('spine','回钩'+side,m.extrude([[-.046,0],[.042,0],[.041,.115],[-.021,.22],[-.116,.249],
+      [-.152,.212],[-.067,.162],[-.034,.098]],.061,bronze).turn(0,90,0).at(d*.282,.99,-.091).material('metal'));
+    b('head','缆眼'+side,m.limb([d*.09,.54,.257],[d*.139,.694,.33],.049,bronze,{end:.034,sides:6}).material('metal'));
+    b('head','牵绳灯'+side,m.ball(.036,0xffaf3d,0).at(d*.14,.696,.337).glow());
     for(let j=0;j<3;j++){
       const front=j===0,mid=j===1;
       const hip=mid?p[`thigh${side}`]:hinges.winch!.find(h=>h.id===(front?'fore':'hind')+side)!.at;
-      const knee:Vec3=[d*(mid ? .507 : .475),mid ? .391 : .327,front ? .209 : mid?0:-.236];
-      const ankle:Vec3=[d*(mid ? .533 : .526),.062,knee[2]+(front ? .019 : mid?0:-.01)];
+      const knee:Vec3=mid?p[`shin${side}`]:[d*.47,.367,front ? .25 : -.292];
+      const ankle:Vec3=[d*(mid ? .581 : .532),.062,knee[2]+(front ? .071 : mid?0:-.064)];
       const upper=front?`fore${side}` as const:mid?`thigh${side}` as const:`hind${side}` as const;
       const lower=mid?`shin${side}` as const:upper;
-      b(upper,'缆脚梁',m.limb(hip,knee,.07,bronze,{end:.047,sides:7}).material('metal'));
-      b(lower,'节轴',m.prism(.057,.126,guardianInk,7).turn(90,0,0).at(...knee));
-      b(lower,'吃冰齿',m.limb(knee,ankle,.052,bronze,{end:.035,sides:6}).material('metal'));
-      b(lower,'足箍',m.prism(.049,.032,guardianGold,7).at(ankle[0],.105,ankle[2]).material('metal'));
+      b(upper,'缆脚梁',m.limb(hip,knee,.084,0xa2522f,{end:.062,sides:6}).material('metal'));
+      b(lower,'节轴',m.prism(.068,.145,guardianInk,6).turn(90,0,0).at(...knee));
+      b(lower,'节钉',m.prism(.034,.157,guardianGold,6).turn(90,0,0).at(...knee).material('metal'));
+      b(lower,'吃冰齿',m.limb(knee,ankle,.064,0x945432,{end:.044,sides:6}).material('metal'));
+      b(lower,'足箍',m.prism(.055,.045,guardianGold,6).at(ankle[0]-d*.009,.108,ankle[2]).material('metal'));
+      const [u,v,w]=knee;
+      b(lower,'护胫',m.hull([[u+d*.036,v-.041,w-.047],[u+d*.036,v-.041,w+.047],
+        [u+d*.077,v-.084,w],[ankle[0]+d*.051,.131,ankle[2]],[ankle[0],.146,ankle[2]]],guardianGold).material('metal'));
       for(const k of [-1,1]){
-        b(lower,'落爪'+k,m.taper(.033,.033,.071,soot,5).scale(1,1,1.92).turn(0,0,11*k).ground().move(ankle[0]+.026*k,0,ankle[2]+.012));
+        const [x,,z]=ankle;
+        b(lower,'落爪'+k,m.hull([[x,.092,z],[x-.021,.034,z-.057],[x+.021,.034,z-.057],
+          [x+k*.074,0,z+.058],[x+k*.007,0,z+.087],[x+k*.048,0,z-.061]],soot));
       }
     }
-    b(arm,'钳根',m.limb([d*.27,.541,.084],p[arm],.064,bronze,{end:.052,sides:7}).material('metal'));
-    b(arm,'钳臂',m.limb(p[arm],p[el],.059,guardianWood,{end:.06,sides:8}));
-    b(el,'铜关节',m.limb(p[el],p[hand],.079,guardianGold,{end:.064,sides:8}).material('metal'));
-    b(hand,'钳掌',m.ball(.122,bronze,1).scale(.98,.91,1.19).at(...p[hand]).material('metal'));
-    b(hand,'关钳铆',m.prism(.044,.208,guardianInk,9).turn(0,0,90).at(d*.353,.316,.411));
-    // Each hooked plate ends in an opposed point. The moving half opens along the jaw track.
+    b(arm,'钳根',m.limb([d*.27,.541,.084],p[arm],.083,bronze,{end:.062,sides:6}).material('metal'));
+    b(arm,'钳臂',m.limb(p[arm],p[el],.076,guardianWood,{end:.075,sides:6}));
+    b(el,'铜关节',m.limb(p[el],p[hand],.091,guardianGold,{end:.068,sides:7}).material('metal'));
+    b(hand,'钳掌',m.ball(.138,bronze,1).scale(.98,.91,1.18).at(...p[hand]).material('metal'));
+    b(hand,'关钳铆',m.prism(.058,.297,guardianInk,8).turn(0,0,90).at(d*.353,.316,.411));
+    // Both shells arch away from the bite. Keep the fixed point on the hand marker.
     for(const moving of [false,true]){
-      const bone=moving?`jaw${side}` as const:hand;
-      const s=moving?1:-1;
+      const bone=moving?`jaw${side}` as const:hand,s=moving?1:-1;
       const point=(u:number,v:number,w:number):Vec3=>[d*(.352+s*u),.303+s*v,w];
-      b(bone,'钳壳',m.hull([point(0,.025,.352),point(.093,.021,.38),point(.122,.045,.466),
-        point(.11,.068,.529),point(.037,.087,.583),point(-.041,.079,.532),
-        point(-.031,-.011,.429),point(.017,.012,.557)],guardianGold).material('metal'));
-      b(bone,'钩背',m.hull([point(.049,.087,.492),point(.115,.042,.518),point(-.052,.075,.514),
-        point(.076,.092,.653),point(-.011,.099,.661),point(.082,.032,.58),
-        point(.015,.032,.574)],bronze).material('metal'));
-      const end:Vec3=moving?point(-.036,.001,.73):[d*.35,.37,.86];
-      b(bone,'合钩',m.hull([point(.025,.098,.60),point(.081,.09,.637),point(-.01,.082,.659),
-        point(.044,.064,.62),point(.031,.048,.716),end],guardianGold).material('metal'));
+      const copper=moving?0xb8552b:bronze;
+      b(bone,'钳壳',m.hull([point(0,.025,.337),point(.11,.026,.38),point(.153,.065,.466),
+        point(.134,.111,.537),point(.042,.146,.562),point(-.056,.113,.494),
+        point(-.041,-.016,.418),point(-.031,.042,.57),point(.092,.031,.568)],copper).material('metal'));
+      b(bone,'钩背',m.hull([point(.036,.123,.476),point(.145,.087,.506),point(-.053,.094,.499),
+        point(.096,.138,.659),point(-.021,.13,.691),point(.077,.059,.663),
+        point(-.025,.053,.554),point(.014,.166,.606)],copper).material('metal'));
+      b(bone,'钳甲棱',m.hull([point(.108,.025,.407),point(.157,.065,.466),point(.141,.121,.541),
+        point(.085,.131,.651),point(.126,.079,.529)],guardianGold).material('metal'));
+      const end:Vec3=moving?point(-.031,.07,.78):[d*.35,.37,.86];
+      b(bone,'合钩',m.hull([point(.025,.156,.593),point(.093,.117,.632),point(-.026,.124,.641),
+        point(.044,.059,.62),point(.031,.046,.728),point(.011,.113,.723),point(.054,.048,moving ? .736 : .791),end],guardianGold).material('metal'));
       for(let k=0;k<3;k++){
-        const z=.52+k*.048;
-        b(bone,'咬齿'+k,m.hull([point(.079,.06,z),point(0,.053,z),point(.042,.086,z+.039),
-          point(.036,.018,z+.022)],gold));
+        const z=.518+k*.063;
+        b(bone,'咬齿'+k,m.hull([point(.093,.079,z),point(-.018,.077,z),point(.03,.09,z+.06),
+          point(.035,.011,z+.046)],gold));
       }
     }
   }
@@ -287,44 +373,60 @@ function winch(m:ModelBuilder,p:Skeleton,b:Bind){
 
 function cup(m:ModelBuilder,p:Skeleton,b:Bind){
   limbs(m,p,b);
-  b('root','腹盏',m.lathe([[.123,0],[.198,.027],[.246,.087],[.267,.157],[.264,.178],[0,.178]],
-    guardianInk,12).at(0,1.084,0).material('gem'));
+  const glaze=0x16343b;
+  b('root','腹盏',m.lathe([[0,0],[.145,0],[.226,.041],[.276,.138],[.278,.164],[0,.164]],
+    glaze,10).at(0,1.072,0).material('gem'));
+  // Let the belly step in under each flared lip. The rims cast a short shadow
+  // across the white glaze even when the upper body bends forward to pour.
   for(let i=0;i<3;i++){
-    const radius=.249-.016*i,y=1.161+i*.099;
-    b('spine','叠釉腹片'+i,m.lathe([[0,0],[radius,0],[radius*.98,.044],[radius*.804,.108],[radius*.56,.141],[0,.146]],
-      ivory,12).scale(1,1,.94).at(0,y+.064,.018).material('gem'));
-    b('spine','金缮釉口'+i,m.prism(radius+.018,.023,guardianGold,12).scale(1,1,.94).at(0,y,.018).material('metal'));
+    const r=.273-.019*i,y=1.154+i*.104;
+    b('spine','叠釉腹片'+i,m.lathe([[0,0],[r-.016,0],[r-.031,.065],[r-.096,.139],[0,.139]],
+      ivory,10).scale(1,1,.953).at(0,y+.064,.013).material('gem'));
+    b('spine','金缮釉口'+i,m.prism(r+.008,.03,gold,10).scale(1,1,.953).at(0,y,.013).material('metal'));
   }
-  b('spine','瓷胸',m.taper(.172,.237,.148,guardianInk,12).scale(1,1,.79).at(0,1.5,0).material('gem'));
+  b('spine','瓷胸',m.taper(.172,.237,.148,glaze,10).scale(1,1,.79).at(0,1.5,0).material('gem'));
   for(const side of sideNames){
     const d=side==='R'?-1:1,arm=`arm${side}` as const;
-    b(arm,'倒扣肩盏',m.lathe([[0,0],[.13,0],[.11,.064],[.073,.115],[0,.145]],soot,10)
-      .scale(1,1,1.14).turn(0,0,-d*23).at(d*.277,1.501,0).material('gem'));
-    b(arm,'描金肩缘',m.prism(.134,.024,guardianGold,10).scale(1,1,1.14).turn(0,0,-d*23).at(d*.277,1.449,0).material('metal'));
-    b('head','耳瓷',m.ball(.043,ivory,0).scale(.65,1.37,.97).at(d*.122,1.811,.027).material('gem'));
-    b('head','眉釉',m.limb([d*.014,1.884,.157],[d*.094,1.89,.121],.014,ivory,{end:.008,sides:4}));
-    b('head','瓷髭',m.limb([d*.01,1.793,.179],[d*.082,1.735,.131],.023,ivory,{end:.008}));
+    b(arm,'倒扣肩盏',m.lathe([[0,0],[.168,0],[.131,.081],[.073,.144],[0,.154]],glaze,10)
+      .scale(1,1,1.07).turn(0,0,-d*25).at(d*.309,1.495,0).material('gem'));
+    b(arm,'描金肩缘',m.prism(.172,.026,gold,10).scale(1,1,1.07).turn(0,0,-d*25).at(d*.278,1.429,0).material('metal'));
+    b('head','耳瓷'+side,m.ball(.049,ivory,0).scale(.64,1.36,.9).at(d*.131,1.814,.037).material('gem'));
+    b('head','眉釉'+side,m.hull([[d*.011,1.883,.183],[d*.091,1.9,.123],[d*.128,1.89,.082],
+      [d*.043,1.85,.184],[d*.075,1.863,.139],[d*.026,1.88,.133]],ivory));
+    b('head','笑眼'+side,m.hull([[d*.018,1.845,.182],[d*.069,1.849,.165],[d*.112,1.833,.114],
+      [d*.062,1.827,.16],[d*.031,1.839,.146]],guardianInk));
+    b('head','瓷髭'+side,m.hull([[d*.009,1.791,.189],[d*.035,1.776,.203],[d*.106,1.71,.142],
+      [d*.045,1.733,.188],[d*.071,1.756,.13]],ivory));
   }
-  b('root','束腰绳',m.prism(.237,.102,red,12).scale(1,1,.911).at(0,.971,0));
-  for(let i=0;i<16;i++){
-    const a=i*Math.PI/8,n=a+.473,pt=(t:number,r:number,y:number):Vec3=>[Math.sin(t)*r,y,Math.cos(t)*r*.742];
-    const h=.634-.083*(i%3)/2+.045*Math.cos(a*2);
-    b('root','破裙'+i,m.hull([pt(a,.203,.989),pt(n,.203,.989),pt(a,.298,.722),pt(n,.302,.74),
-      pt((a+n)*.5,.331,h),pt(a,.321,h+.051),pt(n,.296,h+.034)],i%2?guardianWood:bronze));
+  b('root','束腰绳',m.prism(.237,.111,red,10).scale(1,1,.911).at(0,.971,0));
+  for(let i=0;i<14;i++){
+    const a=i*Math.PI/7,n=a+.518,mid=(a+n)*.5;
+    const pt=(t:number,r:number,y:number):Vec3=>[Math.sin(t)*r,y,Math.cos(t)*r*.79];
+    const h=.628-.105*(i%3)/2+.058*Math.cos(a*2);
+    b('root','破裙'+i,m.hull([pt(a,.203,.989),pt(n,.203,.989),pt(a,.278,.734),pt(n,.302,.74),
+      pt(mid,.35,h),pt(a,.324,h+.113),pt(n,.31,h+.079)],i%2?guardianWood:bronze));
+    b('root','短裙褶'+i,m.hull([pt(a,.211,.947),pt(n,.211,.947),pt(a,.32,.788),
+      pt(n,.306,.772),pt(mid,.36,h+.119),pt(mid,.317,.802)],i%2?0xc0844c:0x86543c));
   }
-  tassel(m,b,.952,.209);
-  b('spine','领盏',m.lathe([[0,0],[.122,0],[.174,.048],[.201,.142],[.183,.142],[.164,.081],[0,.058]],
-    guardianInk,12).at(0,1.625,.017).material('gem'));
-  b('spine','领缘',m.lathe([[0,0],[.168,.001],[.191,.072],[.205,.072],[.204,.062],[.185,.028],[.164,.014],[0,.014]],guardianGold,12).at(0,1.664,.017).material('metal'));
-  b('head','瓷面',m.loft([[0,0,.025,.06,.064],[0,.082,.04,.104,.106],[0,.189,.018,.127,.131],
-    [0,.255,0,.112,.124],[0,.305,0,.074,.081],[0,.318,0,.046,.069]],ivory,{sides:12,steps:1}).at(0,1.829,.034).material('gem'));
-  b('head','鼻梁',m.hull([[0,1.875,.145],[-.031,1.81,.151],[.031,1.81,.151],[0,1.807,.191],[0,1.794,.151]],ivory));
-  b('head','瓷须',m.loft([[0,0,.068,0,0],[0,.075,.041,.035,.034],[0,.147,0,.056,.041],
-    [0,.18,0,.035,.03]],ivory,{sides:7,steps:1}).at(0,1.687,.161).material('gem'));
-  b('head','束髻',m.ball(.063,guardianWood,0).scale(1,.83,1).at(0,1.995,-.023));
-  for(let j=0;j<2;j++){
-    b('plume','髻后红绳'+j,m.hull([[0,1.985,-.001],[.015,2.01,-.064],[.147,1.962,-.154],
-      [.183,1.932,-.111],[.228+j*.047,1.842-j*.107,-.262],[.216+j*.013,1.887-j*.044,-.21]],red));
+  tassel(m,b,.952,.209,true);
+  // Tip the open bowl back to frame the jaw and expose the chin over the gold edge.
+  b('spine','领盏',m.lathe([[0,0],[.121,0],[.197,.055],[.233,.157],[.206,.157],[.172,.073],[0,.052]],
+    glaze,12).turn(15,0,0).at(0,1.614,.004).material('gem'));
+  b('spine','领缘',profileShell(m,[[.218,-.014],[.24,-.01],[.24,.014],[.204,.014],[.204,-.012]],
+    gold,(a,r,h)=>[r*Math.sin(a),h,r*Math.cos(a)]).turn(15,0,0).at(0,1.696,.026).material('metal'));
+  b('head','瓷面',m.loft([[0,0,.025,.06,.064],[0,.082,.04,.115,.113],[0,.181,.018,.133,.137],
+    [0,.255,0,.119,.127],[0,.307,0,.079,.091],[0,.318,0,.046,.069]],ivory,{sides:10,steps:1}).at(0,1.829,.042).material('gem'));
+  b('head','鼻梁',m.hull([[0,1.875,.16],[-.036,1.81,.161],[.036,1.81,.161],[0,1.807,.217],[0,1.788,.174]],ivory));
+  b('head','瓷须',m.loft([[0,0,.074,0,0],[0,.094,.049,.04,.039],[0,.163,0,.059,.043],
+    [0,.195,0,.036,.03]],ivory,{sides:7,steps:1}).at(0,1.674,.18).material('gem'));
+  b('head','束髻',m.ball(.083,guardianWood,0).scale(1.13,.8,1).at(0,1.995,-.023));
+  b('plume','缠髻',m.prism(.096,.042,red,8).at(0,1.982,-.027));
+  // Each ribbon bends at a shared fold and turns its narrow edge to the other.
+  for(const d of [-1,1]){
+    const fold:Vec3[]=[[d*.147,1.978,-.156],[d*.171,1.917,-.104],[d*.11,1.901,-.153]];
+    b('plume','髻后红绳'+d,m.hull([[0,1.995,-.016],[d*.057,2.026,-.047],[d*.06,1.968,-.044],...fold],red));
+    b('plume','髻后绳尾'+d,m.hull([...fold,[d*.221,1.881,-.221],[d*.24,1.812,-.192],
+      [d*.307,1.743-d*.079,-.297]],d>0?0xe43a20:0x982117));
   }
   b('handR','长盏柄',m.limb([-.56,.94,.119],[-.56,1.25,.901],.036,guardianWood,{sides:8})).held();
   b('handR','柄头铜箍',m.limb([-.56,1.172,.688],[-.56,1.21,.8],.041,guardianGold,{sides:8}).material('metal')).held();
@@ -349,53 +451,67 @@ function eave(m:ModelBuilder,p:Skeleton,b:Bind){
       [d*.067,.532,.248],[d*.019,.394,.26],[d*.027,.692,.18]],red));
   }
   b('head','颈',m.prism(.07,.176,ivory,8).at(0,1.587,0));
-  b('head','檐下垂发',m.taper(.103,.126,.423,soot,8).scale(1,1,.71).at(0,1.634,-.087));
-  b('head','脊兽面',m.loft([[0,0,.079,.018,.025],[0,.048,.042,.061,.072],
-    [0,.116,.014,.086,.101],[0,.194,0,.105,.106]],ivory,{sides:10,steps:1}).at(0,1.768,.051));
-  b('head','帽圈',m.prism(.127,.104,guardianInk,10).scale(1,1,.83).at(0,1.872,0));
-  // Two nested roofs. The crest rises at the corners, and each ridge follows the pitch of its roof.
+  b('head','檐下垂发',m.taper(.126,.138,.457,soot,8).scale(1,1,.71).at(0,1.634,-.087));
+  b('head','脊兽面',m.loft([[0,0,.079,.021,.027],[0,.048,.042,.074,.078],
+    [0,.116,.014,.096,.108],[0,.194,0,.109,.109]],ivory,{sides:10,steps:1}).at(0,1.768,.051));
+  b('head','帽圈',m.prism(.135,.143,guardianInk,8).scale(1,1,.83).at(0,1.887,0));
+  // Two pitches with a shadow gap between them. Roll each eave back under
+  // itself, lifting the lower roof over the face and the upper at four corners.
   for(let tier=0;tier<2;tier++){
-    const h=1.804+.088*tier,r=tier ? .321 : .271;
-    const point=(i:number,t:number):Vec3=>{
-      const angle=i*Math.PI/8,corner=Math.pow(Math.sin(angle*2),4);
-      const radius=r*(.19+.81*t)*(1+.175*corner*t);
-      return [Math.sin(angle)*radius,h+.137*(1-t)**2+(tier ? .119 : .054)*corner*t**5,Math.cos(angle)*radius*.801];
+    const h=tier?1.933:1.827,r=tier ? .341 : .295;
+    const roof=(a:number,t:number,rise:number):Vec3=>{
+      const corner=Math.sin(a*2)**4,radius=r*t*(1+.22*corner*t);
+      const tip=corner*(tier ? .124 : .065)*t**4;
+      const brow=tier?0:.039*Math.max(0,Math.cos(a))**16*t;
+      return [Math.sin(a)*radius,h+rise+tip+brow,Math.cos(a)*radius*.858];
     };
-    for(let j=0;j<16;j++){
-      const [x,y,z]=point(j,1),[u,v,w]=point(j,.625);
-      b('head','瓦帽'+tier+'-'+j,m.hull([point(j,0),point(j+1,0),point(j,.625),point(j+1,.625),
-        [u,v-.026,w]],tier?guardianInk:guardianWood));
-      b('head','檐角'+tier+'-'+j,m.hull([point(j,.625),point(j+1,.625),point(j,1),point(j+1,1),
-        [u,v-.026,w],[x,y-.017,z]],tier?steel:guardianInk));
-      if(tier&&j%2===0){
-        b('head','瓦脊'+j,m.limb(point(j,0),point(j,.625),.012,bronze,{sides:4}));
-        b('head','飞檐'+j,m.limb(point(j,.625),point(j,1),.012,bronze,{sides:4}));
-      }
+    for(let j=0;j<8;j++){
+      const a=-j*Math.PI/4,corner=j%2===1,key=tier+'-'+j;
+      b('head','瓦帽'+key,profileShell(m,[[1,.006],[.68,.007],[.18,.111],[.18,.071],[.67,-.026],[1,-.022]],
+        tier?0x637678:0x293139,roof,j*2,2));
+      b('head','檐边'+key,profileShell(m,[[1,-.022],[1.019,-.005],[1,.006]],
+        tier?guardianGold:0x992c1e,roof,j*2,2));
+      if(!corner)continue;
+      b('head','瓦脊'+key,m.hull([roof(a-.17,.18,.107),roof(a+.17,.18,.107),roof(a,.18,.128),
+        roof(a,.69,.026),roof(a-.064,.69,.004),roof(a+.064,.69,.004)],bronze));
+      b('head','飞檐'+key,m.hull([roof(a,.68,.026),roof(a-.06,.65,.006),roof(a+.06,.65,.006),
+        roof(a,1.023,.019),roof(a-.047,1,.001),roof(a+.047,1,.001)],guardianGold));
     }
   }
-  b('head','帽脊芯',m.prism(.052,.113,guardianGold,8).at(0,2.012,0).material('metal'));
-  b('head','宝顶',m.ball(.036,gold,0).at(0,2.095,0).material('metal'));
+  b('head','帽脊芯',m.prism(.071,.094,guardianGold,8).at(0,2.027,0).material('metal'));
+  b('head','宝顶',m.ball(.049,gold,0).at(0,2.104,0).material('metal'));
   for(const side of sideNames){
     const d=side==='R'?-1:1,hand=`hand${side}` as const;
-    b('head','垂鬓',m.hull([[d*.105,1.873,-.028],[d*.065,1.856,.063],[d*.126,1.801,.029],
-      [d*.132,1.511,.005],[d*.101,1.581,.089]],soot));
-    b('head','长眉',m.limb([d*.015,1.786,.146],[d*.072,1.804,.118],.008,soot,{sides:4}));
-    b(`pendant${side}`,'坠链',m.limb([d*.267,1.895,.064],[d*.267,1.774,.064],.009,bronze,{sides:5}));
-    b(`pendant${side}`,'铜铃',m.taper(.024,.012,.083,guardianGold,7).at(d*.267,1.772,.064).material('metal'));
-    // The front tiles step up toward the opening. The rigid shoulder fan moves with the upper arm.
+    b('head','垂鬓'+side,m.hull([[d*.105,1.873,-.028],[d*.065,1.856,.063],[d*.126,1.801,.029],
+      [d*.132,1.476,.005],[d*.101,1.581,.089]],soot));
+    b('head','长眉'+side,m.hull([[d*.01,1.789,.168],[d*.093,1.814,.119],[d*.107,1.793,.087],
+      [d*.047,1.774,.152],[d*.038,1.802,.141]],soot));
+    const pendant=`pendant${side}` as const;
+    b(pendant,'坠链',m.limb([d*.267,1.895,.064],[d*.291,1.729,.07],.013,0xa35027,{sides:4}));
+    b(pendant,'铃珠',m.ball(.035,gold,0).at(d*.29,1.746,.07));
+    b(pendant,'铜铃',m.taper(.049,.021,.103,guardianGold,6).at(d*.291,1.675,.07).material('metal'));
+    b(pendant,'铃舌',m.taper(.023,.015,.057,red,5).at(d*.29,1.609,.07));
+    // Fan the shoulder above the elbow. Keep a deep opening by each wrist so
+    // the alternating hands cross a clear edge as the lower tiers swing out.
     for(let tier=0;tier<5;tier++){
-      const shoulder=tier===0,top=shoulder?1.635:1.438-.243*(tier-1);
-      const start=shoulder ? .157 : .26+.016*tier,edge=shoulder ? .397 : .362+.012*tier;
+      const shoulder=tier===0,top=shoulder?1.631:1.444-.24*(tier-1);
+      const start=shoulder ? .152 : .219+.028*tier,edge=shoulder ? .458 : .351+.035*tier;
+      const joint=shoulder?`arm${side}` as const:`tiles${side}` as const;
       for(let j=0;j<6;j++){
-        const a=j*.447+.456,n=a+.478;
-        const pt=(t:number,s:number):Vec3=>{
-          const r=start+(edge-start)*s;
-          const h=top-s*(shoulder ? .247 +.049*Math.cos(t):.299+.112*Math.sin(t));
-          return [d*Math.sin(t)*r,h,Math.cos(t)*r*(shoulder ? .586 : .668)];
+        const a=j*.444+(shoulder ? .37 : .498),n=a+.466;
+        const pt=(t:number,s:number,lip=0):Vec3=>{
+          const r=start+(edge-start)*s+lip;
+          const drop=shoulder ? .206+.097*Math.cos(t):.245+.155*Math.sin(t)+.064*(1-Math.cos(t));
+          return [d*Math.sin(t)*r,top-s*drop,Math.cos(t)*r*(shoulder ? .584 : .718)];
         };
-        const [x,y,z]=pt(n,1);
-        b(shoulder?`arm${side}`:`tiles${side}`,'檐披'+tier+'-'+j,m.hull([pt(a,0),pt(n,0),
-          pt(a,.66),pt(a,1),pt(n,1),[x*.91,y+.016,z*.91],pt((a+n)*.5,.824)],j%2?0x99533a:0xac5835));
+        const mid=(a+n)/2,tip=1+(j%2)*.094;
+        const tile=m.hull([pt(a,0),pt(n,0),pt(a,1),pt(n,tip),
+          pt(mid,1.038,.029),pt(mid,.89,-.044)],(j+tier)%2?0x953627:0xc05931);
+        b(joint,'檐披'+tier+'-'+j,tile);
+        if(shoulder||j===0){
+          b(joint,'瓦扣'+tier+'-'+j,m.hull([pt(a,.88),pt(n,.89),pt(a,1,.007),pt(n,tip,.007),
+            pt(mid,.971,.039),pt(mid,.94,-.011)],guardianGold));
+        }
       }
     }
     const [x,y,z]=p[hand];
@@ -415,48 +531,69 @@ function bell(m:ModelBuilder,p:Skeleton,b:Bind){
     [0,.34,0,.344,.231],[0,.459,0,.194,.154]],guardianWood,{sides:10,steps:1}).at(0,1.354,0));
   b('root','腰封',m.prism(.243,.107,guardianInk,10).scale(1,1,.825).at(0,1.128,0));
   b('root','吞口',m.box(.155,.105,.052,bronze,{bevel:.014}).at(0,1.144,.198).material('metal'));
-  tassel(m,b,1.075,.237);
+  tassel(m,b,1.075,.237,false);
   for(let i=0;i<16;i++){
-    const a=i*Math.PI/8,n=a+.426,h=.628-.116*(i%3)/2;
+    const a=i*Math.PI/8,n=a+.442,h=.648-.141*(i%3)/2-.069*Math.cos(a*2);
     const pt=(t:number,r:number,y:number):Vec3=>[Math.sin(t)*r,y,Math.cos(t)*r*.789];
-    b('root','长袍'+i,m.hull([pt(a,.196,1.121),pt(n,.196,1.121),pt(a,.284,.804),pt(n,.287,.781),
-      pt(a,.337,h+.069),pt(n,.321,h+.074),pt((a+n)*.5,.361,h)],guardianInk));
+    b('root','长袍'+i,m.hull([pt(a,.206,1.121),pt(n,.206,1.121),pt(a,.312,.804),pt(n,.319,.781),
+      pt(a,.359,h+.118),pt(n,.335,h+.074),pt((a+n)*.5,.38,h)],i%2?guardianInk:soot));
   }
-  // The open front of the bronze shell frames a separate carved face. The yoke rocks about its lower pins.
-  b('head','沉木面',m.loft([[0,0,.063,.076,.059],[0,.102,0,.107,.106],
-    [0,.233,.012,.105,.098],[0,.274,0,.072,.061]],guardianWood,{sides:8,steps:1}).at(0,1.66,.178));
-  b('head','鼻梁',m.hull([[0,1.732,.257],[-.033,1.637,.262],[.033,1.637,.262],[0,1.622,.306],[0,1.613,.256]],bronze));
+  // Project the brow past the rim so the eye line survives a three-quarter turn.
+  b('head','沉木面',m.loft([[0,0,.063,.075,.069],[0,.101,0,.115,.12],
+    [0,.227,.012,.123,.119],[0,.272,0,.079,.075]],0x412822,{sides:8,steps:1}).at(0,1.656,.184));
+  b('head','鼻梁',m.hull([[0,1.732,.278],[-.038,1.637,.29],[.038,1.637,.29],[0,1.622,.336],[0,1.613,.256]],bronze));
   const [x,y,z]=backBellCenter;
-  const pt=(a:number,r:number,h:number):Vec3=>[x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
-  for(let i=0;i<16;i++){
-    const a=i*Math.PI/8,n=a+Math.PI/8;
-    for(const [lo,hi,rb,rt] of [[-.283,-.225,.344,.333],[-.225,.032,.333,.256],[.032,.209,.256,.199],[.209,.271,.199,.159]]){
-      if((i===0||i===15)&&lo<.032)continue;
-      b('bellYoke','悬钟'+i+'-'+lo,m.hull([pt(a,rb,lo),pt(n,rb,lo),pt(a,rt,hi),pt(n,rt,hi),
-        pt(a,rb-.023,lo),pt(n,rb-.023,lo),pt(a,rt-.023,hi),pt(n,rt-.023,hi)],
-        lo<-.23?bronze:lo>.15?guardianGold:0x5e6961).material('metal'));
-    }
+  // Follow the full cast wall down the inside, around the lip and back up the
+  // outside. Spread the two jambs while retaining all sixteen bays above them.
+  const edge=.491;
+  const wall=(angle:number,r:number,h:number):Vec3=>{
+    const a=Math.abs(angle)===Math.PI/8?Math.sign(angle)*edge:angle;
+    return [x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
+  };
+  const patina=0x3f6864;
+  b('bellYoke','悬钟下壁',profileShell(m,[[.238,.043],[.314,-.213],[.336,-.289],[.367,-.289]],patina,wall,1,14).material('metal'));
+  b('bellYoke','悬钟上壁',profileShell(m,[[.147,.253],[.238,.043],[.269,.043],[.275,.071],
+    [.252,.091],[.205,.204],[.182,.239],[.158,.275]],patina,wall).material('metal'));
+  b('bellYoke','钟缘',profileShell(m,[[.367,-.289],[.379,-.27],[.351,-.211],[.326,-.197]],
+    guardianGold,wall,1,14).material('metal'));
+  b('bellYoke','悬钟鼓腹',profileShell(m,[[.326,-.197],[.294,-.074],[.269,.043]],patina,wall,1,14).material('metal'));
+  for(let j=2;j<=14;j+=2){
+    const a=j*Math.PI/8;
+    b('bellYoke','钟乳'+j,m.hull([wall(a-.125,.318,-.183),wall(a+.125,.318,-.183),
+      wall(a-.084,.267,.022),wall(a+.084,.267,.022),wall(a,.337,-.094),wall(a,.282,-.07)],
+      bronze).material('metal'));
   }
-  b('bellYoke','钟冠',m.prism(.162,.033,guardianGold,12).at(x,y+.277,z).material('metal'));
+  b('bellYoke','钟冠',m.taper(.197,.151,.057,guardianGold,12).at(x,y+.262,z).material('metal'));
   b('bellYoke','提梁',m.extrude([[-.143,0],[-.144,.115],[-.125,.137],[.126,.137],[.145,.115],[.145,0],
-    [.079,0],[.08,.068],[.072,.077],[-.072,.077],[-.08,.068],[-.079,0]],.052,bronze).at(0,2.067,z).material('metal'));
+    [.079,0],[.08,.068],[.072,.077],[-.072,.077],[-.08,.068],[-.079,0]],.061,bronze).at(0,2.067,z).material('metal'));
   for(const side of sideNames){
     const d=side==='R'?-1:1,arm=`arm${side}` as const;
-    b('head','怒眉',m.limb([d*.012,1.699,.28],[d*.092,1.721,.251],.019,guardianInk,{sides:4}));
-    b('head','鎏金瞳',m.ball(.018,0xfcc872,0).scale(1.42,.621,1).at(d*.056,1.682,.275).glow());
-    b('bellYoke','悬钟销',m.prism(.057,.092,bronze,9).turn(0,0,90).at(d*.322,1.534,z).material('metal'));
-    b('spine','负钟背带',m.limb([d*.09,1.078,-.174],[d*.269,1.499,-.241],.043,bronze,{sides:5}));
-    b('spine','交叉束绳',m.limb([d*.177,1.488,.179],[-d*.031,1.218,.199],.038,bronze,{sides:5}));
-    b(arm,'肩木',m.limb([d*.277,1.327,0],p[arm],.081,guardianWood,{end:.089,sides:8}));
+    b('head','怒眉'+side,m.hull([[d*.008,1.727,.289],[d*.012,1.693,.327],[d*.12,1.709,.289],
+      [d*.104,1.753,.261],[d*.038,1.729,.251]],guardianInk));
+    b('head','鎏金瞳'+side,m.ball(.027,0xffbc50,0).scale(1.43,.604,1).turn(0,0,d*14).at(d*.064,1.682,.297).glow());
+    b('bellYoke','窗沿'+side,m.limb(wall(d*edge,.353,-.274),wall(d*edge,.256,.061),.029,bronze,
+      {end:.021,sides:5}).material('metal'));
+    b('bellYoke','悬钟销'+side,m.prism(.076,.118,bronze,8).turn(0,0,90).at(d*.345,1.534,z).material('metal'));
+    b('bellYoke','销心'+side,m.prism(.042,.04,gold,6).turn(0,0,90).at(d*.405,1.534,z).material('metal'));
+    b('spine','负钟背带'+side,m.limb([d*.09,1.078,-.174],[d*.242,1.526,-.314],.051,bronze,{sides:5}));
+    b('spine','交叉束绳'+side,m.limb([d*.221,1.479,.17],[-d*.038,1.187,.224],.05,bronze,{sides:5}));
+    b('spine','带扣'+side,m.box(.121,.086,.046,guardianGold).turn(0,d*14,-d*39).at(d*.095,1.343,.247).material('metal'));
+    b(arm,'肩木',m.limb([d*.277,1.327,0],p[arm],.096,guardianWood,{end:.106,sides:6}));
+    // The upper course spreads across the pin. Frayed lower points hang clear
+    // of the crossed harness and travel on the upper arm during a swing.
     for(const j of [0,1,2,3,4,7]){
       const angle=j*Math.PI*.25;
       const at=(a:number,w:number,r:number,h:number):Vec3=>[d*(w+r*Math.sin(a)),h,.907*r*Math.cos(a)];
-      b(arm,'散肩布'+j,m.hull([at(angle,.309,.094,1.421),at(angle,.289,.11,1.471),
-        at(angle+.876,.305,.122,1.451),at(angle,.342,.192,1.29),at(angle+.876,.335,.206,1.266),
-        at(angle+.46,.323,.214,1.085+.09*(j%3)/2)],j%2?guardianWood:0x90705b));
+      const mid=angle+.46;
+      b(arm,'散肩布'+j,m.hull([at(angle,.317,.094,1.421),at(angle,.289,.11,1.471),
+        at(angle+.876,.312,.122,1.451),at(angle,.381,.204,1.29),at(angle+.876,.372,.219,1.266),
+        at(mid,.348,.234,1.054+.109*(j%3)/2)],j%2?0x362e2c:0x50433f));
+      b(arm,'披肩上缘'+j,m.hull([at(angle,.281,.109,1.469),at(angle+.876,.278,.115,1.466),
+        at(angle,.391,.197,1.361),at(angle+.876,.432,.219,1.34),at(mid,.416,.195,1.411),
+        at(mid,.425,.23,1.213+.101*(j%2))],j%2?0x936c4f:0xb28a65));
     }
     for(let i=0;i<2;i++){
-      b(`elbow${side}`,'缚腕铜环'+i,m.prism(.091-i*.009,.046,bronze,7).turn(-38,0,d*17)
+      b(`elbow${side}`,'缚腕铜环'+i,m.prism(.101-i*.009,.05,bronze,6).turn(-38,0,d*17)
         .at(d*(.651+.017*i),1.147-.066*i,.164+.042*i).material('metal'));
     }
   }

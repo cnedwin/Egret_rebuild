@@ -34,7 +34,14 @@ function familyInk(game:Play3DGame,m:Move,beat=-1){
   const shape=part?.shape??catalog.moveFamilies.find(f=>f.id===m.family)?.shape;
   const edgeColor=part?.blockable===false||m.family==='grab'?0xffafa2:0xffeac6;
   if(shape==='fan'||shape==='hook'){
-    lines.push(...dangerEdge([[0,0],...bow(r,-half,half,56),[0,0]],edgeColor));
+    // The brush widens along the sweep. Leave a fine outline at both feet.
+    // Reuse the existing strips, junctions and true centreline, including the closing join.
+    const edge:IcePoint[]=[[0,0],...bow(r,-half,half,56),[0,0]];
+    const swell=(t:number)=>Math.sin(Math.PI*t)**2;
+    lines.push(
+      {path:edge,joined:true,color:0x192b39,width:t=>.065+.045*swell(t)},
+      {path:edge,joined:true,color:edgeColor,width:t=>.027+.022*swell(t)}
+    );
   }else if(shape==='circle'){
     lines.push(...dangerEdge(bow(r,0,Math.PI*2,64),part?0xc8fcf1:edgeColor));
   }else if(shape==='line'||shape==='grab'||shape==='projectile'){

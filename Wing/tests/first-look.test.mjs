@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { firstShotBrief, designedArt } from '../server/game-design.mjs';
+import { firstShotBrief, designedArt, playerMoments, designProblems, missingMoments } from '../server/game-design.mjs';
 import { studioTask, studioEditTask, milestonePrompt } from '../server/game-studio.mjs';
 import { modelDesignRequest, PARAMETRIC_MODEL_PROMPT } from '../server/parametric-model.mjs';
-import { sampleModelView } from '../server/playtest.mjs';
+import { describePlaytest, sampleModelView } from '../server/playtest.mjs';
 import { compositionLines } from '../server/model-check.mjs';
 
 test('a short idea reaches the planning turn even when Wing puts detailed art instructions in a separate file', () => {
@@ -129,4 +129,72 @@ test('one idea carries the camera, articulation and failure case to the code aut
   assert.match(shot, /Place the contact and pivots first/);
   const task = milestonePrompt({ milestones: [{ title: '潮线', systems: [] }] }, 0, { shot });
   assert.ok(task.includes(note));
+});
+
+test('one playable decision travels through planning and execution without adding art slots', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-moments-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const mode of ['2d', '3d']) {
+    assert.match(studioTask({ mode, brief: '让灯塔引路' }), /【起手】.*【回应】.*【余韵】/);
+  }
+  assert.equal(playerMoments(dir), '');
+  fs.writeFileSync(
+    path.join(dir, 'design.md'),
+    [
+      '## Art',
+      '- torch：【主角】渔火',
+      '- 【回应】unrelated',
+      '## Acceptance',
+      '- 【余韵】水面留下一条航线',
+      '- 【起手】选择一艘船',
+      '- 【起手】duplicated',
+      '- 【回应】灯亮起' + '浪'.repeat(330),
+      '## Other',
+      '- 【余韵】do not include'
+    ].join('\n')
+  );
+  assert.equal(missingMoments(dir), '');
+  const notes = playerMoments(dir);
+  assert.match(notes, /选择一艘船.*灯亮起.*水面留下一条航线/);
+  assert.doesNotMatch(notes, /unrelated|duplicated|do not include/);
+  assert.ok(notes.length < 360);
+  assert.ok(firstShotBrief(dir).includes(notes));
+  assert.deepEqual(designedArt(dir), ['torch']);
+});
+
+test('only a new plan asks to complete missing player moments', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-missing-beat-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'design.md'), '## 验收\n- 【起手】点一下\n- 【起手】再点一下\n- 【回应】月亮升起');
+  assert.ok(!designProblems(dir).some(text => text.includes('【余韵】')));
+  assert.match(missingMoments(dir), /【余韵】/);
+});
+
+test('the initial 2D brief budgets visible graphics even when the art guide is split', () => {
+  const flat = studioTask({ mode: '2d', splitGuides: true, brief: 'A bakery' });
+  assert.match(flat, /procedural 2D art/);
+  assert.match(flat, /65,536 triangles/);
+  assert.match(flat, /WebGL2 can exhaust geometry preparation earlier/);
+  assert.doesNotMatch(studioTask({ mode: '3d', brief: 'A bakery' }), /procedural 2D art/);
+});
+
+test('the next playtest distinguishes capture and preparation failures without guessing the cause', () => {
+  const captured = describePlaytest({ bootError: 'FRAME_BUDGET_EXCEEDED', shots: [] });
+  assert.match(captured, /FRAME_BUDGET_EXCEEDED/);
+  assert.match(captured, /Check nodes/);
+  assert.doesNotMatch(captured, /Geometry preparation failed/);
+  const rejected = describePlaytest({ errors: ['FRAME_RENDER_FAILED: Geometry preparation budget'], shots: [] });
+  assert.match(rejected, /below the triangle cap/);
+  assert.match(rejected, /Keep the engine limits/);
+  const selfPlay = describePlaytest({ autoplay: { seconds: 2, errors: ['FRAME_BUDGET_EXCEEDED'] }, shots: [] });
+  assert.match(selfPlay, /Frame capture failed/);
+  const both = describePlaytest({
+    errors: ['FRAME_BUDGET_EXCEEDED'],
+    autoplay: { seconds: 0, bootError: 'Geometry preparation budget' },
+    shots: []
+  });
+  assert.match(both, /Geometry preparation failed/);
+  assert.match(both, /Frame capture failed/);
+  assert.equal(both.split('Keep the engine limits').length, 2);
+  assert.doesNotMatch(describePlaytest({ errors: ['Unsupported image'], shots: [] }), /heaviest visible layer/);
 });

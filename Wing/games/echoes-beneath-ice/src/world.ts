@@ -161,6 +161,9 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   let priorBX=arena.bossX,priorBZ=arena.bossZ,priorPose:'alive'|'hero'|'boss'='alive';
   let lastSimFrame:number|undefined,lastPhaseFrame=-1,lastCut=-1;
   let gone=false,cutFall=false;
+  // The HUD can present one frame ahead of the 3D canvas. Reuse the actual contact
+  // to lead the existing copper sparks, with no second flash between the two bodies.
+  let contactPoint: Point3 | undefined;
   function sync(state:GameState,seconds:number,events:readonly CombatEvent[]=[],options:WorldOptions={}){
     if(gone)return;
     const dt=Math.max(0,Math.min(seconds,.12)),title=!!options.title;
@@ -232,10 +235,10 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     art.onIce.visible=title||state.bossPhase===1||underwater&&phaseFrame<11;
     lake.draw(title?1:state.bossPhase,phaseFrame,underwater,bx,bz,hx,hz,calm());
     tides.draw(state,dt,calm(),title,bx,bz);
+    contactPoint=undefined;
     const parryContact=events.some(e=>e.kind==='parry');
     const postureFalls=events.some(e=>e.kind==='break');
     for(const ev of events){
-      if(ev.kind==='parry'&&!quiet)impact.start((hx+bx)*.5,1.33,(hz+bz)*.5,1.29);
       if(ev.kind==='executeHit'&&!quiet)impact.start(bx,1.17,bz,1.69);
       if(ev.kind==='execution'||ev.kind==='ultimate')wing.act(hero,'attack');
       if(ev.kind==='executeHit'){if(!cutFall)wing.act(boss,'hit');bossFlash=calm()?0:.074;}
@@ -249,7 +252,8 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         const strikeYaw=Math.atan2(bx-hx,bz-hz);
         const bladeAngle=follow.bearing+.16*Math.atan2(Math.sin(strikeYaw-follow.bearing),Math.cos(strikeYaw-follow.bearing));
         const sole=heroRig?.foot;sole?.updateWorldMatrix();
-        riposte.start(sole?.matrixWorld[12]??hx,sole?.matrixWorld[14]??hz,bladeAngle,bx,bz,calm(),bladeContact(heroRig,bossRig,enemyMove(ev.move??'')?.family==='shot'));
+        contactPoint=bladeContact(heroRig,bossRig,enemyMove(ev.move??'')?.family==='shot');
+        riposte.start(sole?.matrixWorld[12]??hx,sole?.matrixWorld[14]??hz,bladeAngle,bx,bz,calm(),contactPoint);
         wing.act(boss,'hit');
       }
       if(ev.kind==='break'){
@@ -404,7 +408,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       iceAge=0;
     }
   }
-  return {get bearing(){return follow.bearing;},sync,dispose(){
+  return {get bearing(){return follow.bearing;},get contact(){return contactPoint;},sync,dispose(){
     if(gone)return;gone=true;
     traces.forEach(t=>{t.clear();t.removeFromParent();t.dispose();});
     impact.dispose();layout.dispose();signs.dispose();riposte.dispose();execution.dispose();ultimate.dispose();contact.forEach(s=>s.dispose());

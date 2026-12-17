@@ -630,6 +630,9 @@ test('a picture an agent is shown is a small JPEG; the creator keeps the picture
   const made = fs.statSync(shown).mtimeMs;
   assert.equal(pictureForAgent(shot, dir), shown);
   assert.equal(fs.statSync(shown).mtimeMs, made);
+  fs.writeFileSync(shown, 'outdated review copy');
+  assert.equal(pictureForAgent(shot, dir, { refresh: true }), shown);
+  assert.deepEqual(fs.readFileSync(shown), jpeg);
   // A small picture, or one that is not a PNG, is shown as it is.
   const small = path.join(dir, 'assets', 'style.png');
   fs.mkdirSync(path.dirname(small), { recursive: true });

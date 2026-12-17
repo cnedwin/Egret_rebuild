@@ -285,6 +285,10 @@ Five scene loops adapt the opening figures of movements I and III of Beethoven�
 
 ## Acceptance
 
+- 【起手】Read the opening sweep from the oar and the fixed fan on the ice. Hold the indicated guard just before contact.
+- 【回应】One perfect parry sends the oar back. The copper marks show whether the reply can reach.
+- 【余韵】Step into range and answer with the first light attack. Check 187/200 on the keeper and 110/110 on Tan She in the opening encounter.
+
 The playtest counts the journey's perfect parries from real contacts, kept across shores and through resuming. The riposte's extra damage still counts only within its window of opportunity.
 
 The six shore markers open one after another. Each victory first saves the three folds waiting to be taken, and only confirming one enters it into the score and allows crossing to the next shore; the last echo comes home with the last choice in the bell hall. A defeat on a later shore can be fought again on the same shore, and after clearing, trying the final form keeps the main journey's ending.

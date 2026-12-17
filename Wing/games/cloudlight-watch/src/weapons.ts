@@ -13,7 +13,7 @@ export function visible(foe: Enemy) {
 }
 
 function damage(run: Run, content: Content, foe: Enemy, raw: number, elemental: boolean, events: Fact[],
-    armorPierce = 0, shieldMultiplier = 1): number {
+    armorPierce = 0, shieldMultiplier = 1, shell?: Shell): number {
     if (!visible(foe)) return 0;
     const species = content.enemies[foe.type];
     const absorbed = Math.min(foe.shield ?? 0, raw * shieldMultiplier);
@@ -27,23 +27,34 @@ function damage(run: Run, content: Content, foe: Enemy, raw: number, elemental: 
     const mitigation = elemental ? 0 : armor * (1 - armorPierce);
     const hit = remaining > 0 ? Math.min(foe.hp, Math.max(1, Math.round(remaining * (1 - mitigation)))) : 0;
     foe.hp -= hit;
-    events.push({kind:'hit', id:foe.id, x:foe.x, z:foe.z, amount:hit + absorbed});
+    // Attribute the actual victims, including splash, even if the original target escaped.
+    const source = shell ? { sourceId: shell.id } : undefined;
+    events.push({kind:'hit', id:foe.id, x:foe.x, z:foe.z, amount:hit + absorbed, ...source});
     resolveBossHit(run, content, foe, events);
     if (foe.hp === 0) {
         run.defeated++;
         const bounty = foe.bounty ?? species.bounty;
         run.sand += bounty;
         run.earnedSand += bounty;
-        events.push({kind:'die', id:foe.id, x:foe.x, z:foe.z, amount:bounty});
+        events.push({kind:'die', id:foe.id, x:foe.x, z:foe.z, amount:bounty, ...source});
     }
     return hit;
 }
 
+// Only advance a copy: both the gunner's sight and the shot must respect expiring slows.
+export function projectedTravel(run: Run, content: Content, target: Enemy, seconds: number) {
+    const time = target.slows?.length
+        ? travelTime({ ...target, slows: target.slows.map(s => ({ ...s })) }, seconds)
+        : seconds;
+    return target.travel + time * marchSpeed(run, content.enemies[target.type]);
+}
+
 // Air time and blast radius belong to the rules; arc height only changes its appearance.
-export function shellPosition(shell: Shell, age: number, height: number) {
+export function shellPosition(shell: Shell, age: number, height: number, muzzle?: {x:number; y:number; z:number}) {
     const u = Math.min(1, Math.max(0, age / shell.flight));
-    return { x:shell.x+(shell.endX-shell.x)*u, z:shell.z+(shell.endZ-shell.z)*u,
-        y:2.12*(1-u)+.18*u+4*height*u*(1-u) };
+    const start = muzzle ?? shell;
+    return { x:start.x*(1-u)+shell.endX*u, z:start.z*(1-u)+shell.endZ*u,
+        y:(muzzle?.y ?? 2.12)*(1-u)+.18*u+4*height*u*(1-u) };
 }
 
 function discharge(run: Run, content: Content, chain: Discharge, events: Fact[]) {
@@ -102,8 +113,7 @@ export function fireTowers(run: Run, content: Content, dt: number, events: Fact[
         tower.yaw=Math.atan2(target.x-plot.x,target.z-plot.z)*180/Math.PI;
         events.push({kind:'shoot', plot:plot.id, weapon:kind.kit});
         if (attack==='shell') {
-            const projectedTime = travelTime({ ...target, slows: target.slows?.map(s => ({ ...s })) }, rank.flight!);
-            const predicted=location(content.routes[target.route],target.travel+projectedTime*marchSpeed(run,content.enemies[target.type]));
+            const predicted = location(content.routes[target.route], projectedTravel(run, content, target, rank.flight!));
             run.shells.push({id:run.nextId++, x:plot.x, z:plot.z, endX:predicted.x, endZ:predicted.z,
                 age:0, flight:rank.flight!, radius:rank.splash!, damage:rank.damage});
         } else if (attack==='chain') {
@@ -146,7 +156,7 @@ export function advanceWeapons(run: Run, content: Content, dt: number, events: F
         events.push({kind:'impact',id:s.id,x:s.endX,z:s.endZ});
         for(const f of run.foes) {
             if(visible(f) && !content.enemies[f.type].airborne && Math.hypot(f.x-s.endX,f.z-s.endZ)<=s.radius)
-                damage(run,content,f,s.damage,false,events);
+                damage(run,content,f,s.damage,false,events,0,1,s);
         }
         return false;
     });

@@ -13,7 +13,7 @@ import {
   motionSheet
 } from '../server/playtest.mjs';
 import { actionStudy } from '../server/action-study.mjs';
-import { reviewPrompt, recheckPrompt } from '../server/game-review.mjs';
+import { reviewPrompt, recheckPrompt, recheckPictures } from '../server/game-review.mjs';
 import { readFrame, reviewShot } from '../server/visual-review.mjs';
 
 function stripes(lo, hi) {
@@ -162,10 +162,15 @@ test('readFrame samples only bounded actor coordinates and the actual canvas ins
   }
 });
 
-test('the most urgent framing hint travels with its picture to the builder, milestones and independent reviewer', () => {
+test('the most urgent framing hint travels with its picture to the builder, milestones and independent reviewer', t => {
   const first = withAnchor({ x: 0.984 }),
     second = withAnchor({ x: 0.973 });
-  const clipped = reviewed(first, second, stripes(255, 255));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-hint-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const png = stripes(255, 255);
+  const clipped = reviewed(first, second, png);
+  clipped.file = path.join(dir, clipped.name);
+  fs.writeFileSync(clipped.file, png);
   const report = { shots: [clipped], composition: { shot: clipped } };
   for (const prompt of [describeLook(report), describePlaytest(report), reviewPrompt({ seen: report })]) {
     assert.match(prompt, /hero.*edge/i);
@@ -224,30 +229,33 @@ test('fixed runtime tick alone cannot pair two different simulation steps or out
 });
 
 // The stage itself must project the replacement, including a model inherited from the slot of its kind.
-test('a real 3D stage locates a shared replacement inside and outside the camera', {
-  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
-}, async () => {
-  const { createWingServer } = await import('../server/index.mjs');
-  const { compileParametricModel } = await import('../server/parametric-model.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-review-'));
-  const previous = process.env.EGRET_WING_HOME;
-  let app;
-  try {
-    process.env.EGRET_WING_HOME = home;
-    const gamesRoot = path.join(home, 'games');
-    const id = 'portrait';
-    const dir = path.join(gamesRoot, id);
-    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-    const save = (file, data) => fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
-    save('wing.project.json', { id, title: id, mode: '3d', width: 960, height: 540, revision: 1 });
-    save('slots.json', { slots: [{ id: 'coat', kind: 'model3d', url: '/games-live/portrait/assets/coat.glb' }] });
-    const { glb } = compileParametricModel(
-      JSON.stringify({ parts: [{ shape: 'box', name: 'vest', scale: [1, 2, 1], pos: [0, 0, 0], color: '#dc7756' }] })
-    );
-    fs.writeFileSync(path.join(dir, 'assets', 'coat.glb'), glb);
-    fs.writeFileSync(
-      path.join(dir, 'game.mjs'),
-      `import {wingPlay3d} from '/runtime/wing-sdk.mjs';
+test(
+  'a real 3D stage locates a shared replacement inside and outside the camera',
+  {
+    skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
+  },
+  async () => {
+    const { createWingServer } = await import('../server/index.mjs');
+    const { compileParametricModel } = await import('../server/parametric-model.mjs');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-review-'));
+    const previous = process.env.EGRET_WING_HOME;
+    let app;
+    try {
+      process.env.EGRET_WING_HOME = home;
+      const gamesRoot = path.join(home, 'games');
+      const id = 'portrait';
+      const dir = path.join(gamesRoot, id);
+      fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+      const save = (file, data) => fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
+      save('wing.project.json', { id, title: id, mode: '3d', width: 960, height: 540, revision: 1 });
+      save('slots.json', { slots: [{ id: 'coat', kind: 'model3d', url: '/games-live/portrait/assets/coat.glb' }] });
+      const { glb } = compileParametricModel(
+        JSON.stringify({ parts: [{ shape: 'box', name: 'vest', scale: [1, 2, 1], pos: [0, 0, 0], color: '#dc7756' }] })
+      );
+      fs.writeFileSync(path.join(dir, 'assets', 'coat.glb'), glb);
+      fs.writeFileSync(
+        path.join(dir, 'game.mjs'),
+        `import {wingPlay3d} from '/runtime/wing-sdk.mjs';
      await wingPlay3d({
        width:960,height:540,setup(game,wing){
          game.box(2,.1,2,0x9caaaf,{x:0,y:-.7,z:0});
@@ -256,31 +264,32 @@ test('a real 3D stage locates a shared replacement inside and outside the camera
          wing.state({scene:'field'});
        }
      });`
-    );
-    app = await createWingServer({ gamesRoot, port: 0 });
-    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
-    const { reviewComposition } = await import('../server/playtest.mjs');
-    const capture = suffix =>
-      reviewComposition({
-        url: previewOrigin + '/stage.html?project=' + id + suffix,
-        outDir: home,
-        expectedSlots: ['coat']
-      });
-    const inside = await capture('');
-    assert.deepEqual(inside.ready, ['coat'], inside.skipped);
-    assert.deepEqual(inside.projected, ['coat']);
-    assert.ok(inside.shot.visual.tone);
-    const out = await capture('&outside=1');
-    assert.deepEqual(out.ready, ['coat'], out.skipped);
-    assert.deepEqual(out.projected, []);
-    assert.match(out.shot.says, /hero.*outside/);
-  } finally {
-    await app?.close();
-    if (previous === undefined) delete process.env.EGRET_WING_HOME;
-    else process.env.EGRET_WING_HOME = previous;
-    fs.rmSync(home, { recursive: true, force: true });
+      );
+      app = await createWingServer({ gamesRoot, port: 0 });
+      const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+      const { reviewComposition } = await import('../server/playtest.mjs');
+      const capture = suffix =>
+        reviewComposition({
+          url: previewOrigin + '/stage.html?project=' + id + suffix,
+          outDir: home,
+          expectedSlots: ['coat']
+        });
+      const inside = await capture('');
+      assert.deepEqual(inside.ready, ['coat'], inside.skipped);
+      assert.deepEqual(inside.projected, ['coat']);
+      assert.ok(inside.shot.visual.tone);
+      const out = await capture('&outside=1');
+      assert.deepEqual(out.ready, ['coat'], out.skipped);
+      assert.deepEqual(out.projected, []);
+      assert.match(out.shot.says, /hero.*outside/);
+    } finally {
+      await app?.close();
+      if (previous === undefined) delete process.env.EGRET_WING_HOME;
+      else process.env.EGRET_WING_HOME = previous;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   }
-});
+);
 
 function chaseFrames() {
   return [0.1, 0.29, 0.72, 0.95].map((x, at) => {
@@ -397,6 +406,12 @@ test('camera travel and root translation alone cannot account for movement insid
     holder.count = 1;
     // A scene change can reuse the same hero and projection before the HUD reports the cut.
     globalThis.window.__wingController.wing = { scenes: { current: 'harbour' } };
+    assert.equal(readFrame().activeScene, 'harbour');
+    globalThis.window.__wingController.runtime.latestState = {
+      ...globalThis.window.__wingController.runtime.latestState,
+      winner: 2
+    };
+    assert.equal(readFrame().state.winner, 2);
     samples[3].after = read();
     assert.equal(study(), null);
     root.children = [limb, ...Array(255).fill({ visible: false })];
@@ -407,5 +422,92 @@ test('camera travel and root translation alone cannot account for movement insid
   } finally {
     if (prior) Object.defineProperty(globalThis, 'window', prior);
     else delete globalThis.window;
+  }
+});
+
+test('the reviewer sees prior pixels without losing motion, phone or composition evidence', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-duel-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const capture = (n, state = frame, name = shot.name) => {
+    const file = path.join(dir, n + '-' + name);
+    const png = stripes(20 + n, 185);
+    fs.writeFileSync(file, png);
+    return reviewShot({ ...shot, name, file }, png, state, state);
+  };
+  const old = capture(1);
+  const current = capture(2);
+  const phone = capture(3, frame, '9-phone.png');
+  const required = ['8-motion.png', '8-motion-focus.png', '6-models.png', '5-style.png', '4-autoplay.png'].map(
+    name => ({ name })
+  );
+  const seen = { shots: [...required, current, phone, { name: '5-scene-1.png' }], composition: { shot: current } };
+  const get = source => recheckPictures(seen, { shots: [source, capture(8, frame, '9-phone.png')] });
+  const pictures = get(old);
+  assert.equal(pictures.length, 8);
+  assert.ok([...required, current, phone].every(p => pictures.includes(p)));
+  assert.equal(pictures.at(-1).file, old.file);
+  const prompt = recheckPrompt({ seen, pictures, names: pictures.map(p => p.name) });
+  assert.ok(prompt.includes('BEFORE picture ' + (pictures.indexOf(current) + 1) + ' — same sampled camera and frame'));
+  assert.match(prompt, /prior-10-composition/);
+  assert.match(prompt, /Report new losses/);
+  assert.equal(seen.shots.length, 8);
+  const opening = capture(10, frame, '1-opening.png');
+  const full = { ...seen, shots: [...required, current, phone, opening] };
+  const protectedSet = recheckPictures(full, { shots: [old] }, '【起手】');
+  assert.equal(protectedSet.length, 8);
+  assert.ok(protectedSet.includes(opening));
+  assert.ok(protectedSet.every(p => !p.reference));
+  const compare = prior => recheckPictures({ shots: [current] }, { shots: [prior] });
+  assert.match(compare(capture(4, { ...frame, tick: 77 })).at(-1).says, /same scene only/);
+  for (const patch of [{ quality: 'low' }, { seed: 91 }, { state: { scene: 'menu' } }, { error: 'failed' }])
+    assert.deepEqual(compare(capture(5, { ...frame, ...patch })), [current]);
+  assert.deepEqual(compare(current), [current]);
+  fs.writeFileSync(old.file, normal);
+  assert.deepEqual(compare(old), [current]);
+  fs.unlinkSync(old.file);
+  assert.deepEqual(compare(old), [current]);
+  fs.writeFileSync(current.file, normal);
+  assert.deepEqual(compare(capture(8)), []);
+  assert.match(reviewPrompt({ seen: { shots: [current] } }), /missing or overwritten/);
+  fs.unlinkSync(current.file);
+  assert.deepEqual(compare(old), []);
+});
+
+test('two earlier pictures fit the 2D review and never replace their current counterparts', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-pair-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const names = ['1-opening.png', '2-playing.png', '3-later.png', '9-phone.png'];
+  const state = { ...frame, mode: '2d', view: { ...frame.view, camera: [0, 0] } };
+  const make = n => ({
+    shots: names.map(name => {
+      const file = path.join(dir, n + '-' + name);
+      const png = stripes(45 + n, 200);
+      fs.writeFileSync(file, png);
+      return reviewShot({ name, file }, png, state, state);
+    })
+  });
+  const current = make(2);
+  const result = recheckPictures(current, make(1));
+  assert.equal(result.length, 6);
+  assert.equal(result.filter(p => p.reference).length, 2);
+  for (const p of result.filter(p => p.reference)) {
+    const at = Number(p.says.match(/picture (\d+)/)[1]) - 1;
+    assert.equal(p.name, 'prior-' + result[at].name);
+  }
+});
+
+test('a scene switch, different winner or runtime error rules out an exact comparison', () => {
+  const initial = { ...frame, activeScene: 'duel', state: { ...frame.state, winner: 1 } };
+  const old = reviewed(initial);
+  for (const next of [
+    { ...initial, activeScene: 'docks' },
+    { ...initial, state: { ...initial.state, winner: 2 } },
+    { ...initial, error: 'asset error' }
+  ]) {
+    const mixed = reviewed(initial, next);
+    assert.equal(mixed.visual.key ?? null, null);
+    const fresh = reviewed(next);
+    linkVisualRetest({ shots: [fresh] }, { shots: [old] });
+    assert.notEqual(fresh.visual.comparison, 'matched');
   }
 });

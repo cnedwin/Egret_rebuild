@@ -301,6 +301,10 @@ Trading events record the market level, foreground trading seconds and experienc
 
 ## Acceptance
 
+- 【起手】Slide one leaf dumpling into its twin on the title screen. Put the bamboo basket on the stall and make a rice ball for the boatman.
+- 【回应】The ticket names two dishes. Find their celadon saucers and red ticks on the board. With duplicate stock, only the marked pair should leave when served.
+- 【余韵】The boatman takes the parcel. The first three sales light the boat, pagoda and bridge in order. Reopen to check the lights, stock and the first 48-coin receipt.
+
 Below are the check criteria for each system at delivery. Every frame, wing.state reports the values in the table and outcome; even with the ledger page folded, it reports the same trading state.
 
 | System | What the player does and sees | Matching state and reproducible results |

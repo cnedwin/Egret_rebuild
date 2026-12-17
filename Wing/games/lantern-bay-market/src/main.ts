@@ -194,8 +194,6 @@ function controls(game:PlayGame,wing:WingContext):CounterActions {
         marketMusic(data,data.levels.find(row=>row.level===state.marketLevel)!,false);
         if(!game.reducedMotion) game.flash(0xffe4ab,.12);
         wing.emitEvent('milestone','market_level',{level:state.marketLevel});
-        const unlocks=(result.unlockedChains||[]).map(id=>data.chains[id][wing.language]);
-        wing.juice.popup(223,147,wing.text('marketLights',{n:state.marketLevel})+(unlocks.length?' · '+unlocks.join(' / '):''),{color:0xffe5a1,size:16,rise:19});
       }
       if(first && state.receipt) {
         receiptWait=1.45;

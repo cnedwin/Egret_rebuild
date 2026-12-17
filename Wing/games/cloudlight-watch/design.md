@@ -299,6 +299,10 @@ Three loops adapt the first strain of Christian Petzold’s Minuet in G, [BWV An
 
 ## Acceptance
 
+- 【起手】With no research on the Cape of Sails, build one rank I mortar on plot 3. As the first Gale fox approaches from A, watch the carriage turn and lift on its fixed foot.
+- 【回应】The orange-banded shell leaves the recoiling muzzle. Copper marks hold the aim point for 0.72 s. The first fox tumbles on impact and the next runs on.
+- 【余韵】Watch the gun settle and the marks fade. The first hit raises sand from 70 to 73. Leave the gun alone. Shot three drops two foxes and takes sand from 76 to 82.
+
 Each system's observed values are taken from the same running game state. The table below gives the acceptance conditions for the later phases.
 
 |System|Player action and visible result|State change to observe|

@@ -73,7 +73,7 @@ export function registerArena(w:Wing) {
       world.sync(shown,dt,events,{counter,replay:shown!==state,yaw:controls.yawOffset*Math.PI/180,
         pitch:(controls.pitch-catalog.inputFeel[0].restPitch)*Math.PI/180,compact:controls.compactLayout});
       controls.present(world.bearing,shown,counter);
-      hud.update(shown,dt,events,counter);
+      hud.update(shown,dt,events,counter,world.contact);
       if(shown===state){
         const sound=note(shown.perfectParries,shown.bossId,counter,dt);
         if(sound && w.settings.values.sfx && !g.sfx.muted)g.sfx.play(sound,{volume:shown.bossIndex===0?.86:.58});

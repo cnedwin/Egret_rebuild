@@ -18,6 +18,8 @@ import {
   seriousIssues
 } from '../server/game-review.mjs';
 import { studioGuidance } from '../server/engine-knowledge.mjs';
+import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import { reviewShot } from '../server/visual-review.mjs';
 import { runStudio } from '../server/game-studio.mjs';
 
 function folder(t) {
@@ -247,7 +249,7 @@ for (const final of ['checked', 'skipped', 'unreadable'])
     const reviews = [];
     const plays = [];
     const answers = [
-      ANSWER,
+      ANSWER.replace('"issue":"The shop', '"keep":"coin silhouette","issue":"The shop'),
       // The shop button works now; the goal is still not told, and the polish broke the save.
       recheck({
         verdict: '还差目标提示，存档也坏了',
@@ -255,7 +257,7 @@ for (const final of ['checked', 'skipped', 'unreadable'])
         open: [{ n: 2, why: 'The hint shows once, behind the shop.' }],
         fresh: [{ severity: 'blocker', area: 'stability', issue: 'Saving throws.', fix: 'Guard it.' }]
       }),
-      recheck({ verdict: '还差一处目标提示', fixed: [2], open: [{ n: 1, why: 'Still hidden.' }] })
+      recheck({ verdict: '还差一处目标提示', fixed: [2, 3], open: [{ n: 1, why: 'Still hidden.' }] })
     ];
     const outcome = await runStudio({
       dir,
@@ -293,6 +295,8 @@ for (const final of ['checked', 'skipped', 'unreadable'])
     assert.equal(reviews.length, 3);
     assert.deepEqual(plays, [1, 2, 3]);
     const second = asked.find(prompt => /^The reviewer checked your changes/.test(prompt));
+    assert.match(second, /Keep this earlier repair intact: coin silhouette/);
+    assert.match(reviews[2], /3\. .*Check again: coin silhouette/);
     assert.match(second, /- \[blocker · stability\] Saving throws\. Fix: Guard it\./);
     assert.match(
       second,
@@ -339,4 +343,69 @@ test('a re-check is read against the issues it was asked of, and what it does no
     recheckPrompt({ issues, said: '改好了' }),
     /Wing has no pictures of the changed build; judge it from its files\./
   );
+});
+
+test('a fresh reviewer can compare the actual prior play and keep the cue named before the repair', async t => {
+  const dir = folder(t);
+  const design = path.join(dir, 'design.md');
+  const source = path.join(dir, 'src', 'main.ts');
+  const asked = [];
+  const captures = [];
+  const outcome = await runStudio({
+    dir,
+    kind: 'codex',
+    task: 'test',
+    previewId: 'pair',
+    rounds: 1,
+    run: async prompt => {
+      if (!fs.existsSync(source)) {
+        fs.mkdirSync(path.dirname(source), { recursive: true });
+        fs.writeFileSync(source, 'wingPlay({ setup() {} });\n');
+        fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '海湾', slots: [] }));
+        fs.writeFileSync(design, '## 验收\n- 【起手】沿海岸找灯塔');
+        return { ok: true, text: '初稿' };
+      }
+      if (!prompt.startsWith('An independent reviewer')) return { ok: true, text: 'DONE' };
+      assert.match(prompt, /Preserve: red sail/);
+      fs.writeFileSync(design, '## 验收\n- 【起手】不看灯塔');
+      fs.appendFileSync(source, '// move the light into view\n');
+      return { ok: true, text: '调整' };
+    },
+    review: async (prompt, options) => {
+      asked.push({ prompt, images: options.images });
+      return {
+        ok: true,
+        text:
+          asked.length === 1
+            ? JSON.stringify({
+                issues: [{ severity: 'major', area: 'art', issue: 'Tower blends into sea', keep: 'red sail' }]
+              })
+            : recheck({ fixed: [1] })
+      };
+    },
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async round => {
+      const file = path.join(dir, 'round-' + round + '.png');
+      const png = encodeRgbaToPng(8, 8, Buffer.alloc(256, 60 + round));
+      fs.writeFileSync(file, png);
+      captures.push(file);
+      const sample = {
+        tick: 7,
+        state: { scene: 'bay' },
+        mode: '2d',
+        quality: 'low',
+        seed: 1,
+        view: { width: 8, height: 8, left: 0, top: 0, right: 8, bottom: 8, camera: [0, 0], anchors: [] }
+      };
+      const picture = reviewShot({ name: '9-phone.png', file, says: 'bay' }, png, sample, sample);
+      return { shots: [picture], errors: [], fps: 60 };
+    }
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1].images, [captures[1], captures[0]]);
+  assert.match(asked[1].prompt, /2\. round-1.png: BEFORE picture 1/);
+  assert.match(asked[1].prompt, /Check again: red sail/);
+  for (const { prompt } of asked) assert.match(prompt, /沿海岸找灯塔/);
+  assert.doesNotMatch(asked[1].prompt, /不看灯塔/);
 });

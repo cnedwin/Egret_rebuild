@@ -1,13 +1,22 @@
 import { createGeometry3D, createUnlitMaterial3D, createStandardMaterial3D, Mesh3D, createWater3D, HeightField3D, createTerrain3D, type Play3DGame } from '@egret/3d';
 import {sampleCourse,type Course} from './course.ts';
 import {featuresFor,sampleBank,sampleBranch,sampleLake,stripHalfWidth} from './course-features.ts';
-import {lakeLevelY,shoreHeightSampler} from './shoreline.ts';
+import {session} from './session.ts';
+import {lakeLevelY,paintShore,shoreHeightSampler} from './shoreline.ts';
 export {lakeLevelY} from './shoreline.ts';
 
 type V=[number,number,number];
 const TAU=Math.PI*2;
-// Geometry batches use linear vertex colours. Play's lamp and look colours use sRGB.
-function rgb(n:number):V {return [16,8,0].map(s=>{const c=(n>>s&255)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;}) as V;}
+// Convert each possible sRGB channel once. The road and riverbank share
+// thousands of vertices painted from the same small palette.
+const linearChannel=Float64Array.from({length:256},(_,i)=>{
+  const c=i/255;
+  return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+});
+function rgb(n:number):V {
+  return [linearChannel[n>>16&255]!,linearChannel[n>>8&255]!,linearChannel[n&255]!];
+}
+
 class PaintMesh {
   vertices:number[]=[];normals:number[]=[];colors:number[]=[];
   private pushTri(a:V,b:V,c:V,ca:number,cb:number,cc:number){
@@ -125,14 +134,14 @@ export function paintSky(course:Course){
   }
   for(let layer=0;layer<3;layer++){
     const r=270-layer*52,count=224;
-    const palette=[[0xaa726d,0xffc88b],[0x4f6372,0xe9a672],[0x173b4b,0x537779]][layer]!;
+    const palette=[[0xb77973,0xffcd95],[0x65687b,0xde9d7c],[0x284856,0x69908a]][layer]!;
     function crest(i:number){
       const a=i*TAU/count;
       const waves=Math.abs(Math.sin(a*4+layer))*.51+Math.abs(Math.sin(a*9+layer*1.7))*.26+
         Math.abs(Math.cos(a*16+layer*.77))*.15+Math.abs(Math.sin(a*29))*.08;
       // A gap in all three ridges gives the disk a readable outline as the kites unfold.
       const gap=Math.max(0,Math.cos(a-Math.atan2(-82,300)));
-      const broken=1+.09*Math.sin(a*59)+.045*Math.cos(a*93+layer);
+      const broken=1+.052*Math.sin(a*59)+.031*Math.cos(a*93+layer);
       const ridge=(1.08-waves)*(78-layer*24)*broken;
       return (5+ridge*(.78+.37*Math.pow(Math.cos(a*2.5+.7*layer),4)))*(1-.78*gap**19);
     }
@@ -142,14 +151,14 @@ export function paintSky(course:Course){
       const fold=a-.018-.016*Math.sin(i*2.31+layer);
       const foot=Math.min(ca,cb)*(.63+.21*Math.sin(i*.81));
       const sunward=cb>ca && Math.cos(a-.8)>-.35;
-      const lightFace=[0xfbb06a,0xce8b58,0x91604a][layer]!;
+      const lightFace=[0xfab37b,0xd98d63,0x91685a][layer]!;
       paint.triangle(pt(a,r-.4,ca),pt(b,r-.4,cb),pt(fold,r-5,foot),sunward?lightFace:palette[0]!);
       // Broken strata turn across each slope, picking up ochre on the west face.
       if(layer>0 && i%4!==0){
         const cut=a+(b-a)*(.26+.12*Math.sin(i*2.1));
         const crestY=ca+(cb-ca)*(cut-a)/(b-a);
         paint.triangle(pt(cut,r-1,crestY-.4),pt(fold+.009,r-5.2,foot+1.4),
-          pt(fold-.006,r-7,foot*.54),sunward?(layer===1?0xf7bd7d:0xd5965b):0x254953);
+          pt(fold-.006,r-7,foot*.54),sunward?(layer===1?0xf7bd7d:0xc78e5e):(layer===1?0x795f69:0x345664));
       }
       if(i%3===1){
         const spur=pt(fold,r-5,foot);
@@ -208,6 +217,26 @@ function egretPrint(){
   art.quad([.32,1.02,.026],[.05,1.12,.026],[-.18,1.39,.026],[.17,1.48,.026],white);
   art.triangle([-.16,1.39,.026],[.17,1.48,.026],[-.16,2.14,.026],0xffb936);
   return art.object();
+}
+
+/** Store contact shade on the height grid. Both terrain detail levels read
+ * the same samples without a decal pass or edits to the camera's heights. */
+function bankShade(field:HeightField3D){
+  const {columns,rows,cellWidth,cellDepth}=field;
+  const shade=new Uint8Array(columns*rows);
+  const column=(x:number)=>Math.round((x+field.width*.5)/cellWidth);
+  const row=(z:number)=>Math.round((z+field.depth*.5)/cellDepth);
+  function mark(x:number,z:number,radius:number){
+    const reach=radius+1.8;
+    const left=Math.max(0,column(x-reach)),right=Math.min(columns-1,column(x+reach));
+    const top=Math.max(0,row(z-reach)),bottom=Math.min(rows-1,row(z+reach));
+    for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+      const d2=(x-field.columnX(i))**2+(z-field.rowZ(j))**2;
+      const index=j*columns+i;
+      shade[index]=Math.max(shade[index],Math.round(172*(1-d2/(reach*reach))));
+    }
+  }
+  return {mark,at(x:number,z:number){return 1-shade[row(z)*columns+column(x)]/255;}};
 }
 
 function roadMesh(course:Course){
@@ -473,11 +502,16 @@ function roadMesh(course:Course){
   // Full submersion before the first racer enters the final lap, including on high courses.
   let highest=lakeLevelY;
   for(let i=1;i<lift.vertices.length;i+=3)highest=Math.max(highest,lift.vertices[i]);
-  return {road:road.object(true),lift:lift.object(true),travel:highest-lakeLevelY+2.3};
+  return {roadBatch:road,lift:lift.object(true),travel:highest-lakeLevelY+2.3};
 }
 /** 道面、坡岸和物理接触面共用同一条重采样中心线，铺石转折与实际过弯位置一致。 */
 export function createLandscape(game:Play3DGame,course:Course){
-  const sky=paintSky(course), {road,lift,travel}=roadMesh(course);
+  // A low irregular island follows the outside edge of the main route. The infield remains open lake.
+  const field=new HeightField3D({columns:129,rows:129,width:330,depth:330,sample:shoreHeightSampler(course)});
+  const sky=paintSky(course), {roadBatch,lift,travel}=roadMesh(course);
+  const shade=bankShade(field);
+  paintShore(roadBatch,course,(x,z)=>field.heightAt(x,z),shade.mark,session?.data);
+  const road=roadBatch.object(true);
   game.scene.addChild(sky.mesh);game.scene.addChild(road.mesh);game.scene.addChild(lift.mesh);
   const bank=bankSignals(course),print=egretPrint();
   const signals=[bank.posts,...bank.tails,print];
@@ -521,20 +555,24 @@ export function createLandscape(game:Play3DGame,course:Course){
   mirrorMaterial.reflectionDistortion=.004;
   mirrorMaterial.reflectionStrength=.76;
   water.setPosition(0,lakeLevelY,0);game.scene.addChild(water);
-  // A low irregular island follows the outside edge of the main route. The infield remains open lake.
-  const field=new HeightField3D({columns:129,rows:129,width:330,depth:330,sample:shoreHeightSampler(course)});
   // Sandy shingle around the waterline grades into the deep reed colours of the terraces.
   const terrainMaterial=createStandardMaterial3D({vertexColors:true,roughness:.94});
-  const shingle=rgb(0xba8558),reed=rgb(0x2d5b66),heath=rgb(0x1b3f49),sunlitRock=rgb(0xc88d5d);
+  const shingle=rgb(0xc08c5e),reed=rgb(0x4e785b),heath=rgb(0x214651),sunlitRock=rgb(0xb38b5e);
   const land=createTerrain3D(field,terrainMaterial,{levels:2,chunkCells:32,lodDistance:175,skirtDepth:1.8,
     colorAt(h,slope,x,z,out){
-      const shore=Math.max(0,Math.min(1,(h+1.6)/3.2)), band=.5+.5*Math.sin(x*.075+z*.092+.6*Math.sin(z*.058));
-      const ledge=shore*Math.min(.68,Math.max(0,slope-.16)*1.8)*Math.max(0,band*1.8-.8);
+      // Broken strata continue around the bends. The pale strip at the
+      // water's edge stays narrow so that the road is the brightest band.
+      const contact=shade.at(x,z);
+      const fold=Math.sin(x*.18+z*.13)+.52*Math.cos(x*.33-z*.24);
+      const shore=Math.max(0,Math.min(1,(h-lakeLevelY+.32+fold*.17)/1.72));
+      const band=.48+.26*Math.sin(x*.075+z*.092)+.23*Math.cos(h*1.93+fold);
+      const ledge=shore*Math.min(.56,Math.max(0,slope-.095)*1.8)*Math.max(0,Math.sin(h*2.7+fold));
       for(let i=0;i<3;i++){
         const bank=shingle[i]!*(1-shore)+(reed[i]!*band+heath[i]!*(1-band))*shore;
-        out[i]=bank*(1-ledge)+sunlitRock[i]!*ledge;
+        out[i]=contact*(bank*(1-ledge)+sunlitRock[i]!*ledge);
       }
     }});
+
   land.receiveShadow=true;
   game.scene.addChild(land);
   let reflectionFrame=0;

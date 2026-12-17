@@ -181,36 +181,49 @@ export const dockModel=defineModel('dock-house',m=>{
   riverRoof(m,4.135,2.72,1.78,.61);
 });
 
-/** Flat, broken fans of needles gather on the outer turns of the trunk.
- * Keeping the inner branch bare lets the sky show between the layers. */
+/** Windswept cedars. The leader bends back into the light. Unequal side
+ * sprays overlap at the branch fork and split apart at their tips. */
 export const firModel=defineModel('tree-fir',m=>{
-  const bole:Vec3[]=[[0,.02,0],[-.16,1.19,.07],[.18,2.31,.09],[-.12,3.62,-.09],[.15,4.9,.04]];
+  const bole:Vec3[]=[[0,0,0],[-.14,1.14,.04],[.14,2.20,.10],[-.08,3.37,-.08],[.19,4.64,0]];
   for(let i=0;i<4;i++){
-    const trunk=m.limb(bole[i]!,bole[i+1]!,.216-.043*i,i?0x6e4335:0x533535,{end:.175-.043*i,sides:7}).name('pine-bole');
+    const trunk=m.limb(bole[i]!,bole[i+1]!,.212-.044*i,i?0x794932:0x583834,{end:.17-.043*i,sides:7}).name('pine-bole');
     if(i===0)trunk.ground();
   }
-  for(let i=0;i<13;i++){
-    const a=2.37*i,u=Math.cos(a),v=Math.sin(a),y=1.19+.262*i;
-    const size=1-i*.041, stem= i<4?-.12+.078*i:i<9?.18-.06*(i-4):-.1+.055*(i-9);
-    const tip:Vec3=[stem+u*.87*size,y+.16,v*.83*size];
-    m.limb([stem,y-.17,0],tip,.079*size,0x694232,{end:.031,sides:4}).name('rising-bough');
-    for(let k=0;k<2;k++){
-      const col=[0x123f47,0x195252,0x28615b,0x377468,0x508872,0x79a372][Math.floor(i/3)+k]!;
-      const r=(k?.63:.80)*size;
-      const bough=m.lathe([[0,-.21],[r,0],[.59*r,.39*size],[0,.79*size]],col,8).ground(y+k*.16).name('needle-fan');
-      const p=bough.partsOf()[0]!.points;
-      for(let j=0;j<p.length;j+=3){
-        const notch=p[j]*p[j+2]>0?1:.81;
-        p[j]*=notch;
-        p[j+2]*=notch;
-        p[j+1]+=.16*p[j]+.09*p[j+2];
-      }
-      bough.scale(1,.98,.81).turn(0,-a*180/Math.PI,0)
-        .move(stem+u*(.77-.40*k)*size,0,v*(.77-.40*k)*size);
+  // Height, azimuth and reach. Leave a window above each long, low branch.
+  const branches=[
+    [1.04,.24,1.21],[1.36,2.74,1.24],[1.64,4.48,1.26],
+    [2.09,1.40,1.12],[2.25,3.40,1.25],[2.57,5.93,1.10],
+    [2.94,2.13,1.06],[3.12,4.76,1.12],[3.53,.53,.92],
+    [3.76,3.28,.98],[4.05,1.81,.73],[4.26,5.12,.72]
+  ];
+  for(const [y,angle,reach] of branches){
+    const joint=bole.findIndex(p=>p[1]>y);
+    const [x0,y0,z0]=bole[joint-1]!,[x1,y1,z1]=bole[joint]!;
+    const t=(y-y0)/(y1-y0),x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;
+    const u=Math.cos(angle),v=Math.sin(angle);
+    const at=(along:number,h:number,across=0):Vec3=>[
+      x+reach*(along*u-across*v),y+h,z+reach*(along*v+across*u)
+    ];
+    m.limb(at(0,0),at(.61,.18),.076*reach,0x704234,{end:.033,sides:4}).name('cedar-bough');
+    const tier=Math.floor(y-1);
+    const ink=[0x164648,0x19534c,0x266454,0x40765a][tier]!;
+    const light=[0x37735b,0x508558,0x709758,0x96ac60][tier]!;
+    // A dark skirt, two lifted fingers and a high pad along the sunward edge.
+    m.hull([at(.05,.22),at(.42,.09,-.25),at(.78,.06,-.37),at(.94,.16,.02),
+      at(.72,.09,.4),at(.34,.17,.32),at(.47,.51),at(.65,.41,-.13)],ink).name('needle-skirt');
+    for(const side of [-1,1]){
+      const tip=side<0?1:.87;
+      m.hull([at(.31,.26),at(.63,.17,.12*side),at(tip,.18,.31*side),
+        at(.76,.29,.49*side),at(.50,.37,.44*side),at(.58,.53,.23*side),
+        at(.81,.42,.27*side)],side<0?ink:light).name('forked-spray');
     }
+    m.hull([at(.02,.33),at(.28,.32,-.28),at(.67,.34,-.19),at(.75,.39,.06),
+      at(.41,.37,.27),at(.33,.68,-.08),at(.52,.57,.08)],light).name('sunward-pad');
   }
-  m.taper(.41,.16,.47,0x518973,7).at(.071,4.59,.02).name('top-spray');
-  m.cone(.29,.57,0x86a56b,7).turn(-6,0,-11).at(.13,4.81,.02).name('terminal-shoot');
+  m.hull([[.09,4.34,0],[-.34,4.58,.12],[.11,4.65,.36],[.51,4.61,.03],
+    [.22,4.56,-.33],[.18,4.97,.02]],0x66925b).name('top-spray');
+  m.hull([[.12,4.65,0],[.51,4.81,.12],[.35,4.87,-.21],[-.09,4.78,.06],
+    [.31,5.12,-.05]],0xa4b861).name('terminal-shoot');
 });
 
 /** Narrow sheets of foliage curve over the bank. The tips trail downwind,
@@ -230,7 +243,7 @@ export const willowModel=defineModel('tree-willow',m=>{
     for(let j=-2;j<=2;j++){
       const theta=a+.183*j,u=Math.cos(theta),v=Math.sin(theta);
       const reach=1.37+(j%2)*.083, length=1.16+.135*((i*13+j+2)%6);
-      const frond=m.extrude([[0,0],[.196,-.32],[.188,-.58],[.123,-.52],[.12,-.89],[.054,-.81],
+      const frond=m.extrude([[0,0],[.196,-.32],[.154,-.78],[.063,-.67],
         [.015,-1.12],[-.086,-.74],[-.139,-.82],[-.14,-.37]],.076,
         [0x4b8560,0x78a957,0x98b85a,0x438763,0x659653][(j+2+i)%5]!)
         .scale(.78+.13*(j%3),length,1).align('y','max',0).turn(0,90-theta*180/Math.PI,0)

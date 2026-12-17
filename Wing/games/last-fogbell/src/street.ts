@@ -4,6 +4,7 @@ import type {Play3DGame,PlayThing3D,Material3D,Ragdoll3D} from '@egret/3d';
 import type {WingContext} from '@egret/wing/runtime';
 import {worldLook,type ModelKind} from './kit/model3d.ts';
 import {streetFraming} from './sim/framing.ts';
+import {salvageMotion} from './sim/presentation.ts';
 import {demoWatchGate} from './autoplay.ts';
 import {fogSight} from './sim/fogSight.ts';
 import {visible} from './sim/geometry.ts';
@@ -170,6 +171,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   }
   // 替换资产仍由原槽位选择。只有代码分支创建关节，避免重复挂载。
   let rain:ReturnType<typeof makeFoldlamp>|undefined;
+  const salvage=title?undefined:salvageMotion();
   const player=place(wing.slot3d(content.salvager.model,{
     width:1.16,height:1.85,depth:1.43,
     fallback:()=>{
@@ -391,6 +393,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       lastFootfall=now;
     }
     audio.play(e);
+    salvage?.effect(state,e);
     if(e.type==='step'||e.type==='softstep'){bootPrint(e.x,e.z,Math.atan2(state.vx,state.vz));return;}
     if(e.type==='shot'){
       const a=state.player.angle,sx=Math.sin(a),sz=Math.cos(a);
@@ -450,7 +453,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const r=ray.direction,origin=ray.origin;if(Math.abs(r[1])<.001)return displayAngle;
     const far=-origin[1]/r[1];return Math.atan2(origin[0]+r[0]*far-player.x,origin[2]+r[2]*far-player.z);
   }
-  function update(seconds:number,extractionProgress=0){
+  function update(seconds:number,extractionProgress=0,covered=false){
     if(dead)return;const dt=Math.min(.15,Math.max(0,seconds));now+=dt;
     const hero=title?frontPose??{...map.spawn,angle:Math.PI}:state.player;
     const calling=title?undefined:gates.find(g=>g.exit.id===state.rallyExitId);
@@ -493,11 +496,13 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
         }
       }
     }
+    const handling=salvage?.update(state,dt,covered,game.reducedMotion);
     if(rain && player.node.visible){
       const vx=title?0:state.vx,vz=title?0:state.vz;
       rain.pose({dt,time:now,angle:a,across:vx*fz-vz*fx,along:vx*fx+vz*fz,
         load:title?0:state.carriedGrams/Math.max(1,state.fieldGear.capacity),
-        search:title?0:state.searchProgress,crouch,roll:rollPhase,tow:!!tow?.line.visible,
+        salvage:handling,
+        crouch,roll:rollPhase,tow:!!tow?.line.visible,
         lift:extractionProgress,bob:(bodyY-floor-extractionProgress*1.25)/player.scaleY,
         reduced:game.reducedMotion});
     }
@@ -654,10 +659,18 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
         weightBody.rotationY=(state.guards.find(g=>g.id===clasp.carrierId)?.angle??0)*degrees;
       }
     }
-    const near=state.crates.find(c=>c.id===state.nearbyCrateId&&!c.opened)||state.crates.find(c=>!c.opened&&Math.hypot(c.x-x,c.z-z)<8);
+    const near=handling?.nearby;
     const pulsed=now<pulseUntil && state.crates.find(c=>c.id===pulsedDrawer);
     const objective=title?map.crates[0]:introDrawer(state);
-    const tracked=pulsed||objective||near;
+    const tracked=handling?.search ? near : pulsed || near || objective ||
+      state.crates.find(c=>!c.opened && Math.hypot(c.x-x,c.z-z)<8);
+    // The distant diamond is a landmark. Only an unobstructed approach gets
+    // the true interaction radius, and only the selected crate can light up.
+    const range=content.salvager.interactRange;
+    const spanToCrate=tracked?Math.hypot(tracked.x-x,tracked.z-z):Infinity;
+    const showRange=!title && tracked && 'opened' in tracked && !tracked.opened &&
+      (tracked===near || (spanToCrate>range && spanToCrate<range+2.5 && visible(state.player,tracked)));
+    const ready=!!near && tracked===near && handling?.target===near;
     const guide=pulsed||objective;
     const span=guide?Math.hypot(guide.x-x,guide.z-z):0;
     route.forEach((dot,i)=>{
@@ -671,7 +684,11 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     marker.visible=!!tracked;drawerPool.visible=!!tracked;
     if(tracked){
       const wave=.5+.5*Math.cos((pulseUntil-now)*11);
-      marker.setPosition(tracked.x,.074,tracked.z);marker.setScale(pulsed?1.28+.5*wave:1.28+.055*Math.sin(now*2.9));
+      marker.geometry=showRange?ringGeo:cargoOutline;
+      cargoInk.opacity=showRange ? (ready ? .72 : .28) : .9;
+      marker.setPosition(tracked.x,.074,tracked.z);
+      const landmarkSize=pulsed ? 1.28+.5*wave : 1.28+.055*Math.sin(now*2.9);
+      marker.setScale(showRange ? range : landmarkSize);
       drawerPool.setPosition(tracked.x,.054,tracked.z);drawerPool.setScale(pulsed?1.5+wave:1.28,1,pulsed?1.5+wave:1.28);
     }
     for(const c of state.crates){

@@ -58,14 +58,28 @@ export function readFrame({ targets = [], followActors = false } = {}) {
   }
   // Avoid copying arbitrary game state, including references back into a scene graph, over the browser channel.
   const state = runtime?.latestState || {};
-  for (const key of ['scene', 'phase', 'level', 'bossId', 'bossPhase', 'trackId', 'frame', 'outcome', 'gameOver']) {
+  for (const key of [
+    'scene',
+    'phase',
+    'level',
+    'bossId',
+    'bossPhase',
+    'trackId',
+    'frame',
+    'outcome',
+    'gameOver',
+    'winner'
+  ]) {
     const value = state[key];
     if (['number', 'boolean'].includes(typeof value) || (typeof value === 'string' && value.length <= 100))
       sample.state[key] = value;
     else if (value != null) sample.unknownScene = true;
   }
-  sample.state.winner = typeof state.winner === 'string' ? state.winner.slice(0, 100) : Boolean(state.winner);
   try {
+    // The SDK can switch scenes before the game reports its new state, in 2D as well as 3D.
+    const active = controller?.wing?.scenes?.current;
+    if (typeof active === 'string' && active.length <= 100) sample.activeScene = active;
+    else if (active != null) sample.unknownScene = true;
     const rect = game.canvas.getBoundingClientRect();
     const { innerWidth: width, innerHeight: height } = window;
     const left = Math.max(0, rect.left),
@@ -121,10 +135,6 @@ export function readFrame({ targets = [], followActors = false } = {}) {
     }
     view.anchors = view.anchors.concat(requested, scenery).slice(0, 48);
     if (followActors && runtime.mode === '3d') {
-      // The SDK may have switched scenes before the game's reported state catches up.
-      const active = controller.wing?.scenes?.current;
-      if (typeof active === 'string' && active.length <= 100) sample.activeScene = active;
-      else if (active != null) sample.unknownScene = true;
       // A moving camera, a sliding root and a running character all change pixels. Inspect only
       // descendant transforms of an unambiguous, visible kit model. Never force a world update.
       const holders = controller.getStandIns?.() ?? [];
@@ -177,7 +187,7 @@ function toneOf(png, view) {
   }
 }
 
-function stageKey({ view, mode, quality, state = {}, seed }) {
+function stageKey({ view, mode, quality, state = {}, seed, activeScene }) {
   const { width, height, left, top, right, bottom, canvas } = view;
   return JSON.stringify([
     mode,
@@ -190,6 +200,7 @@ function stageKey({ view, mode, quality, state = {}, seed }) {
     right,
     bottom,
     canvas,
+    activeScene,
     state.scene,
     state.phase,
     state.level,
@@ -267,7 +278,7 @@ function guidance({ priority, tone }) {
 }
 
 export function reviewShot(shot, png, before, after) {
-  const visual = { tone: null, projected: [] };
+  const visual = { tone: null, projected: [], digest: createHash('sha256').update(png).digest('hex') };
   if (
     !before?.view ||
     !after?.view ||
@@ -277,6 +288,17 @@ export function reviewShot(shot, png, before, after) {
   )
     return { ...shot, visual };
   Object.assign(visual, framing(before, after), { tone: toneOf(png, before.view), key: matchKey(before, after) });
+  // A scene match permits a reference picture. Only matchKey also identifies the sampled camera and tick.
+  if (
+    visual.tone &&
+    !before.error &&
+    !after.error &&
+    (before.activeScene || before.state?.scene || before.state?.phase)
+  ) {
+    visual.stage = createHash('sha256').update(stageKey(before)).digest('hex');
+  } else {
+    visual.key = null;
+  }
   const { tone, projected } = visual;
   const hint = guidance(visual);
   const tick = tickOf(before);
@@ -300,7 +322,7 @@ export function linkVisualRetest(current, previous) {
     const visual = shot.visual;
     const prior = previous?.shots?.find(p => p.name === shot.name)?.visual;
     if (!visual?.tone || !prior?.tone || visual.comparison) continue;
-    const matched = Boolean(visual.key && visual.key === prior.key);
+    const matched = Boolean(visual.stage && visual.stage === prior.stage && visual.key && visual.key === prior.key);
     visual.comparison = matched ? 'matched' : 'unmatched';
     shot.says += matched
       ? `. Same sampled view and frame, previous p5–95 ${prior.tone.low}–${prior.tone.high}/255`

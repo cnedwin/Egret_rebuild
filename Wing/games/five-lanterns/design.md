@@ -204,6 +204,10 @@ The six cues adapt [Wang Ta-niang](https://upload.wikimedia.org/wikipedia/common
 
 ## Acceptance
 
+- 【起手】At Furnace Bridge, push the fire bead at (6,6) up one cell. Three flames reach the well. Fire rises from 1 to 4 and Spark lifts in red lacquer. Track it through the drops.
+- 【回应】Tap Spark. Check 3 fire and gold from 24 to 17 on the Smith’s bar. Cast. Fire drops to 1. Spark folds into its mark, the gap closes and Azhao swings her lamp.
+- 【余韵】Gold recedes when the Smith and tongs recoil. Check 17/24 HP, 1 fire and one cast left. Reduced motion keeps the colors and totals without lifting or folding.
+
 | System | Repeatable player actions and visible results | Actual match values reported every frame; rule test cases in parentheses |
 | --- | --- | --- |
 | Five-color swaps | At Furnace Bridge, push (6,6) up. The first batch has exactly 3 fire, the fire slot jumps from 1 to 4, and later falls play batch by batch. Another, illegal swap bounces back into place. | `swapsLeft` goes from 2 to 1. An invalid move keeps the allowance, a cross of five beads is collected only five times, and after settling all 64 cells hold beads and a move is available. |

@@ -204,6 +204,10 @@ The six cues adapt the [Ode to Joy theme from Beethoven’s Ninth Symphony](http
 
 ## Acceptance
 
+- 【起手】In plate 17, find the crystal already catching a beam. Hold the mirror in the first column of row five for 0.30 s.
+- 【回应】Look for two broken rays above the crystal that would go dark. The trial shows 0/2 while the recorded result still shows 1/2 at zero moves.
+- 【余韵】Slide off to keep the light. Hold again and release on the mirror to spend one move, then undo to restore 1/2.
+
 Every frame reports the following states to Wing. When a single level is fully lit, `levelSolved` becomes 1; during the return flow, results and browsing the sea chart, the whole-run `outcome` stays `playing`. Only when all 60 levels have a first-clear record and the polyptych finale has been entered does the whole-run `outcome` become `won`. Autoplay reaches the finale in about 21 seconds and slows the return flow and developing only at levels 1, 19, 46 and 60, showing in turn single-mirror return flow, shared-edge color mixing, continuation across a gate and the four crystals' homecoming. The plate developer has no lives and no countdown.
 
 The fifteen three-star pars of chapter one, Mirror Harbor, are 1, 2, 1, 1, 2, 1, 2, 3, 3, 3, 3, 4, 4, 5, 5 moves in order, and the chapter's shortest routes total 40 moves. At level 7 the push of the first cell can be undone, and then the stone is pushed two cells along the turning rail edge. Reaching 15 plates mounts *The Moonlit Beacon* for the first time, and the full painting can be viewed again from the sea chart at any time. Continuing restores the player's own draft first; when there is only a playtest save, the player can also choose to carry on from the playtest board. The three plate results from the older version are kept and open level 4.

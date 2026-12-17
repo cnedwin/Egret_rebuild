@@ -3,7 +3,7 @@ import { makeKeeper } from './keeper-paper.ts';
 import { makePuppet } from './folded-cast.ts';
 import { drumShell } from '../projectiles.ts';
 import { landingTurn, rhythm, type Rhythm } from '../paper-beats.ts';
-import { formationAtRest } from '../formation-sight.ts';
+import { formationAtRest, paperTarget, sightGuide } from '../formation-sight.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { countText, feel, content, type Point } from '../data.ts';
@@ -47,7 +47,7 @@ function tubeSilhouette(g:Graphics) {
 }
 
 interface ImpArt {
-  root:Sprite; actor:Sprite; plate:Sprite; paper:ReturnType<typeof makePuppet>;
+  root:Sprite; actor:Sprite; plate:Sprite; corners?:Sprite; paper:ReturnType<typeof makePuppet>;
   gridY:number; x:number; index:number; hp:number; armor:number; posture:string;
 }
 interface Mark { x: number; y: number; t: number }
@@ -61,6 +61,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   const props = new Map<string, Sprite>();
   const thrown = new Map<string,Thrown>();
   const aim = game.sprite();
+  let currentCorners:Sprite|undefined;
   hangWaveCord(game);
   const status = game.sprite(undefined, game.ui);
   const g = status.graphics;
@@ -237,12 +238,16 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     const ready = !state.shot && (state.phase==='front' || state.phase==='aim' || encore) && settledFormation();
     const chamber=chambers.get(state.selectedTube);
     for(const tube of chambers.values()) tube.visible=ready && tube===chamber;
+    if(currentCorners){currentCorners.visible=false;currentCorners=undefined;}
     aim.visible = pulse.visible = ready;
-    if (!ready || !chamber) return;
-    const key = [state.aimAngle, state.ammoSpent, state.turn, state.enemies.length, state.corridorReadyTurn,
+    if (!ready || !chamber) {
+      pathStamp='';
+      return;
+    }
+    const key = [state.aimAngle, state.selectedTube, aimLength(), state.ammoSpent, state.turn, state.enemies.length, state.corridorReadyTurn,
       Math.round(state.rotorAngle/2)].join('/');
     // 用与刚体相同的发射点、半径和机关坐标预测折点；角度或风车转动才重算，瞄线不向物理世界施力。
-    if (key !== pathStamp) { preview = trajectoryInfo(state.aimAngle,rules.previewReflections,aimLength()); pathStamp = key; }
+    if (key !== pathStamp) { preview = sightGuide(trajectoryInfo(state.aimAngle,rules.previewReflections,aimLength()), state.selectedTube); pathStamp = key; }
     const path=preview.points;
     const art = aim.graphics;
     art.clear();
@@ -263,7 +268,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       for (let d=spacing; d<visible; d+=15) art.drawCircle(a.x+dx*d/len,a.y+dy*d/len, i===1?2.45:1.7);
       art.endFill();
       const clippedEnd=i===path.length-1 && preview.distance>=aimLength() && !preview.enemyId;
-      if(visible===len && !clippedEnd) {
+      if(!uncertain && visible===len && !clippedEnd) {
         if(i===1) {
           const r=game.reducedMotion?12:12+Math.sin(elapsed*5)*2;
           art.lineStyle(1.6,ivory,.85).moveTo(b.x-r,b.y).lineTo(b.x,b.y-r)
@@ -272,6 +277,26 @@ export function makeFightView(game: PlayGame, w: WingContext) {
         art.lineStyle(1.4, gold, .84/i).drawCircle(b.x,b.y,i===1?6.5:4);
       }
       spacing = (spacing - len%15 + 15)%15;
+    }
+    // Two corners of cut paper frame the feet, clear of armour, intent and health.
+    // A rotor can still turn under the shot, so uncertain paths retain their dotted guide alone.
+    const paper=paperTarget(preview,state.enemies);
+    const target=paper && imps.get(paper.id);
+    if(target) {
+      // Attach above this puppet's opaque silhouette, never on the guide layer behind the row.
+      if (!target.corners) {
+        target.corners=game.sprite(p=>{
+          for(const side of [-1,1]) {
+            for(const [width,color] of [[5,ink],[2.4,ivory]]) {
+              p.lineStyle(width,color,.98).moveTo(side*21,11)
+                .lineTo(side*21,22).lineTo(side*13,26);
+            }
+          }
+        },target.root);
+        target.corners.touchEnabled=false;
+      }
+      target.corners.visible=true;
+      currentCorners=target.corners;
     }
     const theta = state.aimAngle*Math.PI/180;
     chamber.x = rules.originX + Math.sin(theta)*24;

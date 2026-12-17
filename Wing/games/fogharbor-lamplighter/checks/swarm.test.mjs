@@ -9,6 +9,7 @@ import { data } from '../src/data.ts';
 const engine =
   'data:text/javascript,' +
   encodeURIComponent(`
+  export class Bitmap {}
   export const createSharedMaterial2D = value => value;
   export const createTexturedGeometry2D = value => value;
   export class Mesh2D {
@@ -24,6 +25,8 @@ const hooks = registerHooks({
   }
 });
 const { makeSwarm, profileSwarm } = await import('../src/scenes/swarm.ts');
+const { beaconLight } = await import('../src/scenes/beaconView.ts');
+const { damageLabelX } = await import('../src/scenes/lampwright.ts');
 hooks.deregister();
 
 const bytes = readFileSync(new URL('../assets/foe-moth.png', import.meta.url));
@@ -95,6 +98,7 @@ function fixture() {
   };
   const run = {
     time: 1,
+    litAt: [0, 0, 0],
     x: 0,
     y: 0,
     foes: [20, 300, 450].map((x, id) => ({
@@ -103,6 +107,7 @@ function fixture() {
       id,
       flash: id === 2 ? 1 : 0,
       hp: 1,
+      action: 'walk',
       telegraph: 0,
       facing: 1
     }))
@@ -110,7 +115,7 @@ function fixture() {
   const swarm = makeSwarm(game, wing, layer),
     profile = profileSwarm();
   function paint(compact = false) {
-    swarm.paint(run, compact);
+    swarm.paint(run, compact, beaconLight(run, game.reducedMotion));
     const visible = meshes.filter(m => m.visible);
     assert.equal(
       profile.submittedQuads,
@@ -137,6 +142,79 @@ test('normal and flash passes count panels separately from foes, without rebuild
   f.paint();
   assert.equal(f.profile.submittedQuads, 6);
   assert.equal(f.meshes.length, 2);
+  f.game.scope.close();
+});
+
+test('the lit site catches wings in distance order without moving contacts or spending more panels', async () => {
+  const f = fixture();
+  await f.ready;
+  const { run, game } = f;
+  game.view.x = -100;
+  run.x = 192;
+  run.y = 20;
+  const [near, east, west] = run.foes;
+  near.x = 216;
+  east.x = 384;
+  west.x = 0;
+  west.flash = 0;
+  east.facing = -1;
+  const before = structuredClone(run.foes);
+  assert.equal(beaconLight(run, false), undefined);
+  run.litAt[0] = 1;
+  run.time = 1.17;
+  f.paint();
+  const mesh = f.meshes[0];
+  assert.ok(f.actors[0].scaleX < .8 && f.actors[0].sharedMaterial);
+  assert.ok(mesh.geometry.lightColors.every(c => c === 1));
+  assert.equal(f.profile.submittedQuads, 6);
+
+  run.x = 218;
+  run.time = 1.52;
+  assert.equal(beaconLight(run, false).site.x, 192);
+  f.paint();
+  const { positions, lightColors: colors } = mesh.geometry;
+  // Three panels per moth. The outside corners fold around a fixed body.
+  assert.ok(positions[18] - positions[0] < 22);
+  assert.equal((positions[8] + positions[10]) / 2, east.x);
+  // The lamp-facing edges are warmer even with mirrored UVs.
+  assert.ok(colors[2] < colors[38] && colors[50] > colors[86]);
+  assert.equal(colors[6], colors[18]);
+  assert.equal(colors[22], colors[34]);
+  assert.equal(f.profile.submittedQuads, 6);
+  assert.deepEqual(run.foes, before);
+  f.paint(true);
+  assert.equal(f.profile.submittedQuads, 2);
+  assert.ok(mesh.geometry.lightColors[2] < 1);
+  game.reducedMotion = true;
+  f.paint();
+  assert.ok(mesh.geometry.lightColors.every(c => c === 1));
+  assert.equal(f.actors[0].sharedMaterial, null);
+  game.reducedMotion = false;
+  run.time = 2.61;
+  f.paint();
+  assert.equal(beaconLight(run, false), undefined);
+  assert.ok(mesh.geometry.lightColors.every(c => c === 1));
+  assert.equal(f.meshes.length, 1);
+  assert.equal(f.actors.length, 3);
+  game.scope.close();
+});
+
+test('beacon light leaves entry warnings, damage flashes and the ferry crossing alone', async () => {
+  const f = fixture();
+  await f.ready;
+  const { run } = f;
+  run.litAt = [1, 0, 0];
+  run.time = 1.48;
+  run.foes[0].flash = .05;
+  run.foes[1].telegraph = .1;
+  run.foes[2].x = 355;
+  f.paint();
+  assert.equal(f.actors[0].sharedMaterial.dark[0], 1);
+  for (const mesh of f.meshes) {
+    assert.ok(mesh.geometry.lightColors.every((c, i) => i % 4 === 3 || c === 1));
+  }
+  run.litAt = [1, 1.1, 1.3];
+  assert.equal(beaconLight(run, false), undefined);
   f.game.scope.close();
 });
 
@@ -207,4 +285,13 @@ test('a decoded edit never clears a paused frame and can be superseded before pa
   await settle();
   f.game.scope.close();
   assert.ok(f.leases.every(v => v.releases === 1));
+});
+
+test('damage labels clear the hood, stay on the stage at its edges and leave distant hits alone', () => {
+  assert.equal(damageLabelX(473, 220, 480, 270, 960), 422);
+  assert.equal(damageLabelX(492, 290, 480, 270, 960), 538);
+  assert.equal(damageLabelX(34, 220, 35, 270, 960), 93);
+  assert.equal(damageLabelX(920, 220, 908, 270, 960), 850);
+  assert.equal(damageLabelX(480, 108, 480, 270, 960), 480);
+  assert.equal(damageLabelX(610, 235, 480, 270, 960), 610);
 });

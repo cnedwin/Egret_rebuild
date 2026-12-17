@@ -383,6 +383,11 @@ Menus and results use the music the engine generates from the `menuMusic` table,
 
 ## Acceptance
 
+- 【起手】At the first grid, keep the driver's yellow cap and the diamond on the rear axle in sight. The adjacent kart must still mark the occupied lane.
+- 【回应】Hold a turn and drift. Aim down the gap beside the pack while the first charge fills. Trees, shore buildings and a kart directly behind the player must leave that view clear.
+- 【余韵】Release tier one. Two short ribbons trace the bend behind the wheels as speed rises. Save the three-color fan for tier three. Check the lake glide and wide finish view.
+- On a WebGL2 device that starts at Low with direct colour output, check that an automatic upgrade can raise the resolution mid-race. Enter the next scene to switch to the new post-processing pipeline. Manual quality choices still take effect immediately.
+
 With reduced motion on, a tier-three drift release keeps its timing and short colour streaks, while the speed lines and flashes are put away. The final lap still has to leave the ramp with wings open, and the chase camera keeps its normal field of view. After a real finish, six still paper kites stay over the two shores. A non-finish flies no kites.
 
 When the leading kart legally enters the third lap, the lake ramp, the landing boardwalk and the approach reed flags rise to driving height within 1.15 s. The flight gauge measures afresh from every ramp exit, adding up the metres the kart actually travels in the horizontal plane, and freezes on landing. Eighteen metres before the lip, a pair of hollow diamond markers lights up on the boardwalk, and after leaving the ramp the predicted landing point is corrected with true speed and sideways movement. Holding Q / R, moving the gamepad's right stick or dragging sideways across the timer plate at the top right looks around the pack, and releasing returns to the chase angle.

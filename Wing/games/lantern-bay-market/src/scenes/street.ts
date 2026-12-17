@@ -135,7 +135,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const keeperRoot=game.sprite(undefined,patrons);
   keeperRoot.x=sx+keeperOffsetX;keeperRoot.y=sy+10;
   const keeperPose=game.sprite(undefined,keeperRoot);
-  const keeper=art(wing,keeperPose,data.keeper.slot,0,-23,42,53);
+  const keeper=art(wing,keeperPose,data.keeper.slot,0,-26,46,59);
   // A blue-and-white service plate sits on the keeper's sleeve. The
   // plate travels to the hand-off point before the wrapped parcel moves.
   const tray = game.sprite(g=>{
@@ -172,6 +172,8 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     }
   },scene);
   radiance.visible=false;
+  // Keep the lantern halo on the canvas awning, behind the people it lights.
+  game.toFront(patrons);
   streetLayers.set(game,{fronts:facades,scene,decor,fresh:id=>{
     const anchor=data.street.stalls.find(row=>row.id===id);
     if(!anchor||!state.stalls[id]||game.reducedMotion||wing.settings.values.calm)return;
@@ -244,7 +246,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
         const root=game.sprite(undefined,patrons);
         game.sprite(g=>g.beginFill(0x231f2b,.35).drawEllipse(-9,-2,18,4).endFill(),root);
         const pose=game.sprite(undefined,root);
-        const body=art(wing,pose,data.residents[id].slot,0,-21,29,45);
+        const body=art(wing,pose,data.residents[id].slot,0,-24,33,51);
         const parcel=game.sprite(undefined,root);
         art(wing,parcel,'ui-parcel',0,0,15,15);
         const joy=game.sprite(g=>{
@@ -275,6 +277,9 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
       const notice=guest.stall===aromaStall && phase!=='leaving' && aromaAge<.8
         ? Math.sin(Math.PI*aromaAge/.8)**2 : 0;
       person.pose.y=-motion.lift-notice*4;
+      // Let the parcel catch the eye at the nod without scaling the painted body.
+      const receiving=phase==='leaving'&&!calm?motion.joy:0;
+      person.parcel.scaleX=person.parcel.scaleY=1+.17*receiving;
       person.pose.rotation=motion.angle+notice*motion.facing*5;
       person.parcel.visible=motion.parcelAlpha>0;
       person.parcel.alpha=motion.parcelAlpha;

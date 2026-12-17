@@ -1,10 +1,9 @@
-import { battleMotion } from './motion.ts';
+import { battleMotion, shellFlight } from './motion.ts';
 import {createBoxGeometry3D, createStandardMaterial3D, InstancedMesh3D, Object3D, type PlayThing3D} from '@egret/3d';
 import type {Game,Wing} from './data.ts';
 import type {Run} from './state.ts';
 import type {Content} from './content.ts';
 import type {Fact} from './rules.ts';
-import {shellPosition} from './weapons.ts';
 import {shell as makeShell, frostBolt} from './models.ts';
 
 interface Point3 {x:number;y:number;z:number}
@@ -37,8 +36,8 @@ function arcLayer(g:Game,outer:boolean,capacity:number) {
     }};
 }
 
-export function weaponView(g:Game,w:Wing) {
-    interface ShotView {ball:PlayThing3D; tail:PlayThing3D[]; ring:PlayThing3D[]}
+export function weaponView(g:Game,w:Wing, muzzleAt:(x:number,z:number)=>Point3 | undefined) {
+    interface ShotView {ball:PlayThing3D; tail:PlayThing3D[]; ring:PlayThing3D[]; flight:ReturnType<typeof shellFlight>}
     const shots=new Map<number,ShotView>();
     const arcLifetime=.19;
     const pose=new Object3D();
@@ -158,21 +157,29 @@ export function weaponView(g:Game,w:Wing) {
                     return flare;
                 });
                 ball.scale=1.28;
-                if(!motion.still)g.burst(s.x,2.12,s.z,{color:0xffdc94,count:7});
+                const flight = shellFlight(s,muzzleAt(s.x,s.z),motion.still);
+                const flash = flight.flash;
+                if (flash) g.burst(flash.x,flash.y,flash.z,{color:0xffdc94,count:5});
                 const ring=Array.from({length:12},(_,i)=>{
-                    const a=i*Math.PI/6, b=stroke(.055,0xffb253);
+                    // Copper reads against sunlit paving where additive yellow washes out.
+                    const a=i*Math.PI/6, b=stroke(.085,i%3===0 ? 0xb4421c : 0xff8626);
                     b.x=s.endX+s.radius*Math.cos(a); b.y=.21; b.z=s.endZ+s.radius*Math.sin(a);
-                    b.glow=.20;b.scaleZ=s.radius*.32;b.rotationY=-a*180/Math.PI;b.opacity=.82;return b;
+                    b.glow=0; b.rotationY=-a*180/Math.PI; b.opacity=.87;
+                    return b;
                 });
-                view={ball,tail,ring};shots.set(s.id,view);
+                view={ball,tail,ring,flight};shots.set(s.id,view);
             }
             const height=w.tune('shellArc', content.tuning.shellArc),span=w.tune('shellTrail', content.tuning.shellTrail);
-            const head=shellPosition(s,s.age,height);
+            const {flight}=view;
+            view.ball.visible=s.age>=flight.visibleFrom;
+            const head=flight.point(s.age,height);
             view.ball.x=head.x;view.ball.y=head.y;view.ball.z=head.z;view.ball.rotationX=motion.still?0:s.age*430;
-            view.ring.forEach(b=>b.opacity=.48+.45*(s.age/s.flight)**2);
+            const closing = motion.still ? 1 : (s.age / s.flight) ** 2;
+            view.ring.forEach((b,i) => b.scaleZ = s.radius * (i%3===0 ? .40 : .16 + .22 * closing));
             view.tail.forEach((b,i)=>{
-                const end=s.age-span*(6-i)/7;b.visible=motion.shellTrail && end>0;
-                if(b.visible)stretch(b,shellPosition(s,end-span/7,height),shellPosition(s,end,height));
+                const end=s.age-span*(6-i)/7;
+                b.visible=motion.shellTrail && end>flight.visibleFrom;
+                if(b.visible)stretch(b,flight.point(end-span/7,height),flight.point(end,height));
             });
         }
         for(const [id,view] of shots)if(!run.shells.some(s=>s.id===id)){
@@ -181,8 +188,7 @@ export function weaponView(g:Game,w:Wing) {
             for(const segment of view.tail)releaseStrip(segment);
             for(const mark of view.ring){
                 if(!impact || motion.still){releaseStrip(mark);continue;}
-                const x=impact.x!+(mark.x-impact.x!)*1.22,z=impact.z!+(mark.z-impact.z!)*1.22;
-                g.tween(mark).to({x,z,opacity:0},.22,'quadOut').call(()=>releaseStrip(mark));
+                g.tween(mark).to({scaleZ:.02,opacity:0},.20,'quadOut').call(()=>releaseStrip(mark));
             }
             shots.delete(id);
         }
@@ -195,8 +201,8 @@ export function weaponView(g:Game,w:Wing) {
                 else heal(e,targetY);
             }
             if(e.kind==='impact'){
-                g.burst(e.x!,.40,e.z!,{color:0xffa247,count:motion.still?2:15});
-                if(!w.settings.values.calm && !g.reducedMotion)g.shake(.13,.11);
+                g.burst(e.x!,.40,e.z!,{color:0xffa247,count:motion.still?2:7});
+                if(!motion.still)g.shake(.065,.09);
             }
         }
     };

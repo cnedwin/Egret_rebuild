@@ -31,6 +31,8 @@ import {
   designSummary,
   designTaskSection,
   firstShotBrief,
+  playerMoments,
+  missingMoments,
   undrawnArt,
   undrawnArtPrompt
 } from './game-design.mjs';
@@ -41,6 +43,7 @@ import {
   readRecheck,
   readReview,
   recheckPrompt,
+  recheckPictures,
   REVIEW_POLISHES,
   reviewPictures,
   reviewPrompt,
@@ -2770,7 +2773,7 @@ export async function runStudio({
     }));
     throwIfStopped();
     linkVisualRetest(seen, previousCapture);
-    if (seen?.shots?.length) previousCapture = seen;
+    previousCapture = seen?.shots?.length && !seen.skipped ? seen : undefined;
     return seen;
   };
   const engineCheck = () =>
@@ -2884,6 +2887,8 @@ export async function runStudio({
   const planned = edit ? null : readStudioPlan(dir);
   const unwritten = planned ? designProblems(dir, planned) : [];
   if (unwritten.length) {
+    const missing = missingMoments(dir);
+    if (missing) unwritten.push(missing);
     report('plan', `📝 设计文档还缺 ${unwritten.length} 处，正在请 AI 补全…`);
     await turn(designPrompt(unwritten), { phase: 'plan', step: 'design.md' });
   }
@@ -2891,6 +2896,7 @@ export async function runStudio({
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
   // Wing checks the code and looks at the game, and the next milestone brings what it saw.
   const plan = edit ? null : readStudioPlan(dir);
+  const plannedMoments = plan ? playerMoments(dir) : '';
   // How many milestones are built now: all of them, or the core alone with the rest left for the creator to ask for.
   const now = plan ? Math.max(1, Math.min(through, plan.milestones.length)) : 0;
   // The milestones built so far as a playtest judges them: `count` while none failed, else the titles of those built.
@@ -2932,7 +2938,7 @@ export async function runStudio({
           through: now,
           journal: fresh,
           retry,
-          shot: index === 0 ? firstShotBrief(dir) : ''
+          shot: index === 0 ? [firstShotBrief(dir), missingMoments(dir)].filter(Boolean).join('\n') : ''
         });
       let answer = await turn(buildPrompt(), {
         creative: index === 0,
@@ -3130,11 +3136,13 @@ export async function runStudio({
   const lastSeen = currentPlay();
   if (review && lastSeen && (!edit || writeTests)) {
     report('review', '🧐 正在请一位没有参与制作的独立评审试玩这一版并挑问题…');
-    const shown = seen => {
-      const pictures = reviewPictures(seen);
+    const shown = pictures => {
+      const files = pictures.map(shot =>
+        pictureForAgent(shot.file, dir, { refresh: Boolean(shot.reference || shot.visual?.digest) })
+      );
       return {
-        names: agentNames(pictures.map(shot => shot.file)),
-        images: SEEING_AGENTS.includes(kind) ? pictures.map(shot => pictureForAgent(shot.file, dir)) : []
+        names: files.map(file => path.relative(dir, file).split(path.sep).join('/')),
+        images: SEEING_AGENTS.includes(kind) ? files : []
       };
     };
     // The reviewer's turns end in time, as the builder's do.
@@ -3146,16 +3154,22 @@ export async function runStudio({
       if (answer?.ran) worked.push({ phase: 'review', ...answer.ran });
       return answer;
     };
-    const first = shown(lastSeen);
+    // Keep the original player intent through both repairs, even if a builder edits the design.
+    const moments = plannedMoments || playerMoments(dir);
+    const firstPictures = reviewPictures(lastSeen, moments);
+    const first = shown(firstPictures);
     const findings = [
       ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
         item => `Not yet ready for players: ${item.label} (${item.saw}).`
       ),
       ...journeyLines(lastSeen.journey).slice(1)
     ];
-    const asked = await reviewTurn(reviewPrompt({ seen: lastSeen, findings, names: first.names }), {
-      images: first.images
-    });
+    const asked = await reviewTurn(
+      reviewPrompt({ seen: lastSeen, findings, names: first.names, moments, pictures: firstPictures }),
+      {
+        images: first.images
+      }
+    );
     throwIfStopped();
     reviewed = asked?.ok ? (readReview(asked.text) ?? { verdict: '', issues: [], unread: true }) : null;
     let serious = seriousIssues(reviewed);
@@ -3168,14 +3182,20 @@ export async function runStudio({
       );
       const before = workFingerprint(dir);
       // Each polish is a session of its own, which its checks continue.
-      const polished = await turn(polishPrompt(serious, { again: pass > 0 }), {
-        guidePhase: 'delivery',
-        phase: 'build',
-        begin: true,
-        step: `polish ${pass + 1}`
-      });
+      const priorFixes = reviewed.recheck?.fixed || [];
+      const protectedFixes = priorFixes.filter(issue => issue.keep);
+      const polished = await turn(
+        polishPrompt(serious, { again: pass > 0, protectedCues: protectedFixes.map(issue => issue.keep) }),
+        {
+          guidePhase: 'delivery',
+          phase: 'build',
+          begin: true,
+          step: `polish ${pass + 1}`
+        }
+      );
       if (workFingerprint(dir) === before) break;
       if (!polished.ok) return { ok: false, error: '打磨未完成，请核对改动后重试。' };
+      const priorBuild = currentPlay();
       const previousCheck = reviewed.recheck;
       delete reviewed.recheck;
       reviewed.polished = pass + 1;
@@ -3186,17 +3206,23 @@ export async function runStudio({
       const seen = await replay('🔁 正在试玩按评审打磨后的版本…', '✅ 打磨后的版本已再试玩一次');
       if (!seen) break;
       report('review', '🔎 正在请评审复核打磨后的版本…');
-      const again = shown(seen);
-      const checked = await reviewTurn(recheckPrompt({ issues: serious, seen, names: again.names, said }), {
-        images: again.images
-      });
+      // Append protected fixes so open issues keep their numbers. A regression can be reopened.
+      const recheckIssues = [...serious, ...protectedFixes];
+      const pictures = recheckPictures(seen, priorBuild, moments);
+      const again = shown(pictures);
+      const checked = await reviewTurn(
+        recheckPrompt({ issues: recheckIssues, seen, names: again.names, said, moments, pictures }),
+        {
+          images: again.images
+        }
+      );
       throwIfStopped();
-      const recheck = checked?.ok ? readRecheck(checked.text, serious) : null;
+      const recheck = checked?.ok ? readRecheck(checked.text, recheckIssues) : null;
       if (!recheck) break;
       // What the re-checks found, together: every issue fixed so far, and what the last one left.
       reviewed.recheck = {
         ...recheck,
-        fixed: [...(previousCheck?.fixed ?? []), ...recheck.fixed],
+        fixed: [...priorFixes.filter(issue => !issue.keep), ...recheck.fixed],
         unsure: [...(previousCheck?.unsure ?? []), ...recheck.unsure]
       };
       serious = [...recheck.open, ...recheck.fresh];
