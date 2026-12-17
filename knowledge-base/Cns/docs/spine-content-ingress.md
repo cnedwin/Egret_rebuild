@@ -157,7 +157,7 @@ displayScope.dispose(); // The independent player remains available.
 
 自动排队的后继动画（省略 `delaySeconds` 或设为零）按有限前驱的总时长减去后继混合时长确定衔接点，下限为零。如果前驱已超过总时长，则使用当前轨道时间。正延迟保持原有显式起始位置语义，可以有意中断有限播放。边界采样会激活后继并继续应用 tick 的剩余时间，不丢弃余量，也不在每次重复时重建轨道。混合、共享皮肤及独立实例归属仍沿用 Core／Engine 路径。
 
-Tick／倍率准入和 `maxSegments` 保留既有时间上限：缩放后的 delta 必须在变更前满足 `maxSegments / 60` 秒。有限循环及队列边界可增加每段不超过 1/60 秒的细分。每次 advance 的独立硬上限为 `maxEvents + 128 + maxSegments + 1` 次采样，包括零时间队列转移。无法表示的正细分或超出该上限会在 `SPINE_INSTANCE_ADVANCE_FAILED` 内报告 `SPINE_INSTANCE_PLAYBACK_STEP_LIMIT`：实例进入 faulted，抑制未提交事件并保留上次已提交快照。事件溢出沿用独立事件预算及故障语义。这些是工作量边界，不是耗时结果。累计浮点舍入界内的终点尾差不会开始新的一轮。
+Tick／倍率准入和 `maxSegments` 保留既有时间上限：缩放后的 delta 必须在变更前满足 `maxSegments / 60` 秒。有限循环及队列边界可增加每段不超过 1/60 秒的细分。只有 Core 仍在推进的条目才设置这类边界：正被混出的条目在其混入目标完成自身混合后即停止推进，此后它的下一个循环终点不再产生细分。每次 advance 的独立硬上限为 `maxEvents + 128 + maxSegments + 1` 次采样，包括零时间队列转移。无法表示的正细分或超出该上限会在 `SPINE_INSTANCE_ADVANCE_FAILED` 内报告 `SPINE_INSTANCE_PLAYBACK_STEP_LIMIT`：实例进入 faulted，抑制未提交事件并保留上次已提交快照。事件溢出沿用独立事件预算及故障语义。这些是工作量边界，不是耗时结果。累计浮点舍入界内的终点尾差不会开始新的一轮。
 
 适配器在私有版本边界内使用固定 Core 4.3.13 条目的普通 `loop`、`delay`、时间字段及 `setAnimationLast` 方法。不替换上游方法、原型、共享 setup 对象或其他实例。只有在发布上一轮终点并进入下一轮已准入有限播放时，才重置局部已消费事件游标；不重放已交付事件。语义仍先于几何提交：渲染拒绝保留旧视觉，交付已提交的完成事件，报告 `SPINE_INSTANCE_RENDER_FAILED`，播放器仍可继续使用。
 

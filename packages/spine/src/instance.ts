@@ -591,7 +591,11 @@ export function createSpineInstance(asset: SpineAsset, scope: Scope, options?: S
       let step = Math.min(1 / 60, remaining);
       for (const entry of active()) {
         const policy = playback.get(entry);
-        if (policy?.finite && policy.completed < policy.plays! && policy.duration > 0) {
+        // Core does not advance an entry being mixed out while the entry it mixes into has applied and finished its
+        // own mix. Until that changes the entry's boundary is out of reach and must not shorten every step.
+        const into = entry.mixingTo,
+          frozen = into !== null && into.nextTrackLast !== -1 && into.mixTime >= into.mixDuration;
+        if (!frozen && policy?.finite && policy.completed < policy.plays! && policy.duration > 0) {
           const until = Math.max(0, entry.delay) + policy.nextBoundary - entry.trackTime;
           if (until > 0) step = Math.min(step, until);
         }
