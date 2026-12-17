@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/cli/egret-migrate-bones-material.test.mjs",
+      "originRole": "First-party Migrate material and atlas edge controls with synthetic RGBA data and a public Engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-page-background.test.mjs",
+      "originRole": "First-party Migrate solid backdrop conversion and launch controls with synthetic projects. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-srgb-filter.test.mjs",
+      "originRole": "First-party public shared material filter and mipmap compatibility checks. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/migrate-bones-fidelity.json",
+      "originRole": "First-party bilingual change entry for browser migration compositing and material filtering. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -9,6 +9,51 @@ import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { planLegacyResourceManifestConversion } from '../../packages/project/dist/legacy-res-plan.js';
 import { logicalPath } from '../lib/file-identity.mjs';
 
+// The classic player interpolates one texel across the trim edge. Prove this safe on
+// the normalized PNG at conversion time, without copying a texture in the browser.
+export function paddedBonePage({ width, height, regions }, bytes) {
+  if (!regions.length || regions.length > 1024 || width * height > 4194304) return;
+  const bounds = [],
+    edges = [];
+  let taps = 0;
+  for (const {
+    rect: { x, y, width: w, height: h },
+    rotated
+  } of regions) {
+    if (
+      rotated ||
+      ![x, y, w, h].every(Number.isSafeInteger) ||
+      x < 1 ||
+      y < 1 ||
+      w < 1 ||
+      h < 1 ||
+      x + w >= width ||
+      y + h >= height
+    )
+      return;
+    taps += 2 * (w + h) + 4;
+    if (taps > 1048576) return;
+    bounds.push([x, y, w, h]);
+    // Expand each rectangle to the right and down. A shared empty row or column is enough.
+    edges.push([x, 1, y, y + h], [x + w + 1, 0, y, y + h]);
+  }
+  const occupied = new Uint8Array(height);
+  for (const [, enter, first, last] of edges.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    for (let y = first; y <= last; y++) {
+      if (enter && occupied[y]) return;
+      occupied[y] = enter;
+    }
+  }
+  if (bytes.length < 24 || bytes.readUInt32BE(16) !== width || bytes.readUInt32BE(20) !== height) return;
+  const { data } = PNG.sync.read(bytes);
+  const alpha = (x, y) => data[4 * (y * width + x) + 3];
+  for (const [x, y, w, h] of bounds) {
+    for (let i = x - 1; i <= x + w; i++) if (alpha(i, y - 1) || alpha(i, y + h)) return;
+    for (let j = y; j < y + h; j++) if (alpha(x - 1, j) || alpha(x + w, j)) return;
+  }
+  return bounds;
+}
+
 function refused(message, details) {
   throw Object.assign(new Error(message), { code: 'MIGRATE_RES_UNSUPPORTED', details });
 }

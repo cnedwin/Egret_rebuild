@@ -169,7 +169,7 @@ fn sampled(input: VertexOutput) -> vec4<f32> {
     let extent = vec2<f32>(input.logicalTrim.xy);
     // Clamp only after fragment interpolation, before any integer conversion.
     let q = ${repeat ? 'regionCoordinate(uv, extent)' : 'clamp(uv * extent, vec2<f32>(0.0), extent)'};
-    if (draw.samplerPolicy.z == 0u) { return regionTap(vec2<i32>(floor(q)), input); }
+    if (draw.samplerPolicy.z != 1u) { return regionTap(vec2<i32>(floor(q)), input); }
 ${
   repeat
     ? `    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
@@ -246,13 +246,40 @@ fn mipmapped(top: vec4<f32>, input: VertexOutput, rho: f32) -> vec4<f32> {
     if (level >= deepest || blend == 0.0) { return near; }
     return mix(near, atLevel(input, level + 1), blend);
 }
+// Reuse the nearest address/trim path for policy 2. A zero-alpha texel contributes no colour.
+fn sampleCodes(input: VertexOutput, texels: vec2<f32>, extent: vec2<f32>) -> vec4<f32> {
+    let shifted = texels - vec2<f32>(0.5);
+    let first = floor(shifted) + vec2<f32>(0.5);
+    let weight = fract(shifted);
+    var total = vec4<f32>(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        let offset = vec2<f32>(f32(i & 1u), f32(i >> 1u));
+        var corner = input;
+        corner.uv = (first + offset) / extent;
+        let tap = sampled(corner);
+        if (tap.a > 0.0) {
+            let light = clamp(tap.rgb / tap.a, vec3<f32>(0.0), vec3<f32>(1.0));
+            let code = select(12.92 * light, 1.055 * pow(light, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055),
+                light > vec3<f32>(0.0031308));
+            let w = mix(vec2<f32>(1.0) - weight, weight, offset);
+            total += vec4<f32>(code, 1.0) * (tap.a * w.x * w.y);
+        }
+    }
+    if (total.a == 0.0) { return vec4<f32>(0.0); }
+    let code = total.rgb / total.a;
+    let light = select(code / 12.92, pow((code + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)),
+        code > vec3<f32>(0.04045));
+    return vec4<f32>(light * total.a, total.a);
+}
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
     // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.
     var extent = vec2<f32>(input.logicalTrim.xy);
     if (draw.domain.w == 1u) { extent = vec2<f32>(input.page.yz); }
     let texels = input.uv * extent;
     let rho = max(length(dpdx(texels)), length(dpdy(texels)));
-    var value = sampled(input);
+    var value: vec4<f32>;
+    if (draw.samplerPolicy.z == 2u) { value = sampleCodes(input, texels, extent); }
+    else { value = sampled(input); }
     if (draw.domain.x == 1u) { value = mipmapped(value, input, rho); }
     return finished(tint(value, input.light, input.dark, input.opacity));
 }

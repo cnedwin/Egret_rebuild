@@ -4,7 +4,7 @@ declare const sharedMaterial2DBrand: unique symbol;
 
 type Blend = 'normal' | 'add-accumulate' | 'add-preserve' | 'multiply-factor' | 'screen' | 'erase';
 type Domain = 'page' | 'region';
-type Filter = 'nearest' | 'linear';
+type Filter = 'nearest' | 'linear' | 'linear-srgb';
 type Address = 'clamp-to-edge' | 'repeat' | 'mirror-repeat';
 type Isolation = 'bounded' | 'strict';
 /** `linear` samples a texture drawn smaller than it is from its smaller copies, blended between the two nearest. */
@@ -16,6 +16,7 @@ export interface SharedMaterialInput2D {
   readonly dark?: readonly number[] | undefined;
   readonly blend?: Blend | undefined;
   readonly samplingDomain?: Domain | undefined;
+  /** 'linear' interpolates light. 'linear-srgb' interpolates premultiplied sRGB codes at level zero before tint. */
   readonly filter?: Filter | undefined;
   /**
    * What is read across, past the edge of what is sampled: its edge held (the default), the image repeated, or, for a
@@ -110,7 +111,8 @@ function color(source: readonly unknown[], length: number): readonly number[] {
   return freeze(result);
 }
 function filter(value: unknown): Filter {
-  if (value !== 'nearest' && value !== 'linear') throw new TypeFault('Shared material option is unsupported');
+  if (value !== 'nearest' && value !== 'linear' && value !== 'linear-srgb')
+    throw new TypeFault('Shared material option is unsupported');
   return value;
 }
 function address(value: unknown): Address {

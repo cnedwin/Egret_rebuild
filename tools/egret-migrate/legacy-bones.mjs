@@ -391,8 +391,71 @@ export function createLegacyBones({
   getTexture,
   LegacyEvent,
   Container = sdk.DisplayObjectContainer,
-  rigs
+  rigs,
+  pixelArt = false,
+  codeFilter = false,
+  matchesPage
 }) {
+  // A released 7.2.x SDK can smooth a slot even when it has no code-space filter.
+  // Shared SDK support alone cannot establish that a native frame encoder accepts it.
+  let smoothFilter = codeFilter ? undefined : 'linear';
+  const neutralMaterials = new Map();
+  function material(slot, tint, domain, smoothing) {
+    if (smoothing && !smoothFilter) {
+      try {
+        smoothFilter =
+          sdk.createSharedMaterial2D({ filter: 'linear-srgb' }).filter === 'linear-srgb' ? 'linear-srgb' : 'linear';
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        smoothFilter = 'linear';
+      }
+    }
+    const filter = smoothing ? smoothFilter : 'nearest';
+    const blend = materialBlendMap[slot.blendMode ?? 'normal'];
+    const samplingDomain = smoothing ? domain : 'region';
+    if (tint)
+      return sdk.createSharedMaterial2D({
+        light: [tint[0], tint[1], tint[2], 1],
+        dark: [tint[3], tint[4], tint[5]],
+        blend,
+        samplingDomain,
+        filter
+      });
+    const key = blend + '/' + samplingDomain + '/' + filter;
+    if (!neutralMaterials.has(key))
+      neutralMaterials.set(key, sdk.createSharedMaterial2D({ blend, samplingDomain, filter }));
+    return neutralMaterials.get(key);
+  }
+
+  function applyMaterial(state, slot, node, tint, inherited) {
+    if (!sdk.createSharedMaterial2D) return;
+    const inherit = inherited && !tint && (!slot.blendMode || slot.blendMode === 'normal');
+    if (
+      state.inherit !== inherit ||
+      state.active !== node ||
+      (state.tint !== tint && (!state.tint || !tint || tint.some((v, i) => v !== state.tint[i])))
+    ) {
+      node.sharedMaterial = inherit ? null : material(slot, tint, state.domain, state.smoothing);
+      state.inherit = inherit;
+      state.tint = tint;
+    }
+  }
+
+  function bindSmoothing(node, state, slot) {
+    Object.defineProperty(node, 'smoothing', {
+      configurable: true,
+      get: () => state.smoothing,
+      set(value) {
+        const next = Boolean(value);
+        if (state.smoothing === next) return;
+        state.smoothing = next;
+        const active = state.active;
+        if (active && !active.isDisposed && !state.inherit)
+          active.sharedMaterial = material(slot, state.tint, state.domain, next);
+      }
+    });
+  }
+
   const playback = new WeakMap();
   const leaseFor = getTexture;
   const activeArmatures = new Set();
@@ -448,7 +511,7 @@ export function createLegacyBones({
     #emitBoneEvent;
     #fireFrameEventsBetween;
 
-    constructor(armature, lease, atlas) {
+    constructor(armature, lease, atlas, domain) {
       super();
       this.#armature = armature;
       this.name = armature.name;
@@ -481,13 +544,9 @@ export function createLegacyBones({
           bitmap.name = slot.name;
           if (slot.blendMode) bitmap.blendMode = slot.blendMode;
           bitmap.touchEnabled = false;
-          this.#bitmaps.push({
-            bitmap,
-            attachment: undefined,
-            rotatedNode: undefined,
-            customNode: undefined,
-            tintKey: ''
-          });
+          const state = { bitmap, domain, smoothing: !pixelArt };
+          if (sdk.createSharedMaterial2D) bindSmoothing(bitmap, state, slot);
+          this.#bitmaps.push(state);
           this.addChild(bitmap);
           const self = this;
           this.#slotHandles.set(
@@ -505,12 +564,14 @@ export function createLegacyBones({
                 self.#publish(armature);
               },
               get display() {
-                return self.#slotOverrides.get(idx)?.customDisplay ?? self.#bitmaps[idx].bitmap;
+                return self.#slotOverrides.get(idx)?.customDisplay ?? state.active ?? bitmap;
               },
               set display(node) {
                 const entry = self.#slotOverrides.get(idx) ?? {};
-                if (node == null) entry.displayIndex = -1;
-                else entry.customDisplay = node;
+                if (node == null) {
+                  entry.displayIndex = -1;
+                  delete entry.customDisplay;
+                } else entry.customDisplay = node;
                 self.#slotOverrides.set(idx, entry);
                 self.#publish(armature);
               },
@@ -739,6 +800,39 @@ export function createLegacyBones({
       }
     }
 
+    #hasMaterial() {
+      for (let node = this; node; node = node.parent) if (node.sharedMaterial) return true;
+      return false;
+    }
+
+    // A paused display has no clock tick to refresh plain slots. Only update the
+    // material, leaving its sampled transforms, custom displays and events alone.
+    #refreshMaterials() {
+      const inherited = this.#hasMaterial();
+      for (const [index, state] of this.#bitmaps.entries()) {
+        if (state.active && !state.active.isDisposed)
+          applyMaterial(state, this.#armature.slots[index], state.active, state.tint, inherited);
+      }
+    }
+
+    get sharedMaterial() {
+      return super.sharedMaterial;
+    }
+
+    set sharedMaterial(value) {
+      super.sharedMaterial = value;
+      this.#refreshMaterials();
+    }
+
+    get blendMode() {
+      return super.blendMode;
+    }
+
+    set blendMode(value) {
+      super.blendMode = value;
+      this.#refreshMaterials();
+    }
+
     _advanceBoneTick(tick) {
       if (!this.#playing) {
         activeArmatures.delete(this);
@@ -815,6 +909,8 @@ export function createLegacyBones({
         sampled
       );
       this.#boneWorlds = world;
+      // A plain slot must still inherit a material authored on the armature or its parent.
+      const inherited = this.#hasMaterial();
       for (const [index, value] of slotPoses.entries()) {
         const state = this.#bitmaps[index];
         const slot = armature.slots[index];
@@ -856,6 +952,7 @@ export function createLegacyBones({
             state.rotatedNode?.dispose();
             state.rotatedNode = this.#rotatedSheet.createBitmap(value.attachment.name);
             state.rotatedNode.touchEnabled = false;
+            if (sdk.createSharedMaterial2D) bindSmoothing(state.rotatedNode, state, slot);
             if (slot.blendMode) state.rotatedNode.blendMode = slot.blendMode;
             this.addChildAt(state.rotatedNode, this.getChildIndex(baseBitmap) + 1);
           }
@@ -875,22 +972,10 @@ export function createLegacyBones({
         targetNode.alpha = value.alpha;
         const [rM, gM, bM, rO, gO, bO] = value.tint;
         const isNeutralTint = rM === 1 && gM === 1 && bM === 1 && rO === 0 && gO === 0 && bO === 0;
-        const nextTintKey = isNeutralTint ? '' : value.tint.map(n => n.toFixed(4)).join(',');
-        if (nextTintKey !== state.tintKey && sdk.createSharedMaterial2D) {
-          state.tintKey = nextTintKey;
-          if (isNeutralTint) {
-            targetNode.sharedMaterial = null;
-            if (slot.blendMode) targetNode.blendMode = slot.blendMode;
-          } else {
-            targetNode.sharedMaterial = sdk.createSharedMaterial2D({
-              light: [rM, gM, bM, 1],
-              dark: [rO, gO, bO],
-              blend: materialBlendMap[slot.blendMode ?? 'normal'] ?? 'normal',
-              samplingDomain: 'page',
-              filter: 'linear'
-            });
-          }
-        }
+        // A rotated frame can replace the bitmap without changing any colour channel.
+        const tint = isNeutralTint ? undefined : value.tint;
+        applyMaterial(state, slot, targetNode, tint, inherited);
+        state.active = targetNode;
         targetNode.visible = true;
       }
       if (!this.isDisposed && (this.hitArea === undefined || this.hitArea === this.#autoHitArea)) {
@@ -1007,7 +1092,26 @@ export function createLegacyBones({
       const prior = this.#atlases.get(key);
       if (prior && (prior.lease !== lease || JSON.stringify(prior.atlas) !== JSON.stringify(atlas)))
         refuse('Atlas alias already refers to different content.');
-      if (!prior) this.#atlases.set(key, { atlas, lease });
+      if (!prior) {
+        const pad = atlas.paddedPage;
+        const page =
+          typeof pad?.texture === 'string' &&
+          matchesPage?.(texture, pad.texture) &&
+          Array.isArray(pad.bounds) &&
+          pad.bounds.length === atlas.regions.length &&
+          atlas.regions.every(({ rotated, rect }, i) => {
+            const b = pad.bounds[i];
+            return (
+              !rotated &&
+              Array.isArray(b) &&
+              b[0] === rect.x &&
+              b[1] === rect.y &&
+              b[2] === rect.width &&
+              b[3] === rect.height
+            );
+          });
+        this.#atlases.set(key, { atlas, lease, domain: page ? 'page' : 'region' });
+      }
       return Object.freeze({ name: key });
     }
 
@@ -1025,7 +1129,8 @@ export function createLegacyBones({
       return new ArmatureDisplay(
         selected.armatures.find(armature => armature.name === armatureName),
         atlas.lease,
-        selected.atlas
+        selected.atlas,
+        atlas.domain
       );
     }
   }

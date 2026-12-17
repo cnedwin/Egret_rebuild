@@ -68,6 +68,32 @@ const POSITION = `    // Prepared positions use top-left backing pixels; the GL 
     vertexDark = dark;
     drawOpacity = slotOpacity.y;
 `;
+// Policy 2 uses the same nearest tap as policy 0. This keeps trim, atlas rotation and addressing
+// identical on exact and hardware pages. Interpolate codes only here, before ordinary light-space tint.
+const codeFilter = (hardware: boolean): string => `vec4 sampleCodes(vec2 texels, vec2 extent) {
+    vec2 shifted = texels - vec2(0.5);
+    vec2 first = floor(shifted) + vec2(0.5);
+    vec2 weight = fract(shifted);
+    vec4 total = vec4(0.0);
+    for (int i = 0; i < 4; ++i) {
+        vec2 offset = vec2(i & 1, i >> 1);
+        vec2 uv = (first + offset) / extent;
+        vec4 tap = ${hardware ? 'hardwareSampled(uv, 0.0)' : 'sampled(uv)'};
+        if (tap.a > 0.0) {
+            vec3 light = clamp(tap.rgb / tap.a, vec3(0.0), vec3(1.0));
+            vec3 code = mix(12.92 * light, 1.055 * pow(light, vec3(1.0 / 2.4)) - vec3(0.055),
+                greaterThan(light, vec3(0.0031308)));
+            vec2 w = mix(vec2(1.0) - weight, weight, offset);
+            total += vec4(code, 1.0) * (tap.a * w.x * w.y);
+        }
+    }
+    if (total.a == 0.0) { return vec4(0.0); }
+    vec3 code = total.rgb / total.a;
+    vec3 light = mix(code / 12.92, pow((code + vec3(0.055)) / 1.055, vec3(2.4)),
+        greaterThan(code, vec3(0.04045)));
+    return vec4(light * total.a, total.a);
+}
+`;
 const TINTED = `vec4 tinted(vec4 value) {
     float a = clamp(value.a, 0.0, 1.0);
     // A numerical guard after sampling, never a per-tap recipe change.
@@ -400,14 +426,14 @@ ${
     ? [
         '    vec2 q = regionCoordinate(coordinate, extent);',
         '    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.',
-        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {'
+        '    if (samplerPolicy.z != 1u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {'
       ].join('\n')
     : [
         '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);',
-        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u) {'
+        '    if (samplerPolicy.z != 1u || samplerPolicy.w == 1u) {'
       ].join('\n')
 }
-        bool linear = samplerPolicy.z != 0u;
+        bool linear = samplerPolicy.z == 1u;
         return regionTaps(linear ? q - vec2(0.5) : q, linear);
     }
     vec2 r = clamp(q, vec2(0.5), extent - vec2(0.5));
@@ -428,6 +454,7 @@ ${
 }
 
 ${mipmapped(repeat)}
+${codeFilter(false)}
 ${TINTED}
 ${finished(srgb)}
 void main() {
@@ -435,7 +462,7 @@ void main() {
     vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);
     vec2 texels = vertexUV * extent;
     float rho = max(length(dFdx(texels)), length(dFdy(texels)));
-    vec4 value = sampled(vertexUV);
+    vec4 value = samplerPolicy.z == 2u ? sampleCodes(texels, extent) : sampled(vertexUV);
     if (domain.x == 1u) { value = mipmapped(value, vertexUV, rho); }
     fragmentColor = finished(tinted(value));
 }
@@ -565,7 +592,7 @@ ${
       ].join('\n')
     : '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);'
 }
-    if (samplerPolicy.z == 0u) {
+    if (samplerPolicy.z != 1u) {
         vec2 index = clamp(floor(q), vec2(0.0), extent - vec2(1.0));
         vec2 local = index - vec2(logicalTrim.zw);
         vec2 size = vec2(contentOrigin.xy);
@@ -593,13 +620,15 @@ ${
     return mix(near, hardwareLinearRegion(q, extent, float(1 << (level + 1)), float(level + 1)), blend);
 }
 
+${codeFilter(true)}
 ${TINTED}
 ${finished(srgb)}
 void main() {
     vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);
     vec2 texels = vertexUV * extent;
     float rho = max(length(dFdx(texels)), length(dFdy(texels)));
-    fragmentColor = finished(tinted(hardwareSampled(vertexUV, rho)));
+    vec4 value = samplerPolicy.z == 2u ? sampleCodes(texels, extent) : hardwareSampled(vertexUV, rho);
+    fragmentColor = finished(tinted(value));
 }
 `;
 
