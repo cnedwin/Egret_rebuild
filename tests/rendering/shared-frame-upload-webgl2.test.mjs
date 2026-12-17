@@ -1156,3 +1156,30 @@ test('SharedFrame2D timing is disabled by default', async () =>
     await f.host.whenIdle();
     assert.equal(f.host.getSharedFrameTiming(), null);
   }));
+
+test('WebGL2 keeps blend factors for consecutive batches only within a draw record', async () =>
+  hosted(async f => {
+    const layers = [];
+    for (const blend of ['normal', 'add', 'normal']) {
+      const layer = f.scope.use(new egret.Sprite());
+      layer.blendMode = blend;
+      layer.graphics.beginFill(0xffffff).drawRect(0, 0, 3, 3).endFill();
+      f.engine.stage.addChild(layer);
+      layers.push(layer);
+      await f.images(1, 2, 2);
+    }
+    for (let i = 0; i < 2; i++) {
+      const ticket = f.stage();
+      await ticket.ready;
+      const start = f.ports.events.length;
+      const done = ticket.submit();
+      const calls = f.ports.events.slice(start);
+      await done.completed;
+      const states = calls.filter(row => row[0] === 'blendFuncSeparate');
+      assert.equal(states.length, 3);
+      assert.deepEqual(states[0], states[2]);
+      assert.notDeepEqual(states[0], states[1]);
+      assert.ok(calls.filter(row => row[0] === 'drawArrays').length > states.length);
+      ticket.dispose();
+    }
+  }));

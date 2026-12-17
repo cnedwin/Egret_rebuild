@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-contact-hud-reuse.json",
+      "originRole": "First-party bilingual changelog for World3D contact solving, instance writes, WebGL2 depth reuse and shared overlay preparation. Authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/composeAt3D.ts",
+      "originRole": "First-party internal World3D transform composition into an existing matrix stream at a specified offset. Adapted from the existing Egret matrix implementation with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-physics-linear.test.mjs",
+      "originRole": "First-party public-entry regression tests for linear rigid-body contact solving under isolated and coupled loads. Authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

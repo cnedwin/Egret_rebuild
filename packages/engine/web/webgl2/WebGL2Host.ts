@@ -2227,7 +2227,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     // The page each texture unit after the first holds. A unit keeps its page until a batch needs another there.
     const units: (number | undefined)[] = [];
     const table = arena.regionTable;
+    // Effect passes set their own blend factors. Re-establish them on the first draw after every bind.
+    let lastBlend: Parameters<typeof sharedWebGL2BlendFactors>[0] | undefined;
     const bindDraw = (): void => {
+      lastBlend = undefined;
       program = this.program!;
       bound = -1;
       gl.activeTexture(gl.TEXTURE0);
@@ -2376,8 +2379,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         range.uniformOffset,
         128
       );
-      const blend = sharedWebGL2BlendFactors(material.blend);
-      gl.blendFuncSeparate(...blend);
+      if (lastBlend !== material.blend) {
+        gl.blendFuncSeparate(...sharedWebGL2BlendFactors(material.blend));
+        lastBlend = material.blend;
+      }
       gl.drawArrays(gl.TRIANGLES, range.firstVertex, draw.vertexCount);
       this.frameDrawCalls++;
     };

@@ -630,3 +630,62 @@ test('KEEP K09 a shape mask given back by a disposed node, or disposed under liv
     assert.equal(drawsOf(after, 0x102030)[0], drawsOf(before, 0x102030)[0]);
     both(engine);
   }));
+
+function triangle(width) {
+  return egret.createTexturedGeometry2D({
+    positions: new Float64Array([0, 0, width, 0, 0, 8]),
+    uvs: new Float64Array([0, 0, 1, 0, 0, 1]),
+    lightColors: new Float64Array(12).fill(1),
+    indices: new Uint16Array([0, 1, 2])
+  });
+}
+
+test('KEEP K10 leaf exits and first visible table slots survive hidden meshes and atlas reuse', () =>
+  stage(({ engine, bitmap, add, leases }) => {
+    const a = triangle(8),
+      b = triangle(16);
+    const hidden = add(new egret.Mesh2D(leases[0][1], b), { visible: false });
+    add(new egret.Mesh2D(leases[1][0], a), {
+      renderBoundary: 'isolate',
+      clipRect: { x: 0, y: 0, width: 32, height: 32 }
+    });
+    bitmap(1, 3);
+    bitmap(1, 0);
+    add(new egret.Mesh2D(leases[0][1], b));
+    bitmap(1, 3);
+    bitmap(0, 1);
+    const before = both(engine);
+    assert.deepEqual(
+      before.commands.map(c => c.reason ?? c.kind),
+      ['explicit-enter', 'clip-enter', 'mesh', 'clip-exit', 'explicit-exit', 'image', 'image', 'mesh', 'image', 'image']
+    );
+    assert.deepEqual(
+      before.regions.map(r => r.pageIndex),
+      [0, 0, 1]
+    );
+    const slots = frame => frame.commands.filter(c => c.kind !== 'barrier').map(c => c.regionIndex);
+    assert.deepEqual(slots(before), [0, 1, 0, 2, 1, 2]);
+    assert.equal(before.geometries[0], a);
+    assert.equal(before.geometries[1], b);
+    hidden.visible = true;
+    const after = both(engine);
+    assert.deepEqual(slots(after), [0, 1, 2, 1, 0, 2, 0]);
+    assert.equal(after.geometries[0], b);
+    assert.equal(after.geometries[1], a);
+    hidden.visible = false;
+    assert.deepEqual(both(engine), before);
+  }));
+
+test('KEEP K11 a previous finite transform never admits an overflowing double or an extreme matrix', () =>
+  stage(({ engine, add, leases }) => {
+    const small = add(new egret.Mesh2D(leases[0][7], triangle(8)));
+    const large = add(new egret.Mesh2D(leases[0][7], triangle(Number.MAX_VALUE)));
+    assert.equal(both(engine).commands.length, 2);
+    large.scaleX = 2;
+    assert.equal(both(engine), 'refused:FRAME_TRANSFORM_INVALID');
+    large.scaleX = 1;
+    small.scaleX = Number.MAX_VALUE;
+    assert.equal(both(engine), 'refused:FRAME_TRANSFORM_INVALID');
+    small.scaleX = 1;
+    assert.equal(both(engine).commands.length, 2);
+  }));
