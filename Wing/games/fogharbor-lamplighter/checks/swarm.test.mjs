@@ -164,7 +164,7 @@ test('the lit site catches wings in distance order without moving contacts or sp
   run.time = 1.17;
   f.paint();
   const mesh = f.meshes[0];
-  assert.ok(f.actors[0].scaleX < .8 && f.actors[0].sharedMaterial);
+  assert.ok(f.actors[0].scaleX < 0.8 && f.actors[0].sharedMaterial);
   assert.ok(mesh.geometry.lightColors.every(c => c === 1));
   assert.equal(f.profile.submittedQuads, 6);
 
@@ -205,8 +205,8 @@ test('beacon light leaves entry warnings, damage flashes and the ferry crossing 
   const { run } = f;
   run.litAt = [1, 0, 0];
   run.time = 1.48;
-  run.foes[0].flash = .05;
-  run.foes[1].telegraph = .1;
+  run.foes[0].flash = 0.05;
+  run.foes[1].telegraph = 0.1;
   run.foes[2].x = 355;
   f.paint();
   assert.equal(f.actors[0].sharedMaterial.dark[0], 1);

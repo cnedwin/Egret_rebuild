@@ -229,33 +229,30 @@ test('fixed runtime tick alone cannot pair two different simulation steps or out
 });
 
 // The stage itself must project the replacement, including a model inherited from the slot of its kind.
-test(
-  'a real 3D stage locates a shared replacement inside and outside the camera',
-  {
-    skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
-  },
-  async () => {
-    const { createWingServer } = await import('../server/index.mjs');
-    const { compileParametricModel } = await import('../server/parametric-model.mjs');
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-review-'));
-    const previous = process.env.EGRET_WING_HOME;
-    let app;
-    try {
-      process.env.EGRET_WING_HOME = home;
-      const gamesRoot = path.join(home, 'games');
-      const id = 'portrait';
-      const dir = path.join(gamesRoot, id);
-      fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-      const save = (file, data) => fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
-      save('wing.project.json', { id, title: id, mode: '3d', width: 960, height: 540, revision: 1 });
-      save('slots.json', { slots: [{ id: 'coat', kind: 'model3d', url: '/games-live/portrait/assets/coat.glb' }] });
-      const { glb } = compileParametricModel(
-        JSON.stringify({ parts: [{ shape: 'box', name: 'vest', scale: [1, 2, 1], pos: [0, 0, 0], color: '#dc7756' }] })
-      );
-      fs.writeFileSync(path.join(dir, 'assets', 'coat.glb'), glb);
-      fs.writeFileSync(
-        path.join(dir, 'game.mjs'),
-        `import {wingPlay3d} from '/runtime/wing-sdk.mjs';
+test('a real 3D stage locates a shared replacement inside and outside the camera', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
+}, async () => {
+  const { createWingServer } = await import('../server/index.mjs');
+  const { compileParametricModel } = await import('../server/parametric-model.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-review-'));
+  const previous = process.env.EGRET_WING_HOME;
+  let app;
+  try {
+    process.env.EGRET_WING_HOME = home;
+    const gamesRoot = path.join(home, 'games');
+    const id = 'portrait';
+    const dir = path.join(gamesRoot, id);
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    const save = (file, data) => fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
+    save('wing.project.json', { id, title: id, mode: '3d', width: 960, height: 540, revision: 1 });
+    save('slots.json', { slots: [{ id: 'coat', kind: 'model3d', url: '/games-live/portrait/assets/coat.glb' }] });
+    const { glb } = compileParametricModel(
+      JSON.stringify({ parts: [{ shape: 'box', name: 'vest', scale: [1, 2, 1], pos: [0, 0, 0], color: '#dc7756' }] })
+    );
+    fs.writeFileSync(path.join(dir, 'assets', 'coat.glb'), glb);
+    fs.writeFileSync(
+      path.join(dir, 'game.mjs'),
+      `import {wingPlay3d} from '/runtime/wing-sdk.mjs';
      await wingPlay3d({
        width:960,height:540,setup(game,wing){
          game.box(2,.1,2,0x9caaaf,{x:0,y:-.7,z:0});
@@ -264,32 +261,31 @@ test(
          wing.state({scene:'field'});
        }
      });`
-      );
-      app = await createWingServer({ gamesRoot, port: 0 });
-      const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
-      const { reviewComposition } = await import('../server/playtest.mjs');
-      const capture = suffix =>
-        reviewComposition({
-          url: previewOrigin + '/stage.html?project=' + id + suffix,
-          outDir: home,
-          expectedSlots: ['coat']
-        });
-      const inside = await capture('');
-      assert.deepEqual(inside.ready, ['coat'], inside.skipped);
-      assert.deepEqual(inside.projected, ['coat']);
-      assert.ok(inside.shot.visual.tone);
-      const out = await capture('&outside=1');
-      assert.deepEqual(out.ready, ['coat'], out.skipped);
-      assert.deepEqual(out.projected, []);
-      assert.match(out.shot.says, /hero.*outside/);
-    } finally {
-      await app?.close();
-      if (previous === undefined) delete process.env.EGRET_WING_HOME;
-      else process.env.EGRET_WING_HOME = previous;
-      fs.rmSync(home, { recursive: true, force: true });
-    }
+    );
+    app = await createWingServer({ gamesRoot, port: 0 });
+    const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+    const { reviewComposition } = await import('../server/playtest.mjs');
+    const capture = suffix =>
+      reviewComposition({
+        url: previewOrigin + '/stage.html?project=' + id + suffix,
+        outDir: home,
+        expectedSlots: ['coat']
+      });
+    const inside = await capture('');
+    assert.deepEqual(inside.ready, ['coat'], inside.skipped);
+    assert.deepEqual(inside.projected, ['coat']);
+    assert.ok(inside.shot.visual.tone);
+    const out = await capture('&outside=1');
+    assert.deepEqual(out.ready, ['coat'], out.skipped);
+    assert.deepEqual(out.projected, []);
+    assert.match(out.shot.says, /hero.*outside/);
+  } finally {
+    await app?.close();
+    if (previous === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previous;
+    fs.rmSync(home, { recursive: true, force: true });
   }
-);
+});
 
 function chaseFrames() {
   return [0.1, 0.29, 0.72, 0.95].map((x, at) => {

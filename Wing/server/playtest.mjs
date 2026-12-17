@@ -1562,17 +1562,26 @@ function seenLines(report, { width, height, names }) {
   );
   // A frame can fit the capture limits and still exceed a backend's preparation
   // budget. Keep the original error and point the next edit at the failing stage.
-  const faults = [report.bootError, ...(report.errors || []), report.autoplay?.bootError, ...(report.autoplay?.errors || [])].join('\n');
+  const faults = [
+    report.bootError,
+    ...(report.errors || []),
+    report.autoplay?.bootError,
+    ...(report.autoplay?.errors || [])
+  ].join('\n');
   const captureFailed = /FRAME_BUDGET_EXCEEDED/i.test(faults);
   const preparationFailed = /Geometry preparation budget/i.test(faults);
   if (captureFailed || preparationFailed) {
     lines.push(
       'Isolate the heaviest visible layer in a local run and restore it after measuring. Count repeated decorations, curved strokes and the busiest particle burst. Preserve the subject, collision shapes and controls.',
       ...(preparationFailed
-        ? ['Geometry preparation failed. Even a frame below the triangle cap can fail here. Simplify complex paths and clipping or bake static detail to a shared image.']
+        ? [
+            'Geometry preparation failed. Even a frame below the triangle cap can fail here. Simplify complex paths and clipping or bake static detail to a shared image.'
+          ]
         : []),
       ...(captureFailed
-        ? ['Frame capture failed. Check nodes, commands, materials, distinct meshes and triangles before picking a fix. A static vector still counts each time it is drawn.']
+        ? [
+            'Frame capture failed. Check nodes, commands, materials, distinct meshes and triangles before picking a fix. A static vector still counts each time it is drawn.'
+          ]
         : []),
       'Keep the engine limits. Replay the opening, peak action and restart on the same backend. A successful build alone does not verify a rendered frame.'
     );
