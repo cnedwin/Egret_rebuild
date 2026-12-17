@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/background-layer.md)
 
 Use `@egret/engine/web/background` for an independent Canvas 2D layer that can keep the previous picture visible until a replacement is ready. A map changes when a building moves or a season turns. Actors, input, collision, clocks and saves keep running on the main thread. The layer has no effect on the default engine entry or the resolution of the game.
 
+Wing includes the layer in Studio bundles when the selected engine exports it. Older engines without this entry remain usable for other projects. Select an engine with this entry before using the layer.
+
 ## Move a marker, then prepare dusk
 
 Provide a dedicated `<canvas id="terrain" width="800" height="450"></canvas>` and `<button id="dusk">Dusk</button>`. Use a bundler that resolves the package for **both** modules and emits the worker at the configured URL. A page import map does not resolve a worker's bare imports. Alternatively, use a relative URL to the same built entry in both modules and keep its relative imports. Serve over HTTP with the required module MIME type and a policy permitting the worker. In a single-file build, `--with background` adds these exports; the worker script still belongs to the game.

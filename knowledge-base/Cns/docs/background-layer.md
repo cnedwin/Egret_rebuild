@@ -4,6 +4,8 @@
 
 `@egret/engine/web/background` 适合绘制能在下一张图准备好之前继续显示旧画面的独立 Canvas 2D 图层。例如地图只在建筑移动或换季时更新。角色、输入、碰撞、时钟和存档继续在主线程运行。这一入口不改变引擎默认入口和游戏分辨率。
 
+所选引擎导出此入口时，Wing 会将它打入 Studio 包。未提供该入口的旧引擎仍可用于其他工程。使用后台绘制前，请选择支持此入口的引擎。
+
 ## 先移动标记，再预绘黄昏
 
 准备专用的 `<canvas id="terrain" width="800" height="450"></canvas>` 与 `<button id="dusk">黄昏</button>`。请让打包器为**页面与 Worker 两个模块**解析包名，并将 Worker 输出到配置的 URL。页面的 import map 无法替 Worker 解析裸包名。也可以把两处导入都换成指向同一已构建入口的相对 URL，并保留它的相对依赖。通过 HTTP 提供正确的模块 MIME 类型，允许策略加载 Worker。单文件构建可用 `--with background` 引入这两个导出，Worker 脚本仍由游戏提供。
