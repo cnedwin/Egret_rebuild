@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { BackgroundAdapter, BackgroundPainter, Task, Transfer } from './types.js';
-import { regions, release } from './regions.js';
+import { regions, release, watchSurface } from './regions.js';
 
 /** Call once at the top level of a dedicated module worker. All painter code is statically imported by the game. */
 export function mountBackgroundPainter<Record>(adapter: Pick<BackgroundAdapter<unknown, Record>, 'create'>): void {
@@ -12,6 +12,7 @@ export function mountBackgroundPainter<Record>(adapter: Pick<BackgroundAdapter<u
   )
     throw Error('Expected a dedicated background worker');
   let ctx: OffscreenCanvasRenderingContext2D | null = null,
+    watch: ReturnType<typeof watchSurface> | undefined,
     painter: BackgroundPainter<Record> | undefined;
   let previous = 0,
     busy = false,
@@ -30,12 +31,15 @@ export function mountBackgroundPainter<Record>(adapter: Pick<BackgroundAdapter<u
     const parts: Transfer[] = [];
     try {
       const start = performance.now();
-      if (!ctx || ctx.canvas.width !== width || ctx.canvas.height !== height || ctx.isContextLost?.()) {
+      if (!ctx || ctx.canvas.width !== width || ctx.canvas.height !== height || watch?.invalid()) {
+        watch?.detach();
         painter?.dispose?.();
         if (ctx) ctx.canvas.width = 0;
         ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
         if (!ctx) throw Error('Missing 2D surface');
+        watch = watchSurface(ctx);
         painter = await adapter.create(true);
+        if (watch.invalid()) throw Error('Lost 2D surface');
         previous = 0;
       }
       if (id === cancelled) return self.postMessage({ id, cancelled: true });
@@ -50,7 +54,7 @@ export function mountBackgroundPainter<Record>(adapter: Pick<BackgroundAdapter<u
         const bitmap = await createImageBitmap(ctx.canvas, rect.x, rect.y, rect.w, rect.h);
         parts.push({ ...rect, bitmap });
       }
-      if (ctx.isContextLost?.()) throw Error('Lost 2D surface');
+      if (watch?.invalid()) throw Error('Lost 2D surface');
       const cost = { initMs: ready - start, paintMs: drawn - ready, snapshotMs: performance.now() - drawn };
       self.postMessage({ id, parts, cost }, { transfer: parts.map(p => p.bitmap) });
       parts.length = 0;

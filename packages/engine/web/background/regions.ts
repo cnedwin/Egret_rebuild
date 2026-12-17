@@ -3,6 +3,20 @@ import type { BackgroundPatch, BackgroundPaintContext, Transfer } from './types.
 
 type Part = Transfer | (BackgroundPatch & { source: BackgroundPaintContext['canvas'] });
 
+// A restored working canvas has lost its retained pixels even if the next draw sees a healthy context.
+export function watchSurface(ctx: BackgroundPaintContext) {
+  let lost = false;
+  const invalidate = () => {
+    lost = true;
+  };
+  const surface: EventTarget = ctx.canvas;
+  surface.addEventListener?.('contextlost', invalidate);
+  return {
+    invalid: () => lost || !!ctx.isContextLost?.(),
+    detach: () => surface.removeEventListener?.('contextlost', invalidate)
+  };
+}
+
 export const pixels = (areas: readonly BackgroundPatch[]) => areas.reduce((n, a) => n + a.w * a.h, 0);
 
 // The painter has already updated its retained surface. Bad or excessive hints cost a full transfer.

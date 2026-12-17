@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { regions, pixels, present, release, validate } from './regions.js';
+import { regions, pixels, present, release, validate, watchSurface } from './regions.js';
 import type {
   BackgroundAdapter,
   BackgroundLayer,
@@ -86,7 +86,12 @@ export function createBackgroundLayer<Input, Record>(
     latest: Job | null = null,
     idle: Job | null = null;
   let prepared: { job: Job; parts: Transfer[]; cost: Timing } | null = null;
-  let local: { ctx: BackgroundPaintContext; painter: BackgroundPainter<Record>; id: number } | null = null;
+  let local: {
+    ctx: BackgroundPaintContext;
+    painter: BackgroundPainter<Record>;
+    watch: ReturnType<typeof watchSurface>;
+    id: number;
+  } | null = null;
   let last: BackgroundLayerStatus['last'] = null,
     lastWarm: BackgroundLayerStatus['lastWarm'] = null;
   let seq = 0,
@@ -94,6 +99,7 @@ export function createBackgroundLayer<Input, Record>(
     presented = 0,
     generation = 0,
     blocked = '',
+    frontLost = false,
     disposed = false;
   const metrics = {
     requests: 0,
@@ -107,7 +113,7 @@ export function createBackgroundLayer<Input, Record>(
     pixels: 0,
     reason: ''
   };
-  const matches = (job: Job) => sameSurface(job, canvas) && !ctx.isContextLost?.();
+  const matches = (job: Job) => !frontLost && sameSurface(job, canvas) && !ctx.isContextLost?.();
   const supported = () =>
     workerURL &&
     typeof host.Worker === 'function' &&
@@ -141,14 +147,11 @@ export function createBackgroundLayer<Input, Record>(
     if (job?.target) settle(job.target, ok);
     settle(job, ok);
   }
-  function stop() {
-    generation++;
-    clearTimeout(timer);
-    worker?.terminate();
-    worker = null;
+  function releaseLocal() {
     if (local) {
       const prior = local;
       local = null;
+      prior.watch.detach();
       prior.ctx.canvas.width = 0;
       try {
         prior.painter.dispose?.();
@@ -156,6 +159,13 @@ export function createBackgroundLayer<Input, Record>(
         metrics.reason = reasonOf(error);
       }
     }
+  }
+  function stop() {
+    generation++;
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = null;
+    releaseLocal();
     if (active?.warm) settle(active, false);
     active = null;
     visible = 0;
@@ -276,6 +286,7 @@ export function createBackgroundLayer<Input, Record>(
     const gen = generation;
     try {
       const started = now();
+      if (local?.watch.invalid()) releaseLocal();
       if (!local) {
         // An unresolved decoder may outlive its deadline. Never let it retain a staging surface.
         const painter = await adapter.create(false);
@@ -289,8 +300,8 @@ export function createBackgroundLayer<Input, Record>(
           surface.width = job.width;
           surface.height = job.height;
           const g = surface.getContext('2d', { willReadFrequently: true });
-          if (!g) throw Error('No local 2D surface');
-          local = { ctx: g, painter, id: 0 };
+          if (!g || g.isContextLost?.()) throw Error('No local 2D surface');
+          local = { ctx: g, painter, watch: watchSurface(g), id: 0 };
         } catch (error) {
           if (surface) surface.width = 0;
           painter.dispose?.();
@@ -301,6 +312,7 @@ export function createBackgroundLayer<Input, Record>(
       const ready = now();
       const change = local.painter.draw(local.ctx, JSON.parse(job.key));
       const areas = regions(change, job.width, job.height, !visible || visible !== local.id);
+      if (local.watch.invalid()) throw Error('Lost local working surface');
       const source = local.ctx.canvas;
       const parts = areas.map(r => ({ ...r, source }));
       local.id = job.id;
@@ -466,7 +478,7 @@ export function createBackgroundLayer<Input, Record>(
     while (latest && !disposed) {
       const job = latest;
       const ok = await job.finished;
-      if (latest === job) return ok;
+      if (latest === job) return ok && presented === job.id && matches(job);
     }
     return false;
   }
@@ -475,8 +487,13 @@ export function createBackgroundLayer<Input, Record>(
     stop();
     settle(latest ?? undefined, false);
   }
+  function loseFront() {
+    frontLost = true;
+    trim();
+  }
   function restore() {
     if (disposed) return;
+    frontLost = false;
     trim();
     if (latest && sameSurface(latest, canvas)) request(JSON.parse(latest.key));
   }
@@ -491,11 +508,11 @@ export function createBackgroundLayer<Input, Record>(
     trim();
     latest = null;
     canvas.ownerDocument?.removeEventListener?.('visibilitychange', visibility);
-    canvas.removeEventListener?.('contextlost', trim);
+    canvas.removeEventListener?.('contextlost', loseFront);
     canvas.removeEventListener?.('contextrestored', restore);
   }
   canvas.ownerDocument?.addEventListener?.('visibilitychange', visibility);
-  canvas.addEventListener?.('contextlost', trim);
+  canvas.addEventListener?.('contextlost', loseFront);
   canvas.addEventListener?.('contextrestored', restore);
   return { paint, prepare, ready, trim, dispose, status };
 }

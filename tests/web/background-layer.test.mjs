@@ -25,6 +25,7 @@ function fixture({ noWorker = false, badLaunch = false, makeLocal, ...config } =
     getContext() {
       return {
         canvas: this,
+        isContextLost: () => !!this.lost,
         setTransform() {},
         save() {},
         restore() {},
@@ -283,6 +284,89 @@ test('reject host objects and check context lost, restore, trim and double dispo
   assert.equal(await r.ready(), false);
   canvas.dispatchEvent(new Event('contextrestored'));
   assert.equal(workers.length, 2);
+});
+
+test('ready follows the front canvas through trim, loss, restoration and resize', options, async () => {
+  const { layer, workers, canvas, assets, idle } = fixture();
+  try {
+    const first = layer.paint(input(1));
+    workers[0].reply(1);
+    assert.ok(await first);
+    layer.trim();
+    assert.ok(await layer.ready(), 'trim preserves the front pixels');
+    const prediction = layer.prepare(input(2));
+    idle();
+    workers[1].reply(2);
+    assert.ok(await prediction);
+    canvas.dispatchEvent(new Event('contextlost'));
+    assert.ok(workers[1].closed);
+    assert.equal(assets[1].closed, 1);
+    assert.equal(await layer.ready(), false);
+    assert.equal(await layer.paint(input(3)), false);
+    canvas.dispatchEvent(new Event('contextrestored'));
+    assert.equal(workers[2].posts[0].record.value, 3);
+    workers[2].reply(4);
+    assert.ok(await layer.ready());
+    canvas.lost = true;
+    assert.equal(await layer.ready(), false, 'loss may precede the event');
+    canvas.lost = false;
+    canvas.width++;
+    assert.equal(await layer.ready(), false);
+  } finally {
+    layer.dispose();
+  }
+  canvas.dispatchEvent(new Event('contextrestored'));
+  assert.equal(workers.length, 3);
+});
+
+test('a lost staging canvas cannot publish stale pixels or reuse its painter after restoration', options, async () => {
+  let staging,
+    created = 0,
+    released = 0;
+  const { layer, draws } = fixture({
+    noWorker: true,
+    makeLocal() {
+      created++;
+      return {
+        draw(ctx, record) {
+          staging = ctx.canvas;
+          if (record.value === 3) staging.lost = true;
+          if (!ctx.isContextLost()) staging.tag = record.value;
+          return { x: 2, y: 2, w: 1, h: 1 };
+        },
+        dispose() {
+          released++;
+        }
+      };
+    }
+  });
+  try {
+    assert.ok(await layer.paint(input(1)));
+    const first = staging;
+    first.lost = true;
+    assert.ok(await layer.paint(input(2)));
+    assert.deepEqual(draws, [1, 2]);
+    assert.equal(first.width, 0);
+    assert.equal(layer.status().pixels, 100);
+    assert.equal(await layer.paint(input(3)), false, 'loss during the draw');
+    assert.equal(layer.status().presented, 2);
+    assert.equal(layer.status().bytesReserved, 0);
+    assert.equal(await layer.ready(), false);
+    assert.ok(await layer.paint(input(4)));
+    const old = staging;
+    old.dispatchEvent(new Event('contextlost'));
+    old.dispatchEvent(new Event('contextrestored'));
+    assert.ok(await layer.paint(input(5)));
+    assert.equal(old.width, 0);
+    assert.equal(layer.status().pixels, 100);
+    assert.deepEqual(draws, [1, 2, 4, 5]);
+    assert.equal(created, 4);
+    layer.trim();
+    assert.equal(released, created);
+  } finally {
+    layer.dispose();
+  }
+  assert.equal(released, created);
 });
 
 test('a warm result for an old size cannot change the visible frame', options, async () => {
