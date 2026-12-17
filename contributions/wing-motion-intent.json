@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/tests/retro-motion-intent-ui.test.mjs",
+      "originRole": "First-party Wing. Browser checks for motion intent, retained poses and mixed repair suggestions using controlled replies. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/retro-motion-intent.test.mjs",
+      "originRole": "First-party Wing. Controls for coordinated accents, holds and isolated snaps in whole-body review. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

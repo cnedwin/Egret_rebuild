@@ -15,6 +15,7 @@ type Diagnosis = {
     frame: number;
     time: number;
     reason: string;
+    protectedBeat?: string;
     edits: { channel: keyof typeof trackLabels; key: number; delta: number; shift: number }[];
   }[];
 };
@@ -177,7 +178,11 @@ export function MotionPanel({
   const [detail, setDetail] = useState(0);
   const inspect = mode === 'inspect';
   const diagnosis = candidate?.diagnosis ?? unchanged?.diagnosis;
-  const brief = prompt.trim() || (inspect ? '结合动作画面检查穿插、脱节、悬空和节奏，保留有意的停顿与遮挡。' : '');
+  const protectedFrames = new Set(diagnosis?.findings.filter(item => item.protectedBeat).map(item => item.frame));
+  const otherProtected = [...protectedFrames].filter(frame => frame !== detail).sort((a, b) => a - b);
+  const brief =
+    prompt.trim() ||
+    (inspect ? '检查穿插、脱节、悬空和节奏。保留有意的蓄力、停顿、夸张表演和遮挡。拿不准的节奏问题只提示。' : '');
   const refine = mode === 'refine' || inspect;
   const ai = mode === 'ai' || refine;
   useEffect(() => {
@@ -304,23 +309,25 @@ export function MotionPanel({
         {preview ? (
           <>
             <small>
-              「{clip}」→「{name.trim()}」 · {preview.review.skin} · {inspect ? '全身' : bone} · {seconds.toFixed(2)} 秒
+              「{clip}」{!unchanged && `→「${name.trim()}」`} · {preview.review.skin} · {inspect ? '全身' : bone} ·{' '}
+              {seconds.toFixed(2)} 秒
             </small>
             <div className="rr-row">
-              <strong>{detail ? '已保存动作 / 精修副本' : showCopy ? '精修副本' : '已保存动作'}</strong>
-              {candidate?.diagnosis && (
+              <strong>{detail && candidate ? '已保存动作 / 精修副本' : showCopy ? '精修副本' : '已保存动作'}</strong>
+              {diagnosis && diagnosis.findings.length > 0 && (
                 <select
-                  aria-label="对照画面"
+                  aria-label={candidate ? '对照画面' : '定位原版画面'}
                   data-testid="retro-motion-frame"
                   value={detail}
                   onChange={e => setDetail(Number(e.target.value))}
                 >
                   <option value={0}>完整八帧</option>
-                  {[...new Set(candidate.diagnosis.findings.map(item => item.frame))]
+                  {[...new Set(diagnosis.findings.map(item => item.frame))]
                     .sort((a, b) => a - b)
                     .map(i => (
                       <option key={i} value={i}>
                         第 {i} 帧 · {secondsText(preview.frames[i - 1].time)}
+                        {protectedFrames.has(i) ? ' · 保留节拍' : ''}
                       </option>
                     ))}
                 </select>
@@ -336,9 +343,9 @@ export function MotionPanel({
                 </button>
               )}
             </div>
-            {detail > 0 && candidate && (
+            {detail > 0 && (
               <div className="rr-side-by-side" data-testid="retro-motion-pair">
-                {[preview.sheet, candidate.comparison.sheet].map((sheet, i) => (
+                {(candidate ? [preview.sheet, candidate.comparison.sheet] : [preview.sheet]).map((sheet, i) => (
                   <div
                     role="img"
                     key={i}
@@ -378,7 +385,12 @@ export function MotionPanel({
             />
             {diagnosis && (
               <section data-testid="retro-motion-diagnosis" style={{ overflowWrap: 'anywhere' }}>
-                <p>{diagnosis.observation}</p>
+                <p>
+                  {diagnosis.observation}
+                  {detail > 0 && otherProtected.length > 0 && (
+                    <small> 第 {otherProtected.join('、')} 帧有保留的节拍，可切换画面查看原因。</small>
+                  )}
+                </p>
                 {diagnosis.findings
                   .filter(item => !detail || item.frame === detail)
                   .map((item, i) => (
@@ -389,7 +401,14 @@ export function MotionPanel({
                       <br />
                       {item.reason}
                       <br />
+                      {item.protectedBeat && (
+                        <>
+                          <strong>{item.protectedBeat}</strong>
+                          <br />
+                        </>
+                      )}
                       <small>
+                        {candidate && item.protectedBeat && item.edits.length > 0 && '副本调整 · '}
                         {candidate && item.edits.length
                           ? item.edits
                               .map(e => {
@@ -466,7 +485,7 @@ export function MotionPanel({
                   {preview.provider === '本机 Codex' ? '本机助手也可能访问云端模型。' : ''}
                   不发送原始图集、事件名或事件参数。
                 </small>
-                <small style={{ overflowWrap: 'anywhere' }}>精修要求 · {brief}</small>
+                <small style={{ overflowWrap: 'anywhere' }}>{inspect ? '质检要求' : '精修要求'} · {brief}</small>
               </>
             )}
             <button
@@ -549,7 +568,7 @@ export function MotionPanel({
               <>
                 <div className="rr-create">
                   <label>
-                    动作描述
+                    {inspect ? '动作意图（选填）' : '动作描述'}
                     <textarea
                       data-testid="retro-motion-prompt"
                       required={!inspect}
@@ -560,7 +579,7 @@ export function MotionPanel({
                       onChange={e => setPrompt(e.target.value)}
                       placeholder={
                         inspect
-                          ? '可留空。也可以指出哪里应当保持不变。'
+                          ? '例如，挥剑前刻意后仰蓄力，停半拍，再夸张地甩开手臂。'
                           : refine
                             ? '例如，手臂起势提前些，停顿后再轻轻放下。'
                             : '例如，先微微低头，再抬起手臂挥两下，最后轻轻回到站姿。'
@@ -629,7 +648,9 @@ export function MotionPanel({
             : waiting
               ? '生成中…'
               : candidate
-                ? '将副本加入草稿'
+                ? protectedFrames.size > 0
+                  ? '将完整副本加入草稿'
+                  : '将副本加入草稿'
                 : preview
                   ? inspect
                     ? '确认发送样张并检查'
@@ -639,8 +660,8 @@ export function MotionPanel({
                     : '生成并预览草稿'}
         </button>
         <small>
-          {diagnosis && candidate ? '选择「完整八帧」查看所有诊断。' : ''}
-          可撤销、逐帧修改。点击「保存动画」才会写入项目。
+          {diagnosis && detail > 0 ? '选择「完整八帧」查看所有诊断。' : ''}
+          {unchanged ? '原动作保持不变，未创建副本。' : '可撤销、逐帧修改。点击「保存动画」才会写入项目。'}
         </small>
       </form>
     </dialog>

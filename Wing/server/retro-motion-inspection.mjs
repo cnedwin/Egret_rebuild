@@ -12,6 +12,7 @@ const instruction = [
   'Eight actual poses of ONE clip, numbered 1..8 in reading order (4 columns then 4). Identical camera. frames[].time is seconds. Each frame also shows the focus pivot (x,y in 250x360 cell pixels from top left), rotation in degrees and up to four child pivots. The additional joints list pairs each ID with its projected pivot X and Y per frame. Compare pose spacing against those times. If you cannot see the image return {}.',
   'Check in order for clipping through solid objects or obscuring the focal point (overlap), broken joints or slipping grips (disconnect), missed ground contact (float), and unintended stalls, snapping or unclear anticipation, impact or recovery (timing). Intentional depth overlap, airborne poses and deliberate holds are normal. Do not assume an invisible floor. Look for supporting feet. Do not invent faults.',
   'frames[].covered estimates percent of an opaque part covered by another part (20% or more, up to 12 pairs). Compare with start and nearby frames. For a sudden loss of a focal feature behind a prop, report overlap with part and blocker in the reason, even during a held pose. A prop sweeping across an eye, a weapon through its owner or a hidden striking edge can impair readability. Trace the blocker back to the joints that actually over-rotated or shifted. Correct the anomalous keys there, not a neighbouring smooth joint to compensate. Check both ends of a hold. For a multi-frame obstruction, use separate findings for affected joints or beats. Keep intentional self-overlap such as a guarding hand. If ambiguous, flag for review with no edits.',
+  'Read prompt as a motion brief. Before judging timing, trace preparation, action and recovery on the actual clock. A counter-move, delayed follow-through, held pose or exaggerated turn can be deliberate. If several distinct bones change their LOCAL offsets together into the pose and then release together, preserve the accent. Do not report it merely for its size, speed or reversal. Shared timestamps on flat tracks and inherited motion do not count. Still inspect each beat separately: an isolated out-and-back deviation during stillness or a broken contact can coexist with deliberate acting on the very same joint. Anchor each finding at the clearest sampled instant of the fault. Check that its time lies between the adjacent keys of every proposed edit.',
   'Use only the visible evidence. In Chinese describe the subject, color and action in observation. For each finding identify a concrete cue and the closest visible frame, including which parts touch or separate. Use concise Chinese. Do not assert a fix worked.',
   'Reply only with JSON {"observation":"...","findings":[{"kind":"timing","frame":4,"bone":"b2","reason":"...","edits":[{"channel":"rotate","key":2,"delta":4,"shift":0}]}]}. Up to 6 findings, no more than 4 changed bones and 8 edits total. If sound use findings:[]. Use edits:[] when uncertain or not fixable with the available keys.',
   'Editable tracks are [index,seconds,offset]. Only use a bone ID from bones. Per finding edit ONLY that bone, ONLY an existing INTERIOR key that controls the reported frame. Index starts at zero, first and last keys are locked. Never repeat an edit. Prefer the smallest local change that fixes the problem. Preserve other poses and timing.',
@@ -164,6 +165,76 @@ function wholeBodyMarks(tracks, duration, report, height) {
   return marks.sort((a, b) => a - b).map(time => ({ time: Math.fround(time) }));
 }
 
+// Local channels do not count children that merely inherit their parent's motion.
+// A change of direction shared by several joints is evidence of a staged pose.
+// Keep the finding for the artist, but don't automatically flatten the pose.
+function preservePhrasing(diagnosis, tracks, bones, animation, height, fps) {
+  if (!diagnosis.findings.some(f => f.kind === 'timing' && f.edits.length)) return;
+  const turns = [];
+  const names = new Map(bones.map(b => [b.id, b.name]));
+  for (const [id, channels] of Object.entries(tracks)) {
+    const bone = names.get(id);
+    for (const [channel, keys] of Object.entries(channels)) {
+      // Ignore sub-pixel noise and constant keys from densely baked tracks.
+      const minimum = channel === 'rotate' ? 2 : height * 0.005;
+      const original = animation.bones[bone][channel];
+      for (let i = 1; i < keys.length - 1; i++) {
+        const value = keys[i][2];
+        let end = i;
+        // Equal endpoints alone do not imply a hold on a curved segment.
+        while (end + 1 < keys.length && keys[end + 1][2] === value) {
+          const c = original[end].curve;
+          if (c && (round(c[1]) !== value || round(c[3]) !== value)) break;
+          end++;
+        }
+        if (end + 1 === keys.length) break;
+        const incoming = value - keys[i - 1][2],
+          outgoing = keys[end + 1][2] - value;
+        if (Math.min(Math.abs(incoming), Math.abs(outgoing)) >= minimum && (end > i || incoming * outgoing < 0)) {
+          const start = keys[i][1],
+            stop = keys[end][1];
+          const attack = start - keys[i - 1][1],
+            release = keys[end + 1][1] - stop;
+          const radius = Math.min(0.5 / fps, attack / 4, release / 4);
+          const returns = i === end && Math.abs(incoming + outgoing) < minimum;
+          turns.push({ bone, channel, first: i, last: end, start, stop, attack, release, radius, returns });
+        }
+        i = end;
+      }
+    }
+  }
+  // At most eight edits. Check each proposed key independently, even for
+  // several edits to one joint. Never suppress a contact or visibility repair.
+  for (const finding of diagnosis.findings) {
+    if (finding.kind !== 'timing') continue;
+    finding.edits = finding.edits.filter(edit => {
+      const beat = turns.find(
+        t => t.bone === finding.bone && t.channel === edit.channel && t.first <= edit.key && edit.key <= t.last
+      );
+      if (!beat) return true;
+      const others = new Set();
+      for (const t of turns) {
+        // A narrow spike that immediately returns to baseline may land on
+        // the apex of a much slower gesture. The shared instant is incidental.
+        if (beat.returns && 3 * beat.attack <= t.attack && 3 * beat.release <= t.release) continue;
+        const tolerance = Math.min(beat.radius, t.radius);
+        if (
+          t.bone !== beat.bone &&
+          Math.abs(t.start - beat.start) <= tolerance &&
+          Math.abs(t.stop - beat.stop) <= tolerance
+        )
+          others.add(t.bone);
+      }
+      if (others.size < 2) return true;
+      finding.protectedBeat =
+        beat.first === beat.last
+          ? '多处关节同步转折，可能是蓄力或夸张表演，已保留原节拍。'
+          : '多处关节同时停住并恢复，已保留原停顿。';
+      return false;
+    });
+  }
+}
+
 function parse(answer, bones, table, frames, maxTranslation) {
   check(typeof answer === 'string' && answer.length <= 16384);
   let reply;
@@ -254,6 +325,7 @@ export async function inspectMotion(request, source, byok, bones, signal) {
   const answer = await sheet.ask(signal);
   signal?.throwIfAborted();
   const diagnosis = parse(answer, bones, tracks, sheet.preview.frames, maxTranslation);
+  preservePhrasing(diagnosis, tracks, bones, original, height, fps);
   const result = { name, reference, version, summary: diagnosis.observation, diagnosis };
   const patches = new Map();
   for (const item of diagnosis.findings)
