@@ -191,11 +191,28 @@ test('an admitted classic CSS color stays behind a transparent frame and follows
   assert.equal(failed.body.style.backgroundColor, 'black');
 });
 
-test('an opaque stage remains opaque for old projects, explicit clears, invalid colors and hosts without CSS', async () => {
+test('explicit clear alpha reaches the browser host without changing page styles', async () => {
+  for (const clearAlpha of [0, 0.5, 1]) {
+    const { game, frame, canvas, body } = await open({
+      clearColor: 0x888888,
+      cssBackground: { page: 0x888888 },
+      clearAlpha
+    });
+    try {
+      assert.equal(frame.clearAlpha, clearAlpha);
+      assert.equal(frame.clearColor, 0x888888);
+      assert.equal(body.style.backgroundColor, 'black');
+      assert.equal(canvas.style.backgroundColor, '');
+    } finally {
+      await game.dispose();
+    }
+  }
+});
+
+test('an opaque stage remains opaque for old projects, invalid colors and hosts without CSS', async () => {
   const cssBackground = { page: 0x888888 };
   for (const [stage, options] of [
     [{ clearColor: 0x888888 }],
-    [{ clearColor: 0x888888, cssBackground, clearAlpha: 1 }],
     [{ clearColor: 0x888888, cssBackground }, { styled: false }],
     [{ clearColor: 0, cssBackground }],
     [{ clearColor: 0, cssBackground: { page: 'url(no-copy)', player: 0 } }],

@@ -3214,13 +3214,14 @@ export async function launchLegacyWeb(sdk, options) {
   }
   const upgrade = options.upgrade ?? {};
   const backdrop = classicBackdrop(options);
+  const clearAlpha = backdrop ? 0 : options.clearAlpha;
   const game = await sdk.createBrowserGame({
     canvas: options.canvas,
     width: options.width,
     height: options.height,
     fit: options.fit ?? 'contain',
     ...(options.clearColor !== undefined ? { clearColor: options.clearColor } : {}),
-    ...(backdrop ? { clearAlpha: 0 } : {}),
+    ...(clearAlpha !== undefined ? { clearAlpha } : {}),
     backend: upgrade.backend ?? 'webgl2',
     blendSpace: upgrade.blendSpace ?? 'srgb',
     effects: true,
