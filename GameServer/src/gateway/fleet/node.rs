@@ -98,6 +98,9 @@ pub(super) struct Node {
     pub process: Arc<Process>,
     pub sample: Value,
     pub ready: bool,
+    // The router's newest drain decision, set when it is made. An answer never
+    // changes it, so a late answer to an older change cannot undo a newer one.
+    // What the child itself reports is `sample["draining"]`.
     pub retiring: bool,
     pub active: std::collections::HashSet<String>,
     pub sampled: u64,
@@ -168,16 +171,16 @@ impl Node {
             active: Default::default(),
             sampled: 0,
         };
-        node.update(None).await?;
+        node.update().await?;
         Ok(node)
     }
-    pub async fn update(&mut self, drain: Option<bool>) -> Result<()> {
-        let sample = self.process.sample(drain).await;
-        self.apply(sample, drain)
+    pub async fn update(&mut self) -> Result<()> {
+        let sample = self.process.sample(None).await;
+        self.apply(sample)
     }
     // Apply a sample read from this node's own process. A failed read leaves
     // the node out of routing until a later sample succeeds.
-    pub fn apply(&mut self, sample: Result<Value>, drain: Option<bool>) -> Result<()> {
+    pub fn apply(&mut self, sample: Result<Value>) -> Result<()> {
         self.ready = false;
         let mut sample = sample?;
         let ids = sample
@@ -190,23 +193,52 @@ impl Node {
             sample.as_object_mut().unwrap().remove(field);
         }
         self.sample = sample;
-        self.retiring = drain.unwrap_or(self.retiring);
         self.ready = true;
         Ok(())
     }
-    // Apply a numbered result unless one that was requested later is applied
-    // already. A drain change the child accepted counts either way.
-    pub fn record(&mut self, round: u64, sample: Result<Value>, drain: Option<bool>) -> Result<()> {
+    // Apply a numbered sample unless one that was requested later is applied
+    // already. Either way report whether the child answered.
+    pub fn record(&mut self, round: u64, sample: Result<Value>) -> Result<()> {
         if round < self.sampled {
-            return sample.map(|_| self.retiring = drain.unwrap_or(self.retiring));
+            return sample.map(drop);
         }
         self.sampled = round;
-        self.apply(sample, drain)
+        self.apply(sample)
     }
     pub fn draining(&self) -> bool {
         self.retiring || self.sample["draining"] == true
     }
     pub fn count(&self, name: &str) -> usize {
         self.sample[name].as_u64().unwrap_or(0) as usize
+    }
+}
+
+#[cfg(test)]
+impl Node {
+    // A serving node for scheduling units. Its process record holds a child
+    // that exits at once; the units never send it a request.
+    pub fn fixture(id: &str) -> Result<Self> {
+        let child = Command::new(std::env::current_exe()?)
+            .arg("--list")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut node = Self {
+            process: Arc::new(Process {
+                id: id.into(),
+                port: 0,
+                key: String::new(),
+                child: Mutex::new(child),
+            }),
+            sample: Value::Null,
+            ready: false,
+            retiring: false,
+            active: Default::default(),
+            sampled: 0,
+        };
+        node.apply(Ok(json!({"nodeId":id,"managedRoutes":[],"draining":false})))?;
+        Ok(node)
     }
 }

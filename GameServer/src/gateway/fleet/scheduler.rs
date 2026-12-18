@@ -4,6 +4,8 @@
 //! The pool is plain state behind a short synchronous lock. Sampling, node
 //! starts and drain changes run without it and apply their results to the same
 //! process afterwards, so a slow or stopped child never delays another route.
+//! A drain decision takes effect under the lock when it is made; answers only
+//! update what a child reports, so the newest decision always wins.
 use super::*;
 use std::sync::{MutexGuard, PoisonError};
 
@@ -196,13 +198,12 @@ impl Pool {
         process: &Arc<Process>,
         round: u64,
         sample: Result<Value>,
-        drain: Option<bool>,
     ) -> Option<Result<()>> {
         let node = self
             .nodes
             .iter_mut()
             .find(|n| Arc::ptr_eq(&n.process, process))?;
-        Some(node.record(round, sample, drain))
+        Some(node.record(round, sample))
     }
     // Apply one round of samples and return the drain changes to send.
     fn settle_samples(
@@ -211,7 +212,7 @@ impl Pool {
         samples: Vec<(Arc<Process>, Result<Value>, bool)>,
     ) -> Vec<Arc<Process>> {
         for (process, sample, alive) in samples {
-            if matches!(self.record(&process, round, sample, None), Some(Err(_))) && !alive {
+            if matches!(self.record(&process, round, sample), Some(Err(_))) && !alive {
                 self.routes.retain(|_, r| r.node != process.id);
                 self.nodes.retain(|n| !Arc::ptr_eq(&n.process, &process));
             }
@@ -252,13 +253,14 @@ impl Pool {
         }
         drains
     }
-    // Remove drained nodes that have nothing left and return them to stop.
+    // Remove drained nodes that have nothing left and return them to stop. A
+    // child still drained by an older change is reopened, never stopped.
     fn retire(&mut self) -> Vec<Arc<Process>> {
         let mut stops = Vec::new();
         for i in (0..self.nodes.len()).rev() {
             let n = &self.nodes[i];
             if n.ready
-                && n.draining()
+                && n.retiring
                 && n.sample["draining"] == true
                 && n.active.is_empty()
                 && n.count("connections") == 0
@@ -320,18 +322,20 @@ impl Pool {
         let mut changes = Vec::new();
         for (index, (_, _, i)) in order.into_iter().enumerate() {
             let drain = index >= count;
-            if drain
+            // First close new admissions at the router. A process with tickets
+            // in flight stays open until they arrive or the reservation
+            // expires; a later sampling round then sends its drain.
+            let held = drain
                 && self
                     .routes
                     .values()
-                    .any(|r| r.node == self.nodes[i].process.id && (r.pending || r.inflight > 0))
-            {
-                // First close new admissions at the router. The process stays
-                // open until tickets in flight arrive or the reservation expires.
-                self.nodes[i].retiring = true;
-            } else if self.nodes[i].draining() != drain {
-                changes.push((self.nodes[i].process.clone(), drain));
+                    .any(|r| r.node == self.nodes[i].process.id && (r.pending || r.inflight > 0));
+            let node = &mut self.nodes[i];
+            if !held && node.draining() != drain {
+                changes.push((node.process.clone(), drain));
             }
+            // This decision supersedes any earlier change still in flight.
+            node.retiring = drain;
         }
         self.desired = count;
         self.last_change = Instant::now();
@@ -441,7 +445,7 @@ pub(super) async fn refresh(pool: &std::sync::Mutex<Pool>) {
     for process in drains {
         let round = lock(pool).round();
         let sample = process.sample(Some(true)).await;
-        let _ = lock(pool).record(&process, round, sample, Some(true));
+        let _ = lock(pool).record(&process, round, sample);
     }
     let stops = lock(pool).retire();
     futures_util::future::join_all(stops.iter().map(|p| p.stop())).await;
@@ -495,7 +499,7 @@ pub(super) async fn resize(pool: &std::sync::Mutex<Pool>, count: usize) -> Resul
         let round = lock(pool).round();
         let sample = process.sample(Some(drain)).await;
         lock(pool)
-            .record(&process, round, sample, Some(drain))
+            .record(&process, round, sample)
             .unwrap_or(Ok(()))?;
     }
     failure.map_or(Ok(()), Err)
@@ -506,5 +510,142 @@ pub(super) async fn reconcile(pool: &std::sync::Mutex<Pool>) -> Result<()> {
     match target {
         Some(count) => resize(pool, count).await,
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        options: Options,
+    }
+
+    // What a child answers to a sample or a drain change.
+    fn answer(id: &str, rooms: u64, draining: bool) -> Result<Value> {
+        let sample =
+            json!({"nodeId":id,"managedRoutes":[],"activeRooms":rooms,"draining":draining});
+        Ok(sample)
+    }
+
+    // Two nodes; `a` hosts two rooms. The drain that refresh sends to `b` is
+    // still out when an operator scales back to two nodes.
+    struct Race {
+        pool: Pool,
+        a: Arc<Process>,
+        b: Arc<Process>,
+        // The rounds of that drain and of the reopening the resize sends.
+        drain: u64,
+        reopen: u64,
+    }
+
+    impl Race {
+        fn new() -> Result<Self> {
+            let nodes = vec![Node::fixture("a")?, Node::fixture("b")?];
+            let (a, b) = (nodes[0].process.clone(), nodes[1].process.clone());
+            let mut race = Self {
+                pool: Pool {
+                    root: Arc::new(PathBuf::new()),
+                    options: Arc::new(Cli::try_parse_from(["egs"])?.options),
+                    starting: false,
+                    rounds: 0,
+                    nodes,
+                    routes: HashMap::new(),
+                    desired: 2,
+                    last_change: Instant::now(),
+                    spare_since: None,
+                    build: Value::Null,
+                },
+                a,
+                b,
+                drain: 0,
+                reopen: 0,
+            };
+            ensure!(race.sample(false).is_empty());
+            // A resize to one node retires `b` while a ticket is pending there.
+            let now = Instant::now();
+            let ticket = Route {
+                layout: None,
+                node: race.b.id.clone(),
+                touched: now,
+                reserved_at: now,
+                inflight: 0,
+                active: false,
+                confirmed: true,
+                seats: 3,
+                pending: true,
+            };
+            race.pool.routes.insert("ticket".into(), ticket);
+            let (changes, failure) = race.pool.attach(1, vec![])?;
+            ensure!(changes.is_empty() && failure.is_none() && race.pool.nodes[1].draining());
+            // Once the ticket is gone, the next sampling round sends the drain.
+            race.pool.routes.clear();
+            let drains = race.sample(false);
+            ensure!(drains.len() == 1 && Arc::ptr_eq(&drains[0], &race.b));
+            race.drain = race.pool.round();
+            let (changes, failure) = race.pool.attach(2, vec![])?;
+            ensure!(failure.is_none() && changes.len() == 1);
+            ensure!(Arc::ptr_eq(&changes[0].0, &race.b) && !changes[0].1);
+            race.reopen = race.pool.round();
+            Ok(race)
+        }
+
+        // One sampling round in which `b` reports whether it drains.
+        fn sample(&mut self, draining: bool) -> Vec<Arc<Process>> {
+            let round = self.pool.round();
+            let samples = vec![
+                (self.a.clone(), answer("a", 2, false), true),
+                (self.b.clone(), answer("b", 0, draining), true),
+            ];
+            self.pool.settle_samples(round, samples)
+        }
+
+        // Apply `b`'s answer to a drain change, as refresh and resize do.
+        fn answered(&mut self, round: u64, draining: bool) -> Result<()> {
+            self.pool
+                .record(&self.b, round, answer("b", 0, draining))
+                .context("Node removed")?
+        }
+    }
+
+    #[tokio::test]
+    async fn a_late_answer_to_an_older_drain_never_retires_a_reopened_node() -> Result<()> {
+        // `b` handles both changes in either order; the reopening is answered first.
+        for drained_last in [false, true] {
+            let mut race = Race::new()?;
+            race.answered(race.reopen, false)?;
+            race.answered(race.drain, true)?;
+            ensure!(
+                !race.pool.nodes[1].retiring,
+                "a late answer retired a reopened node"
+            );
+            ensure!(race.sample(drained_last).is_empty());
+            ensure!(race.pool.retire().is_empty(), "a reopened node was stopped");
+            if drained_last {
+                // `b` drained after it reopened: the next resize reopens it again.
+                ensure!(race.pool.target() == Some(2));
+                let (changes, _) = race.pool.attach(2, vec![])?;
+                ensure!(changes.len() == 1 && Arc::ptr_eq(&changes[0].0, &race.b));
+                ensure!(!changes[0].1);
+            } else {
+                ensure!(race.pool.target().is_none() && !race.pool.nodes[1].draining());
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_older_drain_answered_first_never_stops_a_reopened_node() -> Result<()> {
+        let mut race = Race::new()?;
+        // Refresh records the drain's answer and then retires drained nodes,
+        // before the reopening is answered.
+        race.answered(race.drain, true)?;
+        ensure!(race.pool.retire().is_empty(), "a reopened node was stopped");
+        race.answered(race.reopen, false)?;
+        ensure!(!race.pool.nodes[1].draining() && race.pool.target().is_none());
+        Ok(())
     }
 }
