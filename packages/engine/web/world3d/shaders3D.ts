@@ -2,6 +2,7 @@
 // First-party GLSL ES 3.00 shader library for the WebGL2 world3d renderer.
 // One vertex and one fragment source are specialized through #define lists,
 // so every material variant shares the same attribute and uniform contract.
+import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 
 /** Fixed vertex attribute locations shared by every program and vertex array. */
 export const ATTRIBUTE_LOCATIONS_3D = Object.freeze({
@@ -174,6 +175,9 @@ uniform vec4 uCustom[4];
 #ifdef CUSTOM_VERTEX
 /*CUSTOM_VERTEX*/
 #endif
+#if defined(USE_INSTANCING) && !defined(GPU_PARTICLES)
+${INSTANCE_NORMAL_3D.glsl}
+#endif
 void main() {
     vec3 position = aPosition;
     #ifdef USE_NORMAL
@@ -245,7 +249,7 @@ void main() {
     spriteTurn = particleLook.z + particleLook.w * particleTime;
     #elif defined(USE_INSTANCING)
     model = model * aInstanceMatrix;
-    normalMatrix = normalMatrix * mat3(aInstanceMatrix);
+    normalMatrix = normalMatrix * egretInstanceNormal(aInstanceMatrix);
     #endif
     #ifdef USE_SKIN_INSTANCING
     // Each instance is posed in its own space before its transform places it.

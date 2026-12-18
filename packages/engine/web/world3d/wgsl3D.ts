@@ -2,6 +2,7 @@
 // First-party WGSL shader library for the WebGPU world3d renderer. WGSL has
 // no preprocessor, so each material variant is assembled from feature flags.
 // The lighting model mirrors the GLSL library in shaders3D.ts.
+import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -247,6 +248,7 @@ fn bakedJoint(joint: u32, a: vec4f, b: vec4f, look: vec4f) -> mat4x4f {
 }`
     : ''
 }
+${f.instancing && !f.gpuParticles ? INSTANCE_NORMAL_3D.wgsl : ''}
 
 @vertex
 fn vertexMain(input: VertexInput) -> VertexOutput {
@@ -334,7 +336,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
         ? /* wgsl */ `
     let instance = mat4x4f(input.instance0, input.instance1, input.instance2, input.instance3);
     model = model * instance;
-    normalMatrix = normalMatrix * mat3x3f(instance[0].xyz, instance[1].xyz, instance[2].xyz);`
+    normalMatrix = normalMatrix * egretInstanceNormal(instance);`
         : ''
     }
     ${

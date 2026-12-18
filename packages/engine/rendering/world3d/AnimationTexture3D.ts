@@ -301,6 +301,23 @@ const FLOATS = 12; // per instance: two frames and a blend for each of two clips
 const scratchSphere = new Float32Array(4);
 
 /**
+ * How many instances a draw of `mesh` submits: its `count`, or the prepared `drawCount` of a crowd, and never more than
+ * the instance matrices, colors or crowd animation it draws from hold. Both renderers size the instance upload and the
+ * draw by this one number, so the two cannot disagree when a caller assigns a shorter color array.
+ */
+export function drawnInstances3D(mesh: InstancedMesh3D): number {
+  const crowd = mesh instanceof SkinnedInstancedMesh3D ? mesh : undefined;
+  const matrices = crowd ? crowd.drawMatrices : mesh.instanceMatrices,
+    colors = crowd ? crowd.drawColors : mesh.instanceColors;
+  return Math.min(
+    crowd ? crowd.drawCount : mesh.count,
+    Math.floor(matrices.length / 16),
+    colors ? Math.floor(colors.length / mesh.instanceColorSize) : Infinity,
+    crowd ? Math.floor(crowd.drawAnimation.length / FLOATS) : Infinity
+  );
+}
+
+/**
  * Many copies of one skinned mesh in a single draw call, each at its own
  * place in its own clip. The geometry needs `joints` and `weights`; the mesh
  * needs no skeleton, because poses come from the animation texture. Call

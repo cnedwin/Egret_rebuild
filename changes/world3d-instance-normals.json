@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Instanced World3D meshes light non-uniform scale correctly",
+    "body": "Instanced draws now carry normals by the inverse transpose of each instance's matrix, after the node's normal matrix, as a single draw does. Before, an instance's normals were transformed by the instance matrix itself, so a non-uniformly scaled `InstancedMesh3D`, or a run of at least eight such meshes the renderers fold into one instanced draw, was lit differently from the same meshes drawn on their own. The change applies to the WebGL2 and WebGPU renderers, to the WebGL2 path that draws folded meshes one by one while their instanced program is still compiling, and to the native GLES and Metal shaders. Uniformly scaled and rotated instances look as before."
+  },
+  "zh": {
+    "title": "实例化的 World3D 网格正确照亮非均匀缩放",
+    "body": "实例化绘制现在在节点的法线矩阵之后，用每个实例矩阵的逆转置变换法线，与单次绘制一致。以前实例的法线直接用实例矩阵变换，因此非均匀缩放的 `InstancedMesh3D`，或渲染器把至少八个这样的网格合并成的实例化绘制，光照与这些网格单独绘制时不同。此修改适用于 WebGL2 和 WebGPU 渲染器、WebGL2 在实例化程序仍在编译时逐个绘制合并网格的路径，以及原生 GLES 和 Metal 着色器。均匀缩放和旋转的实例与以前相同。"
+  }
+}

@@ -21,18 +21,23 @@ import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
-import { type AnimationTexture3D, SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import {
+  type AnimationTexture3D,
+  SkinnedInstancedMesh3D,
+  drawnInstances3D
+} from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import {
-  COMPRESSED_BLOCK_BYTES_3D,
   CubeTexture3D,
   RenderTarget3D,
   TEXTURE3D_LIMITS,
+  compressedChainLayout3D,
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -71,7 +76,6 @@ import {
   packInstanceStream3D,
   packMorphStorage3D,
   packStreamSlot3D,
-  packWireIndices3D,
   skinLayout3D,
   surfaceHints3D,
   surfaceLayouts3D,
@@ -961,8 +965,9 @@ export class WebGPURenderer3D implements Renderer3D {
         'compressed format ' + source.format + ' is not supported by this device'
       );
     // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
+    const layout = compressedChainLayout3D(source, true);
     const gpu = this.#memory.texture(this.device, 'textures', {
-      size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
+      size: [layout.width, layout.height],
       format,
       mipLevelCount: source.levels.length,
       usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
@@ -1069,20 +1074,15 @@ export class WebGPURenderer3D implements Renderer3D {
    * for an 18-texel edge at its 4- and 5-texel level, that block stays zero.
    */
   private writeCompressedChain(gpu: GPUTexture, source: CompressedPixels3D, layer: number): void {
-    const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
-    let width = source.width,
-      height = source.height;
+    const layout = compressedChainLayout3D(source, true);
     source.levels.forEach((level, mipLevel) => {
-      const columns = Math.ceil(width / 4),
-        rows = Math.ceil(height / 4);
+      const { bytesPerRow, rows, uploadWidth, uploadHeight } = layout.levels[mipLevel]!;
       this.device.queue.writeTexture(
         { texture: gpu, mipLevel, origin: [0, 0, layer] },
         level.buffer as ArrayBuffer,
-        { offset: level.byteOffset, bytesPerRow: columns * block, rowsPerImage: rows },
-        [columns * 4, rows * 4]
+        { offset: level.byteOffset, bytesPerRow, rowsPerImage: rows },
+        [uploadWidth, uploadHeight]
       );
-      width = Math.max(1, width >> 1);
-      height = Math.max(1, height >> 1);
     });
   }
   private compressedFormat(format: CompressedFormat3D, srgb: boolean): GPUTextureFormat | undefined {
@@ -1129,7 +1129,7 @@ export class WebGPURenderer3D implements Renderer3D {
           )
         )
           throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
-        const edge = Math.ceil(first.width / 4) * 4;
+        const edge = compressedChainLayout3D(first, true).width;
         const gpu = this.#memory.texture(this.device, 'textures', {
           size: [edge, edge, 6],
           format,
@@ -1281,13 +1281,15 @@ export class WebGPURenderer3D implements Renderer3D {
     return entry;
   }
   private wireframe(geometry: Geometry3D, entry: GeometryGpu): { buffer: GPUBuffer; count: number } {
-    if (entry.wire && entry.wire.version === geometry.version) return entry.wire;
-    const lines = packWireIndices3D(geometry);
+    // The revision both renderers read; it follows the index data as well as the geometry.
+    const revision = wireRevision3D(geometry);
+    if (entry.wire && entry.wire.version === revision) return entry.wire;
+    const lines = wireIndices3D(geometry, true) as Uint32Array;
     this.#memory.destroy(entry.wire?.buffer);
     const wire = {
       buffer: this.writeBuffer(undefined, lines, BUFFER_USAGE.INDEX).buffer,
       count: lines.length,
-      version: geometry.version
+      version: revision
     };
     entry.wire = wire;
     return wire;
@@ -1493,12 +1495,7 @@ export class WebGPURenderer3D implements Renderer3D {
       entry.packed = 0;
     }
     const capacity = Math.floor(matrices.length / 16);
-    const drawn = Math.min(
-      crowd ? crowd.drawCount : mesh.count,
-      capacity,
-      colors ? Math.floor(colors.length / colorSize) : capacity,
-      animation ? Math.floor(animation.length / 12) : capacity
-    );
+    const drawn = drawnInstances3D(mesh);
     const matrixRevision = revisions?.matrices ?? mesh.instanceVersion;
     const sameSources = entry.sources[0] === matrices && entry.sources[1] === colors;
     // Temporary colors removed before drawing cannot invalidate a matrix-only buffer, even after the edit log wraps.
@@ -2044,7 +2041,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const cull: GPUCullMode =
       shadow || material.side === 'double' || material.billboard ? 'none' : material.side === 'back' ? 'front' : 'back';
     const blend = !depthOnly && material.alphaMode === 'blend' ? material.blending : 'off';
-    const depthWrite = shadow || material.depthWrite,
+    // As in WebGL2, a material without depth test writes no depth either; shadow maps always test and write.
+    const depthWrite = shadow || (material.depthWrite && material.depthTest),
       offset = shadow ? '1.5,2' : material.polygonOffset ? material.polygonOffset.join(',') : '';
     const strip = stripIndexFormat(geometry, gpu);
     const key = [
@@ -2263,8 +2261,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const gpu = this.geometry(geometry);
     if (!gpu.position) return;
     const instanced = mesh.isInstanced;
-    const instances =
-      mesh instanceof SkinnedInstancedMesh3D ? mesh.drawCount : instanced ? (mesh as InstancedMesh3D).count : 1;
+    // The same number sized the instance upload, so the draw never reads past the stream.
+    const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
     if (instances <= 0 || this.#objectCount >= this.#objectCapacity) return;
     const surfaces = this.surfaceStreams(mesh, geometry, gpu);
     const world = mesh.matrixWorld;

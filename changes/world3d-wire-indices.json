@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wireframes follow index edits made in place",
+    "body": "Editing a geometry's index attribute in place and calling its `touch()` now rebuilds the edge list a wireframe material draws, on WebGL2 and WebGPU alike. Before, both renderers kept the edge list until the geometry itself was touched, so a wireframe kept showing the old triangles while the solid surface showed the new ones. The two renderers now take the edge list and the revision that decides when to rebuild it from one place."
+  },
+  "zh": {
+    "title": "线框随原地修改的索引更新",
+    "body": "原地修改几何体的索引属性并调用它的 `touch()` 后，WebGL2 和 WebGPU 现在都会重建线框材质绘制的边列表。以前两个渲染器都要等到几何体本身被 touch 才重建边列表，于是实体表面已经显示新的三角形，线框仍显示旧的。现在两个渲染器的边列表及决定何时重建的修订号都来自同一处。"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "InstancedMesh3D keeps count within its capacity",
+    "body": "`InstancedMesh3D.count` is now kept a whole number from 0 to `capacity`: a larger value is kept as `capacity`, a fraction is truncated, and a negative or non-finite value is kept as 0. Before, a count above capacity made both renderers draw more instances than the instance buffer held, which loses the whole frame on WebGPU, and gave the mesh non-finite bounds. Both renderers now size the instance upload and the draw by one number, which also never exceeds the instance colors assigned to the mesh."
+  },
+  "zh": {
+    "title": "InstancedMesh3D 的 count 保持在容量以内",
+    "body": "`InstancedMesh3D.count` 现在保持为 0 到 `capacity` 之间的整数：更大的值按 `capacity` 保存，小数向零截断，负数或非有限数按 0 保存。以前 count 超过容量时，两个渲染器绘制的实例数都多于实例缓冲区的容量，在 WebGPU 上会丢失整帧，网格的包围体也变成非有限值。现在两个渲染器按同一个数上传实例并绘制，这个数也不会超过网格当前实例颜色数组的容量。"
+  }
+}
