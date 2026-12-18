@@ -11,7 +11,7 @@ import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
-import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
@@ -1880,8 +1880,7 @@ export class WebGL2Renderer3D implements Renderer3D {
           : topology === 'line-strip'
             ? gl.LINE_STRIP
             : gl.POINTS;
-    const instances =
-      mesh instanceof SkinnedInstancedMesh3D ? mesh.drawCount : instanced ? (mesh as InstancedMesh3D).count : 1;
+    const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
     if (instances <= 0) return;
     if (wire) {
       // Wireframe draws the whole geometry: its edge list is not split by groups.

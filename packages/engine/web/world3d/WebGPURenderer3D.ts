@@ -22,7 +22,11 @@ import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
-import { type AnimationTexture3D, SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import {
+  type AnimationTexture3D,
+  SkinnedInstancedMesh3D,
+  drawnInstances3D
+} from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
@@ -1493,12 +1497,7 @@ export class WebGPURenderer3D implements Renderer3D {
       entry.packed = 0;
     }
     const capacity = Math.floor(matrices.length / 16);
-    const drawn = Math.min(
-      crowd ? crowd.drawCount : mesh.count,
-      capacity,
-      colors ? Math.floor(colors.length / colorSize) : capacity,
-      animation ? Math.floor(animation.length / 12) : capacity
-    );
+    const drawn = drawnInstances3D(mesh);
     const matrixRevision = revisions?.matrices ?? mesh.instanceVersion;
     const sameSources = entry.sources[0] === matrices && entry.sources[1] === colors;
     // Temporary colors removed before drawing cannot invalidate a matrix-only buffer, even after the edit log wraps.
@@ -2263,8 +2262,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const gpu = this.geometry(geometry);
     if (!gpu.position) return;
     const instanced = mesh.isInstanced;
-    const instances =
-      mesh instanceof SkinnedInstancedMesh3D ? mesh.drawCount : instanced ? (mesh as InstancedMesh3D).count : 1;
+    // The same number sized the instance upload, so the draw never reads past the stream.
+    const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
     if (instances <= 0 || this.#objectCount >= this.#objectCapacity) return;
     const surfaces = this.surfaceStreams(mesh, geometry, gpu);
     const world = mesh.matrixWorld;

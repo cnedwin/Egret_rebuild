@@ -49,12 +49,6 @@ const DIFFERENCES = [
     reason: 'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
   },
   {
-    scene: 'instances-over-capacity',
-    field: 'refusal:instance-range',
-    backend: 'both',
-    reason: 'W6 (#53): InstancedMesh3D.count above capacity is drawn as it is; repaired by S1.1 and S1.2'
-  },
-  {
     scene: 'depth-test-off',
     field: 'depthWrite',
     reason: 'P1 (#77): a material with depthTest false still writes depth on WebGPU; repaired by the P1 change'

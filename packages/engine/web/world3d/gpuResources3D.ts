@@ -8,7 +8,11 @@ import { detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.j
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import { instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import type { InstancedMesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
-import { type AnimationTexture3D, SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import {
+  type AnimationTexture3D,
+  SkinnedInstancedMesh3D,
+  drawnInstances3D
+} from '../../rendering/world3d/AnimationTexture3D.js';
 import { TextureResidency3D, type TextureAllocation3D, type TextureReplacement3D } from './textureResidency3D.js';
 import {
   Texture3D,
@@ -698,7 +702,8 @@ export class GpuResources3D {
     const crowd = mesh instanceof SkinnedInstancedMesh3D ? mesh : undefined;
     const matrices = crowd?.drawMatrices ?? mesh.instanceMatrices;
     const colors = crowd ? crowd.drawColors : mesh.instanceColors;
-    const count = crowd?.drawCount ?? mesh.count;
+    // The draw submits the same number, which no stream assigned to the mesh is too short for.
+    const count = drawnInstances3D(mesh);
     const animated = crowd?.drawAnimation;
     const rebind =
       entry.owner !== owner ||

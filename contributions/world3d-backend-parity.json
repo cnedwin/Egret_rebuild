@@ -12,6 +12,14 @@
     {
       "path": "tests/world3d/world3d-upload-keys.test.mjs",
       "originRole": "First-party World3D upload-key regressions: which logical buffers each renderer writes again after an edit, checked per backend against one table; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-instance-count.test.mjs",
+      "originRole": "First-party regressions for InstancedMesh3D count bounds and for one instance count shared by upload and draw on both renderers; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-instance-count.json",
+      "originRole": "First-party work. Bilingual changelog entry for InstancedMesh3D count bounds and the shared instance count of both renderers. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []

@@ -293,8 +293,17 @@ export function instanceStreamRevisions3D(mesh: InstancedMesh3D): Readonly<Insta
 /** Draw one geometry many times in a single call with per-instance transforms and colors. */
 export class InstancedMesh3D extends Mesh3D {
   readonly capacity: number;
-  /** Number of instances drawn; at most `capacity`. */
-  count: number;
+  #count = 0;
+  /**
+   * Number of instances drawn, a whole number from 0 to `capacity`. A larger value is kept as `capacity`, a fraction
+   * is truncated, and a negative value or one that is not finite is kept as 0.
+   */
+  get count(): number {
+    return this.#count;
+  }
+  set count(value: number) {
+    this.#count = Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 0), this.capacity) : 0;
+  }
   /** 16 floats per instance, relative to this node. */
   readonly instanceMatrices: Float32Array;
   /** Optional linear RGB (or RGBA) per instance, created on first setColorAt(). */
