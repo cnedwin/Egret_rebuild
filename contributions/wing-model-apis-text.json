@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/tests/provider-apis-text.test.mjs",
+      "originRole": "First-party Wing checks of retired text model names and the Doubao catalog entry, from the providers' public model pages. AI-assisted, Apache-2.0."
+    }
+  ]
+}
