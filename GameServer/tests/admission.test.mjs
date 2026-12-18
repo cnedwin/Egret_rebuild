@@ -6,7 +6,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { connect, startService } from './support.mjs';
+import { connect, server, startService } from './support.mjs';
 
 const database = process.env.EGS_TEST_DATABASE_URL;
 const key = () => randomBytes(32).toString('hex');
@@ -113,3 +113,38 @@ test('forged credentials are refused before any storage read and 0.4.3 credentia
     assert.equal((await exchange(legacyGrant.replace(/.$/, c => (c === '0' ? '1' : '0')))).status, 401);
     assert.equal((await exchange(grant.grant)).status, 200);
   });
+
+// Opens a socket and sends a join for the seat, or sends nothing when seat is
+// null. Resolves with the first frame, 'refused' when the upgrade failed, or
+// 'closed' with the time the server took to close a silent socket.
+function socket(game, seat) {
+  return new Promise(resolve => {
+    const ws = new WebSocket(game.url.replace('http', 'ws') + '/v1/socket');
+    const start = performance.now();
+    let opened = false;
+    const timer = setTimeout(() => { ws.close(); resolve({ type: 'none' }); }, 8000);
+    const end = frame => { clearTimeout(timer); ws.close(); resolve(frame); };
+    ws.onopen = () => {
+      opened = true;
+      if (seat) ws.send(JSON.stringify({ version: 1, type: 'join', roomId: game.roomId, game: game.game, ticket: game.tickets[seat] }));
+      else resolve({ type: 'open', ws, closed: new Promise(r => { ws.onclose = () => { clearTimeout(timer); r(performance.now() - start); }; }) });
+    };
+    ws.onmessage = event => { if (seat) end(JSON.parse(event.data)); };
+    ws.onerror = () => { if (!opened) end({ type: 'refused' }); };
+  });
+}
+
+test('sockets without a join frame hold no node connection and a joining player is admitted', { timeout: 60000 }, async t => {
+  const game = await server(t);
+  // More silent sockets than the node's 512 connections.
+  const idle = await Promise.all(Array.from({ length: 520 }, () => socket(game, null)));
+  t.after(() => { for (const row of idle) row.ws?.close(); });
+  const player = await socket(game, 'p1');
+  assert.equal(player.type, 'view', 'a player with a valid ticket was kept out: ' + JSON.stringify(player));
+  for (const row of idle) row.ws?.close();
+  // A silent socket on a quiet node is closed within the short join window.
+  const quiet = await socket(game, null);
+  assert.equal(quiet.type, 'open');
+  const elapsed = await quiet.closed;
+  assert.ok(elapsed < 3000, 'a silent socket stayed open for ' + Math.round(elapsed) + ' ms');
+});

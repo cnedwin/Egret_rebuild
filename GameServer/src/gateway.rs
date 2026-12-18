@@ -89,6 +89,7 @@ struct Gateway {
     node: String,
     peers: HashMap<String, String>,
     capacity: Arc<Semaphore>,
+    waiting: Arc<capacity::Waiting>,
     rejected: std::sync::atomic::AtomicU64,
     discovery: Option<discovery::Directory>,
     assets: std::collections::BTreeMap<String, Bytes>,
@@ -325,10 +326,12 @@ async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpg
     if !same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(permit) = app.capacity.clone().try_acquire_owned() else {
+    // A full node refuses the upgrade. A socket takes one of its connections
+    // only after the credential verifies; until then it waits outside them.
+    if app.capacity.available_permits() == 0 {
         app.rejected();
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    };
+    }
     let forwarded = headers.contains_key("x-egs-forwarded");
     let proof = app.relay_proof(&headers);
     let local_proof = if app.managed {
@@ -342,8 +345,8 @@ async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpg
         ws.max_frame_size(CAP)
             .max_message_size(CAP)
             .on_upgrade(move |mut socket| async move {
-                let _permit = permit;
-                if let Err(code) = session(&app, &mut socket, forwarded).await {
+                let wait = app.waiting.enter();
+                if let Err(code) = session(&app, &mut socket, forwarded, wait).await {
                     if code == "ROOM_UNAVAILABLE" {
                         app.rejected();
                     }
@@ -377,10 +380,13 @@ async fn send(socket: &mut WebSocket, data: Value) -> Admission {
         .and_then(Result::ok)
         .ok_or("SLOW_CLIENT")
 }
-async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission {
-    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
-        return Err("INVALID_JOIN");
-    };
+async fn session(
+    app: &Shared,
+    ws: &mut WebSocket,
+    forwarded: bool,
+    mut wait: capacity::Wait,
+) -> Admission {
+    let text = wait.join(ws).await?;
     let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
     let id = &join.room_id;
     if !valid_id(id)
@@ -395,6 +401,12 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             c.admit(id, &join.ticket, now_seconds())
         })
         .await?;
+    let _permit = app
+        .capacity
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| "ROOM_UNAVAILABLE")?;
+    drop(wait);
     let observe = join.r#type == "observe";
     if observe && seat != "spectator" {
         return Err("FORBIDDEN");
@@ -750,6 +762,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         node: args.node_id,
         peers,
         capacity: Arc::new(Semaphore::new(capacity::SOCKET_LIMIT)),
+        waiting: capacity::Waiting::new(capacity::WAITING_LIMIT),
         rejected: Default::default(),
         discovery: args.discover.then(discovery::Directory::default),
         policy,

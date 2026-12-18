@@ -121,6 +121,7 @@ struct RouterState {
     secret: String,
     health: Value,
     permits: Arc<Semaphore>,
+    waiting: Arc<capacity::Waiting>,
     assets: BTreeMap<String, Bytes>,
 }
 type Service = Arc<RouterState>;
@@ -389,10 +390,8 @@ async fn exchange(State(s): State<Service>, request: Request) -> Result<Json<Val
     }
     Ok(Json(result))
 }
-async fn route(s: &Service, ws: &mut WebSocket) -> Admission {
-    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
-        return Err("INVALID_JOIN");
-    };
+async fn route(s: &Service, ws: &mut WebSocket, mut wait: capacity::Wait) -> Admission {
+    let text = wait.join(ws).await?;
     let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
     if !valid_id(&join.room_id)
         || join.game != s.health["game"]
@@ -411,6 +410,12 @@ async fn route(s: &Service, ws: &mut WebSocket) -> Admission {
                 "INVALID_TICKET"
             }
         })?;
+    let _permit = s
+        .permits
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| "ROOM_UNAVAILABLE")?;
+    drop(wait);
     relay_checked(
         ws,
         &format!("127.0.0.1:{}", node.port),
@@ -426,14 +431,16 @@ async fn socket(State(s): State<Service>, headers: HeaderMap, ws: WebSocketUpgra
     if !same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(permit) = s.permits.clone().try_acquire_owned() else {
+    // As on a node, a socket waits outside the fleet's connections until it
+    // has a route; the node it reaches verifies a warm route's credential.
+    if s.permits.available_permits() == 0 {
         return UNAVAILABLE.into_response();
-    };
+    }
     ws.max_frame_size(CAP)
         .max_message_size(CAP)
         .on_upgrade(move |mut socket| async move {
-            let _permit = permit;
-            if let Err(code) = route(&s, &mut socket).await {
+            let wait = s.waiting.enter();
+            if let Err(code) = route(&s, &mut socket, wait).await {
                 let _ = send(&mut socket, error(code)).await;
             }
             let _ = timeout(DEADLINE, socket.close()).await;
@@ -466,6 +473,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let port = listener.local_addr()?.port();
     let desired = usize::from(options.nodes);
     let limit = usize::from(options.max_nodes) * capacity::SOCKET_LIMIT;
+    let waiting = capacity::Waiting::new(usize::from(options.max_nodes) * capacity::WAITING_LIMIT);
     let assets = crate::project::assets(&root)?;
     // Install the schema once before any child starts, so children never race
     // each other through first-boot DDL.
@@ -499,6 +507,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         secret,
         health,
         permits: Arc::new(Semaphore::new(limit)),
+        waiting,
         assets,
     });
     let router = Router::new()

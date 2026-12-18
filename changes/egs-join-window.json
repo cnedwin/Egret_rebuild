@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Silent EGS sockets no longer take a node's connections",
+    "body": "An upgraded EGS WebSocket now takes one of the node's 512 connections only after its credential verifies. Until then it waits in a separate budget of 64 sockets per node, or 64 per allowed node at the fleet router, for at most two seconds instead of four. When that budget is full, the socket that has waited longest is closed with `ROOM_UNAVAILABLE`, which the client retries, so sockets that never send a join frame can no longer keep players out. A node whose connections are all taken still refuses the upgrade with 503, and `connections` in the capacity report now counts admitted sockets only."
+  },
+  "zh": {
+    "title": "不发送数据的 EGS 连接不再占用节点连接配额",
+    "body": "升级后的 EGS WebSocket 在凭据验证通过后才占用节点 512 个连接中的一个。此前它在单独的等待预算中最多停留两秒（原为四秒），每个节点 64 个，舰队路由器按每个允许的节点 64 个计算。预算已满时，等待最久的连接以 `ROOM_UNAVAILABLE` 关闭，客户端会重试，因此从不发送入房帧的连接不再能挡住玩家。节点连接全部占用时，升级请求仍返回 503；容量报告中的 `connections` 现在只统计已准入的连接。"
+  }
+}
