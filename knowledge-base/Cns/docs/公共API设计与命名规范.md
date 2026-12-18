@@ -61,7 +61,9 @@ Bitmap借用逻辑Texture，不隐式再取得租约；创建者保持租约直�
 
 `engine.createScope()`建立局部所有权边界和跨宿主取消信号。`scope.use(value)`接管Disposable或AssetLease，返回原值；同一scope重复登记同一值去重，不允许另一个scope悄悄成为同一值的owner。重新挂载节点不转移scope归属；首期不提供跨scope所有权移交，保留原owner或在新scope重建。
 
-Scope有open、closing、closed三个状态。`dispose()`先进入closing，再abort使等待和订阅停止，然后按登记逆序执行dispose/release，最终进入closed；它同步、幂等，逻辑清理不等待GPU。某项清理失败仍继续其他清理，通过Engine诊断通道报告聚合错误。use遇到closing/closed先核对归属：已登记在本scope的值只报告关闭错误，不提前清理，由已排定逆序负责；已归属其他owner的值拒绝且不销毁；尚无owner的新迟到值立即清理再报告关闭错误，清理异常作为关闭错误的关联诊断。这样await迟到仍有清理出口。
+所有权与持有相互独立。scope持有一个值，直到该值结束、`scope.forget(value)`放弃它或scope关闭；`scope.size`是当前持有的值的数量。显示对象在被dispose时离开，资源租约在被release或撤销时离开，无论在何处发生；时钟订阅和补间在终结时离开，运行在它们之上的计时器、延时调用和运动随之离开。所有权不变：已结束或已被放弃的值仍属于原scope，原scope可用`use`再次接受它，其他scope以`OWNERSHIP_CONFLICT`拒绝。`forget`用于scope无法感知其结束的应用值：该值自己的`dispose`调用`scope.forget(this)`。它不执行清理、从不抛错；对本scope未持有的值、已关闭的scope以及会自行离开的显示对象和资源租约返回false且不作改变。其他引擎工厂创建的值（序列播放与控制器、重置槽、资源组与清单组、内容加载器、预备子树、输入、UI、浏览器游戏标签、3D视图和Spine）在结束后仍被持有，直到其scope关闭；关闭时再调用一次其幂等清理。
+
+Scope有open、closing、closed三个状态。`dispose()`先进入closing，再abort使等待和订阅停止，然后按登记逆序对仍持有的值各执行一次dispose/release，最终进入closed；清理过程中结束的值（例如随容器一起被清理的子节点）会被跳过；它同步、幂等，逻辑清理不等待GPU。某项清理失败仍继续其他清理，通过Engine诊断通道报告聚合错误。use遇到closing/closed先核对归属：已登记在本scope的值只报告关闭错误，不提前清理，由已排定逆序负责；已归属其他owner的值拒绝且不销毁；尚无owner的新迟到值立即清理再报告关闭错误，清理异常作为关闭错误的关联诊断。这样await迟到仍有清理出口。
 
 `removeChild`只移出树，不取消对象自己的任务或释放资源。`DisplayObject.dispose()`是显式终结：脱离父节点、清理监听和自身任务，之后不可重新使用；它不销毁借用的共享资产。`DisplayObjectContainer.dispose()`默认递归终结当前子树，若需要保留孩子，调用前先移出或重挂载它们。递归清理始终携带发起根节点的owner边界：有owner的根保留该scope边界，无owner的根只清理无owner节点；无owner中间容器不会改变边界。遇到其他owner的孩子，只脱离树并诊断，停止深入其子树。某孩子清理失败仍继续兄弟与根的终结；诊断监听自身抛错也不得打断关闭完成。对象及租约均幂等，Scope逆序清理的重复终结不会重复回收。
 

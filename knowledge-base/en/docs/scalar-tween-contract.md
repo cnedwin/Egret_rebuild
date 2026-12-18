@@ -70,7 +70,7 @@ Own callback start/pause/resume: `TWEEN_REENTRANT` after Engine guard; stop/disp
 
 Final writer success requires running/open Engine/Scope to commit completed. Retire callbacks/subscription before local completion once; its failure preserves completed/final observations. Writer/arithmetic failure becomes failed unless already terminal. Terminal never revives. Final-writer stop/Scope/Engine close suppresses completion; Scope-closing ticks stop before writing.
 
-Cleanup releases borrows, not targets. Synchronous Scope disposal may release resources before an own-Scope-closing writer returns; stop using them. Engine disposal shares one Promise, immediately stops idle/running/paused Tweens, then waits existing clock/frame barriers before Scope → Stage → assets → host cleanup. Forbidden Promises add no barrier. Stored borrows clear; active calls/history may remain, without GC/heap guarantees.
+Cleanup releases borrows, not targets. Synchronous Scope disposal may release resources before an own-Scope-closing writer returns; stop using them. Engine disposal shares one Promise, immediately stops idle/running/paused Tweens, then waits existing clock/frame barriers before Scope → Stage → assets → host cleanup. Forbidden Promises add no barrier. Stored borrows clear, and a terminal Tween leaves its Scope's holdings while that Scope stays its owner; active calls may remain, without GC/heap guarantees.
 
 Forged/foreign Scope gives `TWEEN_SCOPE_INVALID`; authentic closing/closed gives `SCOPE_CLOSED`. Ownership/clock registration errors, including `CLOCK_CALLBACK_LIMIT`, retain their rules.
 

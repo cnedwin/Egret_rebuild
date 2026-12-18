@@ -115,7 +115,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RenderEffect2D` | interface | Render-only subtree effect. |
 | `RenderGlow2D` | interface | A glow around a node's picture, or, moved by an offset, a drop shadow. |
 | `RenderOutline2D` | interface | An outline around a node's picture: its color, width and alpha. |
-| `Scope` | class | Synchronous ownership boundary. |
+| `Scope` | class | Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or the scope closes, and `size` counts the values it holds. |
 | `ScopeState` | type | Whether a scope is open, disposing what it owns, or closed. |
 | `ScopeValue` | type | Scope prefers dispose() when a value implements both cleanup protocols. |
 | `SequenceClip` | interface | Public immutable sequence metadata; authentic values come from createSequenceClip. |
