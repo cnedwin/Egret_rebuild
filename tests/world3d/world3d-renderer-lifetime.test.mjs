@@ -915,7 +915,11 @@ test('World3D draws an automatic batch with its warm ordinary programs while KHR
     assert.deepEqual(instancedCounts, []);
     assert.equal(f.draws, 18, 'all eight instances drew in both passes');
     assert.equal(uploadedNormals.length, 16);
-    for (const normal of uploadedNormals) assert.deepEqual(normal, [1, 0, 0, 0, 2, 0, 0, 0, 3]);
+    // Members drawn one by one carry normals by the inverse transpose, as the instanced program does.
+    for (const normal of uploadedNormals)
+      [1, 0, 0, 0, 1 / 2, 0, 0, 0, 1 / 3].forEach((expected, i) =>
+        assert.ok(Math.abs(normal[i] - expected) <= 1e-6, `normal matrix [${i}]: ${normal[i]} against ${expected}`)
+      );
     assert.equal(f.renderer.info.drawCalls, 8);
     f.finish();
     await preparation;

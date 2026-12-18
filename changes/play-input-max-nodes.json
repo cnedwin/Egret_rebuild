@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "play takes the input budget of its browser game",
+    "body": "`play` and `play3d` take `inputMaxNodes`, a whole number from 1 to 65,536, and give it to the browser game they make as its own `inputMaxNodes`: the most display nodes its pointer input visits to find what a contact is over. A value that is not such a number is refused with `PLAY_OPTIONS_INVALID` before a page is touched. Without it the input keeps its default of 65,536. See [Play](docs/play.md) and [the browser game](docs/browser-game.md)."
+  },
+  "zh": {
+    "title": "play 接受其浏览器游戏的输入预算",
+    "body": "`play` 和 `play3d` 接受 `inputMaxNodes`（1 到 65,536 的整数），并将其作为所创建浏览器游戏自身的 `inputMaxNodes` 传入：即指针输入为找出接触点下的对象最多访问的显示节点数。不符合要求的值会在接触页面之前以 `PLAY_OPTIONS_INVALID` 拒绝。未给出时输入保持默认值 65,536。详见 [Play](docs/play.md) 和[浏览器游戏](docs/browser-game.md)。"
+  }
+}

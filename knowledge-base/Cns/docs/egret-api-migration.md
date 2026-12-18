@@ -12,7 +12,7 @@
 
 1. **没有全局对象。** 没有 `egret` 对象，没有 `RES`，没有单例舞台。游戏有一个由调用创建的 `Engine`，一切都挂在它上面：`engine.stage`、`engine.assets`、`engine.createTween`。
 2. **对象由 `create...` 函数创建，由 `dispose()` 结束。** 显示对象仍然是类（`new Sprite()`），但输入、缓动、文本、声音和加载器由工厂函数创建，并且各自有 `dispose()`。
-3. **作用域拥有你创建的东西。** `scope.use(new Sprite())` 把对象交给作用域；`scope.dispose()` 把它们全部销毁。关闭一个界面时不再需要手工移除监听器和子对象。
+3. **作用域拥有你创建的东西。** `scope.use(new Sprite())` 把对象交给作用域；`scope.dispose()` 把它们全部销毁。关闭一个界面时不再需要手工移除监听器和子对象。自己销毁的精灵或释放的纹理租约会立即离开作用域，结束的计时器、延时调用和补间也是如此，因此一个作用域可以伴随整个游戏。
 4. **事件是有类型的值，不是字符串。** `sprite.on(pointer.events.begin, handler)` 返回一个用来移除监听器的函数。没有 `addEventListener('touchTap', ...)`。
 5. **错误有错误码，并说明发生了什么。** 每个错误都是带 `code` 的 `EgretError`；[错误码对照表](error-codes.md)列出了它们。错误的值会在给出它的那次调用处抛出。
 
@@ -37,7 +37,7 @@
 | `egret.DisplayObjectContainer` | `DisplayObjectContainer` | `addChild`、`addChildAt`、`removeChild`、`removeChildren`、`getChildAt`、`getChildIndex`、`setChildIndex`、`numChildren` 都有 |
 | `egret.Sprite`、`egret.Shape` | `Sprite`，或同一个类 `Shape` | `Sprite` 有 `graphics`，也能放子对象 |
 | `x`、`y`、`scaleX`、`scaleY`、`rotation`、`alpha`、`visible`、`anchorOffsetX`、`anchorOffsetY` | 名字相同 | `rotation` 仍然是角度 |
-| `width`、`height` | 名字相同 | 在父级上的大小：对象及其子对象画出的范围乘以缩放。设置其中一个会设置 `scaleX` 或 `scaleY`；什么都没画的对象拒绝设置大小（`DISPLAY_SIZE_UNAVAILABLE`） |
+| `width`、`height` | 名字相同 | 在父级上的大小：对象及其子对象画出的范围乘以缩放。设置其中一个会设置 `scaleX` 或 `scaleY`；什么都没画的对象拒绝设置大小（`DISPLAY_SIZE_UNAVAILABLE`）。一帧能画出的内容都有大小；节点超过 65,536 个（含对象自身）或图元超过 262,144 个的树抛 `BOUNDS_TREE_LIMIT` 或 `BOUNDS_CONTENT_LIMIT`。每次读取都会遍历对象下的整棵树，大容器请保存读到的值，不要每帧读取 |
 | `skewX`、`skewY` | 名字相同，单位是角度 | |
 | `name`、`getChildByName` | 名字相同 | `getChildByName` 只查直接子对象 |
 | `removeChildAt`、`swapChildren`、`contains` | `removeChild(getChildAt(i))`；`setChildIndex`；沿 `parent` 向上查 | |

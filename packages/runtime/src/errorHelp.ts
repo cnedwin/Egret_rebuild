@@ -231,6 +231,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'This CanvasKit paragraph font uses SVG or a COLR version above 0. Use supported color layers, a bitmap strike or an outline face.',
   PARAGRAPH_FONT_SET_IDENTITY_COLLISION: 'Two fonts of a paragraph font set have the same identity.',
   PARAGRAPH_FONT_SET_PROVIDER: 'The provider given to a paragraph font set is not valid.',
+  SEQUENCE_RESET_CONTROLLER_PENDING:
+    'The controller that a sequence reset slot would pause still has a command waiting for the next tick. Capture again after that tick.',
   SEQUENCE_RESET_NOT_PREPARED: 'The sequence reset slot has not been prepared.',
   SEQUENCE_RESET_PRESERVE_TIMELINE: 'The timeline cannot be kept through this reset of a sequence.',
   SEQUENCE_RESET_TARGET_CLAIMED: 'The target of a sequence reset slot is already held by another.',
@@ -344,6 +346,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ENGINE_CLOSED: 'The Engine was closed. Nothing made with it can be used any more.',
   ENGINE_MISMATCH:
     'The object belongs to another Engine. A display tree, a scope and their resources all belong to one Engine.',
+  SAVE_STORE_CONFLICT:
+    'Another page stored a save since this store last read the key, so this save was not written over it. Make the save store again to read the other save, or give the store a merge function.',
   SCOPE_CLOSED: 'The scope was disposed, and everything it owned with it. Create a new scope.',
   FRAME_RENDER_FAILED:
     'The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids.',
@@ -405,6 +409,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ASSET_PROVIDER_MISSING:
     'No provider is registered for this type of asset. Register one with engine.assets.register before acquiring it.',
   ASSET_PROVIDER_REGISTERED: 'A provider is already registered for this type of asset.',
+  ASSET_TYPE_UNREGISTERED:
+    'This type of asset was unregistered and is not registered again. Create a new type with createAssetType for a new provider.',
   ASSET_ACQUIRE_CANCELLED: 'The request for the asset was cancelled, by its signal or because its scope was disposed.',
   ASSET_LEASE_RELEASED: 'The lease was released and its asset may be gone. Acquire the asset again.',
   BITMAP_TEXTURE_REQUIRED: 'A Bitmap is made with a lease of a texture from engine.assets.acquire.',

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The engine's own picks and measures take whatever one frame draws",
+    "body": "Several first-party helpers called `stage.hitTest` or `getBounds` with their default budget of 4,096 nodes, so on a larger stage that a frame still draws they threw: a tap on an interactive World3D marker closed pointer input, and the marker layer's `hitTest` and `update`, `semanticBoundsOf`, `game.padHitArea`, Play's pinned nodes, bounds hit areas and overlap tests and the wheel scrolling of Play views threw, while drop targets refused every drop and sequence culling kept such a target. They now pick and measure through one internal helper with the budgets of one frame, 65,536 nodes and 262,144 primitives, as pointer and hover input pick by default, and a source check refuses a new first-party call with the default budget. `hitTest` and `getBounds` called by an application keep their documented defaults. See [hit testing](docs/display-hit-test-ht1.md) and [semantics](docs/ui-semantics.md)."
+  },
+  "zh": {
+    "title": "引擎自身的拾取和测量能处理一帧能画出的任何内容",
+    "body": "多个第一方辅助代码以默认预算 4,096 个节点调用 `stage.hitTest` 或 `getBounds`，因此在一帧仍能画出的更大舞台上会抛错：点击可交互的 World3D 标记会关闭指针输入；标记层的 `hitTest` 和 `update`、`semanticBoundsOf`、`game.padHitArea`、Play 的固定节点、包围盒命中区域与重叠判断以及 Play 视图的滚轮滚动都会抛错；拖放目标拒绝所有放置，序列剔除则保留这样的目标。现在它们通过同一个内部辅助模块，以一帧的预算拾取和测量：65,536 个节点和 262,144 个图元，与指针和悬停输入的默认拾取预算一致；源码检查会拒绝新的使用默认预算的第一方调用。应用自己调用的 `hitTest` 和 `getBounds` 仍使用文档写明的默认值。详见[命中测试](docs/display-hit-test-ht1.md)和[语义](docs/ui-semantics.md)。"
+  }
+}

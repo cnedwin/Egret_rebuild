@@ -31,7 +31,7 @@ See the [video guide](../../knowledge-base/en/docs/video.md).
 ## Check
 
 ```text
-node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> [software]
+node examples/video/verify.mjs <absolute Playwright index.mjs> <new absolute output directory> [software|headless]
 ```
 
 The check reads the canvas pixel by pixel. No person pressed anything and no phone was used.

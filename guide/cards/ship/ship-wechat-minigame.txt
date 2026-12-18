@@ -7,6 +7,8 @@ local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wechat-minigame.md, line: 9, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wechat-minigame.md, line: 50, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wechat-minigame.md, line: 52, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wechat-minigame.md, line: 48, commit: 6a7ec511ada4de1df087348d4a66c8f182fd3215, pin: 6a7ec511ada4de1df087348d4a66c8f182fd3215 }
   - { repo: cnedwin/Egret_rebuild, path: tools/wechat/adapter.js, line: 523, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
 engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
@@ -17,7 +19,8 @@ Use `tools/wechat/export-wechat.mjs` for a supported browser game. Run `tools/we
 
 - **One canvas, no page.** A mini game has no HTML over the canvas. Menus, dialogue, text and buttons must be drawn by the engine (`game.text`, `game.button`, `game.menu`, `game.say`); HTML overlays are not shown. CSS backgrounds under the stage are painted by the adapter; nothing else of the page is.
 - **Touch only.** No keyboard, no hover, no mouse wheel. Every action needs a tap, a drag or `game.touchStick`.
-- **Size.** This exporter checks 4 MB for the main package and 30 MB in all. Inspect `mainPackageBytes` and each subpackage in its report. Keep the first scene's pictures in the main package; larger art and sound wait for WeChat subpackages or a download after start. Write WebP pictures again with `--playwright`.
+- **Size.** WeChat allows 4 MB for the main package and 30 MB in all. The export writes the package either way and reports `mainPackageBytes`, each subpackage, `withinMainPackage` and `withinTotal`. A main package over 4 MB is named in a message and the command still exits with 0, so read `withinMainPackage`; over 30 MB in all it exits with 1. Keep the first scene's pictures in the main package; larger art and sound wait for WeChat subpackages or a download after start. Write WebP pictures again with `--playwright`.
+- **Data files.** The export carries a data file at the game's root or under `src` only when the code or `index.html` names it. A data file the code imports, such as a JSON file, is in `game.js` already and is copied only when the game also loads it by name. Read `left` in its report: every file left out is there with its reason, `bundled` for one already in `game.js`.
 - **Portrait and quick.** Most players open it from a chat and hold the phone upright. Choose the orientation at export; reach the first action in seconds.
 - **WebGL2.** iOS needs high-performance mode enabled for the AppID. WebGPU is not there.
 - **Its own services.** Login, sharing, rankings, payments and ads are `wx` calls the game makes itself, guarded so the browser build still runs. The adapter supplies none of them.

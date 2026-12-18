@@ -100,7 +100,9 @@ export interface Renderer3D extends Disposable {
   /**
    * Part of the output to draw into, as [x, y, width, height] in 0 to 1 with
    * the origin at the bottom left; undefined draws everywhere. Set the
-   * camera's aspect to match. Used for split screens and inset views.
+   * camera's aspect to match. Used for split screens and inset views. Keep it
+   * inside the output: past an edge, WebGL2 clips the rectangle while WebGPU
+   * moves and narrows it to fit, so the two pictures differ.
    */
   viewport: readonly [number, number, number, number] | undefined;
   /**

@@ -261,7 +261,7 @@ async fn independent_room_continues_during_a_stalled_transaction() -> Result<()>
     let (node, _, observer, room) = nodes().await?;
     node.claim(&room, BUILD).await?.unwrap();
     let (started, locked) = tokio::sync::oneshot::channel::<()>();
-    let hold_session = node.run(async move |client| {
+    let hold_session = node.run(Lane::Rooms, async move |client| {
         let tx = client.transaction().await?;
         started.send(()).unwrap();
         sleep(Duration::from_millis(800)).await;
@@ -286,7 +286,7 @@ async fn reconnect_after_backend_loss_and_repeated_takeovers() -> Result<()> {
     let first = a.claim(&room, BUILD).await?.unwrap();
     assert_eq!(first.epoch, 1);
     let lost = a
-        .run(async |client| {
+        .run(Lane::Rooms, async |client| {
             client
                 .query_one("SELECT pg_terminate_backend(pg_backend_pid())", &[])
                 .await?;
@@ -420,6 +420,238 @@ async fn missing_renamed_or_modified_success_freezes_claim_and_export() -> Resul
         assert!(b.owner(&room).await?.is_none());
         assert!(b.history(&room).await.is_err());
         done(&db, &room).await?;
+    }
+    Ok(())
+}
+
+// A node that starts while another node installs the schema waits for it
+// instead of failing on the one-second lock budget of room sessions.
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn schema_installation_waits_for_another_installer() -> Result<()> {
+    let url = std::env::var("EGS_TEST_DATABASE_URL")?;
+    let (mut installer, connection) = tokio_postgres::connect(&url, NoTls).await?;
+    tokio::spawn(connection);
+    let held = installer.transaction().await?;
+    held.execute("SELECT pg_advisory_xact_lock(1701278323, 1)", &[])
+        .await?;
+    let started = std::time::Instant::now();
+    let (node, ()) = tokio::try_join!(Cluster::connect(&url, "late"), async move {
+        sleep(Duration::from_millis(1500)).await;
+        held.commit().await?;
+        Ok(())
+    })?;
+    assert!(started.elapsed() >= Duration::from_millis(1500));
+    assert!(node.owner("schema-check").await?.is_none());
+    Ok(())
+}
+
+// Admission shares no session with room actors. While every admission waits
+// for an uncommitted creator, a claimed room still renews and commits at once,
+// and admissions beyond the admission lane fail fast instead of queueing.
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn admission_traffic_cannot_delay_room_writes() -> Result<()> {
+    let (node, _, mut observer, room) = nodes().await?;
+    node.claim(&room, BUILD).await?.unwrap();
+    let contested = format!("{room}-admission");
+    let creator = observer.transaction().await?;
+    creator
+        .execute(
+            "INSERT INTO egs_rooms(room_id,build_hash,owner) VALUES ($1,$2,'creator')",
+            &[&contested, &BUILD],
+        )
+        .await?;
+    let layout = crate::seats::Layout {
+        player_count: 2,
+        min_players: 2,
+        team_count: 0,
+    };
+    let started = std::time::Instant::now();
+    let admissions = futures_util::future::join_all((0..100).map(|_| async {
+        let result = node.allocation(&contested, Some((BUILD, layout))).await;
+        (result.is_ok(), started.elapsed())
+    }));
+    let room_writes = async {
+        sleep(Duration::from_millis(50)).await;
+        let begin = std::time::Instant::now();
+        node.renew(&room, 1).await?;
+        let snap = json!({"turn":1,"receiptCount":0});
+        node.commit_step(
+            &room,
+            1,
+            0,
+            &snap,
+            &json!({"input":{"type":"buzz"}}),
+            (None, None),
+        )
+        .await?;
+        Ok::<_, anyhow::Error>(begin.elapsed())
+    };
+    let (outcomes, writes) = tokio::join!(admissions, room_writes);
+    creator.rollback().await?;
+    let writes = writes?;
+    assert!(
+        writes < Duration::from_millis(500),
+        "room writes took {writes:?}"
+    );
+    let fast = outcomes
+        .iter()
+        .filter(|(ok, at)| !ok && *at < Duration::from_millis(500))
+        .count();
+    assert!(fast >= 98, "only {fast} admissions failed fast");
+    done(&observer, &room).await
+}
+
+async fn remaining(db: &impl tokio_postgres::GenericClient, room: &str) -> Result<f64> {
+    Ok(db
+        .query_one(
+            "SELECT extract(epoch FROM lease_until - clock_timestamp())::float8
+             FROM egs_rooms WHERE room_id = $1",
+            &[&room],
+        )
+        .await?
+        .get(0))
+}
+
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn commits_and_refusals_extend_the_lease_they_check() -> Result<()> {
+    let (a, _b, db, room) = nodes().await?;
+    a.claim(&room, BUILD).await?.unwrap();
+    let shorten = "UPDATE egs_rooms SET lease_until = clock_timestamp() + interval '300 ms'
+                   WHERE room_id = $1";
+    // A room busy with a long control step keeps its lease through its own writes.
+    db.execute(shorten, &[&room]).await?;
+    a.refuse(&room, 1, 0, "p1:early", &json!({"error":"IDLE"}))
+        .await?;
+    assert!(remaining(&db, &room).await? > 3.5);
+    db.execute(shorten, &[&room]).await?;
+    let snap = json!({"turn":1,"receiptCount":0});
+    a.commit_step(&room, 1, 0, &snap, &snap, (None, None))
+        .await?;
+    assert!(remaining(&db, &room).await? > 3.5);
+    // The same statement never revives a lapsed lease.
+    db.execute(
+        "UPDATE egs_rooms SET lease_until = clock_timestamp() WHERE room_id = $1",
+        &[&room],
+    )
+    .await?;
+    assert!(
+        a.commit_step(&room, 1, 1, &snap, &snap, (None, None))
+            .await
+            .is_err()
+    );
+    assert!(
+        a.refuse(&room, 1, 1, "p1:late", &json!({"error":"IDLE"}))
+            .await
+            .is_err()
+    );
+    assert!(remaining(&db, &room).await? <= 0.0);
+    done(&db, &room).await
+}
+
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn export_reads_one_snapshot_without_waiting_for_room_writes() -> Result<()> {
+    // About an hour of Dribble at 29 events per second.
+    const EVENTS: i64 = 100_000;
+    let (a, b, mut db, room) = nodes().await?;
+    a.claim(&room, BUILD).await?.unwrap();
+    let event = "INSERT INTO egs_events (room_id, seq, epoch, event, event_hash, snapshot_hash)
+         SELECT $1, s, 1, e, sha256(convert_to(e::text, 'UTF8')),
+             CASE WHEN s = $3::bigint
+                 THEN sha256(convert_to('egs-receipts-v1/' || $4::jsonb::text, 'UTF8'))
+                 ELSE '\\x00'::bytea END
+         FROM generate_series($2::bigint, $3::bigint) s,
+             LATERAL (SELECT jsonb_build_object('tick', s) e) t";
+    let snap = json!({"turn":EVENTS,"receiptCount":0});
+    db.execute(event, &[&room, &1i64, &EVENTS, &snap]).await?;
+    db.execute(
+        "UPDATE egs_rooms SET seq = $2, snapshot = $3 WHERE room_id = $1",
+        &[&room, &EVENTS, &snap],
+    )
+    .await?;
+    // A room write holds the row and has not committed for the whole export.
+    let next = json!({"turn":EVENTS + 1,"receiptCount":0});
+    let writer = db.transaction().await?;
+    writer
+        .query_one(
+            "SELECT room_id FROM egs_rooms WHERE room_id = $1 FOR UPDATE",
+            &[&room],
+        )
+        .await?;
+    writer
+        .execute(
+            "UPDATE egs_rooms SET seq = $2, snapshot = $3 WHERE room_id = $1",
+            &[&room, &(EVENTS + 1), &next],
+        )
+        .await?;
+    writer
+        .execute(event, &[&room, &(EVENTS + 1), &(EVENTS + 1), &next])
+        .await?;
+    let history = b.history(&room).await?;
+    writer.commit().await?;
+    assert_eq!(history.len(), EVENTS as usize);
+    assert_eq!(history[EVENTS as usize - 1], json!({"tick":EVENTS}));
+    assert_eq!(a.history(&room).await?.len(), EVENTS as usize + 1);
+    done(&db, &room).await
+}
+
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn keeper_renews_held_leases_without_waiting_or_reviving() -> Result<()> {
+    let (a, b, mut db, room) = nodes().await?;
+    let [held, locked, foreign, lapsed, idle] =
+        ["held", "locked", "foreign", "lapsed", "idle"].map(|name| format!("{room}-{name}"));
+    for id in [&held, &locked, &lapsed, &idle] {
+        a.claim(id, BUILD).await?.unwrap();
+    }
+    b.claim(&foreign, BUILD).await?.unwrap();
+    let leases = [&held, &locked, &foreign, &lapsed, &idle].map(|id| a.keep(id, 1));
+    db.execute(
+        "UPDATE egs_rooms SET lease_until = clock_timestamp() + interval '1 s'
+         WHERE room_id = ANY($1)",
+        &[&vec![&held, &locked, &foreign, &idle]],
+    )
+    .await?;
+    db.execute(
+        "UPDATE egs_rooms SET lease_until = clock_timestamp() - interval '1 s'
+         WHERE room_id = $1",
+        &[&lapsed],
+    )
+    .await?;
+    // An actor that stopped making progress is left to expire.
+    *leases[4].mark.progress.lock().unwrap() = std::time::Instant::now() - Duration::from_secs(4);
+    // A room write holds one row for longer than the renewal may take.
+    let blocker = db.transaction().await?;
+    blocker
+        .query_one(
+            "SELECT room_id FROM egs_rooms WHERE room_id = $1 FOR UPDATE",
+            &[&locked],
+        )
+        .await?;
+    let started = std::time::Instant::now();
+    assert_eq!(a.keep_leases().await?, 1);
+    let took = started.elapsed();
+    assert!(took < Duration::from_millis(500), "renewal waited {took:?}");
+    assert!(remaining(&blocker, &held).await? > 3.5);
+    for id in [&locked, &foreign, &idle] {
+        assert!(remaining(&blocker, id).await? < 1.5, "{id} was renewed");
+    }
+    assert!(remaining(&blocker, &lapsed).await? < 0.0);
+    blocker.rollback().await?;
+    let lost = leases.each_ref().map(|lease| lease.lost());
+    assert_eq!(lost, [false, false, true, true, false]);
+    // The skipped row is renewed on the next round; a dropped handle is not.
+    drop(leases);
+    assert_eq!(a.keep_leases().await?, 0);
+    let again = a.keep(&locked, 1);
+    assert_eq!(a.keep_leases().await?, 1);
+    assert!(remaining(&db, &locked).await? > 3.5);
+    drop(again);
+    for id in [&held, &locked, &foreign, &lapsed, &idle] {
+        done(&db, id).await?;
     }
     Ok(())
 }

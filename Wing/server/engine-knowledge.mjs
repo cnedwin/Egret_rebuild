@@ -156,7 +156,8 @@ export const GUIDE_TOOLS = Object.freeze([
   'egret-check.mjs',
   'egret-new.mjs',
   'verify-game.mjs',
-  'verify-screens.mjs'
+  'verify-screens.mjs',
+  'lib/file-identity.mjs'
 ]);
 
 /**

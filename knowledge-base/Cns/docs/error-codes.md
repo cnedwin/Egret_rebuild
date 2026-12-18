@@ -100,6 +100,7 @@
 | `ASSET_SIGNAL_FAILED` | 资源管理器的 `signal` 失败了。原因在 cause 中。 |
 | `ASSET_TYPE_INVALID` | 交给资源管理器的 `type` 无效。 |
 | `ASSET_TYPE_MISMATCH` | 交给资源管理器的 `type` 不匹配。 |
+| `ASSET_TYPE_UNREGISTERED` | 这种资源类型已经注销，不会再注册。要换新的提供者，请用 createAssetType 创建新的类型。 |
 | `ASSET_VALUE_INVALID` | 交给资源管理器的 `value` 无效。 |
 
 ### ASSET_BUNDLE
@@ -845,6 +846,7 @@
 
 | 错误码 | 含义 |
 | --- | --- |
+| `SAVE_STORE_CONFLICT` | 自这个存档上次读取该键以来，另一个页面存入了存档，所以这次没有覆盖它。请重新创建存档来读取对方的存档，或给存档提供 merge 函数。 |
 | `SAVE_STORE_OPTIONS_INVALID` | 交给存档的选项无效：缺少某一项、类型不对或超出范围。 |
 
 ### SCOPE
@@ -877,6 +879,7 @@
 | `SEQUENCE_RESET_CANCELLED` | 序列重置槽被取消了。 |
 | `SEQUENCE_RESET_CLEANUP_FAILED` | 清理序列重置槽时失败。各个原因在 cleanupErrors 中。 |
 | `SEQUENCE_RESET_CONTROLLER_CHANGED` | 请求进行期间序列重置槽的 `controller` 发生了变化。 |
+| `SEQUENCE_RESET_CONTROLLER_PENDING` | 序列重置槽要暂停的控制器还有命令在等待下一个 tick。请在那个 tick 之后再次捕获。 |
 | `SEQUENCE_RESET_DISPOSED` | 序列重置槽已销毁，不再接受任何操作。 |
 | `SEQUENCE_RESET_INITIAL_INVALID` | 交给序列重置槽的 `initial` 无效。 |
 | `SEQUENCE_RESET_LOADER_INVALID` | 交给序列重置槽的 `loader` 无效。 |

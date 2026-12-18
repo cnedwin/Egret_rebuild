@@ -2,6 +2,8 @@
 // Video as a display object: each new picture of a source leased as the texture of one Bitmap, driven by update.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import * as egret from '@egret/engine';
 import { createVideo } from '@egret/engine/video';
 import { host } from '../helpers/engine.mjs';
@@ -265,3 +267,41 @@ test('VI07 a strict consumer compiles against both entries, and five misuses are
   for (const entry of ['@egret/engine', '@egret/engine/audio', '@egret/runtime'])
     assert.equal('createVideo' in (await import(entry)), false, entry);
 });
+
+// Break caught: a disposed video leaves its asset type registered, and with its provider the source and all it held.
+test('VI08 a disposed video leaves nothing of itself with the Engine', async () => {
+  const engine = await egret.createEngine({ host: host().adapter });
+  try {
+    const kept = await (async () => {
+      const { source } = fakeSource(),
+        video = createVideo({ assets: engine.assets, source });
+      source.give({ image: picture(4, 2, 1), time: 0 });
+      await video.update();
+      video.dispose();
+      return new WeakRef(source);
+    })();
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc');
+    for (let i = 0; i < 2; i++) {
+      await settle();
+      gc();
+    }
+    assert.equal(kept.deref(), undefined);
+  } finally {
+    await engine.dispose();
+  }
+});
+
+// Break caught: each picture takes an asset name of its own, so the Engine keeps a record for every picture shown
+// while the video plays.
+test('VI09 the pictures of a video take turns at two asset names, each a generation further on', async () =>
+  withVideo(async ({ video, source }) => {
+    const generations = [];
+    for (let i = 0; i < 9; i++) {
+      source.give({ image: picture(4, 2, i), time: i / 30 });
+      assert.equal(await video.update(), true);
+      generations.push(video.display.getChildAt(0).textureLease.resourceGeneration);
+    }
+    // The picture shown is let go only once the next one is leased, so two names take turns.
+    assert.deepEqual(generations, [1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  }));

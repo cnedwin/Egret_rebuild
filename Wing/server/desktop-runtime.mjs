@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { failCurrentBuild } from './build-jobs.mjs';
+import { writeJsonDurable } from './durable-file.mjs';
 
 const MAX_OTA_ARCHIVE_BYTES = 48 * 1024 * 1024;
 // The npm package includes the complete set of template assets. Keep the signed ZIP limit independent.
@@ -226,6 +227,14 @@ function removeSlotDirectorySafe(slotDir) {
   fs.rmSync(slotDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
 }
 
+/**
+ * Replaces the update state whole and flushed. No previous generation is kept: a superseded state could name a slot
+ * that was rolled back, and a state that cannot be read already means booting the installed base.
+ */
+function writeOtaState(file, state) {
+  writeJsonDurable(file, state, { keepPrevious: false });
+}
+
 function renameDirectoryWithRetry(fromDir, toDir) {
   for (let attempt = 0; attempt < 16; attempt++) {
     try {
@@ -304,7 +313,7 @@ export function resolveBootWingRoot({
           at: new Date().toISOString()
         }
       };
-      fs.writeFileSync(statePath, JSON.stringify(rolled, null, 2), 'utf8');
+      writeOtaState(statePath, rolled);
       return {
         activeRootDir: prevDir,
         baseRootDir: baseDir,
@@ -316,7 +325,7 @@ export function resolveBootWingRoot({
 
     if (state.status === 'trial') {
       state.trialAttempts = Number(state.trialAttempts || 0) + 1;
-      fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8');
+      writeOtaState(statePath, state);
     }
     return {
       activeRootDir: slotDir,
@@ -364,7 +373,7 @@ export function recordBootFailureAndRollback({
         at: new Date().toISOString()
       }
     };
-    fs.writeFileSync(statePath, JSON.stringify(rolled, null, 2), 'utf8');
+    writeOtaState(statePath, rolled);
     return prevDir;
   } catch {
     return baseDir;
@@ -624,7 +633,7 @@ export function createDesktopRuntimeManager({
   }
 
   function saveOtaState(next) {
-    fs.writeFileSync(otaStatePath, JSON.stringify(next, null, 2), 'utf8');
+    writeOtaState(otaStatePath, next);
     return next;
   }
 

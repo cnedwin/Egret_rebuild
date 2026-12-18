@@ -6,12 +6,12 @@
  *  - Code & Multimodal Vision Brains (6):
  *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
  *  - 2D Game Sprites & Concept Art (5):
- *      Google Gemini (Nano Banana) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
+ *      Google Gemini (Nano Banana 3) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
  *      · Alibaba Tongyi Wanxiang (Wan 2.7) · ByteDance Jimeng (Seedream 5.5)
  *  - 3D Mesh / GLB Modeling (4):
  *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
  *  - Game SFX, Voice & BGM Music (2 + Studio WAV Synth):
- *      ElevenLabs (Sound Effects v3 / Eleven v3 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
+ *      ElevenLabs (Sound Effects v3 / Eleven v4 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
  *
  * The interfaces and models are those each service's documentation gave on 6 December 2026; settings an earlier Wing
  * saved that name what a service retired are read as their successors (`withoutRetiredSettings`).
@@ -24,6 +24,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
+import { readJsonChecked, writeJsonDurable } from './durable-file.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
@@ -43,11 +44,13 @@ export const PROVIDER_CATALOG = [
     textModels: [
       { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen（推荐：日常编码与智能体）' },
       { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon（最强推理）' },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon（快速完成复杂编码）' },
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash（快速多模态）' },
       { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite（大批量、低成本）' }
     ],
     imageModels: [
-      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（推荐：角色与道具生图）' },
+      { id: 'gemini-nano-banana-3', label: 'Nano Banana 3（推荐：透明背景角色与道具）' },
+      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（角色与道具生图）' },
       { id: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image（高精度原画与界面贴图）' },
       { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image（快速、低成本）' }
     ]
@@ -77,7 +80,8 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://api.openai.com/v1',
     textModels: [
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（推荐：编码与智能体）' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（深度推理）' },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra（旗舰：复杂推理与编码）' },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（上一代深度推理）' },
       { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra（均衡）' },
       { id: 'gpt-6-luna', label: 'GPT-6 Luna（快速、低成本）' }
     ],
@@ -98,7 +102,7 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://api.deepseek.com',
     textModels: [
       { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro（推荐：代码生成）' },
-      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash（快速，默认带思考）' }
+      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash 1214（快速，默认带思考）' }
     ]
   },
   {
@@ -130,6 +134,7 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     textModels: [
       { id: 'doubao-seed-2-1-pro-260915', label: '豆包 Seed 2.1 Pro（推荐：多模态全能）' },
+      { id: 'doubao-seed-2-2-turbo-261215', label: '豆包 Seed 2.2 Turbo（最新，快速）' },
       { id: 'doubao-seed-2-1-turbo-260628', label: '豆包 Seed 2.1 Turbo（快速）' },
       { id: 'doubao-seed-2-1-lite-260915', label: '豆包 Seed 2.1 Lite（低成本）' }
     ],
@@ -146,6 +151,7 @@ export const PROVIDER_CATALOG = [
     imageModels: [
       { id: 'fal-ai/recraft/v4.1/text-to-image', label: 'Recraft V4.1（推荐：游戏 UI 徽章与道具）' },
       { id: 'fal-ai/recraft/v3/text-to-image', label: 'Recraft V3（数字插画风格）' },
+      { id: 'blackforestlabs/flux-3.1/text-to-image', label: 'FLUX 3.1（Black Forest Labs 最新原画）' },
       { id: 'fal-ai/flux-2-flex', label: 'FLUX.2 Flex（新一代原画）' },
       { id: 'fal-ai/flux-pro/v1.1', label: 'FLUX 1.1 Pro（商业概念原画）' },
       { id: 'fal-ai/flux/schnell', label: 'FLUX.1 Schnell（极速草图）' }
@@ -161,6 +167,8 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://openapi.tripo3d.ai/v3',
     model3dList: [
       { id: 'v3.1-20260211', label: 'Tripo v3.1（推荐：PBR 材质，可绑骨骼配动作）' },
+      { id: 'P2-20260801', label: 'Tripo P2（游戏资产：原生四边面低模，实时渲染）' },
+      { id: 'P1-20260311', label: 'Tripo P1（最低面数，适合手游）' },
       { id: 'v3.0-20250812', label: 'Tripo v3.0（稳定版）' }
     ]
   },
@@ -190,6 +198,7 @@ export const PROVIDER_CATALOG = [
     model3dList: [
       { id: 'latest', label: 'Meshy 最新模型（推荐，可绑骨骼配动作）' },
       { id: 'meshy-7.5', label: 'Meshy-7.5' },
+      { id: 'meshy-7.1', label: 'Meshy-7.1（上一代，GLB 文件更小）' },
       { id: 'meshy-6-lite', label: 'Meshy-6 Lite（更快、更省）' }
     ]
   },
@@ -205,7 +214,9 @@ export const PROVIDER_CATALOG = [
       { id: 'Gen-2.5-Low', label: 'Rodin Gen-2.5 Low（基础权限可用）' },
       { id: 'Gen-2.5-Medium', label: 'Rodin Gen-2.5 Medium（需完整权限）' },
       { id: 'Gen-2.5-High', label: 'Rodin Gen-2.5 High（需完整权限）' },
-      { id: 'Gen-2.5-Extreme-Low', label: 'Rodin Gen-2.5 Extreme Low（最快）' }
+      { id: 'Gen-2.5-Extreme-Low', label: 'Rodin Gen-2.5 Extreme Low（最快，基础权限可用）' },
+      { id: 'Gen-2.5-Extreme-High', label: 'Rodin Gen-2.5 Extreme High（需完整权限，每个多 0.5 点）' },
+      { id: 'Gen-2.5-Max', label: 'Rodin Gen-2.5 Max（需完整权限，面数上限最高）' }
     ]
   },
   {
@@ -217,8 +228,12 @@ export const PROVIDER_CATALOG = [
     envVar: 'ELEVENLABS_API_KEY',
     defaultBaseUrl: 'https://api.elevenlabs.io/v1',
     audioModels: [
-      { id: 'eleven_v3', label: 'Eleven v3（推荐：中文与多语种角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）' },
-      { id: 'eleven_v4', label: 'Eleven v4（最新配音模型）' },
+      {
+        id: 'eleven_v4',
+        label: 'Eleven v4（推荐：中文与 90 多种语言的角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）'
+      },
+      { id: 'eleven_v4_turbo', label: 'Eleven v4 Turbo（低延迟配音）' },
+      { id: 'eleven_v3', label: 'Eleven v3（上一代配音模型）' },
       { id: 'eleven_flash_v2_5', label: 'Flash v2.5（超低延迟旁白）' }
     ]
   },
@@ -351,16 +366,19 @@ async function tencentAi3d({ baseUrl, apiKey, action, body }) {
 }
 
 /**
- * The voice of MiniMax's international list (read on 6 December 2026) that a line's description fits: a woman's or a
- * man's, young or older, Mandarin for a line in Chinese characters and English otherwise.
+ * The voice of MiniMax's system voices that a line's description fits: a woman's or a man's, young or older, Mandarin
+ * for a line in Chinese characters and English otherwise. Both platforms list these Mandarin voices and English ones
+ * (read on 18 December 2026), except the international list's narrator, which the Chinese list (`china`) lacks.
  */
-export function minimaxVoice(description = '', line = '') {
+export function minimaxVoice(description = '', line = '', { china = false } = {}) {
   const said = String(description).toLowerCase();
   const woman = /女|姑娘|少女|夫人|娘|婆|妈|姐|妹|woman|girl|lady|female|she\b/.test(said);
   const young = /少年|少女|男孩|女孩|小|young|boy|girl|teen|child/.test(said);
   const old = /老|长者|爷|婆|old|elder|grand/.test(said);
   if (!/[一-鿿]/.test(String(line))) {
-    return woman ? 'English_Graceful_Lady' : old ? 'English_Gentle-voiced_man' : 'English_expressive_narrator';
+    if (woman) return 'English_Graceful_Lady';
+    if (old) return 'English_Gentle-voiced_man';
+    return china ? 'English_Diligent_Man' : 'English_expressive_narrator';
   }
   if (woman) return young ? 'Chinese (Mandarin)_Warm_Girl' : 'Chinese (Mandarin)_Sweet_Lady';
   if (old) return 'Chinese (Mandarin)_Gentleman';
@@ -476,31 +494,40 @@ const DEFAULT_PROVIDERS = buildDefaultProvidersState();
 /**
  * Addresses and models a service retired, deprecated or set a shutdown date for, by provider, and what Wing uses in
  * their place, so that settings saved by an earlier Wing keep working: each model goes to the current one of its kind
- * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 6 December 2026:
- * - Gemini shut its 2.5 Pro and Flash on 1 December 2026, its Imagen models in 2025 and August 2026, and its 3 Pro
- *   Image preview in June 2026; 2.5 Flash Image shuts by March 2027.
- * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026; Haiku 4.5's date has passed.
- * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shuts GPT-5, GPT-5 mini and o3 on 11 December 2026, and GPT-4.1
- *   and GPT-4o in January 2027.
- * - DeepSeek retired `deepseek-chat` and `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
- * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, and retires Qwen-Plus
- *   and Wanx 2.1 in March 2027.
- * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0.
+ * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 18 December 2026:
+ * - Gemini shut its 2.5 Pro and Flash on 1 December 2026 and routed Argon to Carbon on 15 December; it shut its Imagen
+ *   models in 2025 and August 2026 and its 3 Pro Image preview in June 2026, and 2.5 Flash Image shuts by March 2027.
+ * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026, and retires Opus 4.5, by its
+ *   dated name and its alias, on 22 January 2027; Haiku 4.5's date has passed.
+ * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shut GPT-5, its mini, nano and pro, o3 and o3-pro on 11 December
+ *   2026, and shuts GPT-4.1, GPT-4o and their minis on 14 January 2027 and GPT-5.1, 5.3 Codex and 5.4 nano in April
+ *   2027.
+ * - DeepSeek's `deepseek-flash` became V4.1 Flash 1214 on 14 December 2026; it retired `deepseek-chat` and
+ *   `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
+ * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, takes Qwen3.5-Plus
+ *   offline on 19 January 2027, and retires Qwen-Plus, Qwen-Flash, Qwen3.5-Flash and Wanx 2.1 in March 2027.
+ * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0, and Seed 2.0 Pro reaches its end of
+ *   service on 22 January 2027.
  * - fal names Recraft V3 `fal-ai/recraft/v3/text-to-image`.
  * - Tencent's 3D generation is its ai3d API, signed with a SecretId and SecretKey, of models 3.0 and 3.1 and a rapid
  *   job; the address Wing used is documented nowhere.
+ * - Meshy's documented models no longer list Meshy-5 or 4; it makes no models with Meshy-7 after 31 December 2026 or
+ *   Meshy-6 after 28 January 2027 and names Meshy-7.1 and Meshy-7.5 in their place; `latest` is Meshy-7.5, whose GLB
+ *   files are often two or three times larger.
  * - Hyper3D moved Rodin to api.hyper3d.com, and its current tiers are Gen-2.5.
- * - ElevenLabs deprecated Sound Effects v2 and Turbo v2 and v2.5.
+ * - ElevenLabs deprecated Sound Effects v2, which it removes on 1 March 2027, Music v1 (31 January 2027) and Turbo v2
+ *   and v2.5; Eleven v4, which speaks Chinese among more than 90 languages, is its flagship.
  * - MiniMax documents its Chinese platform at api.minimax.cn, and its speech models up to 2.8.
  * - Tripo moved to its v3 API at another address, where `v2.5-20250123` was retired on 1 December 2026 and only v3
- *   tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
+ *   tasks can be rigged.
  */
 const RETIRED_SETTINGS = {
   gemini: {
     textModel: {
       'gemini-2.5-pro': 'gemini-4-hydrogen',
       'gemini-2.5-flash': 'gemini-3.8-flash',
-      'gemini-3-flash-preview': 'gemini-3.8-flash'
+      'gemini-3-flash-preview': 'gemini-3.8-flash',
+      'gemini-4-argon': 'gemini-4-carbon'
     },
     imageModel: {
       'gemini-2.5-flash-image': 'gemini-nano-banana-2.1',
@@ -519,6 +546,7 @@ const RETIRED_SETTINGS = {
       'claude-sonnet-4-5': 'claude-sonnet-5-5',
       'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
       'claude-opus-4-5-20251101': 'claude-opus-5-5',
+      'claude-opus-4-5': 'claude-opus-5-5',
       'claude-haiku-4-5': 'claude-haiku-5-5',
       'claude-haiku-4-5-20251001': 'claude-haiku-5-5'
     }
@@ -528,6 +556,17 @@ const RETIRED_SETTINGS = {
       'gpt-5': 'gpt-6.2-sol',
       'gpt-5-2025-08-07': 'gpt-6.2-sol',
       'gpt-5-mini': 'gpt-6.1-terra',
+      'gpt-5-mini-2025-08-07': 'gpt-6.1-terra',
+      'gpt-5-nano': 'gpt-6-luna',
+      'gpt-5-nano-2025-08-07': 'gpt-6-luna',
+      'gpt-5-pro': 'gpt-6.2-sol',
+      'gpt-5-pro-2025-10-06': 'gpt-6.2-sol',
+      'gpt-5.1': 'gpt-6.2-sol',
+      'gpt-5.3-codex': 'gpt-6.2-sol',
+      'gpt-5.4-nano': 'gpt-6-luna',
+      'o3-pro': 'gpt-6.2-sol',
+      'gpt-4o-mini': 'gpt-6-luna',
+      'gpt-4.1-mini': 'gpt-6-luna',
       o3: 'gpt-6.2-sol',
       'o4-mini': 'gpt-6.1-terra',
       'gpt-4.1': 'gpt-6-luna',
@@ -557,10 +596,14 @@ const RETIRED_SETTINGS = {
       'qwen-max-latest': 'qwen4-max',
       'qwen-max': 'qwen4-max',
       'qwen-plus-latest': 'qwen3.7-plus',
+      'qwen-plus': 'qwen3.7-plus',
+      'qwen3.5-plus': 'qwen3.7-plus',
       'qwen-vl-max-latest': 'qwen3.7-plus',
       'qwen-vl-max': 'qwen3.7-plus',
       'qwen3-vl-plus': 'qwen3.7-plus',
-      'qwen3-coder-flash': 'qwen3.8-flash'
+      'qwen3-coder-flash': 'qwen3.8-flash',
+      'qwen-flash': 'qwen3.8-flash',
+      'qwen3.5-flash': 'qwen3.8-flash'
     },
     imageModel: {
       'wanx2.1-t2i-turbo': 'wan2.7-image',
@@ -574,7 +617,8 @@ const RETIRED_SETTINGS = {
       'doubao-seed-1-6-thinking-250615': 'doubao-seed-2-1-pro-260915',
       'doubao-seed-1-6-flash-250615': 'doubao-seed-2-1-turbo-260628',
       'doubao-1-5-pro-32k-250115': 'doubao-seed-2-1-pro-260915',
-      'doubao-1-5-vision-pro-32k-250115': 'doubao-seed-2-1-pro-260915'
+      'doubao-1-5-vision-pro-32k-250115': 'doubao-seed-2-1-pro-260915',
+      'doubao-seed-2-0-pro-260215': 'doubao-seed-2-1-pro-260915'
     },
     imageModel: {
       'doubao-seedream-3-0-t2i-250415': 'doubao-seedream-5-5-261028',
@@ -592,7 +636,7 @@ const RETIRED_SETTINGS = {
   },
   elevenlabs: {
     audioModel: {
-      eleven_text_to_sound_v2: 'eleven_v3',
+      eleven_text_to_sound_v2: 'eleven_v4',
       eleven_turbo_v2_5: 'eleven_flash_v2_5',
       eleven_turbo_v2: 'eleven_flash_v2'
     }
@@ -609,8 +653,14 @@ const RETIRED_SETTINGS = {
       'v2.0-20240919': 'v3.1-20260211'
     }
   },
-  meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest' } }
+  meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest', 'meshy-6': 'meshy-7.5', 'meshy-7': 'meshy-7.1' } }
 };
+
+/**
+ * The voice a game's lines are spoken in: Eldrin, which ElevenLabs names in place of George, one of its default voices.
+ * Those expire on 31 December 2026, and accounts created since March 2026 never had them.
+ */
+const ELEVENLABS_VOICE = '6WwXjDDEMyNmFG95zycZ';
 
 /**
  * The moves Wing asks a rigged figure for, as `wing.act` names them: idle, walk, attack, hit and die. Tripo takes its
@@ -759,58 +809,71 @@ function isReasoningNoTempModel(modelId = '') {
   return /^(o1|o3|o4|gpt-5|gpt-6|deepseek-reasoner|qwq)/i.test(String(modelId).trim());
 }
 
+/** What the key file holds for a provider: its own entry, or the one under `providers` of an older layout. */
+const savedProvider = (saved, id) => saved[id] || saved.providers?.[id] || {};
+
 export class MultimodalByokHub {
   constructor(homeDir) {
     this.configPath = path.join(getUserWingHome(homeDir), 'providers.local.json');
   }
 
-  loadRawConfig() {
-    try {
-      const saved = fs.existsSync(this.configPath) ? JSON.parse(fs.readFileSync(this.configPath, 'utf8')) : {};
-      const merged = {
-        byokMode: saved.byokMode || DEFAULT_PROVIDERS.byokMode,
-        preferredBrain: saved.preferredBrain || DEFAULT_PROVIDERS.preferredBrain,
-        preferredCli: saved.preferredCli || DEFAULT_PROVIDERS.preferredCli,
-        customCliPaths:
-          saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
-        preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
-        preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
-        preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
-        // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
-        // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
-        // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
-        studio: saved.studio !== false,
-        ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
-        ...(Number.isInteger(saved.studioAutoplaySeconds)
-          ? { studioAutoplaySeconds: saved.studioAutoplaySeconds }
-          : {}),
-        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
-        // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
-        // passes Codex on Windows (`auto` passes none).
-        ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
-        ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
-        // The model and effort of each phase, as AI Center saved them (`agentChoice`).
-        ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {}),
-        // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
-        ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
-          ? { studioConsistencyReview: saved.studioConsistencyReview }
-          : {})
-      };
+  /**
+   * What the key file holds, `{}` when there is none. A file that cannot be parsed is kept aside under a `.corrupt-`
+   * name and reported, never read as the defaults that the next save would write over the creator's keys; a read that
+   * keeps failing is an error.
+   */
+  #readSaved() {
+    return readJsonChecked(this.configPath, {
+      fallback: {},
+      validate: value => !!value && typeof value === 'object' && !Array.isArray(value)
+    }).value;
+  }
 
-      for (const spec of PROVIDER_CATALOG) {
-        const savedEntry = saved[spec.id] || saved.providers?.[spec.id] || {};
-        const defEntry = DEFAULT_PROVIDERS[spec.id];
-        merged[spec.id] = withoutRetiredSettings(spec.id, {
-          ...defEntry,
-          ...savedEntry,
-          baseUrl: String(savedEntry.baseUrl || defEntry.baseUrl).trim(),
-          apiKey: savedEntry.apiKey || getEnvApiKey(spec) || ''
-        });
-      }
-      return merged;
-    } catch {
-      return structuredClone(DEFAULT_PROVIDERS);
+  /**
+   * The settings in use: what the key file holds over the defaults. A provider with no saved key uses the key of its
+   * environment variable (`envVar`), read each time and never saved.
+   */
+  loadRawConfig() {
+    const saved = this.#readSaved();
+    const merged = {
+      byokMode: saved.byokMode || DEFAULT_PROVIDERS.byokMode,
+      preferredBrain: saved.preferredBrain || DEFAULT_PROVIDERS.preferredBrain,
+      preferredCli: saved.preferredCli || DEFAULT_PROVIDERS.preferredCli,
+      customCliPaths:
+        saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
+      preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
+      preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
+      preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
+      // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
+      // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
+      // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
+      studio: saved.studio !== false,
+      ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
+      ...(Number.isInteger(saved.studioAutoplaySeconds) ? { studioAutoplaySeconds: saved.studioAutoplaySeconds } : {}),
+      ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
+      // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
+      // passes Codex on Windows (`auto` passes none).
+      ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
+      ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
+      // The model and effort of each phase, as AI Center saved them (`agentChoice`).
+      ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {}),
+      // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
+      ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
+        ? { studioConsistencyReview: saved.studioConsistencyReview }
+        : {})
+    };
+
+    for (const spec of PROVIDER_CATALOG) {
+      const savedEntry = savedProvider(saved, spec.id);
+      const defEntry = DEFAULT_PROVIDERS[spec.id];
+      merged[spec.id] = withoutRetiredSettings(spec.id, {
+        ...defEntry,
+        ...savedEntry,
+        baseUrl: String(savedEntry.baseUrl || defEntry.baseUrl).trim(),
+        apiKey: savedEntry.apiKey || getEnvApiKey(spec) || ''
+      });
     }
+    return merged;
   }
 
   /** The local agents Wing runs, in order: the one chosen in AI Center, or with `auto` every installed one. */
@@ -1003,6 +1066,7 @@ export class MultimodalByokHub {
 
   getPublicStatus() {
     const raw = this.loadRawConfig();
+    const saved = this.#readSaved();
     const customMap = raw.customCliPaths || {};
     const cliCatalogStatus = LOCAL_CLI_CATALOG.map(item => {
       const customPath = String(customMap[item.id] || '').trim();
@@ -1042,6 +1106,8 @@ export class MultimodalByokHub {
         categories: spec.categories,
         configured: Boolean(p.apiKey) || cliBacked,
         hasApiKey: Boolean(p.apiKey),
+        // Where the key in use comes from: the key file (`saved`), the provider's environment variable (`env`), or none.
+        keySource: savedProvider(saved, spec.id).apiKey ? 'saved' : p.apiKey ? 'env' : null,
         maskedKey: maskSecret(p.apiKey),
         baseUrl: p.baseUrl || spec.defaultBaseUrl,
         defaultBaseUrl: spec.defaultBaseUrl,
@@ -1186,6 +1252,7 @@ export class MultimodalByokHub {
   }
 
   saveConfig(patch = {}) {
+    const saved = this.#readSaved();
     const cur = this.loadRawConfig();
     const mergedCustomCliPaths = { ...(cur.customCliPaths || {}) };
     if (patch.customCliPaths && typeof patch.customCliPaths === 'object') {
@@ -1233,7 +1300,9 @@ export class MultimodalByokHub {
     for (const spec of PROVIDER_CATALOG) {
       const curP = cur[spec.id] || DEFAULT_PROVIDERS[spec.id];
       const inc = incomingProviders[spec.id] || patch[spec.id] || {};
-      let nextKey = curP.apiKey;
+      // Only a key the creator saved is written. A key from the environment stays there: it is read each time, and
+      // clearing the saved key brings it back into use.
+      let nextKey = String(savedProvider(saved, spec.id).apiKey || '');
       if (inc.clearKey === true) {
         nextKey = '';
       } else if (inc.apiKey !== undefined && String(inc.apiKey).trim() !== '' && !String(inc.apiKey).includes('••••')) {
@@ -1255,16 +1324,17 @@ export class MultimodalByokHub {
         apiKey: nextKey
       };
       // The last test of a provider holds for the key, address and models it tested, and for nothing after them.
+      const inUse = { ...entry, apiKey: nextKey || getEnvApiKey(spec) || '' };
       const retested = ['apiKey', 'baseUrl', 'textModel', 'imageModel', 'model3d', 'audioModel'].some(
-        field => entry[field] !== curP[field]
+        field => inUse[field] !== curP[field]
       );
       if (inc.checked && typeof inc.checked === 'object') entry.checked = inc.checked;
-      else if (retested || !entry.apiKey) delete entry.checked;
+      else if (retested || !inUse.apiKey) delete entry.checked;
       next[spec.id] = entry;
     }
 
-    fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
-    fs.writeFileSync(this.configPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+    // Whole and flushed. No `.bak` is kept: a key the creator cleared must not stay on disk in a second file.
+    writeJsonDurable(this.configPath, next, { keepPrevious: false });
     return this.getPublicStatus();
   }
 
@@ -1886,6 +1956,12 @@ export class MultimodalByokHub {
           }),
         async ask(task) {
           const data = (await call(`/tasks/${id(task)}`))?.data || {};
+          // Tripo keeps a task's files for 7 days from 1 December 2026; after that the task names no model, and
+          // taken up again it can only be made anew.
+          if (data.files_expired === true) {
+            const when = data.files_expire_at ? `（${String(data.files_expire_at).slice(0, 10)} 到期）` : '';
+            return { failed: `Tripo 只保留任务文件 7 天，这个任务的文件已经过期${when}，请重新生成模型` };
+          }
           if (data.status === 'success') return { output: data.output || {} };
           // Banned and expired are how earlier tasks ended; a status Tripo adds later is waited on.
           if (['failed', 'cancelled', 'banned', 'expired'].includes(data.status)) {
@@ -2171,10 +2247,10 @@ export class MultimodalByokHub {
 
       if (chosenAudio === 'elevenlabs' && cfg.elevenlabs?.apiKey) {
         // A sound effect is made by Sound Effects v3, music by Eleven Music v2.5, and a voice by the speech model
-        // AI Center picks; Sound Effects v2 and Music v1 are deprecated.
+        // AI Center picks, Eleven v4 unless it picks another; Sound Effects v2 and Music v1 are deprecated.
         const base = cfg.elevenlabs.baseUrl.replace(/\/$/, '');
-        const chosen = cfg.elevenlabs.audioModel || 'eleven_v3';
-        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v3' : chosen;
+        const chosen = cfg.elevenlabs.audioModel || 'eleven_v4';
+        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v4' : chosen;
         const [endpoint, body, model] =
           kind === 'audio_bgm'
             ? [
@@ -2188,7 +2264,7 @@ export class MultimodalByokHub {
                 'music_v2_5'
               ]
             : kind === 'audio_voice'
-              ? [`${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`, { text: effectivePrompt, model_id: speech }, speech]
+              ? [`${base}/text-to-speech/${ELEVENLABS_VOICE}`, { text: effectivePrompt, model_id: speech }, speech]
               : [
                   `${base}/sound-generation`,
                   {
@@ -2226,9 +2302,9 @@ export class MultimodalByokHub {
         const model = cfg.minimax.audioModel || 'speech-2.8-hd';
         const isMusic = kind === 'audio_bgm';
         const endpoint = isMusic ? `${base}/music_generation` : `${base}/t2a_v2`;
-        // The Chinese platform's examples speak with `male-qn-qingse`; the international platform lists its voices,
-        // and a line takes the one its slot's description and language fit.
-        const speaker = /minimax\.io/.test(base) ? minimaxVoice(voice, effectivePrompt) : 'male-qn-qingse';
+        // A line takes the voice its slot's description and language fit, of the list of the platform it is said on:
+        // the international one at api.minimax.io, the Chinese one elsewhere.
+        const speaker = minimaxVoice(voice, effectivePrompt, { china: !/minimax\.io/.test(base) });
         // MiniMax stopped offering music to new users on 20 August 2026; its earlier paying users keep it.
         const payload = isMusic
           ? { model: 'music-3.0', prompt: effectivePrompt.slice(0, 2000), is_instrumental: true, output_format: 'hex' }
@@ -2430,9 +2506,13 @@ export class MultimodalByokHub {
       }
 
       // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
+      // Nano Banana 3, released on 8 December 2026, is the one that takes `imageConfig.background`: it draws the sprite
+      // on a transparent background, as a PNG; the others draw it on a dark one. A model may answer an opaque picture
+      // as a JPEG, which is kept as one.
       if (imgProvider === 'gemini') {
-        const model = cfg.gemini.imageModel || 'gemini-nano-banana-2.1';
+        const model = cfg.gemini.imageModel || 'gemini-nano-banana-3';
         const base = cfg.gemini.baseUrl.replace(/\/$/, '');
+        const transparent = /^gemini-nano-banana-3(?:-|$)/i.test(model);
         const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
@@ -2441,12 +2521,17 @@ export class MultimodalByokHub {
               {
                 parts: [
                   {
-                    text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
+                    text: `Generate a high-craft game sprite illustration on ${
+                      transparent ? 'a transparent background' : 'dark clean background'
+                    }: ${effectivePrompt}`
                   }
                 ]
               }
             ],
-            generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } }
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE'],
+              imageConfig: { aspectRatio: '1:1', ...(transparent ? { background: 'TRANSPARENT' } : {}) }
+            }
           })
         });
         if (res.ok) {
@@ -2454,7 +2539,9 @@ export class MultimodalByokHub {
           const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
           const inline = imgPart?.inlineData || imgPart?.inline_data;
           if (inline?.data) {
-            const filename = `${slotId}-${Date.now()}.png`;
+            const mime = String(inline.mimeType || inline.mime_type || '');
+            const ext = /^image\/jpe?g$/i.test(mime) ? 'jpg' : /^image\/webp$/i.test(mime) ? 'webp' : 'png';
+            const filename = `${slotId}-${Date.now()}.${ext}`;
             fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
             return {
               provider: `Gemini (${model})`,
@@ -2464,11 +2551,14 @@ export class MultimodalByokHub {
         }
       }
 
-      // 3. FAL.ai: Recraft and FLUX all take `image_size` and answer `images[0].url`. Recraft V3 draws a realistic
-      // image unless told otherwise; a game's sprite is a digital illustration.
+      // 3. FAL.ai: Recraft and FLUX.2 take `image_size`, and all answer `images[0].url`. Recraft V3 draws a realistic
+      // image unless told otherwise; a game's sprite is a digital illustration. FLUX 3 and 3.1, which Black Forest Labs
+      // serves on fal under its own name, take `aspect_ratio` and `resolution` instead, and answer a JPEG unless asked
+      // for a PNG.
       if (imgProvider === 'fal') {
         const model = (cfg.fal.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
         const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
+        const flux3 = /^blackforestlabs\/flux-3/.test(model);
         const res = await fetch(`${cfg.fal.baseUrl.replace(/\/$/, '')}/${model}`, {
           method: 'POST',
           headers: {
@@ -2477,7 +2567,7 @@ export class MultimodalByokHub {
           },
           body: JSON.stringify({
             prompt: `${effectivePrompt}, game asset icon sprite, centered, clean silhouette`,
-            image_size: 'square_hd',
+            ...(flux3 ? { aspect_ratio: '1:1', output_format: 'png' } : { image_size: 'square_hd' }),
             ...(recraftV3 ? { style: 'digital_illustration' } : {})
           })
         });
@@ -2500,9 +2590,12 @@ export class MultimodalByokHub {
         }
       }
 
-      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to.
+      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to. Seedream
+      // 5.5 draws a sprite on a transparent background as a PNG (`background`, `output_format`); Seedream 5.0, which an
+      // endpoint (`ep-`) may serve, draws no transparent picture from text, so an endpoint is asked without them.
       if (imgProvider === 'doubao') {
         const model = cfg.doubao.imageModel || 'doubao-seedream-5-5-261028';
+        const transparent = /^doubao-seedream-5-5(?:-|$)/i.test(model);
         const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
           method: 'POST',
           headers: {
@@ -2513,6 +2606,7 @@ export class MultimodalByokHub {
             model,
             prompt: `${effectivePrompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`,
             size: '1024x1024',
+            ...(transparent ? { background: 'transparent', output_format: 'png' } : {}),
             response_format: 'b64_json',
             watermark: false
           })

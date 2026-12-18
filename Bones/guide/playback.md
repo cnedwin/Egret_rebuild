@@ -2,7 +2,7 @@
 
 [简体中文](playback.zh-CN.md) · [Player](../README.md)
 
-In a new game, run `npm install @egret/engine@7.2.6 @egret/bones@7.1.1`. The adapter supports Engine 7.2.6 and later 7.x versions. Compile once per skeleton and atlas. The factory accepts a Map of allowed page names to URLs. Each call returns a promise for a separate actor with its own clock.
+In a new game, run `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`. The adapter supports Engine 7.2.6 and later 7.x versions. Compile once per skeleton and atlas. The factory accepts a Map of allowed page names to URLs. Each call returns a promise for a separate actor with its own clock.
 
 ```js
 import * as egret from '@egret/engine';

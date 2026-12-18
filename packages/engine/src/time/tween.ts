@@ -1,5 +1,6 @@
 import { EgretError, Scope } from '@egret/runtime';
 import { observeRejectedResult } from '../internal/observeRejection.js';
+import { holdIn, leave } from '../internal/scopeHold.js';
 import type { GameClock, GameClockHandler, GameClockSubscription, GameClockTick } from './gameClockTypes.js';
 import type { Tween, TweenEasing, TweenOptions, TweenState } from './tweenTypes.js';
 
@@ -14,7 +15,6 @@ export interface TweenOwner {
 }
 
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
-const scopeUse = Scope.prototype.use;
 
 interface ScalarSnapshot {
   readonly from: number;
@@ -32,6 +32,8 @@ interface TweenRecord {
   readonly context: TweenContext;
   readonly scalars: ScalarSnapshot;
   scope: Scope | undefined;
+  // The public handle, from the moment its scope holds it until the tween is retired.
+  handle: Tween | undefined;
   owner: Set<TweenRecord> | undefined;
   subscription: GameClockSubscription | undefined;
   onUpdate: TweenOptions['onUpdate'] | undefined;
@@ -109,6 +111,7 @@ function makeRecord(context: TweenContext, scope: Scope, admitted: AdmittedTween
     context,
     scalars: admitted.scalars,
     scope,
+    handle: undefined,
     owner: undefined,
     subscription: undefined,
     onUpdate: admitted.onUpdate,
@@ -133,7 +136,12 @@ function retire(record: TweenRecord, terminal: 'completed' | 'stopped' | 'failed
   record.state = terminal;
   record.onUpdate = undefined;
   record.onComplete = undefined;
+  const scope = record.scope;
   record.scope = undefined;
+  const handle = record.handle;
+  record.handle = undefined;
+  // The tween is terminal from here: its scope stops holding the handle, and remains its owner.
+  if (scope !== undefined && handle !== undefined) leave(scope, handle);
   const subscription = record.subscription;
   record.subscription = undefined;
   const owner = record.owner;
@@ -334,13 +342,14 @@ export function createTweenOwner(context: TweenContext): TweenOwner {
       const record = makeRecord(context, scope, admitted);
       const tween = makeHandle(record);
       try {
-        Reflect.apply(scopeUse, scope, [tween]);
+        holdIn(scope, tween);
       } catch (cause) {
         retire(record, 'stopped');
         throw cause;
       }
       // The frozen idle handle is intrinsically owned before owner publication;
       // no callback/subscription or caller work intervenes in this commit.
+      record.handle = tween;
       record.owner = records;
       records.add(record);
       return tween;

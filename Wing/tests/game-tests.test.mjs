@@ -15,6 +15,10 @@ import {
   testsPrompt,
   testsWanted
 } from '../server/game-tests.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 function game(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-case-'));

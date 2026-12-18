@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Resolve a trusted room request once. Grants, reconnections and recovery
 //! always read the original allocation, including when servers share storage.
-use super::{Gateway, Layout, StatusCode};
+use super::{
+    Gateway, Layout, StatusCode,
+    credentials::{self, Claim, Credentials},
+    now_seconds,
+};
 use crate::cluster::Allocation;
 pub(super) use crate::seats::{Request, provided};
 
@@ -106,7 +110,42 @@ impl Gateway {
         Ok(Some(actual))
     }
 
-    pub(super) async fn allocated(&self, id: &str) -> Result<Admission, &'static str> {
+    // Verify a credential before any storage read. A credential of this release
+    // names its layout; a 0.4.3 credential is checked with the host layout and,
+    // only when that fails, with one storage read that never queues. The room is
+    // read after the signature holds, and its stored layout must be the signed one.
+    pub(super) async fn verified<T>(
+        &self,
+        id: &str,
+        token: &str,
+        check: impl Fn(&Credentials<'_>) -> Option<T>,
+    ) -> Result<(T, Admission), &'static str> {
+        let Some(host) = self.layout else {
+            let value = check(&self.credentials(None)).ok_or("INVALID_TICKET")?;
+            return Ok((value, self.allocated(id, false).await?));
+        };
+        let claimed = match credentials::claim(token) {
+            Claim::Layout(layout) => Some(layout),
+            Claim::Absent => None,
+            Claim::Invalid => return Err("INVALID_TICKET"),
+        };
+        let signed = claimed.unwrap_or(host);
+        if let Some(value) = check(&self.credentials(Some(signed))) {
+            let admission = self.allocated(id, false).await?;
+            if admission.layout != Some(signed) {
+                return Err("INVALID_TICKET");
+            }
+            return Ok((value, admission));
+        }
+        if claimed.is_some() || !credentials::current(token, now_seconds()) {
+            return Err("INVALID_TICKET");
+        }
+        let admission = self.allocated(id, true).await?;
+        let value = check(&self.credentials(admission.layout)).ok_or("INVALID_TICKET")?;
+        Ok((value, admission))
+    }
+
+    async fn allocated(&self, id: &str, unqueued: bool) -> Result<Admission, &'static str> {
         let Some(_) = self.layout else {
             return Ok(Admission {
                 layout: None,
@@ -114,11 +153,13 @@ impl Gateway {
             });
         };
         let (layout, available) = if let Some(db) = &self.hub.database {
-            let row = db
-                .allocation(id, None)
-                .await
-                .map_err(|_| "ROOM_UNAVAILABLE")?
-                .ok_or("INVALID_TICKET")?;
+            let row = if unqueued {
+                db.lookup(id).await
+            } else {
+                db.allocation(id, None).await
+            }
+            .map_err(|_| "ROOM_UNAVAILABLE")?
+            .ok_or("INVALID_TICKET")?;
             (row.layout, self.can_serve(&row))
         } else {
             let layout = self

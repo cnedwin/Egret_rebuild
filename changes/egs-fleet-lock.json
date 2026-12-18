@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The EGS fleet router no longer waits on a slow node",
+    "body": "The local fleet router keeps its routing table behind a short lock and samples nodes, starts nodes and changes drains without holding it. A node that stops answering, a capacity sample or a node start no longer delays players of rooms on other nodes. While one node starts, another new room that needs a node is answered 503 and the client retries."
+  },
+  "zh": {
+    "title": "EGS 节点池路由器不再等待缓慢的节点",
+    "body": "本地节点池路由器只在短时锁内读写路由表，节点采样、节点启动和排空切换都在锁外进行。某个节点无响应、容量采样或节点启动都不再延迟其他节点上房间的玩家。一个节点启动期间，另一个需要新节点的新房间会得到 503，客户端随后重试。"
+  }
+}

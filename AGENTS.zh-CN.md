@@ -81,6 +81,8 @@ AI 辅助贡献注明实际范围、资料与作者复核。保留参考出处�
 
 发布的各包遵守[版本与弃用规则](knowledge-base/Cns/docs/version-and-deprecation-policy.md)。公共入口、名字或成员只有在改动的基准已用 `@deprecated Since X.Y.Z.` 标记并写明替代者之后才能移除，而且更新日志条目要在 `deprecated` 中列出弃用、在 `removed` 中列出移除。`node tools/check-api-compatibility.mjs` 把构建出的类型声明与基准比较，拒绝其他做法；它在 verify、推送钩子和增量反馈中运行。不要在一次改动里既弃用又移除。
 
+改动新增的公共名称，或在 `changed` 中列出的默认值变更，要由指南卡片或 `llms.txt` 写到，或附一行理由列入 `guide/api-name-waivers.json`；`node tools/check-agent-names.mjs` 检查这一点，测试中也会运行它。
+
 每次推送 GitHub 前，复核来源、公开内容、双语版本及关键英文注释，然后完成已提交快照的推送检查。完整集成合并门禁保留代码/类型/包边界、headless 行为和知识库检查。两种命令都不启动浏览器，也不证明翻译含义正确；采用工程计划中的当前交付分层。
 
 克隆后，贡献者与 CI 必须执行 `git config --local core.hooksPath .githooks` 启用同一推送钩子；应修复失败而非绕过钩子。详见[双语规范](knowledge-base/Cns/docs/双语文档与推送前检查.md)及[目录规范](knowledge-base/Cns/docs/documentation-layout.md)。
@@ -94,6 +96,10 @@ node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-play
 验证工具至少使用 `tools/browser-tool-matrix.json` 所列的 Node 与 Playwright 版本，且主版本相同；能完成任务的更新版本也可使用，每份记录写明实际运行的版本。产品依赖（锁文件、`packageManager`、TypeScript 与引擎的 `robust-predicates`）仍精确固定。浏览器默认启动且不附加 flags。沿用未变构建的已有证据时须明确比对身份；合并候选仍须重新通过完整集成 prepush。
 
 发现与登记路径在 Windows 按大小写不敏感方式排除私有执行、依赖及生成目录，清单不能覆盖排除规则。普通公开 AGENTS 文件仍有效；只有两个封存的 Three r186 研究构建精确路径／哈希保留既定例外。
+
+## 测试范围
+
+开发时只运行改动选中的测试：引擎使用 `node tools/check-incremental.mjs --base <base>`，加 `--explain` 可查看选中了哪些测试及原因；Wing 在 `Wing/` 下使用 `node scripts/select-tests.mjs --base <base> --run`。只有在复现 CI 失败或用户要求时，才运行完整本地流程（`node tools/prepush.mjs --integrated`、`node tools/test.mjs`）或全部 Wing 测试（在 `Wing/` 下运行 `npm test`）。合并前要求的完整检查，由 GitHub 上受保护的 CI 完成，本地不必再跑一遍。推送钩子和受保护的 CI 仍是完整门禁，其中任何检查都不减少。详见[依赖感知的本地检查](knowledge-base/Cns/docs/dependency-aware-checks.md)。
 
 ## 授权
 
@@ -231,7 +237,7 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 
 ## 语义
 
-可选入口 `@egret/engine/ui/semantics` 导出 `createUiSemantics`、`semanticBoundsOf`、`createUiListSemantics`、`semanticBoxOf` 和十九个擦除类型。列表辅助对象和盒的度量通过结构类型读取托管 UI 根，不导入 UI 入口的任何内容。可选入口 `@egret/engine/web/semantics` 导出 `createBrowserSemantics` 和两个擦除类型。语义树只导入 runtime，不接触页面。浏览器模块只为类型导入语义树入口，另导入错误类型，不导入任何私有内容，其他入口也不包含这五者。遵循[指南](knowledge-base/Cns/docs/ui-semantics.md)。
+可选入口 `@egret/engine/ui/semantics` 导出 `createUiSemantics`、`semanticBoundsOf`、`createUiListSemantics`、`semanticBoxOf` 和十九个擦除类型。列表辅助对象和盒的度量通过结构类型读取托管 UI 根，不导入 UI 入口的任何内容。可选入口 `@egret/engine/web/semantics` 导出 `createBrowserSemantics` 和两个擦除类型。语义树只导入 runtime 和引擎内部的舞台查询辅助模块，不接触页面。浏览器模块只为类型导入语义树入口，另导入错误类型，不导入任何私有内容，其他入口也不包含这五者。遵循[指南](knowledge-base/Cns/docs/ui-semantics.md)。
 
 只有 `tests/web/browser-semantics.test.mjs` 可以在 `window`、`document` 和 `reportError` 这几个全局名称下定义测试自有的页面替身，并在每个用例之后恢复它们。替身是测试自己的对象，不拦截任何原生原型。这些用例说明投射写入了什么、如何处理交给它的事件。`examples/ui-controls/verify.mjs` 读取 Chromium 为真实页面计算出的无障碍树。没有运行读屏软件或其他辅助技术，也没有运行 Safari 或 Firefox；无障碍树通过检查不等于界面在读屏软件下可用。
 
@@ -250,6 +256,18 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 `tests/rendering/shared-prepared-retention.test.mjs` 是 CPU UNIT，适用同一许可。它导入 `prepareSharedDraws2D.js`、`packSharedDraws2D.js`、`preparedSharedBatches2D.js`、`preparedBatches2D.js` 和 `sharedPreparationRetention2D.js`，把每一帧准备、打包并合批两次：一次不使用保留的记录，一次使用；几何、顶点行、批次、收费和拒绝必须相同，既针对指明的改动，也针对随机改动的场景。它还说明哪些绘制被再次找到、绘制何时不带几何保留、打包记录何时被再次给出、保留批次的哪些顶点行被写入、批次何时重新拼接，以及保留内容的上限。它证明的是 CPU 输出相同，不证明 GPU 执行。
 
 `tests/rendering/shared-capture-retention.test.mjs` 是 CPU UNIT。它通过公开 Engine 构建并改动场景，把每一帧捕获两次：一次使用构建后的私有模块 `packages/runtime/dist/sharedFrameCapture.js` 中不读写任何保留记录的收集器，一次通过 `captureSharedFrame`。只有这个测试可以导入该模块。两次捕获必须相同，包括拒绝，既针对指明的改动，也针对随机改动的场景；它还说明哪些命令记录被再次给出、保留的内容不替代任何检查，以及静止的节点仍然被检查和收费。
+
+## Play 触屏控件单元
+
+`tests/web/play-touch-removed-unit.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/playTouch.js`。它用测试自有的 game 驱动 `createPlayTouch`：精灵是真实 Engine Stage 上由公开 SDK 构造的真实 Sprite，指针事件是普通对象，测试自有的 port 按顺序记录按下与松开的键以及摇杆位置。它说明按钮或固定摇杆被移除或结束时，无论是否有手指按着，都先经 port 松开键或摇杆再绘制，结束后不再被写入；不在舞台上的控件不接新的触摸。它不增加产品导出、加载钩子或拦截，也不在其他地方授予私有导入。它确立的是该模块的释放顺序，而不是浏览器输入：`examples/play/verify-touch-removed.mjs` 通过公开的 `play()` 和 Chromium 协议触摸检查同样的移除。
+
+## Play 图片与音效单元
+
+`tests/web/play-image-lease.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/BrowserPlay.js`，用于 `play()` 与运行时 SDK 宿主共用的 `createPlaySession`。它在真实的 `createBrowserGame` 上运行 Play 会话，使用测试自有的 GL port，由测试像宿主那样逐帧推进；图片由本地服务器提供，由测试自有的页面替身解码，做法与 `tests/web/browser-game.test.mjs` 中的游戏纹理用例相同。它根据服务器收到的请求次数，说明 `game.image` 给出的精灵何时放开其图片的纹理。它不观察浏览器自身的 fetch 缓存，也不观察 GPU 纹理。
+
+`tests/web/play-sfx-loop-unit.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/playAudio.js`。它在真实 Engine 的 scope 中驱动 `createPlayAudio`，使用测试自有的混音器：混音器在测试指定的时刻生成每个声音，并记录被要求播放的声部。它说明在音效生成之前请求的循环，会在音效生成后按那一刻的音量、音高和声像开始，游戏暂停期间保持暂停，停止或重新开始之后不再启动。它确立的是对混音器提出的请求，而不是浏览器实际播放的声音。
+
+这两个文件都不增加产品导出、加载钩子或拦截，也不在其他地方授予私有导入。
 
 ## 着色器变体普查单元
 

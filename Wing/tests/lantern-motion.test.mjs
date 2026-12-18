@@ -6,6 +6,10 @@ import { readRetroRig, exportBonesZip } from '../server/retro-project.mjs';
 import { createBonesRig, createBonesPlayer } from '../public/runtime/egret-bones.mjs';
 import { strFromU8, unzipSync } from 'fflate';
 import { reviewMotion } from '../server/retro-motion-review.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 test('Azhao is editable, playable and exportable from the same joint atlas', () => {
   const project = { id: 'five-lanterns', dir: fileURLToPath(new URL('../games/five-lanterns/', import.meta.url)) };

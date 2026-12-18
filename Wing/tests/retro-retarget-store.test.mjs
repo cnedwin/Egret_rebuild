@@ -8,6 +8,10 @@ import { previewRetarget, readRetroRig, saveRetroRig } from '../server/retro-pro
 import { editRig } from '../server/retro-rig-edit.mjs';
 import { createBonesRig } from '../public/runtime/egret-bones.mjs';
 import { prepareSpring, bakeSpring } from '../src/retro-rig-spring-model.ts';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 test('a named mapping and a baked spring survive command replay, while stale and ambiguous sources cannot overwrite the target', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-retarget-'));

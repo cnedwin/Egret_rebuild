@@ -14,8 +14,14 @@ use tokio::{
 };
 
 // Rules::load hashes all ordered paths and their original bytes, including
-// worker.mjs. Review changes for cross-room state before updating this pin.
-const STOCK: &str = "6f9f6591678cf5875a8fba34e68704eab049a0fc42f3f5ba473324bd5ea91a3a";
+// worker.mjs. Review changes for cross-room state before updating a pin.
+// Reviewed for the rules fault answer: a process whose rules threw is retired.
+const STOCK: &str = "4bf4e9bf621f1a207f7d362bcda5427603cef1abd069d13f23a58c1f70f76f3f";
+// The same rules beside the worker.mjs that projects created with EGS 0.4.3
+// or earlier carry, pooled as in 0.4. When rules throw, that worker ends its
+// process without answering; the pool drops it, and the room is suspended for
+// recovery as in 0.4 instead of refusing the command with RULES_FAILED.
+const STOCK_04: &str = "6f9f6591678cf5875a8fba34e68704eab049a0fc42f3f5ba473324bd5ea91a3a";
 
 impl Rules {
     /// Only a running server opts into pooling. Simulations and replay each
@@ -27,7 +33,7 @@ impl Rules {
                 .min(4)
         });
         ensure!(count <= 64, "Expected 0 to 64 rule workers");
-        if count == 0 || self.hash != STOCK {
+        if count == 0 || (self.hash != STOCK && self.hash != STOCK_04) {
             self.pool = None;
             return Ok(0);
         }
@@ -164,7 +170,11 @@ impl Pool {
         // Cancellation, timeout, malformed JSON or EOF drops the owned child
         // with kill_on_drop before releasing the slot. Never replay an input.
         let result = process.request(bytes).await?;
-        self.idle.lock().await.push(process);
+        // A process whose rules threw may hold partial module state. Retire it
+        // instead of handing it to the next input.
+        if !super::faulted(&result) {
+            self.idle.lock().await.push(process);
+        }
         Ok(result)
     }
 }
@@ -277,6 +287,7 @@ for await (const line of createInterface({input: process.stdin})) {
   const { tag, input } = JSON.parse(line);
   if (input?.type === 'check') { console.log('{"error":"INVALID_STATE"}'); continue; }
   if (tag === 'exit') process.exit(1);
+  if (tag === 'fault') { console.log('{"fault":true}'); continue; }
   if (tag === 'invalid') { console.log('!'); continue; }
   if (tag === 'slow' || input?.type === 'slow') await new Promise(r => setTimeout(r, 3000));
   console.log(JSON.stringify({ tag, count: ++count }));
@@ -284,6 +295,19 @@ for await (const line of createInterface({input: process.stdin})) {
 "#,
         )?;
         Rules::load(root.path())
+    }
+
+    #[tokio::test]
+    async fn a_process_whose_rules_threw_never_answers_again() -> Result<()> {
+        let rules = fixture()?;
+        let mut one = rules.spawn()?;
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
+        ensure!(crate::runtime::faulted(
+            &one.exchange(json!({"tag":"fault"})).await?
+        ));
+        // A fresh process answers the next input with fresh module state.
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
+        Ok(())
     }
 
     #[tokio::test]
@@ -364,6 +388,82 @@ for await (const line of createInterface({input: process.stdin})) {
         ensure!(lost.unwrap_err().to_string() == "Rule deadline");
         ensure!(next? == Err("INVALID_STATE".to_owned()));
         ensure!(two.exchange(check).await? == expected);
+        Ok(())
+    }
+
+    // The worker.mjs that projects created with EGS 0.4.3 or earlier carry.
+    const WORKER_04: &str = r#"// SPDX-License-Identifier: Apache-2.0
+// A fresh worker owns a single room. The host alone advances time and commits state.
+import { createInterface } from 'node:readline';
+import { once } from 'node:events';
+
+const forbid = () => { throw new Error('Use the game clock and seed supplied by the host'); };
+Object.defineProperty(Math, 'random', { value: forbid, writable: false, configurable: false });
+Object.defineProperty(globalThis, 'Date', { get: forbid, configurable: false });
+const { evaluate } = await import('./rules/index.ts');
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of input) {
+  const request = JSON.parse(line);
+  const result = evaluate(request);
+  if (!process.stdout.write(JSON.stringify(result) + '\n')) await once(process.stdout, 'drain');
+}
+"#;
+
+    // The built-in rules beside that worker.
+    fn previous() -> Result<Rules> {
+        let current = stock()?;
+        std::fs::write(current.directory().join("worker.mjs"), WORKER_04)?;
+        Rules::load(current.directory())
+    }
+
+    #[tokio::test]
+    async fn built_in_rules_beside_the_04_worker_still_share_an_executor() -> Result<()> {
+        let mut rules = previous()?;
+        ensure!(
+            rules.hash == STOCK_04,
+            "Expected the 0.4 worker byte for byte"
+        );
+        ensure!(
+            rules.configure_workers(Some(2))? == 2,
+            "The built-in rules lost the pool"
+        );
+        let mut one = rules.spawn()?;
+        let mut two = rules.spawn()?;
+        ensure!(Arc::ptr_eq(&one.0, &two.0));
+        let init = Input::new("system", "init", json!({}));
+        let settings = Settings::new("dribble", 42, json!({}), &rules)?;
+        let frame = one.step(&settings, None, &init, 1, 0).await?;
+        ensure!(frame.is_ok() && two.step(&settings, None, &init, 1, 0).await? == frame);
+        // Both inputs went through one process, which is idle again.
+        ensure!(one.0.idle.lock().await.len() == 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_04_worker_ends_its_process_when_rules_throw() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        std::fs::create_dir(root.path().join("rules"))?;
+        std::fs::write(
+            root.path().join("rules/index.ts"),
+            r"let count = 0;
+export function evaluate(request: { tag?: string }) {
+  if (request.tag === 'fault') throw new Error('Rules fault');
+  return { count: ++count };
+}
+",
+        )?;
+        std::fs::write(root.path().join("worker.mjs"), WORKER_04)?;
+        let mut rules = Rules::load(root.path())?;
+        rules.pool = Some(Arc::new(Pool::new(rules.dir.clone(), 1)));
+        let mut one = rules.spawn()?;
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
+        ensure!(one.exchange(json!({})).await?["count"] == 2);
+        // The process ends without an answer, and the pool drops it.
+        let error = one.exchange(json!({"tag":"fault"})).await.unwrap_err();
+        ensure!(error.to_string() == "Rules closed or exceeded output limit");
+        ensure!(one.0.idle.lock().await.is_empty());
+        // A fresh process answers the next input with fresh module state.
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
         Ok(())
     }
 }

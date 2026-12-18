@@ -384,7 +384,7 @@ test('sound effects, voices and music are made by the current sound models, and 
   assert.equal(service.requests.at(-1).json.model_id, 'eleven_text_to_sound_v3');
   await sound('audio_voice', 'elevenlabs');
   assert.match(service.requests.at(-1).url, /^\/text-to-speech\//);
-  assert.equal(service.requests.at(-1).json.model_id, 'eleven_v3');
+  assert.equal(service.requests.at(-1).json.model_id, 'eleven_v4');
   assert.match((await sound('audio_bgm', 'elevenlabs')).provider, /music_v2_5/);
   assert.deepEqual(service.requests.at(-1).json, {
     prompt: 'a bell',
@@ -397,7 +397,7 @@ test('sound effects, voices and music are made by the current sound models, and 
   assert.match((await sound('audio_voice', 'minimax')).provider, /speech-2\.8-hd/);
   const speech = service.requests.at(-1).json;
   assert.equal(speech.model, 'speech-2.8-hd');
-  assert.equal(speech.voice_setting.voice_id, 'male-qn-qingse');
+  assert.equal(speech.voice_setting.voice_id, 'English_Diligent_Man');
   // MiniMax no longer offers music to new users: a refusal is composed by Wing rather than failing the slot.
   const music = await sound('audio_bgm', 'minimax');
   const asked = service.requests.find(request => request.url === '/music_generation').json;
@@ -476,7 +476,7 @@ test("a character's lines are said by the voice service, each in a voice its des
     providerOverride: 'elevenlabs'
   });
   assert.match(line.url, /voice-mei-pong-\d+\.mp3$/);
-  assert.deepEqual(service.requests.at(-1).json, { text: '碰！', model_id: 'eleven_v3' });
+  assert.deepEqual(service.requests.at(-1).json, { text: '碰！', model_id: 'eleven_v4' });
   // MiniMax's international list names its voices: a line takes the one its description and language fit.
   assert.equal(minimaxVoice('活泼的年轻女孩', '碰！'), 'Chinese (Mandarin)_Warm_Girl');
   assert.equal(minimaxVoice('沙哑的老先生', '胡了'), 'Chinese (Mandarin)_Gentleman');

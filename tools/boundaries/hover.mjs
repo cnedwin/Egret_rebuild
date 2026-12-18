@@ -86,8 +86,9 @@ for (const [file, expected] of Object.entries(hoverImports)) {
 const hoverAllowed = {
   'src/input/hoverInput.js': ['src/hover.ts'],
   'dist/input/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
-  'web/input/BrowserHoverInput.js': ['web/hover.ts'],
-  'dist/web/input/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts']
+  // The browser game loads the adapter itself, to hold it for its rendering host through a lost context.
+  'web/input/BrowserHoverInput.js': ['web/hover.ts', 'web/game/BrowserGame.ts'],
+  'dist/web/input/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts', 'dist/web/game/BrowserGame.js']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

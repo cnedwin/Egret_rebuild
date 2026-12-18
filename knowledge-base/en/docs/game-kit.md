@@ -47,7 +47,7 @@ Mouse buttons can be held together. For example, with `Mouse:2` held to aim, pre
 
 ## Rebinding
 
-`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
+`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `index` counts the slot as `bindingsOf` gives it when the call is made: the control at that place is replaced, the slot's length appends, and a control that was already in the slot leaves its old place. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
 
 ## Saves
 
@@ -72,6 +72,10 @@ save.update(data => { data.tier = 2; });
 A save is kept as `{ version, savedAt, data }`. An older save is brought up to date step by step and written back. A save that cannot be read, fails `validate`, is newer than the build, or is older than the oldest step starts again from `defaults`. The old text is kept under `<key>.unread`, so nothing is lost. A write that the storage refuses, as when it is full, returns `false` and is reported to `onProblem`; it never throws. `export()` and `import(text)` move a save by hand.
 
 **`update(change)`** either edits the data in place and returns nothing, or returns the new data. What it returns must pass `validate` (by default: be an object), and so must the data after an edit in place; otherwise nothing is written, the save is left as it was in memory, `false` is returned and `onProblem` hears `invalid`. Write the change as a block: an arrow such as `data => (data.tier = 2)` returns `2`, which is refused. `save(next)` checks `next` the same way. The change is made on a copy, which becomes the data only once it passes, so a refused change, or one that throws halfway, leaves the save in memory exactly as it was; `save.data` is a new object after an update, so read it again rather than keeping the old one.
+
+Every write is checked as the next launch would read it. Before anything is stored, the text is parsed back and run through the same check as a load, and a text that would not load is refused: nothing is stored, `false` is returned and `onProblem` hears `invalid`, with a cause that names the first field JSON lost (`coins: NaN is stored as null`). This covers `save()` without an argument after an edit in place, `save(next)`, `update`, `reset()`, `import(text)` and the write-back of a migrated save. After a refused `save()` the edit stays in `save.data`; the stored save is the last good one. The bytes of a save that loads are unchanged. A check that looks at values in memory can accept what JSON stores as something else, such as `NaN` (stored as `null`) or a `Set` (stored as `{}`); the stored form is what is checked. `shapeOf` takes a `Set`, `Map` or `Date` for what it is, not as a table of fields.
+
+**`guard: true`** (since 7.3.0, off by default) protects what the storage already holds, for pages that may be open twice and for saves that must survive a bad write. The save the store loaded is kept once, before the first write of the session, under `<key>.bak`, and it is loaded when the key cannot be read (`onProblem` still hears the problem, and `loadedVersion` is set). The key is read again before each write, and the store never writes over text it has not seen: when another page stored a save meanwhile, the write returns `false` and `onProblem` hears `write-failed` with the cause `SAVE_STORE_CONFLICT`, unless the optional `merge(theirs, mine)` is given, which returns the data to keep and must pass `validate`. A save of a newer version is never written over, and the backup is not used for it. With `guard`, data that JSON would store as something else, such as a `Date`, is refused as well. `remove()` clears the backup too, and a store that met a save of a newer version writes again once `remove()` has taken it out. It needs only `getItem` and `setItem`, costs one read per save and one extra write per session, and narrows the race to one read and one write of one task rather than closing it; over a storage that answers from this page's own memory it sees nothing. A refused write does not take the other page's save as seen: every later write of the store is refused the same way, or merged again when `merge` is given, until a merged save is stored. After a refused write, make the store again to read the other page's save.
 
 **`shapeOf(defaults, rules)`** gives the check and the fill of a save from the shape of its defaults, which games otherwise wrote by hand a field at a time:
 
@@ -115,6 +119,10 @@ const saved = dice.state();            // createRandom(saved) continues from her
 
 The same seed gives the same numbers on every engine and device. The generator is sfc32: quick and good for games, and not for secrets.
 
+`state()` is four whole numbers, plain data that a save can keep. `createRandom(saved)` gives the numbers the generator it was read from gives next, whatever was drawn before, normal values included: `normal()` draws the numbers it needs on every call and keeps nothing for the next one.
+
+Up to 7.2 `normal()` drew two values at a time and kept the second for its next call, outside the state, so a state saved between the two did not continue the run. Since 7.3.0 it keeps nothing. For a given seed the first value of `normal()` is the one 7.2 gave; its values from the second call on, and every number drawn after them, differ from 7.2. A game that never calls `normal()` gets the numbers it got before.
+
 ## Sound effects by name
 
 ```js
@@ -153,7 +161,7 @@ const wanted = bundle.entries('hero', quality).map(entry => entry.name);
 const files = await bundle.read(wanted);
 ```
 
-The file is a 12-byte header, a JSON index of names, offsets, sizes, types, tags and checksums, and the entries one after another, each starting at a multiple of four bytes. Opening asks for the first 64 KB, and once more when the index is longer. `read` fetches the named entries, joining neighbours less than 64 KB apart into one request, and checks each against the index. `bundle.ranged` says whether the host answered ranges, and `bundle.transferred` gives the bytes fetched. `readAssetBundleIndex`, `sliceAssetBundle` and `planAssetBundleRanges` do the same work on bytes a game already has.
+The file is a 12-byte header, a JSON index of names, offsets, sizes, types, tags and checksums, and the entries one after another, each starting at a multiple of four bytes. Opening asks for the first 64 KB, and once more, for exactly the header and index, when the index is longer. A smaller bundle ends that answer early, which is accepted when it holds the whole index, even where the response shows no readable `Content-Range` (as on another origin that does not expose it). An empty entry is given as no bytes without a request. `read` fetches the named entries, joining neighbours less than 64 KB apart into one request, and checks each against the index. `bundle.ranged` says whether the host answered ranges, and `bundle.transferred` gives the bytes fetched. `readAssetBundleIndex`, `sliceAssetBundle` and `planAssetBundleRanges` do the same work on bytes a game already has.
 
 ## Models by picture quality
 
@@ -220,8 +228,11 @@ Only the JavaScript files the named entries import, directly or through other fi
 | `vendor/importmap.js` | a plain `<script src>` that adds the same map, for pages that would rather not paste it |
 | `vendor/node-register.mjs` | `node --import ./vendor/node-register.mjs rules.test.mjs`: the game's rules and tests run in Node under the names the page uses |
 | `vendor/SOURCE.md` | the commit and entries it was made from |
+| `vendor/egret-copy.json` | the record of every file the tool wrote, with the SHA-256 and length of its bytes |
 
-Running it again refreshes the copy and takes away files no entry needs any more.
+Running it again refreshes the copy and takes away files no entry needs any more. Only the files that `vendor/egret-copy.json` lists are replaced or removed: a game's own files beside the copy, such as `vendor/howler.min.js` or `vendor/libs/`, are left alone. A listed file that was changed by hand is named in the output: replaced when an entry still needs it, otherwise kept and taken out of the record. The record belongs with the copy; commit it with `vendor/`.
+
+The tool refuses before it writes anything in two cases: a path it would write holds a file it never wrote, such as an `importmap.json` of the game's own in a `vendor/` folder the tool did not make; or `vendor/egret-copy.json` cannot be read, since a damaged record is never taken for a missing one. `--dry-run` prints what a run would create, replace, remove and keep, and writes nothing. A copy made before the record is recognised by the first line of its `SOURCE.md`, and only the paths that earlier versions of the tool wrote are claimed; `--claim-legacy` makes the same claim for such a copy whose `SOURCE.md` was removed. `node vendor/egret.mjs new` copies only the files the record lists, so a new game starts without the first game's own files.
 
 ## Errors
 

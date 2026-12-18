@@ -65,7 +65,11 @@ export function sourceFiles(folder) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!SKIP.has(entry.name)) walk(file);
-      } else if (SOURCE.test(entry.name) && fs.statSync(file).size <= MAX_BYTES) files.push(file);
+      } else if (SOURCE.test(entry.name)) {
+        // A link that leads nowhere, or to a folder, is not a file to read.
+        const stat = fs.statSync(file, { throwIfNoEntry: false });
+        if (stat?.isFile() && stat.size <= MAX_BYTES) files.push(file);
+      }
     }
   };
   walk(folder);
@@ -148,7 +152,22 @@ export function checkGame(folder, root, { resolvedGuide } = {}) {
   for (const [entry, names] of exportsByEntry)
     for (const name of names) allNames.set(name, [...(allNames.get(name) ?? []), entry]);
   const copyMapFile = path.join(folder, 'vendor', 'importmap.json');
-  const copyMap = fs.existsSync(copyMapFile) ? JSON.parse(fs.readFileSync(copyMapFile, 'utf8')).imports : undefined;
+  let copyMap;
+  if (fs.existsSync(copyMapFile)) {
+    let map;
+    try {
+      map = JSON.parse(fs.readFileSync(copyMapFile, 'utf8'));
+    } catch {}
+    const imports = map !== null && typeof map === 'object' ? map.imports : null;
+    if (imports === undefined || (imports !== null && typeof imports === 'object')) copyMap = imports;
+    else
+      add(
+        'entry-not-in-copy',
+        'vendor/importmap.json',
+        1,
+        'vendor/importmap.json is not an import map, so the entries of the engine copy are unknown: copy the engine again (tools/vendor-game.mjs <game> ...).'
+      );
+  }
   const resolved =
     resolvedGuide && fs.existsSync(path.join(resolvedGuide, 'resolved.json')) ? readResolved(resolvedGuide) : [];
   const fixed = topic => resolved.some(entry => entry.topic === topic && entry.status === 'resolved');

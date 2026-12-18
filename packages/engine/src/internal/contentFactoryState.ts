@@ -8,6 +8,7 @@ export interface ContentEngineOperations {
   assertOpen(): void;
   isScope(value: unknown): value is Scope;
   register<T>(type: AssetType<T>, provider: AssetProvider<T>): void;
+  unregister<T>(type: AssetType<T>): void;
   group(
     scope: Scope,
     manifest: AdmittedResourceManifest,

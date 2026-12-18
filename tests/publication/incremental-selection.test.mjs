@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as selector from '../../tools/check-incremental.mjs';
 import { selectChecks } from '../../tools/check-incremental.mjs';
-import { dependencyFixture, fixture } from '../helpers/incremental-fixtures.mjs';
+import { dependencyFixture, fixture, selectionFixture } from '../helpers/incremental-fixtures.mjs';
 test('existing reading edits alone select documentation feedback; no change still selects full', () => {
   const f = fixture();
   try {
@@ -23,7 +23,7 @@ test('existing reading edits alone select documentation feedback; no change stil
     f.close();
   }
 });
-test('untracked inputs, metadata, policy, deletion and rename never reduce checks', () => {
+test('other untracked inputs, metadata, policy, deletion and rename never reduce checks', () => {
   const f = fixture();
   try {
     f.put('README.md', '# Updated\n');
@@ -33,7 +33,11 @@ test('untracked inputs, metadata, policy, deletion and rename never reduce check
       'source-origin.json',
       'AGENTS.md',
       'package.json',
-      '.github/workflows/check.yml'
+      'pnpm-lock.yaml',
+      '.github/workflows/check.yml',
+      'changes/notes.md',
+      'contributions/Upper.json',
+      'wing/server.mjs'
     ]) {
       f.put(file, 'changed\n');
       assert.equal(selectChecks(f.root, { base: f.base }).profile, 'full', file);
@@ -261,4 +265,165 @@ test('documentation feedback keeps publication and read-only knowledge-base chec
   assert.ok(commands.some(args => args.includes('tools/check-publication.mjs') && args.includes('--contribution')));
   assert.ok(commands.some(args => args.includes('tools/validate-knowledge-base.mjs') && args.includes('--check-only')));
   assert.ok(!commands.some(args => args.includes('tools/build.mjs') || args.includes('tools/test.mjs')));
+});
+
+// Break caught: let a waiting entry or a declaration run every test again, or run no test that reads the entries.
+test('waiting entries and declarations select only the root tests that read them', () => {
+  const f = selectionFixture();
+  try {
+    f.put('changes/faster-checks.json', '{}\n');
+    f.put('contributions/faster-checks.json', '{}\n');
+    let p = selectChecks(f.root, { base: f.base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.scopedTests, { 'changes/': ['tests/repository/changelog.test.mjs'], 'contributions/': [] });
+    assert.deepEqual(p.selectedTests, ['tests/repository/changelog.test.mjs']);
+    assert.equal(p.omittedTestCount, 5);
+    // An existing reading edit beside them adds no test; the publication checks of the profile read it.
+    f.put('README.md', '# Updated\n');
+    f.git('add', '.');
+    f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'entry');
+    p = selectChecks(f.root, { base: f.base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.selectedTests, ['tests/repository/changelog.test.mjs']);
+    // A waiting entry folded away still selects its reader, and a declaration alone runs no root test.
+    f.git('rm', '-q', 'changes/faster-checks.json');
+    f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'folded');
+    p = selectChecks(f.root, { base: f.git('rev-parse', 'HEAD~1') });
+    assert.deepEqual([p.profile, p.selectedTests], ['selected', ['tests/repository/changelog.test.mjs']]);
+    fs.unlinkSync(path.join(f.root, 'contributions/faster-checks.json'));
+    p = selectChecks(f.root, { base: f.git('rev-parse', 'HEAD') });
+    assert.deepEqual([p.profile, p.selectedTests, p.scopedTests], ['selected', [], { 'contributions/': [] }]);
+  } finally {
+    f.close();
+  }
+});
+
+// Break caught: let a product change run every root test, select a test that only writes a longer name, or miss a
+// test that reaches the product through a tool or a script it runs.
+test('a product change selects only the root tests that read the product', () => {
+  const f = selectionFixture();
+  try {
+    f.put('Wing/server/tool.mjs', 'export const changed = true;\n');
+    f.put('Wing/tests/added.test.mjs', "import '../server/tool.mjs';\n");
+    let p = selectChecks(f.root, { base: f.base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.scopedTests, { 'Wing/': ['tests/cli/wing-import.test.mjs'] });
+    assert.deepEqual(p.selectedTests, ['tests/cli/wing-import.test.mjs']);
+    fs.unlinkSync(path.join(f.root, 'GameServer/host.mjs'));
+    f.put('runtime-sdk/kit/README.md', '# Kit, changed\n');
+    f.put('Bones/README.md', '# Bones, changed\n');
+    p = selectChecks(f.root, { base: f.base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.scopedTests, {
+      'Bones/': [],
+      'GameServer/': ['tests/native/spawned.test.mjs'],
+      'Wing/': ['tests/cli/wing-import.test.mjs'],
+      'runtime-sdk/': ['tests/cli/via-tool.test.mjs']
+    });
+    for (const file of ['tests/display/plain.test.mjs', 'tests/display/decoy.test.mjs'])
+      assert.ok(!p.selectedTests.includes(file), file);
+    assert.equal(p.omittedTestCount, 3);
+    // A change to the tool that names a product is a tool change.
+    f.put('tools/bridge.mjs', "export const kit = 'runtime-sdk/kit';\n");
+    assert.equal(selectChecks(f.root, { base: f.base }).profile, 'full');
+  } finally {
+    f.close();
+  }
+});
+
+// Break caught: let a new test run every test, run without itself, or let a new helper or a non-runner test ride along.
+test('a new behavior test selects itself beside the rest of the selection', () => {
+  const f = selectionFixture();
+  try {
+    f.put('tests/display/added.test.mjs', 'export {};\n');
+    let p = selectChecks(f.root, { base: f.base });
+    assert.deepEqual([p.profile, p.scopedTests], ['selected', { 'new tests': ['tests/display/added.test.mjs'] }]);
+    f.git('add', '.');
+    f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'new test');
+    f.put('tests/display/added.test.mjs', 'export const edited = true;\n');
+    f.put('Wing/server/tool.mjs', 'export const changed = true;\n');
+    f.put('knowledge-base/en/docs/guide.md', '# Guide, changed\n');
+    p = selectChecks(f.root, { base: f.base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.selectedTests, ['tests/cli/wing-import.test.mjs', 'tests/display/added.test.mjs']);
+    assert.ok(p.changes.some(row => row.layer === 'committed' && row.status === 'A'));
+    assert.ok(p.changes.some(row => row.layer === 'working' && row.status === 'M'));
+    // An existing test that changes, a test the runner does not list and a new helper still select every test.
+    for (const file of [
+      'tests/display/plain.test.mjs',
+      'tests/publication/added.test.mjs',
+      'tests/helpers/added.mjs',
+      'tests/added.test.mjs'
+    ]) {
+      const existing = fs.existsSync(path.join(f.root, file)) && fs.readFileSync(path.join(f.root, file));
+      f.put(file, 'export const other = true;\n');
+      assert.equal(selectChecks(f.root, { base: f.base }).profile, 'full', file);
+      if (existing) fs.writeFileSync(path.join(f.root, file), existing);
+      else fs.unlinkSync(path.join(f.root, file));
+    }
+  } finally {
+    f.close();
+  }
+});
+
+// Break caught: reduce the selection when the runner cannot list the tests or no longer lists a named reader.
+test('selection outside the packages needs the runner list and the named readers', () => {
+  const f = fixture();
+  try {
+    for (const file of ['Wing/server/tool.mjs', 'changes/faster-checks.json', 'tests/cli/added.test.mjs']) {
+      f.put(file, 'export {};\n');
+      const p = selectChecks(f.root, { base: f.base });
+      assert.equal(p.profile, 'full', file);
+      assert.match(p.reasons.join('\n'), /Test selection unavailable: Cannot list the behavior tests/, file);
+      fs.unlinkSync(path.join(f.root, file));
+    }
+  } finally {
+    f.close();
+  }
+  const g = selectionFixture();
+  try {
+    g.git('rm', '-q', 'tests/repository/changelog.test.mjs');
+    g.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'moved');
+    g.put('changes/faster-checks.json', '{}\n');
+    const p = selectChecks(g.root, { base: g.git('rev-parse', 'HEAD') });
+    assert.equal(p.profile, 'full');
+    assert.match(p.reasons[0], /changelog\.test\.mjs, which reads changes\/, is not a behavior test/);
+  } finally {
+    g.close();
+  }
+});
+
+test('selected feedback builds only for the tests it runs and keeps the publication checks', () => {
+  const commands = selector.feedbackCommands({ profile: 'selected', selectedTests: ['tests/cli/a.test.mjs'] });
+  const position = name => commands.findIndex(args => args.includes(name));
+  for (const name of [
+    'tools/doctor.mjs',
+    'tools/check-repository-hygiene.mjs',
+    'tools/build.mjs',
+    'tests/cli/a.test.mjs',
+    'tools/check-publication.mjs',
+    'tools/validate-knowledge-base.mjs'
+  ])
+    assert.notEqual(position(name), -1, name);
+  assert.ok(position('tools/build.mjs') < position('tests/cli/a.test.mjs'));
+  for (const name of ['tools/test.mjs', 'tools/prepush.mjs', 'tools/verify.mjs', 'examples/headless.mjs'])
+    assert.equal(position(name), -1, name);
+  const none = selector.feedbackCommands({ profile: 'selected', selectedTests: [] });
+  assert.ok(!none.some(args => args.includes('tools/build.mjs') || args.includes('--test')));
+  assert.ok(none.some(args => args.includes('tools/check-publication.mjs')));
+  assert.throws(() => selector.feedbackCommands({ profile: 'selected' }));
+});
+
+test('execution binding refuses a product change after a selected plan', () => {
+  const f = selectionFixture();
+  try {
+    f.put('changes/faster-checks.json', '{}\n');
+    const plan = selectChecks(f.root, { base: f.base });
+    assert.equal(plan.profile, 'selected');
+    assert.equal(typeof selector.bindFeedback(f.root, plan), 'string');
+    f.put('Wing/server/tool.mjs', 'export const changed = true;\n');
+    assert.throws(() => selector.bindFeedback(f.root, plan), /selection changed/i);
+  } finally {
+    f.close();
+  }
 });

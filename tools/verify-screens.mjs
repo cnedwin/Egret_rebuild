@@ -19,7 +19,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { browserBuildTypes, counters, driver, loadPng, pictureStats, recordScriptFailure } from './verify-game.mjs';
+import {
+  browserBuildTypes,
+  counters,
+  driver,
+  insideFolder,
+  loadPng,
+  pictureStats,
+  recordScriptFailure
+} from './verify-game.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -172,7 +180,7 @@ export async function verifyScreens({
   if (new Set(names).size !== names.length) throw new TypeError('Each screen must be named only once');
   for (const name of names)
     if (!Object.hasOwn(SCREENS, name)) throw new Error(`No screen ${name}: ${Object.keys(SCREENS).join(', ')}`);
-  const inCheckout = !path.relative(root, file).startsWith('..'),
+  const inCheckout = insideFolder(root, file),
     base = inCheckout ? root : path.dirname(file);
   const server = http.createServer((request, response) => {
     let wanted, content;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CancellationController, EgretError, createEngine } from "@egret/engine";
+import { CancellationController, EgretError, Sprite, createEngine } from "@egret/engine";
 import { host } from "../helpers/engine.mjs";
 
 test("abort snapshots listeners, skips removals/additions and survives throws/reentry", () => {
@@ -108,5 +108,35 @@ test("a fulfilled async value after cancellation has a synchronous cleanup exit"
   const awaited = await result;
   assert.throws(() => scope.use(awaited), (e) => e.code === "SCOPE_CLOSED");
   assert.equal(released, 1);
+  await engine.dispose();
+});
+
+test("a value that ended itself stays owned: its scope accepts it again, another refuses it, and closing skips it", async () => {
+  const engine = await createEngine({ host: host().adapter });
+  const scope = engine.createScope(), other = engine.createScope();
+  const subscription = engine.clock.onTick(scope, () => undefined);
+  subscription.dispose();
+  assert.throws(() => other.use(subscription), (e) => e instanceof EgretError && e.code === "OWNERSHIP_CONFLICT");
+  assert.equal(scope.use(subscription), subscription);
+  const trace = [];
+  class Traced extends Sprite {
+    dispose() {
+      trace.push("sprite");
+      super.dispose();
+    }
+  }
+  const sprite = scope.use(new Traced());
+  sprite.dispose();
+  assert.throws(() => other.use(sprite), (e) => e instanceof EgretError && e.code === "OWNERSHIP_CONFLICT");
+  assert.equal(scope.use(sprite), sprite);
+  assert.equal(scope.size, 1);
+  scope.dispose();
+  // The sprite left when it was disposed, so closing did not call it a second time.
+  assert.deepEqual(trace, ["sprite"]);
+  // A closed scope refuses its own ended values without cleaning them again, and still cleans a late unowned one.
+  assert.throws(() => scope.use(sprite), (e) => e.code === "SCOPE_CLOSED");
+  let late = 0;
+  assert.throws(() => scope.use({ dispose: () => late++ }), (e) => e.code === "SCOPE_CLOSED");
+  assert.deepEqual([trace, late, other.size], [["sprite"], 1, 0]);
   await engine.dispose();
 });

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Coding agents are told what 7.3 changed and which engine a game uses",
+    "body": "An agent trained before 7.3 writes 7.2 code with confidence. The guide now has a card on what 7.3 changed, its changed defaults first and then its new names, each with the card to read; a question such as `what changed`, `upgrade to 7.3` or `7.3 有什么变化` finds it first. New cards explain the screen stack whose calls take effect at once (close a loading screen from the next page's `show`), a save open in two pages (`guard`, `merge`, `SAVE_STORE_CONFLICT`), the node budget and measured cost of a pointer or hover pick (`inputMaxNodes`), a browser game after a lost context (`onContextChange`) and what a `Scope` holds (`size`, `forget`). `llms.txt` opens with a short Changed in 7.3 list, and the WeChat card says what the export does over 4 MB and 30 MB.\n\nThe `AGENTS.md` of `egret new` names the engine copy, and the instructions of `create-egret` and `guide init` name the engine the game uses; both tell the agent to search an API in the guide before relying on a remembered one, and to ask `what changed` after an upgrade. For contributors, `node tools/check-agent-names.mjs`, run with the tests, fails a change that adds a public name that no card and no `llms.txt` names, unless `guide/api-name-waivers.json` lists it with a reason, and a changelog entry may list the names whose default it changed under `changed`."
+  },
+  "zh": {
+    "title": "编程智能体会被告知 7.3 改了什么，以及游戏使用哪个引擎",
+    "body": "在 7.3 之前训练的智能体会很有把握地写出 7.2 的代码。指南新增一张卡片说明 7.3 改了什么：先列改变的默认值，再列新增名称，每行写明要读的卡片；`what changed`、`upgrade to 7.3`、`7.3 有什么变化` 这类问题会首先找到它。新卡片说明：调用立即生效的界面栈（在下一页的 `show` 中关闭加载界面）、在两个页面中打开的存档（`guard`、`merge`、`SAVE_STORE_CONFLICT`）、指针和悬停拾取的节点预算与实测开销（`inputMaxNodes`）、上下文丢失后的浏览器游戏（`onContextChange`），以及 `Scope` 持有什么（`size`、`forget`）。`llms.txt` 开头新增简短的 Changed in 7.3 清单，微信卡片说明导出在超过 4 MB 和 30 MB 时的行为。\n\n`egret new` 生成的 `AGENTS.md` 写明引擎副本，`create-egret` 和 `guide init` 写入的说明写明游戏所用的引擎；两者都要求智能体在使用记忆中的 API 之前先在指南中检索，升级引擎后先问 `what changed`。对贡献者而言，随测试运行的 `node tools/check-agent-names.mjs` 会拒绝新增了公共名称、却没有任何卡片或 `llms.txt` 写到的改动，除非 `guide/api-name-waivers.json` 附理由列出它；更新日志条目还可以在 `changed` 中列出它改变了默认值的名称。"
+  }
+}

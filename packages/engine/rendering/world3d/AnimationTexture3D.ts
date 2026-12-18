@@ -8,7 +8,7 @@ import { type AnimationClip3D, sampleAnimationTrack3D } from './Animation3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import type { Material3D } from './Material3D.js';
 import type { Camera3D } from './Camera3D.js';
-import { InstancedMesh3D, type Mesh3D } from './Mesh3D.js';
+import { InstancedMesh3D, type Mesh3D, activeInstances3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 import { frustumIntersectsSphere, mat4Identity, mat4Invert, mat4Multiply } from './math3D.js';
 
@@ -301,6 +301,23 @@ const FLOATS = 12; // per instance: two frames and a blend for each of two clips
 const scratchSphere = new Float32Array(4);
 
 /**
+ * How many instances a draw of `mesh` submits: the instances `activeInstances3D` counts, or the prepared `drawCount`
+ * of a crowd, and never more than the instance matrices, colors or crowd animation it draws from hold. Both renderers
+ * size the instance upload and the draw by this one number, so the two cannot disagree when a caller assigns a
+ * shorter color array; the native players of the runtime SDK count the same rows.
+ */
+export function drawnInstances3D(mesh: InstancedMesh3D): number {
+  if (!(mesh instanceof SkinnedInstancedMesh3D)) return activeInstances3D(mesh);
+  const colors = mesh.drawColors;
+  return Math.min(
+    mesh.drawCount,
+    Math.floor(mesh.drawMatrices.length / 16),
+    colors ? Math.floor(colors.length / mesh.instanceColorSize) : Number.POSITIVE_INFINITY,
+    Math.floor(mesh.drawAnimation.length / FLOATS)
+  );
+}
+
+/**
  * Many copies of one skinned mesh in a single draw call, each at its own
  * place in its own clip. The geometry needs `joints` and `weights`; the mesh
  * needs no skeleton, because poses come from the animation texture. Call
@@ -561,7 +578,7 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
    * of them without one. Rendering does this by itself.
    */
   compact(camera: Camera3D | undefined): void {
-    const total = Math.min(this.count, this.capacity),
+    const total = activeInstances3D(this),
       size = this.instanceColorSize,
       colors = this.instanceColors,
       m = this.instanceMatrices;

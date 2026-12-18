@@ -2,13 +2,14 @@
 id: world3d-draw-cost
 title: Cut what a World3D frame draws before cutting effects
 applies: [world3d, play3d]
-triggers: [createWorld3DStats, InstancedMesh3D, PlanarReflection3D, createWater3D, present-bound, "too many triangles", "draw calls", "gpu bound", "slow on phone", "reflection cost", "water reflection slow", "pixel ratio", "dynamic resolution", "quality setting", "手机上卡", "帧率低", "三角形太多", "绘制次数", "倒影", "水面倒影", "画质"]
+triggers: [createWorld3DStats, InstancedMesh3D, InstancedMesh3D.count, PlanarReflection3D, createWater3D, present-bound, "too many triangles", "draw calls", "gpu bound", "slow on phone", "reflection cost", "water reflection slow", "pixel ratio", "dynamic resolution", "quality setting", "手机上卡", "帧率低", "三角形太多", "绘制次数", "倒影", "水面倒影", "画质"]
 local: [DETAIL]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/view.mjs, line: 353, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: Rally/src/scenery.mjs, line: 457, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 58, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/flora.mjs, line: 61, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 119, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
 engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
@@ -25,7 +26,7 @@ Rally renders its lake mirror every third frame: `water.reflection.interval = 3`
 Rules, in order of cost saved per look lost:
 
 1. Read `renderer.info` (draw calls, triangles) or `createWorld3DStats` first. Know which number is high.
-2. Many copies of one thing: one `InstancedMesh3D` with per-instance transform and colour. Refill it each frame for things that move (Rally's coins and drums). The renderer also folds runs of eight or more plain meshes that share geometry and material by itself.
+2. Many copies of one thing: one `InstancedMesh3D` with per-instance transform and colour. Refill it each frame for things that move (Rally's coins and drums). Since 7.3 a draw takes `count` as at most the mesh's `capacity`, so instances past it are not drawn: make the mesh with room for the largest crowd. The renderer also folds runs of eight or more plain meshes that share geometry and material by itself.
 3. Detail that is small on screen: fewer segments. Merge static scenery into a few meshes per material (FPS).
 4. Extra views (mirrors, reflections): smaller `reflectionSize`, fewer layers, no shadows, a render `interval`.
 5. Shadows: fewer cascades, smaller `mapSize`, `castShadow` only on things whose shadow reads.

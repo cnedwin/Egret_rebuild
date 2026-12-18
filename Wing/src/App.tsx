@@ -7623,9 +7623,9 @@ export default function App() {
                         >
                           <option value="auto">自动：有生图服务时用它，否则画矢量图</option>
                           <option value="openai">OpenAI (gpt-image 2.5 透明贴图 / 2.6)</option>
-                          <option value="gemini">Google Gemini (Nano Banana 2.1)</option>
-                          <option value="fal">FAL.ai (Recraft V4.1 / FLUX.2)</option>
-                          <option value="doubao">字节即梦 Seedream 5.5</option>
+                          <option value="gemini">Google Gemini (Nano Banana 3 透明贴图)</option>
+                          <option value="fal">FAL.ai (Recraft V4.1 / FLUX 3.1 / FLUX.2)</option>
+                          <option value="doubao">字节即梦 Seedream 5.5 (透明贴图)</option>
                           <option value="qwen">阿里通义万相 2.7</option>
                           <option value="procedural-hd">仅用内置高精矢量绘师</option>
                         </select>

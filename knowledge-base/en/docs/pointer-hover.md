@@ -45,9 +45,9 @@ A leave says why:
 | `contact` | It pressed. It hovers again when it is released over the canvas. |
 | `pointercancel` | The platform cancelled it |
 | `owner` | The target was hidden, disabled or removed |
-| `viewport` | The canvas moved or changed size on the page |
+| `viewport` | The canvas moved or changed size on the page, can no longer be mapped, or lost the WebGL context of a browser game |
 | `blur`, `hidden`, `pagehide` | The window or the page went away |
-| `suspended`, `dispose`, `error` | The input was suspended, closed or failed |
+| `suspended`, `dispose`, `error` | The input was suspended or closed, a callback failed, or the pick of this pointer was refused |
 
 A finger does not hover. Touch contacts go to the contact input only.
 
@@ -71,11 +71,13 @@ A wheel is dispatched to what is under it as `events.wheel`. The payload has `de
 
 ## Mapping, interruption and ownership
 
-The browser adapter accepts the profile of the contact adapter: a connected canvas whose ancestors are unzoomed and at most moved and scaled by positive amounts (rotation, skew, mirroring and perspective are refused), with no border or padding, and `object-fit: fill`. One scale and one offset map CSS pixels to stage units, and the device pixel ratio plays no part. A canvas outside this profile is refused with `HOVER_INPUT_SURFACE_INVALID`. A second adapter on the same canvas is refused with `HOVER_INPUT_SURFACE_BUSY`.
+The browser adapter accepts the profile of the contact adapter: a connected canvas whose ancestors are unzoomed and at most moved and scaled by positive amounts (rotation, skew, mirroring and perspective are refused), with no border or padding, and `object-fit: fill`. One scale and one offset map CSS pixels to stage units, and the device pixel ratio plays no part. A canvas outside this profile is refused with `HOVER_INPUT_SURFACE_INVALID` when the adapter is created. A second adapter on the same canvas is refused with `HOVER_INPUT_SURFACE_BUSY`.
+
+Afterwards, a page that cannot be mapped is a state, not a failure. When the canvas has no box, is taken out of the document, or comes under CSS outside the profile, what is hovered is left with reason `viewport`, and the adapter drops events and keeps its listeners until the canvas can be mapped again; the next movement, resize or scroll measures it, and the first mapping after that raises the `viewportRevision`. CSS outside the profile is reported once through `onError`; a canvas that is merely not shown is not reported. The input itself stays open, and its `state` does not change while the adapter waits.
 
 When the canvas moves or changes size, what is hovered is left under the old `viewportRevision`, and the next movement is mapped under the new one. A resize, a scroll and an orientation change do this at once. A layout change that raises no event is noticed at the next pointer event.
 
-The adapter captures no pointer and sets no style, which is why it can share the canvas with `createBrowserPointerInput`. A lost WebGL context suspends the input, and the application resumes it with `setInteractive(true)` when its rendering host is ready again.
+The adapter captures no pointer and sets no style, which is why it can share the canvas with `createBrowserPointerInput`. A lost WebGL context suspends the input, and the application resumes it with `setInteractive(true)` when its rendering host is ready again. A browser game takes its adapter over: after a lost context, what is hovered leaves with reason `viewport` and the adapter drops events, without suspending the input, until the game has drawn the first frame on the restored context. An input the application suspended with `setInteractive(false)` stays suspended through the loss.
 
 Scope disposal and Engine close end the input: what is hovered is left with reason `dispose`, the listeners are removed, and `onClose` listeners run. `capacity` bounds the pointers that hover at once (4 by default, at most 16). One pointer too many is reported through `onError` and the others go on.
 
@@ -83,12 +85,19 @@ Scope disposal and Engine close end the input: what is hovered is left with reas
 
 A sample or a wheel that arrives while another is being routed is refused with `HOVER_INPUT_REENTRANT`. Leaving, suspending and disposing are allowed from inside a callback. A callback that throws closes the input: everything hovered is left with reason `error`, and the error is `HOVER_INPUT_CALLBACK_FAILED` with the first failure as its `cause` and later ones in `cleanupErrors`. From the browser adapter the same error reaches `onError`, or the page as an uncaught error when there is no `onError`.
 
+A pick is a query of the scene, not a callback that failed. When it refuses, as `HIT_TEST_TREE_LIMIT` does on a stage of more nodes than `maxNodes`, only that sample or wheel is refused: the pointer leaves what it hovers with reason `error`, the error is `HOVER_INPUT_CALLBACK_FAILED` with the refusal as its `cause`, and the input stays `active`. `sync()` routes every pointer and then throws the first refusal. An omitted `maxNodes` admits every stage a frame can draw; an explicit value keeps its meaning. A failure of the eligibility check or of a callback still closes the input.
+
+The cost of a pick follows the size of the stage: a pick admits the whole current stage first, hidden nodes included, so `maxNodes` bounds the work of one sample. The default is 65,536 nodes, the most a frame can draw. The median time of one pick on a stage whose every node is visible and touchable, measured through the public SDK under Node 26.7.0 on an Apple M4 Pro in December 2026, was about 13 ms for 4,096 nodes, about 55 ms for 16,384 and about 228 ms for 65,536 (about 3.5 microseconds per node). Times on phones and slower machines will be longer; they were not measured. A game that picks on every movement, with a stage near the default, should lower the budget: pass `maxNodes` to `createHoverInput` and `createBrowserHoverInput` so that an oversized stage is refused at once, and `inputMaxNodes` (from 1 to 65,536, default 65,536) to `BrowserGame`, which hands it to its pointer and hover input.
+
+The browser adapter reports an event that the input refuses, a pointer too many or a pick over the budget, through `onError` and keeps listening. It reports once, and again only after a sample has been accepted, so a mouse that moves over a stage that is too large is not reported at every movement. Only a closed input, or a failure of the adapter's own work, removes the listeners.
+
 ## What was checked
 
 | Check | Scope |
 | --- | --- |
 | [`tests/input/hover-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/hover-input.test.mjs), 16 cases | The logical input on a genuine Engine: routing, reasons, wheel, revisions, suspension, reentry, failure and disposal |
-| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs), 15 cases | The adapter against a test-owned stand-in for the page, a strict TypeScript consumer and the exact exports |
+| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs), 18 cases | The adapter against a test-owned stand-in for the page, a strict TypeScript consumer and the exact exports |
+| [`tests/input/input-stage-limits.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/input-stage-limits.test.mjs), 5 cases | Pointer and hover input on a genuine Engine near their node budgets: refused picks, and a stage of exactly 65,536 nodes |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs), 9 scenarios | A real page in headless Chromium with software WebGL2: mouse, pen, touch and wheel injected through the automation protocol. One scenario checks the [keys of the list](ui-controls.md#keys) |
 
 Fifty-five faults were written into the built modules one at a time. The unit tests caught fifty-two. The other three change nothing a caller can see: a second eligibility check after a pick that already applies it, and two releases of references after close.

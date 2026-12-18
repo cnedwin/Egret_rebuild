@@ -17,6 +17,7 @@
 `AGENTS.md` 控制在 1,000 个 token 以内，写明：
 
 - 各个命令；
+- 引擎副本是哪个版本（可能比智能体的训练数据更新），以及先向指南查询 API、再使用记忆中的 API 的规则；
 - 做一个游戏的步骤；
 - 目标平台的舞台、适配方式和输入，以及发布平台对应的卡片；
 - 说「做完了」之前要跑什么。
@@ -110,9 +111,9 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ## 开发者的智能体读什么
 
-### npm 上的白鹭引擎 7.2.7
+### npm 上的白鹭引擎 7.3.0
 
-新项目可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.7)。如果已有游戏需要保留旧版引擎，可单独安装 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.7)。两个包都附有离线卡片。校验值和发布信息见[发行说明](release-archives.md)。
+新项目可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.0)。如果已有游戏需要保留旧版引擎，可单独安装 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.0)。两个包都附有离线卡片。校验值和发布信息见[发行说明](release-archives.md)。
 
 ### 2026 年 12 月 14 日的已发行包
 
@@ -122,11 +123,11 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ### 不使用 Wing 的离线项目
 
-按下列版本复现示例。[7.2.7 发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.7/release.json)在 `agentTools` 下列出了两份工具归档。
+按下列版本复现示例。[7.3.0 发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/release.json)在 `agentTools` 下列出了两份工具归档。
 
-- 新建游戏。使用 Node.js 26.7.0，执行 `npm create egret@7.2.7 my-game` 创建弹板游戏，或执行 `npm create egret@7.2.7 my-game -- --3d` 创建滚球游戏。进入 `my-game`，执行 `npm install` 和 `npm start`。建项工具固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上指南。从游戏根目录打开智能体即可。游戏运行不依赖这些文件。
-- 已有项目。使用 `@egret/engine@7.2.7` 时，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。需要独立指南时，运行 `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.2.7`，再运行 `npx --no-install egret-guide "game.touchButton"`。安装依赖不会改写游戏。主动执行 `init` 才会补齐缺失的指令文件，已有 `.egret` 时会在写入前停止。已有自定义指令的项目可将下面的检索命令加入智能体实际读取的文件。
-- 7.2.7 的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
+- 新建游戏。使用 Node.js 26.7.0，执行 `npm create egret@7.3.0 my-game` 创建弹板游戏，或执行 `npm create egret@7.3.0 my-game -- --3d` 创建滚球游戏。进入 `my-game`，执行 `npm install` 和 `npm start`。建项工具固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上指南。从游戏根目录打开智能体即可。游戏运行不依赖这些文件。
+- 已有项目。使用 `@egret/engine@7.3.0` 时，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。需要独立指南时，运行 `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.3.0`，再运行 `npx --no-install egret-guide "game.touchButton"`。安装依赖不会改写游戏。主动执行 `init` 才会补齐缺失的指令文件，已有 `.egret` 时会在写入前停止。已有自定义指令的项目可将下面的检索命令加入智能体实际读取的文件。
+- 7.3.0 的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
 
 在已创建或初始化的游戏根目录运行以下命令。案例目录可离线查询，打开原始代码链接需要联网。
 
@@ -140,6 +141,10 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 
 每次发行都将复核后的卡片、案例目录和同一份检索代码一起打包。新经验沿用下文的[复核流程](#循环)。只分发已经纳入仓库的卡片，项目工具不会向引擎团队上传玩法或源文件。
 
+### 比智能体更新的引擎
+
+智能体的训练数据可能早于游戏所用的引擎，这时它会很有把握地写出旧版本的调用和默认值。`egret new`、`create-egret` 和 `guide init` 写入的说明会写明游戏所用的引擎，并要求智能体在使用记忆中的 API 之前先在指南中检索它，升级引擎后先问 `what changed`。这个问题，或者写明版本的问题（例如 `upgrade to 7.3`），会找到 `changes` 区域中该版本的卡片：先列改变的默认值，再列新增名称，每行都写明要读的卡片。`llms.txt` 开头也有同一份简短清单。改动新增的公开名称必须由某张卡片或 `llms.txt` 写到，或附理由列入豁免，改动才能合并；见[智能体能学到的名称](version-and-deprecation-policy.md#智能体能学到的名称)。
+
 ### 阅读引擎源码目录
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 按任务、发布目标和宿主引导新建或修改游戏。选玩法时用 `node tools/egret-guide.mjs --area genre 生活模拟` 限定领域。用 `--area workflow` 查询 Wing、EGS、RSDK、抖音和白鹭 5 迁移。遇到未知迁移诊断码时请核对 Migrate 自身的报告。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：
@@ -149,7 +154,7 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 - `node tools/egret-guide.mjs <问题>` 在预算内（默认 2,500 个 token，用 `--budget` 调整）打印最匹配的至多三张卡片。问题可以是英文或中文的词语、引擎名字、错误码或 devtools 提示 id。`--card <id>` 打印一张卡片，`--list` 打印领域索引，`--list <领域>` 打印一个领域的卡片，`--list all` 打印所有领域。
 - `node tools/egret-guide.mjs --full --out <文件>` 把索引、各领域和所有卡片写成一个文件，供只接受单个文件的工具使用。请只指定一个新文件。重复指定输出选项或使用已有文件都会被拒绝。导出文件不提交到仓库。
 - `node tools/egret.mjs` 把同一份指南做成给智能体用的一个命令：`guide <问题>`、`card <id>`、`list [<领域> | all]`，以及 `explain <错误码>`：它先打印运行时为这个错误码写的中英文句子，再打印提到这个错误码的卡片。
-- 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。每次刷新副本都会整体替换这部分，指南删掉的卡片也随之消失。`--no-agent-kit` 不带指南。
+- 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。刷新只替换或删除工具写过的文件，即 `vendor/egret-copy.json` 记录的那些，所以指南删掉的卡片会在下次刷新时删除，工具从未写过的文件保持不动；完整规则（包括手工改过的文件如何处理）见[把引擎拷贝进游戏](game-kit.md#把引擎拷贝进游戏)。`--no-agent-kit` 不带指南。
 - `node vendor/egret.mjs check` 在运行游戏之前读游戏自己的文件（`vendor/` 之外），找智能体用这个引擎时最常犯的错误。它报告：
   - 入口没有导出的名字，并给出导出它的入口或最接近的名字；
   - 不是入口的模块名；

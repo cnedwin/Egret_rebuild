@@ -115,7 +115,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RenderEffect2D` | interface | Render-only subtree effect. |
 | `RenderGlow2D` | interface | A glow around a node's picture, or, moved by an offset, a drop shadow. |
 | `RenderOutline2D` | interface | An outline around a node's picture: its color, width and alpha. |
-| `Scope` | class | Synchronous ownership boundary. |
+| `Scope` | class | Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or the scope closes, and `size` counts the values it holds. |
 | `ScopeState` | type | Whether a scope is open, disposing what it owns, or closed. |
 | `ScopeValue` | type | Scope prefers dispose() when a value implements both cleanup protocols. |
 | `SequenceClip` | interface | Public immutable sequence metadata; authentic values come from createSequenceClip. |
@@ -1338,7 +1338,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `UiScreenDefinition` | interface | A kind of screen: its name, its layer, what the back key does on it, and how it is made. |
 | `UiScreenHandle` | interface | What a screen is told. |
 | `UiScreenLayer` | type | Where a screen goes: a page of the stack, a popup over the pages, or a modal, of which one is shown at a time. |
-| `UiScreenStack` | interface | Pages, popups and modals, opened and closed in turn. |
+| `UiScreenStack` | interface | Pages, popups and modals, opened and closed by calls that take effect at once, in the order they are made, or with `calls: 'in-turn'` each after the calls before it. |
 | `UiScreenStackOptions` | interface | A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. |
 | `UiScreenStackSnapshot` | interface | The stack as it is now, by the screens' ids. |
 | `UiSkinState` | type | Which named states of a control are on, to choose its skin. |

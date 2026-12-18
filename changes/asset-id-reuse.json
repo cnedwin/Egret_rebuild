@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Video pictures, painted textures and atlas labels reuse their asset IDs",
+    "body": "Each video picture, texture painted with `textureFromPixels` or `textureFromCanvas`, and word placed by an atlas label used to take a new asset ID, and the Engine kept a record of every ID until it closed, about 110 bytes for each texture ever made. A texture now takes the ID of one that has ended, each time a generation further on, so the IDs kept are no more than the textures alive at once. A video uses two names however long it plays. A video picture whose acquisition is refused before the provider takes it is now disposed."
+  },
+  "zh": {
+    "title": "视频画面、代码绘制的纹理和图集标签复用资源 ID",
+    "body": "过去每一帧视频画面、每张用 `textureFromPixels` 或 `textureFromCanvas` 画出的纹理、每段由图集标签放置的文字都会占用一个新的资源 ID，Engine 会把每个 ID 的记录保留到关闭为止，每张曾经创建的纹理约占 110 字节。现在新纹理沿用已结束纹理的 ID，每次进入下一个代际，因此保留的 ID 不会多于同时存在的纹理。视频无论播放多久都只使用两个名称。获取在提供者接手之前被拒绝的视频画面，现在也会被释放。"
+  }
+}

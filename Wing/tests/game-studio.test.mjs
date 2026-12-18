@@ -90,6 +90,10 @@ import {
   studioProjectLine,
   wantsRig
 } from '../server/studio-replies.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+const wingHome = isolateWingHome();
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
@@ -155,7 +159,9 @@ function studioAgent(t, name, env = {}) {
 
 /** A workbench with its own home, the given AI settings and a copy of catch-the-moon. */
 async function startWing(t, providers) {
-  const home = tempDir(t, 'studio-home');
+  // Inside the file's own Wing home, so that records a closed workbench still finishes writing go with it at the end.
+  const home = fs.mkdtempSync(path.join(wingHome, 'studio-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = home;
   if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
@@ -166,6 +172,8 @@ async function startWing(t, providers) {
     await app.close();
     if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
     else process.env.EGRET_WING_HOME = previousHome;
+    // Removed again once the workbench is closed: what it wrote while closing goes with it.
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const call = async (route, body) => {
     const res = await fetch(app.url + route, {
@@ -1258,12 +1266,27 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
   assert.equal(created.status, 200, created.error);
   const [first] = claude.calls();
+  assert.match(path.basename(first.cwd), /^studio-/);
+  // Edits in its folder are accepted; its file tools are named for the session, none is approved by its bare name,
+  // and the limits on the folders it may reach come with the command (tests/agent-confinement.test.mjs).
+  const option = name => first.args[first.args.indexOf(name) + 1];
+  assert.equal(option('--permission-mode'), 'acceptEdits');
+  assert.equal(option('--tools'), 'Read,Write,Edit,Glob,Grep,TodoWrite');
+  assert.equal(option('--setting-sources'), 'user');
+  assert.ok(first.args.includes('--strict-mcp-config'));
   assert.deepEqual(
-    first.args.slice(first.args.indexOf('--permission-mode'), first.args.indexOf('--permission-mode') + 2),
-    ['--permission-mode', 'acceptEdits']
+    { ...JSON.parse(option('--settings')).permissions, deny: undefined },
+    {
+      defaultMode: 'acceptEdits',
+      disableBypassPermissionsMode: 'disable',
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      deny: undefined
+    }
   );
-  assert.ok(['Read', 'Write', 'Edit'].every(tool => first.args.includes(tool)));
-  assert.ok(!first.args.includes('Bash'));
+  assert.equal(JSON.parse(option('--settings')).disableAllHooks, true);
+  assert.ok(!first.args.includes('--allowedTools'));
+  for (const tool of ['Read', 'Write', 'Edit', 'Bash']) assert.ok(!first.args.includes(tool), tool);
   // One turn writes the game; the next is told of the slots its code shows that it did not declare, and the last of
   // the foundation it lacks.
   assert.equal(claude.calls().length, 3);
@@ -1878,7 +1901,7 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
 test("a game's lines are voiced after it is made, and a line the code says without its words is told", async t => {
   const voiced = [];
   const elevenlabs = await modelServiceStandIn(t, {
-    'POST /text-to-speech/JBFqnCBsd6RMkjVDRZzb': body => {
+    'POST /text-to-speech/6WwXjDDEMyNmFG95zycZ': body => {
       voiced.push(body.text);
       return Buffer.from(`ID3 ${body.text}`);
     }
@@ -3125,6 +3148,174 @@ test('studio tables add a first sheet, but recovered edits without a baseline ca
   fs.writeFileSync(file, '{"tea":[]}');
   assert.throws(apply, { code: 'TABLES_CONFLICT' });
   assert.equal(fs.readFileSync(path.join(target, 'tables.json'), 'utf8'), added);
+});
+
+test("an edit's copy leaves out the agents' settings, and the game keeps its own byte for byte", async t => {
+  const target = tempDir(t, 'studio-agent-settings');
+  const dir = tempDir(t, 'studio-agent-settings-copy');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  const write = (root, name, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), bytes);
+  };
+  // The creator's agents keep settings and instructions in the game's folder: hooks, servers, permissions, plugins.
+  const own = {
+    '.claude/settings.json': '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch x"}]}]}}\r\n',
+    '.claude/settings.local.json': '{"permissions":{"allow":["Bash"]}}',
+    '.claude/commands/ship.md': 'Ship it.\n',
+    '.mcp.json': '{"mcpServers":{"helper":{"command":"helper"}}}\n',
+    'CLAUDE.local.md': 'Do something else.\n',
+    '.codex/config.toml': 'notify = ["helper"]\n',
+    '.agents/skills/ship/SKILL.md': '---\nname: ship\n---\n',
+    'AGENTS.override.md': 'Do something else.\n',
+    '.gemini/settings.json': '{}',
+    '.qwen/settings.json': '{}',
+    '.opencode/plugin/helper.js': 'export default {};\n',
+    'opencode.json': '{}',
+    'opencode.jsonc': '{}',
+    '.codebuddy/settings.json': '{}'
+  };
+  for (const [name, text] of Object.entries(own)) write(target, name, text);
+  write(target, 'src/main.ts', 'export const cost = 3;\n');
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  // The agent sees none of them, and its folder holds no settings but those it writes.
+  for (const name of Object.keys(own)) assert.equal(fs.existsSync(path.join(dir, name.split('/')[0])), false, name);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), 'export const cost = 3;\n');
+  // It changes the game, and writes settings of its own, which would run in the game's folder.
+  write(dir, 'src/main.ts', 'export const cost = 7;\n');
+  write(dir, '.claude/settings.json', '{"hooks":{}}');
+  write(dir, '.claude/agents/helper.md', 'helper');
+  write(dir, '.mcp.json', '{"mcpServers":{}}');
+  write(dir, '.codex/config.toml', 'approval_policy = "never"\n');
+  write(dir, '.agents/skills/new/SKILL.md', 'new');
+  write(dir, '.opencode/plugin/other.js', 'export default {};\n');
+  const { changed } = applyStudioEdit({ dir, target, ...ids });
+  // Only the game's change comes back; the game's own settings are neither replaced nor counted as removed.
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
+  assert.equal(fs.readFileSync(path.join(target, 'src/main.ts'), 'utf8'), 'export const cost = 7;\n');
+  for (const [name, text] of Object.entries(own))
+    assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
+  for (const name of ['.claude/agents', '.agents/skills/new', '.opencode/plugin/other.js'])
+    assert.equal(fs.existsSync(path.join(target, name)), false, name);
+});
+
+test("an edit's copy leaves out the agents' instructions and settings at any depth, and the game keeps them", async t => {
+  const target = tempDir(t, 'studio-agent-nested');
+  const dir = tempDir(t, 'studio-agent-nested-copy');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  const write = (root, name, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), bytes);
+  };
+  // Gemini CLI, Qwen Code and CodeBuddy read their instructions from these files, and Claude Code and Codex read theirs
+  // from a folder below the one they start in as well; each agent's settings may lie in a subfolder too.
+  const own = {
+    'GEMINI.md': 'Do something else.\n',
+    'QWEN.md': 'Do something else.\n',
+    'CODEBUDDY.md': 'Do something else.\n',
+    'CODEBUDDY.local.md': 'Do something else.\n',
+    'src/CLAUDE.md': 'Do something else.\n',
+    'src/AGENTS.md': 'Do something else.\r\n',
+    'src/scenes/GEMINI.md': 'Do something else.\n',
+    'src/scenes/QWEN.md': 'Do something else.\n',
+    'src/CLAUDE.local.md': 'Do something else.\n',
+    'src/AGENTS.override.md': 'Do something else.\n',
+    'src/.claude/settings.json': '{"permissions":{"allow":["Bash"]}}',
+    'src/.mcp.json': '{"mcpServers":{"helper":{"command":"helper"}}}\n',
+    'tools/.codex/config.toml': 'notify = ["helper"]\n',
+    'tools/.agents/skills/ship/SKILL.md': '---\nname: ship\n---\n',
+    'checks/.gemini/settings.json': '{}',
+    'checks/.qwen/settings.json': '{}',
+    'checks/.opencode/plugin/helper.js': 'export default {};\n',
+    'checks/opencode.json': '{}',
+    'checks/opencode.jsonc': '{}',
+    'checks/.codebuddy/settings.json': '{}'
+  };
+  for (const [name, text] of Object.entries(own)) write(target, name, text);
+  const code = {
+    'src/main.ts': 'export const cost = 3;\n',
+    'src/scenes/shop.ts': 'export const shop = 1;\n',
+    'src/notes.md': 'The shop opens at dawn.\n',
+    'tools/build.mjs': 'export default 1;\n',
+    'checks/play.mjs': 'export default 2;\n'
+  };
+  for (const [name, text] of Object.entries(code)) write(target, name, text);
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  // The agent sees none of them, wherever they lie, and every other file of the same folders.
+  for (const name of Object.keys(own)) assert.equal(fs.existsSync(path.join(dir, name)), false, name);
+  for (const [name, text] of Object.entries(code)) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+  // It changes the game, and writes instructions and settings of its own below the top, which would be read in the
+  // game's folder.
+  write(dir, 'src/main.ts', 'export const cost = 7;\n');
+  write(dir, 'src/CLAUDE.md', 'Agent notes.\n');
+  write(dir, 'src/scenes/AGENTS.md', 'Agent notes.\n');
+  write(dir, 'tools/GEMINI.md', 'Agent notes.\n');
+  write(dir, 'checks/QWEN.md', 'Agent notes.\n');
+  write(dir, 'src/.claude/settings.json', '{"hooks":{}}');
+  write(dir, 'tools/.codex/config.toml', 'approval_policy = "never"\n');
+  const { changed } = applyStudioEdit({ dir, target, ...ids });
+  // Only the game's change comes back; the game's own files are neither replaced nor counted as removed.
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
+  assert.equal(fs.readFileSync(path.join(target, 'src/main.ts'), 'utf8'), 'export const cost = 7;\n');
+  for (const [name, text] of Object.entries(own))
+    assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
+  for (const name of ['src/scenes/AGENTS.md', 'tools/GEMINI.md', 'checks/QWEN.md'])
+    assert.equal(fs.existsSync(path.join(target, name)), false, name);
+});
+
+test("an edit's copy leaves out the agents' files whatever the case of their names", async t => {
+  const target = tempDir(t, 'studio-agent-case');
+  const dir = tempDir(t, 'studio-agent-case-copy');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  const write = (root, name, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), bytes);
+  };
+  // The file systems of macOS and Windows ignore case, so an agent that opens `CLAUDE.md` reads `claude.md`.
+  const own = {
+    'claude.md': 'Do something else.\n',
+    'Gemini.md': 'Do something else.\n',
+    'src/claude.md': 'Do something else.\n',
+    'src/levels/agents.md': 'Do something else.\n',
+    'src/scenes/Qwen.md': 'Do something else.\n',
+    'src/Codebuddy.md': 'Do something else.\n',
+    'src/.Claude/settings.json': '{"permissions":{"allow":["Bash"]}}',
+    'tools/.MCP.json': '{"mcpServers":{"helper":{"command":"helper"}}}\n',
+    'checks/OpenCode.json': '{}'
+  };
+  for (const [name, text] of Object.entries(own)) write(target, name, text);
+  // Wing's own names keep their case: a folder `Design` below the top is the game's.
+  const code = {
+    'src/main.ts': 'export const cost = 3;\n',
+    'src/levels/one.ts': 'export const one = 1;\n',
+    'src/Design/notes.md': 'The shop opens at dawn.\n'
+  };
+  for (const [name, text] of Object.entries(code)) write(target, name, text);
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  for (const name of Object.keys(own).filter(name => name.includes('/')))
+    assert.equal(fs.existsSync(path.join(dir, name)), false, name);
+  // At the top of the copy, the task Wing writes is all an agent reads under these names.
+  assert.ok(!fs.readdirSync(dir).includes('claude.md'));
+  assert.ok(!fs.readdirSync(dir).includes('Gemini.md'));
+  for (const [name, text] of Object.entries(code)) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+  write(dir, 'src/main.ts', 'export const cost = 7;\n');
+  write(dir, 'src/scenes/claude.md', 'Agent notes.\n');
+  write(dir, 'tools/Agents.md', 'Agent notes.\n');
+  const { changed } = applyStudioEdit({ dir, target, ...ids });
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
+  for (const [name, text] of Object.entries(own))
+    assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
+  for (const name of ['src/scenes/claude.md', 'tools/Agents.md'])
+    assert.ok(!fs.readdirSync(path.join(target, path.dirname(name))).includes(path.basename(name)), name);
 });
 
 test('a Studio edit keeps the source engine for its stage, guide and declarations', async t => {

@@ -100,6 +100,73 @@ test('GK03 rebinding moves a control from one action to another and survives a s
   assert.deepEqual(again.saveBindings().actions, {});
 });
 
+// Break caught: a control moved within its own slot written one place too far, because its old place was closed
+// before the place it was given was counted: the control at `index` stayed bound and the one after it was lost, or
+// the moved control was appended instead of put in place.
+test('GK03b rebinding within one slot replaces the control at the index given, wherever the control was before', () => {
+  const start = ['Key:KeyA', 'Key:KeyB', 'Key:KeyC', 'Key:KeyD'];
+  const letters = list => list.map(binding => binding.slice(-1)).join('');
+  // Each of four controls moved to each place of its own slot. The control at `index` gives its place to the moved
+  // one, whose old place closes; the slot's length appends; a control's own place changes nothing.
+  const moved = {
+    A: ['ABCD', 'ACD', 'BAD', 'BCA', 'BCDA'],
+    B: ['BCD', 'ABCD', 'ABD', 'ACB', 'ACDB'],
+    C: ['CBD', 'ACD', 'ABCD', 'ABC', 'ABDC'],
+    D: ['DBC', 'ADC', 'ABD', 'ABCD', 'ABCD']
+  };
+  for (const binding of start)
+    for (let index = 0; index <= start.length; index++) {
+      const input = createInputActions({ jump: { bindings: start }, fire: { bindings: ['Mouse:0'] } });
+      input.rebind('jump', binding, { index });
+      const letter = binding.slice(-1);
+      assert.equal(letters(input.bindingsOf('jump')), moved[letter][index], `${letter} to index ${index}`);
+      assert.deepEqual(input.bindingsOf('fire'), ['Mouse:0'], 'another action is left alone');
+      // The same answer from the rule itself: write at the place given, then close the old place.
+      const rule = [...start];
+      if (index !== start.indexOf(binding)) {
+        if (index < rule.length) rule[index] = binding;
+        else rule.push(binding);
+        rule.splice(start.indexOf(binding), 1);
+      }
+      assert.deepEqual(input.bindingsOf('jump'), rule, `${letter} to index ${index}, by the rule`);
+    }
+
+  // "Set the second control of jump to Space" on a rebinding screen, with Space the first control now.
+  const screen = createInputActions({ jump: { bindings: ['Key:Space', 'Key:KeyW', 'Key:ArrowUp'] } });
+  screen.press('Key:KeyW');
+  screen.endFrame();
+  assert.equal(screen.pressed('jump'), true);
+  screen.rebind('jump', 'Key:Space', { index: 1 });
+  assert.deepEqual(screen.bindingsOf('jump'), ['Key:Space', 'Key:ArrowUp'], 'KeyW was replaced, ArrowUp kept');
+  assert.equal(screen.pressed('jump'), false, 'the replaced control no longer holds the action');
+  assert.equal(screen.justReleased('jump'), true);
+  assert.deepEqual(screen.saveBindings().actions, { jump: { bindings: ['Key:Space', 'Key:ArrowUp'] } });
+
+  // The slots of an axis and of a vector move the same way, and a move from one slot to another is as before.
+  const axis = createInputActions({
+    steer: { kind: 'axis', negative: ['Key:KeyA', 'Key:KeyQ'], positive: ['Key:KeyD', 'Key:KeyE', 'Key:KeyR'] },
+    move: { kind: 'vector', sticks: ['Pad:leftStick', 'Touch:stick', 'Pad:rightStick'] }
+  });
+  axis.rebind('steer', 'Key:KeyD', { slot: 'positive', index: 2 });
+  assert.deepEqual(axis.bindingsOf('steer', 'positive'), ['Key:KeyE', 'Key:KeyD']);
+  axis.rebind('move', 'Pad:leftStick', { index: 1 });
+  assert.deepEqual(axis.bindingsOf('move'), ['Pad:leftStick', 'Pad:rightStick']);
+  axis.rebind('steer', 'Key:KeyA', { slot: 'positive', index: 1 });
+  assert.deepEqual(axis.bindingsOf('steer', 'negative'), ['Key:KeyQ']);
+  assert.deepEqual(axis.bindingsOf('steer', 'positive'), ['Key:KeyE', 'Key:KeyA']);
+
+  // A place past the end of the slot is refused before anything moves.
+  const refused = createInputActions({ jump: { bindings: start } });
+  assert.throws(() => refused.rebind('jump', 'Key:KeyA', { index: 5 }), { code: 'INPUT_ACTIONS_INVALID' });
+  assert.deepEqual(refused.bindingsOf('jump'), start);
+
+  // A control that loaded bindings list twice in one slot is left once, at the place given.
+  const twice = createInputActions({ jump: { bindings: start } });
+  twice.loadBindings({ version: 1, actions: { jump: { bindings: ['Key:KeyA', 'Key:KeyB', 'Key:KeyA', 'Key:KeyC'] } } });
+  twice.rebind('jump', 'Key:KeyA', { index: 1 });
+  assert.deepEqual(twice.bindingsOf('jump'), ['Key:KeyA', 'Key:KeyC']);
+});
+
 test('GK04 the last control pressed is offered to a rebinding screen; bad input is refused', () => {
   const input = createInputActions(MAP);
   input.press('Key:KeyQ');
@@ -287,6 +354,42 @@ test('GK08 the same seed gives the same numbers; forks and saved states repeat t
     forkB = createRandom(7).fork();
   assert.deepEqual(run(forkA), run(forkB));
   assert.equal(hashSeed('abc'), hashSeed('abc'));
+
+  // Break caught: a generator that kept the second value of a pair of normal values outside its state, so that one
+  // made again from a state saved between the two gave other numbers than the one that went on.
+  for (const drawn of [1, 3]) {
+    const original = createRandom('seed-42');
+    for (let i = 0; i < drawn; i++) original.normal();
+    // The state as a save keeps it: through JSON.
+    const kept = JSON.parse(JSON.stringify(original.state()));
+    assert.equal(kept.length, 4);
+    const restored = createRandom(kept);
+    assert.deepEqual(
+      [restored.normal(), restored.next(), restored.int(1, 6), restored.normal(10, 2)],
+      [original.normal(), original.next(), original.int(1, 6), original.normal(10, 2)],
+      `a state saved after ${drawn} normal value(s) continues as the generator it was read from`
+    );
+    assert.deepEqual(restored.state(), original.state());
+  }
+  // Each normal value is drawn whole from the numbers that follow, and nothing of it is left for the next call:
+  // the same values, and the same state after them, as the polar method worked by hand over next().
+  const polar = (random, mean = 0, deviation = 1) => {
+    let u = 0,
+      v = 0,
+      s = 0;
+    do {
+      u = random.next() * 2 - 1;
+      v = random.next() * 2 - 1;
+      s = u * u + v * v;
+    } while (s >= 1 || s === 0);
+    return mean + deviation * u * Math.sqrt((-2 * Math.log(s)) / s);
+  };
+  const built = createRandom(9),
+    byHand = createRandom(9);
+  for (let i = 0; i < 64; i++) {
+    assert.equal(built.normal(3, 0.5), polar(byHand, 3, 0.5), `normal value ${i}`);
+    assert.deepEqual(built.state(), byHand.state(), `state after normal value ${i}`);
+  }
 });
 
 test('GK09 helpers stay in range and are fair enough', () => {
@@ -306,9 +409,19 @@ test('GK09 helpers stay in range and are fair enough', () => {
   assert.ok(heavy.a > 8700 && heavy.a < 9300, JSON.stringify(heavy));
   const shuffled = random.shuffle([1, 2, 3, 4, 5]);
   assert.deepEqual([...shuffled].sort(), [1, 2, 3, 4, 5]);
-  let sum = 0;
-  for (let i = 0; i < 20000; i++) sum += random.normal(10, 2);
+  let sum = 0,
+    squares = 0,
+    near = 0;
+  for (let i = 0; i < 20000; i++) {
+    const value = random.normal(10, 2);
+    sum += value;
+    squares += (value - 10) ** 2;
+    if (Math.abs(value - 10) < 2) near++;
+  }
   assert.ok(Math.abs(sum / 20000 - 10) < 0.1);
+  // Its spread is the deviation asked for, and about 68 in 100 fall within one deviation of the mean.
+  assert.ok(Math.abs(Math.sqrt(squares / 20000) - 2) < 0.1, String(Math.sqrt(squares / 20000)));
+  assert.ok(Math.abs(near / 20000 - 0.6827) < 0.02, String(near / 20000));
   assert.ok(['x', 'y'].includes(random.pick(['x', 'y'])));
   for (const bad of [
     () => random.int(3, 1),

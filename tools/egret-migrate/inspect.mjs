@@ -507,7 +507,7 @@ function inspectClassic(owner, properties, options, read, classic53, limit, bone
           { atlasPath, texturePath, expectedPage }
         );
       const skeleton = readJSON(read, skeletonPath);
-      const descriptor = convertDragonBones(skeleton, atlas);
+      const descriptor = convertDragonBones(skeleton, atlas, { file: skeletonPath, findings });
       const { bytes: png } = read(texturePath);
       if (
         png.length < 24 ||

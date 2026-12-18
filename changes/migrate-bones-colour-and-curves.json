@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Migrate DragonBones slot flashes, tints and multi-segment easing as Egret 5 played them",
+    "body": "Migrate converted a slot colour offset into a term that darkens light texels, so a white flash showed black on white artwork. Slot colours now follow the classic transform: flashes match Egret 5 on every texel, and other tints come close to the Egret 5 player, including plain multiplied tints, which change from earlier conversions. A tint whose multiplier plus offset passes full scale is clamped and reported as a `MIGRATE_DRAGONBONES_TINT_CLAMPED` finding. Easing curves of several segments, which Migrate cut to their first segment without a word, now play every segment. A curve that is not four numbers and then six per further segment, or whose anchors do not progress in time, is refused with `MIGRATE_DRAGONBONES_UNSUPPORTED`: such files stop converting where they converted wrongly before. Games converted earlier keep the old behaviour until they are converted again."
+  },
+  "zh": {
+    "title": "迁移后的龙骨插槽闪白、着色和多段缓动与白鹭 5 一致",
+    "body": "Migrate 曾把插槽颜色偏移换算成会压暗浅色纹素的颜色项，白色图案上的闪白显示为黑色。插槽颜色现按经典变换换算：闪白在所有纹素上与白鹭 5 一致，其他着色也更接近白鹭 5 播放器，其中纯乘数着色的结果与此前的转换不同。乘数加偏移超过满量程的着色会被截断，并以 `MIGRATE_DRAGONBONES_TINT_CLAMPED` 发现报告。Migrate 曾把多段缓动曲线静默截成第一段，现在会播放每一段。长度不是四个数再加每段六个数、或锚点未在关键帧内按时间先后排列的曲线会以 `MIGRATE_DRAGONBONES_UNSUPPORTED` 拒绝：这类文件此前会被错误转换，现在不再转换。此前转换的游戏保留原有表现，重新转换后才会更新。"
+  }
+}

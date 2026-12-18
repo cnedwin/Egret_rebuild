@@ -81,6 +81,8 @@ A change that readers should hear of adds its changelog entry as a file, `change
 
 The published packages follow the [version and deprecation policy](knowledge-base/en/docs/version-and-deprecation-policy.md). A public entry, name or member is removed only after the base of the change marks it `@deprecated Since X.Y.Z.` with its replacement, and a changelog entry lists the deprecation under `deprecated` and the removal under `removed`. `node tools/check-api-compatibility.mjs` compares the built declarations with the base and refuses anything else; it runs in verify, the push hook and incremental feedback. Never deprecate and remove in one change.
 
+A public name that a change adds, or whose default it changes and lists under `changed`, is named by a guide card or `llms.txt`, or listed with a one-line reason in `guide/api-name-waivers.json`; `node tools/check-agent-names.mjs` checks it, and the tests run it.
+
 Before every GitHub push, review source attribution, public content, both language editions and critical English comments, then complete the committed push checks. The full integrated merge gate retains code/type/package boundaries, headless behavior and knowledge-base checks. Neither command launches a browser or certifies translation meaning. See the current delivery tiers in the engineering plan.
 
 After cloning, contributors and CI must enable the same push hook with `git config --local core.hooksPath .githooks`. Fix failures instead of bypassing the hook. See the [bilingual policy](knowledge-base/en/docs/bilingual-documentation-and-prepush-checks.md) and [layout policy](knowledge-base/en/docs/documentation-layout.md).
@@ -94,6 +96,10 @@ node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-play
 Verification tools need at least the Node and Playwright versions that `tools/browser-tool-matrix.json` names, within the same major version; a newer release that does the job may be used, and every record states the versions that actually ran. Product dependencies (the lockfile, `packageManager`, TypeScript and the engine's `robust-predicates`) stay exactly pinned. Use the default browser launch without extra flags. Retained unchanged-build evidence requires explicit identity comparison; a fresh complete integrated prepush remains required for the merge candidate.
 
 Discovery and registered inventory paths exclude private execution, dependency and generated trees case-insensitively on Windows; listings cannot override exclusions. Public AGENTS files remain valid. Only the two exact sealed Three r186 research build paths/hashes retain their documented exceptions.
+
+## Test scope
+
+While developing, run only the tests that a change selects: `node tools/check-incremental.mjs --base <base>` for the engine, whose `--explain` shows what it selects and why, and `node scripts/select-tests.mjs --base <base> --run` in `Wing/` for Wing. Run the complete local route (`node tools/prepush.mjs --integrated`, `node tools/test.mjs`) or the whole Wing suite (`npm test` in `Wing/`) only to reproduce a CI failure or when the user asks for it. The complete integrated check that a merge candidate needs is the protected CI job's run; it need not be repeated locally. The push hook and protected CI remain the complete gate; nothing in them is reduced. See [dependency-aware checks](knowledge-base/en/docs/dependency-aware-checks.md).
 
 ## Authorization
 
@@ -231,7 +237,7 @@ Only `tests/input/browser-hover.test.mjs` may define its test-owned page stand-i
 
 ## Semantics
 
-The optional `@egret/engine/ui/semantics` entry exports `createUiSemantics`, `semanticBoundsOf`, `createUiListSemantics`, `semanticBoxOf` and nineteen erased types. The list helper and the box measure read a managed UI root through a structural type and import nothing of the UI entry. The optional `@egret/engine/web/semantics` entry exports `createBrowserSemantics` and two erased types. The tree imports the runtime alone and touches no page. The browser module imports the tree entry for its types and the error type and nothing private, and no other entry has any of the five. Follow the [guide](knowledge-base/en/docs/ui-semantics.md).
+The optional `@egret/engine/ui/semantics` entry exports `createUiSemantics`, `semanticBoundsOf`, `createUiListSemantics`, `semanticBoxOf` and nineteen erased types. The list helper and the box measure read a managed UI root through a structural type and import nothing of the UI entry. The optional `@egret/engine/web/semantics` entry exports `createBrowserSemantics` and two erased types. The tree imports the runtime and the engine's internal stage query helper alone, and touches no page. The browser module imports the tree entry for its types and the error type and nothing private, and no other entry has any of the five. Follow the [guide](knowledge-base/en/docs/ui-semantics.md).
 
 Only `tests/web/browser-semantics.test.mjs` may define its test-owned page stand-in under the global names `window`, `document` and `reportError`, and it restores them after each case. The stand-in is the test's own objects; no native prototype is intercepted. These cases state what the projection writes and what it does with the events it is given. `examples/ui-controls/verify.mjs` reads the accessibility tree Chromium computes for a real page. No screen reader or other assistive technology, Safari or Firefox was run, and a passing tree is not a claim that the UI is usable with one.
 
@@ -250,6 +256,18 @@ When keeping an authorized phone awake is part of the task, hold one bounded USB
 `tests/rendering/shared-prepared-retention.test.mjs` is a CPU UNIT under the same permission. It imports `prepareSharedDraws2D.js`, `packSharedDraws2D.js`, `preparedSharedBatches2D.js`, `preparedBatches2D.js` and `sharedPreparationRetention2D.js` and prepares, packs and batches every frame twice, without kept records and with them: the geometry, rows, batches, charges and refusals must be equal, for stated changes and for scenes changed at random. It also states which draws are found again, when a draw is kept without its geometry, when a packed record is given again, which rows of a kept batch are written, when a batch is joined anew, and the bound on what is kept. It establishes equal CPU output, not GPU execution.
 
 `tests/rendering/shared-capture-retention.test.mjs` is a CPU UNIT. It builds and changes scenes through the public Engine and captures every frame twice: with the built private `packages/runtime/dist/sharedFrameCapture.js` collector that reads and writes no kept record, and through `captureSharedFrame`. Only this test may import that module. The two captures must be equal, refusals included, for stated changes and for scenes changed at random; the test also states which command records are given again, that nothing kept stands for a check, and that a node at rest is still checked and charged.
+
+## Play touch control units
+
+`tests/web/play-touch-removed-unit.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/playTouch.js`. It drives `createPlayTouch` with a test-owned game whose sprites are genuine public Sprites on a genuine Engine Stage, plain pointer-event objects, and a test-owned port that records, in order, the keys held and let go and the places of the stick. It states that a button or fixed stick removed or ended, with a finger on it or not, lets its key or stick go through the port before it draws and is not written to once it has ended, and that a control off the stage takes no fresh touch. It adds no product export, loader hook or interception, and grants no private import elsewhere. It establishes the module's release order, not browser input: `examples/play/verify-touch-removed.mjs` checks the same removals through the public `play()` with Chromium protocol touches.
+
+## Play picture and sound units
+
+`tests/web/play-image-lease.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/BrowserPlay.js`, for `createPlaySession`, which `play()` and the runtime SDK hosts share. It runs a Play session on a genuine `createBrowserGame` with test-owned GL ports, pumped by the test as a host pumps one; a local server gives the picture and a test-owned page stand-in decodes it, as the game texture cases of `tests/web/browser-game.test.mjs` do. It states, from the count of the server's requests, when the sprite that `game.image` gives lets go of the texture of its picture. It observes neither the browser's own fetch cache nor GPU textures.
+
+`tests/web/play-sfx-loop-unit.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/playAudio.js`. It drives `createPlayAudio` in a genuine Engine's scope with a test-owned mixer that makes each sound when the test says and records the voices it is asked to play. It states that a loop asked for before its effect is made starts once the effect is made, with the volume, pitch and pan of that moment, stays held while the game is paused, and does not start after a stop or a restart. It establishes what is asked of the mixer, not what a browser plays.
+
+Neither file adds a product export, loader hook or interception, and neither grants a private import elsewhere.
 
 ## Shader variant census units
 

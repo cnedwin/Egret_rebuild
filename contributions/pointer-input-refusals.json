@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/input/input-stage-limits.test.mjs",
+      "originRole": "First-party public-behaviour regression for pointer and hover input near their node budgets: refused picks keep the input open, and a stage of exactly 65,536 nodes can be touched and hovered; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

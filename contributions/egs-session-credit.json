@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/tests/inbox.test.mjs",
+      "originRole": "First-party work. Process test through the public EGS socket protocol: spectator connections flood a database-backed Dribble room over a delayed PostgreSQL link while two players keep playing and one rejoins. Mechanism research only, no code copied: Tokio 1.54 Semaphore and mpsc documentation for credit-based backpressure (https://docs.rs/tokio/1.54.2/tokio/sync/index.html, MIT). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/egs-session-credit.json",
+      "originRole": "First-party work. Bilingual changelog entry for EGS per-seat command credit. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

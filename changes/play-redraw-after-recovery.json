@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "An on-demand Play game draws again after its WebGPU device is made again",
+    "body": "After a lost WebGPU device that the Host recovered from, a Play game with `renderMode: 'on-demand'` drew nothing until the next input or change: WebGPU has no restored event, and the canvas stayed empty. The game now draws one frame when its Host has made the context or device again, as the guide says of the first frame after a restoration. See [the browser game](docs/browser-game.md#a-lost-context-or-device)."
+  },
+  "zh": {
+    "title": "按需绘制的 Play 游戏在 WebGPU 设备重建后重新绘制",
+    "body": "宿主从丢失的 WebGPU 设备中恢复后，`renderMode: 'on-demand'` 的 Play 游戏在下一次输入或变化之前什么都不画：WebGPU 没有恢复事件，画布一直是空的。现在宿主重新建立上下文或设备后，游戏会画一帧，与指南对恢复后第一帧的说明一致。详见[浏览器游戏](docs/browser-game.md#a-lost-context-or-device)。"
+  }
+}

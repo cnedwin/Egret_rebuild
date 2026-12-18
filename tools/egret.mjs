@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ownerRelativePath, samePhysicalPath } from './lib/file-identity.mjs';
 import { GUIDE, ROOT, loadCards, render, run as runGuide, search } from './egret-guide.mjs';
 import { checkReport } from './egret-check.mjs';
 import { STARTER_ENTRIES, TARGETS, writeStarter } from './egret-new.mjs';
@@ -273,8 +274,43 @@ export function verifyArgs(args, cwd = process.cwd(), find = findPlaywright) {
 }
 
 /**
+ * The physical spelling of a path that may not exist yet: the nearest existing ancestor as the disk names it (case on a
+ * case-insensitive disk, links resolved), then the parts below it as written.
+ */
+function physicalSpelling(target) {
+  let existing = path.resolve(target);
+  const rest = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(existing), ...rest);
+    } catch (error) {
+      const parent = path.dirname(existing);
+      if (parent === existing || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) throw error;
+      rest.unshift(path.basename(existing));
+      existing = parent;
+    }
+  }
+}
+
+/** Whether `folder` is `source` or below it, by physical identity and not by how the two paths are spelled. */
+function insideCopy(source, folder) {
+  const root = physicalSpelling(source);
+  const target = physicalSpelling(folder);
+  if (samePhysicalPath(root, target)) return true;
+  try {
+    ownerRelativePath(root, target);
+    return true;
+  } catch (error) {
+    // A name the portable rules refuse (a trailing dot, a reserved device name) is below the copy all the same.
+    return error instanceof TypeError;
+  }
+}
+
+/**
  * A new game in `folder`: the starter of tools/egret-new.mjs, and an engine copy. From this repository the copy is made
- * by tools/vendor-game.mjs; from a game's engine copy, that copy (vendor/) is copied, at its own pin.
+ * by tools/vendor-game.mjs; from a game's engine copy, that copy is copied at its own pin: the files its record
+ * (vendor/egret-copy.json) lists and the record, so the new game starts with none of the first game's own files. A copy
+ * made before the record gives the paths an earlier vendor-game.mjs could have written, and the result says so.
  */
 export async function newGame(args, cwd = process.cwd()) {
   const named = {},
@@ -308,8 +344,99 @@ export async function newGame(args, cwd = process.cwd()) {
         code: 1,
         text: `This engine copy has no ${missing.join(', ')}: make the game from an engine checkout.\n`
       };
-    if (path.resolve(folder).startsWith(path.resolve(source, '..') + path.sep + 'vendor'))
-      return { code: 2, text: 'The new game goes outside this engine copy.\n' };
+    // Inside the copy is the copy itself or a path below it; a folder beside it whose name merely begins as the copy's
+    // (vendor-tools/, vendored/) is outside.
+    if (insideCopy(source, folder)) return { code: 2, text: 'The new game goes outside this engine copy.\n' };
+  }
+  // The files of this engine copy that the new game takes. This file goes into every engine copy, which carries a fixed
+  // list of tools, so the rules of tools/lib/owned-files.mjs that this needs are written out here.
+  let copy;
+  if (VENDORED) {
+    const RECORD = 'egret-copy.json';
+    const below = [];
+    for (const entry of fs.readdirSync(source, { recursive: true, withFileTypes: true }))
+      if (entry.isFile())
+        below.push(path.relative(source, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
+    let text;
+    try {
+      text = fs.readFileSync(path.join(source, RECORD), 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT')
+        return { code: 1, text: `${path.join(source, RECORD)} cannot be read (${error.code}). Nothing was written.\n` };
+    }
+    if (text !== undefined) {
+      // A path below the folder: forward slashes, no empty, . or .. part, no drive and no leading slash.
+      const portable = file =>
+        !/[\\:\x00-\x1f\x7f]/.test(file) &&
+        !file.startsWith('/') &&
+        file.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+      let record;
+      try {
+        record = JSON.parse(text);
+      } catch {
+        record = undefined;
+      }
+      const listed = record?.files;
+      if (
+        record?.schema !== 'egret.owned-files/1' ||
+        record.tool !== 'tools/vendor-game.mjs' ||
+        !['writing', 'complete'].includes(record.state) ||
+        listed === null ||
+        typeof listed !== 'object' ||
+        Array.isArray(listed) ||
+        !Object.keys(listed).every(portable)
+      )
+        return {
+          code: 1,
+          text:
+            `${path.join(source, RECORD)} is not a record of this engine copy that can be read. Nothing was written. ` +
+            'Restore it from version control, or copy the engine into the new game from an engine checkout.\n'
+        };
+      if (record.state !== 'complete')
+        return {
+          code: 1,
+          text:
+            `A refresh of this engine copy stopped half way (${path.join(source, RECORD)} says "writing"). Nothing was ` +
+            'written. Run tools/vendor-game.mjs for this game again, then make the new game.\n'
+        };
+      const held = new Set(below);
+      copy = { files: [...Object.keys(listed).filter(file => held.has(file)), RECORD] };
+    } else {
+      // No record: the paths an earlier vendor-game.mjs could have written (its fixed names, egret.mjs and egret/, the
+      // scripts of the five packages, and the folders of the third-party packages its SOURCE.md names).
+      let about = '';
+      try {
+        about = fs.readFileSync(path.join(source, 'SOURCE.md'), 'utf8');
+      } catch {
+        /* no SOURCE.md: no third-party folders */
+      }
+      const third = [
+        ...(about.split('\n').find(line => line.startsWith('- Third-party packages')) ?? '').matchAll(
+          /`((?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*)`/gi
+        )
+      ].map(([, name]) => name.replace('/', '__') + '/');
+      const fixed = [
+        ...['importmap.json', 'importmap.js', 'node-register.mjs', 'node-resolve.mjs'],
+        ...['SOURCE.md', 'LICENSE', 'NOTICE', 'egret.mjs']
+      ];
+      const wrote = file =>
+        fixed.includes(file) ||
+        file.startsWith('egret/') ||
+        /^(?:contracts|runtime|engine|spine|project)\/dist\/.+\.m?js$/.test(file) ||
+        third.some(folder => file.startsWith(folder));
+      const left = below.filter(file => !wrote(file)).sort();
+      copy = {
+        files: below.filter(wrote),
+        note:
+          `The engine copy has no record of its files (vendor/${RECORD}), so the new game took the files an earlier ` +
+          'tools/vendor-game.mjs could have written' +
+          (left.length
+            ? `, and left out ${left.length} of this game's own: ${left.slice(0, 20).join(', ')}` +
+              (left.length > 20 ? ` and ${left.length - 20} more` : '')
+            : '') +
+          '.\n'
+      };
+    }
   }
   let files;
   try {
@@ -317,7 +444,12 @@ export async function newGame(args, cwd = process.cwd()) {
   } catch (error) {
     return { code: 2, text: error.message + '\n' };
   }
-  if (VENDORED) fs.cpSync(source, path.join(folder, 'vendor'), { recursive: true });
+  if (VENDORED)
+    for (const file of copy.files) {
+      const to = path.join(folder, 'vendor', ...file.split('/'));
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(path.join(source, ...file.split('/')), to);
+    }
   else {
     const { vendorGame } = await import('./vendor-game.mjs');
     const entries = [...STARTER_ENTRIES];
@@ -330,6 +462,7 @@ export async function newGame(args, cwd = process.cwd()) {
     folder,
     text:
       `A game for ${TARGETS[target].name} in ${folder}: ${files.length} files and the engine copy.\n` +
+      (copy?.note ?? '') +
       `Next: cd ${path.relative(cwd, folder) || '.'} && npm test && node vendor/egret.mjs check, then serve the folder and open index.html. AGENTS.md says the rest.\n`
   };
 }
@@ -440,9 +573,17 @@ export async function main(args, cards = loadCards(), options = {}) {
     const result = commands.commandHelp(rest, commands.engineContext(options.engine));
     return printed(rest.length ? result : { ...result, text }, true);
   }
-  const done = await runCommand(command, rest, cards, json, options);
-  if (!json) return done;
   const name = command === undefined || command === '--help' || command === '-h' ? 'help' : command;
+  let done;
+  try {
+    done = await runCommand(command, rest, cards, json, options);
+  } catch (error) {
+    // stdout holds one result object also when a command stops on an error it did not expect. The text form keeps the
+    // error and its stack.
+    if (!json) throw error;
+    return printed(stoppedResult(name, error), true);
+  }
+  if (!json) return done;
   if (command === 'check') return printed(checkResult(done), true);
   if (command === 'verify' && done.out !== undefined) return printed(compactResult(verifyResult(done), detail), true);
   const fields = {};
@@ -451,6 +592,29 @@ export async function main(args, cards = loadCards(), options = {}) {
       { kind: 'folder', path: done.folder, description: 'the new game, with its engine copy in vendor/' }
     ];
   return printed(textResult(name, done, fields), true);
+}
+
+/**
+ * The result object of a command that threw. An error's message and stack can name private host paths, so the result
+ * names only the kind of error: Node's code for it, such as ENOENT, or its name, such as TypeError.
+ */
+function stoppedResult(command, error) {
+  const kind =
+    typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(error.code)
+      ? error.code
+      : typeof error?.name === 'string' && /^[A-Za-z]+$/.test(error.name)
+        ? error.name
+        : 'Error';
+  return commandResult(command, {
+    exitCode: EXIT.FAILED,
+    diagnostics: [
+      diagnostic(
+        'error',
+        CODES.FAILED,
+        `${command} stopped on an unexpected ${kind}. Run it again without --json to see where it stopped.`
+      )
+    ]
+  });
 }
 
 // Keep module loading separate from execution so delegate failures retain their own diagnostics.

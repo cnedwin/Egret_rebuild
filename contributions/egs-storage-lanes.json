@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-storage-lanes.json",
+      "originRole": "First-party work. Bilingual changelog entry for EGS storage session lanes and waiting schema installation. Mechanism research only, no code copied: sqlx 0.8.6 sqlx-postgres/src/migrate.rs (https://github.com/launchbadge/sqlx, MIT OR Apache-2.0) and golang-migrate 4.18.1 migrate.go (https://github.com/golang-migrate/migrate, MIT) for migration lock waits. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

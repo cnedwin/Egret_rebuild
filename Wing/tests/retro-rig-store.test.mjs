@@ -8,6 +8,10 @@ import { previewRetarget, readRetroRig, saveRetroRig } from '../server/retro-pro
 import { createBonesRig } from '../public/runtime/egret-bones.mjs';
 import { editRig } from '../server/retro-rig-edit.mjs';
 import { motionforgePreviewPage } from '../server/spine-character.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 test('a slot sharing a MotionForge document gets a private animation on first save', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-shared-rig-'));

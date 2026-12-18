@@ -31,7 +31,7 @@ node tools/serve-canvas.mjs
 ## 检查
 
 ```text
-node examples/video/verify.mjs <Playwright index.mjs 的绝对路径> <新的输出目录的绝对路径> [software]
+node examples/video/verify.mjs <Playwright index.mjs 的绝对路径> <新的输出目录的绝对路径> [software|headless]
 ```
 
 检查逐像素读取画布。没有人按过任何东西，也没有使用手机。

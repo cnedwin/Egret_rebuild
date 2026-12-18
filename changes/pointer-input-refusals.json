@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Pointer and hover input survive refused picks and a canvas without a box",
+    "body": "A pick that the node budget refuses now refuses one sample instead of closing the input: a down admits no contact, a released contact whose move or end cannot be routed is cancelled with `error`, a hover pointer leaves what it hovers, and the input stays `active`. An omitted `maxNodes` admits every stage a frame can draw. The browser adapters report a refused event and keep listening; the pointer adapter also cancels a contact whose native up is refused, drops an event whose values are not finite, and passes timestamps through a clock that never steps back. Once open, an input whose canvas has no box, is taken out of the page or comes under CSS it cannot map now waits instead of closing: contacts are cancelled with `viewport`, the listeners stay, CSS it cannot map is reported once, and the next down, movement, resize or scroll resumes it. A suspension now has a holder, so `setInteractive(true)` resumes an application's suspension and a lost context but not a page that cannot be mapped. A released contact is no longer cancelled when a node it merely passes over leaves the scene. See [multi-pointer input](docs/multi-pointer-input.md) and [hover and wheel](docs/pointer-hover.md)."
+  },
+  "zh": {
+    "title": "指针与悬停输入在命中查询被拒绝或画布没有布局框时继续工作",
+    "body": "节点预算拒绝的命中查询现在只拒绝一个采样，不再关闭输入：按下不建立触点，无法路由移动或抬起的已释放触点以 `error` 取消，悬停指针离开正在悬停的对象，输入保持 `active`。省略 `maxNodes` 时可以命中一帧能够绘制的任何舞台。浏览器适配器报告被拒绝的事件并继续监听；指针适配器还会在原生 up 被拒绝时取消对应触点，丢弃数值不是有限数的事件，并让时间戳经过不会回退的时钟。输入创建之后，画布没有布局框、被移出页面或处于无法映射的 CSS 中时，输入改为等待而不再关闭：触点以 `viewport` 取消，监听器保留，无法映射的 CSS 只报告一次，下一次按下、移动、尺寸变化或滚动会恢复输入。暂停现在有持有者，所以 `setInteractive(true)` 会恢复应用的暂停和上下文丢失造成的暂停，但不会恢复无法映射的页面。已释放的触点不再因为途经的节点离开场景而被取消。详见[多点指针输入](docs/multi-pointer-input.md)和[悬停与滚轮](docs/pointer-hover.md)。"
+  }
+}

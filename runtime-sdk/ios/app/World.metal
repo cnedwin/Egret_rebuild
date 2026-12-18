@@ -145,14 +145,8 @@ vertex WorldVaryings worldVertex(uint index [[vertex_id]], uint instance [[insta
     // The GLES path uses the blended basis for skinning and inverse-transpose for rigid meshes.
     float3 normal = a * v[3] + b * v[4] + c * v[5];
     if (p.skinned == 0) {
+        // An instanced draw takes the node and instance transforms together, as the browser does.
         float3 inputNormal = float3(v[3],v[4],v[5]);
-        if (p.instanced) {
-            // Match the existing browser instance shader: the node inverse-normal
-            // is multiplied by the instance basis, not the combined inverse transpose.
-            float4x4 local = matrices[instance];
-            inputNormal = local[0].xyz*inputNormal.x + local[1].xyz*inputNormal.y + local[2].xyz*inputNormal.z;
-            a = p.model[0].xyz; b = p.model[1].xyz; c = p.model[2].xyz;
-        }
         float3 cofactor = cross(b, c);
         float determinant = dot(a, cofactor);
         normal = determinant == 0.0 ? float3(0) :

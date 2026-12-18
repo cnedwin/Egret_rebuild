@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { GUIDE, ROOT, loadCards } from '../../tools/egret-guide.mjs';
 import {
   RULES,
@@ -17,6 +18,7 @@ import {
   importsOf,
   updateBodies
 } from '../../tools/egret-check.mjs';
+import { main } from '../../tools/egret.mjs';
 import { vendorGame } from '../../tools/vendor-game.mjs';
 
 const MAIN = `import { play } from '@egret/engine/play';
@@ -253,6 +255,95 @@ test('EC05 the vendored strict check reads guide cards in a CRLF consumer checko
     const windows = run();
     assert.equal(windows.status, 0, windows.stderr || windows.stdout);
     assert.deepEqual(JSON.parse(windows.stdout), JSON.parse(lf.stdout));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Break caught: a damaged engine copy or a link that leads nowhere stopping the check with a stack, where an agent reads
+// the findings, or a check that reads a folder as a script.
+test('EC06 a damaged import map of the engine copy is a finding, and a link that leads nowhere is not read', t => {
+  const source = "import { play } from '@egret/engine/play';\n";
+  const damaged = game({ 'src/main.mjs': source, 'vendor/importmap.json': '{ not json' });
+  const empty = game({ 'src/main.mjs': source, 'vendor/importmap.json': 'null' });
+  const linked = game({ 'src/main.mjs': source, 'assets/.keep': '' });
+  try {
+    for (const item of [damaged, empty]) {
+      const { files, findings } = checkGame(item.folder, ROOT);
+      assert.equal(files, 1);
+      assert.deepEqual(
+        findings.map(finding => [finding.rule, finding.file, finding.line]),
+        [['entry-not-in-copy', 'vendor/importmap.json', 1]]
+      );
+      assert.match(findings[0].message, /copy the engine again/);
+      const report = checkReport(item.folder, ROOT, { json: true });
+      assert.equal(report.code, 1);
+      assert.equal(JSON.parse(report.text).findings.length, 1);
+    }
+    try {
+      fs.symlinkSync('nowhere.js', path.join(linked.folder, 'broken.js'));
+      fs.symlinkSync(path.join(linked.folder, 'assets'), path.join(linked.folder, 'lib.js'), 'junction');
+    } catch (error) {
+      // Windows refuses a file link to an account without the privilege to make one.
+      if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+      t.skip('this account may not make a symbolic link');
+      return;
+    }
+    const result = checkGame(linked.folder, ROOT);
+    assert.equal(result.files, 1);
+    assert.deepEqual(result.findings, []);
+    assert.match(checkReport(linked.folder, ROOT, { command: 'egret' }).text, /^0 errors and 0 warnings in 1 files/);
+  } finally {
+    for (const item of [damaged, empty, linked]) fs.rmSync(item.root, { recursive: true, force: true });
+  }
+});
+
+// Break caught: --json printing nothing, or a stack with the host path of the game, when a command stops on an error it
+// did not expect; an agent and Wing's check tool parse stdout as one result object.
+test('EC07 with --json a check prints one result object, also when a command stops on an unexpected error', async () => {
+  const { root, folder } = game({
+    'src/main.mjs': "import { play } from '@egret/engine/play';\n",
+    'vendor/importmap.json': '{ not json',
+    'index.html': '<script src="vendor/importmap.js"></script>',
+    'pw.mjs': ''
+  });
+  try {
+    const checked = await main(['check', folder, '--json'], []);
+    assert.equal(checked.code, 1);
+    const result = JSON.parse(checked.text);
+    assert.equal(result.command, 'check');
+    assert.equal(result.ok, false);
+    assert.deepEqual(
+      result.diagnostics.map(item => [item.code, item.file]),
+      [['entry-not-in-copy', 'vendor/importmap.json']]
+    );
+    const run = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('../../tools/egret.mjs', import.meta.url)), 'check', folder, '--json'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.stderr, '');
+    assert.deepEqual(JSON.parse(run.stdout), result);
+    // A command that throws: its message names a host path, which the result leaves out.
+    const secret = path.join(root, 'private-host-folder');
+    const thrown = () => {
+      throw Object.assign(new Error(`spawn ${secret} EACCES`), { code: 'EACCES' });
+    };
+    const args = ['verify', path.join(folder, 'index.html'), '--playwright', path.join(folder, 'pw.mjs')];
+    const stopped = await main([...args, '--out', path.join(root, 'out'), '--json'], [], { spawnSync: thrown });
+    assert.equal(stopped.code, 1);
+    assert.ok(!stopped.text.includes('private-host-folder'), stopped.text);
+    const failed = JSON.parse(stopped.text);
+    assert.equal(failed.command, 'verify');
+    assert.equal(failed.exitCode, 1);
+    assert.deepEqual(
+      failed.diagnostics.map(item => [item.severity, item.code]),
+      [['error', 'EGRET_CLI_FAILED']]
+    );
+    assert.match(failed.diagnostics[0].message, /EACCES/);
+    // Without --json the error is not caught: the text form keeps the stack of where it stopped.
+    await assert.rejects(main([...args, '--out', path.join(root, 'out2')], [], { spawnSync: thrown }), /EACCES/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

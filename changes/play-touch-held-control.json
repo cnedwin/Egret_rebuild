@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Play: a touch control removed under a finger lets its key go",
+    "body": "A touch button or stick that a game removes while a finger is on it lets its key go, or stops counting in `keys.axis()`. Before, the key stayed down, the lift raised an uncaught error, and a control made later or a modal view could stop the loop."
+  },
+  "zh": {
+    "title": "Play：手指按着的触屏控件被移除时松开它的键",
+    "body": "游戏移除手指仍按着的触屏按钮或摇杆时，按钮会松开它的键，摇杆不再计入 `keys.axis()`。此前该键会一直保持按下，手指抬起时抛出未捕获的错误，之后新建控件或打开模态视图还可能让游戏循环停止。"
+  }
+}

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodeRgbaToPng, decodePngToRgba, cropRgba } from './atlas-baker.mjs';
+import { writeJsonDurable } from './durable-file.mjs';
 
 function sanitizeFileStem(name) {
   return (
@@ -357,7 +358,7 @@ export function importLocalDroppedAssets({
           y: Math.round(dropStagePos.y),
           scale: 1
         });
-        fs.writeFileSync(layoutPath, JSON.stringify(layoutDoc, null, 2) + '\n', 'utf8');
+        writeJsonDurable(layoutPath, layoutDoc, { keepPrevious: false });
       }
     }
   }
@@ -380,7 +381,7 @@ export function importLocalDroppedAssets({
     importedItems.push({ type: 'audio', slot });
   }
 
-  fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+  writeJsonDurable(slotsPath, slotsDoc, { keepPrevious: false });
   return {
     ok: true,
     importedCount: importedItems.length,

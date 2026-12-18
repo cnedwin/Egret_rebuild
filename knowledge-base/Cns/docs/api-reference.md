@@ -115,7 +115,7 @@
 | `RenderEffect2D` | 接口 | Render-only subtree effect. |
 | `RenderGlow2D` | 接口 | A glow around a node's picture, or, moved by an offset, a drop shadow. |
 | `RenderOutline2D` | 接口 | An outline around a node's picture: its color, width and alpha. |
-| `Scope` | 类 | Synchronous ownership boundary. |
+| `Scope` | 类 | Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or the scope closes, and `size` counts the values it holds. |
 | `ScopeState` | 类型 | Whether a scope is open, disposing what it owns, or closed. |
 | `ScopeValue` | 类型 | Scope prefers dispose() when a value implements both cleanup protocols. |
 | `SequenceClip` | 接口 | Public immutable sequence metadata; authentic values come from createSequenceClip. |
@@ -1338,7 +1338,7 @@
 | `UiScreenDefinition` | 接口 | A kind of screen: its name, its layer, what the back key does on it, and how it is made. |
 | `UiScreenHandle` | 接口 | What a screen is told. |
 | `UiScreenLayer` | 类型 | Where a screen goes: a page of the stack, a popup over the pages, or a modal, of which one is shown at a time. |
-| `UiScreenStack` | 接口 | Pages, popups and modals, opened and closed in turn. |
+| `UiScreenStack` | 接口 | Pages, popups and modals, opened and closed by calls that take effect at once, in the order they are made, or with `calls: 'in-turn'` each after the calls before it. |
 | `UiScreenStackOptions` | 接口 | A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. |
 | `UiScreenStackSnapshot` | 接口 | The stack as it is now, by the screens' ids. |
 | `UiSkinState` | 类型 | Which named states of a control are on, to choose its skin. |

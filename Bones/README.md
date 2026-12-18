@@ -32,7 +32,7 @@ See [Author a first clip](guide/animate.md) to change timing, keyframes and even
 
 ## Add the character to a game
 
-For a new game, run `npm install @egret/engine@7.2.7 @egret/bones@7.1.1`. If you already use Egret Engine 7.2.6 or a later 7.x release, install only Bones. Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
+For a new game, run `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`. If you already use Egret Engine 7.2.6 or a later 7.x release, install only Bones. Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
 
 ## New in 7.1.1
 

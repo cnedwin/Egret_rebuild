@@ -34,10 +34,18 @@ function transaction(db, mode, fn) {
   }
 }
 
+/**
+ * Wing's home, as the rest of Wing finds it: `EGRET_WING_HOME`, else `~/.egret-wing`. The commit records live there
+ * with Wing's other records, so that a Wing given a home of its own writes nothing under the user's.
+ */
+function wingHome() {
+  return process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+}
+
 function access(dir, run, writer = false) {
   const root = fs.realpathSync.native(dir);
   const key = identity(root);
-  const folder = path.join(os.homedir(), '.egret-wing', 'commits-v1');
+  const folder = path.join(wingHome(), 'commits-v1');
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path.join(folder, key + '.sqlite'), { timeout: isMainThread ? 60 : 1500 });
   try {
@@ -298,7 +306,8 @@ export function commitProjectSync(
 // and project locks have already closed. Concurrent callers still get independent workers.
 let idle;
 function checkout() {
-  const home = os.homedir();
+  // A worker reads its environment when it starts: one started for another Wing home is not reused.
+  const home = wingHome();
   if (idle) {
     const saved = idle;
     idle = undefined;

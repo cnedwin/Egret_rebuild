@@ -2,7 +2,7 @@
 id: game-screens
 title: Shops, settings, dialogs and red dots as screens described as data
 applies: [play]
-triggers: ["game.show", "tablet layout", "平板布局", "shop screen", "settings screen", "result screen", "inventory screen", "menu screen", "screen layout", "ui layout", "red dot", "badge", "notification dot", "confirm dialog", "are you sure", "loading screen", "loading progress", "button hint", "key hint", "prompt bar", "double purchase", "button pressed twice", "number roll", "12.3k", "screen stack", "back button", "test ui by name", createUiScreenStack, createUiTester, UI_VIEW_INVALID, UI_VIEW_BINDING_UNKNOWN, "界面", "商店界面", "设置界面", "结算界面", "红点", "确认框", "二次确认", "加载界面", "按键提示", "重复购买", "数字滚动", "1.2万", "界面栈", "返回键", "UI 测试"]
+triggers: ["game.show", "tablet layout", "平板布局", "shop screen", "settings screen", "result screen", "inventory screen", "menu screen", "screen layout", "ui layout", "red dot", "badge", "notification dot", "confirm dialog", "are you sure", "loading screen", "loading progress", "button hint", "key hint", "prompt bar", "double purchase", "button pressed twice", "number roll", "12.3k", "back button", "test ui by name", createUiTester, UI_VIEW_INVALID, UI_VIEW_BINDING_UNKNOWN, "界面", "商店界面", "设置界面", "结算界面", "红点", "确认框", "二次确认", "加载界面", "按键提示", "重复购买", "数字滚动", "1.2万", "返回键", "UI 测试"]
 local: [sellAll]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-views.md, line: 10, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
@@ -37,6 +37,6 @@ Rules:
 - Hints name the keys of what the player is using (`game.device`); give `touch` words or the hint is left out on a phone.
 - Give `play` a `semantics` tree and test with `createUiTester`: `press('Shop / Buy 60')` is refused, as a player is, when the button is disabled or a dialog is over it.
 - A misspelt field or an unknown name throws `UI_VIEW_INVALID` or `UI_VIEW_BINDING_UNKNOWN` with the place: fix the description, do not wrap it in `try`.
-- Pages and popups that stack go through `createUiScreenStack` of `@egret/engine/ui`; return `game.show(...)` from a screen's `open`.
+- Stack pages and popups with `createUiScreenStack` of `@egret/engine/ui`; return `game.show(...)` from a screen's `open`. Its calls take effect at once: close Loading in the next page's `show` (`screen-stack`).
 
 `knowledge-base/en/docs/ui-views.md` has every part and binding.

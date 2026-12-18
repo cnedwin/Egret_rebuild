@@ -47,7 +47,7 @@ function frame(seconds) {
 
 ## 改键
 
-`input.rebind(action, binding, { slot, index })` 把一个控件放到某个动作上，并从其他动作上移除，所以一个键不会同时做两件事。`input.lastPressed` 给出这一帧按下的控件，供“请按一个键”的界面使用；`describeInputBinding(binding)` 给出可读的名字（`W`、`Shift`、`Right button`）。`saveBindings()` 以普通数据返回与默认映射不同的部分；`loadBindings(data)` 应用它，跳过未知动作和格式不对的条目；`resetBindings()` 恢复默认映射。
+`input.rebind(action, binding, { slot, index })` 把一个控件放到某个动作上，并从其他动作上移除，所以一个键不会同时做两件事。`index` 按调用时 `bindingsOf` 给出的槽位顺序计数：该位置上的控件被替换，等于槽位长度时追加在末尾；控件原本就在这个槽位里时，它原来的位置被移除。`input.lastPressed` 给出这一帧按下的控件，供“请按一个键”的界面使用；`describeInputBinding(binding)` 给出可读的名字（`W`、`Shift`、`Right button`）。`saveBindings()` 以普通数据返回与默认映射不同的部分；`loadBindings(data)` 应用它，跳过未知动作和格式不对的条目；`resetBindings()` 恢复默认映射。
 
 ## 存档
 
@@ -72,6 +72,10 @@ save.update(data => { data.tier = 2; });
 存档保存为 `{ version, savedAt, data }`。旧存档逐步升级并写回。读不出、没通过 `validate`、比当前版本新，或比最早的升级步骤还旧的存档，从 `defaults` 重新开始，原文保存在 `<key>.unread` 下，不会丢失。存储拒绝写入（例如已满）时返回 `false` 并报告给 `onProblem`，不会抛出异常。`export()` 和 `import(text)` 用于手动导出导入。
 
 **`update(change)`** 要么原地修改数据、不返回值，要么返回新数据。返回的值必须通过 `validate`（默认要求是对象），原地修改后的数据也一样；不通过时什么也不写入，内存里的存档保持原样，返回 `false`，并以 `invalid` 报告给 `onProblem`。请把修改写成块体：`data => (data.tier = 2)` 这样的箭头函数会返回 `2`，会被拒绝。`save(next)` 对 `next` 做同样的检查。修改是在副本上做的，副本通过检查后才成为存档数据，所以被拒绝的修改、或中途抛错的修改，都不会改动内存里的存档；每次 update 之后 `save.data` 是一个新对象，请重新读取，不要留着旧的引用。
+
+每次写入都按下次启动读取的方式检查：存入之前，先把文本解析回来，再用与读取存档相同的检查，读不回来的文本会被拒绝：什么也不存入，返回 `false`，`onProblem` 听到 `invalid`，原因里指出 JSON 丢掉的第一个字段（`coins: NaN is stored as null`）。这包括原地修改后不带参数的 `save()`、`save(next)`、`update`、`reset()`、`import(text)`，以及升级后的写回。`save()` 被拒绝后，修改仍留在 `save.data` 里，存储里仍是上一份好的存档。能正常读取的存档，写出的字节不变。只看内存中数值的检查，可能放过 JSON 会存成别的东西的值，例如 `NaN`（存为 `null`）或 `Set`（存为 `{}`）；被检查的是存储后的形式。`shapeOf` 不再把 `Set`、`Map`、`Date` 当作字段表。
+
+**`guard: true`**（自 7.3.0 起，默认关闭）保护存储里已有的内容，适用于可能被打开两次的页面，以及必须经得起一次坏写入的存档。存档读入的文本会在本次会话第一次写入之前，保存一份到 `<key>.bak`，键读不出来时就读取它（`onProblem` 仍会收到问题，`loadedVersion` 也会设置）。每次写入前会再读一次键，存档从不覆盖它没见过的文本：另一个页面在此期间存入了存档时，写入返回 `false`，`onProblem` 收到 `write-failed`，原因为 `SAVE_STORE_CONFLICT`；如果给了可选的 `merge(theirs, mine)`，则由它返回要保留的数据，且必须通过 `validate`。更新版本的存档永远不会被覆盖，也不会用备份去代替它。开启 `guard` 后，JSON 会存成别的东西的数据（例如 `Date`）也会被拒绝。`remove()` 同时清除备份；遇到过更新版本存档的存档，在 `remove()` 把那个存档移除之后可以再次写入。它只需要 `getItem` 和 `setItem`，每次保存多一次读取，每个会话多一次写入；它把竞争缩小到一次任务内的一次读和一次写，并不能彻底消除；如果存储只从本页面自己的内存中应答，它什么也看不到。被拒绝的写入不算见过另一个页面的存档：之后这个存档的每次写入都会同样被拒绝；给了 `merge` 时则每次都重新合并，直到合并后的存档写入成功。写入被拒绝后，请重新创建存档来读取另一个页面的存档。
 
 **`shapeOf(defaults, rules)`** 按默认值的形状给出存档的检查和补全。游戏以前都是逐个字段手写这两样：
 
@@ -115,6 +119,10 @@ const saved = dice.state();            // createRandom(saved) 从这里继续
 
 同一个种子在任何引擎和设备上都给出同样的数。生成器是 sfc32：速度快，适合游戏，不能用于加密。
 
+`state()` 是四个整数，是存档可以直接保存的普通数据。`createRandom(saved)` 给出的数，就是取出这份状态的生成器接下来要给出的数，不论之前抽取过什么，正态值也一样：`normal()` 每次调用都现抽它需要的数，不为下一次调用留下任何东西。
+
+7.2 及之前，`normal()` 一次抽出两个值，把第二个留给下一次调用，而它不在状态里，所以在两次调用之间保存的状态无法接着原来的序列继续。从 7.3.0 起它不再保留任何值。对同一个种子，`normal()` 的第一个值与 7.2 相同；从第二次调用起它的值，以及在那之后抽取的每一个数，都与 7.2 不同。从不调用 `normal()` 的游戏，得到的数与以前相同。
+
 ## 按名字播放音效
 
 ```js
@@ -153,7 +161,7 @@ const wanted = bundle.entries('hero', quality).map(entry => entry.name);
 const files = await bundle.read(wanted);
 ```
 
-文件由 12 字节的文件头、记录名称、偏移、大小、类型、标签和校验值的 JSON 索引，以及依次排列的各条目组成，每个条目从 4 字节的整数倍处开始。打开时先请求前 64 KB，索引更长时再请求一次。`read` 取回指定条目，相距不到 64 KB 的条目合并为一次请求，并逐个按索引校验。`bundle.ranged` 说明服务器是否响应了范围请求，`bundle.transferred` 给出已传输的字节数。游戏手头已有字节时，可用 `readAssetBundleIndex`、`sliceAssetBundle` 和 `planAssetBundleRanges` 做同样的处理。
+文件由 12 字节的文件头、记录名称、偏移、大小、类型、标签和校验值的 JSON 索引，以及依次排列的各条目组成，每个条目从 4 字节的整数倍处开始。打开时先请求前 64 KB，索引更长时再请求一次，范围恰为文件头和索引。较小的包会使这次回答提前结束；只要回答已包含完整索引就接受，即使响应没有可读的 `Content-Range`（例如不暴露该头的跨源服务器）。空条目直接给出空字节，不发请求。`read` 取回指定条目，相距不到 64 KB 的条目合并为一次请求，并逐个按索引校验。`bundle.ranged` 说明服务器是否响应了范围请求，`bundle.transferred` 给出已传输的字节数。游戏手头已有字节时，可用 `readAssetBundleIndex`、`sliceAssetBundle` 和 `planAssetBundleRanges` 做同样的处理。
 
 ## 按画质选择模型
 
@@ -220,8 +228,11 @@ node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d 
 | `vendor/importmap.js` | 一个普通的 `<script src>`，加入同样的映射，适合不想粘贴的页面 |
 | `vendor/node-register.mjs` | `node --import ./vendor/node-register.mjs rules.test.mjs`：游戏的规则和测试在 Node 中用与页面相同的名字运行 |
 | `vendor/SOURCE.md` | 记录生成时的提交和入口 |
+| `vendor/egret-copy.json` | 工具写入的每个文件的记录，附带其字节的 SHA-256 和长度 |
 
-再运行一次会刷新拷贝，并移除已不被任何入口需要的文件。
+再运行一次会刷新拷贝，并移除已不被任何入口需要的文件。只有 `vendor/egret-copy.json` 列出的文件才会被替换或移除：游戏自己放在拷贝旁边的文件，例如 `vendor/howler.min.js` 或 `vendor/libs/`，保持不动。记录中的文件若被手动改过，会在输出中点名：仍有入口需要时被替换，否则被保留并移出记录。记录与拷贝放在一起，提交 `vendor/` 时一并提交。
+
+有两种情况，工具会在写入任何内容之前拒绝运行：它将要写入的路径上已有一个并非由它写入的文件，例如在一个不是由它创建的 `vendor/` 文件夹里，游戏自己的 `importmap.json`；或者 `vendor/egret-copy.json` 无法读取，因为损坏的记录绝不会被当作不存在。`--dry-run` 列出一次运行将要新建、替换、移除和保留的文件，不写入任何内容。在有记录之前生成的拷贝，通过其 `SOURCE.md` 的第一行识别，并且只认领早期版本工具写过的路径；对于 `SOURCE.md` 已被删除的这类拷贝，`--claim-legacy` 做同样的认领。`node vendor/egret.mjs new` 只复制记录中列出的文件，因此新游戏不会带上第一个游戏自己的文件。
 
 ## 错误
 

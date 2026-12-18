@@ -75,6 +75,7 @@ await play({
 | `backend` | `'auto'`、`'webgpu'` 或 `'webgl2'` | `'auto'` |
 | `webgl2PageBatching` | WebGL2 的 2D 批处理选项：`'single-page'` 在启动和绘制时均不使用多页着色程序，保留绘制顺序与效果，但跨纹理页时可能增加提交次数。WebGPU 忽略此项；应实测启动与帧耗时后选择。 | `'multi-page'` |
 | `pixelRatio` | 2D 绘制缓冲区的正数倍率。舞台、布局、输入和语义区域始终使用同一套逻辑坐标 | 浏览器设备像素比，上限为 2 |
+| `inputMaxNodes` | 指针输入为找出接触点下的对象最多可访问的显示节点数，取 1 到 65,536 的整数，即[浏览器游戏](browser-game.md)的 `inputMaxNodes`。超过该数量时会报告这次接触，它不命中任何对象，输入继续工作 | 65,536 |
 | `blendSpace` | 半透明颜色的混合方式：`'srgb'` 与 2D canvas 和白鹭 5 一致，深色底上 10% 的白仍是淡淡的白；`'linear'` 按光线混合，同样的白看起来更强 | `'srgb'` |
 | `fit` | `'expand'` 铺满窗口：缩放比不变，舞台越过 `width` × `height` 一直延伸到窗口边缘。`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` 按白鹭 5 的方式铺满窗口。见[任意形状的屏幕](#任意形状的屏幕) | `'contain'`：窗口形状不同时留黑边 |
 | `wholeScale` | 像素风用 `true`：每个单位是整数个设备像素，按 `pixelRatio` 1 绘制并清晰放大。只用于 `play` 自己创建的画布 | `false` |
@@ -224,7 +225,7 @@ setup(g) {
 
 `game.sfx.play('coin')` 播放一个用代码合成的音效。可用的名字有 `jump`、`coin`、`hit`、`hurt`、`explosion`、`shoot`、`powerup`、`bounce`、`pop`、`click`、`hum`、`wind`、`win` 和 `lose`。`game.sfx.play('coin', { volume: 0.5, pitch: 1.2 })` 只改变这一次播放。不存在的名字会以 `PLAY_SFX_UNKNOWN` 被拒绝，错误信息里列出全部名字。
 
-**持续的声音。** `const engine = game.sfx.loop('hum', { volume: 0.5 })` 会一遍又一遍地播放一个音效，直到 `engine.stop()`；停止时默认用十分之一秒淡出，也可以给出秒数。车加速时设置 `engine.pitch = 1 + speed / 20`，播放过程中 `volume` 和 `pan` 也可以随时修改。`hum` 和 `wind` 是专为循环做的；用 `define` 定义的旋律可以循环成音乐，带 `seamless: true` 的音调在长度是整数个波时首尾相接不会有咔哒声。暂停会让所有循环停住，`restart` 和 `dispose` 会停止它们。
+**持续的声音。** `const engine = game.sfx.loop('hum', { volume: 0.5 })` 会一遍又一遍地播放一个音效，直到 `engine.stop()`；停止时默认用十分之一秒淡出，也可以给出秒数。车加速时设置 `engine.pitch = 1 + speed / 20`，播放过程中 `volume` 和 `pan` 也可以随时修改。`hum` 和 `wind` 是专为循环做的；用 `define` 定义的旋律可以循环成音乐，带 `seamless: true` 的音调在长度是整数个波时首尾相接不会有咔哒声。暂停会让所有循环停住，`restart` 和 `dispose` 会停止它们。若循环的音效仍在由 `define` 生成，循环会在音效生成后以当时的音量、音高和声像开始播放，除非它已先被停止。
 
 玩家按键或点击之前，浏览器不播放任何声音；在那之前请求的音效听不到，游戏照常进行。
 
@@ -304,7 +305,7 @@ for (const block of blocks) {
 
 ## 图片
 
-`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。PNG 沿用严格校验。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。
+`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。PNG 沿用严格校验。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。精灵结束时释放图片的纹理：`game.remove` 移除它或包含它的精灵、该精灵被销毁、本局重新开始以及游戏结束时都会如此。该精灵及其图片不属于任何作用域，因此无论包含它们的精灵是否由 `play` 创建，它们都随该精灵一起结束：普通的 `new Sprite()` 或其他作用域的精灵被销毁时，它们也随之结束，与 `play` 创建的精灵相同。7.3 之前它们属于 `game.scope`：这样的精灵只会把它们移出，纹理一直保留到游戏结束。仍在显示的图片保留纹理，再次请求同一地址得到的是同一纹理。
 
 只给 `width` 或 `height` 之一会保持比例，都省略时使用原尺寸。默认缩小绘制时使用[多级缩小副本](shared-render-profile-contract.md)。像素风可以使用 `smooth: false`。同一地址的图片在纹理租约有效时共享纹理。
 
@@ -349,7 +350,7 @@ game.music.play('mystery');
 game.music.intensity = lanterns / 3;                          // 强度越高，加入的声部越多
 ```
 
-- `game.touchStick({ x, y, radius = 48, always })` 和 `game.touchButton(words, { x, y, key = 'space', radius = 32, color, always })` 画在 ui 层之上，对白框不会遮住它们；手指第一次触碰舞台后才显示，带 `always` 时立即显示。每根手指在抬起前一直控制它按下时的控件，所以一个拇指按摇杆、另一个按按钮可以同时进行。从别处开始的触摸仍是游戏的指针。模态视图（例如用 `game.show` 做的暂停菜单）打开期间，它们会隐藏且不接收触摸，不会盖住视图的按钮、抢走它的点按；按在控件上的手指会松开对应的键，视图关闭后控件重新出现。
+- `game.touchStick({ x, y, radius = 48, always })` 和 `game.touchButton(words, { x, y, key = 'space', radius = 32, color, always })` 画在 ui 层之上，对白框不会遮住它们；手指第一次触碰舞台后才显示，带 `always` 时立即显示。每根手指在抬起前一直控制它按下时的控件，所以一个拇指按摇杆、另一个按按钮可以同时进行。从别处开始的触摸仍是游戏的指针。模态视图（例如用 `game.show` 做的暂停菜单）打开期间，它们会隐藏且不接收触摸，不会盖住视图的按钮、抢走它的点按；按在控件上的手指会松开对应的键，视图关闭后控件重新出现。游戏移除手指仍按着的控件时，按钮会松开它的键，摇杆不再计入 `keys.axis()`。
 - 第一个标准布局手柄的按钮是名为 `pad:a`、`pad:b`、`pad:x`、`pad:y`、`pad:l1`、`pad:r1`、`pad:l2`、`pad:r2`、`pad:select`、`pad:start`、`pad:l3`、`pad:r3` 以及 `pad:up`、`pad:down`、`pad:left`、`pad:right` 的键，`down`、`pressed` 和 `released` 都能用。十字键计入 `keys.axis()`；`pad:a` 和十字键可以操作对白框和菜单。
 - `keys.gamepad()` 直接取得 Play 更新时已经采样的同一个手柄，不会再次查询浏览器。标准手柄的 `pad.value('l2')` 给出扳机压入程度，`pad.axis(0)` 给出未经过现有摇杆死区归一化的原始轴值。每次更新重新读取该只读实时对象；使用标准按钮名时先检查 `pad.standard`，非标准手柄可用数字按钮和轴索引。它是硬件状态，不表示界面是否消费输入；数字操作仍使用 Play 路由后的按钮边沿，自定义模拟操作须尊重模态与暂停的输入归属。Play 不自定数字扳机阈值，也不改变现有摇杆归一化方式。失焦或读取失败会释放旧值；恢复时持续按住的数字按钮不会因此产生新的按下边沿。
 - `game.music.play(mood)` 用代码写一段乐曲（`'calm'`、`'mystery'`、`'tense'`、`'battle'` 或 `'triumph'`），也可以传 `{ mood, seed, tempo, bars }`。乐曲由等长的四个声部组成：持续和弦、贝斯、鼓和旋律，一起循环播放；正在播放的乐曲会淡出。`game.music.intensity`（0 到 1）依次加入贝斯、鼓和旋律，过渡约一秒半。`volume` 默认 0.6，音效的音量和静音同样作用于音乐。`stop(seconds)` 淡出停止。暂停时保持，重开时停止。最近请求的三首乐曲保留已生成的声部，游戏在几个画面之间来回切换，或每换一个画面都重新执行一次 setup 时，不会再次合成和解码；更早的乐曲在淡出结束后释放。需要样本数据的游戏可以直接用导出的 `composeMusic` 和 `musicMix`。

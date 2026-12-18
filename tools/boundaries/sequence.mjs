@@ -47,6 +47,7 @@ if (Object.keys(await import('./../../packages/engine/dist/animation/types.js'))
   throw new Error('M2.2: sequence types acquired runtime values');
 const sequencePrivate = [
   'requireResetController',
+  'sequenceCommandsWaiting',
   'authenticateContentLoader',
   'registerContentLoader',
   'SequenceTargetClaims',

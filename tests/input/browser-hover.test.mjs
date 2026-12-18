@@ -637,3 +637,89 @@ test('HB15 each entry exports its factory and nothing else, and no other entry h
     assert.equal('createBrowserHoverInput' in values, false, entry);
   }
 });
+
+test('HB16 a sample the node budget refuses is told once an episode, and the input goes on', async () =>
+  fixture(({ canvas, create, emit, engine, scope, live, failures, kinds }) => {
+    const input = create({ maxNodes: 4 });
+    const listening = live().length;
+    emit(canvas, 'pointermove', over.a);
+    const pooled = [new DisplayObjectContainer(), new DisplayObjectContainer()].map(node => scope.use(node));
+    const grow = () => pooled.forEach(node => engine.stage.addChild(node));
+    grow();
+    emit(canvas, 'pointermove', over.a);
+    emit(canvas, 'pointermove', over.b);
+    emit(canvas, 'wheel', over.b);
+    assert.equal(input.state, 'active');
+    assert.equal(live().length, listening);
+    assert.deepEqual(kinds(), ['enter:a', 'leave/error:a']);
+    assert.deepEqual(
+      failures.map(cause => [cause.code, cause.cause?.code]),
+      [['HOVER_INPUT_CALLBACK_FAILED', 'HIT_TEST_TREE_LIMIT']]
+    );
+    pooled.forEach(node => engine.stage.removeChild(node));
+    emit(canvas, 'pointermove', over.b);
+    assert.equal(kinds().at(-1), 'enter:b');
+    // An accepted sample ends the episode: the next refusal is told again, once.
+    grow();
+    emit(canvas, 'pointermove', over.a);
+    emit(canvas, 'pointermove', over.a);
+    assert.equal(failures.length, 2);
+    assert.equal(input.state, 'active');
+  }));
+
+test('HB17 a canvas with no box leaves what was hovered silently, and hovering resumes when it has one', async () => {
+  for (const wake of ['resize', 'scroll', 'pointermove'])
+    await fixture(({ canvas, window, state, create, emit, live, failures, kinds, notices }) => {
+      const input = create();
+      const listening = live().length;
+      emit(canvas, 'pointermove', over.a);
+      const shown = state.rect;
+      state.rect = { ...shown, width: 0 };
+      emit(wake === 'pointermove' ? canvas : window, wake, over.a);
+      assert.deepEqual(kinds(), ['enter:a', 'leave/viewport:a'], wake);
+      assert.deepEqual(input.hovers, [], wake);
+      // Movements while it is not shown are dropped, and nothing is told.
+      emit(canvas, 'pointermove', over.b);
+      emit(canvas, 'wheel', over.b);
+      emit(window, 'resize');
+      assert.equal(kinds().length, 2, wake);
+      assert.deepEqual(failures, [], wake);
+      assert.equal(live().length, listening, wake);
+      assert.notEqual(input.state, 'closed', wake);
+      state.rect = shown;
+      emit(canvas, 'pointermove', over.b);
+      assert.equal(kinds().at(-1), 'enter:b', wake);
+      assert.equal(notices.at(-1).point.viewportRevision, input.viewportRevision, wake);
+      assert.equal(input.viewportRevision, 1, wake);
+    });
+});
+
+test('HB18 a canvas taken out of the page waits silently; CSS that cannot be mapped is told once', async () =>
+  fixture(({ canvas, body, window, create, emit, failures, kinds, live }) => {
+    const input = create();
+    const listening = live().length;
+    emit(canvas, 'pointermove', over.a);
+    canvas.isConnected = false;
+    emit(window, 'resize');
+    emit(canvas, 'pointermove', over.a);
+    assert.deepEqual(kinds(), ['enter:a', 'leave/viewport:a']);
+    assert.deepEqual(failures, []);
+    canvas.isConnected = true;
+    emit(canvas, 'pointermove', over.a);
+    assert.equal(kinds().at(-1), 'enter:a');
+    body.css = { transform: 'matrix(0, 1, -1, 0, 0, 0)' };
+    emit(window, 'resize');
+    emit(canvas, 'pointermove', over.b);
+    emit(window, 'scroll');
+    assert.deepEqual(kinds().slice(-1), ['leave/viewport:a']);
+    assert.deepEqual(
+      failures.map(cause => cause.code),
+      ['HOVER_INPUT_SURFACE_INVALID']
+    );
+    assert.equal(live().length, listening);
+    body.css = {};
+    emit(canvas, 'pointermove', over.b);
+    assert.equal(kinds().at(-1), 'enter:b');
+    assert.equal(failures.length, 1);
+    assert.notEqual(input.state, 'closed');
+  }));

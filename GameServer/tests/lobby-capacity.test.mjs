@@ -188,8 +188,16 @@ test('capacity rehearsal distinguishes renewed logins from session reuse without
         if (child.exitCode === null && !child.signalCode) child.kill();
         await done;
       });
-      assert.equal((await done)[0], 0);
-      const raw = readFileSync(path, 'utf8');
+      const [code] = await done;
+      // A rehearsal that fails still writes its report: say where it stopped before checking the exit code.
+      let raw = '';
+      try {
+        raw = readFileSync(path, 'utf8');
+      } catch (error) {
+        if (code === 0) throw error;
+      }
+      const stopped = raw ? JSON.parse(raw) : {};
+      assert.equal(code, 0, `rehearsal stopped at ${stopped.failedStage} (${JSON.stringify(stopped.firstFailure)})`);
       assert.ok(!raw.includes(pg.href));
       const report = JSON.parse(raw);
       assert.ok(report.ok && report.processesStopped);

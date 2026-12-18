@@ -166,6 +166,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals: BTreeMap::new(),
+        credits: HashMap::new(),
     };
     assert!(
         room.apply(Input::new("system", "init", json!({})), None)
@@ -187,7 +188,12 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         "FORBIDDEN"
     );
     let (tx, mut rx) = mpsc::channel(2);
-    let race = |id: usize| tx.send(Message::Input(id as u128, parse(&buzz)));
+    let credit = || {
+        Arc::new(tokio::sync::Semaphore::new(1))
+            .try_acquire_owned()
+            .unwrap()
+    };
+    let race = |id: usize| tx.send(Message::Input(id as u128, parse(&buzz), credit()));
     tokio::try_join!(biased;race(first),race(other))?;
     for _ in 0..2 {
         room.dispatch(rx.recv().await.unwrap()).await?;
@@ -269,6 +275,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         refusals: serde_json::from_value(restored.refusals)?,
         sessions: HashMap::new(),
         vacant: HashMap::new(),
+        credits: HashMap::new(),
     };
     let mut mail = join(&mut room).await?;
     assert_eq!(send(&mut room, &mut mail, 0, &start).await?, started);

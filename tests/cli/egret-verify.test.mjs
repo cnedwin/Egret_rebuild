@@ -15,7 +15,7 @@ import { describeErrorCode } from '../../packages/runtime/dist/errorHelp.js';
 import { collectErrorCodes } from '../../tools/error-codes.mjs';
 import { verifyArgs } from '../../tools/egret.mjs';
 import { vendorGame } from '../../tools/vendor-game.mjs';
-import { browserBuildTypes } from '../../tools/verify-game.mjs';
+import { browserBuildTypes, insideFolder } from '../../tools/verify-game.mjs';
 import { SCREENS, TOUCH_TARGET, controlFindings, prepareScreen } from '../../tools/verify-screens.mjs';
 
 const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'egret-verify-'));
@@ -416,4 +416,32 @@ test('EV timeline reads distinct animation frame times, keeps ordered slow strea
   assert.equal(frameIntervals([100], { maxMs: 20 }).pass, false);
   assert.throws(() => frameIntervals([0, 1], { maxMs: -1 }));
   assert.throws(() => frameIntervals([0, 1], { typo: 5 }));
+});
+
+// Break caught: a page on another drive than the checkout served from the checkout's root, where its address is a 404,
+// a sibling folder whose name begins with the checkout's taken for the checkout, or a folder named ..x taken for outside.
+test('EV08 a page is served from the checkout only when it lies inside it, by the rules of its platform', () => {
+  const windows = [
+    ['C:\\repo\\Egret', 'D:\\games\\My\\index.html', false],
+    ['C:\\repo\\Egret', '\\\\server\\share\\My\\index.html', false],
+    ['C:\\repo\\Egret', 'C:\\repo\\Egret-games\\My\\index.html', false],
+    ['C:\\repo\\Egret', 'C:\\repo\\index.html', false],
+    ['C:\\repo\\Egret', 'C:\\repo\\Egret\\examples\\play\\index.html', true],
+    ['C:\\repo\\Egret', 'c:\\REPO\\egret\\examples\\index.html', true],
+    ['C:\\repo\\Egret', 'C:\\repo\\Egret\\..games\\index.html', true]
+  ];
+  for (const [folder, file, inside] of windows) assert.equal(insideFolder(folder, file, path.win32), inside, file);
+  const posix = [
+    ['/repo/Egret', '/games/My/index.html', false],
+    ['/repo/Egret', '/repo/Egret-games/index.html', false],
+    ['/repo/Egret', '/repo/egret/index.html', false],
+    ['/repo/Egret', '/repo/Egret/examples/index.html', true],
+    ['/repo/Egret', '/repo/Egret/..games/index.html', true]
+  ];
+  for (const [folder, file, inside] of posix) assert.equal(insideFolder(folder, file, path.posix), inside, file);
+  // Both tools choose their serving root with it, under the rules of the system they run on.
+  for (const tool of ['verify-game.mjs', 'verify-screens.mjs']) {
+    const source = fs.readFileSync(new URL('../../tools/' + tool, import.meta.url), 'utf8');
+    assert.match(source, /= insideFolder\(root, file\),\n\s+base = /, tool);
+  }
 });

@@ -17,6 +17,7 @@ Coding agents write most of the games built on this engine. They need to know th
 `AGENTS.md` stays under 1,000 tokens. It names:
 
 - the commands;
+- the engine the copy is, which may be newer than the agent's training, and the rule to ask the guide about an API before relying on a remembered one;
 - the way through a game;
 - the stage, fit and input for the target, and the card for where it ships;
 - what to run before saying it is done.
@@ -110,9 +111,9 @@ Run `node --test tests/repository/guide-context.test.mjs` to check the task set.
 
 ## What a developer's agent reads
 
-### Engine 7.2.7 on npm
+### Engine 7.3.0 on npm
 
-Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.7) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.7) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
+Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.0) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.0) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
 
 ### Published packages on 2026-12-14
 
@@ -122,11 +123,11 @@ With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/v
 
 ### Offline projects without Wing
 
-Use the exact version below to reproduce the examples. The [7.2.7 release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.7/release.json) lists both tool archives under `agentTools`.
+Use the exact version below to reproduce the examples. The [7.3.0 release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/release.json) lists both tool archives under `agentTools`.
 
-- New game. With Node.js 26.7.0, run `npm create egret@7.2.7 my-game` for a paddle game or `npm create egret@7.2.7 my-game -- --3d` for a rolling ball. In `my-game` run `npm install` and `npm start`. The initializer pins the engine and adds `AGENTS.md`, `CLAUDE.md` and the guide under `.egret`. Open the agent in the game root. The game runs independently of these files.
-- Existing game. With `@egret/engine@7.2.7`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For a separate guide, run `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.2.7` and `npx --no-install egret-guide "game.touchButton"`. Installing the package leaves your game unchanged. The explicit `init` command fills missing instruction files and refuses to overwrite an existing `.egret` directory. For custom instructions, add the local query below to the file your agent reads.
-- Every modular and standalone npm distribution carries a pinned `llms.txt` in 7.2.7. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
+- New game. With Node.js 26.7.0, run `npm create egret@7.3.0 my-game` for a paddle game or `npm create egret@7.3.0 my-game -- --3d` for a rolling ball. In `my-game` run `npm install` and `npm start`. The initializer pins the engine and adds `AGENTS.md`, `CLAUDE.md` and the guide under `.egret`. Open the agent in the game root. The game runs independently of these files.
+- Existing game. With `@egret/engine@7.3.0`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For a separate guide, run `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.3.0` and `npx --no-install egret-guide "game.touchButton"`. Installing the package leaves your game unchanged. The explicit `init` command fills missing instruction files and refuses to overwrite an existing `.egret` directory. For custom instructions, add the local query below to the file your agent reads.
+- Every modular and standalone npm distribution carries a pinned `llms.txt` in 7.3.0. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
 
 In a generated or initialized game, run the following from its root. The case catalog is local. Its links open the original sources online.
 
@@ -140,6 +141,10 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 
 Each release packages the reviewed cards and case catalog alongside the same search code. To add a lesson, follow the [review loop](#the-loop) below. Only checked-in cards enter the packages. The project tools never send gameplay or source files back to the engine team.
 
+### An engine newer than the agent
+
+An agent's training can predate the engine a game uses, and it then writes calls and defaults from an older release with confidence. The instructions that `egret new`, `create-egret` and `guide init` write name the engine the game uses and tell the agent to search an API in the guide before relying on a remembered one, and to ask `what changed` after an upgrade. That question, or one that names a release, such as `upgrade to 7.3`, finds the release's card in the `changes` area: its changed defaults first, then its new names, each with the card to read. `llms.txt` opens with the same list in short. A public name that a change adds must be named by a card or by `llms.txt`, or waived with a reason, before the change merges; see [names an agent can learn](version-and-deprecation-policy.md#names-an-agent-can-learn).
+
 ### Reading the engine checkout
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) routes new and existing games by task, target and host. Search one area with `node tools/egret-guide.mjs --area genre "a life sim"` when choosing a recipe. Use `--area workflow` for Wing, EGS, RSDK, Douyin and Egret 5 migration. An unknown migration diagnostic requires a check against Migrate's own report. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:
@@ -149,7 +154,7 @@ Each release packages the reviewed cards and case catalog alongside the same sea
 - `node tools/egret-guide.mjs <question>` prints up to three relevant cards within a budget (2,500 tokens by default, `--budget` to change it). A question may be words in English or Chinese, an engine name, an error code or a devtools hint id. `--card <id>` prints one card, `--list` the index of areas, `--list <area>` the cards of an area and `--list all` every area.
 - `node tools/egret-guide.mjs --full --out <file>` writes the index, the areas and every card as one file for tools that want a single file. Specify one new file. Repeated output options and existing paths are rejected. Keep the export out of version control.
 - `node tools/egret.mjs` is the same guide as one command for an agent: `guide <question>`, `card <id>`, `list [<area> | all]` and `explain <ERROR_CODE>`, which prints the runtime's sentence for the code in English and Chinese and then the cards that name it.
-- In a game, the engine copy carries the guide. `tools/vendor-game.mjs` writes the command and the cards under `vendor/egret/` and starts them with `vendor/egret.mjs`, so an agent working in the game's folder runs `node vendor/egret.mjs guide <question>` and gets the same answer as in this repository, from the engine commit the game is pinned to. The copy is replaced whole on every refresh, so a card the guide dropped leaves with it. `--no-agent-kit` leaves the guide out.
+- In a game, the engine copy carries the guide. `tools/vendor-game.mjs` writes the command and the cards under `vendor/egret/` and starts them with `vendor/egret.mjs`, so an agent working in the game's folder runs `node vendor/egret.mjs guide <question>` and gets the same answer as in this repository, from the engine commit the game is pinned to. A refresh replaces or removes only the files the tool wrote, which `vendor/egret-copy.json` records, so a card the guide dropped leaves at the next refresh and files the tool never wrote stay; [copying the engine into a game](game-kit.md#copying-the-engine-into-a-game) gives the whole rule, including what happens to a file changed by hand. `--no-agent-kit` leaves the guide out.
 - `node vendor/egret.mjs check` reads the game's own files, outside `vendor/`, for the mistakes agents make most with this engine, before the game is run. It reports:
   - names an entry does not export, with the entry that does or the nearest name;
   - specifiers that are not entries;

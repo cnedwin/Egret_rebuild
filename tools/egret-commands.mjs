@@ -875,6 +875,25 @@ export async function exportProject(options = {}, context = engineContext()) {
       found.push(
         diagnostic('warning', CODES.WECHAT_REFUSED, `WeChat will not upload these files: ${report.refused.join(', ')}`)
       );
+    // Files left out that the game may load. Code, pages and tool folders, left out as intended, are only counted in
+    // the report (left, leftCounts).
+    const leftOut = reason => (report.left ?? []).filter(row => row.reason === reason).map(row => row.path);
+    if (leftOut('not-named').length)
+      found.push(
+        diagnostic(
+          'warning',
+          CODES.DELEGATE_WARNING,
+          `Left out of the package, as neither the code nor index.html names them: ${leftOut('not-named').join(', ')}. A file the game loads by a name it builds is carried from a folder such as assets/.`
+        )
+      );
+    if (leftOut('not-a-file').length)
+      found.push(
+        diagnostic(
+          'warning',
+          CODES.DELEGATE_WARNING,
+          `Left out of the package, as they are not files: ${leftOut('not-a-file').join(', ')}`
+        )
+      );
     for (const warning of report.warnings ?? []) found.push(diagnostic('warning', CODES.DELEGATE_WARNING, warning));
     return finish(out, 'folder', delegate, report, found, report.withinTotal ? EXIT.OK : EXIT.FAILED);
   }

@@ -56,6 +56,7 @@ import type { GestureDrag, GesturePinch, GesturePoint, GestureSwipe } from '../g
 import { pointerTapActivation, semanticTapActivation } from './playActivation.js';
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
+import { boundsOf } from '../internal/stageQueries.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
 export interface PlayUiScale {
@@ -180,6 +181,11 @@ export interface PlayOptions {
   readonly webgl2PageBatching?: BrowserGameOptions['webgl2PageBatching'];
   /** WebGL2-only 2D sampling policy: 'exact' by default; 'hardware' uses GPU SRGB8_ALPHA8 textures and TMU filtering. */
   readonly webgl2Sampling?: BrowserGameOptions['webgl2Sampling'];
+  /**
+   * The most display nodes the pointer input of the game may visit to find what a contact is over, a whole number from
+   * 1 to 65,536, as `inputMaxNodes` of the browser game. 65,536 unless given.
+   */
+  readonly inputMaxNodes?: number;
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
   /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
@@ -836,6 +842,28 @@ const PIECES = 256;
 // Where the pointer of each game of `play` last went down, on its stage.
 const pressOrigins = new WeakMap<PlayGame, () => { readonly x: number; readonly y: number }>();
 const readySessions = new WeakMap<PlayGame, () => boolean>();
+/**
+ * The sprite `game.image` gives, which holds its picture. Neither belongs to a scope, so a sprite that holds them ends
+ * them when it is disposed, whatever made it: `play`, a plain `new Sprite()` or another scope. Owned by the game's
+ * scope, they were only taken off by a sprite that the scope does not own, and kept the texture until the game ended.
+ * It tells `ended` once it has ended, however it ends: removed itself, with a sprite that holds it, with the round or
+ * with the game. Its picture has ended first, unless the game put it elsewhere.
+ */
+class PlayImage extends Sprite {
+  readonly #ended: () => void;
+  public constructor(ended: () => void) {
+    super();
+    this.#ended = ended;
+  }
+  public override dispose(): void {
+    if (this.isDisposed) return;
+    try {
+      super.dispose();
+    } finally {
+      if (this.isDisposed) this.#ended();
+    }
+  }
+}
 
 /** Internal companion admission. A setup or restart remains pending through arrange and cleanup. */
 export function playSetupReady(game: PlayGame): boolean {
@@ -889,6 +917,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const webgl2Sampling = options.webgl2Sampling;
   if (webgl2Sampling !== undefined && webgl2Sampling !== 'exact' && webgl2Sampling !== 'hardware')
     throw invalid("webgl2Sampling is 'exact' or 'hardware'");
+  const inputMaxNodes = options.inputMaxNodes;
+  if (inputMaxNodes !== undefined && (!Number.isInteger(inputMaxNodes) || inputMaxNodes < 1 || inputMaxNodes > 65536))
+    throw invalid('inputMaxNodes is a whole number from 1 to 65536');
   if (onError !== undefined && typeof onError !== 'function') throw invalid('onError is a function');
   if (onFrameTiming !== undefined && typeof onFrameTiming !== 'function') throw invalid('onFrameTiming is a function');
   if (options.afterFrame !== undefined && typeof options.afterFrame !== 'function')
@@ -1017,6 +1048,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       ...(options.backend === undefined ? {} : { backend: options.backend }),
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
+      ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
       ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
       ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
       pixelRatio: playDensity,
@@ -1033,8 +1065,15 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
     lastLayerRevision = -1,
+    lastGeneration = -1,
     redraw = 0,
     shownRedraw = 0;
+  // The generation of the game's Host changes when it makes a lost context or device again: the frame shown before is
+  // gone then, and an on-demand game draws one, as the game's own loop does. A WebGPU canvas has no restored event.
+  const hostGeneration = (): number => {
+    const host = baseBrowser.host as { readonly getSessionStatus?: () => { readonly generation: number } };
+    return typeof host.getSessionStatus === 'function' ? host.getSessionStatus().generation : 0;
+  };
   const invalidate = (): void => {
     if (revision !== undefined) redraw++;
   };
@@ -1084,7 +1123,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         // A refusal or a late mutation must leave the request pending.
         const pending = redraw,
           next = revision?.revision,
-          nextLayer = baseBrowser.staticLayers?.revision ?? 0;
+          nextLayer = baseBrowser.staticLayers?.revision ?? 0,
+          nextGeneration = next === undefined ? -1 : hostGeneration();
         // Drawn as the game draws: a frame of too many images is left undrawn with a warning, not the game stopped.
         const submitted = baseBrowser.drawFrame(frame);
         if (onFrameTiming !== undefined) {
@@ -1096,6 +1136,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           lastFrame = frame;
           lastRevision = next;
           lastLayerRevision = nextLayer;
+          lastGeneration = nextGeneration;
           shownRedraw = pending;
         }
         return submitted;
@@ -1112,6 +1153,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           shouldRender: () =>
             lastRevision !== revision.revision ||
             lastLayerRevision !== (baseBrowser.staticLayers?.revision ?? 0) ||
+            lastGeneration !== hostGeneration() ||
             shownRedraw !== redraw ||
             lastFrame !== baseBrowser.frame
         }),
@@ -1460,7 +1502,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       boundsAreas.delete(node);
       return;
     }
-    const bounds = node.getBounds();
+    const bounds = boundsOf(node);
     const next =
       bounds.width > 0 && bounds.height > 0
         ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
@@ -1495,7 +1537,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     const parent = node.parent;
     if (parent === undefined || !onStage(node)) return;
     // The node's box on the stage, children, scale and turn included.
-    const local = node.getBounds();
+    const local = boundsOf(node);
     const corners = [
       node.localToGlobal(local.x, local.y),
       node.localToGlobal(local.x + local.width, local.y),
@@ -1919,6 +1961,23 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
 
   // Text.
   const removers = new WeakMap<object, () => void>();
+  // The pictures of `game.image` that have not ended, each with the sprite that holds it. No scope owns them, so the
+  // game's scope ends what is left of them when it closes, newest first, as it did when it owned them.
+  const images = new Set<{ readonly picture: Bitmap; readonly holder: Sprite }>();
+  scope.use({
+    dispose() {
+      let failure: { readonly cause: unknown } | undefined;
+      for (const { picture, holder } of [...images].reverse())
+        for (const part of [picture, holder])
+          try {
+            part.dispose();
+          } catch (cause) {
+            failure ??= { cause };
+          }
+      images.clear();
+      if (failure !== undefined) throw failure.cause;
+    }
+  });
   // What update makes in every frame, to be told once: a text, a shape or a sprite made each frame is drawn anew each
   // frame, where made once in setup it would only change.
   let inUpdate = false,
@@ -2685,30 +2744,47 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         lease.release();
         throw invalid('the layer stopped accepting this image while it loaded');
       }
-      const holder = scope.use(new Sprite());
+      // No scope takes the picture or the sprite that holds it: they end with the sprite they are in, whoever made it.
       let picture: Bitmap;
       try {
-        picture = scope.use(new Bitmap(lease));
+        picture = new Bitmap(lease);
       } catch (cause) {
-        holder.dispose();
         lease.release();
         throw cause;
       }
-      // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
-      picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
-      const own = { width: picture.width, height: picture.height },
-        w = finite(o.width) && o.width > 0 ? o.width : undefined,
-        h = finite(o.height) && o.height > 0 ? o.height : undefined;
-      const sx = w !== undefined ? w / own.width : h !== undefined ? h / own.height : 1,
-        sy = h !== undefined ? h / own.height : sx;
-      picture.scaleX = sx;
-      picture.scaleY = sy;
-      picture.x = (-own.width * sx) / 2;
-      picture.y = (-own.height * sy) / 2;
-      holder.addChild(picture);
-      holder.x = finite(o.x) ? o.x : 0;
-      holder.y = finite(o.y) ? o.y : 0;
-      into.addChild(holder);
+      const image = {
+        picture,
+        holder: new PlayImage(() => {
+          // A picture the game has put elsewhere keeps the texture it shows until the game ends, as it always did.
+          if (!picture.isDisposed) return;
+          images.delete(image);
+          lease.release();
+        })
+      };
+      images.add(image);
+      const { holder } = image;
+      try {
+        // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
+        picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
+        const own = { width: picture.width, height: picture.height },
+          w = finite(o.width) && o.width > 0 ? o.width : undefined,
+          h = finite(o.height) && o.height > 0 ? o.height : undefined;
+        const sx = w !== undefined ? w / own.width : h !== undefined ? h / own.height : 1,
+          sy = h !== undefined ? h / own.height : sx;
+        picture.scaleX = sx;
+        picture.scaleY = sy;
+        picture.x = (-own.width * sx) / 2;
+        picture.y = (-own.height * sy) / 2;
+        holder.addChild(picture);
+        holder.x = finite(o.x) ? o.x : 0;
+        holder.y = finite(o.y) ? o.y : 0;
+        into.addChild(holder);
+      } catch (cause) {
+        // Nothing holds it, so it ends here with its picture and lets the texture go.
+        picture.dispose();
+        holder.dispose();
+        throw cause;
+      }
       removers.set(holder, () => {
         // Detach the bitmap before revoking its texture lease. Its disposal still follows the normal frame boundary.
         game.remove(picture);

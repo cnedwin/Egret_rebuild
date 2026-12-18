@@ -12,7 +12,7 @@ Five things change in every file. Knowing them saves most of the guessing.
 
 1. **Nothing is global.** There is no `egret` object, no `RES`, no singleton stage. A game has an `Engine`, made by a call, and everything hangs from it: `engine.stage`, `engine.assets`, `engine.createTween`.
 2. **Things are made by `create...` functions and ended by `dispose()`.** Display objects are still classes (`new Sprite()`), but inputs, tweens, text, sound and loaders are made by factories, and each has `dispose()`.
-3. **A scope owns what you create.** `scope.use(new Sprite())` gives an object to a scope; `scope.dispose()` disposes all of it. This replaces removing listeners and children by hand when a screen closes.
+3. **A scope owns what you create.** `scope.use(new Sprite())` gives an object to a scope; `scope.dispose()` disposes all of it. This replaces removing listeners and children by hand when a screen closes. A sprite you dispose or a texture lease you release yourself leaves the scope at once, as do finished timers, delayed calls and tweens, so one scope can last a whole game.
 4. **Events are typed values, not strings.** `sprite.on(pointer.events.begin, handler)` returns a function that removes the listener. There is no `addEventListener('touchTap', ...)`.
 5. **Errors have codes and say what happened.** Every error is an `EgretError` with a `code`; the [error code reference](error-codes.md) lists them. A wrong value throws at the call that gave it.
 
@@ -37,7 +37,7 @@ Five things change in every file. Knowing them saves most of the guessing.
 | `egret.DisplayObjectContainer` | `DisplayObjectContainer` | `addChild`, `addChildAt`, `removeChild`, `removeChildren`, `getChildAt`, `getChildIndex`, `setChildIndex`, `numChildren` are there |
 | `egret.Sprite`, `egret.Shape` | `Sprite`, or `Shape`, which is the same class | A `Sprite` has `graphics` and can hold children |
 | `x`, `y`, `scaleX`, `scaleY`, `rotation`, `alpha`, `visible`, `anchorOffsetX`, `anchorOffsetY` | The same names | `rotation` is in degrees, as before |
-| `width`, `height` | The same names | The size on the parent: what the object and its children draw, times the scale. Setting one sets `scaleX` or `scaleY`; an object that draws nothing refuses a size (`DISPLAY_SIZE_UNAVAILABLE`) |
+| `width`, `height` | The same names | The size on the parent: what the object and its children draw, times the scale. Setting one sets `scaleX` or `scaleY`; an object that draws nothing refuses a size (`DISPLAY_SIZE_UNAVAILABLE`). Whatever one frame can draw has a size; a tree of more than 65,536 nodes, the object included, or of more than 262,144 primitives refuses with `BOUNDS_TREE_LIMIT` or `BOUNDS_CONTENT_LIMIT`. Each read walks the whole tree under the object, so keep the value of a large container rather than reading it every frame |
 | `skewX`, `skewY` | The same names, in degrees | |
 | `name`, `getChildByName` | The same names | `getChildByName` looks at direct children |
 | `removeChildAt`, `swapChildren`, `contains` | `removeChild(getChildAt(i))`; `setChildIndex`; walk `parent` | |

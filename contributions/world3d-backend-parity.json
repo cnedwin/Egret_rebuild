@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/fixtures/world3d-recording.mjs",
+      "originRole": "First-party recording WebGL2 and WebGPU stand-ins that describe World3D material draws in terms both backends share and note requests a device would refuse; independently authored with AI assistance from the WebGL 2.0 and WebGPU specification texts; no third-party code consulted or copied; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-backend-parity.test.mjs",
+      "originRole": "First-party cross-backend World3D parity regressions through the public entries, with a table of named differences and their reasons; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-upload-keys.test.mjs",
+      "originRole": "First-party World3D upload-key regressions: which logical buffers each renderer writes again after an edit, checked per backend against one table; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-instance-count.test.mjs",
+      "originRole": "First-party regressions for InstancedMesh3D count bounds and for one instance count shared by upload and draw on both renderers; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-instance-count.json",
+      "originRole": "First-party work. Bilingual changelog entry for InstancedMesh3D count bounds and the shared instance count of both renderers. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/wireIndices3D.ts",
+      "originRole": "First-party private World3D module that builds the wireframe edge list and the revision deciding when both renderers rebuild it; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-wire-indices.json",
+      "originRole": "First-party work. Bilingual changelog entry for wireframe edge lists that follow index edits made in place. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-compressed-layout.test.mjs",
+      "originRole": "First-party regressions for the block-compressed chain layout both World3D renderers upload: level sizes, whole-block copies and stored bytes; independently authored with AI assistance from the WebGPU and WebGL 2.0 specification texts; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/shaderMath3D.ts",
+      "originRole": "First-party private World3D shader-math builder: one bounded expression language that emits GLSL ES 3.00 and WGSL definitions and a JavaScript evaluation, and the instance normal matrix written in it; independently authored with AI assistance from the GLSL ES 3.00 and WGSL specification texts; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shader-math-unit.test.mjs",
+      "originRole": "First-party labelled UNIT of the private shader-math builder: the instance normal matrix against the public mat3NormalFromMat4 and the bounds of the language; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-instance-normals.test.mjs",
+      "originRole": "First-party regressions, through the public entries, that instanced material shaders of both World3D renderers carry normals by the instance's inverse transpose; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-instance-normals.json",
+      "originRole": "First-party work. Bilingual changelog entry for instance normals carried by the inverse transpose on both renderers and the native shaders. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-depth-flags.json",
+      "originRole": "First-party work. Bilingual changelog entry for World3D depth flags that mean the same on both backends. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

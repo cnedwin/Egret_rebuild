@@ -49,6 +49,8 @@ export class AssetManager {
   private readonly identities = new Map<string, Identity>();
   private readonly current = new Map<string, Entry>();
   private readonly entries = new Set<Entry>();
+  /** Types that were unregistered: none is registered again, so none of their IDs counts generations anew. */
+  private readonly unregistered = new WeakSet<object>();
 
   private constructor(engine: EngineContext, token: typeof CREATION_TOKEN) {
     if (token !== CREATION_TOKEN) throw new EgretError("ASSET_MANAGER_FACTORY_REQUIRED");
@@ -119,12 +121,12 @@ export class AssetManager {
   public register<T>(type: AssetType<T>, provider: AssetProvider<NoInfer<T>>): void {
     this.assertOpen();
     assertAssetType(type);
-    if (this.providers.has(type)) throw new EgretError("ASSET_PROVIDER_REGISTERED");
+    this.assertRegistrable(type);
     const load = provider?.load;
     const dispose = provider?.dispose;
     if (typeof load !== "function" || typeof dispose !== "function") throw new EgretError("ASSET_PROVIDER_INVALID");
     this.assertOpen();
-    if (this.providers.has(type)) throw new EgretError("ASSET_PROVIDER_REGISTERED");
+    this.assertRegistrable(type);
     this.providers.set(type, {
       // Intrinsic invocation ignores mutable own .call properties on callbacks.
       load: (ref, context) => Reflect.apply(load, provider, [ref as unknown as AssetRef<T>, context]) as Promise<T>,
@@ -132,6 +134,26 @@ export class AssetManager {
         Reflect.apply(dispose, provider, [value as T]);
       }
     });
+  }
+
+  private assertRegistrable(type: object): void {
+    if (this.unregistered.has(type)) throw new EgretError("ASSET_TYPE_UNREGISTERED");
+    if (this.providers.has(type)) throw new EgretError("ASSET_PROVIDER_REGISTERED");
+  }
+
+  /**
+   * End the registration of a type for good. Later acquisitions of it are refused and it is not registered again;
+   * demand made before keeps its entries, and each value is still disposed by its provider when its last lease is
+   * released. The manager forgets the provider and every ID the type named. A type that is not registered, or a
+   * closed manager, is left as it is.
+   */
+  public unregister<T>(type: AssetType<T>): void {
+    assertAssetType(type);
+    if (!this.providers.delete(type)) return;
+    this.unregistered.add(type);
+    // As after invalidate, old entries leave future routing; no acquisition can reach them again.
+    for (const [id, entry] of this.current) if (entry.ref.type === type) this.current.delete(id);
+    for (const [id, identity] of this.identities) if (identity.type === type) this.identities.delete(id);
   }
 
   /** The executor commits an entry and its first waiter before any loader callback. */
@@ -253,6 +275,8 @@ export class AssetManager {
   public invalidate<T>(ref: AssetRef<T>): void {
     this.assertOpen();
     assertAssetRef(ref);
+    // An unregistered type has no acquisition left to route, and no ID of it is remembered again.
+    if (this.unregistered.has(ref.type)) return;
     this.identityFor(ref);
     this.current.delete(ref.id);
   }
@@ -448,6 +472,9 @@ export class AssetManager {
     const entries = [...this.entries];
     const waiters = entries.flatMap(entry => [...entry.waiters]);
     for (const entry of entries) this.markTerminal(entry);
+    // Nothing is registered or acquired again: the providers and the IDs leave with the manager.
+    this.providers.clear();
+    this.identities.clear();
     for (const waiter of waiters) waiter.pending = false;
     // All manager demand is inert before the trusted cache close or external hooks.
     closeOwnedTextCache(this);

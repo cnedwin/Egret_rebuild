@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A browser game sets the hit-test budget of its pointer and hover input",
+    "body": "`createBrowserGame` made its pointer and hover input without a way to choose how many display nodes a pick may visit. The new option `inputMaxNodes`, a whole number from 1 to 65,536, is passed to both inputs as their `maxNodes`; without it each input keeps its own default. A contact over a deeper stage is reported and reaches nothing, and the input goes on. See [the browser game](docs/browser-game.md)."
+  },
+  "zh": {
+    "title": "浏览器游戏可以设定指针和悬停输入的命中测试预算",
+    "body": "`createBrowserGame` 创建指针和悬停输入时，无法选择一次拾取最多访问多少显示节点。新选项 `inputMaxNodes` 取 1 到 65,536 的整数，作为两种输入的 `maxNodes` 传入；不给时各输入保持自己的默认值。超出预算的接触会被报告且不到达任何对象，输入继续工作。详见[浏览器游戏](docs/browser-game.md)。"
+  }
+}

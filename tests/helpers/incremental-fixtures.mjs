@@ -86,6 +86,39 @@ export function dependencyFixture() {
   return { ...f, base: f.git('rev-parse', 'HEAD'), catalog, pin };
 }
 
+// The repository's own runner lists tests in area folders. Root tests read the products in the three ways the selector
+// follows: an import, a tool that names a product directory, and a script run by its path from the repository root.
+// Two tests read none: one plain, and one whose strings hold a product's name only inside longer names.
+export function selectionFixture() {
+  const f = fixture();
+  for (const file of ['tools/test.mjs', 'tools/lib/test-shards.mjs', 'tools/lib/evidence-lane.mjs'])
+    f.put(file, fs.readFileSync(new URL('../../' + file, import.meta.url)));
+  fs.mkdirSync(path.join(f.root, 'packages/spine/test'), { recursive: true });
+  for (const [file, text] of [
+    ['tests/repository/changelog.test.mjs', 'export {};\n'],
+    ['tests/cli/wing-import.test.mjs', "import '../../Wing/server/tool.mjs';\n"],
+    ['tests/cli/via-tool.test.mjs', "import { kit } from '../../tools/bridge.mjs';\nexport { kit };\n"],
+    ['tools/bridge.mjs', "import path from 'node:path';\nexport const kit = path.join('runtime-sdk', 'kit');\n"],
+    [
+      'tests/native/spawned.test.mjs',
+      "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['tools/run-server.mjs']);\n"
+    ],
+    ['tools/run-server.mjs', "import '../GameServer/host.mjs';\n"],
+    ['tests/display/plain.test.mjs', 'export {};\n'],
+    ['tests/display/decoy.test.mjs', "export const names = ['dragonBones/skeleton.json', 'WingSpan', 'my-Wing/x'];\n"],
+    ['tests/publication/repository.test.mjs', "import '../../Wing/server/tool.mjs';\n"],
+    ['Wing/server/tool.mjs', 'export {};\n'],
+    ['Wing/tests/own.test.mjs', "import '../server/tool.mjs';\n"],
+    ['GameServer/host.mjs', 'export {};\n'],
+    ['runtime-sdk/kit/README.md', '# Kit\n'],
+    ['Bones/README.md', '# Bones\n']
+  ])
+    f.put(file, text);
+  f.git('add', '.');
+  f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'area tests');
+  return { ...f, base: f.git('rev-parse', 'HEAD') };
+}
+
 // Maintenance proposals are review inputs, never gate acceptance or writable baselines.
 export const maintenance = () => import('../../tools/prepare-check-maintenance.mjs');
 export function maintenanceFixture() {

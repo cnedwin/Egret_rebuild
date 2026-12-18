@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A second pinch follows the finger that stayed",
+    "body": "After a pinch ends, the finger that stays down keeps its position up to date. When a new second finger goes down, the next pinch is measured from where both fingers are, so its scale and turn are no longer computed from a stale point. Alone, the remaining finger still makes no drag, swipe, long press or tap."
+  },
+  "zh": {
+    "title": "第二次双指缩放跟随留下的手指",
+    "body": "双指缩放结束后，仍按着的手指会持续更新位置。再按下第二根手指时，新的缩放从两指当前位置算起，比例和旋转角度不再基于过期的位置。留下的手指单独仍不会产生拖动、滑动、长按或点击。"
+  }
+}

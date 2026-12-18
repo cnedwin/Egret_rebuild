@@ -668,3 +668,29 @@ test('TW06 external Scope abort tick stops Tween before writer and resource clea
     engine.advanceTime(0.75); assert.deepEqual(offered, [25]); assert.equal(completions, 0);
   });
 });
+
+test('TW10 a tween leaves its scope when it completes, stops or fails, through the intrinsic forget, and stays owned', async () => {
+  await withTweenEngine(async engine => {
+    const scope = engine.createScope(), other = engine.createScope();
+    let shadowCalls = 0;
+    Object.defineProperty(scope, 'forget', { configurable: true, value() { shadowCalls++; throw new Error('public forget'); } });
+    const completing = engine.createTween(scope, scalarOptions(undefined, { durationSeconds: 0.25 }));
+    const stopped = engine.createTween(scope, scalarOptions());
+    const failing = engine.createTween(scope, scalarOptions(() => { throw new Error('update failure'); }));
+    const live = engine.createTween(scope, scalarOptions());
+    // Each tween is held with the clock subscription of a started one.
+    completing.start(); failing.start(); live.start();
+    assert.equal(scope.size, 7);
+    stopped.stop();
+    assert.equal(scope.size, 6);
+    engine.advanceTime(0);
+    tweenError(() => engine.advanceTime(0.25), 'CLOCK_CALLBACK_FAILED');
+    engine.advanceTime(0.5);
+    assert.deepEqual([completing.state, stopped.state, failing.state, live.state], ['completed', 'stopped', 'failed', 'running']);
+    // The live tween and its subscription are all that is held.
+    assert.equal(scope.size, 2); assert.equal(shadowCalls, 0);
+    for (const ended of [completing, stopped, failing]) tweenError(() => other.use(ended), 'OWNERSHIP_CONFLICT');
+    scope.dispose();
+    assert.equal(live.state, 'stopped'); assert.equal(scope.size, 0); assert.equal(shadowCalls, 0);
+  });
+});

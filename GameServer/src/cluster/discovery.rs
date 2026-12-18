@@ -21,7 +21,7 @@ impl Cluster {
                 && self.config.get_hostaddrs().is_empty(),
             "Local discovery requires PostgreSQL on 127.0.0.1"
         );
-        self.run(async |client| {
+        self.run(Lane::Maintenance, async |client| {
             let tx = client.transaction().await?;
             tx.batch_execute(
                 "SELECT pg_advisory_xact_lock(1701278323, 2);
@@ -47,7 +47,7 @@ impl Cluster {
         expires: i64,
         tag: &[u8],
     ) -> Result<Vec<Registration>> {
-        self.run(async |client| {
+        self.run(Lane::Maintenance, async |client| {
             let tx = client.transaction().await?;
             tx.execute("DELETE FROM public.egs_local_nodes WHERE expires <= floor(extract(epoch FROM clock_timestamp()))::bigint", &[]).await?;
             tx.execute("INSERT INTO public.egs_local_nodes(owner,game,port,expires,tag)

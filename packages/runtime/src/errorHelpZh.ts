@@ -209,6 +209,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
     '这个 CanvasKit 段落字体含有 SVG 字形或高于 0 的 COLR 版本。请改用支持的彩色图层、点阵字形或轮廓字体。',
   PARAGRAPH_FONT_SET_IDENTITY_COLLISION: '段落字体集中有两个字体的标识相同。',
   PARAGRAPH_FONT_SET_PROVIDER: '交给段落字体集的提供者无效。',
+  SEQUENCE_RESET_CONTROLLER_PENDING: '序列重置槽要暂停的控制器还有命令在等待下一个 tick。请在那个 tick 之后再次捕获。',
   SEQUENCE_RESET_NOT_PREPARED: '序列重置槽还没有预备。',
   SEQUENCE_RESET_PRESERVE_TIMELINE: '这次序列重置无法保留时间线。',
   SEQUENCE_RESET_TARGET_CLAIMED: '序列重置槽的目标已被另一个占用。',
@@ -298,6 +299,8 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   OBJECT_DISPOSED: '对象已销毁，不能再修改或添加。请新建一个，或者在它的作用域销毁后不再使用它。',
   ENGINE_CLOSED: 'Engine 已关闭。用它创建的任何东西都不能再使用。',
   ENGINE_MISMATCH: '对象属于另一个 Engine。显示树、作用域及其资源都只属于一个 Engine。',
+  SAVE_STORE_CONFLICT:
+    '自这个存档上次读取该键以来，另一个页面存入了存档，所以这次没有覆盖它。请重新创建存档来读取对方的存档，或给存档提供 merge 函数。',
   SCOPE_CLOSED: '作用域已销毁，它拥有的一切也随之销毁。请新建一个作用域。',
   FRAME_RENDER_FAILED:
     'Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。',
@@ -350,6 +353,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   ASSET_LOAD_FAILED: '提供者加载资源失败。它抛出的内容在 cause 中。',
   ASSET_PROVIDER_MISSING: '没有为这种资源类型注册提供者。请在获取之前用 engine.assets.register 注册。',
   ASSET_PROVIDER_REGISTERED: '这种资源类型已经注册过提供者。',
+  ASSET_TYPE_UNREGISTERED: '这种资源类型已经注销，不会再注册。要换新的提供者，请用 createAssetType 创建新的类型。',
   ASSET_ACQUIRE_CANCELLED: '对资源的请求被取消了：由它的信号取消，或者因为它的作用域被销毁。',
   ASSET_LEASE_RELEASED: '租约已释放，它的资源可能已不存在。请重新获取该资源。',
   BITMAP_TEXTURE_REQUIRED: 'Bitmap 要用 engine.assets.acquire 得到的纹理租约创建。',

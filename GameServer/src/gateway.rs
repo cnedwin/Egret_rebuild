@@ -89,6 +89,7 @@ struct Gateway {
     node: String,
     peers: HashMap<String, String>,
     capacity: Arc<Semaphore>,
+    waiting: Arc<capacity::Waiting>,
     rejected: std::sync::atomic::AtomicU64,
     discovery: Option<discovery::Directory>,
     assets: std::collections::BTreeMap<String, Bytes>,
@@ -246,22 +247,20 @@ async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Va
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    let id = credential
+    let (id, token) = credential
         .split_once('.')
-        .map(|(id, _)| id)
-        .filter(|id| valid_id(id))
+        .filter(|(id, _)| valid_id(id))
         .ok_or(StatusCode::UNAUTHORIZED)?;
-    let admission = app.allocated(id).await.map_err(|error| {
-        if error == "ROOM_UNAVAILABLE" {
-            StatusCode::SERVICE_UNAVAILABLE
-        } else {
-            StatusCode::UNAUTHORIZED
-        }
-    })?;
-    let ticket = app
-        .credentials(admission.layout)
-        .exchange(credential, now_seconds())
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let (ticket, admission) = app
+        .verified(id, token, |c| c.exchange(credential, now_seconds()))
+        .await
+        .map_err(|error| {
+            if error == "ROOM_UNAVAILABLE" {
+                StatusCode::SERVICE_UNAVAILABLE
+            } else {
+                StatusCode::UNAUTHORIZED
+            }
+        })?;
     // Report availability only after verifying the caller's grant.
     if !admission.available {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
@@ -327,10 +326,12 @@ async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpg
     if !same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(permit) = app.capacity.clone().try_acquire_owned() else {
+    // A full node refuses the upgrade. A socket takes one of its connections
+    // only after the credential verifies; until then it waits outside them.
+    if app.capacity.available_permits() == 0 {
         app.rejected();
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
-    };
+    }
     let forwarded = headers.contains_key("x-egs-forwarded");
     let proof = app.relay_proof(&headers);
     let local_proof = if app.managed {
@@ -344,8 +345,8 @@ async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpg
         ws.max_frame_size(CAP)
             .max_message_size(CAP)
             .on_upgrade(move |mut socket| async move {
-                let _permit = permit;
-                if let Err(code) = session(&app, &mut socket, forwarded).await {
+                let wait = app.waiting.enter();
+                if let Err(code) = session(&app, &mut socket, forwarded, wait).await {
                     if code == "ROOM_UNAVAILABLE" {
                         app.rejected();
                     }
@@ -379,10 +380,13 @@ async fn send(socket: &mut WebSocket, data: Value) -> Admission {
         .and_then(Result::ok)
         .ok_or("SLOW_CLIENT")
 }
-async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission {
-    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
-        return Err("INVALID_JOIN");
-    };
+async fn session(
+    app: &Shared,
+    ws: &mut WebSocket,
+    forwarded: bool,
+    mut wait: capacity::Wait,
+) -> Admission {
+    let text = wait.join(ws).await?;
     let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
     let id = &join.room_id;
     if !valid_id(id)
@@ -392,11 +396,17 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     {
         return Err("INVALID_JOIN");
     }
-    let layouts::Admission { layout, available } = app.allocated(id).await?;
-    let seat = app
-        .credentials(layout)
-        .admit(id, &join.ticket, now_seconds())
-        .ok_or("INVALID_TICKET")?;
+    let (seat, layouts::Admission { layout, available }) = app
+        .verified(id, &join.ticket, |c| {
+            c.admit(id, &join.ticket, now_seconds())
+        })
+        .await?;
+    let _permit = app
+        .capacity
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| "ROOM_UNAVAILABLE")?;
+    drop(wait);
     let observe = join.r#type == "observe";
     if observe && seat != "spectator" {
         return Err("FORBIDDEN");
@@ -454,6 +464,7 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     }
     let (output, mut rx) = room::output::channel();
     let connection = rand::random();
+    let (grant, mut granted) = tokio::sync::oneshot::channel::<room::Grant>();
     let inbox = app
         .hub
         .enter(
@@ -463,10 +474,17 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                 connection,
                 seat,
                 output,
+                grant,
             },
         )
         .await
         .ok_or("ROOM_UNAVAILABLE")?;
+    // Read commands only after the room accepted the join, and only while
+    // holding credit of this seat. Without credit the socket is not read, so
+    // TCP holds the sender back while views and receipts keep flowing.
+    let mut waiting = true;
+    let mut credit: Option<Arc<tokio::sync::Semaphore>> = None;
+    let mut permit = None;
     let result=async{
         loop {
             tokio::select!{
@@ -476,10 +494,18 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                     send(ws,value).await?;
                     if last{return Ok(())}
                 }
-                message=ws.next()=>match message{
+                reply=&mut granted, if waiting=>{
+                    waiting=false;
+                    credit=reply.ok().map(|g|g.credit);
+                }
+                acquired=async{credit.clone()?.acquire_owned().await.ok()}, if credit.is_some() && permit.is_none()=>{
+                    permit=Some(acquired.ok_or("ROOM_UNAVAILABLE")?);
+                }
+                message=ws.next(), if permit.is_some()=>match message{
                     Some(Ok(Ws::Text(s)))=>{
                         let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
-                        inbox.try_send(Message::Input(connection,input)).map_err(|_|"ROOM_UNAVAILABLE")?;
+                        let credit=permit.take().ok_or("ROOM_UNAVAILABLE")?;
+                        inbox.input.send(Message::Input(connection,input,credit)).await.map_err(|_|"ROOM_UNAVAILABLE")?;
                     },
                     Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
                     Some(Ok(Ws::Binary(_)))=>return Err("INVALID_COMMAND"),
@@ -488,7 +514,14 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             }
         }
     }.await;
-    let _ = inbox.try_send(Message::Leave(connection));
+    // The leave follows this session's commands in the same queue. A join the
+    // room has not answered yet is awaited, so its leave cannot overtake it.
+    if waiting {
+        credit = granted.await.ok().map(|g| g.credit);
+    }
+    if credit.is_some() {
+        let _ = inbox.input.send(Message::Leave(connection)).await;
+    }
     result
 }
 
@@ -680,6 +713,9 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         ),
         Err(_) => None,
     };
+    if let Some(db) = &database {
+        db.start_keeper();
+    }
     ensure!(
         database.is_some() || peers.is_empty(),
         "Peer routing requires EGS_DATABASE_URL"
@@ -726,6 +762,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         node: args.node_id,
         peers,
         capacity: Arc::new(Semaphore::new(capacity::SOCKET_LIMIT)),
+        waiting: capacity::Waiting::new(capacity::WAITING_LIMIT),
         rejected: Default::default(),
         discovery: args.discover.then(discovery::Directory::default),
         policy,

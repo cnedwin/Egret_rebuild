@@ -17,7 +17,7 @@ import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
 import { encodeWorldFx, WORLD_FX_MAX_BYTES } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
-import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
+import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,activeInstanceCount,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
 // Full packets are self-contained checkpoints. Deltas carry the complete draw list
 // and only reference geometry retained by the acknowledged draw in the same device epoch.
@@ -473,12 +473,12 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       // bypasses frustum culling. No main or shadow draw owns such a group.
       for (const rows of [list.opaque,list.transparent]) {
         for (let i=rows.length-1;i>=0;i--) {
-          if (rows[i].mesh instanceof InstancedMesh3D && rows[i].mesh.count===0) rows.splice(i,1);
+          if (rows[i].mesh instanceof InstancedMesh3D && activeInstanceCount(rows[i].mesh)===0) rows.splice(i,1);
         }
       }
       for (let i=list.shadowCasters.length-1;i>=0;i--) {
         const mesh=list.shadowCasters[i];
-        if (mesh instanceof InstancedMesh3D && mesh.count===0) list.shadowCasters.splice(i,1);
+        if (mesh instanceof InstancedMesh3D && activeInstanceCount(mesh)===0) list.shadowCasters.splice(i,1);
       }
     }
     if (

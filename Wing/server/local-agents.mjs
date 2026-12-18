@@ -3,6 +3,7 @@
  * Running a local agent (Codex, Claude Code, Gemini CLI and the others AI Center finds) and reading what it does: its
  * command line, the events it streams, which become the creator's progress notes, and whether it is logged in.
  */
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -372,6 +373,172 @@ function modelViewSheet(cwd) {
   }
 }
 
+/** The environment of a local agent: Wing's own, with the folder of Wing's Node first on `PATH`. */
+function agentEnvironment() {
+  return { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH || ''}` };
+}
+
+/** How Wing starts a local agent with `args`: on Windows a CLI that is not an `.exe` runs through `cmd.exe`. */
+function agentCommand(cliPath, args) {
+  if (process.platform !== 'win32' || /\.exe$/i.test(cliPath)) return { bin: cliPath, args, verbatim: false };
+  const quote = arg => {
+    const s = String(arg ?? '');
+    if (!s.length) return '""';
+    if (!/[\s"&|<>^()]/.test(s)) return s;
+    return '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+  };
+  return {
+    bin: process.env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', `"${[quote(cliPath), ...args.map(quote)].join(' ')}"`],
+    verbatim: true
+  };
+}
+
+/**
+ * The oldest Claude Code that Wing starts with file tools: the first release whose file tools refuse paths outside the
+ * working directories for writes as well as reads (`permissions.blockWritesOutsideWorkingDirectories`; reads since
+ * 2.1.257). An older release does not keep the settings that hold the session to its folder, so it is not started.
+ */
+export const CLAUDE_CODE_MIN_VERSION = '2.1.314';
+
+/**
+ * The built-in tools of a Claude Code session that changes the files of its folder, and of one that only reads them.
+ * None runs a command or fetches a page; TodoWrite keeps the plan the creator watches. Glob and Grep must be named:
+ * outside Windows the default set leaves them out for the shell, which these sessions do not have.
+ */
+const CLAUDE_WRITE_TOOLS = 'Read,Write,Edit,Glob,Grep,TodoWrite';
+const CLAUDE_READ_TOOLS = 'Read,Glob,Grep,TodoWrite';
+
+/**
+ * The files of Wing's home that hold the creator's keys and settings, as the pattern the deny rules name them by: every
+ * file at the top of the home whose name holds `.json`. That is each settings file and record there, the key file
+ * `providers.local.json` and `workspace.json` among them, and every file the durable helper keeps beside one: its
+ * `.bak`, a copy kept aside (`<name>.corrupt-<time>-<hex>`), the temporary file of a write (`.<name>.<uuid>.tmp`) and
+ * the lock (`.<name>.lock`), so that no new copy or record escapes the rule. The pattern never names the home itself or
+ * a folder in it, where the workspace of games may lie.
+ */
+const WING_PRIVATE_FILES = '*.json*';
+
+/** A path a rule names as it is: no character the rules read as a pattern, or the Windows shell as its own. */
+const PLAIN_RULE_PATH = /^(?:\/[\p{L}\p{M}\p{N} ._~+@-]+)+$/u;
+/**
+ * A pattern a rule may add after a folder: a name in which a single `*` stands for any part of it. Never a `/`, a `**`,
+ * which would reach into the folders below, or a `*` alone, which would take every folder in it too.
+ */
+const RULE_NAME_PATTERN = /^(?!.*\*\*)(?=.*[^*])[\p{L}\p{N}._*-]+$/u;
+
+/**
+ * Claude Code's permission rule for `tool` on the absolute path `file`, or, with `pattern`, on the files in the folder
+ * `file` whose names match it (`*` matches within one name, as in gitignore): `//`, then the path in POSIX form, as
+ * Claude Code reads `C:\Users\a` as `/c/Users/a`. Null for a path a rule cannot name as it is: one holding a character
+ * such as `*`, `(`, `%` or `&`, a network path or a relative one.
+ */
+export function claudeAbsoluteRule(tool, file, platform = process.platform, pattern = '') {
+  const name = String(file ?? '');
+  let posix = name;
+  if (platform === 'win32')
+    posix = /^[A-Za-z]:\\/.test(name) ? `/${name[0].toLowerCase()}/${name.slice(3).replaceAll('\\', '/')}` : '';
+  if (!PLAIN_RULE_PATH.test(posix) || (pattern && !RULE_NAME_PATTERN.test(pattern))) return null;
+  return `${tool}(/${posix}${pattern ? `/${pattern}` : ''})`;
+}
+
+/**
+ * The settings that hold a Claude Code session with file tools in permission mode `mode`. Its file tools refuse reads
+ * and writes outside its working directories, its folder and those Wing adds with `--add-dir`, whatever rule or mode
+ * would allow them, and no hook runs. Wing's own key and settings files, with every copy kept beside one, are denied by
+ * one pattern (`WING_PRIVATE_FILES`) as a second line, should a folder Wing adds ever hold them: in Wing's home as it is
+ * given and as it resolves, never the home itself, where a studio folder may lie. They name the session's mode and turn
+ * bypass mode off: these settings rank above the creator's user settings, which the session loads and whose
+ * `defaultMode` may be `bypassPermissions`. Lists are not replaced: Claude Code adds the allow rules and the additional
+ * directories of the creator's user settings to these, so those still apply to the session.
+ */
+function claudeLimits(mode) {
+  const home = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const homes = new Set([path.resolve(home)]);
+  try {
+    homes.add(fs.realpathSync.native(home));
+  } catch {}
+  const deny = [...homes]
+    .flatMap(dir => ['Read', 'Edit'].map(tool => claudeAbsoluteRule(tool, dir, process.platform, WING_PRIVATE_FILES)))
+    .filter(Boolean);
+  return {
+    disableAllHooks: true,
+    permissions: {
+      defaultMode: mode,
+      disableBypassPermissionsMode: 'disable',
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      ...(deny.length ? { deny } : {})
+    }
+  };
+}
+
+/** How long Wing waits for a Claude Code to say its version. */
+const VERSION_TIMEOUT_MS = 15_000;
+
+/** What each Claude Code said its version is, by its file as it resolves and when that file last changed. */
+const claudeVersions = new Map();
+
+/**
+ * The version of the Claude Code at `cliPath`, as its `--version` says it (`2.1.347 (Claude Code)` is `2.1.347`), and
+ * what it said; `version` is empty when it named none. A file that named one is not asked again until it changes.
+ */
+export async function claudeCodeVersion(cliPath) {
+  let key = '';
+  try {
+    if (path.isAbsolute(cliPath)) {
+      const file = fs.realpathSync.native(cliPath);
+      const { mtimeMs, size } = fs.statSync(file);
+      key = `${file}\n${mtimeMs}\n${size}`;
+    }
+  } catch {}
+  if (key && claudeVersions.has(key)) return claudeVersions.get(key);
+  const said = await new Promise(resolve => {
+    const command = agentCommand(cliPath, ['--version']);
+    try {
+      const child = execFile(
+        command.bin,
+        command.args,
+        {
+          encoding: 'utf8',
+          timeout: VERSION_TIMEOUT_MS,
+          maxBuffer: 64 * 1024,
+          windowsHide: true,
+          windowsVerbatimArguments: command.verbatim,
+          env: agentEnvironment()
+        },
+        (error, stdout, stderr) => resolve(`${stdout || ''}\n${stderr || ''}`.trim() || String(error?.message || ''))
+      );
+      child.stdin?.end();
+    } catch (error) {
+      resolve(String(error?.message || error));
+    }
+  });
+  const named = /(\d+\.\d+\.\d+)\s*\(Claude Code\)/i.exec(said) ?? /\b(\d+\.\d+\.\d+)\b/.exec(said.split('\n')[0]);
+  const found = { version: named?.[1] ?? '', said: said.split('\n')[0].trim().slice(0, 120) };
+  if (key && found.version) claudeVersions.set(key, found);
+  return found;
+}
+
+/** Whether the version `a` comes before `b`, both as `major.minor.patch`. */
+function versionBefore(a, b) {
+  const [x, y] = [a, b].map(version => version.split('.').map(Number));
+  const at = x.findIndex((part, index) => part !== y[index]);
+  return at >= 0 && x[at] < y[at];
+}
+
+/**
+ * Why Wing starts no Claude Code session with file tools on the Claude Code that said `found`, or null when it is
+ * recent enough. Wing never starts such a session with fewer limits instead.
+ */
+function claudeVersionRefusal({ version, said }) {
+  if (version && !versionBefore(version, CLAUDE_CODE_MIN_VERSION)) return null;
+  const needed = `Wing 让 Claude Code 读写游戏文件需要 ${CLAUDE_CODE_MIN_VERSION} 或更新的版本：更早的版本不能把读写限制在它自己的文件夹里。`;
+  return version
+    ? `本机 Claude Code 的版本是 ${version}。${needed}请更新 Claude Code（例如在终端运行 claude update）后再试。`
+    : `没能读出本机 Claude Code 的版本${said ? `（它的回复：“${said}”）` : ''}。${needed}请确认它能在终端运行，并更新 Claude Code 后再试。`;
+}
+
 /**
  * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
  * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
@@ -384,6 +551,12 @@ function modelViewSheet(cwd) {
  * With `write`, Codex or Claude Code works in `cwd` as a developer would: it reads and writes the files there and
  * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
  * with a new request, as Wing does after it has checked and played the game.
+ *
+ * A Claude Code session with file tools, one that writes or one that only reads, reaches `cwd`, the folders of the
+ * pictures outside it and the additional directories of the creator's own Claude Code user settings, whose allow rules
+ * also still apply (`claudeLimits`). It runs in the permission mode Wing names, `acceptEdits` or `dontAsk`, never in
+ * bypass mode. It needs Claude Code `CLAUDE_CODE_MIN_VERSION` or later: on an older one, or one whose version cannot be
+ * read, Wing starts no session and says why.
  *
  * The turn ends when the agent exits, and what the agent started ends with it (`agent-processes.mjs`). An agent that
  * exited with an error, and not because it is signed out, answers with `crashed: true`. A failure that comes from the
@@ -432,6 +605,13 @@ export async function tryRunLocalAgentCli(
   // On Windows the agent runs in a job of its own; the helper that makes one is built once.
   const helper = await agentJobHelper();
   if (buildStopped() || cancelSignal?.aborted) return { ok: false, stopped: true, error: '构建已停止' };
+  // The limits of a Claude Code session with file tools need a recent release: an older one, or one that does not say
+  // its version, is not started at all, and never started with fewer limits.
+  if (kind === 'claude' && !textOnly) {
+    const refused = claudeVersionRefusal(await claudeCodeVersion(cliPath));
+    if (buildStopped() || cancelSignal?.aborted) return { ok: false, stopped: true, error: '构建已停止' };
+    if (refused) return { ok: false, error: refused };
+  }
   let sheet;
   if (modelSheet) {
     try {
@@ -461,13 +641,31 @@ export async function tryRunLocalAgentCli(
     let args = [];
     if (kind === 'claude') {
       args = ['-p', stdinInstruction, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
-      // A writing session may read, search and change the files of its folder, and nothing else.
-      if (write) {
-        args.push('--permission-mode', 'acceptEdits');
-        args.push('--allowedTools', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'LS');
-      }
-      if (textOnly)
+      if (textOnly) {
         args.push('--tools', '', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--no-session-persistence');
+      } else {
+        // A session reads the files of its working directories, and a writing one changes them: its folder, the folders
+        // Wing adds, and any additional directory the creator's own user settings list. Its tools are named, none of
+        // them a shell or a fetch, and none is approved by its bare name: such a rule reaches every path the creator's
+        // account can. Its settings have the file tools refuse every path outside the working directories in any mode
+        // and turn hooks off; it reads no settings and connects no server of the folder it works in, which may hold a
+        // project Wing did not write. Every session names its mode, as a `defaultMode` in the creator's user settings,
+        // `bypassPermissions` among them, would otherwise choose it: a writing session's edits in its working
+        // directories are accepted, and anything that would ask is refused, as nobody is there to answer. The allow
+        // rules of the creator's user settings still apply.
+        const mode = write ? 'acceptEdits' : 'dontAsk';
+        args.push(
+          '--permission-mode',
+          mode,
+          '--tools',
+          write ? CLAUDE_WRITE_TOOLS : CLAUDE_READ_TOOLS,
+          '--setting-sources',
+          'user',
+          '--strict-mcp-config',
+          '--settings',
+          JSON.stringify(claudeLimits(mode))
+        );
+      }
       if (resume) args.push('--resume', resume);
       args.push(...agentArgs('claude', { model, effort }));
       const outside = references.filter(file => !path.resolve(file).startsWith(path.resolve(cwd) + path.sep));
@@ -639,26 +837,15 @@ export async function tryRunLocalAgentCli(
         .filter(Boolean);
       return files.length ? files : kind === 'codex' ? codexSessionPictures(threadId) : [];
     };
-    const nodeDir = path.dirname(process.execPath);
-    const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
-    const quoteCmd = arg => {
-      const s = String(arg ?? '');
-      if (!s.length) return '""';
-      if (!/[\s"&|<>^()]/.test(s)) return s;
-      return '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
-    };
-    const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
-    const execArgs = useCmdShim
-      ? ['/d', '/s', '/c', `"${[quoteCmd(cliPath), ...args.map(quoteCmd)].join(' ')}"`]
-      : args;
+    const command = agentCommand(cliPath, args);
     const child = spawnAgent(
-      execBin,
-      execArgs,
+      command.bin,
+      command.args,
       {
         cwd,
         stdio: ['pipe', 'pipe', 'pipe'],
-        ...(useCmdShim ? { windowsVerbatimArguments: true } : {}),
-        env: { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH || ''}` }
+        ...(command.verbatim ? { windowsVerbatimArguments: true } : {}),
+        env: agentEnvironment()
       },
       helper
     );

@@ -24,6 +24,10 @@ import {
   storeShots,
   writeRelease
 } from '../server/release-kit.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 

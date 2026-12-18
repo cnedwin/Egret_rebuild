@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/resources/asset-unregister.test.mjs",
+      "originRole": "First-party public-entry regression for engine.assets.unregister and for the content and font loaders that unregister their types when disposed: refused acquisition and registration, demand kept, IDs and providers forgotten, read through WeakRef after full collections; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

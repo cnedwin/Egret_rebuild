@@ -73,3 +73,55 @@ test('a final finite completion survives graphics refusal and recovers without e
  const data=renderingSource({outfit:true});data.skins[0].attachments.second.blue.path='red';const s=await setup(t,data),seen=[],a=s.make({onEvent:e=>seen.push(e)}),view=createSpineDisplay(a,s.engine.createScope(),{colorProfile:'egret-shared-linear/1',maxCommands:1});s.engine.stage.addChild(view.node);const old=s.engine.captureSharedFrame({width:32,height:32});
  a.setAnimation(0,'move',{plays:1});a.setSkins(['blue-first','red-second']);assert.throws(()=>a.advance(tick(1,s.duration)),e=>e.code==='SPINE_INSTANCE_RENDER_FAILED');assert.equal(a.getSnapshot().state,'running');assert.equal(a.getSnapshot().tracks[0].completedPlays,1);assert.equal(seen.filter(e=>e.kind==='complete').length,1);assert.deepEqual(s.engine.captureSharedFrame({width:32,height:32}).geometries,old.geometries);a.setSkins(['red-first','red-second']);a.advance(tick(2,0));assert.equal(view.getStatus().commands,1);assert.equal(seen.filter(e=>e.kind==='complete').length,1);
 });
+
+// Core stops advancing an entry that is being mixed out once the entry it mixes into has finished its own mix and is in
+// turn being mixed out. A finite entry left there short of a loop end must not set the step of an advance: the advance
+// would spend its sample budget on a boundary the entry never reaches. The budget of these options is 8 + 128 + 2 + 1
+// samples an advance, against the few an ordinary tick takes.
+const D=Math.fround(.12),BUDGET={maxSegments:2,maxEvents:8};
+const lcg=seed=>{let x=seed>>>0;return ()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296);};
+test('a finite entry that a second interruption leaves short of a loop end does not set the step',async t=>{
+ const s=await setup(t);
+ // Returns what the finite entry delivers: kind and track position of every event.
+ function play(options,done,twice){
+  const seen=[],a=s.make({...options,onEvent:e=>seen.push(e)});let id=0,elapsed=0;
+  const step=delta=>{elapsed+=delta;assert.equal(a.advance({tickId:++id,deltaSeconds:delta,elapsedSeconds:elapsed}).state,'running');};
+  // Ticks of at most 1/60 s, which the tight budget admits.
+  a.setAnimation(0,'move',{plays:3});const lead=.1+done*D,ticks=Math.ceil(lead*60);for(let k=0;k<ticks;k++)step(lead/ticks);
+  // The 18 ms mix ends within the next advance, which stops the finite entry 1 ns short of its next loop end.
+  a.setAnimation(0,'hold',{mixSeconds:.018});step((done+1)*D-1e-9-a.getSnapshot().tracks[0].trackTime);
+  if(twice)a.setAnimation(0,'rise',{loop:true,mixSeconds:1});
+  for(let k=0;k<75;k++)step(1/60);
+  a.dispose();
+  return seen.filter(e=>e.animation==='move').map(e=>[e.kind,e.trackTime]);
+ }
+ for(const done of [0,1])for(const options of [{},BUDGET]){
+  const twice=play(options,done,true),once=play(options,done,false);
+  // A second interruption changes nothing the finite entry delivers: the same completions, then its end at the same position.
+  assert.deepEqual(twice,once);
+  assert.deepEqual(twice.filter(([kind])=>kind==='complete').map(([,time])=>time),done?[D]:[]);
+  assert.deepEqual(twice.map(([kind])=>kind).filter(kind=>kind!=='event'),['start',...(done?['complete']:[]),'interrupt','end','dispose']);
+ }
+});
+test('ordinary calls that interrupt a finite play twice keep the instance running (the schedule of seed 18435)',async t=>{
+ const s=await setup(t),r=lcg(18435);
+ const plays=2+Math.floor(r()*3),mixB=[.05,.1,.2][Math.floor(r()*3)],mixC=[.1,.2,.3][Math.floor(r()*3)],tB=1+Math.floor(r()*12),tC=tB+1+Math.floor(r()*4);
+ const deltas=Array.from({length:40},()=>(1/60)*(.75+.5*r()));
+ assert.deepEqual([plays,mixB,mixC,tB,tC],[3,.1,.2,1,4]);
+ for(const options of [{},BUDGET]){
+  const seen=[],a=s.make({...options,onEvent:e=>seen.push(e)});let elapsed=0,last;
+  a.setAnimation(0,'move',{plays});
+  for(let k=0;k<deltas.length;k++){
+   if(k===tB)a.setAnimation(0,'hold',{loop:true,mixSeconds:mixB});
+   if(k===tC)a.setAnimation(0,'move',{loop:true,mixSeconds:mixC});
+   elapsed+=deltas[k];last=a.advance({tickId:k+1,deltaSeconds:deltas[k],elapsedSeconds:elapsed});
+   assert.equal(last.state,'running','tick '+k);
+  }
+  // No time is lost: the looping head has advanced by every tick since it was set.
+  near(last.tracks[0].trackTime,deltas.slice(tC).reduce((sum,delta)=>sum+delta,0));
+  // The finite entry stops 16 us short of its first loop end and never completes: every completion of 'move' is the head's.
+  assert.equal(seen.filter(e=>e.kind==='complete'&&e.animation==='move').length,last.tracks[0].completedPlays);
+  assert.ok(last.tracks[0].completedPlays>0);
+  a.dispose();
+ }
+});

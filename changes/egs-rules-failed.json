@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A throwing rule refuses the player command instead of suspending the EGS room",
+    "body": "When the rules throw while evaluating a player command, the EGS worker reports the fault, the host replaces that rules process and the command receives a refusal receipt with the new error `RULES_FAILED`. The refusal is recorded like a rule rejection, so a retry with the same command ID returns the same receipt and the match continues; previously each retry suspended the room again. Exceptions on system inputs, ticks, movement and bot decisions, invalid rule output, timeouts and broken pipes still suspend the room. Projects created earlier gain this behaviour after copying the new `worker.mjs` into the editable project and rebuilding it. Until then, their unchanged built-in rules still share the rules pool as in 0.4, and an exception in the rules still suspends the room."
+  },
+  "zh": {
+    "title": "规则抛出异常时拒绝该玩家命令，不再挂起 EGS 房间",
+    "body": "规则在处理玩家命令时抛出异常的，EGS 工作进程报告该故障，主机替换该规则进程，该命令得到错误码为 `RULES_FAILED` 的拒绝回执。该拒绝与规则拒绝一样被记录，使用同一命令 ID 重试会得到相同回执，对局继续进行；此前每次重试都会再次挂起房间。系统输入、时钟、移动和机器人决策中的异常、无效的规则输出、超时和管道损坏仍会挂起房间。此前创建的工程将新的 `worker.mjs` 复制到可编辑工程并重新构建后获得该行为。在此之前，其中未修改的内置规则仍与 0.4 一样共享规则进程池，规则中的异常仍会挂起房间。"
+  }
+}

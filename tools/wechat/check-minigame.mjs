@@ -17,6 +17,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ownerRelativePath } from '../lib/file-identity.mjs';
 
 /** The types of the files the stand-in serves: the page, scripts, pictures, and MP3, WAV, OGG and M4A sounds. */
 export const PACKAGE_TYPES = Object.freeze({
@@ -226,6 +227,48 @@ window.__baseline = document.querySelectorAll('*').length;
 </body></html>`;
 }
 
+/**
+ * The file of the package folder that a request's path names under /pkg/, or undefined when it names none. The file
+ * must be in the folder by the shared path identity rules, and so must the file a link leads to: a folder beside the
+ * package whose name begins as the package folder's does is not in it.
+ */
+export function packageFile(folder, pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/pkg/')) return undefined;
+  const root = path.resolve(folder),
+    file = path.resolve(root, pathname.slice('/pkg/'.length));
+  try {
+    ownerRelativePath(root, file);
+    ownerRelativePath(fs.realpathSync(root), fs.realpathSync(file));
+    return fs.statSync(file).isFile() ? file : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The stand-in's server, not yet listening: the stand-in page at /, and the files of the folder under /pkg/. */
+export function packageServer({ folder, width = 390, height = 844, ratio = 2 }) {
+  return http.createServer((request, response) => {
+    // A path with a broken escape names no file: it is answered with 404, like one that leaves the folder.
+    let url;
+    try {
+      url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    } catch {}
+    if (url === '/') {
+      response.writeHead(200, { 'content-type': PACKAGE_TYPES['.html'] });
+      response.end(standInPage({ width, height, ratio, subpackages: folderSubpackages(folder) }));
+      return;
+    }
+    const file = packageFile(folder, url);
+    if (file === undefined) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    response.writeHead(200, { 'content-type': PACKAGE_TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    response.end(fs.readFileSync(file));
+  });
+}
+
 export async function checkMinigame({
   chromium,
   PNG,
@@ -238,27 +281,7 @@ export async function checkMinigame({
   taps = [],
   thenWait = 3
 }) {
-  const server = http.createServer((request, response) => {
-    const url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
-    if (url === '/') {
-      response.writeHead(200, { 'content-type': PACKAGE_TYPES['.html'] });
-      response.end(standInPage({ width, height, ratio, subpackages: folderSubpackages(folder) }));
-      return;
-    }
-    const file = path.resolve(folder, url.replace(/^\/pkg\//, ''));
-    if (
-      !url.startsWith('/pkg/') ||
-      !file.startsWith(path.resolve(folder)) ||
-      !fs.existsSync(file) ||
-      fs.statSync(file).isDirectory()
-    ) {
-      response.writeHead(404);
-      response.end();
-      return;
-    }
-    response.writeHead(200, { 'content-type': PACKAGE_TYPES[path.extname(file)] ?? 'application/octet-stream' });
-    response.end(fs.readFileSync(file));
-  });
+  const server = packageServer({ folder, width, height, ratio });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({
     args: [

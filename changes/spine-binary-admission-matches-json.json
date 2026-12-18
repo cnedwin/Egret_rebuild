@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Spine binary skeletons are admitted by the rules of their JSON twins",
+    "body": "Reading a binary Spine skeleton no longer lets a small file stop the process or hold far more storage than its bytes. Draw-order keys are checked before Core acts on them: a key whose slots do not increase is refused instead of looping until memory runs out, and a slot moved towards the front, the one signed value of the format, now loads as it does from JSON. Draw-order lists, folder tables and sequence frames are charged to one ledger with the JSON limit; sequences keep the JSON limits on frames, digits, first frame number and setup index; an attachment has at most 32,768 vertices; and a float that is not finite is refused at load. A refusal is SPINE_BINARY_LIMIT_FAILED, as before."
+  },
+  "zh": {
+    "title": "Spine 二进制骨骼按其 JSON 对应项的规则准入",
+    "body": "读取 Spine 二进制骨骼时，小文件不再能使进程停滞，也不再能占用远超其字节的存储。绘制顺序关键帧在 Core 使用前检查：插槽不递增的关键帧会被拒绝，而不是循环直至内存耗尽；向前移动插槽（该格式中唯一带符号的值）现在与 JSON 一样可以加载。绘制顺序列表、文件夹表和序列帧计入同一个上限与 JSON 相同的账本；序列沿用 JSON 对帧数、位数、起始帧号和设置索引的上限；附件最多 32,768 个顶点；非有限浮点数在加载时拒绝。拒绝仍为 SPINE_BINARY_LIMIT_FAILED。"
+  }
+}

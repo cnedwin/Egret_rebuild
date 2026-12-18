@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import {GpuParticles3D,InstancedMesh3D} from '@egret/engine/world3d';
 
+// The particles a browser draws: count read as a whole number from 0 to the capacity and no more than the instance
+// matrices and colors hold, as world3d-instances.mjs reads an instanced mesh. Exported games copy the Wing modules
+// without that encoder, so the rule is kept here.
+function drawnParticles(source) {
+  const {count,capacity,instanceMatrices:matrices,instanceColors:colors,instanceColorSize:size}=source;
+  const held=Math.min(Math.floor(matrices.length/16),colors ? Math.floor(colors.length/size) : Infinity);
+  return count>0 ? Math.min(Math.trunc(count),capacity,held) : 0;
+}
+
 function smooth(x) {
   const t=Math.max(0,Math.min(1,x));
   return t*t*(3-2*t);
@@ -13,11 +22,12 @@ function smooth(x) {
 export function createWingParticles(report) {
   const batches=new WeakMap();
   function project(source,camera,set,cleanup) {
-    const {count,material,instanceMatrices:data,instanceColors:start}=source;
+    const {material,instanceMatrices:data,instanceColors:start}=source;
     const u=material.shader?.uniforms;
     if (material.shader?.key!=='world3d-gpu-particles' || !start || !u || u.length!==16)
       throw TypeError('Wing requires the original particle simulator');
-    if (!Number.isInteger(count) || count<0 || count>source.capacity || count>16384)
+    const count=drawnParticles(source);
+    if (count>16384)
       throw RangeError('Wing particles exceed the native instance group');
     let batch=batches.get(source);
     if (!batch || batch.mesh.capacity<count) {
@@ -94,7 +104,7 @@ export function createWingParticles(report) {
     const emitters=[];
     scene.traverse(node=>{
       if (!node.visible) return false;
-      if (node instanceof GpuParticles3D && node.count) emitters.push(node);
+      if (node instanceof GpuParticles3D && drawnParticles(node)) emitters.push(node);
     });
     if (emitters.length) camera.updateViewMatrices();
     for (const emitter of emitters) project(emitter,camera,set,cleanup);

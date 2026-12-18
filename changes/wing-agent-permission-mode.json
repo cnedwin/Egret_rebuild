@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Every Claude Code session Wing starts names its permission mode, and bypass mode stays off",
+    "body": "A Claude Code session that Egret Wing starts with file tools now names its permission mode, `acceptEdits` when it writes and `dontAsk` when it only reads, and the settings Wing passes name the same mode and turn bypass mode off (`disableBypassPermissionsMode`). A session that only reads had been started with no mode, so a `defaultMode` of `bypassPermissions` in the creator's own Claude Code user settings, which Wing loads for the sign-in, started it in bypass mode. Those user settings still apply in part: Claude Code adds their allow rules and additional directories to the settings Wing passes, so a directory listed there is a working directory of Wing's sessions too, which each of them may read and one that writes may change."
+  },
+  "zh": {
+    "title": "Wing 启动的每个 Claude Code 会话都指明权限模式，绕过权限模式保持关闭",
+    "body": "Egret Wing 启动带文件工具的 Claude Code 会话时，现在都指明权限模式：编写的会话用 `acceptEdits`，只读的会话用 `dontAsk`；Wing 传入的设置写明同一个模式，并关闭绕过权限模式（`disableBypassPermissionsMode`）。此前只读的会话启动时没有指明模式，创作者自己的 Claude Code 用户设置（Wing 为登录而加载它）里的 `defaultMode` 若是 `bypassPermissions`，会话就以绕过权限模式运行。这些用户设置仍有一部分生效：Claude Code 会把其中的放行规则和附加目录并入 Wing 传入的设置，所以那里列出的目录也是 Wing 会话的工作目录，每个会话都可能读取，编写的会话还可能改动。"
+  }
+}

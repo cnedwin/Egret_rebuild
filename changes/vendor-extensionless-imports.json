@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Copy @egret/project into a game",
+    "body": "The vendor tool follows relative imports written without an extension, as in the ESM build of jsonc-parser, and writes the file names into the copy. Planning a copy of @egret/project and its spine, atlas and resources entries no longer fails with a missing impl/format file."
+  },
+  "zh": {
+    "title": "可把 @egret/project 复制进游戏",
+    "body": "vendor 工具会跟随不带扩展名的相对导入（如 jsonc-parser 的 ESM 构建），并在副本中写入真实文件名。为 @egret/project 及其 spine、atlas、resources 入口规划副本时，不再因缺少 impl/format 文件而失败。"
+  }
+}

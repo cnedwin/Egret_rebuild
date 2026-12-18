@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/kit-random-normal-state.json",
+      "originRole": "First-party bilingual changelog entry for the random generator's state after normal values and the changed sequence of normal(); independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

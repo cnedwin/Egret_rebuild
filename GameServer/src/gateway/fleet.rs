@@ -5,8 +5,10 @@ mod node;
 mod scheduler;
 use super::*;
 use axum::{body::Body, http::HeaderValue};
+use credentials::Claim;
 use hmac::{Hmac, Mac};
 use node::{Node, Process, rpc};
+use scheduler::lock;
 use std::{collections::BTreeMap, time::Instant};
 
 const CAPACITY: &str = "/v1/admin/capacity";
@@ -99,8 +101,10 @@ struct Route {
     pending: bool,
 }
 struct Pool {
-    root: PathBuf,
-    options: Options,
+    root: Arc<PathBuf>,
+    options: Arc<Options>,
+    starting: bool,
+    rounds: u64,
     nodes: Vec<Node>,
     routes: HashMap<String, Route>,
     desired: usize,
@@ -110,12 +114,14 @@ struct Pool {
 }
 struct RouterState {
     database: Option<Cluster>,
-    pool: Mutex<Pool>,
+    // Plain state. Never held across a child RPC or a node start.
+    pool: std::sync::Mutex<Pool>,
     port: u16,
     admin: String,
     secret: String,
     health: Value,
     permits: Arc<Semaphore>,
+    waiting: Arc<capacity::Waiting>,
     assets: BTreeMap<String, Bytes>,
 }
 type Service = Arc<RouterState>;
@@ -129,7 +135,7 @@ impl RouterState {
         grant: bool,
     ) -> Result<Arc<Process>, StatusCode> {
         let known = {
-            let pool = self.pool.lock().await;
+            let pool = lock(&self.pool);
             if let Some(p) = pool.lookup(id) {
                 return Ok(p);
             }
@@ -138,35 +144,32 @@ impl RouterState {
                 .filter(|r| r.confirmed)
                 .map(|r| r.layout)
         };
-        let layout = if let Some(layout) = known {
-            layout
-        } else if let Some(db) = &self.database {
-            if self.health["room"].is_object() {
-                Some(
-                    db.layout(id, None)
-                        .await
-                        .map_err(|_| UNAVAILABLE)?
-                        .ok_or(StatusCode::UNAUTHORIZED)?,
-                )
+        let verify = |layout| {
+            let credentials = Credentials {
+                secret: &self.secret,
+                layout,
+                game: self.health["game"].as_str().unwrap(),
+            };
+            if grant {
+                credentials.exchange(token, now_seconds()).is_some()
             } else {
-                None
+                credentials.admit(id, token, now_seconds()).is_some()
             }
+        };
+        let layout = if self.health["room"].is_object() {
+            let host =
+                serde_json::from_value(self.health["room"].clone()).map_err(|_| UNAVAILABLE)?;
+            let signed = if grant {
+                token.split_once('.').map_or("", |(_, signed)| signed)
+            } else {
+                token
+            };
+            Some(self.signed(id, signed, known, host, verify).await?)
+        } else if (known.is_some() || self.database.is_some()) && verify(None) {
+            None
         } else {
             return Err(StatusCode::UNAUTHORIZED);
         };
-        let credentials = Credentials {
-            secret: &self.secret,
-            layout,
-            game: self.health["game"].as_str().unwrap(),
-        };
-        let ok = if grant {
-            credentials.exchange(token, now_seconds()).is_some()
-        } else {
-            credentials.admit(id, token, now_seconds()).is_some()
-        };
-        if !ok {
-            return Err(StatusCode::UNAUTHORIZED);
-        }
         let mut data = json!({"roomId":id});
         if let Some(l) = layout {
             data["room"] = json!(l);
@@ -182,6 +185,58 @@ impl RouterState {
             .map_err(|_| UNAVAILABLE)?;
         Ok(node)
     }
+    // Verify from the token alone before any storage read: a credential of this
+    // release names its layout, a 0.4.3 one is checked with the route's or the
+    // host's layout and only then with one unqueued read. The stored layout
+    // must be the one that signed the credential.
+    async fn signed(
+        &self,
+        id: &str,
+        token: &str,
+        known: Option<Option<Layout>>,
+        host: Layout,
+        verify: impl Fn(Option<Layout>) -> bool,
+    ) -> Result<Layout, StatusCode> {
+        let claimed = match credentials::claim(token) {
+            Claim::Layout(layout) => Some(layout),
+            Claim::Absent => None,
+            Claim::Invalid => return Err(StatusCode::UNAUTHORIZED),
+        };
+        let expected = claimed.or(known.flatten()).unwrap_or(host);
+        if verify(Some(expected)) {
+            let stored = match known {
+                Some(layout) => layout,
+                None => self.stored(id, false).await?,
+            };
+            return if stored == Some(expected) {
+                Ok(expected)
+            } else {
+                Err(StatusCode::UNAUTHORIZED)
+            };
+        }
+        if claimed.is_some() || known.is_some() || !credentials::current(token, now_seconds()) {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        let stored = self
+            .stored(id, true)
+            .await?
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if verify(Some(stored)) {
+            Ok(stored)
+        } else {
+            Err(StatusCode::UNAUTHORIZED)
+        }
+    }
+    async fn stored(&self, id: &str, unqueued: bool) -> Result<Option<Layout>, StatusCode> {
+        let db = self.database.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+        if unqueued {
+            db.lookup(id).await
+        } else {
+            db.allocation(id, None).await
+        }
+        .map(|row| row.map(|r| r.layout))
+        .map_err(|_| UNAVAILABLE)
+    }
     async fn assign(
         &self,
         id: &str,
@@ -189,9 +244,9 @@ impl RouterState {
         path: &'static str,
         bytes: Bytes,
     ) -> Result<(Arc<Process>, Value), StatusCode> {
-        let (node, bytes) = {
-            let mut pool = self.pool.lock().await;
-            let bytes = if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
+        let bytes = {
+            let pool = lock(&self.pool);
+            if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
                 // An omitted layout means the original room, even if that
                 // process is gone. Decode before rewriting to reject duplicate keys.
                 let supplied = if path == "/v1/grants" {
@@ -218,9 +273,9 @@ impl RouterState {
                 }
             } else {
                 bytes
-            };
-            (pool.reserve(id, seats).await?, bytes)
+            }
         };
+        let node = scheduler::reserve(&self.pool, id, seats).await?;
         let reply = rpc(node.port, &node.key, path, Some(bytes), Some(&node)).await;
         let (code, mut value) = reply.unwrap_or((UNAVAILABLE, Value::Null));
         let field = if path == "/v1/grants" {
@@ -233,7 +288,7 @@ impl RouterState {
             object.remove("managedLayout");
         }
         let valid = code == StatusCode::OK && layout.is_some() == self.health["room"].is_object();
-        self.pool.lock().await.settle(id, &node, valid, layout);
+        lock(&self.pool).settle(id, &node, valid, layout);
         if !valid {
             return Err(if code.is_success() { UNAVAILABLE } else { code });
         }
@@ -264,9 +319,8 @@ async fn operator(s: &Service, request: Request, limit: usize) -> Result<Bytes, 
 }
 async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     operator(&s, request, 0).await?;
-    let mut pool = s.pool.lock().await;
-    pool.refresh().await;
-    Ok(Json(pool.report()))
+    scheduler::refresh(&s.pool).await;
+    Ok(Json(lock(&s.pool).report()))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -276,13 +330,14 @@ struct Count {
 async fn scale(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     let bytes = operator(&s, request, 128).await?;
     let Count { nodes } = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let mut pool = s.pool.lock().await;
-    if !(1..=usize::from(pool.options.max_nodes)).contains(&nodes) {
+    if !(1..=usize::from(lock(&s.pool).options.max_nodes)).contains(&nodes) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    pool.refresh().await;
-    pool.resize(nodes).await.map_err(|_| UNAVAILABLE)?;
-    Ok(Json(pool.report()))
+    scheduler::refresh(&s.pool).await;
+    scheduler::resize(&s.pool, nodes)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(Json(lock(&s.pool).report()))
 }
 async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     let path = if request.uri().path() == "/v1/grants" {
@@ -335,10 +390,8 @@ async fn exchange(State(s): State<Service>, request: Request) -> Result<Json<Val
     }
     Ok(Json(result))
 }
-async fn route(s: &Service, ws: &mut WebSocket) -> Admission {
-    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
-        return Err("INVALID_JOIN");
-    };
+async fn route(s: &Service, ws: &mut WebSocket, mut wait: capacity::Wait) -> Admission {
+    let text = wait.join(ws).await?;
     let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
     if !valid_id(&join.room_id)
         || join.game != s.health["game"]
@@ -357,6 +410,12 @@ async fn route(s: &Service, ws: &mut WebSocket) -> Admission {
                 "INVALID_TICKET"
             }
         })?;
+    let _permit = s
+        .permits
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| "ROOM_UNAVAILABLE")?;
+    drop(wait);
     relay_checked(
         ws,
         &format!("127.0.0.1:{}", node.port),
@@ -372,14 +431,16 @@ async fn socket(State(s): State<Service>, headers: HeaderMap, ws: WebSocketUpgra
     if !same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(permit) = s.permits.clone().try_acquire_owned() else {
+    // As on a node, a socket waits outside the fleet's connections until it
+    // has a route; the node it reaches verifies a warm route's credential.
+    if s.permits.available_permits() == 0 {
         return UNAVAILABLE.into_response();
-    };
+    }
     ws.max_frame_size(CAP)
         .max_message_size(CAP)
         .on_upgrade(move |mut socket| async move {
-            let _permit = permit;
-            if let Err(code) = route(&s, &mut socket).await {
+            let wait = s.waiting.enter();
+            if let Err(code) = route(&s, &mut socket, wait).await {
                 let _ = send(&mut socket, error(code)).await;
             }
             let _ = timeout(DEADLINE, socket.close()).await;
@@ -412,35 +473,41 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let port = listener.local_addr()?.port();
     let desired = usize::from(options.nodes);
     let limit = usize::from(options.max_nodes) * capacity::SOCKET_LIMIT;
+    let waiting = capacity::Waiting::new(usize::from(options.max_nodes) * capacity::WAITING_LIMIT);
     let assets = crate::project::assets(&root)?;
-    let mut pool = Pool {
-        root,
-        options,
+    // Install the schema once before any child starts, so children never race
+    // each other through first-boot DDL.
+    let database = match std::env::var("EGS_DATABASE_URL") {
+        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
+        Err(_) => None,
+    };
+    let pool = std::sync::Mutex::new(Pool {
+        root: Arc::new(root),
+        options: Arc::new(options),
+        starting: false,
+        rounds: 0,
         nodes: vec![],
         routes: HashMap::new(),
         desired,
         last_change: Instant::now(),
         spare_since: None,
         build: Value::Null,
-    };
-    pool.resize(desired).await?;
-    let first = &pool.nodes[0].sample;
+    });
+    scheduler::resize(&pool, desired).await?;
+    let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
     }
-    let database = match std::env::var("EGS_DATABASE_URL") {
-        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
-        Err(_) => None,
-    };
     let s = Arc::new(RouterState {
         database,
-        pool: Mutex::new(pool),
+        pool,
         port,
         admin,
         secret,
         health,
         permits: Arc::new(Semaphore::new(limit)),
+        waiting,
         assets,
     });
     let router = Router::new()
@@ -463,9 +530,8 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let maintenance = async {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let mut pool = s.pool.lock().await;
-            pool.refresh().await;
-            if let Err(err) = pool.reconcile().await {
+            scheduler::refresh(&s.pool).await;
+            if let Err(err) = scheduler::reconcile(&s.pool).await {
                 eprintln!("Fleet resize deferred: {err}");
             }
         }
@@ -475,10 +541,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         _=maintenance=>Ok(()),
         _=stop_signal()=>Ok(()),
     };
-    let processes: Vec<_> = s
-        .pool
-        .lock()
-        .await
+    let processes: Vec<_> = lock(&s.pool)
         .nodes
         .iter()
         .map(|n| n.process.clone())

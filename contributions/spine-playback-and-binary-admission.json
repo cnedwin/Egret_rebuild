@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {"path": "packages/spine/test/binary-admission.test.mjs", "originRole": "First-party Node tests pairing JSON and binary Spine skeletons: draw orders, sequences, clipping polygons and non-finite numbers admitted or refused alike, and the Core members the binary admission follows; independently authored with AI assistance; Apache-2.0. Original programmatic data, not Editor exports.", "criticalComment": true},
+    {"path": "packages/spine/test/binary-draw-order.test.mjs", "originRole": "First-party Node test running the binary draw-order and expansion refusals in a child process with a 128 MiB heap and a deadline; independently authored with AI assistance; Apache-2.0.", "criticalComment": true},
+    {"path": "packages/spine/test/binary-draw-order-child.mjs", "originRole": "First-party bounded child of the binary draw-order test: binary twins of the JSON draw-order refusals and lists their bytes do not pay for, through the public SDK; independently authored with AI assistance; Apache-2.0. Original programmatic data, not Editor exports.", "criticalComment": true}
+  ],
+  "documents": []
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing no longer saves keys it reads from the environment",
+    "body": "A provider key that Wing takes from an environment variable such as `OPENAI_API_KEY` is used but no longer written into `providers.local.json` when other settings are saved, and the provider status says where the key in use comes from (`keySource`). Wing does not rewrite an existing key file on upgrade: a key an earlier version saved this way is removed with 清空 on the provider's card in AI Center, after which the environment variable's key is used again."
+  },
+  "zh": {
+    "title": "Wing 不再保存从环境变量读取的密钥",
+    "body": "Wing 从 `OPENAI_API_KEY` 等环境变量读取的服务密钥照常使用，但保存其他设置时不再写入 `providers.local.json`；服务状态中的 `keySource` 说明当前使用的密钥来自哪里。升级时 Wing 不会改写已有的密钥文件：早先版本这样保存下来的密钥，可以在「AI 模型中心」里该服务的卡片上点\"清空\"移除，之后重新使用环境变量中的密钥。"
+  }
+}

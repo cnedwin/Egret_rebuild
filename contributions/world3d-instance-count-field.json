@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/types/world3d-instance-count.ts",
+      "originRole": "First-party strict TypeScript consumer of InstancedMesh3D.count as a plain field that a subclass may declare again, with one refused misuse; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/world3d-instance-count.json",
+      "originRole": "First-party compiler configuration of the strict consumer of InstancedMesh3D.count; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,35 @@
+---
+id: pick-budget
+title: The node budget and the cost of a pointer or hover pick
+applies: [engine, web]
+triggers: [inputMaxNodes, maxNodes, BrowserGameOptions.inputMaxNodes, HIT_TEST_TREE_LIMIT, POINTER_INPUT_CALLBACK_FAILED, HOVER_INPUT_CALLBACK_FAILED, "hit test cost", "pick cost", "slow pointer move", "tap is slow on a big stage", "too many nodes for input", "pick over the budget", "input stops on a big stage", "命中测试", "点击检测太慢", "节点太多 点击", "触摸检测卡顿"]
+local: [canvas]
+baseline: 7.3.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/multi-pointer-input.md, line: 40, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/multi-pointer-input.md, line: 42, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/pointer-hover.md, line: 90, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 130, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+engine: 093a56e39dc54e738627897bf4553b584a942a88
+---
+
+# The node budget and the cost of a pointer or hover pick
+
+A pick admits the whole current stage first, hidden nodes included, so its cost follows the size of the stage. Measured through the public SDK under Node 26.7.0 on an Apple M4 Pro in December 2026, on a stage whose every node is visible and touchable, the median pick took about 13 ms for 4,096 nodes, 55 ms for 16,384 and 228 ms for 65,536: about 3.5 microseconds a node. Phones and slower machines take longer; they were not measured.
+
+`maxNodes` bounds that work. Without it a pick admits every stage a frame can draw, 65,536 nodes. Since 7.3 a pick over the budget refuses only that sample with `HIT_TEST_TREE_LIMIT`, told as `POINTER_INPUT_CALLBACK_FAILED` or `HOVER_INPUT_CALLBACK_FAILED` with the refusal as its `cause`: a down admits no contact, a contact whose move or end cannot be routed is cancelled with reason `error`, a hovering pointer leaves what it hovers, and the input stays `active`.
+
+```js
+import { createBrowserGame } from '@egret/engine/web/game';
+
+const game = await createBrowserGame({ canvas, width: 960, height: 540, hover: true, inputMaxNodes: 4096 });
+```
+
+Rules:
+
+- A game that picks on every movement, on a stage near 65,536 nodes, lowers the budget. `inputMaxNodes` of `createBrowserGame`, a whole number from 1 to 65,536, is the `maxNodes` of both its pointer and its hover input. Inputs made by hand take `maxNodes`: `createPointerInput`, `createBrowserPointerInput`, `createHoverInput` and `createBrowserHoverInput`.
+- `play()` and `play3d()` take the same budget and give it to the browser game they make: `PlayOptions.inputMaxNodes`, `Play3DOptions.inputMaxNodes` and `Play3DAttachedOptions.inputMaxNodes`, checked before the page is touched.
+- Hidden nodes count too: take what is out of play off the stage rather than hiding it.
+- The browser adapters report a refused event and keep listening: the pointer adapter through the Engine's diagnostics as `POINTER_INPUT_HOST_FAILED`, the hover adapter through `onError`, once until a sample is accepted again.
+
+`knowledge-base/en/docs/multi-pointer-input.md` and `knowledge-base/en/docs/pointer-hover.md` give the whole rules.

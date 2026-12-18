@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "InstancedMesh3D draws at most its capacity",
+    "body": "A draw of an `InstancedMesh3D`, its culling bounds, picking and a saved scene now take `count` as a whole number from 0 to `capacity`: a larger value, `Infinity` included, as `capacity`, a fraction as its whole part, and a negative value or `NaN` as 0. `count` itself stays a plain field that keeps what is written, as in 7.2, so a subclass may still declare it. Before, a count above capacity made both renderers draw more instances than the instance buffer held, which loses the whole frame on WebGPU, gave the mesh non-finite bounds, and was refused by the runtime SDK's native World3D frame encoder; that encoder now draws the capacity as the browsers do. Both renderers size the instance upload and the draw by one number, which also stops at the last row of an `instanceColors` array a caller assigns shorter than `count` rows; the native encoder, which refused such a frame, now draws the same rows, and the bounds, picking and a saved scene count them too."
+  },
+  "zh": {
+    "title": "InstancedMesh3D 最多绘制容量个实例",
+    "body": "绘制 `InstancedMesh3D`、计算它的裁剪包围体、拾取以及保存场景时，现在都把 `count` 当作 0 到 `capacity` 之间的整数：更大的值（包括 `Infinity`）按 `capacity` 计，小数取整数部分，负数或 `NaN` 按 0 计。`count` 本身仍和 7.2 一样是普通字段，写入什么就保存什么，子类也仍可以重新声明它。以前 count 超过容量时，两个渲染器绘制的实例数都多于实例缓冲区的容量，在 WebGPU 上会丢失整帧，网格的包围体也会变成非有限值，运行时 SDK 的原生 World3D 帧编码器则直接拒绝；现在这个编码器也像浏览器一样绘制容量个实例。两个渲染器按同一个数上传实例并绘制，调用方赋给 `instanceColors` 的数组不足 `count` 行时，这个数只计到数组的最后一行；原生编码器以前拒绝这样的帧，现在绘制同样的行，包围体、拾取和保存场景也按这些行计算。"
+  }
+}

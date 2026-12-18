@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "World3D depth flags mean the same on both backends",
+    "body": "A material with `depthTest: false` now neither tests nor writes depth where it is drawn on WebGPU, as on WebGL2; before, WebGPU still wrote its depth, so later draws could be hidden behind it. Shadow maps now ignore the flag on WebGL2, as on WebGPU: before, WebGL2 switched the depth test off for such a caster in the shadow pass, which kept it from casting its shadow. Both changes are backend-specific: WebGPU colour and depth passes, and the WebGL2 shadow pass."
+  },
+  "zh": {
+    "title": "World3D 的深度标志在两个后端含义相同",
+    "body": "`depthTest: false` 的材质在 WebGPU 上绘制时现在既不做深度测试也不写入深度，与 WebGL2 一致；以前 WebGPU 仍写入它的深度，之后的绘制可能被它遮住。WebGL2 的阴影贴图现在与 WebGPU 一样忽略这个标志：以前 WebGL2 在阴影通道中为这样的投射者关闭深度测试，使它投射不出阴影。两处修改各属于一个后端：WebGPU 的颜色与深度通道，以及 WebGL2 的阴影通道。"
+  }
+}

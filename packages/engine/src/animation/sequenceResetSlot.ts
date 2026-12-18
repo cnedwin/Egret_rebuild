@@ -19,6 +19,7 @@ import {
   pauseSequenceForReplacement,
   requireResetController,
   requireSequencePreserveSource,
+  sequenceCommandsWaiting,
   stageSequencePreserve
 } from './sequenceController.js';
 import type {
@@ -217,11 +218,18 @@ export function createSequenceResetSlot(
           idle();
           current();
           if (state !== 'ready' || !next) throw fault('NOT_READY');
+          let waiting: EgretError | undefined;
           busy = true;
           try {
             topology();
             const revision = requireResetController(active.controller, port, active.bitmap);
             if (preserve) requireSequencePreserveSource(active.controller, port, active.bitmap);
+            // The pause of a running predecessor cannot overtake its queued commands, which apply at the next clock
+            // tick. Nothing has changed yet, so the ticket stays ready for a capture after that tick.
+            if (sequenceCommandsWaiting(active.controller, port, active.bitmap)) {
+              waiting = fault('CONTROLLER_PENDING');
+              throw waiting;
+            }
             const running = active.controller.getStatus().state === 'running';
             const transition = {
               controller: active.controller,
@@ -251,6 +259,7 @@ export function createSequenceResetSlot(
             state = 'prepared';
             return frame;
           } catch (cause) {
+            if (cause === waiting) throw cause;
             const failure = fail(cause);
             // Cancellation during pause delivery ran before the slot could record the rollback.
             restore();

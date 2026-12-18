@@ -100,6 +100,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `ASSET_SIGNAL_FAILED` | The signal of the asset manager failed. The cause is in cause. |
 | `ASSET_TYPE_INVALID` | The type given to the asset manager is not valid. |
 | `ASSET_TYPE_MISMATCH` | The type given to the asset manager does not match. |
+| `ASSET_TYPE_UNREGISTERED` | This type of asset was unregistered and is not registered again. Create a new type with createAssetType for a new provider. |
 | `ASSET_VALUE_INVALID` | The value given to the asset manager is not valid. |
 
 ### ASSET_BUNDLE
@@ -845,6 +846,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 
 | Code | Meaning |
 | --- | --- |
+| `SAVE_STORE_CONFLICT` | Another page stored a save since this store last read the key, so this save was not written over it. Make the save store again to read the other save, or give the store a merge function. |
 | `SAVE_STORE_OPTIONS_INVALID` | The options given to the save store are not valid: one is missing, of the wrong type or out of range. |
 
 ### SCOPE
@@ -877,6 +879,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `SEQUENCE_RESET_CANCELLED` | A sequence reset slot was cancelled. |
 | `SEQUENCE_RESET_CLEANUP_FAILED` | Cleaning up a sequence reset slot failed. Each cause is in cleanupErrors. |
 | `SEQUENCE_RESET_CONTROLLER_CHANGED` | The controller of a sequence reset slot changed while a request was on its way. |
+| `SEQUENCE_RESET_CONTROLLER_PENDING` | The controller that a sequence reset slot would pause still has a command waiting for the next tick. Capture again after that tick. |
 | `SEQUENCE_RESET_DISPOSED` | A sequence reset slot was disposed and takes nothing more. |
 | `SEQUENCE_RESET_INITIAL_INVALID` | The initial given to a sequence reset slot is not valid. |
 | `SEQUENCE_RESET_LOADER_INVALID` | The loader given to a sequence reset slot is not valid. |

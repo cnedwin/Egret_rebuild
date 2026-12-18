@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/durable-file.mjs",
+      "originRole": "First-party Wing. One helper for the settings and records Wing keeps: an exclusive flushed temporary file in the same folder, a rename retried while Windows holds the target, a flush of the folder on POSIX, one readable generation kept as .bak, unreadable bytes kept under a .corrupt- name and reported, and read errors thrown rather than read as defaults. Design from the repository's durable-writes research, which read write-file-atomic 8.0.0 (github.com/npm/write-file-atomic), atomically 2.1.1 (github.com/fabiospampinato/atomically), Visual Studio Code's pfs.ts and libuv's fs.c for behaviour only on 2026-12-18; no code was copied. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/durable-file.test.mjs",
+      "originRole": "First-party Wing tests of the durable-file helper: a failure at every file call of a write, a process killed at every step, a damaged file restored from its backup or kept aside, repeated busy reads, interleaved updates, the flush order and file permissions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/durable-writes.test.mjs",
+      "originRole": "First-party Wing test that refuses a new direct file write under Wing/server/ beyond a stated allowance per module, each with its reason, and checks that the settings, records and game documents are written through the durable-file helper. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/settings-durability.test.mjs",
+      "originRole": "First-party Wing tests of settings and records Wing cannot read: a cut-short workspace list kept aside or restored from its previous version, a failed read inside a read-modify-write, two processes changing the list at once, a cut-short provider file, unreadable pins and a damaged project manifest, and the notices the hub receives. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-durable-settings.json",
+      "originRole": "First-party changelog entry for Wing's durable settings and records; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/commit-store-home.test.mjs",
+      "originRole": "First-party Wing test that the commit records of a project are kept in Wing's home: under EGRET_WING_HOME when it is set and under ~/.egret-wing otherwise, through a read in the calling thread and a commit in the module's worker. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-commit-store-home.json",
+      "originRole": "First-party changelog entry for Wing's commit records following its home; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/workspace/recycle-bin.mjs",
+      "originRole": "First-party Wing recycle bin: each step of a delete and a restore recorded in trash.json before it is taken, a detach rename beside the project that refuses a held file with nothing changed, a cross-volume copy in a worker, recovery from records and folders alone, adoption of entries without a readable record, and expiry at the earliest a day after an entry was first seen expired. Design from the repository's durable-writes research (recycle bin version 2). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/recycle-copy.mjs",
+      "originRole": "First-party Wing worker that copies a project to the recycle bin's volume under a partial name of its own, compares the two trees by name, kind, size and SHA-256, flushes the copy, renames it into place and compares it again. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/recycle-bin.test.mjs",
+      "originRole": "First-party Wing tests of the recycle bin: a delete and a restore stopped before every file call, a bin on another volume, a failing copy, a held file, a record that cannot be written, entries without a readable record, a clock set a year ahead, and recovery run twice or by two managers. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-recycle-bin-recovery.json",
+      "originRole": "First-party changelog entry for Wing's recoverable recycle bin; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-home.mjs",
+      "originRole": "First-party Wing test helper that points EGRET_WING_HOME at a temporary folder for a test file and removes the folder after its last test, so the commit records and engine versions tests write never reach the Wing home of the person running them. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/provider-keys.test.mjs",
+      "originRole": "First-party Wing tests that a provider key read from the environment is used and never written into providers.local.json, that an existing key file is not rewritten on its own, and that a passed test of an environment key survives other saves. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-environment-keys.json",
+      "originRole": "First-party changelog entry for Wing's environment keys staying out of the key file; Apache-2.0."
+    }
+  ]
+}
