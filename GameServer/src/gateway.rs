@@ -452,6 +452,7 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     }
     let (output, mut rx) = room::output::channel();
     let connection = rand::random();
+    let (grant, mut granted) = tokio::sync::oneshot::channel::<room::Grant>();
     let inbox = app
         .hub
         .enter(
@@ -461,10 +462,17 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                 connection,
                 seat,
                 output,
+                grant,
             },
         )
         .await
         .ok_or("ROOM_UNAVAILABLE")?;
+    // Read commands only after the room accepted the join, and only while
+    // holding credit of this seat. Without credit the socket is not read, so
+    // TCP holds the sender back while views and receipts keep flowing.
+    let mut waiting = true;
+    let mut credit: Option<Arc<tokio::sync::Semaphore>> = None;
+    let mut permit = None;
     let result=async{
         loop {
             tokio::select!{
@@ -474,10 +482,18 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                     send(ws,value).await?;
                     if last{return Ok(())}
                 }
-                message=ws.next()=>match message{
+                reply=&mut granted, if waiting=>{
+                    waiting=false;
+                    credit=reply.ok().map(|g|g.credit);
+                }
+                acquired=async{credit.clone()?.acquire_owned().await.ok()}, if credit.is_some() && permit.is_none()=>{
+                    permit=Some(acquired.ok_or("ROOM_UNAVAILABLE")?);
+                }
+                message=ws.next(), if permit.is_some()=>match message{
                     Some(Ok(Ws::Text(s)))=>{
                         let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
-                        inbox.try_send(Message::Input(connection,input)).map_err(|_|"ROOM_UNAVAILABLE")?;
+                        let credit=permit.take().ok_or("ROOM_UNAVAILABLE")?;
+                        inbox.input.send(Message::Input(connection,input,credit)).await.map_err(|_|"ROOM_UNAVAILABLE")?;
                     },
                     Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
                     Some(Ok(Ws::Binary(_)))=>return Err("INVALID_COMMAND"),
@@ -486,7 +502,14 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             }
         }
     }.await;
-    let _ = inbox.try_send(Message::Leave(connection));
+    // The leave follows this session's commands in the same queue. A join the
+    // room has not answered yet is awaited, so its leave cannot overtake it.
+    if waiting {
+        credit = granted.await.ok().map(|g| g.credit);
+    }
+    if credit.is_some() {
+        let _ = inbox.input.send(Message::Leave(connection)).await;
+    }
     result
 }
 

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One bounded inbox owns a room. No network writer can block its next transition.
+//! Two bounded queues own a room: control (joins, observers and bot decisions)
+//! and input (commands and leaves). A session reads its socket only while it
+//! holds credit for its seat, so no network writer can block the room's next
+//! transition or push another session out.
 mod input;
 pub mod output;
 use crate::{
@@ -16,7 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 pub fn milliseconds() -> u64 {
     SystemTime::now()
@@ -51,9 +54,12 @@ pub enum Message {
         connection: u128,
         seat: String,
         output: output::Output,
+        grant: oneshot::Sender<Grant>,
     },
-    Observe(tokio::sync::oneshot::Sender<Value>),
-    Input(u128, Command),
+    Observe(oneshot::Sender<Value>),
+    // The permit is credit of the sender's seat, returned once the room has
+    // answered the command.
+    Input(u128, Command, OwnedSemaphorePermit),
     Leave(u128),
     Bot {
         epoch: u64,
@@ -105,6 +111,25 @@ pub struct Hub {
 }
 
 pub const ROOM_LIMIT: usize = 64;
+// Commands in flight per player seat, shared by a seat's current and
+// replaced sessions so that reconnecting cannot multiply them.
+const PLAYER_CREDIT: usize = 8;
+// One pool for all spectators of a room. Their commands are always refused.
+const SPECTATOR_CREDIT: usize = 16;
+// Credit of 16 seats and spectators plus one leave per node socket: a
+// credited command or a leave never waits for space.
+const INPUT_SLOTS: usize = 1024;
+
+/// Sent when the room accepts a join: the seat's command credit.
+pub struct Grant {
+    pub credit: Arc<Semaphore>,
+}
+
+#[derive(Clone)]
+pub struct Inbox {
+    pub control: mpsc::Sender<Message>,
+    pub input: mpsc::Sender<Message>,
+}
 
 #[derive(Default)]
 pub struct Directory {
@@ -115,13 +140,13 @@ pub struct Directory {
 // A retiring actor stays registered while its lease is released. Only its
 // own joiners wait. Dropping the guard on cancellation also wakes them.
 pub enum Actor {
-    Live(mpsc::Sender<Message>),
+    Live(Inbox),
     Releasing(tokio::sync::watch::Receiver<()>),
 }
 impl Actor {
     fn active(&self) -> bool {
         match self {
-            Self::Live(tx) => !tx.is_closed(),
+            Self::Live(inbox) => !inbox.control.is_closed(),
             Self::Releasing(done) => done.has_changed().is_ok(),
         }
     }
@@ -144,7 +169,10 @@ impl Hub {
             .actors
             .values()
             .map(|actor| match actor {
-                Actor::Live(tx) => tx.max_capacity() - tx.capacity(),
+                Actor::Live(Inbox { control, input }) => {
+                    control.max_capacity() - control.capacity() + input.max_capacity()
+                        - input.capacity()
+                }
                 Actor::Releasing(_) => 0,
             })
             .sum();
@@ -160,7 +188,7 @@ impl Hub {
             registry.actors.retain(|_, actor| actor.active());
         }
         !registry.draining && registry.actors.len() < ROOM_LIMIT
-            || matches!(registry.actors.get(id), Some(Actor::Live(tx)) if !tx.is_closed())
+            || matches!(registry.actors.get(id), Some(Actor::Live(inbox)) if !inbox.control.is_closed())
     }
 
     pub async fn enter(
@@ -168,7 +196,7 @@ impl Hub {
         id: &str,
         settings: Settings,
         join: Message,
-    ) -> Option<mpsc::Sender<Message>> {
+    ) -> Option<Inbox> {
         loop {
             let mut registry = self.actors.lock().await;
             let Directory {
@@ -177,9 +205,9 @@ impl Hub {
             } = &mut *registry;
             rooms.retain(|_, actor| actor.active());
             match rooms.get(id) {
-                Some(Actor::Live(tx)) => {
-                    tx.try_send(join).ok()?;
-                    return Some(tx.clone());
+                Some(Actor::Live(inbox)) => {
+                    inbox.control.try_send(join).ok()?;
+                    return Some(inbox.clone());
                 }
                 Some(Actor::Releasing(done)) => {
                     let mut done = done.clone();
@@ -190,18 +218,20 @@ impl Hub {
                     if *draining || rooms.len() >= ROOM_LIMIT {
                         return None;
                     }
-                    let (tx, rx) = mpsc::channel(128);
-                    tx.try_send(join).ok()?;
-                    rooms.insert(id.into(), Actor::Live(tx.clone()));
+                    let (control, rx) = mpsc::channel(128);
+                    let (input, inputs) = mpsc::channel(INPUT_SLOTS);
+                    control.try_send(join).ok()?;
+                    let inbox = Inbox { control, input };
+                    rooms.insert(id.into(), Actor::Live(inbox.clone()));
                     let hub = self.clone();
                     let name = id.to_owned();
-                    let inbox = tx.clone();
+                    let bots = inbox.control.clone();
                     tokio::spawn(async move {
-                        if let Err(e) = run(hub, &name, settings, inbox, rx).await {
+                        if let Err(e) = run(hub, &name, settings, bots, (rx, inputs)).await {
                             eprintln!("Room {name} suspended: {e}");
                         }
                     });
-                    return Some(tx);
+                    return Some(inbox);
                 }
             }
         }
@@ -210,10 +240,10 @@ impl Hub {
     async fn retire(
         &self,
         id: &str,
-        rx: &mpsc::Receiver<Message>,
+        (rx, inputs): &Queues,
     ) -> Option<tokio::sync::watch::Sender<()>> {
         let mut rooms = self.actors.lock().await;
-        if !rx.is_empty() {
+        if !rx.is_empty() || !inputs.is_empty() {
             return None;
         }
         let (guard, done) = tokio::sync::watch::channel(());
@@ -235,7 +265,9 @@ struct Room<'a> {
     sessions: HashMap<u128, Session>,
     vacant: HashMap<String, Instant>,
     refusals: BTreeMap<String, (String, Value)>,
+    credits: HashMap<String, Arc<Semaphore>>,
 }
+type Queues = (mpsc::Receiver<Message>, mpsc::Receiver<Message>);
 impl Room<'_> {
     fn send(&mut self, id: u128, event: Value) {
         self.deliver(id, event, false);
@@ -635,7 +667,24 @@ impl Room<'_> {
                 connection,
                 seat,
                 output,
-            } => self.join(connection, seat, output).await?,
+                grant,
+            } => {
+                self.join(connection, seat.clone(), output).await?;
+                // Only an accepted session gets credit to send commands.
+                if self.sessions.contains_key(&connection) {
+                    let size = if seat == "spectator" {
+                        SPECTATOR_CREDIT
+                    } else {
+                        PLAYER_CREDIT
+                    };
+                    let credit = self
+                        .credits
+                        .entry(seat)
+                        .or_insert_with(|| Arc::new(Semaphore::new(size)))
+                        .clone();
+                    let _ = grant.send(Grant { credit });
+                }
+            }
             Message::Observe(reply) => {
                 if !reply.is_closed() {
                     let view = if self.view_fits("spectator")? {
@@ -646,7 +695,7 @@ impl Room<'_> {
                     let _ = reply.send(view);
                 }
             }
-            Message::Input(id, input) => self.command(id, input).await?,
+            Message::Input(id, input, _credit) => self.command(id, input).await?,
             Message::Leave(id) => self.leave(id),
             Message::Bot {
                 epoch,
@@ -707,7 +756,7 @@ async fn run(
     id: &str,
     settings: Settings,
     inbox: mpsc::Sender<Message>,
-    mut rx: mpsc::Receiver<Message>,
+    mut queues: Queues,
 ) -> Result<()> {
     let (epoch, seq, saved, refusals) = if let Some(db) = &hub.database {
         let lease = db
@@ -757,6 +806,7 @@ async fn run(
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals,
+        credits: HashMap::new(),
     };
     if seq == 0 {
         ensure!(
@@ -821,7 +871,8 @@ async fn run(
             });
         }
         tokio::select! {
-            Some(msg)=rx.recv()=>room.dispatch(msg).await?,
+            Some(msg)=queues.0.recv()=>room.dispatch(msg).await?,
+            Some(msg)=queues.1.recv()=>room.dispatch(msg).await?,
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{
                 if !room.sessions.is_empty(){active=Instant::now();}
@@ -830,7 +881,7 @@ async fn run(
                 let completed=hub.database.is_some() && room.sessions.is_empty()
                     && room.snapshot.frame.as_ref().is_some_and(|f|f.views["spectator"]["phase"]=="finished");
                 if (completed || active.elapsed()>Duration::from_secs(120))
-                    && let Some(guard)=hub.retire(id,&rx).await {
+                    && let Some(guard)=hub.retire(id,&queues).await {
                     if let Some(db)=&hub.database {db.release(id,epoch).await?;}
                     drop(guard);
                     return Ok(());
@@ -853,12 +904,16 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
         recordings: None,
         actors: Mutex::default(),
     });
-    let (old, mut rx) = mpsc::channel(2);
-    hub.actors
-        .lock()
-        .await
-        .actors
-        .insert("idle".into(), Actor::Live(old.clone()));
+    let (old, rx) = mpsc::channel(2);
+    let (input, inputs) = mpsc::channel(2);
+    let mut queues = (rx, inputs);
+    hub.actors.lock().await.actors.insert(
+        "idle".into(),
+        Actor::Live(Inbox {
+            control: old.clone(),
+            input,
+        }),
+    );
     let join = || {
         let (output, reader) = output::channel();
         (
@@ -866,6 +921,7 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
                 connection: 1,
                 seat: "p1".into(),
                 output,
+                grant: oneshot::channel().0,
             },
             reader,
         )
@@ -874,16 +930,16 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
     hub.enter("idle", hub.settings.clone(), pending)
         .await
         .unwrap();
-    assert!(hub.retire("idle", &rx).await.is_none());
-    assert!(matches!(rx.try_recv(), Ok(Message::Join { .. })));
-    let guard = hub.retire("idle", &rx).await.unwrap();
+    assert!(hub.retire("idle", &queues).await.is_none());
+    assert!(matches!(queues.0.try_recv(), Ok(Message::Join { .. })));
+    let guard = hub.retire("idle", &queues).await.unwrap();
     let (message, mut reader) = join();
     let mut admission = Box::pin(hub.enter("idle", hub.settings.clone(), message));
     assert!(futures_util::poll!(&mut admission).is_pending());
-    assert!(rx.is_empty());
+    assert!(queues.0.is_empty());
     drop(guard);
     let next = admission.await.unwrap();
-    assert!(!next.same_channel(&old));
+    assert!(!next.control.same_channel(&old));
     assert_eq!(reader.recv().await.unwrap()["type"], "view");
     Ok(())
 }
@@ -920,6 +976,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals: BTreeMap::new(),
+        credits: HashMap::new(),
     };
     for (seat, action) in [("system", "init"), ("p1", "start")] {
         let input = Input::new(seat, action, json!({}));

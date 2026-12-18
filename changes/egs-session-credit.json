@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "One EGS connection can no longer push other players out of a room",
+    "body": "Joins, observers and bot decisions now use a control queue separate from player commands. A connection receives command credit for its seat when the room accepts its join: up to eight commands in flight per player seat and sixteen for all spectators. Beyond that the server stops reading that connection until earlier commands are answered. A connection that sends too fast no longer fills the shared queue, disconnects honest players with `ROOM_UNAVAILABLE` or blocks their rejoins. The wire protocol is unchanged."
+  },
+  "zh": {
+    "title": "单条 EGS 连接不再能把其他玩家挤出房间",
+    "body": "加入、观察和机器人决策改用独立于玩家命令的控制队列。房间接受连接的加入请求时为其席位授予命令额度：每个玩家席位最多同时八条命令，全部观众共用十六条。超出后服务端暂停读取该连接，直到先前的命令得到回执。发送过快的连接不再占满共享队列，不再使正常玩家以 `ROOM_UNAVAILABLE` 断开或无法重新加入。通信协议不变。"
+  }
+}
