@@ -255,6 +255,14 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 
 `tests/web/play-touch-removed-unit.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/playTouch.js`。它用测试自有的 game 驱动 `createPlayTouch`：精灵是真实 Engine Stage 上由公开 SDK 构造的真实 Sprite，指针事件是普通对象，测试自有的 port 按顺序记录按下与松开的键以及摇杆位置。它说明按钮或固定摇杆被移除或结束时，无论是否有手指按着，都先经 port 松开键或摇杆再绘制，结束后不再被写入；不在舞台上的控件不接新的触摸。它不增加产品导出、加载钩子或拦截，也不在其他地方授予私有导入。它确立的是该模块的释放顺序，而不是浏览器输入：`examples/play/verify-touch-removed.mjs` 通过公开的 `play()` 和 Chromium 协议触摸检查同样的移除。
 
+## Play 图片与音效单元
+
+`tests/web/play-image-lease.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/BrowserPlay.js`，用于 `play()` 与运行时 SDK 宿主共用的 `createPlaySession`。它在真实的 `createBrowserGame` 上运行 Play 会话，使用测试自有的 GL port，由测试像宿主那样逐帧推进；图片由本地服务器提供，由测试自有的页面替身解码，做法与 `tests/web/browser-game.test.mjs` 中的游戏纹理用例相同。它根据服务器收到的请求次数，说明 `game.image` 给出的精灵何时放开其图片的纹理。它不观察浏览器自身的 fetch 缓存，也不观察 GPU 纹理。
+
+`tests/web/play-sfx-loop-unit.test.mjs` 是带标签的 UNIT。只有该文件可以导入构建后的私有 `packages/engine/dist/web/play/playAudio.js`。它在真实 Engine 的 scope 中驱动 `createPlayAudio`，使用测试自有的混音器：混音器在测试指定的时刻生成每个声音，并记录被要求播放的声部。它说明在音效生成之前请求的循环，会在音效生成后按那一刻的音量、音高和声像开始，游戏暂停期间保持暂停，停止或重新开始之后不再启动。它确立的是对混音器提出的请求，而不是浏览器实际播放的声音。
+
+这两个文件都不增加产品导出、加载钩子或拦截，也不在其他地方授予私有导入。
+
 ## 着色器变体普查单元
 
 `tools/shader-variants/sources.mjs` 是唯一导入构建后私有着色器生成器的模块，并且只导入以下文件：

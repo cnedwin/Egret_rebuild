@@ -255,6 +255,14 @@ When keeping an authorized phone awake is part of the task, hold one bounded USB
 
 `tests/web/play-touch-removed-unit.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/playTouch.js`. It drives `createPlayTouch` with a test-owned game whose sprites are genuine public Sprites on a genuine Engine Stage, plain pointer-event objects, and a test-owned port that records, in order, the keys held and let go and the places of the stick. It states that a button or fixed stick removed or ended, with a finger on it or not, lets its key or stick go through the port before it draws and is not written to once it has ended, and that a control off the stage takes no fresh touch. It adds no product export, loader hook or interception, and grants no private import elsewhere. It establishes the module's release order, not browser input: `examples/play/verify-touch-removed.mjs` checks the same removals through the public `play()` with Chromium protocol touches.
 
+## Play picture and sound units
+
+`tests/web/play-image-lease.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/BrowserPlay.js`, for `createPlaySession`, which `play()` and the runtime SDK hosts share. It runs a Play session on a genuine `createBrowserGame` with test-owned GL ports, pumped by the test as a host pumps one; a local server gives the picture and a test-owned page stand-in decodes it, as the game texture cases of `tests/web/browser-game.test.mjs` do. It states, from the count of the server's requests, when the sprite that `game.image` gives lets go of the texture of its picture. It observes neither the browser's own fetch cache nor GPU textures.
+
+`tests/web/play-sfx-loop-unit.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/playAudio.js`. It drives `createPlayAudio` in a genuine Engine's scope with a test-owned mixer that makes each sound when the test says and records the voices it is asked to play. It states that a loop asked for before its effect is made starts once the effect is made, with the volume, pitch and pan of that moment, stays held while the game is paused, and does not start after a stop or a restart. It establishes what is asked of the mixer, not what a browser plays.
+
+Neither file adds a product export, loader hook or interception, and neither grants a private import elsewhere.
+
 ## Shader variant census units
 
 `tools/shader-variants/sources.mjs` is the only module that imports the built private shader generators, and it imports exactly these files:
