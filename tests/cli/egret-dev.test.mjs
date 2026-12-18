@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { driver, verifyGame, loadPng } from '../../tools/verify-game.mjs';
 import { vendorGame } from '../../tools/vendor-game.mjs';
 import { main } from '../../tools/egret.mjs';
+import { safeText } from '../../tools/egret-dev.mjs';
 
 const cli = fileURLToPath(new URL('../../tools/egret.mjs', import.meta.url));
 const pw = process.env.EGRET_TEST_PLAYWRIGHT;
@@ -81,6 +82,36 @@ test('dev is checkout only, documented and refuses extra launch inputs without s
     assert.equal(reply.text.includes(process.cwd()), false);
     assert.equal(reply.text.includes('private/secret'), false);
   }
+});
+
+// Break caught: an error's text or a state string withheld because a word ends in a colon or two numbers stand either
+// side of a slash, or a host path, URL or escape let through.
+test('dev keeps ordinary text and withholds what looks like a host path, URL or escape', () => {
+  for (const text of [
+    'Failed to load resource: the server responded with a status of 404 (Not Found)',
+    'Uncaught TypeError: Cannot read properties of undefined',
+    'Score: 120',
+    'Wave 2/5',
+    'playing',
+    'x: 3',
+    'Level 3/10, saved 2026/12/18'
+  ])
+    assert.equal(safeText(text), text);
+  for (const text of [
+    'C:/private/secret',
+    'C:\\private\\secret',
+    'broken D:secret',
+    '\\\\server\\share\\game',
+    '/Users/me/game/index.html',
+    'at main (file:///Users/me/game/main.mjs:3:9)',
+    'GET http://127.0.0.1:5173/index.html',
+    'private/secret',
+    '../secret',
+    'a 1/x path',
+    'saved %2Fprivate'
+  ])
+    assert.equal(safeText(text), '[redacted]', text);
+  assert.equal(safeText('Score: ' + '9'.repeat(200)).length, 160);
 });
 
 test('game copies keep the verification driver and reject checkout-only sessions', async t => {

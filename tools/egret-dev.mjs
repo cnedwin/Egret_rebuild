@@ -200,9 +200,14 @@ function readState() {
     graphics: window.__egretDevGraphics
   };
 }
-function safeText(value) {
+/**
+ * Text from the page as a reply may carry it: at most 160 characters, and withheld whole as `[redacted]` when it looks
+ * like a host path, URL or escape: a backslash, a slash other than one between two digits (Wave 2/5), a drive letter
+ * and colon not followed by a space (C:/, D:x, but not "x: 3" or "TypeError:"), or a percent-escape.
+ */
+export function safeText(value) {
   const text = String(value).slice(0, 160);
-  return /[\\/]|[A-Za-z]:|%[0-9a-f]{2}/i.test(text) ? '[redacted]' : text;
+  return /\\|(?<!\d)\/|\/(?!\d)|\b[A-Za-z]:(?!\s)|%[0-9a-f]{2}/i.test(text) ? '[redacted]' : text;
 }
 
 async function openPage(browser, local) {
