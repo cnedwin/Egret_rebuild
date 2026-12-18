@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "World3D contact events stay paired when a listener removes a body",
+    "body": "PhysicsWorld3D tells onContactEnd exactly once for every pair told to onContactBegin, also when a contact listener removes a body during a step. The removed body's contacts end at once, and it is not reported again to onContact or onContactBegin. A listener that clears itself during a step no longer stops that step."
+  },
+  "zh": {
+    "title": "World3D 接触事件在监听器移除刚体时保持成对",
+    "body": "PhysicsWorld3D 对每个告知过 onContactBegin 的碰撞对恰好告知一次 onContactEnd，接触监听器在步进中移除刚体时也是如此。被移除刚体的接触立即结束，之后不会再报告给 onContact 或 onContactBegin。监听器在步进中清除自身，不再中断这一步。"
+  }
+}

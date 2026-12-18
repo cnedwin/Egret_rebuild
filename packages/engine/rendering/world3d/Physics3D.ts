@@ -2205,7 +2205,11 @@ export class PhysicsWorld3D {
   iterations: number;
   solverSteps: number;
   allowSleep: boolean;
-  /** Called when two bodies start or stop touching. Triggers report here too. */
+  /**
+   * Called when two bodies start or stop touching. Triggers report here too. Each beginning told is followed by
+   * exactly one end: after the step in which the two no longer touch or may no longer collide, or inside
+   * `removeBody` when either is taken out, also by a listener during a step.
+   */
   onContactBegin: ((a: RigidBody3D, b: RigidBody3D) => void) | undefined;
   onContactEnd: ((a: RigidBody3D, b: RigidBody3D) => void) | undefined;
   /**
@@ -2225,7 +2229,13 @@ export class PhysicsWorld3D {
   readonly #manifold = new Manifold();
   readonly #contacts: SolverContact[] = [];
   #contactCount = 0;
+  /** Pairs the step in progress finds touching. */
   #touching = new Map<number, [RigidBody3D, RigidBody3D]>();
+  /**
+   * Pairs that have begun and not ended: those the previous step found touching and, while a step tells its
+   * events, those it has begun. removeBody takes the pairs of a body out of both maps, so both bodies of each pair
+   * here are in the world.
+   */
   #previousTouching = new Map<number, [RigidBody3D, RigidBody3D]>();
   #accumulator = 0;
   readonly #interpolate: boolean;
@@ -2735,6 +2745,11 @@ export class PhysicsWorld3D {
       if (b) applyPivotImpulse(b, point.rb, px, py, pz, 1);
     }
   }
+  /**
+   * Take a body out of the world, with its joints. Each contact of the body that has begun ends and is told to
+   * `onContactEnd` before this returns, the bodies it touched wake, and nothing more is told about the body, also
+   * when a contact listener calls this during a step.
+   */
   removeBody(body: RigidBody3D): void {
     if (body.world !== this) return;
     for (const joint of [...this.#joints]) if (joint.bodyA === body || joint.bodyB === body) this.removeJoint(joint);
@@ -2745,7 +2760,10 @@ export class PhysicsWorld3D {
       const list = body.shape.type === 'plane' ? this.#planes : this.#sorted;
       list.splice(list.indexOf(body), 1);
     }
-    // After a step the pairs that were touching live in the previous-step map.
+    // Inside a step, a pair the step found is not told to begin once one of its bodies has left.
+    for (const [key, pair] of this.#touching) if (pair[0] === body || pair[1] === body) this.#touching.delete(key);
+    // The previous-step map holds the pairs that have begun and not ended, also while a step tells its events.
+    // Each leaves the map before its end is told, so a listener that removes a body in turn is told no end twice.
     for (const [key, pair] of this.#previousTouching) {
       if (pair[0] !== body && pair[1] !== body) continue;
       this.#previousTouching.delete(key);
@@ -2969,6 +2987,8 @@ export class PhysicsWorld3D {
           pz += (a.position[2]! + c.ra[2]!) * share;
         }
         i = last;
+        // A listener may have removed a body of a later pair: nothing more is told about a body that has left.
+        if (a.world !== this || b.world !== this) continue;
         report.a = a;
         report.b = b;
         report.impulse = total;
@@ -2979,7 +2999,8 @@ export class PhysicsWorld3D {
         normal[0] = first.nx;
         normal[1] = first.ny;
         normal[2] = first.nz;
-        this.onContact(report);
+        // It may also have taken itself away.
+        this.onContact?.(report);
       }
     }
     // Bodies joined by contacts or joints rest and wake together: a pile sleeps only once all of it is still.
@@ -3002,6 +3023,8 @@ export class PhysicsWorld3D {
     };
     const join = (a: RigidBody3D, b: RigidBody3D | undefined): void => {
       if (!b || a.type !== 'dynamic' || b.type !== 'dynamic' || a.isSleeping || b.isSleeping) return;
+      // A body that a contact report removed has no index among the bodies walked here.
+      if (a.world !== this || b.world !== this) return;
       const ra = root(a.slot),
         rb = root(b.slot);
       if (ra !== rb) parent[ra] = rb;
@@ -3033,13 +3056,24 @@ export class PhysicsWorld3D {
         body.linearVelocity.fill(0);
         body.angularVelocity.fill(0);
       }
-    // Contact events compare this step's touching pairs with the previous step's.
+    // Contact events compare this step's touching pairs with the previous step's. A listener may remove a body,
+    // which ends that body's pairs at once, and may take itself away. So that every beginning told is followed by
+    // exactly one end, a pair enters the previous-step map before its beginning is told and leaves it before its
+    // end is: removeBody then finds there the pairs that are owed an end, and no others.
     const now = this.#touching,
       before = this.#previousTouching;
-    if (this.onContactBegin) for (const [key, pair] of now) if (!before.has(key)) this.onContactBegin(pair[0], pair[1]);
+    if (this.onContactBegin)
+      for (const [key, pair] of now) {
+        if (before.has(key)) continue;
+        before.set(key, pair);
+        this.onContactBegin?.(pair[0], pair[1]);
+      }
     if (this.onContactEnd)
-      for (const [key, pair] of before)
-        if (!now.has(key) && pair[0].world === this && pair[1].world === this) this.onContactEnd(pair[0], pair[1]);
+      for (const [key, pair] of before) {
+        if (now.has(key)) continue;
+        before.delete(key);
+        this.onContactEnd?.(pair[0], pair[1]);
+      }
     this.#previousTouching = now;
     this.#touching = before;
     before.clear();

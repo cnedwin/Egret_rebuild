@@ -12,6 +12,7 @@ import {
   createGradientCubeTexture3D,
   createPerspectiveCamera3D,
   createRope3D,
+  createSphereGeometry3D,
   createUnlitMaterial3D
 } from '@egret/engine/world3d';
 import { createAtmosphere3D } from '@egret/engine/webgl2/world3d';
@@ -154,4 +155,32 @@ test('MB04 a sky given in fractions is the same sky as one given in bytes; a col
       () => createGradientCubeTexture3D(...bad),
       error => error.code === 'WORLD3D_INPUT_INVALID'
     );
+});
+
+test('MB05 morph targets given after the bounds were read widen them, and a mesh they carry into view is drawn', () => {
+  // A ball just left of the view, whose one target carries every vertex 4 units to the right, into the view.
+  const geometry = createSphereGeometry3D(),
+    mesh = new Mesh3D(geometry, createUnlitMaterial3D());
+  mesh.setPosition(-6.5, 0, -10);
+  const scene = new Scene3D();
+  scene.addChild(mesh);
+  const camera = createPerspectiveCamera3D(),
+    list = new RenderList3D();
+  // A frame drawn before the target arrives reads the bounds, which are kept.
+  list.build(scene, camera);
+  assert.equal(list.stats.culled, 1);
+  const bounds = geometry.boundsVersion,
+    shift = new Float32Array(geometry.vertexCount * 3);
+  for (let v = 0; v < geometry.vertexCount; v++) shift[v * 3] = 4;
+  geometry.setMorphTargets([{ name: 'shift', position: shift }]);
+  mesh.syncMorphWeights();
+  mesh.morphWeights[0] = 1;
+  // The bounds are found again, the same as those of a ball given the target before any bounds were read.
+  assert.equal(geometry.boundsVersion, bounds + 1);
+  const fresh = createSphereGeometry3D().setMorphTargets([{ name: 'shift', position: shift }]);
+  assert.deepEqual([...geometry.boundingBox], [...fresh.boundingBox]);
+  assert.deepEqual([...geometry.boundingSphere], [...fresh.boundingSphere]);
+  list.build(scene, camera);
+  assert.equal(list.stats.culled, 0);
+  assert.ok([...list.opaque, ...list.transparent].some(item => item.mesh === mesh));
 });
