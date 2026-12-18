@@ -4,7 +4,7 @@
 
 白鹭引擎[7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0) 修复了 7.2 游戏可能卡住的几种情形：GPU 上下文丢失后，浏览器游戏重新绘制并接收输入；界面栈的调用不再等待正在创建的界面；指针输入不再因拾取超出预算而关闭。存档拒绝写入下次启动读不回的内容。
 
-下表固定到 7.3.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.3.2/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.3.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.4.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 使用龙骨的 GitHub 镜像时，仅为 `@cnedwin` 配置 `@cnedwin:registry=https://npm.pkg.github.com`。让 `@egret/engine` 继续使用公共 npm 源。仅需独立播放器时，可直接从公共 npm 安装 `@egret/bones`。
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing 1.4.0 and RSDK 1.1.0 use Engine 7.3.0",
+    "body": "Wing 1.4.0 includes Engine 7.3.0 and its types in all twelve templates, with the model, motion review, settings and agent changes of this release. RSDK 1.1.0 pairs its Android, iOS and HarmonyOS kits with the same engine: instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame."
+  },
+  "zh": {
+    "title": "Wing 1.4.0 和 RSDK 1.1.0 配套白鹭引擎 7.3.0",
+    "body": "Wing 1.4.0 的 12 款模板内置白鹭引擎 7.3.0 和配套类型声明，并包含本次发布的模型、动作审查、设置和智能体改动。RSDK 1.1.0 的 Android、iOS 和 HarmonyOS 工具包配套同版引擎：实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。"
+  }
+}
