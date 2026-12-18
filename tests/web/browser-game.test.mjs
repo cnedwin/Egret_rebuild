@@ -1762,3 +1762,30 @@ test('BG20 inputMaxNodes is the hit-test budget of the hover input a game makes'
     game.dispose();
   }
 });
+
+// Break caught: each painted texture takes an asset ID of its own, so the Engine keeps a record for every texture a
+// game ever painted.
+test('BG21 a texture painted in code takes the asset ID of one that has ended, a generation further on', async t => {
+  stand(t, gamePage());
+  const game = await createBrowserGame({ ...quietGame, canvas: glCanvas().canvas, backend: 'webgl2' });
+  try {
+    const pixel = new Uint8Array([255, 255, 255, 255]),
+      paint = () => game.textureFromPixels(1, 1, pixel);
+    const first = await paint(),
+      held = await paint();
+    first.release();
+    const third = await paint();
+    third.release();
+    const fourth = await paint();
+    // Two IDs serve four textures: an ID is taken again only once its texture has ended, never while it is held.
+    assert.deepEqual(
+      [first, held, third, fourth].map(lease => lease.resourceGeneration),
+      [1, 1, 2, 3]
+    );
+    assert.equal(held.value.isDisposed, false);
+    fourth.release();
+    held.release();
+  } finally {
+    await game.dispose();
+  }
+});

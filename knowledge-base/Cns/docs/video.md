@@ -35,7 +35,7 @@ function frame() { void intro.update(); engine.renderSharedFrame(frameOptions); 
 
 ## 画面如何到达屏幕，以及开销
 
-浏览器源会得知元素呈现的每一帧（浏览器支持时用 `requestVideoFrameCallback`，否则在每次时间变化时），把它绘制到显示尺寸的画布中，读回，并作为 `ImageData2D` 给出。播放器把它变为纹理，以视频自己的资源类型租用，交给 Bitmap，并释放上一帧，其纹理在无人持有时被释放。渲染器把它作为新的纹理页上传。
+浏览器源会得知元素呈现的每一帧（浏览器支持时用 `requestVideoFrameCallback`，否则在每次时间变化时），把它绘制到显示尺寸的画布中，读回，并作为 `ImageData2D` 给出。播放器把它变为纹理，以视频自己的资源类型租用，交给 Bitmap，并释放上一帧，其纹理在无人持有时被释放。渲染器把它作为新的纹理页上传。各帧画面轮流使用两个资源名称，每次使用都进入下一个代际；销毁视频会注销它的类型，因此无论播放多久，Engine 都不再保留该视频的任何内容。
 
 所以每一帧新画面都在主线程上被完整读回并上传：大约 `width × height × 4` 字节，各一次。640×360、每秒 30 帧的视频每秒约有 28 MB 双向传输。`maxWidth` 可以控制这一点；把元素直接交给 GPU、无需读回的路径不在本次范围内。
 
@@ -55,7 +55,7 @@ function frame() { void intro.update(); engine.renderSharedFrame(frameOptions); 
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 选项、每帧新画面成为 Bitmap 的纹理并释放上一帧及其纹理、其他尺寸的画面、同一画面不重复处理、上一帧仍在处理时读取画面、播放／暂停／跳转和声音设置的转发与检查、被拒绝的播放、每次结束只通知一次、抛出异常的监听器、错误画面、在画面处理途中释放，以及两个入口的严格模式 TypeScript 使用方及五种被拒绝的误用 | Node，[`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 7 个用例 |
+| 选项、每帧新画面成为 Bitmap 的纹理并释放上一帧及其纹理、其他尺寸的画面、同一画面不重复处理、上一帧仍在处理时读取画面、播放／暂停／跳转和声音设置的转发与检查、被拒绝的播放、每次结束只通知一次、抛出异常的监听器、错误画面、在画面处理途中释放、两个入口的严格模式 TypeScript 使用方及五种被拒绝的误用，销毁后视频不在 Engine 中留下任何内容，以及各帧画面轮流使用两个资源名称 | Node，[`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 9 个用例 |
 | 示例：从画布读取，确认实时画布流至少跟随了三种颜色；页面录制的四秒 WebM 在播放前显示首帧、暂停后静止、播放到结束只通知一次，然后循环 | 无头 Chromium 153，软件 WebGL2 | 2 个场景 |
 | 其他工具和编码的文件、Safari 和 Firefox、硬件 GPU、手机、大视频的开销 | — | 未运行 |
 

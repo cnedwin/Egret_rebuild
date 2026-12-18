@@ -136,8 +136,14 @@ export function createContentLoader(
     if (disposed) return;
     disposed = true;
     disown();
-    for (const group of [...groups]) group.dispose();
-    groups.clear();
+    try {
+      for (const group of [...groups]) group.dispose();
+      groups.clear();
+    } finally {
+      // Nothing is loaded through this loader again. A value still lent is disposed by its provider when released.
+      owner.unregister(imageType);
+      owner.unregister(metadataType);
+    }
   }
   const loader: ContentLoader = FREEZE({
     get isDisposed(): boolean {

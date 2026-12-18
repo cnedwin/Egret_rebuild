@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Let an asset type be unregistered, and give back the types of disposed loaders and videos",
+    "body": "`engine.assets.unregister(type)` ends a registration for good: the manager keeps neither the type's provider nor the IDs it named, while values already lent stay until they are released. Content, font and Spine loaders and videos unregister their types when they are disposed, so making a loader for each level or playing one video after another no longer keeps every provider, and what it holds, until the Engine closes. A closed manager also forgets its providers and IDs. Registering an unregistered type again is refused with `ASSET_TYPE_UNREGISTERED`."
+  },
+  "zh": {
+    "title": "资源类型可以注销，销毁的加载器和视频交还各自的类型",
+    "body": "`engine.assets.unregister(type)` 永久结束一个类型的登记：管理器不再保留该类型的 provider 及其用过的 ID，已借出的值保留到释放为止。内容、字体和 Spine 加载器以及视频在销毁时注销各自的类型，因此每个关卡新建一个加载器、或依次播放多段视频，不再把每个 provider 及其持有的内容一直保留到 Engine 关闭。管理器关闭时也会忘记全部 provider 和 ID。再次登记已注销的类型会以 `ASSET_TYPE_UNREGISTERED` 拒绝。"
+  }
+}
