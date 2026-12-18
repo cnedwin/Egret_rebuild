@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { isolatedGitEnvironment } from '../../tools/contribution-metadata.mjs';
 // Runner controls execute first-party tool code with owned gates, not SDK acceptance.
 
 function withPushFixture(body) {
@@ -41,7 +42,7 @@ function withPushFixture(body) {
       fs.existsSync(path.join(root, 'calls.jsonl'))
         ? fs.readFileSync(path.join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
         : [];
-    body({ run, calls });
+    body({ run, calls, root });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -75,6 +76,39 @@ test('every push gate failure stops publication and propagates its exit status',
       assert.equal(calls().length, i + 1);
     });
 });
+// The hook checks the checked-out tree, not the refs being pushed: its last line says which commit that was.
+test('push feedback names the checked-out commit it checked by its short hash', () =>
+  withPushFixture(({ root }) => {
+    // The fixture's parent is never searched, so a fixture under a checkout's folder is no checkout.
+    const env = { ...isolatedGitEnvironment(), GIT_CEILING_DIRECTORIES: path.dirname(root) };
+    const git = (...args) => {
+      const r = spawnSync(
+        'git',
+        ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+        { cwd: root, encoding: 'utf8', env }
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const push = args =>
+      spawnSync(process.execPath, ['tools/check-push.mjs', ...args], { cwd: root, encoding: 'utf8', env });
+    let r = push(['--committed']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Push feedback PASS for the checked-out commit only; complete merge checks/m);
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'Fixture');
+    const head = git('rev-parse', '--short', 'HEAD');
+    r = push(['--committed']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(
+      r.stdout.includes(`Push feedback PASS for the checked-out commit ${head} only; complete merge`),
+      r.stdout
+    );
+    r = push([]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`Push feedback PASS for the working tree at ${head} only; complete merge`), r.stdout);
+  }));
 test('push feedback rejects unknown and repeated flags before running checks', () => {
   for (const args of [['--integrated'], ['--committed', '--committed'], ['--skip-tests']])
     withPushFixture(({ run, calls }) => {
