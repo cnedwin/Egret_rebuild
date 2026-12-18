@@ -270,6 +270,7 @@ import type { DisplayObject, PlayGame } from '@egret/2d';
 **主模型**是配置了 API 密钥、在没有本机 Agent 可写时由它来写游戏的模型，分步创作、美术和声音也会用到它。`byokStatus.mainModel` 说明它是哪一个（`id`、`name`、`textModel`），以及上次测试的结果（`checked`：`ok`、`at`、`model`、`message`）。没有主模型时，它是 `{ configured: false, offline }`，`offline` 表示「AI 模型中心」选择了离线模板。
 
 - **测试通过就保存。** 「AI 模型中心」里的"⚡ 测活"按卡片上填写的内容测试（`POST /api/byok/ping`）。测试通过时，立即把测试用的密钥、地址和模型连同测试结果保存到 Wing 主目录的 `providers.local.json`，创作者没有点保存就关掉「AI 模型中心」也不会丢。测试失败时什么都不保存，填错的密钥不会顶掉能用的那个；对已保存的密钥测试失败，会记下这次结果。改了某个服务的密钥、地址或模型，之前的测试结果随之作废。
+- **环境变量中的密钥只留在环境变量里。** 没有保存密钥的服务使用其环境变量中的密钥（`GEMINI_API_KEY`、`OPENAI_API_KEY` 以及服务目录列出的其他变量），每次需要时读取，从不写入 `providers.local.json`；`byokStatus.providers.<id>.keySource` 说明当前使用的密钥是已保存的（`saved`）还是来自环境变量（`env`）。早先版本的 Wing 在保存其他设置时，会把这样的密钥一并写进文件。升级时 Wing 不会改写已有的文件：要移除这样保存下来的密钥，在「AI 模型中心」里该服务的卡片上点"清空"并保存，之后重新使用环境变量中的密钥；也可以从文件中删除该服务的 `apiKey`。
 - **现行接口。** 每家服务都按它 2026 年 12 月 6 日的文档调用，Wing 的每个调用都逐一核对过：
   - **文本。** Claude 使用 API 版本 `2026-10-21`，最多 32000 个 token，因为现在的模型的思考也算在 `max_tokens` 里，回答只取文本块。Gemini 的密钥放在 `x-goog-api-key` 请求头里，不放进地址，也不再传温度。GPT-6 和 GPT-5 不传温度，OpenAI 的测活改用 `max_completion_tokens`。DeepSeek 的地址是 `https://api.deepseek.com`，不带 `/v1`。通义千问和豆包现在的模型都能看图。
   - **图片。** gpt-image 2.5 用透明背景，不传 `response_format`。Imagen 已停用，改由 generateContent 调用 Nano Banana。fal 上的 Recraft 和 FLUX 用 `image_size`，Recraft V3 画数字插画。Seedream 5.5 不加「AI 生成」水印。万相 2.7 用 messages 提问，从任务的 choices 里取图。

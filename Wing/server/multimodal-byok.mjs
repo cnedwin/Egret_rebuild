@@ -760,6 +760,9 @@ function isReasoningNoTempModel(modelId = '') {
   return /^(o1|o3|o4|gpt-5|gpt-6|deepseek-reasoner|qwq)/i.test(String(modelId).trim());
 }
 
+/** What the key file holds for a provider: its own entry, or the one under `providers` of an older layout. */
+const savedProvider = (saved, id) => saved[id] || saved.providers?.[id] || {};
+
 export class MultimodalByokHub {
   constructor(homeDir) {
     this.configPath = path.join(getUserWingHome(homeDir), 'providers.local.json');
@@ -777,6 +780,10 @@ export class MultimodalByokHub {
     }).value;
   }
 
+  /**
+   * The settings in use: what the key file holds over the defaults. A provider with no saved key uses the key of its
+   * environment variable (`envVar`), read each time and never saved.
+   */
   loadRawConfig() {
     const saved = this.#readSaved();
     const merged = {
@@ -808,7 +815,7 @@ export class MultimodalByokHub {
     };
 
     for (const spec of PROVIDER_CATALOG) {
-      const savedEntry = saved[spec.id] || saved.providers?.[spec.id] || {};
+      const savedEntry = savedProvider(saved, spec.id);
       const defEntry = DEFAULT_PROVIDERS[spec.id];
       merged[spec.id] = withoutRetiredSettings(spec.id, {
         ...defEntry,
@@ -1010,6 +1017,7 @@ export class MultimodalByokHub {
 
   getPublicStatus() {
     const raw = this.loadRawConfig();
+    const saved = this.#readSaved();
     const customMap = raw.customCliPaths || {};
     const cliCatalogStatus = LOCAL_CLI_CATALOG.map(item => {
       const customPath = String(customMap[item.id] || '').trim();
@@ -1049,6 +1057,8 @@ export class MultimodalByokHub {
         categories: spec.categories,
         configured: Boolean(p.apiKey) || cliBacked,
         hasApiKey: Boolean(p.apiKey),
+        // Where the key in use comes from: the key file (`saved`), the provider's environment variable (`env`), or none.
+        keySource: savedProvider(saved, spec.id).apiKey ? 'saved' : p.apiKey ? 'env' : null,
         maskedKey: maskSecret(p.apiKey),
         baseUrl: p.baseUrl || spec.defaultBaseUrl,
         defaultBaseUrl: spec.defaultBaseUrl,
@@ -1193,6 +1203,7 @@ export class MultimodalByokHub {
   }
 
   saveConfig(patch = {}) {
+    const saved = this.#readSaved();
     const cur = this.loadRawConfig();
     const mergedCustomCliPaths = { ...(cur.customCliPaths || {}) };
     if (patch.customCliPaths && typeof patch.customCliPaths === 'object') {
@@ -1240,7 +1251,9 @@ export class MultimodalByokHub {
     for (const spec of PROVIDER_CATALOG) {
       const curP = cur[spec.id] || DEFAULT_PROVIDERS[spec.id];
       const inc = incomingProviders[spec.id] || patch[spec.id] || {};
-      let nextKey = curP.apiKey;
+      // Only a key the creator saved is written. A key from the environment stays there: it is read each time, and
+      // clearing the saved key brings it back into use.
+      let nextKey = String(savedProvider(saved, spec.id).apiKey || '');
       if (inc.clearKey === true) {
         nextKey = '';
       } else if (inc.apiKey !== undefined && String(inc.apiKey).trim() !== '' && !String(inc.apiKey).includes('••••')) {
@@ -1262,11 +1275,12 @@ export class MultimodalByokHub {
         apiKey: nextKey
       };
       // The last test of a provider holds for the key, address and models it tested, and for nothing after them.
+      const inUse = { ...entry, apiKey: nextKey || getEnvApiKey(spec) || '' };
       const retested = ['apiKey', 'baseUrl', 'textModel', 'imageModel', 'model3d', 'audioModel'].some(
-        field => entry[field] !== curP[field]
+        field => inUse[field] !== curP[field]
       );
       if (inc.checked && typeof inc.checked === 'object') entry.checked = inc.checked;
-      else if (retested || !entry.apiKey) delete entry.checked;
+      else if (retested || !inUse.apiKey) delete entry.checked;
       next[spec.id] = entry;
     }
 
