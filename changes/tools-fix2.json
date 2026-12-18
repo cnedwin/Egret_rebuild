@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Engine command and WeChat export fixes",
+    "body": "`egret new` refuses a folder inside the engine copy by its physical identity, so `Vendor/Inner` is refused on a case-insensitive disk as `vendor/Inner` already was; the engine copy now carries `tools/lib/file-identity.mjs` for this. The WeChat export bundles with the game folder as its working directory, so `game.js` no longer depends on where the export runs from, and a data file loaded with `import()` is no longer counted as named by the key of its bundle wrapper. The release guards of `tests/publication/engine-release-guards.test.mjs` now run in the merge gate and in the release workflow's pull-request rehearsal. See [Engine command line](docs/engine-command-line.md)."
+  },
+  "zh": {
+    "title": "引擎命令与微信导出修复",
+    "body": "`egret new` 现在按物理身份拒绝引擎副本内部的文件夹，因此在不区分大小写的磁盘上 `Vendor/Inner` 与 `vendor/Inner` 一样被拒绝；引擎副本为此新增携带 `tools/lib/file-identity.mjs`。微信导出以游戏文件夹作为工作目录打包，`game.js` 不再随导出的运行位置而变，用 `import()` 加载的数据文件也不再因其打包包装键而被算作被引用。`tests/publication/engine-release-guards.test.mjs` 的发布守卫现在在合并检查和发布工作流的拉取请求演练中运行。详见 [引擎命令行](docs/engine-command-line.md)。"
+  }
+}

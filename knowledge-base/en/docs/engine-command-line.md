@@ -185,7 +185,7 @@ The other fields keep their meaning.
 
 The engine is published as five packages, `@egret/contracts`, `@egret/runtime`, `@egret/engine`, `@egret/project` and `@egret/spine`. They run in a browser, and the package boundary check refuses Node built-ins and `process` in them. The release packer, `tools/pack-release.mjs`, packs only their `dist` folders and drops scripts and development dependencies. A Node command line does not belong in them. A new published package for it would carry a command whose every delegate is missing: the build scripts, Wing and the runtime SDK exporters exist only in a checkout.
 
-So the bin is declared in the root `package.json`, which is private and never published. The published packages and their manifests are unchanged, and the release checks read them as before. A game gets the command another way: `tools/vendor-game.mjs` writes it into the game's engine copy with its result module, `tools/egret-result.mjs`. The copy leaves out the checkout's commands, `tools/egret-commands.mjs`.
+So the bin is declared in the root `package.json`, which is private and never published. The published packages and their manifests are unchanged, and the release checks read them as before. A game gets the command another way: `tools/vendor-game.mjs` writes it into the game's engine copy with its result module, `tools/egret-result.mjs`, and the path-identity helper `tools/lib/file-identity.mjs`, which `new` uses to tell whether a folder is inside the copy however its path is spelled. The copy leaves out the checkout's commands, `tools/egret-commands.mjs`.
 
 ## The Wing MCP tools
 

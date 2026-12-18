@@ -286,12 +286,16 @@ export function readPageSkeleton(gameDir) {
  * The game bundled into one script with top-level awaits, following the page's import map. `inputs` are the files the
  * bundle holds, data the code imports among them, as absolute paths from esbuild's metafile; none when the bundler
  * gives no metafile. `references` is the code without the comment esbuild writes above each of those modules, a line
- * `// <path>` that names the module's file and is not a reference to it.
+ * `// <path>` that names the module's file, and without the key of its wrapper, a line `"<path>"(exports, module) {`;
+ * neither is a reference to the file.
  */
 export async function bundleGame({ esbuild, gameDir, entry, importMap }) {
   const map = importMap ?? readImportMap(gameDir);
-  // The metafile names each input relative to the working directory, given here so that the names can be resolved.
-  const workingDir = process.cwd();
+  // The metafile names each input relative to the working directory, and the bundle writes those names into its module
+  // comments and wrapper keys. The game's own folder keeps game.js the same wherever the export runs from, and free of
+  // the path segments above the game.
+  // esbuild resolves links in the paths of its inputs, so the folder is given with its links resolved.
+  const workingDir = fs.realpathSync(path.resolve(gameDir));
   const result = await esbuild.build({
     entryPoints: [path.resolve(gameDir, entry)],
     absWorkingDir: workingDir,
@@ -327,10 +331,15 @@ export async function bundleGame({ esbuild, gameDir, entry, importMap }) {
   });
   const code = result.outputFiles[0].text.replace(/^export\s*\{[^}]*\};?\s*$/gm, '');
   const names = Object.keys(result.metafile?.inputs ?? {});
+  // A module's file is named by the comment above it and, for a data file or a CommonJS module, by the key of its
+  // wrapper: `"src/data/lazy.json"(exports, module) {` or `"src/data/lazy.json"() {`. Neither is the game naming it.
   const comments = new Set(names.map(name => '// ' + name));
+  const wrapperKeys = new Set(
+    names.flatMap(name => [`${JSON.stringify(name)}(exports, module) {`, `${JSON.stringify(name)}() {`])
+  );
   const references = code
     .split('\n')
-    .filter(line => !comments.has(line.trim()))
+    .filter(line => !comments.has(line.trim()) && !wrapperKeys.has(line.trim()))
     .join('\n');
   return { code, warnings: result.warnings, inputs: names.map(name => path.resolve(workingDir, name)), references };
 }

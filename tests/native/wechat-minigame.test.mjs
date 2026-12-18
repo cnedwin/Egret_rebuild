@@ -15,6 +15,7 @@ import {
   bundleGame,
   exportWechat,
   gameScript,
+  namesFile,
   readImportMap,
   readPageSkeleton
 } from '../../tools/wechat/export-wechat.mjs';
@@ -1305,5 +1306,48 @@ test('WX22 a data file the code imports and also fetches by name is copied', asy
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(path.dirname(out), { recursive: true, force: true });
+  }
+});
+
+// Break caught: game.js that differs with the folder the export runs from and carries its path segments, because the
+// bundler's working directory was the process's, not the game's.
+test('WX23 the bundle is made relative to the game folder, whatever the working directory', async () => {
+  const dir = gameFolder();
+  const seen = [];
+  const esbuild = {
+    build: async options => {
+      seen.push(options.absWorkingDir);
+      return { outputFiles: [{ text: 'export {};\n' }], warnings: [] };
+    }
+  };
+  try {
+    await bundleGame({ esbuild, gameDir: dir, entry: 'src/main.mjs' });
+    assert.deepEqual(seen, [fs.realpathSync(dir)]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Break caught: a data file the game loads with a dynamic import() counted as named, so that it is copied as well as
+// bundled, because esbuild keys the module's wrapper with the file's name: `"src/data/lazy.json"(exports, module) {`.
+test('WX24 the wrapper key of a bundled data file is not the game naming the file', async () => {
+  const dir = gameFolder();
+  writeFiles(dir, { 'src/data/lazy.json': '{"a":1}' });
+  const esbuild = bundlingEsbuild(
+    dir,
+    {
+      'src/data/lazy.json':
+        'var require_lazy = __commonJS({\n  "src/data/lazy.json"(exports, module) {\n    module.exports = { a: 1 };\n  }\n});',
+      'src/main.mjs': 'var m = await Promise.resolve().then(() => __toESM(require_lazy(), 1));'
+    },
+    'export {};\n'
+  );
+  try {
+    const { references, inputs } = await bundleGame({ esbuild, gameDir: dir, entry: 'src/main.mjs' });
+    assert.equal(inputs.length, 2);
+    assert.equal(namesFile(references, 'src/data/lazy.json'), false, references);
+    assert.match(references, /module\.exports = \{ a: 1 \}/, 'the code itself is kept');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

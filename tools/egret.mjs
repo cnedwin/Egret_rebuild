@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ownerRelativePath, samePhysicalPath } from './lib/file-identity.mjs';
 import { GUIDE, ROOT, loadCards, render, run as runGuide, search } from './egret-guide.mjs';
 import { checkReport } from './egret-check.mjs';
 import { STARTER_ENTRIES, TARGETS, writeStarter } from './egret-new.mjs';
@@ -273,6 +274,39 @@ export function verifyArgs(args, cwd = process.cwd(), find = findPlaywright) {
 }
 
 /**
+ * The physical spelling of a path that may not exist yet: the nearest existing ancestor as the disk names it (case on a
+ * case-insensitive disk, links resolved), then the parts below it as written.
+ */
+function physicalSpelling(target) {
+  let existing = path.resolve(target);
+  const rest = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(existing), ...rest);
+    } catch (error) {
+      const parent = path.dirname(existing);
+      if (parent === existing || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) throw error;
+      rest.unshift(path.basename(existing));
+      existing = parent;
+    }
+  }
+}
+
+/** Whether `folder` is `source` or below it, by physical identity and not by how the two paths are spelled. */
+function insideCopy(source, folder) {
+  const root = physicalSpelling(source);
+  const target = physicalSpelling(folder);
+  if (samePhysicalPath(root, target)) return true;
+  try {
+    ownerRelativePath(root, target);
+    return true;
+  } catch (error) {
+    // A name the portable rules refuse (a trailing dot, a reserved device name) is below the copy all the same.
+    return error instanceof TypeError;
+  }
+}
+
+/**
  * A new game in `folder`: the starter of tools/egret-new.mjs, and an engine copy. From this repository the copy is made
  * by tools/vendor-game.mjs; from a game's engine copy, that copy is copied at its own pin: the files its record
  * (vendor/egret-copy.json) lists and the record, so the new game starts with none of the first game's own files. A copy
@@ -312,9 +346,7 @@ export async function newGame(args, cwd = process.cwd()) {
       };
     // Inside the copy is the copy itself or a path below it; a folder beside it whose name merely begins as the copy's
     // (vendor-tools/, vendored/) is outside.
-    const within = path.relative(source, folder);
-    if (within === '' || (within !== '..' && !within.startsWith('..' + path.sep) && !path.isAbsolute(within)))
-      return { code: 2, text: 'The new game goes outside this engine copy.\n' };
+    if (insideCopy(source, folder)) return { code: 2, text: 'The new game goes outside this engine copy.\n' };
   }
   // The files of this engine copy that the new game takes. This file goes into every engine copy, which carries a fixed
   // list of tools, so the rules of tools/lib/owned-files.mjs that this needs are written out here.
