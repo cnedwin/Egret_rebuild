@@ -557,3 +557,45 @@ test("VG10 a game made from an engine copy has that copy and none of the first g
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// Break caught: the first refresh of a copy made before the record refusing the files of a third-party package that
+// an engine update changed, or missing the header of a SOURCE.md that a Windows checkout turned to CRLF; or a refresh
+// with fewer entries leaving the package's scripts behind.
+test('VG11 a copy made before the record replaces a third-party package it named, and removes its scripts when none needs it', () => {
+  const game = temporary();
+  try {
+    const vendor = path.join(game, 'vendor');
+    const WORLD = ['@egret/engine', '@egret/engine/webgl2/world3d', '@egret/engine/kit'];
+    vendorGame(game, WORLD);
+    const third = listing(vendor).filter(file => file.startsWith('robust-predicates/'));
+    assert.ok(
+      third.includes('robust-predicates/LICENSE') && third.some(file => file.endsWith('.js')),
+      'a package of its own'
+    );
+    writeOwn(vendor);
+    // An older copy: no record, a SOURCE.md with CRLF line ends, and other bytes in an engine and a package script.
+    fs.rmSync(path.join(vendor, RECORD));
+    const source = path.join(vendor, 'SOURCE.md');
+    fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replaceAll('\n', '\r\n'));
+    const older = ['engine/dist/index.js', third.find(file => file.endsWith('.js'))];
+    for (const file of older) fs.appendFileSync(under(vendor, file), '\n// an older build\n');
+    const refreshed = vendorGame(game, WORLD);
+    assert.equal(refreshed.decisions.record, 'legacy');
+    assert.deepEqual(refreshed.decisions.collisions, []);
+    for (const file of [...older, 'SOURCE.md']) assert.ok(refreshed.decisions.replace.includes(file), file);
+    assert.deepEqual(refreshed.decisions.legacy.untouched, Object.keys(OWN).sort());
+    assertRecorded(vendor);
+    assertOwn(vendor);
+    // Made before the record again, and refreshed with an entry that needs no package: its scripts go, and its licence,
+    // which no earlier version took away, stays outside the record.
+    fs.rmSync(path.join(vendor, RECORD));
+    const narrowed = vendorGame(game, NARROW);
+    for (const file of third.filter(file => file.endsWith('.js')))
+      assert.equal(fs.existsSync(under(vendor, file)), false, file);
+    assert.deepEqual(narrowed.decisions.legacy.untouched, [...Object.keys(OWN), 'robust-predicates/LICENSE'].sort());
+    assert.ok(!('robust-predicates/LICENSE' in assertRecorded(vendor).files));
+    assertOwn(vendor);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});

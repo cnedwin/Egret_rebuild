@@ -384,14 +384,13 @@ export function vendorGame(game, entries, options = {}) {
   const decisions = planOwned(vendor, manifest, files, { legacy });
   const refusal = refusalOf(decisions, refusalHint(decisions));
   if (refusal !== undefined) throw refusal;
-  if (!dryRun) {
-    const engine = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'engine', 'package.json'), 'utf8')).version;
+  // The packages of a checkout stay at 0.0.0 until a release names a version, so the commit says what the copy is of.
+  if (!dryRun)
     applyOwned(vendor, COPY_RECORD, decisions, {
       tool: TOOL,
-      source: { commit, engine },
+      source: { commit },
       arguments: { entries: [...entries], agentKit }
     });
-  }
   return { files: plan.files.size, map: plan.map, commit, agentKit, decisions, dryRun };
 }
 
@@ -412,7 +411,7 @@ function describeCopy(result, vendor) {
       : [
           `${vendor} has no record of the copy, and was made by an earlier version of this tool: ` +
             `${d.legacy.claimed} files it could have written are the tool's.`,
-          ...list('Not claimed, and left as they are:', d.legacy.untouched)
+          ...list('Left as they are, and not in the record:', d.legacy.untouched)
         ];
   const current = d.unchanged.length + d.adopt.length;
   if (result.dryRun) {
