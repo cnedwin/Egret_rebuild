@@ -32,6 +32,23 @@
     {
       "path": "tests/world3d/world3d-compressed-layout.test.mjs",
       "originRole": "First-party regressions for the block-compressed chain layout both World3D renderers upload: level sizes, whole-block copies and stored bytes; independently authored with AI assistance from the WebGPU and WebGL 2.0 specification texts; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/shaderMath3D.ts",
+      "originRole": "First-party private World3D shader-math builder: one bounded expression language that emits GLSL ES 3.00 and WGSL definitions and a JavaScript evaluation, and the instance normal matrix written in it; independently authored with AI assistance from the GLSL ES 3.00 and WGSL specification texts; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shader-math-unit.test.mjs",
+      "originRole": "First-party labelled UNIT of the private shader-math builder: the instance normal matrix against the public mat3NormalFromMat4 and the bounds of the language; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-instance-normals.test.mjs",
+      "originRole": "First-party regressions, through the public entries, that instanced material shaders of both World3D renderers carry normals by the instance's inverse transpose; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-instance-normals.json",
+      "originRole": "First-party work. Bilingual changelog entry for instance normals carried by the inverse transpose on both renderers and the native shaders. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []

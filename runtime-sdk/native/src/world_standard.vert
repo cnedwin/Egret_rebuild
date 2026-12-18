@@ -58,10 +58,10 @@ void main() {
                                dot(uvTransformRow1,vec3(texcoord,1.0))) : texcoord;
     // Match World3D's zero normal matrix for collapsed transforms.
 #ifdef EGRET_INSTANCE_FRAME
-    // The browser applies the node normal matrix and then the instance basis.
-    // Do not change the authored shading of nonuniform instances on native only.
-    mat3 basis = mat3(model);
-    worldNormal = determinant(basis) == 0.0 ? vec3(0.0) : transpose(inverse(basis)) * mat3(instanceMatrix) * normal;
+    // As in the browser, the node and instance transforms together carry the
+    // normal by their inverse transpose; instanced draws stay rigid.
+    mat3 basis = mat3(transform);
+    worldNormal = determinant(basis) == 0.0 ? vec3(0.0) : transpose(inverse(basis)) * normal;
 #else
     mat3 basis = mat3(transform);
 #ifdef EGRET_SKIN_FRAME

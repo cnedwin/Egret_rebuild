@@ -1852,11 +1852,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       }
       if (u['uModel']) gl.uniformMatrix4fv(u['uModel'], false, world);
       if (u['uNormalMatrix']) {
-        if (memberWorld) {
-          // Reproduce the instanced shader's mat3(aInstanceMatrix), including non-uniform scale.
-          for (let column = 0; column < 3; column++)
-            for (let row = 0; row < 3; row++) this.#scratch9[column * 3 + row] = world[column * 4 + row]!;
-        } else mat3NormalFromMat4(this.#scratch9, world);
+        // A folded member drawn on its own carries normals as the instanced program does: by the inverse transpose.
+        mat3NormalFromMat4(this.#scratch9, world);
         gl.uniformMatrix3fv(u['uNormalMatrix'], false, this.#scratch9);
       }
     }
