@@ -137,7 +137,11 @@ export function createBonesSurface(canvas, images, pages) {
         bytes -= oldest.bytes;
       }
       const data = binding.buffers();
-      mesh = allocate();
+      try {
+        mesh = allocate();
+      } catch {
+        return null;
+      }
       upload(mesh, data.influences, data.uvs, data.triangles, gl.STATIC_DRAW);
       if (gl.getError() !== gl.NO_ERROR) {
         release(mesh);
@@ -162,7 +166,7 @@ export function createBonesSurface(canvas, images, pages) {
     gl.uniform3fv(uniforms['joints[0]'], rows.subarray(0, i));
   }
   function draw(pose, sx, sy, ox, oy, alpha = 1, clear = true) {
-    if (disposed || lost || !program) return false;
+    if (disposed || lost || !program || gl.isContextLost()) return false;
     gl.viewport(0, 0, canvas.width, canvas.height);
     if (clear) gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(uniforms.view, sx, sy, ox, oy);
