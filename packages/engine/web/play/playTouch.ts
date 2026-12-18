@@ -2,7 +2,8 @@
 // Controls on the glass for a game played by keys: a stick that counts in `keys.axis()`, and buttons that hold keys.
 // A game written for the keyboard is played on a phone by adding them. They are drawn over the ui layer once a finger
 // has touched the stage, or at once with `always`. Each finger keeps the control it started on until it lifts. While a
-// modal view is open they are hidden and take no touch.
+// modal view is open they are hidden and take no touch. A control the game removes with a finger on it lets its key or
+// its stick go, and nothing is written to it once it has ended.
 import { Sprite } from '@egret/engine';
 import type { DisplayObject } from '@egret/runtime';
 import { claimBrowserPointerBegin, wasBrowserPointerDownClaimed } from '../input/BrowserPointerInput.js';
@@ -66,8 +67,11 @@ interface Control {
   readonly reach: number;
   readonly stick?: true;
   owner: number | undefined;
+  /** Whether what it is drawn with has ended, as when the game removed it: a write to that would throw. */
+  readonly ended: () => boolean;
   readonly press: (x: number, y: number) => void;
   readonly drag: (x: number, y: number) => void;
+  /** Lets its key or its stick go first, and then draws that on what has not ended. */
   readonly release: () => void;
 }
 interface FloatingStick {
@@ -121,14 +125,25 @@ export function createPlayTouch(
   let covered = false;
   const pointer = game.browser.pointer;
   const show = (): void => {
-    for (const control of controls) control.node.visible = !covered && (seen || control.always);
+    for (const control of controls) if (!control.ended()) control.node.visible = !covered && (seen || control.always);
+  };
+  const letGo = (control: Control): void => {
+    if (control.owner === undefined) return;
+    control.owner = undefined;
+    control.release();
   };
   const letGoAll = (): void => {
-    for (const control of controls) {
-      if (control.owner === undefined) continue;
-      control.owner = undefined;
-      if (!control.node.isDisposed) control.release();
-    }
+    for (const control of controls) letGo(control);
+  };
+  const hasEnded = (control: Control): boolean => control.ended();
+  // The game may remove a control at any time, with `game.remove` or by ending its sprite, and a finger may be on it.
+  // What has ended is forgotten before a step or a fresh touch reads the controls, and the key or the stick a finger
+  // still held through it is let go: that finger has no control until it lifts.
+  const forget = (): void => {
+    if (!controls.some(hasEnded)) return;
+    const gone = controls.filter(hasEnded);
+    controls = controls.filter(control => !hasEnded(control));
+    for (const control of gone) letGo(control);
   };
   const followModal = (): void => {
     const now = port.modal();
@@ -140,12 +155,16 @@ export function createPlayTouch(
   };
   const notice = (): void => {
     if (seen) return;
-    controls = controls.filter(control => !control.node.isDisposed);
     seen = true;
     show();
   };
+  // A control off the stage takes no fresh touch: `game.remove` takes one off at once, and ends it only when the step
+  // is over.
   const over = (control: Control, x: number, y: number): boolean =>
-    !control.node.isDisposed && control.node.visible && Math.hypot(x - control.x, y - control.y) <= control.reach;
+    !control.ended() &&
+    control.node.parent !== undefined &&
+    control.node.visible &&
+    Math.hypot(x - control.x, y - control.y) <= control.reach;
   const drawStick = (reach: number): { node: Sprite; knob: Sprite } => {
     const node = game.sprite(g => {
       g.beginFill(0xffffff, 0.12).drawCircle(0, 0, reach).endFill();
@@ -188,6 +207,7 @@ export function createPlayTouch(
   const select = (sample: PointerSample, target: DisplayObject | undefined): DisplayObject | undefined => {
     pending = undefined;
     if (sample.pointerType !== 'touch' || floating.length === 0) return undefined;
+    forget();
     notice();
     const x = sample.globalX - port.layer.x,
       y = sample.globalY - port.layer.y;
@@ -340,11 +360,13 @@ export function createPlayTouch(
         reach: reach * 1.4,
         stick: true,
         owner: undefined,
+        // A finger moves the knob: a stick without it has ended as one without its ring has.
+        ended: () => node.isDisposed || knob.isDisposed,
         press: moveFixed,
         drag: moveFixed,
         release() {
-          knob.x = knob.y = 0;
           port.stick(0, 0);
+          if (!knob.isDisposed) knob.x = knob.y = 0;
         }
       });
       show();
@@ -377,14 +399,15 @@ export function createPlayTouch(
         y: o.y,
         reach: r * 1.2,
         owner: undefined,
+        ended: () => node.isDisposed,
         press() {
           draw(true);
           port.hold(key);
         },
         drag() {},
         release() {
-          draw(false);
           port.letGo(key);
+          if (!node.isDisposed) draw(false);
         }
       });
       show();
@@ -392,12 +415,12 @@ export function createPlayTouch(
     },
     claim(event: PointerEvent): boolean {
       if (event.pointerType !== 'touch') return false;
+      forget();
       followModal();
       notice();
       if (wasBrowserPointerDownClaimed(event)) return true;
       if (covered) return false;
       const at = port.toStage(event.clientX, event.clientY);
-      controls = controls.filter(control => !control.node.isDisposed);
       for (const control of controls) {
         if (control.owner !== undefined || (control.stick === true && active !== undefined)) continue;
         if (!over(control, at.x, at.y)) continue;
@@ -410,6 +433,11 @@ export function createPlayTouch(
     move(event: PointerEvent): void {
       for (const control of controls)
         if (control.owner === event.pointerId) {
+          // Removed since the finger took it, with no step in between to forget it: there is nothing left to drag.
+          if (control.ended()) {
+            letGo(control);
+            continue;
+          }
           const at = port.toStage(event.clientX, event.clientY);
           control.drag(at.x, at.y);
         }
@@ -418,13 +446,13 @@ export function createPlayTouch(
       let owned = false;
       for (const control of controls)
         if (control.owner === event.pointerId) {
-          control.owner = undefined;
-          control.release();
+          letGo(control);
           owned = true;
         }
       return owned;
     },
     sync(): void {
+      forget();
       followModal();
       if (active === undefined) return;
       if (!attached(active.stick)) finishFloating('owner');
