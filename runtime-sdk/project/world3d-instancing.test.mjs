@@ -114,8 +114,11 @@ test('instancing is opt-in, bounded and rejects unsupported alpha',()=>{
   assert.throws(()=>createWorldProjectEncoder()(fixture,hud(0),new Map()),/whole indexed mesh/);
   assert.throws(()=>createPortableWorld3D(()=>fixture,{instancing:true}),/residentGeometry|streamGeometry/i);
   const encode=createWorldProjectEncoder({allowInstancing:true,allowStreaming:true});
-  mesh.count=5;
-  assert.throws(()=>encode(fixture,hud(0),new Map(),1,-1),/instance count/i);
+  // The count setter keeps a larger value as the capacity, so an encoder only ever sees a bounded count.
+  mesh.count=mesh.capacity+3;
+  assert.equal(mesh.count,mesh.capacity);
+  const bounded=instancePacket(createWorldProjectEncoder({allowInstancing:true,allowStreaming:true})(fixture,hud(0),new Map(),1,-1)).rows[0];
+  assert.equal(bounded.matrixCount,mesh.capacity);
   mesh.count=2;
   mesh.setColorAt(0,1,1,1,.5);
   assert.throws(()=>encode(fixture,hud(0),new Map(),1,-1),/instance color/i);
