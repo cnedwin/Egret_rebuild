@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import { createHoverInput } from '@egret/engine/input/hover';
+import { holdHoverForHost } from '#egret-hover-input';
 import type { HoverInput, HoverInputOptions, HoverLeaveReason, WheelUnit } from '@egret/engine/input/hover';
 
 /**
@@ -48,6 +49,14 @@ const units: readonly WheelUnit[] = ['pixel', 'line', 'page'];
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const same = (a: Rectangle, b: Rectangle): boolean =>
   a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+/**
+ * Private host readiness for the browser game: a lost WebGL context suspends the input for its host, and the game
+ * gives that suspension up once it has drawn a frame on the restored context. A suspension of the application stays.
+ * A closed input is left as it is.
+ */
+export function releaseBrowserHoverHost(input: HoverInput): void {
+  if (input.state !== 'closed') holdHoverForHost(input, false);
+}
 
 /**
  * Hover and wheel of the page for the canvas of a started Engine, in the same connected,
@@ -343,8 +352,9 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       listen(viewport, 'resize', remap);
       listen(viewport, 'scroll', remap);
     }
-    // Resuming is the application's to do, once its rendering host is ready again.
-    listen(surface, 'webglcontextlost', () => logical(() => input.setInteractive(false)));
+    // A lost context suspends the input for its host. The application's `setInteractive(true)`, or the browser
+    // game once it has drawn on the restored context, gives that up: host readiness must precede resume.
+    listen(surface, 'webglcontextlost', () => logical(() => holdHoverForHost(input, true)));
     return input;
   } catch (cause) {
     cleanup();

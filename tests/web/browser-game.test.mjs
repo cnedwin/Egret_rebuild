@@ -1351,7 +1351,7 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
 });
 
 /** A game on the GL ports whose loop the test steps, and what it is told. */
-async function steppedGame(t, ports, measured = false) {
+async function steppedGame(t, ports, measured = false, extra = {}) {
   let requested;
   stand(t, {
     ...gamePage(),
@@ -1370,6 +1370,7 @@ async function steppedGame(t, ports, measured = false) {
   const game = await createBrowserGame({
     ...quietGame,
     ...(measured ? { measureSharedFrames: true } : {}),
+    ...extra,
     canvas: ports.canvas,
     backend: 'webgl2',
     onError: error => errors.push(error),
@@ -1539,5 +1540,223 @@ test('BG15 World3D asked for WebGPU goes on to WebGL2 when navigator.gpu throws,
       name
     );
     assert.deepEqual(kinds, ['webgl2'], name + ': the canvas is asked for WebGL2 only');
+  }
+});
+
+/**
+ * A WebGL2 game with hover input. The canvas of the GL ports is also the canvas of the page, 100 by 100 CSS pixels at
+ * its corner; the game draws only when a case calls `drawFrame`, as a loop of the game's own does. Pointer events
+ * reach the listeners on the canvas the way the GL ports' loss and restoration do.
+ */
+async function hoverGame(t, extra = {}) {
+  const ports = glPorts();
+  const doc = Object.assign(page().document, { nodeType: 9, visibilityState: 'visible' });
+  const body = { nodeType: 1, parentNode: doc };
+  const added = [];
+  const add = ports.canvas.addEventListener;
+  const canvas = Object.assign(ports.canvas, {
+    nodeType: 1,
+    parentNode: body,
+    ownerDocument: doc,
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    addEventListener(type, listener, options) {
+      added.push({ type, listener });
+      return add.call(this, type, listener, options);
+    }
+  });
+  const quiet = { addEventListener() {}, removeEventListener() {} };
+  // The computed style of an ordinary element: no transform, border or padding.
+  const style = name =>
+    /^(?:padding|border)-/.test(name) ? '0px' : name === 'zoom' ? 'normal' : name === 'object-fit' ? 'fill' : 'none';
+  Object.assign(doc, quiet);
+  stand(t, {
+    ...gamePage(),
+    document: doc,
+    window: {
+      ...quiet,
+      document: doc,
+      createImageBitmap() {},
+      getComputedStyle: () => ({ getPropertyValue: style })
+    }
+  });
+  const game = await createBrowserGame({
+    ...quietGame,
+    width: 100,
+    height: 100,
+    canvas,
+    backend: 'webgl2',
+    hover: true,
+    ...extra
+  });
+  t.after(() => game.dispose());
+  const node = game.scope.use(new egret.DisplayObjectContainer());
+  node.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+  node.touchEnabled = true;
+  game.stage.addChild(node);
+  const kinds = [];
+  game.hover.observe(notice => kinds.push(notice.kind + (notice.reason ? '/' + notice.reason : '')));
+  let time = 0;
+  const move = () => {
+    const event = { type: 'pointermove', pointerId: 1, pointerType: 'mouse', buttons: 0, clientX: 20, clientY: 20 };
+    event.timeStamp = ++time;
+    for (const row of [...added]) if (row.type === 'pointermove') row.listener.call(canvas, event);
+  };
+  return { game, ports, move, kinds };
+}
+
+test('BG16 the first frame a game draws on a restored WebGL2 context resumes the input the loss suspended', async t => {
+  const { game, ports, move, kinds } = await hoverGame(t);
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  move();
+  assert.deepEqual(kinds, ['enter']);
+  ports.lose();
+  assert.equal(game.hover.state, 'suspended');
+  assert.equal(game.drawFrame(game.frame), undefined, 'nothing is drawn while the Host restores its context');
+  ports.restore();
+  await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+  assert.equal(game.hover.state, 'suspended', 'a restored context is not yet a frame drawn on it');
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  assert.equal(game.hover.state, 'active');
+  move();
+  assert.deepEqual(kinds, ['enter', 'leave/suspended', 'enter']);
+});
+
+test('BG17 what the application suspended stays suspended through a restored context', async t => {
+  const { game, ports, move, kinds } = await hoverGame(t);
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  game.hover.setInteractive(false);
+  ports.lose();
+  ports.restore();
+  await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  assert.equal(game.hover.state, 'suspended');
+  move();
+  assert.deepEqual(kinds, []);
+  // The application's own resume ends its suspension and the Host's, as it always has.
+  game.hover.setInteractive(true);
+  move();
+  assert.deepEqual(kinds, ['enter']);
+});
+
+test('BG18 a placed layer lost with its context is dropped, and the game draws on and places it again once baked', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports, false, { staticLayers: true });
+  try {
+    const cache = game.staticLayers;
+    const background = game.scope.use(new egret.Sprite());
+    background.graphics.beginFill(0x995530).drawRect(0, 0, 64, 64).endFill();
+    // The application keeps the recipe of its layer, as the guide asks: a capture of the background alone.
+    const recipe = () => {
+      game.stage.addChild(background);
+      try {
+        return game.engine.captureSharedFrame({
+          width: 128,
+          height: 64,
+          clearColor: 0,
+          clearAlpha: 0,
+          outputAlpha: 'premultiplied'
+        });
+      } finally {
+        game.stage.removeChild(background);
+      }
+    };
+    const layer = cache.createLayer();
+    await layer.update(recipe());
+    const place = () => cache.setPlacements([{ layer, x: 0, y: 0, width: 128, height: 64 }]);
+    place();
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    ports.lose();
+    step(16);
+    assert.equal(layer.state, 'stale');
+    const placed = cache.revision;
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    step(32);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(outcomes, ['submitted', 'retained', 'submitted']);
+    assert.ok(cache.revision > placed, 'dropping the placement changes the revision, which wakes an on-demand game');
+    assert.equal(cache.getStatus().readyLayers, 0);
+    await cache.whenReady();
+    await layer.update(recipe());
+    place();
+    step(48);
+    assert.equal(layer.state, 'ready');
+    assert.deepEqual(outcomes.slice(-1), ['submitted']);
+    assert.deepEqual(errors, []);
+    assert.equal(game.loop.state, 'running');
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG19 a game tells its listeners of a lost context and of the first frame drawn on the restored one', async t => {
+  const ports = glCanvas(),
+    { game, errors, step } = await steppedGame(t, ports);
+  try {
+    const changes = [],
+      failure = new Error('a listener that throws');
+    const stop = game.onContextChange(change => changes.push(change));
+    game.onContextChange(() => {
+      throw failure;
+    });
+    assert.throws(() => game.onContextChange(undefined), coded('BROWSER_GAME_OPTIONS_INVALID'));
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    assert.deepEqual(changes, []);
+    ports.lose();
+    step(16);
+    step(32);
+    assert.deepEqual(changes, ['lost'], 'told once, when the game first finds the context gone');
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    assert.deepEqual(changes, ['lost'], 'a restored context is not yet a frame drawn on it');
+    step(48);
+    step(64);
+    assert.deepEqual(changes, ['lost', 'restored']);
+    // The listener that threw is told as an error the game can only report, and nothing else stops.
+    assert.deepEqual(errors, [failure, failure]);
+    assert.equal(game.loop.state, 'running');
+    stop();
+    ports.lose();
+    step(80);
+    assert.deepEqual(changes, ['lost', 'restored']);
+  } finally {
+    await game.dispose();
+  }
+});
+
+// The browser pointer input reads the page's WebIDL getters, which only its own test file stands in for; a real
+// page checks that the game gives it the budget too.
+test('BG20 inputMaxNodes is the hit-test budget of the hover input a game makes', async t => {
+  for (const inputMaxNodes of [0, 65537, 1.5, '8', null])
+    await assert.rejects(hoverGame(t, { inputMaxNodes }), coded('BROWSER_GAME_OPTIONS_INVALID'), String(inputMaxNodes));
+  const reports = [];
+  const before = globalThis.reportError;
+  globalThis.reportError = error => reports.push(error);
+  t.after(() => {
+    globalThis.reportError = before;
+  });
+  // The stage and its one child are two nodes: a budget of one cannot reach the child, the game's own default can.
+  for (const [extra, reached] of [
+    [{}, true],
+    [{ inputMaxNodes: 2 }, true],
+    [{ inputMaxNodes: 1 }, false]
+  ]) {
+    const { game, move, kinds } = await hoverGame(t, extra);
+    assert.notEqual(game.drawFrame(game.frame), undefined);
+    reports.length = 0;
+    move();
+    assert.deepEqual(kinds, reached ? ['enter'] : [], JSON.stringify(extra));
+    assert.equal(game.hover.state, 'active');
+    // What the budget refused is reported, and the input goes on.
+    const limit = error => error?.code === 'HIT_TEST_TREE_LIMIT' || (error?.cause !== undefined && limit(error.cause));
+    assert.equal(reports.length > 0, !reached, String(reports));
+    assert.ok(reports.every(limit), String(reports));
+    game.dispose();
   }
 });

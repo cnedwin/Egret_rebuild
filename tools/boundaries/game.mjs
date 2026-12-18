@@ -55,8 +55,11 @@ const gameEntries = [
   '../shared/browserStaticLayers.js',
   '../loop.js',
   '../pointer.js',
-  '../keyboard.js',
+  // After a restored context the game gives up the suspension its Host holds on each input, through the adapters.
+  '../input/BrowserPointerInput.js',
+  '../input/BrowserHoverInput.js',
   '../hover.js',
+  '../keyboard.js',
   './BrowserGameTextures.js',
   './browserGameScreen.js',
   './browserGameFrameUsage.js',
