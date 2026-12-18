@@ -352,16 +352,19 @@ async function tencentAi3d({ baseUrl, apiKey, action, body }) {
 }
 
 /**
- * The voice of MiniMax's international list (read on 6 December 2026) that a line's description fits: a woman's or a
- * man's, young or older, Mandarin for a line in Chinese characters and English otherwise.
+ * The voice of MiniMax's system voices that a line's description fits: a woman's or a man's, young or older, Mandarin
+ * for a line in Chinese characters and English otherwise. Both platforms list these Mandarin voices and English ones
+ * (read on 18 December 2026), except the international list's narrator, which the Chinese list (`china`) lacks.
  */
-export function minimaxVoice(description = '', line = '') {
+export function minimaxVoice(description = '', line = '', { china = false } = {}) {
   const said = String(description).toLowerCase();
   const woman = /女|姑娘|少女|夫人|娘|婆|妈|姐|妹|woman|girl|lady|female|she\b/.test(said);
   const young = /少年|少女|男孩|女孩|小|young|boy|girl|teen|child/.test(said);
   const old = /老|长者|爷|婆|old|elder|grand/.test(said);
   if (!/[一-鿿]/.test(String(line))) {
-    return woman ? 'English_Graceful_Lady' : old ? 'English_Gentle-voiced_man' : 'English_expressive_narrator';
+    if (woman) return 'English_Graceful_Lady';
+    if (old) return 'English_Gentle-voiced_man';
+    return china ? 'English_Diligent_Man' : 'English_expressive_narrator';
   }
   if (woman) return young ? 'Chinese (Mandarin)_Warm_Girl' : 'Chinese (Mandarin)_Sweet_Lady';
   if (old) return 'Chinese (Mandarin)_Gentleman';
@@ -2247,9 +2250,9 @@ export class MultimodalByokHub {
         const model = cfg.minimax.audioModel || 'speech-2.8-hd';
         const isMusic = kind === 'audio_bgm';
         const endpoint = isMusic ? `${base}/music_generation` : `${base}/t2a_v2`;
-        // The Chinese platform's examples speak with `male-qn-qingse`; the international platform lists its voices,
-        // and a line takes the one its slot's description and language fit.
-        const speaker = /minimax\.io/.test(base) ? minimaxVoice(voice, effectivePrompt) : 'male-qn-qingse';
+        // A line takes the voice its slot's description and language fit, of the list of the platform it is said on:
+        // the international one at api.minimax.io, the Chinese one elsewhere.
+        const speaker = minimaxVoice(voice, effectivePrompt, { china: !/minimax\.io/.test(base) });
         // MiniMax stopped offering music to new users on 20 August 2026; its earlier paying users keep it.
         const payload = isMusic
           ? { model: 'music-3.0', prompt: effectivePrompt.slice(0, 2000), is_instrumental: true, output_format: 'hex' }

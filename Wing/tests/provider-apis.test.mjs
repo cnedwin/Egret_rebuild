@@ -397,7 +397,7 @@ test('sound effects, voices and music are made by the current sound models, and 
   assert.match((await sound('audio_voice', 'minimax')).provider, /speech-2\.8-hd/);
   const speech = service.requests.at(-1).json;
   assert.equal(speech.model, 'speech-2.8-hd');
-  assert.equal(speech.voice_setting.voice_id, 'male-qn-qingse');
+  assert.equal(speech.voice_setting.voice_id, 'English_Diligent_Man');
   // MiniMax no longer offers music to new users: a refusal is composed by Wing rather than failing the slot.
   const music = await sound('audio_bgm', 'minimax');
   const asked = service.requests.find(request => request.url === '/music_generation').json;
