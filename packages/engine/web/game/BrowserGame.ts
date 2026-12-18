@@ -738,8 +738,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         ? undefined
         : createBrowserPointerInput({ engine, scope, width, height, size: stageSize });
     const keyboard = options.keyboard === false ? undefined : createBrowserKeyboardInput({ engine, scope });
-    // The adapter's own module: the game gives up the suspension its rendering host holds, as it does for the pointer.
-    const hoverModule = options.hover === true ? await import('../input/BrowserHoverInput.js') : undefined;
+    // The entry makes the input; the adapter's own module, which the entry re-exports, also lets the game give up the
+    // suspension its rendering host holds, as it does for the pointer.
+    const [hoverModule, hoverHost] =
+      options.hover === true
+        ? await Promise.all([import('../hover.js'), import('../input/BrowserHoverInput.js')])
+        : [undefined, undefined];
     const hover =
       hoverModule === undefined
         ? undefined
@@ -779,7 +783,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       drawnGeneration = generation;
       if (restored) {
         if (pointer !== undefined) releaseBrowserPointerHost(pointer);
-        if (hover !== undefined) hoverModule?.releaseBrowserHoverHost(hover);
+        if (hover !== undefined) hoverHost?.releaseBrowserHoverHost(hover);
       }
       return restored;
     };
