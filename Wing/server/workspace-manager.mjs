@@ -23,7 +23,7 @@ import { RecycleBin, TRASH_DAYS } from './workspace/recycle-bin.mjs';
 import { workspaceRequest } from './workbench/lifecycle.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
-import { readJsonChecked, writeJsonDurable, writeFileDurable } from './durable-file.mjs';
+import { lockOf, readJsonChecked, withFileLock, writeJsonDurable, writeFileDurable } from './durable-file.mjs';
 import { upgradeProjectToModularTs } from './ts-modular.mjs';
 
 /**
@@ -313,7 +313,10 @@ export class WorkspaceManager {
     );
   }
 
-  /** Writes `workspace.json`; with `expected`, only while the file still holds those bytes (`FILE_CHANGED` if not). */
+  /**
+   * Writes `workspace.json`; with `expected`, only while the file still holds those bytes (`FILE_CHANGED` if not),
+   * comparing and writing under the file's lock.
+   */
   saveConfig(next, { expected } = {}) {
     writeJsonDurable(this.configFile, next, { validate: validConfig, expected });
     return next;
@@ -321,19 +324,27 @@ export class WorkspaceManager {
 
   /**
    * Changes `workspace.json` from what it holds now. When the server and the MCP process both change it, neither
-   * change is lost: a write that finds the file changed since its read reads again and applies `change` anew.
+   * change is lost: each reads, changes and writes the file while it holds the file's lock, so the second starts from
+   * the first one's result. A write that still finds the file changed since its read, by a writer that takes no lock,
+   * reads again and applies `change` anew. Refused with `FILE_BUSY`, nothing written, after `LOCK_WAIT_MS` of waiting.
    */
   #updateConfig(change) {
-    for (let attempt = 1; ; attempt++) {
-      const read = readJsonChecked(this.configFile, { fallback: this.#configDefaults(), validate: validConfig });
-      const cfg = this.#complete(read.value);
-      const next = change(cfg) ?? cfg;
-      try {
-        return this.saveConfig(next, { expected: read.bytes });
-      } catch (error) {
-        if (error?.code !== 'FILE_CHANGED' || attempt >= 3) throw error;
-      }
-    }
+    return withFileLock(
+      lockOf(this.configFile),
+      () => {
+        for (let attempt = 1; ; attempt++) {
+          const read = readJsonChecked(this.configFile, { fallback: this.#configDefaults(), validate: validConfig });
+          const cfg = this.#complete(read.value);
+          const next = change(cfg) ?? cfg;
+          try {
+            return this.saveConfig(next, { expected: read.bytes });
+          } catch (error) {
+            if (error?.code !== 'FILE_CHANGED' || attempt >= 3) throw error;
+          }
+        }
+      },
+      { file: this.configFile }
+    );
   }
 
   getUserWorkspaceRoot() {

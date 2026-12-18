@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The durable-file helper: a write is whole at every step, survives a process killed at any step, keeps one readable
-// generation back, never writes over bytes it could not read, and treats a failed read as an error.
+// generation back, never writes over bytes it could not read, and treats a failed read as an error. Processes changing
+// one file at once keep every change that reports success, wait a bounded time for each other, and a process that dies
+// while it changes the file holds up nobody.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,6 +66,30 @@ function problems(t) {
   return told;
 }
 
+/**
+ * Starts `source` as an ES module in a process of its own with `args`. It may write `ready` on a line of its own and
+ * wait for a line on its input, so that several start their work together. Resolves `done` with its exit, its output
+ * lines and its errors.
+ */
+function child(t, source, args) {
+  const proc = spawn(process.execPath, ['--input-type=module', '-e', source, ...args], { stdio: 'pipe' });
+  t.after(() => proc.kill('SIGKILL'));
+  let out = '';
+  let err = '';
+  let readied;
+  const ready = new Promise(resolve => (readied = resolve));
+  proc.stdout.on('data', data => {
+    out += data;
+    if (out.split('\n').includes('ready')) readied();
+  });
+  proc.stderr.on('data', data => (err += data));
+  const done = new Promise(resolve =>
+    proc.on('exit', (code, signal) => resolve({ code, signal, lines: out.split('\n').filter(Boolean), err }))
+  );
+  return { ready, done, go: () => proc.stdin.end('go\n') };
+}
+
+const HELPER_URL = JSON.stringify(pathToFileURL(helper).href);
 test('a write replaces the file, keeps the previous bytes as .bak and writes nothing for equal bytes', t => {
   const dir = tempDir(t, 'basic');
   const file = path.join(dir, 'nested', 'settings.json');
@@ -290,6 +316,119 @@ test('two interleaved updates keep both changes; a stale expectation is refused'
     code: 'INVALID_VALUE'
   });
   assert.equal(bytesOf(fresh), '{}');
+});
+
+// Each process adds its own items to one list, as fast as it can, all of them starting together.
+const UPDATER = `
+const { updateJsonDurable } = await import(${HELPER_URL});
+const [file, tag, count] = process.argv.slice(1);
+process.stdout.write('ready\\n');
+await new Promise(resolve => process.stdin.once('data', resolve));
+const ok = [];
+const refused = [];
+for (let i = 0; i < Number(count); i++) {
+  try {
+    updateJsonDurable(file, { fallback: { items: [] }, flush: false }, value => {
+      value.items.push(tag + '-' + i);
+    });
+    ok.push(tag + '-' + i);
+  } catch (error) {
+    refused.push(error.code || error.message);
+  }
+}
+process.stdout.write(JSON.stringify({ ok, refused }) + '\\n');
+process.exit(0);
+`;
+
+test('processes updating one file at once keep every change that reports success', async t => {
+  const dir = tempDir(t, 'processes');
+  const file = path.join(dir, 'workspace.json');
+  const runs = ['a', 'b', 'c'].map(tag => child(t, UPDATER, [file, tag, '100']));
+  await Promise.all(runs.map(run => run.ready));
+  for (const run of runs) run.go();
+  const results = await Promise.all(runs.map(run => run.done));
+  const reported = results.map(({ code, lines, err }) => {
+    assert.equal(code, 0, err);
+    return JSON.parse(lines.at(-1));
+  });
+  const kept = readJsonOr(file, null).items;
+  const succeeded = reported.flatMap(result => result.ok);
+  // A change that waited too long is refused as busy and left out; none that reported success is missing.
+  assert.deepEqual(
+    reported.flatMap(result => result.refused).filter(code => code !== 'FILE_BUSY'),
+    []
+  );
+  assert.equal(kept.length, succeeded.length, `${succeeded.length} reported, ${kept.length} kept`);
+  assert.deepEqual([...kept].sort(), [...succeeded].sort());
+  assert.ok(succeeded.length > 0);
+});
+
+test('an update waits a bounded time for a process that holds the file, then is refused with nothing written', async t => {
+  const dir = tempDir(t, 'held');
+  const file = path.join(dir, 'workspace.json');
+  writeJsonDurable(file, { items: [] });
+  // The other process holds the file for two seconds in the middle of its own update.
+  const holder = child(
+    t,
+    `const { updateJsonDurable } = await import(${HELPER_URL});
+const fs = await import('node:fs');
+updateJsonDurable(process.argv[1], { fallback: { items: [] } }, value => {
+  fs.writeSync(1, 'ready\\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+  value.items.push('other');
+});`,
+    [file]
+  );
+  await holder.ready;
+  const before = fs.readFileSync(file);
+  const started = performance.now();
+  assert.throws(
+    () =>
+      updateJsonDurable(file, { fallback: { items: [] }, wait: 300 }, value => {
+        value.items.push('this');
+      }),
+    error => error.code === 'FILE_BUSY' && error.file === file
+  );
+  const waited = performance.now() - started;
+  assert.ok(waited >= 250 && waited < 1900, `waited ${Math.round(waited)} ms`);
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.equal((await holder.done).code, 0);
+  // Once the other process is done, the update starts from its result.
+  updateJsonDurable(file, { fallback: { items: [] } }, value => {
+    value.items.push('this');
+  });
+  assert.deepEqual(readJsonOr(file, null).items, ['other', 'this']);
+});
+
+test('a process that dies in the middle of an update holds up no later update', async t => {
+  const dir = tempDir(t, 'died');
+  const file = path.join(dir, 'workspace.json');
+  writeJsonDurable(file, { items: ['first'] });
+  const killed = child(
+    t,
+    `const { updateJsonDurable } = await import(${HELPER_URL});
+const fs = await import('node:fs');
+updateJsonDurable(process.argv[1], { fallback: { items: [] } }, value => {
+  value.items.push('never');
+  fs.writeSync(2, 'killed');
+  process.kill(process.pid, 'SIGKILL');
+});`,
+    [file]
+  );
+  // The child says so before it kills itself. A POSIX system reports the signal; Windows ends a process that kills
+  // itself with exit code 1 and no signal.
+  const { code, signal, err } = await killed.done;
+  assert.ok(err.endsWith('killed'), err);
+  if (process.platform === 'win32') assert.equal(code, 1, err);
+  else assert.equal(signal, 'SIGKILL', err);
+  // Not waiting at all: the system let the dead process's lock go.
+  updateJsonDurable(file, { fallback: { items: [] }, wait: 0 }, value => {
+    value.items.push('next');
+  });
+  assert.deepEqual(readJsonOr(file, null).items, ['first', 'next']);
+  // What the dead process had begun is gone; the lock stays, empty, for the next change.
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.workspace.json.lock', 'workspace.json', 'workspace.json.bak']);
+  assert.equal(fs.statSync(path.join(dir, '.workspace.json.lock')).size, 0);
 });
 
 test('the temporary file is created exclusively and flushed, and on POSIX the folder is flushed after the rename', t => {

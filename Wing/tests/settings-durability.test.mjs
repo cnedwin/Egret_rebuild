@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Settings and records Wing cannot read are kept, not replaced by defaults: the workspace list across a restart and
 // inside a read-modify-write, the provider settings before a save, the pins of a game, and a project whose manifest
-// does not parse, which the hub lists as damaged instead of hiding.
+// does not parse, which the hub lists as damaged instead of hiding. Two processes changing the workspace list at once
+// keep every change.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { filesKeptAside, onStorageProblem } from '../server/durable-file.mjs';
 import { MemoryEngine } from '../server/memory-engine.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import { WorkspaceManager } from '../server/workspace-manager.mjs';
+
+const managerFile = path.resolve(import.meta.dirname, '..', 'server', 'workspace-manager.mjs');
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-settings-${name}-`));
@@ -110,6 +115,53 @@ test('the server and the MCP process opening projects at once keep both on the l
   assert.ok(interleaved);
   assert.deepEqual(cfg.externalProjects.map(project => project.id).sort(), ['far-game', 'near-game']);
   assert.equal(cfg.recentProjectIds[0], 'far-game');
+});
+
+test('two processes opening many projects at once keep every one of them on the list', async t => {
+  const home = tempDir(t, 'shared-home');
+  const games = tempDir(t, 'shared-games');
+  const outside = tempDir(t, 'shared-outside');
+  new WorkspaceManager({ templatesRoot: games, homeDir: home });
+  const ids = [];
+  for (const tag of ['server', 'mcp']) {
+    for (let i = 0; i < 30; i++) {
+      const dir = path.join(outside, `${tag}-${i}`);
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: `${tag}-game-${i}`, title: tag }));
+      ids.push(`${tag}-game-${i}`);
+    }
+  }
+  // As the server and the MCP process do, each with a manager of its own on one home, starting together.
+  const source = `
+const { WorkspaceManager } = await import(${JSON.stringify(pathToFileURL(managerFile).href)});
+const path = await import('node:path');
+const [home, games, outside, tag] = process.argv.slice(1);
+const workspace = new WorkspaceManager({ templatesRoot: games, homeDir: home });
+process.stdout.write('ready\\n');
+await new Promise(resolve => process.stdin.once('data', resolve));
+for (let i = 0; i < 30; i++) workspace.openExternalFolder({ folderPath: path.join(outside, tag + '-' + i) });
+process.exit(0);
+`;
+  const runs = ['server', 'mcp'].map(tag => {
+    const proc = spawn(process.execPath, ['--input-type=module', '-e', source, home, games, outside, tag]);
+    t.after(() => proc.kill('SIGKILL'));
+    let out = '';
+    let err = '';
+    proc.stderr.on('data', data => (err += data));
+    const ready = new Promise(resolve =>
+      proc.stdout.on('data', data => {
+        out += data;
+        if (out.includes('ready\n')) resolve();
+      })
+    );
+    const done = new Promise(resolve => proc.on('exit', code => resolve({ code, err })));
+    return { proc, ready, done };
+  });
+  await Promise.all(runs.map(run => run.ready));
+  for (const run of runs) run.proc.stdin.end('go\n');
+  for (const { code, err } of await Promise.all(runs.map(run => run.done))) assert.equal(code, 0, err);
+  const cfg = JSON.parse(fs.readFileSync(path.join(home, 'workspace.json'), 'utf8'));
+  assert.deepEqual(cfg.externalProjects.map(project => project.id).sort(), ids.sort());
 });
 
 test('an absent workspace.json is written with the defaults', t => {

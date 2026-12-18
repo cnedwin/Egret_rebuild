@@ -409,34 +409,48 @@ export const CLAUDE_CODE_MIN_VERSION = '2.1.314';
 const CLAUDE_WRITE_TOOLS = 'Read,Write,Edit,Glob,Grep,TodoWrite';
 const CLAUDE_READ_TOOLS = 'Read,Glob,Grep,TodoWrite';
 
-/** Wing's own files that hold the creator's keys and settings, by their names in Wing's home. */
-const WING_PRIVATE_FILES = ['providers.local.json', 'workspace.json'];
+/**
+ * The files of Wing's home that hold the creator's keys and settings, as the pattern the deny rules name them by: every
+ * file at the top of the home whose name holds `.json`. That is each settings file and record there, the key file
+ * `providers.local.json` and `workspace.json` among them, and every file the durable helper keeps beside one: its
+ * `.bak`, a copy kept aside (`<name>.corrupt-<time>-<hex>`), the temporary file of a write (`.<name>.<uuid>.tmp`) and
+ * the lock (`.<name>.lock`), so that no new copy or record escapes the rule. The pattern never names the home itself or
+ * a folder in it, where the workspace of games may lie.
+ */
+const WING_PRIVATE_FILES = '*.json*';
 
 /** A path a rule names as it is: no character the rules read as a pattern, or the Windows shell as its own. */
 const PLAIN_RULE_PATH = /^(?:\/[\p{L}\p{M}\p{N} ._~+@-]+)+$/u;
+/**
+ * A pattern a rule may add after a folder: a name in which a single `*` stands for any part of it. Never a `/`, a `**`,
+ * which would reach into the folders below, or a `*` alone, which would take every folder in it too.
+ */
+const RULE_NAME_PATTERN = /^(?!.*\*\*)(?=.*[^*])[\p{L}\p{N}._*-]+$/u;
 
 /**
- * Claude Code's permission rule for `tool` on the absolute path `file`: `//`, then the path in POSIX form, as Claude
- * Code reads `C:\Users\a` as `/c/Users/a`. Null for a path a rule cannot name as it is: one holding a character such as
- * `*`, `(`, `%` or `&`, a network path or a relative one.
+ * Claude Code's permission rule for `tool` on the absolute path `file`, or, with `pattern`, on the files in the folder
+ * `file` whose names match it (`*` matches within one name, as in gitignore): `//`, then the path in POSIX form, as
+ * Claude Code reads `C:\Users\a` as `/c/Users/a`. Null for a path a rule cannot name as it is: one holding a character
+ * such as `*`, `(`, `%` or `&`, a network path or a relative one.
  */
-export function claudeAbsoluteRule(tool, file, platform = process.platform) {
+export function claudeAbsoluteRule(tool, file, platform = process.platform, pattern = '') {
   const name = String(file ?? '');
   let posix = name;
   if (platform === 'win32')
     posix = /^[A-Za-z]:\\/.test(name) ? `/${name[0].toLowerCase()}/${name.slice(3).replaceAll('\\', '/')}` : '';
-  return PLAIN_RULE_PATH.test(posix) ? `${tool}(/${posix})` : null;
+  if (!PLAIN_RULE_PATH.test(posix) || (pattern && !RULE_NAME_PATTERN.test(pattern))) return null;
+  return `${tool}(/${posix}${pattern ? `/${pattern}` : ''})`;
 }
 
 /**
  * The settings that hold a Claude Code session with file tools in permission mode `mode`. Its file tools refuse reads
  * and writes outside its working directories, its folder and those Wing adds with `--add-dir`, whatever rule or mode
- * would allow them, and no hook runs. Wing's own key and settings files are denied by name as a second line, should a
- * folder Wing adds ever hold them: under Wing's home as it is given and as it resolves, never the home itself, where a
- * studio folder may lie. They name the session's mode and turn bypass mode off: these settings rank above the creator's
- * user settings, which the session loads and whose `defaultMode` may be `bypassPermissions`. Lists are not replaced:
- * Claude Code adds the allow rules and the additional directories of the creator's user settings to these, so those
- * still apply to the session.
+ * would allow them, and no hook runs. Wing's own key and settings files, with every copy kept beside one, are denied by
+ * one pattern (`WING_PRIVATE_FILES`) as a second line, should a folder Wing adds ever hold them: in Wing's home as it is
+ * given and as it resolves, never the home itself, where a studio folder may lie. They name the session's mode and turn
+ * bypass mode off: these settings rank above the creator's user settings, which the session loads and whose
+ * `defaultMode` may be `bypassPermissions`. Lists are not replaced: Claude Code adds the allow rules and the additional
+ * directories of the creator's user settings to these, so those still apply to the session.
  */
 function claudeLimits(mode) {
   const home = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
@@ -445,9 +459,7 @@ function claudeLimits(mode) {
     homes.add(fs.realpathSync.native(home));
   } catch {}
   const deny = [...homes]
-    .flatMap(dir =>
-      WING_PRIVATE_FILES.flatMap(name => ['Read', 'Edit'].map(tool => claudeAbsoluteRule(tool, path.join(dir, name))))
-    )
+    .flatMap(dir => ['Read', 'Edit'].map(tool => claudeAbsoluteRule(tool, dir, process.platform, WING_PRIVATE_FILES)))
     .filter(Boolean);
   return {
     disableAllHooks: true,

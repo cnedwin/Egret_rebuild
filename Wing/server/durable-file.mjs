@@ -15,16 +15,22 @@
  * - Errors are errors. A read that fails for any reason but "absent" is retried a few times for the codes that are
  *   transient on Windows and under load, then thrown. It never reads as the defaults.
  *
+ * - One change at a time. A compare-and-write (`expected`) and a whole `updateJsonDurable`, its read, its change and its
+ *   write, run while this process holds the file's lock (`takeFileLock`), so two processes changing one file never
+ *   write over each other's change. The operating system lets the lock go when its process ends, however it ends.
+ *
  * A write: the new bytes go to an exclusive temporary file in the same folder (`.<name>.<uuid>.tmp`), flushed before
  * it is closed, which is then renamed over the file; on POSIX the folder is flushed after the rename. A rename that
  * Windows refuses because a scanner holds the fresh file is retried for about a second. A temporary file a crash left
- * behind is removed by the next write of the same file in a later hour.
+ * behind is removed by the next write of the same file in a later hour. The lock of a file is `.<name>.lock` beside
+ * it, made by its first compare-and-write and kept, empty.
  *
  * Every file call goes through the `fs` module object at the moment of the call, so a test can fail any one of them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 
 /** Codes a read meets when another program holds the file for a moment, or when the process is short of handles. */
 const TRANSIENT_READ = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE']);
@@ -35,9 +41,15 @@ const STALE_TEMPORARY_MS = 60 * 60 * 1000;
 const TEMPORARY_TAIL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
 /** `<name>.corrupt-<ISO time with dashes>-<8 hex>`: bytes a read could not use, kept for the creator. */
 export const ASIDE_NAME = /^(.+)\.corrupt-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{8}$/;
+/** How long a change waits for another process that holds the same file's lock before it gives up (`FILE_BUSY`). */
+export const LOCK_WAIT_MS = 5000;
+/** SQLite's answers when another connection holds the database: `SQLITE_BUSY` and `SQLITE_LOCKED`. */
+const SQLITE_HELD = new Set([5, 6]);
 
 const listeners = new Set();
 const swept = new Set();
+/** The locks this thread holds, by their file, each marked while a section of `withFileLock` runs inside it. */
+const locksHeld = new Map();
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 function pause(ms) {
@@ -46,6 +58,79 @@ function pause(ms) {
 
 function storageError(code, file, message, cause) {
   return Object.assign(new Error(message), { code, file }, cause === undefined ? {} : { cause });
+}
+
+function busy(file, cause, here = false) {
+  const error = storageError('FILE_BUSY', file, `另一个程序正在修改这个文件，稍后再试：${file}`, cause);
+  return here ? Object.assign(error, { here }) : error;
+}
+
+/**
+ * Takes the lock `lockFile` for this process and returns the function that lets it go. The lock is an exclusive
+ * transaction on an empty SQLite database, the primitive `project/commit.mjs` guards a commit with: the operating system
+ * drops it when the process ends, however it ends, so no process that died leaves it held and no pid is consulted. The
+ * file is made when it is absent and never removed here; it holds no data. Waits up to `wait` milliseconds while another
+ * process holds the lock, then throws `FILE_BUSY` (naming `file`, by default the lock itself); while an operation of
+ * this thread holds it, throws `FILE_BUSY` with `here: true` at once, as waiting would only block the thread that would
+ * let it go. This process must not open the lock file in any other way: on POSIX, closing any handle of a file lets go
+ * of every lock the process holds on it.
+ */
+export function takeFileLock(lockFile, { wait = LOCK_WAIT_MS, file = lockFile } = {}) {
+  const key = path.resolve(lockFile);
+  if (locksHeld.has(key)) throw busy(file, undefined, true);
+  fs.mkdirSync(path.dirname(key), { recursive: true });
+  let db;
+  try {
+    db = new DatabaseSync(key, { timeout: Math.max(0, Math.floor(wait)) });
+    db.exec('BEGIN EXCLUSIVE');
+  } catch (error) {
+    try {
+      db?.close();
+    } catch {}
+    if (SQLITE_HELD.has(error?.errcode)) throw busy(file, error);
+    throw error;
+  }
+  const hold = { inside: false };
+  locksHeld.set(key, hold);
+  return () => {
+    if (locksHeld.get(key) !== hold) return;
+    locksHeld.delete(key);
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* Closing the connection ends the transaction too. */
+    }
+    try {
+      db.close();
+    } catch {
+      /* The lock goes with the process at the latest. */
+    }
+  };
+}
+
+/**
+ * Runs `run` while this process holds the lock `lockFile` (`takeFileLock`) and returns its result. `run` must finish
+ * before it returns: a call it makes for the same lock runs inside the section, as it cannot wait for itself.
+ */
+export function withFileLock(lockFile, run, options) {
+  const key = path.resolve(lockFile);
+  if (locksHeld.get(key)?.inside) return run();
+  const release = takeFileLock(lockFile, options);
+  const hold = locksHeld.get(key);
+  hold.inside = true;
+  try {
+    const result = run();
+    if (typeof result?.then === 'function') throw new TypeError('A section under a file lock must be synchronous');
+    return result;
+  } finally {
+    hold.inside = false;
+    release();
+  }
+}
+
+/** The lock of the changes of `file`: `.<name>.lock` beside it, held by every compare-and-write of `file`. */
+export function lockOf(file) {
+  return path.join(path.dirname(file), `.${path.basename(file)}.lock`);
 }
 
 function tell(problem) {
@@ -180,7 +265,13 @@ function modeOf(file) {
   return entry?.isFile() ? entry.mode & 0o777 : undefined;
 }
 
-function writeBytes(file, data, { mode, keepPrevious = true, expected, flush = true } = {}, readable) {
+function writeBytes(file, data, options, readable) {
+  // A compare-and-write compares and replaces under the file's lock: no other process's change lands in between.
+  if (options?.expected === undefined) return replaceBytes(file, data, options, readable);
+  return withFileLock(lockOf(file), () => replaceBytes(file, data, options, readable), { wait: options.wait, file });
+}
+
+function replaceBytes(file, data, { mode, keepPrevious = true, expected, flush = true } = {}, readable) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const entry = fs.lstatSync(file, { throwIfNoEntry: false });
   if (entry && !entry.isFile()) throw storageError('FILE_NOT_REGULAR', file, `不是普通文件，不能替换：${file}`);
@@ -202,8 +293,10 @@ function writeBytes(file, data, { mode, keepPrevious = true, expected, flush = t
 /**
  * Replaces `file` with `bytes` (a Buffer, a typed array or a string, written as UTF-8). Returns `{ changed }`: equal
  * bytes write nothing and leave `.bak` alone. `expected` asks for the file to still hold those bytes (`null`: to be
- * absent) and throws `FILE_CHANGED` otherwise. `mode` sets the permissions of the file and of its `.bak`; `flush: false`
- * keeps the write whole but skips the flushes, for a cache written many times a minute.
+ * absent) and throws `FILE_CHANGED` otherwise; the comparison and the replacement then hold the file's lock, waiting up
+ * to `wait` milliseconds (`LOCK_WAIT_MS`) for another process's change before `FILE_BUSY`. `mode` sets the permissions of
+ * the file and of its `.bak`; `flush: false` keeps the write whole but skips the flushes, for a cache written many times
+ * a minute.
  */
 export function writeFileDurable(file, bytes, options = {}) {
   const data = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : Buffer.from(bytes);
@@ -263,21 +356,30 @@ export function readJsonChecked(file, { fallback, validate, mode } = {}, attempt
 }
 
 /**
- * Reads, changes and writes JSON with a compare-and-swap on the bytes read: when another writer changed the file in
- * between, the read and `change` run again on its result, up to three times. `change` receives the value and returns
- * the next one, or changes it in place and returns nothing. Returns `{ changed, value }`.
+ * Reads, changes and writes JSON while this process holds the file's lock, so that another process's update waits for
+ * this one and starts from its result: two processes changing one file keep both changes. The lock is waited for up to
+ * `wait` milliseconds (`LOCK_WAIT_MS`), then the update throws `FILE_BUSY` with nothing written. The write still compares
+ * the bytes read: when a writer that takes no lock changed the file in between, the read and `change` run again on its
+ * result, up to three times, then `FILE_CHANGED`. `change` receives the value and returns the next one, or changes it in
+ * place and returns nothing; it must not wait for anything. Returns `{ changed, value }`.
  */
-export function updateJsonDurable(file, { fallback, validate, ...options } = {}, change) {
-  for (let attempt = 1; ; attempt++) {
-    const read = readJsonChecked(file, { fallback, validate, mode: options.mode });
-    const next = change(read.value);
-    const value = next === undefined ? read.value : next;
-    try {
-      return { ...writeJsonDurable(file, value, { ...options, validate, expected: read.bytes }), value };
-    } catch (error) {
-      if (error?.code !== 'FILE_CHANGED' || attempt >= 3) throw error;
-    }
-  }
+export function updateJsonDurable(file, { fallback, validate, wait, ...options } = {}, change) {
+  return withFileLock(
+    lockOf(file),
+    () => {
+      for (let attempt = 1; ; attempt++) {
+        const read = readJsonChecked(file, { fallback, validate, mode: options.mode });
+        const next = change(read.value);
+        const value = next === undefined ? read.value : next;
+        try {
+          return { ...writeJsonDurable(file, value, { ...options, validate, expected: read.bytes }), value };
+        } catch (error) {
+          if (error?.code !== 'FILE_CHANGED' || attempt >= 3) throw error;
+        }
+      }
+    },
+    { wait, file }
+  );
 }
 
 /** Removes `file` and its `.bak`. Bytes kept under `.corrupt-` names stay. */

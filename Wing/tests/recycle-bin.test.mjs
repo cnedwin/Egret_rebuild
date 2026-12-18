@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The recycle bin keeps one whole copy of a project at every step of a delete and a restore: a process stopped at any
 // file call, a bin on another volume, a file another program holds, a copy or a record that cannot be written, an
-// entry whose record is missing, a clock set wrong, and recovery run twice or by two managers.
+// entry whose record is missing, a clock set wrong, recovery run twice or by two managers, an operation whose process
+// died and whose pid another process has now, two processes recovering one entry, and a copy that keeps failing.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -402,5 +403,203 @@ test('recovery run twice, or by two managers, gives what one run gives', t => {
     ]
   );
   assert.equal(tree(path.join(fx.trash, entryId, 'project')), fx.before);
+  assert.deepEqual(places(fx.root), []);
+});
+
+/** A delete stopped after its project was detached: the entry's record says it is on its way, as `fields` add. */
+function stoppedDelete(fx, fields = {}) {
+  const place = path.join(fx.root, '.wing-trash-0a1b2c3d');
+  fs.mkdirSync(place);
+  const identity = fs.statSync(fx.dir, { bigint: true });
+  fs.renameSync(fx.dir, path.join(place, 'project'));
+  const entryId = '2026-12-01T08-00-00-000Z--tide-game';
+  const entryDir = path.join(fx.trash, entryId);
+  fs.mkdirSync(entryDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(entryDir, 'trash.json'),
+    JSON.stringify({
+      schema: 2,
+      entryId,
+      id: 'tide-game',
+      title: '潮汐',
+      deletedAt: '2026-12-01T08:00:00.000Z',
+      external: false,
+      path: fx.dir,
+      state: 'moving',
+      detached: path.join(place, 'project'),
+      identity: `${identity.dev}:${identity.ino}`,
+      ...fields
+    })
+  );
+  const record = () => JSON.parse(fs.readFileSync(path.join(entryDir, 'trash.json'), 'utf8'));
+  return { place, entryId, entryDir, record };
+}
+
+/** Waits until `done()` holds, for at most `ms` milliseconds of a clock that a test's mocked `Date` leaves alone. */
+async function until(done, ms, what) {
+  const end = performance.now() + ms;
+  while (!done()) {
+    assert.ok(performance.now() < end, `waited ${ms} ms for ${what}`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+test('an entry whose operation died is recovered, whatever process has its pid now', async t => {
+  const fx = fixture(t);
+  // The record of an earlier version names the process by its pid, which a live process holds now.
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  t.after(() => other.kill('SIGKILL'));
+  assert.ok(Number.isInteger(other.pid));
+  const { entryId } = stoppedDelete(fx, { owner: { pid: other.pid } });
+  const manager = restart(fx);
+  const listed = manager.listTrash();
+  assert.deepEqual(
+    listed.map(entry => [entry.entryId, entry.state]),
+    [[entryId, 'trashed']]
+  );
+  assert.equal(listed[0].owner, undefined);
+  assert.equal(tree(path.join(fx.trash, entryId, 'project')), fx.before);
+  assert.deepEqual(places(fx.root), []);
+  manager.restoreFromTrash(entryId);
+  assert.equal(tree(fx.dir), fx.before);
+  assert.deepEqual(manager.listTrash(), []);
+});
+
+// Recovery in a process of its own, with the bin on another volume: it copies the stopped delete's project.
+const RECOVERY = `
+import fs from 'node:fs';
+import path from 'node:path';
+const [url, home, games, trash] = process.argv.slice(1);
+const inside = (file, dir) => String(file) === dir || String(file).startsWith(dir + path.sep);
+const rename = fs.renameSync;
+fs.renameSync = function (from, to) {
+  if (inside(from, trash) !== inside(to, trash)) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' });
+  return rename.call(this, from, to);
+};
+const { WorkspaceManager } = await import(url);
+new WorkspaceManager({ templatesRoot: games, homeDir: home }).recoverTrash();
+`;
+
+test('an entry another live process is copying is left to it by every other operation, and its copy completes', {
+  skip: process.platform === 'win32' && 'stopping a process needs POSIX signals'
+}, async t => {
+  const fx = fixture(t);
+  for (let i = 0; i < 3000; i++) {
+    fs.writeFileSync(path.join(fx.dir, 'assets', `tile-${i}.bin`), Buffer.alloc(4096, i % 251));
+  }
+  const before = tree(fx.dir);
+  const { place, entryId, entryDir, record } = stoppedDelete(fx);
+  const copying = spawn(process.execPath, [
+    '--input-type=module',
+    '-e',
+    RECOVERY,
+    managerUrl,
+    fx.home,
+    fx.games,
+    fx.trash
+  ]);
+  t.after(() => copying.kill('SIGKILL'));
+  let err = '';
+  copying.stderr.on('data', data => (err += data));
+  const exited = new Promise(resolve => copying.on('exit', (code, signal) => resolve({ code, signal })));
+  // Its copy has begun: the process stops there, holding the entry.
+  const partial = () => fs.readdirSync(entryDir).find(name => name.startsWith('project.partial'));
+  await until(partial, 30000, 'the copy to begin');
+  process.kill(copying.pid, 'SIGSTOP');
+  t.after(() => {
+    try {
+      process.kill(copying.pid, 'SIGCONT');
+    } catch {}
+  });
+  const entry = () =>
+    fs
+      .readdirSync(entryDir)
+      .sort()
+      .map(name => `${name} ${fs.statSync(path.join(entryDir, name)).ino}`);
+  const held = { entry: entry(), record: record() };
+  // Another manager on the same bin, on the same other volume, recovers, lists, restores and purges.
+  crossVolume(t, fx);
+  const other = restart(fx);
+  other.recoverTrash();
+  assert.deepEqual(
+    other.listTrash().map(item => [item.entryId, item.state]),
+    [[entryId, 'moving']]
+  );
+  assert.throws(() => other.restoreFromTrash(entryId), /还在移动/);
+  assert.throws(() => other.purgeTrash(entryId), /还在移动/);
+  // Long enough for a copy those calls might have started in a worker of this process to touch the entry.
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.deepEqual({ entry: entry(), record: record() }, held);
+  assert.ok(fs.existsSync(path.join(place, 'project')));
+  t.mock.restoreAll();
+
+  process.kill(copying.pid, 'SIGCONT');
+  assert.deepEqual(await exited, { code: 0, signal: null }, err);
+  assert.equal(record().state, 'trashed');
+  assert.equal(tree(path.join(entryDir, 'project')), before);
+  assert.deepEqual(names(entryDir).sort(), ['project', 'trash.json', 'trash.json.bak']);
+  assert.deepEqual(places(fx.root), []);
+  assert.deepEqual(
+    restart(fx)
+      .listTrash()
+      .map(item => [item.entryId, item.state]),
+    [[entryId, 'trashed']]
+  );
+});
+
+test('a copy into the bin that keeps failing is tried again later and later, not at every recovery', {
+  skip: (process.platform === 'win32' || process.getuid?.() === 0) && 'an unreadable file needs POSIX permissions'
+}, async t => {
+  const fx = fixture(t);
+  crossVolume(t, fx);
+  const { place, entryId, entryDir, record } = stoppedDelete(fx);
+  // What copies of an earlier version and an attempt that stopped left in the entry.
+  for (const name of ['project.partial', 'project.partial-0badc0de']) {
+    fs.mkdirSync(path.join(entryDir, name, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(entryDir, name, 'assets', 'half.png'), 'half');
+  }
+  const unreadable = path.join(place, 'project', 'assets', 'deep', 'sky.png');
+  fs.chmodSync(unreadable, 0o000);
+  t.after(() => {
+    try {
+      fs.chmodSync(unreadable, 0o644);
+    } catch {}
+  });
+  const manager = restart(fx);
+  manager.recoverTrash();
+  await until(() => record().copyFailures === 1, 30000, 'the first copy to fail');
+  const first = record();
+  assert.equal(first.state, 'moving');
+  assert.match(first.copyError, /EACCES|permission/i);
+  const wait = Date.parse(first.retryAt) - Date.now();
+  assert.ok(wait > 50 * 1000 && wait <= 60 * 1000, `tried again in ${wait} ms`);
+
+  // Recovery runs again at once, and at every listing: until that time it starts no copy.
+  manager.recoverTrash();
+  assert.deepEqual(
+    manager.listTrash().map(entry => [entry.entryId, entry.state, entry.copyFailures]),
+    [[entryId, 'moving', 1]]
+  );
+  await until(() => names(entryDir).sort().join() === 'trash.json,trash.json.bak', 30000, 'the partial copies to go');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(record(), first);
+  assert.deepEqual(names(entryDir).sort(), ['trash.json', 'trash.json.bak']);
+
+  // Once that time has passed it tries again, and then waits twice as long.
+  const now = Date.parse(first.retryAt) + 1000;
+  t.mock.timers.enable({ apis: ['Date'], now });
+  manager.recoverTrash();
+  await until(() => record().copyFailures === 2, 30000, 'the second copy to fail');
+  assert.equal(Date.parse(record().retryAt) - now, 2 * 60 * 1000);
+
+  // The file can be read again: the next try after that time completes the delete.
+  fs.chmodSync(unreadable, 0o644);
+  t.mock.timers.setTime(Date.parse(record().retryAt) + 1000);
+  manager.recoverTrash();
+  await until(() => record().state === 'trashed', 30000, 'the copy to complete');
+  const done = record();
+  for (const field of ['copyFailures', 'copyError', 'retryAt']) assert.equal(done[field], undefined, field);
+  assert.equal(tree(path.join(entryDir, 'project')), fx.before);
+  assert.deepEqual(names(entryDir).sort(), ['project', 'trash.json', 'trash.json.bak']);
   assert.deepEqual(places(fx.root), []);
 });
