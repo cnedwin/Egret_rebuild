@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "MotionForge cut plans: a trace no longer clears earlier selections",
+    "body": "In a cut plan, a part's `traces` now add the pixels they find to what its polygon, rectangles, mask and earlier traces already claimed, where before a trace cleared everything inside its area that it did not find. `excludeRectangles` are applied after every additive selection, traces included. Plans with a single trace behave as before; Wing carries the updated copy."
+  },
+  "zh": {
+    "title": "MotionForge 切分计划：追踪不再清除先前的选取",
+    "body": "切分计划中，部件的 `traces` 现在把找到的像素加入多边形、矩形、遮罩和先前追踪已选取的范围；此前追踪会清除其区域内未找到的所有像素。`excludeRectangles` 在所有叠加选取（含追踪）之后应用。只含一个追踪的计划行为不变；Wing 携带更新后的副本。"
+  }
+}

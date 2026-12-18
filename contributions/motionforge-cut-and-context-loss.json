@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/motionforge/cut-selection.test.mjs",
+      "originRole": "First-party regression test for MotionForge cut selections: a trace adds to earlier selections and exclusions stay out; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

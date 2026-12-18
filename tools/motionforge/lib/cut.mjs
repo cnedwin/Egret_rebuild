@@ -130,14 +130,16 @@ function ownership(source, parts, readMask) {
     }
     for (const rect of part.rectangles ?? [])
       fillRect(selection, ...area(rect, width, height, part.name + ' rectangle'), 1);
-    for (const rect of part.excludeRectangles ?? [])
-      fillRect(selection, ...area(rect, width, height, part.name + ' exclusion'), 0);
     for (const rule of part.traces ?? []) {
       const traced = trace(source, rule, rule.close ?? 5);
       for (let y = 0; y < traced.height; y++)
         for (let x = 0; x < traced.width; x++)
-          selection.data[(traced.top + y) * width + traced.left + x] = traced.mask.data[y * traced.width + x];
+          // A trace adds the pixels it found; it never clears what an earlier selection claimed.
+          if (traced.mask.data[y * traced.width + x]) selection.data[(traced.top + y) * width + traced.left + x] = 1;
     }
+    // Exclusions come out of every additive selection above, traces included.
+    for (const rect of part.excludeRectangles ?? [])
+      fillRect(selection, ...area(rect, width, height, part.name + ' exclusion'), 0);
     for (const rule of part.reject ?? []) {
       const [left, top, right, bottom] = rule.area
         ? area(rule.area, width, height, part.name + ' reject area')
