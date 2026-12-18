@@ -103,6 +103,7 @@ export function planVendor(entries) {
   const files = new Map(); // source path -> path under vendor/
   const map = {}; // specifier -> path under vendor/
   const third = new Map();
+  const rewrites = new Map(); // source path -> relative specifier as written -> the one that names a file
   const vendorPathOf = source => {
     for (const name of PACKAGES) {
       const dir = path.join(root, 'packages', name) + path.sep;
@@ -121,8 +122,21 @@ export function planVendor(entries) {
     const text = fs.readFileSync(source, 'utf8');
     for (const [, a, b] of text.matchAll(IMPORTS)) {
       const spec = a ?? b;
-      if (spec.startsWith('.')) visit(path.resolve(path.dirname(source), spec), pack);
-      else resolve(spec, pack);
+      if (spec.startsWith('.')) {
+        // A browser and Node's loader take a relative import literally. A package built for a bundler writes
+        // `./impl/format` for impl/format.js (jsonc-parser's ESM build does): name the file it means.
+        const wanted = path.resolve(path.dirname(source), spec);
+        const found = [wanted, wanted + '.js', path.join(wanted, 'index.js')].find(
+          file => fs.existsSync(file) && fs.statSync(file).isFile()
+        );
+        if (found !== undefined && found !== wanted) {
+          let relative = path.relative(path.dirname(source), found).split(path.sep).join('/');
+          if (!relative.startsWith('.')) relative = './' + relative;
+          if (!rewrites.has(source)) rewrites.set(source, new Map());
+          rewrites.get(source).set(spec, relative);
+        }
+        visit(found ?? wanted, pack);
+      } else resolve(spec, pack);
     }
   };
   const resolve = (spec, fromPack) => {
@@ -141,7 +155,7 @@ export function planVendor(entries) {
     if (!specifiers.has(entry) || specifiers.get(entry).internal) throw new Error(`not a public entry: ${entry}`);
     resolve(entry, specifiers.get(entry).pack);
   }
-  return { files, map, third: [...third.values()] };
+  return { files, map, third: [...third.values()], rewrites };
 }
 
 /** Files of the agent kit: the command, the guide's tool and the guide's project index, areas and cards. */
@@ -238,8 +252,16 @@ function agentKit() {
 function copyFiles(plan, entries, commit, withKit) {
   const files = new Map();
   // Copy, without the source-map comment; the code is otherwise unchanged.
-  for (const [source, relative] of plan.files)
-    files.set(relative, utf8(fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n')));
+  for (const [source, relative] of plan.files) {
+    let text = fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n');
+    const renamed = plan.rewrites?.get(source);
+    if (renamed)
+      text = text.replace(IMPORTS, (match, a, b) => {
+        const spec = a ?? b;
+        return renamed.has(spec) ? match.replace(spec, renamed.get(spec)) : match;
+      });
+    files.set(relative, utf8(text));
+  }
   // Licences: the engine's and each third-party package's own.
   for (const name of ['LICENSE', 'NOTICE'])
     if (fs.existsSync(path.join(root, name))) files.set(name, fs.readFileSync(path.join(root, name)));
