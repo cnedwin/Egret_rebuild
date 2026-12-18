@@ -25,6 +25,8 @@ These are planning estimates. Use the [capacity checks](../docs/stability.md) an
 
 The game gateway needs no UDP port. If using a separate voice service, size its network independently. Provide two distinct random secrets of at least 32 bytes each through `EGS_SECRET` and `EGS_ADMIN_KEY` for `serve`. Set `EGS_DATABASE_URL` for persistent rooms or peer routing. Use a private network for node traffic. The example below uses plaintext internally.
 
+Each node with `EGS_DATABASE_URL` keeps up to six PostgreSQL sessions: four for room actors, one for admission and one for node upkeep. Admission never takes a room session; when its one session stays busy for 100 ms, the request is answered `ROOM_UNAVAILABLE` or HTTP 503 and the client retries. A fleet router uses one admission session. Size `max_connections` for six sessions per node plus `egs export-replay` and operator tools. On first boot one node installs the schema while the others wait for it, up to 60 seconds, on a separate short-lived session; a fleet installs it before starting its nodes.
+
 ## What runs automatically
 
 `egs build` creates a game package with a file manifest. The [CI workflow](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/game-server.yml) starts a disposable Compose stack, checks that the three gateways agree on one room and one winning buzz, then removes the test volume. Recovery runs separately. A release tag does not configure your server, install a proxy, migrate a running database or switch player traffic. The commands below deploy the bundled sample to the Docker host you choose. Never use the CI volume cleanup on persistent data.

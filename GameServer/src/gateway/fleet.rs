@@ -413,6 +413,12 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let desired = usize::from(options.nodes);
     let limit = usize::from(options.max_nodes) * capacity::SOCKET_LIMIT;
     let assets = crate::project::assets(&root)?;
+    // Install the schema once before any child starts, so children never race
+    // each other through first-boot DDL.
+    let database = match std::env::var("EGS_DATABASE_URL") {
+        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
+        Err(_) => None,
+    };
     let mut pool = Pool {
         root,
         options,
@@ -429,10 +435,6 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
     }
-    let database = match std::env::var("EGS_DATABASE_URL") {
-        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
-        Err(_) => None,
-    };
     let s = Arc::new(RouterState {
         database,
         pool: Mutex::new(pool),

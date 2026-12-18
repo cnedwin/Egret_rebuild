@@ -241,11 +241,20 @@ impl Pool {
             (1..=self.options.max_nodes as usize).contains(&count),
             "Invalid fleet size"
         );
-        // Start all additions before committing the desired size. Dropping a
-        // partially started batch closes its pipes and kills those children.
+        // Let every addition finish starting before committing the desired
+        // size. One failed child never cancels a sibling in the middle of its
+        // start; the children that started are kept and the failure is reported.
         let mut added = Vec::new();
+        let mut failure = None;
         let pending = (self.nodes.len()..count).map(|_| Node::spawn(&self.root, &self.options));
-        for n in futures_util::future::try_join_all(pending).await? {
+        for started in futures_util::future::join_all(pending).await {
+            let n = match started {
+                Ok(n) => n,
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    continue;
+                }
+            };
             if self.build.is_null() {
                 self.build = n.sample["buildHash"].clone();
             }
@@ -289,7 +298,7 @@ impl Pool {
         self.desired = count;
         self.last_change = Instant::now();
         self.spare_since = None;
-        Ok(())
+        failure.map_or(Ok(()), Err)
     }
 
     pub(super) fn report(&self) -> Value {

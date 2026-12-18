@@ -22,6 +22,43 @@ mod tests;
 // Leave time to retire a request before the next four-second lease.
 const IO_LIMIT: Duration = Duration::from_secs(3);
 const LEASE_SECONDS: i32 = 4;
+// Admission reports a busy lane instead of queueing behind outside traffic.
+const ADMISSION_WAIT: Duration = Duration::from_millis(100);
+// A schema installer waits for another node's installation on its own session.
+const SCHEMA_LOCK_WAIT: &str = "60s";
+const SCHEMA_STATEMENT_LIMIT: &str = "90s";
+const SCHEMA_LIMIT: Duration = Duration::from_secs(95);
+const SCHEMA_ATTEMPTS: u32 = 3;
+
+// Each kind of work owns its sessions. Room writes never wait for a session
+// that admission or node upkeep holds, and admission never queues for long.
+#[derive(Clone, Copy)]
+enum Lane {
+    // Room actors: claim, commit, refusal and lease changes. Four sessions.
+    Rooms,
+    // Public and operator admission: allocation, layout and owner reads.
+    Admission,
+    // Node upkeep: local discovery registrations.
+    Maintenance,
+}
+
+// Sessions per pool: rooms, admission, maintenance. Six per node in total.
+const SESSIONS: [usize; 3] = [4, 1, 1];
+
+impl Lane {
+    fn pool(self) -> usize {
+        match self {
+            Self::Rooms => 0,
+            Self::Admission => 1,
+            Self::Maintenance => 2,
+        }
+    }
+}
+
+struct Sessions {
+    idle: Mutex<Vec<Client>>,
+    permits: Semaphore,
+}
 
 pub struct Lease {
     pub epoch: u64,
@@ -39,8 +76,7 @@ pub struct Allocation {
 pub struct Cluster {
     node: String,
     config: Config,
-    clients: Mutex<Vec<Client>>,
-    capacity: Semaphore,
+    pools: [Sessions; 3],
 }
 
 impl Cluster {
@@ -48,31 +84,34 @@ impl Cluster {
         ensure!(!node.is_empty(), "missing node ID");
         let mut config: Config = url.parse()?;
         config.connect_timeout(IO_LIMIT);
-        let cluster = Self {
+        install_schema(&config).await?;
+        Ok(Self {
             node: node.into(),
             config,
-            clients: Mutex::new(Vec::new()),
-            capacity: Semaphore::new(4),
-        };
-        cluster
-            .run(async |client| {
-                let tx = client.transaction().await?;
-                tx.batch_execute(include_str!("../storage/schema.sql"))
-                    .await?;
-                tx.commit().await?;
-                Ok(())
-            })
-            .await?;
-        Ok(cluster)
+            pools: SESSIONS.map(|count| Sessions {
+                idle: Mutex::new(Vec::new()),
+                permits: Semaphore::new(count),
+            }),
+        })
     }
 
     // Cancellation drops the in-flight session. On an unknown commit outcome
     // read the durable receipt on the next claim, never issue a blind retry.
-    async fn run<T>(&self, action: impl AsyncFnOnce(&mut Client) -> Result<T>) -> Result<T> {
+    async fn run<T>(
+        &self,
+        lane: Lane,
+        action: impl AsyncFnOnce(&mut Client) -> Result<T>,
+    ) -> Result<T> {
+        let pool = &self.pools[lane.pool()];
         timeout(IO_LIMIT, async {
-            // Limit sessions per node without stalling independent rooms behind one slow query.
-            let _permit = self.capacity.acquire().await?;
-            let available = self.clients.lock().await.pop();
+            // Limit sessions per lane without stalling independent rooms behind one slow query.
+            let _permit = match lane {
+                Lane::Rooms | Lane::Maintenance => pool.permits.acquire().await?,
+                Lane::Admission => timeout(ADMISSION_WAIT, pool.permits.acquire())
+                    .await
+                    .context("admission storage busy")??,
+            };
+            let available = pool.idle.lock().await.pop();
             let mut client = match available.filter(|c| !c.is_closed()) {
                 Some(client) => client,
                 None => {
@@ -93,7 +132,7 @@ impl Cluster {
             // A closed session may still appear open just after a transport failure.
             // Only recycle a connection after a successful operation.
             if result.is_ok() {
-                self.clients.lock().await.push(client);
+                pool.idle.lock().await.push(client);
             }
             result
         })
@@ -127,7 +166,7 @@ impl Cluster {
         room: &str,
         create: Option<(&str, crate::seats::Layout)>,
     ) -> Result<Option<Allocation>> {
-        self.run(async |client| {
+        self.run(Lane::Admission, async |client| {
             let tx = Self::admission(client).await?;
             if let Some((build, layout)) = create {
                 let count = tx
@@ -179,7 +218,7 @@ impl Cluster {
     }
 
     pub async fn owner(&self, room: &str) -> Result<Option<String>> {
-        self.run(async |client| {
+        self.run(Lane::Admission, async |client| {
             let row = client
                 .query_opt(
                     "SELECT owner FROM egs_rooms
@@ -193,7 +232,7 @@ impl Cluster {
     }
 
     pub async fn check_build(&self, room: &str, build: &str) -> Result<()> {
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let row = client
                 .query_one(
                     "SELECT build_hash FROM egs_rooms WHERE room_id = $1",
@@ -207,7 +246,7 @@ impl Cluster {
     }
 
     pub async fn claim(&self, room: &str, build: &str) -> Result<Option<Lease>> {
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let tx = Self::admission(client).await?;
             tx.execute(
                 "INSERT INTO egs_rooms (room_id, build_hash, owner) VALUES ($1, $2, $3)
@@ -269,7 +308,7 @@ impl Cluster {
         key: &str,
         receipt: &Value,
     ) -> Result<()> {
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let tx = lock_room(client, room).await?;
             let count = tx
                 .execute(
@@ -303,7 +342,7 @@ impl Cluster {
     }
 
     async fn set_lease(&self, room: &str, epoch: u64, seconds: i32) -> Result<()> {
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let tx = lock_room(client, room).await?;
             let n = tx.execute(
                 "UPDATE egs_rooms SET lease_until = clock_timestamp() + make_interval(secs => $4::integer)
@@ -337,7 +376,7 @@ impl Cluster {
         }
         let previous = count - i64::from(receipt.is_some());
         let (key, value) = receipt.unzip();
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let tx = lock_room(client, room).await?;
             let n = tx
                 .execute(
@@ -390,7 +429,7 @@ impl Cluster {
     }
 
     pub async fn history(&self, room: &str) -> Result<Vec<Value>> {
-        self.run(async |client| {
+        self.run(Lane::Rooms, async |client| {
             let tx = lock_room(client, room).await?;
             validate(&tx, room, false).await?;
             let events = tx
@@ -419,6 +458,47 @@ async fn lock_room<'a>(client: &'a mut Client, room: &str) -> Result<Transaction
     )
     .await?;
     Ok(tx)
+}
+
+// Install on a separate short-lived session, never on a room lane. The script
+// takes the shared advisory key first, so installers of every version wait for
+// each other. Waiting is the expected outcome; a lost connection, a deadlock or
+// a serialization failure is retried after a jittered pause.
+async fn install_schema(config: &Config) -> Result<()> {
+    let mut attempt = 1;
+    loop {
+        let result = timeout(SCHEMA_LIMIT, async {
+            let (mut client, connection) = config.connect(NoTls).await?;
+            tokio::spawn(connection);
+            client
+                .batch_execute(&format!(
+                    "SET lock_timeout = '{SCHEMA_LOCK_WAIT}';
+                     SET statement_timeout = '{SCHEMA_STATEMENT_LIMIT}';"
+                ))
+                .await?;
+            let tx = client.transaction().await?;
+            tx.batch_execute(include_str!("../storage/schema.sql"))
+                .await?;
+            tx.commit().await
+        })
+        .await
+        .context("schema installation timed out")?;
+        match result {
+            Ok(()) => return Ok(()),
+            Err(error) if attempt < SCHEMA_ATTEMPTS && retryable(&error) => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(rand::random_range(500..2000))).await;
+            }
+            Err(error) => return Err(error).context("cannot install the room schema"),
+        }
+    }
+}
+
+fn retryable(error: &tokio_postgres::Error) -> bool {
+    use tokio_postgres::error::SqlState;
+    error.code().is_none_or(|code| {
+        *code == SqlState::T_R_DEADLOCK_DETECTED || *code == SqlState::T_R_SERIALIZATION_FAILURE
+    })
 }
 
 async fn validate(tx: &Transaction<'_>, room: &str, restore: bool) -> Result<Value> {
@@ -473,14 +553,17 @@ async fn concurrent_admission_ignores_repeatable_read_session_defaults() -> Resu
     let url = std::env::var("EGS_TEST_DATABASE_URL")?;
     let a = Cluster::connect(&url, "left").await?;
     let b = Cluster::connect(&url, "right").await?;
+    // Admission and claims use separate sessions. Configure the idle one of each.
     for node in [&a, &b] {
-        node.run(async |client| {
-            client
-                .batch_execute("SET default_transaction_isolation = 'repeatable read'")
-                .await?;
-            Ok(())
-        })
-        .await?;
+        for lane in [Lane::Admission, Lane::Rooms] {
+            node.run(lane, async |client| {
+                client
+                    .batch_execute("SET default_transaction_isolation = 'repeatable read'")
+                    .await?;
+                Ok(())
+            })
+            .await?;
+        }
     }
     let id = format!("test-{:032x}", rand::random::<u128>());
     let layout = |count| crate::seats::Layout {
@@ -499,7 +582,7 @@ async fn concurrent_admission_ignores_repeatable_read_session_defaults() -> Resu
     let (owner, other) = if left.is_some() { (&a, &b) } else { (&b, &a) };
     assert!(other.release(&id, 1).await.is_err());
     owner.release(&id, 1).await?;
-    a.run(async |client| {
+    a.run(Lane::Admission, async |client| {
         assert_eq!(
             client
                 .execute("DELETE FROM egs_rooms WHERE room_id=$1", &[&id])

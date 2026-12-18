@@ -25,6 +25,8 @@
 
 游戏网关无需 UDP 端口。若另接语音服务，请单独规划其网络。运行 `serve` 时通过 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 传入两个不同的随机密钥，每个至少 32 字节。持久化房间或启用节点转发时设置 `EGS_DATABASE_URL`。节点间通信使用私网。下文示例的内部连接使用明文。
 
+设置了 `EGS_DATABASE_URL` 的节点最多保持六个 PostgreSQL 会话：房间执行器四个，准入一个，节点维护一个。准入从不占用房间会话；准入会话持续忙碌 100 毫秒时，请求得到 `ROOM_UNAVAILABLE` 或 HTTP 503，客户端随后重试。节点池路由器只用一个准入会话。按每个节点六个会话，再加上 `egs export-replay` 和运维工具，规划 `max_connections`。首次启动时由一个节点安装表结构，其余节点在单独的短期会话上等待其完成，最长 60 秒；节点池在启动各节点之前先安装表结构。
+
 ## 哪些步骤自动执行
 
 `egs build` 生成带文件清单的游戏包。[CI 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/game-server.yml)启动临时 Compose 集群，验证三个网关对同一房间与唯一抢答胜者的判断一致，随后删除测试卷。故障恢复另行验证。发行标签不会配置用户服务器、安装反向代理、迁移运行中的数据库或切换玩家流量。下方命令将自带示例部署到所选 Docker 主机。持久化数据卷不得沿用 CI 的删卷步骤。

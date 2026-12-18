@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "EGS nodes keep room storage apart from admission and start together",
+    "body": "Room actors, admission and node upkeep use separate PostgreSQL sessions, so admission traffic can no longer delay a room's writes; a busy admission session answers 503 within 100 ms. Nodes that start together on a fresh database wait for one schema installation on a separate session instead of exiting after one second, and a fleet installs the schema before it starts its nodes and keeps the nodes that started when one fails."
+  },
+  "zh": {
+    "title": "EGS 节点将房间存储与准入分开，并可同时启动",
+    "body": "房间执行器、准入和节点维护使用各自的 PostgreSQL 会话，准入流量不再拖慢房间写入；准入会话繁忙时在 100 毫秒内返回 503。多个节点在全新数据库上同时启动时，在单独会话上等待一次表结构安装完成，不再在一秒后退出；节点池先安装表结构再启动各节点，某个节点启动失败时保留已启动的节点。"
+  }
+}
