@@ -621,12 +621,19 @@ impl Room<'_> {
                     }
                 }
             }
-            let code = self
+            let code = match self
                 .apply(
                     Input::new(&seat, &c.r#type, c.payload),
                     Some((key.clone(), hash.clone())),
                 )
-                .await?;
+                .await
+            {
+                Ok(code) => code,
+                // Record the refusal like any rule rejection, so a retry with
+                // the same ID returns this receipt instead of running the rules again.
+                Err(e) if e.is::<RulesFault>() => Some("RULES_FAILED".into()),
+                Err(e) => return Err(e),
+            };
             seq = self.seq;
             code
         };

@@ -112,6 +112,31 @@ test('SDK direction input remains playable past the old room limit and survives 
   assert.ok((await p.setDirection(0,0)).accepted);
 });
 
+test('a rule that throws on a player command refuses it durably and the room keeps playing', {timeout:60000}, async t=>{
+  const temp=await mkdtemp(join(tmpdir(),'egs-rules-fault-'));
+  t.after(()=>rm(temp,{recursive:true,force:true}));
+  const project=join(temp,'game');
+  execFileSync(binary,['new',project,'--template','buzzer'],{stdio:'pipe'});
+  const rules=join(project,'rules/index.ts');
+  const anchor='  if (game === "quest") return evaluateQuest(state, request.input, ctx);\n';
+  const source=await readFile(rules,'utf8');
+  assert.equal(source.split(anchor).length,2);
+  await writeFile(rules,source.replace(anchor,anchor+
+    '  if (isRecord(request.input) && request.input.type === "buzz" && request.input.seat === "p2") throw new Error("rule defect");\n'));
+  const game=await server(t,['--project',project]);
+  const p1=await connect(t,game,'p1'), p2=await connect(t,game,'p2');
+  assert.ok((await p1.send(request(p1,'start'))).accepted);
+  await p2.until(view=>view.view.phase==='playing');
+  const buzz=request(p2,'buzz');
+  const refused=await p2.send(buzz);
+  assert.equal(refused.accepted,false);
+  assert.equal(refused.error,'RULES_FAILED');
+  // A retry with the same ID receives the recorded receipt.
+  assert.deepEqual(await p2.send(buzz),refused);
+  assert.ok((await p1.send(request(p1,'buzz'))).accepted);
+  for (const player of [p1,p2]) assert.equal(player.current.type,'view');
+});
+
 test('replacement starts neutral even if the old socket never sent a stop', async t=>{
   const game=await server(t,['--game','dribble']);
   const player=await connect(t,game,'p1');

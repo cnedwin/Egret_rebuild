@@ -15,7 +15,8 @@ use tokio::{
 
 // Rules::load hashes all ordered paths and their original bytes, including
 // worker.mjs. Review changes for cross-room state before updating this pin.
-const STOCK: &str = "6f9f6591678cf5875a8fba34e68704eab049a0fc42f3f5ba473324bd5ea91a3a";
+// Reviewed for the rules fault answer: a process whose rules threw is retired.
+const STOCK: &str = "4bf4e9bf621f1a207f7d362bcda5427603cef1abd069d13f23a58c1f70f76f3f";
 
 impl Rules {
     /// Only a running server opts into pooling. Simulations and replay each
@@ -164,7 +165,11 @@ impl Pool {
         // Cancellation, timeout, malformed JSON or EOF drops the owned child
         // with kill_on_drop before releasing the slot. Never replay an input.
         let result = process.request(bytes).await?;
-        self.idle.lock().await.push(process);
+        // A process whose rules threw may hold partial module state. Retire it
+        // instead of handing it to the next input.
+        if !super::faulted(&result) {
+            self.idle.lock().await.push(process);
+        }
         Ok(result)
     }
 }
@@ -277,6 +282,7 @@ for await (const line of createInterface({input: process.stdin})) {
   const { tag, input } = JSON.parse(line);
   if (input?.type === 'check') { console.log('{"error":"INVALID_STATE"}'); continue; }
   if (tag === 'exit') process.exit(1);
+  if (tag === 'fault') { console.log('{"fault":true}'); continue; }
   if (tag === 'invalid') { console.log('!'); continue; }
   if (tag === 'slow' || input?.type === 'slow') await new Promise(r => setTimeout(r, 3000));
   console.log(JSON.stringify({ tag, count: ++count }));
@@ -284,6 +290,19 @@ for await (const line of createInterface({input: process.stdin})) {
 "#,
         )?;
         Rules::load(root.path())
+    }
+
+    #[tokio::test]
+    async fn a_process_whose_rules_threw_never_answers_again() -> Result<()> {
+        let rules = fixture()?;
+        let mut one = rules.spawn()?;
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
+        ensure!(crate::runtime::faulted(
+            &one.exchange(json!({"tag":"fault"})).await?
+        ));
+        // A fresh process answers the next input with fresh module state.
+        ensure!(one.exchange(json!({})).await?["count"] == 1);
+        Ok(())
     }
 
     #[tokio::test]
