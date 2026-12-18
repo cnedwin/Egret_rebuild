@@ -207,7 +207,9 @@ export const PROVIDER_CATALOG = [
       { id: 'Gen-2.5-Low', label: 'Rodin Gen-2.5 Low（基础权限可用）' },
       { id: 'Gen-2.5-Medium', label: 'Rodin Gen-2.5 Medium（需完整权限）' },
       { id: 'Gen-2.5-High', label: 'Rodin Gen-2.5 High（需完整权限）' },
-      { id: 'Gen-2.5-Extreme-Low', label: 'Rodin Gen-2.5 Extreme Low（最快）' }
+      { id: 'Gen-2.5-Extreme-Low', label: 'Rodin Gen-2.5 Extreme Low（最快，基础权限可用）' },
+      { id: 'Gen-2.5-Extreme-High', label: 'Rodin Gen-2.5 Extreme High（需完整权限，每个多 0.5 点）' },
+      { id: 'Gen-2.5-Max', label: 'Rodin Gen-2.5 Max（需完整权限，面数上限最高）' }
     ]
   },
   {

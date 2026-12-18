@@ -189,3 +189,39 @@ test("Meshy's models are the ones it serves now, and those it shuts are read as 
     should_remesh: true
   });
 });
+
+test("Rodin's tiers are Gen-2.5's from Extreme-Low to Max, and the tier picked is the one asked for", async t => {
+  assert.deepEqual(modelIds('rodin'), [
+    'Gen-2.5-Low',
+    'Gen-2.5-Medium',
+    'Gen-2.5-High',
+    'Gen-2.5-Extreme-Low',
+    'Gen-2.5-Extreme-High',
+    'Gen-2.5-Max'
+  ]);
+  const service = await standIn(t, request => {
+    if (request.url === '/rodin') {
+      return { status: 201, json: { uuid: 'task-1', jobs: { uuids: ['job-a'], subscription_key: 'key-1' } } };
+    }
+  });
+  const { hub, project } = hubWith(t, { rodin: { apiKey: 'r', baseUrl: service.base, model3d: 'Gen-2.5-Max' } });
+  const made = await hub.generateSlotAsset({
+    slotId: 'hero',
+    kind: 'model3d',
+    prompt: 'a knight',
+    projectDir: project,
+    providerOverride: 'rodin'
+  });
+  assert.equal(made.taskId, 'task-1|key-1');
+  const form = service.requests[0];
+  assert.equal(form.headers.authorization, 'Bearer r');
+  const text = form.raw.toString('utf8');
+  for (const [field, value] of [
+    ['prompt', 'a knight'],
+    ['tier', 'Gen-2.5-Max'],
+    ['geometry_file_format', 'glb'],
+    ['mesh_mode', 'Raw'],
+    ['quality', 'medium']
+  ])
+    assert.match(text, new RegExp(`name="${field}"\\r\\n\\r\\n${value}\\r\\n`), field);
+});
