@@ -25,6 +25,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ownerRelativePath } from './lib/file-identity.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TYPES = {
@@ -145,19 +146,34 @@ try {
 </script></body></html>`;
 }
 
+/** Whether a file is in a folder, by the shared path identity rules: a name that merely begins as the folder's is not. */
+function contains(folder, file) {
+  try {
+    ownerRelativePath(folder, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Serves the engine checkout, the model's folder under /__model/, and the preview page at /. */
-function serve(modelDir, page) {
+export function serve(modelDir, page) {
   const server = http.createServer((request, response) => {
-    const url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    // A path with a broken escape names no file: it is answered with 404, like one that leaves both folders.
+    let url;
+    try {
+      url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    } catch {}
     if (url === '/') {
       response.writeHead(200, { 'content-type': TYPES['.html'] });
       response.end(page);
       return;
     }
-    const base = url.startsWith('/__model/') ? modelDir : root;
-    const rest = url.startsWith('/__model/') ? url.slice('/__model/'.length) : url.slice(1);
-    const file = path.resolve(base, rest);
-    if (!file.startsWith(base) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    const model = url?.startsWith('/__model/');
+    const base = model ? modelDir : root;
+    const file =
+      url === undefined ? undefined : path.resolve(base, model ? url.slice('/__model/'.length) : url.slice(1));
+    if (file === undefined || !contains(base, file) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
       response.writeHead(404);
       response.end();
       return;

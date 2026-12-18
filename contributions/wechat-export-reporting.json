@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/native/model-preview-server.test.mjs",
+      "originRole": "First-party focused validation of the local server of tools/model-preview.mjs: a path outside the model folder and the checkout, including a sibling folder whose name begins as the model folder's does, and a broken escape are answered with 404; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

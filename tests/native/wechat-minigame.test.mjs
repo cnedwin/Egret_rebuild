@@ -3,6 +3,7 @@
 // console, timers and frames), and the export of a small game folder. A real phone's WeChat is not run here.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -17,7 +18,7 @@ import {
   readImportMap,
   readPageSkeleton
 } from '../../tools/wechat/export-wechat.mjs';
-import { PACKAGE_TYPES } from '../../tools/wechat/check-minigame.mjs';
+import { PACKAGE_TYPES, packageServer } from '../../tools/wechat/check-minigame.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ADAPTER = fs.readFileSync(path.join(ROOT, 'tools', 'wechat', 'adapter.js'), 'utf8');
@@ -1137,5 +1138,55 @@ test('WX19 the commands name the files left out that the game may load', async (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// Break caught: the stand-in's server reading a file beside the package, in a folder whose name begins as the package
+// folder's does, or through a link out of the package, or ending the check when a request's path holds a broken escape.
+test('WX20 the stand-in serves the files of the package folder and nothing beside it', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-serve-'));
+  const folder = path.join(base, 'wx');
+  writeFiles(base, { 'wx/game.js': '// game', 'wx/assets/level.json': '{}', 'wx-keys/secret.txt': 'secret' });
+  // A link out of the package. Making a link may need a privilege on Windows, and is skipped where it fails.
+  let linked = false;
+  try {
+    fs.symlinkSync(path.join(base, 'wx-keys', 'secret.txt'), path.join(folder, 'assets', 'key.txt'));
+    linked = true;
+  } catch {}
+  const server = packageServer({ folder });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  // The path is sent as it is written, escapes and all. A server that stopped answering fails the request after ten
+  // seconds instead of holding the test.
+  const get = requestPath =>
+    new Promise((resolve, reject) => {
+      const request = http.get({ host: '127.0.0.1', port: server.address().port, path: requestPath }, response => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => (body += chunk));
+        response.on('end', () => resolve({ status: response.statusCode, body }));
+      });
+      request.setTimeout(10000, () => request.destroy(new Error('No answer to ' + requestPath)));
+      request.on('error', reject);
+    });
+  try {
+    assert.deepEqual(await get('/pkg/game.js'), { status: 200, body: '// game' });
+    assert.equal((await get('/pkg/assets/level.json')).status, 200);
+    for (const requestPath of [
+      '/pkg/..%2fwx-keys%2fsecret.txt',
+      '/pkg/%2e%2e/wx-keys/secret.txt',
+      '/pkg/..%2f..%2f..%2fetc%2fpasswd',
+      '/pkg/%E0%A4%A',
+      '/pkg/assets',
+      '/pkg/',
+      '/game.js',
+      ...(linked ? ['/pkg/assets/key.txt'] : [])
+    ])
+      assert.equal((await get(requestPath)).status, 404, requestPath);
+    // The server still answers after a broken escape.
+    assert.equal((await get('/pkg/game.js')).status, 200);
+    assert.equal((await get('/')).status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });
