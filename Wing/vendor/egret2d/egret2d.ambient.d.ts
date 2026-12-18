@@ -165,6 +165,11 @@ export interface PlayOptions {
     readonly webgl2PageBatching?: BrowserGameOptions['webgl2PageBatching'];
     /** WebGL2-only 2D sampling policy: 'exact' by default; 'hardware' uses GPU SRGB8_ALPHA8 textures and TMU filtering. */
     readonly webgl2Sampling?: BrowserGameOptions['webgl2Sampling'];
+    /**
+     * The most display nodes the pointer input of the game may visit to find what a contact is over, a whole number from
+     * 1 to 65,536, as `inputMaxNodes` of the browser game. 65,536 unless given.
+     */
+    readonly inputMaxNodes?: number;
     /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
     readonly staticLayers?: boolean;
     /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
@@ -1529,15 +1534,43 @@ export type ScopeState = "open" | "closing" | "closed";
 export let createScope: (engine: EngineContext, onClosed: (scope: Scope) => void) => Scope;
 /** Runtime-private identity for owner-chain lifetime validation. */
 export function isScope(value: object): value is Scope;
-/** Synchronous ownership boundary. Use Engine.createScope() to obtain one. */
+/**
+ * Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or
+ * the scope closes, and `size` counts the values it holds. Use Engine.createScope() to obtain one.
+ *
+ * Only these values leave by themselves when they end, and stop counting in `size`: a display object when it
+ * is disposed, an asset lease when it is released or revoked, a game clock subscription (`onTick`) and a tween when
+ * it is retired, and the timers, delayed calls and motions that run on those two. Every other value, such as the
+ * other engine factories' controllers, slots, groups, inputs, UI and views, or a texture given to `use`, stays
+ * held, and counted, until the scope closes or `forget` gives it up, also after it ended.
+ */
 export class Scope {
     #private;
     readonly signal: CancellationSignal;
     private constructor();
     get state(): ScopeState;
-    /** Accept one cleanup owner after callback-free validation of the current tree. */
+    /**
+     * How many values this scope holds now: those it accepted that have neither ended nor been given up. Only a
+     * display object (disposed), an asset lease (released or revoked), a game clock subscription and a tween (retired)
+     * leave when they end; any other value is counted until the scope closes or `forget` gives it up. A closed scope
+     * holds none.
+     */
+    get size(): number;
+    /**
+     * Accept one cleanup owner after callback-free validation of the current tree. The value is held, as the newest
+     * acquisition, until it ends, `forget` gives it up or this scope closes; this scope remains its owner for good.
+     */
     use<T extends ScopeValue>(value: T): T;
-    /** Cancel first, then clean up in reverse acquisition order despite failures. */
+    /**
+     * Stop holding a value that this scope holds and that still lives, for a value whose own end the scope cannot
+     * see: its `dispose` calls `scope.forget(this)`. No cleanup runs and nothing is thrown. This scope stays the
+     * owner, so no other scope may take the value, and `use` holds it again. Returns true when the value was held and
+     * no longer is; false, with nothing changed, when this scope does not hold the value, when the scope is closed,
+     * and for a display object or an asset lease, which leave by themselves when they end. Use it for values whose
+     * end the scope cannot see; a clock subscription or a tween needs no call, as it leaves when it is retired.
+     */
+    forget(value: ScopeValue): boolean;
+    /** Cancel first, then clean up what is still held, in reverse acquisition order despite failures. */
     dispose(): void;
 }
 }
@@ -1644,6 +1677,8 @@ export function revokeAssetLease(lease: AssetLease<unknown>): void;
 export function observeAssetLeaseRetirement(lease: unknown, onRetired: () => void): boolean;
 /** Runtime-private identity guard; proxies and lookalikes cannot supply entitlement. */
 export function isAssetLease(value: unknown): value is AssetLease<unknown>;
+/** Whether a value is a lease that was released or revoked: a scope that is given it has nothing to hold. */
+export function isReleasedAssetLease(value: unknown): boolean;
 /** Read the manager-owned value, without overridable getters or descriptor callbacks. */
 export function readAssetLeaseValue(value: unknown): unknown;
 export {};
@@ -1831,7 +1866,10 @@ export class DisplayObject extends EventDispatcher {
     /**
      * The width the object takes on its parent: the width of what it and its children draw, in its own units, times its
      * scaleX without the sign. Setting it sets scaleX, keeping its sign, so that the width becomes the value; an object
-     * that draws nothing has no width to scale and refuses any but 0.
+     * that draws nothing has no width to scale and refuses any but 0. It is measured with the largest budgets of
+     * `getBounds`, 65,536 nodes counted with the object itself and 262,144 primitives, so that whatever one frame can
+     * draw has a size; past them it refuses with `BOUNDS_TREE_LIMIT` or `BOUNDS_CONTENT_LIMIT`. Each read walks
+     * everything under the object: keep the value rather than reading it every frame on a large container.
      */
     get width(): number;
     set width(value: number);
@@ -2329,10 +2367,20 @@ export class AssetManager {
     private readonly identities;
     private readonly current;
     private readonly entries;
+    /** Types that were unregistered: none is registered again, so none of their IDs counts generations anew. */
+    private readonly unregistered;
     private constructor();
     private assertOpen;
     /** Snapshot method identity and receiver once, including getter reentry checks. */
     register<T>(type: AssetType<T>, provider: AssetProvider<NoInfer<T>>): void;
+    private assertRegistrable;
+    /**
+     * End the registration of a type for good. Later acquisitions of it are refused and it is not registered again;
+     * demand made before keeps its entries, and each value is still disposed by its provider when its last lease is
+     * released. The manager forgets the provider and every ID the type named. A type that is not registered, or a
+     * closed manager, is left as it is.
+     */
+    unregister<T>(type: AssetType<T>): void;
     /** The executor commits an entry and its first waiter before any loader callback. */
     acquire<T>(ref: AssetRef<T>, options?: AssetAcquireOptions): Promise<AssetLease<T>>;
     private identityFor;
@@ -3837,7 +3885,11 @@ export interface InputActions {
     endFrame(): void;
     /** The controls of one slot of an action. */
     bindingsOf(action: string, slot?: InputBindingSlot): readonly InputBinding[];
-    /** Puts `binding` at `index` of a slot (appending when `index` is the slot's length) and takes it off any other action. */
+    /**
+     * Puts `binding` at `index` of a slot (appending when `index` is the slot's length) and takes it off any other action.
+     * `index` counts the slot as `bindingsOf` gives it when the call is made: the control at that place is replaced, and
+     * a control that was already in the slot leaves its old place.
+     */
     rebind(action: string, binding: InputBinding, options?: {
         readonly slot?: InputBindingSlot;
         readonly index?: number;
@@ -3889,6 +3941,20 @@ export interface SaveStoreOptions<T> {
     readonly storage: SaveStorage;
     /** Told of every load or write that did not go as planned. */
     readonly onProblem?: (problem: SaveProblem) => void;
+    /**
+     * Protects what the storage already holds. The save this store loaded is kept once under `<key>.bak`, before the
+     * first write of the session, and is loaded when the save cannot be read. The key is read again before each
+     * write: a save that another page stored meanwhile, or a save of a newer version, is not written over. Data that
+     * JSON would store as something other than itself is refused. Needs only `getItem` and `setItem`. Since 7.3.0.
+     * Default false.
+     */
+    readonly guard?: boolean;
+    /**
+     * With `guard`: called when another page stored a save since this store last read the key. Returns the data to
+     * keep, from theirs and mine, and it must pass `validate`. Without it such a write is refused and reported as
+     * `write-failed` with the cause `SAVE_STORE_CONFLICT`. Since 7.3.0.
+     */
+    readonly merge?: (theirs: T, mine: T) => T;
 }
 /** What went wrong with a save: unreadable, invalid, too new or too old, or a migration or write that failed. */
 export type SaveProblemKind = 'unreadable' | 'invalid' | 'too-new' | 'too-old' | 'migration-failed' | 'write-failed';
@@ -3906,7 +3972,9 @@ export interface SaveStore<T> {
     readonly loadedVersion: number | undefined;
     /**
      * Replaces the data and writes it. Returns false when the storage refused, as when it is full, or when the new
-     * data fails `validate`: then it is reported as `invalid` and the data stays as it was.
+     * data fails `validate`: then it is reported as `invalid` and the data stays as it was. Without an argument it
+     * writes the data as it is; either way the text is read back first as the next launch would read it, and data
+     * that JSON stores as something the check refuses (`NaN`, a `Set`) is reported as `invalid` and not written.
      */
     save(data?: T): boolean;
     /**
@@ -3982,11 +4050,17 @@ export interface Random {
     weighted<T>(items: readonly T[], weights: readonly number[]): T;
     /** The list in a new random order; the list itself is not changed. */
     shuffle<T>(items: readonly T[]): T[];
-    /** A number around `mean` with the given spread, from a normal distribution. */
+    /**
+     * A number around `mean` with the given spread, from a normal distribution. Each call draws the numbers it needs
+     * and keeps nothing for the next one, so `state()` taken between two calls is the whole state.
+     */
     normal(mean?: number, deviation?: number): number;
     /** A new generator seeded from this one, so one part of the game cannot change another's numbers. */
     fork(): Random;
-    /** The state, to save and give to `createRandom` later. */
+    /**
+     * The state, to save and give to `createRandom` later: the generator made from it gives the numbers this one
+     * gives next, whatever was drawn before.
+     */
     state(): RandomState;
 }
 /** Four 32-bit words. */
@@ -5002,6 +5076,11 @@ export interface BrowserGameOptions {
      * `wheel` and a button's hover look need. Made only when true is given; its module is loaded only then.
      */
     readonly hover?: boolean;
+    /**
+     * The most display nodes the pointer and hover input the game makes may visit to find what a contact is over: their
+     * `maxNodes`, a whole number from 1 to 65,536. Each input's own default, 65,536, when not given.
+     */
+    readonly inputMaxNodes?: number;
     /** A panel over the canvas with frames a second, what a frame holds and how busy the Host is. Not made unless true is given. */
     readonly stats?: boolean;
     /**
@@ -5059,6 +5138,14 @@ export interface BrowserGame {
     readonly screen: ScreenPlan;
     /** Calls `listener` with the new plan after the stage size, CSS scale or safe part changes. Returns its removal. */
     onScreenChange(listener: (screen: ScreenPlan) => void): () => void;
+    /**
+     * Calls `listener` with `'lost'` when the game finds that the browser has taken its WebGL2 context or WebGPU device,
+     * and with `'restored'` once it has drawn the first frame on the context or device its Host made again: pointer and
+     * hover input are resumed by then, and layers of `staticLayers` are stale, to be baked again and placed anew.
+     * Returns its removal; the listeners end with the game. A listener that throws is told to `onError`, or to the page,
+     * and the other listeners and the game go on. When `onError` throws as well, the page is told of both.
+     */
+    onContextChange(listener: (change: 'lost' | 'restored') => void): () => void;
     readonly loop: BrowserFrameLoop;
     readonly pointer: PointerInput | undefined;
     readonly keyboard: KeyboardInput | undefined;
@@ -5224,7 +5311,10 @@ export interface BrowserGameStaticLayers {
     getStatus(): BrowserGameStaticLayerStatus;
     /** Resolves when the Host can accept a rebake after context restoration. */
     whenReady(): Promise<void>;
-    /** Changes when placements are explicitly replaced; on-demand Play observes it. */
+    /**
+     * Changes when placements are replaced, and when a layer lost with its context or device is dropped from them;
+     * on-demand games observe it.
+     */
     readonly revision: number;
 }
 /** Keep the original Host's surface, lifecycle and profile; only select its explicit renderer. */
@@ -6220,6 +6310,12 @@ import type { PointerInput, PointerInputOptions } from '__egret_types_egret2d__/
 /** Private Play control arbitration on the existing browser pointer surface. */
 export function claimBrowserPointerBegin(input: PointerInput, callback: Parameters<ReturnType<typeof bindPointerSurface>['claimBegin']>[0]): () => void;
 export function wasBrowserPointerDownClaimed(event: PointerEvent): boolean;
+/**
+ * Private host readiness for the browser game: a lost WebGL context suspends the input for its host, and the
+ * game gives that suspension up once it has drawn a frame on the restored context. A suspension of the
+ * application or of the page stays. A closed input is left as it is.
+ */
+export function releaseBrowserPointerHost(input: PointerInput): void;
 export type { PointerCancelReason, PointerSample, PointerSession } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInput.d.ts';
 /** Pointer Events adapter for the explicit connected, untransformed Canvas profile. */
 export function createBrowserPointerInput(options: PointerInputOptions): PointerInput;
@@ -6229,12 +6325,21 @@ export { screenControlFor, screenOccludersFor } from '__egret_types_egret2d__/pa
 import type { PointerInput, PointerInputOptions, PointerNotification, PointerSample, PointerSession } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
 export type { PointerInput, PointerInputOptions, PointerInputEvents, PointerNotification, PointerCancelReason, PointerContact, PointerEventKind, PointerSample, PointerSession, PointerType, PointerUpdate, PointerRouterState } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
 type BrowserBeginClaim = (sample: PointerSample, target: PointerNotification['target']) => PointerNotification['target'];
+/**
+ * Who keeps an input suspended: the application through `setInteractive(false)`, the rendering host after a lost
+ * context, and the browser surface while the page cannot be mapped. The input is interactive while none does.
+ */
+type SuspensionHolder = 'application' | 'host' | 'surface';
 interface SurfaceBinding {
     readonly surface: object;
     report(cause: unknown): void;
     onClose(callback: () => void): () => void;
     begin(sample: PointerSample, claimed: () => void): PointerSession | undefined;
     claimBegin(callback: BrowserBeginClaim): () => void;
+    /** Suspends the input for a holder other than the application; its contacts are cancelled with `suspended`. */
+    hold(holder: Exclude<SuspensionHolder, 'application'>): void;
+    /** Gives up that holder's suspension. The input resumes when no holder is left. */
+    release(holder: Exclude<SuspensionHolder, 'application'>): void;
 }
 /** Private browser assembly authority; never exported by the optional public entry. */
 export function bindPointerSurface(input: PointerInput): SurfaceBinding;
@@ -6430,6 +6535,15 @@ export interface BrowserHoverInputOptions extends HoverInputOptions {
      */
     readonly onError?: (cause: unknown) => void;
 }
+/**
+ * Private host readiness for the browser game. An adapter the game has taken over no longer suspends the input when
+ * the WebGL context is lost: it holds itself for the game's Host as it does for a page it cannot map, leaving what is
+ * hovered with reason `viewport` and dropping events. The logical input is not touched, so a suspension of the
+ * application stays through the loss and the restoration.
+ */
+export function takeBrowserHoverHost(input: HoverInput): void;
+/** Gives up that hold, once the game has drawn a frame on the restored context. */
+export function releaseBrowserHoverHost(input: HoverInput): void;
 /**
  * Hover and wheel of the page for the canvas of a started Engine, in the same connected,
  * untransformed profile as the pointer adapter. It captures no pointer and sets no style, so it
@@ -9664,6 +9778,8 @@ import type { SequenceControllerEnginePort } from '__egret_types_egret2d__/packa
 import type { SequenceController, SequenceControllerOptions } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
 /** Optional assembly only: authenticate the exact Engine, original controller and Bitmap. */
 export function requireResetController(value: unknown, port: SequenceControllerEnginePort, bitmap: Bitmap): () => object;
+/** Optional assembly only: the replacement pause of this running controller would meet its queued commands. */
+export function sequenceCommandsWaiting(value: unknown, port: SequenceControllerEnginePort, bitmap: Bitmap): boolean;
 /** Reserve the replacement pause revision before synchronous event delivery can reenter the slot. */
 export function pauseSequenceForReplacement(value: SequenceController, port: SequenceControllerEnginePort, bitmap: Bitmap, revision: object): void;
 export function requireSequencePreserveSource(value: SequenceController, port: SequenceControllerEnginePort, bitmap: Bitmap): {
@@ -12315,15 +12431,34 @@ export interface UiScreenDefinition<P = undefined, R = undefined> {
     readonly fullScreen?: boolean;
     /** What the back key does while it is in front: close it (the default), nothing, or what the function does. */
     readonly back?: 'close' | 'none' | (() => void);
-    /** Makes the screen. It may return a promise: the screen opens when it settles. */
+    /**
+     * Makes the screen. It may return a promise: the screen opens when it settles. With `calls: 'in-turn'` nothing else
+     * is done meanwhile, so it must not await a call on the same stack.
+     */
     open(context: UiScreenContext<P, R>): UiScreenHandle | void | Promise<UiScreenHandle | void>;
 }
-/** A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. */
+/**
+ * A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. `calls` says
+ * when a call takes effect.
+ */
 export interface UiScreenStackOptions {
     /** How many screens may be open or waiting at once: 32 unless given, at most 256. */
     readonly maxScreens?: number;
-    /** Told of a failure of a screen's handle when an earlier one was already given to the caller. */
+    /**
+     * Told of the failures no promise is given: a handle's while a screen opens, those after the first of a change, and
+     * a listener's. Without it, or when it throws, they are told to the page.
+     */
     readonly onError?: (cause: unknown) => void;
+    /**
+     * When a call takes effect, `'at-once'` unless given. With `'at-once'`, in the order the calls are made, never
+     * waiting for a screen's own `open`: a screen being made holds its place and is shown when its `open` settles, and
+     * one closed while it is made is never shown. With `'in-turn'`, the order of 7.2, after the calls before it are
+     * done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one whose
+     * `open` never settles holds every later call. There a call that closes the modal settles once the next waiting
+     * modal that can be made is shown, or none is left waiting, and listeners are told of a modal that failed to be made
+     * at that point too.
+     */
+    readonly calls?: 'in-turn' | 'at-once';
 }
 /** The stack as it is now, by the screens' ids. */
 export interface UiScreenStackSnapshot {
@@ -12338,15 +12473,19 @@ export interface UiScreenStackSnapshot {
     /** The pages a full-screen page above hides. */
     readonly covered: readonly string[];
 }
-/** Pages, popups and modals, opened and closed in turn. */
+/**
+ * Pages, popups and modals, opened and closed by calls that take effect at once, in the order they are made, or with
+ * `calls: 'in-turn'` each after the calls before it.
+ */
 export interface UiScreenStack {
     /**
-     * Opens a screen with its parameters, after what was asked before is done. The promise settles when it closes:
+     * Opens a screen with its parameters: in its place at once, shown when its `open` settles, or with
+     * `calls: 'in-turn'` after what was asked before is done. The promise settles when it closes:
      * with what it gave to `close`, or undefined. Opening a screen that is open, or opening, with equal parameters gives
      * the same promise; with other parameters it is refused.
      */
     open<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
-    /** Closes a screen, giving `result` to whoever opened it. A screen not open is left alone. */
+    /** Closes a screen, giving `result` to whoever opened it. A screen not open when this is called is left alone. */
     close<R>(screen: UiScreenDefinition<never, R> | UiScreenDefinition<any, R>, result?: R): Promise<void>;
     /** Closes the page on top, if any, and opens `screen` as a page in its place. */
     replace<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
@@ -12364,14 +12503,22 @@ export interface UiScreenStack {
     /** The screen in front, or undefined. */
     readonly active: UiScreenDefinition<any, any> | undefined;
     snapshot(): UiScreenStackSnapshot;
-    /** Calls `listener` with the stack after each change. Returns its removal. */
+    /**
+     * Calls `listener` with the stack after each change to the snapshot, and only then. With `calls: 'in-turn'` it is
+     * called where 7.2 called it instead: after a screen is shown or fails to be made; after `closeAll`, `dispose()`, a
+     * screen's own close and `popTo` of a shown screen, even when they close nothing; after a `close`, back key or
+     * `replace` that closes a screen; and again once `dispose()` has closed the stack, but not when a modal joins the
+     * queue or leaves it to be made. Returns its removal.
+     */
     onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
-    /** Closes every screen, then refuses what is asked after. */
+    /** Closes every screen. From this call on, what is asked is refused; a second call gives the same promise. */
     dispose(): Promise<void>;
 }
 /**
- * Makes a screen stack. Each call that changes it waits for the ones before, so a screen opened from a button while
- * another is being made opens after it. Screens are told, in this order: when one opens, `show`, then `cover` on the
+ * Makes a screen stack. No call that changes it waits for a screen's own `open`: a screen being made holds its place,
+ * and one closed while it is made is never shown. With `calls: 'in-turn'`, the order of 7.2, each call waits for the
+ * ones before, so a screen opened from a button while another is being made opens after it. Screens are told, in this
+ * order: when one opens, `show`, then `cover` on the
  * pages it hides, then `deactivate` on the screen that was in front and `activate` on the new one; when one closes,
  * `deactivate` if it was in front, `hide`, `close`, then `reveal` and `activate` on what is in front after it.
  */
@@ -14444,7 +14591,8 @@ export interface BrowserVideoOptions {
     /**
      * One address, or the same film in several files to choose from, as `<source>` elements give them: the first the
      * browser can play is played, and one that fails to load gives way to the next. A file's `type` (`video/webm`, say)
-     * lets the browser pass over what it cannot play without loading it.
+     * lets the browser pass over what it cannot play without loading it. When none of them can be played the video is
+     * `failed`, and a `play()` asked of it is refused.
      */
     readonly src?: string | readonly (string | BrowserVideoSource)[];
     readonly stream?: MediaStream;

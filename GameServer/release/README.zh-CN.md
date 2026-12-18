@@ -2,19 +2,19 @@
 
 [English](README.md) | 简体中文 · [EGS](../README.zh-CN.md) · [外部验收](study.zh-CN.md) · [0.4 存储迁移](../docs/stability.zh-CN.md)
 
-0.4.3 源码套件包含 Rust CLI、可编辑游戏、锁定版本的白鹭 2D 浏览器模块、运行时源码、许可文件和部署示例。Wing、RSDK、生成工程编译检查和可选浏览器测试使用完整仓库。请勿将本地压缩包、构建产物、邀请、试用数据和录制文件放入 Git 或 CI 附件。
+0.5.0 源码套件包含 Rust CLI、可编辑游戏、锁定版本的白鹭 2D 浏览器模块、运行时源码、许可文件和部署示例。Wing、RSDK、生成工程编译检查和可选浏览器测试使用完整仓库。请勿将本地压缩包、构建产物、邀请、试用数据和录制文件放入 Git 或 CI 附件。
 
-## 安装 0.4.3
+## 安装 0.5.0
 
-从 [0.4.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3)选择一套安装方式。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
+从 [0.5.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.0)选择一套安装方式。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
-- **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.4.3.tgz` 和 `egret-egs-client-0.4.3.tgz` 的路径替换下方安装命令里的两个包名。EGS 0.4.3 客户端固定依赖 `@egret/engine` 7.2.6。其他构建请查看客户端 `package.json` 中的 `dependencies["@egret/engine"]`。若需要直接用源码构建，可将 `egret-egs-0.4.3-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
-- **npm。** 两个包都可用后，在空目录中执行以下命令。预期版本为 0.4.3，团队获胜两局，两个导出值均为函数。
-- **GitHub Packages。** 使用有权读取包的账户，只将 `@cnedwin` 映射到 `https://npm.pkg.github.com`。改用 `@cnedwin/egret-egs@0.4.3` 和 `@cnedwin/egret-egs-client@0.4.3`，同步调整导入路径。凭据放在工程外。
+- **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.5.0.tgz` 和 `egret-egs-client-0.5.0.tgz` 的路径替换下方安装命令里的两个包名。EGS 0.5.0 客户端固定依赖 `@egret/engine` 7.3.0。其他构建请查看客户端 `package.json` 中的 `dependencies["@egret/engine"]`。若需要直接用源码构建，可将 `egret-egs-0.5.0-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
+- **npm。** 两个包都可用后，在空目录中执行以下命令。预期版本为 0.5.0，团队获胜两局，两个导出值均为函数。
+- **GitHub Packages。** 使用有权读取包的账户，只将 `@cnedwin` 映射到 `https://npm.pkg.github.com`。改用 `@cnedwin/egret-egs@0.5.0` 和 `@cnedwin/egret-egs-client@0.5.0`，同步调整导入路径。凭据放在工程外。
 
 ~~~sh
 npm init -y
-npm install --ignore-scripts --save-exact @egret/egs@0.4.3 @egret/egs-client@0.4.3
+npm install --ignore-scripts --save-exact @egret/egs@0.5.0 @egret/egs-client@0.5.0
 ./node_modules/.bin/egs --version
 ./node_modules/.bin/egs new sample --template dribble
 ./node_modules/.bin/egs --project sample test --games 2
@@ -33,9 +33,14 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 按照[大厅配置指南](../examples/lobby/README.zh-CN.md)设置玩家绑定、应用标识和密钥。StoreKit 需要 PostgreSQL。将沙盒订单和生产订单分别存入独立命名空间。更改共享大厅的 Apple 登录配置前，请先排空所有副本并统一迁移。安装客户端不会启用支付。
 
-## 从 0.4.2 升级
+## 从 0.4 升级
 
-用 0.4.3 从可编辑工程重新构建到新目录。部署清单记录了 EGS 版本，直接加载 0.4.2 的部署目录会导致校验失败。保留原清单和旧服务，直至已有房间结束。共享大厅默认沿用原签名，所有副本应使用一致的[容量配置](../docs/live-lobby.zh-CN.md)。变更共享限额前先安排迁移。
+用 0.5.0 从可编辑工程重新构建到新目录。部署清单记录了 EGS 版本，直接加载 0.4 的部署目录会导致校验失败。保留原清单和旧服务，直至已有房间结束。0.5.0 沿用第 1 版协议和 0.4 的数据库结构，不执行迁移。共享大厅默认沿用原签名，所有副本应使用一致的[容量配置](../docs/live-lobby.zh-CN.md)。变更共享限额前先安排迁移。
+
+- **数据库会话。** 设置了 `EGS_DATABASE_URL` 的节点最多保持六个 PostgreSQL 会话，此前为四个：房间执行器四个，准入一个，节点维护一个。节点池路由器使用一个准入会话，`egs export-replay` 使用自己的会话。按使用该数据库的全部节点（无论版本）计算会话数，规划 `max_connections`。[部署指南](../deploy/README.zh-CN.md)说明了这些会话和首次启动时的表结构安装。
+- **规则。** 0.4.3 及更早版本创建的工程保留原有的 `worker.mjs`。其中未修改的内置规则仍共享规则进程池，规则抛出异常时房间仍会挂起。若要让这类玩家命令得到 `RULES_FAILED` 拒绝回执，请将 0.5.0 源码中的 `GameServer/worker.mjs` 复制到可编辑工程并重新构建。规则哈希和构建哈希随之改变，用原部署包开始的房间须由原部署包完成。详见[稳定性说明](../docs/stability.zh-CN.md)。
+- **客户端。** 0.4 客户端无需修改即可继续使用。通信协议不变，`RULES_FAILED` 作为普通拒绝回执送达。每个玩家席位最多同时有八条命令等待回执，房间内全部观众共用十六条。超出后服务端暂停读取该连接，直到先前的命令得到回执。两个版本互认对方签发的凭据，详见下文的兼容性与部署说明。
+- **容量报告。** `connections` 现在只统计已准入的连接。凭据验证通过前，连接在该统计之外等待，最长两秒；等待预算为每个节点 64 个，节点池路由器按每个允许的节点 64 个计算。
 
 使用 `egs fleet` 在同一台机器上启动游戏进程。用 `egs capacity --json` 查看余量，用 `egs scale --nodes 2 --json` 调整进程数。启动前请阅读[本机节点池](../deploy/README.zh-CN.md)，分别设置游戏和管理密钥。自动扩缩需要显式开启 `--auto`。
 
@@ -45,14 +50,14 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 ~~~sh
 out="$(mktemp -d)/release"
-node GameServer/release/pack.mjs --version 0.4.3 --out "$out"
+node GameServer/release/pack.mjs --version 0.5.0 --out "$out"
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
 node tools/publish-registry.mjs --product egs --release "$out" --dry-run
 ~~~
 
-1. PR 和主线检查通过后，给审查过的主线提交打上 `egs-v0.4.3` 标签。[发布工作流](../../.github/workflows/egs-release.yml)从已提交的文件构建，在新目录分别测试两套包并验证源码构建。只有标签能触发 GitHub 附件和 GitHub Packages 发布。后者会核对包名、版本、所属仓库和完整性，另需确认可见性。
+1. PR 和主线检查通过后，给审查过的主线提交打上 `egs-v0.5.0` 标签。[发布工作流](../../.github/workflows/egs-release.yml)从已提交的文件构建，在新目录分别测试两套包并验证源码构建。只有标签能触发 GitHub 附件和 GitHub Packages 发布。后者会核对包名、版本、所属仓库和完整性，另需确认可见性。
 2. 下载发行版并校验全部七个附件。核对两个包各自的 npm 可信发布者配置，仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`，允许发布与管理 dist-tag。
-3. 从 main 运行 [npm 工作流](../../.github/workflows/npm-publish.yml)，传入 `tag`、完整的 `source_commit` 和 GitHub 附件 `egs-release.json` 摘要的 64 个十六进制字符 `manifest_sha256`。新版本保持 `tags_only=false`，由 GitHub Actions 使用 OIDC 发布。仅在两包均已发布且字节匹配时选择 `tags_only=true`。工作流核验归档，按包名安装并运行示例，再同步 `next`。运行 `node tools/check-npm-next.mjs --plan egs-v0.4.3` 核对两个包。完成全新安装后，执行 `npm audit signatures` 并核对两包的来源证明、工作流运行编号和归档摘要。
+3. 从 main 运行 [npm 工作流](../../.github/workflows/npm-publish.yml)，传入 `tag`、完整的 `source_commit` 和 GitHub 附件 `egs-release.json` 摘要的 64 个十六进制字符 `manifest_sha256`。新版本保持 `tags_only=false`，由 GitHub Actions 使用 OIDC 发布。仅在两包均已发布且字节匹配时选择 `tags_only=true`。工作流核验归档，按包名安装并运行示例，再同步 `next`。运行 `node tools/check-npm-next.mjs --plan egs-v0.5.0` 核对两个包。完成全新安装后，执行 `npm audit signatures` 并核对两包的来源证明、工作流运行编号和归档摘要。
 4. 中断后逐项对比已发布的摘要，按原标签重跑失败任务，保留内容一致的包。若字节不同、发行附件不全或已有更新的正式版，请停止并调查，再决定是否递增补丁版本。已发布的标签不得移动。私下归档提交、附件摘要、注册表完整性和测试结果。
 
 ## 从指定提交构建

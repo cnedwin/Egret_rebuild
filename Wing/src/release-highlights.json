@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.4.0",
+    "points": [
+      {
+        "en": "Start from any of the twelve templates with Engine 7.3.0 and matching TypeScript declarations.",
+        "zh": "12 款模板统一使用白鹭引擎 7.3.0 和配套的 TypeScript 类型声明。"
+      },
+      {
+        "en": "Draw transparent sprites with Nano Banana 3 or Seedream 5.5, and voice lines with Eleven v4 or MiniMax on its Chinese platform.",
+        "zh": "用 Nano Banana 3 或 Seedream 5.5 绘制透明背景精灵，用 Eleven v4 或 MiniMax 国内站为台词配音。"
+      },
+      {
+        "en": "Make 3D models with Tripo's P series, Meshy's command-line tool 1.0 or Rodin's top tiers. Saved retired text models move to their successors.",
+        "zh": "用 Tripo P 系列、Meshy 命令行工具 1.0 或 Rodin 最高档生成 3D 模型，已下线的文本模型换成后继型号。"
+      },
+      {
+        "en": "Review dense game animations and keep deliberate accents and holds when whole-body motion is corrected.",
+        "zh": "可审查密集的游戏动作，修正整体动作时保留有意设计的重音和停顿。"
+      },
+      {
+        "en": "Settings and deleted projects survive a failed write. Agents reach only their working folders and need Claude Code 2.1.314 or later.",
+        "zh": "写入失败时设置和已删除的项目不会丢失；智能体只能访问工作目录，需要 Claude Code 2.1.314 或更高版本。"
+      }
+    ]
+  },
+  {
     "version": "1.3.2",
     "points": [
       {
@@ -84,31 +109,6 @@
       {
         "en": "Describe a character and an action. Wing carries the intended game camera into modeling and compares poses where tracking is available.",
         "zh": "描述角色和动作，Wing 在建模时考虑实际游戏机位。能追踪到同一角色时，可从试玩画面中对照动作。"
-      }
-    ]
-  },
-  {
-    "version": "1.1.0",
-    "points": [
-      {
-        "en": "Create a human, winged dragon or wolf in Retro. Each local preset has its own skeleton and four editable animations.",
-        "zh": "复古模式新增西方龙和灰狼，连同人形共三套本地预设，每套都有独立骨架和四个可编辑动作。"
-      },
-      {
-        "en": "Choose AI Design to turn a description into a layered character, a skeleton and basic motion using your selected model.",
-        "zh": "点击「AI 设计」，让选中的模型根据描述生成分层角色、骨架和基础动作。"
-      },
-      {
-        "en": "Check the artwork, bone count and animation names before saving. If the description is ambiguous, Wing asks you to choose a rig.",
-        "zh": "保存前可预览角色原画、骨骼数量和动作名。描述有歧义时，由你选择骨架类型。"
-      },
-      {
-        "en": "Cancel or retry a design without changing the project. Editing a description discards the old preview and protects existing characters.",
-        "zh": "设计过程可取消或重试，确认前不会写入项目。修改描述会清除旧预览，已有角色不会被覆盖。"
-      },
-      {
-        "en": "Wing can now restart after an update when npm has installed its dependencies in a shared parent directory.",
-        "zh": "修复部分 npm 安装环境中，更新后重启时因找不到依赖而退回旧版的问题。"
       }
     ]
   }

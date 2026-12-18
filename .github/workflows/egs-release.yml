@@ -133,15 +133,15 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           **Egret Game Server $VERSION** · [Install and upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.md)
 
-          RSDK clients can use optional Apple sign-in and StoreKit verification. See the [lobby configuration](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/examples/lobby/README.md). Rebuild deployments in a new directory and let existing rooms finish on their original server.
+          Gateways verify credentials before reading storage, and each seat has its own command credit, so one fast connection cannot push other players out. Room writes, admission and node upkeep use separate PostgreSQL sessions, up to six per node; see the [deployment guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/deploy/README.md). With the current worker.mjs, a rule that throws on a player command refuses it with RULES_FAILED instead of suspending the room. Rebuild deployments in a new directory and let existing rooms finish on their original server.
 
-          Download the source kit or install the CLI and client archives together. Requires Node.js 26.7.0, Rust 1.100.0, Cargo and a linker for the first CLI build. Back up PostgreSQL before upgrading from 0.3. A room converted to 0.4 must finish on 0.4. Check SHA256SUMS and egs-release.json for the exact source and package identities.
+          Download the source kit or install the CLI and client archives together. Requires Node.js 26.7.0, Rust 1.100.0, Cargo and a linker for the first CLI build. The protocol and the 0.4 database schema are unchanged. Back up PostgreSQL before upgrading from 0.3, because a 0.3 node cannot reclaim a converted room. Check SHA256SUMS and egs-release.json for the exact source and package identities.
 
           **白鹭游戏服务器 $VERSION** · [安装与升级](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.zh-CN.md)
 
-          RSDK 客户端可选用 Apple 登录和 StoreKit 交易验证，详见[大厅配置](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/examples/lobby/README.zh-CN.md)。请重新构建到新目录，等已有房间在原服务上结束。
+          网关在读取存储之前校验凭据，每个席位有独立的命令额度，单条发送过快的连接无法把其他玩家挤出房间。房间写入、准入和节点维护使用各自的 PostgreSQL 会话，每个节点最多六个，详见[部署指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/deploy/README.zh-CN.md)。使用当前的 worker.mjs 时，规则在处理玩家命令时抛出异常会以 RULES_FAILED 拒绝该命令，不再挂起房间。请重新构建到新目录，等已有房间在原服务上结束。
 
-          可下载源码套件，或同时安装 CLI 和客户端归档。首次编译 CLI 需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。从 0.3 升级前请备份 PostgreSQL，已转换的房间须由 0.4 完成。用 SHA256SUMS 和 egs-release.json 核对源码和归档。
+          可下载源码套件，或同时安装 CLI 和客户端归档。首次编译 CLI 需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。通信协议和 0.4 数据库结构不变。从 0.3 升级前请备份 PostgreSQL，0.3 节点无法再接管已转换的房间。用 SHA256SUMS 和 egs-release.json 核对源码和归档。
 
           Source / 源提交 · $SOURCE_COMMIT
           SHA-256 · egs-release.json · $MANIFEST

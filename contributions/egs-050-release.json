@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-050-release.json",
+      "originRole": "First-party bilingual release notes. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

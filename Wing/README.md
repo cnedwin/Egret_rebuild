@@ -1,10 +1,10 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.7 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.3.0 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
-**New in 1.3.2.** All twelve templates use Engine 7.2.7. Frame a Bones character from its idle pose so an attack effect can extend beyond the body without shrinking it. Match native exports to RSDK 1.0.10.
+**New in 1.4.0.** All twelve templates use Engine 7.3.0. Draw transparent sprites with Nano Banana 3 or Seedream 5.5, voice lines with Eleven v4 or MiniMax on its Chinese platform, and make 3D models with Tripo's P series, Meshy's command-line tool 1.0 or Rodin's top tiers. Review dense game animations without losing deliberate accents and holds. Settings and deleted projects survive a failed write, and keys read from the environment are no longer saved. Agents that Wing starts reach only their working folders and need Claude Code 2.1.314 or later to read or write files. Match native exports to RSDK 1.1.0.
 
 **Try the twelve templates.** Start a fresh copy. In Echoes Beneath Ice, parry the oar and check the copper marks before you strike back. In Kitewake, follow the shore into a turn and watch the ribbons as you release a drift. At the night market, serve the dishes on the marked saucers. The first three orders light up the boat, pagoda and bridge. Your existing projects and saves stay in place.
 
@@ -357,7 +357,7 @@ References for the independently implemented exporter include the [Douyin guide]
 
 ## Quick Start
 
-Wing 1.3.2 bundles Egret Engine 7.2.7 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. For native mobile exports with the bundled engine, download the [RSDK 1.0.10 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.10) for your target and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root.
+Wing 1.4.0 bundles Egret Engine 7.3.0 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. For native mobile exports with the bundled engine, download the [RSDK 1.1.0 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.0) for your target and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root.
 
 To enable the nine [EGS tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from a source checkout with `EGS_BIN` pointing to the separately built EGS binary and `EGS_WORKSPACE` to an existing private workspace. Use absolute physical paths for both. Only the configured stdio session loads these tools. The Wing installers do not bundle EGS.
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing 1.4.0 and RSDK 1.1.0 use Engine 7.3.0",
+    "body": "Wing 1.4.0 includes Engine 7.3.0 and its types in all twelve templates, with the model, motion review, settings and agent changes of this release. Engine 7.3 ends a picture of `game.image` with the sprite that holds it, and every screen of a Wing game begins with a restart, so each change of screen loaded all of its pictures again: about half a second on a fast computer, and long enough on a slow one to hold its input for more than 30 seconds. Wing now keeps one lease of each picture a game has shown until the game ends, as the engine did before 7.3. RSDK 1.1.0 pairs its Android, iOS and HarmonyOS kits with the same engine: instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame."
+  },
+  "zh": {
+    "title": "Wing 1.4.0 和 RSDK 1.1.0 配套白鹭引擎 7.3.0",
+    "body": "Wing 1.4.0 的 12 款模板内置白鹭引擎 7.3.0 和配套类型声明，并包含本次发布的模型、动作审查、设置和智能体改动。引擎 7.3 让 `game.image` 的图片随持有它的精灵一起结束，而 Wing 游戏的每个画面都从一次重启开始，因此每次切换画面都会把所有图片重新加载一遍：在快的电脑上多出约半秒，在慢的电脑上会让输入卡住 30 秒以上。现在 Wing 为游戏显示过的每张图片保留一份租约，直到游戏结束，与 7.3 之前引擎的做法一致。RSDK 1.1.0 的 Android、iOS 和 HarmonyOS 工具包配套同版引擎：实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。"
+  }
+}

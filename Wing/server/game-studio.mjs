@@ -95,7 +95,7 @@ export const STUDIO_REVIEW_ROUNDS = 2;
 // A reference in other light units can clip fine detail before the reviewer sees it.
 // World3D shaders3D scales direct light by pi. Three.js r187 uses a normalized diffuse BRDF.
 export const DIRECT_LIGHT_GUIDE =
-  'When matching a Three.js r187 standard material in Egret 7.2.4 through 7.2.7, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
+  'When matching a Three.js r187 standard material in Egret 7.2.4 through 7.3.0, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
 
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
@@ -735,8 +735,8 @@ ${
   For custom surfaces, use Egret's \`createGeometry3D\` from \`@egret/3d\` with consistent triangle winding, unit
   normals and UVs for textures. Split vertices at hard edges and UV seams. Kit v4 limits prism, taper and
   lathe to 16 sides and ball detail to 2. For close silhouettes use a finer loft or a custom mesh. SDF meshes
-  default to 8,000 triangles in Egret 7.2.4 through 7.2.7. Inspect the unsimplified shape with \`triangles: 0\` before choosing
-  a shipping budget. For moving detail use mesh UVs and normal or metallic-roughness maps. The 7.2.4 through 7.2.7 GLB
+  default to 8,000 triangles in Egret 7.2.4 through 7.3.0. Inspect the unsimplified shape with \`triangles: 0\` before choosing
+  a shipping budget. For moving detail use mesh UVs and normal or metallic-roughness maps. The 7.2.4 through 7.3.0 GLB
   loader reads clearcoat factors but ignores clearcoatTexture. Preserve local gloss with separate materials
   or approximate it with a roughness map. Choose matte, \`.material('metal')\` or
   \`.material('gem')\` by surface. Keep movable parts separate with pivots at their joints and animate anticipation,

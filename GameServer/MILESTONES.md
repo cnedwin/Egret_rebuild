@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.5.0** hardens admission and [room storage](deploy/README.md). Gateways verify the credentials they issue before reading storage, admit a socket only after its credential verifies and give each seat its own command credit. Room writes, admission and node upkeep use separate PostgreSQL sessions, and replay exports no longer lock a live room. Once a project carries the current `worker.mjs`, a rule that throws on a player command refuses it with `RULES_FAILED`. The protocol and database schema are unchanged.
+
 **0.4.3** adds optional Apple sign-in and revocation, StoreKit verification and entitlement reconciliation to the [example lobby](examples/lobby/README.md). RSDK clients use `createAppleGameCloud`. Default builds retain the existing login flow.
 
 **0.4.2** adds [local fleets](deploy/README.md#local-fleet) to the CLI. New rooms follow available capacity. Running matches keep their node. Operators can inspect capacity, drain nodes or enable automatic resizing. The example lobby releases active slots after verifying finished matches.

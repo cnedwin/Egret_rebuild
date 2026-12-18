@@ -1961,6 +1961,8 @@ function createWingController(mode, initialConfig, kit = null) {
   let voiceLine = null;
   /** The games whose scope ends the line being said when the game is torn down. */
   const linesEndWith = new WeakSet();
+  /** For each game, the addresses of the pictures it has shown, of which Wing keeps a lease until the game ends. */
+  const picturesKeptFor = new WeakMap();
   /** The elements Wing plays its slots' files in: music Wing counts where it starts one, and no music of the game's. */
   const ownClips = new WeakSet();
   /** An element of Wing's own for a slot's file. */
@@ -6679,6 +6681,24 @@ function createWingController(mode, initialConfig, kit = null) {
     // BrowserGame is a frozen object. Keep its live getters and methods without
     // replacing the underlying provider or modifying the engine instance.
     const browser = rawGame.browser;
+    // Since Engine 7.3 a picture of `game.image` ends with the sprite that holds it, and each screen of a Wing game
+    // begins with a restart that removes them all: the screen after would fetch, decode and upload each of its pictures
+    // again, which held a slow device's input for many seconds. The first time the game shows a picture, Wing takes one
+    // more lease of it from the game's textures, whose scope holds it until the game ends, as the engine kept the
+    // pictures of `game.image` before 7.3. A change of screen then finds them loaded.
+    let keptPictures = picturesKeptFor.get(rawGame);
+    if (!keptPictures) picturesKeptFor.set(rawGame, (keptPictures = new Set()));
+    const keepPicture = address => {
+      if (typeof address !== 'string' || typeof browser?.loadTexture !== 'function') return;
+      if (keptPictures.has(address)) return;
+      keptPictures.add(address);
+      try {
+        // The picture's own load reports a picture that cannot be read; this lease only forgets it.
+        Promise.resolve(browser.loadTexture(address)).catch(() => keptPictures.delete(address));
+      } catch {
+        keptPictures.delete(address);
+      }
+    };
     const textureBrowser =
       (previewTextures || textureFiles) && typeof browser?.loadTexture === 'function'
         ? Object.freeze(
@@ -6719,7 +6739,9 @@ function createWingController(mode, initialConfig, kit = null) {
                 ? assetBase + url.replace(/^\.\//, '')
                 : url;
             try {
-              const picture = await target.image(textureAddress(address), options);
+              const shown = textureAddress(address);
+              keepPicture(shown);
+              const picture = await target.image(shown, options);
               if (runtime.round === asked) return picture;
               try {
                 target.remove(picture);
