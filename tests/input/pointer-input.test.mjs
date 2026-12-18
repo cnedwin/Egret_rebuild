@@ -79,6 +79,53 @@ test('M3 pointer disabled owner cancels while a sibling contact remains active',
     assert.equal(notices.at(-1).reason, 'owner');
     assert.equal(input.end(first, update()), false);
   }));
+test('M3 pointer a swipe goes on after a target it passes over hides itself in its own move listener', async () =>
+  fixture(({ b, input, notices }) => {
+    const seen = [];
+    b.on(input.events.move, () => {
+      seen.push('b:move');
+      b.visible = false;
+    });
+    // Between the two targets there is nothing: the contact begins on the stage and is captured by no node.
+    const swipe = input.begin(sample(1, 50));
+    assert.equal(notices[0].target, undefined);
+    assert.equal(input.move(swipe, update(70)), true);
+    assert.deepEqual(seen, ['b:move']);
+    assert.equal(input.contacts.length, 1);
+    assert.equal(input.move(swipe, update(75)), true);
+    assert.equal(input.end(swipe, update(80)), true);
+    assert.deepEqual(
+      notices.map(n => [n.kind, n.target === b ? 'b' : n.target, n.reason]),
+      [
+        ['begin', undefined, undefined],
+        ['move', 'b', undefined],
+        ['move', undefined, undefined],
+        ['end', undefined, undefined]
+      ]
+    );
+    assert.equal(input.state, 'active');
+  }));
+test('M3 pointer a released contact stays with the node it began on while a node it passes over leaves', async () =>
+  fixture(({ engine, a, b, input, notices }) => {
+    const drag = input.begin(sample(1));
+    assert.equal(input.releaseCapture(drag), true);
+    assert.equal(input.move(drag, update(70)), true);
+    engine.stage.removeChild(b);
+    input.sync();
+    assert.equal(input.contacts.length, 1);
+    assert.equal(input.move(drag, update(72)), true);
+    a.touchEnabled = false;
+    input.sync();
+    assert.deepEqual(
+      notices.map(n => [n.kind, n.target === a ? 'a' : n.target === b ? 'b' : n.target, n.reason]),
+      [
+        ['begin', 'a', undefined],
+        ['move', 'b', undefined],
+        ['move', undefined, undefined],
+        ['cancel', undefined, 'owner']
+      ]
+    );
+  }));
 test('M3 pointer listener removal/disposal ends session without dispatching to a stale route', async () =>
   fixture(({ a, input, notices }) => {
     a.on(input.events.begin, () => a.dispose());
