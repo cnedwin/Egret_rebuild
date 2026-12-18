@@ -274,20 +274,31 @@ function convertSlots(armature, path, indices, regions) {
   return slots;
 }
 
-function interpolation(raw, path) {
+// A DragonBones 5 easing curve. Its first four numbers are the two control points of a cubic Bezier segment
+// that starts at (0, 0). Each further six numbers add an anchor, where the previous segment ends and the next
+// begins, and then the two control points of that next segment; the last segment ends at (1, 1). In every point
+// x is a fraction of the key's time and y a fraction of its change. The anchors lie inside the key in time order,
+// so that each time fraction belongs to one segment.
+function curveOf(curve, path, clip, frame) {
+  const where = ' (animation ' + JSON.stringify(String(clip.name).slice(0, 255)) + ', frame ' + frame + ')';
+  if (
+    !Array.isArray(curve) ||
+    curve.length < 4 ||
+    curve.length > 64 ||
+    (curve.length - 4) % 6 !== 0 ||
+    curve.some(n => typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 10)
+  )
+    failure(path, 'expected bounded cubic Bezier control coordinates, four and then six per further segment' + where);
+  for (let anchor = 4, previous = 0; anchor < curve.length; previous = curve[anchor], anchor += 6)
+    if (!(curve[anchor] > previous && curve[anchor] < 1))
+      failure(path, 'expected Bezier anchors that progress in time inside the key' + where);
+  return curve.slice();
+}
+
+function interpolation(raw, path, clip, frame) {
   if ((raw.tweenRotate !== undefined && raw.tweenRotate !== 0) || (raw.clockwise !== undefined && raw.clockwise !== 0))
     failure(path, 'explicit extra rotations are unsupported');
-  if (raw.curve !== undefined) {
-    if (
-      !Array.isArray(raw.curve) ||
-      raw.curve.length < 4 ||
-      raw.curve.length > 64 ||
-      raw.curve.length % 2 !== 0 ||
-      raw.curve.some(n => typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 10)
-    )
-      failure(path + '.curve', 'expected bounded cubic Bezier control coordinates');
-    return { mode: 'bezier', curve: raw.curve.slice(0, 4) };
-  }
+  if (raw.curve !== undefined) return { mode: 'bezier', curve: curveOf(raw.curve, path + '.curve', clip, frame) };
   const easing = raw.tweenEasing;
   if (easing === undefined || easing === null || easing === -2) return { mode: 'step' };
   if (easing === 0) return { mode: 'linear' };
@@ -296,7 +307,9 @@ function interpolation(raw, path) {
   failure(path + '.tweenEasing', 'unsupported tweenEasing value');
 }
 
-function timeline(raw, path, duration, budget, keys, valueOf, stepped = false) {
+// `clip` gives the clip's name and its duration in frames.
+function timeline(raw, path, clip, budget, keys, valueOf, stepped = false) {
+  const { duration } = clip;
   let start = 0;
   const frames = list(raw, path, Math.min(duration + 1, MAX_KEYS));
   if (!frames.length) failure(path, 'empty timeline');
@@ -306,7 +319,7 @@ function timeline(raw, path, duration, budget, keys, valueOf, stepped = false) {
     const key = path + '[' + i + ']';
     const frame = record(raw, key, ['duration', 'tweenEasing', 'curve', 'tweenRotate', 'clockwise', ...keys]);
     if (start > duration) failure(key, 'key lies after the clip');
-    const interp = stepped ? { mode: 'step' } : interpolation(frame, key);
+    const interp = stepped ? { mode: 'step' } : interpolation(frame, key, clip, start);
     const result = {
       frame: start,
       mode: interp.mode,
@@ -388,6 +401,7 @@ function clipOf(raw, path, indices, slots, budget) {
   const fadeInTime = number(clip.fadeInTime ?? 0, path + '.fadeInTime', 0, 60);
   // The 5.x exporter writes a zero duration for a single held pose. It occupies one source frame.
   const duration = Math.max(1, integer(clip.duration ?? 1, path + '.duration', 0, MAX_DURATION));
+  const span = { name: clip.name, duration };
   const events = convertFrameEvents(clip.frame, path + '.frame', duration);
   const boneTracks = [];
   const usedBones = new Set();
@@ -410,7 +424,7 @@ function clipOf(raw, path, indices, slots, budget) {
     if (track.frame !== undefined) {
       if (track.translateFrame !== undefined || track.rotateFrame !== undefined || track.scaleFrame !== undefined)
         failure(key, 'mixed combined and separate transform timelines');
-      result.all = timeline(track.frame, key + '.frame', duration, budget, ['transform'], (value, k) =>
+      result.all = timeline(track.frame, key + '.frame', span, budget, ['transform'], (value, k) =>
         transform(value.transform, k)
       );
     }
@@ -418,7 +432,7 @@ function clipOf(raw, path, indices, slots, budget) {
       result.translate = timeline(
         track.translateFrame,
         key + '.translateFrame',
-        duration,
+        span,
         budget,
         ['x', 'y'],
         (value, k) => [number(value.x ?? 0, k + '.x'), number(value.y ?? 0, k + '.y')]
@@ -427,13 +441,13 @@ function clipOf(raw, path, indices, slots, budget) {
       result.rotate = timeline(
         track.rotateFrame,
         key + '.rotateFrame',
-        duration,
+        span,
         budget,
         ['rotate', 'skew'],
         (value, k) => [number(value.rotate ?? 0, k + '.rotate'), number(value.skew ?? 0, k + '.skew')]
       );
     if (track.scaleFrame !== undefined)
-      result.scale = timeline(track.scaleFrame, key + '.scaleFrame', duration, budget, ['x', 'y'], (value, k) => [
+      result.scale = timeline(track.scaleFrame, key + '.scaleFrame', span, budget, ['x', 'y'], (value, k) => [
         number(value.x ?? 1, k + '.x', -100, 100),
         number(value.y ?? 1, k + '.y', -100, 100)
       ]);
@@ -462,28 +476,28 @@ function clipOf(raw, path, indices, slots, budget) {
     const result = { slot };
     if (track.frame !== undefined) {
       if (track.displayFrame !== undefined || track.colorFrame !== undefined) failure(key, 'mixed slot timelines');
-      result.display = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], index, true);
-      result.alpha = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], alphaOnly);
+      result.display = timeline(track.frame, key + '.frame', span, budget, ['displayIndex', 'color'], index, true);
+      result.alpha = timeline(track.frame, key + '.frame', span, budget, ['displayIndex', 'color'], alphaOnly);
       if (hasTintInFrames(track.frame))
-        result.color = timeline(track.frame, key + '.frame', duration, budget, ['displayIndex', 'color'], colorVector);
+        result.color = timeline(track.frame, key + '.frame', span, budget, ['displayIndex', 'color'], colorVector);
     }
     if (track.displayFrame !== undefined)
       result.display = timeline(
         track.displayFrame,
         key + '.displayFrame',
-        duration,
+        span,
         budget,
         ['value', 'displayIndex'],
         index,
         true
       );
     if (track.colorFrame !== undefined) {
-      result.alpha = timeline(track.colorFrame, key + '.colorFrame', duration, budget, ['value', 'color'], alphaOnly);
+      result.alpha = timeline(track.colorFrame, key + '.colorFrame', span, budget, ['value', 'color'], alphaOnly);
       if (hasTintInFrames(track.colorFrame))
         result.color = timeline(
           track.colorFrame,
           key + '.colorFrame',
-          duration,
+          span,
           budget,
           ['value', 'color'],
           colorVector

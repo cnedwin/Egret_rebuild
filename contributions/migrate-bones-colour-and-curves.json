@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "changes/migrate-bones-colour-and-curves.json",
-      "originRole": "First-party bilingual change entry for Migrate DragonBones slot colour conversion. Independently authored with AI assistance; mechanism research read the public DragonBonesJS (MIT, commit 64b6c69ae35777c2404be68c9192e2c56906079e) Egret slot colour update and egret-core v5.3.10 (BSD-3-Clause) colour matrix filter, without copying code. Apache-2.0."
+      "originRole": "First-party bilingual change entry for Migrate DragonBones slot colour conversion and segmented easing curves. Independently authored with AI assistance; mechanism research read the public DragonBonesJS (MIT, commit 64b6c69ae35777c2404be68c9192e2c56906079e) object data parser, tween timeline state, colour transform and Egret 4.x slot colour update, and egret-core v5.3.10 (BSD-3-Clause) colour matrix filter and shader, without copying code. Apache-2.0."
     }
   ],
   "documents": []

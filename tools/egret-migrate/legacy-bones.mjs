@@ -40,6 +40,14 @@ function validateDescriptor(source) {
   const vector = (value, size) =>
     array(value, size) && value.length === size && value.every(n => finite(n, -2000000, 2000000));
   const named = value => typeof value?.name === 'string' && value.name.length > 0 && value.name.length <= 255;
+  // An easing curve: four numbers for one cubic segment, and six more per further segment whose leading anchor
+  // lies inside the key after the previous one (see sampleSegments).
+  const curveValid = curve =>
+    array(curve, 64) &&
+    curve.length >= 4 &&
+    (curve.length - 4) % 6 === 0 &&
+    curve.every(n => finite(n, -10, 10)) &&
+    curve.every((n, i) => i < 4 || (i - 4) % 6 !== 0 || (n > (i === 4 ? 0 : curve[i - 6]) && n < 1));
   const unique = values => values.every(named) && new Set(values.map(value => value.name)).size === values.length;
   const atlas = data.atlas;
   if (
@@ -74,8 +82,7 @@ function validateDescriptor(source) {
           whole(key?.frame, 0, duration) &&
           (!index || keys[index - 1].frame < key.frame) &&
           ['linear', 'step', 'bezier', 'ease'].includes(key.mode) &&
-          (key.mode !== 'bezier' ||
-            (array(key.curve, 4) && key.curve.length === 4 && key.curve.every(n => finite(n, -10, 10)))) &&
+          (key.mode !== 'bezier' || curveValid(key.curve)) &&
           (key.mode !== 'ease' || finite(key.ease, -1, 2)) &&
           vector(key.value, width) &&
           (!checkValue || checkValue(key))
@@ -201,9 +208,8 @@ function shortestAngle(change) {
   return (((change % 360) + 540) % 360) - 180;
 }
 
-function sampleBezier(curve, x) {
-  const [cx1, cy1, cx2, cy2] = curve;
-  // Solve x(t) = 3(1-t)^2 t cx1 + 3(1-t) t^2 cx2 + t^3 for t in [0, 1] via bisection + Newton polish.
+// Solve x(t) = 3(1-t)^2 t cx1 + 3(1-t) t^2 cx2 + t^3 for t in [0, 1] via bisection + Newton polish.
+function solveBezierX(cx1, cx2, x) {
   let lo = 0,
     hi = 1,
     t = x;
@@ -218,8 +224,32 @@ function sampleBezier(curve, x) {
     const next = dx > 1e-5 ? t - err / dx : (lo + hi) * 0.5;
     t = next > lo && next < hi ? next : (lo + hi) * 0.5;
   }
+  return t;
+}
+
+function sampleBezier(curve, x) {
+  const [cx1, cy1, cx2, cy2] = curve;
+  const t = solveBezierX(cx1, cx2, x);
   const u = 1 - t;
   return 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t;
+}
+
+// A curve of several cubic segments. Segment s has its control points at 6s to 6s + 3, and runs from the anchor
+// at 6s - 2, or (0, 0) for the first, to the anchor at 6s + 4, or (1, 1) for the last. A time fraction belongs
+// to the first segment that ends at or after it; rescaling the segment's time span to [0, 1] lets the one-segment
+// solver find the point at that time.
+function sampleSegments(curve, x) {
+  let at = 0;
+  while (at + 4 < curve.length && curve[at + 4] < x) at += 6;
+  const x0 = at ? curve[at - 2] : 0,
+    y0 = at ? curve[at - 1] : 0;
+  const last = at + 4 >= curve.length;
+  const x3 = last ? 1 : curve[at + 4],
+    y3 = last ? 1 : curve[at + 5];
+  const span = x3 - x0;
+  const t = solveBezierX((curve[at] - x0) / span, (curve[at + 2] - x0) / span, (x - x0) / span);
+  const u = 1 - t;
+  return u * u * u * y0 + 3 * u * u * t * curve[at + 1] + 3 * u * t * t * curve[at + 3] + t * t * t * y3;
 }
 
 function sampleTweenEase(ease, t) {
@@ -233,7 +263,8 @@ function sampleTweenEase(ease, t) {
 }
 
 function curveFraction(start, rawFraction) {
-  if (start.mode === 'bezier' && start.curve) return sampleBezier(start.curve, rawFraction);
+  if (start.mode === 'bezier' && start.curve)
+    return start.curve.length === 4 ? sampleBezier(start.curve, rawFraction) : sampleSegments(start.curve, rawFraction);
   if (start.mode === 'ease' && start.ease !== undefined) return sampleTweenEase(start.ease, rawFraction);
   return rawFraction;
 }
