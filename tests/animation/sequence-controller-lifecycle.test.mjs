@@ -533,3 +533,66 @@ for (const mode of ['scope', 'engine'])
       await f.close();
     }
   });
+test('SCL19 a refused boundary of a controller that has not started drops its commands once and start stays available', async () => {
+  const seen = [];
+  const f = await scene({ onDiagnostic: d => seen.push([d.code, d.cause?.cause?.code]) });
+  try {
+    // Registered before the controllers, so this callback runs ahead of the coordinator in every dispatch.
+    let act;
+    f.engine.clock.onTick(f.scope, () => {
+      const run = act;
+      act = undefined;
+      run?.();
+    });
+    const a = f.controller({ totalPlays: 'infinite' });
+    const b = f.controller({ totalPlays: 'infinite' }, f.target());
+    const c = f.controller({ totalPlays: 'infinite' }, f.target());
+    f.engine.advanceTime(0);
+    // A "pause everything" handler, a doubled start and a pause followed one tick later by a start.
+    act = () => {
+      a.pause();
+      b.start();
+      b.start();
+      c.pause();
+    };
+    f.engine.advanceTime(0.25);
+    assert.deepEqual(
+      [a, b, c].map(x => x.getStatus().pendingCommands),
+      [1, 2, 1]
+    );
+    act = () => c.start();
+    f.engine.advanceTime(0.5);
+    // Each refused boundary is reported once and its commands are gone; a later command keeps its own boundary.
+    assert.deepEqual(seen, [
+      ['ANIMATION_COMMAND_INVALID', 'ANIMATION_NOT_STARTED'],
+      ['ANIMATION_COMMAND_INVALID', 'ANIMATION_ALREADY_STARTED'],
+      ['ANIMATION_COMMAND_INVALID', 'ANIMATION_NOT_STARTED']
+    ]);
+    for (const x of [a, b, c]) {
+      assert.equal(x.getStatus().state, 'idle');
+      assert.equal(x.getStatus().lastIssue.code, 'ANIMATION_COMMAND_INVALID');
+    }
+    assert.deepEqual(
+      [a, b, c].map(x => x.getStatus().pendingCommands),
+      [0, 0, 1]
+    );
+    assert.equal(a.getStatus().lastSample, undefined);
+    f.engine.advanceTime(0.75);
+    assert.equal(seen.length, 3);
+    assert.deepEqual(summary(c), [0, 0, 0, 0, 'running']);
+    a.start();
+    b.start();
+    f.engine.advanceTime(1);
+    assert.deepEqual(
+      [a, b, c].map(x => x.getStatus().elapsedSeconds),
+      [0.25, 0.25, 0.25]
+    );
+    assert.deepEqual(
+      [a, b, c].map(x => x.getStatus().state),
+      ['running', 'running', 'running']
+    );
+    assert.equal(seen.length, 3);
+  } finally {
+    await f.close();
+  }
+});

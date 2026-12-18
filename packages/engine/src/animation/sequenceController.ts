@@ -546,6 +546,7 @@ function advance(record: RecordState, tick: GameClockTick): SequenceDelivery | u
   if (record.port === undefined || terminal(record.state)) return undefined;
   const port = record.port,
     scope = record.scope!;
+  let refusedCommand = false;
   record.busy = true;
   try {
     scope.assertOpen();
@@ -558,6 +559,7 @@ function advance(record: RecordState, tick: GameClockTick): SequenceDelivery | u
         try {
           commandCandidate(record, candidate, pending.command, tick.elapsedSeconds);
         } catch (cause) {
+          refusedCommand = true;
           throw new EgretError('ANIMATION_COMMAND_INVALID', { cause });
         }
         candidate.consumed++;
@@ -580,6 +582,13 @@ function advance(record: RecordState, tick: GameClockTick): SequenceDelivery | u
     if (codeOf(cause, '') === 'SCOPE_CLOSED' || codeOf(cause, '') === 'ENGINE_CLOSED') {
       retire(record, 'stopped');
       return undefined;
+    }
+    // A started controller keeps a refused queue for a silent seek to replace. One that has not started has no
+    // replacement, so the commands of the refused boundary are dropped; later ones keep their own boundary.
+    if (refusedCommand && record.state === 'idle') {
+      let eligible = 0;
+      while (eligible < record.pending.length && record.pending[eligible]!.tick <= tick.tickId) eligible++;
+      record.pending.splice(0, eligible);
     }
     return refusal(record, port, scope, cause, tick.tickId);
   } finally {

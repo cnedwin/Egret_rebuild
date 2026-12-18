@@ -120,7 +120,7 @@ Finite total duration must be positive, representable and within the time bound.
 
 ## Failure and publication
 
-Pure planning stages the whole elapsed interval plus eligible commands. A successful transition writes the target once, then publishes status and its event batch. Prevalidation refusal changes neither the previous live presentation nor committed time/events; pending commands remain available for explicit recovery or replacement. The latest issue may change.
+Pure planning stages the whole elapsed interval plus eligible commands. A successful transition writes the target once, then publishes status and its event batch. Prevalidation refusal changes neither the previous live presentation nor committed time/events; pending commands remain available for explicit recovery or replacement. A controller that has not started has no such replacement: a refused boundary of its queue is reported once with `ANIMATION_COMMAND_INVALID`, the commands of that boundary are dropped, and the controller stays idle and can still be started; commands queued for a later boundary keep it. The latest issue may change.
 
 An invalid borrowed binding is terminal `faulted` with `ANIMATION_BINDING_INVALID`. An unexpected target apply failure is terminal `faulted` with `ANIMATION_APPLY_FAILED`. Neither publishes the failed transition's events or new controller time. Cleanup attempts all remaining releases and records its own failure separately. A retained sample does not restore a released texture, disposed Bitmap or externally replaced binding; those failures do not promise renderable old pixels. Previously captured immutable render frames retain their separate rendering contract.
 
