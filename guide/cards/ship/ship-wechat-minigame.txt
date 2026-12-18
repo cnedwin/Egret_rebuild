@@ -18,6 +18,7 @@ Use `tools/wechat/export-wechat.mjs` for a supported browser game. Run `tools/we
 - **One canvas, no page.** A mini game has no HTML over the canvas. Menus, dialogue, text and buttons must be drawn by the engine (`game.text`, `game.button`, `game.menu`, `game.say`); HTML overlays are not shown. CSS backgrounds under the stage are painted by the adapter; nothing else of the page is.
 - **Touch only.** No keyboard, no hover, no mouse wheel. Every action needs a tap, a drag or `game.touchStick`.
 - **Size.** This exporter checks 4 MB for the main package and 30 MB in all. Inspect `mainPackageBytes` and each subpackage in its report. Keep the first scene's pictures in the main package; larger art and sound wait for WeChat subpackages or a download after start. Write WebP pictures again with `--playwright`.
+- **Data files.** The export carries a data file at the game's root or under `src` only when the code or `index.html` names it. Read `left` in its report: every file left out is there with its reason.
 - **Portrait and quick.** Most players open it from a chat and hold the phone upright. Choose the orientation at export; reach the first action in seconds.
 - **WebGL2.** iOS needs high-performance mode enabled for the AppID. WebGPU is not there.
 - **Its own services.** Login, sharing, rankings, payments and ads are `wx` calls the game makes itself, guarded so the browser build still runs. The adapter supplies none of them.
