@@ -40,6 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -85,6 +86,10 @@ jobs:
           unzip -p "$release/egret-first-game.zip" package.json | jq -e --arg version "$version" --arg url "$engine" '.version == $version and .dependencies["@egret/engine"] == $url'
           commit=$(git rev-parse HEAD)
           test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Publish only a commit that has passed through main.
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
           unzip -p "$release/egret-browser.zip" llms.txt > "$RUNNER_TEMP/guide.txt"
           for card in workflow/wing-mobile-runtime perf/automatic-quality perf/texture-residency world3d/offline-glb-lod; do
             grep -Fq "https://github.com/cnedwin/Egret_rebuild/blob/$commit/guide/cards/$card.txt)" "$RUNNER_TEMP/guide.txt"
@@ -107,7 +112,7 @@ jobs:
           retention-days: 3
   publish:
     name: Publish the verified tag
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -142,8 +147,15 @@ jobs:
           tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           test "$tagged" = "$(jq -r '.sourceCommit' "$release/release.json")"
           (cd "$release" && jq -r '(.packages[], .registry[], .agentTools[], .assets[]) | "\(.sha256)  \(.file)"' release.json | sha256sum --check --strict)
-          kind=(--latest)
-          if [[ "$TAG" == *-* ]]; then kind=(--prerelease --latest=false); fi
+          if [[ "$TAG" == *-* ]]; then
+            kind=(--prerelease --latest=false)
+          else
+            # A late or older stable tag must not take the latest release from a higher engine version.
+            published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+            newest=$(printf '%s\n' "$published" "$TAG" | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -V | tail -n 1)
+            kind=(--latest=false)
+            if [[ "$newest" == "${TAG#v}" ]]; then kind=(--latest); fi
+          fi
           # With assets, gh creates a draft, uploads the files, then publishes the release.
           gh release create "$TAG" "$release"/* --repo "$GITHUB_REPOSITORY" --verify-tag "${kind[@]}" \
             --title "Egret Engine $series · $TAG" --notes-file "$RUNNER_TEMP/notes.md"
