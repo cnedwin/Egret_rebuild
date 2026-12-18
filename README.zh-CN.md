@@ -87,7 +87,7 @@ npx --no-install egret-wing --no-open
 | [Egret Wing 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.4.0) | 用当前模型绘制透明背景精灵并为台词配音，审查密集的游戏动作，写入失败时设置不丢失。内置引擎 7.3.0。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [RSDK 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.0) | 配套白鹭引擎 7.3.0。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
-| [白鹭游戏服务器（EGS）0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.4.3) | 支持使用 Apple 登录与 StoreKit 交易验证。客户端使用引擎 7.2.6。[安装与升级](GameServer/release/README.zh-CN.md) |
+| [白鹭游戏服务器（EGS）0.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.5.0) | 网关在读取存储之前校验自己签发的凭据，每个席位有独立的命令额度，房间写入、准入和节点维护使用各自的 PostgreSQL 会话。客户端使用引擎 7.3.0。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.3.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.3.0) | 新迁移目标为引擎 7.3.0。经典龙骨插槽的闪白和着色按白鹭 5 的变换换算，缓动曲线播放每一段。重建保留已锁定引擎。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
