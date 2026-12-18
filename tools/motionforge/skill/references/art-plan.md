@@ -27,7 +27,7 @@
 | `name`, `parent`, `pivot` | Lowercase ASCII names. `parent` is another part, another part's end bone, or `null` for the root. The pivot is in source pixels. |
 | `polygon`, `rectangles`, `mask` | What a later part claims; they add up. `mask` is a full-canvas black-and-white PNG beside the plan, white selected. Polygon points are `[x, y]` pixel centres; a list of polygons serves a part in several pieces. A polygon or rectangle claims every pixel inside it, whatever its colour: where parts touch, select by colour with `traces` and `reject`. |
 | `excludeRectangles`, `within` | Take pixels back out, or keep the claim inside pixels an earlier part already owns. |
-| `traces` | Pixels of a colour connected to a seed, small gaps closed: `{"area": [l, t, r, b], "seed": [x, y], "color": {...}, "close": 5, "rightLimit": [[y, x], …]}`. |
+| `traces` | Pixels of a colour connected to a seed, small gaps closed. A trace adds its pixels to what the part already claims and never clears them; `excludeRectangles` take pixels out after every other selection, traces included: `{"area": [l, t, r, b], "seed": [x, y], "color": {...}, "close": 5, "rightLimit": [[y, x], …]}`. |
 | `reject` | Pixels of a colour taken out of the claim: `{"area"?: [...], "color": {...}}`. |
 | colour rules | `{"r": [min, max], "g": …, "b": …, "a": …, "r-g": [min, max], …}`, inclusive ranges on 0–255 channels or channel differences. Every range must hold. |
 | `joint_radius` | Source pixels over which a joint blends to the parent bone. Fit it to the joint's size and bend. |

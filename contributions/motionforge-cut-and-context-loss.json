@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/motionforge/cut-selection.test.mjs",
+      "originRole": "First-party regression test for MotionForge cut selections: a trace adds to earlier selections and exclusions stay out; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/motionforge/skin-gl-context-loss.test.mjs",
+      "originRole": "First-party regression test for the MotionForge skinning surface: a draw between context loss and the loss event returns false, and a failed mesh allocation falls back to the streamed upload; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

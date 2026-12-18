@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "MotionForge cut plans keep earlier selections, and the skinning surface survives context loss",
+    "body": "In a cut plan, a part's `traces` now add the pixels they find to what its polygon, rectangles, mask and earlier traces already claimed, where before a trace cleared everything inside its area that it did not find. `excludeRectangles` are applied after every additive selection, traces included. Plans with a single trace behave as before; Wing carries the updated copy. The WebGL skinning surface also returns false from `draw()` as soon as the context reports itself lost, before the loss event is delivered, and falls back to streamed meshes when a buffer cannot be allocated, instead of throwing."
+  },
+  "zh": {
+    "title": "MotionForge 切分计划保留先前选取，蒙皮表面可承受上下文丢失",
+    "body": "切分计划中，部件的 `traces` 现在把找到的像素加入多边形、矩形、遮罩和先前追踪已选取的范围；此前追踪会清除其区域内未找到的所有像素。`excludeRectangles` 在所有叠加选取（含追踪）之后应用。只含一个追踪的计划行为不变；Wing 携带更新后的副本。WebGL 蒙皮表面在上下文已报告丢失、丢失事件尚未送达时，`draw()` 也会立即返回 false；缓冲区分配失败时改用流式网格，而不再抛出异常。"
+  }
+}
