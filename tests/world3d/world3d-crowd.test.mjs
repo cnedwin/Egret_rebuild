@@ -345,6 +345,23 @@ test('a crowd draws count as a whole number from 0 to capacity, with and without
   }
 });
 
+test('a crowd draws no more instances than its instance colors hold, with and without camera compaction', () => {
+  const { root, mesh, geometry, sway } = rig();
+  const baked = bakeAnimationTexture3D(root, mesh, [sway], { fps: 10 });
+  const crowd = createSkinnedInstancedMesh3D(geometry, mesh.material, baked, 3);
+  crowd.castShadow = false;
+  crowd.cullRadius = 100;
+  const camera = createOrthographicCamera3D({ height: 6 });
+  camera.setPosition(0, 0, 5).lookAt(0, 0, 0);
+  // A caller may replace the public array; this one holds two RGB rows.
+  crowd.instanceColors = Float32Array.of(1, 0, 0, 0, 1, 0);
+  for (const view of [undefined, camera]) {
+    crowd.compact(view);
+    assert.equal(crowd.count, 3);
+    assert.equal(crowd.drawCount, 2, view ? 'in view' : 'all');
+  }
+});
+
 test('a second clip blends in, by a set weight or as a cross-fade', () => {
   const { root, mesh, geometry, sway, grow } = rig();
   const baked = bakeAnimationTexture3D(root, mesh, [sway, grow], { fps: 10 });

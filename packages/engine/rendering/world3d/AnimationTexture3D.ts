@@ -301,20 +301,19 @@ const FLOATS = 12; // per instance: two frames and a blend for each of two clips
 const scratchSphere = new Float32Array(4);
 
 /**
- * How many instances a draw of `mesh` submits: its `count` read as a whole number from 0 to `capacity`, or the
- * prepared `drawCount` of a crowd, and never more than the instance matrices, colors or crowd animation it draws from
- * hold. Both renderers size the instance upload and the draw by this one number, so the two cannot disagree when a
- * caller assigns a shorter color array.
+ * How many instances a draw of `mesh` submits: the instances `activeInstances3D` counts, or the prepared `drawCount`
+ * of a crowd, and never more than the instance matrices, colors or crowd animation it draws from hold. Both renderers
+ * size the instance upload and the draw by this one number, so the two cannot disagree when a caller assigns a
+ * shorter color array; the native players of the runtime SDK count the same rows.
  */
 export function drawnInstances3D(mesh: InstancedMesh3D): number {
-  const crowd = mesh instanceof SkinnedInstancedMesh3D ? mesh : undefined;
-  const matrices = crowd ? crowd.drawMatrices : mesh.instanceMatrices,
-    colors = crowd ? crowd.drawColors : mesh.instanceColors;
+  if (!(mesh instanceof SkinnedInstancedMesh3D)) return activeInstances3D(mesh);
+  const colors = mesh.drawColors;
   return Math.min(
-    crowd ? crowd.drawCount : activeInstances3D(mesh),
-    Math.floor(matrices.length / 16),
-    colors ? Math.floor(colors.length / mesh.instanceColorSize) : Infinity,
-    crowd ? Math.floor(crowd.drawAnimation.length / FLOATS) : Infinity
+    mesh.drawCount,
+    Math.floor(mesh.drawMatrices.length / 16),
+    colors ? Math.floor(colors.length / mesh.instanceColorSize) : Number.POSITIVE_INFINITY,
+    Math.floor(mesh.drawAnimation.length / FLOATS)
   );
 }
 

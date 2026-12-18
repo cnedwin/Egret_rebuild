@@ -227,6 +227,33 @@ test('the encoder reads count as the browser renderers do, in the main and the s
   }
 });
 
+test('instance colors shorter than count limit the draw as in the browser renderers, in the main and the shadow draws',()=>{
+  // The browsers draw only the rows the assigned colors hold; with none, the mesh draws nothing.
+  for(const [colorSize,rows,shown] of [[4,2,2],[3,2,2],[4,1.5,1],[3,0,0]]) {
+    const fixture=sceneFixture(colorSize),{scene,mesh,rigid}=fixture;
+    rigid.castShadow=false;
+    mesh.castShadow=true;
+    const light=createDirectionalLight3D({color:0xffffff,intensity:1});
+    light.castShadow=true;
+    light.setPosition(2,3,4);
+    scene.addChild(light);
+    // Opaque rows: gray, with alpha 1 when the mesh carries it.
+    mesh.instanceColors=Float32Array.from({length:Math.round(rows*colorSize)},(_,i)=>i%colorSize===3?1:.5);
+    const encode=createWorldProjectEncoder({allowInstancing:true,allowStreaming:true,advancedStream:true});
+    const packet=instancePacket(encode({...fixture,shadows:{mapSize:128}},hud(0),new Map(),1,-1));
+    const label=colorSize+' x '+rows;
+    assert.equal(mesh.count,3);
+    if(shown) {
+      assert.deepEqual([packet.rowCount,packet.rows[0].active,packet.rows[0].matrixCount,packet.rows[0].colorCount],[1,shown,shown,shown],label);
+      assert.deepEqual(packet.rows[0].colors.slice(0,4),[.5,.5,.5,1],label);
+      assert.ok(packet.drawGroups.includes(mesh.id),label);
+    } else {
+      assert.equal(packet.rowCount,0,label);
+      assert.deepEqual(packet.drawGroups,[0],label);
+    }
+  }
+});
+
 test('three native hosts advertise instancing only after the separate renderer probe',async()=>{
   const profiles={};
   const open=name=>async host=>{

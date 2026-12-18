@@ -139,7 +139,7 @@ test('Wing retains the original burst timeline, spin, alpha and world-space moti
   }
 });
 
-test('Wing projects the particles a browser draws when count is beyond the capacity or not whole',()=>{
+test('Wing projects the particles a browser draws when count is beyond the capacity or not whole, or colors are short',()=>{
   const scene=new Scene3D(),camera=createPerspectiveCamera3D().setPosition(0,0,6);
   const adapter=createWingParticles(()=>{});
   const cloud=scene.addChild(new GpuParticles3D({
@@ -167,6 +167,22 @@ test('Wing projects the particles a browser draws when count is beyond the capac
       }
       assert.equal(cloud.numChildren,0);
       assert.ok(Object.is(cloud.count,written),String(written));
+    }
+    // Colors that hold one particle draw one, as the browsers draw no row past their end.
+    const colors=cloud.instanceColors,cleanup=[],set=(owner,key,value)=>{
+      const saved=owner[key];
+      cleanup.unshift(()=>{owner[key]=saved;});
+      owner[key]=value;
+    };
+    cloud.count=2;
+    cloud.instanceColors=colors.slice(0,4);
+    try {
+      adapter(scene,camera,set,cleanup);
+      assert.equal(cloud.getChildAt(0).count,1);
+      assert.ok(cloud.getChildAt(0).instanceColors.subarray(0,4).every(Number.isFinite));
+    } finally {
+      for (const restore of cleanup) restore();
+      cloud.instanceColors=colors;
     }
   } finally {
     cloud.removeFromParent();

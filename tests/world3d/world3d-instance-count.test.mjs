@@ -2,7 +2,7 @@
 // InstancedMesh3D.count is a plain field, as it was in 7.2: it keeps what is written, and a subclass may declare it
 // again. What reads it takes it as a whole number from 0 to capacity: a larger value, Infinity included, as capacity, a
 // fraction as its whole part, and a negative value or NaN as 0. The bounds, picking, a saved scene and both renderers'
-// upload and draw read it so, and a draw never submits more instances than the instance colors a caller assigned hold.
+// upload and draw read it so, and all of them stop at the last row of the instance colors a caller assigned.
 // Checked on the recording stand-ins of tests/fixtures/world3d-recording.mjs through the public entries; IC08 compiles
 // tests/types/world3d-instance-count.ts.
 import assert from 'node:assert/strict';
@@ -180,4 +180,35 @@ test('IC08 a subclass may declare count again or give it its own value, as in 7.
     { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('IC09 instance colors shorter than count limit picking, the bounds and a saved scene as they limit the draw', () => {
+  const root = new Scene3D();
+  const instances = mesh(4);
+  const at = [-3, -1, 1, 3];
+  at.forEach((x, i) => instances.setTransformAt(i, [x, 0, 0]));
+  // A caller may replace the public array; this one holds two RGB rows.
+  instances.instanceColors = new Float32Array([1, 0, 0, 0, 1, 0]);
+  root.addChild(instances);
+  const ray = new Raycaster3D();
+  const picked = at.flatMap(x =>
+    ray
+      .set([x, 5, 0], [0, -1, 0])
+      .intersect(root, { firstHitOnly: true })
+      .map(hit => hit.instanceId)
+  );
+  assert.deepEqual(picked, [0, 1]);
+  // The bounds hold the two drawn boxes, at x = -3 and -1, and not the two beyond them.
+  const sphere = instances.worldBoundingSphere;
+  assert.ok(sphere[0] - sphere[3] < -3 && sphere[0] + sphere[3] < 0, String([...sphere]));
+  const saved = JSON.parse(JSON.stringify(serializeScene3D(root)));
+  const entry = saved.nodes.find(node => node.type === 'instanced');
+  assert.equal(entry.count, 2);
+  assert.equal(Buffer.from(entry.instanceMatrices.data, 'base64').byteLength, 2 * 16 * 4);
+  assert.equal(Buffer.from(entry.instanceColors.data, 'base64').byteLength, 2 * 3 * 4);
+  const restored = deserializeScene3D(saved);
+  const copy = restored.root.children.find(child => child instanceof InstancedMesh3D);
+  assert.equal(copy.count, 2);
+  restored.dispose();
+  assert.equal(instances.count, 4);
 });

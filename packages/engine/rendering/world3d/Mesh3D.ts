@@ -291,13 +291,20 @@ export function instanceStreamRevisions3D(mesh: InstancedMesh3D): Readonly<Insta
 }
 
 /**
- * How many of a mesh's instances are drawn, bounded and picked: `count` as a whole number from 0 to `capacity`. A
- * larger value, `Infinity` included, counts as `capacity`, a fraction as its whole part, and a negative value or `NaN`
- * as 0. `count` stays a plain field, as it always was, so every reader takes it through this one function.
+ * How many of a mesh's instances are drawn, bounded, picked and saved: `count` as a whole number from 0 to `capacity`,
+ * and no more than the instance matrices and colors hold. A larger count, `Infinity` included, counts as `capacity`, a
+ * fraction as its whole part, and a negative value or `NaN` as 0; a caller may assign a shorter `instanceColors`, and
+ * the rows past its end are not drawn. `count` stays a plain field, as it always was, so every reader takes it through
+ * this one function.
  */
 export function activeInstances3D(mesh: InstancedMesh3D): number {
-  const count = mesh.count;
-  return count > 0 ? Math.min(Math.trunc(count), mesh.capacity) : 0;
+  const count = mesh.count,
+    colors = mesh.instanceColors,
+    held = Math.min(
+      Math.floor(mesh.instanceMatrices.length / 16),
+      colors ? Math.floor(colors.length / mesh.instanceColorSize) : Number.POSITIVE_INFINITY
+    );
+  return count > 0 ? Math.min(Math.trunc(count), mesh.capacity, held) : 0;
 }
 
 /** Draw one geometry many times in a single call with per-instance transforms and colors. */
@@ -305,7 +312,8 @@ export class InstancedMesh3D extends Mesh3D {
   readonly capacity: number;
   /**
    * Number of instances drawn; at most `capacity`. It keeps what is written: a draw, the bounds and picking take a
-   * larger value as `capacity`, a fraction as its whole part, and a negative value or `NaN` as 0.
+   * larger value as `capacity`, a fraction as its whole part, and a negative value or `NaN` as 0, and they stop at the
+   * last row `instanceColors` holds.
    */
   count: number;
   /** 16 floats per instance, relative to this node. */

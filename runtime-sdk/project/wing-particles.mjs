@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import {GpuParticles3D,InstancedMesh3D} from '@egret/engine/world3d';
 
-// The particles a browser draws: count read as a whole number from 0 to the capacity, as world3d-instances.mjs reads
-// an instanced mesh. Exported games copy the Wing modules without that encoder, so the rule is kept here.
+// The particles a browser draws: count read as a whole number from 0 to the capacity and no more than the instance
+// matrices and colors hold, as world3d-instances.mjs reads an instanced mesh. Exported games copy the Wing modules
+// without that encoder, so the rule is kept here.
 function drawnParticles(source) {
-  const {count,capacity}=source;
-  return count>0 ? Math.min(Math.trunc(count),capacity) : 0;
+  const {count,capacity,instanceMatrices:matrices,instanceColors:colors,instanceColorSize:size}=source;
+  const held=Math.min(Math.floor(matrices.length/16),colors ? Math.floor(colors.length/size) : Infinity);
+  return count>0 ? Math.min(Math.trunc(count),capacity,held) : 0;
 }
 
 function smooth(x) {

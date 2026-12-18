@@ -23,12 +23,15 @@ export function isAdditiveParticleMaterial(material) {
 
 /**
  * How many instances of a mesh a draw shows, read from InstancedMesh3D.count as the browser renderers read it: a whole
- * number from 0 to the capacity. A larger value, Infinity included, counts as the capacity, a fraction as its whole
- * part, and a negative value or NaN as 0. count is a plain field and keeps what was written.
+ * number from 0 to the capacity, and no more than the instance matrices and colors hold. A larger value, Infinity
+ * included, counts as the capacity, a fraction as its whole part, and a negative value or NaN as 0. Rows past the end
+ * of a shorter instanceColors array are not drawn, as in the browsers. count is a plain field and keeps what was
+ * written.
  */
 export function activeInstanceCount(mesh) {
-  const {count,capacity}=mesh;
-  return count>0 ? Math.min(Math.trunc(count),capacity) : 0;
+  const {count,capacity,instanceMatrices:matrices,instanceColors:colors,instanceColorSize:colorSize}=mesh;
+  const held=Math.min(Math.floor(matrices?.length/MATRIX),colors ? Math.floor(colors.length/colorSize) : Infinity);
+  return count>0 ? Math.min(Math.trunc(count),capacity,held) : 0;
 }
 
 function countOf(mesh,maximum=MAX_ACTIVE_GROUP) {
@@ -50,10 +53,9 @@ export function createInstancePlanner(allowParticles=false,allowAdvancedTranspar
   function check(mesh,mode=0) {
     const count=countOf(mesh,groupLimit);
     const matrices=mesh.instanceMatrices, colors=mesh.instanceColors, colorSize=mesh.instanceColorSize;
-    if (!(matrices instanceof Float32Array) || matrices.length<count*MATRIX)
-      reject('invalid instance matrix storage');
-    if (colors!==undefined && (!(colors instanceof Float32Array) ||
-        (colorSize!==3 && colorSize!==4) || colors.length<count*colorSize))
+    // The active count already stops at the rows both streams hold.
+    if (!(matrices instanceof Float32Array)) reject('invalid instance matrix storage');
+    if (colors!==undefined && (!(colors instanceof Float32Array) || (colorSize!==3 && colorSize!==4)))
       reject('invalid instance color storage');
     const old=validated.get(mesh);
     if (old && old.count===count && old.version===mesh.instanceVersion &&
