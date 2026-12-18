@@ -2,10 +2,10 @@
   "date": "2026-12-18",
   "en": {
     "title": "EGS verifies credentials before it reads storage",
-    "body": "A host with a room layout now names that layout inside the grants and tickets it signs, so `/v1/session`, `/v1/socket` and the fleet router verify a credential from the secret alone before any database read. Forged credentials are refused with 401 even while storage is slow or down, and can no longer suspend live rooms. Credentials issued by 0.4.3 remain valid until they expire; 0.4.3 nodes accept the new credentials."
+    "body": "A host with a room layout now names that layout inside the grants and tickets it signs, so `/v1/session`, `/v1/socket` and the fleet router verify such a credential from the secret alone before any database read. A forged credential that names a layout, or is malformed or expired, is refused with 401 without a storage read, even while storage is slow or down. A current forged credential in the 0.4.3 shape still costs one storage read that never queues: it is refused with 401 once storage answers, or answered 503 while storage is busy, slow or unavailable. Neither can suspend live rooms. Credentials issued by 0.4.3 remain valid until they expire; 0.4.3 nodes accept the new credentials."
   },
   "zh": {
     "title": "EGS 在读取存储之前校验凭据",
-    "body": "配置了房型的主机在所签发的授权和票据中写明房型，`/v1/session`、`/v1/socket` 和节点池路由器仅凭密钥即可在读取数据库之前校验凭据。伪造的凭据即使在存储缓慢或不可用时也直接得到 401，不再能使运行中的房间挂起。0.4.3 签发的凭据在过期前仍然有效；0.4.3 节点也接受新凭据。"
+    "body": "配置了房型的主机在所签发的授权和票据中写明房型，`/v1/session`、`/v1/socket` 和节点池路由器仅凭密钥即可在读取数据库之前校验这类凭据。写明房型、格式错误或已过期的伪造凭据不读取存储即得到 401，存储缓慢或不可用时也是如此。未过期且为 0.4.3 格式的伪造凭据仍会引起一次不排队的存储读取：存储作出应答后得到 401，存储繁忙、缓慢或不可用时得到 503。两者都不能使运行中的房间挂起。0.4.3 签发的凭据在过期前仍然有效；0.4.3 节点也接受新凭据。"
   }
 }
