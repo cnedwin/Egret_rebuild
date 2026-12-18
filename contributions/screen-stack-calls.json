@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "changes/screen-stack-calls.json",
+      "originRole": "First-party work. Bilingual changelog entry for the screen stack's calls option, its at-once default and the fixes that apply in both orders. The call model follows a mechanism study of Flutter Navigator 3.32.0, Phaser SceneManager v3.90.0, Godot SceneTree 4.4-stable, androidx.fragment postponed transitions, UnityScreenNavigator master and COCOS 4 4.0.0-beta.3, read for behaviour only; no third-party code is used. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

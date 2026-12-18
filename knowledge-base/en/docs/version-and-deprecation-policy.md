@@ -24,6 +24,8 @@ Outside the public API are the package-private `#` imports, files under `dist/` 
 
 A breaking change is one after which consumer code that compiled, or ran as documented, against the previous release no longer does. Examples are removing an entry, a name or a member; making a value type-only; adding a required parameter or option; narrowing what a parameter accepts or widening what a result may be; and changing documented behaviour. The project, resource, bridge and tool formats keep their own versions and compatibility ranges, as the [public API design](public-api-design-and-naming.md) describes under "Compatibility and versions".
 
+A minor release may change a documented behaviour in one case only: when that behaviour can leave a game stuck, with a call that never takes effect or calls that wait for each other for good, and it cannot be corrected while it is kept. The release keeps the earlier behaviour behind an option, and its changelog entry names the change and the option.
+
 ## Deprecation
 
 A public name or member is deprecated with a JSDoc `@deprecated` tag on its declaration. The tag starts with the version that first ships the deprecation and names what to use instead, in code:
