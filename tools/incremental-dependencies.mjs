@@ -216,7 +216,7 @@ export function importClosure(root, file) {
  * but not followed further, or a test that reaches a ledger would reach every file the ledger lists. A test is shared
  * when a file it runs (one it imports, or a file of the test folders that a test or helper names) installs loader
  * hooks, imports with a computed specifier or reads the packages through a computed path, or runs Node in a subprocess
- * while the test reaches the packages.
+ * while the test reaches the packages, by name or through a file that finds them at run time.
  */
 export function testReach(root, tests, graph) {
   const inside = file =>
@@ -289,10 +289,13 @@ export function testReach(root, tests, graph) {
           queue.push(next);
         }
     }
+    // A subprocess may run any file the test reaches: it reaches the packages when the test names them, or when a
+    // file the test reaches finds them at run time.
+    const finds = [...files].some(file => scan(file).shared.some(reason => reason !== SUBPROCESS));
     const shared = new Map();
     for (const file of [...runs].sort())
       for (const reason of scan(file).shared)
-        if (!shared.has(reason) && (reason !== SUBPROCESS || sources.size)) shared.set(reason, file);
+        if (!shared.has(reason) && (reason !== SUBPROCESS || sources.size || finds)) shared.set(reason, file);
     reach.set(test, { files, sources, shared });
   }
   return reach;

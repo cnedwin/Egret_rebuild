@@ -36,7 +36,7 @@ node tools/check-incremental.mjs --base origin/main
 - 安装加载钩子：配合 `node:module` 调用 `register` 或 `registerHooks`，或使用 `--loader`、`--experimental-loader` 或 `--import` 参数。
 - 以计算出的说明符导入：`import(name)`，或通过 `createRequire` 得到的 `require` 以非字符串字面量为参数。
 - 通过计算出的路径读取各包：模板字符串以 `${...}` 续写 `packages/` 路径，或字符串写出需在运行时补全的包文件夹，例如 `'packages'` 或 `'packages/engine/dist/'`。
-- 在到达各包的同时以子进程或工作线程运行 Node：`node:child_process` 配合 `process.execPath`、`'node'` 或 `fork`，或 `new Worker`。
+- 在到达各包的同时以子进程或工作线程运行 Node（直接写出各包，或者它到达的某个文件以上述迹象之一在运行时找到各包）：`node:child_process` 配合 `process.execPath`、`'node'` 或 `fork`，或 `new Worker`。
 
 在 2026-12-18 的代码树中，导入图包含 551 个源码、2,273 条导入边和 65 个公开入口，527 个测试文件中有 142 个为共享测试：93 个以计算出的说明符导入，101 个以子进程运行 Node，61 个通过计算出的路径读取各包，19 个安装加载钩子；一个测试可能同时具有多种迹象。修改 packages/engine/src/particles/trail2D.ts 影响 2 个源码和入口 `@egret/engine/particles`，选中 145 个测试：3 个能到达它，其余 142 个为共享测试。粒子测试本身也属于共享测试，因为它们通过变量导入 engine 的入口，并以子进程运行 Node。修改 packages/contracts/src/index.ts 影响全部五个包中的 409 个源码，选中 479 个测试。这些是调度数量，不是覆盖率声明。
 

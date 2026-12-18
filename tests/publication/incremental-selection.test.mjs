@@ -232,8 +232,8 @@ test('a JSON file is data: the paths it lists are reached, and not followed furt
 });
 
 // Break caught: treat as seen a test that installs hooks, computes an import or a package path, or runs Node on the
-// packages, itself or in a file of the tests it imports or names; or share a test that only names such a tool, imports
-// a tool that lists such a file, or runs Node without reaching the packages.
+// packages or on a tool that finds them, itself or in a file of the tests it imports or names; or share a test that
+// only names such a tool, imports a tool that lists such a file, or runs Node without reaching the packages.
 test('a test whose use of the packages cannot be seen is shared, and says why', () => {
   const f = graphFixture();
   try {
@@ -255,6 +255,11 @@ test('a test whose use of the packages cannot be seen is shared, and says why', 
       ['tests/repository/script.test.mjs', "export const script = new URL('./script.mjs', import.meta.url);\n"],
       ['tests/repository/script.mjs', 'export const load = name => import(name);\n'],
       ['tests/repository/lists.test.mjs', "import '../../tools/lists.mjs';\n"],
+      [
+        'tests/repository/walks.test.mjs',
+        "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['tools/walk.mjs']);\n"
+      ],
+      ['tools/walk.mjs', "import fs from 'node:fs';\nexport const names = fs.readdirSync('packages');\n"],
       ['tools/lists.mjs', "export const scripts = ['tests/repository/script.mjs'];\n"],
       ['tests/helpers/load.mjs', 'export const load = name => import(name);\n'],
       ['tests/repository/mention.test.mjs', "export const tool = 'tools/loader.mjs';\n"],
@@ -272,7 +277,8 @@ test('a test whose use of the packages cannot be seen is shared, and says why', 
       'tests/repository/loads.test.mjs': 'imports with a computed specifier (tests/helpers/load.mjs)',
       'tests/repository/script.test.mjs': 'imports with a computed specifier (tests/repository/script.mjs)',
       'tests/repository/sources.test.mjs':
-        'reads the packages through a computed path (tests/repository/sources.test.mjs)'
+        'reads the packages through a computed path (tests/repository/sources.test.mjs)',
+      'tests/repository/walks.test.mjs': 'runs Node in a subprocess or worker (tests/repository/walks.test.mjs)'
     });
     assert.deepEqual(p.selectedTests, ['tests/media/video.test.mjs', ...Object.keys(p.sharedTests)].sort());
   } finally {
