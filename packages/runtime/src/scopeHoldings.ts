@@ -7,8 +7,10 @@
 /** The values one scope holds, in the order it accepted them. */
 export type ScopeHolding = Set<object>;
 
-// Where a value is held now. null: it was held and has ended. No entry: it was never held, or was given up alive.
-const places = new WeakMap<object, ScopeHolding | null>();
+// Where a value is held now. null: it was held and has ended. undefined, or no entry: it was never held, or was
+// given up while it lived. An entry is overwritten and never deleted: deleting from a WeakMap that has served many
+// short-lived values costs the runtime far more than an overwrite, and the entry goes with its value anyway.
+const places = new WeakMap<object, ScopeHolding | null | undefined>();
 
 /** Hold a value as the newest acquisition of one scope. */
 export function hold(holding: ScopeHolding, value: object): void {
@@ -36,6 +38,6 @@ export function ended(value: object): void {
 export function giveUp(holding: ScopeHolding, value: object): boolean {
   if (places.get(value) !== holding) return false;
   holding.delete(value);
-  places.delete(value);
+  places.set(value, undefined);
   return true;
 }
