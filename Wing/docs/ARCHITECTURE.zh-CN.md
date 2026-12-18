@@ -128,7 +128,7 @@ Wing/
 | 提交或撤销编辑 | `server/project/` 管理有条件的变更、恢复、历史覆盖范围和最近一组可撤销的 Agent 修改。HTTP、制作流程和独立 MCP 应核对同一个物理工程。 | `project-commit.test.mjs` 和 `studio-concurrent.test.mjs` |
 | 复制、导出、重启 | `server/workspace/` 管理文件任务容量、固定输入和归属记录。`workspace-worker.mjs` 处理文件操作，可调用 Rust 复制工具。`server/workbench/lifecycle.mjs` 核对任务状态和窗口是否可以关闭。 | `workspace-budget.test.mjs` 和 `workspace-delivery.test.mjs` |
 
-命令行和桌面版仍启动同一个本地服务，无需额外的数据库进程或端口。游戏仍保存在可编辑的工程目录中。接入提交流程的写入方通过 Node 内置 SQLite 在 `~/.egret-wing/commits-v1/` 按物理工程协调准备、恢复和回执。这些记录应保密，恢复期间需要保留。如果中断后发现的字节与新旧两版都不匹配，请保留目录和恢复记录，核对冲突后再写入。外部编辑器可以不遵守 Wing 的锁。进程中断测试不能证明物理断电时的持久性。
+命令行和桌面版仍启动同一个本地服务，无需额外的数据库进程或端口。游戏仍保存在可编辑的工程目录中。接入提交流程的写入方通过 Node 内置 SQLite 在 Wing 主目录（`~/.egret-wing`，或 `EGRET_WING_HOME` 指定的目录）的 `commits-v1/` 中按物理工程协调准备、恢复和回执。这些记录应保密，恢复期间需要保留。如果中断后发现的字节与新旧两版都不匹配，请保留目录和恢复记录，核对冲突后再写入。外部编辑器可以不遵守 Wing 的锁。进程中断测试不能证明物理断电时的持久性。
 
 接入提交流程之外的 Wing 设置和记录（`workspace.json`、`providers.local.json`、口味档案与灵感、游戏 `.wing/` 下的锁定参数、对话等记录，以及更新状态），以及 Wing 整体替换的游戏 JSON 文档（`wing.project.json`、`tuning.json`、`slots.json`、`tables.json`、`layout.json`），都通过 `server/durable-file.mjs` 写入：先在同一目录中独占创建临时文件并落盘，再改名覆盖原文件，POSIX 上随后对目录落盘。设置和记录把上一版可读内容保留为 `<文件名>.bak`；密钥文件和游戏文档不保留。无法解析的文件绝不会被默认值覆盖：原字节保留为 `<文件名>.corrupt-<时间>-<随机串>`，有上一版时由上一版接替，服务在 `/api/bootstrap` 和 `/api/workspace` 的 `storageProblems` 中以及通过 `storage-problem` 事件报告这两个文件；下次启动时，服务会根据 Wing 主目录中保留的文件再次报告。因其他原因持续读取失败（例如另一个程序占用该文件）时按错误处理，不再当作默认值。服务进程和 MCP 进程同时修改 `workspace.json` 时，发现文件在读取后已被改动的写入会在对方的结果上重新应用自己的修改。`wing.project.json` 无法解析的游戏列入 `damagedProjects`，不再从列表中消失。`tests/durable-writes.test.mjs` 会拒绝 `server/` 下新增的、未在其中注明理由的直接写入。
 

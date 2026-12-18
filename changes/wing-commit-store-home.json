@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing's commit records follow its home",
+    "body": "The commit records of Wing's projects are kept in `commits-v1/` of Wing's home, as its other records are: under `EGRET_WING_HOME` when it is set, else under `~/.egret-wing` as before. A Wing started with a home of its own, as tests and verification scripts are, no longer writes into the user's `~/.egret-wing`. With `EGRET_WING_HOME` set, an operation interrupted before this change is recovered only by a Wing started without it."
+  },
+  "zh": {
+    "title": "Wing 的提交记录跟随其主目录",
+    "body": "Wing 工程的提交记录与其他记录一样，保存在 Wing 主目录的 `commits-v1/` 中：设置了 `EGRET_WING_HOME` 时位于该目录，否则仍在 `~/.egret-wing`。使用独立主目录启动的 Wing（例如测试和验证脚本）不再写入用户的 `~/.egret-wing`。设置了 `EGRET_WING_HOME` 时，本次变更之前中断的操作只能由未设置该变量的 Wing 恢复。"
+  }
+}

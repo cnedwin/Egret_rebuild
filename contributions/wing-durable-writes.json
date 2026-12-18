@@ -22,6 +22,14 @@
     {
       "path": "changes/wing-durable-settings.json",
       "originRole": "First-party changelog entry for Wing's durable settings and records; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/commit-store-home.test.mjs",
+      "originRole": "First-party Wing test that the commit records of a project are kept in Wing's home: under EGRET_WING_HOME when it is set and under ~/.egret-wing otherwise, through a read in the calling thread and a commit in the module's worker. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-commit-store-home.json",
+      "originRole": "First-party changelog entry for Wing's commit records following its home; Apache-2.0."
     }
   ]
 }
