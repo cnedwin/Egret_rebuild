@@ -1267,3 +1267,74 @@ for (const calls of orders) {
     assert.equal(stack.active?.id, 'home');
   });
 }
+
+/** The snapshots a listener of `stack` is told: the screen in front, the modal shown, those waiting and the state. */
+function listen(stack) {
+  const told = [];
+  stack.onChange(now => told.push(snap(now.active, now.modal, [...now.waiting], now.state)));
+  return told;
+}
+/** A snapshot as `listen` records it. */
+const snap = (active, modal = undefined, waiting = [], state = 'open') => ({ active, modal, waiting, state });
+
+// What listeners are told. In 7.2 a close that found its screen closed told them nothing; a screen's own close that
+// found it closed, and a popTo or closeAll that closed nothing, told them all the same. With 'in-turn' that stays so;
+// with 'at-once' a call that changes nothing tells them nothing.
+for (const calls of orders) {
+  const atOnce = calls === 'at-once';
+
+  // Break caught: listeners told of a close that found its screen closed by the call before it, which changes nothing.
+  test(`SS29 [${calls}] a close of a screen that has closed tells no listener`, async () => {
+    const stack = stackIn(calls);
+    const home = screen('home', 'page'),
+      shop = screen('shop', 'page'),
+      tip = screen('tip', 'popup');
+    void stack.open(home);
+    void stack.open(shop);
+    const answer = stack.open(tip);
+    await settled();
+    const told = listen(stack);
+    // Asked twice in one turn: the second close finds the popup closed by the first.
+    await Promise.all([stack.close(tip, 'first'), stack.close(tip, 'second')]);
+    await settled();
+    assert.equal(await answer, 'first');
+    assert.deepEqual(told, [snap('shop')]);
+    // A popTo of a page closed by the call before it does nothing either.
+    await Promise.all([stack.close(shop), stack.popTo(shop)]);
+    await settled();
+    assert.deepEqual(told, [snap('shop'), snap('home')]);
+  });
+
+  // Break caught: with 'at-once', listeners told after a call that closed nothing; with 'in-turn', told otherwise
+  // than in 7.2.
+  test(`SS30 [${calls}] a call that closes nothing tells listeners ${atOnce ? 'nothing' : 'as in 7.2'}`, async () => {
+    const stack = stackIn(calls);
+    let context;
+    const home = screen('home', 'page'),
+      tip = screen('tip', 'popup', {
+        make(given) {
+          context = given;
+          return {};
+        }
+      });
+    void stack.open(home);
+    void stack.open(tip);
+    await settled();
+    const told = listen(stack);
+    // The popup's own close, asked in the turn of a close of it.
+    void stack.close(tip);
+    context.close();
+    await settled();
+    // A layer with nothing in it, and the screen in front with nothing over it.
+    await stack.closeAll('modal');
+    await stack.popTo(home);
+    await settled();
+    assert.deepEqual(told, atOnce ? [snap('home')] : [snap('home'), snap('home'), snap('home'), snap('home')]);
+    // Disposed with nothing open: closing nothing, then the stack.
+    await stack.close(home);
+    told.length = 0;
+    await stack.dispose();
+    const gone = snap(undefined, undefined, [], 'closed');
+    assert.deepEqual(told, atOnce ? [gone] : [snap(undefined), gone]);
+  });
+}

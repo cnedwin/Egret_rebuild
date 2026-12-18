@@ -123,7 +123,10 @@ export interface UiScreenStack {
   /** The screen in front, or undefined. */
   readonly active: UiScreenDefinition<any, any> | undefined;
   snapshot(): UiScreenStackSnapshot;
-  /** Calls `listener` with the stack after each change. Returns its removal. */
+  /**
+   * Calls `listener` with the stack after each change. With `calls: 'in-turn'` it is also called, as in 7.2, after a
+   * `popTo`, `closeAll`, `dispose()` or a screen's own close that closed nothing. Returns its removal.
+   */
   onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
   /** Closes every screen. From this call on, what is asked is refused; a second call gives the same promise. */
   dispose(): Promise<void>;
@@ -449,12 +452,17 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   function showNextModal(): void {
     while (modal === undefined && waiting.length > 0) place(waiting.shift()!);
   }
-  /** Closes screens, top first, and arranges the stack once after. Gives back what their hooks threw. */
+  /**
+   * Closes screens, top first, and arranges the stack once after. Gives back what their hooks threw. Listeners are
+   * told when a screen closed, or with 'in-turn', as in 7.2, also when none did.
+   */
   function shut(closing: readonly Entry[], result?: unknown): unknown[] {
     const errors: unknown[] = [];
-    let freed = false;
+    let freed = false,
+      changed = false;
     for (const entry of closing) {
       if (entry.state === 'closed') continue;
+      changed = true;
       const shown = entry.state === 'open';
       if (entry.state === 'waiting') {
         // A modal waiting its turn leaves the queue.
@@ -480,7 +488,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       entry.settle(result);
     }
     arrange(errors);
-    tell();
+    if (changed || inTurn) tell();
     if (freed) showNextModal();
     return errors;
   }
@@ -567,7 +575,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       // Which screen is meant is settled now: one opened after this call is another.
       const entry = entries.get(screen.id);
       return ask(() => {
-        if (entry !== undefined && entry.screen === screen) settleErrors(shut([entry], result));
+        // One closed since is left alone, and nobody is told, as in 7.2.
+        if (entry !== undefined && entry.screen === screen && entry.state !== 'closed')
+          settleErrors(shut([entry], result));
       });
     },
     replace(screen, params) {

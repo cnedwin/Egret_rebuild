@@ -51,7 +51,7 @@ if (await screens.open(Confirm, { text: 'Sell the sword?' })) sell();
 - `back()` does what the back key does: what the `back` of the screen in front says. That is `'close'` (the default), `'none'`, or a function to call. It never closes a page that is alone on the stack. It resolves to whether something was done. Bind Escape and Android's back key to it.
 - `replace(page, params)` closes the top page and opens another in its place. `popTo(screen)` closes everything over a screen. `closeAll(layer?)` closes a layer, or everything, waiting modals too.
 - `context.signal` is aborted when the screen closes: give it to a request the screen starts. `context.covered` and `context.active` say how it stands now.
-- `snapshot()` gives the ids of the pages, popups, the modal shown, the modals waiting, the screen in front and the covered pages. `onChange(listener)` is told after each change.
+- `snapshot()` gives the ids of the pages, popups, the modal shown, the modals waiting, the screen in front and the covered pages. `onChange(listener)` is told after each change; by default, a call that changes nothing, such as a close of a screen that has closed, `popTo` of a screen with nothing over it or `closeAll` of an empty layer, tells it nothing.
 
 ## The order of calls
 
@@ -78,7 +78,7 @@ void screens.open(Loading);
 void screens.open(Game);
 ```
 
-`createUiScreenStack({ calls: 'in-turn' })` keeps the order of 7.2, in which each call waits for the ones before it, a screen still being made included, and a call that closes the modal, such as `close` or the back key, settles once the next waiting modal that can be made is shown, or none is left waiting. It suits screens written for that order, such as a page that uses what the page opened before it loaded. Its known stalls stay: a screen whose `open` awaits a call on the same stack never opens, and `dispose()` never settles after it; a screen whose `open` never settles holds every later call, the back key and `dispose()` included, and its signal is not aborted; when that screen is the next modal, the call that closed the modal before it does not settle either. For screens whose `open` returns a handle at once, both orders give the same result.
+`createUiScreenStack({ calls: 'in-turn' })` keeps the order of 7.2, in which each call waits for the ones before it, a screen still being made included, and a call that closes the modal, such as `close` or the back key, settles once the next waiting modal that can be made is shown, or none is left waiting. Listeners are told as in 7.2: also after a `popTo`, `closeAll`, `dispose()` or a screen's own close that closed nothing. It suits screens written for that order, such as a page that uses what the page opened before it loaded. Its known stalls stay: a screen whose `open` awaits a call on the same stack never opens, and `dispose()` never settles after it; a screen whose `open` never settles holds every later call, the back key and `dispose()` included, and its signal is not aborted; when that screen is the next modal, the call that closed the modal before it does not settle either. For screens whose `open` returns a handle at once, both orders give the same result, except that only `'in-turn'` tells listeners after a call that closed nothing.
 
 ## Limits and refusals
 
@@ -97,6 +97,7 @@ A stack holds 32 screens, open, being made or waiting, unless `maxScreens` (at m
 - in both orders: calls from inside a screen's own `open`, a screen whose `open` never settles, a screen closed while it is made, the back key, `popTo` and `closeAll` on screens being made, and the limit on screens;
 - calls in one turn, `replace` after another call, a close of a screen that is not open, and hooks, `onError` and listeners that throw;
 - calls that wait for one another with `calls: 'in-turn'`, and when `close`, the back key and `closeAll` settle there while modals wait their turn;
+- what listeners are told: nothing after a call that changes nothing, and with `calls: 'in-turn'` what 7.2 told them;
 - refusals, from the call of `dispose()` on.
 
 The stack draws nothing, so pictures and input are checked with the screens built on it.
