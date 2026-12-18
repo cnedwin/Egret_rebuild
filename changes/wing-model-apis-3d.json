@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing: Meshy's command-line tool 1.0 and its current models",
+    "body": "Meshy's command-line tool 1.0, which `npm install -g meshy-cli` installs now, refused the `--json` flag Wing gave it, so a slot's model could not be made with it; Wing now asks it for `--format json`, as 1.0 takes it. Wing also prices a model by the tool's dry run before the creator makes one, explains its exit codes, such as credits or plan, and shows the picture the tool keeps beside the model. Wing's 3D settings offer Meshy-7.1 beside Meshy-7.5, which `latest` now names and whose files are often two or three times larger. Settings that name Meshy-7, which makes no models after 31 December 2026, are read as Meshy-7.1, and Meshy-6, which stops on 28 January 2027, as Meshy-7.5. Checked against Meshy's documentation of 18 December 2026."
+  },
+  "zh": {
+    "title": "Wing：适配 Meshy 命令行工具 1.0 和它现在的模型",
+    "body": "现在 `npm install -g meshy-cli` 装的是 Meshy 命令行工具 1.0，它不认 Wing 传的 `--json` 参数，用它做不出槽位模型；Wing 现在按 1.0 的写法传 `--format json`。在创作者动手之前，Wing 还会用工具的试运行预估一个模型要多少点数，把点数或套餐不足等退出码翻译成说明，并显示工具在模型旁留下的图片。Wing 的 3D 设置在 Meshy-7.5 之外新增 Meshy-7.1：`latest` 现在就是 Meshy-7.5，它的文件常常大两三倍。存下的 Meshy-7 设置（2026 年 12 月 31 日后不再生成模型）会换成 Meshy-7.1，Meshy-6（2027 年 1 月 28 日停用）会换成 Meshy-7.5。依据 Meshy 2026 年 12 月 18 日的文档。"
+  }
+}
