@@ -31,6 +31,41 @@ function screen(id, layer, extra = {}) {
   };
 }
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+/** A handle that writes each call into `log` as "id:call". */
+function noted(id, log) {
+  const note = name => () => log.push(id + ':' + name);
+  return {
+    show: note('show'),
+    hide: note('hide'),
+    cover: note('cover'),
+    reveal: note('reveal'),
+    activate: note('activate'),
+    deactivate: note('deactivate'),
+    close: note('close')
+  };
+}
+/** A screen whose `open` writes "id:open"; with `until`, its handle comes when that promise settles. */
+function slow(id, layer, log, { until, ...extra } = {}) {
+  return {
+    id,
+    layer,
+    ...extra,
+    open(context) {
+      log.push(id + ':open');
+      const handle = noted(id, log);
+      return until === undefined ? handle : until(context).then(() => handle);
+    }
+  };
+}
+/** A promise and the functions that settle it. */
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
 /** What a promise has done so far, read without waiting for it. */
 function watch(promise) {
   const seen = { state: 'pending' };
@@ -41,7 +76,7 @@ function watch(promise) {
   return seen;
 }
 // The orders in which calls take effect. The cases below run in each; the default order is made without the option.
-const orders = ['in-turn'];
+const orders = ['in-turn', 'at-once'];
 const DEFAULT = 'in-turn';
 const stackIn = (calls, options = {}) => createUiScreenStack(calls === DEFAULT ? options : { ...options, calls });
 
@@ -286,7 +321,7 @@ test('SS08 what is not a screen is refused, a full stack refuses more, and a dis
 
 for (const calls of orders) {
   // Break caught: a page whose hooks throw stranding the page meant to replace it, half-told.
-  test(`SS15 [${calls}] replace opens the new page when the old page's hooks throw, and reports each failure`, async () => {
+  test(`SS15 [${calls}] replace opens the new page when the old page's hooks throw, and tells each one`, async () => {
     const told = [];
     const stack = stackIn(calls, { onError: cause => told.push(cause.message) });
     const shaky = screen('shaky', 'page', {
@@ -411,7 +446,7 @@ for (const calls of orders) {
   });
 
   // Break caught: a failure while a screen opens told to nobody, or an onError that throws stopping the stack midway.
-  test(`SS22 [${calls}] failures while a screen opens reach onError; an onError that throws stops nothing`, async () => {
+  test(`SS22 [${calls}] failures while a screen opens reach onError; one that throws stops nothing`, async () => {
     const told = [];
     const stack = stackIn(calls, { onError: cause => told.push(cause.message) });
     const shop = screen('shop', 'page', {
@@ -466,7 +501,7 @@ for (const calls of orders) {
 
   // Break caught: calls of one turn applied together, so code that awaited a close runs after a later call, or a
   // screen opened again from its own close hook getting the closing screen's promise.
-  test(`SS24 [${calls}] each call takes effect in a turn of its own; a close hook may open the same screen again`, async () => {
+  test(`SS24 [${calls}] each call takes effect in its own turn; a close hook may open its screen again`, async () => {
     const log = [];
     const stack = stackIn(calls);
     const a = screen('a', 'popup', { log }),
@@ -503,3 +538,551 @@ for (const calls of orders) {
     assert.equal(stack.isOpen(level), true);
   });
 }
+
+for (const calls of orders) {
+  const atOnce = calls === 'at-once';
+
+  // Break caught: a screen whose open awaits a question on the same stack never shown, with dispose() stuck behind
+  // it. With 'in-turn' this is the documented limit, pinned so that a change to it is deliberate.
+  test(`SS09 [${calls}] a screen's open awaits a modal of the same stack`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    let question, answer;
+    const confirm = screen('confirm', 'modal', { make: context => ((question = context), noted('confirm', log)) });
+    const game = screen('game', 'page', {
+      async make() {
+        log.push('game:open');
+        answer = await stack.open(confirm);
+        return noted('game', log);
+      }
+    });
+    const result = watch(stack.open(game));
+    await settled();
+    if (!atOnce) {
+      await settled();
+      assert.equal(question, undefined, 'the modal waits for the page, which waits for the modal');
+      assert.deepEqual(log, ['game:open']);
+      assert.deepEqual(stack.snapshot().pages, []);
+      const disposing = watch(stack.dispose());
+      await settled();
+      await settled();
+      assert.equal(result.state, 'pending');
+      assert.equal(disposing.state, 'pending', 'dispose waits too');
+      return;
+    }
+    assert.deepEqual(log, ['game:open', 'confirm:show', 'confirm:activate']);
+    question.close(true);
+    await settled();
+    assert.equal(answer, true);
+    assert.deepEqual(log.slice(3), [
+      'confirm:deactivate',
+      'confirm:hide',
+      'confirm:close',
+      'game:show',
+      'game:activate'
+    ]);
+    assert.equal(stack.active, game);
+    await stack.dispose();
+    assert.equal(result.state, 'fulfilled');
+  });
+
+  // Break caught: a page whose open awaits the close of the page before it never shown.
+  test(`SS10 [${calls}] a screen's open awaits the close of another screen`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const splash = screen('splash', 'page', { log });
+    const menu = screen('menu', 'page', {
+      async make() {
+        log.push('menu:open');
+        await stack.close(splash);
+        log.push('menu:splash closed');
+        return noted('menu', log);
+      }
+    });
+    void stack.open(splash);
+    await settled();
+    void stack.open(menu);
+    await settled();
+    const later = watch(stack.close(menu));
+    await settled();
+    if (!atOnce) {
+      assert.deepEqual(log, ['splash:show', 'splash:activate', 'menu:open']);
+      assert.deepEqual(stack.snapshot().pages, ['splash']);
+      assert.equal(later.state, 'pending', 'every later call waits');
+      return;
+    }
+    assert.deepEqual(log, [
+      'splash:show',
+      'splash:activate',
+      'menu:open',
+      'splash:deactivate',
+      'splash:hide',
+      'splash:close',
+      'menu:splash closed',
+      'menu:show',
+      'menu:activate',
+      'menu:deactivate',
+      'menu:hide',
+      'menu:close'
+    ]);
+    assert.equal(later.state, 'fulfilled');
+    assert.deepEqual(stack.snapshot().pages, []);
+  });
+
+  // Break caught: a stalled request freezing the back key for good, with the request never told to stop.
+  test(`SS11 [${calls}] the back key and a screen whose open has not settled`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const gate = deferred();
+    let signal;
+    const home = slow('home', 'page', log);
+    const shop = slow('shop', 'page', log, { until: context => ((signal = context.signal), gate.promise) });
+    void stack.open(home);
+    await settled();
+    const result = watch(stack.open(shop));
+    await settled();
+    const backed = watch(stack.back());
+    await settled();
+    if (atOnce) {
+      assert.equal(backed.state, 'fulfilled');
+      assert.equal(backed.value, true);
+      assert.equal(result.state, 'fulfilled');
+      assert.equal(result.value, undefined);
+      assert.equal(signal.aborted, true, 'the request it started is told to stop');
+      assert.equal(stack.isOpen(shop), false);
+      assert.equal(stack.active, home);
+    } else {
+      assert.equal(backed.state, 'pending');
+      assert.equal(result.state, 'pending');
+      assert.equal(signal.aborted, false);
+      assert.equal(stack.isOpen(shop), true);
+    }
+    gate.resolve();
+    await settled();
+    assert.equal(backed.value, true);
+    assert.equal(signal.aborted, true);
+    assert.equal(stack.active, home);
+    assert.deepEqual(
+      log,
+      atOnce
+        ? ['home:open', 'home:show', 'home:activate', 'shop:open', 'shop:close']
+        : [
+            'home:open',
+            'home:show',
+            'home:activate',
+            'shop:open',
+            'shop:show',
+            'home:cover',
+            'home:deactivate',
+            'shop:activate',
+            'shop:deactivate',
+            'shop:hide',
+            'shop:close',
+            'home:reveal',
+            'home:activate'
+          ]
+    );
+  });
+
+  // Break caught: a screen that cannot be made holding a close by name, and every screen asked for after it.
+  test(`SS12 [${calls}] a close by name and a later open while a screen is being made`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const gate = deferred();
+    const shop = slow('shop', 'page', log, { until: () => gate.promise });
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    const result = watch(stack.open(shop));
+    await settled();
+    const closing = watch(stack.close(shop, 'gave up'));
+    const tip = watch(stack.open(slow('tip', 'popup', log)));
+    await settled();
+    assert.equal(closing.state, atOnce ? 'fulfilled' : 'pending');
+    assert.equal(result.state, atOnce ? 'fulfilled' : 'pending');
+    assert.deepEqual(stack.snapshot().popups, atOnce ? ['tip'] : []);
+    gate.resolve();
+    await settled();
+    assert.equal(closing.state, 'fulfilled');
+    assert.equal(result.value, 'gave up');
+    assert.equal(tip.state, 'pending');
+    assert.deepEqual(stack.snapshot().pages, ['home']);
+    assert.deepEqual(stack.snapshot().popups, ['tip']);
+    assert.equal(log.includes('shop:show'), !atOnce, 'shown only when the close waited for it');
+  });
+
+  // Break caught: dispose() never settling behind a stalled screen, or a late failure of that screen told to someone.
+  test(`SS13 [${calls}] dispose while a screen is being made`, async () => {
+    const log = [],
+      told = [];
+    const stack = stackIn(calls, { onError: cause => told.push(cause) });
+    const gate = deferred();
+    let signal;
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    const shop = slow('shop', 'page', log, { until: context => ((signal = context.signal), gate.promise) });
+    const result = watch(stack.open(shop));
+    await settled();
+    const disposing = watch(stack.dispose());
+    await settled();
+    if (atOnce) {
+      assert.equal(disposing.state, 'fulfilled');
+      assert.equal(result.state, 'fulfilled');
+      assert.equal(result.value, undefined);
+      assert.equal(signal.aborted, true);
+      assert.equal(stack.snapshot().state, 'closed');
+    } else {
+      assert.equal(disposing.state, 'pending');
+      assert.equal(result.state, 'pending');
+      assert.equal(signal.aborted, false);
+      assert.equal(stack.snapshot().state, 'open');
+    }
+    gate.reject(new Error('request aborted'));
+    await settled();
+    assert.equal(disposing.state, 'fulfilled');
+    if (atOnce) assert.equal(result.state, 'fulfilled', 'closed first, its failure concerns nobody');
+    else assert.equal(result.reason?.message, 'request aborted');
+    assert.deepEqual(told, []);
+    assert.equal(stack.snapshot().state, 'closed');
+    assert.deepEqual(log, [
+      'home:open',
+      'home:show',
+      'home:activate',
+      'shop:open',
+      'home:deactivate',
+      'home:hide',
+      'home:close'
+    ]);
+  });
+
+  // Break caught: a double tap while a reward is made showing it twice, or a reward closed while it is made shown.
+  test(`SS14 [${calls}] the same screen asked for, closed and asked for again while it is made`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const gates = [deferred(), deferred()];
+    let made = 0;
+    const reward = slow('reward', 'popup', log, { until: () => gates[made++].promise });
+    void stack.open(screen('home', 'page', { log }));
+    await settled();
+    const first = stack.open(reward, { gold: 10 });
+    await settled();
+    assert.equal(stack.open(reward, { gold: 10 }), first, 'a double tap');
+    assert.throws(() => stack.open(reward, { gold: 20 }), { code: 'UI_SCREENS_ALREADY_OPEN' });
+    const seen = watch(first),
+      closing = watch(stack.close(reward, 'skip'));
+    await settled();
+    const second = stack.open(reward, { gold: 10 });
+    await settled();
+    if (atOnce) {
+      assert.equal(closing.state, 'fulfilled');
+      assert.equal(seen.value, 'skip');
+      assert.notEqual(second, first, 'a new screen');
+      assert.equal(made, 2, 'made while the first making is still pending');
+    } else {
+      assert.equal(closing.state, 'pending');
+      assert.equal(second, first, 'still the same screen');
+      assert.equal(made, 1);
+    }
+    gates[0].resolve();
+    await settled();
+    assert.deepEqual(stack.snapshot().popups, []);
+    gates[1].resolve();
+    await settled();
+    assert.equal(await first, 'skip');
+    assert.deepEqual(stack.snapshot().popups, atOnce ? ['reward'] : []);
+    assert.deepEqual(
+      log,
+      atOnce
+        ? [
+            'home:show',
+            'home:activate',
+            'reward:open',
+            'reward:open',
+            'reward:close',
+            'reward:show',
+            'home:deactivate',
+            'reward:activate'
+          ]
+        : [
+            'home:show',
+            'home:activate',
+            'reward:open',
+            'reward:show',
+            'home:deactivate',
+            'reward:activate',
+            'reward:deactivate',
+            'reward:hide',
+            'reward:close',
+            'home:activate'
+          ]
+    );
+  });
+
+  // Break caught: closing a modal while it is made waiting for the next modal to be made, or the closed one shown.
+  test(`SS17 [${calls}] a modal closed while it is made`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const firstGate = deferred(),
+      secondGate = deferred();
+    const first = slow('first', 'modal', log, { until: () => firstGate.promise }),
+      second = slow('second', 'modal', log, { until: () => secondGate.promise });
+    void stack.open(screen('home', 'page', { log }));
+    const answer = watch(stack.open(first)),
+      next = watch(stack.open(second));
+    await settled();
+    const closing = watch(stack.close(first, 'never mind'));
+    await settled();
+    if (atOnce) {
+      assert.equal(closing.state, 'fulfilled', 'without waiting for the next modal');
+      assert.equal(answer.value, 'never mind');
+      assert.deepEqual(log.slice(2), ['first:open', 'second:open']);
+      secondGate.resolve();
+      await settled();
+      assert.equal(stack.snapshot().modal, 'second');
+      firstGate.resolve();
+      await settled();
+      assert.deepEqual(log.slice(2), [
+        'first:open',
+        'second:open',
+        'second:show',
+        'home:deactivate',
+        'second:activate',
+        'first:close'
+      ]);
+    } else {
+      assert.equal(closing.state, 'pending', 'it waits for the modal to be made');
+      assert.deepEqual(log.slice(2), ['first:open']);
+      firstGate.resolve();
+      await settled();
+      assert.equal(closing.state, 'fulfilled', 'when it takes effect, not when the next modal is made');
+      assert.equal(answer.value, 'never mind');
+      assert.equal(stack.snapshot().modal, undefined);
+      secondGate.resolve();
+      await settled();
+      assert.equal(stack.snapshot().modal, 'second');
+      assert.deepEqual(log.slice(2), [
+        'first:open',
+        'first:show',
+        'home:deactivate',
+        'first:activate',
+        'first:deactivate',
+        'first:hide',
+        'first:close',
+        'home:activate',
+        'second:open',
+        'second:show',
+        'home:deactivate',
+        'second:activate'
+      ]);
+    }
+    assert.equal(next.state, 'pending');
+  });
+
+  // Break caught: a page asked for after a slow one shown before it, or under it, against the order said.
+  test(`SS18 [${calls}] two pages in one turn, the first made slowly`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const gate = deferred();
+    const a = slow('A', 'page', log, { until: () => gate.promise }),
+      b = slow('B', 'page', log);
+    void stack.open(a);
+    void stack.open(b);
+    await settled();
+    assert.deepEqual(log, atOnce ? ['A:open', 'B:open', 'B:show', 'B:activate'] : ['A:open']);
+    assert.deepEqual(stack.snapshot().pages, atOnce ? ['B'] : []);
+    assert.equal(stack.isOpen(a), true);
+    gate.resolve();
+    await settled();
+    assert.deepEqual(
+      log,
+      atOnce
+        ? ['A:open', 'B:open', 'B:show', 'B:activate', 'A:show', 'A:cover']
+        : ['A:open', 'A:show', 'A:activate', 'B:open', 'B:show', 'A:cover', 'A:deactivate', 'B:activate']
+    );
+    assert.deepEqual(stack.snapshot().pages, ['A', 'B']);
+    assert.equal(stack.active, b);
+    assert.deepEqual(stack.snapshot().covered, ['A']);
+  });
+
+  // Break caught: a loading screen gone before the game it stands for is shown, without the game saying so.
+  test(`SS19 [${calls}] a loading popup closed after a slow page is asked for, or from that page's show`, async () => {
+    const stack = stackIn(calls);
+    const gate = deferred();
+    const loading = screen('loading', 'popup');
+    const game = screen('game', 'page', { make: () => gate.promise.then(() => ({})) });
+    void stack.open(screen('home', 'page'));
+    void stack.open(loading);
+    await settled();
+    void stack.open(game);
+    void stack.close(loading);
+    await settled();
+    assert.deepEqual(stack.snapshot().popups, atOnce ? [] : ['loading'], 'at once, or after the game is made');
+    gate.resolve();
+    await settled();
+    assert.deepEqual(stack.snapshot().pages, ['home', 'game']);
+    assert.deepEqual(stack.snapshot().popups, []);
+    // Closed from the game's show hook, the loading popup stays until the game is shown, in either order.
+    const other = stackIn(calls);
+    const ready = deferred();
+    const shown = screen('game', 'page', {
+      make: () => ready.promise.then(() => ({ show: () => void other.close(loading) }))
+    });
+    void other.open(screen('home', 'page'));
+    void other.open(loading);
+    void other.open(shown);
+    await settled();
+    assert.deepEqual(other.snapshot().popups, ['loading']);
+    assert.equal(other.active, loading);
+    ready.resolve();
+    await settled();
+    assert.deepEqual(other.snapshot().popups, []);
+    assert.equal(other.active, shown);
+  });
+
+  // Break caught: control calls on screens still being made that close the first page, leave screens over a popTo
+  // target, show what was closed, run a back function before its screen is there, or count closed screens.
+  test(`SS23 [${calls}] back, popTo, closeAll and the limit on screens being made`, async () => {
+    // The back key while the only page is being made.
+    let stack = stackIn(calls),
+      gate = deferred();
+    const first = slow('first', 'page', [], { until: () => gate.promise });
+    const result = watch(stack.open(first));
+    await settled();
+    let backed = watch(stack.back());
+    await settled();
+    assert.equal(backed.state, atOnce ? 'fulfilled' : 'pending');
+    gate.resolve();
+    await settled();
+    assert.equal(backed.value, false, 'the only page is not closed');
+    assert.equal(result.state, 'pending');
+    assert.deepEqual(stack.snapshot().pages, ['first']);
+
+    // popTo a page that is being made closes what was asked above it.
+    const log = [];
+    stack = stackIn(calls);
+    gate = deferred();
+    const map = slow('map', 'page', log, { until: () => gate.promise }),
+      tip = slow('tip', 'popup', log);
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    void stack.open(map);
+    const tipped = watch(stack.open(tip));
+    const popped = watch(stack.popTo(map));
+    await settled();
+    assert.equal(popped.state, atOnce ? 'fulfilled' : 'pending');
+    assert.equal(tipped.state, atOnce ? 'fulfilled' : 'pending');
+    gate.resolve();
+    await settled();
+    assert.equal(popped.state, 'fulfilled');
+    assert.equal(tipped.state, 'fulfilled');
+    assert.deepEqual(stack.snapshot().pages, ['home', 'map']);
+    assert.deepEqual(stack.snapshot().popups, []);
+
+    // closeAll with a page being made and modals waiting: what is being made or waiting is never shown.
+    log.length = 0;
+    stack = stackIn(calls);
+    gate = deferred();
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    const all = [
+      stack.open(slow('shop', 'page', log, { until: () => gate.promise })),
+      stack.open(slow('ask', 'modal', log)),
+      stack.open(slow('later', 'modal', log))
+    ];
+    await settled();
+    const closing = watch(stack.closeAll());
+    await settled();
+    assert.equal(closing.state, atOnce ? 'fulfilled' : 'pending');
+    gate.resolve();
+    await settled();
+    assert.deepEqual(await Promise.all(all), [undefined, undefined, undefined]);
+    assert.equal(log.includes('later:open'), false, 'a waiting modal is never made');
+    assert.equal(log.includes('shop:show'), !atOnce);
+    assert.deepEqual(stack.snapshot().pages, []);
+
+    // A back function waits until its screen is shown; 'none' keeps a screen being made.
+    let asked = 0;
+    stack = stackIn(calls);
+    gate = deferred();
+    void stack.open(slow('home', 'page', []));
+    await settled();
+    const menu = slow('menu', 'popup', [], { back: () => asked++, until: () => gate.promise });
+    void stack.open(menu);
+    await settled();
+    backed = watch(stack.back());
+    await settled();
+    assert.equal(backed.state, atOnce ? 'fulfilled' : 'pending');
+    assert.equal(asked, 0);
+    gate.resolve();
+    await settled();
+    assert.equal(backed.value, !atOnce, 'at once it was not there to ask');
+    assert.equal(await stack.back(), true);
+    assert.equal(asked, atOnce ? 1 : 2);
+    assert.deepEqual(stack.snapshot().popups, ['menu']);
+    const held = slow('held', 'popup', [], { back: 'none', until: () => new Promise(() => {}) });
+    void stack.open(held);
+    await settled();
+    if (atOnce) {
+      assert.equal(await stack.back(), false);
+      assert.equal(stack.isOpen(held), true);
+    }
+
+    // A full stack counts screens being made; one closed while it is made stops counting at once.
+    stack = stackIn(calls, { maxScreens: 2 });
+    const never = () => new Promise(() => {});
+    void stack.open(slow('a', 'page', [], { until: never }));
+    void stack.open(slow('b', 'page', [], { until: never }));
+    await settled();
+    assert.throws(() => stack.open(screen('c', 'page')), { code: 'UI_SCREENS_FULL' });
+    backed = watch(stack.back());
+    await settled();
+    if (atOnce) {
+      assert.equal(backed.value, true);
+      assert.doesNotThrow(() => void stack.open(screen('d', 'page')));
+    } else {
+      assert.equal(backed.state, 'pending', 'held behind a screen that is never made');
+      assert.throws(() => stack.open(screen('d', 'page')), { code: 'UI_SCREENS_FULL' });
+    }
+
+    // A page made under a full-screen page asked for after it is told show, then cover, and is never in front.
+    log.length = 0;
+    stack = stackIn(calls);
+    gate = deferred();
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    log.length = 0;
+    void stack.open(slow('A', 'page', log, { until: () => gate.promise }));
+    void stack.open(slow('B', 'page', log));
+    await settled();
+    gate.resolve();
+    await settled();
+    assert.deepEqual(
+      log,
+      atOnce
+        ? ['A:open', 'B:open', 'B:show', 'home:cover', 'home:deactivate', 'B:activate', 'A:show', 'A:cover']
+        : [
+            'A:open',
+            'A:show',
+            'home:cover',
+            'home:deactivate',
+            'A:activate',
+            'B:open',
+            'B:show',
+            'A:cover',
+            'A:deactivate',
+            'B:activate'
+          ]
+    );
+    log.length = 0;
+    await stack.back();
+    assert.deepEqual(log, ['B:deactivate', 'B:hide', 'B:close', 'A:reveal', 'A:activate']);
+    assert.deepEqual(stack.snapshot().covered, ['home']);
+  });
+}
+
+// Break caught: a misspelt order taken for the default in silence.
+test('SS25 calls is in-turn or at-once; anything else is refused', () => {
+  for (const calls of ['in-turn', 'at-once', undefined])
+    assert.equal(createUiScreenStack(calls === undefined ? {} : { calls }).snapshot().state, 'open');
+  for (const calls of ['wait', 'At-once', '', null, 1, true])
+    assert.throws(() => createUiScreenStack({ calls }), { code: 'UI_SCREENS_OPTIONS_INVALID' });
+});

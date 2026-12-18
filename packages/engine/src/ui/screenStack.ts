@@ -49,11 +49,17 @@ export interface UiScreenDefinition<P = undefined, R = undefined> {
   readonly fullScreen?: boolean;
   /** What the back key does while it is in front: close it (the default), nothing, or what the function does. */
   readonly back?: 'close' | 'none' | (() => void);
-  /** Makes the screen. It may return a promise: the screen opens when it settles. */
+  /**
+   * Makes the screen. It may return a promise: the screen opens when it settles. With `calls: 'in-turn'` nothing else
+   * is done meanwhile, so it must not await a call on the same stack.
+   */
   open(context: UiScreenContext<P, R>): UiScreenHandle | void | Promise<UiScreenHandle | void>;
 }
 
-/** A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. */
+/**
+ * A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. `calls` says
+ * when a call takes effect.
+ */
 export interface UiScreenStackOptions {
   /** How many screens may be open or waiting at once: 32 unless given, at most 256. */
   readonly maxScreens?: number;
@@ -62,6 +68,14 @@ export interface UiScreenStackOptions {
    * a listener's. Without it, or when it throws, they are told to the page.
    */
   readonly onError?: (cause: unknown) => void;
+  /**
+   * When a call takes effect, `'in-turn'` unless given. With `'in-turn'`, the order of 7.2, after the calls before it
+   * are done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one
+   * whose `open` never settles holds every later call. With `'at-once'`, in the order the calls are made, never
+   * waiting for a screen's own `open`: a screen being made holds its place and is shown when its `open` settles, and
+   * one closed while it is made is never shown.
+   */
+  readonly calls?: 'in-turn' | 'at-once';
 }
 
 /** The stack as it is now, by the screens' ids. */
@@ -81,7 +95,8 @@ export interface UiScreenStackSnapshot {
 /** Pages, popups and modals, opened and closed in turn. */
 export interface UiScreenStack {
   /**
-   * Opens a screen with its parameters, after what was asked before is done. The promise settles when it closes:
+   * Opens a screen with its parameters: with `calls: 'in-turn'` after what was asked before is done, with
+   * `calls: 'at-once'` in its place at once, shown when its `open` settles. The promise settles when it closes:
    * with what it gave to `close`, or undefined. Opening a screen that is open, or opening, with equal parameters gives
    * the same promise; with other parameters it is refused.
    */
@@ -162,22 +177,27 @@ function checkScreen(screen: unknown): UiScreenDefinition<any, any> {
 }
 
 /**
- * Makes a screen stack. Each call that changes it waits for the ones before, so a screen opened from a button while
- * another is being made opens after it. Screens are told, in this order: when one opens, `show`, then `cover` on the
+ * Makes a screen stack. With `calls: 'in-turn'`, each call that changes it waits for the ones before, so a screen
+ * opened from a button while another is being made opens after it. With `calls: 'at-once'`, no call waits for a
+ * screen's own `open`: a screen being made holds its place, and one closed while it is made is never shown. Screens
+ * are told, in this order: when one opens, `show`, then `cover` on the
  * pages it hides, then `deactivate` on the screen that was in front and `activate` on the new one; when one closes,
  * `deactivate` if it was in front, `hide`, `close`, then `reveal` and `activate` on what is in front after it.
  */
 export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScreenStack {
   if (options === null || typeof options !== 'object') throw new EgretError('UI_SCREENS_OPTIONS_INVALID');
   const limit = options.maxScreens ?? 32,
-    onError = options.onError;
+    onError = options.onError,
+    calls = options.calls === undefined ? 'in-turn' : options.calls;
   if (
     !Number.isSafeInteger(limit) ||
     limit < 1 ||
     limit > 256 ||
-    (onError !== undefined && typeof onError !== 'function')
+    (onError !== undefined && typeof onError !== 'function') ||
+    (calls !== 'in-turn' && calls !== 'at-once')
   )
     throw new EgretError('UI_SCREENS_OPTIONS_INVALID');
+  const inTurn = calls === 'in-turn';
   // Screens in their places, from the bottom up. A screen holds its place from the step that places it: while it is
   // being made, and once it is shown. Only shown screens cover, take the front or appear in a snapshot.
   const pages: Entry[] = [],
@@ -190,8 +210,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   const entries = new Map<string, Entry>();
   const listeners = new Set<(snapshot: UiScreenStackSnapshot) => void>();
   // Calls take effect in steps: one at a time, in the order of the calls, each in a turn of its own after its call has
-  // returned. A step calls hooks and listeners and waits for nothing. While a screen's own `open` is pending no later
-  // step is applied; `release` is the step that ends that making and lets the others go on.
+  // returned. A step calls hooks and listeners and waits for nothing. With 'in-turn', while a screen's own `open` is
+  // pending no later step is applied; `release` is the step that ends that making and lets the others go on.
   const steps: (() => void)[] = [];
   let pumping = false,
     held = false,
@@ -256,8 +276,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       })
     );
   }
-  /** The step that ends a screen's making; the steps held behind it go on after it. */
+  /** The step that ends a screen's making: after the steps asked for before it, or, held behind it, before them. */
   function ended(step: () => void): void {
+    if (!inTurn) return enqueue(step);
     release = step;
     schedule();
   }
@@ -348,7 +369,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   }
   /**
    * Calls the screen's own `open`. A handle it returns is shown in this step; a promise is shown in the step that
-   * follows its settling, and the steps asked for meanwhile wait for that one.
+   * follows its settling, and with 'in-turn' the steps asked for meanwhile wait for that one.
    */
   function make(entry: Entry): void {
     let made: unknown, then: unknown;
@@ -365,7 +386,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       commit(entry, made);
       return;
     }
-    held = true;
+    if (inTurn) held = true;
     const later = then;
     void new Promise<unknown>((resolve, reject) => later.call(made, resolve, reject)).then(
       handle => ended(() => commit(entry, handle)),
