@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Local checks run the tests that read a changelog entry, a product folder or a new test, not every test",
+    "body": "`node tools/check-incremental.mjs` used to run every behavior test when a change held a waiting changelog entry, a contribution declaration, a file of Wing, GameServer, runtime-sdk or Bones, or a new test file. Its new `selected` profile runs only the root tests that read those paths: the changelog test for `changes/`, none for `contributions/`, whose declarations `check-publication --contribution` still plans, the tests that reach a product's folder through an import or a path they write, and a new behavior test itself. With a package change these join the tests that the package selects. `--explain` lists the tests each kind of path selected.\n\nIn `Wing/`, `node scripts/select-tests.mjs --base origin/main` lists the Wing tests that reach the changed files, and `--run` runs them. A change to Wing's `package.json`, `package-lock.json` or `vendor/`, or to a Wing file that no test reaches, still selects every Wing test. The push hook, the protected CI and the Egret Wing workflow are unchanged and still run every check."
+  },
+  "zh": {
+    "title": "本地检查只运行读取更新日志条目、产品文件夹或新测试的测试，不再运行全部测试",
+    "body": "以往改动中只要有待合并的更新日志条目、贡献声明、Wing、GameServer、runtime-sdk 或 Bones 的文件，或新增测试文件，`node tools/check-incremental.mjs` 就会运行全部行为测试。新的 `selected` 配置只运行读取这些路径的根目录测试：`changes/` 对应更新日志测试；`contributions/` 不对应任何测试，其中的声明仍由 `check-publication --contribution` 规划；产品文件夹对应经由 import 或其写出的路径到达该文件夹的测试；新增的行为测试则只选中自身。与包改动同时出现时，这些测试与该包选中的测试合并运行。`--explain` 会按路径类别列出各自选中的测试。\n\n在 `Wing/` 下，`node scripts/select-tests.mjs --base origin/main` 列出能到达改动文件的 Wing 测试，加 `--run` 即运行它们。改动 Wing 的 `package.json`、`package-lock.json` 或 `vendor/`，或改动任何测试都到达不了的 Wing 文件时，仍选中全部 Wing 测试。推送钩子、受保护的 CI 和 Egret Wing 工作流不变，仍运行全部检查。"
+  }
+}

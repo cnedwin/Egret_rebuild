@@ -397,6 +397,8 @@ esbuild 0.25.12 and robust-predicates 3.0.3 are runtime dependencies as well. Ea
 
 The browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
 
+While developing, `node scripts/select-tests.mjs --base origin/main` lists the test files that a change can affect: those that reach a changed file through an import or a path written as a string, followed from file to file. Add `--run` to run them one at a time, as `npm test` does. A change to `package.json`, `package-lock.json`, `vendor/` or a file that no test reaches lists every test; a Markdown file that no test reaches lists none.
+
 A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.
