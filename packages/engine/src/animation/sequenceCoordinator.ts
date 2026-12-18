@@ -107,6 +107,10 @@ export function requireCoordinator(port: SequenceControllerEnginePort): Sequence
     if (closed) return undefined;
     if (value.tickId <= lastTick) throw new EgretError('ANIMATION_TICK_INVALID');
     lastTick = value.tickId;
+    // A listener of a direct command runs outside clock dispatch and can advance the clock. That batch is still being
+    // delivered, so this tick commits nothing: the next tick settles each interval from its baseline, and the batch in
+    // progress keeps its order and its revocation.
+    if ((deliveries.get(port) ?? 0) > 0) return undefined;
     const batches: SequenceDelivery[] = [];
     // Snapshot controller identity; newly created controllers start on a later turn.
     for (const driver of [...drivers]) {

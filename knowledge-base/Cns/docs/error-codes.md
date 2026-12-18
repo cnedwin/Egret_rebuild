@@ -878,6 +878,7 @@
 | `SEQUENCE_RESET_CANCELLED` | 序列重置槽被取消了。 |
 | `SEQUENCE_RESET_CLEANUP_FAILED` | 清理序列重置槽时失败。各个原因在 cleanupErrors 中。 |
 | `SEQUENCE_RESET_CONTROLLER_CHANGED` | 请求进行期间序列重置槽的 `controller` 发生了变化。 |
+| `SEQUENCE_RESET_CONTROLLER_PENDING` | 序列重置槽要暂停的控制器还有命令在等待下一个 tick。请在那个 tick 之后再次捕获。 |
 | `SEQUENCE_RESET_DISPOSED` | 序列重置槽已销毁，不再接受任何操作。 |
 | `SEQUENCE_RESET_INITIAL_INVALID` | 交给序列重置槽的 `initial` 无效。 |
 | `SEQUENCE_RESET_LOADER_INVALID` | 交给序列重置槽的 `loader` 无效。 |

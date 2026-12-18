@@ -34,7 +34,10 @@ export interface SequenceEventPlanOptions {
 }
 
 const MAX_TIME = 2 ** 32;
+// Finite total plays, and the plays one transition of an infinite loop may cross from the play it starts in.
 const MAX_PLAYS = 1_000_000;
+// The play index of an infinite loop grows while integers stay exact.
+const MAX_INDEX = Number.MAX_SAFE_INTEGER;
 const MAX_MARKERS = 64;
 const MAX_EVENTS = 1_024;
 const EMPTY_EVENTS: readonly PlannedSequenceEvent[] = Object.freeze([]);
@@ -49,25 +52,21 @@ function boundsFor(duration: number, totalPlays: number | 'infinite'): Bounds {
   if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_TIME) {
     throw new EgretError('ANIMATION_TIME_LIMIT');
   }
-  const finite = totalPlays !== 'infinite';
-  const plays = finite ? totalPlays : MAX_PLAYS;
+  // An infinite loop has no endpoint: each transition is bounded from the play it starts in instead.
+  if (totalPlays === 'infinite') return { plays: MAX_INDEX, endpoint: Infinity, finite: false };
+  const plays = totalPlays;
   if (!Number.isInteger(plays) || plays < 1 || plays > MAX_PLAYS) {
     throw new EgretError('ANIMATION_TIME_LIMIT');
   }
   const endpoint = plays * duration;
-  if (!Number.isFinite(endpoint) || endpoint <= 0 || (finite && endpoint > MAX_TIME)) {
+  if (!Number.isFinite(endpoint) || endpoint <= 0 || endpoint > MAX_TIME) {
     throw new EgretError('ANIMATION_TIME_LIMIT');
   }
-  return { plays, endpoint, finite };
+  return { plays, endpoint, finite: true };
 }
 
 function assertTime(time: number, bounds: Bounds): void {
-  if (
-    !Number.isFinite(time) ||
-    time < 0 ||
-    time > MAX_TIME ||
-    (bounds.finite ? time > bounds.endpoint : time >= bounds.endpoint)
-  ) {
+  if (!Number.isFinite(time) || time < 0 || time > MAX_TIME || time > bounds.endpoint) {
     throw new EgretError('ANIMATION_TIME_LIMIT');
   }
 }
@@ -77,8 +76,35 @@ function boundary(duration: number, index: number): number {
   return index === 0 ? 0 : index * duration;
 }
 
-/** Locate one admitted position without dividing by a possibly subnormal duration. */
-export function locatePosition(duration: number, totalPlays: number | 'infinite', time: number): SequencePosition {
+interface PlaySearch {
+  readonly low: number;
+  readonly high: number;
+}
+
+/**
+ * The plays [low, high) searched for a time by a transition that starts in play `from`. A finite timeline is searched
+ * whole. An infinite loop is searched at most MAX_PLAYS plays on from `from`, so the work of one transition does not
+ * grow with the plays before it, and a later time is refused; an earlier time is searched from the first play.
+ */
+function playSearch(duration: number, bounds: Bounds, from: number, time: number): PlaySearch {
+  if (bounds.finite) return { low: 0, high: bounds.plays };
+  if (!Number.isSafeInteger(from) || from < 0 || from >= MAX_INDEX) throw new EgretError('ANIMATION_TIME_LIMIT');
+  if (time < boundary(duration, from)) return { low: 0, high: from };
+  const high = Math.min(from + MAX_PLAYS, MAX_INDEX);
+  if (boundary(duration, high) <= time) throw new EgretError('ANIMATION_TIME_LIMIT');
+  return { low: from, high };
+}
+
+/**
+ * Locate one admitted position without dividing by a possibly subnormal duration. `from` is the play of the
+ * transition's starting time.
+ */
+export function locatePosition(
+  duration: number,
+  totalPlays: number | 'infinite',
+  time: number,
+  from = 0
+): SequencePosition {
   const bounds = boundsFor(duration, totalPlays);
   assertTime(time, bounds);
   if (bounds.finite && time === bounds.endpoint) {
@@ -89,11 +115,13 @@ export function locatePosition(duration: number, totalPlays: number | 'infinite'
     });
   }
 
-  // The sentinel is strictly beyond time; at most 20 bisections select its play.
-  let low = 0;
-  let high = bounds.plays;
+  // The sentinel is strictly beyond time; at most 20 bisections select its play, or one for each bit of `from` when
+  // a silent seek goes back to an earlier play of an infinite loop.
+  const search = playSearch(duration, bounds, from, time);
+  let low = search.low;
+  let high = search.high;
   while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
+    const middle = low + Math.floor((high - low) / 2);
     if (boundary(duration, middle) <= time) low = middle;
     else high = middle;
   }
@@ -113,12 +141,12 @@ function occurrence(duration: number, markerTime: number, playIndex: number): nu
   return boundary(duration, playIndex) + markerTime;
 }
 
-/** Return the first actual play whose occurrence is strictly after time. */
-function occurrenceUpperBound(duration: number, markerTime: number, plays: number, time: number): number {
-  let low = 0;
-  let high = plays;
+/** Return the first searched play whose occurrence is strictly after time. */
+function occurrenceUpperBound(duration: number, markerTime: number, search: PlaySearch, time: number): number {
+  let low = search.low;
+  let high = search.high;
   while (low < high) {
-    const middle = Math.floor((low + high) / 2);
+    const middle = low + Math.floor((high - low) / 2);
     if (occurrence(duration, markerTime, middle) <= time) low = middle + 1;
     else high = middle;
   }
@@ -137,6 +165,7 @@ type MarkerEvent = Extract<PlannedSequenceEvent, { readonly kind: 'marker' }>;
  * Plan a copied marker list's interval without writing a target or an event history.
  * Scalar bounds are checked here; locatePosition owns the candidate's local-position
  * search. Count every occurrence before expanding any event, including without a listener.
+ * `from` is the play of oldElapsed.
  */
 export function planEvents(
   duration: number,
@@ -145,12 +174,14 @@ export function planEvents(
   oldElapsed: number,
   newElapsed: number,
   options: SequenceEventPlanOptions,
-  remainingBudget: number
+  remainingBudget: number,
+  from = 0
 ): readonly PlannedSequenceEvent[] {
   const bounds = boundsFor(duration, totalPlays);
   assertTime(oldElapsed, bounds);
   assertTime(newElapsed, bounds);
   if (newElapsed < oldElapsed) throw new EgretError('ANIMATION_TIME_LIMIT');
+  const search = playSearch(duration, bounds, from, newElapsed);
   if (!Number.isInteger(remainingBudget) || remainingBudget < 0 || remainingBudget > MAX_EVENTS) {
     throw new EgretError('ANIMATION_EVENT_LIMIT');
   }
@@ -169,9 +200,13 @@ export function planEvents(
     if (!Number.isFinite(markerTime) || markerTime < 0 || markerTime > duration) {
       throw new EgretError('ANIMATION_TIME_LIMIT');
     }
-    const first =
-      includeStart && markerTime === 0 ? 0 : occurrenceUpperBound(duration, markerTime, bounds.plays, oldElapsed);
-    const afterLast = occurrenceUpperBound(duration, markerTime, bounds.plays, newElapsed);
+    // A search that starts at a later play needs every earlier occurrence at or before oldElapsed. One that is not
+    // lies past the start of a later play, which is no representable occurrence.
+    if (search.low > 0 && occurrence(duration, markerTime, search.low - 1) > oldElapsed) {
+      throw new EgretError('ANIMATION_PRECISION_LIMIT');
+    }
+    const first = includeStart && markerTime === 0 ? 0 : occurrenceUpperBound(duration, markerTime, search, oldElapsed);
+    const afterLast = occurrenceUpperBound(duration, markerTime, search, newElapsed);
     eventCount += afterLast - first;
     if (eventCount > remainingBudget) throw new EgretError('ANIMATION_EVENT_LIMIT');
     if (afterLast > first) ranges.push({ marker, first, afterLast });

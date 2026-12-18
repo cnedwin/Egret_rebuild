@@ -92,7 +92,7 @@ Start emits initial zero markers once. Ordinary movement emits occurrences in `(
 
 The coordinator first prepares and commits all eligible controllers in creation order, then dispatches their committed event batches in that order. An invalid binding or listener on one new-profile controller does not stop unrelated new-profile controllers. This isolation does not suppress an error from an earlier unrelated public or legacy clock callback.
 
-During any genuine clock callback or this profile's event/diagnostic delivery, ordinary controls enter a bounded queue. They become eligible strictly after the current clock tick. At that boundary, settle the old running interval first, then apply queued commands in order, publishing one final target sample. A queued pause therefore takes effect at the next boundary; use stop/dispose for immediate cancellation. Argument-getter reentry is refused rather than treated as a callback command.
+During any genuine clock callback or this profile's event/diagnostic delivery, ordinary controls enter a bounded queue. They become eligible strictly after the current clock tick. At that boundary, settle the old running interval first, then apply queued commands in order, publishing one final target sample. A queued pause therefore takes effect at the next boundary; use stop/dispose for immediate cancellation. Argument-getter reentry is refused rather than treated as a callback command. A listener of a direct command can advance the clock during that command's delivery; the tick this causes commits nothing for these controllers, and the next tick settles the interval. A batch is therefore delivered whole and in order, and a stop during it still revokes its remaining events.
 
 Outside delivery, ordinary controls are synchronous. They cannot overtake queued commands: only a silent seek may replace that pending intent, with an `ANIMATION_COMMANDS_REPLACED` diagnostic. Stop/dispose discard pending work immediately. If normal advancement completes before queued controls, completion wins and reports `ANIMATION_TERMINAL_COMMAND`; the handle is never revived.
 
@@ -102,7 +102,7 @@ The listener must return `undefined`. Throws and other returns do not roll back 
 
 For duration D, the length of the clip or of its range, cycle boundaries are the binary64 values `B(k) = k * D`. Bounded integer searches select the cycle and count marker occurrences. Exact computed boundaries map to local zero, except finite completion, which maps to the final play at local D. The profile never uses raw remainder or division as the cycle authority; it does not change the original loop sampler.
 
-For example, with D = 0.2, time 1 is B(5) and selects play 5 at local zero. Literal 0.6 is less than B(3) = 0.6000000000000001 and remains inside play 2. There is no epsilon snapping. Unrepresentable interior positions or marker occurrences refuse before publication. Positive subnormal durations remain valid for representable admitted requests; a request beyond the cycle bound is refused before event expansion.
+For example, with D = 0.2, time 1 is B(5) and selects play 5 at local zero. Literal 0.6 is less than B(3) = 0.6000000000000001 and remains inside play 2. There is no epsilon snapping. Unrepresentable interior positions or marker occurrences refuse before publication. Positive subnormal durations remain valid for representable admitted requests; a request beyond the cycle bound of one transition is refused before event expansion. The bound applies to each transition, not to the whole run: an infinite loop keeps counting its cycles in `playIndex` while it advances fewer than 1,000,000 cycles at a time, and a silent seek back to an earlier time is always within it.
 
 | Bound | Value |
 | --- | --- |
@@ -111,16 +111,19 @@ For example, with D = 0.2, time 1 is B(5) and selects play 5 at local zero. Lite
 | Rate | Finite 0–16 |
 | Finite total plays | 1–1,000,000 |
 | Clip duration and elapsed sequence time | Positive duration and nonnegative time, each at most 2 ** 32 seconds |
-| Nonfinal cycle index | Less than 1,000,000 |
+| Cycles one transition advances | Fewer than 1,000,000 |
+| Cycle index of an infinite loop | Less than 2 ** 53 |
 | Queued scalar commands per controller | 16 |
 | Events per whole transition, including completion | 1,024 |
 | Controllers / events per coordinator boundary | 256 / 262,144 |
 
-Finite total duration must be positive, representable and within the time bound. Preflight safe event-sequence arithmetic even when no listener exists. Event counts are checked before allocation or target writes. The extreme admitted compound transition can perform 43,520 marker-search and 340 cycle-search iterations per controller, or 11,228,160 combined iterations across 256 controllers. These are finite work limits, not measured performance guarantees.
+Finite total duration must be positive, representable and within the time bound. Preflight safe event-sequence arithmetic even when no listener exists. Event counts are checked before allocation or target writes. The extreme admitted compound transition can perform 43,520 marker-search and 340 cycle-search iterations per controller, or 11,228,160 combined iterations across 256 controllers. On an infinite loop that has left its first cycle, each marker adds one boundary check to each planned interval, and a silent seek back to an earlier cycle searches the cycles before the current one in at most 53 iterations; there the extremes are 44,608 marker-search and 868 cycle-search iterations per controller, or 11,506,688 combined iterations across 256 controllers. These are finite work limits, not measured performance guarantees.
 
 ## Failure and publication
 
-Pure planning stages the whole elapsed interval plus eligible commands. A successful transition writes the target once, then publishes status and its event batch. Prevalidation refusal changes neither the previous live presentation nor committed time/events; pending commands remain available for explicit recovery or replacement. The latest issue may change.
+Pure planning stages the whole elapsed interval plus eligible commands. A successful transition writes the target once, then publishes status and its event batch. Prevalidation refusal changes neither the previous live presentation nor committed time/events; pending commands remain available for explicit recovery or replacement. A controller that has not started has no such replacement: a refused boundary of its queue is reported once with `ANIMATION_COMMAND_INVALID`, the commands of that boundary are dropped, and the controller stays idle and can still be started; commands queued for a later boundary keep it. The latest issue may change.
+
+A refused clock interval is not consumed in parts: each later tick plans the whole, longer interval again and is refused again with a diagnostic, and `pause()` and `setRate()`, which settle that interval first, are refused with it. To recover from `ANIMATION_TIME_LIMIT` or `ANIMATION_EVENT_LIMIT`, seek silently, for example to the current `elapsedSeconds`, which keeps the place and resets the clock baseline, or stop the controller.
 
 An invalid borrowed binding is terminal `faulted` with `ANIMATION_BINDING_INVALID`. An unexpected target apply failure is terminal `faulted` with `ANIMATION_APPLY_FAILED`. Neither publishes the failed transition's events or new controller time. Cleanup attempts all remaining releases and records its own failure separately. A retained sample does not restore a released texture, disposed Bitmap or externally replaced binding; those failures do not promise renderable old pixels. Previously captured immutable render frames retain their separate rendering contract.
 

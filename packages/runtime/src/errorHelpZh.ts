@@ -209,6 +209,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
     '这个 CanvasKit 段落字体含有 SVG 字形或高于 0 的 COLR 版本。请改用支持的彩色图层、点阵字形或轮廓字体。',
   PARAGRAPH_FONT_SET_IDENTITY_COLLISION: '段落字体集中有两个字体的标识相同。',
   PARAGRAPH_FONT_SET_PROVIDER: '交给段落字体集的提供者无效。',
+  SEQUENCE_RESET_CONTROLLER_PENDING: '序列重置槽要暂停的控制器还有命令在等待下一个 tick。请在那个 tick 之后再次捕获。',
   SEQUENCE_RESET_NOT_PREPARED: '序列重置槽还没有预备。',
   SEQUENCE_RESET_PRESERVE_TIMELINE: '这次序列重置无法保留时间线。',
   SEQUENCE_RESET_TARGET_CLAIMED: '序列重置槽的目标已被另一个占用。',

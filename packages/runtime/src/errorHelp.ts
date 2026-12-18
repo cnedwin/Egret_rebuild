@@ -231,6 +231,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'This CanvasKit paragraph font uses SVG or a COLR version above 0. Use supported color layers, a bitmap strike or an outline face.',
   PARAGRAPH_FONT_SET_IDENTITY_COLLISION: 'Two fonts of a paragraph font set have the same identity.',
   PARAGRAPH_FONT_SET_PROVIDER: 'The provider given to a paragraph font set is not valid.',
+  SEQUENCE_RESET_CONTROLLER_PENDING:
+    'The controller that a sequence reset slot would pause still has a command waiting for the next tick. Capture again after that tick.',
   SEQUENCE_RESET_NOT_PREPARED: 'The sequence reset slot has not been prepared.',
   SEQUENCE_RESET_PRESERVE_TIMELINE: 'The timeline cannot be kept through this reset of a sequence.',
   SEQUENCE_RESET_TARGET_CLAIMED: 'The target of a sequence reset slot is already held by another.',

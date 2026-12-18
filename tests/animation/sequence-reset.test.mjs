@@ -865,3 +865,61 @@ for (const callerPause of [false, true])
       await s.close();
     }
   });
+
+for (const queued of ['setRate', 'start', 'paused'])
+  test('capture keeps a ready ticket while the predecessor holds a queued ' + queued + ' command', async () => {
+    let s,
+      once = true;
+    s = await scene({
+      ...playback,
+      markers: [{ id: 'm', timeSeconds: 0.125 }],
+      onEvent() {
+        if (!once) return;
+        once = false;
+        // A start of a started controller stays refused at every boundary until a silent seek replaces it.
+        if (queued === 'start') s.controller.start();
+        else s.controller.setRate(0.5);
+      }
+    });
+    try {
+      const ticket = s.slot.request(request(s.loader));
+      await ticket.ready;
+      if (queued === 'paused') {
+        // Only a running predecessor is paused by the slot; a paused one captures with its queue as before.
+        s.controller.pause();
+        s.engine.clock.onTick(s.scope, () => {
+          if (!once) return;
+          once = false;
+          s.controller.setRate(0.5);
+        });
+        s.engine.advanceTime(0.125);
+        assert.deepEqual([s.controller.getStatus().state, s.controller.getStatus().pendingCommands], ['paused', 1]);
+        ticket.capture(frame);
+        assert.equal(ticket.commit().ownership, 'owned');
+        assert.equal(s.controller.getStatus().state, 'paused');
+        return;
+      }
+      s.engine.advanceTime(0.125);
+      assert.equal(s.controller.getStatus().pendingCommands, 1);
+      code(() => ticket.capture(frame), 'SEQUENCE_RESET_CONTROLLER_PENDING');
+      assert.equal(ticket.state, 'ready');
+      assert.equal(s.slot.getActive().bitmap, s.bitmap);
+      assert.equal(s.controller.getStatus().state, 'running');
+      s.engine.advanceTime(0.25);
+      if (queued === 'start') {
+        assert.equal(s.controller.getStatus().pendingCommands, 1);
+        code(() => ticket.capture(frame), 'SEQUENCE_RESET_CONTROLLER_PENDING');
+        assert.equal(ticket.state, 'ready');
+        s.controller.seek({ timeSeconds: 0.25 });
+      } else assert.equal(s.controller.getStatus().rate, 0.5);
+      assert.equal(s.controller.getStatus().pendingCommands, 0);
+      ticket.capture(frame);
+      assert.equal(ticket.state, 'prepared');
+      const active = ticket.commit();
+      assert.equal(active.ownership, 'owned');
+      assert.equal(s.slot.getActive().controller, active.controller);
+      assert.equal(s.controller.getStatus().state, 'paused');
+    } finally {
+      await s.close();
+    }
+  });
