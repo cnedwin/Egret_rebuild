@@ -678,6 +678,9 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         ),
         Err(_) => None,
     };
+    if let Some(db) = &database {
+        db.start_keeper();
+    }
     ensure!(
         database.is_some() || peers.is_empty(),
         "Peer routing requires EGS_DATABASE_URL"

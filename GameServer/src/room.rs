@@ -723,6 +723,9 @@ async fn run(
     } else {
         (1, 0, None, BTreeMap::new())
     };
+    // The node's keeper renews the lease while this actor makes progress.
+    // Dropping the handle on any exit stops renewal.
+    let lease = hub.database.as_ref().map(|db| db.keep(id, epoch));
     let snapshot: Snapshot = match saved {
         Some(value) => serde_json::from_value(value)?,
         None => Snapshot {
@@ -782,6 +785,9 @@ async fn run(
     let mut last_request = None;
     // Never await inference in the room. At most one request can be outstanding.
     loop {
+        if let Some(lease) = &lease {
+            lease.progress();
+        }
         let _ = decisions.try_join_next();
         if budget > 0
             && decisions.is_empty()
@@ -829,7 +835,7 @@ async fn run(
                     drop(guard);
                     return Ok(());
                 }
-                if let Some(db)=&hub.database{db.renew(id,epoch).await?;}
+                ensure!(!lease.as_ref().is_some_and(|l|l.lost()),"room lease lost");
             }
         }
     }

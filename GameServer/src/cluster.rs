@@ -3,14 +3,15 @@
 //! Use a private database connection. This adapter does not terminate TLS.
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{Mutex, Semaphore},
     time::timeout,
 };
-use tokio_postgres::{Client, Config, NoTls, Transaction};
+use tokio_postgres::{Client, Config, IsolationLevel, NoTls, Transaction};
 
 pub mod discovery;
+mod keeper;
 mod receipts;
 
 type Outcome<'a> = (Option<&'a str>, Option<(&'a str, &'a Value)>);
@@ -22,6 +23,8 @@ mod tests;
 // Leave time to retire a request before the next four-second lease.
 const IO_LIMIT: Duration = Duration::from_secs(3);
 const LEASE_SECONDS: i32 = 4;
+// An export reads one snapshot on its own session and never blocks room writes.
+const EXPORT_LIMIT: Duration = Duration::from_secs(60);
 // Admission reports a busy lane instead of queueing behind outside traffic.
 const ADMISSION_WAIT: Duration = Duration::from_millis(100);
 // A schema installer waits for another node's installation on its own session.
@@ -40,7 +43,7 @@ enum Lane {
     Admission,
     // A 0.4.3 credential takes the admission session only when it is idle.
     Lookup,
-    // Node upkeep: local discovery registrations.
+    // Node upkeep: local discovery registrations and the lease keeper.
     Maintenance,
 }
 
@@ -75,10 +78,21 @@ pub struct Allocation {
     pub owner: Option<String>,
 }
 
-pub struct Cluster {
+// Shared with the node's lease keeper.
+pub struct Cluster(Arc<Inner>);
+
+pub struct Inner {
     node: String,
     config: Config,
     pools: [Sessions; 3],
+    leases: keeper::Registry,
+}
+
+impl std::ops::Deref for Cluster {
+    type Target = Inner;
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
 }
 
 impl Cluster {
@@ -87,16 +101,19 @@ impl Cluster {
         let mut config: Config = url.parse()?;
         config.connect_timeout(IO_LIMIT);
         install_schema(&config).await?;
-        Ok(Self {
+        Ok(Self(Arc::new(Inner {
             node: node.into(),
             config,
             pools: SESSIONS.map(|count| Sessions {
                 idle: Mutex::new(Vec::new()),
                 permits: Semaphore::new(count),
             }),
-        })
+            leases: keeper::Registry::default(),
+        })))
     }
+}
 
+impl Inner {
     // Cancellation drops the in-flight session. On an unknown commit outcome
     // read the durable receipt on the next claim, never issue a blind retry.
     async fn run<T>(
@@ -145,7 +162,9 @@ impl Cluster {
         .await
         .context("room storage timed out")?
     }
+}
 
+impl Cluster {
     pub async fn layout(
         &self,
         room: &str,
@@ -333,10 +352,15 @@ impl Cluster {
             let tx = lock_room(client, room).await?;
             let count = tx
                 .execute(
-                    "INSERT INTO egs_refusals (room_id,command_key,receipt)
-                 SELECT room_id,$5,$6 FROM egs_rooms
-                 WHERE room_id=$1 AND owner=$2 AND epoch=$3 AND seq=$4
-                   AND lease_until>clock_timestamp()",
+                    "WITH held AS (
+                    UPDATE egs_rooms
+                    SET lease_until=clock_timestamp()+make_interval(secs=>$7::integer)
+                    WHERE room_id=$1 AND owner=$2 AND epoch=$3 AND seq=$4
+                      AND lease_until>clock_timestamp()
+                    RETURNING room_id
+                 )
+                 INSERT INTO egs_refusals (room_id,command_key,receipt)
+                 SELECT room_id,$5,$6 FROM held",
                     &[
                         &room,
                         &self.node,
@@ -344,6 +368,7 @@ impl Cluster {
                         &i64::try_from(seq)?,
                         &key,
                         &receipt,
+                        &LEASE_SECONDS,
                     ],
                 )
                 .await?;
@@ -351,9 +376,12 @@ impl Cluster {
             tx.commit().await?;
             Ok(())
         })
-        .await
+        .await?;
+        self.leases.progress(room);
+        Ok(())
     }
 
+    #[cfg(test)]
     pub async fn renew(&self, room: &str, epoch: u64) -> Result<()> {
         self.set_lease(room, epoch, LEASE_SECONDS).await
     }
@@ -402,7 +430,8 @@ impl Cluster {
             let n = tx
                 .execute(
                     "WITH advance AS (
-                    UPDATE egs_rooms SET seq = seq + 1, snapshot = $5, winner = $6
+                    UPDATE egs_rooms SET seq = seq + 1, snapshot = $5, winner = $6,
+                        lease_until = clock_timestamp() + make_interval(secs => $11::integer)
                     WHERE room_id = $1 AND owner = $2 AND epoch = $3 AND seq = $4
                         AND lease_until > clock_timestamp() AND winner IS NULL
                         AND coalesce((snapshot->>'receiptCount')::bigint,0) = $10
@@ -429,6 +458,7 @@ impl Cluster {
                         &key,
                         &value,
                         &previous,
+                        &LEASE_SECONDS,
                     ],
                 )
                 .await?;
@@ -446,12 +476,29 @@ impl Cluster {
             tx.commit().await?;
             Ok(())
         })
-        .await
+        .await?;
+        self.leases.progress(room);
+        Ok(())
     }
 
+    // Validation and the event read see one read-only snapshot on a separate
+    // session. No row lock is taken, so a live room keeps committing meanwhile.
     pub async fn history(&self, room: &str) -> Result<Vec<Value>> {
-        self.run(Lane::Rooms, async |client| {
-            let tx = lock_room(client, room).await?;
+        let (mut client, connection) = self.config.connect(NoTls).await?;
+        let connection = tokio::spawn(connection);
+        let events = timeout(EXPORT_LIMIT, async {
+            client
+                .batch_execute(&format!(
+                    "SET statement_timeout = {0}; SET idle_in_transaction_session_timeout = {0};",
+                    EXPORT_LIMIT.as_millis()
+                ))
+                .await?;
+            let tx = client
+                .build_transaction()
+                .isolation_level(IsolationLevel::RepeatableRead)
+                .read_only(true)
+                .start()
+                .await?;
             validate(&tx, room, false).await?;
             let events = tx
                 .query(
@@ -463,9 +510,13 @@ impl Cluster {
                 .map(|row| row.get(0))
                 .collect();
             tx.commit().await?;
-            Ok(events)
+            anyhow::Ok(events)
         })
         .await
+        .context("room export timed out");
+        drop(client);
+        connection.abort();
+        events?
     }
 }
 
