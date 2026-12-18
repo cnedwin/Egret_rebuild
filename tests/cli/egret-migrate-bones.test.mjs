@@ -295,6 +295,8 @@ test('native factory plays a parent-composed rig on the real engine clock, retai
 });
 
 test('native region conversion refuses unsupported DragonBones features rather than changing animations', () => {
+  const curveAt = (key, curve) => rig =>
+    (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[key].curve = curve);
   const changes = [
     [rig => (rig.skeleton.armature[0].bone[0].inheritScale = 'false'), /inheritScale/],
     [rig => (rig.skeleton.armature[0].bone[1].parent = 'hand'), /cyclic/],
@@ -307,6 +309,14 @@ test('native region conversion refuses unsupported DragonBones features rather t
     [rig => (rig.atlas.SubTexture[0].rotated = 'yes'), /boolean/],
     [rig => (rig.atlas.SubTexture[0].x = 7), /finite number/],
     [rig => (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[0].curve = [99]), /Bezier/],
+    // An easing curve is 4 numbers and then 6 for each further segment, with anchors that progress in time.
+    [curveAt(1, [0.3, 0, 0.6, 0, 0.9, 0]), /Bezier.*animation "swing", frame 4/],
+    [curveAt(0, [0, 0, 0.3, 0, 0.6, 1, 1, 1]), /Bezier/],
+    [curveAt(0, [0.3, 0, 0.6, Infinity]), /Bezier/],
+    [curveAt(0, [0.3, 0, 0.6, 1, 0, 0.5, 0.6, 0.6, 0.7, 0.7]), /anchors.*animation "swing", frame 0/],
+    [curveAt(0, [0.3, 0, 0.6, 1, 1, 0.5, 0.6, 0.6, 0.7, 0.7]), /anchors/],
+    [curveAt(0, [0.1, 0, 0.2, 0, 0.6, 0.5, 0.6, 0.6, 0.7, 0.7, 0.3, 0.8, 0.8, 0.8, 0.9, 0.9]), /anchors/],
+    [curveAt(0, [0.1, 0, 0.2, 0, 0.5, 0.5, 0.6, 0.6, 0.7, 0.7, 0.5, 0.8, 0.8, 0.8, 0.9, 0.9]), /anchors/],
     [rig => (rig.skeleton.armature[0].animation[0].bone[0].translateFrame[0].duration = 9), /after the clip/],
     [rig => (rig.skeleton.armature[0].animation[0].slot[1].colorFrame[0].value.aO = 10), /alpha offset/]
   ];
@@ -597,6 +607,100 @@ test('stepped keys at 24 fps and a stopped seek to the end preserve the requeste
       }
       actor.dispose();
     }
+  } finally {
+    await instance.engine.dispose();
+  }
+});
+
+// A DragonBones 5 easing curve, by its definition: the first four numbers are the two control points of a cubic
+// Bezier segment that starts at (0, 0). Each further six numbers are an anchor, where that segment ends and the
+// next one starts, and then the next segment's two control points. The last segment ends at (1, 1). x is the
+// fraction of the key's time and y the fraction of its change. A time fraction belongs to the first segment that
+// ends at or after it, and eases to the y of that segment's point whose x equals it.
+function eased(curve, x) {
+  const points = [[0, 0]];
+  for (let i = 0; i < curve.length; i += 2) points.push([curve[i], curve[i + 1]]);
+  points.push([1, 1]);
+  let segment = 0;
+  while (points[3 * segment + 3][0] < x) segment++;
+  const [p0, p1, p2, p3] = points.slice(3 * segment, 3 * segment + 4);
+  const at = (s, axis) =>
+    (1 - s) ** 3 * p0[axis] + 3 * (1 - s) ** 2 * s * p1[axis] + 3 * (1 - s) * s ** 2 * p2[axis] + s ** 3 * p3[axis];
+  // Each segment of these curves runs forward in time, so bisection on x finds its one point.
+  let low = 0,
+    high = 1;
+  for (let step = 0; step < 60; step++) {
+    const middle = (low + high) / 2;
+    if (at(middle, 0) < x) low = middle;
+    else high = middle;
+  }
+  return at((low + high) / 2, 1);
+}
+
+test('segmented easing curves play every segment through their anchors as DragonBones defines them', async () => {
+  // Flat until an anchor at 0.9 of the key, then a jump to the end.
+  const two = [0.3, 0, 0.6, 0, 0.9, 0, 0.93, 0.33, 0.97, 0.67];
+  // Up to an anchor at (0.3, 0.5), back down to (0.6, 0.3), then up to the end.
+  const three = [0.1, 0.2, 0.2, 0.4, 0.3, 0.5, 0.4, 0.6, 0.5, 0.2, 0.6, 0.3, 0.7, 0.4, 0.8, 0.9];
+  assert.equal(eased(two, 0.9), 0);
+  assert.ok(Math.abs(eased(three, 0.3) - 0.5) < 1e-12 && Math.abs(eased(three, 0.6) - 0.3) < 1e-12);
+  const track = (name, curve) => ({
+    name,
+    translateFrame: [
+      { duration: 10, curve, x: 0 },
+      { duration: 0, x: 100 }
+    ]
+  });
+  const skeleton = {
+    name: 'curves',
+    version: '5.5',
+    frameRate: 10,
+    armature: [
+      {
+        name: 'actor',
+        bone: [{ name: 'two' }, { name: 'three' }],
+        slot: [
+          { name: 'twoPart', parent: 'two' },
+          { name: 'threePart', parent: 'three' }
+        ],
+        skin: [
+          {
+            slot: [
+              { name: 'twoPart', display: [{ name: 'img' }] },
+              { name: 'threePart', display: [{ name: 'img' }] }
+            ]
+          }
+        ],
+        animation: [{ name: 'move', duration: 10, bone: [track('two', two), track('three', three)] }]
+      }
+    ]
+  };
+  const atlas = { name: 'curves', width: 8, height: 8, SubTexture: [{ name: 'img', x: 0, y: 0, width: 4, height: 4 }] };
+  const data = convertDragonBones(skeleton, atlas);
+  assert.deepEqual(
+    data.armatures[0].clips[0].boneTracks.map(item => item.translate[0].curve),
+    [two, three]
+  );
+  const instance = await host();
+  try {
+    const factory = instance.dragonBones.EgretFactory.factory;
+    factory.parseDragonBonesData(data);
+    factory.parseTextureAtlasData(data, instance.token);
+    const actor = factory.buildArmatureDisplay('actor');
+    instance.engine.stage.addChild(actor);
+    const parts = [actor.getChildAt(0), actor.getChildAt(1)];
+    actor.animation.gotoAndStopByFrame('move', 0);
+    const origins = parts.map(part => part.x);
+    // The anchors at frames 3, 6 and 9, and frames inside each segment.
+    for (const frame of [1.5, 2.5, 3, 4.5, 6, 8, 9, 9.5]) {
+      actor.animation.gotoAndStopByFrame('move', frame);
+      for (const [i, curve] of [two, three].entries()) {
+        const expected = 100 * eased(curve, frame / 10);
+        const actual = parts[i].x - origins[i];
+        assert.ok(Math.abs(actual - expected) < 0.01, i + ' at frame ' + frame + ': ' + actual + ' vs ' + expected);
+      }
+    }
+    actor.dispose();
   } finally {
     await instance.engine.dispose();
   }
