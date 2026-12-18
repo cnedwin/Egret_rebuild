@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/kit-save-stored-form.json",
+      "originRole": "First-party bilingual changelog entry for the save store checking every write in its stored form; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/kit/save-store-stored-form.test.mjs",
+      "originRole": "First-party public behavior tests of the save store's stored-form check over every write path; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

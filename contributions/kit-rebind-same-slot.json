@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/kit-rebind-same-slot.json",
+      "originRole": "First-party bilingual changelog entry for rebinding a control within its own slot of the input actions; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

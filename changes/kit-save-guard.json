@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Save store: optional guard and merge against another page and a bad write",
+    "body": "`createSaveStore` takes two new optional options, off by default. `guard: true` keeps the save it loaded once under `<key>.bak` before the session's first write and loads it when the key cannot be read, reads the key again before each write and never writes over a save another page stored meanwhile or a save of a newer version, and refuses data that JSON would store as something else. A write over another page's save returns `false` and is reported as `write-failed` with the new cause code `SAVE_STORE_CONFLICT`. `merge(theirs, mine)` returns the data to keep instead. Only `getItem` and `setItem` are needed. Nothing changes for a store without `guard`."
+  },
+  "zh": {
+    "title": "存档：可选的 guard 和 merge，应对另一个页面和坏写入",
+    "body": "`createSaveStore` 新增两个可选选项，默认关闭。`guard: true` 在会话第一次写入之前，把读入的存档保存一份到 `<key>.bak`，键读不出来时加载它；每次写入前再读一次键，绝不覆盖另一个页面在此期间存入的存档，也不覆盖更新版本的存档；并拒绝 JSON 会存成别的东西的数据。覆盖另一个页面的存档时返回 `false`，以 `write-failed` 报告，原因是新的错误码 `SAVE_STORE_CONFLICT`。`merge(theirs, mine)` 可以改为返回要保留的数据。只需要 `getItem` 和 `setItem`。不带 `guard` 的存档不受影响。"
+  }
+}

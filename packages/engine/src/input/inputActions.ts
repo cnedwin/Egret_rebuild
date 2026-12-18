@@ -73,7 +73,11 @@ export interface InputActions {
   endFrame(): void;
   /** The controls of one slot of an action. */
   bindingsOf(action: string, slot?: InputBindingSlot): readonly InputBinding[];
-  /** Puts `binding` at `index` of a slot (appending when `index` is the slot's length) and takes it off any other action. */
+  /**
+   * Puts `binding` at `index` of a slot (appending when `index` is the slot's length) and takes it off any other action.
+   * `index` counts the slot as `bindingsOf` gives it when the call is made: the control at that place is replaced, and
+   * a control that was already in the slot leaves its old place.
+   */
   rebind(
     action: string,
     binding: InputBinding,
@@ -307,14 +311,19 @@ export function createInputActions(map: InputActionMap): InputActions {
       const list = a.slots[slot];
       const index = options.index ?? 0;
       if (!Number.isSafeInteger(index) || index < 0 || index > list.length || index >= MAX_BINDINGS) invalid('index');
-      // A control does one thing: it is taken off wherever else it was.
-      for (const other of actions.values())
-        for (const s of SLOTS) {
-          const at = other.slots[s].indexOf(binding);
-          if (at >= 0 && !(other === a && s === slot && at === index)) other.slots[s].splice(at, 1);
-        }
+      // The control is written first, at the place the caller counted in the slot as it is now: the control there
+      // gives way to it. Were its old place in the same slot closed first, every later place would have moved down
+      // by one and the write would land one place too far.
       if (index < list.length) list[index] = binding;
       else list.push(binding);
+      // A control does one thing: it is taken off wherever else it was. Each list is walked from its end, so that
+      // closing a place does not move the ones still to be looked at.
+      for (const other of actions.values())
+        for (const s of SLOTS) {
+          const from = other.slots[s];
+          for (let at = from.length - 1; at >= 0; at--)
+            if (from[at] === binding && !(from === list && at === index)) from.splice(at, 1);
+        }
       refresh();
     },
     resetBindings() {

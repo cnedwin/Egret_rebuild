@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A save the next launch would refuse is no longer written",
+    "body": "The save store now checks every write as the next launch would read it: the text is built as before, parsed back and run through the same check as a load, and a text that would not load is reported as `invalid` (with the first field JSON lost, as `coins: NaN is stored as null`) and not stored. Before, `save()` without an argument, `reset()`, `import()` and the write-back of a migrated save were not checked, and a check that looked at values in memory accepted `NaN` or a `Set`, which JSON stores as `null` and `{}`; the player then lost the save at the next launch. A refused `update` or `save(next)` leaves `data` as it was. The bytes of every save that loads are unchanged. `shapeOf` no longer takes a `Set`, `Map` or `Date` for a table of fields."
+  },
+  "zh": {
+    "title": "下次启动会被拒绝的存档不再被写入",
+    "body": "存档现在对每次写入都按下次启动读取的方式检查：文本照旧生成，再解析回来，用与读取存档相同的检查，读不回来的文本以 `invalid` 报告（原因里指出 JSON 丢掉的第一个字段，如 `coins: NaN is stored as null`）并且不存入。以前不带参数的 `save()`、`reset()`、`import()` 以及升级后的写回都没有检查，只看内存数值的检查会放过 `NaN` 或 `Set`，JSON 把它们存成 `null` 和 `{}`，玩家下次启动就丢了存档。被拒绝的 `update` 或 `save(next)` 保持 `data` 不变。能正常读取的存档，写出的字节不变。`shapeOf` 不再把 `Set`、`Map`、`Date` 当作字段表。"
+  }
+}

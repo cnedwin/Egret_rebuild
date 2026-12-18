@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A saved random state continues after normal values; normal() gives other numbers from its second call on",
+    "body": "`createRandom(saved)` did not continue the run when `saved = random.state()` was taken after an odd number of `normal()` calls. `normal()` drew two values at a time and kept the second for its next call, outside the four words of the state, so the generator made from the state gave other numbers than the one that went on. `normal()` now draws the numbers it needs on every call and keeps nothing, so the four words are the whole state. `RandomState` and every signature are unchanged.\n\nWhat a game can notice, for a given seed: the first value of `normal()` is the one 7.2 gave, and its values from the second call on, with every number drawn after them, differ from 7.2. This holds for `game.random` of Play too. A game that never calls `normal()` gets the numbers it got before. A replay recorded on 7.2, or a test that pins numbers drawn after a second `normal()`, has to be recorded again."
+  },
+  "zh": {
+    "title": "保存的随机数状态在抽取正态值之后也能接着继续；normal() 从第二次调用起给出不同的数",
+    "body": "在调用了奇数次 `normal()` 之后取 `saved = random.state()`，`createRandom(saved)` 并不能接着原来的序列继续。`normal()` 一次抽出两个值，把第二个留给下一次调用，而它不在状态的四个字里，所以由这份状态恢复出来的生成器给出的数与继续运行的那一个不同。现在 `normal()` 每次调用都现抽它需要的数，不保留任何值，四个字就是全部状态。`RandomState` 和所有签名都没有变化。\n\n对同一个种子，游戏能察觉到的变化是：`normal()` 的第一个值与 7.2 相同；从第二次调用起它的值，以及在那之后抽取的每一个数，都与 7.2 不同。Play 的 `game.random` 也是如此。从不调用 `normal()` 的游戏，得到的数与以前相同。在 7.2 上录制的回放，或者固定了第二次 `normal()` 之后所抽数值的测试，需要重新录制。"
+  }
+}

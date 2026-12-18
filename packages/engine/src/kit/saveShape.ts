@@ -25,8 +25,12 @@ export interface SaveShape<T> {
   readonly problems: (data: unknown) => string[];
 }
 
+// A table: not a list, and not a `Set`, `Map` or `Date`, which JSON stores as something else.
 const plain = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
+  value !== null &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.prototype.toString.call(value) === '[object Object]';
 const copy = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(copy)
@@ -37,7 +41,11 @@ const copy = (value: unknown): unknown =>
 function describeRule(rule: SaveRule): string {
   if (typeof rule === 'function') return 'what its check accepts';
   if (Array.isArray(rule)) return 'one of ' + rule.map(value => JSON.stringify(value)).join(', ');
-  const range = rule as { readonly int?: boolean; readonly min?: number; readonly max?: number };
+  const range = rule as {
+    readonly int?: boolean;
+    readonly min?: number;
+    readonly max?: number;
+  };
   return (
     (range.int ? 'a whole number' : 'a number') +
     (range.min !== undefined ? ' from ' + range.min : '') +
@@ -48,7 +56,11 @@ function describeRule(rule: SaveRule): string {
 function keeps(rule: SaveRule, value: unknown): boolean {
   if (typeof rule === 'function') return rule(value) === true;
   if (Array.isArray(rule)) return rule.includes(value as string);
-  const range = rule as { readonly int?: boolean; readonly min?: number; readonly max?: number };
+  const range = rule as {
+    readonly int?: boolean;
+    readonly min?: number;
+    readonly max?: number;
+  };
   return (
     typeof value === 'number' &&
     Number.isFinite(value) &&

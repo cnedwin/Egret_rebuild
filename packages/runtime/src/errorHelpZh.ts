@@ -298,6 +298,8 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   OBJECT_DISPOSED: '对象已销毁，不能再修改或添加。请新建一个，或者在它的作用域销毁后不再使用它。',
   ENGINE_CLOSED: 'Engine 已关闭。用它创建的任何东西都不能再使用。',
   ENGINE_MISMATCH: '对象属于另一个 Engine。显示树、作用域及其资源都只属于一个 Engine。',
+  SAVE_STORE_CONFLICT:
+    '自这个存档上次读取该键以来，另一个页面存入了存档，所以这次没有覆盖它。请重新创建存档来读取对方的存档，或给存档提供 merge 函数。',
   SCOPE_CLOSED: '作用域已销毁，它拥有的一切也随之销毁。请新建一个作用域。',
   FRAME_RENDER_FAILED:
     'Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。',

@@ -344,6 +344,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ENGINE_CLOSED: 'The Engine was closed. Nothing made with it can be used any more.',
   ENGINE_MISMATCH:
     'The object belongs to another Engine. A display tree, a scope and their resources all belong to one Engine.',
+  SAVE_STORE_CONFLICT:
+    'Another page stored a save since this store last read the key, so this save was not written over it. Make the save store again to read the other save, or give the store a merge function.',
   SCOPE_CLOSED: 'The scope was disposed, and everything it owned with it. Create a new scope.',
   FRAME_RENDER_FAILED:
     'The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids.',

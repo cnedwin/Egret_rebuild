@@ -47,7 +47,7 @@ Mouse buttons can be held together. For example, with `Mouse:2` held to aim, pre
 
 ## Rebinding
 
-`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
+`input.rebind(action, binding, { slot, index })` puts a control on an action and takes it off any other, so one key never does two things. `index` counts the slot as `bindingsOf` gives it when the call is made: the control at that place is replaced, the slot's length appends, and a control that was already in the slot leaves its old place. `input.lastPressed` gives the control pressed this frame, for a "press a key" screen, and `describeInputBinding(binding)` gives a readable name (`W`, `Shift`, `Right button`). `saveBindings()` returns what differs from the map as plain data. `loadBindings(data)` applies it and skips unknown actions and malformed entries. `resetBindings()` goes back to the map.
 
 ## Saves
 
@@ -72,6 +72,10 @@ save.update(data => { data.tier = 2; });
 A save is kept as `{ version, savedAt, data }`. An older save is brought up to date step by step and written back. A save that cannot be read, fails `validate`, is newer than the build, or is older than the oldest step starts again from `defaults`. The old text is kept under `<key>.unread`, so nothing is lost. A write that the storage refuses, as when it is full, returns `false` and is reported to `onProblem`; it never throws. `export()` and `import(text)` move a save by hand.
 
 **`update(change)`** either edits the data in place and returns nothing, or returns the new data. What it returns must pass `validate` (by default: be an object), and so must the data after an edit in place; otherwise nothing is written, the save is left as it was in memory, `false` is returned and `onProblem` hears `invalid`. Write the change as a block: an arrow such as `data => (data.tier = 2)` returns `2`, which is refused. `save(next)` checks `next` the same way. The change is made on a copy, which becomes the data only once it passes, so a refused change, or one that throws halfway, leaves the save in memory exactly as it was; `save.data` is a new object after an update, so read it again rather than keeping the old one.
+
+Every write is checked as the next launch would read it. Before anything is stored, the text is parsed back and run through the same check as a load, and a text that would not load is refused: nothing is stored, `false` is returned and `onProblem` hears `invalid`, with a cause that names the first field JSON lost (`coins: NaN is stored as null`). This covers `save()` without an argument after an edit in place, `save(next)`, `update`, `reset()`, `import(text)` and the write-back of a migrated save. After a refused `save()` the edit stays in `save.data`; the stored save is the last good one. The bytes of a save that loads are unchanged. A check that looks at values in memory can accept what JSON stores as something else, such as `NaN` (stored as `null`) or a `Set` (stored as `{}`); the stored form is what is checked. `shapeOf` takes a `Set`, `Map` or `Date` for what it is, not as a table of fields.
+
+**`guard: true`** (since 7.3.0, off by default) protects what the storage already holds, for pages that may be open twice and for saves that must survive a bad write. The save the store loaded is kept once, before the first write of the session, under `<key>.bak`, and it is loaded when the key cannot be read (`onProblem` still hears the problem, and `loadedVersion` is set). The key is read again before each write, and the store never writes over text it has not seen: when another page stored a save meanwhile, the write returns `false` and `onProblem` hears `write-failed` with the cause `SAVE_STORE_CONFLICT`, unless the optional `merge(theirs, mine)` is given, which returns the data to keep and must pass `validate`. A save of a newer version is never written over, and the backup is not used for it. With `guard`, data that JSON would store as something else, such as a `Date`, is refused as well. `remove()` clears the backup too. It needs only `getItem` and `setItem`, costs one read per save and one extra write per session, and narrows the race to one read and one write of one task rather than closing it; over a storage that answers from this page's own memory it sees nothing. After a refused write, make the store again to read the other page's save.
 
 **`shapeOf(defaults, rules)`** gives the check and the fill of a save from the shape of its defaults, which games otherwise wrote by hand a field at a time:
 
@@ -114,6 +118,10 @@ const saved = dice.state();            // createRandom(saved) continues from her
 ```
 
 The same seed gives the same numbers on every engine and device. The generator is sfc32: quick and good for games, and not for secrets.
+
+`state()` is four whole numbers, plain data that a save can keep. `createRandom(saved)` gives the numbers the generator it was read from gives next, whatever was drawn before, normal values included: `normal()` draws the numbers it needs on every call and keeps nothing for the next one.
+
+Up to 7.2 `normal()` drew two values at a time and kept the second for its next call, outside the state, so a state saved between the two did not continue the run. Since 7.3.0 it keeps nothing. For a given seed the first value of `normal()` is the one 7.2 gave; its values from the second call on, and every number drawn after them, differ from 7.2. A game that never calls `normal()` gets the numbers it got before.
 
 ## Sound effects by name
 
