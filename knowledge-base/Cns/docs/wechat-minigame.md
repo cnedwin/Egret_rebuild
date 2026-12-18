@@ -49,7 +49,7 @@ node tools/wechat/export-wechat.mjs --esbuild <已安装的 esbuild> --game <游
 - 部分手机上的微信不能解码 WebP。给了 `--playwright` 时，每个 `.webp` 由无头 Chromium 重新写一遍：像素全部不透明的写成质量 0.9 的 JPEG，否则写成 PNG。适配器会按新名字找到它。游戏里已有同名文件时，图片保留完整的原名，再加上新扩展名：`hero.jpg` 旁边的 `hero.webp` 写成 `hero.webp.jpg`。不给这个选项时，导出会列出 WebP 文件。
 - 包里的每个文件只写一次。两个文件会落到同一路径时，导出在写入任何文件之前就停止，并在消息里给出两者的名字。只有大小写不同的名字算同一路径，因为在 macOS 和 Windows 的卷上它们是同一个文件。
 - `--subpackage art=assets/art` 把游戏里的一个目录做成分包，游戏调用 `wx.loadSubpackage({ name: 'art' })` 时才下载。`game.json` 里写上它，`root` 是这个目录。目录里没有自己的 `game.js` 时，会补一个什么也不做的入口，因为微信下载完分包后会运行它的入口；目录里自己的 `game.js` 原样复制。名字只能用字母、数字、`_` 和 `-`。装着游戏代码的目录（`src`）、游戏以外的目录，以及在另一个分包里面的目录都会被拒绝。分包加载之前，它的文件并不存在：这时请求的图片会失败，而且失败会被记住，所以要在加载之后再请求。
-- 报告给出 `game.js`、主包（`mainPackageBytes`）、每个分包以及全部的大小，对照微信的上限：主包 4 MB，总共 30 MB。超出任一上限时导出失败。
+- 报告给出 `game.js`、主包（`mainPackageBytes`）、每个分包以及全部的大小，对照微信的上限：主包 4 MB，总共 30 MB；`withinMainPackage` 和 `withinTotal` 说明各自是否在上限之内。无论哪种情况包都会写出。主包超过 4 MB 时会输出一条消息，命令仍以 0 退出；全部超过 30 MB 时以 1 退出。
 
 ## 检查
 
