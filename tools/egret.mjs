@@ -440,9 +440,17 @@ export async function main(args, cards = loadCards(), options = {}) {
     const result = commands.commandHelp(rest, commands.engineContext(options.engine));
     return printed(rest.length ? result : { ...result, text }, true);
   }
-  const done = await runCommand(command, rest, cards, json, options);
-  if (!json) return done;
   const name = command === undefined || command === '--help' || command === '-h' ? 'help' : command;
+  let done;
+  try {
+    done = await runCommand(command, rest, cards, json, options);
+  } catch (error) {
+    // stdout holds one result object also when a command stops on an error it did not expect. The text form keeps the
+    // error and its stack.
+    if (!json) throw error;
+    return printed(stoppedResult(name, error), true);
+  }
+  if (!json) return done;
   if (command === 'check') return printed(checkResult(done), true);
   if (command === 'verify' && done.out !== undefined) return printed(compactResult(verifyResult(done), detail), true);
   const fields = {};
@@ -451,6 +459,29 @@ export async function main(args, cards = loadCards(), options = {}) {
       { kind: 'folder', path: done.folder, description: 'the new game, with its engine copy in vendor/' }
     ];
   return printed(textResult(name, done, fields), true);
+}
+
+/**
+ * The result object of a command that threw. An error's message and stack can name private host paths, so the result
+ * names only the kind of error: Node's code for it, such as ENOENT, or its name, such as TypeError.
+ */
+function stoppedResult(command, error) {
+  const kind =
+    typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(error.code)
+      ? error.code
+      : typeof error?.name === 'string' && /^[A-Za-z]+$/.test(error.name)
+        ? error.name
+        : 'Error';
+  return commandResult(command, {
+    exitCode: EXIT.FAILED,
+    diagnostics: [
+      diagnostic(
+        'error',
+        CODES.FAILED,
+        `${command} stopped on an unexpected ${kind}. Run it again without --json to see where it stopped.`
+      )
+    ]
+  });
 }
 
 // Keep module loading separate from execution so delegate failures retain their own diagnostics.
