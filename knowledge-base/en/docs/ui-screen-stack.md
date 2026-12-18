@@ -78,7 +78,7 @@ void screens.open(Loading);
 void screens.open(Game);
 ```
 
-`createUiScreenStack({ calls: 'in-turn' })` keeps the order of 7.2, in which each call waits for the ones before it, a screen still being made included. It suits screens written for that order, such as a page that uses what the page opened before it loaded. Its known stalls stay: a screen whose `open` awaits a call on the same stack never opens, and `dispose()` never settles after it; a screen whose `open` never settles holds every later call, the back key and `dispose()` included, and its signal is not aborted. For screens whose `open` returns a handle at once, both orders give the same result.
+`createUiScreenStack({ calls: 'in-turn' })` keeps the order of 7.2, in which each call waits for the ones before it, a screen still being made included, and a call that closes the modal, such as `close` or the back key, settles once the next waiting modal that can be made is shown, or none is left waiting. It suits screens written for that order, such as a page that uses what the page opened before it loaded. Its known stalls stay: a screen whose `open` awaits a call on the same stack never opens, and `dispose()` never settles after it; a screen whose `open` never settles holds every later call, the back key and `dispose()` included, and its signal is not aborted; when that screen is the next modal, the call that closed the modal before it does not settle either. For screens whose `open` returns a handle at once, both orders give the same result.
 
 ## Limits and refusals
 
@@ -96,7 +96,7 @@ A stack holds 32 screens, open, being made or waiting, unless `maxScreens` (at m
 - screens that fail to be made, and handles that throw;
 - in both orders: calls from inside a screen's own `open`, a screen whose `open` never settles, a screen closed while it is made, the back key, `popTo` and `closeAll` on screens being made, and the limit on screens;
 - calls in one turn, `replace` after another call, a close of a screen that is not open, and hooks, `onError` and listeners that throw;
-- calls that wait for one another with `calls: 'in-turn'`;
+- calls that wait for one another with `calls: 'in-turn'`, and when `close`, the back key and `closeAll` settle there while modals wait their turn;
 - refusals, from the call of `dispose()` on.
 
 The stack draws nothing, so pictures and input are checked with the screens built on it.

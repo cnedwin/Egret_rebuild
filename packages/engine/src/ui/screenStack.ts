@@ -73,7 +73,8 @@ export interface UiScreenStackOptions {
    * waiting for a screen's own `open`: a screen being made holds its place and is shown when its `open` settles, and
    * one closed while it is made is never shown. With `'in-turn'`, the order of 7.2, after the calls before it are
    * done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one whose
-   * `open` never settles holds every later call.
+   * `open` never settles holds every later call. There a call that closes the modal settles once the next waiting
+   * modal that can be made is shown, or none is left waiting.
    */
   readonly calls?: 'in-turn' | 'at-once';
 }
@@ -214,11 +215,14 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   const listeners = new Set<(snapshot: UiScreenStackSnapshot) => void>();
   // Calls take effect in steps: one at a time, in the order of the calls, each in a turn of its own after its call has
   // returned. A step calls hooks and listeners and waits for nothing. With 'in-turn', while a screen's own `open` is
-  // pending no later step is applied; `release` is the step that ends that making and lets the others go on.
+  // pending no later step is applied; `release` is the step that ends that making and lets the others go on. A call
+  // whose own step began a making, the next modal's when it closed the modal, settles as in 7.2 once no making is
+  // pending: when that modal is shown, or it and those after it have failed. `settleMade` holds its settling till then.
   const steps: (() => void)[] = [];
   let pumping = false,
     held = false,
-    release: (() => void) | undefined;
+    release: (() => void) | undefined,
+    settleMade: (() => void) | undefined;
 
   /** Tells `onError`, or the page, of a failure no promise is given. It never throws, so a step runs to its end. */
   function report(cause: unknown): void {
@@ -253,6 +257,11 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
         // A step catches what it calls; this keeps the stack going whatever a definition does.
         report(cause);
       }
+    if (!held && settleMade !== undefined) {
+      const settle = settleMade;
+      settleMade = undefined;
+      settle();
+    }
     if (ready()) void Promise.resolve().then(pump);
     else pumping = false;
   }
@@ -267,15 +276,23 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     steps.push(step);
     schedule();
   }
-  /** A step asked for by a call: its promise settles in the step, with what the step gives or throws. */
+  /**
+   * A step asked for by a call: its promise settles with what the step gives or throws, in the step, or with 'in-turn',
+   * when the step began a making, once no making is pending.
+   */
   function ask<T>(step: () => T): Promise<T> {
     return new Promise<T>((resolve, reject) =>
       enqueue(() => {
+        let settle: () => void;
         try {
-          resolve(step());
+          const value = step();
+          settle = () => resolve(value);
         } catch (cause) {
-          reject(cause);
+          settle = () => reject(cause);
         }
+        // Only 'in-turn' holds; a step begins with nothing held, so what holds now is this step's own making.
+        if (held) settleMade = settle;
+        else settle();
       })
     );
   }
