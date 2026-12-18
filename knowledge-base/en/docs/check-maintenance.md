@@ -134,6 +134,8 @@ The three current M1.1 warm-submission tables each bind exactly eleven source/em
 
 ## Test catalog scope
 
+The selector no longer reads the catalog: since 2026-12-18 it computes dependency selection from the import graph, as described in [dependency-aware checks](dependency-aware-checks.md). The catalog and this proposal mode remain until a separate change removes them, and an installed catalog changes no selection.
+
 The proposed catalog enumerates the complete current top-level tests/*.test.mjs membership. Unchanged tests retain their reviewed package ownership only while their declared support, all four package manifests/graph and full-runner schedules remain unchanged. Changed or new tests and changed/missing support become shared. Manifest or schedule changes conservatively make all tests shared. Removed tests are listed; missing support stays explicit in unavailable inputs, and available support is retained. Existing shared tests are never automatically promoted to a narrower package.
 
 The proposal binds the old catalog, generator, identity helper, manifests, schedules, tests and declared helpers. It does not infer new import closures. Maintainers independently review the proposed changes, source ownership and actual selected behavior before installing the catalog through the canonical repository writer and refreshing current provenance. A generated catalog is review material even when its bytes equal the existing one. It is never automatically consumed by the selector. The complete publication lane and all shared tests remain required; narrowing or caching expensive shared checks is outside this increment.

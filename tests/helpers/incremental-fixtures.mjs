@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Repositories in temporary directories for the incremental-check tests: a Git tree, its package
-// dependency catalog, and the maintenance and compiler tools copied in.
+// Repositories in temporary directories for the incremental-check tests: a Git tree, packages whose sources import
+// one another, the maintenance catalog, and the maintenance and compiler tools copied in.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -86,14 +86,19 @@ export function dependencyFixture() {
   return { ...f, base: f.git('rev-parse', 'HEAD'), catalog, pin };
 }
 
-// The repository's own runner lists tests in area folders. Root tests read the products in the three ways the selector
-// follows: an import, a tool that names a product directory, and a script run by its path from the repository root.
-// Two tests read none: one plain, and one whose strings hold a product's name only inside longer names.
-export function selectionFixture() {
-  const f = fixture();
+// The repository's own runner, which lists the tests in area folders.
+function withRunner(f) {
   for (const file of ['tools/test.mjs', 'tools/lib/test-shards.mjs', 'tools/lib/evidence-lane.mjs'])
     f.put(file, fs.readFileSync(new URL('../../' + file, import.meta.url)));
   fs.mkdirSync(path.join(f.root, 'packages/spine/test'), { recursive: true });
+}
+
+// Root tests read the products in the three ways the selector follows: an import, a tool that names a product
+// directory, and a script run by its path from the repository root. Two tests read none: one plain, and one whose
+// strings hold a product's name only inside longer names. A repository check in tests/publication reads Wing.
+export function selectionFixture() {
+  const f = fixture();
+  withRunner(f);
   for (const [file, text] of [
     ['tests/repository/changelog.test.mjs', 'export {};\n'],
     ['tests/cli/wing-import.test.mjs', "import '../../Wing/server/tool.mjs';\n"],
@@ -116,6 +121,72 @@ export function selectionFixture() {
     f.put(file, text);
   f.git('add', '.');
   f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'area tests');
+  return { ...f, base: f.git('rev-parse', 'HEAD') };
+}
+
+// Four packages built by tsconfig files from src/ and, for the engine, web/. Their sources import one another through
+// relative paths, @egret/* specifiers and a #import; a comment holds an import that would not resolve. The tests reach
+// them by specifier, by output path and through a helper, one imports with a computed specifier, and one reaches none.
+// A build tool runs a generator by its path.
+export function graphFixture() {
+  const f = fixture();
+  withRunner(f);
+  const entry = file => ({ types: file.replace(/\.js$/, '.d.ts'), import: file });
+  const manifest = (name, exports, imports) =>
+    JSON.stringify({
+      name: '@egret/' + name,
+      type: 'module',
+      exports: Object.fromEntries(Object.entries(exports).map(([key, file]) => [key, entry(file)])),
+      ...(imports ? { imports: Object.fromEntries(Object.entries(imports).map(([key, file]) => [key, entry(file)])) } : {})
+    }) + '\n';
+  const tsconfig = (rootDir, outDir) => JSON.stringify({ compilerOptions: { rootDir, outDir } }) + '\n';
+  for (const [file, text] of [
+    ['packages/contracts/package.json', manifest('contracts', { '.': './dist/index.js' })],
+    ['packages/contracts/tsconfig.json', tsconfig('src', 'dist')],
+    ['packages/contracts/src/index.ts', "export * from './value.js';\n"],
+    ['packages/contracts/src/value.ts', 'export const value = 1;\n'],
+    ['packages/runtime/package.json', manifest('runtime', { '.': './dist/index.js' })],
+    ['packages/runtime/tsconfig.json', tsconfig('src', 'dist')],
+    ['packages/runtime/src/index.ts', "export { clock } from './clock.js';\n"],
+    ['packages/runtime/src/clock.ts', "import { value } from '@egret/contracts';\nexport const clock = value;\n"],
+    [
+      'packages/engine/package.json',
+      manifest(
+        'engine',
+        { '.': './dist/index.js', './video': './dist/video.js', './web': './dist/web/host.js' },
+        { '#egret-input': './dist/input.js' }
+      )
+    ],
+    ['packages/engine/tsconfig.json', tsconfig('src', 'dist')],
+    ['packages/engine/tsconfig.web.json', tsconfig('web', 'dist/web')],
+    ['packages/engine/src/index.ts', "export { stage } from './stage.js';\n"],
+    ['packages/engine/src/stage.ts', "import { clock } from '@egret/runtime';\nexport const stage = clock;\n"],
+    ['packages/engine/src/video.ts', "// import { stage } from './missing.js';\nexport const video = 1;\n"],
+    ['packages/engine/src/input.ts', 'export const input = 1;\n'],
+    [
+      'packages/engine/web/host.ts',
+      "import { stage } from '@egret/engine';\nimport { input } from '#egret-input';\nexport const host = stage + input;\n"
+    ],
+    ['packages/project/package.json', manifest('project', { '.': './dist/index.js' })],
+    ['packages/project/tsconfig.json', tsconfig('src', 'dist')],
+    ['packages/project/src/index.ts', "import { value } from '@egret/contracts';\nexport const project = value;\n"],
+    ['tests/display/stage.test.mjs', "import { stage } from '@egret/engine';\nexport { stage };\n"],
+    ['tests/media/video.test.mjs', "import { video } from '@egret/engine/video';\nexport { video };\n"],
+    ['tests/web/host.test.mjs', "import '../../packages/engine/dist/web/host.js';\n"],
+    ['tests/project/project.test.mjs', "import { project } from '@egret/project';\nexport { project };\n"],
+    ['tests/time/clock.test.mjs', "import { ticks } from '../helpers/clock.mjs';\nexport { ticks };\n"],
+    ['tests/helpers/clock.mjs', "import { clock } from '@egret/runtime';\nexport const ticks = clock;\n"],
+    ['tests/repository/entries.test.mjs', "for (const entry of ['@egret/engine']) await import(entry);\n"],
+    ['tests/repository/plain.test.mjs', 'export {};\n'],
+    [
+      'tools/build.mjs',
+      "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['tools/generate.mjs']);\n"
+    ],
+    ['tools/generate.mjs', 'export {};\n']
+  ])
+    f.put(file, text);
+  f.git('add', '.');
+  f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'packages');
   return { ...f, base: f.git('rev-parse', 'HEAD') };
 }
 

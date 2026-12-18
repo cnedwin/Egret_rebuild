@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// The root behavior tests that read a path outside the four packages. Local feedback only: the push hook and protected
-// CI run every test whatever is selected here.
+// The test files a local selection chooses from, and the ones that read a path outside the packages. Local feedback
+// only: the push hook and protected CI run every test whatever is selected here.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { EVIDENCE_TESTS } from './lib/evidence-lane.mjs';
 
 /** The separately delivered products. Each has its own tests and workflow; root tests read some of their files. */
 export const PRODUCTS = Object.freeze(['Bones', 'GameServer', 'Wing', 'runtime-sdk']);
@@ -32,6 +33,24 @@ export function behaviorTests(root) {
   return files;
 }
 
+/**
+ * The test files a selection chooses from: the behavior tests, and the repository checks in tests/publication that
+ * tools/prepush.mjs runs by name, apart from the evidence lane.
+ */
+export function testFiles(root) {
+  const behavior = behaviorTests(root);
+  const folder = path.join(root, 'tests', 'publication');
+  const publication = fs.existsSync(folder)
+    ? fs
+        .readdirSync(folder)
+        .filter(name => name.endsWith('.test.mjs'))
+        .sort()
+        .map(name => 'tests/publication/' + name)
+        .filter(file => !EVIDENCE_TESTS.includes(file) && !behavior.includes(file))
+    : [];
+  return [...behavior, ...publication];
+}
+
 // Files read by the scan: modules, type sources and JSON data. A path to another kind of file is not followed.
 const SCANNED = /\.(?:[cm]?js|[cm]?ts|json)$/;
 // A path written as a string: relative to the file that writes it, or from the repository root.
@@ -41,8 +60,8 @@ const ROOTED = /(['"`])((?:[\w.@-]+\/)+[\w.@-]+\.(?:[cm]?js|[cm]?ts|json))\1/g;
 /**
  * For each product, the tests that read it: the test, or a file it reaches, lies inside the product's directory or
  * names it (`Wing/`, `'Wing'`). A test reaches every file whose path it writes as a string, relative to itself or from
- * the repository root, and every file those reach: an import, a `new URL(...)` or a script it runs. A path put together
- * at run time is not followed.
+ * the repository root, and every file those reach: an import, a `new URL(...)` or a script it runs. A JSON file is
+ * data: the paths it lists are reached, but not followed further. A path put together at run time is not followed.
  * @param {string} root
  * @param {string[]} tests
  * @param {readonly string[]} [products]
@@ -76,20 +95,23 @@ export function productReaders(root, tests, products = PRODUCTS) {
   }
   const readers = Object.fromEntries(products.map(name => [name, []]));
   for (const test of tests) {
-    const seen = new Set([test]),
+    const reached = new Set([test]),
+      followed = new Set([test]),
       queue = [test],
       found = new Set();
     while (queue.length) {
       const file = queue.pop();
-      for (const name of products) if (file.startsWith(name + '/')) found.add(name);
       const entry = scan(file);
       for (const name of entry.names) found.add(name);
-      for (const target of entry.next)
-        if (!seen.has(target)) {
-          seen.add(target);
+      for (const target of entry.next) {
+        reached.add(target);
+        if (!file.endsWith('.json') && !followed.has(target)) {
+          followed.add(target);
           queue.push(target);
         }
+      }
     }
+    for (const file of reached) for (const name of products) if (file.startsWith(name + '/')) found.add(name);
     for (const name of found) readers[name].push(test);
   }
   return readers;
