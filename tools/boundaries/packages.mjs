@@ -83,7 +83,6 @@ for (const [name, allowed] of Object.entries(expected)) {
     },
     '#egret-pointer-input': { types: './dist/input/pointerInput.d.ts', import: './dist/input/pointerInput.js' },
     '#egret-keyboard-input': { types: './dist/input/keyboardInput.d.ts', import: './dist/input/keyboardInput.js' },
-    '#egret-hover-input': { types: './dist/input/hoverInput.d.ts', import: './dist/input/hoverInput.js' },
     '#egret-text-editor': { types: './dist/ui/textEditor.d.ts', import: './dist/ui/textEditor.js' }
   };
   if (name === 'engine') {
@@ -405,14 +404,6 @@ for (const [name, allowed] of Object.entries(expected)) {
           ].includes(relative)
         )
           throw new Error('M3.3: keyboard assembly import outside the named browser modules: ' + relative);
-      } else if (imported === '#egret-hover-input') {
-        // The browser hover adapter alone takes and gives up the suspension of the rendering host through it.
-        const relative = path.relative(dir, file).split(path.sep).join('/');
-        if (
-          name !== 'engine' ||
-          !['web/input/BrowserHoverInput.ts', 'dist/web/input/BrowserHoverInput.js'].includes(relative)
-        )
-          throw new Error('Hover: private hover assembly import outside the named browser module: ' + relative);
       } else if (imported === '#egret-pointer-input') {
         const relative = path.relative(dir, file).split(path.sep).join('/');
         if (

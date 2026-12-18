@@ -235,10 +235,6 @@
       "types": "./dist/input/keyboardInput.d.ts",
       "import": "./dist/input/keyboardInput.js"
     },
-    "#egret-hover-input": {
-      "types": "./dist/input/hoverInput.d.ts",
-      "import": "./dist/input/hoverInput.js"
-    },
     "#egret-text-editor": {
       "types": "./dist/ui/textEditor.d.ts",
       "import": "./dist/ui/textEditor.js"

@@ -3,8 +3,7 @@ import path from 'node:path';
 import { files, mouseExports, mouseSame, root, uiGraphEdges, uiRead } from './common.mjs';
 import { textEntries } from './text.mjs';
 // Hover and wheel: a DOM-free entry and a browser entry, each with one implementation module. The
-// browser module is built on the logical entry and on the private holder of its rendering host, and no other entry
-// has either.
+// browser module is built on the logical entry alone, and no other entry has either.
 const hoverTypes = [
   'HoverInput',
   'HoverInputEvents',
@@ -72,13 +71,8 @@ const hoverImports = {
   'web/hover.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
   'dist/web/hover.js': ['./input/BrowserHoverInput.js'],
   'dist/web/hover.d.ts': ['./input/BrowserHoverInput.js', './input/BrowserHoverInput.js'],
-  'web/input/BrowserHoverInput.ts': [
-    '@egret/runtime',
-    '@egret/engine/input/hover',
-    '#egret-hover-input',
-    '@egret/engine/input/hover'
-  ],
-  'dist/web/input/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover', '#egret-hover-input'],
+  'web/input/BrowserHoverInput.ts': ['@egret/runtime', '@egret/engine/input/hover', '@egret/engine/input/hover'],
+  'dist/web/input/BrowserHoverInput.js': ['@egret/runtime', '@egret/engine/input/hover'],
   'dist/web/input/BrowserHoverInput.d.ts': ['@egret/engine/input/hover']
 };
 for (const [file, expected] of Object.entries(hoverImports)) {
@@ -92,7 +86,7 @@ for (const [file, expected] of Object.entries(hoverImports)) {
 const hoverAllowed = {
   'src/input/hoverInput.js': ['src/hover.ts'],
   'dist/input/hoverInput.js': ['dist/hover.js', 'dist/hover.d.ts'],
-  // The browser game loads the adapter itself, to give up the suspension of its rendering host after a restoration.
+  // The browser game loads the adapter itself, to hold it for its rendering host through a lost context.
   'web/input/BrowserHoverInput.js': ['web/hover.ts', 'web/game/BrowserGame.ts'],
   'dist/web/input/BrowserHoverInput.js': ['dist/web/hover.js', 'dist/web/hover.d.ts', 'dist/web/game/BrowserGame.js']
 };

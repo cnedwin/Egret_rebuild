@@ -746,8 +746,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         ? undefined
         : createBrowserPointerInput({ engine, scope, width, height, size: stageSize, ...inputBudget });
     const keyboard = options.keyboard === false ? undefined : createBrowserKeyboardInput({ engine, scope });
-    // The entry makes the input; the adapter's own module, which the entry re-exports, also lets the game give up the
-    // suspension its rendering host holds, as it does for the pointer.
+    // The entry makes the input; the adapter's own module, which the entry re-exports, lets the game take the adapter
+    // over for its rendering host, so that a lost context holds the adapter and leaves the input as it is.
     const [hoverModule, hoverHost] =
       options.hover === true
         ? await Promise.all([import('../hover.js'), import('../input/BrowserHoverInput.js')])
@@ -767,9 +767,10 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               ...(onError === undefined ? {} : { onError })
             })
           );
-    // A lost WebGL context suspends pointer and hover input for the Host. While the Host restores its context or
-    // device, the game notes the loss and tells it; the first frame drawn on the restored one ends that suspension and
-    // is told. A suspension the application asked for itself stays.
+    if (hover !== undefined) hoverHost?.takeBrowserHoverHost(hover);
+    // A lost WebGL context suspends pointer input for the Host and holds the hover adapter. While the Host restores
+    // its context or device, the game notes the loss and tells it; the first frame drawn on the restored one ends both
+    // and is told. A suspension the application asked for itself stays.
     const contextListeners = new Set<(change: 'lost' | 'restored') => void>();
     const tellContext = (change: 'lost' | 'restored'): void => {
       for (const listener of [...contextListeners])
