@@ -69,11 +69,11 @@ export interface UiScreenStackOptions {
    */
   readonly onError?: (cause: unknown) => void;
   /**
-   * When a call takes effect, `'in-turn'` unless given. With `'in-turn'`, the order of 7.2, after the calls before it
-   * are done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one
-   * whose `open` never settles holds every later call. With `'at-once'`, in the order the calls are made, never
+   * When a call takes effect, `'at-once'` unless given. With `'at-once'`, in the order the calls are made, never
    * waiting for a screen's own `open`: a screen being made holds its place and is shown when its `open` settles, and
-   * one closed while it is made is never shown.
+   * one closed while it is made is never shown. With `'in-turn'`, the order of 7.2, after the calls before it are
+   * done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one whose
+   * `open` never settles holds every later call.
    */
   readonly calls?: 'in-turn' | 'at-once';
 }
@@ -95,8 +95,8 @@ export interface UiScreenStackSnapshot {
 /** Pages, popups and modals, opened and closed in turn. */
 export interface UiScreenStack {
   /**
-   * Opens a screen with its parameters: with `calls: 'in-turn'` after what was asked before is done, with
-   * `calls: 'at-once'` in its place at once, shown when its `open` settles. The promise settles when it closes:
+   * Opens a screen with its parameters: in its place at once, shown when its `open` settles, or with
+   * `calls: 'in-turn'` after what was asked before is done. The promise settles when it closes:
    * with what it gave to `close`, or undefined. Opening a screen that is open, or opening, with equal parameters gives
    * the same promise; with other parameters it is refused.
    */
@@ -177,10 +177,10 @@ function checkScreen(screen: unknown): UiScreenDefinition<any, any> {
 }
 
 /**
- * Makes a screen stack. With `calls: 'in-turn'`, each call that changes it waits for the ones before, so a screen
- * opened from a button while another is being made opens after it. With `calls: 'at-once'`, no call waits for a
- * screen's own `open`: a screen being made holds its place, and one closed while it is made is never shown. Screens
- * are told, in this order: when one opens, `show`, then `cover` on the
+ * Makes a screen stack. No call that changes it waits for a screen's own `open`: a screen being made holds its place,
+ * and one closed while it is made is never shown. With `calls: 'in-turn'`, the order of 7.2, each call waits for the
+ * ones before, so a screen opened from a button while another is being made opens after it. Screens are told, in this
+ * order: when one opens, `show`, then `cover` on the
  * pages it hides, then `deactivate` on the screen that was in front and `activate` on the new one; when one closes,
  * `deactivate` if it was in front, `hide`, `close`, then `reveal` and `activate` on what is in front after it.
  */
@@ -188,7 +188,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   if (options === null || typeof options !== 'object') throw new EgretError('UI_SCREENS_OPTIONS_INVALID');
   const limit = options.maxScreens ?? 32,
     onError = options.onError,
-    calls = options.calls === undefined ? 'in-turn' : options.calls;
+    calls = options.calls === undefined ? 'at-once' : options.calls;
   if (
     !Number.isSafeInteger(limit) ||
     limit < 1 ||

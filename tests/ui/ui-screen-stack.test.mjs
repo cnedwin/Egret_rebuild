@@ -77,7 +77,7 @@ function watch(promise) {
 }
 // The orders in which calls take effect. The cases below run in each; the default order is made without the option.
 const orders = ['in-turn', 'at-once'];
-const DEFAULT = 'in-turn';
+const DEFAULT = 'at-once';
 const stackIn = (calls, options = {}) => createUiScreenStack(calls === DEFAULT ? options : { ...options, calls });
 
 // Break caught: a page left drawn under a full-screen page, the wrong screen taking input, or the back key closing
@@ -269,10 +269,11 @@ test('SS06 a screen that fails to be made is not kept; a handle that throws does
   assert.equal(stack.active?.id, 'home');
 });
 
-// Break caught: a screen closed while it is still loading appearing afterwards, or two calls interleaving.
-test('SS07 calls wait for the ones before; a screen closed while it is made closes once it is made', async () => {
+// Break caught: with the order of 7.2, a screen closed while it is still loading appearing afterwards, or two calls
+// interleaving.
+test("SS07 in-turn: calls wait for the ones before; a screen closed while made closes once it is made", async () => {
   const log = [];
-  const stack = createUiScreenStack();
+  const stack = createUiScreenStack({ calls: 'in-turn' });
   let finish;
   const slow = screen('slow', 'page', {
     make: () =>
@@ -292,6 +293,30 @@ test('SS07 calls wait for the ones before; a screen closed while it is made clos
   await settled();
   assert.deepEqual(log.slice(0, 3), ['slow:show', 'slow:close', 'next:show']);
   void next;
+});
+
+// Break caught: by default, a later page waiting for a slow one, or a screen closed while it is made shown after all.
+test('SS07b calls do not wait for a screen being made; one closed while it is made is never shown', async () => {
+  const log = [];
+  const stack = createUiScreenStack();
+  let finish;
+  const slow = screen('slow', 'page', {
+    make: () =>
+      new Promise(resolve => {
+        finish = () => resolve({ show: () => log.push('slow:show'), close: () => log.push('slow:close') });
+      })
+  });
+  const result = stack.open(slow);
+  await settled();
+  const closing = stack.close(slow, 'early');
+  void stack.open(screen('next', 'page', { log }));
+  await settled();
+  assert.deepEqual(log, ['next:show', 'next:activate'], 'the next page does not wait for the slow one');
+  await closing;
+  assert.equal(await result, 'early');
+  finish();
+  await settled();
+  assert.deepEqual(log, ['next:show', 'next:activate', 'slow:close'], 'its handle is only told to close');
 });
 
 // Break caught: a definition without a layer or open accepted, a stack that grows without bound, or calls after
