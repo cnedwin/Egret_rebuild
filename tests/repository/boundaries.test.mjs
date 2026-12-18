@@ -2225,7 +2225,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       const name=entry.name.slice(0,-3);
       for(const file of ['packages/engine/src/animation/'+name+'.ts','packages/engine/dist/animation/'+name+'.js','packages/engine/dist/animation/'+name+'.d.ts'])currentSequencePolicyOwner(file);
     }
-    for(const name of ['content/contentLoader','internal/contentFactoryState'])for(const file of ['packages/engine/src/'+name+'.ts','packages/engine/dist/'+name+'.js','packages/engine/dist/'+name+'.d.ts'])currentSequencePolicyOwner(file);
+    // Sequence culling measures through the internal stage query helper, so the projected modules include it.
+    for(const name of ['content/contentLoader','internal/contentFactoryState','internal/stageQueries'])for(const file of ['packages/engine/src/'+name+'.ts','packages/engine/dist/'+name+'.js','packages/engine/dist/'+name+'.d.ts'])currentSequencePolicyOwner(file);
     write('node_modules/@egret/engine/animation.js',"export * from '../../../packages/engine/dist/animation/index.js';\n");
     if(sequenceMutation){
       const baseline=spawnSync(process.execPath,['tools/check-boundaries.mjs'],{cwd:root,encoding:'utf8'});

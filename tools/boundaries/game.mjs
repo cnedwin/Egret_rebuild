@@ -68,6 +68,8 @@ const gameEntries = [
   '../screen.js',
   '../webgpu.js',
   '../webgl2.js',
+  // The game measures what it pads with the budgets of what one frame draws.
+  '../internal/stageQueries.js',
   '@egret/runtime',
   '@egret/engine',
   '@egret/engine/text'

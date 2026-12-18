@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject, Sprite } from '@egret/runtime';
+import { hitTestStage } from '../internal/stageQueries.js';
 import { createScrollControl } from './scrollControl.js';
 import { GLIDE_DEFAULTS, createReleaseSamples, glideTravel, runGlide } from './scrollMomentum.js';
 import type { ReleaseSamples } from './scrollMomentum.js';
@@ -249,7 +250,7 @@ export function createPlayViewScrolls(game: PlayGame) {
       if (panels.size === 0 || mode < 0 || mode > 2) return false;
       // Route the Play canvas's existing wheel input. A consumer's own hover adapter
       // remains independent, and an inner viewport at its edge leaves the wheel to its parent.
-      for (let node = game.engine.stage.hitTest(x, y); node !== undefined; node = node.parent) {
+      for (let node = hitTestStage(game.engine.stage, x, y); node !== undefined; node = node.parent) {
         const panel = panels.get(node);
         if (!panel?.enabled()) continue;
         const units = mode === 0 ? 1 : mode === 1 ? 40 : panel.viewport.clipRect!.height;

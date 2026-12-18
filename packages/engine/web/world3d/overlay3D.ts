@@ -16,6 +16,7 @@ import type {
 import type { SharedWebGL2PageBatching } from '../webgl2.js';
 import type { ScreenFit, ScreenInsets, ScreenSize, ScreenUiScale } from '../screen.js';
 import { createOverlayScreenReporter } from './overlayScreenReport.js';
+import { hitTestStage } from '../internal/stageQueries.js';
 
 /** A 2D overlay to make over a 3D view: its size, backend, pixel ratio, update, and whether it lets input through. */
 export interface World3DOverlayOptions {
@@ -239,7 +240,7 @@ export async function createWorld3DOverlay(
     const x = ((event.clientX - box.left) / box.width) * stage.width,
       y = ((event.clientY - box.top) / box.height) * stage.height;
     try {
-      return game.stage.hitTest(x, y) === undefined;
+      return hitTestStage(game.stage, x, y) === undefined;
     } catch {
       return true;
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
+import { boundsOf } from '../internal/stageQueries.js';
 import type {
   SemanticAction,
   SemanticBounds,
@@ -168,7 +169,7 @@ function sameNode(a: SemanticSnapshotNode, b: SemanticSnapshotNode): boolean {
  * a node. It is measured when it is called, so call it from `describe`.
  */
 export function semanticBoundsOf(target: DisplayObject): SemanticBounds {
-  const local = target.getBounds(),
+  const local = boundsOf(target),
     right = local.x + local.width,
     bottom = local.y + local.height;
   const corners = [

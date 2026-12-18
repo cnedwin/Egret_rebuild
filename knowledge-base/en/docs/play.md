@@ -75,6 +75,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | `backend` | `'auto'`, `'webgpu'` or `'webgl2'` | `'auto'` |
 | `webgl2PageBatching` | WebGL2 2D batching: `'single-page'` skips the multi-page shader entirely during startup and rendering. Preserves draw order and effects, but can submit more draws across texture pages. Ignored on WebGPU; choose after measuring startup and frames. | `'multi-page'` |
 | `pixelRatio` | Positive multiplier for the 2D drawing buffer. The stage, layout, input and semantic bounds use the same logical units at every density | Browser device pixel ratio, capped at 2 |
+| `inputMaxNodes` | The most display nodes the pointer input may visit to find what a contact is over, a whole number from 1 to 65,536: the [browser game](browser-game.md)'s `inputMaxNodes`. A contact over more is reported and reaches nothing, and the input goes on | 65,536 |
 | `blendSpace` | How translucent things mix: `'srgb'` as a 2D canvas and Egret 5 do, so white at 10% over a dark ground is a faint white; `'linear'` mixes light, and the same white looks stronger | `'srgb'` |
 | `fit` | `'expand'` fills the window: the same scale, and the stage reaches past `width` × `height` to the edges. `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` and `'fixedWide'` fill it as Egret 5 did. See [Screens of any shape](#screens-of-any-shape) | `'contain'`: bars where the window has another shape |
 | `wholeScale` | `true` for pixel art: a unit is a whole number of device pixels, drawn at `pixelRatio` 1 and enlarged sharply. Only for a canvas of `play`'s own | `false` |
@@ -224,7 +225,7 @@ With `audio: true`, Play requires a live Web Audio constructor and prepares the 
 
 `game.sfx.play('coin')` plays an effect made in code. The names are `jump`, `coin`, `hit`, `hurt`, `explosion`, `shoot`, `powerup`, `bounce`, `pop`, `click`, `hum`, `wind`, `win` and `lose`. `game.sfx.play('coin', { volume: 0.5, pitch: 1.2 })` changes one play. A name that is not there is refused with `PLAY_SFX_UNKNOWN`, and the message lists the names.
 
-**Sounds that go on.** `const engine = game.sfx.loop('hum', { volume: 0.5 })` plays an effect again and again until `engine.stop()`, which fades it over a tenth of a second, or over the seconds given. Set `engine.pitch = 1 + speed / 20` as a car speeds up, and `volume` and `pan` likewise while it plays. `hum` and `wind` are made to be looped; a tune defined with `define` loops as music, and a tone with `seamless: true` joins itself without a click when it is whole waves long. A pause holds every loop, and `restart` and `dispose` stop them.
+**Sounds that go on.** `const engine = game.sfx.loop('hum', { volume: 0.5 })` plays an effect again and again until `engine.stop()`, which fades it over a tenth of a second, or over the seconds given. Set `engine.pitch = 1 + speed / 20` as a car speeds up, and `volume` and `pan` likewise while it plays. `hum` and `wind` are made to be looped; a tune defined with `define` loops as music, and a tone with `seamless: true` joins itself without a click when it is whole waves long. A pause holds every loop, and `restart` and `dispose` stop them. A loop of an effect that `define` is still making starts when the effect is made, with the volume, pitch and pan it has then, unless it was stopped first.
 
 A browser plays no sound until the player has pressed a key or clicked; effects asked for before that are not heard, and the game goes on.
 
@@ -304,7 +305,7 @@ During initial setup or restart, `game.dispose()` closes the game even if an app
 
 ## Pictures
 
-`await game.image(url, { x, y, width, height, smooth, layer })` reads a picture and places its middle at `x`, `y` on the world layer by default. PNG retains strict validation. JPEG, WebP, GIF and AVIF use the browser decoder when the browser supports them. The encoded bytes select the decoder. Each game admits up to four simultaneous image loads, with an 8 MiB encoded limit per image. Disposing the game aborts pending fetches and releases any decoded result returned after cancellation.
+`await game.image(url, { x, y, width, height, smooth, layer })` reads a picture and places its middle at `x`, `y` on the world layer by default. PNG retains strict validation. JPEG, WebP, GIF and AVIF use the browser decoder when the browser supports them. The encoded bytes select the decoder. Each game admits up to four simultaneous image loads, with an 8 MiB encoded limit per image. Disposing the game aborts pending fetches and releases any decoded result returned after cancellation. The sprite lets go of the picture's texture when it ends: when `game.remove` takes it or a sprite that holds it, when that sprite is disposed, when the round restarts and when the game ends. A picture that is still shown keeps it, and the same address asked for again is the same texture.
 
 Give only `width` or `height` to preserve the picture's shape, or omit both to use its original size. The default uses [smaller copies](shared-render-profile-contract.md) when scaling down. Set `smooth: false` for sharp pixel art. Repeated loads of the same address share a texture while it is leased.
 

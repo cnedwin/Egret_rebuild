@@ -56,6 +56,7 @@ import type { GestureDrag, GesturePinch, GesturePoint, GestureSwipe } from '../g
 import { pointerTapActivation, semanticTapActivation } from './playActivation.js';
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
+import { boundsOf } from '../internal/stageQueries.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
 export interface PlayUiScale {
@@ -180,6 +181,11 @@ export interface PlayOptions {
   readonly webgl2PageBatching?: BrowserGameOptions['webgl2PageBatching'];
   /** WebGL2-only 2D sampling policy: 'exact' by default; 'hardware' uses GPU SRGB8_ALPHA8 textures and TMU filtering. */
   readonly webgl2Sampling?: BrowserGameOptions['webgl2Sampling'];
+  /**
+   * The most display nodes the pointer input of the game may visit to find what a contact is over, a whole number from
+   * 1 to 65,536, as `inputMaxNodes` of the browser game. 65,536 unless given.
+   */
+  readonly inputMaxNodes?: number;
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
   /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
@@ -836,6 +842,25 @@ const PIECES = 256;
 // Where the pointer of each game of `play` last went down, on its stage.
 const pressOrigins = new WeakMap<PlayGame, () => { readonly x: number; readonly y: number }>();
 const readySessions = new WeakMap<PlayGame, () => boolean>();
+/**
+ * The sprite `game.image` gives. Its picture's texture is let go when the sprite ends, however it ends: removed itself,
+ * with a sprite that holds it, with the round or with the game. The picture ends first.
+ */
+class PlayImage extends Sprite {
+  readonly #release: () => void;
+  public constructor(release: () => void) {
+    super();
+    this.#release = release;
+  }
+  public override dispose(): void {
+    if (this.isDisposed) return;
+    try {
+      super.dispose();
+    } finally {
+      if (this.isDisposed) this.#release();
+    }
+  }
+}
 
 /** Internal companion admission. A setup or restart remains pending through arrange and cleanup. */
 export function playSetupReady(game: PlayGame): boolean {
@@ -889,6 +914,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const webgl2Sampling = options.webgl2Sampling;
   if (webgl2Sampling !== undefined && webgl2Sampling !== 'exact' && webgl2Sampling !== 'hardware')
     throw invalid("webgl2Sampling is 'exact' or 'hardware'");
+  const inputMaxNodes = options.inputMaxNodes;
+  if (inputMaxNodes !== undefined && (!Number.isInteger(inputMaxNodes) || inputMaxNodes < 1 || inputMaxNodes > 65536))
+    throw invalid('inputMaxNodes is a whole number from 1 to 65536');
   if (onError !== undefined && typeof onError !== 'function') throw invalid('onError is a function');
   if (onFrameTiming !== undefined && typeof onFrameTiming !== 'function') throw invalid('onFrameTiming is a function');
   if (options.afterFrame !== undefined && typeof options.afterFrame !== 'function')
@@ -1017,6 +1045,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       ...(options.backend === undefined ? {} : { backend: options.backend }),
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
+      ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
       ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
       ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
       pixelRatio: playDensity,
@@ -1470,7 +1499,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       boundsAreas.delete(node);
       return;
     }
-    const bounds = node.getBounds();
+    const bounds = boundsOf(node);
     const next =
       bounds.width > 0 && bounds.height > 0
         ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
@@ -1505,7 +1534,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     const parent = node.parent;
     if (parent === undefined || !onStage(node)) return;
     // The node's box on the stage, children, scale and turn included.
-    const local = node.getBounds();
+    const local = boundsOf(node);
     const corners = [
       node.localToGlobal(local.x, local.y),
       node.localToGlobal(local.x + local.width, local.y),
@@ -2695,13 +2724,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         lease.release();
         throw invalid('the layer stopped accepting this image while it loaded');
       }
-      const holder = scope.use(new Sprite());
+      const holder = scope.use(new PlayImage(() => lease.release()));
       let picture: Bitmap;
       try {
         picture = scope.use(new Bitmap(lease));
       } catch (cause) {
         holder.dispose();
-        lease.release();
         throw cause;
       }
       // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.

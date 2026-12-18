@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/internal/stageQueries.ts",
+      "originRole": "First-party internal stage query helper of the engine core: hitTestStage and boundsOf pick and measure with the budgets of one frame, 65,536 nodes and 262,144 primitives, while the public defaults stay; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/internal/stageQueries.ts",
+      "originRole": "First-party internal stage query helper of the browser layer, the same two functions and budgets as the core helper for modules that reach the core only through package entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/display/first-party-stage-queries.test.mjs",
+      "originRole": "First-party public-behaviour regression and source check for the stage budgets of first-party picks and measures: a World3D action marker tapped and placed, semanticBoundsOf on large controls, agreement with the frame at 65,536 nodes, and no first-party default-budget hitTest or getBounds call; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

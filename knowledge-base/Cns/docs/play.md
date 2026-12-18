@@ -75,6 +75,7 @@ await play({
 | `backend` | `'auto'`、`'webgpu'` 或 `'webgl2'` | `'auto'` |
 | `webgl2PageBatching` | WebGL2 的 2D 批处理选项：`'single-page'` 在启动和绘制时均不使用多页着色程序，保留绘制顺序与效果，但跨纹理页时可能增加提交次数。WebGPU 忽略此项；应实测启动与帧耗时后选择。 | `'multi-page'` |
 | `pixelRatio` | 2D 绘制缓冲区的正数倍率。舞台、布局、输入和语义区域始终使用同一套逻辑坐标 | 浏览器设备像素比，上限为 2 |
+| `inputMaxNodes` | 指针输入为找出接触点下的对象最多可访问的显示节点数，取 1 到 65,536 的整数，即[浏览器游戏](browser-game.md)的 `inputMaxNodes`。超过该数量时会报告这次接触，它不命中任何对象，输入继续工作 | 65,536 |
 | `blendSpace` | 半透明颜色的混合方式：`'srgb'` 与 2D canvas 和白鹭 5 一致，深色底上 10% 的白仍是淡淡的白；`'linear'` 按光线混合，同样的白看起来更强 | `'srgb'` |
 | `fit` | `'expand'` 铺满窗口：缩放比不变，舞台越过 `width` × `height` 一直延伸到窗口边缘。`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'`、`'fixedWide'` 按白鹭 5 的方式铺满窗口。见[任意形状的屏幕](#任意形状的屏幕) | `'contain'`：窗口形状不同时留黑边 |
 | `wholeScale` | 像素风用 `true`：每个单位是整数个设备像素，按 `pixelRatio` 1 绘制并清晰放大。只用于 `play` 自己创建的画布 | `false` |
@@ -224,7 +225,7 @@ setup(g) {
 
 `game.sfx.play('coin')` 播放一个用代码合成的音效。可用的名字有 `jump`、`coin`、`hit`、`hurt`、`explosion`、`shoot`、`powerup`、`bounce`、`pop`、`click`、`hum`、`wind`、`win` 和 `lose`。`game.sfx.play('coin', { volume: 0.5, pitch: 1.2 })` 只改变这一次播放。不存在的名字会以 `PLAY_SFX_UNKNOWN` 被拒绝，错误信息里列出全部名字。
 
-**持续的声音。** `const engine = game.sfx.loop('hum', { volume: 0.5 })` 会一遍又一遍地播放一个音效，直到 `engine.stop()`；停止时默认用十分之一秒淡出，也可以给出秒数。车加速时设置 `engine.pitch = 1 + speed / 20`，播放过程中 `volume` 和 `pan` 也可以随时修改。`hum` 和 `wind` 是专为循环做的；用 `define` 定义的旋律可以循环成音乐，带 `seamless: true` 的音调在长度是整数个波时首尾相接不会有咔哒声。暂停会让所有循环停住，`restart` 和 `dispose` 会停止它们。
+**持续的声音。** `const engine = game.sfx.loop('hum', { volume: 0.5 })` 会一遍又一遍地播放一个音效，直到 `engine.stop()`；停止时默认用十分之一秒淡出，也可以给出秒数。车加速时设置 `engine.pitch = 1 + speed / 20`，播放过程中 `volume` 和 `pan` 也可以随时修改。`hum` 和 `wind` 是专为循环做的；用 `define` 定义的旋律可以循环成音乐，带 `seamless: true` 的音调在长度是整数个波时首尾相接不会有咔哒声。暂停会让所有循环停住，`restart` 和 `dispose` 会停止它们。若循环的音效仍在由 `define` 生成，循环会在音效生成后以当时的音量、音高和声像开始播放，除非它已先被停止。
 
 玩家按键或点击之前，浏览器不播放任何声音；在那之前请求的音效听不到，游戏照常进行。
 
@@ -304,7 +305,7 @@ for (const block of blocks) {
 
 ## 图片
 
-`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。PNG 沿用严格校验。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。
+`await game.image(url, { x, y, width, height, smooth, layer })` 读取图片，以中心放在 `x`、`y`，默认使用 world 层。PNG 沿用严格校验。JPEG、WebP、GIF 和 AVIF 由支持相应格式的浏览器解码。引擎根据文件字节识别格式。每个游戏最多同时读取四张图，每张编码数据上限为 8 MiB。关闭游戏时会取消未完成的网络读取，并释放取消后才返回的解码结果。精灵结束时释放图片的纹理：`game.remove` 移除它或包含它的精灵、该精灵被销毁、本局重新开始以及游戏结束时都会如此。仍在显示的图片保留纹理，再次请求同一地址得到的是同一纹理。
 
 只给 `width` 或 `height` 之一会保持比例，都省略时使用原尺寸。默认缩小绘制时使用[多级缩小副本](shared-render-profile-contract.md)。像素风可以使用 `smooth: false`。同一地址的图片在纹理租约有效时共享纹理。
 

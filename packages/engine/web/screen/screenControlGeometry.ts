@@ -8,6 +8,7 @@ import type { BrowserGame } from '../game.js';
 import type { ScreenRect } from '../screen.js';
 import type { ScreenControlSemanticNode } from './screenControlReportState.js';
 import { intersectClipPolygons, polygonBounds, rectanglePolygon } from './screenClipGeometry.js';
+import { boundsOf, hitTestStage } from '../internal/stageQueries.js';
 import type { ClipPoint } from './screenClipGeometry.js';
 
 export interface NativeScreenControl extends ScreenRect {
@@ -114,7 +115,7 @@ function walk(stage: BrowserGame['stage']): { candidates: Candidate[]; paints: P
           paints.push({ id, ancestors, order: here, name: claim.name, rect });
       }
     if (node !== stage && pickable && node.touchEnabled) {
-      const local = node.hitArea ?? node.getBounds();
+      const local = node.hitArea ?? boundsOf(node);
       if (usefulScreenRect(local)) {
         const shape = rectanglePolygon(local, node),
           authored = polygonBounds(shape),
@@ -156,7 +157,7 @@ function matchingClaims(
   if (claims === undefined) return [];
   // Use the semantic painted extent only to find the name/state. The actual
   // report uses the native hit extent, even for a larger focus outline.
-  const shape = rectanglePolygon(item.node.getBounds(), item.node),
+  const shape = rectanglePolygon(boundsOf(item.node), item.node),
     visual = polygonBounds(shape),
     exposed = polygonBounds(clipShape(shape, item.clip));
   return claims.filter(
@@ -247,7 +248,7 @@ export function collectNativeScreenControls(options: {
         y = overlap.y + overlap.height / 2;
       if (!contains(item.node, item.local, x, y) || !clipAllows(item.node, x, y)) continue;
       try {
-        const picked = stage.hitTest(x, y);
+        const picked = hitTestStage(stage, x, y);
         if (picked !== undefined && picked === blocker.node && all.has(picked)) {
           blockedBy = picked.name || 'native input surface';
           break;

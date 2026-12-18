@@ -3,6 +3,7 @@
 // binding is read into it every frame, how it is painted, and the rows of a collection it may hold.
 import { EgretError } from '@egret/runtime';
 import type { Sprite } from '@egret/runtime';
+import { boundsOf } from '../internal/stageQueries.js';
 import type { Paragraph, ParagraphCache } from '../paragraph.js';
 import type { SemanticDescription, SemanticRole } from '../semantics.js';
 import type {
@@ -285,7 +286,7 @@ export function placeImage(item: Made): void {
   if (item.image === undefined) return;
   const { width, height } = item.rect;
   const border = borderWidth(item);
-  const source = item.image.getBounds();
+  const source = boundsOf(item.image);
   // The cover fits inside the same edge used by the border paint.
   const scale =
     source.width > 0 && source.height > 0

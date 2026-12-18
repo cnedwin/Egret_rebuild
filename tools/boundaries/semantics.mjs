@@ -70,8 +70,13 @@ const semanticImports = {
   'src/semantics/semanticList.ts': ['@egret/runtime', './semanticTypes.js'],
   'dist/semantics/semanticList.js': ['@egret/runtime'],
   'dist/semantics/semanticList.d.ts': ['./semanticTypes.js'],
-  'src/semantics/semanticTree.ts': ['@egret/runtime', '@egret/runtime', './semanticTypes.js'],
-  'dist/semantics/semanticTree.js': ['@egret/runtime'],
+  'src/semantics/semanticTree.ts': [
+    '@egret/runtime',
+    '@egret/runtime',
+    '../internal/stageQueries.js',
+    './semanticTypes.js'
+  ],
+  'dist/semantics/semanticTree.js': ['@egret/runtime', '../internal/stageQueries.js'],
   'dist/semantics/semanticTree.d.ts': ['@egret/runtime', './semanticTypes.js'],
   'src/semantics/semanticTypes.ts': [],
   'dist/semantics/semanticTypes.js': [],
@@ -121,9 +126,15 @@ const overlayReporterImports = {
     '../screen.js',
     './screenControlReportState.js',
     './screenClipGeometry.js',
-    './screenClipGeometry.js'
+    './screenClipGeometry.js',
+    '../internal/stageQueries.js'
   ],
-  'dist/web/screen/screenControlGeometry.js': ['@egret/runtime', '#egret-pointer-input', './screenClipGeometry.js'],
+  'dist/web/screen/screenControlGeometry.js': [
+    '@egret/runtime',
+    '#egret-pointer-input',
+    './screenClipGeometry.js',
+    '../internal/stageQueries.js'
+  ],
   'dist/web/screen/screenControlGeometry.d.ts': [
     '@egret/runtime',
     '../game.js',

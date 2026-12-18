@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/web/play-input-max-nodes.test.mjs",
+      "originRole": "First-party public-behaviour regression for the inputMaxNodes option of play: values that are not a whole number from 1 to 65,536 are refused with PLAY_OPTIONS_INVALID before a page is touched, and budgets pass the check; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

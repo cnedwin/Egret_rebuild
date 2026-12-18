@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A Play loop asked for before its effect is made starts when it is made",
+    "body": "`game.sfx.loop` of an effect that `game.sfx.define` was still making, as a loop asked for in the first `setup` is, returned a loop that never sounded and did not say it was stopped. Such a loop now starts when the effect is made, with the volume, pitch and pan it has then, held while the game is paused, unless it was stopped or the round restarted first. See [Play](docs/play.md)."
+  },
+  "zh": {
+    "title": "在音效生成前请求的 Play 循环会在音效生成后开始",
+    "body": "对 `game.sfx.define` 仍在生成的音效调用 `game.sfx.loop`（例如在第一次 `setup` 中请求循环）时，返回的循环从不发声，也不表明自己已停止。现在这样的循环会在音效生成后开始，使用当时的音量、音高和声像，游戏暂停时保持暂停，除非它已先被停止或本局已重新开始。详见 [Play](docs/play.md)。"
+  }
+}

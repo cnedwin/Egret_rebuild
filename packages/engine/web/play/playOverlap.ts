@@ -3,6 +3,7 @@
 // of tiles from rows of characters, with solid cells a sprite can be pushed out of.
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject, Sprite } from '@egret/engine';
+import { boundsOf } from '../internal/stageQueries.js';
 
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new Error(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -48,7 +49,7 @@ export interface StageBox {
   bottom: number;
 }
 export const boxOf = (node: DisplayObject): StageBox | undefined => {
-  const own = node.getBounds();
+  const own = boundsOf(node);
   if (!(own.width > 0) || !(own.height > 0)) return undefined;
   let left = Infinity,
     top = Infinity,

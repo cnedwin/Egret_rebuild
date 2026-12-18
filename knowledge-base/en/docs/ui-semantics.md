@@ -30,7 +30,7 @@ A publication that fails publishes nothing: the snapshot before it stays whole. 
 
 `describe` may read anything. It may not add, remove, publish, perform or dispose: each is refused with `UI_SEMANTICS_REENTRANT`.
 
-`semanticBoundsOf(displayObject)` measures the rectangle on the stage that encloses a display object and what it holds. Bounds are in the logical coordinates of the stage, the ones picking uses.
+`semanticBoundsOf(displayObject)` measures the rectangle on the stage that encloses a display object and what it holds. Bounds are in the logical coordinates of the stage, the ones picking uses. It measures with the budgets of one frame, 65,536 nodes counted with the object itself and 262,144 primitives, so a control that holds more than 4,095 nodes, such as a long list, has bounds; `getBounds` called by the application keeps its defaults.
 
 ### Roles
 
