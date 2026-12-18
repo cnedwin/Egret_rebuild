@@ -596,3 +596,73 @@ test('SCL19 a refused boundary of a controller that has not started drops its co
     await f.close();
   }
 });
+test('SCL20 a clock advanced inside a listener of a direct command leaves the batch whole and is settled at the next tick', async () => {
+  const f = await scene();
+  try {
+    const markers = [
+      { id: 'a', timeSeconds: 0.25 },
+      { id: 'b', timeSeconds: 0.5 },
+      { id: 'c', timeSeconds: 0.75 }
+    ];
+    const seen = [];
+    let nested = false;
+    const c = f.controller({
+      totalPlays: 'infinite',
+      markers,
+      onEvent(e) {
+        seen.push([e.id, e.sequence, e.source]);
+        if (e.id === 'a' && !nested) {
+          nested = true;
+          f.engine.advanceTime(0.5);
+        }
+      }
+    });
+    f.engine.advanceTime(0);
+    c.start();
+    c.seek({ timeSeconds: 0.75, replayEvents: true });
+    assert.deepEqual(seen, [
+      ['a', 1, 'seek'],
+      ['b', 2, 'seek'],
+      ['c', 3, 'seek']
+    ]);
+    assert.deepEqual(summary(c), [0.75, 0, 0.75, 3, 'running']);
+    // The interval the nested tick saw is settled with the next one, from the seek's clock time.
+    f.engine.advanceTime(1);
+    assert.deepEqual(seen.slice(3), [
+      ['a', 4, 'clock'],
+      ['b', 5, 'clock'],
+      ['c', 6, 'clock']
+    ]);
+    assert.deepEqual(summary(c), [1.75, 1, 0.75, 3, 'running']);
+    c.stop();
+    // A stop later in the outer batch still revokes the rest of it.
+    const told = [];
+    let again = false,
+      d;
+    d = f.controller(
+      {
+        totalPlays: 'infinite',
+        markers,
+        onEvent(e) {
+          told.push([e.id, e.sequence, e.source, d.getStatus().state]);
+          if (e.id === 'a' && !again) {
+            again = true;
+            f.engine.advanceTime(1.5);
+          } else if (e.id === 'b') d.stop();
+        }
+      },
+      f.target()
+    );
+    d.start();
+    d.seek({ timeSeconds: 0.75, replayEvents: true });
+    assert.deepEqual(told, [
+      ['a', 1, 'seek', 'running'],
+      ['b', 2, 'seek', 'running']
+    ]);
+    assert.equal(d.getStatus().state, 'stopped');
+    f.engine.advanceTime(2);
+    assert.equal(told.length, 2);
+  } finally {
+    await f.close();
+  }
+});
