@@ -163,7 +163,16 @@ test('EW05 a game made from an engine copy goes anywhere but inside that copy', 
   try {
     assert.equal((await newGame(['First'], root)).code, 0);
     const first = path.join(root, 'First');
-    for (const inside of ['vendor', 'vendor/Inner', 'vendor/egret/Inner']) {
+    // On a case-insensitive disk `Vendor` is the copy `vendor` under another spelling; a disk that tells them apart
+    // has no such folder, so the spelling is left out there.
+    const aliased = fs.existsSync(path.join(first, 'VENDOR'));
+    const spellings = [
+      'vendor',
+      'vendor/Inner',
+      'vendor/egret/Inner',
+      ...(aliased ? ['Vendor/Inner', 'VENDOR/egret/Inner'] : [])
+    ];
+    for (const inside of spellings) {
       const refused = node(first, 'vendor/egret.mjs', 'new', inside);
       assert.equal(refused.status, 2, inside + ': ' + refused.stdout + refused.stderr);
       assert.match(refused.stdout, /The new game goes outside this engine copy/, inside);

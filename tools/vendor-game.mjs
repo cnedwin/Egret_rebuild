@@ -115,9 +115,19 @@ export function planVendor(entries) {
     }
     throw new Error('outside the workspace: ' + source);
   };
-  const visit = (source, pack) => {
+  const visit = (source, pack, importer) => {
     if (files.has(source)) return;
-    if (!fs.existsSync(source)) throw new Error(`missing ${path.relative(root, source)}; build the engine first`);
+    if (!fs.existsSync(source)) {
+      const missing = path.relative(root, source);
+      // A file of an engine package is missing when the package is not built. A file that a relative import names is
+      // missing when its specifier has no extension this plan resolves (only .js and index.js are tried), which a
+      // third-party package that imports an .mjs, .cjs or .json file without its extension can meet.
+      throw new Error(
+        importer === undefined
+          ? `missing ${missing}; build the engine first`
+          : `missing ${missing}, imported by ${path.relative(root, importer)}; the import names no .js file or index.js, and this plan does not resolve other extensions`
+      );
+    }
     files.set(source, vendorPathOf(source));
     const text = fs.readFileSync(source, 'utf8');
     for (const [, a, b] of text.matchAll(IMPORTS)) {
@@ -135,7 +145,7 @@ export function planVendor(entries) {
           if (!rewrites.has(source)) rewrites.set(source, new Map());
           rewrites.get(source).set(spec, relative);
         }
-        visit(found ?? wanted, pack);
+        visit(found ?? wanted, pack, source);
       } else resolve(spec, pack);
     }
   };
@@ -169,6 +179,7 @@ export function agentKitFiles() {
     ['tools/verify-game.mjs', 'egret/tools/verify-game.mjs'],
     ['tools/verify-screens.mjs', 'egret/tools/verify-screens.mjs'],
     ['tools/egret-new.mjs', 'egret/tools/egret-new.mjs'],
+    ['tools/lib/file-identity.mjs', 'egret/tools/lib/file-identity.mjs'],
     ['guide/index.txt', 'egret/guide/index.txt'],
     ['guide/cases.json', 'egret/guide/cases.json'],
     ['guide/resolved.json', 'egret/guide/resolved.json']
@@ -251,7 +262,8 @@ function agentKit() {
 /** Every file a copy of `plan` holds, by its path under vendor/, with the bytes to write. Nothing is written. */
 function copyFiles(plan, entries, commit, withKit) {
   const files = new Map();
-  // Copy, without the source-map comment; the code is otherwise unchanged.
+  // Copy, without the source-map comment. Relative imports without an extension are rewritten to name their file
+  // (`plan.rewrites`); the rest of the code is unchanged.
   for (const [source, relative] of plan.files) {
     let text = fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n');
     const renamed = plan.rewrites?.get(source);

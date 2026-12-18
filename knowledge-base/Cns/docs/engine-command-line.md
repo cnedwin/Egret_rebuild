@@ -185,7 +185,7 @@ node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square 
 
 引擎以五个包发布：`@egret/contracts`、`@egret/runtime`、`@egret/engine`、`@egret/project` 和 `@egret/spine`。它们运行在浏览器中，包边界检查不允许其中出现 Node 内置模块和 `process`。发布打包工具 `tools/pack-release.mjs` 只打包它们的 `dist` 文件夹，并去掉脚本和开发依赖。Node 命令行不属于这些包。若为它新建一个发布包，其中的命令会缺少全部委托对象：构建脚本、Wing 和运行时 SDK 导出器都只存在于仓库中。
 
-因此 bin 声明在根目录的 `package.json` 中，该清单是私有的，从不发布。已发布的包及其清单保持不变，发布检查照常读取它们。游戏通过另一种方式获得命令：`tools/vendor-game.mjs` 把命令连同结果模块 `tools/egret-result.mjs` 写入游戏的引擎副本。副本不包含仓库专用的命令模块 `tools/egret-commands.mjs`。
+因此 bin 声明在根目录的 `package.json` 中，该清单是私有的，从不发布。已发布的包及其清单保持不变，发布检查照常读取它们。游戏通过另一种方式获得命令：`tools/vendor-game.mjs` 把命令连同结果模块 `tools/egret-result.mjs` 以及路径身份辅助模块 `tools/lib/file-identity.mjs` 写入游戏的引擎副本；`new` 用后者判断某个文件夹是否位于副本之内，而不受路径写法影响。副本不包含仓库专用的命令模块 `tools/egret-commands.mjs`。
 
 ## Wing 的 MCP 工具
 
