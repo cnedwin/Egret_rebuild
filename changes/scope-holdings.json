@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A long-lived scope no longer keeps what has ended",
+    "body": "A Scope used to keep every value it was given until it closed, so one scope for a whole game held every disposed sprite, released texture lease, finished timer, delayed call and tween step of the session. A scope now stops holding a display object when it is disposed, an asset lease when it is released or revoked, and a clock subscription or tween when it is retired; timers, delayed calls and motions leave with them. The scope stays the owner, so deduplication and OWNERSHIP_CONFLICT answer as before, and closing cleans what is still held in reverse order, each value once. Scope gains `size`, the number of values it holds, and `forget(value)`, which gives up a living value of the application without cleaning it. Values of the other engine factories, such as sequence playback, asset groups, inputs, UI and Spine, are still held until their scope closes."
+  },
+  "zh": {
+    "title": "长期存在的作用域不再保留已结束的值",
+    "body": "以前 Scope 会保留交给它的每个值直到关闭，因此贯穿整个游戏的一个作用域会持有本次运行中所有已销毁的精灵、已释放的纹理租约、已结束的计时器、延时调用和每一步补间。现在显示对象在被销毁时、资源租约在被释放或撤销时、时钟订阅和补间在终结时离开其作用域，计时器、延时调用和运动随之离开。作用域仍是所有者，去重和 OWNERSHIP_CONFLICT 的结果不变；关闭时按逆序清理仍持有的值，每个值只清理一次。Scope 新增 `size`（当前持有的值的数量）和 `forget(value)`（放弃一个仍存活的应用值且不清理它）。序列播放、资源组、输入、UI、Spine 等其他引擎工厂创建的值仍持有到其作用域关闭。"
+  }
+}

@@ -12,7 +12,7 @@
 
 1. **没有全局对象。** 没有 `egret` 对象，没有 `RES`，没有单例舞台。游戏有一个由调用创建的 `Engine`，一切都挂在它上面：`engine.stage`、`engine.assets`、`engine.createTween`。
 2. **对象由 `create...` 函数创建，由 `dispose()` 结束。** 显示对象仍然是类（`new Sprite()`），但输入、缓动、文本、声音和加载器由工厂函数创建，并且各自有 `dispose()`。
-3. **作用域拥有你创建的东西。** `scope.use(new Sprite())` 把对象交给作用域；`scope.dispose()` 把它们全部销毁。关闭一个界面时不再需要手工移除监听器和子对象。
+3. **作用域拥有你创建的东西。** `scope.use(new Sprite())` 把对象交给作用域；`scope.dispose()` 把它们全部销毁。关闭一个界面时不再需要手工移除监听器和子对象。自己销毁的精灵或释放的纹理租约会立即离开作用域，结束的计时器、延时调用和补间也是如此，因此一个作用域可以伴随整个游戏。
 4. **事件是有类型的值，不是字符串。** `sprite.on(pointer.events.begin, handler)` 返回一个用来移除监听器的函数。没有 `addEventListener('touchTap', ...)`。
 5. **错误有错误码，并说明发生了什么。** 每个错误都是带 `code` 的 `EgretError`；[错误码对照表](error-codes.md)列出了它们。错误的值会在给出它的那次调用处抛出。
 

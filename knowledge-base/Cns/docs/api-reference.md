@@ -115,7 +115,7 @@
 | `RenderEffect2D` | 接口 | Render-only subtree effect. |
 | `RenderGlow2D` | 接口 | A glow around a node's picture, or, moved by an offset, a drop shadow. |
 | `RenderOutline2D` | 接口 | An outline around a node's picture: its color, width and alpha. |
-| `Scope` | 类 | Synchronous ownership boundary. |
+| `Scope` | 类 | Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or the scope closes, and `size` counts the values it holds. |
 | `ScopeState` | 类型 | Whether a scope is open, disposing what it owns, or closed. |
 | `ScopeValue` | 类型 | Scope prefers dispose() when a value implements both cleanup protocols. |
 | `SequenceClip` | 接口 | Public immutable sequence metadata; authentic values come from createSequenceClip. |
