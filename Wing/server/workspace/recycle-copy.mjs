@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // A project's copy to another volume for the recycle bin, run in a worker thread so that the server keeps answering.
-// Every folder, file and link is copied, nothing left out, under `<to>.partial`; the two trees are compared by name,
-// kind, size and SHA-256; the copy is flushed and then renamed to `<to>`, so that `<to>` holds a whole copy or does
-// not exist. The original is not touched: the caller removes it only after this worker reports success.
-import { createHash } from 'node:crypto';
+// Every folder, file and link is copied, nothing left out, under `<to>.partial-<hex>`, a name of this attempt alone;
+// the two trees are compared by name, kind, size and SHA-256; the copy is flushed, renamed to `<to>` and compared
+// again there, so that `<to>` holds a whole copy or does not exist. The original is not touched: the caller removes it
+// only after this worker reports success. A copy that fails removes what it made.
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 
 const { from, to } = workerData;
-const partial = `${to}.partial`;
+const partial = `${to}.partial-${randomBytes(4).toString('hex')}`;
 
 function copy(source, target) {
   fs.mkdirSync(target);
@@ -91,15 +92,32 @@ function flush(dir) {
   flushFolder(dir);
 }
 
-// A partial copy of an earlier attempt is never the project: the original is whole where it was.
-fs.rmSync(partial, { recursive: true, force: true });
-copy(from, partial);
-const before = describe(from);
-const after = describe(partial);
-if (before.length !== after.length || before.some((line, index) => line !== after[index])) {
-  throw new Error('复制到回收站的项目和原项目不一致');
+const same = (a, b) => a.length === b.length && a.every((line, index) => line === b[index]);
+const unlike = () => new Error('复制到回收站的项目和原项目不一致');
+
+/** Removes this attempt's partial copy; what cannot be removed now is left to the caller's next attempt. */
+function drop(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {}
 }
-flush(partial);
-fs.renameSync(partial, to);
+
+let before;
+try {
+  copy(from, partial);
+  before = describe(from);
+  if (!same(before, describe(partial))) throw unlike();
+  flush(partial);
+  fs.renameSync(partial, to);
+} catch (error) {
+  drop(partial);
+  throw error;
+}
+// Only this attempt's copy, whole, is reported: what the rename put at `<to>` is compared again, and goes otherwise.
+if (!same(before, describe(to))) {
+  fs.renameSync(to, partial);
+  drop(partial);
+  throw unlike();
+}
 flushFolder(path.dirname(to));
 parentPort.postMessage(true);
