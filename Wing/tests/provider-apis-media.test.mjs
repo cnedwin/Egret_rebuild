@@ -154,3 +154,37 @@ test('ElevenLabs speaks with Eleven v4, its flagship, and offers Eleven v4 Turbo
     assert.equal(service.requests.at(-1).json.model_id, audioModel);
   }
 });
+
+test('Seedream 5.5 draws a sprite on a transparent background as a PNG, and an endpoint of another model as before', async t => {
+  const service = await standIn(t, request => {
+    if (request.url === '/images/generations') return { json: { data: [{ b64_json: PNG.toString('base64') }] } };
+  });
+  const { hub, project, save } = hubWith(t, { doubao: { apiKey: 'b', baseUrl: service.base } });
+  const draw = () =>
+    hub.generateSlotAsset({
+      slotId: 'hero',
+      label: '英雄',
+      prompt: 'a hero',
+      projectDir: project,
+      providerOverride: 'doubao'
+    });
+
+  assert.match((await draw()).provider, /doubao-seedream-5-5-261028/);
+  const asked = service.requests.at(-1);
+  assert.equal(asked.headers.authorization, 'Bearer b');
+  assert.equal(asked.json.model, 'doubao-seedream-5-5-261028');
+  assert.equal(asked.json.background, 'transparent');
+  assert.equal(asked.json.output_format, 'png');
+  assert.equal(asked.json.size, '1024x1024');
+  assert.equal(asked.json.response_format, 'b64_json');
+  assert.equal(asked.json.watermark, false);
+
+  // An endpoint (`ep-`) may serve Seedream 5.0, which draws no transparent picture from text: it is asked as before.
+  save({ doubao: { apiKey: 'b', baseUrl: service.base, imageModel: 'ep-20261201-sprites' } });
+  await draw();
+  const endpoint = service.requests.at(-1).json;
+  assert.equal(endpoint.model, 'ep-20261201-sprites');
+  assert.equal(endpoint.background, undefined);
+  assert.equal(endpoint.output_format, undefined);
+  assert.equal(endpoint.watermark, false);
+});

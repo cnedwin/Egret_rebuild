@@ -2538,9 +2538,12 @@ export class MultimodalByokHub {
         }
       }
 
-      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to.
+      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to. Seedream
+      // 5.5 draws a sprite on a transparent background as a PNG (`background`, `output_format`); Seedream 5.0, which an
+      // endpoint (`ep-`) may serve, draws no transparent picture from text, so an endpoint is asked without them.
       if (imgProvider === 'doubao') {
         const model = cfg.doubao.imageModel || 'doubao-seedream-5-5-261028';
+        const transparent = /^doubao-seedream-5-5(?:-|$)/i.test(model);
         const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
           method: 'POST',
           headers: {
@@ -2551,6 +2554,7 @@ export class MultimodalByokHub {
             model,
             prompt: `${effectivePrompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`,
             size: '1024x1024',
+            ...(transparent ? { background: 'transparent', output_format: 'png' } : {}),
             response_format: 'b64_json',
             watermark: false
           })
