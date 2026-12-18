@@ -877,6 +877,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `SEQUENCE_RESET_CANCELLED` | A sequence reset slot was cancelled. |
 | `SEQUENCE_RESET_CLEANUP_FAILED` | Cleaning up a sequence reset slot failed. Each cause is in cleanupErrors. |
 | `SEQUENCE_RESET_CONTROLLER_CHANGED` | The controller of a sequence reset slot changed while a request was on its way. |
+| `SEQUENCE_RESET_CONTROLLER_PENDING` | The controller that a sequence reset slot would pause still has a command waiting for the next tick. Capture again after that tick. |
 | `SEQUENCE_RESET_DISPOSED` | A sequence reset slot was disposed and takes nothing more. |
 | `SEQUENCE_RESET_INITIAL_INVALID` | The initial given to a sequence reset slot is not valid. |
 | `SEQUENCE_RESET_LOADER_INVALID` | The loader given to a sequence reset slot is not valid. |

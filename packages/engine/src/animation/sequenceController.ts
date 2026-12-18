@@ -716,6 +716,11 @@ export function requireResetController(
   const record = requireResetRecord(value, port, bitmap);
   return (): object => record.revision;
 }
+/** Optional assembly only: the replacement pause of this running controller would meet its queued commands. */
+export function sequenceCommandsWaiting(value: unknown, port: SequenceControllerEnginePort, bitmap: Bitmap): boolean {
+  const record = requireResetRecord(value, port, bitmap);
+  return record.state === 'running' && record.pending.length !== 0;
+}
 
 /** Reserve the replacement pause revision before synchronous event delivery can reenter the slot. */
 export function pauseSequenceForReplacement(
