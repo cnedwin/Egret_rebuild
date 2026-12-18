@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The npm publication waits until the registry serves each archive before installing it",
+    "body": "After it publishes, the npm publication workflow installs the packages by name in an empty project and then moves `next` to the new version. The registry can list a new version for several minutes before it serves the archive that the listing names. On 2026-12-18 the installs of RSDK 1.1.0 and EGS 0.5.0, half a minute after their publication, were refused with E404 for `@egret/rsdk-build-tools` and `@egret/egs-client`, and `next` stayed on the previous version until the jobs ran again. Before installing, the workflow now fetches each archive it will install, as npm does, every ten seconds for up to 17 minutes, for the engine and for every product, and the job may take 30 minutes. An archive that the registry has not served within that bound still fails the job, which names the package."
+  },
+  "zh": {
+    "title": "npm 发布流程先等注册表能下载每个包文件，再试装",
+    "body": "npm 发布工作流在发布之后，会在空项目里按包名安装一次，再把 `next` 标签移到新版本。注册表可能已经列出新版本，却还要过几分钟才能下载这个版本的包文件。2026-12-18，RSDK 1.1.0 和 EGS 0.5.0 在发布半分钟后试装，`@egret/rsdk-build-tools` 和 `@egret/egs-client` 都返回 E404，`next` 一直停在上一个版本，直到重跑这一步。现在试装之前，工作流会像 npm 一样逐个下载将要安装的包文件，每 10 秒一次，最多等 17 分钟，引擎和各产品都是如此，这一步的时限放宽到 30 分钟。到期仍下载不到的包照样让这一步失败，并写明是哪个包。"
+  }
+}

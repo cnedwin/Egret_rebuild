@@ -183,12 +183,47 @@ jobs:
   consumer:
     needs: [pack, publish]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions: {}
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ needs.publish.outputs.node }}
+      - name: Wait until the registry serves every archive that the install below fetches
+        env:
+          PRODUCT: ${{ needs.pack.outputs.product }}
+          EGRET_AGENT_PACKAGES: ${{ needs.pack.outputs.agent_tools }}
+        run: |
+          set -euo pipefail
+          # The registry can list a version minutes before it serves the archive that the listing names: the
+          # archives of @egret/rsdk-build-tools 1.1.0 and @egret/egs-client 0.5.0 answered 404 for minutes after the
+          # publish job had read both versions back, and an install half a minute after the publish failed. Fetch
+          # each archive as an install does, within a bound, before installing by name. Keep these names the ones
+          # that the install steps below install.
+          case "$PRODUCT" in
+            engine)
+              VERSION="${TAG#v}"
+              names=("@egret/engine" "@egret/project" "@egret/spine" "@egret/2d" "@egret/3d")
+              if [[ "$EGRET_AGENT_PACKAGES" == true ]]; then names+=("@egret/guide" "create-egret"); fi
+              ;;
+            bones) VERSION="${TAG#*v}"; names=("@egret/bones") ;;
+            egs) VERSION="${TAG#*v}"; names=("@egret/egs" "@egret/egs-client") ;;
+            rsdk) VERSION="${TAG#*v}"; names=("@egret/rsdk" "@egret/rsdk-build-tools") ;;
+            migrate) VERSION="${TAG#*v}"; names=("@egret/migrate") ;;
+            *) exit 1 ;;
+          esac
+          deadline=$((SECONDS + 17 * 60))
+          for name in "${names[@]}"; do
+            until url=$(npm view "$name@$VERSION" dist.tarball --prefer-online --fetch-retries=0 2> /dev/null) &&
+              [[ -n "$url" ]] && curl --fail --silent --location --max-time 120 --output /dev/null "$url"; do
+              if ((SECONDS + 10 >= deadline)); then
+                printf '::error::The registry did not serve %s@%s within 17 minutes.\n' "$name" "$VERSION"
+                exit 1
+              fi
+              sleep 10
+            done
+            printf 'The registry serves %s@%s (%d s into this step).\n' "$name" "$VERSION" "$SECONDS"
+          done
       - name: Install the product's packages by name in an empty project
         if: needs.pack.outputs.product != 'engine'
         env:
