@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "An edit's working copy leaves out the agents' instruction files in every folder of a game",
+    "body": "When Codex or Claude Code changes a game in Egret Wing, the working copy Wing makes now leaves out the agents' settings and instruction files wherever they lie in the game, not only at its top: a `CLAUDE.md` or `AGENTS.md` in `src/`, for one, no longer reaches the agent and cannot put its instructions above Wing's task. `GEMINI.md`, `QWEN.md`, `CODEBUDDY.md` and `CODEBUDDY.local.md`, which Gemini CLI, Qwen Code and CodeBuddy read, are left out too. The game keeps these files as they were, and those an agent writes in the copy do not come back to the game."
+  },
+  "zh": {
+    "title": "修改用的副本不再带上游戏各层文件夹里给 Agent 的说明文件",
+    "body": "在 Egret Wing 里由 Codex 或 Claude Code 修改游戏时，Wing 制作的副本现在不带各个 Agent 的设置和说明文件，无论它们在游戏里的哪一层，而不只是顶层：例如 `src/` 里的 `CLAUDE.md` 或 `AGENTS.md` 不再到达 Agent，也不能把其中的说明置于 Wing 的任务之上。Gemini CLI、Qwen Code 和 CodeBuddy 读取的 `GEMINI.md`、`QWEN.md`、`CODEBUDDY.md` 和 `CODEBUDDY.local.md` 同样不带。游戏里的这些文件保持原样，Agent 在副本里写的这类文件也不会带回游戏。"
+  }
+}

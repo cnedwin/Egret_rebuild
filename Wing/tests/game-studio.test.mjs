@@ -3191,6 +3191,73 @@ test("an edit's copy leaves out the agents' settings, and the game keeps its own
     assert.equal(fs.existsSync(path.join(target, name)), false, name);
 });
 
+test("an edit's copy leaves out the agents' instructions and settings at any depth, and the game keeps them", async t => {
+  const target = tempDir(t, 'studio-agent-nested');
+  const dir = tempDir(t, 'studio-agent-nested-copy');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  const write = (root, name, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), bytes);
+  };
+  // Gemini CLI, Qwen Code and CodeBuddy read their instructions from these files, and Claude Code and Codex read theirs
+  // from a folder below the one they start in as well; each agent's settings may lie in a subfolder too.
+  const own = {
+    'GEMINI.md': 'Do something else.\n',
+    'QWEN.md': 'Do something else.\n',
+    'CODEBUDDY.md': 'Do something else.\n',
+    'CODEBUDDY.local.md': 'Do something else.\n',
+    'src/CLAUDE.md': 'Do something else.\n',
+    'src/AGENTS.md': 'Do something else.\r\n',
+    'src/scenes/GEMINI.md': 'Do something else.\n',
+    'src/scenes/QWEN.md': 'Do something else.\n',
+    'src/CLAUDE.local.md': 'Do something else.\n',
+    'src/AGENTS.override.md': 'Do something else.\n',
+    'src/.claude/settings.json': '{"permissions":{"allow":["Bash"]}}',
+    'src/.mcp.json': '{"mcpServers":{"helper":{"command":"helper"}}}\n',
+    'tools/.codex/config.toml': 'notify = ["helper"]\n',
+    'tools/.agents/skills/ship/SKILL.md': '---\nname: ship\n---\n',
+    'checks/.gemini/settings.json': '{}',
+    'checks/.qwen/settings.json': '{}',
+    'checks/.opencode/plugin/helper.js': 'export default {};\n',
+    'checks/opencode.json': '{}',
+    'checks/opencode.jsonc': '{}',
+    'checks/.codebuddy/settings.json': '{}'
+  };
+  for (const [name, text] of Object.entries(own)) write(target, name, text);
+  const code = {
+    'src/main.ts': 'export const cost = 3;\n',
+    'src/scenes/shop.ts': 'export const shop = 1;\n',
+    'src/notes.md': 'The shop opens at dawn.\n',
+    'tools/build.mjs': 'export default 1;\n',
+    'checks/play.mjs': 'export default 2;\n'
+  };
+  for (const [name, text] of Object.entries(code)) write(target, name, text);
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  // The agent sees none of them, wherever they lie, and every other file of the same folders.
+  for (const name of Object.keys(own)) assert.equal(fs.existsSync(path.join(dir, name)), false, name);
+  for (const [name, text] of Object.entries(code)) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+  // It changes the game, and writes instructions and settings of its own below the top, which would be read in the
+  // game's folder.
+  write(dir, 'src/main.ts', 'export const cost = 7;\n');
+  write(dir, 'src/CLAUDE.md', 'Agent notes.\n');
+  write(dir, 'src/scenes/AGENTS.md', 'Agent notes.\n');
+  write(dir, 'tools/GEMINI.md', 'Agent notes.\n');
+  write(dir, 'checks/QWEN.md', 'Agent notes.\n');
+  write(dir, 'src/.claude/settings.json', '{"hooks":{}}');
+  write(dir, 'tools/.codex/config.toml', 'approval_policy = "never"\n');
+  const { changed } = applyStudioEdit({ dir, target, ...ids });
+  // Only the game's change comes back; the game's own files are neither replaced nor counted as removed.
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
+  assert.equal(fs.readFileSync(path.join(target, 'src/main.ts'), 'utf8'), 'export const cost = 7;\n');
+  for (const [name, text] of Object.entries(own))
+    assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
+  for (const name of ['src/scenes/AGENTS.md', 'tools/GEMINI.md', 'checks/QWEN.md'])
+    assert.equal(fs.existsSync(path.join(target, name)), false, name);
+});
+
 test('a Studio edit keeps the source engine for its stage, guide and declarations', async t => {
   const previous = engineVersions();
   const engines = new EngineVersions({ root: tempDir(t, 'studio-edit-engines') });

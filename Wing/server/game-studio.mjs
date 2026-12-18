@@ -1707,20 +1707,17 @@ Reply with one line in Chinese that says what changed, as the player will see it
 }
 
 /**
- * What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files, and
- * the settings and instructions the agents read from the folder they work in, at the top of the game. A game's own
- * could give the session hooks, servers or permissions, or put its instructions above Wing's task; and an agent that
- * changed them in the copy failed the whole edit, as a change to a hidden file is refused. They stay in the game as
- * they are, neither copied nor taken back.
+ * The settings and instructions the agents read from the folder they work in and from the folders below it, which a
+ * copy of a game for an agent to change leaves out wherever they lie. A game's own could give the session hooks,
+ * servers or permissions, or put its instructions above Wing's task, and an agent reads one in a subfolder as well as
+ * at the top; an agent that changed them in the copy failed the whole edit, as a change to a hidden file is refused.
+ * They stay in the game as they are, neither copied nor taken back. At the top of the copy, `AGENTS.md` and `CLAUDE.md`
+ * hold Wing's task.
  */
-const EDIT_LEFT_OUT = new Set([
-  '.git',
-  '.wing',
-  'design',
-  'node_modules',
+const AGENT_FILES = new Set([
+  // Codex, OpenCode and the other agents that read AGENTS.md; Claude Code reads CLAUDE.md.
   'AGENTS.md',
   'CLAUDE.md',
-  'wing.project.json',
   // Claude Code.
   '.claude',
   '.mcp.json',
@@ -1731,12 +1728,22 @@ const EDIT_LEFT_OUT = new Set([
   'AGENTS.override.md',
   // Gemini CLI, Qwen Code, OpenCode and CodeBuddy, which AI Center also finds.
   '.gemini',
+  'GEMINI.md',
   '.qwen',
+  'QWEN.md',
   '.opencode',
   'opencode.json',
   'opencode.jsonc',
-  '.codebuddy'
+  '.codebuddy',
+  'CODEBUDDY.md',
+  'CODEBUDDY.local.md'
 ]);
+
+/**
+ * What a copy of a game for an agent to change leaves out: at the top of the game, Wing's records, the design folder,
+ * the dependencies and the project file; and the agents' own files at any depth (`AGENT_FILES`).
+ */
+const EDIT_LEFT_OUT = new Set(['.git', '.wing', 'design', 'node_modules', 'wing.project.json', ...AGENT_FILES]);
 
 /** The original slots, assets and table identity of the agent's working copy. */
 const EDIT_START_FILE = 'edit-start.json';
@@ -1772,7 +1779,7 @@ function editFiles(dir) {
     if (entry.isSymbolicLink() || (entry.isFile() && fs.lstatSync(path.join(dir, entry.name)).nlink !== 1))
       editConflict(entry.name);
     if (entry.isDirectory() && (!NOT_OWN_FOLDERS.has(entry.name) || entry.name === 'assets'))
-      files.push(...filesUnder(dir, entry.name));
+      files.push(...filesUnder(dir, entry.name, AGENT_FILES));
     else if (entry.isFile()) files.push(entry.name);
   }
   if (fs.existsSync(path.join(dir, JOURNAL_FILE))) files.push(JOURNAL_FILE);
@@ -1845,6 +1852,7 @@ export async function prepareStudioEdit({
       fs.cpSync(path.join(source, entry), path.join(dir, entry), {
         recursive: true,
         filter: file => {
+          if (AGENT_FILES.has(path.basename(file))) return false;
           if (fs.lstatSync(file).isSymbolicLink()) editConflict(entry);
           return true;
         }
@@ -1950,22 +1958,22 @@ export async function prepareStudioEdit({
   };
 }
 
-/** The files under `sub` of `dir`, as paths from `dir` with forward slashes. */
-function filesUnder(dir, sub) {
+/**
+ * The files under `sub` of `dir`, as paths from `dir` with forward slashes. A file named in `leftOut`, or lying in a
+ * folder so named, is passed over before it is checked for a link.
+ */
+function filesUnder(dir, sub, leftOut = null) {
   const root = path.join(dir, sub);
   if (!fs.existsSync(root)) return [];
+  const parts = entry => path.relative(dir, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep);
   return fs
     .readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(entry => {
+      if (leftOut && parts(entry).some(part => leftOut.has(part))) return false;
       if (entry.isSymbolicLink()) editConflict(entry.name);
       return entry.isFile();
     })
-    .map(entry =>
-      path
-        .relative(dir, path.join(entry.parentPath ?? entry.path, entry.name))
-        .split(path.sep)
-        .join('/')
-    )
+    .map(entry => parts(entry).join('/'))
     .sort();
 }
 
