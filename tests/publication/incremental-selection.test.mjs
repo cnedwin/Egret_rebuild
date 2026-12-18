@@ -188,6 +188,35 @@ test('a helper or a test selects the tests that reach it, itself included', () =
   }
 });
 
+// Break caught: follow the paths a ledger lists, so that a test reaching it reaches every file it names, or lose the
+// files it lists.
+test('a JSON file is data: the paths it lists are reached, and not followed further', () => {
+  const f = graphFixture();
+  try {
+    for (const [file, text] of [
+      ['tests/repository/ledger.test.mjs', "export const ledger = 'tools/ledger.json';\n"],
+      ['tools/ledger.json', '{ "tool": "tools/listed.mjs" }\n'],
+      ['tools/listed.mjs', "export const helper = 'tests/helpers/listed.mjs';\n"],
+      ['tests/helpers/listed.mjs', 'export {};\n']
+    ])
+      f.put(file, text);
+    f.git('add', '.');
+    commit(f, 'ledger');
+    const base = f.git('rev-parse', 'HEAD');
+    edited(f, 'tools/listed.mjs', "export const helper = 'tests/helpers/listed.mjs'; // Changed.\n", () => {
+      const p = selectChecks(f.root, { base });
+      assert.deepEqual([p.profile, p.selectedTests], ['selected', ['tests/repository/ledger.test.mjs']]);
+    });
+    edited(f, 'tests/helpers/listed.mjs', 'export const changed = true;\n', () => {
+      const p = selectChecks(f.root, { base });
+      assert.equal(p.profile, 'full');
+      assert.match(p.reasons[0], /tests\/helpers\/listed\.mjs: no test reaches it/);
+    });
+  } finally {
+    f.close();
+  }
+});
+
 // Break caught: treat as seen a test that installs hooks, computes an import or a package path, or runs Node on the
 // packages, itself or in a file of the tests it imports or names; or share a test that only names such a tool, or runs
 // Node without reaching the packages.
