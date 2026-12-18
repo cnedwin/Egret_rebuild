@@ -149,7 +149,7 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 - `node tools/egret-guide.mjs <问题>` 在预算内（默认 2,500 个 token，用 `--budget` 调整）打印最匹配的至多三张卡片。问题可以是英文或中文的词语、引擎名字、错误码或 devtools 提示 id。`--card <id>` 打印一张卡片，`--list` 打印领域索引，`--list <领域>` 打印一个领域的卡片，`--list all` 打印所有领域。
 - `node tools/egret-guide.mjs --full --out <文件>` 把索引、各领域和所有卡片写成一个文件，供只接受单个文件的工具使用。请只指定一个新文件。重复指定输出选项或使用已有文件都会被拒绝。导出文件不提交到仓库。
 - `node tools/egret.mjs` 把同一份指南做成给智能体用的一个命令：`guide <问题>`、`card <id>`、`list [<领域> | all]`，以及 `explain <错误码>`：它先打印运行时为这个错误码写的中英文句子，再打印提到这个错误码的卡片。
-- 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。每次刷新副本都会整体替换这部分，指南删掉的卡片也随之消失。`--no-agent-kit` 不带指南。
+- 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。刷新只替换或删除工具写过的文件，即 `vendor/egret-copy.json` 记录的那些，所以指南删掉的卡片会在下次刷新时删除，工具从未写过的文件保持不动；完整规则（包括手工改过的文件如何处理）见[把引擎拷贝进游戏](game-kit.md#把引擎拷贝进游戏)。`--no-agent-kit` 不带指南。
 - `node vendor/egret.mjs check` 在运行游戏之前读游戏自己的文件（`vendor/` 之外），找智能体用这个引擎时最常犯的错误。它报告：
   - 入口没有导出的名字，并给出导出它的入口或最接近的名字；
   - 不是入口的模块名；
