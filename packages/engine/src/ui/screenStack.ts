@@ -125,8 +125,11 @@ export interface UiScreenStack {
   readonly active: UiScreenDefinition<any, any> | undefined;
   snapshot(): UiScreenStackSnapshot;
   /**
-   * Calls `listener` with the stack after each change. With `calls: 'in-turn'` it is also called, as in 7.2, after a
-   * `popTo`, `closeAll`, `dispose()` or a screen's own close that closed nothing. Returns its removal.
+   * Calls `listener` with the stack after each change to the snapshot, and only then. With `calls: 'in-turn'` it is
+   * called where 7.2 called it instead: after a screen is shown or fails to be made; after `closeAll`, `dispose()`, a
+   * screen's own close and `popTo` of a shown screen, even when they close nothing; after a `close`, back key or
+   * `replace` that closes a screen; and again once `dispose()` has closed the stack, but not when a modal joins the
+   * queue or leaves it to be made. Returns its removal.
    */
   onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
   /** Closes every screen. From this call on, what is asked is refused; a second call gives the same promise. */
@@ -169,6 +172,21 @@ function sameParams(a: unknown, b: unknown, depth = 0): boolean {
         Object.prototype.hasOwnProperty.call(b, key) &&
         sameParams((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], depth + 1)
     )
+  );
+}
+
+/** Whether two snapshots give the same stack. */
+function sameSnapshot(a: UiScreenStackSnapshot, b: UiScreenStackSnapshot): boolean {
+  const same = (x: readonly string[], y: readonly string[]): boolean =>
+    x.length === y.length && x.every((id, i) => id === y[i]);
+  return (
+    a.state === b.state &&
+    a.modal === b.modal &&
+    a.active === b.active &&
+    same(a.pages, b.pages) &&
+    same(a.popups, b.popups) &&
+    same(a.waiting, b.waiting) &&
+    same(a.covered, b.covered)
   );
 }
 
@@ -217,6 +235,10 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     disposal: Promise<void> | undefined;
   const entries = new Map<string, Entry>();
   const listeners = new Set<(snapshot: UiScreenStackSnapshot) => void>();
+  // With 'at-once' listeners are told after each change to the snapshot and only then: `told` is the stack they were
+  // last told of, first as it is made. With 'in-turn' they are told where 7.2 told them, which left out the queue and
+  // told of some calls that changed nothing.
+  let told = snapshot();
   // Calls take effect in steps: one at a time, in the order of the calls, each in a turn of its own after its call has
   // returned. A step calls hooks and listeners and waits for nothing. With 'in-turn', while a screen's own `open` is
   // pending no later step is applied; `release` is the step that ends that making and lets the others go on. A call
@@ -361,8 +383,13 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       }
     }
   }
+  /** Tells listeners of the stack as it is now; with 'at-once', only when it is not what they were last told of. */
   function tell(): void {
     const now = snapshot();
+    if (!inTurn) {
+      if (sameSnapshot(now, told)) return;
+      told = now;
+    }
     for (const listener of [...listeners])
       try {
         listener(now);
@@ -390,6 +417,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     if (entry.screen.layer === 'modal' && modal !== undefined && modal !== entry) {
       entry.state = 'waiting';
       if (!waiting.includes(entry)) waiting.push(entry);
+      // 7.2 told listeners nothing of the queue.
+      if (!inTurn) tell();
       return;
     }
     if (entry.screen.layer === 'modal') modal = entry;
@@ -463,15 +492,14 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   }
   /**
    * Closes screens, top first, and arranges the stack once after. Gives back what their hooks threw. Listeners are
-   * told when a screen closed, or with 'in-turn', as in 7.2, also when none did.
+   * told then, with 'in-turn', as in 7.2, even when none closed, and with 'at-once' also of the next modal leaving the
+   * queue to be made.
    */
   function shut(closing: readonly Entry[], result?: unknown): unknown[] {
     const errors: unknown[] = [];
-    let freed = false,
-      changed = false;
+    let freed = false;
     for (const entry of closing) {
       if (entry.state === 'closed') continue;
-      changed = true;
       const shown = entry.state === 'open';
       if (entry.state === 'waiting') {
         // A modal waiting its turn leaves the queue.
@@ -497,8 +525,11 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       entry.settle(result);
     }
     arrange(errors);
-    if (changed || inTurn) tell();
-    if (freed) showNextModal();
+    tell();
+    if (freed) {
+      showNextModal();
+      if (!inTurn) tell();
+    }
     return errors;
   }
   function contextOf(entry: Entry): UiScreenContext<any, any> {

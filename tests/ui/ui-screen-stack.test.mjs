@@ -1369,19 +1369,89 @@ for (const calls of orders) {
       await settled();
       const queue = snap('home', undefined, ['second', 'third']),
         left = snap('home');
+      // With 'at-once' listeners are also told of second leaving the queue, when its making outlasts the close.
+      const begun = atOnce && !atFirst ? [queue, snap('home', undefined, ['third'])] : [queue];
       if (!atFirst) {
-        assert.deepEqual(told, [queue]);
+        assert.deepEqual(told, begun);
         broken.reject(new Error('no art'));
         await settled();
       }
       assert.equal(failing.reason?.message, 'no art');
-      assert.deepEqual(told, atOnce ? [queue, left] : [queue], 'in turn, nothing until the next modal is made');
+      assert.deepEqual(told, atOnce ? [...begun, left] : [queue], 'in turn, nothing until the next modal is made');
       late.resolve();
       await settled();
       const shown = snap('third', 'third');
-      assert.deepEqual(told, atOnce ? [queue, left, shown] : [queue, shown, shown]);
+      assert.deepEqual(told, atOnce ? [...begun, left, shown] : [queue, shown, shown]);
       // At once the close settles in its step, after what that step told; in turn after the last of them.
-      assert.equal(toldWhenClosed, atOnce ? (atFirst ? 2 : 1) : 3);
+      assert.equal(toldWhenClosed, atOnce ? 2 : 3);
     }
+  });
+}
+
+// When listeners are told of the queue of modals and of screens never shown. By default they are told after each
+// change to the snapshot, and only then; with 'in-turn' where 7.2 told them, which left the queue out.
+for (const calls of orders) {
+  const atOnce = calls === 'at-once';
+
+  // Break caught: with 'at-once', a modal joining the queue, or leaving it to be made, changing the snapshot without
+  // a word to listeners; with 'in-turn', listeners told of the queue, which 7.2 did not do.
+  test(`SS32 [${calls}] listeners told of modals that join and leave the queue`, async () => {
+    const log = [],
+      gate = deferred();
+    const stack = stackIn(calls);
+    const first = slow('first', 'modal', log),
+      last = slow('last', 'modal', log);
+    void stack.open(slow('home', 'page', log));
+    void stack.open(first);
+    await settled();
+    const told = listen(stack);
+    void stack.open(slow('second', 'modal', log, { until: () => gate.promise }));
+    void stack.open(last);
+    await settled();
+    const joined = [snap('first', 'first', ['second']), snap('first', 'first', ['second', 'last'])];
+    assert.deepEqual(told, atOnce ? joined : []);
+    told.length = 0;
+    // The close, then second leaving the queue to be made.
+    void stack.close(first);
+    await settled();
+    const closed = snap('home', undefined, ['second', 'last']);
+    assert.deepEqual(told, atOnce ? [closed, snap('home', undefined, ['last'])] : [closed]);
+    told.length = 0;
+    gate.resolve();
+    await settled();
+    assert.deepEqual(told, [snap('second', 'second', ['last'])]);
+    // A modal that leaves the queue closed is told of in both orders.
+    told.length = 0;
+    await stack.close(last);
+    assert.deepEqual(told, [snap('second', 'second')]);
+  });
+
+  // Break caught: with 'at-once', listeners told of a page that was never shown, whose failure or close leaves the
+  // snapshot as it was; with 'in-turn', told otherwise than in 7.2.
+  test(`SS33 [${calls}] listeners and pages that are never shown`, async () => {
+    const log = [],
+      broken = deferred(),
+      late = deferred();
+    const stack = stackIn(calls);
+    void stack.open(slow('home', 'page', log));
+    await settled();
+    const told = listen(stack);
+    const failing = watch(stack.open(slow('shop', 'page', log, { until: () => broken.promise })));
+    await settled();
+    broken.reject(new Error('no art'));
+    await settled();
+    assert.equal(failing.reason?.message, 'no art');
+    // 7.2 told listeners of the failure, with the snapshot as it was.
+    assert.deepEqual(told, atOnce ? [] : [snap('home')]);
+    told.length = 0;
+    // A page closed while it is made; with 'in-turn' the close waits until the page is shown.
+    const bag = slow('bag', 'page', log, { until: () => late.promise });
+    void stack.open(bag);
+    void stack.close(bag);
+    await settled();
+    late.resolve();
+    await settled();
+    assert.deepEqual(told, atOnce ? [] : [snap('bag'), snap('home')]);
+    assert.equal(stack.active?.id, 'home');
   });
 }
