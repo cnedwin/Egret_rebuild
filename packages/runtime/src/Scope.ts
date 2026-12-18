@@ -34,6 +34,12 @@ function hasEnded(value: ScopeValue): boolean {
 /**
  * Synchronous ownership boundary: it holds each value given to `use` until that value ends, `forget` gives it up or
  * the scope closes, and `size` counts the values it holds. Use Engine.createScope() to obtain one.
+ *
+ * Only these values leave by themselves when they end, and stop counting in `size`: a display object when it
+ * is disposed, an asset lease when it is released or revoked, a game clock subscription (`onTick`) and a tween when
+ * it is retired, and the timers, delayed calls and motions that run on those two. Every other value, such as the
+ * other engine factories' controllers, slots, groups, inputs, UI and views, or a texture given to `use`, stays
+ * held, and counted, until the scope closes or `forget` gives it up, also after it ended.
  */
 export class Scope {
   #currentState: ScopeState = "open";
@@ -67,8 +73,10 @@ export class Scope {
   }
 
   /**
-   * How many values this scope holds now: those it accepted that have neither ended nor been given up. A display
-   * object leaves when it is disposed and an asset lease when it is released or revoked; a closed scope holds none.
+   * How many values this scope holds now: those it accepted that have neither ended nor been given up. Only a
+   * display object (disposed), an asset lease (released or revoked), a game clock subscription and a tween (retired)
+   * leave when they end; any other value is counted until the scope closes or `forget` gives it up. A closed scope
+   * holds none.
    */
   public get size(): number {
     return this.#held.size;
@@ -109,7 +117,8 @@ export class Scope {
    * see: its `dispose` calls `scope.forget(this)`. No cleanup runs and nothing is thrown. This scope stays the
    * owner, so no other scope may take the value, and `use` holds it again. Returns true when the value was held and
    * no longer is; false, with nothing changed, when this scope does not hold the value, when the scope is closed,
-   * and for a display object or an asset lease, which leave by themselves when they end.
+   * and for a display object or an asset lease, which leave by themselves when they end. Use it for values whose
+   * end the scope cannot see; a clock subscription or a tween needs no call, as it leaves when it is retired.
    */
   public forget(value: ScopeValue): boolean {
     if (this.#currentState === "closed") return false;
