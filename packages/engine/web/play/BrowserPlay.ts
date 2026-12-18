@@ -1033,8 +1033,15 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
     lastLayerRevision = -1,
+    lastGeneration = -1,
     redraw = 0,
     shownRedraw = 0;
+  // The generation of the game's Host changes when it makes a lost context or device again: the frame shown before is
+  // gone then, and an on-demand game draws one, as the game's own loop does. A WebGPU canvas has no restored event.
+  const hostGeneration = (): number => {
+    const host = baseBrowser.host as { readonly getSessionStatus?: () => { readonly generation: number } };
+    return typeof host.getSessionStatus === 'function' ? host.getSessionStatus().generation : 0;
+  };
   const invalidate = (): void => {
     if (revision !== undefined) redraw++;
   };
@@ -1084,7 +1091,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         // A refusal or a late mutation must leave the request pending.
         const pending = redraw,
           next = revision?.revision,
-          nextLayer = baseBrowser.staticLayers?.revision ?? 0;
+          nextLayer = baseBrowser.staticLayers?.revision ?? 0,
+          nextGeneration = next === undefined ? -1 : hostGeneration();
         // Drawn as the game draws: a frame of too many images is left undrawn with a warning, not the game stopped.
         const submitted = baseBrowser.drawFrame(frame);
         if (onFrameTiming !== undefined) {
@@ -1096,6 +1104,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           lastFrame = frame;
           lastRevision = next;
           lastLayerRevision = nextLayer;
+          lastGeneration = nextGeneration;
           shownRedraw = pending;
         }
         return submitted;
@@ -1112,6 +1121,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           shouldRender: () =>
             lastRevision !== revision.revision ||
             lastLayerRevision !== (baseBrowser.staticLayers?.revision ?? 0) ||
+            lastGeneration !== hostGeneration() ||
             shownRedraw !== redraw ||
             lastFrame !== baseBrowser.frame
         }),
