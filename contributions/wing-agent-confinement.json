@@ -5,6 +5,10 @@
     {
       "path": "Wing/tests/agent-confinement.test.mjs",
       "originRole": "First-party Wing. Whole command lines and version-gate controls for Claude Code sessions with file tools, run against the stand-in agent. Flags and settings checked against the public Claude Code documentation (code.claude.com/docs: permissions, settings, cli-reference, tools-reference; read 2026-12-18) and the --help of Claude Code 2.1.347. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/wing-agent-confinement-20261218.json",
+      "originRole": "First-party Wing verification record. Claude Code 2.1.347 started through Wing's tryRunLocalAgentCli with the command lines before and after the change, in a probe area of stand-in folders; written from the recorded command lines and event streams. Independently authored with AI assistance. Apache-2.0."
     }
   ]
 }
