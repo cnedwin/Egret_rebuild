@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Meshy, Tencent Hunyuan 3D and Hyper3D Rodin are asked as their documentation stood on 18 December 2026. The
-// stand-in services and the stand-in `meshy` tool keep what Wing sends and answer as the documents show; no request
-// reaches a real service and no credit is spent.
+// Meshy and Hyper3D Rodin are asked as their documentation stood on 18 December 2026; Tencent's ai3d documentation had
+// not changed what Wing sends since 6 December 2026, and provider-apis.test.mjs asks it. The stand-in services and the
+// stand-in `meshy` tool keep what Wing sends and answer as the documents show; no request reaches a real service and
+// no credit is spent.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
