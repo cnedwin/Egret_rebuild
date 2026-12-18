@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing: MiniMax voices on its Chinese platform and Tripo's P series",
+    "body": "Lines voiced through MiniMax's Chinese platform now take the voice their description fits, as on its international platform, instead of one voice for every line. Wing's 3D settings offer Tripo's P series for games, P2 (native quads for real-time games) and P1 (the fewest faces, for mobile games), beside v3.1, which stays the default, and v3.0. Tripo keeps a task's files for 7 days: a task taken up again after they expired is told so at once, instead of being reported as finished without a model. Checked against MiniMax's and Tripo's documentation of 18 December 2026."
+  },
+  "zh": {
+    "title": "Wing：MiniMax 中国站按描述选音色，并提供 Tripo P 系列模型",
+    "body": "通过 MiniMax 中国站配音的台词，现在和国际站一样按描述选合适的音色，不再所有台词共用一个音色。Wing 的 3D 设置新增 Tripo 面向游戏的 P 系列：P2（原生四边面，适合实时渲染的游戏）和 P1（面数最少，适合手游）；默认仍是 v3.1，也可以选 v3.0。Tripo 只保留任务文件 7 天：文件过期后再取回原任务，Wing 会立即说明已过期，不再报告任务完成却没有模型。依据 MiniMax 和 Tripo 2026 年 12 月 18 日的文档。"
+  }
+}
