@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**[EGS 0.4.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.3)** · [Install the CLI and client](release/README.md)
+**[EGS 0.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.0)** · [Install the CLI and client](release/README.md)
 
-EGS 0.4.3 adds optional Sign in with Apple and StoreKit verification. RSDK clients import `createAppleGameCloud` from `@egret/egs-client/cloud-native`. Enable `apple-services` separately in the [example lobby](examples/lobby/README.md). The default CLI and existing rooms need no Apple credentials.
+EGS 0.5.0 hardens admission and room storage. Gateways verify the credentials they issue before reading the database, and a socket takes a connection only after its credential verifies. Each seat has its own command credit, so one fast connection cannot push other players out. Room writes, admission and node upkeep use separate PostgreSQL sessions. With the current `worker.mjs`, a rule that throws on a player command refuses it with `RULES_FAILED` instead of suspending the room. The protocol and database schema are unchanged. Read the [upgrade notes](release/README.md) before replacing 0.4 nodes.
 
 [Design a branching game](docs/quest.md) offline or with an author model, then try it with 2–16 seats in Wing. Run a configurable buzzer quiz, cooperative dribble or the turn-based Firefly Relay with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
@@ -59,4 +59,4 @@ The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps a
 - Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
 - The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.
 
-EGS 0.4.3 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.
+EGS 0.5.0 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.
