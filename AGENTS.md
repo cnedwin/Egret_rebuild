@@ -81,6 +81,8 @@ A change that readers should hear of adds its changelog entry as a file, `change
 
 The published packages follow the [version and deprecation policy](knowledge-base/en/docs/version-and-deprecation-policy.md). A public entry, name or member is removed only after the base of the change marks it `@deprecated Since X.Y.Z.` with its replacement, and a changelog entry lists the deprecation under `deprecated` and the removal under `removed`. `node tools/check-api-compatibility.mjs` compares the built declarations with the base and refuses anything else; it runs in verify, the push hook and incremental feedback. Never deprecate and remove in one change.
 
+A public name that a change adds, or whose default it changes and lists under `changed`, is named by a guide card or `llms.txt`, or listed with a one-line reason in `guide/api-name-waivers.json`; `node tools/check-agent-names.mjs` checks it, and the tests run it.
+
 Before every GitHub push, review source attribution, public content, both language editions and critical English comments, then complete the committed push checks. The full integrated merge gate retains code/type/package boundaries, headless behavior and knowledge-base checks. Neither command launches a browser or certifies translation meaning. See the current delivery tiers in the engineering plan.
 
 After cloning, contributors and CI must enable the same push hook with `git config --local core.hooksPath .githooks`. Fix failures instead of bypassing the hook. See the [bilingual policy](knowledge-base/en/docs/bilingual-documentation-and-prepush-checks.md) and [layout policy](knowledge-base/en/docs/documentation-layout.md).
