@@ -454,3 +454,69 @@ test('SQC14 late-started and completed handlers keep event/source/tick identity 
     await f.close();
   }
 });
+test('SQC15 an infinite loop passes 10^6 and 2 * 10^6 plays in ordinary ticks while one transition stays bounded', async () => {
+  const codes = [];
+  // Two frames of 2^-20 s: a play lasts 2^-19 s, and every time below is exact.
+  const f = await scene({ durations: [2 ** -20, 2 ** -20], onDiagnostic: d => codes.push(d.code) });
+  try {
+    const play = 2 ** -19;
+    const loop = f.controller({ totalPlays: 'infinite' });
+    f.engine.advanceTime(0);
+    loop.start();
+    // Each tick of 0.75 s crosses 393,216 plays and lands a quarter play past a boundary.
+    let clock = 0;
+    for (let n = 1; n <= 6; n++) {
+      clock = n * 0.75 + 2 ** -21;
+      f.engine.advanceTime(clock);
+      assert.deepEqual(summary(loop), [clock, n * 393_216, 2 ** -21, 0, 'running']);
+    }
+    assert.ok(loop.getStatus().playIndex > 2_000_000);
+    // Markers beyond both counts arrive in order with their usual fields.
+    const seen = [];
+    const marked = f.controller(
+      {
+        totalPlays: 'infinite',
+        markers: [{ id: 'mid', timeSeconds: 2 ** -20 }],
+        onEvent(e) {
+          seen.push(e);
+        }
+      },
+      f.target()
+    );
+    marked.start();
+    for (const first of [999_999, 1_999_999]) {
+      marked.seek({ timeSeconds: first * play });
+      clock += 4 * play;
+      f.engine.advanceTime(clock);
+      assert.deepEqual(summary(marked), [(first + 4) * play, first + 4, 0, 0, 'running']);
+    }
+    assert.deepEqual(
+      seen.map(e => [e.kind, e.id, e.playIndex, e.timelineSeconds, e.positionSeconds, e.source, e.sequence]),
+      [999_999, 1_000_000, 1_000_001, 1_000_002, 1_999_999, 2_000_000, 2_000_001, 2_000_002].map((k, i) => [
+        'marker',
+        'mid',
+        k,
+        (k + 0.5) * play,
+        2 ** -20,
+        'clock',
+        i + 1
+      ])
+    );
+    marked.stop();
+    // One transition still crosses fewer than 10^6 plays: at rate 16 a tick of 0.25 s would cross 2,097,152.
+    const before = summary(loop);
+    loop.setRate(16);
+    f.engine.advanceTime((clock += 0.25));
+    assert.equal(loop.getStatus().lastIssue.code, 'ANIMATION_TIME_LIMIT');
+    assert.deepEqual(summary(loop), before);
+    // A seek resets the clock baseline, so the next ordinary tick is short again; a seek back is accepted too.
+    loop.seek({ timeSeconds: before[0] });
+    f.engine.advanceTime((clock += 2 ** -15));
+    assert.deepEqual(summary(loop), [before[0] + 2 ** -11, before[1] + 256, 2 ** -21, 0, 'running']);
+    loop.seek({ timeSeconds: 0 });
+    assert.deepEqual(summary(loop), [0, 0, 0, 0, 'running']);
+    assert.deepEqual(codes, ['ANIMATION_TIME_LIMIT']);
+  } finally {
+    await f.close();
+  }
+});

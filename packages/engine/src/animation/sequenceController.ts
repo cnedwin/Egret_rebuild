@@ -306,7 +306,8 @@ function appendEvents(
     candidate.elapsed,
     to,
     { includeStart, includeComplete },
-    1024 - candidate.events.length
+    1024 - candidate.events.length,
+    candidate.play
   );
   if (!Number.isSafeInteger(record.eventCount + candidate.events.length + events.length))
     throw new EgretError('ANIMATION_EVENT_SEQUENCE_LIMIT');
@@ -328,7 +329,7 @@ function move(
   source: SequenceEventSource,
   replay: boolean
 ): void {
-  const position = locatePosition(record.duration, record.totalPlays, to);
+  const position = locatePosition(record.duration, record.totalPlays, to, candidate.play);
   if (replay) appendEvents(record, candidate, to, source);
   candidate.elapsed = to;
   candidate.position = clipPosition(record, position);
