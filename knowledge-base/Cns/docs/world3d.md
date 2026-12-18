@@ -499,7 +499,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 `parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。
 
-`renderer.viewport = [x, y, width, height]`（0 到 1，原点在左下角）把绘制限制在输出的一部分，`renderer.autoClear = false` 保留之前的视图已绘制的内容。两者配合，在一帧内多次调用 `render()` 即可实现分屏、小地图和画中画。
+`renderer.viewport = [x, y, width, height]`（0 到 1，原点在左下角）把绘制限制在输出的一部分，`renderer.autoClear = false` 保留之前的视图已绘制的内容。两者配合，在一帧内多次调用 `render()` 即可实现分屏、小地图和画中画。要让两个后端画面一致，请让矩形保持在输出之内。矩形超出边缘时，WebGL2 会裁剪：可见部分保持整个矩形给出的比例和位置。WebGPU 只能在目标之内绘制，因此会把矩形移回目标内，并收窄到剩余的空间，画面因而移动和压缩；完全在输出之外的矩形会被压进最后一行或一列像素，而不是什么都不画。7.3 不让 WebGPU 像 WebGL2 一样裁剪，因为后期处理的合成和屏幕空间通道都要随之修改。
 
 `scene.clippingPlanes` 保存最多四个世界空间平面，格式为 `[nx, ny, nz, d]`；位于负侧的片元不绘制，可用于剖面和水面反射。`scene.overrideMaterial` 让所有网格都用同一个材质绘制。
 

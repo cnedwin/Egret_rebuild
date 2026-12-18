@@ -56,12 +56,12 @@ const DIFFERENCES = [
   {
     scene: 'view-partly-outside',
     field: 'rect',
-    reason: 'P2 (#78): WebGL2 clips a view rectangle at the edge of the output, WebGPU moves or squeezes it inside'
+    reason: 'P2 (#78), documented for 7.3: WebGL2 clips a view rectangle at the edge of the output, WebGPU moves or squeezes it inside'
   },
   {
     scene: 'view-outside',
     field: 'rect',
-    reason: 'P2 (#78): WebGL2 draws nothing visible for a view rectangle outside the output, WebGPU squeezes it into the edge column'
+    reason: 'P2 (#78), documented for 7.3: WebGL2 draws nothing visible for a view rectangle outside the output, WebGPU squeezes it into the edge column'
   }
 ];
 
