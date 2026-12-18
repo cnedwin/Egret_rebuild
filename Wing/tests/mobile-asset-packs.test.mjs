@@ -9,6 +9,10 @@ import { mobileCli } from '../server/mobile-cli.mjs';
 import { publishIosEvidence } from '../server/mobile/ios-evidence.mjs';
 import { buildRsdkIos } from '../server/rsdk-ios.mjs';
 import { iosInputs, releaseProject } from '../server/rsdk-project.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const root = path.resolve(import.meta.dirname, '../..');
 const input = 'native/ios/asset-packs.json';

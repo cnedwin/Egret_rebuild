@@ -11,6 +11,10 @@ import { once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { serveRangedFile, serveStaticFile } from '../server/workbench/http.mjs';
 import { generateSound } from '../server/workbench/sound-operation.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 test('sounds in one physical project share a journal worker while their providers overlap', {
   timeout: 30000

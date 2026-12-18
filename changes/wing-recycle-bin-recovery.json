@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing's recycle bin can be recovered at every step",
+    "body": "Wing records each step of a delete and a restore in the entry's `trash.json` before taking it, and finishes or undoes what a stopped process left when the server starts and before every operation of the bin. A project with a file another program holds open is no longer half copied and half removed: the delete is refused and nothing changes. When the bin is on another drive, the project is copied in a worker thread and checked file by file before the original is removed, and a copy that fails puts the project back. Entries whose record was lost are listed again, and listing the bin no longer empties old entries: a daily pass does, at the earliest a day after it first found them expired."
+  },
+  "zh": {
+    "title": "Wing 回收站的每一步都可以恢复",
+    "body": "Wing 在执行删除和恢复的每一步之前，先把该步写入条目的 `trash.json`；服务启动时以及回收站每次操作之前，都会完成或撤销中断进程留下的步骤。项目中有文件被其他程序占用时，不再出现复制一半、删除一半的情况：删除会被拒绝，并且不做任何改动。回收站在另一个磁盘上时，项目在工作线程中复制，逐个文件核对之后才删除原目录；复制失败时项目放回原处。丢失记录的条目会重新列出；列出回收站不再清空旧条目，改由每天一次的整理完成，而且最早要在首次发现过期一天之后。"
+  }
+}

@@ -12,6 +12,10 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GUIDE_TOOLS, packEngineKnowledge } from '../server/engine-knowledge.mjs';
 import { WING_MCP_TOOLS, createMcpDispatcher, engineGuideDir, loadEngineGuide } from '../server/mcp-server.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const SERVER = fileURLToPath(new URL('../server/mcp-server.mjs', import.meta.url));
 const CHECKOUT = path.resolve(path.dirname(SERVER), '..', '..');

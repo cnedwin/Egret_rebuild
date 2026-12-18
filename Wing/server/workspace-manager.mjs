@@ -19,9 +19,11 @@ import {
   snapshotBytes
 } from './workspace/input.mjs';
 import { forkIntent, rememberBackup } from './workspace/ownership.mjs';
+import { RecycleBin, TRASH_DAYS } from './workspace/recycle-bin.mjs';
 import { workspaceRequest } from './workbench/lifecycle.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_FILE } from './game-design.mjs';
 import { getUserWingHome } from './memory-engine.mjs';
+import { readJsonChecked, writeJsonDurable, writeFileDurable } from './durable-file.mjs';
 import { upgradeProjectToModularTs } from './ts-modular.mjs';
 
 /**
@@ -99,18 +101,35 @@ function regularManifest(file) {
   return true;
 }
 
-function readJsonSafe(filePath, fallback) {
-  try {
-    if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {}
-  return structuredClone(fallback);
+/**
+ * Replaces a JSON file of a project (its manifest, slots, tuning) whole and flushed, through the durable-file helper.
+ * No `.bak` is kept beside it: a project has its own snapshots and history, and a new file in a game's folder would
+ * travel with its sources, snapshots and versions.
+ */
+export function writeJsonAtomic(filePath, data) {
+  writeJsonDurable(filePath, data, { keepPrevious: false });
 }
 
-export function writeJsonAtomic(filePath, data) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, filePath);
+/** The id a project's manifest names, or null when there is none or it cannot be read. Never writes. */
+function manifestId(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'))?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** What `workspace.json` must be to be used: an object whose known fields have their types. */
+function validConfig(value) {
+  return (
+    isRecord(value) &&
+    (value.userWorkspaceRoot === undefined ||
+      (typeof value.userWorkspaceRoot === 'string' && !!value.userWorkspaceRoot)) &&
+    (value.externalProjects === undefined || Array.isArray(value.externalProjects)) &&
+    (value.recentProjectIds === undefined || Array.isArray(value.recentProjectIds))
+  );
 }
 
 /**
@@ -122,24 +141,7 @@ export const COPY_LEAVES_OUT = excluded;
 export { copyDirRecursiveSync, snapshotBytes };
 
 /** How long a deleted project waits in the recycle bin before it is emptied. */
-export const TRASH_DAYS = 30;
-
-/**
- * Moves a folder, snapshots and all. A move to another drive cannot be a rename: the folder is copied, then the
- * original removed; a folder another program still holds open on Windows gets a few tries.
- */
-function moveDirSync(from, to) {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  if (fs.existsSync(to)) throw new Error(`目标位置已经有文件夹：${to}`);
-  try {
-    fs.renameSync(from, to);
-    return;
-  } catch (error) {
-    if (!['EXDEV', 'EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error;
-  }
-  fs.cpSync(from, to, { recursive: true });
-  fs.rmSync(from, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-}
+export { TRASH_DAYS };
 
 function slugifyId(prefix = 'wing-proj') {
   const clean =
@@ -195,6 +197,7 @@ export function projectKey(project) {
 export class WorkspaceManager {
   #files = workspaceFiles;
   #pendingCopies = new Map();
+  #bin;
 
   get busy() {
     return this.#files.busy || this.#pendingCopies.size > 0;
@@ -276,33 +279,61 @@ export class WorkspaceManager {
     this.homeDir = getUserWingHome(homeDir);
     this.configFile = path.join(this.homeDir, 'workspace.json');
 
-    const defaultProjectsRoot = path.join(this.homeDir, 'projects');
-    const cfg = readJsonSafe(this.configFile, {
+    // A file that cannot be read is kept aside, or replaced by its previous generation, and reported; it is never
+    // overwritten with defaults. The defaults are written only when there is no usable file.
+    const cfg = this.#updateConfig(current => current);
+    fs.mkdirSync(cfg.userWorkspaceRoot, { recursive: true });
+    this.#bin = new RecycleBin({
+      root: path.join(this.homeDir, 'trash'),
+      workspaceRoot: () => this.getUserWorkspaceRoot(),
+      occupied: id => !!this.resolveProject(id) && !this.isOfficialTemplate(id),
+      updateConfig: change => this.#updateConfig(change)
+    });
+  }
+
+  #configDefaults() {
+    return {
       schemaVersion: 1,
-      userWorkspaceRoot: defaultProjectsRoot,
+      userWorkspaceRoot: path.join(this.homeDir, 'projects'),
       externalProjects: [], // [{ id, path, addedAt }]
       recentProjectIds: []
-    });
-    if (!cfg.userWorkspaceRoot) cfg.userWorkspaceRoot = defaultProjectsRoot;
+    };
+  }
+
+  #complete(cfg) {
+    if (!cfg.userWorkspaceRoot) cfg.userWorkspaceRoot = path.join(this.homeDir, 'projects');
     if (!Array.isArray(cfg.externalProjects)) cfg.externalProjects = [];
     if (!Array.isArray(cfg.recentProjectIds)) cfg.recentProjectIds = [];
-    fs.mkdirSync(cfg.userWorkspaceRoot, { recursive: true });
-    writeJsonAtomic(this.configFile, cfg);
+    return cfg;
   }
 
   getConfig() {
-    const defaultProjectsRoot = path.join(this.homeDir, 'projects');
-    return readJsonSafe(this.configFile, {
-      schemaVersion: 1,
-      userWorkspaceRoot: defaultProjectsRoot,
-      externalProjects: [],
-      recentProjectIds: []
-    });
+    return this.#complete(
+      readJsonChecked(this.configFile, { fallback: this.#configDefaults(), validate: validConfig }).value
+    );
   }
 
-  saveConfig(next) {
-    writeJsonAtomic(this.configFile, next);
+  /** Writes `workspace.json`; with `expected`, only while the file still holds those bytes (`FILE_CHANGED` if not). */
+  saveConfig(next, { expected } = {}) {
+    writeJsonDurable(this.configFile, next, { validate: validConfig, expected });
     return next;
+  }
+
+  /**
+   * Changes `workspace.json` from what it holds now. When the server and the MCP process both change it, neither
+   * change is lost: a write that finds the file changed since its read reads again and applies `change` anew.
+   */
+  #updateConfig(change) {
+    for (let attempt = 1; ; attempt++) {
+      const read = readJsonChecked(this.configFile, { fallback: this.#configDefaults(), validate: validConfig });
+      const cfg = this.#complete(read.value);
+      const next = change(cfg) ?? cfg;
+      try {
+        return this.saveConfig(next, { expected: read.bytes });
+      } catch (error) {
+        if (error?.code !== 'FILE_CHANGED' || attempt >= 3) throw error;
+      }
+    }
   }
 
   getUserWorkspaceRoot() {
@@ -315,9 +346,9 @@ export class WorkspaceManager {
     const resolved = path.resolve(String(targetDir || '').trim());
     if (!resolved) throw new Error('工作区目录路径不能为空');
     fs.mkdirSync(resolved, { recursive: true });
-    const cfg = this.getConfig();
-    cfg.userWorkspaceRoot = resolved;
-    this.saveConfig(cfg);
+    this.#updateConfig(cfg => {
+      cfg.userWorkspaceRoot = resolved;
+    });
     return {
       userWorkspaceRoot: resolved,
       catalog: this.listCatalog()
@@ -383,7 +414,7 @@ export class WorkspaceManager {
   requireProject(projectId) {
     // Match the manifest ID exactly even when the filesystem ignores case.
     const info = this.resolveProject(projectId, regularManifest);
-    if (!info || readJsonSafe(path.join(info.dir, 'wing.project.json'), null)?.id !== projectId) {
+    if (!info || manifestId(info.dir) !== projectId) {
       throw new Error(`未找到工程: ${projectId}`);
     }
     return info;
@@ -440,11 +471,32 @@ export class WorkspaceManager {
     };
   }
 
+  /**
+   * The creator's projects and the official templates. A project whose `wing.project.json` cannot be read or parsed is
+   * not hidden: it is listed in `damagedProjects` with its folder and the reason, for the creator to repair or restore.
+   */
   listCatalog() {
     const cfg = this.getConfig();
     const seen = new Set();
     const userProjects = [];
     const templates = [];
+    const damagedProjects = [];
+    const damaged = (id, dir, storageSource, error) =>
+      damagedProjects.push({
+        id,
+        diskPath: dir,
+        storageSource,
+        damaged: true,
+        problem: String(error?.message || error)
+      });
+    // A folder Wing would list, as a project or as a damaged one; a link or a special file is still never listed.
+    const listable = dir => {
+      try {
+        return hasLocalManifest(dir, regularManifest);
+      } catch {
+        return false;
+      }
+    };
 
     // 1. External projects on arbitrary disk drives
     for (const ext of cfg.externalProjects) {
@@ -456,7 +508,9 @@ export class WorkspaceManager {
             seen.add(item.id);
             userProjects.push(item);
           }
-        } catch {}
+        } catch (error) {
+          damaged(ext.id, path.resolve(ext.path), 'external', error);
+        }
       }
     }
 
@@ -464,15 +518,16 @@ export class WorkspaceManager {
     if (fs.existsSync(cfg.userWorkspaceRoot)) {
       for (const name of fs.readdirSync(cfg.userWorkspaceRoot)) {
         const dir = path.join(cfg.userWorkspaceRoot, name);
+        if (!listable(dir)) continue;
         try {
-          if (hasLocalManifest(dir, regularManifest)) {
-            const item = this.decorateMeta(path.resolve(dir), 'workspace', false);
-            if (!seen.has(item.id)) {
-              seen.add(item.id);
-              userProjects.push(item);
-            }
+          const item = this.decorateMeta(path.resolve(dir), 'workspace', false);
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            userProjects.push(item);
           }
-        } catch {}
+        } catch (error) {
+          damaged(name, path.resolve(dir), 'workspace', error);
+        }
       }
     }
 
@@ -480,21 +535,22 @@ export class WorkspaceManager {
     if (fs.existsSync(this.templatesRoot)) {
       for (const name of fs.readdirSync(this.templatesRoot)) {
         const dir = path.join(this.templatesRoot, name);
+        if (!listable(dir)) continue;
+        const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(name);
         try {
-          if (hasLocalManifest(dir, regularManifest)) {
-            const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(name);
-            const item = this.decorateMeta(
-              path.resolve(dir),
-              isOfficial ? 'template' : 'workspace',
-              isOfficial && this.protectTemplates
-            );
-            if (!seen.has(item.id)) {
-              seen.add(item.id);
-              if (isOfficial) templates.push(item);
-              else userProjects.push(item);
-            }
+          const item = this.decorateMeta(
+            path.resolve(dir),
+            isOfficial ? 'template' : 'workspace',
+            isOfficial && this.protectTemplates
+          );
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            if (isOfficial) templates.push(item);
+            else userProjects.push(item);
           }
-        } catch {}
+        } catch (error) {
+          damaged(name, path.resolve(dir), isOfficial ? 'template' : 'workspace', error);
+        }
       }
     }
 
@@ -505,7 +561,8 @@ export class WorkspaceManager {
       userWorkspaceRoot: cfg.userWorkspaceRoot,
       userProjects,
       templates,
-      allProjects: [...userProjects, ...templates]
+      allProjects: [...userProjects, ...templates],
+      damagedProjects
     };
   }
 
@@ -565,12 +622,12 @@ export class WorkspaceManager {
     const newId = nextMeta.id;
     // If forked into an arbitrary external folder outside userWorkspaceRoot, register it!
     if (path.resolve(parentRoot) !== path.resolve(this.getUserWorkspaceRoot())) {
-      const cfg = this.getConfig();
-      cfg.externalProjects = [
-        { id: newId, path: destDir, addedAt: nextMeta.createdAt },
-        ...cfg.externalProjects.filter(e => e.id !== newId)
-      ];
-      this.saveConfig(cfg);
+      this.#updateConfig(cfg => {
+        cfg.externalProjects = [
+          { id: newId, path: destDir, addedAt: nextMeta.createdAt },
+          ...cfg.externalProjects.filter(e => e.id !== newId)
+        ];
+      });
     }
 
     return this.decorateMeta(destDir, external ? 'external' : 'workspace', false);
@@ -674,7 +731,9 @@ export class WorkspaceManager {
    * Takes a project out of the creator's list. Nothing is destroyed: a project in the workspace moves, with its
    * snapshots, to Wing's recycle bin (`<home>/trash`), from which it can be restored for `TRASH_DAYS` days; a project
    * opened from elsewhere on disk is only taken off the list, its folder left where it is. Returns the catalog and the
-   * bin's entry.
+   * bin's entry. When the bin is on another volume, the project is copied there in a worker thread and the result
+   * also holds `transfer`, the promise of the catalog and the entry once the copy is whole; until then the bin lists
+   * the entry as `moving`. Refused with nothing changed when a file of the project is in use.
    */
   deleteUserProject(projectId) {
     if (OFFICIAL_TEMPLATE_IDS.includes(projectId) && this.isOfficialTemplate(projectId)) {
@@ -686,104 +745,70 @@ export class WorkspaceManager {
     try {
       title = JSON.parse(fs.readFileSync(path.join(info.dir, 'wing.project.json'), 'utf8')).title || projectId;
     } catch {}
-
-    const cfg = this.getConfig();
-    const wasExternal = cfg.externalProjects.some(e => e.id === projectId);
-    const entryId = `${new Date().toISOString().replace(/[:.]/g, '-')}--${projectId}`;
-    const entryDir = path.join(this.trashRoot(), entryId);
-    fs.mkdirSync(entryDir, { recursive: true });
-    const entry = {
-      entryId,
-      id: projectId,
-      title,
-      deletedAt: new Date().toISOString(),
-      external: wasExternal,
-      path: info.dir
-    };
-    if (wasExternal) {
-      cfg.externalProjects = cfg.externalProjects.filter(e => e.id !== projectId);
-      this.saveConfig(cfg);
-    } else {
-      moveDirSync(info.dir, path.join(entryDir, 'project'));
+    const project = { id: projectId, title, dir: info.dir };
+    const external = this.getConfig().externalProjects.some(e => e.id === projectId);
+    const { entry, transfer } = external ? this.#bin.trashExternal(project) : this.#bin.trashProject(project);
+    const result = { catalog: this.listCatalog(), trashed: entry };
+    if (transfer) {
+      result.transfer = transfer.then(trashed => ({ catalog: this.listCatalog(), trashed }));
+      result.transfer.catch(() => {});
     }
-    writeJsonAtomic(path.join(entryDir, 'trash.json'), entry);
-    return { catalog: this.listCatalog(), trashed: entry };
+    return result;
   }
 
   trashRoot() {
     return path.join(this.homeDir, 'trash');
   }
 
-  /** What the recycle bin holds, newest first. Entries older than `TRASH_DAYS` days are emptied as it is read. */
+  /**
+   * What the recycle bin holds, newest first. Each entry has a `state`: `trashed`, `moving` or `restoring` while a
+   * project is on its way, or `lost` when its files are gone. Listing removes nothing.
+   */
   listTrash() {
-    const root = this.trashRoot();
-    if (!fs.existsSync(root)) return [];
-    const items = [];
-    for (const name of fs.readdirSync(root)) {
-      const entry = readJsonSafe(path.join(root, name, 'trash.json'), null);
-      if (!entry?.entryId || entry.entryId !== name) continue;
-      const age = Date.now() - Date.parse(entry.deletedAt);
-      if (Number.isFinite(age) && age > TRASH_DAYS * 24 * 60 * 60 * 1000) {
-        fs.rmSync(path.join(root, name), { recursive: true, force: true });
-        continue;
-      }
-      items.push(entry);
-    }
-    return items.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+    return this.#bin.list();
   }
 
   /** The entry of the bin named `entryId`, or an error the creator can read. */
   trashEntry(entryId) {
-    if (typeof entryId !== 'string' || path.basename(entryId) !== entryId || entryId.startsWith('.')) {
-      throw new Error('回收站里没有这一项');
-    }
-    const entry = readJsonSafe(path.join(this.trashRoot(), entryId, 'trash.json'), null);
-    if (!entry || entry.entryId !== entryId) throw new Error('回收站里没有这一项');
-    return entry;
+    return this.#bin.entry(entryId).record;
   }
 
   /**
    * Puts a project back where it was: a workspace project into the workspace under its own name, an external one back
-   * on the list when its folder is still there. Refused when a project of the same name is there now.
+   * on the list when its folder is still there. Refused when a project of the same name is there now. As with
+   * `deleteUserProject`, a copy from another volume runs in a worker and the result holds its `transfer`.
    */
   restoreFromTrash(entryId) {
-    const entry = this.trashEntry(entryId);
-    const entryDir = path.join(this.trashRoot(), entryId);
-    if (this.resolveProject(entry.id) && !this.isOfficialTemplate(entry.id)) {
-      throw new Error(`已经有一个叫「${entry.id}」的项目，先把它改名或移走再恢复`);
+    const { entry, transfer } = this.#bin.restore(entryId);
+    const result = { catalog: this.listCatalog(), restored: entry };
+    if (transfer) {
+      result.transfer = transfer.then(restored => ({ catalog: this.listCatalog(), restored }));
+      result.transfer.catch(() => {});
     }
-    const cfg = this.getConfig();
-    if (entry.external) {
-      if (!fs.existsSync(path.join(entry.path, 'wing.project.json'))) {
-        throw new Error(`原来的文件夹已经不在了：${entry.path}`);
-      }
-      cfg.externalProjects = [
-        ...cfg.externalProjects.filter(e => e.id !== entry.id),
-        { id: entry.id, path: entry.path, addedAt: new Date().toISOString() }
-      ];
-      this.saveConfig(cfg);
-    } else {
-      moveDirSync(path.join(entryDir, 'project'), path.join(this.getUserWorkspaceRoot(), entry.id));
-    }
-    fs.rmSync(entryDir, { recursive: true, force: true });
-    return { catalog: this.listCatalog(), restored: entry };
+    return result;
   }
 
   /** Empties one entry of the bin for good. */
   purgeTrash(entryId) {
-    this.trashEntry(entryId);
-    fs.rmSync(path.join(this.trashRoot(), entryId), { recursive: true, force: true });
-    return this.listTrash();
+    return this.#bin.purge(entryId);
+  }
+
+  /** Finishes or undoes what a stopped process left in the recycle bin. */
+  recoverTrash() {
+    this.#bin.recover();
+  }
+
+  /** Empties the bin's entries older than `TRASH_DAYS` days, at the earliest a day after they were first seen so. */
+  expireTrash() {
+    this.#bin.expire();
   }
 
   /** Remembers the project the creator opened last, for Wing to open it again next time. */
   noteOpened(projectId) {
     if (!this.resolveProject(projectId)) return;
-    const cfg = this.getConfig();
-    const recent = Array.isArray(cfg.recentProjectIds) ? cfg.recentProjectIds : [];
-    if (recent[0] === projectId) return;
-    cfg.recentProjectIds = [projectId, ...recent.filter(id => id !== projectId)].slice(0, 10);
-    this.saveConfig(cfg);
+    this.#updateConfig(cfg => {
+      cfg.recentProjectIds = [projectId, ...cfg.recentProjectIds.filter(id => id !== projectId)].slice(0, 10);
+    });
   }
 
   /** The project opened last that is still there; null when none is. */
@@ -812,7 +837,7 @@ export class WorkspaceManager {
       // Avoid ID collision with official templates
       if (OFFICIAL_TEMPLATE_IDS.includes(meta.id)) {
         meta.id = slugifyId(meta.id);
-        fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(metaPath, meta);
       }
     } else {
       const folderName = path.basename(resolved);
@@ -831,22 +856,18 @@ export class WorkspaceManager {
         createdAt: now,
         updatedAt: now
       };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+      writeJsonAtomic(metaPath, meta);
       if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
-        fs.writeFileSync(
-          path.join(resolved, 'tuning.json'),
-          JSON.stringify({ parameters: [] }, null, 2) + '\n',
-          'utf8'
-        );
+        writeJsonAtomic(path.join(resolved, 'tuning.json'), { parameters: [] });
       }
       if (!fs.existsSync(path.join(resolved, 'slots.json'))) {
-        fs.writeFileSync(path.join(resolved, 'slots.json'), JSON.stringify({ slots: [] }, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(path.join(resolved, 'slots.json'), { slots: [] });
       }
       if (!fs.existsSync(path.join(resolved, 'game.mjs')) && !fs.existsSync(path.join(resolved, 'src', 'main.ts'))) {
-        fs.writeFileSync(
+        writeFileDurable(
           path.join(resolved, 'game.mjs'),
           `import { wingPlay } from '/runtime/wing-sdk.mjs';\nawait wingPlay({ width: 960, height: 540 }, async (wing, game) => {\n  wing.juice.banner('✨ 本地工程已挂载', '${folderName}', '#65DCD1', 2.2);\n});\n`,
-          'utf8'
+          { keepPrevious: false }
         );
       }
     }
@@ -857,12 +878,12 @@ export class WorkspaceManager {
       } catch {}
     }
 
-    const cfg = this.getConfig();
-    cfg.externalProjects = [
-      { id: meta.id, path: resolved, addedAt: new Date().toISOString() },
-      ...cfg.externalProjects.filter(e => e.id !== meta.id && path.resolve(e.path) !== resolved)
-    ];
-    this.saveConfig(cfg);
+    this.#updateConfig(cfg => {
+      cfg.externalProjects = [
+        { id: meta.id, path: resolved, addedAt: new Date().toISOString() },
+        ...cfg.externalProjects.filter(e => e.id !== meta.id && path.resolve(e.path) !== resolved)
+      ];
+    });
     return this.decorateMeta(resolved, 'external', false);
   }
 

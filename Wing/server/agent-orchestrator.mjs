@@ -10,7 +10,8 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { collectModularSrcFiles } from './memory-engine.mjs';
-import { projectKey } from './workspace-manager.mjs';
+import { projectKey, writeJsonAtomic } from './workspace-manager.mjs';
+import { writeFileDurable } from './durable-file.mjs';
 import { commitAgentEdit } from './project/agent-undo.mjs';
 import { projectBytes, projectJson, readProject } from './project/commit.mjs';
 import fs from 'node:fs';
@@ -1621,14 +1622,10 @@ export class AgentOrchestrator {
     // The game's own content tables; Wing adds none of its own.
     const tables = spec.tables && typeof spec.tables === 'object' && !Array.isArray(spec.tables) ? spec.tables : {};
 
-    fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify(projectMeta, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(spec.tuning, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(tables, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(
-      path.join(dir, 'layout.json'),
-      JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n',
-      'utf8'
-    );
+    writeJsonAtomic(path.join(dir, 'wing.project.json'), projectMeta);
+    writeJsonAtomic(path.join(dir, 'tuning.json'), spec.tuning);
+    writeJsonAtomic(path.join(dir, 'tables.json'), tables);
+    writeJsonAtomic(path.join(dir, 'layout.json'), { overrides: {}, props: [] });
     // Auto can bind one local lead. It never opts into the optional Spine
     // runtime, changes a running rig or replaces an approved reference.
     const automatic =
@@ -1717,10 +1714,10 @@ export class AgentOrchestrator {
         }
       }
     }
-    fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
+    writeJsonAtomic(path.join(dir, 'slots.json'), { slots });
     // An agent that wrote in its own folder left the modules and the entry; a game in one message becomes modules here.
     if (!studio) {
-      fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
+      writeFileDurable(path.join(dir, 'game.mjs'), spec.gameMjs, { keepPrevious: false });
       upgradeProjectToModularTs(dir, projectMeta);
     }
 
@@ -2526,7 +2523,7 @@ export class AgentOrchestrator {
         const target = (now.slots || []).find(entry => entry.id === slot.id);
         if (!target) continue;
         Object.assign(target, { url: made.url, lastProvider: made.provider });
-        fs.writeFileSync(slotsFile, JSON.stringify(now, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(slotsFile, now);
         tried.push({ id: slot.id, url: made.url });
         onSlot(target);
       } catch (error) {
@@ -2615,7 +2612,7 @@ export class AgentOrchestrator {
       } catch {}
       this.studioDirs.delete(studio.studioId);
     } else {
-      fs.writeFileSync(path.join(dir, 'game.mjs'), spec.gameMjs, 'utf8');
+      writeFileDurable(path.join(dir, 'game.mjs'), spec.gameMjs, { keepPrevious: false });
       declared = await drawnSlots(spec.slots, dir, projectId);
     }
     const code = studio ? spec.code : spec.gameMjs;
@@ -2641,11 +2638,12 @@ export class AgentOrchestrator {
       revision: nextRev,
       updatedAt: new Date().toISOString()
     };
-    fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(tables, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n', 'utf8');
-    fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify({ overrides: {}, props: [] }, null, 2) + '\n');
-    fs.writeFileSync(metaPath, JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
+    // Each file is replaced whole; the manifest, which holds the revision, comes last.
+    writeJsonAtomic(path.join(dir, 'tuning.json'), tuningDoc);
+    writeJsonAtomic(path.join(dir, 'tables.json'), tables);
+    writeJsonAtomic(path.join(dir, 'slots.json'), { slots });
+    writeJsonAtomic(path.join(dir, 'layout.json'), { overrides: {}, props: [] });
+    writeJsonAtomic(metaPath, nextMeta);
     if (!studio) upgradeProjectToModularTs(dir, nextMeta);
 
     this.memory.saveRevisionSnapshot(projectId, {
@@ -2784,8 +2782,8 @@ export class AgentOrchestrator {
     }
 
     const { tuningDoc: guardedTuning } = this.memory.enforcePinsOnTuning(projectId, currentTuning);
-    fs.writeFileSync(codePath, healedCode, 'utf8');
-    fs.writeFileSync(tuningPath, JSON.stringify(guardedTuning, null, 2) + '\n', 'utf8');
+    writeFileDurable(codePath, healedCode, { keepPrevious: false });
+    writeJsonAtomic(tuningPath, guardedTuning);
 
     const assistantMsg = this.memory.appendChatMessage(projectId, {
       role: 'assistant',

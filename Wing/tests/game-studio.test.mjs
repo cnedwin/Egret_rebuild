@@ -90,6 +90,10 @@ import {
   studioProjectLine,
   wantsRig
 } from '../server/studio-replies.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+const wingHome = isolateWingHome();
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
@@ -155,7 +159,9 @@ function studioAgent(t, name, env = {}) {
 
 /** A workbench with its own home, the given AI settings and a copy of catch-the-moon. */
 async function startWing(t, providers) {
-  const home = tempDir(t, 'studio-home');
+  // Inside the file's own Wing home, so that records a closed workbench still finishes writing go with it at the end.
+  const home = fs.mkdtempSync(path.join(wingHome, 'studio-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const previousHome = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = home;
   if (providers) fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify(providers));
@@ -166,6 +172,8 @@ async function startWing(t, providers) {
     await app.close();
     if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
     else process.env.EGRET_WING_HOME = previousHome;
+    // Removed again once the workbench is closed: what it wrote while closing goes with it.
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const call = async (route, body) => {
     const res = await fetch(app.url + route, {

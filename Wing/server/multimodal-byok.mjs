@@ -24,6 +24,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
+import { readJsonChecked, writeJsonDurable } from './durable-file.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
@@ -759,58 +760,71 @@ function isReasoningNoTempModel(modelId = '') {
   return /^(o1|o3|o4|gpt-5|gpt-6|deepseek-reasoner|qwq)/i.test(String(modelId).trim());
 }
 
+/** What the key file holds for a provider: its own entry, or the one under `providers` of an older layout. */
+const savedProvider = (saved, id) => saved[id] || saved.providers?.[id] || {};
+
 export class MultimodalByokHub {
   constructor(homeDir) {
     this.configPath = path.join(getUserWingHome(homeDir), 'providers.local.json');
   }
 
-  loadRawConfig() {
-    try {
-      const saved = fs.existsSync(this.configPath) ? JSON.parse(fs.readFileSync(this.configPath, 'utf8')) : {};
-      const merged = {
-        byokMode: saved.byokMode || DEFAULT_PROVIDERS.byokMode,
-        preferredBrain: saved.preferredBrain || DEFAULT_PROVIDERS.preferredBrain,
-        preferredCli: saved.preferredCli || DEFAULT_PROVIDERS.preferredCli,
-        customCliPaths:
-          saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
-        preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
-        preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
-        preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
-        // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
-        // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
-        // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
-        studio: saved.studio !== false,
-        ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
-        ...(Number.isInteger(saved.studioAutoplaySeconds)
-          ? { studioAutoplaySeconds: saved.studioAutoplaySeconds }
-          : {}),
-        ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
-        // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
-        // passes Codex on Windows (`auto` passes none).
-        ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
-        ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
-        // The model and effort of each phase, as AI Center saved them (`agentChoice`).
-        ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {}),
-        // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
-        ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
-          ? { studioConsistencyReview: saved.studioConsistencyReview }
-          : {})
-      };
+  /**
+   * What the key file holds, `{}` when there is none. A file that cannot be parsed is kept aside under a `.corrupt-`
+   * name and reported, never read as the defaults that the next save would write over the creator's keys; a read that
+   * keeps failing is an error.
+   */
+  #readSaved() {
+    return readJsonChecked(this.configPath, {
+      fallback: {},
+      validate: value => !!value && typeof value === 'object' && !Array.isArray(value)
+    }).value;
+  }
 
-      for (const spec of PROVIDER_CATALOG) {
-        const savedEntry = saved[spec.id] || saved.providers?.[spec.id] || {};
-        const defEntry = DEFAULT_PROVIDERS[spec.id];
-        merged[spec.id] = withoutRetiredSettings(spec.id, {
-          ...defEntry,
-          ...savedEntry,
-          baseUrl: String(savedEntry.baseUrl || defEntry.baseUrl).trim(),
-          apiKey: savedEntry.apiKey || getEnvApiKey(spec) || ''
-        });
-      }
-      return merged;
-    } catch {
-      return structuredClone(DEFAULT_PROVIDERS);
+  /**
+   * The settings in use: what the key file holds over the defaults. A provider with no saved key uses the key of its
+   * environment variable (`envVar`), read each time and never saved.
+   */
+  loadRawConfig() {
+    const saved = this.#readSaved();
+    const merged = {
+      byokMode: saved.byokMode || DEFAULT_PROVIDERS.byokMode,
+      preferredBrain: saved.preferredBrain || DEFAULT_PROVIDERS.preferredBrain,
+      preferredCli: saved.preferredCli || DEFAULT_PROVIDERS.preferredCli,
+      customCliPaths:
+        saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
+      preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
+      preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
+      preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
+      // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
+      // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
+      // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
+      studio: saved.studio !== false,
+      ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
+      ...(Number.isInteger(saved.studioAutoplaySeconds) ? { studioAutoplaySeconds: saved.studioAutoplaySeconds } : {}),
+      ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
+      // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
+      // passes Codex on Windows (`auto` passes none).
+      ...(Number.isInteger(saved.studioStallMinutes) ? { studioStallMinutes: saved.studioStallMinutes } : {}),
+      ...(CODEX_SANDBOX_MODES.includes(saved.codexSandbox) ? { codexSandbox: saved.codexSandbox } : {}),
+      // The model and effort of each phase, as AI Center saved them (`agentChoice`).
+      ...(saved.studioAgents && typeof saved.studioAgents === 'object' ? { studioAgents: saved.studioAgents } : {}),
+      // Whether a reviewer reads a whole game's documents, data and tests against its code (`game-quality.mjs`).
+      ...(CONSISTENCY_REVIEW_MODES.includes(saved.studioConsistencyReview)
+        ? { studioConsistencyReview: saved.studioConsistencyReview }
+        : {})
+    };
+
+    for (const spec of PROVIDER_CATALOG) {
+      const savedEntry = savedProvider(saved, spec.id);
+      const defEntry = DEFAULT_PROVIDERS[spec.id];
+      merged[spec.id] = withoutRetiredSettings(spec.id, {
+        ...defEntry,
+        ...savedEntry,
+        baseUrl: String(savedEntry.baseUrl || defEntry.baseUrl).trim(),
+        apiKey: savedEntry.apiKey || getEnvApiKey(spec) || ''
+      });
     }
+    return merged;
   }
 
   /** The local agents Wing runs, in order: the one chosen in AI Center, or with `auto` every installed one. */
@@ -1003,6 +1017,7 @@ export class MultimodalByokHub {
 
   getPublicStatus() {
     const raw = this.loadRawConfig();
+    const saved = this.#readSaved();
     const customMap = raw.customCliPaths || {};
     const cliCatalogStatus = LOCAL_CLI_CATALOG.map(item => {
       const customPath = String(customMap[item.id] || '').trim();
@@ -1042,6 +1057,8 @@ export class MultimodalByokHub {
         categories: spec.categories,
         configured: Boolean(p.apiKey) || cliBacked,
         hasApiKey: Boolean(p.apiKey),
+        // Where the key in use comes from: the key file (`saved`), the provider's environment variable (`env`), or none.
+        keySource: savedProvider(saved, spec.id).apiKey ? 'saved' : p.apiKey ? 'env' : null,
         maskedKey: maskSecret(p.apiKey),
         baseUrl: p.baseUrl || spec.defaultBaseUrl,
         defaultBaseUrl: spec.defaultBaseUrl,
@@ -1186,6 +1203,7 @@ export class MultimodalByokHub {
   }
 
   saveConfig(patch = {}) {
+    const saved = this.#readSaved();
     const cur = this.loadRawConfig();
     const mergedCustomCliPaths = { ...(cur.customCliPaths || {}) };
     if (patch.customCliPaths && typeof patch.customCliPaths === 'object') {
@@ -1233,7 +1251,9 @@ export class MultimodalByokHub {
     for (const spec of PROVIDER_CATALOG) {
       const curP = cur[spec.id] || DEFAULT_PROVIDERS[spec.id];
       const inc = incomingProviders[spec.id] || patch[spec.id] || {};
-      let nextKey = curP.apiKey;
+      // Only a key the creator saved is written. A key from the environment stays there: it is read each time, and
+      // clearing the saved key brings it back into use.
+      let nextKey = String(savedProvider(saved, spec.id).apiKey || '');
       if (inc.clearKey === true) {
         nextKey = '';
       } else if (inc.apiKey !== undefined && String(inc.apiKey).trim() !== '' && !String(inc.apiKey).includes('••••')) {
@@ -1255,16 +1275,17 @@ export class MultimodalByokHub {
         apiKey: nextKey
       };
       // The last test of a provider holds for the key, address and models it tested, and for nothing after them.
+      const inUse = { ...entry, apiKey: nextKey || getEnvApiKey(spec) || '' };
       const retested = ['apiKey', 'baseUrl', 'textModel', 'imageModel', 'model3d', 'audioModel'].some(
-        field => entry[field] !== curP[field]
+        field => inUse[field] !== curP[field]
       );
       if (inc.checked && typeof inc.checked === 'object') entry.checked = inc.checked;
-      else if (retested || !entry.apiKey) delete entry.checked;
+      else if (retested || !inUse.apiKey) delete entry.checked;
       next[spec.id] = entry;
     }
 
-    fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
-    fs.writeFileSync(this.configPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+    // Whole and flushed. No `.bak` is kept: a key the creator cleared must not stay on disk in a second file.
+    writeJsonDurable(this.configPath, next, { keepPrevious: false });
     return this.getPublicStatus();
   }
 

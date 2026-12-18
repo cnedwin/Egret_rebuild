@@ -18,6 +18,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { PACKAGES_TSCONFIG } from './engine-packer.mjs';
+import { writeJsonDurable } from './durable-file.mjs';
 
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 /** The engine Wing ships, as the stage and the exports read it: `egret2d/` and `egret3d/`. */
@@ -407,11 +408,9 @@ async function renameWithRetry(from, to) {
   }
 }
 
+/** Engine records are rebuilt from a release or a list fetched again, so no previous generation is kept. */
 function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = file + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
-  fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n');
-  fs.renameSync(temp, file);
+  writeJsonDurable(file, value, { keepPrevious: false });
 }
 
 function readJson(file) {

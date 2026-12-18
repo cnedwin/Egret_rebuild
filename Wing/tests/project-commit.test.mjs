@@ -20,12 +20,16 @@ function fixture(t) {
   fs.mkdirSync(dir);
   const alias = path.join(root, 'alias');
   fs.symlinkSync(dir, alias, 'junction');
+  // The commit records follow Wing's home: each case keeps its own, and none reach the user's.
   const variable = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
-  const home = process.env[variable];
+  const saved = { [variable]: process.env[variable], EGRET_WING_HOME: process.env.EGRET_WING_HOME };
   process.env[variable] = root;
+  process.env.EGRET_WING_HOME = path.join(root, '.egret-wing');
   t.after(() => {
-    if (home === undefined) delete process.env[variable];
-    else process.env[variable] = home;
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   });
   const read = name => fs.readFileSync(path.join(dir, name), 'utf8');

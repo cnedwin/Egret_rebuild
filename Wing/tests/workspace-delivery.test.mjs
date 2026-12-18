@@ -9,6 +9,10 @@ import { WebSocket } from 'ws';
 import { unzipSync } from 'fflate';
 import { createWingServer } from '../server/index.mjs';
 import { WorkspaceManager, runFileJob } from '../server/workspace-manager.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const id = 'five-lanterns';
 function fixture(t) {

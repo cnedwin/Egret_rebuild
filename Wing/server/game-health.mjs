@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { READINESS_ITEMS, readiness } from './commercial-readiness.mjs';
+import { writeJsonDurable } from './durable-file.mjs';
 import { undrawnArt } from './game-design.mjs';
 import { readStudioPlan, stageReport } from './game-studio.mjs';
 import { runGameTests } from './game-tests.mjs';
@@ -54,10 +55,9 @@ export function readHealthRecord(dir) {
   }
 }
 
+/** The record is rebuilt by the next check, so no previous generation is kept; the write is whole. */
 function writeHealthRecord(dir, record) {
-  const file = path.join(dir, HEALTH_FILE);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n', 'utf8');
+  writeJsonDurable(path.join(dir, HEALTH_FILE), record, { keepPrevious: false });
 }
 
 /** A run of the rule tests, as kept: enough for readiness to read and for the creator to see what failed. */

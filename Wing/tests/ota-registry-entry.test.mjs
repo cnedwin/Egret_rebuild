@@ -56,7 +56,10 @@ function installation(
   }
   fs.mkdirSync(path.dirname(launcher));
   fs.copyFileSync(path.join(wing, 'bin', 'egret-wing.mjs'), launcher);
-  fs.copyFileSync(path.join(wing, 'server', 'desktop-runtime.mjs'), path.join(base, 'server', 'desktop-runtime.mjs'));
+  // The launcher loads the base's desktop runtime, which writes its state through the durable-file helper.
+  for (const file of ['desktop-runtime.mjs', 'durable-file.mjs']) {
+    fs.copyFileSync(path.join(wing, 'server', file), path.join(base, 'server', file));
+  }
   write(path.join(base, 'server', 'build-jobs.mjs'), 'export function failCurrentBuild() {}');
   write(path.join(base, 'server', 'index.mjs'), 'export const createWingServer = () => ({ url: "fixture:base" });');
   const entry = path.join(slot, 'server', 'index.mjs');
