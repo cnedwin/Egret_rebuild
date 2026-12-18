@@ -28,6 +28,7 @@ const game = await createBrowserGame({ canvas, width: 960, height: 540, hover: t
 Rules:
 
 - A game that picks on every movement, on a stage near 65,536 nodes, lowers the budget. `inputMaxNodes` of `createBrowserGame`, a whole number from 1 to 65,536, is the `maxNodes` of both its pointer and its hover input. Inputs made by hand take `maxNodes`: `createPointerInput`, `createBrowserPointerInput`, `createHoverInput` and `createBrowserHoverInput`.
+- `play()` and `play3d()` take the same budget and give it to the browser game they make: `PlayOptions.inputMaxNodes`, `Play3DOptions.inputMaxNodes` and `Play3DAttachedOptions.inputMaxNodes`, checked before the page is touched.
 - Hidden nodes count too: take what is out of play off the stage rather than hiding it.
 - The browser adapters report a refused event and keep listening: the pointer adapter through the Engine's diagnostics as `POINTER_INPUT_HOST_FAILED`, the hover adapter through `onError`, once until a sample is accepted again.
 

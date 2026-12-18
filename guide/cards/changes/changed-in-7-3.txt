@@ -37,6 +37,7 @@ New names:
 - `SaveStoreOptions.guard`, `SaveStoreOptions.merge` and the cause `SAVE_STORE_CONFLICT`. `save-guard`
 - `Scope.size` and `Scope.forget`. `scope-lifetime`
 - `BrowserGameOptions.inputMaxNodes`. `pick-budget`
+- `PlayOptions.inputMaxNodes`, `Play3DOptions.inputMaxNodes` and `Play3DAttachedOptions.inputMaxNodes`. `pick-budget`
 - `BrowserGame.onContextChange`. `context-loss`
 - `AssetManager.unregister` and the error `ASSET_TYPE_UNREGISTERED`. `asset-loading`
 

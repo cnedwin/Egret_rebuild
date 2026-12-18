@@ -1072,7 +1072,10 @@ function scopeTakers() {
   for (const { pkg, file, text, requested, local } of files.values()) {
     if (requested.size === 0 && local.size === 0) continue;
     // Keys use forward slashes on every platform, as the lists do.
-    const relative = path.relative(path.join(ROOT, 'packages', pkg, 'dist'), file).split(path.sep).join('/');
+    const relative = path
+      .relative(path.join(ROOT, 'packages', pkg, 'dist'), file)
+      .split(path.sep)
+      .join('/');
     const prefix = pkg + '/' + relative.replace(/\.d\.ts$/, '');
     const isPublic = (name, exported) => (requested.has('*') && exported) || requested.has(name) || local.has(name);
     const declaration =
