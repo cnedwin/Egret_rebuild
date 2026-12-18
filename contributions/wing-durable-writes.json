@@ -47,6 +47,10 @@
     {
       "path": "changes/wing-recycle-bin-recovery.json",
       "originRole": "First-party changelog entry for Wing's recoverable recycle bin; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-home.mjs",
+      "originRole": "First-party Wing test helper that points EGRET_WING_HOME at a temporary folder for a test file and removes the folder after its last test, so the commit records and engine versions tests write never reach the Wing home of the person running them. Independently authored with AI assistance. Apache-2.0."
     }
   ]
 }

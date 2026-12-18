@@ -14,6 +14,10 @@ import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots } from '../server/play-preview.mjs';
 import { gameIcon, readRelease } from '../server/release-kit.mjs';
 import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide } from '../server/workspace-manager.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const games = fileURLToPath(new URL('../games/', import.meta.url));
 const skeletons = fs.readdirSync(fileURLToPath(new URL('../server/skeletons/', import.meta.url)));

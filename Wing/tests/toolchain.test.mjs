@@ -18,6 +18,10 @@ import {
 import { createWingServer } from '../server/index.mjs';
 import { packRgbaSpritesToAtlas } from '../server/atlas-baker.mjs';
 import { importedSpecifiers } from '../server/play-preview.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 function project(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-toolchain-'));

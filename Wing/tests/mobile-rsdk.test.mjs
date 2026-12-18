@@ -6,6 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { mobileCli } from '../server/mobile-cli.mjs';
 import { mobileDoctor, buildEnvironment } from '../server/mobile-build.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 function area(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-release-'));

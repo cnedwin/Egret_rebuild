@@ -8,6 +8,10 @@ import path from 'node:path';
 import { expressionFixture } from './retro-expression-fixture.mjs';
 import { bonesGuide, portableBonesGuide } from '../server/bones-guide.mjs';
 import { ensureTsToolingFiles } from '../server/ts-modular.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 test('a new Wing project accepts rig controls and rejects malformed IK or masks', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-control-types-'));

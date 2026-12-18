@@ -12,6 +12,10 @@ import { readRetroRig, saveRetroRig } from '../server/retro-project.mjs';
 import { exportPlayableHtml } from '../server/exporter.mjs';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { expressionFixture } from './retro-expression-fixture.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 const visible = actor => actor.pose().draws.map(d => d.attachment);
 test('expressions overlay local bone channels and attachments, then return to live keys and wardrobe', () => {

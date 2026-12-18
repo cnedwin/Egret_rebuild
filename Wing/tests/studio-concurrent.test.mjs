@@ -8,6 +8,10 @@ import test from 'node:test';
 import { agentChange, applyAgentChange, commitAgentEdit } from '../server/project/agent-undo.mjs';
 import { readProject, commitProjectSync } from '../server/project/commit.mjs';
 import { prepareStudioEdit, applyStudioEdit } from '../server/game-studio.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
+isolateWingHome();
 
 async function edit(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-studio-concurrent-'));
