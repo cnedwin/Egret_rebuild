@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/incremental-readers.mjs",
+      "originRole": "First-party list of the root tests that read waiting changelog entries, contribution declarations and the separately delivered products, found from the paths each test and the files it reaches write as strings; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
