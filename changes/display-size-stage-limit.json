@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "`width` and `height` measure whatever one frame can draw",
+    "body": "Reading or setting `width` or `height` measured with the default budgets of `getBounds`, so it threw `BOUNDS_TREE_LIMIT` on a container of more than 4,095 descendants and `BOUNDS_CONTENT_LIMIT` on a mesh of more than about 65,000 triangles, although a frame draws both. Both now measure with the largest budgets, 65,536 nodes counted with the object itself and 262,144 primitives, so whatever one frame can draw has a size, as pointer and hover input already pick every stage a frame can draw. `getBounds` with no options keeps its documented defaults. Each read walks the whole tree under the object, so keep the value of a large container rather than reading it every frame. See [from Egret 5 to this SDK](docs/egret-api-migration.md)."
+  },
+  "zh": {
+    "title": "`width` 和 `height` 能测量一帧能画出的任何内容",
+    "body": "读取或设置 `width`、`height` 时原先使用 `getBounds` 的默认预算，因此后代超过 4,095 个的容器会抛 `BOUNDS_TREE_LIMIT`，三角形超过约 65,000 个的网格会抛 `BOUNDS_CONTENT_LIMIT`，而一帧可以画出这两者。现在两者都使用最大预算：65,536 个节点（含对象自身）和 262,144 个图元，因此一帧能画出的内容都有大小，与指针和悬停输入已经能命中一帧能画出的任何舞台一致。不带选项的 `getBounds` 仍使用文档写明的默认值。每次读取都会遍历对象下的整棵树，大容器请保存读到的值，不要每帧读取。详见[从白鹭 5 到本 SDK](docs/egret-api-migration.md)。"
+  }
+}

@@ -37,7 +37,7 @@
 | `egret.DisplayObjectContainer` | `DisplayObjectContainer` | `addChild`、`addChildAt`、`removeChild`、`removeChildren`、`getChildAt`、`getChildIndex`、`setChildIndex`、`numChildren` 都有 |
 | `egret.Sprite`、`egret.Shape` | `Sprite`，或同一个类 `Shape` | `Sprite` 有 `graphics`，也能放子对象 |
 | `x`、`y`、`scaleX`、`scaleY`、`rotation`、`alpha`、`visible`、`anchorOffsetX`、`anchorOffsetY` | 名字相同 | `rotation` 仍然是角度 |
-| `width`、`height` | 名字相同 | 在父级上的大小：对象及其子对象画出的范围乘以缩放。设置其中一个会设置 `scaleX` 或 `scaleY`；什么都没画的对象拒绝设置大小（`DISPLAY_SIZE_UNAVAILABLE`） |
+| `width`、`height` | 名字相同 | 在父级上的大小：对象及其子对象画出的范围乘以缩放。设置其中一个会设置 `scaleX` 或 `scaleY`；什么都没画的对象拒绝设置大小（`DISPLAY_SIZE_UNAVAILABLE`）。一帧能画出的内容都有大小；节点超过 65,536 个（含对象自身）或图元超过 262,144 个的树抛 `BOUNDS_TREE_LIMIT` 或 `BOUNDS_CONTENT_LIMIT`。每次读取都会遍历对象下的整棵树，大容器请保存读到的值，不要每帧读取 |
 | `skewX`、`skewY` | 名字相同，单位是角度 | |
 | `name`、`getChildByName` | 名字相同 | `getChildByName` 只查直接子对象 |
 | `removeChildAt`、`swapChildren`、`contains` | `removeChild(getChildAt(i))`；`setChildIndex`；沿 `parent` 向上查 | |

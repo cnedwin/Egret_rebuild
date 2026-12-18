@@ -37,7 +37,7 @@ Five things change in every file. Knowing them saves most of the guessing.
 | `egret.DisplayObjectContainer` | `DisplayObjectContainer` | `addChild`, `addChildAt`, `removeChild`, `removeChildren`, `getChildAt`, `getChildIndex`, `setChildIndex`, `numChildren` are there |
 | `egret.Sprite`, `egret.Shape` | `Sprite`, or `Shape`, which is the same class | A `Sprite` has `graphics` and can hold children |
 | `x`, `y`, `scaleX`, `scaleY`, `rotation`, `alpha`, `visible`, `anchorOffsetX`, `anchorOffsetY` | The same names | `rotation` is in degrees, as before |
-| `width`, `height` | The same names | The size on the parent: what the object and its children draw, times the scale. Setting one sets `scaleX` or `scaleY`; an object that draws nothing refuses a size (`DISPLAY_SIZE_UNAVAILABLE`) |
+| `width`, `height` | The same names | The size on the parent: what the object and its children draw, times the scale. Setting one sets `scaleX` or `scaleY`; an object that draws nothing refuses a size (`DISPLAY_SIZE_UNAVAILABLE`). Whatever one frame can draw has a size; a tree of more than 65,536 nodes, the object included, or of more than 262,144 primitives refuses with `BOUNDS_TREE_LIMIT` or `BOUNDS_CONTENT_LIMIT`. Each read walks the whole tree under the object, so keep the value of a large container rather than reading it every frame |
 | `skewX`, `skewY` | The same names, in degrees | |
 | `name`, `getChildByName` | The same names | `getChildByName` looks at direct children |
 | `removeChildAt`, `swapChildren`, `contains` | `removeChild(getChildAt(i))`; `setChildIndex`; walk `parent` | |
