@@ -5,6 +5,10 @@
       "path": "examples/play/verify-touch-removed.mjs",
       "originRole": "First-party browser verification of Play touch controls removed while a finger holds them, using original synthetic controls; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tests/web/play-touch-removed-unit.test.mjs",
+      "originRole": "First-party labelled UNIT for Play touch controls removed with or without a finger on them, driving the built private touch module with genuine public Engine, Stage and Sprite objects and a test-owned port; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": []
