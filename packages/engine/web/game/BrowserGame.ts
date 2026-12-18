@@ -22,6 +22,7 @@ import { createGameTextures } from './BrowserGameTextures.js';
 import { createGameFrameUsage } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
+import { boundsOf } from '../internal/stageQueries.js';
 import { createTextRasterCache } from '@egret/engine/text';
 import type { TextRasterCache } from '@egret/engine/text';
 import { createGameLabels } from './browserGameLabels.js';
@@ -1069,7 +1070,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           !(typeof cssPixels === 'number' && cssPixels >= 0 && Number.isFinite(cssPixels))
         )
           throw invalid();
-        const drawn = node.getBounds(),
+        const drawn = boundsOf(node),
           box = canvas.getBoundingClientRect();
         const laidOut = box.width > 0 && box.height > 0;
         const halfX = (cssPixels / 2) * (laidOut ? frame.width / box.width : 1);

@@ -5,6 +5,7 @@ import { EgretError, Stage } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
 import type { Rectangle2D } from '@egret/contracts';
 import type { SequenceCullView } from './types.js';
+import { boundsOf } from '../internal/stageQueries.js';
 
 /** A view as admitted: a rectangle of the stage in stage units, and the margin that widens it on every side. */
 export interface CullRectangle {
@@ -120,7 +121,7 @@ export function outOfView(target: DisplayObject, view: CullRectangle): boolean {
       node = parent;
     }
     if (!(node instanceof Stage)) return true;
-    const bounds = target.getBounds();
+    const bounds = boundsOf(target);
     let left = Infinity,
       top = Infinity,
       right = -Infinity,

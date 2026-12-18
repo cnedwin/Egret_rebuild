@@ -9,6 +9,7 @@ import { Object3D } from '../../rendering/world3d/Object3D.js';
 import { DisplayObject, DisplayObjectContainer, EgretError } from '@egret/runtime';
 import type { World3DOverlay } from './overlay3D.js';
 import type { BrowserGame } from '../game.js';
+import { boundsOf, hitTestStage } from '../internal/stageQueries.js';
 import { createActionControl, createControlKeys } from '@egret/engine/ui';
 import type { ActionControl, ControlKeys } from '@egret/engine/ui';
 import type { UiSemantics, SemanticNode } from '@egret/engine/ui/semantics';
@@ -513,7 +514,7 @@ export function createNativeScreenMarkers3D(options: NativeScreenMarkersOptions3
     projectFrame: projectionFrame,
     hitTest(stageX, stageY) {
       if (closed || !Number.isFinite(stageX) || !Number.isFinite(stageY)) return undefined;
-      const target = stage.hitTest(stageX, stageY);
+      const target = hitTestStage(stage, stageX, stageY);
       return target === undefined ? undefined : hitRecords.get(target);
     },
     add(display, marker) {
@@ -660,7 +661,7 @@ export function createNativeScreenMarkers3D(options: NativeScreenMarkersOptions3
           // opened foreground panel must not activate an action beneath it. Keyboard/semantic releases use the
           // same control but do not need a pointer coordinate.
           releaseGuard = holder.on(game.pointer!.events.end, event => {
-            pointerReleaseOwns = stage.hitTest(event.payload.globalX, event.payload.globalY) === holder;
+            pointerReleaseOwns = hitTestStage(stage, event.payload.globalX, event.payload.globalY) === holder;
           });
           action = createActionControl({
             input: game.pointer!,
@@ -855,7 +856,7 @@ export function createNativeScreenMarkers3D(options: NativeScreenMarkersOptions3
             return undefined;
           }
           const part = area === 'safe' ? projection.safe : projection.screen;
-          const drawn = holder.getBounds();
+          const drawn = boundsOf(holder);
           const width = Math.max(drawn.width, extentW, interaction ? hitSize.width * unitsX : 0),
             height = Math.max(drawn.height, extentH, interaction ? hitSize.height * unitsY : 0);
           const drawnX = drawn.x + drawn.width * anchorX,

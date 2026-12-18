@@ -3,6 +3,7 @@
 import { DisplayObject, EgretError, Stage } from '@egret/runtime';
 import type { DisplayObjectContainer, Scope } from '@egret/runtime';
 import type { Engine } from '../core/Engine.js';
+import { boundsOf } from '../internal/stageQueries.js';
 import type { PointerContact, PointerInput, PointerSession } from './pointerInputTypes.js';
 
 export interface GesturePoint {
@@ -78,7 +79,7 @@ function contains(node: DisplayObject, x: number, y: number): boolean {
   if (!(top instanceof Stage)) return false;
   try {
     const local = node.globalToLocal(x, y),
-      bounds = node.getBounds();
+      bounds = boundsOf(node);
     return (
       local.x >= bounds.x &&
       local.y >= bounds.y &&

@@ -56,6 +56,7 @@ import type { GestureDrag, GesturePinch, GesturePoint, GestureSwipe } from '../g
 import { pointerTapActivation, semanticTapActivation } from './playActivation.js';
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
+import { boundsOf } from '../internal/stageQueries.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
 export interface PlayUiScale {
@@ -1470,7 +1471,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       boundsAreas.delete(node);
       return;
     }
-    const bounds = node.getBounds();
+    const bounds = boundsOf(node);
     const next =
       bounds.width > 0 && bounds.height > 0
         ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
@@ -1505,7 +1506,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     const parent = node.parent;
     if (parent === undefined || !onStage(node)) return;
     // The node's box on the stage, children, scale and turn included.
-    const local = node.getBounds();
+    const local = boundsOf(node);
     const corners = [
       node.localToGlobal(local.x, local.y),
       node.localToGlobal(local.x + local.width, local.y),

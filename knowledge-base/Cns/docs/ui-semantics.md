@@ -30,7 +30,7 @@ semantics.publish();
 
 `describe` 可以读取任何东西，但不能添加、移除、发布、执行动作或销毁，这些调用都会以 `UI_SEMANTICS_REENTRANT` 被拒绝。
 
-`semanticBoundsOf(displayObject)` 测量舞台上包围某个显示对象及其内容的矩形。范围使用舞台的逻辑坐标，与拾取所用的坐标相同。
+`semanticBoundsOf(displayObject)` 测量舞台上包围某个显示对象及其内容的矩形。范围使用舞台的逻辑坐标，与拾取所用的坐标相同。它使用一帧的预算测量：65,536 个节点（含对象自身）和 262,144 个图元，因此包含超过 4,095 个节点的控件（例如长列表）也有范围；应用自己调用的 `getBounds` 仍使用默认值。
 
 ### 角色
 
