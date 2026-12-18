@@ -410,6 +410,10 @@ test("Escape and a pad's Start reach the pause menu while a hit stop or a time s
       closedByBack: window.__seen.closedByBack
     }));
   const close = () => run(() => window.__wingController.wing.pause.close());
+  // Wing reads Escape and a pad's Start once a frame, before the game's update. The Windows runner draws in software
+  // and can take a few hundred milliseconds a frame, so each wait for what the next frames do allows three seconds;
+  // the assertions below, not these bounds, state that the game stood still.
+  const nextFrames = { timeout: 3000 };
 
   // A hit stop of a second holds the game's update: Escape opens the menu at once, before the game moves again.
   const held = await run(() => {
@@ -417,7 +421,7 @@ test("Escape and a pad's Start reach the pause menu while a hit stop or a time s
     return window.__seen.updates;
   });
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, nextFrames);
   assert.equal(await run(() => window.__seen.updates), held);
   assert.deepEqual(await state(), { paused: true, opened: 1, closedByBack: 0 });
   await close();
@@ -430,29 +434,29 @@ test("Escape and a pad's Start reach the pause menu while a hit stop or a time s
   await page.waitForTimeout(100);
   const still = await run(() => window.__seen.updates);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__seen.closedByBack === 1, null, { timeout: 700 });
+  await page.waitForFunction(() => window.__seen.closedByBack === 1, null, nextFrames);
   await page.waitForTimeout(150);
   assert.deepEqual(await state(), { paused: false, opened: 1, closedByBack: 1 });
   // A key held down over many frames is one press.
   await page.keyboard.down('Escape');
   await page.waitForTimeout(250);
   await page.keyboard.up('Escape');
-  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, nextFrames);
   assert.deepEqual(await state(), { paused: true, opened: 2, closedByBack: 1 });
   // Escape on the menu closes it, and the frames that follow, still held, do not open it again.
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, nextFrames);
   await page.waitForTimeout(200);
   assert.deepEqual(await state(), { paused: false, opened: 2, closedByBack: 1 });
 
   // A pad's Start, held for a few frames, opens the menu; Start on the menu closes it, and it stays closed.
   await run(() => window.__pad.start(true));
-  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, nextFrames);
   await run(() => window.__pad.start(false));
   await page.waitForTimeout(150);
   assert.deepEqual(await state(), { paused: true, opened: 3, closedByBack: 1 });
   await run(() => window.__pad.start(true));
-  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => !window.__wingController.wing.pause.paused, null, nextFrames);
   await page.waitForTimeout(150);
   await run(() => window.__pad.start(false));
   await page.waitForTimeout(150);
@@ -466,7 +470,7 @@ test("Escape and a pad's Start reach the pause menu while a hit stop or a time s
   });
   await page.waitForTimeout(100);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, { timeout: 700 });
+  await page.waitForFunction(() => window.__wingController.wing.pause.paused, null, nextFrames);
   await page.waitForTimeout(150);
   assert.deepEqual(await state(), { paused: true, opened: 4, closedByBack: 1 });
   await close();
