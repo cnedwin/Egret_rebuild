@@ -144,3 +144,106 @@ test('GD07 without guard nothing is read or written beyond the save', () => {
   assert.throws(() => open(raw, { guard: 'yes' }), { code: 'SAVE_STORE_OPTIONS_INVALID' });
   assert.throws(() => open(raw, { merge: 5 }), { code: 'SAVE_STORE_OPTIONS_INVALID' });
 });
+
+test('GD08 a refused write does not adopt the other save: every later write is refused until the store is made again', () => {
+  const storage = createMemorySaveStorage({ [KEY]: text(2, { coins: 1 }) });
+  const first = open(storage);
+  const second = open(storage);
+  assert.equal(first.store.save({ coins: 10 }), true);
+  const theirs = storage.getItem(KEY);
+  assert.equal(second.store.save({ coins: 20 }), false);
+  assert.equal(second.store.save({ coins: 21 }), false, 'the second save after a conflict is refused too');
+  assert.equal(
+    second.store.update(data => {
+      data.coins = 22;
+    }),
+    false
+  );
+  assert.equal(second.store.import(text(2, { coins: 23 })), false);
+  assert.equal(second.store.save(), false);
+  assert.deepEqual(
+    second.problems.map(problem => [problem.kind, problem.cause?.code]),
+    Array.from({ length: 5 }, () => ['write-failed', 'SAVE_STORE_CONFLICT'])
+  );
+  assert.equal(second.store.data.coins, 1, 'data was as it was');
+  assert.equal(storage.getItem(KEY), theirs, 'the other page save stands');
+  assert.equal(second.store.reset(), false, 'a reset is not written over it either');
+  assert.equal(storage.getItem(KEY), theirs);
+
+  // The documented way to take up the other save: make the store again. It reads that save and writes after it.
+  const again = open(storage);
+  assert.equal(again.store.data.coins, 10);
+  assert.equal(again.store.save({ coins: 30 }), true);
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 30);
+  assert.deepEqual(again.problems, []);
+  // The page whose save was written over is refused in its turn.
+  assert.equal(first.store.save({ coins: 11 }), false);
+  assert.equal(first.problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+});
+
+test('GD09 a merge that throws or fails validate adopts nothing: the next write merges again', () => {
+  const storage = createMemorySaveStorage({ [KEY]: text(2, { coins: 1 }) });
+  const first = open(storage);
+  const answers = [
+    () => {
+      throw new Error('not now');
+    },
+    () => ({ coins: 'many' }),
+    (theirs, mine) => ({ coins: theirs.coins + mine.coins })
+  ];
+  const calls = [];
+  const merging = open(storage, {
+    merge: (theirs, mine) => {
+      calls.push([theirs.coins, mine.coins]);
+      return answers[calls.length - 1](theirs, mine);
+    }
+  });
+  assert.equal(first.store.save({ coins: 10 }), true);
+  assert.equal(merging.store.save({ coins: 5 }), false);
+  assert.equal(merging.problems.at(-1).kind, 'write-failed');
+  assert.equal(merging.problems.at(-1).cause.message, 'not now');
+  assert.equal(merging.store.save({ coins: 5 }), false);
+  assert.equal(merging.problems.at(-1).kind, 'invalid');
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 10, 'the other page save stands');
+  assert.equal(merging.store.save({ coins: 5 }), true);
+  assert.deepEqual(
+    calls,
+    [
+      [10, 5],
+      [10, 5],
+      [10, 5]
+    ],
+    'each write after a refused merge merges with the other save again'
+  );
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 15);
+  assert.equal(merging.store.data.coins, 15);
+  assert.equal(merging.store.save({ coins: 16 }), true, 'it has now seen what is stored');
+  assert.equal(calls.length, 3);
+});
+
+test('GD10 remove() after a save of a newer version lets the store write again', () => {
+  const newerText = text(3, { coins: 3 });
+  const storage = createMemorySaveStorage({ [KEY]: newerText });
+  const { store, problems } = open(storage);
+  assert.equal(store.save({ coins: 4 }), false, 'the newer save is not written over');
+  store.remove();
+  assert.equal(storage.getItem(KEY), null);
+  assert.equal(storage.getItem(KEY + '.unread'), newerText, 'the newer save is still kept aside');
+  assert.equal(store.save({ coins: 5 }), true, 'a key removed is written again');
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 5);
+  assert.equal(store.reset(), true);
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 0);
+
+  // The same when the newer save was met at a write rather than at load.
+  const live = createMemorySaveStorage({ [KEY]: text(2, { coins: 1 }) });
+  const running = open(live);
+  live.setItem(KEY, newerText);
+  assert.equal(running.store.save({ coins: 2 }), false);
+  running.store.remove();
+  assert.equal(running.store.save({ coins: 6 }), true);
+  assert.equal(JSON.parse(live.getItem(KEY)).data.coins, 6);
+  assert.deepEqual(
+    [...problems, ...running.problems].map(problem => problem.kind),
+    ['too-new', 'too-new']
+  );
+});

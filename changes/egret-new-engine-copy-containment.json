@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "egret new from an engine copy makes a game in any folder outside the copy",
+    "body": "Run from a game's engine copy, as `node vendor/egret.mjs new <folder>`, `egret new` refused every folder whose path began with the game's `vendor` path, so a folder beside the copy such as `vendored-games/` or `vendor-tools/` was refused as if it were inside it. Now only the copy itself and the folders below it are refused, before anything is written, and a game is made in any other folder."
+  },
+  "zh": {
+    "title": "从引擎拷贝运行 egret new 时，可以在拷贝之外的任何目录新建游戏",
+    "body": "在游戏的引擎拷贝中以 `node vendor/egret.mjs new <folder>` 运行 `egret new` 时，过去会拒绝所有路径以游戏 `vendor` 路径开头的目录，于是拷贝旁边的目录，例如 `vendored-games/` 或 `vendor-tools/`，也被当成在拷贝里面而拒绝。现在只拒绝拷贝本身及其下面的目录，并且在写入任何内容之前拒绝；在其他任何目录都可以新建游戏。"
+  }
+}
