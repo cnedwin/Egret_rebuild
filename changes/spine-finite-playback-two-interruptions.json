@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A finite Spine play survives a second interruption",
+    "body": "A finite Spine animation that is interrupted twice in quick succession no longer faults its instance with SPINE_INSTANCE_PLAYBACK_STEP_LIMIT. An entry that Core has stopped advancing, because the entry it mixes into has finished its own mix, no longer subdivides every step of an advance, so ordinary ticks keep their usual few samples and the instance keeps running."
+  },
+  "zh": {
+    "title": "有限次 Spine 播放可承受第二次打断",
+    "body": "有限次 Spine 动画在短时间内被连续打断两次，不再以 SPINE_INSTANCE_PLAYBACK_STEP_LIMIT 使实例进入故障。某个条目所混入的目标完成自身混合后，Core 便不再推进该条目；这样的条目不再细分每次 advance 的步长，普通 tick 仍只需少量采样，实例保持运行。"
+  }
+}

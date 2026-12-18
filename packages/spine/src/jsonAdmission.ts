@@ -3,7 +3,16 @@
 import { spineFault } from './catalog.js';
 
 type RecordValue = Record<string, unknown>;
-const MAX_CELLS = 2097152;
+/** Cells of storage a skeleton may have Core make beyond what its source pays for; the binary admission shares it. */
+export const MAX_CELLS = 2097152;
+/** Sequence limits, shared with the binary admission: frames, digits of a frame number, and the first frame number. */
+export const MAX_SEQUENCE_COUNT = 4096,
+  MAX_SEQUENCE_DIGITS = 8,
+  MAX_SEQUENCE_START = 2147483647;
+/** Cells charged for each sequence frame besides twice its coordinates, as both admissions charge it. */
+export const SEQUENCE_FRAME_CELLS = 32;
+/** Vertices of one attachment, shared with the binary admission. */
+export const MAX_VERTICES = 32768;
 
 /** Refuse allocation-driving counts and non-progressing draw-order inputs before Core. */
 export function readSpineJson(text: string, id: string, allowPrerelease: boolean): object {
@@ -81,7 +90,7 @@ export function readSpineJson(text: string, id: string, allowPrerelease: boolean
         if (inherited) linked++;
         else if (mesh) coordinates = list(attachment.uvs).length;
         else if (['boundingbox', 'path', 'clipping'].includes(String(type)))
-          coordinates = count(attachment.vertexCount, 32768) * 2;
+          coordinates = count(attachment.vertexCount, MAX_VERTICES) * 2;
         if (coordinates || (mesh && !inherited) || ['boundingbox', 'path', 'clipping'].includes(String(type))) {
           if (coordinates % 2) fault('SHAPE');
           const vertices = list(attachment.vertices),
@@ -108,15 +117,15 @@ export function readSpineJson(text: string, id: string, allowPrerelease: boolean
         }
         if (type === 'path') {
           list(attachment.lengths);
-          if (count(attachment.vertexCount, 32768) % 3) fault('SHAPE');
+          if (count(attachment.vertexCount, MAX_VERTICES) % 3) fault('SHAPE');
           charge(attachment.vertexCount as number);
         }
         if (type === 'region' || mesh) {
           const sequence = attachment.sequence == null ? undefined : record(attachment.sequence);
-          const length = sequence ? count(sequence.count ?? 0, 4096) : 1;
+          const length = sequence ? count(sequence.count ?? 0, MAX_SEQUENCE_COUNT) : 1;
           if (sequence) {
-            count(sequence.digits ?? 0, 8);
-            count(sequence.start ?? 1, 2147483647);
+            count(sequence.digits ?? 0, MAX_SEQUENCE_DIGITS);
+            count(sequence.start ?? 1, MAX_SEQUENCE_START);
             count(sequence.setup ?? 0, Math.max(0, length - 1));
           }
           sequences += length;
@@ -125,7 +134,7 @@ export function readSpineJson(text: string, id: string, allowPrerelease: boolean
   }
   // The largest source also bounds linked-mesh UVs. Cross-slot timeline sharing
   // and every sequence's UV/offset storage are charged cumulatively.
-  charge(sequences * (maxCoordinates * 2 + 32));
+  charge(sequences * (maxCoordinates * 2 + SEQUENCE_FRAME_CELLS));
   charge(linked * slots.length);
   function frames(value: unknown, kind = ''): unknown[] {
     const values = list(value);
