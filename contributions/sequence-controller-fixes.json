@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/sequence-controller-fixes.json",
+      "originRole": "First-party bilingual changelog entry for the sequence controller fixes (idle refused queue, RESET capture with a queued predecessor command, nested clock ticks during delivery, infinite loops past 1,000,000 plays); independently authored with AI assistance from the project's own audit and triage, without third-party sources; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

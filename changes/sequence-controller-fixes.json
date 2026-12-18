@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Sequence controllers recover from refused commands, nested ticks and long loops",
+    "body": "A command queued on a sequence controller that has not started, such as a pause from a clock callback, no longer leaves it unusable: the refused boundary is reported once, its commands are dropped and `start()` still works. A RESET ticket whose running predecessor holds a command queued for the next tick now refuses `capture()` with `SEQUENCE_RESET_CONTROLLER_PENDING` and stays `ready`, instead of failing and releasing its loaded content. A clock advanced inside a listener of a direct command no longer delivers a second batch inside the first, so events keep their order and a stop still revokes the rest of the batch. An `'infinite'` controller keeps playing past 1,000,000 plays: the cycle bound now limits one transition, and the play index keeps counting. See [sequence controls](docs/sequence-controls.md) and [sequence RESET](docs/sequence-reset.md)."
+  },
+  "zh": {
+    "title": "序列控制器可从被拒绝的命令、嵌套 tick 和长时间循环中恢复",
+    "body": "尚未开始的序列控制器上排队的命令（例如时钟回调中发出的暂停）被拒绝后，不再使控制器无法使用：被拒绝的边界只报告一次，其命令被丢弃，`start()` 仍然可用。RESET 票据的运行中前任若有排到下一个 tick 的命令，`capture()` 现在以 `SEQUENCE_RESET_CONTROLLER_PENDING` 拒绝并保持 `ready`，不再失败并释放已加载的内容。在直接命令的监听器中推进时钟，不再在第一个批次中交付第二个批次，因此事件保持顺序，stop 仍会撤销批次中其余的事件。`'infinite'` 控制器在播放 1,000,000 轮之后继续播放：循环上限现在只约束单次转换，播放索引继续累计。详见[序列帧控制](docs/sequence-controls.md)和[序列动画 RESET 替换](docs/序列动画RESET替换.md)。"
+  }
+}
