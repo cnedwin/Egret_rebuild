@@ -3,9 +3,12 @@
 // change files is given the file tools it needs and nothing that runs commands or fetches pages, and no tool is
 // pre-approved by its bare name. Its file tools refuse every path outside its folder and the folders Wing names; it
 // runs no hook, connects no server and takes no settings from the folder it works in; Wing's own key and settings files
-// are denied by name. Wing reads the version of the creator's Claude Code first and starts no such session on a release
-// older than the first that has these limits. A session that answers in text only is unchanged. Each command line is
-// asserted whole, as a stand-in agent received it.
+// are denied by name. Every such session names its permission mode, a writing one `acceptEdits` and a reading one
+// `dontAsk`, and the settings Wing passes, which rank above the creator's user settings, name the same mode and turn
+// bypass mode off, so a `defaultMode` in the creator's settings cannot start one in another mode. Wing reads the version
+// of the creator's Claude Code first and starts no such session on a release older than the first that has these
+// limits. A session that answers in text only is unchanged. Each command line is asserted whole, as a stand-in agent
+// received it; no real Claude Code is started.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,12 +78,17 @@ function absolute(tool, file) {
   return `${tool}(/${posix})`;
 }
 
-/** The settings Wing passes for a Wing whose home is `home`, under its path as given and as it resolves. */
-function limitsFor(home) {
+/**
+ * The settings Wing passes to a session in permission mode `mode` for a Wing whose home is `home`, under its path as
+ * given and as it resolves.
+ */
+function limitsFor(home, mode) {
   const homes = [...new Set([home, fs.realpathSync.native(home)])];
   return {
     disableAllHooks: true,
     permissions: {
+      defaultMode: mode,
+      disableBypassPermissionsMode: 'disable',
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       deny: homes.flatMap(dir =>
@@ -132,7 +140,7 @@ test('a Claude Code session that writes has the file tools of its folder and of 
     '--add-dir',
     pictures
   ]);
-  assert.deepEqual(settings, limitsFor(home));
+  assert.deepEqual(settings, limitsFor(home, 'acceptEdits'));
   // No tool is approved by its bare name: such a rule reaches every path the creator's account can.
   assert.ok(!call.args.includes('--allowedTools') && !call.args.includes('--allowed-tools'));
   for (const tool of BARE_TOOLS) assert.ok(!call.args.includes(tool), tool);
@@ -171,7 +179,7 @@ test('a continued session is held by the same limits, with the model and effort 
     '--effort',
     'high'
   ]);
-  assert.deepEqual(settings, limitsFor(home));
+  assert.deepEqual(settings, limitsFor(home, 'acceptEdits'));
 });
 
 test('a Claude Code session that only reads has the same read limit and no tool that writes, runs or fetches', async t => {
@@ -186,6 +194,9 @@ test('a Claude Code session that only reads has the same read limit and no tool 
     '-p',
     READ_INSTRUCTION,
     ...STREAM,
+    // Anything that would ask is refused: nobody is there to answer.
+    '--permission-mode',
+    'dontAsk',
     '--tools',
     'Read,Glob,Grep,TodoWrite',
     '--setting-sources',
@@ -194,8 +205,38 @@ test('a Claude Code session that only reads has the same read limit and no tool 
     '--settings',
     '<settings>'
   ]);
-  assert.deepEqual(settings, limitsFor(home));
+  assert.deepEqual(settings, limitsFor(home, 'dontAsk'));
   for (const tool of BARE_TOOLS) assert.ok(!call.args.includes(tool), tool);
+});
+
+test("each session with file tools names its mode once; Wing's settings name the same mode and turn bypass mode off", async t => {
+  wingHome(t);
+  const claude = claudeAt(t);
+  const dir = tempDir(t, 'confined-mode');
+  // The creator's user settings, which these sessions load, may set `defaultMode` to `bypassPermissions`. The flag
+  // decides the mode of the session, and the settings Wing passes rank above the user's and keep bypass mode off.
+  const sessions = [
+    [{ write: true }, 'acceptEdits'],
+    [{ write: true, resume: 'session-studio-2', model: 'opus', effort: 'xhigh' }, 'acceptEdits'],
+    [{ write: false }, 'dontAsk'],
+    [{ write: false, model: 'sonnet', effort: 'low' }, 'dontAsk']
+  ];
+  for (const [options] of sessions) {
+    const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, options);
+    assert.equal(answer.ok, true, answer.error);
+  }
+  const calls = claude.calls();
+  assert.equal(calls.length, sessions.length);
+  for (const [at, { args }] of calls.entries()) {
+    const mode = sessions[at][1];
+    const named = args.flatMap((arg, index) => (arg === '--permission-mode' ? [args[index + 1]] : []));
+    assert.deepEqual(named, [mode], JSON.stringify(args));
+    const { permissions } = apart(args).settings;
+    assert.equal(permissions.defaultMode, mode);
+    assert.equal(permissions.disableBypassPermissionsMode, 'disable');
+    for (const flag of ['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions'])
+      assert.ok(!args.includes(flag), flag);
+  }
 });
 
 test('a session that answers in text only is unchanged, and Wing does not ask its version', async t => {

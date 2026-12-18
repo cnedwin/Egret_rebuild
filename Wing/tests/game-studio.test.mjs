@@ -1268,7 +1268,13 @@ test('Claude Code writes in its folder with edits allowed, and an agent that wri
   assert.ok(first.args.includes('--strict-mcp-config'));
   assert.deepEqual(
     { ...JSON.parse(option('--settings')).permissions, deny: undefined },
-    { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true, deny: undefined }
+    {
+      defaultMode: 'acceptEdits',
+      disableBypassPermissionsMode: 'disable',
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      deny: undefined
+    }
   );
   assert.equal(JSON.parse(option('--settings')).disableAllHooks, true);
   assert.ok(!first.args.includes('--allowedTools'));

@@ -429,12 +429,16 @@ export function claudeAbsoluteRule(tool, file, platform = process.platform) {
 }
 
 /**
- * The settings that hold a Claude Code session with file tools. Its file tools refuse reads and writes outside its
- * working directories, its folder and those Wing adds with `--add-dir`, whatever rule or mode would allow them, and no
- * hook runs. Wing's own key and settings files are denied by name as a second line, should a folder Wing adds ever hold
- * them: under Wing's home as it is given and as it resolves, never the home itself, where a studio folder may lie.
+ * The settings that hold a Claude Code session with file tools in permission mode `mode`. Its file tools refuse reads
+ * and writes outside its working directories, its folder and those Wing adds with `--add-dir`, whatever rule or mode
+ * would allow them, and no hook runs. Wing's own key and settings files are denied by name as a second line, should a
+ * folder Wing adds ever hold them: under Wing's home as it is given and as it resolves, never the home itself, where a
+ * studio folder may lie. They name the session's mode and turn bypass mode off: these settings rank above the creator's
+ * user settings, which the session loads and whose `defaultMode` may be `bypassPermissions`. Lists are not replaced:
+ * Claude Code adds the allow rules and the additional directories of the creator's user settings to these, so those
+ * still apply to the session.
  */
-function claudeLimits() {
+function claudeLimits(mode) {
   const home = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const homes = new Set([path.resolve(home)]);
   try {
@@ -448,6 +452,8 @@ function claudeLimits() {
   return {
     disableAllHooks: true,
     permissions: {
+      defaultMode: mode,
+      disableBypassPermissionsMode: 'disable',
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       ...(deny.length ? { deny } : {})
@@ -534,9 +540,11 @@ function claudeVersionRefusal({ version, said }) {
  * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
  * with a new request, as Wing does after it has checked and played the game.
  *
- * A Claude Code session with file tools, one that writes or one that only reads, reaches `cwd` and the folders of the
- * pictures outside it and nothing else (`claudeLimits`). It needs Claude Code `CLAUDE_CODE_MIN_VERSION` or later: on an
- * older one, or one whose version cannot be read, Wing starts no session and says why.
+ * A Claude Code session with file tools, one that writes or one that only reads, reaches `cwd`, the folders of the
+ * pictures outside it and the additional directories of the creator's own Claude Code user settings, whose allow rules
+ * also still apply (`claudeLimits`). It runs in the permission mode Wing names, `acceptEdits` or `dontAsk`, never in
+ * bypass mode. It needs Claude Code `CLAUDE_CODE_MIN_VERSION` or later: on an older one, or one whose version cannot be
+ * read, Wing starts no session and says why.
  *
  * The turn ends when the agent exits, and what the agent started ends with it (`agent-processes.mjs`). An agent that
  * exited with an error, and not because it is signed out, answers with `crashed: true`. A failure that comes from the
@@ -624,21 +632,26 @@ export async function tryRunLocalAgentCli(
       if (textOnly) {
         args.push('--tools', '', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--no-session-persistence');
       } else {
-        // A session reads the files of its folder and of the folders Wing adds, a writing one changes them, and nothing
-        // else. Its tools are named, none of them a shell or a fetch, and none is approved by its bare name: such a
-        // rule reaches every path the creator's account can. Its settings have the file tools refuse every other path
-        // in any mode and turn hooks off; it reads no settings and connects no server of the folder it works in, which
-        // may hold a project Wing did not write. A writing session's edits in its folders are accepted; anything that
-        // would ask is refused, as nobody is there to answer.
-        if (write) args.push('--permission-mode', 'acceptEdits');
+        // A session reads the files of its working directories, and a writing one changes them: its folder, the folders
+        // Wing adds, and any additional directory the creator's own user settings list. Its tools are named, none of
+        // them a shell or a fetch, and none is approved by its bare name: such a rule reaches every path the creator's
+        // account can. Its settings have the file tools refuse every path outside the working directories in any mode
+        // and turn hooks off; it reads no settings and connects no server of the folder it works in, which may hold a
+        // project Wing did not write. Every session names its mode, as a `defaultMode` in the creator's user settings,
+        // `bypassPermissions` among them, would otherwise choose it: a writing session's edits in its working
+        // directories are accepted, and anything that would ask is refused, as nobody is there to answer. The allow
+        // rules of the creator's user settings still apply.
+        const mode = write ? 'acceptEdits' : 'dontAsk';
         args.push(
+          '--permission-mode',
+          mode,
           '--tools',
           write ? CLAUDE_WRITE_TOOLS : CLAUDE_READ_TOOLS,
           '--setting-sources',
           'user',
           '--strict-mcp-config',
           '--settings',
-          JSON.stringify(claudeLimits())
+          JSON.stringify(claudeLimits(mode))
         );
       }
       if (resume) args.push('--resume', resume);
