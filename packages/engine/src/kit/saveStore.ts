@@ -214,8 +214,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   let data: T = defaults();
   let loadedVersion: number | undefined;
   let text: string | null = null;
-  // With `guard`: the text under `key` as this store last read or wrote it; the text it loaded and has not yet backed
-  // up; and whether the key holds a save of a newer version.
+  // With `guard`: the text under `key` as this store last loaded or wrote it, or found unreadable or newer (a save of
+  // another page that it refused to write over is not taken as seen); the text it loaded and has not yet backed up;
+  // and whether the key holds a save of a newer version.
   let known: string | null = null;
   let good: string | null = null;
   let newer = false;
@@ -266,8 +267,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   };
   // The one place a save is stored. The text is built as it always was, and the function the next launch runs on it
   // runs now: a text this store writes under `key` is a text this store reads back without a problem. Nothing is
-  // stored, and `data` is not replaced, when it would not be.
-  const commit = (next: T, replace: boolean, merged = false): boolean => {
+  // stored, and `data` is not replaced, when it would not be. `merged` is the other page's text that `next` was
+  // merged with, which this write alone may replace.
+  const commit = (next: T, replace: boolean, merged: string | null = null): boolean => {
     let text: string;
     try {
       text = JSON.stringify({
@@ -315,12 +317,13 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         return false;
       }
       if (newer) return false;
-      if (current !== null && current !== known) {
-        // Another page stored a save since this store last saw the key. It is never written over unseen.
+      if (current !== null && current !== (merged ?? known)) {
+        // Another page stored a save since this store last saw the key. It is never written over unseen. A write
+        // refused here leaves `known` as it was, so every later write is refused too until the store is made again,
+        // or merges again: only a merged save that is stored counts as having seen the other one.
         const theirs = read(current);
         if ('data' in theirs) {
-          known = current;
-          if (merge === undefined || merged) {
+          if (merge === undefined || merged !== null) {
             report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
             return false;
           }
@@ -332,7 +335,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
             return false;
           }
           if (!validate(combined)) return refuse(combined);
-          return commit(combined, true, true);
+          return commit(combined, true, current);
         }
         if (theirs.problem === 'too-new') {
           newer = true;
