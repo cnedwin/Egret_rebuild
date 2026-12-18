@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/tests/admission.test.mjs",
+      "originRole": "First-party work. Process test through the public EGS routes: a counting relay in front of PostgreSQL shows that forged credentials are refused before any storage read, and 0.4.3-shaped credentials stay valid. Mechanism research only, no code copied: Colyseus 0.18 matchmaker and room documentation (https://docs.colyseus.io/, MIT) for verifying before a room is touched. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/egs-verify-before-storage.json",
+      "originRole": "First-party work. Bilingual changelog entry for EGS credentials that name their room layout. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

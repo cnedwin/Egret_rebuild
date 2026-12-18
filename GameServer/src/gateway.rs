@@ -246,22 +246,20 @@ async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Va
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    let id = credential
+    let (id, token) = credential
         .split_once('.')
-        .map(|(id, _)| id)
-        .filter(|id| valid_id(id))
+        .filter(|(id, _)| valid_id(id))
         .ok_or(StatusCode::UNAUTHORIZED)?;
-    let admission = app.allocated(id).await.map_err(|error| {
-        if error == "ROOM_UNAVAILABLE" {
-            StatusCode::SERVICE_UNAVAILABLE
-        } else {
-            StatusCode::UNAUTHORIZED
-        }
-    })?;
-    let ticket = app
-        .credentials(admission.layout)
-        .exchange(credential, now_seconds())
-        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let (ticket, admission) = app
+        .verified(id, token, |c| c.exchange(credential, now_seconds()))
+        .await
+        .map_err(|error| {
+            if error == "ROOM_UNAVAILABLE" {
+                StatusCode::SERVICE_UNAVAILABLE
+            } else {
+                StatusCode::UNAUTHORIZED
+            }
+        })?;
     // Report availability only after verifying the caller's grant.
     if !admission.available {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
@@ -392,11 +390,11 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     {
         return Err("INVALID_JOIN");
     }
-    let layouts::Admission { layout, available } = app.allocated(id).await?;
-    let seat = app
-        .credentials(layout)
-        .admit(id, &join.ticket, now_seconds())
-        .ok_or("INVALID_TICKET")?;
+    let (seat, layouts::Admission { layout, available }) = app
+        .verified(id, &join.ticket, |c| {
+            c.admit(id, &join.ticket, now_seconds())
+        })
+        .await?;
     let observe = join.r#type == "observe";
     if observe && seat != "spectator" {
         return Err("FORBIDDEN");

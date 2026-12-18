@@ -38,6 +38,8 @@ enum Lane {
     Rooms,
     // Public and operator admission: allocation, layout and owner reads.
     Admission,
+    // A 0.4.3 credential takes the admission session only when it is idle.
+    Lookup,
     // Node upkeep: local discovery registrations.
     Maintenance,
 }
@@ -49,7 +51,7 @@ impl Lane {
     fn pool(self) -> usize {
         match self {
             Self::Rooms => 0,
-            Self::Admission => 1,
+            Self::Admission | Self::Lookup => 1,
             Self::Maintenance => 2,
         }
     }
@@ -110,6 +112,10 @@ impl Cluster {
                 Lane::Admission => timeout(ADMISSION_WAIT, pool.permits.acquire())
                     .await
                     .context("admission storage busy")??,
+                Lane::Lookup => pool
+                    .permits
+                    .try_acquire()
+                    .context("admission storage busy")?,
             };
             let available = pool.idle.lock().await.pop();
             let mut client = match available.filter(|c| !c.is_closed()) {
@@ -159,14 +165,29 @@ impl Cluster {
             .await?)
     }
 
-    // The first allocator wins even when two nodes create the same room.
-    // Read its settings identity and live owner in the same snapshot as its layout.
     pub async fn allocation(
         &self,
         room: &str,
         create: Option<(&str, crate::seats::Layout)>,
     ) -> Result<Option<Allocation>> {
-        self.run(Lane::Admission, async |client| {
+        self.allocate(Lane::Admission, room, create).await
+    }
+
+    // Read an allocation only while the admission session is idle. A 0.4.3
+    // credential whose layout is unknown may cost this read, never a queue place.
+    pub async fn lookup(&self, room: &str) -> Result<Option<Allocation>> {
+        self.allocate(Lane::Lookup, room, None).await
+    }
+
+    // The first allocator wins even when two nodes create the same room.
+    // Read its settings identity and live owner in the same snapshot as its layout.
+    async fn allocate(
+        &self,
+        lane: Lane,
+        room: &str,
+        create: Option<(&str, crate::seats::Layout)>,
+    ) -> Result<Option<Allocation>> {
+        self.run(lane, async |client| {
             let tx = Self::admission(client).await?;
             if let Some((build, layout)) = create {
                 let count = tx

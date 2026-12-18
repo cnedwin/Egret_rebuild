@@ -5,6 +5,7 @@ mod node;
 mod scheduler;
 use super::*;
 use axum::{body::Body, http::HeaderValue};
+use credentials::Claim;
 use hmac::{Hmac, Mac};
 use node::{Node, Process, rpc};
 use std::{collections::BTreeMap, time::Instant};
@@ -138,35 +139,32 @@ impl RouterState {
                 .filter(|r| r.confirmed)
                 .map(|r| r.layout)
         };
-        let layout = if let Some(layout) = known {
-            layout
-        } else if let Some(db) = &self.database {
-            if self.health["room"].is_object() {
-                Some(
-                    db.layout(id, None)
-                        .await
-                        .map_err(|_| UNAVAILABLE)?
-                        .ok_or(StatusCode::UNAUTHORIZED)?,
-                )
+        let verify = |layout| {
+            let credentials = Credentials {
+                secret: &self.secret,
+                layout,
+                game: self.health["game"].as_str().unwrap(),
+            };
+            if grant {
+                credentials.exchange(token, now_seconds()).is_some()
             } else {
-                None
+                credentials.admit(id, token, now_seconds()).is_some()
             }
+        };
+        let layout = if self.health["room"].is_object() {
+            let host =
+                serde_json::from_value(self.health["room"].clone()).map_err(|_| UNAVAILABLE)?;
+            let signed = if grant {
+                token.split_once('.').map_or("", |(_, signed)| signed)
+            } else {
+                token
+            };
+            Some(self.signed(id, signed, known, host, verify).await?)
+        } else if (known.is_some() || self.database.is_some()) && verify(None) {
+            None
         } else {
             return Err(StatusCode::UNAUTHORIZED);
         };
-        let credentials = Credentials {
-            secret: &self.secret,
-            layout,
-            game: self.health["game"].as_str().unwrap(),
-        };
-        let ok = if grant {
-            credentials.exchange(token, now_seconds()).is_some()
-        } else {
-            credentials.admit(id, token, now_seconds()).is_some()
-        };
-        if !ok {
-            return Err(StatusCode::UNAUTHORIZED);
-        }
         let mut data = json!({"roomId":id});
         if let Some(l) = layout {
             data["room"] = json!(l);
@@ -181,6 +179,58 @@ impl RouterState {
             .await
             .map_err(|_| UNAVAILABLE)?;
         Ok(node)
+    }
+    // Verify from the token alone before any storage read: a credential of this
+    // release names its layout, a 0.4.3 one is checked with the route's or the
+    // host's layout and only then with one unqueued read. The stored layout
+    // must be the one that signed the credential.
+    async fn signed(
+        &self,
+        id: &str,
+        token: &str,
+        known: Option<Option<Layout>>,
+        host: Layout,
+        verify: impl Fn(Option<Layout>) -> bool,
+    ) -> Result<Layout, StatusCode> {
+        let claimed = match credentials::claim(token) {
+            Claim::Layout(layout) => Some(layout),
+            Claim::Absent => None,
+            Claim::Invalid => return Err(StatusCode::UNAUTHORIZED),
+        };
+        let expected = claimed.or(known.flatten()).unwrap_or(host);
+        if verify(Some(expected)) {
+            let stored = match known {
+                Some(layout) => layout,
+                None => self.stored(id, false).await?,
+            };
+            return if stored == Some(expected) {
+                Ok(expected)
+            } else {
+                Err(StatusCode::UNAUTHORIZED)
+            };
+        }
+        if claimed.is_some() || known.is_some() || !credentials::current(token, now_seconds()) {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        let stored = self
+            .stored(id, true)
+            .await?
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if verify(Some(stored)) {
+            Ok(stored)
+        } else {
+            Err(StatusCode::UNAUTHORIZED)
+        }
+    }
+    async fn stored(&self, id: &str, unqueued: bool) -> Result<Option<Layout>, StatusCode> {
+        let db = self.database.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+        if unqueued {
+            db.lookup(id).await
+        } else {
+            db.allocation(id, None).await
+        }
+        .map(|row| row.map(|r| r.layout))
+        .map_err(|_| UNAVAILABLE)
     }
     async fn assign(
         &self,
