@@ -487,6 +487,26 @@ test('atlas text replacement and page compaction do not grow the registrations o
   }
 });
 
+// Break caught: each texture placed on an atlas page takes an asset ID of its own, so the Engine keeps a record for every
+// text a label ever showed.
+test('an atlas label takes the asset IDs of the textures it let go, a generation further on', async t => {
+  const { game } = await fixture(t);
+  try {
+    const label = await game.createAtlasLabel({ text: 'HP 0' });
+    await label.ready;
+    const generations = [label.display.getChildAt(0).textureLease.resourceGeneration];
+    for (let i = 1; i <= 8; i++) {
+      label.text = 'HP ' + i;
+      await label.ready;
+      generations.push(label.display.getChildAt(0).textureLease.resourceGeneration);
+    }
+    // The old texture is let go only once the new one is leased, so two IDs take turns.
+    assert.deepEqual(generations, [1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('hiding an atlas label inside old-picture cleanup cannot publish a stale replacement', async t => {
   const { game } = await fixture(t);
   try {

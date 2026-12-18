@@ -291,3 +291,17 @@ test('VI08 a disposed video leaves nothing of itself with the Engine', async () 
     await engine.dispose();
   }
 });
+
+// Break caught: each picture takes an asset name of its own, so the Engine keeps a record for every picture shown
+// while the video plays.
+test('VI09 the pictures of a video take turns at two asset names, each a generation further on', async () =>
+  withVideo(async ({ video, source }) => {
+    const generations = [];
+    for (let i = 0; i < 9; i++) {
+      source.give({ image: picture(4, 2, i), time: i / 30 });
+      assert.equal(await video.update(), true);
+      generations.push(video.display.getChildAt(0).textureLease.resourceGeneration);
+    }
+    // The picture shown is let go only once the next one is leased, so two names take turns.
+    assert.deepEqual(generations, [1, 1, 2, 2, 3, 3, 4, 4, 5]);
+  }));

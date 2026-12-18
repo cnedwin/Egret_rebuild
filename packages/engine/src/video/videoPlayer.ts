@@ -28,17 +28,26 @@ export function createVideo(options: VideoOptions): Video {
   const { assets, source } = options;
   if (!(assets instanceof AssetManager) || !sourceOk(source)) throw invalid();
   // Each picture is an asset of this video's own type, leased while it is shown and let go when the next one is.
-  // Asset names are shared by all types of an Engine, so each video names its pictures under its own name.
+  // Asset names are shared by all types of an Engine, so each video names its pictures under its own name. The name
+  // of a picture that has ended names a later one, so a video uses two names however long it plays.
   const name = 'egret.video.' + ++made,
     waiting = new Map<string, Texture>(),
+    names = new WeakMap<Texture, string>(),
+    free: string[] = [],
     type = createAssetType<Texture>(name, value => isTexture(value));
   assets.register(type, {
     load: async ref => {
       const texture = waiting.get(ref.id);
       if (texture === undefined) throw new EgretError('VIDEO_FRAME_INVALID');
+      // Taken: from here on the provider disposes of it, whatever becomes of the acquisition.
+      waiting.delete(ref.id);
       return texture;
     },
     dispose: texture => {
+      const id = names.get(texture);
+      names.delete(texture);
+      // Its entry has left the Engine's routing, so its name is free for a later picture.
+      if (id !== undefined) free.push(id);
       texture.dispose();
     }
   });
@@ -153,15 +162,21 @@ export function createVideo(options: VideoOptions): Video {
       } catch (cause) {
         throw new EgretError('VIDEO_FRAME_INVALID', { cause });
       }
-      const id = name + '/frame-' + ++count;
+      const id = free.pop() ?? name + '/frame-' + ++count;
       waiting.set(id, texture);
+      names.set(texture, id);
       busy = true;
       let lease: AssetLease<Texture>;
       try {
         lease = await assets.acquire(createAssetRef(type, id));
       } finally {
-        waiting.delete(id);
         busy = false;
+        // Never taken (the acquisition was refused first): the picture ends here, and its name is free again.
+        if (waiting.delete(id)) {
+          names.delete(texture);
+          free.push(id);
+          texture.dispose();
+        }
       }
       if (closed) {
         lease.release();
