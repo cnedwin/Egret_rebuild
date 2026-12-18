@@ -1605,21 +1605,23 @@ async function hoverGame(t, extra = {}) {
   return { game, ports, move, kinds };
 }
 
-test('BG16 the first frame a game draws on a restored WebGL2 context resumes the input the loss suspended', async t => {
+test('BG16 the first frame a game draws on a restored WebGL2 context resumes the input the loss held', async t => {
   const { game, ports, move, kinds } = await hoverGame(t);
   assert.notEqual(game.drawFrame(game.frame), undefined);
   move();
   assert.deepEqual(kinds, ['enter']);
   ports.lose();
-  assert.equal(game.hover.state, 'suspended');
+  // The game's adapter holds itself for the Host: what was hovered leaves, events are dropped, the input stays active.
+  assert.deepEqual(kinds, ['enter', 'leave/viewport']);
+  assert.equal(game.hover.state, 'active');
   assert.equal(game.drawFrame(game.frame), undefined, 'nothing is drawn while the Host restores its context');
   ports.restore();
   await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
-  assert.equal(game.hover.state, 'suspended', 'a restored context is not yet a frame drawn on it');
-  assert.notEqual(game.drawFrame(game.frame), undefined);
-  assert.equal(game.hover.state, 'active');
   move();
-  assert.deepEqual(kinds, ['enter', 'leave/suspended', 'enter']);
+  assert.deepEqual(kinds, ['enter', 'leave/viewport'], 'a restored context is not yet a frame drawn on it');
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  move();
+  assert.deepEqual(kinds, ['enter', 'leave/viewport', 'enter']);
 });
 
 test('BG17 what the application suspended stays suspended through a restored context', async t => {
