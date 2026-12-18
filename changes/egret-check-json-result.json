@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "`egret check --json` always prints one result object",
+    "body": "A damaged `vendor/importmap.json` is now an `entry-not-in-copy` finding that says to copy the engine again, and a link named like a script that leads nowhere or to a folder is no longer read. With `--json`, a command that stops on an error it did not expect prints one result object with `EGRET_CLI_FAILED` and the kind of error, without the host path that the error's message or stack named."
+  },
+  "zh": {
+    "title": "`egret check --json` 始终只输出一个结果对象",
+    "body": "损坏的 `vendor/importmap.json` 现在报告为 `entry-not-in-copy`，并提示重新复制引擎；名称像脚本、却指向不存在的文件或文件夹的链接不再被读取。使用 `--json` 时，命令遇到意外错误也只输出一个结果对象，其中带 `EGRET_CLI_FAILED` 和错误类别，不再包含错误消息或堆栈里的主机路径。"
+  }
+}

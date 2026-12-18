@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/publication/engine-release-guards.test.mjs",
+      "originRole": "First-party regression that reads the engine release workflow and requires the main-branch ancestor test for a pushed tag, the repository condition on publication and the highest-stable-version rule for the latest release; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

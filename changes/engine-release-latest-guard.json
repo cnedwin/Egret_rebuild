@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Engine releases come only from main and keep the latest release on the highest version",
+    "body": "The engine release workflow refuses a `v` tag on a commit that is not in `main`, runs its publication only in the Egret repository, and marks a stable release as GitHub's latest release only when no published engine release has a higher stable version. A late tag for an older line no longer takes the latest release from a newer one."
+  },
+  "zh": {
+    "title": "引擎发行版只取自 main，最新发行版始终是最高版本",
+    "body": "引擎发行工作流拒绝打在 `main` 之外的提交上的 `v` 标签，只在白鹭仓库中执行发布；正式版只有在已发布的引擎正式版中版本最高时，才会被 GitHub 标为最新发行版。为旧版本线补发的标签不再从更新的版本那里取走最新发行版标记。"
+  }
+}

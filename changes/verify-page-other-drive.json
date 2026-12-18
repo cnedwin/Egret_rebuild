@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "`egret verify` serves a page on another drive from its own folder",
+    "body": "On Windows, `node tools/egret.mjs verify D:\\games\\My` from a checkout on another drive served the checkout and asked for an address that does not exist, so the run failed. `verify` and `verify --screens` now treat a page as inside the checkout only when it is on the same drive or share and under the checkout's folder, and serve any other page from its own folder, as their notes say."
+  },
+  "zh": {
+    "title": "`egret verify` 从页面自身的文件夹提供另一盘符上的页面",
+    "body": "在 Windows 上，从位于另一盘符的检出目录运行 `node tools/egret.mjs verify D:\\games\\My` 时，工具以检出目录为根提供页面，请求的地址并不存在，验证因此失败。现在 `verify` 和 `verify --screens` 只把同一盘符或共享、且位于检出目录之下的页面视为检出目录内的页面，其他页面一律从页面自身的文件夹提供，与工具说明一致。"
+  }
+}

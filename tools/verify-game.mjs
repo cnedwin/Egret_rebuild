@@ -563,6 +563,17 @@ function hasPicture(stats) {
   return stats.colors >= 3 && stats.dominant < 0.995;
 }
 
+/**
+ * Whether the absolute path `file` lies inside the absolute folder `folder`, by the rules of `paths`: the path module of
+ * the system the tool runs on, or path.win32 or path.posix by name. On Windows a page on another drive or share is
+ * outside, whatever the relative path begins with. The engine copy of a game carries this file without tools/lib, so the
+ * test is written here.
+ */
+export function insideFolder(folder, file, paths = path) {
+  const relative = paths.relative(folder, file);
+  return relative !== '..' && !relative.startsWith('..' + paths.sep) && !paths.isAbsolute(relative);
+}
+
 /** The timeout for the ordinary verifier, including navigation and the first usable sample. */
 export function parseStartupTimeout(value) {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -969,7 +980,7 @@ export async function verifyGame({
 }) {
   startupTimeoutMs = parseStartupTimeout(startupTimeoutMs);
   if (scriptOnly && typeof script?.default !== 'function') throw new Error('scriptOnly requires a play script');
-  const inside = !path.relative(root, file).startsWith('..'),
+  const inside = insideFolder(root, file),
     base = inside && !scriptOnly ? root : path.dirname(file);
   const physicalBase = scriptOnly ? fs.realpathSync(base) : base;
   const allowedFiles = scriptOnly && filePaths !== undefined ? new Set(filePaths) : null;

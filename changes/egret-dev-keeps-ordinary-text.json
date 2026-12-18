@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "`egret dev` keeps ordinary error and state text",
+    "body": "A dev session replaced every string with a colon after a letter or with a slash by `[redacted]`, so `inspect` withheld errors such as `Uncaught TypeError: ...` and state such as `Score: 120` or `Wave 2/5`. It now withholds only text that looks like a host path, URL or percent-escape: one with a backslash, a slash other than between two digits, or a drive letter and colon not followed by a space."
+  },
+  "zh": {
+    "title": "`egret dev` 保留普通的错误和状态文本",
+    "body": "开发会话原先把所有在字母后带冒号或含斜杠的字符串替换为 `[redacted]`，`inspect` 因而隐藏了 `Uncaught TypeError: ...` 这样的错误，以及 `Score: 120`、`Wave 2/5` 这样的状态。现在只隐藏形似主机路径、URL 或百分号转义的文本，即含有反斜杠、不在两个数字之间的斜杠，或后面不是空格的盘符加冒号。"
+  }
+}
