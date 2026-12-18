@@ -37,4 +37,5 @@ Rules:
 - Refresh the engine as its own commit: re-run the tool, run the game's tests, play it once on each backend it supports, then update the README or STATUS with the new pin. Mixing a refresh with gameplay changes hides which one broke a run.
 - Recheck old workarounds at the new pin. FPS now uses tiled lights by default. See `world3d-lights-shadows` for a controlled comparison.
 - Do not edit files under `vendor/`. A fix belongs in the engine, then a new copy. `--no-agent-kit` leaves the guide out of a copy that must stay small.
+- `vendor/egret-copy.json` lists the files the tool wrote: a refresh replaces or removes only those, leaves the game's own files beside them alone, and refuses before writing when a file of the game is in the way (`--dry-run` shows the plan).
 - Record the pin in any public result: a frame time or a device check is evidence for that pin only.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The engine copy in a game keeps a record and leaves the game's own files alone",
+    "body": "A refresh with tools/vendor-game.mjs no longer deletes a game's own scripts under vendor/. The tool records every file it writes in vendor/egret-copy.json, with the hash of its bytes, and replaces or removes only those files; a listed file changed by hand is named, and kept when no entry needs it. A path held by a file the tool never wrote, or a record that cannot be read, refuses the run before anything is written. --dry-run prints the plan, and --claim-legacy claims a copy made before the record whose SOURCE.md was removed. A new game made from an engine copy takes only the files of the record."
+  },
+  "zh": {
+    "title": "游戏中的引擎拷贝保留记录，不再动游戏自己的文件",
+    "body": "用 tools/vendor-game.mjs 刷新时，不再删除游戏放在 vendor/ 下的自有脚本。工具把写入的每个文件连同其字节的哈希记录在 vendor/egret-copy.json 中，只替换或移除这些文件；记录中被手动改过的文件会被点名，不再被任何入口需要时予以保留。若某个路径上已有并非由工具写入的文件，或记录无法读取，工具会在写入任何内容之前拒绝运行。--dry-run 列出计划，--claim-legacy 认领在有记录之前生成、且 SOURCE.md 已被删除的拷贝。从引擎拷贝新建的游戏只带上记录中的文件。"
+  }
+}

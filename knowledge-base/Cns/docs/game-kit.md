@@ -220,8 +220,11 @@ node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d 
 | `vendor/importmap.js` | 一个普通的 `<script src>`，加入同样的映射，适合不想粘贴的页面 |
 | `vendor/node-register.mjs` | `node --import ./vendor/node-register.mjs rules.test.mjs`：游戏的规则和测试在 Node 中用与页面相同的名字运行 |
 | `vendor/SOURCE.md` | 记录生成时的提交和入口 |
+| `vendor/egret-copy.json` | 工具写入的每个文件的记录，附带其字节的 SHA-256 和长度 |
 
-再运行一次会刷新拷贝，并移除已不被任何入口需要的文件。
+再运行一次会刷新拷贝，并移除已不被任何入口需要的文件。只有 `vendor/egret-copy.json` 列出的文件才会被替换或移除：游戏自己放在拷贝旁边的文件，例如 `vendor/howler.min.js` 或 `vendor/libs/`，保持不动。记录中的文件若被手动改过，会在输出中点名：仍有入口需要时被替换，否则被保留并移出记录。记录与拷贝放在一起，提交 `vendor/` 时一并提交。
+
+有两种情况，工具会在写入任何内容之前拒绝运行：它将要写入的路径上已有一个并非由它写入的文件，例如在一个不是由它创建的 `vendor/` 文件夹里，游戏自己的 `importmap.json`；或者 `vendor/egret-copy.json` 无法读取，因为损坏的记录绝不会被当作不存在。`--dry-run` 列出一次运行将要新建、替换、移除和保留的文件，不写入任何内容。在有记录之前生成的拷贝，通过其 `SOURCE.md` 的第一行识别，并且只认领早期版本工具写过的路径；对于 `SOURCE.md` 已被删除的这类拷贝，`--claim-legacy` 做同样的认领。`node vendor/egret.mjs new` 只复制记录中列出的文件，因此新游戏不会带上第一个游戏自己的文件。
 
 ## 错误
 
