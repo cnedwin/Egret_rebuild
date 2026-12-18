@@ -11,7 +11,7 @@
  *  - 3D Mesh / GLB Modeling (4):
  *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
  *  - Game SFX, Voice & BGM Music (2 + Studio WAV Synth):
- *      ElevenLabs (Sound Effects v3 / Eleven v3 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
+ *      ElevenLabs (Sound Effects v3 / Eleven v4 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
  *
  * The interfaces and models are those each service's documentation gave on 6 December 2026; settings an earlier Wing
  * saved that name what a service retired are read as their successors (`withoutRetiredSettings`).
@@ -219,8 +219,12 @@ export const PROVIDER_CATALOG = [
     envVar: 'ELEVENLABS_API_KEY',
     defaultBaseUrl: 'https://api.elevenlabs.io/v1',
     audioModels: [
-      { id: 'eleven_v3', label: 'Eleven v3（推荐：中文与多语种角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）' },
-      { id: 'eleven_v4', label: 'Eleven v4（最新配音模型）' },
+      {
+        id: 'eleven_v4',
+        label: 'Eleven v4（推荐：中文与 90 多种语言的角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）'
+      },
+      { id: 'eleven_v4_turbo', label: 'Eleven v4 Turbo（低延迟配音）' },
+      { id: 'eleven_v3', label: 'Eleven v3（上一代配音模型）' },
       { id: 'eleven_flash_v2_5', label: 'Flash v2.5（超低延迟旁白）' }
     ]
   },
@@ -492,7 +496,8 @@ const DEFAULT_PROVIDERS = buildDefaultProvidersState();
  * - Tencent's 3D generation is its ai3d API, signed with a SecretId and SecretKey, of models 3.0 and 3.1 and a rapid
  *   job; the address Wing used is documented nowhere.
  * - Hyper3D moved Rodin to api.hyper3d.com, and its current tiers are Gen-2.5.
- * - ElevenLabs deprecated Sound Effects v2 and Turbo v2 and v2.5.
+ * - ElevenLabs deprecated Sound Effects v2, which it removes on 1 March 2027, Music v1 (31 January 2027) and Turbo v2
+ *   and v2.5; Eleven v4, which speaks Chinese among more than 90 languages, is its flagship.
  * - MiniMax documents its Chinese platform at api.minimax.cn, and its speech models up to 2.8.
  * - Tripo moved to its v3 API at another address, where `v2.5-20250123` was retired on 1 December 2026 and only v3
  *   tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
@@ -594,7 +599,7 @@ const RETIRED_SETTINGS = {
   },
   elevenlabs: {
     audioModel: {
-      eleven_text_to_sound_v2: 'eleven_v3',
+      eleven_text_to_sound_v2: 'eleven_v4',
       eleven_turbo_v2_5: 'eleven_flash_v2_5',
       eleven_turbo_v2: 'eleven_flash_v2'
     }
@@ -2193,10 +2198,10 @@ export class MultimodalByokHub {
 
       if (chosenAudio === 'elevenlabs' && cfg.elevenlabs?.apiKey) {
         // A sound effect is made by Sound Effects v3, music by Eleven Music v2.5, and a voice by the speech model
-        // AI Center picks; Sound Effects v2 and Music v1 are deprecated.
+        // AI Center picks, Eleven v4 unless it picks another; Sound Effects v2 and Music v1 are deprecated.
         const base = cfg.elevenlabs.baseUrl.replace(/\/$/, '');
-        const chosen = cfg.elevenlabs.audioModel || 'eleven_v3';
-        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v3' : chosen;
+        const chosen = cfg.elevenlabs.audioModel || 'eleven_v4';
+        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v4' : chosen;
         const [endpoint, body, model] =
           kind === 'audio_bgm'
             ? [

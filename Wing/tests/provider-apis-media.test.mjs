@@ -122,3 +122,35 @@ test('Gemini draws a sprite with Nano Banana 3 on a transparent background, and 
   assert.deepEqual(plain.generationConfig.imageConfig, { aspectRatio: '1:1' });
   assert.match(plain.contents[0].parts[0].text, /dark clean background/);
 });
+
+test('ElevenLabs speaks with Eleven v4, its flagship, and offers Eleven v4 Turbo', async t => {
+  const service = await standIn(t, request => {
+    if (request.method === 'POST') return { bytes: Buffer.from('ID3 sound') };
+  });
+  const { hub, project, save } = hubWith(t, { elevenlabs: { apiKey: 'e', baseUrl: service.base } });
+  const say = () =>
+    hub.generateSlotAsset({
+      slotId: 'voice-mei-pong',
+      kind: 'audio_voice',
+      prompt: '碰！',
+      projectDir: project,
+      providerOverride: 'elevenlabs'
+    });
+
+  assert.deepEqual(ids('elevenlabs', 'audioModels'), [
+    'eleven_v4',
+    'eleven_v4_turbo',
+    'eleven_v3',
+    'eleven_flash_v2_5'
+  ]);
+  assert.match((await say()).provider, /eleven_v4\)/);
+  assert.match(service.requests.at(-1).url, /^\/text-to-speech\/JBFqnCBsd6RMkjVDRZzb$/);
+  assert.deepEqual(service.requests.at(-1).json, { text: '碰！', model_id: 'eleven_v4' });
+
+  // A model chosen in AI Center is the one asked, Eleven v3 included.
+  for (const audioModel of ['eleven_v4_turbo', 'eleven_v3']) {
+    save({ elevenlabs: { apiKey: 'e', baseUrl: service.base, audioModel } });
+    await say();
+    assert.equal(service.requests.at(-1).json.model_id, audioModel);
+  }
+});
