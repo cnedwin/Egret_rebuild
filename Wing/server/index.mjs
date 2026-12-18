@@ -108,6 +108,7 @@ import {
   writeJsonAtomic
 } from './workspace-manager.mjs';
 import { generateAgentBonesCharacter } from './bones-character.mjs';
+import { filesKeptAside, onStorageProblem } from './durable-file.mjs';
 import {
   previewRetarget,
   prepareLayout,
@@ -252,6 +253,18 @@ export async function createWingServer(options = {}) {
     process.env.EGRET_WING_DESKTOP_SHELL === '1'
       ? desktopMobile({ homeDir, env: options.mobileEnv || reserveSigningEnvironment() })
       : null;
+  // What Wing could not read: kept aside under a `.corrupt-` name, or replaced by its previous generation. The creator
+  // is told, and a notice nobody saw is found again at the next start from the files kept aside in Wing's home.
+  const storageProblems = filesKeptAside(homeDir).map(({ file, name }) => ({
+    code: 'KEPT_ASIDE',
+    file: path.join(homeDir, name),
+    movedTo: file
+  }));
+  const stopStorageProblems = onStorageProblem(problem => {
+    storageProblems.push({ ...problem, at: new Date().toISOString() });
+    storageProblems.splice(0, Math.max(0, storageProblems.length - 20));
+    broadcast('storage-problem', problem);
+  });
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
   const desktop = createDesktopRuntimeManager({
     rootDir: ROOT_DIR,
@@ -293,7 +306,7 @@ export async function createWingServer(options = {}) {
     if (choice === 'default') delete meta.engine;
     else meta.engine = choice;
     meta.updatedAt = new Date().toISOString();
-    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    writeJsonAtomic(metaPath, meta);
     if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) ensureTsToolingFiles(dir);
     broadcast('project-updated', { projectId, reason: 'engine-changed' });
   }
@@ -884,6 +897,7 @@ export async function createWingServer(options = {}) {
         sendJson(res, 200, {
           projects: catalog.allProjects,
           workspace: catalog,
+          storageProblems,
           tasteProfile: memory.getTasteProfile(),
           globalSparks: memory.getSparks(null),
           byokStatus: aiStatus(),
@@ -1009,7 +1023,7 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/workspace' && req.method === 'GET') {
-        sendJson(res, 200, workspace.listCatalog());
+        sendJson(res, 200, { ...workspace.listCatalog(), storageProblems });
         return;
       }
 
@@ -1969,7 +1983,7 @@ export async function createWingServer(options = {}) {
         const metaPath = path.join(target.dir, 'wing.project.json');
         const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
         const plan = editRoadmap(target.dir, project.plan, body);
-        fs.writeFileSync(metaPath, JSON.stringify({ ...project, plan }, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(metaPath, { ...project, plan });
         broadcast('project-updated', { projectId: target.id, reason: 'roadmap' });
         sendJson(res, 200, {
           projectId: target.id,
@@ -3344,6 +3358,7 @@ export async function createWingServer(options = {}) {
       }
     },
     async close() {
+      stopStorageProblems();
       drafts.clear();
       await closeLanguage();
       jobs.close();

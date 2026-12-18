@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing keeps its settings when a write or a read fails",
+    "body": "Wing writes its settings, its records and the JSON documents of a game through one helper: a temporary file in the same folder, flushed and renamed into place, so a crash or a full disk leaves the old or the new version whole. Settings and records keep their previous version as `.bak`; the provider key file keeps none. A file Wing cannot parse is kept as `.corrupt-…` instead of being replaced by defaults, its previous version takes its place when there is one, and the hub is told. A game whose `wing.project.json` does not parse is listed as damaged instead of disappearing. A read that fails for another reason is an error, and the server and the MCP process changing the workspace list at once keep both changes."
+  },
+  "zh": {
+    "title": "写入或读取失败时，Wing 保留设置",
+    "body": "Wing 的设置、记录和游戏的 JSON 文档统一通过一个辅助模块写入：先在同一目录写入临时文件并落盘，再改名替换，因此崩溃或磁盘写满时，文件要么是旧版、要么是新版，都完整无缺。设置和记录把上一版保留为 `.bak`；服务商密钥文件不保留。Wing 无法解析的文件会保留为 `.corrupt-…`，不再被默认值覆盖；有上一版时由上一版接替，并通知中心界面。`wing.project.json` 无法解析的游戏会标为已损坏，不再从列表中消失。因其他原因读取失败时按错误处理；服务进程和 MCP 进程同时修改工作区列表时，双方的修改都会保留。"
+  }
+}

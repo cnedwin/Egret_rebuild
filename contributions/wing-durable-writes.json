@@ -10,6 +10,18 @@
     {
       "path": "Wing/tests/durable-file.test.mjs",
       "originRole": "First-party Wing tests of the durable-file helper: a failure at every file call of a write, a process killed at every step, a damaged file restored from its backup or kept aside, repeated busy reads, interleaved updates, the flush order and file permissions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/durable-writes.test.mjs",
+      "originRole": "First-party Wing test that refuses a new direct file write under Wing/server/ beyond a stated allowance per module, each with its reason, and checks that the settings, records and game documents are written through the durable-file helper. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/settings-durability.test.mjs",
+      "originRole": "First-party Wing tests of settings and records Wing cannot read: a cut-short workspace list kept aside or restored from its previous version, a failed read inside a read-modify-write, two processes changing the list at once, a cut-short provider file, unreadable pins and a damaged project manifest, and the notices the hub receives. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-durable-settings.json",
+      "originRole": "First-party changelog entry for Wing's durable settings and records; Apache-2.0."
     }
   ]
 }

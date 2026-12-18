@@ -5,6 +5,7 @@ import { commitProjectSync, projectBytes, projectJson } from './project/commit.m
 import { previewIdentity } from './preview-identity.mjs';
 import { runtimeDependencies } from './ts-modular.mjs';
 import { historicalFormat, sourceEntries, sourceKind } from './project/source-files.mjs';
+import { readJsonOr, removeDurable, writeJson } from './durable-file.mjs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 
@@ -56,20 +57,16 @@ export function getUserWingHome(homeDir) {
   return dir;
 }
 
-function readJsonSafe(filePath, fallback) {
+/**
+ * Reads a file of the project that Wing's memory does not own (the tuning, the history), never moving or writing it:
+ * the history belongs to the commit protocol, which refuses to write over a damaged one.
+ */
+function readProjectRecord(filePath, fallback) {
   try {
-    if (!fs.existsSync(filePath)) return structuredClone(fallback);
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch {
     return structuredClone(fallback);
   }
-}
-
-function writeJsonAtomic(filePath, data) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, filePath);
 }
 
 const LEGACY_SEEDS = {
@@ -153,10 +150,10 @@ export class MemoryEngine {
     this.tasteFile = path.join(this.homeDir, 'taste-profile.json');
     this.globalSparksFile = path.join(this.homeDir, 'global-sparks.json');
     if (!fs.existsSync(this.tasteFile)) {
-      writeJsonAtomic(this.tasteFile, DEFAULT_TASTE);
+      writeJson(this.tasteFile, DEFAULT_TASTE);
     }
     if (!fs.existsSync(this.globalSparksFile)) {
-      writeJsonAtomic(this.globalSparksFile, { sparks: [] });
+      writeJson(this.globalSparksFile, { sparks: [] });
     }
   }
 
@@ -172,15 +169,15 @@ export class MemoryEngine {
   }
 
   getGeneNotebook() {
-    return readJsonSafe(path.join(this.homeDir, 'gene-notebook.json'), {});
+    return readJsonOr(path.join(this.homeDir, 'gene-notebook.json'), {});
   }
 
   saveGeneNotebook(book) {
-    writeJsonAtomic(path.join(this.homeDir, 'gene-notebook.json'), book);
+    writeJson(path.join(this.homeDir, 'gene-notebook.json'), book);
   }
 
   getTasteProfile() {
-    return userProfile(readJsonSafe(this.tasteFile, DEFAULT_TASTE));
+    return userProfile(readJsonOr(this.tasteFile, DEFAULT_TASTE));
   }
 
   updateTasteProfile(patch) {
@@ -190,7 +187,7 @@ export class MemoryEngine {
       ...patch,
       updatedAt: new Date().toISOString()
     };
-    writeJsonAtomic(this.tasteFile, next);
+    writeJson(this.tasteFile, next);
     return next;
   }
 
@@ -207,7 +204,7 @@ export class MemoryEngine {
       createdAt: new Date().toISOString()
     });
     cur.updatedAt = new Date().toISOString();
-    writeJsonAtomic(this.tasteFile, cur);
+    writeJson(this.tasteFile, cur);
     return cur;
   }
 
@@ -215,7 +212,7 @@ export class MemoryEngine {
     const cur = this.getTasteProfile();
     cur.traits = cur.traits.filter(t => t.id !== traitId);
     cur.updatedAt = new Date().toISOString();
-    writeJsonAtomic(this.tasteFile, cur);
+    writeJson(this.tasteFile, cur);
     return cur;
   }
 
@@ -228,13 +225,13 @@ export class MemoryEngine {
     const votes = { ...(cur.geneVotes || {}) };
     votes[geneId] = Math.max(-5, Math.min(5, (Number(votes[geneId]) || 0) + delta));
     const next = { ...cur, geneVotes: votes, updatedAt: new Date().toISOString() };
-    writeJsonAtomic(this.tasteFile, next);
+    writeJson(this.tasteFile, next);
     return next;
   }
 
   /** The gameplay genes a project adopted and dismissed. */
   getProjectGenes(projectId) {
-    const kept = readJsonSafe(path.join(this.projectWingDir(projectId), 'genes.json'), {});
+    const kept = readJsonOr(path.join(this.projectWingDir(projectId), 'genes.json'), {});
     return {
       adopted: Array.isArray(kept.adopted) ? kept.adopted : [],
       dismissed: Array.isArray(kept.dismissed) ? kept.dismissed : []
@@ -247,7 +244,7 @@ export class MemoryEngine {
     const list = outcome === 'adopted' ? kept.adopted : kept.dismissed;
     if (!list.includes(geneId)) list.push(geneId);
     fs.mkdirSync(this.projectWingDir(projectId), { recursive: true });
-    writeJsonAtomic(path.join(this.projectWingDir(projectId), 'genes.json'), kept);
+    writeJson(path.join(this.projectWingDir(projectId), 'genes.json'), kept);
     return kept;
   }
 
@@ -257,7 +254,7 @@ export class MemoryEngine {
       { id: `rej-${Date.now()}`, projectId, summary, at: new Date().toISOString() },
       ...(cur.rejectedPatterns || []).slice(0, 24)
     ];
-    writeJsonAtomic(this.tasteFile, cur);
+    writeJson(this.tasteFile, cur);
     return cur;
   }
 
@@ -302,14 +299,14 @@ export class MemoryEngine {
   getPins(projectId) {
     if (!projectId) return [];
     const file = path.join(this.projectWingDir(projectId), 'pins.json');
-    return readJsonSafe(file, { pins: [] }).pins || [];
+    return readJsonOr(file, { pins: [] }).pins || [];
   }
 
   setPin(projectId, { key, value, reason }) {
     const file = path.join(this.projectWingDir(projectId), 'pins.json');
-    const doc = readJsonSafe(file, { pins: [] });
+    const doc = readJsonOr(file, { pins: [] });
     const rest = (doc.pins || []).filter(p => p.key !== key);
-    const tuning = readJsonSafe(path.join(this.resolveBaseProjectDir(projectId), 'tuning.json'), {});
+    const tuning = readProjectRecord(path.join(this.resolveBaseProjectDir(projectId), 'tuning.json'), {});
     const original = Array.isArray(tuning.parameters) ? tuning.parameters.find(p => p?.key === key) : undefined;
     rest.push({
       key,
@@ -318,15 +315,15 @@ export class MemoryEngine {
       reason: reason || '创作者手工锁定手感参数',
       pinnedAt: new Date().toISOString()
     });
-    writeJsonAtomic(file, { pins: rest });
+    writeJson(file, { pins: rest });
     return rest;
   }
 
   removePin(projectId, key) {
     const file = path.join(this.projectWingDir(projectId), 'pins.json');
-    const doc = readJsonSafe(file, { pins: [] });
+    const doc = readJsonOr(file, { pins: [] });
     const next = (doc.pins || []).filter(p => p.key !== key);
-    writeJsonAtomic(file, { pins: next });
+    writeJson(file, { pins: next });
     return next;
   }
 
@@ -405,21 +402,21 @@ export class MemoryEngine {
   }
 
   clearReplays(projectId) {
-    fs.rmSync(this.replayFile(projectId), { force: true });
+    removeDurable(this.replayFile(projectId));
   }
 
   stageSparks(projectId) {
     const sparks = this.getSparks(projectId);
     if (!projectId) return sparks;
-    const clips = readJsonSafe(this.replayFile(projectId), {});
+    const clips = readJsonOr(this.replayFile(projectId), {});
     return sparks.map(s => (validReplay(clips?.[s.id], projectId) ? { ...s, replay: clips[s.id] } : s));
   }
 
   getSparks(projectId = null) {
-    const globalList = readJsonSafe(this.globalSparksFile, { sparks: [] }).sparks || [];
+    const globalList = readJsonOr(this.globalSparksFile, { sparks: [] }).sparks || [];
     if (!projectId) return globalList.filter(s => !s.projectId);
     const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
-    const projList = readJsonSafe(projFile, { sparks: [] }).sparks || [];
+    const projList = readJsonOr(projFile, { sparks: [] }).sparks || [];
     const merged = [
       ...projList.map(s => ({ ...s, scope: 'project', projectId })),
       ...globalList.map(s => ({ ...s, scope: s.projectId ? 'project' : 'global' }))
@@ -456,20 +453,20 @@ export class MemoryEngine {
     };
     if (!localOnly && projectId && fs.existsSync(this.resolveBaseProjectDir(projectId))) {
       const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
-      const doc = readJsonSafe(projFile, { sparks: [] });
+      const doc = readJsonOr(projFile, { sparks: [] });
       doc.sparks = [spark, ...(doc.sparks || [])];
-      writeJsonAtomic(projFile, doc);
+      writeJson(projFile, doc);
     } else {
-      const doc = readJsonSafe(this.globalSparksFile, { sparks: [] });
+      const doc = readJsonOr(this.globalSparksFile, { sparks: [] });
       doc.sparks = [spark, ...(doc.sparks || [])];
-      writeJsonAtomic(this.globalSparksFile, doc);
+      writeJson(this.globalSparksFile, doc);
     }
     if (replayFile) {
-      const old = readJsonSafe(replayFile, {});
+      const old = readJsonOr(replayFile, {});
       const kept = Object.entries(old || {})
         .filter(([, clip]) => validReplay(clip, projectId))
         .slice(0, 3);
-      writeJsonAtomic(replayFile, Object.fromEntries([[spark.id, replay], ...kept]));
+      writeJson(replayFile, Object.fromEntries([[spark.id, replay], ...kept]));
     }
     return spark;
   }
@@ -477,7 +474,7 @@ export class MemoryEngine {
   updateSparkStatus(projectId, sparkId, status) {
     if (projectId) {
       const projFile = path.join(this.projectWingDir(projectId), 'sparks.json');
-      const doc = readJsonSafe(projFile, { sparks: [] });
+      const doc = readJsonOr(projFile, { sparks: [] });
       let hit = false;
       doc.sparks = (doc.sparks || []).map(s => {
         if (s.id === sparkId) {
@@ -487,24 +484,24 @@ export class MemoryEngine {
         return s;
       });
       if (hit) {
-        writeJsonAtomic(projFile, doc);
+        writeJson(projFile, doc);
         return doc.sparks.find(s => s.id === sparkId);
       }
     }
-    const gDoc = readJsonSafe(this.globalSparksFile, { sparks: [] });
+    const gDoc = readJsonOr(this.globalSparksFile, { sparks: [] });
     gDoc.sparks = (gDoc.sparks || []).map(s => (s.id === sparkId ? { ...s, status } : s));
-    writeJsonAtomic(this.globalSparksFile, gDoc);
+    writeJson(this.globalSparksFile, gDoc);
     return gDoc.sparks.find(s => s.id === sparkId) || null;
   }
 
   getChatHistory(projectId) {
     const file = path.join(this.projectWingDir(projectId), 'chat.json');
-    return readJsonSafe(file, { messages: [] }).messages || [];
+    return readJsonOr(file, { messages: [] }).messages || [];
   }
 
   appendChatMessage(projectId, msg) {
     const file = path.join(this.projectWingDir(projectId), 'chat.json');
-    const doc = readJsonSafe(file, { messages: [] });
+    const doc = readJsonOr(file, { messages: [] });
     const entry = {
       id: msg.id || `msg-${randomUUID().slice(0, 8)}`,
       role: msg.role,
@@ -513,13 +510,13 @@ export class MemoryEngine {
       createdAt: new Date().toISOString()
     };
     doc.messages = [...(doc.messages || []).slice(-60), entry];
-    writeJsonAtomic(file, doc);
+    writeJson(file, doc);
     return entry;
   }
 
   getRevisions(projectId) {
     const file = path.join(this.projectWingDir(projectId), 'revisions.json');
-    return readJsonSafe(file, { revisions: [] }).revisions || [];
+    return readProjectRecord(file, { revisions: [] }).revisions || [];
   }
 
   // Rollback moves the current revision back. A new edit must leave the later snapshots available for comparison.
