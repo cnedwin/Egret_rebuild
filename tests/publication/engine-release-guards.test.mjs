@@ -54,3 +54,15 @@ test('ER03 only the highest stable engine version becomes the latest release', (
   assert.ok(publish.indexOf(decision) < publish.indexOf('gh release create "$TAG"'));
   assert.ok(publish.includes('--verify-tag "${kind[@]}"'));
 });
+
+test('ER04 tags pushed together are published one at a time', () => {
+  const publish = job('publish');
+  // One group for every tag, not one for each ref or run: two stable tags pushed together would otherwise both read
+  // the releases before either was published, and both choose --latest. The next tag does not cancel the one being
+  // published.
+  const concurrency =
+    '\n    concurrency:\n' + '      group: egret-engine-release-publish\n' + '      cancel-in-progress: false\n';
+  assert.equal(publish.split(concurrency).length, 2);
+  assert.ok(publish.indexOf(concurrency) < publish.indexOf('\n    steps:\n'));
+  assert.equal(workflow.split('concurrency:').length, 2, 'the one group is the publish job');
+});
