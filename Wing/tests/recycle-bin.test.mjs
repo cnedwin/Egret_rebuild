@@ -106,7 +106,10 @@ let calls = 0;
 for (const name of ['mkdirSync', 'renameSync', 'writeFileSync', 'fsyncSync', 'rmSync', 'rmdirSync']) {
   const original = fs[name];
   fs[name] = function (...args) {
-    if (++calls === Number(killAt)) process.kill(process.pid, 'SIGKILL');
+    if (++calls === Number(killAt)) {
+      fs.writeSync(2, 'killed');
+      process.kill(process.pid, 'SIGKILL');
+    }
     return original.apply(this, args);
   };
 }
@@ -127,7 +130,13 @@ test('a delete or a restore stopped at any file call leaves one whole copy, in t
         { encoding: 'utf8' }
       );
       const finished = child.stdout === 'done';
-      if (!finished) assert.equal(child.signal, 'SIGKILL', child.stderr);
+      // The child says so before it kills itself. A POSIX system reports the signal; Windows ends a process that
+      // kills itself with exit code 1 and no signal.
+      if (!finished) {
+        assert.ok(child.stderr.endsWith('killed'), child.stderr);
+        if (process.platform === 'win32') assert.equal(child.status, 1, child.stderr);
+        else assert.equal(child.signal, 'SIGKILL', child.stderr);
+      }
       const manager = restart(fx);
       manager.recoverTrash();
       const state = where(fx, manager);
