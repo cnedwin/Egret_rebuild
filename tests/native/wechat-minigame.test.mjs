@@ -1205,6 +1205,34 @@ test('WX20 the stand-in serves the files of the package folder and nothing besid
   }
 });
 
+/**
+ * A stand-in for esbuild 0.28 bundling a game. Each module of `modules`, a path in the game with the code it becomes,
+ * opens with the comment esbuild writes above it, which names its file as the metafile does: relative to the working
+ * directory and with links resolved. `tail` follows the modules, and the metafile is given only when asked for.
+ */
+function bundlingEsbuild(dir, modules, tail) {
+  return {
+    build: async options => {
+      const files = Object.entries(modules).map(([rel, body]) => [fs.realpathSync(path.join(dir, rel)), body]);
+      const name = file =>
+        path
+          .relative(options.absWorkingDir ?? process.cwd(), file)
+          .split(path.sep)
+          .join('/');
+      const text = files.map(([file, body]) => `// ${name(file)}\n${body}\n`).join('\n') + tail;
+      const inputs = Object.fromEntries(
+        files.map(([file]) => [name(file), { bytes: fs.statSync(file).size, imports: [] }])
+      );
+      return {
+        outputFiles: [{ text }],
+        warnings: [],
+        ...(options.metafile ? { metafile: { inputs, outputs: {} } } : {})
+      };
+    },
+    transform: async code => ({ code })
+  };
+}
+
 // Break caught: a data file the game imports, which esbuild bundles into game.js, copied into the package as well and
 // counted twice against WeChat's limits, because the comment that opens its module in the bundle names its file.
 test('WX21 a data file the code imports reaches the package once, bundled into game.js', async () => {
@@ -1216,34 +1244,16 @@ test('WX21 a data file the code imports reaches the package once, bundled into g
     'src/data/hints.json': '{"hint":1}',
     'words.json': '{"hello":"ni hao"}'
   });
-  // A stand-in for esbuild 0.28 bundling that entry: each module opens with a comment naming its file as the metafile
-  // does, relative to the working directory and with links resolved; the metafile is given only when asked for. The
-  // game fetches hints.json at run time, which no module imports.
-  const bundled = ['src/data/levels.json', 'words.json', 'src/main.mjs'].map(rel =>
-    fs.realpathSync(path.join(dir, rel))
-  );
-  const esbuild = {
-    build: async options => {
-      const name = file =>
-        path
-          .relative(options.absWorkingDir ?? process.cwd(), file)
-          .split(path.sep)
-          .join('/');
-      const bodies = ['var levels_default = { count: 3 };', 'var words_default = { hello: "ni hao" };', ''];
-      const text =
-        bundled.map((file, at) => `// ${name(file)}\n${bodies[at]}\n`).join('\n') +
-        "const hints = await (await fetch('./data/hints.json')).json();\nexport {};\n";
-      const inputs = Object.fromEntries(
-        bundled.map(file => [name(file), { bytes: fs.statSync(file).size, imports: [] }])
-      );
-      return {
-        outputFiles: [{ text }],
-        warnings: [],
-        ...(options.metafile ? { metafile: { inputs, outputs: {} } } : {})
-      };
+  // The game fetches hints.json at run time, which no module imports.
+  const esbuild = bundlingEsbuild(
+    dir,
+    {
+      'src/data/levels.json': 'var levels_default = { count: 3 };',
+      'words.json': 'var words_default = { hello: "ni hao" };',
+      'src/main.mjs': ''
     },
-    transform: async code => ({ code })
-  };
+    "const hints = await (await fetch('./data/hints.json')).json();\nexport {};\n"
+  );
   try {
     const report = await exportWechat({ esbuild, gameDir: dir, out });
     assert.deepEqual(
@@ -1256,6 +1266,41 @@ test('WX21 a data file the code imports reaches the package once, bundled into g
     assert.equal(reasons['words.json'], 'bundled');
     assert.equal(report.leftCounts.bundled, 2);
     assert.equal(report.leftCounts['not-named'], 1, 'README.md alone is not named');
+    assertConserved(dir, out, report);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(path.dirname(out), { recursive: true, force: true });
+  }
+});
+
+// Break caught: a data file the game imports and also fetches by name at run time left out as bundled, so the fetch
+// finds nothing in WeChat. Only the comment esbuild writes above a module does not count as the game naming its file.
+test('WX22 a data file the code imports and also fetches by name is copied', async () => {
+  const dir = gameFolder(),
+    out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-out-')), 'project');
+  writeFiles(dir, {
+    'src/main.mjs': "import levels from './data/levels.json';\n",
+    'src/data/levels.json': '{"count":3}',
+    'src/data/words.json': '{"hello":"ni hao"}'
+  });
+  const esbuild = bundlingEsbuild(
+    dir,
+    {
+      'src/data/levels.json': 'var levels_default = { count: 3 };',
+      'src/data/words.json': 'var words_default = { hello: "ni hao" };',
+      'src/main.mjs': ''
+    },
+    "const again = await (await fetch('./data/levels.json')).json();\nexport {};\n"
+  );
+  try {
+    const report = await exportWechat({ esbuild, gameDir: dir, out });
+    assert.ok(filesOf(out).includes('src/data/levels.json'), 'the file the game fetches is in the package');
+    assert.equal(fs.readFileSync(path.join(out, 'src', 'data', 'levels.json'), 'utf8'), '{"count":3}');
+    assert.ok(!filesOf(out).includes('src/data/words.json'), 'the file only imported is not copied');
+    assert.deepEqual(
+      report.left.filter(row => row.path.startsWith('src/data/')),
+      [{ path: 'src/data/words.json', reason: 'bundled' }]
+    );
     assertConserved(dir, out, report);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

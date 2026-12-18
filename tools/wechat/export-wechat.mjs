@@ -285,7 +285,8 @@ export function readPageSkeleton(gameDir) {
 /**
  * The game bundled into one script with top-level awaits, following the page's import map. `inputs` are the files the
  * bundle holds, data the code imports among them, as absolute paths from esbuild's metafile; none when the bundler
- * gives no metafile.
+ * gives no metafile. `references` is the code without the comment esbuild writes above each of those modules, a line
+ * `// <path>` that names the module's file and is not a reference to it.
  */
 export async function bundleGame({ esbuild, gameDir, entry, importMap }) {
   const map = importMap ?? readImportMap(gameDir);
@@ -325,8 +326,13 @@ export async function bundleGame({ esbuild, gameDir, entry, importMap }) {
     ]
   });
   const code = result.outputFiles[0].text.replace(/^export\s*\{[^}]*\};?\s*$/gm, '');
-  const inputs = Object.keys(result.metafile?.inputs ?? {}).map(input => path.resolve(workingDir, input));
-  return { code, warnings: result.warnings, inputs };
+  const names = Object.keys(result.metafile?.inputs ?? {});
+  const comments = new Set(names.map(name => '// ' + name));
+  const references = code
+    .split('\n')
+    .filter(line => !comments.has(line.trim()))
+    .join('\n');
+  return { code, warnings: result.warnings, inputs: names.map(name => path.resolve(workingDir, name)), references };
 }
 
 /** game.js: the adapter, then the game run as an async function of the page's names. */
@@ -363,7 +369,7 @@ export const LEFT_REASONS = Object.freeze({
   'not-uploadable': 'WeChat does not upload a file of this kind',
   'not-named': 'a data file at the root of the game or under src whose name neither the code nor index.html contains',
   bundled:
-    'a data file at the root of the game or under src that the code imports, which reaches the package in game.js',
+    'a data file at the root of the game or under src that the code imports and names nowhere else: game.js has it',
   'not-a-file': 'neither a file nor a folder: a link to a folder or to nothing, or a device',
   hidden: 'its name begins with a dot',
   'tool-folder': 'a top-level folder of code, tests or tools, left out whole: ' + TOOL_FOLDERS.join(', '),
@@ -393,10 +399,10 @@ export function namesFile(text, name) {
  * spelling of this system and `path` the same with forward slashes.
  *
  * Code, pages and source maps are left out, and so are the root's tool folders and names that begin with a dot. A data
- * file at the root or under src that `bundled(fullPath)` says the bundle holds is left out, as game.js carries it.
- * Another is carried when `named(fileName)` says the game names it (the export asks the bundled code and index.html),
- * since the game then loads it at run time. A subpackage's own game.js is carried. Every other file is carried when
- * WeChat uploads its kind.
+ * file at the root or under src is carried when `named(fileName, fullPath)` says the game names it (the export asks the
+ * bundled code and index.html), since the game then loads it at run time. One that `bundled(fullPath)` says the bundle
+ * holds is otherwise left out, as game.js carries it. A subpackage's own game.js is carried. Every other file is
+ * carried when WeChat uploads its kind.
  */
 export function gameFiles(gameDir, { named = () => false, bundled = () => false, subpackages = [] } = {}) {
   const entries = new Set(subpackages.map(part => part.root + '/game.js'));
@@ -435,8 +441,8 @@ export function gameFiles(gameDir, { named = () => false, bundled = () => false,
       else if (CODE.has(ext)) leave('code');
       else if (ext === 'map') leave('source-map');
       else if (PAGES.has(ext)) leave('page');
+      else if (data && named(entry.name, full)) carry();
       else if (data && bundled(full)) leave('bundled');
-      else if (data && named(entry.name)) carry();
       else if (data) leave('not-named');
       else if (!UPLOADABLE.has(ext)) leave('not-uploadable', { ext, uploadable: false, bytes: stat.size });
       else carry();
@@ -532,13 +538,13 @@ export async function exportWechat({
   const page = readPageSkeleton(gameDir);
   // The game is bundled first: a data file at the root of the game or under src is carried when the bundled code or
   // the page names it, as the game then loads it at run time. Every file is carried or left out with its reason.
-  // A data file the bundle holds is in game.js already and is not copied again: the comment that opens its module in
-  // the bundle names its file, and is not the game naming it.
-  const { code, warnings, inputs } = await bundleGame({ esbuild, gameDir, entry });
+  // A data file the bundle holds is in game.js already. It is copied only when the game names it elsewhere than in the
+  // comment that opens its module in the bundle, as when it also fetches the file by name.
+  const { code, warnings, inputs, references } = await bundleGame({ esbuild, gameDir, entry });
   const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const inBundle = new Set(inputs.map(fileKey).filter(key => key !== undefined));
   const rows = gameFiles(gameDir, {
-    named: file => namesFile(code, file) || namesFile(html, file),
+    named: (file, full) => namesFile(inBundle.has(fileKey(full)) ? references : code, file) || namesFile(html, file),
     bundled: full => inBundle.has(fileKey(full)),
     subpackages: parts
   });
