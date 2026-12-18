@@ -10,6 +10,10 @@
       "path": "packages/runtime/src/scopeHoldings.ts",
       "originRole": "First-party Scope holding record: a scope holds a value until the value ends or is given up, while ownership stays permanent; independently authored with AI assistance. The design compared, for behaviour only and with no code copied, the owner and child lifetimes of RxJS 7.8.2 (https://github.com/ReactiveX/rxjs), VS Code 1.151.0 (https://github.com/microsoft/vscode), Rx.NET 6.1.0 (https://github.com/dotnet/reactive), .NET runtime 10.0.16 (https://github.com/dotnet/runtime), kotlinx.coroutines 1.10.2 (https://github.com/Kotlin/kotlinx.coroutines), the TC39 explicit resource management proposal (https://github.com/tc39/proposal-explicit-resource-management), Effect 4.2.1 (https://github.com/Effect-TS/effect), COCOS 4 4.0.0-beta.3 (https://github.com/cocos/cocos4), PixiJS 8.23.0 (https://github.com/pixijs/pixijs), Phaser 3.90.0 (https://github.com/phaserjs/phaser) and Godot 4.8-stable (https://github.com/godotengine/godot); Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tests/core/scope-holdings.test.mjs",
+      "originRole": "First-party public-entry regression for Scope holding: counts by scope.size for every kind and factory, closing order, forget, and a completeness check of the public declarations that take a Scope; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": []

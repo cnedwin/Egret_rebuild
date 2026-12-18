@@ -637,3 +637,21 @@ test('GC18 immutable authentic facades reject forged receivers and retain termin
     assert.deepEqual(Reflect.ownKeys(savedTick).sort(), ['deltaSeconds', 'elapsedSeconds', 'tickId']);
   } finally { await engine.dispose(); }
 });
+
+test('GC19 a retired subscription leaves its scope through the intrinsic forget and stays owned', async () => {
+  const engine = await createEngine({ host: host().adapter });
+  try {
+    const scope = engine.createScope(), other = engine.createScope();
+    let shadowCalls = 0, liveCalls = 0;
+    Object.defineProperty(scope, 'forget', { configurable: true, value() { shadowCalls++; throw new Error('public forget override'); } });
+    const disposed = engine.clock.onTick(scope, () => undefined);
+    const live = engine.clock.onTick(scope, () => { liveCalls++; });
+    assert.equal(scope.size, 2);
+    disposed.dispose(); disposed.dispose();
+    assert.equal(scope.size, 1); assert.equal(shadowCalls, 0);
+    expectClockError(() => other.use(disposed), 'OWNERSHIP_CONFLICT');
+    engine.advanceTime(0); engine.advanceTime(0.125); assert.equal(liveCalls, 1);
+    scope.dispose();
+    assert.equal(live.isDisposed, true); assert.equal(scope.size, 0); assert.equal(shadowCalls, 0);
+  } finally { await engine.dispose(); }
+});

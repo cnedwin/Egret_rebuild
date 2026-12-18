@@ -194,3 +194,30 @@ test('SPH06 private validation retains owner and engine priority over late clean
     }
   }
 });
+
+test('SPH07 shadow size, forget and held names cannot change what the scope holds or cleans', async () => {
+  await withEngine(async engine => {
+    const SIZE = Object.getOwnPropertyDescriptor(Scope.prototype, 'size').get;
+    const FORGET = Scope.prototype.forget;
+    const scope = engine.createScope();
+    const trace = [];
+    const values = ['alpha', 'beta', 'gamma'].map(id => use(scope, Object.freeze({ dispose() { trace.push(id); } })));
+    Object.defineProperty(scope, 'size', { configurable: true, value: 99 });
+    scope.forget = () => true;
+    scope.held = new Set();
+    scope.values = [];
+    assert.equal(scope.size, 99);
+    assert.equal(APPLY(SIZE, scope, []), 3);
+    // The shadow answers, and nothing is given up.
+    assert.equal(scope.forget(values[1]), true);
+    assert.equal(APPLY(SIZE, scope, []), 3);
+    assert.equal(APPLY(FORGET, scope, [values[1]]), true);
+    assert.equal(APPLY(SIZE, scope, []), 2);
+    // A given-up value stays owned by this scope.
+    expectCode(() => use(engine.createScope(), values[1]), 'OWNERSHIP_CONFLICT');
+    dispose(scope);
+    assert.deepEqual(trace, ['gamma', 'alpha']);
+    assert.equal(APPLY(SIZE, scope, []), 0);
+    assert.equal(APPLY(FORGET, scope, [values[0]]), false);
+  });
+});
