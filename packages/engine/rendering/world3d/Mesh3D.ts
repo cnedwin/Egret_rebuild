@@ -290,20 +290,24 @@ export function instanceStreamRevisions3D(mesh: InstancedMesh3D): Readonly<Insta
   return mesh[readInstanceStreamRevisions]();
 }
 
+/**
+ * How many of a mesh's instances are drawn, bounded and picked: `count` as a whole number from 0 to `capacity`. A
+ * larger value, `Infinity` included, counts as `capacity`, a fraction as its whole part, and a negative value or `NaN`
+ * as 0. `count` stays a plain field, as it always was, so every reader takes it through this one function.
+ */
+export function activeInstances3D(mesh: InstancedMesh3D): number {
+  const count = mesh.count;
+  return count > 0 ? Math.min(Math.trunc(count), mesh.capacity) : 0;
+}
+
 /** Draw one geometry many times in a single call with per-instance transforms and colors. */
 export class InstancedMesh3D extends Mesh3D {
   readonly capacity: number;
-  #count = 0;
   /**
-   * Number of instances drawn, a whole number from 0 to `capacity`. A larger value is kept as `capacity`, a fraction
-   * is truncated, and a negative value or one that is not finite is kept as 0.
+   * Number of instances drawn; at most `capacity`. It keeps what is written: a draw, the bounds and picking take a
+   * larger value as `capacity`, a fraction as its whole part, and a negative value or `NaN` as 0.
    */
-  get count(): number {
-    return this.#count;
-  }
-  set count(value: number) {
-    this.#count = Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), 0), this.capacity) : 0;
-  }
+  count: number;
   /** 16 floats per instance, relative to this node. */
   readonly instanceMatrices: Float32Array;
   /** Optional linear RGB (or RGBA) per instance, created on first setColorAt(). */
@@ -399,10 +403,11 @@ export class InstancedMesh3D extends Mesh3D {
   /** Sphere enclosing every instance, in world space. */
   override get worldBoundingSphere(): Float32Array {
     const sphere = this.#instanceSphere;
-    const shape = this.geometry.version * 4294967296 + this.geometry.boundsVersion;
+    const shape = this.geometry.version * 4294967296 + this.geometry.boundsVersion,
+      active = activeInstances3D(this);
     if (
       this.#boundsVersion !== this.instanceVersion ||
-      this.#boundsCount !== this.count ||
+      this.#boundsCount !== active ||
       this.#boundsGeometry !== this.geometry ||
       this.#boundsShape !== shape
     ) {
@@ -410,7 +415,7 @@ export class InstancedMesh3D extends Mesh3D {
         box = box3Empty(new Float32Array(6)),
         m = this.instanceMatrices;
       let radius = 0;
-      for (let i = 0; i < this.count; i++) {
+      for (let i = 0; i < active; i++) {
         const o = i * 16,
           x = base[0]!,
           y = base[1]!,
@@ -433,7 +438,7 @@ export class InstancedMesh3D extends Mesh3D {
       sphereFromBox(this.localSphere, box);
       if (this.localSphere[3]! >= 0) this.localSphere[3]! += radius;
       this.#boundsVersion = this.instanceVersion;
-      this.#boundsCount = this.count;
+      this.#boundsCount = active;
       this.#boundsGeometry = this.geometry;
       this.#boundsShape = shape;
     }

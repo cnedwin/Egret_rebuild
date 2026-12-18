@@ -157,6 +157,23 @@ test('E3DB v6 admits ordered transparent mirror draws and refreshes the same REF
 });
 
 
+test('an E3DB v6 mirror leaves out an instanced mesh whose count draws no instance, as the main view does',()=>{
+  for(const [written,drawn] of [[1,true],[3,true],[.5,false],[0,false],[-1,false],[NaN,false]]){
+    const data=realScene();
+    const instance=new InstancedMesh3D(createBoxGeometry3D(.3,.3,.3),createStandardMaterial3D(),1);
+    instance.setTransformAt(0,[1,1,0]);instance.frustumCulled=false;instance.count=written;data.scene.addChild(instance);
+    const world=createPortableWorld3D(()=>({scene:data.scene,camera:data.camera,shadows:{mapSize:256},reflection:data.descriptor}),
+      {composableWorld3D:true,composableLighting:true,composableShadows:true,composablePbrMaps:true,residentGeometry:true,
+        streamGeometry:true,skinning:true,composableReflection:true});
+    const hud=new Uint8Array(24),h=new DataView(hud.buffer);[0x32524745,1,960,540,0,0].forEach((n,i)=>h.setUint32(i*4,n,true));
+    const bytes=world.encode(hud,new Map(),5,-1),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const draws=v.getUint32(16,true)&65535,aux=bytes.length-v.getUint32(8,true)-(v.getUint32(16,true)>>>16);
+    const named=Array.from({length:draws},(_,i)=>v.getUint32(aux-132*draws+132*i+128,true));
+    assert.equal(named.includes(instance.id),drawn,String(written));
+    assert.ok(Object.is(instance.count,written));
+  }
+});
+
 test('v6 reflection requires its own native and adapter admission, not just a forged REF1 block',async()=>{
   const data=realScene();const base={composableWorld3D:true,composableLighting:true,composableShadows:true,residentGeometry:true,streamGeometry:true};
   const world=createPortableWorld3D(()=>({scene:data.scene,camera:data.camera,shadows:{mapSize:256},reflection:data.descriptor}),{...base,composableReflection:true});let current=world,offered;

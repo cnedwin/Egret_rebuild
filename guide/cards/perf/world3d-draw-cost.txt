@@ -26,7 +26,7 @@ Rally renders its lake mirror every third frame: `water.reflection.interval = 3`
 Rules, in order of cost saved per look lost:
 
 1. Read `renderer.info` (draw calls, triangles) or `createWorld3DStats` first. Know which number is high.
-2. Many copies of one thing: one `InstancedMesh3D` with per-instance transform and colour. Refill it each frame for things that move (Rally's coins and drums). Since 7.3 `count` is kept a whole number from 0 to the mesh's `capacity`, a larger value as `capacity`: make the mesh with room for the largest crowd. The renderer also folds runs of eight or more plain meshes that share geometry and material by itself.
+2. Many copies of one thing: one `InstancedMesh3D` with per-instance transform and colour. Refill it each frame for things that move (Rally's coins and drums). Since 7.3 a draw takes `count` as at most the mesh's `capacity`, so instances past it are not drawn: make the mesh with room for the largest crowd. The renderer also folds runs of eight or more plain meshes that share geometry and material by itself.
 3. Detail that is small on screen: fewer segments. Merge static scenery into a few meshes per material (FPS).
 4. Extra views (mirrors, reflections): smaller `reflectionSize`, fewer layers, no shadows, a render `interval`.
 5. Shadows: fewer cascades, smaller `mapSize`, `castShadow` only on things whose shadow reads.

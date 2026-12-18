@@ -21,10 +21,19 @@ export function isAdditiveParticleMaterial(material) {
   return material?.alphaMode==='blend' && material.blending==='additive';
 }
 
-function countOf(mesh,maximum=MAX_ACTIVE_GROUP) {
+/**
+ * How many instances of a mesh a draw shows, read from InstancedMesh3D.count as the browser renderers read it: a whole
+ * number from 0 to the capacity. A larger value, Infinity included, counts as the capacity, a fraction as its whole
+ * part, and a negative value or NaN as 0. count is a plain field and keeps what was written.
+ */
+export function activeInstanceCount(mesh) {
   const {count,capacity}=mesh;
-  if (!Number.isInteger(count) || count<0 || count>capacity || count>maximum)
-    reject('instance count exceeds the bounded active range');
+  return count>0 ? Math.min(Math.trunc(count),capacity) : 0;
+}
+
+function countOf(mesh,maximum=MAX_ACTIVE_GROUP) {
+  const count=activeInstanceCount(mesh);
+  if (count>maximum) reject('instance count exceeds the bounded active range');
   return count;
 }
 

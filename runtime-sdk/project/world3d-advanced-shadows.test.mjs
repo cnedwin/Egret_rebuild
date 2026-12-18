@@ -115,6 +115,24 @@ test('automatic color and depth batch roles remain separate: only the original c
   assert.equal(plan.items.filter(item=>item.mesh===caster).length,1);
 });
 
+test('an instanced caster adds a shadow draw only when its count draws an instance, as in the browsers',()=>{
+  // A larger value, Infinity included, casts the capacity, a fraction its whole part, a negative value or NaN nothing.
+  for(const [written,casts] of [[2,true],[9,true],[Infinity,true],[2.5,true],[0,false],[.5,false],[-1,false],[NaN,false]]){
+    const f=setup();
+    const crowd=new InstancedMesh3D(f.geometry,f.material,4);
+    // Like the hidden mesh: absent from the main color pass, but a scene shadow caster.
+    crowd.layers=2;
+    crowd.castShadow=true;
+    for(let i=0;i<4;i++)crowd.setTransformAt(i,[i*2-3,0,-3]);
+    crowd.count=written;
+    f.scene.addChild(crowd);
+    f.build();
+    assert.ok(f.list.shadowCasters.includes(crowd),String(written));
+    assert.equal(f.plan().items.some(item=>item.mesh===crowd),casts,String(written));
+    assert.ok(Object.is(crowd.count,written));
+  }
+});
+
 test('point tetrahedral shadow names the actual ranked direct light and can share the immutable atlas with a mirror',()=>{
   const f=setup({kind:'point'}),plan=f.plan();
   assert.equal(plan.kind,2);assert.equal(plan.pointLight,f.light);

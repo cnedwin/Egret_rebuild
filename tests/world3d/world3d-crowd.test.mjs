@@ -318,6 +318,33 @@ test('legacy crowd count and raw instance arrays remain stable across camera com
   assert.equal(crowd.drawColors, crowd.instanceColors);
 });
 
+test('a crowd draws count as a whole number from 0 to capacity, with and without camera compaction', () => {
+  const { root, mesh, geometry, sway } = rig();
+  const baked = bakeAnimationTexture3D(root, mesh, [sway], { fps: 10 });
+  const crowd = createSkinnedInstancedMesh3D(geometry, mesh.material, baked, 3);
+  crowd.castShadow = false;
+  crowd.cullRadius = 100;
+  const camera = createOrthographicCamera3D({ height: 6 });
+  camera.setPosition(0, 0, 5).lookAt(0, 0, 0);
+  // count keeps what is written; a larger value, Infinity included, draws the capacity, a fraction its whole part,
+  // and a negative value or NaN nothing.
+  for (const [written, drawn] of [
+    [2, 2],
+    [5, 3],
+    [Number.POSITIVE_INFINITY, 3],
+    [2.9, 2],
+    [-1, 0],
+    [Number.NaN, 0]
+  ]) {
+    crowd.count = written;
+    for (const view of [undefined, camera]) {
+      crowd.compact(view);
+      assert.equal(crowd.count, written);
+      assert.equal(crowd.drawCount, drawn, String(written) + (view ? ' in view' : ''));
+    }
+  }
+});
+
 test('a second clip blends in, by a set weight or as a cross-fade', () => {
   const { root, mesh, geometry, sway, grow } = rig();
   const baked = bakeAnimationTexture3D(root, mesh, [sway, grow], { fps: 10 });

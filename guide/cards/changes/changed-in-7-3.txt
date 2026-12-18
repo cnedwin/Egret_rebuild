@@ -24,7 +24,7 @@ Changed defaults and behaviour:
 - A `Scope` lets go of disposed display objects, released leases and retired tweens; other values stay until it closes. `scope-lifetime`
 - A pick over `maxNodes` refuses one sample and the input stays `active`; without `maxNodes` every stage a frame can draw is picked. `pick-budget`
 - After a restored context a browser game goes on: stale layers are dropped, WebGL2 input resumes. `context-loss`
-- `InstancedMesh3D.count` is kept from 0 to `capacity`. `world3d-draw-cost`
+- An `InstancedMesh3D.count` above `capacity` draws `capacity` instances, in the browsers and natively; the field keeps what is written. `world3d-draw-cost`
 - Content, font and Spine loaders and videos unregister their asset types when disposed. `asset-loading`
 - `normal()` of `createRandom` gives other numbers from its second call on: record seeded replays and pinned tests again. `balance-from-runs`
 - `width` and `height` measure up to 65,536 nodes and 262,144 primitives instead of throwing `BOUNDS_TREE_LIMIT`.

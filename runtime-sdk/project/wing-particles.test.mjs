@@ -139,6 +139,41 @@ test('Wing retains the original burst timeline, spin, alpha and world-space moti
   }
 });
 
+test('Wing projects the particles a browser draws when count is beyond the capacity or not whole',()=>{
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D().setPosition(0,0,6);
+  const adapter=createWingParticles(()=>{});
+  const cloud=scene.addChild(new GpuParticles3D({
+    count:2,space:'local',seed:299,loop:false,sorted:true,lifetime:1,speed:2,spread:0,
+    gravity:[0,-4,0],startSize:1,endScale:0,spin:Math.PI,
+    startOpacity:1,endOpacity:0,fadeIn:0,fadeOut:0,startColor:[1,0,0],endColor:[0,0,1]
+  }));
+  cloud.update(.25);
+  cloud.update(.25);
+  try {
+    // A larger value, Infinity included, draws the capacity, a fraction its whole part, a negative value or NaN none.
+    for (const [written,shown] of [[5,2],[Infinity,2],[1.5,1],[.5,0],[-1,0],[NaN,0]]) {
+      cloud.count=written;
+      const cleanup=[],set=(owner,key,value)=>{
+        const saved=owner[key];
+        cleanup.unshift(()=>{owner[key]=saved;});
+        owner[key]=value;
+      };
+      try {
+        adapter(scene,camera,set,cleanup);
+        assert.equal(cloud.numChildren,shown?1:0,String(written));
+        if (shown) assert.equal(cloud.getChildAt(0).count,shown,String(written));
+      } finally {
+        for (const restore of cleanup) restore();
+      }
+      assert.equal(cloud.numChildren,0);
+      assert.ok(Object.is(cloud.count,written),String(written));
+    }
+  } finally {
+    cloud.removeFromParent();
+    cloud.dispose();
+  }
+});
+
 test('Wing submits real E3DB particle, projected decal and HDR accent draws and restores after refusal',async()=>{
   const scene=new Scene3D(),camera=createPerspectiveCamera3D().setPosition(0,0,6);
   const cloud=scene.addChild(new GpuParticles3D({count:8,seed:816,loop:false,duration:.02}));

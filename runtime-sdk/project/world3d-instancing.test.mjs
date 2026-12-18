@@ -114,11 +114,11 @@ test('instancing is opt-in, bounded and rejects unsupported alpha',()=>{
   assert.throws(()=>createWorldProjectEncoder()(fixture,hud(0),new Map()),/whole indexed mesh/);
   assert.throws(()=>createPortableWorld3D(()=>fixture,{instancing:true}),/residentGeometry|streamGeometry/i);
   const encode=createWorldProjectEncoder({allowInstancing:true,allowStreaming:true});
-  // The count setter keeps a larger value as the capacity, so an encoder only ever sees a bounded count.
-  mesh.count=mesh.capacity+3;
-  assert.equal(mesh.count,mesh.capacity);
+  // count keeps what was written; like the browser renderers, the encoder draws no more than the capacity.
+  mesh.count=5;
+  assert.equal(mesh.count,5);
   const bounded=instancePacket(createWorldProjectEncoder({allowInstancing:true,allowStreaming:true})(fixture,hud(0),new Map(),1,-1)).rows[0];
-  assert.equal(bounded.matrixCount,mesh.capacity);
+  assert.deepEqual([bounded.active,bounded.matrixCount,bounded.colorCount],[mesh.capacity,mesh.capacity,mesh.capacity]);
   mesh.count=2;
   mesh.setColorAt(0,1,1,1,.5);
   assert.throws(()=>encode(fixture,hud(0),new Map(),1,-1),/instance color/i);
@@ -201,6 +201,30 @@ test('advanced GLES directional shadows keep instance groups and remove zero-cou
   const empty=instancePacket(encode({...fixture,shadows:{mapSize:128}},hud(1),new Map(),1,0));
   assert.equal(empty.rowCount,0);
   assert.deepEqual(empty.drawGroups,[0]);
+});
+
+test('the encoder reads count as the browser renderers do, in the main and the shadow draws',()=>{
+  // A larger value counts as the capacity, a fraction as its whole part, a negative value or NaN as 0.
+  for(const [written,shown] of [[9,4],[Infinity,4],[4.5,4],[2.9,2],[.5,0],[-1,0],[-Infinity,0],[NaN,0]]) {
+    const fixture=sceneFixture(),{scene,mesh,rigid}=fixture;
+    rigid.castShadow=false;
+    mesh.castShadow=true;
+    const light=createDirectionalLight3D({color:0xffffff,intensity:1});
+    light.castShadow=true;
+    light.setPosition(2,3,4);
+    scene.addChild(light);
+    mesh.count=written;
+    const encode=createWorldProjectEncoder({allowInstancing:true,allowStreaming:true,advancedStream:true});
+    const packet=instancePacket(encode({...fixture,shadows:{mapSize:128}},hud(0),new Map(),1,-1));
+    assert.equal(mesh.count,written);
+    if(shown) {
+      assert.deepEqual([packet.rowCount,packet.rows[0].active,packet.rows[0].matrixCount,packet.rows[0].colorCount],[1,shown,shown,shown],String(written));
+      assert.ok(packet.drawGroups.includes(mesh.id),String(written));
+    } else {
+      assert.equal(packet.rowCount,0,String(written));
+      assert.deepEqual(packet.drawGroups,[0],String(written));
+    }
+  }
 });
 
 test('three native hosts advertise instancing only after the separate renderer probe',async()=>{

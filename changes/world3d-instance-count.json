@@ -1,11 +1,11 @@
 {
   "date": "2026-12-18",
   "en": {
-    "title": "InstancedMesh3D keeps count within its capacity",
-    "body": "`InstancedMesh3D.count` is now kept a whole number from 0 to `capacity`: a larger value is kept as `capacity`, a fraction is truncated, and a negative or non-finite value is kept as 0. Before, a count above capacity made both renderers draw more instances than the instance buffer held, which loses the whole frame on WebGPU, and gave the mesh non-finite bounds. Both renderers now size the instance upload and the draw by one number, which also never exceeds the instance colors assigned to the mesh."
+    "title": "InstancedMesh3D draws at most its capacity",
+    "body": "A draw of an `InstancedMesh3D`, its culling bounds, picking and a saved scene now take `count` as a whole number from 0 to `capacity`: a larger value, `Infinity` included, as `capacity`, a fraction as its whole part, and a negative value or `NaN` as 0. `count` itself stays a plain field that keeps what is written, as in 7.2, so a subclass may still declare it. Before, a count above capacity made both renderers draw more instances than the instance buffer held, which loses the whole frame on WebGPU, gave the mesh non-finite bounds, and was refused by the runtime SDK's native World3D frame encoder; that encoder now draws the capacity as the browsers do. Both renderers size the instance upload and the draw by one number, which also never exceeds the instance colors assigned to the mesh."
   },
   "zh": {
-    "title": "InstancedMesh3D 的 count 保持在容量以内",
-    "body": "`InstancedMesh3D.count` 现在保持为 0 到 `capacity` 之间的整数：更大的值按 `capacity` 保存，小数向零截断，负数或非有限数按 0 保存。以前 count 超过容量时，两个渲染器绘制的实例数都多于实例缓冲区的容量，在 WebGPU 上会丢失整帧，网格的包围体也变成非有限值。现在两个渲染器按同一个数上传实例并绘制，这个数也不会超过网格当前实例颜色数组的容量。"
+    "title": "InstancedMesh3D 最多绘制容量个实例",
+    "body": "绘制 `InstancedMesh3D`、计算它的裁剪包围体、拾取以及保存场景时，现在都把 `count` 当作 0 到 `capacity` 之间的整数：更大的值（包括 `Infinity`）按 `capacity` 计，小数取整数部分，负数或 `NaN` 按 0 计。`count` 本身仍和 7.2 一样是普通字段，写入什么就保存什么，子类也仍可以重新声明它。以前 count 超过容量时，两个渲染器绘制的实例数都多于实例缓冲区的容量，在 WebGPU 上会丢失整帧，网格的包围体也会变成非有限值，运行时 SDK 的原生 World3D 帧编码器则直接拒绝；现在这个编码器也像浏览器一样绘制容量个实例。两个渲染器按同一个数上传实例并绘制，这个数也不会超过网格当前实例颜色数组的容量。"
   }
 }
