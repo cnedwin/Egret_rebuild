@@ -2,6 +2,17 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
+## Changed in 7.3
+
+Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 changed. Read [what changed in 7.3](guide/cards/changes/changed-in-7-3.txt), or ask the guide `what changed`, before relying on a remembered API.
+
+- Screen stack calls take effect at once; `createUiScreenStack({ calls: 'in-turn' })` keeps the 7.2 order. Close a loading screen from the next page's `show`, never after `await screens.open(Game)`. See [the screen stack](guide/cards/input/screen-stack.txt).
+- A save write that the next launch would not read, such as NaN or a `Set`, is refused. `createSaveStore({ guard: true })` never writes over another tab's save: `SAVE_STORE_CONFLICT`. See [saves in two pages](guide/cards/game/save-guard.txt).
+- A `Scope` lets go of disposed display objects, released leases and retired tweens; `scope.size` and `scope.forget(value)` are new. See [what a scope holds](guide/cards/structure/scope-lifetime.txt).
+- A pick over `maxNodes` refuses one sample, and the input goes on; `createBrowserGame({ inputMaxNodes })` sets it for pointer and hover. See [the pick budget](guide/cards/input/pick-budget.txt).
+- A browser game goes on after a lost context; `BrowserGame.onContextChange` says when to bake kept layers again. See [a lost context](guide/cards/perf/context-loss.txt).
+- `InstancedMesh3D.count` stays within `capacity`; `engine.assets.unregister(type)` ends an asset type; a seeded `normal()` gives other numbers from its second call; the WeChat export copies only the data files the code names. The card lists every change.
+
 ## Choose what you need
 
 - In a generated game run `node .egret/tools/guide-cli.mjs --card first-playable-world`. With only `@egret/engine` installed look for `node_modules/@egret/engine/tools/guide-cli.mjs` and run it with Node. If absent, use the linked cards for this release. Read the [setup guide](knowledge-base/en/docs/agent-guide.md) before adding instructions to an existing project.

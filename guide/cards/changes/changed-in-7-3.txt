@@ -1,0 +1,43 @@
+---
+id: changed-in-7-3
+title: What changed in 7.3, changed defaults first, then new names
+applies: [play, play3d, engine, world3d, web]
+triggers: ["7.3", "7.3.0", "changelog", "升级到 7.3", "7.3 有什么变化", "7.3 新功能", "7.3 改了什么", "升级 7.3"]
+local: []
+baseline: 7.3.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-screen-stack.md, line: 81, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 76, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/public-api-design-and-naming.md, line: 64, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/multi-pointer-input.md, line: 40, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+engine: 093a56e39dc54e738627897bf4553b584a942a88
+---
+
+# What changed in 7.3, changed defaults first, then new names
+
+Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 changed. Each line names the card to read; in a game, `node vendor/egret.mjs card <id>`.
+
+Changed defaults and behaviour:
+
+- Screen stack calls take effect at once (`calls: 'at-once'`); `calls: 'in-turn'` keeps the 7.2 order. Close Loading from the next page's `show`, never after `await screens.open(Game)`. `screen-stack`
+- A save write the next launch would not read, such as NaN or a `Set`, is refused: `false` and `invalid`. `save-guard`
+- A `Scope` lets go of disposed display objects, released leases and retired tweens; other values stay until it closes. `scope-lifetime`
+- A pick over `maxNodes` refuses one sample and the input stays `active`; without `maxNodes` every stage a frame can draw is picked. `pick-budget`
+- After a restored context a browser game goes on: stale layers are dropped, WebGL2 input resumes. `context-loss`
+- `InstancedMesh3D.count` is kept from 0 to `capacity`. `world3d-draw-cost`
+- Content, font and Spine loaders and videos unregister their asset types when disposed. `asset-loading`
+- `normal()` of `createRandom` gives other numbers from its second call on: record seeded replays and pinned tests again. `balance-from-runs`
+- `width` and `height` measure up to 65,536 nodes and 262,144 primitives instead of throwing `BOUNDS_TREE_LIMIT`.
+- The WeChat export copies a data file only when the code or `index.html` names it, and lists the rest in `left`. `ship-wechat-minigame`
+- A refresh of the engine copy keeps the game's own files under `vendor/`. `vendor-engine`
+
+New names:
+
+- `UiScreenStackOptions.calls`. `screen-stack`
+- `SaveStoreOptions.guard`, `SaveStoreOptions.merge` and the cause `SAVE_STORE_CONFLICT`. `save-guard`
+- `Scope.size` and `Scope.forget`. `scope-lifetime`
+- `BrowserGameOptions.inputMaxNodes`. `pick-budget`
+- `BrowserGame.onContextChange`. `context-loss`
+- `AssetManager.unregister` and the error `ASSET_TYPE_UNREGISTERED`. `asset-loading`
+
+Before using a name, check the installed engine: an older one does not have it.

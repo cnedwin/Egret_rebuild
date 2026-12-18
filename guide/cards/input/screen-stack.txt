@@ -1,0 +1,43 @@
+---
+id: screen-stack
+title: Screen stack calls take effect at once; close Loading from the next page
+applies: [play, engine, web]
+triggers: [createUiScreenStack, UI_SCREENS_OPTIONS_INVALID, UiScreenStackOptions.calls, "screen stack", "close loading screen", "loading screen stays", "loading screen never closes", "screens open at once", "calls in turn", "screen order", "screen opens late", "await screens.open", "screen never opens", "back key stuck", "界面栈", "关闭加载界面", "加载界面不关", "界面打开顺序", "弹窗顺序", "界面卡住"]
+local: [screens, drawLevel, loadLevel, level]
+baseline: 7.3.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-screen-stack.md, line: 64, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-screen-stack.md, line: 81, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/ui/screenStack.ts, line: 72, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+engine: 093a56e39dc54e738627897bf4553b584a942a88
+---
+
+# Screen stack calls take effect at once; close Loading from the next page
+
+Since 7.3 a stack from `createUiScreenStack` of `@egret/engine/ui` takes `calls: 'at-once'` unless told otherwise: each call takes effect in the order it was made, and none waits for a screen's own `open`. A screen holds its place while its `open` is pending and is shown when that settles, so screens are made side by side and one asked for later may be shown first.
+
+```js
+import { createUiScreenStack } from '@egret/engine/ui';
+
+const screens = createUiScreenStack({ onError: error => console.error(error) });
+const Game = {
+  id: 'game',
+  layer: 'page',
+  async open(context) {
+    const level = drawLevel(await loadLevel(context.signal)); // Loading stays on screen meanwhile
+    return { show: () => void screens.close(Loading), close: () => level.dispose() };
+  }
+};
+void screens.open(Loading);
+void screens.open(Game);
+```
+
+Rules:
+
+- Close a loading screen from the next page's `show`, as above. Never `await screens.open(Game)` and then close Loading: that promise settles when Game closes, so Loading stays.
+- A screen's `open` may await the stack, for example `await screens.open(Confirm)` to ask a question. A screen that needs what another loads awaits that loading in its own `open`.
+- A screen closed while it is made is never shown, and its `context.signal` is aborted at once: pass the signal to its loads.
+- `createUiScreenStack({ calls: 'in-turn' })` keeps the order of 7.2, each call after the ones before, for screens written for it. There a screen's `open` must not await a call on the same stack, and one whose `open` never settles holds every later call, the back key and `dispose()` included.
+- Give `onError`: failures of a screen's handle while it opens, and of listeners, go there, or to the page.
+
+`knowledge-base/en/docs/ui-screen-stack.md` gives the order of the hooks and the limits.
