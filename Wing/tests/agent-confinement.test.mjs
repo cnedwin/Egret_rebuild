@@ -2,8 +2,8 @@
 // What a Claude Code session Wing starts may read, write and run (server/local-agents.mjs). A session that may read or
 // change files is given the file tools it needs and nothing that runs commands or fetches pages, and no tool is
 // pre-approved by its bare name. Its file tools refuse every path outside its folder and the folders Wing names; it
-// runs no hook, connects no server and takes no settings from the folder it works in; Wing's own key and settings files
-// are denied by name. Every such session names its permission mode, a writing one `acceptEdits` and a reading one
+// runs no hook, connects no server and takes no settings from the folder it works in; Wing's own key and settings
+// files, and every copy Wing keeps beside one, are denied by one pattern. Every such session names its permission mode, a writing one `acceptEdits` and a reading one
 // `dontAsk`, and the settings Wing passes, which rank above the creator's user settings, name the same mode and turn
 // bypass mode off, so a `defaultMode` in the creator's settings cannot start one in another mode. Wing reads the version
 // of the creator's Claude Code first and starts no such session on a release older than the first that has these
@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { readJsonChecked, updateJsonDurable, writeJsonDurable } from '../server/durable-file.mjs';
 import { CLAUDE_CODE_MIN_VERSION, claudeAbsoluteRule, tryRunLocalAgentCli } from '../server/local-agents.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
@@ -70,12 +71,13 @@ function wingHome(t) {
   return home;
 }
 
-/** Claude Code's rule for an absolute path, written out: `//`, then the path in POSIX form. */
-function absolute(tool, file) {
-  const posix = windows
-    ? file.replace(/^([A-Za-z]):\\/, (_, drive) => `/${drive.toLowerCase()}/`).replaceAll('\\', '/')
-    : file;
-  return `${tool}(/${posix})`;
+/** A path in the POSIX form Claude Code matches rules against: `C:\Users\a` is `/c/Users/a`. */
+const posixOf = file =>
+  windows ? file.replace(/^([A-Za-z]):\\/, (_, drive) => `/${drive.toLowerCase()}/`).replaceAll('\\', '/') : file;
+
+/** Claude Code's rule for an absolute path, written out: `//`, then the path in POSIX form, then `pattern` if any. */
+function absolute(tool, file, pattern) {
+  return `${tool}(/${posixOf(file)}${pattern ? `/${pattern}` : ''})`;
 }
 
 /**
@@ -91,11 +93,7 @@ function limitsFor(home, mode) {
       disableBypassPermissionsMode: 'disable',
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      deny: homes.flatMap(dir =>
-        ['providers.local.json', 'workspace.json'].flatMap(name =>
-          ['Read', 'Edit'].map(tool => absolute(tool, path.join(dir, name)))
-        )
-      )
+      deny: homes.flatMap(dir => ['Read', 'Edit'].map(tool => absolute(tool, dir, '*.json*')))
     }
   };
 }
@@ -316,6 +314,17 @@ test("Wing's files are denied by their absolute paths, in POSIX form on Windows;
     claudeAbsoluteRule('Read', '/home/ana/.egret-wing/providers.local.json', 'linux'),
     'Read(//home/ana/.egret-wing/providers.local.json)'
   );
+  // A pattern after a folder names the files in it whose names match; it holds no other folder.
+  assert.equal(
+    claudeAbsoluteRule('Read', 'C:\\Users\\张三\\.egret-wing', 'win32', '*.json*'),
+    'Read(//c/Users/张三/.egret-wing/*.json*)'
+  );
+  assert.equal(
+    claudeAbsoluteRule('Edit', '/home/ana/.egret-wing', 'linux', '*.json*'),
+    'Edit(//home/ana/.egret-wing/*.json*)'
+  );
+  for (const pattern of ['projects/*.json', '**', '*', '**.json', '!*.json', '[ab].json', '*.json?', 'a b.json'])
+    assert.equal(claudeAbsoluteRule('Read', '/home/ana/.egret-wing', 'linux', pattern), null, pattern);
   // Characters that the rules read as patterns, or that the Windows shell reads as its own, and paths that are not
   // plain absolute ones.
   for (const [file, platform] of [
@@ -329,4 +338,72 @@ test("Wing's files are denied by their absolute paths, in POSIX form on Windows;
     ['relative/providers.local.json', 'linux']
   ])
     assert.equal(claudeAbsoluteRule('Read', file, platform), null, file);
+});
+
+/**
+ * Whether the deny rules hold `tool` off the absolute path `file`, as Claude Code matches its `//` rules: in gitignore
+ * syntax, where `*` matches within one name and a pattern that matches a folder also matches the files under it.
+ */
+function denied(deny, tool, file) {
+  const target = posixOf(file);
+  return deny.some(rule => {
+    const match = /^(\w+)\(\/(\/.*)\)$/.exec(rule);
+    if (!match || match[1] !== tool) return false;
+    const pattern = match[2]
+      .split('*')
+      .map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]*');
+    return new RegExp(`^${pattern}(?:/.*)?$`, 'u').test(target);
+  });
+}
+
+test("every file of Wing's home that may hold a key or a setting is denied, with every copy kept beside one", async t => {
+  const home = wingHome(t);
+  // The files Wing keeps there, and those the durable helper leaves beside them: a backup, a copy kept aside because
+  // it could not be read, the temporary file of a write a crash cut short, and the lock of a change.
+  const keys = path.join(home, 'providers.local.json');
+  writeJsonDurable(keys, { providers: { image: { apiKey: 'sk-test-0' } } }, { keepPrevious: false });
+  fs.writeFileSync(keys, '{"providers": {"image": {"apiKey": "sk-te');
+  readJsonChecked(keys, { fallback: {} });
+  writeJsonDurable(keys, { providers: { image: { apiKey: 'sk-test-1' } } }, { keepPrevious: false });
+  fs.writeFileSync(path.join(home, '.providers.local.json.0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d.tmp'), '{"providers"');
+  for (const step of [1, 2]) {
+    updateJsonDurable(path.join(home, 'workspace.json'), { fallback: {} }, value => {
+      value.step = step;
+    });
+  }
+  writeJsonDurable(path.join(home, 'taste-profile.json'), { likes: [] });
+  const game = path.join(home, 'projects', 'tide-game');
+  fs.mkdirSync(path.join(game, '.wing', 'studio'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'wing.project.json'), '{}');
+  fs.writeFileSync(path.join(game, '.wing', 'studio', 'notes.json'), '{}');
+
+  const claude = claudeAt(t);
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, game, { write: true });
+  assert.equal(answer.ok, true, answer.error);
+  const { deny } = apart(claude.calls()[0].args).settings.permissions;
+  const files = fs.readdirSync(home).filter(name => fs.statSync(path.join(home, name)).isFile());
+  assert.deepEqual(
+    files
+      .map(name => name.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '<uuid>').replace(/corrupt-.*$/, 'corrupt-<time>'))
+      .sort(),
+    [
+      '.providers.local.json.<uuid>.tmp',
+      '.workspace.json.lock',
+      'providers.local.json',
+      'providers.local.json.corrupt-<time>',
+      'taste-profile.json',
+      'workspace.json',
+      'workspace.json.bak'
+    ]
+  );
+  for (const dir of new Set([home, fs.realpathSync.native(home)])) {
+    for (const name of files) {
+      for (const tool of ['Read', 'Edit']) assert.ok(denied(deny, tool, path.join(dir, name)), `${tool} ${name}`);
+    }
+    // The home itself, its folders and the games in them stay open to a session that works there.
+    for (const open of [dir, path.join(dir, 'projects'), path.join(dir, 'projects', 'tide-game', 'wing.project.json')])
+      for (const tool of ['Read', 'Edit']) assert.equal(denied(deny, tool, open), false, `${tool} ${open}`);
+    assert.equal(denied(deny, 'Read', path.join(dir, 'projects', 'tide-game', '.wing', 'studio', 'notes.json')), false);
+  }
 });
