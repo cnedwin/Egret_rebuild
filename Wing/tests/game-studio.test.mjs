@@ -3183,7 +3183,10 @@ test("an edit's copy leaves out the agents' settings, and the game keeps its own
   write(dir, '.opencode/plugin/other.js', 'export default {};\n');
   const { changed } = applyStudioEdit({ dir, target, ...ids });
   // Only the game's change comes back; the game's own settings are neither replaced nor counted as removed.
-  assert.deepEqual(changed.map(change => change.file), ['src/main.ts']);
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
   assert.equal(fs.readFileSync(path.join(target, 'src/main.ts'), 'utf8'), 'export const cost = 7;\n');
   for (const [name, text] of Object.entries(own))
     assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
