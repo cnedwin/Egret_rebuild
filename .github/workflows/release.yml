@@ -117,10 +117,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Tags pushed together are published one at a time, so each reads the releases published before it when it decides
-    # whether it is the latest.
+    # whether it is the latest. Every tag waiting its turn is kept.
     concurrency:
       group: egret-engine-release-publish
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:
