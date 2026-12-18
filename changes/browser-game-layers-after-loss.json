@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A browser game with retained layers goes on after a restored context, and tells of the loss",
+    "body": "A game that placed retained GPU background layers stopped for good at its first frame after a lost WebGL2 context or WebGPU device was restored: the layers had become stale, the Host refused them, and the loop failed with `WEBGL2_LAYER_NOT_READY` or `WEBGPU_LAYER_NOT_READY`. The game now drops a stale placement at its next frame, changes `staticLayers.revision`, and draws on without the layer until the application bakes it again and places it anew; a disposed placement is still refused. The new `game.onContextChange(listener)` tells `'lost'` when the game finds its context or device gone and `'restored'` once it has drawn the first frame on the new one, so a game can rebake its layers there instead of polling `layer.state`. A listener that throws is told to `onError`, or to the page, and the game goes on. See [the browser game](docs/browser-game.md#a-lost-context-or-device)."
+  },
+  "zh": {
+    "title": "使用保留图层的浏览器游戏在上下文恢复后继续运行，并告知丢失",
+    "body": "放置了保留 GPU 背景图层的游戏，在丢失的 WebGL2 上下文或 WebGPU 设备恢复后的第一帧就永久停止：图层已经失效，Host 拒绝它们，循环以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 失败。现在游戏在下一帧移除失效的放置，改变 `staticLayers.revision`，并在没有这个图层的情况下继续绘制，直到应用重新烘焙并再次放置它；已释放的放置仍会被拒绝。新增的 `game.onContextChange(listener)` 在游戏发现上下文或设备已经不在时告知 `'lost'`，在新的上下文或设备上画出第一帧后告知 `'restored'`，游戏可以在这里重新烘焙图层，不必轮询 `layer.state`。抛错的监听函数会告知 `onError` 或页面，游戏照常继续。详见[浏览器游戏](docs/browser-game.md#a-lost-context-or-device)。"
+  }
+}

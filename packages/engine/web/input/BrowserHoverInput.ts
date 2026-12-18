@@ -48,6 +48,21 @@ const units: readonly WheelUnit[] = ['pixel', 'line', 'page'];
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const same = (a: Rectangle, b: Rectangle): boolean =>
   a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+/** What a browser game does with the adapter it made: take it over for its rendering host, and release it. */
+const gameHosts = new WeakMap<HoverInput, { take(): void; release(): void }>();
+/**
+ * Private host readiness for the browser game. An adapter the game has taken over no longer suspends the input when
+ * the WebGL context is lost: it holds itself for the game's Host as it does for a page it cannot map, leaving what is
+ * hovered with reason `viewport` and dropping events. The logical input is not touched, so a suspension of the
+ * application stays through the loss and the restoration.
+ */
+export function takeBrowserHoverHost(input: HoverInput): void {
+  gameHosts.get(input)?.take();
+}
+/** Gives up that hold, once the game has drawn a frame on the restored context. */
+export function releaseBrowserHoverHost(input: HoverInput): void {
+  gameHosts.get(input)?.release();
+}
 
 /**
  * Hover and wheel of the page for the canvas of a started Engine, in the same connected,
@@ -211,6 +226,9 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     // While the page cannot be mapped, what was hovered has been left and events are dropped; the listeners stay.
     let unmapped = false,
       toldUnmapped = false;
+    // The same while a browser game holds the adapter for its rendering host after a lost context.
+    let gameHost = false,
+      hostHeld = false;
     /** What is hovered is told under the old mapping; the next movement uses the new one. */
     function remap(): void {
       const next = profile();
@@ -233,6 +251,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     }
     /** The current mapping; nothing while the page cannot be mapped. */
     function current(): Rectangle | undefined {
+      if (hostHeld) return undefined;
       // A layout change without a resize or a scroll shows as a rectangle that moved, or one that is gone.
       const now = measure();
       if (unmapped || now === undefined || !same(bounds, now)) remap();
@@ -343,8 +362,26 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       listen(viewport, 'resize', remap);
       listen(viewport, 'scroll', remap);
     }
-    // Resuming is the application's to do, once its rendering host is ready again.
-    listen(surface, 'webglcontextlost', () => logical(() => input.setInteractive(false)));
+    // A lost context suspends the input, and the application resumes it once its host is ready. An adapter a browser
+    // game has taken over holds itself instead, until the game has drawn on the restored context.
+    gameHosts.set(
+      input,
+      Object.freeze({
+        take() {
+          gameHost = true;
+        },
+        release() {
+          hostHeld = false;
+        }
+      })
+    );
+    listen(surface, 'webglcontextlost', () => {
+      if (!gameHost) logical(() => input.setInteractive(false));
+      else if (!hostHeld && input.state !== 'closed') {
+        hostHeld = true;
+        logical(() => input.leaveAll('viewport'));
+      }
+    });
     return input;
   } catch (cause) {
     cleanup();

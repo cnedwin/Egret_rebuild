@@ -45,7 +45,7 @@ A leave says why:
 | `contact` | It pressed. It hovers again when it is released over the canvas. |
 | `pointercancel` | The platform cancelled it |
 | `owner` | The target was hidden, disabled or removed |
-| `viewport` | The canvas moved or changed size on the page, or can no longer be mapped |
+| `viewport` | The canvas moved or changed size on the page, can no longer be mapped, or lost the WebGL context of a browser game |
 | `blur`, `hidden`, `pagehide` | The window or the page went away |
 | `suspended`, `dispose`, `error` | The input was suspended or closed, a callback failed, or the pick of this pointer was refused |
 
@@ -77,7 +77,7 @@ Afterwards, a page that cannot be mapped is a state, not a failure. When the can
 
 When the canvas moves or changes size, what is hovered is left under the old `viewportRevision`, and the next movement is mapped under the new one. A resize, a scroll and an orientation change do this at once. A layout change that raises no event is noticed at the next pointer event.
 
-The adapter captures no pointer and sets no style, which is why it can share the canvas with `createBrowserPointerInput`. A lost WebGL context suspends the input, and the application resumes it with `setInteractive(true)` when its rendering host is ready again.
+The adapter captures no pointer and sets no style, which is why it can share the canvas with `createBrowserPointerInput`. A lost WebGL context suspends the input, and the application resumes it with `setInteractive(true)` when its rendering host is ready again. A browser game takes its adapter over: after a lost context, what is hovered leaves with reason `viewport` and the adapter drops events, without suspending the input, until the game has drawn the first frame on the restored context. An input the application suspended with `setInteractive(false)` stays suspended through the loss.
 
 Scope disposal and Engine close end the input: what is hovered is left with reason `dispose`, the listeners are removed, and `onClose` listeners run. `capacity` bounds the pointers that hover at once (4 by default, at most 16). One pointer too many is reported through `onError` and the others go on.
 
