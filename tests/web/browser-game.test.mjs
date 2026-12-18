@@ -1370,10 +1370,10 @@ async function steppedGame(t, ports, measured = false, extra = {}) {
   const game = await createBrowserGame({
     ...quietGame,
     ...(measured ? { measureSharedFrames: true } : {}),
+    onError: error => errors.push(error),
     ...extra,
     canvas: ports.canvas,
     backend: 'webgl2',
-    onError: error => errors.push(error),
     onFrameTiming: sample => {
       samples.push(sample);
       outcomes.push(sample.outcome);
@@ -1785,6 +1785,48 @@ test('BG21 a texture painted in code takes the asset ID of one that has ended, a
     assert.equal(held.value.isDisposed, false);
     fourth.release();
     held.release();
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: when onError threw too, its error went on into the frame, the loop failed, and the listeners after the
+// one that threw were not told.
+test('BG22 a listener that throws while onError throws too is told to the page, and the others and the game go on', async t => {
+  const ports = glCanvas(),
+    told = [],
+    page = [],
+    failure = new Error('a listener that throws'),
+    again = new Error('onError that throws');
+  const { game, step } = await steppedGame(t, ports, false, {
+    onError(error) {
+      told.push(error);
+      throw again;
+    }
+  });
+  stand(t, { reportError: error => page.push(error) });
+  try {
+    const changes = [];
+    game.onContextChange(() => {
+      throw failure;
+    });
+    game.onContextChange(change => changes.push(change));
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    ports.lose();
+    step(16);
+    assert.deepEqual(changes, ['lost']);
+    assert.equal(game.loop.state, 'running');
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    step(32);
+    step(48);
+    assert.deepEqual(changes, ['lost', 'restored']);
+    assert.equal(game.loop.state, 'running');
+    // onError is told of each, and the page of each with what onError threw.
+    assert.deepEqual(told, [failure, failure]);
+    assert.deepEqual(page, [failure, again, failure, again]);
   } finally {
     await game.dispose();
   }

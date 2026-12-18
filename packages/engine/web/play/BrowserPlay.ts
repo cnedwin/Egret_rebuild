@@ -843,21 +843,24 @@ const PIECES = 256;
 const pressOrigins = new WeakMap<PlayGame, () => { readonly x: number; readonly y: number }>();
 const readySessions = new WeakMap<PlayGame, () => boolean>();
 /**
- * The sprite `game.image` gives. Its picture's texture is let go when the sprite ends, however it ends: removed itself,
- * with a sprite that holds it, with the round or with the game. The picture ends first.
+ * The sprite `game.image` gives, which holds its picture. Neither belongs to a scope, so a sprite that holds them ends
+ * them when it is disposed, whatever made it: `play`, a plain `new Sprite()` or another scope. Owned by the game's
+ * scope, they were only taken off by a sprite that the scope does not own, and kept the texture until the game ended.
+ * It tells `ended` once it has ended, however it ends: removed itself, with a sprite that holds it, with the round or
+ * with the game. Its picture has ended first, unless the game put it elsewhere.
  */
 class PlayImage extends Sprite {
-  readonly #release: () => void;
-  public constructor(release: () => void) {
+  readonly #ended: () => void;
+  public constructor(ended: () => void) {
     super();
-    this.#release = release;
+    this.#ended = ended;
   }
   public override dispose(): void {
     if (this.isDisposed) return;
     try {
       super.dispose();
     } finally {
-      if (this.isDisposed) this.#release();
+      if (this.isDisposed) this.#ended();
     }
   }
 }
@@ -1958,6 +1961,23 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
 
   // Text.
   const removers = new WeakMap<object, () => void>();
+  // The pictures of `game.image` that have not ended, each with the sprite that holds it. No scope owns them, so the
+  // game's scope ends what is left of them when it closes, newest first, as it did when it owned them.
+  const images = new Set<{ readonly picture: Bitmap; readonly holder: Sprite }>();
+  scope.use({
+    dispose() {
+      let failure: { readonly cause: unknown } | undefined;
+      for (const { picture, holder } of [...images].reverse())
+        for (const part of [picture, holder])
+          try {
+            part.dispose();
+          } catch (cause) {
+            failure ??= { cause };
+          }
+      images.clear();
+      if (failure !== undefined) throw failure.cause;
+    }
+  });
   // What update makes in every frame, to be told once: a text, a shape or a sprite made each frame is drawn anew each
   // frame, where made once in setup it would only change.
   let inUpdate = false,
@@ -2724,29 +2744,47 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         lease.release();
         throw invalid('the layer stopped accepting this image while it loaded');
       }
-      const holder = scope.use(new PlayImage(() => lease.release()));
+      // No scope takes the picture or the sprite that holds it: they end with the sprite they are in, whoever made it.
       let picture: Bitmap;
       try {
-        picture = scope.use(new Bitmap(lease));
+        picture = new Bitmap(lease);
       } catch (cause) {
+        lease.release();
+        throw cause;
+      }
+      const image = {
+        picture,
+        holder: new PlayImage(() => {
+          // A picture the game has put elsewhere keeps the texture it shows until the game ends, as it always did.
+          if (!picture.isDisposed) return;
+          images.delete(image);
+          lease.release();
+        })
+      };
+      images.add(image);
+      const { holder } = image;
+      try {
+        // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
+        picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
+        const own = { width: picture.width, height: picture.height },
+          w = finite(o.width) && o.width > 0 ? o.width : undefined,
+          h = finite(o.height) && o.height > 0 ? o.height : undefined;
+        const sx = w !== undefined ? w / own.width : h !== undefined ? h / own.height : 1,
+          sy = h !== undefined ? h / own.height : sx;
+        picture.scaleX = sx;
+        picture.scaleY = sy;
+        picture.x = (-own.width * sx) / 2;
+        picture.y = (-own.height * sy) / 2;
+        holder.addChild(picture);
+        holder.x = finite(o.x) ? o.x : 0;
+        holder.y = finite(o.y) ? o.y : 0;
+        into.addChild(holder);
+      } catch (cause) {
+        // Nothing holds it, so it ends here with its picture and lets the texture go.
+        picture.dispose();
         holder.dispose();
         throw cause;
       }
-      // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
-      picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
-      const own = { width: picture.width, height: picture.height },
-        w = finite(o.width) && o.width > 0 ? o.width : undefined,
-        h = finite(o.height) && o.height > 0 ? o.height : undefined;
-      const sx = w !== undefined ? w / own.width : h !== undefined ? h / own.height : 1,
-        sy = h !== undefined ? h / own.height : sx;
-      picture.scaleX = sx;
-      picture.scaleY = sy;
-      picture.x = (-own.width * sx) / 2;
-      picture.y = (-own.height * sy) / 2;
-      holder.addChild(picture);
-      holder.x = finite(o.x) ? o.x : 0;
-      holder.y = finite(o.y) ? o.y : 0;
-      into.addChild(holder);
       removers.set(holder, () => {
         // Detach the bitmap before revoking its texture lease. Its disposal still follows the normal frame boundary.
         game.remove(picture);

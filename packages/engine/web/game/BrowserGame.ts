@@ -230,7 +230,7 @@ export interface BrowserGame {
    * and with `'restored'` once it has drawn the first frame on the context or device its Host made again: pointer and
    * hover input are resumed by then, and layers of `staticLayers` are stale, to be baked again and placed anew.
    * Returns its removal; the listeners end with the game. A listener that throws is told to `onError`, or to the page,
-   * and the other listeners and the game go on.
+   * and the other listeners and the game go on. When `onError` throws as well, the page is told of both.
    */
   onContextChange(listener: (change: 'lost' | 'restored') => void): () => void;
   readonly loop: BrowserFrameLoop;
@@ -487,6 +487,26 @@ function tellError(onError: ((error: unknown) => void) | undefined, error: unkno
   if (typeof tell === 'function') tell(error);
   // A page without reportError still shows a promise that nothing handled.
   else void Promise.reject(error);
+}
+/**
+ * Tells what a listener of the game threw, as `tellError` does, and never throws itself, so that the other listeners
+ * and the game go on: when `onError` throws as well, the page is told of both, as the screen stack tells them.
+ */
+function tellListenerError(onError: ((error: unknown) => void) | undefined, error: unknown): void {
+  const page = (what: unknown): void => {
+    try {
+      tellError(undefined, what);
+    } catch {
+      // Nothing is left to tell.
+    }
+  };
+  if (onError === undefined) return page(error);
+  try {
+    onError(error);
+  } catch (again) {
+    page(error);
+    page(again);
+  }
 }
 
 /**
@@ -778,7 +798,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         try {
           listener(change);
         } catch (cause) {
-          tellError(onError, cause);
+          tellListenerError(onError, cause);
         }
     };
     let lost = false,

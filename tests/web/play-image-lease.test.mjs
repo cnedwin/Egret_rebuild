@@ -4,11 +4,13 @@
 // is the built packages/engine/dist/web/play/BrowserPlay.js, for createPlaySession, which play() and the RSDK hosts
 // share. A local server gives the picture and the test-owned page stand-in decodes it, as the game texture cases of
 // tests/web/browser-game.test.mjs do. A texture the game let go is fetched again when it is next asked for and one it
-// still holds is not, so the server's count of requests tells which. No browser runs: the browser's own fetch cache
+// still holds is not, so the server's count of requests tells which. One case also draws a frame on those ports as the
+// loop draws one, to show that a picture still shown kept its texture. No browser runs: the browser's own fetch cache
 // and the GPU textures are not observed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { Sprite } from '@egret/engine';
 import { createBrowserGame } from '@egret/engine/web/game';
 import { createPlaySession } from '../../packages/engine/dist/web/play/BrowserPlay.js';
 import { controlledFixture, STRUCTURAL_RGBA } from '../resources/browser-png-fixture.mjs';
@@ -108,6 +110,8 @@ async function imageGame(t) {
       hooks.engine.advanceTime(seconds);
       hooks.update();
     },
+    /** One frame drawn as the loop draws it: what the stage shows is captured, its textures included. */
+    draw: () => hooks.engine.renderSharedFrame(hooks.frame()),
     address: name => 'http://127.0.0.1:' + server.address().port + '/' + name + '.png',
     fetched: name => asked.get('/' + name + '.png') ?? 0
   };
@@ -162,4 +166,104 @@ test('PI04 a picture in a sprite that is ended with dispose lets go of its textu
   group.dispose();
   await game.image(address('a'));
   assert.equal(fetched('a'), 2);
+});
+
+// Break caught: a sprite that play did not make took the picture off when it was disposed and did not end it, so the
+// texture stayed until the game ended.
+test('PI05 a picture in a plain sprite ends with it and lets go of its texture', async t => {
+  const { game, address, fetched } = await imageGame(t);
+  const layer = game.world.addChild(new Sprite());
+  const picture = await game.image(address('a'), { layer });
+  const bitmap = picture.getChildAt(0);
+  assert.equal(picture.parent, layer);
+  layer.dispose();
+  assert.equal(picture.isDisposed, true);
+  assert.equal(bitmap.isDisposed, true);
+  await game.image(address('a'));
+  assert.equal(fetched('a'), 2);
+});
+
+test('PI06 a picture in a sprite of another scope ends with it when that scope closes', async t => {
+  const { game, address, fetched } = await imageGame(t);
+  const level = game.engine.createScope();
+  const layer = game.world.addChild(level.use(new Sprite()));
+  const picture = await game.image(address('a'), { layer });
+  level.dispose();
+  assert.equal(layer.isDisposed, true);
+  assert.equal(picture.isDisposed, true);
+  await game.image(address('a'));
+  assert.equal(fetched('a'), 2);
+});
+
+test('PI07 a restart lets go of the pictures in the plain sprites of the round', async t => {
+  const { game, address, fetched } = await imageGame(t);
+  const layer = game.world.addChild(new Sprite());
+  const picture = await game.image(address('a'), { layer });
+  // A plain sprite in a sprite of play, and one in a plain sprite.
+  await game.image(address('b'), { layer: game.sprite().addChild(new Sprite()) });
+  await game.image(address('c'), { layer: layer.addChild(new Sprite()) });
+  await game.restart();
+  assert.equal(picture.isDisposed, true);
+  for (const name of ['a', 'b', 'c']) await game.image(address(name));
+  assert.deepEqual(['a', 'b', 'c'].map(fetched), [2, 2, 2]);
+});
+
+test('PI08 a picture taken out of a sprite before it ends keeps its texture and is shown again', async t => {
+  const { game, address, fetched } = await imageGame(t);
+  const level = game.engine.createScope();
+  const layer = game.world.addChild(level.use(new Sprite())),
+    plain = game.world.addChild(new Sprite());
+  const moved = await game.image(address('a'), { layer }),
+    kept = await game.image(address('b'), { layer: plain });
+  // Moved to another layer, and taken off and put back after the sprite that held it ended.
+  game.ui.addChild(moved);
+  plain.removeChild(kept);
+  level.dispose();
+  plain.dispose();
+  game.world.addChild(kept);
+  assert.deepEqual([moved.isDisposed, kept.isDisposed], [false, false]);
+  assert.deepEqual([moved.parent, kept.parent], [game.ui, game.world]);
+  const again = [await game.image(address('a')), await game.image(address('b'))];
+  assert.deepEqual([fetched('a'), fetched('b')], [1, 1]);
+  // Removed with game.remove, they let go at once, as pictures in a layer of play do.
+  for (const picture of [moved, kept, ...again]) game.remove(picture);
+  await game.image(address('a'));
+  await game.image(address('b'));
+  assert.deepEqual([fetched('a'), fetched('b')], [2, 2]);
+});
+
+// Break caught: the sprite let go of the texture while the game still showed its picture elsewhere, and the next frame
+// failed on the texture let go.
+test('PI09 a picture the game put elsewhere keeps its texture when the sprite it came from ends', async t => {
+  const { game, draw, address, fetched } = await imageGame(t);
+  const group = game.sprite();
+  const picture = await game.image(address('a'), { layer: group });
+  const bitmap = game.world.addChild(picture.getChildAt(0));
+  group.dispose();
+  assert.deepEqual([picture.isDisposed, bitmap.isDisposed], [true, false]);
+  assert.notEqual(draw(), undefined);
+  await game.image(address('a'));
+  assert.equal(fetched('a'), 1);
+});
+
+// The game's scope owned the pictures until 7.3 and ended them when it closed, wherever the game had put them.
+test('PI10 the pictures left when the game ends end with it, off the stage too', async t => {
+  const { game, address } = await imageGame(t);
+  const shown = await game.image(address('a')),
+    kept = await game.image(address('b')),
+    held = await game.image(address('c'));
+  // One taken off the stage and kept, and the picture of another kept when the sprite that held it ended.
+  const pictures = [shown, kept, held].map(sprite => sprite.getChildAt(0));
+  kept.parent.removeChild(kept);
+  held.removeChild(pictures[2]);
+  held.dispose();
+  assert.deepEqual(
+    [shown, kept, ...pictures].map(node => node.isDisposed),
+    [false, false, false, false, false]
+  );
+  await game.dispose();
+  assert.deepEqual(
+    [shown, kept, ...pictures].map(node => node.isDisposed),
+    [true, true, true, true, true]
+  );
 });
