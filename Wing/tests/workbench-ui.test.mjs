@@ -514,7 +514,8 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   await card.waitFor({ state: 'detached' });
   assert.equal(fs.existsSync(project), false);
   const trash = path.join(home, 'trash');
-  const entries = fs.readdirSync(trash);
+  // The bin keeps its locks in `.locks` beside the entries, and lists no name that starts with a dot.
+  const entries = fs.readdirSync(trash).filter(name => !name.startsWith('.'));
   assert.equal(entries.length, 1);
   const entry = path.join(trash, entries[0]);
   assert.deepEqual(contents(path.join(entry, 'project')), original);
