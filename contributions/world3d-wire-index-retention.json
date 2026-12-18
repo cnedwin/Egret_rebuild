@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-wire-indices-unit.test.mjs",
+      "originRole": "First-party labelled UNIT of the private World3D wireframe edge-list module: the revision it remembers holds no replaced index attribute, and it changes exactly when the edge list may have; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

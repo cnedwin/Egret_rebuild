@@ -5,14 +5,25 @@
 import type { Attribute3D, Geometry3D } from './Geometry3D.js';
 
 interface WireKey {
-  readonly index: Attribute3D | undefined;
+  /** The index attribute by a number of its own, 0 without one, so that a replaced attribute is not kept alive. */
+  readonly index: number;
   readonly indexVersion: number;
   readonly drawCount: number;
   readonly geometryVersion: number;
   readonly revision: number;
 }
 const keys = new WeakMap<Geometry3D, WireKey>();
-let lastRevision = 0;
+const indexNumbers = new WeakMap<Attribute3D, number>();
+let lastRevision = 0,
+  lastIndex = 0;
+
+/** A number for an index attribute that no other attribute has had, or 0 for none; it holds the attribute weakly. */
+function indexNumber(index: Attribute3D | undefined): number {
+  if (!index) return 0;
+  let number = indexNumbers.get(index);
+  if (number === undefined) indexNumbers.set(index, (number = ++lastIndex));
+  return number;
+}
 
 /**
  * The revision of a geometry's edge list, a number no other list has had. It changes when the list may have changed:
@@ -20,8 +31,9 @@ let lastRevision = 0;
  * touched, which has always rebuilt the list.
  */
 export function wireRevision3D(geometry: Geometry3D): number {
-  const index = geometry.index,
-    indexVersion = index ? index.version : 0,
+  const attribute = geometry.index,
+    index = indexNumber(attribute),
+    indexVersion = attribute ? attribute.version : 0,
     drawCount = geometry.drawCount,
     geometryVersion = geometry.version;
   let key = keys.get(geometry);

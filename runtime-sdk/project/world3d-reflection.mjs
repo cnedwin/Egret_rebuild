@@ -2,6 +2,7 @@
 import {reflectionInterval3D,reflectionRevision3D,reflectionGuard3D,setDetailTier3D} from './native-world3d-helpers.mjs';
 import {nativeThinTransmissionRow} from './world3d-thin-transmission.mjs';
 import {InstancedMesh3D,Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
+import {activeInstanceCount} from './world3d-instances.mjs';
 
 import {extendAdvancedWorldShadows} from './world3d-advanced-shadows.mjs';
 
@@ -161,7 +162,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
     const mirrorItems=composable?[...mirrorList.opaque,...mirrorList.transparent]:mirrorList.opaque;
     const opaqueMirrorItems=new Set(mirrorList.opaque);
     for(const item of mirrorItems) {
-      if(composable&&item.mesh instanceof InstancedMesh3D&&item.mesh.count===0)continue;
+      if(composable&&item.mesh instanceof InstancedMesh3D&&activeInstanceCount(item.mesh)===0)continue;
       if(item.material.reflectionMap&&!isDisabledReflection(item.material))refuse('reflection target feedback in mirror draw');
       if(water&&(item.material.transmission>0||item.material.softness>0)){
         if(!thinTransmission||!nativeThinTransmissionRow(item))refuse('transmitting water cannot sample its own mirror');

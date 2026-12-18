@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { InstancedMesh3D, planShadowAtlas3D } from '@egret/engine/world3d';
+import { activeInstanceCount } from './world3d-instances.mjs';
 
 export const SHD2_MAGIC = 0x32444853;
 export const SHD2_NONE = 0xffffffff;
@@ -102,7 +103,7 @@ function receives(item) {
 function casterDraws(mesh) {
   const geometry = mesh.geometry;
   if (geometry.isDisposed || geometry.topology !== 'triangles' ||
-      (mesh instanceof InstancedMesh3D && mesh.count === 0)) return [];
+      (mesh instanceof InstancedMesh3D && activeInstanceCount(mesh) === 0)) return [];
   const grouped = Array.isArray(mesh.material) && geometry.groups.length > 0;
   const ranges = grouped
     ? geometry.groups.map(group => ({ material: mesh.materialAt(group.materialIndex), start: group.start, count: group.count }))
