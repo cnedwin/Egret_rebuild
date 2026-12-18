@@ -99,7 +99,7 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://api.deepseek.com',
     textModels: [
       { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro（推荐：代码生成）' },
-      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash（快速，默认带思考）' }
+      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash 1214（快速，默认带思考）' }
     ]
   },
   {
@@ -131,6 +131,7 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     textModels: [
       { id: 'doubao-seed-2-1-pro-260915', label: '豆包 Seed 2.1 Pro（推荐：多模态全能）' },
+      { id: 'doubao-seed-2-2-turbo-261215', label: '豆包 Seed 2.2 Turbo（最新，快速）' },
       { id: 'doubao-seed-2-1-turbo-260628', label: '豆包 Seed 2.1 Turbo（快速）' },
       { id: 'doubao-seed-2-1-lite-260915', label: '豆包 Seed 2.1 Lite（低成本）' }
     ],
@@ -478,12 +479,13 @@ const DEFAULT_PROVIDERS = buildDefaultProvidersState();
  * Addresses and models a service retired, deprecated or set a shutdown date for, by provider, and what Wing uses in
  * their place, so that settings saved by an earlier Wing keep working: each model goes to the current one of its kind
  * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 6 December 2026:
- * - Gemini shut its 2.5 Pro and Flash on 1 December 2026, its Imagen models in 2025 and August 2026, and its 3 Pro
+ * - Gemini shut its 2.5 Pro and Flash on 1 December 2026 and routed Argon to Carbon on 15 December, its Imagen models in 2025 and August 2026, and its 3 Pro
  *   Image preview in June 2026; 2.5 Flash Image shuts by March 2027.
- * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026; Haiku 4.5's date has passed.
- * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shuts GPT-5, GPT-5 mini and o3 on 11 December 2026, and GPT-4.1
- *   and GPT-4o in January 2027.
- * - DeepSeek retired `deepseek-chat` and `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
+ * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026, and retires Opus 4.5 on 22
+ *   January 2027; Haiku 4.5's date has passed.
+ * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shut GPT-5, its mini, nano and pro, o3 and o3-pro on 11 December 2026, and
+ *   shuts GPT-4.1, GPT-4o and their minis on 14 January 2027 and GPT-5.1 and 5.3 Codex in April 2027.
+ * - DeepSeek's `deepseek-flash` became V4.1 Flash 1214 on 14 December 2026; it retired `deepseek-chat` and `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
  * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, and retires Qwen-Plus
  *   and Wanx 2.1 in March 2027.
  * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0.
@@ -501,7 +503,8 @@ const RETIRED_SETTINGS = {
     textModel: {
       'gemini-2.5-pro': 'gemini-4-hydrogen',
       'gemini-2.5-flash': 'gemini-3.8-flash',
-      'gemini-3-flash-preview': 'gemini-3.8-flash'
+      'gemini-3-flash-preview': 'gemini-3.8-flash',
+      'gemini-4-argon': 'gemini-4-carbon'
     },
     imageModel: {
       'gemini-2.5-flash-image': 'gemini-nano-banana-2.1',
@@ -529,6 +532,17 @@ const RETIRED_SETTINGS = {
       'gpt-5': 'gpt-6.2-sol',
       'gpt-5-2025-08-07': 'gpt-6.2-sol',
       'gpt-5-mini': 'gpt-6.1-terra',
+      'gpt-5-mini-2025-08-07': 'gpt-6.1-terra',
+      'gpt-5-nano': 'gpt-6-luna',
+      'gpt-5-nano-2025-08-07': 'gpt-6-luna',
+      'gpt-5-pro': 'gpt-6.2-sol',
+      'gpt-5-pro-2025-10-06': 'gpt-6.2-sol',
+      'gpt-5.1': 'gpt-6.2-sol',
+      'gpt-5.3-codex': 'gpt-6.2-sol',
+      'gpt-5.4-nano': 'gpt-6-luna',
+      'o3-pro': 'gpt-6.2-sol',
+      'gpt-4o-mini': 'gpt-6-luna',
+      'gpt-4.1-mini': 'gpt-6-luna',
       o3: 'gpt-6.2-sol',
       'o4-mini': 'gpt-6.1-terra',
       'gpt-4.1': 'gpt-6-luna',
