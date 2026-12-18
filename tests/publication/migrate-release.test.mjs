@@ -42,11 +42,11 @@ async function checkConversion(dir, bin, esbuild) {
   write('src/Main.ts', 'class Main extends egret.Sprite {}');
   write('resource/default.res.json', { groups: [], resources: [] });
   const old = '/*! Egret engine 7.2.5 */\nexport {};';
-  const current = '/*! Egret engine 7.2.7 */\nthrow new Error("must not run");';
+  const current = '/*! Egret engine 7.3.0 */\nthrow new Error("must not run");';
   write('egret2d.mjs', old);
   write('node_modules/@egret/2d/package.json', {
     name: '@egret/2d',
-    version: '7.2.7',
+    version: '7.3.0',
     exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
   });
   write('node_modules/@egret/2d/egret2d.mjs', current);
@@ -64,12 +64,12 @@ async function checkConversion(dir, bin, esbuild) {
   const report = convert(out);
   const read = name => JSON.parse(fs.readFileSync(path.join(out, name), 'utf8'));
   assert.deepEqual(read('conversion.json'), report);
-  assert.deepEqual(report.target, { version: '7.2.7', sha256: sha(current) });
+  assert.deepEqual(report.target, { version: '7.3.0', sha256: sha(current) });
   assert.equal(report.receipt.source.toolVersion, MIGRATE_VERSION);
   const history = read('history.json');
-  assert.equal(history.baseline.versions.engineVersion, '7.2.7');
+  assert.equal(history.baseline.versions.engineVersion, '7.3.0');
   assert.equal(history.transactions[0].source.toolVersion, MIGRATE_VERSION);
-  assert.equal(read('web/project.json').versions.engineVersion, '7.2.7');
+  assert.equal(read('web/project.json').versions.engineVersion, '7.3.0');
   const web = path.join(out, 'web');
   assert.equal(fs.readFileSync(path.join(web, 'egret2d.mjs'), 'utf8'), current);
   assert.ok(report.browserFiles.includes('compat/versions.mjs'));
@@ -77,7 +77,7 @@ async function checkConversion(dir, bin, esbuild) {
   const adapter = await import(pathToFileURL(path.join(web, 'legacy-web.mjs')).href);
   assert.equal(typeof adapter.launchLegacyWeb, 'function');
   const host = await import(pathToFileURL(path.join(web, 'compat/host-environment.mjs')).href);
-  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.2.7');
+  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.3.0');
   env.EGRET_MIGRATE_ENGINE = path.join(source, 'egret2d.mjs');
   const pinned = convert(path.join(dir, 'explicit'));
   assert.deepEqual(pinned.target, { version: '7.2.5', sha256: sha(old) });
@@ -170,9 +170,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.2.1');
+    assert.equal(manifest.version, '1.3.0');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.2.1.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.3.0.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -240,7 +240,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       );
       assert.equal(lookup.status, 0, lookup.stderr);
       const { target, entries } = JSON.parse(lookup.stdout);
-      assert.equal(target, '7.2.7');
+      assert.equal(target, '7.3.0');
       assert.deepEqual(entries[0].requires, ['theme', 'textInput']);
       for (const edition of ['README.md', 'README.zh-CN.md']) {
         const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
@@ -248,7 +248,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.match(guide, /--typescript/);
         assert.ok(guide.includes('Migrate ' + manifest.version));
         assert.ok(guide.includes('compatibilityOnly'));
-        assert.ok(guide.includes('--engine-version 7.2.7'));
+        assert.ok(guide.includes('--engine-version 7.3.0'));
       }
 
       await checkConversion(fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)), bin, esbuild);
@@ -260,7 +260,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         const instructions = fs.readFileSync(path.join(skillsOut, 'egret-migrate', edition), 'utf8');
         assert.ok(instructions.includes('Migrate ' + manifest.version));
         assert.ok(instructions.includes('original.bones[].playback'));
-        assert.ok(instructions.includes('--engine-version 7.2.7'));
+        assert.ok(instructions.includes('--engine-version 7.3.0'));
         assert.ok(instructions.includes('caBX'));
       }
 

@@ -32,7 +32,7 @@ try {
 
 ## 把角色放进游戏
 
-新项目可执行 `npm install @egret/engine@7.2.7 @egret/bones@7.1.1`。已有项目使用白鹭引擎 7.2.6 或更高的 7.x 版本时，只需安装龙骨。准备运行中的引擎、舞台下的父容器、已解析的 `egret.bones/1` JSON、图集文本和从图页名称到可信图片地址的映射。完整挂载代码、时间单位和释放方式见[播放指南](guide/playback.zh-CN.md)。Agent 可从 [llms.txt](llms.txt) 开始。
+新项目可执行 `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`。已有项目使用白鹭引擎 7.2.6 或更高的 7.x 版本时，只需安装龙骨。准备运行中的引擎、舞台下的父容器、已解析的 `egret.bones/1` JSON、图集文本和从图页名称到可信图片地址的映射。完整挂载代码、时间单位和释放方式见[播放指南](guide/playback.zh-CN.md)。Agent 可从 [llms.txt](llms.txt) 开始。
 
 ## 7.1.1 新增能力
 

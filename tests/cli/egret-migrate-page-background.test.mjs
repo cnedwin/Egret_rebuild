@@ -31,9 +31,9 @@ test('conversion and rebuild retain solid page and player colors without carryin
       '<div class="egret-player" style="background-color:#01aBcD" data-entry-class="Main" ' +
       'data-content-width="360" data-content-height="600" data-scale-mode="showAll"></div>'
   );
-  write('engine.mjs', '/*! Egret engine 7.2.7 */\nexport {};');
+  write('engine.mjs', '/*! Egret engine 7.3.0 */\nexport {};');
   const esbuild = { transform: async code => ({ code }) };
-  await convertProject({ source, out, engine: path.join(source, 'engine.mjs'), engineVersion: '7.2.7', esbuild });
+  await convertProject({ source, out, engine: path.join(source, 'engine.mjs'), engineVersion: '7.3.0', esbuild });
   await rebuildProject({ source: out, out: rebuilt, esbuild });
   for (const owner of [out, rebuilt]) {
     const read = key => fs.readFileSync(path.join(owner, 'web', key), 'utf8');
