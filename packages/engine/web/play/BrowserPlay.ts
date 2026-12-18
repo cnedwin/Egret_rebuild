@@ -181,6 +181,11 @@ export interface PlayOptions {
   readonly webgl2PageBatching?: BrowserGameOptions['webgl2PageBatching'];
   /** WebGL2-only 2D sampling policy: 'exact' by default; 'hardware' uses GPU SRGB8_ALPHA8 textures and TMU filtering. */
   readonly webgl2Sampling?: BrowserGameOptions['webgl2Sampling'];
+  /**
+   * The most display nodes the pointer input of the game may visit to find what a contact is over, a whole number from
+   * 1 to 65,536, as `inputMaxNodes` of the browser game. 65,536 unless given.
+   */
+  readonly inputMaxNodes?: number;
   /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
   readonly staticLayers?: boolean;
   /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
@@ -909,6 +914,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const webgl2Sampling = options.webgl2Sampling;
   if (webgl2Sampling !== undefined && webgl2Sampling !== 'exact' && webgl2Sampling !== 'hardware')
     throw invalid("webgl2Sampling is 'exact' or 'hardware'");
+  const inputMaxNodes = options.inputMaxNodes;
+  if (inputMaxNodes !== undefined && (!Number.isInteger(inputMaxNodes) || inputMaxNodes < 1 || inputMaxNodes > 65536))
+    throw invalid('inputMaxNodes is a whole number from 1 to 65536');
   if (onError !== undefined && typeof onError !== 'function') throw invalid('onError is a function');
   if (onFrameTiming !== undefined && typeof onFrameTiming !== 'function') throw invalid('onFrameTiming is a function');
   if (options.afterFrame !== undefined && typeof options.afterFrame !== 'function')
@@ -1037,6 +1045,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       ...(options.backend === undefined ? {} : { backend: options.backend }),
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
+      ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
       ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
       ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
       pixelRatio: playDensity,
