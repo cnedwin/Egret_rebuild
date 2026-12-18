@@ -8,6 +8,7 @@ use axum::{body::Body, http::HeaderValue};
 use credentials::Claim;
 use hmac::{Hmac, Mac};
 use node::{Node, Process, rpc};
+use scheduler::lock;
 use std::{collections::BTreeMap, time::Instant};
 
 const CAPACITY: &str = "/v1/admin/capacity";
@@ -100,8 +101,10 @@ struct Route {
     pending: bool,
 }
 struct Pool {
-    root: PathBuf,
-    options: Options,
+    root: Arc<PathBuf>,
+    options: Arc<Options>,
+    starting: bool,
+    rounds: u64,
     nodes: Vec<Node>,
     routes: HashMap<String, Route>,
     desired: usize,
@@ -111,7 +114,8 @@ struct Pool {
 }
 struct RouterState {
     database: Option<Cluster>,
-    pool: Mutex<Pool>,
+    // Plain state. Never held across a child RPC or a node start.
+    pool: std::sync::Mutex<Pool>,
     port: u16,
     admin: String,
     secret: String,
@@ -130,7 +134,7 @@ impl RouterState {
         grant: bool,
     ) -> Result<Arc<Process>, StatusCode> {
         let known = {
-            let pool = self.pool.lock().await;
+            let pool = lock(&self.pool);
             if let Some(p) = pool.lookup(id) {
                 return Ok(p);
             }
@@ -239,9 +243,9 @@ impl RouterState {
         path: &'static str,
         bytes: Bytes,
     ) -> Result<(Arc<Process>, Value), StatusCode> {
-        let (node, bytes) = {
-            let mut pool = self.pool.lock().await;
-            let bytes = if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
+        let bytes = {
+            let pool = lock(&self.pool);
+            if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
                 // An omitted layout means the original room, even if that
                 // process is gone. Decode before rewriting to reject duplicate keys.
                 let supplied = if path == "/v1/grants" {
@@ -268,9 +272,9 @@ impl RouterState {
                 }
             } else {
                 bytes
-            };
-            (pool.reserve(id, seats).await?, bytes)
+            }
         };
+        let node = scheduler::reserve(&self.pool, id, seats).await?;
         let reply = rpc(node.port, &node.key, path, Some(bytes), Some(&node)).await;
         let (code, mut value) = reply.unwrap_or((UNAVAILABLE, Value::Null));
         let field = if path == "/v1/grants" {
@@ -283,7 +287,7 @@ impl RouterState {
             object.remove("managedLayout");
         }
         let valid = code == StatusCode::OK && layout.is_some() == self.health["room"].is_object();
-        self.pool.lock().await.settle(id, &node, valid, layout);
+        lock(&self.pool).settle(id, &node, valid, layout);
         if !valid {
             return Err(if code.is_success() { UNAVAILABLE } else { code });
         }
@@ -314,9 +318,8 @@ async fn operator(s: &Service, request: Request, limit: usize) -> Result<Bytes, 
 }
 async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     operator(&s, request, 0).await?;
-    let mut pool = s.pool.lock().await;
-    pool.refresh().await;
-    Ok(Json(pool.report()))
+    scheduler::refresh(&s.pool).await;
+    Ok(Json(lock(&s.pool).report()))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -326,13 +329,14 @@ struct Count {
 async fn scale(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     let bytes = operator(&s, request, 128).await?;
     let Count { nodes } = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let mut pool = s.pool.lock().await;
-    if !(1..=usize::from(pool.options.max_nodes)).contains(&nodes) {
+    if !(1..=usize::from(lock(&s.pool).options.max_nodes)).contains(&nodes) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    pool.refresh().await;
-    pool.resize(nodes).await.map_err(|_| UNAVAILABLE)?;
-    Ok(Json(pool.report()))
+    scheduler::refresh(&s.pool).await;
+    scheduler::resize(&s.pool, nodes)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(Json(lock(&s.pool).report()))
 }
 async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     let path = if request.uri().path() == "/v1/grants" {
@@ -469,25 +473,27 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
         Err(_) => None,
     };
-    let mut pool = Pool {
-        root,
-        options,
+    let pool = std::sync::Mutex::new(Pool {
+        root: Arc::new(root),
+        options: Arc::new(options),
+        starting: false,
+        rounds: 0,
         nodes: vec![],
         routes: HashMap::new(),
         desired,
         last_change: Instant::now(),
         spare_since: None,
         build: Value::Null,
-    };
-    pool.resize(desired).await?;
-    let first = &pool.nodes[0].sample;
+    });
+    scheduler::resize(&pool, desired).await?;
+    let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
     }
     let s = Arc::new(RouterState {
         database,
-        pool: Mutex::new(pool),
+        pool,
         port,
         admin,
         secret,
@@ -515,9 +521,8 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let maintenance = async {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            let mut pool = s.pool.lock().await;
-            pool.refresh().await;
-            if let Err(err) = pool.reconcile().await {
+            scheduler::refresh(&s.pool).await;
+            if let Err(err) = scheduler::reconcile(&s.pool).await {
                 eprintln!("Fleet resize deferred: {err}");
             }
         }
@@ -527,10 +532,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         _=maintenance=>Ok(()),
         _=stop_signal()=>Ok(()),
     };
-    let processes: Vec<_> = s
-        .pool
-        .lock()
-        .await
+    let processes: Vec<_> = lock(&s.pool)
         .nodes
         .iter()
         .map(|n| n.process.clone())

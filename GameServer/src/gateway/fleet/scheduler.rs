@@ -1,10 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reserve the full player layout and one spectator slot before handing out
 //! credentials. Sampling reconciles these provisional charges with live actors.
+//! The pool is plain state behind a short synchronous lock. Sampling, node
+//! starts and drain changes run without it and apply their results to the same
+//! process afterwards, so a slow or stopped child never delays another route.
 use super::*;
+use std::sync::{MutexGuard, PoisonError};
 
 const HOLD: Duration = Duration::from_secs(60);
 const COOL_DOWN: Duration = Duration::from_secs(90);
+
+// Drain changes to send after a resize, and the first node that failed to start.
+type Attached = (Vec<(Arc<Process>, bool)>, Option<anyhow::Error>);
+
+pub(super) fn lock(pool: &std::sync::Mutex<Pool>) -> MutexGuard<'_, Pool> {
+    pool.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+// Clears the single start marker however a resize ends, including cancellation.
+struct Starting<'a>(&'a std::sync::Mutex<Pool>);
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        lock(self.0).starting = false;
+    }
+}
 
 #[derive(Default)]
 struct Usage {
@@ -84,11 +103,12 @@ impl Pool {
             .find(|n| n.process.id == r.node && n.ready)
             .map(|n| n.process.clone())
     }
-    pub(super) async fn reserve(
+    // Reserve a placed route, or report that no node has room for it now.
+    fn try_reserve(
         &mut self,
         id: &str,
         seats: Option<usize>,
-    ) -> Result<Arc<Process>, StatusCode> {
+    ) -> Result<Option<Arc<Process>>, StatusCode> {
         let seats = seats.unwrap_or_else(|| self.seats());
         if let Some(node) = self.lookup(id) {
             let r = self.routes.get_mut(id).unwrap();
@@ -96,7 +116,7 @@ impl Pool {
                 r.reserved_at = Instant::now();
             }
             r.inflight += 1;
-            return Ok(node);
+            return Ok(Some(node));
         }
         if self
             .routes
@@ -115,21 +135,9 @@ impl Pool {
         let confirmed = previous.is_some_and(|r| r.confirmed);
         let touched = previous.map_or_else(Instant::now, |r| r.touched);
         let seats = layout.map_or(seats, |l| usize::from(l.player_count) + 1);
-        let mut choice = self.choose(seats);
-        if choice.is_none() {
-            self.refresh().await;
-            choice = self.choose(seats);
-            if choice.is_none()
-                && self.options.auto
-                && self.desired < self.options.max_nodes as usize
-            {
-                self.resize(self.desired + 1)
-                    .await
-                    .map_err(|_| UNAVAILABLE)?;
-                choice = self.choose(seats);
-            }
-        }
-        let p = choice.ok_or(UNAVAILABLE)?;
+        let Some(p) = self.choose(seats) else {
+            return Ok(None);
+        };
         self.routes.insert(
             id.into(),
             Route {
@@ -144,7 +152,7 @@ impl Pool {
                 active: false,
             },
         );
-        Ok(p)
+        Ok(Some(p))
     }
     pub(super) fn settle(
         &mut self,
@@ -176,18 +184,44 @@ impl Pool {
             }
         }
     }
-    pub(super) async fn refresh(&mut self) {
-        futures_util::future::join_all(self.nodes.iter_mut().map(|n| n.update(None))).await;
+    // Number each read so that a slower, older sample never replaces a newer one.
+    fn round(&mut self) -> u64 {
+        self.rounds += 1;
+        self.rounds
+    }
+    // Apply a result to the node that runs this process. A node that was
+    // replaced or removed while the request was out ignores it.
+    fn record(
+        &mut self,
+        process: &Arc<Process>,
+        round: u64,
+        sample: Result<Value>,
+        drain: Option<bool>,
+    ) -> Option<Result<()>> {
+        let node = self
+            .nodes
+            .iter_mut()
+            .find(|n| Arc::ptr_eq(&n.process, process))?;
+        Some(node.record(round, sample, drain))
+    }
+    // Apply one round of samples and return the drain changes to send.
+    fn settle_samples(
+        &mut self,
+        round: u64,
+        samples: Vec<(Arc<Process>, Result<Value>, bool)>,
+    ) -> Vec<Arc<Process>> {
+        for (process, sample, alive) in samples {
+            if matches!(self.record(&process, round, sample, None), Some(Err(_))) && !alive {
+                self.routes.retain(|_, r| r.node != process.id);
+                self.nodes.retain(|n| !Arc::ptr_eq(&n.process, &process));
+            }
+        }
         self.routes.retain(|_, r| {
             !r.node.is_empty() || r.touched.elapsed() < Duration::from_secs(LOGIN_SECONDS)
         });
-        for i in (0..self.nodes.len()).rev() {
+        let mut drains = Vec::new();
+        for i in 0..self.nodes.len() {
             let n = &self.nodes[i];
-            if !n.ready && !n.process.alive().await {
-                self.routes.retain(|_, r| r.node != n.process.id);
-                self.nodes.remove(i);
-                continue;
-            }
             if !n.ready {
                 continue;
             }
@@ -213,8 +247,15 @@ impl Pool {
                     .any(|r| r.node == n.process.id && (r.inflight > 0 || r.pending))
                 && n.sample["draining"] != true
             {
-                let _ = self.nodes[i].update(Some(true)).await;
+                drains.push(n.process.clone());
             }
+        }
+        drains
+    }
+    // Remove drained nodes that have nothing left and return them to stop.
+    fn retire(&mut self) -> Vec<Arc<Process>> {
+        let mut stops = Vec::new();
+        for i in (0..self.nodes.len()).rev() {
             let n = &self.nodes[i];
             if n.ready
                 && n.draining()
@@ -226,28 +267,24 @@ impl Pool {
                     .values()
                     .any(|r| r.node == n.process.id && r.inflight > 0)
             {
-                n.process.stop().await;
                 // Pending capacity expires sooner than a valid login grant.
                 // Remember the signed layout without keeping a retired node alive.
-                for r in self.routes.values_mut().filter(|r| r.node == n.process.id) {
+                let process = n.process.clone();
+                for r in self.routes.values_mut().filter(|r| r.node == process.id) {
                     r.node.clear();
                 }
                 self.nodes.remove(i);
+                stops.push(process);
             }
         }
+        stops
     }
-    pub(super) async fn resize(&mut self, count: usize) -> Result<()> {
-        ensure!(
-            (1..=self.options.max_nodes as usize).contains(&count),
-            "Invalid fleet size"
-        );
-        // Let every addition finish starting before committing the desired
-        // size. One failed child never cancels a sibling in the middle of its
-        // start; the children that started are kept and the failure is reported.
+    // Attach the nodes that started and choose which nodes drain. Returns the
+    // drain changes to send without the lock.
+    fn attach(&mut self, count: usize, started: Vec<Result<Node>>) -> Result<Attached> {
         let mut added = Vec::new();
         let mut failure = None;
-        let pending = (self.nodes.len()..count).map(|_| Node::spawn(&self.root, &self.options));
-        for started in futures_util::future::join_all(pending).await {
+        for started in started {
             let n = match started {
                 Ok(n) => n,
                 Err(error) => {
@@ -280,6 +317,7 @@ impl Pool {
             })
             .collect();
         order.sort_unstable();
+        let mut changes = Vec::new();
         for (index, (_, _, i)) in order.into_iter().enumerate() {
             let drain = index >= count;
             if drain
@@ -292,13 +330,13 @@ impl Pool {
                 // open until tickets in flight arrive or the reservation expires.
                 self.nodes[i].retiring = true;
             } else if self.nodes[i].draining() != drain {
-                self.nodes[i].update(Some(drain)).await?;
+                changes.push((self.nodes[i].process.clone(), drain));
             }
         }
         self.desired = count;
         self.last_change = Instant::now();
         self.spare_since = None;
-        failure.map_or(Ok(()), Err)
+        Ok((changes, failure))
     }
 
     pub(super) fn report(&self) -> Value {
@@ -358,26 +396,115 @@ impl Pool {
             "availableRooms":free_rooms,"availableConnections":free_seats,"estimatedRooms":estimated,
             "desiredNodes":desired,"recommendedNodes":suggestion,"maxNodes":max,"reason":reason,"auto":self.options.auto})
     }
-    pub(super) async fn reconcile(&mut self) -> Result<()> {
+    // The size to resize to now, if any.
+    fn target(&mut self) -> Option<usize> {
+        if self.starting {
+            return None;
+        }
         let count = self.nodes.iter().filter(|n| !n.draining()).count();
         if count != self.desired {
-            return self.resize(self.desired).await;
+            return Some(self.desired);
         }
         if !self.options.auto {
-            return Ok(());
+            return None;
         }
         let report = self.report();
         let target = report["recommendedNodes"].as_u64().unwrap() as usize;
         if target < self.desired {
             if self.spare_since.get_or_insert_with(Instant::now).elapsed() >= COOL_DOWN {
-                self.resize(target).await?;
+                return Some(target);
             }
         } else {
             self.spare_since = None;
             if target > self.desired && self.last_change.elapsed() >= Duration::from_secs(2) {
-                self.resize(target).await?;
+                return Some(target);
             }
         }
-        Ok(())
+        None
+    }
+}
+
+// Sample every child concurrently without the lock, then settle under it.
+pub(super) async fn refresh(pool: &std::sync::Mutex<Pool>) {
+    let (round, processes) = {
+        let mut p = lock(pool);
+        let processes: Vec<_> = p.nodes.iter().map(|n| n.process.clone()).collect();
+        (p.round(), processes)
+    };
+    let samples = futures_util::future::join_all(processes.into_iter().map(|p| async move {
+        let sample = p.sample(None).await;
+        let alive = sample.is_ok() || p.alive().await;
+        (p, sample, alive)
+    }))
+    .await;
+    let drains = lock(pool).settle_samples(round, samples);
+    for process in drains {
+        let round = lock(pool).round();
+        let sample = process.sample(Some(true)).await;
+        let _ = lock(pool).record(&process, round, sample, Some(true));
+    }
+    let stops = lock(pool).retire();
+    futures_util::future::join_all(stops.iter().map(|p| p.stop())).await;
+}
+
+// Place a route on a node with room. When none has room, sample once and,
+// with automatic growth, start one node. A cold route that needs a node while
+// another start is in flight is refused with 503 instead of waiting for it.
+pub(super) async fn reserve(
+    pool: &std::sync::Mutex<Pool>,
+    id: &str,
+    seats: Option<usize>,
+) -> Result<Arc<Process>, StatusCode> {
+    if let Some(node) = lock(pool).try_reserve(id, seats)? {
+        return Ok(node);
+    }
+    refresh(pool).await;
+    let count = {
+        let mut p = lock(pool);
+        if let Some(node) = p.try_reserve(id, seats)? {
+            return Ok(node);
+        }
+        if !p.options.auto || p.starting || p.desired >= p.options.max_nodes as usize {
+            return Err(UNAVAILABLE);
+        }
+        p.desired + 1
+    };
+    resize(pool, count).await.map_err(|_| UNAVAILABLE)?;
+    lock(pool).try_reserve(id, seats)?.ok_or(UNAVAILABLE)
+}
+
+// Start all additions without the lock; at most one resize starts nodes at a
+// time. Children that started are kept even when another one fails.
+pub(super) async fn resize(pool: &std::sync::Mutex<Pool>, count: usize) -> Result<()> {
+    let (root, options, additions) = {
+        let mut p = lock(pool);
+        ensure!(
+            (1..=p.options.max_nodes as usize).contains(&count),
+            "Invalid fleet size"
+        );
+        ensure!(!p.starting, "Another node is starting");
+        let additions = count.saturating_sub(p.nodes.len());
+        p.starting = additions > 0;
+        (p.root.clone(), p.options.clone(), additions)
+    };
+    let _starting = (additions > 0).then(|| Starting(pool));
+    let started =
+        futures_util::future::join_all((0..additions).map(|_| Node::spawn(&root, &options))).await;
+    let (changes, failure) = lock(pool).attach(count, started)?;
+    for (process, drain) in changes {
+        let round = lock(pool).round();
+        let sample = process.sample(Some(drain)).await;
+        lock(pool)
+            .record(&process, round, sample, Some(drain))
+            .unwrap_or(Ok(()))?;
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+pub(super) async fn reconcile(pool: &std::sync::Mutex<Pool>) -> Result<()> {
+    let target = lock(pool).target();
+    match target {
+        Some(count) => resize(pool, count).await,
+        None => Ok(()),
     }
 }
