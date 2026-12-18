@@ -57,7 +57,10 @@ export interface UiScreenDefinition<P = undefined, R = undefined> {
 export interface UiScreenStackOptions {
   /** How many screens may be open or waiting at once: 32 unless given, at most 256. */
   readonly maxScreens?: number;
-  /** Told of a failure of a screen's handle when an earlier one was already given to the caller. */
+  /**
+   * Told of the failures no promise is given: a handle's while a screen opens, those after the first of a change, and
+   * a listener's. Without it, or when it throws, they are told to the page.
+   */
   readonly onError?: (cause: unknown) => void;
 }
 
@@ -83,7 +86,7 @@ export interface UiScreenStack {
    * the same promise; with other parameters it is refused.
    */
   open<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
-  /** Closes a screen, giving `result` to whoever opened it. A screen not open is left alone. */
+  /** Closes a screen, giving `result` to whoever opened it. A screen not open when this is called is left alone. */
   close<R>(screen: UiScreenDefinition<never, R> | UiScreenDefinition<any, R>, result?: R): Promise<void>;
   /** Closes the page on top, if any, and opens `screen` as a page in its place. */
   replace<P, R>(screen: UiScreenDefinition<P, R>, params?: P): Promise<R | undefined>;
@@ -103,7 +106,7 @@ export interface UiScreenStack {
   snapshot(): UiScreenStackSnapshot;
   /** Calls `listener` with the stack after each change. Returns its removal. */
   onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
-  /** Closes every screen, then refuses what is asked after. */
+  /** Closes every screen. From this call on, what is asked is refused; a second call gives the same promise. */
   dispose(): Promise<void>;
 }
 
@@ -182,7 +185,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     waiting: Entry[] = [];
   let modal: Entry | undefined,
     front: Entry | undefined,
-    closed = false;
+    closed = false,
+    disposal: Promise<void> | undefined;
   const entries = new Map<string, Entry>();
   const listeners = new Set<(snapshot: UiScreenStackSnapshot) => void>();
   // Calls take effect in steps: one at a time, in the order of the calls, each in a turn of its own after its call has
@@ -193,10 +197,22 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     held = false,
     release: (() => void) | undefined;
 
-  /** Tells `onError`, or the page, of a failure no promise is given. */
+  /** Tells `onError`, or the page, of a failure no promise is given. It never throws, so a step runs to its end. */
   function report(cause: unknown): void {
-    if (onError !== undefined) onError(cause);
-    else (globalThis as { reportError?: (cause: unknown) => void }).reportError?.(cause);
+    const page = (what: unknown): void => {
+      try {
+        (globalThis as { reportError?: (cause: unknown) => void }).reportError?.(what);
+      } catch {
+        // Nothing is left to tell.
+      }
+    };
+    if (onError === undefined) return page(cause);
+    try {
+      onError(cause);
+    } catch (again) {
+      page(cause);
+      page(again);
+    }
   }
   const ready = (): boolean => release !== undefined || (!held && steps.length > 0);
   /** Applies one step, then the next in a turn of its own, so code that awaited an earlier call goes on before it. */
@@ -210,8 +226,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     if (step !== undefined)
       try {
         step();
-      } catch {
-        // Only what `onError` throws reaches here; the steps after it are applied all the same.
+      } catch (cause) {
+        // A step catches what it calls; this keeps the stack going whatever a definition does.
+        report(cause);
       }
     if (ready()) void Promise.resolve().then(pump);
     else pumping = false;
@@ -239,27 +256,16 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       })
     );
   }
-  /** A step that gives its failures to nobody. */
-  function quietly(step: () => void): () => void {
-    return () => {
-      try {
-        step();
-      } catch {
-        // What fails while a screen opens is not told.
-      }
-    };
-  }
   /** The step that ends a screen's making; the steps held behind it go on after it. */
   function ended(step: () => void): void {
     release = step;
     schedule();
   }
-  /** Calls a hook of a handle; what it throws is kept to give the caller once the step is done. */
+  /** Calls a hook of a handle; what it throws is kept to give or tell once the step is done. */
   function call(entry: Entry, name: keyof UiScreenHandle, errors: unknown[]): void {
-    const hook = entry.handle?.[name];
-    if (typeof hook !== 'function') return;
     try {
-      hook.call(entry.handle);
+      const hook = entry.handle?.[name];
+      if (typeof hook === 'function') hook.call(entry.handle);
     } catch (cause) {
       errors.push(cause);
     }
@@ -362,8 +368,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     held = true;
     const later = then;
     void new Promise<unknown>((resolve, reject) => later.call(made, resolve, reject)).then(
-      handle => ended(quietly(() => commit(entry, handle))),
-      cause => ended(quietly(() => failed(entry, cause)))
+      handle => ended(() => commit(entry, handle)),
+      cause => ended(() => failed(entry, cause))
     );
   }
   /** A screen's `open` gave its handle: a screen still in its place is shown; one closed meanwhile only lets go. */
@@ -381,7 +387,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       arrange(errors);
       tell();
     }
-    settleErrors(errors);
+    // The promise of `open` is the screen's result, not this change: every failure here is told.
+    for (const cause of errors) report(cause);
   }
   /** A screen's `open` threw or rejected: one still in its place is not kept, and its promise rejects with it. */
   function failed(entry: Entry, cause: unknown): void {
@@ -396,7 +403,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     arrange(errors);
     if (freed) showNextModal();
     tell();
-    settleErrors(errors);
+    for (const failure of errors) report(failure);
   }
   function showNextModal(): void {
     while (modal === undefined && waiting.length > 0) place(waiting.shift()!);
@@ -408,8 +415,11 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     for (const entry of closing) {
       if (entry.state === 'closed') continue;
       const shown = entry.state === 'open';
-      if (entry.state === 'waiting') waiting.splice(waiting.indexOf(entry), 1);
-      else {
+      if (entry.state === 'waiting') {
+        // A modal waiting its turn leaves the queue.
+        const at = waiting.indexOf(entry);
+        if (at >= 0) waiting.splice(at, 1);
+      } else {
         if (entry.active) {
           entry.active = false;
           call(entry, 'deactivate', errors);
@@ -437,13 +447,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     return Object.freeze({
       params: entry.params,
       close: (result?: unknown) => {
-        if (entry.state === 'closed' || closed) return;
+        if (entry.state === 'closed' || disposal !== undefined) return;
         enqueue(() => {
-          try {
-            settleErrors(shut([entry], result));
-          } catch (cause) {
-            report(cause);
-          }
+          for (const cause of shut([entry], result)) report(cause);
         });
       },
       signal: entry.abort.signal,
@@ -456,7 +462,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     });
   }
   function refuseClosed(): void {
-    if (closed) throw new EgretError('UI_SCREENS_CLOSED');
+    // From the call of dispose, not from its end.
+    if (disposal !== undefined) throw new EgretError('UI_SCREENS_CLOSED');
   }
   function begin(screen: UiScreenDefinition<any, any>, params: unknown): { entry: Entry; fresh: boolean } {
     const known = entries.get(screen.id);
@@ -510,29 +517,30 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       refuseClosed();
       checkScreen(screen);
       const { entry, fresh } = begin(screen, params);
-      if (fresh) enqueue(quietly(() => place(entry)));
+      if (fresh) enqueue(() => place(entry));
       return entry.result as Promise<never>;
     },
     close(screen, result) {
       refuseClosed();
       checkScreen(screen);
+      // Which screen is meant is settled now: one opened after this call is another.
+      const entry = entries.get(screen.id);
       return ask(() => {
-        const entry = entries.get(screen.id);
         if (entry !== undefined && entry.screen === screen) settleErrors(shut([entry], result));
       });
     },
     replace(screen, params) {
       refuseClosed();
       if (checkScreen(screen).layer !== 'page') throw invalid('replace takes a page');
-      const top = lastShown(pages);
       const { entry, fresh } = begin(screen, params);
       if (fresh)
-        enqueue(
-          quietly(() => {
-            if (top !== undefined && top !== entry && top.state !== 'closed') settleErrors(shut([top]));
-            place(entry);
-          })
-        );
+        enqueue(() => {
+          // The page on top when this takes effect, not when it was called.
+          const top = pages.at(-1);
+          // The promise is the new page's result: what the old page's hooks throw is told, and the new page opens.
+          if (top !== undefined && top !== entry) for (const cause of shut([top])) report(cause);
+          place(entry);
+        });
       return entry.result as Promise<never>;
     },
     back() {
@@ -558,8 +566,8 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     popTo(screen) {
       refuseClosed();
       checkScreen(screen);
+      const target = entries.get(screen.id);
       return ask(() => {
-        const target = entries.get(screen.id);
         if (target === undefined || target.screen !== screen || !placed(target)) return;
         const all = stacked();
         settleErrors(shut(all.slice(0, all.indexOf(target))));
@@ -587,18 +595,14 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       };
     },
     dispose() {
-      if (closed) return ask(() => undefined);
-      return ask(() => {
-        let errors: readonly unknown[] = [];
-        try {
-          errors = shut(stacked());
-        } finally {
-          closed = true;
-          tell();
-          listeners.clear();
-        }
+      disposal ??= ask(() => {
+        const errors = shut(stacked());
+        closed = true;
+        tell();
+        listeners.clear();
         settleErrors(errors);
       });
+      return disposal;
     }
   };
   return Object.freeze(stack);

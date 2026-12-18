@@ -31,6 +31,19 @@ function screen(id, layer, extra = {}) {
   };
 }
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+/** What a promise has done so far, read without waiting for it. */
+function watch(promise) {
+  const seen = { state: 'pending' };
+  promise.then(
+    value => Object.assign(seen, { state: 'fulfilled', value }),
+    reason => Object.assign(seen, { state: 'rejected', reason })
+  );
+  return seen;
+}
+// The orders in which calls take effect. The cases below run in each; the default order is made without the option.
+const orders = ['in-turn'];
+const DEFAULT = 'in-turn';
+const stackIn = (calls, options = {}) => createUiScreenStack(calls === DEFAULT ? options : { ...options, calls });
 
 // Break caught: a page left drawn under a full-screen page, the wrong screen taking input, or the back key closing
 // the page a game starts from.
@@ -270,3 +283,223 @@ test('SS08 what is not a screen is refused, a full stack refuses more, and a dis
   assert.throws(() => stack.open(screen('d', 'page')), { code: 'UI_SCREENS_CLOSED' });
   assert.ok(changes.length > 0);
 });
+
+for (const calls of orders) {
+  // Break caught: a page whose hooks throw stranding the page meant to replace it, half-told.
+  test(`SS15 [${calls}] replace opens the new page when the old page's hooks throw, and reports each failure`, async () => {
+    const told = [];
+    const stack = stackIn(calls, { onError: cause => told.push(cause.message) });
+    const shaky = screen('shaky', 'page', {
+      make: () => ({
+        hide() {
+          throw new Error('hide failed');
+        },
+        close() {
+          throw new Error('close failed');
+        }
+      })
+    });
+    const next = screen('next', 'page');
+    void stack.open(screen('home', 'page'));
+    const old = stack.open(shaky);
+    await settled();
+    const replaced = watch(stack.replace(next));
+    await settled();
+    assert.deepEqual(stack.snapshot().pages, ['home', 'next']);
+    assert.equal(stack.active, next);
+    assert.equal(await old, undefined);
+    assert.deepEqual(told, ['hide failed', 'close failed'], 'in the order the hooks ran');
+    assert.equal(replaced.state, 'pending', 'the promise is the new page\'s result');
+  });
+
+  // Break caught: a close of a screen that is not open closing the one opened just after it, or taking a waiting
+  // modal out of the queue so that it is never shown.
+  test(`SS16 [${calls}] a close of a screen that is not open leaves it, and the waiting modals, alone`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const first = screen('first', 'modal', { log }),
+      second = screen('second', 'modal', { log }),
+      third = screen('third', 'modal', { log }),
+      tip = screen('tip', 'popup', { log });
+    void stack.open(screen('home', 'page'));
+    const answers = [stack.open(first), stack.open(second), stack.open(third)];
+    await settled();
+    const closing = stack.close(tip, 'too early');
+    const shown = watch(stack.open(tip));
+    await closing;
+    await settled();
+    assert.deepEqual(stack.snapshot().popups, ['tip']);
+    assert.equal(stack.isOpen(tip), true);
+    assert.equal(shown.state, 'pending');
+    assert.equal(stack.snapshot().modal, 'first');
+    assert.deepEqual(stack.snapshot().waiting, ['second', 'third']);
+    await stack.close(first, 1);
+    assert.equal(stack.snapshot().modal, 'second');
+    await stack.close(second, 2);
+    assert.equal(stack.snapshot().modal, 'third');
+    await stack.close(third, 3);
+    assert.deepEqual(await Promise.all(answers), [1, 2, 3]);
+    assert.deepEqual(
+      log.filter(entry => entry.endsWith(':show')),
+      ['first:show', 'tip:show', 'second:show', 'third:show']
+    );
+  });
+
+  // Break caught: replace taking the page that was on top when it was called, closing the wrong page and stranding
+  // another under the new one.
+  test(`SS20 [${calls}] replace takes the page on top when it takes effect`, async () => {
+    const stack = stackIn(calls);
+    const one = stack.open(screen('level1', 'page'));
+    await settled();
+    const two = watch(stack.replace(screen('level2', 'page'))),
+      three = watch(stack.replace(screen('level3', 'page')));
+    await settled();
+    assert.deepEqual(stack.snapshot().pages, ['level3']);
+    assert.equal(await one, undefined);
+    assert.equal(two.state, 'fulfilled');
+    assert.equal(two.value, undefined);
+    assert.equal(three.state, 'pending');
+    // An open and a replace in one turn: the replace takes the page opened just before it.
+    const other = stackIn(calls);
+    void other.open(screen('home', 'page'));
+    await settled();
+    const loading = watch(other.open(screen('loading', 'page')));
+    void other.replace(screen('game', 'page'));
+    await settled();
+    assert.deepEqual(other.snapshot().pages, ['home', 'game']);
+    assert.equal(loading.state, 'fulfilled');
+  });
+
+  // Break caught: a screen made after the stack was disposed and never told to close, or a second dispose closing
+  // the stack a second time.
+  test(`SS21 [${calls}] a stack refuses calls from the moment dispose is called, and disposes once`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    void stack.open(screen('board', 'page', { log }));
+    const disposing = stack.dispose();
+    assert.equal(stack.dispose(), disposing, 'a second call gives the same promise');
+    assert.throws(() => stack.open(screen('late', 'page', { log })), { code: 'UI_SCREENS_CLOSED' });
+    assert.throws(() => stack.back(), { code: 'UI_SCREENS_CLOSED' });
+    await disposing;
+    await settled();
+    assert.deepEqual(log, ['board:show', 'board:activate', 'board:deactivate', 'board:hide', 'board:close']);
+    assert.equal(stack.snapshot().state, 'closed');
+    assert.deepEqual(stack.snapshot().pages, []);
+    // A close hook that opens a screen while the stack is disposed is refused; the hook's failure rejects dispose.
+    const other = stackIn(calls);
+    let refusal;
+    void other.open(
+      screen('keeper', 'page', {
+        make: () => ({
+          close() {
+            try {
+              void other.open(screen('again', 'page'));
+            } catch (cause) {
+              refusal = cause;
+              throw cause;
+            }
+          }
+        })
+      })
+    );
+    await settled();
+    await assert.rejects(other.dispose(), { code: 'UI_SCREENS_CLOSED' });
+    assert.equal(refusal?.code, 'UI_SCREENS_CLOSED');
+    await settled();
+    assert.deepEqual(other.snapshot().pages, []);
+    assert.equal(other.snapshot().state, 'closed');
+  });
+
+  // Break caught: a failure while a screen opens told to nobody, or an onError that throws stopping the stack midway.
+  test(`SS22 [${calls}] failures while a screen opens reach onError; an onError that throws stops nothing`, async () => {
+    const told = [];
+    const stack = stackIn(calls, { onError: cause => told.push(cause.message) });
+    const shop = screen('shop', 'page', {
+      make: () => ({
+        show() {
+          throw new Error('show failed');
+        },
+        activate() {
+          throw new Error('activate failed');
+        }
+      })
+    });
+    const result = watch(stack.open(shop));
+    await settled();
+    assert.deepEqual(told, ['show failed', 'activate failed']);
+    assert.equal(result.state, 'pending', 'the screen is open all the same');
+    assert.deepEqual(stack.snapshot().pages, ['shop']);
+    // Without a page to tell, an onError that throws would be lost: the test gives the stack one for this case.
+    const page = [];
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'reportError');
+    Object.defineProperty(globalThis, 'reportError', {
+      configurable: true,
+      writable: true,
+      value: cause => page.push(cause.message)
+    });
+    try {
+      const unlucky = stackIn(calls, {
+        onError() {
+          throw new Error('onError failed');
+        }
+      });
+      unlucky.onChange(() => {
+        throw new Error('listener failed');
+      });
+      const first = screen('first', 'modal'),
+        second = screen('second', 'modal');
+      void unlucky.open(screen('home', 'page'));
+      const answer = unlucky.open(first);
+      void unlucky.open(second);
+      await settled();
+      await unlucky.close(first, 'done');
+      assert.equal(await answer, 'done');
+      assert.equal(unlucky.snapshot().modal, 'second', 'the next modal is shown');
+      assert.deepEqual(unlucky.snapshot().waiting, []);
+      assert.deepEqual(page.slice(0, 2), ['listener failed', 'onError failed']);
+      assert.deepEqual([...new Set(page)], ['listener failed', 'onError failed']);
+    } finally {
+      if (before === undefined) delete globalThis.reportError;
+      else Object.defineProperty(globalThis, 'reportError', before);
+    }
+  });
+
+  // Break caught: calls of one turn applied together, so code that awaited a close runs after a later call, or a
+  // screen opened again from its own close hook getting the closing screen's promise.
+  test(`SS24 [${calls}] each call takes effect in a turn of its own; a close hook may open the same screen again`, async () => {
+    const log = [];
+    const stack = stackIn(calls);
+    const a = screen('a', 'popup', { log }),
+      b = screen('b', 'popup', { log });
+    void stack.open(screen('home', 'page', { log }));
+    void stack.open(a);
+    await settled();
+    log.length = 0;
+    const closing = stack.close(a);
+    void stack.open(b);
+    await closing;
+    assert.deepEqual(log, ['a:deactivate', 'a:hide', 'a:close', 'home:activate'], 'b is not open yet');
+    await settled();
+    assert.deepEqual(stack.snapshot().popups, ['b']);
+    let opened = 0,
+      again;
+    const level = screen('level', 'page', {
+      make() {
+        const mine = ++opened;
+        return {
+          close() {
+            if (mine === 1) again = stack.open(level);
+          }
+        };
+      }
+    });
+    const first = stack.open(level);
+    await settled();
+    await stack.close(level, 'retry');
+    assert.equal(await first, 'retry');
+    await settled();
+    assert.notEqual(again, first, 'a new screen, not the one closing');
+    assert.equal(opened, 2);
+    assert.equal(stack.isOpen(level), true);
+  });
+}
