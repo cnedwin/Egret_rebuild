@@ -395,8 +395,10 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     remove(): void {
       try {
         storage.removeItem(key);
+        // The key holds nothing now, so no save of a newer version either: the next write is a first one.
         known = null;
         good = null;
+        newer = false;
         if (guard) storage.removeItem(key + '.bak');
       } catch (cause) {
         report('write-failed', cause);

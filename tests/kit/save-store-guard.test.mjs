@@ -220,3 +220,30 @@ test('GD09 a merge that throws or fails validate adopts nothing: the next write 
   assert.equal(merging.store.save({ coins: 16 }), true, 'it has now seen what is stored');
   assert.equal(calls.length, 3);
 });
+
+test('GD10 remove() after a save of a newer version lets the store write again', () => {
+  const newerText = text(3, { coins: 3 });
+  const storage = createMemorySaveStorage({ [KEY]: newerText });
+  const { store, problems } = open(storage);
+  assert.equal(store.save({ coins: 4 }), false, 'the newer save is not written over');
+  store.remove();
+  assert.equal(storage.getItem(KEY), null);
+  assert.equal(storage.getItem(KEY + '.unread'), newerText, 'the newer save is still kept aside');
+  assert.equal(store.save({ coins: 5 }), true, 'a key removed is written again');
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 5);
+  assert.equal(store.reset(), true);
+  assert.equal(JSON.parse(storage.getItem(KEY)).data.coins, 0);
+
+  // The same when the newer save was met at a write rather than at load.
+  const live = createMemorySaveStorage({ [KEY]: text(2, { coins: 1 }) });
+  const running = open(live);
+  live.setItem(KEY, newerText);
+  assert.equal(running.store.save({ coins: 2 }), false);
+  running.store.remove();
+  assert.equal(running.store.save({ coins: 6 }), true);
+  assert.equal(JSON.parse(live.getItem(KEY)).data.coins, 6);
+  assert.deepEqual(
+    [...problems, ...running.problems].map(problem => problem.kind),
+    ['too-new', 'too-new']
+  );
+});
