@@ -599,3 +599,19 @@ test('VG11 a copy made before the record replaces a third-party package it named
     fs.rmSync(game, { recursive: true, force: true });
   }
 });
+
+test('VG-ext a third-party package that imports files without an extension is copied with the names of the files', () => {
+  const plan = planVendor(['@egret/project']);
+  assert.ok(plan.files.size > 0);
+  const format = [...plan.files.values()].find(file => file.endsWith('jsonc-parser/lib/esm/impl/format.js'));
+  assert.ok(format, 'impl/format.js is in the plan');
+  const game = temporary();
+  try {
+    vendorGame(game, ['@egret/project']);
+    const main = fs.readFileSync(path.join(game, 'vendor', 'jsonc-parser', 'lib', 'esm', 'main.js'), 'utf8');
+    assert.match(main, /from ['"]\.\/impl\/format\.js['"]/);
+    assert.doesNotMatch(main, /from ['"]\.\/impl\/format['"]/);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
