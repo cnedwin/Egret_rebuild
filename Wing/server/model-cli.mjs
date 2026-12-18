@@ -3,8 +3,8 @@
 // and Meshy's `meshy`. A creator who picks one in AI Center pays from their own account there; Wing keeps no key.
 //
 // Wing makes a model with one only when the creator asks for a slot's model in the art panel: what the creator clicks
-// is the go-ahead to spend. After a game is made Wing says how many slots wait and, for Tripo, what one costs, from the
-// tool's own dry run, which spends nothing. A figure built to a model sheet is made from the sheet's front and back,
+// is the go-ahead to spend. After a game is made Wing says how many slots wait and what one costs, from the tool's own
+// dry run, which spends nothing. A figure built to a model sheet is made from the sheet's front and back,
 // cut from it by a playtest; any other model from the front and the back of the game's own model of the slot, as a
 // playtest drew them (`server/model-check.mjs`), so that it keeps the shape and colours the game was built with;
 // without them, from the slot's description.
@@ -120,17 +120,31 @@ export const MODEL_CLIS = {
       9: '请求太频繁，稍后再试'
     }
   },
+  // Meshy's tool as its document described meshy-cli 1.0 on 18 December 2026 (docs.meshy.ai/en/api/cli): 1.0 calls
+  // Meshy's API v2 and prints its answer as one JSON document with `--format json`, which replaced 0.8's `--json`;
+  // `make --dry-run` prices a model and spends nothing, and its exit codes are its own.
   'meshy-cli': {
     name: 'Meshy CLI',
     command: 'meshy',
     install: 'npm install -g meshy-cli',
     signIn: 'meshy auth login',
     signedIn: ['auth', 'status'],
-    make: (inputs, out) => ['make', ...inputs, '--json', '-o', out],
-    estimate: null,
-    // `meshy make image.png` makes a textured model from one picture.
+    make: (inputs, out) => ['make', ...inputs, '--format', 'json', '-o', out],
+    estimate: inputs => ['make', ...inputs, '--dry-run', '--format', 'json'],
+    // `meshy make image.png` makes a textured model from one picture and keeps `model.glb` and `thumbnail.png`.
     images: 1,
-    exits: {}
+    preview: 'thumbnail.png',
+    exits: {
+      2: '命令的参数不对',
+      3: '没有登录：在终端运行 meshy auth login（meshy.cn 的账号用 --region cn）',
+      4: '请求被 Meshy 拒绝',
+      5: '找不到任务或文件',
+      6: '请求太频繁，稍后再试',
+      7: '网络错误',
+      8: '等待超时：可以用 meshy tasks wait 接着等',
+      9: 'Meshy 点数不足，或账户的套餐不能生成模型（需要付费套餐）',
+      10: '不知道任务有没有建成：先用 meshy tasks list 查看，免得重复花点数'
+    }
   }
 };
 
@@ -193,13 +207,24 @@ export function runProgram(program, args, { timeoutMs = 60_000, cwd, env = proce
   });
 }
 
-/** The last line of JSON a tool wrote, as `--json` has it write its result; null when there is none. */
+/**
+ * The last line of JSON a tool wrote, as `--json` has it write its result, else the last document it wrote over several
+ * lines; null when there is none.
+ */
 export function lastJson(text) {
   for (const line of String(text).split(/\r?\n/).reverse()) {
     const trimmed = line.trim();
     if (!trimmed.startsWith('{')) continue;
     try {
       return JSON.parse(trimmed);
+    } catch {}
+  }
+  // An answer written as one document over several lines: from the last line that opens one to the end.
+  const lines = String(text).trimEnd().split(/\r?\n/);
+  for (let start = lines.length - 1; start >= 0; start--) {
+    if (!lines[start].startsWith('{')) continue;
+    try {
+      return JSON.parse(lines.slice(start).join('\n'));
     } catch {}
   }
   return null;
@@ -360,7 +385,7 @@ export function turnGlb(bytes, degrees) {
 
 /**
  * What a tool says a slot's model would cost, from its dry run, which makes nothing and spends nothing: `{ credits }`,
- * null credits when the tool gives no estimate (Meshy's has none).
+ * null credits when the tool gives no estimate.
  */
 export async function estimateCliModel(id, { projectDir, slotId, prompt, env } = {}) {
   const spec = MODEL_CLIS[id];
@@ -484,7 +509,10 @@ export async function makeCliModel(
   if (turned) fs.writeFileSync(path.join(assets, file), turned);
   else fs.copyFileSync(glb, path.join(assets, file));
   const base = `/games-live/${path.basename(projectDir)}/assets/`;
-  const preview = [path.join(path.dirname(first), 'preview.png'), ...valuesOf(made.answer, key => key === 'preview')]
+  const preview = [
+    path.join(path.dirname(first), spec.preview || 'preview.png'),
+    ...valuesOf(made.answer, key => key === 'preview')
+  ]
     .map(found => String(found))
     .find(found => fs.existsSync(found));
   let previewUrl;

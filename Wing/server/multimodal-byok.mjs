@@ -192,6 +192,7 @@ export const PROVIDER_CATALOG = [
     model3dList: [
       { id: 'latest', label: 'Meshy 最新模型（推荐，可绑骨骼配动作）' },
       { id: 'meshy-7.5', label: 'Meshy-7.5' },
+      { id: 'meshy-7.1', label: 'Meshy-7.1（上一代，GLB 文件更小）' },
       { id: 'meshy-6-lite', label: 'Meshy-6 Lite（更快、更省）' }
     ]
   },
@@ -492,6 +493,8 @@ const DEFAULT_PROVIDERS = buildDefaultProvidersState();
  * - fal names Recraft V3 `fal-ai/recraft/v3/text-to-image`.
  * - Tencent's 3D generation is its ai3d API, signed with a SecretId and SecretKey, of models 3.0 and 3.1 and a rapid
  *   job; the address Wing used is documented nowhere.
+ * - Meshy makes no models with Meshy-7 after 31 December 2026 or Meshy-6 after 28 January 2027, and names Meshy-7.1
+ *   and Meshy-7.5 in their place; `latest` is Meshy-7.5, whose GLB files are often two or three times larger.
  * - Hyper3D moved Rodin to api.hyper3d.com, and its current tiers are Gen-2.5.
  * - ElevenLabs deprecated Sound Effects v2 and Turbo v2 and v2.5.
  * - MiniMax documents its Chinese platform at api.minimax.cn, and its speech models up to 2.8.
@@ -624,7 +627,7 @@ const RETIRED_SETTINGS = {
       'v2.0-20240919': 'v3.1-20260211'
     }
   },
-  meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest' } }
+  meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest', 'meshy-6': 'meshy-7.5', 'meshy-7': 'meshy-7.1' } }
 };
 
 /**
