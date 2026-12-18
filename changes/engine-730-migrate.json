@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Release notes and install commands for Engine 7.3.0 and Migrate 1.3.0",
+    "body": "Engine 7.3.0 lets a browser game go on after a lost GPU context, makes screen stack calls take effect at once, with `calls: 'in-turn'` keeping the order of 7.2, and refuses a save the next launch could not read. Its release notes list the changes a 7.2 game may notice, with the option that keeps the old behaviour where there is one. Migrate 1.3.0 targets 7.3.0 for new conversions, converts DragonBones slot colours with the Egret 5 transform, plays every segment of an easing curve and keeps rebuilds on their recorded engine. Bones 7.1.1 is unchanged, and its commands for a new game install Engine 7.3.0."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.3.0 与 Migrate 1.3.0 的发行说明和安装命令",
+    "body": "白鹭引擎 7.3.0 让浏览器游戏在 GPU 上下文丢失后继续运行，让界面栈的调用立即生效（`calls: 'in-turn'` 保留 7.2 的顺序），并拒绝写入下次启动读不回的存档。发行说明列出 7.2 游戏可能注意到的变化，有保留旧行为的选项时一并写明。Migrate 1.3.0 的新转换以 7.3.0 为目标，按白鹭 5 的变换换算 DragonBones 插槽颜色，播放缓动曲线的每一段，重建沿用已记录的引擎。龙骨 7.1.1 不变，新项目的安装命令改为安装引擎 7.3.0。"
+  }
+}
