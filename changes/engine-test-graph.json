@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Local checks select the tests of a package change from the import graph",
+    "body": "`node tools/check-incremental.mjs` now works out the tests that a change to package sources selects from the import graph of the packages, read each time it runs, instead of from tools/incremental-test-catalog.json. The catalog had gone stale, so every package edit ran every behavior test. A changed source now selects the tests that reach it, or a source that imports it, through an `@egret/*` specifier or a source or output path, together with the shared tests whose use of the packages cannot be read that way: tests that import with a computed specifier, read the packages through a computed path, install loader hooks, or run Node in a subprocess while they reach the packages. `--explain` names each shared test's reason. In the tree of 2026-12-18, of 527 test files, a change to a particles module selected 145 and a change to contracts 479.\n\nA changed test, helper, fixture or tool now selects the tests that reach it, itself included, instead of every test. Package manifests, tsconfig files, the lockfile, CI, the build and the test runner, deleted sources, imports that do not resolve and paths that no test reaches still select every test. The paths a JSON file lists count as reached and are no longer followed further, for package and product selection alike. The push hook and protected CI are unchanged and still run every check."
+  },
+  "zh": {
+    "title": "本地检查根据导入图选择包改动对应的测试",
+    "body": "`node tools/check-incremental.mjs` 现在根据各包的导入图计算包源码改动所选中的测试，导入图在每次运行时读取，不再依据 tools/incremental-test-catalog.json。该清单早已过期，导致每次修改包源码都会运行全部行为测试。现在，变更的源码会选中经由 `@egret/*` 说明符或源码、产物路径到达它或导入它的源码的测试，以及无法这样读出其如何使用各包的共享测试：以计算出的说明符导入、通过计算出的路径读取各包、安装加载钩子，或在到达各包的同时以子进程运行 Node 的测试。`--explain` 会写明每个共享测试的原因。在 2026-12-18 的代码树中，527 个测试文件里，修改一个粒子模块选中 145 个，修改 contracts 选中 479 个。\n\n修改测试文件、辅助模块、夹具或工具时，现在选中能到达它的测试（包括其自身），不再运行全部测试。包清单、tsconfig 文件、锁定文件、CI、构建和测试运行器、删除的源码、无法解析的导入以及任何测试都到达不了的路径，仍执行全部测试。JSON 文件列出的路径算作已到达，但不再继续追踪，包选择和产品选择都是如此。推送钩子和受保护的 CI 不变，仍运行全部检查。"
+  }
+}

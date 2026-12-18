@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-test-graph.json",
+      "originRole": "First-party bilingual changelog entry for local checks that select the tests of a package change from the import graph computed at run time; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
