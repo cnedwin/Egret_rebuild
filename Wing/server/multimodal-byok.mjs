@@ -162,6 +162,8 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://openapi.tripo3d.ai/v3',
     model3dList: [
       { id: 'v3.1-20260211', label: 'Tripo v3.1（推荐：PBR 材质，可绑骨骼配动作）' },
+      { id: 'P2-20260801', label: 'Tripo P2（游戏资产：原生四边面低模，实时渲染）' },
+      { id: 'P1-20260311', label: 'Tripo P1（最低面数，适合手游）' },
       { id: 'v3.0-20250812', label: 'Tripo v3.0（稳定版）' }
     ]
   },
@@ -1910,6 +1912,12 @@ export class MultimodalByokHub {
           }),
         async ask(task) {
           const data = (await call(`/tasks/${id(task)}`))?.data || {};
+          // Tripo keeps a task's files for 7 days from 1 December 2026; after that the task names no model, and
+          // taken up again it can only be made anew.
+          if (data.files_expired === true) {
+            const when = data.files_expire_at ? `（${String(data.files_expire_at).slice(0, 10)} 到期）` : '';
+            return { failed: `Tripo 只保留任务文件 7 天，这个任务的文件已经过期${when}，请重新生成模型` };
+          }
           if (data.status === 'success') return { output: data.output || {} };
           // Banned and expired are how earlier tasks ended; a status Tripo adds later is waited on.
           if (['failed', 'cancelled', 'banned', 'expired'].includes(data.status)) {
