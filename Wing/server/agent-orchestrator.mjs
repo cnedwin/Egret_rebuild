@@ -466,6 +466,10 @@ const OFFLINE_GENRE_NAMES = {
  * `cliPrompt` is the prompt of every local agent, or a function of the agent that gives its own. `images` are files
  * of reference pictures the local agents look at; `pictures` in the result are the files of pictures the agent that
  * answered drew.
+ *
+ * A local agent works in `cwd`, a folder Wing made for it to read. Without one, each turn starts in a fresh empty
+ * folder that is removed when the agent has answered: the prompt holds all it needs, and it reads nothing of the
+ * creator's games, nor the settings and instructions an agent would take from the folder it works in.
  */
 async function runAiAttempts({
   byok,
@@ -537,17 +541,26 @@ async function runAiAttempts({
     const runCli = async (prompt, label) => {
       reportProgress('cli', label, { agent: cli.name });
       const watched = cli.id === 'codex' || cli.id === 'claude';
-      return tryRunLocalAgentCli(
-        cli.binaryPath,
-        cli.id,
-        watched ? `${prompt}\n\n${AGENT_NARRATION_RULE}` : prompt,
-        cwd,
-        {
-          images,
-          sandbox: codexSandboxMode(byok.loadRawConfig?.()),
-          onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
-        }
-      );
+      const empty = cwd ? null : fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-agent-message-'));
+      try {
+        return await tryRunLocalAgentCli(
+          cli.binaryPath,
+          cli.id,
+          watched ? `${prompt}\n\n${AGENT_NARRATION_RULE}` : prompt,
+          cwd || empty,
+          {
+            images,
+            sandbox: codexSandboxMode(byok.loadRawConfig?.()),
+            onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+          }
+        );
+      } finally {
+        // A folder that cannot be removed yet is left to the system's temporary files; the answer stands.
+        if (empty)
+          try {
+            fs.rmSync(empty, { recursive: true, force: true, maxRetries: 3 });
+          } catch {}
+      }
     };
     const cliRes = await runCli(typeof cliPrompt === 'function' ? cliPrompt(cli) : cliPrompt, cliLabel(cli.name));
     if (cliRes.stopped) throw new BuildStopped();
@@ -789,7 +802,6 @@ export class AgentOrchestrator {
       reportProgress: (phase, detail, extra) => this.reportProgress(null, phase, detail, extra),
       cliPrompt: cli => prompt(cli.id),
       images,
-      cwd: this.gamesRoot,
       systemPrompt: DESIGN_PARTNER_ROLE,
       userPrompt: prompt('llm'),
       attachments: images.map(pictureAttachment).filter(Boolean),
@@ -1401,7 +1413,6 @@ export class AgentOrchestrator {
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(progressId, phase, detail, extra),
         cliPrompt: `${contract}\n\n${fullUserPrompt}`,
-        cwd: this.gamesRoot,
         systemPrompt: contract,
         userPrompt: fullUserPrompt,
         attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
@@ -2233,8 +2244,8 @@ export class AgentOrchestrator {
         localClis,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
+        // The game's code and numbers are in the prompt; the agent answers without the game's folder.
         cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT, dir)}${knowledge}\n\n${editPrompt}`,
-        cwd: dir,
         systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + knowledge,
         userPrompt: editPrompt,
         attachments,
