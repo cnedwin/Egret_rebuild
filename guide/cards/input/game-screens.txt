@@ -37,6 +37,6 @@ Rules:
 - Hints name the keys of what the player is using (`game.device`); give `touch` words or the hint is left out on a phone.
 - Give `play` a `semantics` tree and test with `createUiTester`: `press('Shop / Buy 60')` is refused, as a player is, when the button is disabled or a dialog is over it.
 - A misspelt field or an unknown name throws `UI_VIEW_INVALID` or `UI_VIEW_BINDING_UNKNOWN` with the place: fix the description, do not wrap it in `try`.
-- Pages and popups that stack go through `createUiScreenStack` of `@egret/engine/ui`; return `game.show(...)` from a screen's `open`.
+- Stack pages and popups with `createUiScreenStack` of `@egret/engine/ui`; return `game.show(...)` from a screen's `open`, which may await the stack. Close Loading in the next page's `show`.
 
 `knowledge-base/en/docs/ui-views.md` has every part and binding.
