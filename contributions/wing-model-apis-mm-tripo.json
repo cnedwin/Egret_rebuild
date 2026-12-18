@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "changes/wing-model-apis-mm-tripo.json",
+      "originRole": "First-party bilingual release notes. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
       "path": "Wing/tests/provider-apis-mm-tripo.test.mjs",
       "originRole": "First-party Node regression for MiniMax and Tripo as Egret Wing calls them, each asked as its documentation of 18 December 2026 shows, against stand-ins that keep what Wing sends; independently authored with AI assistance; Apache-2.0."
     }
