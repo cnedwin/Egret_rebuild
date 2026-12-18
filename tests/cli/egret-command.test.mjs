@@ -68,7 +68,7 @@ test("EG02A the error code references list every code with the runtime's sentenc
 
 // Break caught: the engine copy without the command or the guide, a copy that answers differently from this repository,
 // a card the guide dropped staying in the copy, or the kit left behind when a game asks for none.
-test('EG03 the engine copy carries the command and the guide, answers as here, and is replaced whole', () => {
+test('EG03 the engine copy carries the command and the guide, answers as here, and drops the files it no longer writes', () => {
   const game = temporary();
   try {
     vendorGame(game, ['@egret/engine']);
