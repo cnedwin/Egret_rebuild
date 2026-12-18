@@ -2041,7 +2041,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const cull: GPUCullMode =
       shadow || material.side === 'double' || material.billboard ? 'none' : material.side === 'back' ? 'front' : 'back';
     const blend = !depthOnly && material.alphaMode === 'blend' ? material.blending : 'off';
-    const depthWrite = shadow || material.depthWrite,
+    // As in WebGL2, a material without depth test writes no depth either; shadow maps always test and write.
+    const depthWrite = shadow || (material.depthWrite && material.depthTest),
       offset = shadow ? '1.5,2' : material.polygonOffset ? material.polygonOffset.join(',') : '';
     const strip = stripIndexFormat(geometry, gpu);
     const key = [

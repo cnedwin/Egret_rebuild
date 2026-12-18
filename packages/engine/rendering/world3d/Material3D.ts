@@ -176,7 +176,12 @@ export class Material3D extends Resource3D {
   alphaCutoff = 0.5;
   /** How a blended fragment combines with what is behind it. Used only when `alphaMode` is 'blend'. */
   blending: Blending3D = 'normal';
+  /**
+   * Test fragments against depth where the material is drawn. Off, the material neither tests nor writes depth there,
+   * whatever `depthWrite` says, on both renderers. Shadow maps do not read it: a caster always tests and writes depth.
+   */
   depthTest = true;
+  /** Write depth where the material is drawn with `depthTest` on. Shadow maps always write. */
   depthWrite = true;
   /** Multiply the base color by the geometry's `color` attribute. */
   vertexColors = false;

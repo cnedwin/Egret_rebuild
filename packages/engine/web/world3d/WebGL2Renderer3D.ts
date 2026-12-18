@@ -1686,7 +1686,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       gl.frontFace(mirrored ? gl.CW : gl.CCW);
       this.#frontCw = mirrored;
     }
-    const depthTest = material.depthTest,
+    // Shadow maps always test and write depth, as on WebGPU, whatever the material asks of its own passes.
+    const depthTest = shadow || material.depthTest,
       depthWrite = shadow || material.depthWrite;
     if (depthTest !== this.#depthTest) {
       if (depthTest) gl.enable(gl.DEPTH_TEST);

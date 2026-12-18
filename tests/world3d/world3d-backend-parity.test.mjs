@@ -49,21 +49,6 @@ const DIFFERENCES = [
     reason: 'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
   },
   {
-    scene: 'depth-test-off',
-    field: 'depthWrite',
-    reason: 'P1 (#77): a material with depthTest false still writes depth on WebGPU; repaired by the P1 change'
-  },
-  {
-    scene: 'shadow-depth-test-off',
-    field: 'depthTest',
-    reason: 'P1 (#77): WebGL2 lets a caster switch the depth test off in the shadow pass; repaired by the P1 change'
-  },
-  {
-    scene: 'shadow-depth-test-off',
-    field: 'depthWrite',
-    reason: 'P1 (#77): WebGL2 lets a caster switch the depth test, and so its depth writes, off in the shadow pass; repaired by the P1 change'
-  },
-  {
     scene: 'shadow-depth-test-off',
     field: 'offset',
     reason: 'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
@@ -210,5 +195,23 @@ test('BP every named difference has a scene and a reason', () => {
   for (const difference of DIFFERENCES) {
     assert.ok(Object.hasOwn(SCENES, difference.scene), difference.scene);
     assert.ok(difference.reason.length > 20, difference.scene + ' ' + difference.field);
+  }
+});
+
+test('BP a material without depth test neither tests nor writes depth when drawn, yet casts its shadow', async t => {
+  // depthTest false keeps its WebGL2 meaning on both backends: no test and no write in the passes that draw it. Shadow
+  // maps ignore it, so the caster always tests and writes depth there.
+  for (const name of ['depth-test-off', 'shadow-depth-test-off']) {
+    const sides = await renderBoth(t, name);
+    for (const side of ['webgl2', 'webgpu']) {
+      const shadow = sides[side].draws.filter(draw => draw.pass === 'depth-only'),
+        drawn = sides[side].draws.filter(draw => draw.pass !== 'depth-only');
+      if (name === 'shadow-depth-test-off') {
+        assert.ok(shadow.length > 0, `${side} draws the caster into the shadow map`);
+        for (const draw of shadow) assert.deepEqual([draw.depthTest, draw.depthWrite], [true, true], `${side} shadow`);
+      }
+      // The box is the first lit draw of both scenes.
+      assert.deepEqual([drawn[0].depthTest, drawn[0].depthWrite], [false, false], `${side} ${name}`);
+    }
   }
 });

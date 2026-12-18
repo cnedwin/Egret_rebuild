@@ -49,6 +49,10 @@
     {
       "path": "changes/world3d-instance-normals.json",
       "originRole": "First-party work. Bilingual changelog entry for instance normals carried by the inverse transpose on both renderers and the native shaders. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-depth-flags.json",
+      "originRole": "First-party work. Bilingual changelog entry for World3D depth flags that mean the same on both backends. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []
