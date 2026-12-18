@@ -148,6 +148,7 @@ export const PROVIDER_CATALOG = [
     imageModels: [
       { id: 'fal-ai/recraft/v4.1/text-to-image', label: 'Recraft V4.1（推荐：游戏 UI 徽章与道具）' },
       { id: 'fal-ai/recraft/v3/text-to-image', label: 'Recraft V3（数字插画风格）' },
+      { id: 'blackforestlabs/flux-3.1/text-to-image', label: 'FLUX 3.1（Black Forest Labs 最新原画）' },
       { id: 'fal-ai/flux-2-flex', label: 'FLUX.2 Flex（新一代原画）' },
       { id: 'fal-ai/flux-pro/v1.1', label: 'FLUX 1.1 Pro（商业概念原画）' },
       { id: 'fal-ai/flux/schnell', label: 'FLUX.1 Schnell（极速草图）' }
@@ -2502,11 +2503,14 @@ export class MultimodalByokHub {
         }
       }
 
-      // 3. FAL.ai: Recraft and FLUX all take `image_size` and answer `images[0].url`. Recraft V3 draws a realistic
-      // image unless told otherwise; a game's sprite is a digital illustration.
+      // 3. FAL.ai: Recraft and FLUX.2 take `image_size`, and all answer `images[0].url`. Recraft V3 draws a realistic
+      // image unless told otherwise; a game's sprite is a digital illustration. FLUX 3 and 3.1, which Black Forest Labs
+      // serves on fal under its own name, take `aspect_ratio` and `resolution` instead, and answer a JPEG unless asked
+      // for a PNG.
       if (imgProvider === 'fal') {
         const model = (cfg.fal.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
         const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
+        const flux3 = /^blackforestlabs\/flux-3/.test(model);
         const res = await fetch(`${cfg.fal.baseUrl.replace(/\/$/, '')}/${model}`, {
           method: 'POST',
           headers: {
@@ -2515,7 +2519,7 @@ export class MultimodalByokHub {
           },
           body: JSON.stringify({
             prompt: `${effectivePrompt}, game asset icon sprite, centered, clean silhouette`,
-            image_size: 'square_hd',
+            ...(flux3 ? { aspect_ratio: '1:1', output_format: 'png' } : { image_size: 'square_hd' }),
             ...(recraftV3 ? { style: 'digital_illustration' } : {})
           })
         });

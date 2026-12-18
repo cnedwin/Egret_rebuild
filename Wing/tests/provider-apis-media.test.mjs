@@ -188,3 +188,35 @@ test('Seedream 5.5 draws a sprite on a transparent background as a PNG, and an e
   assert.equal(endpoint.output_format, undefined);
   assert.equal(endpoint.watermark, false);
 });
+
+test('FLUX 3.1 on fal is asked by aspect ratio for a PNG, and Recraft by image size as before', async t => {
+  const service = await standIn(t, (request, base) => {
+    if (request.method === 'POST') return { json: { images: [{ url: `${base}/out.png`, content_type: 'image/png' }] } };
+    if (request.url === '/out.png') return { bytes: PNG };
+  });
+  const { hub, project, save } = hubWith(t, { fal: { apiKey: 'f', baseUrl: service.base } });
+  const draw = () =>
+    hub.generateSlotAsset({
+      slotId: 'hero',
+      label: '英雄',
+      prompt: 'a hero',
+      projectDir: project,
+      providerOverride: 'fal'
+    });
+
+  assert.ok(ids('fal', 'imageModels').includes('blackforestlabs/flux-3.1/text-to-image'));
+  await draw();
+  const recraft = service.requests.find(request => request.method === 'POST');
+  assert.equal(recraft.url, '/fal-ai/recraft/v4.1/text-to-image');
+  assert.equal(recraft.json.image_size, 'square_hd');
+
+  save({ fal: { apiKey: 'f', baseUrl: service.base, imageModel: 'blackforestlabs/flux-3.1/text-to-image' } });
+  assert.match((await draw()).provider, /flux-3\.1/);
+  const flux = service.requests.filter(request => request.method === 'POST').at(-1);
+  assert.equal(flux.url, '/blackforestlabs/flux-3.1/text-to-image');
+  assert.equal(flux.headers.authorization, 'Key f');
+  assert.equal(flux.json.aspect_ratio, '1:1');
+  assert.equal(flux.json.output_format, 'png');
+  assert.equal(flux.json.image_size, undefined);
+  assert.match(flux.json.prompt, /^a hero, /);
+});
