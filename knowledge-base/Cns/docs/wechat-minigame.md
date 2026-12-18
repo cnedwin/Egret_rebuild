@@ -45,7 +45,8 @@ node tools/wechat/export-wechat.mjs --esbuild <已安装的 esbuild> --game <游
 - 游戏和引擎打成一个脚本，降到 ES2017。除非给了 `--no-minify`，脚本会被压缩。
 - `game.json` 设定方向、隐藏状态栏，并申请 iOS 高性能模式（`iOSHighPerformance`）。`project.config.json` 把它设为游戏项目，AppID 用给定的值，没给就用 `touristappid`。
 - 游戏的其他文件，微信接受的类型会被复制。会被拒绝的文件列出来，不放进包里。
-- 部分手机上的微信不能解码 WebP。给了 `--playwright` 时，每个 `.webp` 由无头 Chromium 重新写一遍：像素全部不透明的写成质量 0.9 的 JPEG，否则写成 PNG。适配器会按新名字找到它。不给这个选项时，导出会列出 WebP 文件。
+- 部分手机上的微信不能解码 WebP。给了 `--playwright` 时，每个 `.webp` 由无头 Chromium 重新写一遍：像素全部不透明的写成质量 0.9 的 JPEG，否则写成 PNG。适配器会按新名字找到它。游戏里已有同名文件时，图片保留完整的原名，再加上新扩展名：`hero.jpg` 旁边的 `hero.webp` 写成 `hero.webp.jpg`。不给这个选项时，导出会列出 WebP 文件。
+- 包里的每个文件只写一次。两个文件会落到同一路径时，导出在写入任何文件之前就停止，并在消息里给出两者的名字。只有大小写不同的名字算同一路径，因为在 macOS 和 Windows 的卷上它们是同一个文件。
 - `--subpackage art=assets/art` 把游戏里的一个目录做成分包，游戏调用 `wx.loadSubpackage({ name: 'art' })` 时才下载。`game.json` 里写上它，`root` 是这个目录。目录里没有自己的 `game.js` 时，会补一个什么也不做的入口，因为微信下载完分包后会运行它的入口。名字只能用字母、数字、`_` 和 `-`。装着游戏代码的目录（`src`）、游戏以外的目录，以及在另一个分包里面的目录都会被拒绝。分包加载之前，它的文件并不存在：这时请求的图片会失败，而且失败会被记住，所以要在加载之后再请求。
 - 报告给出 `game.js`、主包（`mainPackageBytes`）、每个分包以及全部的大小，对照微信的上限：主包 4 MB，总共 30 MB。超出任一上限时导出失败。
 

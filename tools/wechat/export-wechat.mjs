@@ -363,6 +363,14 @@ export function assetFiles(gameDir) {
 export const TRANSCODED = new Set(['webp']);
 
 /**
+ * The key of a path of the package. Names that differ only in case or in Unicode composition are one file on the
+ * volumes of macOS and Windows, where WeChat DevTools opens the package, so they share a key.
+ */
+function packageKey(rel) {
+  return rel.split(path.sep).join('/').normalize('NFC').toLowerCase();
+}
+
+/**
  * A transcoder that decodes each picture in a headless Chromium and writes it as JPEG (quality 0.9) where every pixel
  * is opaque and as PNG otherwise. Call close() when done.
  */
@@ -413,13 +421,36 @@ export async function exportWechat({
   if (!['portrait', 'landscape'].includes(orientation)) throw refuse('orientation must be portrait or landscape');
   const page = readPageSkeleton(gameDir);
   const assets = assetFiles(gameDir);
+  const carried = assets.filter(a => a.uploadable);
+  // Every path of the package is planned before the first is written, and written once: the files the export makes,
+  // the game's files, the entries of subpackages that have none, then the pictures written again. A path taken twice
+  // stops the export with both of its sources.
+  const planned = new Map();
+  const claim = (rel, from) => {
+    const held = planned.get(packageKey(rel));
+    if (held)
+      throw refuse(from + ' and ' + held.from + ' would be one file of the package (' + rel + '); rename one of them');
+    planned.set(packageKey(rel), { rel, from });
+  };
+  for (const name of ['game.js', 'game.json', 'project.config.json']) claim(name, 'the ' + name + ' the export writes');
+  const written = transcode ? carried.filter(a => !TRANSCODED.has(a.ext)) : carried;
+  for (const asset of written) claim(asset.rel, asset.rel);
+  // A subpackage is a folder with an entry script of its own, which WeChat runs when wx.loadSubpackage({ name }) has
+  // downloaded it. A folder of pictures and sounds has none, so it is given one that does nothing.
+  const stubs = parts.filter(part => !planned.has(packageKey(part.root + '/game.js')));
+  for (const part of stubs) claim(part.root + '/game.js', 'the entry the export writes for the subpackage ' + part.name);
   // Pictures in a format a phone's WeChat may not decode are written again in one it does, when a transcoder is given;
-  // the adapter finds them under their new names.
+  // the adapter finds them under their new names. A new name another file holds becomes the picture's whole name with
+  // the new extension after it: hero.webp is written as hero.webp.jpg beside a hero.jpg of the game.
   const converted = new Map();
   if (transcode)
-    for (const asset of assets.filter(a => TRANSCODED.has(a.ext))) {
+    for (const asset of carried.filter(a => TRANSCODED.has(a.ext))) {
       const result = await transcode(fs.readFileSync(asset.full), asset.ext);
-      const rel = asset.rel.slice(0, -asset.ext.length) + result.ext;
+      if (typeof result?.ext !== 'string' || !/^[A-Za-z0-9]{1,16}$/.test(result.ext))
+        throw refuse('The transcoder gave ' + asset.rel + ' an extension that is not letters and digits');
+      const plain = asset.rel.slice(0, -asset.ext.length) + result.ext;
+      const rel = planned.has(packageKey(plain)) ? asset.rel + '.' + result.ext : plain;
+      claim(rel, asset.rel + ' written again as ' + rel);
       converted.set(asset.rel, { rel, bytes: result.bytes });
       (page.renamed ??= {})[asset.rel.split(path.sep).join('/')] = rel.split(path.sep).join('/');
     }
@@ -435,8 +466,11 @@ export async function exportWechat({
       charset: 'utf8'
     })
   ).code;
+  // Nothing is written over: the folder is new or empty and every path was planned once, so a file that is already
+  // there is a fault of the plan, and stops the export rather than lose either file.
+  const once = { flag: 'wx' };
   fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, 'game.js'), script);
+  fs.writeFileSync(path.join(out, 'game.js'), script, once);
   fs.writeFileSync(
     path.join(out, 'game.json'),
     JSON.stringify(
@@ -451,7 +485,8 @@ export async function exportWechat({
       },
       null,
       2
-    ) + '\n'
+    ) + '\n',
+    once
   );
   fs.writeFileSync(
     path.join(out, 'project.config.json'),
@@ -466,30 +501,29 @@ export async function exportWechat({
       },
       null,
       2
-    ) + '\n'
+    ) + '\n',
+    once
   );
   const refused = assets.filter(a => !a.uploadable).map(a => a.rel);
-  for (const asset of assets.filter(a => a.uploadable)) {
+  for (const asset of carried) {
     const done = converted.get(asset.rel),
       target = path.join(out, done ? done.rel : asset.rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (done) fs.writeFileSync(target, done.bytes);
-    else fs.copyFileSync(asset.full, target);
+    if (done) fs.writeFileSync(target, done.bytes, once);
+    else fs.copyFileSync(asset.full, target, fs.constants.COPYFILE_EXCL);
   }
-  // A subpackage is a folder with an entry script of its own, which WeChat runs when wx.loadSubpackage({ name }) has
-  // downloaded it. A folder of pictures and sounds has none, so it is given one that does nothing.
-  for (const part of parts) {
+  for (const part of stubs) {
     const entryScript = path.join(out, part.root, 'game.js');
     fs.mkdirSync(path.dirname(entryScript), { recursive: true });
-    if (!fs.existsSync(entryScript))
-      fs.writeFileSync(
-        entryScript,
-        '// The subpackage ' +
-          part.name +
-          ': its files, downloaded by wx.loadSubpackage({ name: ' +
-          JSON.stringify(part.name) +
-          ' }).\n'
-      );
+    fs.writeFileSync(
+      entryScript,
+      '// The subpackage ' +
+        part.name +
+        ': its files, downloaded by wx.loadSubpackage({ name: ' +
+        JSON.stringify(part.name) +
+        ' }).\n',
+      once
+    );
   }
   const sizeOf = dir => {
     let bytes = 0;

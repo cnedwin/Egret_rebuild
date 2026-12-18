@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The WeChat export writes each file of the package once",
+    "body": "With `--playwright`, a WebP picture written again as a JPEG or a PNG no longer replaces a picture of the game that has the new name: it keeps its whole name with the new extension (`hero.webp.jpg` beside a `hero.jpg`), and the adapter finds it there. Two files that would land on one path of the package, also when their names differ only in case, stop the export before it writes anything, and the message names both."
+  },
+  "zh": {
+    "title": "微信小游戏导出时包里的每个文件只写一次",
+    "body": "给了 `--playwright` 时，重新写成 JPEG 或 PNG 的 WebP 图片不再覆盖游戏里与新名字同名的图片：它保留完整的原名并加上新扩展名（`hero.jpg` 旁边写成 `hero.webp.jpg`），适配器会在那里找到它。两个文件会落到包里同一路径时（包括名字只有大小写不同），导出在写入任何文件之前就停止，并在消息里给出两者的名字。"
+  }
+}

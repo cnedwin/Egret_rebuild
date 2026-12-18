@@ -866,3 +866,90 @@ test('WX16 the entry point is never looked up in the import map, whatever its ab
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Writes the files of a game folder, making their folders. */
+function writeFiles(dir, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+}
+
+/** The files of a folder, as paths with forward slashes, sorted. */
+function filesOf(dir) {
+  return fs
+    .readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter(rel => fs.lstatSync(path.join(dir, rel)).isFile())
+    .map(rel => rel.split(path.sep).join('/'))
+    .sort();
+}
+
+// Break caught: a picture written again in another format over a file of the game with that name, so that one of the
+// two is lost without a word, or a package half written before the export finds it cannot be made.
+test('WX17 no path of the package is written twice', async () => {
+  const dir = gameFolder(),
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-out-'));
+  writeFiles(dir, {
+    'assets/hero.webp': 'WEBP-HERO',
+    'assets/hero.png': 'PNG-HERO',
+    'assets/Boat.webp': 'WEBP-BOAT',
+    'assets/boat.jpg': 'JPG-BOAT'
+  });
+  const esbuild = {
+    build: async () => ({ outputFiles: [{ text: 'export {};\n' }], warnings: [] }),
+    transform: async code => ({ code })
+  };
+  // As the Chromium transcoder does: a picture with transparency becomes a PNG, an opaque one a JPEG.
+  const transcode = async bytes => ({
+    bytes: Buffer.concat([Buffer.from('from '), bytes]),
+    ext: String(bytes) === 'WEBP-HERO' ? 'png' : 'jpg'
+  });
+  try {
+    const out = path.join(base, 'pictures');
+    const report = await exportWechat({ esbuild, gameDir: dir, out, transcode });
+    const read = rel => fs.readFileSync(path.join(out, ...rel.split('/')), 'utf8');
+    // A name that is taken keeps the picture's whole name with the new extension after it. Names that differ only in
+    // case are one file where the package is opened on a volume that folds case, as macOS and Windows do.
+    assert.equal(read('assets/hero.png'), 'PNG-HERO');
+    assert.equal(read('assets/hero.webp.png'), 'from WEBP-HERO');
+    assert.equal(read('assets/boat.jpg'), 'JPG-BOAT');
+    assert.equal(read('assets/Boat.webp.jpg'), 'from WEBP-BOAT');
+    assert.equal(read('assets/road.jpg'), 'from webp');
+    assert.deepEqual(filesOf(path.join(out, 'assets')), [
+      'Boat.webp.jpg',
+      'boat.jpg',
+      'hero.png',
+      'hero.webp.png',
+      'level.json',
+      'road.jpg'
+    ]);
+    assert.deepEqual(report.transcoded.map(line => line.split(path.sep).join('/')).sort(), [
+      'assets/Boat.webp -> assets/Boat.webp.jpg',
+      'assets/hero.webp -> assets/hero.webp.png',
+      'assets/road.webp -> assets/road.jpg'
+    ]);
+    assert.equal(report.assets, 6);
+    const script = read('game.js');
+    for (const pair of [
+      '"assets/hero.webp":"assets/hero.webp.png"',
+      '"assets/Boat.webp":"assets/Boat.webp.jpg"',
+      '"assets/road.webp":"assets/road.jpg"'
+    ])
+      assert.ok(script.includes(pair), pair);
+    // With both names taken there is no name left: the export stops, names the two files, and has written nothing.
+    writeFiles(dir, { 'assets/hero.webp.png': 'PNG-TAKEN' });
+    const refused = path.join(base, 'refused');
+    await assert.rejects(
+      exportWechat({ esbuild, gameDir: dir, out: refused, transcode }),
+      error =>
+        error.code === 'WECHAT_EXPORT' &&
+        /assets[\\/]hero\.webp(?!\.png)/.test(error.message) &&
+        /assets[\\/]hero\.webp\.png/.test(error.message)
+    );
+    assert.ok(!fs.existsSync(refused));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
