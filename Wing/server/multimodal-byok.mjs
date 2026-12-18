@@ -6,7 +6,7 @@
  *  - Code & Multimodal Vision Brains (6):
  *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
  *  - 2D Game Sprites & Concept Art (5):
- *      Google Gemini (Nano Banana) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
+ *      Google Gemini (Nano Banana 3) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
  *      · Alibaba Tongyi Wanxiang (Wan 2.7) · ByteDance Jimeng (Seedream 5.5)
  *  - 3D Mesh / GLB Modeling (4):
  *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
@@ -48,7 +48,8 @@ export const PROVIDER_CATALOG = [
       { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite（大批量、低成本）' }
     ],
     imageModels: [
-      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（推荐：角色与道具生图）' },
+      { id: 'gemini-nano-banana-3', label: 'Nano Banana 3（推荐：透明背景角色与道具）' },
+      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（角色与道具生图）' },
       { id: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image（高精度原画与界面贴图）' },
       { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image（快速、低成本）' }
     ]
@@ -2451,9 +2452,13 @@ export class MultimodalByokHub {
       }
 
       // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
+      // Nano Banana 3, released on 8 December 2026, is the one that takes `imageConfig.background`: it draws the sprite
+      // on a transparent background, as a PNG; the others draw it on a dark one. A model may answer an opaque picture
+      // as a JPEG, which is kept as one.
       if (imgProvider === 'gemini') {
-        const model = cfg.gemini.imageModel || 'gemini-nano-banana-2.1';
+        const model = cfg.gemini.imageModel || 'gemini-nano-banana-3';
         const base = cfg.gemini.baseUrl.replace(/\/$/, '');
+        const transparent = /^gemini-nano-banana-3(?:-|$)/i.test(model);
         const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
@@ -2462,12 +2467,17 @@ export class MultimodalByokHub {
               {
                 parts: [
                   {
-                    text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
+                    text: `Generate a high-craft game sprite illustration on ${
+                      transparent ? 'a transparent background' : 'dark clean background'
+                    }: ${effectivePrompt}`
                   }
                 ]
               }
             ],
-            generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } }
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE'],
+              imageConfig: { aspectRatio: '1:1', ...(transparent ? { background: 'TRANSPARENT' } : {}) }
+            }
           })
         });
         if (res.ok) {
@@ -2475,7 +2485,9 @@ export class MultimodalByokHub {
           const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
           const inline = imgPart?.inlineData || imgPart?.inline_data;
           if (inline?.data) {
-            const filename = `${slotId}-${Date.now()}.png`;
+            const mime = String(inline.mimeType || inline.mime_type || '');
+            const ext = /^image\/jpe?g$/i.test(mime) ? 'jpg' : /^image\/webp$/i.test(mime) ? 'webp' : 'png';
+            const filename = `${slotId}-${Date.now()}.${ext}`;
             fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
             return {
               provider: `Gemini (${model})`,

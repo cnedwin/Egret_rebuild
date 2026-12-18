@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Wing draws Gemini sprites with Nano Banana 3 on a transparent background",
+    "body": "Google released Nano Banana 3 (`gemini-nano-banana-3`) on 8 December 2026. It is now Wing's default Gemini image model and draws a sprite on a transparent background through `imageConfig.background`; the other Gemini image models still draw on a dark background, and a picture a model answers as a JPEG is saved as a JPEG. Settings that name Nano Banana 2.1 or another current model keep it."
+  },
+  "zh": {
+    "title": "Wing 用 Nano Banana 3 为 Gemini 生成透明背景精灵",
+    "body": "Google 于 2026 年 12 月 8 日发布 Nano Banana 3（`gemini-nano-banana-3`）。它现在是 Wing 默认的 Gemini 图像模型，通过 `imageConfig.background` 生成透明背景的精灵；其他 Gemini 图像模型仍用深色背景，模型以 JPEG 返回的图片按 JPEG 保存。已选用 Nano Banana 2.1 或其他现行模型的设置保持不变。"
+  }
+}
