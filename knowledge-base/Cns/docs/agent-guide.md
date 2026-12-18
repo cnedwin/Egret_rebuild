@@ -143,7 +143,7 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 
 ### 比智能体更新的引擎
 
-智能体的训练数据可能早于游戏所用的引擎，这时它会很有把握地写出旧版本的调用和默认值。`egret new`、`create-egret` 和 `guide init` 写入的说明会写明游戏所用的引擎，并要求智能体在使用记忆中的 API 之前先在指南中检索它，升级引擎后先问 `what changed`。这个问题，或者写明版本的问题（例如 `upgrade to 7.3`），会找到 `changes` 区域中该版本的卡片：先列改变的默认值，再列新增名称，每行都写明要读的卡片。`llms.txt` 开头也有同一份简短清单。
+智能体的训练数据可能早于游戏所用的引擎，这时它会很有把握地写出旧版本的调用和默认值。`egret new`、`create-egret` 和 `guide init` 写入的说明会写明游戏所用的引擎，并要求智能体在使用记忆中的 API 之前先在指南中检索它，升级引擎后先问 `what changed`。这个问题，或者写明版本的问题（例如 `upgrade to 7.3`），会找到 `changes` 区域中该版本的卡片：先列改变的默认值，再列新增名称，每行都写明要读的卡片。`llms.txt` 开头也有同一份简短清单。改动新增的公开名称必须由某张卡片或 `llms.txt` 写到，或附理由列入豁免，改动才能合并；见[智能体能学到的名称](version-and-deprecation-policy.md#智能体能学到的名称)。
 
 ### 阅读引擎源码目录
 

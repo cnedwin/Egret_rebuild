@@ -132,6 +132,30 @@ test('CL06 an entry may list deprecated and removed APIs, and its section ends w
   assert.equal(section(entry('2026-12-10', 'Plain'), 'en'), '## Plain — 2026-12-10\n\nWhat Plain does.\n');
 });
 
+// Break caught: refuse the list of changed defaults, drop it from the changelog, or print it in only one language.
+test('CL06b an entry may list the public names whose default it changed, printed as a Changed defaults part', () => {
+  const changed = [{ entry: '@egret/engine/ui', name: 'UiScreenStackOptions.calls', since: '7.3.0' }];
+  const [read] = readChanges(sandbox({ 'calls.json': { ...entry('2026-12-18', 'Calls'), changed } }));
+  assert.deepEqual(read.changed, changed);
+  assert.equal(
+    section(read, 'en'),
+    '## Calls — 2026-12-18\n\nWhat Calls does.\n\n### Changed defaults\n\n' +
+      '- Changed in 7.3.0: the default of `UiScreenStackOptions.calls` from `@egret/engine/ui`.\n'
+  );
+  assert.equal(
+    section(read, 'zh'),
+    '## 中文Calls — 2026-12-18\n\n中文Calls做了什么。\n\n### 默认值变更\n\n' +
+      '- 自 7.3.0 起改变默认值：`@egret/engine/ui` 的 `UiScreenStackOptions.calls`。\n'
+  );
+  assert.throws(
+    () =>
+      readChanges(
+        sandbox({ 'bad.json': { ...entry('2026-12-18', 'Bad'), changed: [{ ...changed[0], since: '7.3' }] } })
+      ),
+    /changed\[0\]\.since is a version/
+  );
+});
+
 // Break caught: let an empty list, a misspelt entry, a version that is not X.Y.Z, a half replacement or a repeated
 // API wait until a fold prints it.
 test('CL07 a malformed list of APIs is refused with its file and reason', () => {
@@ -153,7 +177,7 @@ test('CL07 a malformed list of APIs is refused with its file and reason', () => 
       { removed: [api, { ...api, since: '7.1.0' }] },
       /removed\[1\] repeats Engine\.old from @egret\/engine/
     ],
-    'other.json': [{ renamed: [api] }, /exactly date, en and zh, and may add deprecated and removed/]
+    'other.json': [{ renamed: [api] }, /exactly date, en and zh, and may add deprecated and removed, and changed/]
   };
   for (const [name, [extra, reason]] of Object.entries(cases)) {
     const dir = sandbox({ [name]: { ...entry('2026-12-10', 'T'), ...extra } });

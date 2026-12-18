@@ -28,6 +28,24 @@
     {
       "path": "guide/areas/changes.txt",
       "originRole": "First-party guide area listing the cards on what a release of Egret Engine changed; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/check-agent-names.mjs",
+      "originRole": "First-party repository check that fails a change adding a public name, or a changed default, that no guide card and no llms.txt names; reuses the comparison of tools/check-api-compatibility.mjs; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/repository/agent-names.test.mjs",
+      "originRole": "First-party repository test of the agent names check and its waiver file, run with the other tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/api-name-waivers.json",
+      "originRole": "First-party reviewed list of public names that agents need not be told of, each with a one-line reason; Apache-2.0."
+    },
+    {
+      "path": "changes/agent-guide-7-3.json",
+      "originRole": "First-party bilingual changelog entry for the agent guidance of Egret Engine 7.3; independently authored with AI assistance; Apache-2.0."
     }
-  ]
+  ],
+  "documents": []
 }

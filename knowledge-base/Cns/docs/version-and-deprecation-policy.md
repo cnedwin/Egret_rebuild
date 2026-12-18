@@ -81,6 +81,8 @@ export function oldName(): void;
 
 在任一更新日志中搜索这个标题，就能列出每一次弃用和移除及其日期。
 
+改变某个公共名称默认值的改动（省略它的代码因此表现不同），在第三个可选列表 `changed` 中列出该名称和改变它的版本：`"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`。折叠时它打印在“默认值变更”标题下，英文更新日志中为 Changed defaults。没有对应名称的行为变化只在正文中说明。
+
 ## 检查
 
 `tools/check-api-compatibility.mjs` 比较工作区和某个基准提交的公共 API：
@@ -113,6 +115,21 @@ node tools/check-api-compatibility.mjs [--base <commit>]
 - 类型和签名。参数或结果类型的改变可能在不移除任何名字的情况下破坏使用方。这由评审负责；类型通道（type lanes）则精确保持十四个功能的使用方类型。
 - 行为，由行为测试负责。
 - 时间：移除的弃用期是否已满，以及承载改动的发布版本号是否正确。这由发布评审负责。
+
+## 智能体能学到的名称
+
+编程智能体从引擎为它们提供的内容学习引擎：指南卡片和 `llms.txt`。没有告诉它们的名称，它们要么从不使用，要么凭对旧版本的记忆使用。因此，如果改动新增了公共名称，或在 `changed` 中列出了默认值变更，而没有任何卡片或 `llms.txt` 写到它，`tools/check-agent-names.mjs` 就判定失败：
+
+```text
+node tools/check-agent-names.mjs [--base <commit>]
+```
+
+- 新增名称取自兼容性检查，基准相同。改动新增的导出，其成员随导出一并计算。
+- 卡片在触发词或正文中完整写出名称即算写到：导出按原样拼写，成员写作 `Name.member`，第一部分不区分大小写，因此 `scope.forget(value)` 算写到了 `Scope.forget`。
+- 不需要告诉智能体的名称写入 `guide/api-name-waivers.json`：`{ "schemaVersion": 1, "waivers": [{ "name", "reason" }] }`，理由只写一行。评审会逐条阅读。已有卡片或 `llms.txt` 写到的名称再列豁免，会被视为多余而拒绝。
+- `changes` 区域中的版本卡片列出该版本改变的默认值和新增名称，每行写明要读的卡片。新名称通常写在那里，以及解释它的卡片中。
+
+`tests/repository/agent-names.test.mjs` 与其他测试一同运行这项检查，不访问网络。它和兼容性检查一样需要已构建的工作树和基准，并且不记录任何东西。它只检查名称是否被写到，不检查卡片是否讲清楚；后者由评审负责。
 
 ## 发布评审
 
