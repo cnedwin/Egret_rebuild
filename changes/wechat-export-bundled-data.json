@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "The WeChat export copies no data file that game.js already holds",
+    "body": "A data file at the root of a browser game or under `src` that the code imports, such as `import levels from './data/levels.json'`, is bundled into `game.js` with the code. The export took the comment that opens its module in the bundle for the game naming the file, so it copied the file into the package as well and counted it twice against WeChat's 4 MB and 30 MB limits. The export now asks esbuild which files the bundle holds and copies none of those data files again; the report lists each in `left` with the reason `bundled`. A data file that the code names without importing it, as when the game fetches it, is copied as before."
+  },
+  "zh": {
+    "title": "微信小游戏导出不再复制 game.js 已经包含的数据文件",
+    "body": "浏览器游戏根目录或 `src` 下被代码导入的数据文件（例如 `import levels from './data/levels.json'`）会随代码打进 `game.js`。导出工具过去把打包结果里标出该模块的注释当成游戏提到了这个文件，于是又把它复制进包里，在微信 4 MB 和 30 MB 的限额里算了两次。现在导出工具向 esbuild 询问打包结果包含哪些文件，这些数据文件不再复制；报告在 `left` 里逐个列出，原因为 `bundled`。代码只提到名字而没有导入的数据文件（例如游戏会 fetch 的文件）照旧复制。"
+  }
+}
