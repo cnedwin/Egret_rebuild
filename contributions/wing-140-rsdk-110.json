@@ -4,6 +4,11 @@
     {
       "path": "changes/wing-140-rsdk-110.json",
       "originRole": "First-party bilingual release notes. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/picture-restart-browser.test.mjs",
+      "originRole": "First-party browser regression of Wing keeping the pictures a game has shown across the restart that begins each screen, on Engine 7.3, in an offline exported page with the vendored engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []
