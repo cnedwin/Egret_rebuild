@@ -2,8 +2,8 @@
 // Local feedback only: protected merge CI retains the complete acceptance gate.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { sourcePackage, dependencySelection } from './incremental-dependencies.mjs';
-import { PRODUCTS, ENTRY_READERS, behaviorTests, productReaders } from './incremental-readers.mjs';
+import { dependencySelection, importClosure, sourceGraph, testReach } from './incremental-dependencies.mjs';
+import { PRODUCTS, ENTRY_READERS, testFiles, productReaders } from './incremental-readers.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -15,6 +15,17 @@ const reading = p =>
   /^knowledge-base\/(en|Cns)\/docs\/[A-Za-z0-9_-]+\.md$/.test(p);
 // A waiting changelog entry or a contribution declaration, as the two tools that read them name their files.
 const entryKind = p => /^(changes|contributions)\/[a-z0-9-]+\.json$/.exec(p)?.[1];
+// Paths that every test depends on, whatever reaches them.
+const everyTest = p =>
+  /(?:^|\/)package\.json$/.test(p)
+    ? 'a package manifest'
+    : /(?:^|\/)tsconfig[\w.-]*\.json$/.test(p)
+      ? 'a TypeScript configuration'
+      : /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|package-lock\.json|\.npmrc|\.node-version)$/.test(p)
+        ? 'the lockfile or workspace'
+        : /^\.github\//.test(p)
+          ? 'CI configuration'
+          : null;
 export function selectChecks(root, { base } = {}) {
   const git = (...args) => {
     const r = spawnSync('git', args, {
@@ -63,10 +74,9 @@ export function selectChecks(root, { base } = {}) {
       .some(row => !row.startsWith('H '))
   )
     reasons.push('Hidden or sparse index entries require complete checks');
-  const changedPackages = [],
-    products = new Set(),
+  const products = new Set(),
     entries = new Set(),
-    added = new Map();
+    candidates = new Map();
   for (const row of changes) {
     // A product file, a waiting entry or a declaration selects the root tests that read it, whatever its status.
     const product = PRODUCTS.find(name => row.path.startsWith(name + '/'));
@@ -74,78 +84,101 @@ export function selectChecks(root, { base } = {}) {
     if (product) products.add(product);
     if (entry) entries.add(entry);
     if (product || entry) continue;
-    let regular = false;
-    try {
-      fingerprintFile(root, row.path);
-      regular = true;
-    } catch {}
-    // A test file that the base does not have selects itself once the runner is known to list it.
-    if (
-      regular &&
-      row.status !== 'D' &&
-      row.path.endsWith('.test.mjs') &&
-      git('--literal-pathspecs', 'ls-tree', '-z', '--name-only', commit, '--', row.path) === ''
-    ) {
-      added.set(row.path, row.status);
-      continue;
-    }
-    // Only existing reading/source edits qualify; other new names and deleted paths are full risk.
-    const owner = sourcePackage(row.path);
-    if (row.status !== 'M' || (!reading(row.path) && !owner) || !regular)
-      reasons.push(row.path + ': ' + row.status + ' requires full checks');
-    if (owner) changedPackages.push(owner);
+    const every = everyTest(row.path);
+    if (every) reasons.push(row.path + ': ' + every + ' requires full checks');
+    else if (reading(row.path)) {
+      // Only existing reading edits qualify; new and deleted reading files are full risk.
+      if (row.status !== 'M' || !regular(root, row.path))
+        reasons.push(row.path + ': ' + row.status + ' requires full checks');
+    } else candidates.set(row.path, (candidates.get(row.path) ?? '') + row.status);
   }
   if (!changes.length) reasons.push('No changed eligible files; no cached pass is assumed');
-  let scoped, inventory;
-  if (!reasons.length && (products.size || entries.size || added.size)) {
+  let scoped, dependency, inventory;
+  if (!reasons.length && (products.size || entries.size || candidates.size)) {
     try {
-      if (products.size || entries.has('changes') || added.size) inventory = behaviorTests(root);
-      for (const [file, status] of added)
-        if (!inventory.includes(file)) reasons.push(file + ': ' + status + ' requires full checks');
-      scoped = scopedSelection(root, inventory, { products, entries, added });
+      inventory = testFiles(root);
+      const graph = sourceGraph(root);
+      const sources = [],
+        others = [];
+      for (const [file, statuses] of candidates)
+        if (!graph.isSource(file)) others.push(file);
+        else if (statuses.includes('D') || !regular(root, file))
+          reasons.push(file + ': a deleted package source requires full checks');
+        else sources.push(file);
+      // The build and the runner reach every test; a file they run selects them all.
+      const build = testReach(root, ['tools/build.mjs'], graph).get('tools/build.mjs').files;
+      const runner = importClosure(root, 'tools/test.mjs');
+      for (const file of others)
+        if (build.has(file)) reasons.push(file + ': the build reaches it, so it requires full checks');
+        else if (runner.has(file)) reasons.push(file + ': the test runner reaches it, so it requires full checks');
+      const reach = !reasons.length && (sources.length || others.length) ? testReach(root, inventory, graph) : null;
+      scoped = {};
+      if (!reasons.length)
+        for (const file of others.sort()) {
+          // A test, a helper, a fixture or a tool selects the tests that reach it, a changed test itself included.
+          const tests = inventory.filter(test => reach.get(test).files.has(file)).sort();
+          if (tests.length) scoped[file] = tests;
+          else reasons.push(file + ': no test reaches it, so it requires full checks');
+        }
+      if (!reasons.length) {
+        Object.assign(scoped, scopedSelection(root, inventory, { products, entries }));
+        if (sources.length) dependency = dependencySelection(graph, reach, sources);
+        if (dependency && !dependency.selectedTests.length)
+          reasons.push('No test reaches the changed package sources, so they require full checks');
+      }
     } catch (error) {
       reasons.push('Test selection unavailable: ' + error.message);
     }
   }
   const extra = scoped ? [...new Set(Object.values(scoped).flat())].sort() : [];
-  let dependency;
-  if (!reasons.length && changedPackages.length) {
-    try {
-      dependency = dependencySelection(root, changedPackages);
-      // Tests that read the other changed paths run beside the package owners.
-      dependency.selectedTests = [...new Set([...dependency.selectedTests, ...extra])].sort();
-      dependency.omittedTests = dependency.omittedTests.filter(file => !extra.includes(file));
-    } catch (error) {
-      reasons.push('Dependency selection unavailable: ' + error.message);
-    }
-  }
-  const profile = reasons.length ? 'full' : dependency ? 'dependency' : scoped ? 'selected' : 'documentation';
+  // Tests that read the other changed paths run beside the tests the package change selects.
+  if (dependency) dependency.selectedTests = [...new Set([...dependency.selectedTests, ...extra])].sort();
+  const selectedTests = dependency ? dependency.selectedTests : extra;
+  const profile = reasons.length
+    ? 'full'
+    : dependency
+      ? 'dependency'
+      : scoped && Object.keys(scoped).length
+        ? 'selected'
+        : 'documentation';
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     base: commit,
     profile,
     changes,
     reasons,
-    ...(profile === 'full' || !scoped ? {} : { scopedTests: scoped }),
-    ...(profile === 'selected'
-      ? { selectedTests: extra, ...(inventory ? { omittedTestCount: inventory.length - extra.length } : {}) }
+    ...(profile === 'selected' || profile === 'dependency'
+      ? {
+          ...(Object.keys(scoped).length ? { scopedTests: scoped } : {}),
+          ...dependency,
+          selectedTests,
+          testCount: inventory.length,
+          omittedTestCount: inventory.length - selectedTests.length
+        }
       : {}),
-    ...dependency,
     mergeGate: 'complete prepush remains the manual merge check; protected CI is mandatory'
   };
 }
-// The root tests that read each changed path outside the packages, by the path or kind that selects them.
-function scopedSelection(root, inventory, { products, entries, added }) {
+// Whether a path names a regular file of the current tree.
+function regular(root, file) {
+  try {
+    fingerprintFile(root, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+// The tests that read the waiting entries, the declarations and each changed product, by the kind that selects them.
+function scopedSelection(root, inventory, { products, entries }) {
   const scoped = {};
   for (const entry of [...entries].sort()) {
     for (const file of ENTRY_READERS[entry])
-      if (!inventory.includes(file)) throw Error(file + ', which reads ' + entry + '/, is not a behavior test');
+      if (!inventory.includes(file)) throw Error(file + ', which reads ' + entry + '/, is not a listed test');
     scoped[entry + '/'] = [...ENTRY_READERS[entry]];
   }
   if (products.size)
     for (const [name, files] of Object.entries(productReaders(root, inventory, [...products].sort())))
       scoped[name + '/'] = files.sort();
-  if (added.size) scoped['new tests'] = [...added.keys()].sort();
   return scoped;
 }
 export function runIncremental(args) {

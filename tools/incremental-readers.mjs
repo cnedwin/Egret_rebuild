@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// The root behavior tests that read a path outside the four packages. Local feedback only: the push hook and protected
-// CI run every test whatever is selected here.
+// The test files a local selection chooses from, and the ones that read a path outside the packages. Local feedback
+// only: the push hook and protected CI run every test whatever is selected here.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { EVIDENCE_TESTS } from './lib/evidence-lane.mjs';
 
 /** The separately delivered products. Each has its own tests and workflow; root tests read some of their files. */
 export const PRODUCTS = Object.freeze(['Bones', 'GameServer', 'Wing', 'runtime-sdk']);
@@ -30,6 +31,24 @@ export function behaviorTests(root) {
   if (!files.length || new Set(files).size !== files.length)
     throw Error('The behavior test list is empty or repeats a file');
   return files;
+}
+
+/**
+ * The test files a selection chooses from: the behavior tests, and the repository checks in tests/publication that
+ * tools/prepush.mjs runs by name, apart from the evidence lane.
+ */
+export function testFiles(root) {
+  const behavior = behaviorTests(root);
+  const folder = path.join(root, 'tests', 'publication');
+  const publication = fs.existsSync(folder)
+    ? fs
+        .readdirSync(folder)
+        .filter(name => name.endsWith('.test.mjs'))
+        .sort()
+        .map(name => 'tests/publication/' + name)
+        .filter(file => !EVIDENCE_TESTS.includes(file) && !behavior.includes(file))
+    : [];
+  return [...behavior, ...publication];
 }
 
 // Files read by the scan: modules, type sources and JSON data. A path to another kind of file is not followed.
