@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "changes/world3d-gizmo-handle-shadows.json",
+      "originRole": "First-party work. Bilingual changelog entry for transform gizmo handles that take no part in shadows. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
