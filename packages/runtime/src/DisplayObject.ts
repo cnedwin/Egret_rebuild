@@ -43,6 +43,13 @@ const BLENDS = Object.freeze({
 } as const);
 // Equality is checked only after the original validation; signed zero stays distinct.
 const sameVisualValue = Object.is;
+/**
+ * The budgets with which `width` and `height` measure: the nodes one frame takes (the node limit of the shared frame
+ * capture), so that a tree which can be drawn can be measured, as pointer and hover input pick such a tree by default,
+ * and the most primitives a bounds query admits, which covers the content and the triangles of such a frame.
+ * `getBounds` keeps its own defaults.
+ */
+const SIZE_BUDGETS: BoundsQueryOptions = Object.freeze({ maxNodes: 65536, maxPrimitives: 262144 });
 
 /** The scale that gives a size on the parent from a size in the object's own units, with the sign the scale had. */
 function sizeScale(value: unknown, own: number, scale: number): number {
@@ -183,20 +190,23 @@ export class DisplayObject extends EventDispatcher {
   /**
    * The width the object takes on its parent: the width of what it and its children draw, in its own units, times its
    * scaleX without the sign. Setting it sets scaleX, keeping its sign, so that the width becomes the value; an object
-   * that draws nothing has no width to scale and refuses any but 0.
+   * that draws nothing has no width to scale and refuses any but 0. It is measured with the largest budgets of
+   * `getBounds`, 65,536 nodes counted with the object itself and 262,144 primitives, so that whatever one frame can
+   * draw has a size; past them it refuses with `BOUNDS_TREE_LIMIT` or `BOUNDS_CONTENT_LIMIT`. Each read walks
+   * everything under the object: keep the value rather than reading it every frame on a large container.
    */
   public get width(): number {
-    return this.getBounds().width * Math.abs(visualOf(this).scaleX);
+    return this.getBounds(SIZE_BUDGETS).width * Math.abs(visualOf(this).scaleX);
   }
   public set width(value: number) {
-    this.scaleX = sizeScale(value, this.getBounds().width, visualOf(this).scaleX);
+    this.scaleX = sizeScale(value, this.getBounds(SIZE_BUDGETS).width, visualOf(this).scaleX);
   }
   /** As `width`, down the object and with scaleY. */
   public get height(): number {
-    return this.getBounds().height * Math.abs(visualOf(this).scaleY);
+    return this.getBounds(SIZE_BUDGETS).height * Math.abs(visualOf(this).scaleY);
   }
   public set height(value: number) {
-    this.scaleY = sizeScale(value, this.getBounds().height, visualOf(this).scaleY);
+    this.scaleY = sizeScale(value, this.getBounds(SIZE_BUDGETS).height, visualOf(this).scaleY);
   }
   public get alpha(): number {
     return visualOf(this).alpha;

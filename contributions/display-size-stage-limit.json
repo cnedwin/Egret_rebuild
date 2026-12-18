@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/display/display-size-limits.test.mjs",
+      "originRole": "First-party public-behaviour regression for the width and height of large display trees: a container of more than 4,095 descendants, a stage of exactly the 65,536 nodes one frame takes and a mesh of the 65,536 triangles one frame takes have a size, while getBounds keeps its documented defaults; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
