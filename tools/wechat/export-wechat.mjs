@@ -17,7 +17,9 @@
 //  - copies the game's other files (pictures, sounds, levels) whose kinds WeChat accepts, and writes game.json and
 //    project.config.json; with --playwright, WebP pictures are written again as JPEG (or PNG where a pixel is not
 //    opaque) by a headless Chromium, since WeChat on some phones does not decode WebP, and the adapter finds them
-//    under their new names;
+//    under their new names. A data file at the root of the game or under src is copied when the code or the page names
+//    it. Every file left out is in the report with its reason (code, pages, tool folders, names that begin with a dot,
+//    data nothing names, kinds WeChat refuses), and no path of the package is written twice;
 //  - reports the package's size against WeChat's limits (4 MB for the main package, 30 MB in all) and refuses files
 //    WeChat will not upload.
 //
@@ -336,27 +338,105 @@ export function gameScript({ adapter, page, bundle }) {
   ].join('\n');
 }
 
-/** Every file of the game besides its code and pages, which the package carries as they are. */
-export function assetFiles(gameDir) {
-  const skip = new Set(['vendor', 'src', 'test', 'tests', 'tools', 'node_modules', '.git', 'dist']);
-  const out = [];
+/** Top-level folders of code, tests and tools, left out whole: their code reaches the package through the bundle. */
+export const TOOL_FOLDERS = Object.freeze(['vendor', 'test', 'tests', 'tools', 'node_modules', 'dist']);
+const CODE = new Set(['mjs', 'js', 'ts']);
+const PAGES = new Set(['html', 'css']);
+/** Kinds of file at the root of the game that the package carries when the code or the page names them. */
+const ROOT_DATA = new Set(['json', 'txt', 'md']);
+
+/**
+ * Why the export leaves an entry of the game out of the package. Every file it meets is carried as it is, written again
+ * in another format (`transcoded`), or left out for one of these reasons.
+ */
+export const LEFT_REASONS = Object.freeze({
+  'not-uploadable': 'WeChat does not upload a file of this kind',
+  'not-named': 'a data file at the root of the game or under src whose name neither the code nor index.html contains',
+  'not-a-file': 'neither a file nor a folder: a link to a folder or to nothing, or a device',
+  hidden: 'its name begins with a dot',
+  'tool-folder': 'a top-level folder of code, tests or tools, left out whole: ' + TOOL_FOLDERS.join(', '),
+  code: 'code, which reaches the package bundled into game.js',
+  page: 'a page or a style sheet, which a mini game does not show',
+  'source-map': 'a source map'
+});
+
+/**
+ * Whether a text names a file: the file's name stands in it with no letter, digit, `_`, `-` or `.` against either end,
+ * so `fetch('./levels.json')` names levels.json and `old-levels.json` does not.
+ */
+export function namesFile(text, name) {
+  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(Math.max(0, at - 2), at),
+      after = text.slice(at + name.length, at + name.length + 2);
+    if (!/[\p{L}\p{N}_.-]$/u.test(before) && !/^[\p{L}\p{N}_.-]/u.test(after)) return true;
+  }
+  return false;
+}
+
+/**
+ * Every entry of the game folder and what the export does with it, in the order of a walk through folders sorted by
+ * name. A file the package carries is `{ rel, path, full, ext, carry: true, uploadable: true, bytes }`, written again
+ * when it is a WebP and a transcoder is given; an entry left out is `{ rel, path, full, reason }` with a reason of
+ * LEFT_REASONS, and a folder left out whole is one entry with `folder: true`, not read. `rel` is the path in the
+ * spelling of this system and `path` the same with forward slashes.
+ *
+ * Code, pages and source maps are left out, and so are the root's tool folders and names that begin with a dot. A data
+ * file at the root or under src is carried when `named(fileName)` says the game names it (the export asks the bundled
+ * code and index.html), since the game then loads it at run time. A subpackage's own game.js is carried. Every other
+ * file is carried when WeChat uploads its kind.
+ */
+export function gameFiles(gameDir, { named = () => false, subpackages = [] } = {}) {
+  const entries = new Set(subpackages.map(part => part.root + '/game.js'));
+  const rows = [];
   const walk = dir => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue;
+    const list = fs.readdirSync(dir, { withFileTypes: true });
+    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of list) {
       const full = path.join(dir, entry.name),
-        rel = path.relative(gameDir, full);
+        rel = path.relative(gameDir, full),
+        posix = rel.split(path.sep).join('/'),
+        atRoot = !posix.includes('/');
+      const leave = (reason, more = {}) => rows.push({ rel, path: posix, full, reason, ...more });
+      if (entry.name.startsWith('.')) {
+        leave('hidden', entry.isDirectory() ? { folder: true } : {});
+        continue;
+      }
       if (entry.isDirectory()) {
-        if (!skip.has(entry.name) || dir !== gameDir) walk(full);
+        if (atRoot && TOOL_FOLDERS.includes(entry.name)) leave('tool-folder', { folder: true });
+        else walk(full);
+        continue;
+      }
+      // A link is followed to a file, as before; one to a folder or to nothing, and anything else, is not a file.
+      let stat;
+      try {
+        stat = fs.statSync(full);
+      } catch {}
+      if (!stat?.isFile()) {
+        leave('not-a-file');
         continue;
       }
       const ext = path.extname(entry.name).slice(1).toLowerCase();
-      if (dir === gameDir && ['html', 'css', 'md', 'mjs', 'js', 'json', 'txt'].includes(ext)) continue;
-      if (['mjs', 'js', 'ts', 'map', 'html', 'css'].includes(ext)) continue;
-      out.push({ rel, full, ext, uploadable: UPLOADABLE.has(ext), bytes: fs.statSync(full).size });
+      const carry = () => rows.push({ rel, path: posix, full, ext, carry: true, uploadable: true, bytes: stat.size });
+      const data = (atRoot && ROOT_DATA.has(ext)) || (posix.startsWith('src/') && UPLOADABLE.has(ext));
+      if (entries.has(posix)) carry();
+      else if (CODE.has(ext)) leave('code');
+      else if (ext === 'map') leave('source-map');
+      else if (PAGES.has(ext)) leave('page');
+      else if (data && named(entry.name)) carry();
+      else if (data) leave('not-named');
+      else if (!UPLOADABLE.has(ext)) leave('not-uploadable', { ext, uploadable: false, bytes: stat.size });
+      else carry();
     }
   };
   walk(gameDir);
-  return out;
+  return rows;
+}
+
+/** The files the package carries as they are, and those of a kind WeChat refuses (`uploadable: false`). */
+export function assetFiles(gameDir) {
+  return gameFiles(gameDir)
+    .filter(row => row.carry || row.reason === 'not-uploadable')
+    .map(({ rel, full, ext, uploadable, bytes }) => ({ rel, full, ext, uploadable, bytes }));
 }
 
 /** Formats written again by a transcoder: WebP is not decoded by every phone's WeChat. */
@@ -420,8 +500,16 @@ export async function exportWechat({
     throw refuse('The output folder must be new or empty: ' + out);
   if (!['portrait', 'landscape'].includes(orientation)) throw refuse('orientation must be portrait or landscape');
   const page = readPageSkeleton(gameDir);
-  const assets = assetFiles(gameDir);
-  const carried = assets.filter(a => a.uploadable);
+  // The game is bundled first: a data file at the root of the game or under src is carried when the bundled code or
+  // the page names it, as the game then loads it at run time. Every file is carried or left out with its reason.
+  const { code, warnings } = await bundleGame({ esbuild, gameDir, entry });
+  const html = fs.readFileSync(path.join(gameDir, 'index.html'), 'utf8');
+  const rows = gameFiles(gameDir, {
+    named: file => namesFile(code, file) || namesFile(html, file),
+    subpackages: parts
+  });
+  const carried = rows.filter(row => row.carry),
+    left = rows.filter(row => !row.carry);
   // Every path of the package is planned before the first is written, and written once: the files the export makes,
   // the game's files, the entries of subpackages that have none, then the pictures written again. A path taken twice
   // stops the export with both of its sources.
@@ -432,13 +520,14 @@ export async function exportWechat({
       throw refuse(from + ' and ' + held.from + ' would be one file of the package (' + rel + '); rename one of them');
     planned.set(packageKey(rel), { rel, from });
   };
-  for (const name of ['game.js', 'game.json', 'project.config.json']) claim(name, 'the ' + name + ' the export writes');
+  for (const file of ['game.js', 'game.json', 'project.config.json']) claim(file, 'the ' + file + ' the export writes');
   const written = transcode ? carried.filter(a => !TRANSCODED.has(a.ext)) : carried;
   for (const asset of written) claim(asset.rel, asset.rel);
   // A subpackage is a folder with an entry script of its own, which WeChat runs when wx.loadSubpackage({ name }) has
   // downloaded it. A folder of pictures and sounds has none, so it is given one that does nothing.
   const stubs = parts.filter(part => !planned.has(packageKey(part.root + '/game.js')));
-  for (const part of stubs) claim(part.root + '/game.js', 'the entry the export writes for the subpackage ' + part.name);
+  for (const part of stubs)
+    claim(part.root + '/game.js', 'the entry the export writes for the subpackage ' + part.name);
   // Pictures in a format a phone's WeChat may not decode are written again in one it does, when a transcoder is given;
   // the adapter finds them under their new names. A new name another file holds becomes the picture's whole name with
   // the new extension after it: hero.webp is written as hero.webp.jpg beside a hero.jpg of the game.
@@ -454,7 +543,6 @@ export async function exportWechat({
       converted.set(asset.rel, { rel, bytes: result.bytes });
       (page.renamed ??= {})[asset.rel.split(path.sep).join('/')] = rel.split(path.sep).join('/');
     }
-  const { code, warnings } = await bundleGame({ esbuild, gameDir, entry });
   const adapter = fs.readFileSync(path.join(here, 'adapter.js'), 'utf8');
   // One last pass for every WeChat: syntax down to ES2017, which every supported WeChat runs.
   const script = (
@@ -504,7 +592,7 @@ export async function exportWechat({
     ) + '\n',
     once
   );
-  const refused = assets.filter(a => !a.uploadable).map(a => a.rel);
+  const refused = left.filter(row => row.reason === 'not-uploadable').map(row => row.rel);
   for (const asset of carried) {
     const done = converted.get(asset.rel),
       target = path.join(out, done ? done.rel : asset.rel);
@@ -546,11 +634,14 @@ export async function exportWechat({
     totalLimit: TOTAL_LIMIT,
     withinMainPackage: main <= MAIN_PACKAGE_LIMIT,
     withinTotal: total <= TOTAL_LIMIT,
-    assets: assets.filter(a => a.uploadable).length,
+    assets: carried.length,
     refused,
     transcoded: [...converted].map(([from, to]) => from + ' -> ' + to.rel),
-    webp: transcode ? [] : assets.filter(a => a.ext === 'webp').map(a => a.rel),
-    warnings: warnings.map(w => w.text)
+    webp: transcode ? [] : carried.filter(a => a.ext === 'webp').map(a => a.rel),
+    warnings: warnings.map(w => w.text),
+    // Every entry left out, with its reason (LEFT_REASONS); a folder left out whole is one entry, with folder: true.
+    left: left.map(row => ({ path: row.path, reason: row.reason, ...(row.folder ? { folder: true } : {}) })),
+    leftCounts: left.reduce((counts, row) => ((counts[row.reason] = (counts[row.reason] ?? 0) + 1), counts), {})
   };
 }
 
@@ -604,5 +695,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         report.webp.join(', ')
     );
   if (report.refused.length) console.error('WeChat will not upload these files: ' + report.refused.join(', '));
+  const unnamed = report.left.filter(row => row.reason === 'not-named').map(row => row.path);
+  if (unnamed.length)
+    console.error(
+      'Left out, as neither the code nor index.html names them: ' +
+        unnamed.join(', ') +
+        '. A file the game loads by a name it builds is carried from a folder such as assets/.'
+    );
+  const notFiles = report.left.filter(row => row.reason === 'not-a-file').map(row => row.path);
+  if (notFiles.length) console.error('Left out, as they are not files: ' + notFiles.join(', '));
   process.exit(report.withinTotal ? 0 : 1);
 }

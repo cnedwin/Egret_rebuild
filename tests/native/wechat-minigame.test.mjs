@@ -953,3 +953,189 @@ test('WX17 no path of the package is written twice', async () => {
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+/**
+ * Every entry of the game folder is accounted for once: a file the package carries under its own path, a file written
+ * again under a name `transcoded` gives, or an entry of `left`, which for a folder stands for everything in it.
+ */
+function assertConserved(dir, out, report) {
+  const left = new Map(report.left.map(row => [row.path, row]));
+  const renamed = new Map(report.transcoded.map(line => line.split(' -> ').map(p => p.split(path.sep).join('/'))));
+  const carried = new Set(filesOf(out));
+  const walk = rel => {
+    for (const name of fs.readdirSync(path.join(dir, rel))) {
+      const child = rel ? rel + '/' + name : name;
+      const accounted = [left.has(child), carried.has(child) && !renamed.has(child), renamed.has(child)].filter(Boolean);
+      if (fs.lstatSync(path.join(dir, child)).isDirectory() && !left.has(child)) walk(child);
+      else assert.equal(accounted.length, 1, child + ' is accounted for once');
+      left.delete(child);
+    }
+  };
+  walk('');
+  assert.deepEqual([...left.keys()], [], 'every row of left is an entry of the game');
+}
+
+// Break caught: a data file at the game's root or beside its code that the game loads, left out of the package without a
+// word, or any file left out with no reason given.
+test('WX18 each file of the game is carried or left out with its reason, and data the code names is carried', async () => {
+  const dir = gameFolder(),
+    out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-out-')), 'project');
+  writeFiles(dir, {
+    'levels.json': '{"levels":[1,2,3]}',
+    'strings.txt': 'hello',
+    'package.json': '{}',
+    'src/levels/one.json': '{"one":1}',
+    'src/notes.md': '# notes',
+    'src/shaders/glow.glsl': 'void main() {}',
+    'data/more.json': '{}',
+    'assets/libs/lib.js': '',
+    'assets/ui/skin.css': '',
+    'assets/main.js.map': '{}',
+    'assets/.DS_Store': '',
+    'assets/art/game.js': '// The entry of the subpackage art.\n',
+    'assets/art/seal.png': 'png',
+    '.hidden/secret.json': '{}',
+    'node_modules/x/package.json': '{}',
+    'tools/atlas.json': '{}'
+  });
+  // A link to nothing. Making a link may need a privilege on Windows, and is skipped where it fails.
+  let dangling = false;
+  try {
+    fs.symlinkSync(path.join(dir, 'nowhere.png'), path.join(dir, 'assets', 'gone.png'));
+    dangling = true;
+  } catch {}
+  // The game fetches levels.json beside its page and finds levels/one.json beside its module.
+  const bundle =
+    "const levels = await (await fetch('./levels.json')).json();\n" +
+    'const one = new URL("./levels/one.json", "https://game.local/src/main.mjs");\nexport {};\n';
+  const esbuild = {
+    build: async () => ({ outputFiles: [{ text: bundle }], warnings: [] }),
+    transform: async code => ({ code })
+  };
+  try {
+    const report = await exportWechat({ esbuild, gameDir: dir, out, subpackages: [{ name: 'art', root: 'assets/art' }] });
+    assert.deepEqual(filesOf(out), [
+      'assets/art/game.js',
+      'assets/art/seal.png',
+      'assets/level.json',
+      'assets/road.webp',
+      'data/more.json',
+      'game.js',
+      'game.json',
+      'levels.json',
+      'project.config.json',
+      'src/levels/one.json'
+    ]);
+    assert.equal(fs.readFileSync(path.join(out, 'levels.json'), 'utf8'), '{"levels":[1,2,3]}');
+    assert.equal(fs.readFileSync(path.join(out, 'src', 'levels', 'one.json'), 'utf8'), '{"one":1}');
+    // A subpackage's own entry is carried as it is; the stand-in entry is for a folder without one.
+    assert.equal(fs.readFileSync(path.join(out, 'assets', 'art', 'game.js'), 'utf8'), '// The entry of the subpackage art.\n');
+    const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    assert.deepEqual(
+      [...report.left].sort(byPath),
+      [
+        { path: '.hidden', reason: 'hidden', folder: true },
+        { path: 'README.md', reason: 'not-named' },
+        { path: 'assets/.DS_Store', reason: 'hidden' },
+        { path: 'assets/cover.psd', reason: 'not-uploadable' },
+        ...(dangling ? [{ path: 'assets/gone.png', reason: 'not-a-file' }] : []),
+        { path: 'assets/libs/lib.js', reason: 'code' },
+        { path: 'assets/main.js.map', reason: 'source-map' },
+        { path: 'assets/ui/skin.css', reason: 'page' },
+        { path: 'index.html', reason: 'page' },
+        { path: 'node_modules', reason: 'tool-folder', folder: true },
+        { path: 'package.json', reason: 'not-named' },
+        { path: 'src/main.mjs', reason: 'code' },
+        { path: 'src/notes.md', reason: 'not-named' },
+        { path: 'src/shaders/glow.glsl', reason: 'not-uploadable' },
+        { path: 'strings.txt', reason: 'not-named' },
+        { path: 'tools', reason: 'tool-folder', folder: true },
+        { path: 'vendor', reason: 'tool-folder', folder: true }
+      ]
+    );
+    assert.deepEqual(report.leftCounts, {
+      code: 2,
+      hidden: 2,
+      'not-named': 4,
+      'not-uploadable': 2,
+      page: 2,
+      'source-map': 1,
+      'tool-folder': 3,
+      ...(dangling ? { 'not-a-file': 1 } : {})
+    });
+    assert.deepEqual(report.refused.map(p => p.split(path.sep).join('/')).sort(), [
+      'assets/cover.psd',
+      'src/shaders/glow.glsl'
+    ]);
+    assert.equal(report.assets, 7);
+    assertConserved(dir, out, report);
+    // A game.json of the game is left out while the code does not name it. Named, it would be the export's own
+    // game.json in the package, so the export stops, naming both, and writes nothing.
+    writeFiles(dir, { 'game.json': '{"level":1}' });
+    const unnamed = out + '-unnamed';
+    const quiet = await exportWechat({ esbuild, gameDir: dir, out: unnamed });
+    assert.ok(quiet.left.some(row => row.path === 'game.json' && row.reason === 'not-named'));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unnamed, 'game.json'), 'utf8')).deviceOrientation, 'portrait');
+    const naming = {
+      build: async () => ({ outputFiles: [{ text: "await fetch('game.json');\nexport {};\n" }], warnings: [] }),
+      transform: async code => ({ code })
+    };
+    const refused = out + '-named';
+    await assert.rejects(
+      exportWechat({ esbuild: naming, gameDir: dir, out: refused }),
+      error => error.code === 'WECHAT_EXPORT' && /^game\.json and the game\.json the export writes/.test(error.message)
+    );
+    assert.ok(!fs.existsSync(refused));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(path.dirname(out), { recursive: true, force: true });
+  }
+});
+
+// Break caught: files left out of a package with neither egret export nor the exporter's own command saying so.
+test('WX19 the commands name the files left out that the game may load', async () => {
+  const dir = gameFolder(),
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-wechat-cli-'));
+  writeFiles(dir, { 'strings.txt': 'hello', 'src/levels/two.json': '{}' });
+  // A stand-in for esbuild as the commands load it: a CommonJS module with build and transform.
+  const standIn = path.join(scratch, 'esbuild.cjs');
+  fs.writeFileSync(
+    standIn,
+    "module.exports = { build: async () => ({ outputFiles: [{ text: 'export {};\\n' }], warnings: [] }), transform: async code => ({ code }) };\n"
+  );
+  try {
+    const { exportProject, engineContext } = await import('../../tools/egret-commands.mjs');
+    const result = await exportProject(
+      { target: 'wechat', project: dir, out: path.join(scratch, 'cli'), esbuild: standIn },
+      engineContext({ cwd: scratch })
+    );
+    assert.equal(result.exitCode, 0);
+    const named = result.diagnostics.filter(d => d.code === 'EGRET_CLI_DELEGATE_WARNING');
+    assert.equal(named.length, 1);
+    assert.equal(named[0].severity, 'warning');
+    for (const file of ['README.md', 'src/levels/two.json', 'strings.txt']) assert.ok(named[0].message.includes(file), file);
+    assert.ok(!named[0].message.includes('src/main.mjs'), 'code left out as intended is counted, not named');
+    assert.deepEqual(result.details.leftCounts, { code: 1, 'not-named': 3, 'not-uploadable': 1, page: 1, 'tool-folder': 1 });
+    const { spawnSync } = await import('node:child_process');
+    const ran = spawnSync(
+      process.execPath,
+      [
+        path.join(ROOT, 'tools', 'wechat', 'export-wechat.mjs'),
+        '--esbuild',
+        standIn,
+        '--game',
+        dir,
+        '--out',
+        path.join(scratch, 'tool')
+      ],
+      { encoding: 'utf8' }
+    );
+    assert.equal(ran.status, 0, ran.stderr);
+    const line = ran.stderr.split('\n').find(text => text.includes('strings.txt'));
+    assert.ok(line && line.includes('README.md') && line.includes('src/levels/two.json'), ran.stderr);
+    assert.deepEqual(JSON.parse(ran.stdout).leftCounts, result.details.leftCounts);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
