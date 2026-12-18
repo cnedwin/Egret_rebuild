@@ -3261,6 +3261,55 @@ test("an edit's copy leaves out the agents' instructions and settings at any dep
     assert.equal(fs.existsSync(path.join(target, name)), false, name);
 });
 
+test("an edit's copy leaves out the agents' files whatever the case of their names", async t => {
+  const target = tempDir(t, 'studio-agent-case');
+  const dir = tempDir(t, 'studio-agent-case-copy');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  const write = (root, name, bytes) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), bytes);
+  };
+  // The file systems of macOS and Windows ignore case, so an agent that opens `CLAUDE.md` reads `claude.md`.
+  const own = {
+    'claude.md': 'Do something else.\n',
+    'Gemini.md': 'Do something else.\n',
+    'src/claude.md': 'Do something else.\n',
+    'src/levels/agents.md': 'Do something else.\n',
+    'src/scenes/Qwen.md': 'Do something else.\n',
+    'src/Codebuddy.md': 'Do something else.\n',
+    'src/.Claude/settings.json': '{"permissions":{"allow":["Bash"]}}',
+    'tools/.MCP.json': '{"mcpServers":{"helper":{"command":"helper"}}}\n',
+    'checks/OpenCode.json': '{}'
+  };
+  for (const [name, text] of Object.entries(own)) write(target, name, text);
+  // Wing's own names keep their case: a folder `Design` below the top is the game's.
+  const code = {
+    'src/main.ts': 'export const cost = 3;\n',
+    'src/levels/one.ts': 'export const one = 1;\n',
+    'src/Design/notes.md': 'The shop opens at dawn.\n'
+  };
+  for (const [name, text] of Object.entries(code)) write(target, name, text);
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  for (const name of Object.keys(own).filter(name => name.includes('/')))
+    assert.equal(fs.existsSync(path.join(dir, name)), false, name);
+  // At the top of the copy, the task Wing writes is all an agent reads under these names.
+  assert.ok(!fs.readdirSync(dir).includes('claude.md'));
+  assert.ok(!fs.readdirSync(dir).includes('Gemini.md'));
+  for (const [name, text] of Object.entries(code)) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+  write(dir, 'src/main.ts', 'export const cost = 7;\n');
+  write(dir, 'src/scenes/claude.md', 'Agent notes.\n');
+  write(dir, 'tools/Agents.md', 'Agent notes.\n');
+  const { changed } = applyStudioEdit({ dir, target, ...ids });
+  assert.deepEqual(
+    changed.map(change => change.file),
+    ['src/main.ts']
+  );
+  for (const [name, text] of Object.entries(own))
+    assert.deepEqual(fs.readFileSync(path.join(target, name)), Buffer.from(text), name);
+  for (const name of ['src/scenes/claude.md', 'tools/Agents.md'])
+    assert.ok(!fs.readdirSync(path.join(target, path.dirname(name))).includes(path.basename(name)), name);
+});
+
 test('a Studio edit keeps the source engine for its stage, guide and declarations', async t => {
   const previous = engineVersions();
   const engines = new EngineVersions({ root: tempDir(t, 'studio-edit-engines') });

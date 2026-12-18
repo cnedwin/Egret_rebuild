@@ -1740,10 +1740,19 @@ const AGENT_FILES = new Set([
 ]);
 
 /**
+ * Whether `name` is one of the agents' files or folders (`AGENT_FILES`), whatever its case: the file systems of macOS
+ * and Windows ignore case, so an agent that opens `CLAUDE.md` there reads `claude.md`.
+ */
+const AGENT_NAMES = new Set([...AGENT_FILES].map(name => name.toLowerCase()));
+const isAgentFile = name => AGENT_NAMES.has(name.toLowerCase());
+
+/**
  * What a copy of a game for an agent to change leaves out: at the top of the game, Wing's records, the design folder,
- * the dependencies and the project file; and the agents' own files at any depth (`AGENT_FILES`).
+ * the dependencies and the project file, by their names as written; and the agents' own files at any depth, whatever
+ * their case (`isAgentFile`).
  */
 const EDIT_LEFT_OUT = new Set(['.git', '.wing', 'design', 'node_modules', 'wing.project.json', ...AGENT_FILES]);
+const leftOutAtTop = name => EDIT_LEFT_OUT.has(name) || isAgentFile(name);
 
 /** The original slots, assets and table identity of the agent's working copy. */
 const EDIT_START_FILE = 'edit-start.json';
@@ -1775,11 +1784,11 @@ function editBytes(root, name) {
 function editFiles(dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (EDIT_LEFT_OUT.has(entry.name)) continue;
+    if (leftOutAtTop(entry.name)) continue;
     if (entry.isSymbolicLink() || (entry.isFile() && fs.lstatSync(path.join(dir, entry.name)).nlink !== 1))
       editConflict(entry.name);
     if (entry.isDirectory() && (!NOT_OWN_FOLDERS.has(entry.name) || entry.name === 'assets'))
-      files.push(...filesUnder(dir, entry.name, AGENT_FILES));
+      files.push(...filesUnder(dir, entry.name, isAgentFile));
     else if (entry.isFile()) files.push(entry.name);
   }
   if (fs.existsSync(path.join(dir, JOURNAL_FILE))) files.push(JOURNAL_FILE);
@@ -1848,11 +1857,11 @@ export async function prepareStudioEdit({
   const base = readProject(source, () => {
     const inputProof = agentInputProof(source);
     for (const entry of fs.readdirSync(source)) {
-      if (EDIT_LEFT_OUT.has(entry)) continue;
+      if (leftOutAtTop(entry)) continue;
       fs.cpSync(path.join(source, entry), path.join(dir, entry), {
         recursive: true,
         filter: file => {
-          if (AGENT_FILES.has(path.basename(file))) return false;
+          if (isAgentFile(path.basename(file))) return false;
           if (fs.lstatSync(file).isSymbolicLink()) editConflict(entry);
           return true;
         }
@@ -1959,8 +1968,8 @@ export async function prepareStudioEdit({
 }
 
 /**
- * The files under `sub` of `dir`, as paths from `dir` with forward slashes. A file named in `leftOut`, or lying in a
- * folder so named, is passed over before it is checked for a link.
+ * The files under `sub` of `dir`, as paths from `dir` with forward slashes. A file whose name `leftOut` accepts, or one
+ * lying in a folder whose name it accepts, is passed over before it is checked for a link.
  */
 function filesUnder(dir, sub, leftOut = null) {
   const root = path.join(dir, sub);
@@ -1969,7 +1978,7 @@ function filesUnder(dir, sub, leftOut = null) {
   return fs
     .readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(entry => {
-      if (leftOut && parts(entry).some(part => leftOut.has(part))) return false;
+      if (leftOut && parts(entry).some(part => leftOut(part))) return false;
       if (entry.isSymbolicLink()) editConflict(entry.name);
       return entry.isFile();
     })
