@@ -32,6 +32,11 @@ interface Rectangle {
   readonly width: number;
   readonly height: number;
 }
+/** Why the page cannot be mapped now. CSS the adapter cannot map is told; a canvas with no box is an ordinary state. */
+interface Unmapped {
+  readonly error: EgretError;
+  readonly told: boolean;
+}
 interface Pair {
   readonly target: EventTarget;
   readonly type: string;
@@ -93,20 +98,19 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     if (win === undefined || page === undefined || typeof win.getComputedStyle !== 'function')
       throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
     const { width: givenWidth, height: givenHeight } = input;
-    /** The rectangle of the canvas on the page, refused unless one scale and one offset map it. */
-    function profile(): Rectangle {
-      if (
-        typeof surface?.getBoundingClientRect !== 'function' ||
-        surface.ownerDocument !== page ||
-        surface.isConnected !== true
-      )
-        throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+    const refused = (cause?: Error, told = true): Unmapped => ({
+      error: new EgretError('HOVER_INPUT_SURFACE_INVALID', cause === undefined ? {} : { cause }),
+      told
+    });
+    /** The rectangle of the canvas on the page, or why one scale and one offset cannot map it now. */
+    function profile(): Rectangle | Unmapped {
+      if (typeof surface?.getBoundingClientRect !== 'function') throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+      if (surface.ownerDocument !== page || surface.isConnected !== true) return refused(undefined, false);
       let current: Node | null = surface,
         depth = 0;
       // Ordinary ancestors only: a turn, a skew, a mirror or a zoom would need a mapping this adapter does not have.
       while (current !== page) {
-        if (current === null || current.nodeType !== 1 || ++depth > 64)
-          throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+        if (current === null || current.nodeType !== 1 || ++depth > 64) return refused();
         const style = win.getComputedStyle(current as Element),
           read = (name: string): string => style.getPropertyValue(name).trim();
         // Moving and positive scaling keep the canvas an upright rectangle, which the bounding rectangle maps as it is.
@@ -127,11 +131,9 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
           read('perspective') !== 'none' ||
           (scale !== 'none' && !scale.split(/\s+/).every(part => Number(part) > 0))
         )
-          throw new EgretError('HOVER_INPUT_SURFACE_INVALID', {
-            cause: new Error('the canvas or an element around it is rotated, skewed, mirrored or in perspective')
-          });
+          return refused(new Error('the canvas or an element around it is rotated, skewed, mirrored or in perspective'));
         const zoom = read('zoom');
-        if (zoom !== 'normal' && zoom !== '1') throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+        if (zoom !== 'normal' && zoom !== '1') return refused();
         if (current === surface) {
           const edges = [
             'padding-top',
@@ -150,19 +152,23 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
               return value !== '0px' && value !== '0';
             })
           )
-            throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+            return refused();
         }
         current = current.parentNode;
       }
-      return measure();
+      return measure() ?? refused(undefined, false);
     }
-    function measure(): Rectangle {
+    /** The rectangle of the canvas, or nothing while it has no box. */
+    function measure(): Rectangle | undefined {
       const { left, top, width: wide, height: high } = surface.getBoundingClientRect();
-      if (!finite(left) || !finite(top) || !finite(wide) || !finite(high) || wide <= 0 || high <= 0)
-        throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
+      if (!finite(left) || !finite(top) || !finite(wide) || !finite(high) || wide <= 0 || high <= 0) return undefined;
       return { left, top, width: wide, height: high };
     }
-    let bounds = profile();
+    const mapped = (value: Rectangle | Unmapped): value is Rectangle => !('error' in value);
+    // Creation is strict: a page that cannot be mapped now is refused.
+    const first = profile();
+    if (!mapped(first)) throw first.error;
+    let bounds = first;
     if (ownedSurfaces.has(surface)) throw new EgretError('HOVER_INPUT_SURFACE_BUSY');
     ownedSurfaces.add(surface);
     owned = surface;
@@ -202,16 +208,35 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
         return undefined;
       }
     }
+    // While the page cannot be mapped, what was hovered has been left and events are dropped; the listeners stay.
+    let unmapped = false,
+      toldUnmapped = false;
     /** What is hovered is told under the old mapping; the next movement uses the new one. */
     function remap(): void {
       const next = profile();
+      if (!mapped(next)) {
+        if (!unmapped) {
+          unmapped = true;
+          logical(() => input.leaveAll('viewport'));
+        }
+        // CSS that cannot be mapped is told once; a canvas that is not shown is an ordinary state of the page.
+        if (next.told && !toldUnmapped) {
+          toldUnmapped = true;
+          report(next.error);
+        }
+        return;
+      }
       if (input.state !== 'closed') logical(() => input.setViewportRevision(input.viewportRevision + 1));
+      unmapped = false;
+      toldUnmapped = false;
       bounds = next;
     }
-    function current(): Rectangle {
-      // A layout change without a resize or a scroll shows as a rectangle that moved.
-      if (!same(bounds, measure())) remap();
-      return bounds;
+    /** The current mapping; nothing while the page cannot be mapped. */
+    function current(): Rectangle | undefined {
+      // A layout change without a resize or a scroll shows as a rectangle that moved, or one that is gone.
+      const now = measure();
+      if (unmapped || now === undefined || !same(bounds, now)) remap();
+      return unmapped ? undefined : bounds;
     }
     let observed = 0;
     // The platform orders its events; a clock that steps back is not passed on as a refused sample.
@@ -219,6 +244,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
       (observed = Math.max(observed, finite(event.timeStamp) && event.timeStamp > 0 ? event.timeStamp : 0));
     function place(event: MouseEvent): { readonly globalX: number; readonly globalY: number } | undefined {
       const rect = current();
+      if (rect === undefined) return undefined;
       if (!finite(event.clientX) || !finite(event.clientY)) throw new EgretError('HOVER_INPUT_EVENT_INVALID');
       const now = size?.(),
         sized = now !== undefined && finite(now.width) && finite(now.height) && now.width > 0 && now.height > 0;

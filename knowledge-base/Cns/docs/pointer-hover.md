@@ -45,7 +45,7 @@ leave 会说明原因：
 | `contact` | 指针按下了。在画布上松开后它会再次悬停。 |
 | `pointercancel` | 平台取消了该指针 |
 | `owner` | 目标被隐藏、禁用或移除 |
-| `viewport` | 画布在页面上移动或改变了大小 |
+| `viewport` | 画布在页面上移动或改变了大小，或已无法映射 |
 | `blur`、`hidden`、`pagehide` | 窗口或页面离开 |
 | `suspended`、`dispose`、`error` | 输入被暂停或关闭、回调失败，或该指针的命中查询被拒绝 |
 
@@ -71,7 +71,9 @@ leave 会说明原因：
 
 ## 映射、中断与所有权
 
-浏览器适配器接受与触点适配器相同的范围：已连接的画布，祖先没有 zoom，最多只做了平移和正数缩放（旋转、倾斜、镜像和透视会被拒绝），画布没有边框和内边距，且 `object-fit: fill`。CSS 像素按一个比例和一个偏移映射到舞台单位，与设备像素比无关。超出此范围的画布以 `HOVER_INPUT_SURFACE_INVALID` 拒绝。同一画布上的第二个适配器以 `HOVER_INPUT_SURFACE_BUSY` 拒绝。
+浏览器适配器接受与触点适配器相同的范围：已连接的画布，祖先没有 zoom，最多只做了平移和正数缩放（旋转、倾斜、镜像和透视会被拒绝），画布没有边框和内边距，且 `object-fit: fill`。CSS 像素按一个比例和一个偏移映射到舞台单位，与设备像素比无关。创建适配器时，超出此范围的画布以 `HOVER_INPUT_SURFACE_INVALID` 拒绝。同一画布上的第二个适配器以 `HOVER_INPUT_SURFACE_BUSY` 拒绝。
+
+创建之后，无法映射的页面是一种状态而不是故障。画布没有布局框、被移出文档，或处于该范围之外的 CSS 中时，正在悬停的对象以 `viewport` 原因离开，适配器丢弃事件并保留监听器，直到画布重新可以映射；下一次移动、尺寸变化或滚动会重新测量，之后的第一次映射会提升 `viewportRevision`。该范围之外的 CSS 通过 `onError` 只报告一次；画布只是没有显示时不报告。输入本身保持打开，适配器等待期间其 `state` 不变。
 
 画布移动或改变大小时，正在悬停的对象按旧的 `viewportRevision` 离开，下一次移动按新的映射。窗口尺寸变化、滚动和方向变化会立即触发。没有事件的布局变化在下一次指针事件时发现。
 
@@ -92,7 +94,7 @@ Scope 释放和 Engine 关闭会结束输入：正在悬停的对象以 `dispose
 | 检查 | 范围 |
 | --- | --- |
 | [`tests/input/hover-input.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/hover-input.test.mjs)，16 项 | 真实 Engine 上的逻辑输入：路由、原因、滚轮、版本、暂停、重入、失败和释放 |
-| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs)，16 项 | 适配器对照测试自有的页面替身，严格 TypeScript 消费者，以及精确的导出 |
+| [`tests/input/browser-hover.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/browser-hover.test.mjs)，18 项 | 适配器对照测试自有的页面替身，严格 TypeScript 消费者，以及精确的导出 |
 | [`tests/input/input-stage-limits.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/input/input-stage-limits.test.mjs)，5 项 | 真实 Engine 上接近节点预算的指针与悬停输入：被拒绝的命中查询，以及恰好 65,536 个节点的舞台 |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs)，9 个场景 | 无头 Chromium 软件 WebGL2 的真实页面：鼠标、手写笔、触摸和滚轮通过自动化协议注入。其中一个场景检查[列表的按键](ui-controls.md#按键) |
 

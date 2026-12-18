@@ -36,12 +36,21 @@ type BrowserBeginClaim = (
   sample: PointerSample,
   target: PointerNotification['target']
 ) => PointerNotification['target'];
+/**
+ * Who keeps an input suspended: the application through `setInteractive(false)`, the rendering host after a lost
+ * context, and the browser surface while the page cannot be mapped. The input is interactive while none does.
+ */
+type SuspensionHolder = 'application' | 'host' | 'surface';
 interface SurfaceBinding {
   readonly surface: object;
   report(cause: unknown): void;
   onClose(callback: () => void): () => void;
   begin(sample: PointerSample, claimed: () => void): PointerSession | undefined;
   claimBegin(callback: BrowserBeginClaim): () => void;
+  /** Suspends the input for a holder other than the application; its contacts are cancelled with `suspended`. */
+  hold(holder: Exclude<SuspensionHolder, 'application'>): void;
+  /** Gives up that holder's suspension. The input resumes when no holder is left. */
+  release(holder: Exclude<SuspensionHolder, 'application'>): void;
 }
 const bindings = new WeakMap<object, SurfaceBinding>();
 
@@ -106,6 +115,17 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
   let browserClaim: BrowserBeginClaim | undefined;
   let browserBegin: { readonly sample: PointerSample; readonly claimed: () => void } | undefined;
   const eligible = (target: DisplayObject): boolean => acceptsRoutedInput(target, owner, scope, operations, maxNodes);
+  const holders = new Set<SuspensionHolder>();
+  function hold(holder: SuspensionHolder): void {
+    if (router.state === 'closed') return;
+    holders.add(holder);
+    router.setInteractive(false);
+  }
+  function release(...released: SuspensionHolder[]): void {
+    if (router.state === 'closed') return;
+    for (const holder of released) holders.delete(holder);
+    if (holders.size === 0) router.setInteractive(true);
+  }
   function closeNative(): void {
     if (closed) return;
     closed = true;
@@ -253,7 +273,13 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
     releaseCapture: (session: PointerSession) => invoke(() => router.releaseCapture(session)),
     sync: () => invoke(() => router.sync()),
     setViewportRevision: (revision: number) => invoke(() => router.setViewportRevision(revision)),
-    setInteractive: (value: boolean) => invoke(() => router.setInteractive(value)),
+    // The application resumes what it and a lost rendering host suspended, not a page that cannot be mapped.
+    setInteractive: (value: boolean) =>
+      invoke(() => {
+        if (typeof value !== 'boolean') router.setInteractive(value);
+        else if (value) release('application', 'host');
+        else hold('application');
+      }),
     dispose: retire,
     observe: (listener: (notification: PointerNotification) => void) => {
       if (typeof listener !== 'function') throw new EgretError('POINTER_INPUT_OPTIONS_INVALID');
@@ -305,7 +331,9 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
           return () => {
             if (browserClaim === callback) browserClaim = undefined;
           };
-        }
+        },
+        hold: holder => invoke(() => hold(holder)),
+        release: holder => invoke(() => release(holder))
       })
     );
     owner.assertReady();

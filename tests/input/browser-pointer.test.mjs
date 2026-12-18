@@ -288,6 +288,13 @@ function controlledBrowser() {
     css(element, name, value) {
       values.get(element).computedStyle.setProperty(name, value);
     },
+    // Takes the canvas out of the page, or puts it back under its element.
+    detach() {
+      values.get(canvas).parentNode = null;
+    },
+    attach() {
+      values.get(canvas).parentNode = parent;
+    },
     lock() {
       values.get(document).pointerLockElement = canvas;
       emit(document, 'pointerlockchange');
@@ -463,16 +470,138 @@ test('MP browser an ancestor that is only moved or scaled, as centring does, kee
     assert.equal(f.input.state, 'active');
     assert.equal(f.diagnostics.length, 0);
   }));
-test('MP browser unsupported ancestor transform retires input and reports', async () =>
+test('MP browser unsupported ancestor transform suspends, reports once, and resumes when the transform is gone', async () =>
   fixture(f => {
+    const listening = f.browser.active().length;
     f.browser.emit(f.browser.canvas, 'pointerdown');
+    const revision = f.input.viewportRevision;
     // A turn is not an upright rectangle any more.
     f.browser.css(f.browser.parent, 'transform', 'matrix(0, 1, -1, 0, 0, 0)');
     f.browser.emit(f.browser.window, 'pointermove');
-    assert.equal(f.input.state, 'closed');
+    assert.equal(f.input.state, 'suspended');
     assert.equal(f.input.contacts.length, 0);
-    assert.ok(f.diagnostics.length > 0);
-    assert.equal(f.browser.active().length, 0);
+    assert.deepEqual(
+      [f.notifications.at(-1).kind, f.notifications.at(-1).reason, f.notifications.at(-1).contact.viewportRevision],
+      ['cancel', 'viewport', revision]
+    );
+    assert.equal(f.browser.captures.size, 0);
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+    f.browser.emit(f.browser.window, 'resize');
+    assert.equal(f.input.contacts.length, 0);
+    assert.deepEqual(
+      f.diagnostics.map(d => [d.code, d.cause?.code]),
+      [['POINTER_INPUT_HOST_FAILED', 'POINTER_INPUT_SURFACE_INVALID']]
+    );
+    assert.match(f.diagnostics[0].cause.cause.message, /rotates, skews or mirrors/);
+    assert.equal(f.browser.active().length, listening);
+    assert.equal(f.browser.canvas.style.getPropertyValue('touch-action'), 'none');
+    f.browser.css(f.browser.parent, 'transform', 'none');
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 3 });
+    assert.equal(f.input.state, 'active');
+    assert.equal(f.input.viewportRevision, revision + 1);
+    assert.deepEqual(
+      [f.notifications.at(-1).kind, f.notifications.at(-1).contact.viewportRevision],
+      ['begin', revision + 1]
+    );
+    assert.equal(f.input.contacts.length, 1);
+    assert.equal(f.diagnostics.length, 1);
+  }));
+// A page that hides the element around the game, or takes the canvas out, is in an ordinary state: the input waits.
+for (const [name, hide, show, wake] of [
+  ['the window is resized', b => b.rect({ width: 0 }), b => b.rect({ width: 200 }), b => b.emit(b.window, 'resize')],
+  ['something scrolls', b => b.rect({ height: 0 }), b => b.rect({ height: 160 }), b => b.emit(b.window, 'scroll')],
+  [
+    'the visual viewport changes',
+    b => b.rect({ width: Number.NaN }),
+    b => b.rect({ width: 200 }),
+    b => b.emit(b.window.visualViewport, 'resize')
+  ],
+  ['the canvas is taken out of the page', b => b.detach(), b => b.attach(), b => b.emit(b.window, 'resize')]
+])
+  test('MP browser a canvas with no box when ' + name + ' suspends silently and resumes at the next down', async () =>
+    fixture(f => {
+      const listening = f.browser.active().length;
+      f.browser.emit(f.browser.canvas, 'pointerdown');
+      const revision = f.input.viewportRevision;
+      hide(f.browser);
+      wake(f.browser);
+      assert.equal(f.input.state, 'suspended');
+      assert.deepEqual(
+        [f.notifications.at(-1).kind, f.notifications.at(-1).reason],
+        ['cancel', 'viewport']
+      );
+      assert.equal(f.input.contacts.length, 0);
+      assert.equal(f.browser.captures.size, 0);
+      // Downs while it is not shown are dropped, and nothing is told.
+      f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+      wake(f.browser);
+      assert.equal(f.input.contacts.length, 0);
+      assert.equal(f.diagnostics.length, 0);
+      assert.equal(f.browser.active().length, listening);
+      assert.equal(f.browser.canvas.style.getPropertyValue('touch-action'), 'none');
+      show(f.browser);
+      f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 3 });
+      assert.equal(f.input.state, 'active');
+      assert.equal(f.input.contacts.length, 1);
+      assert.equal(f.notifications.at(-1).contact.viewportRevision, revision + 1);
+      assert.equal(f.diagnostics.length, 0);
+    }));
+test('MP browser a contact held while the canvas loses its box is cancelled, and input works when it is back', async () =>
+  fixture(f => {
+    f.browser.emit(f.browser.canvas, 'pointerdown');
+    f.browser.rect({ width: 0, height: 0 });
+    f.browser.emit(f.browser.window, 'pointermove', { clientX: 60 });
+    assert.equal(f.input.state, 'suspended');
+    assert.deepEqual(
+      f.notifications.map(n => n.kind + (n.reason ? '/' + n.reason : '')),
+      ['begin', 'cancel/viewport']
+    );
+    f.browser.emit(f.browser.window, 'pointerup', { buttons: 0 });
+    assert.equal(f.notifications.length, 2);
+    f.browser.rect({ width: 200, height: 160 });
+    f.browser.emit(f.browser.window, 'resize');
+    assert.equal(f.input.state, 'active');
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+    f.browser.emit(f.browser.window, 'pointerup', { pointerId: 2, buttons: 0 });
+    assert.deepEqual(
+      f.notifications.slice(2).map(n => n.kind),
+      ['begin', 'end']
+    );
+    assert.equal(f.diagnostics.length, 0);
+  }));
+test('MP browser each holder resumes only what it suspended', async () =>
+  fixture(f => {
+    // The application's own suspension outlasts a page that is hidden and shown again.
+    f.input.setInteractive(false);
+    f.browser.rect({ width: 0 });
+    f.browser.emit(f.browser.window, 'resize');
+    f.browser.rect({ width: 200 });
+    f.browser.emit(f.browser.window, 'resize');
+    assert.equal(f.input.state, 'suspended');
+    f.input.setInteractive(true);
+    assert.equal(f.input.state, 'active');
+    // The application cannot resume a page that cannot be mapped; the page resumes when it can.
+    f.browser.rect({ width: 0 });
+    f.browser.emit(f.browser.window, 'resize');
+    f.input.setInteractive(true);
+    assert.equal(f.input.state, 'suspended');
+    f.browser.emit(f.browser.canvas, 'pointerdown');
+    assert.equal(f.input.contacts.length, 0);
+    f.browser.rect({ width: 200 });
+    f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 2 });
+    assert.equal(f.input.state, 'active');
+    assert.equal(f.input.contacts.length, 1);
+    // A lost context is resumed by the application, as before, but not while the page is unmapped.
+    f.browser.emit(f.browser.canvas, 'webglcontextlost');
+    assert.equal(f.notifications.at(-1).reason, 'suspended');
+    f.browser.rect({ width: 0 });
+    f.browser.emit(f.browser.window, 'resize');
+    f.input.setInteractive(true);
+    assert.equal(f.input.state, 'suspended');
+    f.browser.rect({ width: 200 });
+    f.browser.emit(f.browser.window, 'resize');
+    assert.equal(f.input.state, 'active');
+    assert.equal(f.diagnostics.length, 0);
   }));
 test('MP browser owner closure releases captures and restores exact touch-action priority', async () =>
   fixture(f => {

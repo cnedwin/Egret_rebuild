@@ -18,6 +18,11 @@ interface Rectangle {
   readonly width: number;
   readonly height: number;
 }
+/** Why the page cannot be mapped now. CSS the adapter cannot map is told; a canvas with no box is an ordinary state. */
+interface Unmapped {
+  readonly error: EgretError;
+  readonly told: boolean;
+}
 interface Pair {
   readonly target: EventTarget;
   readonly type: string;
@@ -52,6 +57,14 @@ export function claimBrowserPointerBegin(
 }
 export function wasBrowserPointerDownClaimed(event: PointerEvent): boolean {
   return claimedDowns.has(event);
+}
+/**
+ * Private host readiness for the browser game: a lost WebGL context suspends the input for its host, and the
+ * game gives that suspension up once it has drawn a frame on the restored context. A suspension of the
+ * application or of the page stays. A closed input is left as it is.
+ */
+export function releaseBrowserPointerHost(input: PointerInput): void {
+  if (input.state !== 'closed') bindPointerSurface(input).release('host');
 }
 export type { PointerCancelReason, PointerSample, PointerSession } from '#egret-pointer-input';
 
@@ -220,8 +233,10 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       return value.trim();
     }
     // A refusal says which rule of the page's layout was broken, since the code alone cannot.
-    const refused = (why: string): EgretError =>
-      new EgretError('POINTER_INPUT_SURFACE_INVALID', { cause: new Error(why) });
+    const refused = (why: string, told = true): Unmapped => ({
+      error: new EgretError('POINTER_INPUT_SURFACE_INVALID', { cause: new Error(why) }),
+      told
+    });
     /**
      * Whether a computed `transform` keeps the element an upright rectangle: none, or a matrix that only moves and
      * scales it by positive amounts. The bounding rectangle then still maps the pointer straight onto the canvas.
@@ -233,14 +248,15 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       const m = match[1]!.split(',').map(Number);
       return m.length === 6 && m.every(Number.isFinite) && m[0]! > 0 && m[3]! > 0 && m[1] === 0 && m[2] === 0;
     }
-    function profile(): Rectangle {
+    /** The rectangle of the canvas on the page, or why the page cannot be mapped now. */
+    function profile(): Rectangle | Unmapped {
       dom(canvasBrand, surface);
       if (
         dom(ownerDocument, surface) !== document ||
         dom(defaultView, document) !== win ||
         dom(connected, surface) !== true
       )
-        throw refused('the canvas is not in this page: add it to the document before starting input');
+        return refused('the canvas is not in this page: add it to the document before starting input', false);
       let current: unknown = surface;
       const seen = new Set<unknown>();
       // Ordinary ancestors only: shadow roots and anything that turns, skews or mirrors the canvas are refused.
@@ -252,24 +268,24 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
           seen.size >= 64 ||
           dom(nodeType, current) !== 1
         )
-          throw refused(
+          return refused(
             'the canvas must be inside ordinary elements of the page, at most 64 deep and not in a shadow root'
           );
         seen.add(current);
         const style = dom(computedStyle as Operation, win, [current]);
         const where = current === surface ? 'the canvas' : 'an element around the canvas';
         if (!upright(css(style, 'transform')))
-          throw refused(
+          return refused(
             where +
               ' has a CSS transform that rotates, skews or mirrors it; only moving and positive scaling are supported'
           );
-        if (css(style, 'rotate') !== 'none') throw refused(where + ' has a CSS rotate');
-        if (css(style, 'perspective') !== 'none') throw refused(where + ' has a CSS perspective');
+        if (css(style, 'rotate') !== 'none') return refused(where + ' has a CSS rotate');
+        if (css(style, 'perspective') !== 'none') return refused(where + ' has a CSS perspective');
         const scale = css(style, 'scale');
         if (scale !== 'none' && !scale.split(/\s+/).every(part => Number(part) > 0))
-          throw refused(where + ' has a CSS scale that is not positive');
+          return refused(where + ' has a CSS scale that is not positive');
         const zoom = css(style, 'zoom');
-        if (zoom !== 'normal' && zoom !== '1') throw refused(where + ' has a CSS zoom other than 1');
+        if (zoom !== 'normal' && zoom !== '1') return refused(where + ' has a CSS zoom other than 1');
         if (current === surface) {
           const edges = [
             'padding-top',
@@ -281,14 +297,14 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
             'border-bottom-width',
             'border-left-width'
           ];
-          if (css(style, 'object-fit') !== 'fill') throw refused('the canvas has a CSS object-fit other than fill');
+          if (css(style, 'object-fit') !== 'fill') return refused('the canvas has a CSS object-fit other than fill');
           if (
             edges.some(name => {
               const value = css(style, name);
               return value !== '0px' && value !== '0';
             })
           )
-            throw refused('the canvas has a CSS border or padding; put them on an element around it instead');
+            return refused('the canvas has a CSS border or padding; put them on an element around it instead');
         }
         current = dom(parentNode, current);
       }
@@ -298,10 +314,17 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         width = dom(rectWidth, value),
         height = dom(rectHeight, value);
       if (!finite(left) || !finite(top) || !finite(width) || !finite(height) || width <= 0 || height <= 0)
-        throw refused('the canvas has no size on the page: give it or the element around it a width and a height');
+        return refused(
+          'the canvas has no size on the page: give it or the element around it a width and a height',
+          false
+        );
       return { left, top, width, height };
     }
-    let bounds = profile();
+    const mapped = (value: Rectangle | Unmapped): value is Rectangle => !('error' in value);
+    // Creation is strict: a page that cannot be mapped now is refused, with the rule it broke.
+    const first = profile();
+    if (!mapped(first)) throw first.error;
+    let bounds = first;
     if (ownedSurfaces.has(surface)) throw new EgretError('POINTER_INPUT_SURFACE_BUSY');
     ownedSurfaces.add(surface);
     ownedSurface = surface;
@@ -369,14 +392,38 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
     function cancel(reason: PointerCancelReason): void {
       logical(() => input.cancelAll(reason));
     }
-    function refresh(force: boolean): Rectangle {
+    // While the page cannot be mapped, the surface holds the input suspended; CSS it cannot map is told once.
+    let unmapped = false,
+      toldUnmapped = false;
+    /** The input is suspended until the page can be mapped again; its listeners and touch-action stay. */
+    function suspend(reason: Unmapped): undefined {
+      if (!unmapped) cancel('viewport');
+      if (reason.told && !toldUnmapped) {
+        toldUnmapped = true;
+        diagnose(reason.error);
+      }
+      if (!unmapped) {
+        unmapped = true;
+        logical(() => bridge.hold('surface'));
+      }
+      return undefined;
+    }
+    /** The current mapping, measured anew; nothing while the page cannot be mapped. */
+    function refresh(force: boolean): Rectangle | undefined {
       const next = profile();
-      if (force || !sameRectangle(bounds, next)) {
+      if (!mapped(next)) return suspend(next);
+      if (unmapped || force || !sameRectangle(bounds, next)) {
         // Cancellation uses the old revision; only fresh downs use the new mapping.
         cancel('viewport');
         assertOpen();
         // A terminal observer may itself commit another CSS layout change.
         const committed = profile();
+        if (!mapped(committed)) return suspend(committed);
+        if (unmapped) {
+          unmapped = false;
+          toldUnmapped = false;
+          logical(() => bridge.release('surface'));
+        }
         logical(() => input.setViewportRevision(input.viewportRevision + 1));
         bounds = committed;
       }
@@ -463,6 +510,8 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       const identity = identify(event);
       if (identity === undefined || (kind !== 'down' && !sessions.has(identity.id))) return;
       const rect = refresh(false);
+      // A page that cannot be mapped drops the event; the contacts it held were cancelled with `viewport`.
+      if (rect === undefined) return;
       if (kind === 'down') {
         if (sessions.has(identity.id) || input.state !== 'active' || dom(visibility, document) !== 'visible') return;
         const values = update(event, rect);
@@ -564,8 +613,9 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         refresh(true);
       });
     }
-    // Restoration is intentionally application-owned: host readiness must precede resume.
-    listen(surface as EventTarget, 'webglcontextlost', false, () => logical(() => input.setInteractive(false)));
+    // A lost context suspends the input for its host. The application's `setInteractive(true)`, or the browser
+    // game once it has drawn on the restored context, gives that up: host readiness must precede resume.
+    listen(surface as EventTarget, 'webglcontextlost', false, () => logical(() => bridge.hold('host')));
     return input;
   } catch (cause) {
     cleanup();
