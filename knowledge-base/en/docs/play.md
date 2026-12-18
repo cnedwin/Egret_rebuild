@@ -304,7 +304,7 @@ During initial setup or restart, `game.dispose()` closes the game even if an app
 
 ## Pictures
 
-`await game.image(url, { x, y, width, height, smooth, layer })` reads a picture and places its middle at `x`, `y` on the world layer by default. PNG retains strict validation. JPEG, WebP, GIF and AVIF use the browser decoder when the browser supports them. The encoded bytes select the decoder. Each game admits up to four simultaneous image loads, with an 8 MiB encoded limit per image. Disposing the game aborts pending fetches and releases any decoded result returned after cancellation.
+`await game.image(url, { x, y, width, height, smooth, layer })` reads a picture and places its middle at `x`, `y` on the world layer by default. PNG retains strict validation. JPEG, WebP, GIF and AVIF use the browser decoder when the browser supports them. The encoded bytes select the decoder. Each game admits up to four simultaneous image loads, with an 8 MiB encoded limit per image. Disposing the game aborts pending fetches and releases any decoded result returned after cancellation. The sprite lets go of the picture's texture when it ends: when `game.remove` takes it or a sprite that holds it, when that sprite is disposed, when the round restarts and when the game ends. A picture that is still shown keeps it, and the same address asked for again is the same texture.
 
 Give only `width` or `height` to preserve the picture's shape, or omit both to use its original size. The default uses [smaller copies](shared-render-profile-contract.md) when scaling down. Set `smooth: false` for sharp pixel art. Repeated loads of the same address share a texture while it is leased.
 

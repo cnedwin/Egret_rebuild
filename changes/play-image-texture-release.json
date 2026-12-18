@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A Play picture lets go of its texture with the sprite that holds it",
+    "body": "The sprite that `game.image` gives let go of its picture's texture only when `game.remove` took that sprite itself. A picture inside another sprite that was removed or disposed, and a picture inside a sprite of the round that `game.restart` ended, kept its texture until the game ended, so a game that rebuilt its scenes this way held every picture it had shown. The sprite now lets go of the texture when it ends, however it ends. See [Play](docs/play.md)."
+  },
+  "zh": {
+    "title": "Play 图片随包含它的精灵一起释放纹理",
+    "body": "`game.image` 返回的精灵此前只有在 `game.remove` 移除该精灵本身时才释放图片的纹理。位于另一个被移除或被销毁的精灵中的图片，以及位于被 `game.restart` 结束的本局精灵中的图片，会一直持有纹理直到游戏结束，因此以这种方式重建场景的游戏会持有它显示过的每张图片。现在无论精灵以何种方式结束，都会在结束时释放纹理。详见 [Play](docs/play.md)。"
+  }
+}

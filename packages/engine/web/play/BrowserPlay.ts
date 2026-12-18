@@ -837,6 +837,25 @@ const PIECES = 256;
 // Where the pointer of each game of `play` last went down, on its stage.
 const pressOrigins = new WeakMap<PlayGame, () => { readonly x: number; readonly y: number }>();
 const readySessions = new WeakMap<PlayGame, () => boolean>();
+/**
+ * The sprite `game.image` gives. Its picture's texture is let go when the sprite ends, however it ends: removed itself,
+ * with a sprite that holds it, with the round or with the game. The picture ends first.
+ */
+class PlayImage extends Sprite {
+  readonly #release: () => void;
+  public constructor(release: () => void) {
+    super();
+    this.#release = release;
+  }
+  public override dispose(): void {
+    if (this.isDisposed) return;
+    try {
+      super.dispose();
+    } finally {
+      if (this.isDisposed) this.#release();
+    }
+  }
+}
 
 /** Internal companion admission. A setup or restart remains pending through arrange and cleanup. */
 export function playSetupReady(game: PlayGame): boolean {
@@ -2696,13 +2715,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         lease.release();
         throw invalid('the layer stopped accepting this image while it loaded');
       }
-      const holder = scope.use(new Sprite());
+      const holder = scope.use(new PlayImage(() => lease.release()));
       let picture: Bitmap;
       try {
         picture = scope.use(new Bitmap(lease));
       } catch (cause) {
         holder.dispose();
-        lease.release();
         throw cause;
       }
       // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.

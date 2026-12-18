@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/web/play-image-lease.test.mjs",
+      "originRole": "First-party UNIT regression for when the sprite of game.image lets go of its texture: removed itself, with a removed or disposed sprite that holds it, and with a restarted round, on a Play session over a genuine createBrowserGame with test-owned GL ports, a local server and a page stand-in; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
