@@ -155,3 +155,25 @@ test('EW03 a game makes another beside it from its own engine copy', async () =>
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// Break caught: `new` from a game's engine copy making a game inside that copy, or refusing a folder beside the copy
+// whose name merely begins with `vendor`.
+test('EW05 a game made from an engine copy goes anywhere but inside that copy', async () => {
+  const root = temporary();
+  try {
+    assert.equal((await newGame(['First'], root)).code, 0);
+    const first = path.join(root, 'First');
+    for (const inside of ['vendor', 'vendor/Inner', 'vendor/egret/Inner']) {
+      const refused = node(first, 'vendor/egret.mjs', 'new', inside);
+      assert.equal(refused.status, 2, inside + ': ' + refused.stdout + refused.stderr);
+      assert.match(refused.stdout, /The new game goes outside this engine copy/, inside);
+    }
+    assert.ok(!fs.existsSync(path.join(first, 'vendor', 'Inner')), 'nothing is written inside the copy');
+    assert.ok(!fs.existsSync(path.join(first, 'vendor', 'egret', 'Inner')), 'nothing is written inside the copy');
+    const beside = node(first, 'vendor/egret.mjs', 'new', 'vendored-games/Third');
+    assert.equal(beside.status, 0, beside.stdout + beside.stderr);
+    assert.ok(fs.existsSync(path.join(first, 'vendored-games', 'Third', 'vendor', 'egret-copy.json')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

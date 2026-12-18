@@ -310,7 +310,10 @@ export async function newGame(args, cwd = process.cwd()) {
         code: 1,
         text: `This engine copy has no ${missing.join(', ')}: make the game from an engine checkout.\n`
       };
-    if (path.resolve(folder).startsWith(path.resolve(source, '..') + path.sep + 'vendor'))
+    // Inside the copy is the copy itself or a path below it; a folder beside it whose name merely begins as the copy's
+    // (vendor-tools/, vendored/) is outside.
+    const within = path.relative(source, folder);
+    if (within === '' || (within !== '..' && !within.startsWith('..' + path.sep) && !path.isAbsolute(within)))
       return { code: 2, text: 'The new game goes outside this engine copy.\n' };
   }
   // The files of this engine copy that the new game takes. This file goes into every engine copy, which carries a fixed
