@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/web/play-sfx-loop-unit.test.mjs",
+      "originRole": "First-party UNIT regression for a loop of a Play effect asked for before define has made it: it starts when the effect is made, with its current volume, pitch and pan, held while paused, and never after a stop or a restart; uses the built playAudio module with a test-owned mixer and a genuine Engine scope; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
