@@ -494,14 +494,7 @@ function clipOf(raw, path, indices, slots, budget) {
     if (track.colorFrame !== undefined) {
       result.alpha = timeline(track.colorFrame, key + '.colorFrame', span, budget, ['value', 'color'], alphaOnly);
       if (hasTintInFrames(track.colorFrame))
-        result.color = timeline(
-          track.colorFrame,
-          key + '.colorFrame',
-          span,
-          budget,
-          ['value', 'color'],
-          colorVector
-        );
+        result.color = timeline(track.colorFrame, key + '.colorFrame', span, budget, ['value', 'color'], colorVector);
     }
     if (Object.keys(result).length === 1) failure(key, 'missing slot keys');
     slotTracks.push(result);

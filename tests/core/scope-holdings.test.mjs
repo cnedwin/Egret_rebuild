@@ -411,7 +411,11 @@ test('SH15 while a scope closes, size counts the values it has still to clean, t
 // `endAll` ends every value made, where the way is one act (a container disposed, a manager closed). `alsoEnds`
 // counts the prepared values that the way ends as well.
 const GIVEN_KINDS = [
-  { kind: 'Sprite', make: ({ scope }) => scope.use(new Sprite()), ways: { dispose: { end: value => value.dispose() } } },
+  {
+    kind: 'Sprite',
+    make: ({ scope }) => scope.use(new Sprite()),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
   { kind: 'Shape', make: ({ scope }) => scope.use(new Shape()), ways: { dispose: { end: value => value.dispose() } } },
   {
     kind: 'DisplayObjectContainer',
@@ -446,7 +450,9 @@ const GIVEN_KINDS = [
     kind: 'NineSliceBitmap',
     prepare: async ({ scope, acquire }) => ({ lease: scope.use(await acquire()) }),
     make: ({ scope, lease }) =>
-      scope.use(new NineSliceBitmap(lease, { width: 12, height: 16, insets: { left: 2, top: 2, right: 2, bottom: 2 } })),
+      scope.use(
+        new NineSliceBitmap(lease, { width: 12, height: 16, insets: { left: 2, top: 2, right: 2, bottom: 2 } })
+      ),
     ways: { dispose: { end: value => value.dispose() } }
   },
   {
@@ -518,7 +524,10 @@ const LEAVES_WHEN_IT_ENDS = {
         },
         end: value => value.stop()
       },
-      'it completes': { start: value => value.start(), settle: ({ clock }) => assert.deepEqual(clock.advance(0.5), []) },
+      'it completes': {
+        start: value => value.start(),
+        settle: ({ clock }) => assert.deepEqual(clock.advance(0.5), [])
+      },
       'its update fails': {
         options: {
           onUpdate() {
@@ -545,7 +554,10 @@ const LEAVES_WHEN_IT_ENDS = {
     ways: {
       'stop while it runs': { start: value => value.start(), end: value => value.stop() },
       'reset while it runs': { start: value => value.start(), end: value => value.reset() },
-      'it completes': { start: value => value.start(), settle: ({ clock }) => assert.deepEqual(clock.advance(0.5), []) },
+      'it completes': {
+        start: value => value.start(),
+        settle: ({ clock }) => assert.deepEqual(clock.advance(0.5), [])
+      },
       'it is restarted, then completes': {
         start: value => value.start().stop().start(),
         settle: ({ clock }) => assert.deepEqual(clock.advance(0.5), [])
@@ -560,11 +572,7 @@ const LEAVES_WHEN_IT_ENDS = {
     }
   },
   'engine/time/motion#animate': {
-    make: ({ engine, scope }) =>
-      animate(engine, scope, { x: 0 })
-        .to({ x: 1 }, 0.125)
-        .wait(0.125)
-        .to({ x: 0 }, 0.125),
+    make: ({ engine, scope }) => animate(engine, scope, { x: 0 }).to({ x: 1 }, 0.125).wait(0.125).to({ x: 0 }, 0.125),
     ways: {
       'stop while it runs': { start: value => value.start(), end: value => value.stop() },
       'stop while it is paused': {
@@ -607,12 +615,18 @@ const LEAVES_WHEN_IT_ENDS = {
 const ENDS_ONLY_WITH_ITS_SCOPE = {
   'engine/ui/textEditorTypes#UiTextEditor.prepare':
     'a leaf callback the UI calls with its own context; the editor registers through createUiTextEditor (list 3)',
-  'engine/ui/types#UiLeafContent.prepare': 'a callback the application writes; it receives a scope and is not a factory',
-  'engine/ui/types#UiLeafContent.onAttach': 'a callback the application writes; it receives a scope and is not a factory',
-  'engine/ui/types#VirtualDataSource.bind': 'a callback the application writes; it receives a scope and is not a factory',
-  'engine/web/play/BrowserPlay#PlayOptions.setup': 'a callback the application writes; it receives the game and its scope',
-  'engine/web/play/BrowserPlay#PlayOptions.update': 'a callback the application writes; it receives the game and its scope',
-  'engine/web/play/BrowserPlay#PlayOptions.arrange': 'a callback the application writes; it receives the game and its scope',
+  'engine/ui/types#UiLeafContent.prepare':
+    'a callback the application writes; it receives a scope and is not a factory',
+  'engine/ui/types#UiLeafContent.onAttach':
+    'a callback the application writes; it receives a scope and is not a factory',
+  'engine/ui/types#VirtualDataSource.bind':
+    'a callback the application writes; it receives a scope and is not a factory',
+  'engine/web/play/BrowserPlay#PlayOptions.setup':
+    'a callback the application writes; it receives the game and its scope',
+  'engine/web/play/BrowserPlay#PlayOptions.update':
+    'a callback the application writes; it receives the game and its scope',
+  'engine/web/play/BrowserPlay#PlayOptions.arrange':
+    'a callback the application writes; it receives the game and its scope',
   'engine/web/world3d/BrowserPlay3D#Play3DAttachedOptions.world':
     'a callback the application writes; it receives the game and its scope',
   'runtime/ui/displayCommit#UiDisplayOperations.validateContent': 'reads the owner of the content and registers nothing'
@@ -675,7 +689,10 @@ const PENDING_MIGRATION = {
     file: 'packages/engine/src/input/keyboardInput.ts',
     retire: 'retire'
   },
-  'engine/input/pointerInput#createPointerInput': { file: 'packages/engine/src/input/pointerInput.ts', retire: 'retire' },
+  'engine/input/pointerInput#createPointerInput': {
+    file: 'packages/engine/src/input/pointerInput.ts',
+    retire: 'retire'
+  },
   'engine/web/gestures#createDragAndDrop': {
     file: 'packages/engine/src/input/gameDragDrop.ts',
     retire: 'the drag-and-drop dispose (registered in createDragAndDrop)'
@@ -948,7 +965,13 @@ function scopeTakers() {
   const load = (pkg, file) => {
     let entry = files.get(file);
     if (entry === undefined) {
-      entry = { pkg, file, text: withoutComments(fs.readFileSync(file, 'utf8')), requested: new Set(), local: new Set() };
+      entry = {
+        pkg,
+        file,
+        text: withoutComments(fs.readFileSync(file, 'utf8')),
+        requested: new Set(),
+        local: new Set()
+      };
       files.set(file, entry);
     }
     return entry;

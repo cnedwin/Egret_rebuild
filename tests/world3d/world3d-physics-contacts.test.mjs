@@ -432,7 +432,12 @@ test('whatever listeners do at random, each pair is told to begin and to end in 
     let stepping = false;
     const make = options => bodies.push(world.createBody(options));
     make({ shape: { type: 'plane' }, position: [0, -12, 0], userData: 'plane' });
-    make({ type: 'static', shape: { type: 'box', halfExtents: [5, 0.5, 5] }, position: [0, -0.5, 0], userData: 'ground' });
+    make({
+      type: 'static',
+      shape: { type: 'box', halfExtents: [5, 0.5, 5] },
+      position: [0, -0.5, 0],
+      userData: 'ground'
+    });
     make({
       type: 'static',
       shape: { type: 'box', halfExtents: [1.5, 1, 1.5] },

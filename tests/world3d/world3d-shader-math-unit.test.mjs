@@ -49,7 +49,10 @@ test('SM01 the instance normal matrix agrees with mat3NormalFromMat4', () => {
     );
   }
   // A zero determinant gives a zero matrix, as on the CPU.
-  assert.deepEqual(INSTANCE_NORMAL_3D.evaluate([...MATRICES['collapsed (zero determinant)']]).map(Math.abs), new Array(9).fill(0));
+  assert.deepEqual(
+    INSTANCE_NORMAL_3D.evaluate([...MATRICES['collapsed (zero determinant)']]).map(Math.abs),
+    new Array(9).fill(0)
+  );
 });
 
 test('SM02 both definitions are one function of let bindings and one return', () => {

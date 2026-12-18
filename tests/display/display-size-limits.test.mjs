@@ -98,7 +98,9 @@ test('DS03 a mesh of the triangles one frame takes and a rectangle beside it hav
         value.dispose();
       }
     });
-    const lease = scope.use(await engine.assets.acquire(egret.createAssetRef(TEXTURES, 'one'), { signal: scope.signal }));
+    const lease = scope.use(
+      await engine.assets.acquire(egret.createAssetRef(TEXTURES, 'one'), { signal: scope.signal })
+    );
     const group = engine.stage.addChild(scope.use(new egret.Sprite()));
     group.graphics.beginFill(1).drawRect(0, 0, 10, 20).endFill();
     group.addChild(scope.use(new egret.Mesh2D(lease, repeatedTriangle(65536))));

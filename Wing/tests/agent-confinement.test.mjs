@@ -111,7 +111,10 @@ test('a Claude Code session that writes has the file tools of its folder and of 
   const inside = path.join(dir, 'assets-style.png');
   fs.writeFileSync(outside, 'picture');
   fs.writeFileSync(inside, 'picture');
-  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, { write: true, images: [outside, inside] });
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, {
+    write: true,
+    images: [outside, inside]
+  });
   assert.equal(answer.ok, true, answer.error);
   const [call] = claude.calls();
   const { args, settings } = apart(call.args);

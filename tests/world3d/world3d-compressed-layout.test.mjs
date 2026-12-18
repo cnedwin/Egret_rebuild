@@ -55,8 +55,15 @@ async function render(t, { source, cube }) {
     camera.setPosition(0, 0, 4).lookAt(0, 0, 0);
     root.addChild(camera);
     const options = { mipmaps: source.levels.length > 1, colorSpace: 'linear' };
-    if (cube) root.background = new CubeTexture3D(Array.from({ length: 6 }, () => source), options);
-    else root.addChild(new Mesh3D(createBoxGeometry3D({}), createUnlitMaterial3D({ map: new Texture3D(source, options) })));
+    if (cube)
+      root.background = new CubeTexture3D(
+        Array.from({ length: 6 }, () => source),
+        options
+      );
+    else
+      root.addChild(
+        new Mesh3D(createBoxGeometry3D({}), createUnlitMaterial3D({ map: new Texture3D(source, options) }))
+      );
     assert.equal(renderer.render(root, camera), true, name);
     sides[name] = recorder.take();
   }
@@ -96,6 +103,9 @@ for (const item of CASES) {
         `webgpu level ${copy.mipLevel} layer ${copy.layer}`
       );
     }
-    assert.deepEqual([...new Set(copies.map(copy => copy.layer))].sort(), Array.from({ length: faces }, (_, i) => i));
+    assert.deepEqual(
+      [...new Set(copies.map(copy => copy.layer))].sort(),
+      Array.from({ length: faces }, (_, i) => i)
+    );
   });
 }

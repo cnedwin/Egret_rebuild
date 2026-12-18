@@ -125,8 +125,15 @@ test('UNIT PT02 a button removed in an update under a finger lets its key go whe
     undefined
   );
   assert.deepEqual(told(), [['letGo', 'space']]);
-  assert.equal(outcome(() => touch.move(finger(1, ELSEWHERE))), undefined);
-  assert.equal(outcome(() => touch.end(finger(1, A))), false, 'the lift of that finger has no control left');
+  assert.equal(
+    outcome(() => touch.move(finger(1, ELSEWHERE))),
+    undefined
+  );
+  assert.equal(
+    outcome(() => touch.end(finger(1, A))),
+    false,
+    'the lift of that finger has no control left'
+  );
   assert.deepEqual(told(), []);
   assert.equal(touch.end(finger(2, B)), true);
   assert.deepEqual(told(), [['letGo', 'z']]);
@@ -147,8 +154,14 @@ test('UNIT PT03 a fixed stick removed in an update under a finger comes back whe
     undefined
   );
   assert.deepEqual(told(), [['stick', 0, 0]]);
-  assert.equal(outcome(() => touch.move(finger(1, { x: 120, y: 140 }))), undefined);
-  assert.equal(outcome(() => touch.end(finger(1, PUSHED))), false);
+  assert.equal(
+    outcome(() => touch.move(finger(1, { x: 120, y: 140 }))),
+    undefined
+  );
+  assert.equal(
+    outcome(() => touch.end(finger(1, PUSHED))),
+    false
+  );
   assert.deepEqual(told(), []);
 });
 
@@ -173,7 +186,11 @@ test('UNIT PT04 removed by game.remove between two steps, a held control lets go
     ['letGo', 'space'],
     ['stick', 0, 0]
   ]);
-  for (const id of [1, 2, 3, 4]) assert.equal(outcome(() => touch.end(finger(id, ELSEWHERE))), false);
+  for (const id of [1, 2, 3, 4])
+    assert.equal(
+      outcome(() => touch.end(finger(id, ELSEWHERE))),
+      false
+    );
   assert.deepEqual(told(), []);
 });
 
@@ -184,7 +201,11 @@ test('UNIT PT05 ended between two steps, a held control lets go at the next lift
     touch.claim(finger(1, A));
     told();
     a.dispose();
-    assert.equal(outcome(() => touch.end(finger(1, A))), true, 'the lift is still the control finger');
+    assert.equal(
+      outcome(() => touch.end(finger(1, A))),
+      true,
+      'the lift is still the control finger'
+    );
     assert.deepEqual(told(), [['letGo', 'space']]);
   }
   {
@@ -194,9 +215,15 @@ test('UNIT PT05 ended between two steps, a held control lets go at the next lift
     touch.move(finger(1, PUSHED));
     told();
     stick.dispose();
-    assert.equal(outcome(() => touch.move(finger(1, { x: 115, y: 130 }))), undefined);
+    assert.equal(
+      outcome(() => touch.move(finger(1, { x: 115, y: 130 }))),
+      undefined
+    );
     assert.deepEqual(told(), [['stick', 0, 0]]);
-    assert.equal(outcome(() => touch.end(finger(1, PUSHED))), false);
+    assert.equal(
+      outcome(() => touch.end(finger(1, PUSHED))),
+      false
+    );
     assert.deepEqual(told(), []);
   }
   {
@@ -205,10 +232,20 @@ test('UNIT PT05 ended between two steps, a held control lets go at the next lift
     touch.claim(finger(1, A));
     told();
     a.dispose();
-    assert.equal(outcome(() => touch.claim(finger(2, ELSEWHERE))), false);
+    assert.equal(
+      outcome(() => touch.claim(finger(2, ELSEWHERE))),
+      false
+    );
     assert.deepEqual(told(), [['letGo', 'space']]);
-    assert.equal(outcome(() => touch.claim(finger(3, A))), false, 'a fresh finger on the ended button takes nothing');
-    assert.equal(outcome(() => touch.end(finger(1, A))), false);
+    assert.equal(
+      outcome(() => touch.claim(finger(3, A))),
+      false,
+      'a fresh finger on the ended button takes nothing'
+    );
+    assert.equal(
+      outcome(() => touch.end(finger(1, A))),
+      false
+    );
     assert.deepEqual(told(), []);
   }
 });
@@ -244,9 +281,18 @@ test('UNIT PT07 only the knob of a held stick removed lets the stick go, and a f
     undefined
   );
   assert.deepEqual(told(), [['stick', 0, 0]]);
-  assert.equal(outcome(() => touch.move(finger(1, { x: 120, y: 140 }))), undefined);
-  assert.equal(outcome(() => touch.end(finger(1, PUSHED))), false);
-  assert.equal(outcome(() => touch.claim(finger(2, STICK))), false);
+  assert.equal(
+    outcome(() => touch.move(finger(1, { x: 120, y: 140 }))),
+    undefined
+  );
+  assert.equal(
+    outcome(() => touch.end(finger(1, PUSHED))),
+    false
+  );
+  assert.equal(
+    outcome(() => touch.claim(finger(2, STICK))),
+    false
+  );
   assert.deepEqual(told(), []);
 });
 

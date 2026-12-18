@@ -140,14 +140,14 @@ function source(e: ShaderExpr3D, language: 'glsl' | 'wgsl'): string {
     case 'cross':
       return n.op + '(' + source(n.a, language) + ', ' + source(n.b, language) + ')';
     case 'mat3':
-      return (
-        (language === 'glsl' ? 'mat3(' : 'mat3x3f(') + n.columns.map(c => source(c, language)).join(', ') + ')'
-      );
+      return (language === 'glsl' ? 'mat3(' : 'mat3x3f(') + n.columns.map(c => source(c, language)).join(', ') + ')';
     case 'selectZero': {
       const test = source(n.test, language) + ' == 0.0',
         zero = source(n.zero, language),
         other = source(n.other, language);
-      return language === 'glsl' ? '(' + test + ' ? ' + zero + ' : ' + other + ')' : 'select(' + other + ', ' + zero + ', ' + test + ')';
+      return language === 'glsl'
+        ? '(' + test + ' ? ' + zero + ' : ' + other + ')'
+        : 'select(' + other + ', ' + zero + ', ' + test + ')';
     }
     default:
       return '(' + source(n.a, language) + ' ' + n.op + ' ' + source(n.b, language) + ')';
@@ -240,7 +240,9 @@ export function shaderFunction3D(
     '(' +
     params.map(([param, type]) => GLSL[type] + ' ' + param).join(', ') +
     ') {\n' +
-    lets.map(item => '    ' + GLSL[item.value.type] + ' ' + item.name + ' = ' + source(item.value, 'glsl') + ';\n').join('') +
+    lets
+      .map(item => '    ' + GLSL[item.value.type] + ' ' + item.name + ' = ' + source(item.value, 'glsl') + ';\n')
+      .join('') +
     '    return ' +
     source(result, 'glsl') +
     ';\n}';
@@ -265,7 +267,10 @@ export function shaderFunction3D(
       const scope = new Map<string, ShaderValue3D>();
       params.forEach(([param, type], i) => {
         const given = values[i]!;
-        if ((typeof given === 'number' ? 1 : given.length) !== SIZE[type] || (type === 'float') !== (typeof given === 'number'))
+        if (
+          (typeof given === 'number' ? 1 : given.length) !== SIZE[type] ||
+          (type === 'float') !== (typeof given === 'number')
+        )
           invalid(name + ' argument ' + param + ' is not a ' + type);
         scope.set(param, typeof given === 'number' ? given : [...given]);
       });

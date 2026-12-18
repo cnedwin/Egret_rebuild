@@ -106,10 +106,7 @@ test('LIMIT pointer a released contact whose pick is refused ends alone with err
       input.contacts.map(contact => contact.session),
       [held]
     );
-    assert.deepEqual(
-      [notices.at(-1).kind, notices.at(-1).reason, notices.at(-1).target],
-      ['cancel', 'error', first]
-    );
+    assert.deepEqual([notices.at(-1).kind, notices.at(-1).reason, notices.at(-1).target], ['cancel', 'error', first]);
     // A captured contact does not pick: it moves and ends on its target while the stage is over the budget.
     assert.equal(input.move(held, to(115, 3)), true);
     assert.equal(input.end(held, to(115, 4, 0)), true);
@@ -147,7 +144,10 @@ test('LIMIT hover a sample the budget refuses leaves what was hovered and keeps 
         ['leave', 'error']
       ]
     );
-    assert.throws(() => input.wheel({ globalX: 10, globalY: 10, deltaX: 0, deltaY: 1, unit: 'pixel', timestamp: 3 }), hoverRefusal);
+    assert.throws(
+      () => input.wheel({ globalX: 10, globalY: 10, deltaX: 0, deltaY: 1, unit: 'pixel', timestamp: 3 }),
+      hoverRefusal
+    );
     assert.equal(input.state, 'active');
     map.removeChildren();
     assert.equal(input.sample(over(14, 4)), button);

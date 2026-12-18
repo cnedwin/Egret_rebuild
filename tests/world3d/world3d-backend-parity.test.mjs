@@ -30,38 +30,45 @@ const DIFFERENCES = [
   {
     scene: 'compressed-etc2',
     field: 'textures',
-    reason: 'WebGPU allocates block-compressed textures in whole 4x4 blocks, as world3d.md documents; WebGL2 allocates the authored size'
+    reason:
+      'WebGPU allocates block-compressed textures in whole 4x4 blocks, as world3d.md documents; WebGL2 allocates the authored size'
   },
   {
     scene: 'compressed-bc1',
     field: 'textures',
-    reason: 'WebGPU allocates block-compressed textures in whole 4x4 blocks, as world3d.md documents; WebGL2 allocates the authored size'
+    reason:
+      'WebGPU allocates block-compressed textures in whole 4x4 blocks, as world3d.md documents; WebGL2 allocates the authored size'
   },
   {
     scene: 'compressed-bc1',
     field: 'refusal:compressed-extent',
     backend: 'webgl2',
-    reason: 'The S3TC and BPTC extensions require a level-0 base in whole 4x4 blocks; documented in world3d.md, not solved in 7.3'
+    reason:
+      'The S3TC and BPTC extensions require a level-0 base in whole 4x4 blocks; documented in world3d.md, not solved in 7.3'
   },
   {
     scene: 'shadow-caster',
     field: 'offset',
-    reason: 'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
+    reason:
+      'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
   },
   {
     scene: 'shadow-depth-test-off',
     field: 'offset',
-    reason: 'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
+    reason:
+      'Shadow depth bias is stated in the units of each depth format: (1.5, 4) on 24-bit depth, slope 1.5 and constant 2 on depth32float'
   },
   {
     scene: 'view-partly-outside',
     field: 'rect',
-    reason: 'P2 (#78), documented for 7.3: WebGL2 clips a view rectangle at the edge of the output, WebGPU moves or squeezes it inside'
+    reason:
+      'P2 (#78), documented for 7.3: WebGL2 clips a view rectangle at the edge of the output, WebGPU moves or squeezes it inside'
   },
   {
     scene: 'view-outside',
     field: 'rect',
-    reason: 'P2 (#78), documented for 7.3: WebGL2 draws nothing visible for a view rectangle outside the output, WebGPU squeezes it into the edge column'
+    reason:
+      'P2 (#78), documented for 7.3: WebGL2 draws nothing visible for a view rectangle outside the output, WebGPU squeezes it into the edge column'
   }
 ];
 
@@ -98,7 +105,9 @@ const SCENES = {
   wireframe: () => ({ nodes: [box(createUnlitMaterial3D({ wireframe: true }))] }),
   blending: () => ({
     nodes: ['normal', 'additive', 'multiply', 'premultiplied'].map((blending, i) =>
-      box(createUnlitMaterial3D({ alphaMode: 'blend', opacity: 0.5, blending }), mesh => mesh.setPosition(i - 1.5, 0, 0))
+      box(createUnlitMaterial3D({ alphaMode: 'blend', opacity: 0.5, blending }), mesh =>
+        mesh.setPosition(i - 1.5, 0, 0)
+      )
     )
   }),
   mirrored: () => ({ nodes: [box(createStandardMaterial3D({}), mesh => mesh.setScale(-1, 1, 1))] }),
@@ -178,7 +187,8 @@ function settle(name, sides, difference) {
     (draw, i) => JSON.stringify(draw[field]) !== JSON.stringify(sides.webgpu.draws[i]?.[field])
   );
   assert.ok(differs, `${name}: ${field} agrees on both backends; remove the entry`);
-  for (const side of ['webgl2', 'webgpu']) sides[side].draws = sides[side].draws.map(draw => withoutFields(draw, [field]));
+  for (const side of ['webgl2', 'webgpu'])
+    sides[side].draws = sides[side].draws.map(draw => withoutFields(draw, [field]));
 }
 
 for (const name of Object.keys(SCENES)) {

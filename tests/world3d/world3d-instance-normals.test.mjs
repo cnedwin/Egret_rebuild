@@ -87,7 +87,9 @@ test('IN02 meshes folded into one instanced draw carry normals by the inverse tr
 });
 
 test('IN03 a draw without instances does not carry the instance function', async t => {
-  const sides = await shaders(t, root => root.addChild(new Mesh3D(createBoxGeometry3D({}), createStandardMaterial3D({}))));
+  const sides = await shaders(t, root =>
+    root.addChild(new Mesh3D(createBoxGeometry3D({}), createStandardMaterial3D({})))
+  );
   for (const side of ['webgl2', 'webgpu']) {
     assert.ok(sides[side].length > 0, side);
     for (const { instanced, source } of sides[side]) {
@@ -95,7 +97,10 @@ test('IN03 a draw without instances does not carry the instance function', async
       if (side === 'webgl2') {
         // One GLSL source serves every variant; its preprocessor keeps the function out of this one.
         assert.ok(!source.includes('#define USE_INSTANCING\n'), side);
-        assert.ok(source.includes('#if defined(USE_INSTANCING) && !defined(GPU_PARTICLES)\nmat3 egretInstanceNormal('), side);
+        assert.ok(
+          source.includes('#if defined(USE_INSTANCING) && !defined(GPU_PARTICLES)\nmat3 egretInstanceNormal('),
+          side
+        );
       } else assert.ok(!source.includes('egretInstanceNormal'), side);
     }
   }

@@ -121,7 +121,11 @@ for (const [row, { edit, expect }] of Object.entries(TABLE)) {
       for (const [column, expected] of Object.entries(expect)) {
         const stale = STALE.find(item => item.row === row && item.column === column);
         if (stale) {
-          assert.equal(again.has(column), !expected, `${backend.name} ${column}: ${stale.finding} no longer holds; remove it`);
+          assert.equal(
+            again.has(column),
+            !expected,
+            `${backend.name} ${column}: ${stale.finding} no longer holds; remove it`
+          );
           continue;
         }
         assert.equal(again.has(column), expected, `${backend.name} ${column} after "${row}"`);
@@ -144,11 +148,17 @@ test('UK the edge list both backends upload follows an index edited in place', a
       const [a, b, c] = [index.data[t], index.data[t + 1], index.data[t + 2]];
       lines.push(a, b, b, c, c, a);
     }
-    const uploads = backend.recorder.take().uploads.filter(upload =>
-      backend.gpu ? upload.buffer?.usage & 16 && upload.data.byteLength === lines.length * 4 : upload.target === 'ELEMENT_ARRAY_BUFFER' && upload.data.length === lines.length
-    );
+    const uploads = backend.recorder
+      .take()
+      .uploads.filter(upload =>
+        backend.gpu
+          ? upload.buffer?.usage & 16 && upload.data.byteLength === lines.length * 4
+          : upload.target === 'ELEMENT_ARRAY_BUFFER' && upload.data.length === lines.length
+      );
     assert.equal(uploads.length, 1, backend.name);
-    const data = backend.gpu ? new Uint32Array(uploads[0].data.buffer, uploads[0].data.byteOffset, lines.length) : uploads[0].data;
+    const data = backend.gpu
+      ? new Uint32Array(uploads[0].data.buffer, uploads[0].data.byteOffset, lines.length)
+      : uploads[0].data;
     assert.deepEqual(Array.from(data), lines, backend.name);
   }
 });

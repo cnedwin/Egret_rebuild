@@ -146,7 +146,9 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
           read('perspective') !== 'none' ||
           (scale !== 'none' && !scale.split(/\s+/).every(part => Number(part) > 0))
         )
-          return refused(new Error('the canvas or an element around it is rotated, skewed, mirrored or in perspective'));
+          return refused(
+            new Error('the canvas or an element around it is rotated, skewed, mirrored or in perspective')
+          );
         const zoom = read('zoom');
         if (zoom !== 'normal' && zoom !== '1') return refused();
         if (current === surface) {

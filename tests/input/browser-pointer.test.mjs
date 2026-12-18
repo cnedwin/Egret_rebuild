@@ -526,10 +526,7 @@ for (const [name, hide, show, wake] of [
       hide(f.browser);
       wake(f.browser);
       assert.equal(f.input.state, 'suspended');
-      assert.deepEqual(
-        [f.notifications.at(-1).kind, f.notifications.at(-1).reason],
-        ['cancel', 'viewport']
-      );
+      assert.deepEqual([f.notifications.at(-1).kind, f.notifications.at(-1).reason], ['cancel', 'viewport']);
       assert.equal(f.input.contacts.length, 0);
       assert.equal(f.browser.captures.size, 0);
       // Downs while it is not shown are dropped, and nothing is told.
@@ -545,7 +542,8 @@ for (const [name, hide, show, wake] of [
       assert.equal(f.input.contacts.length, 1);
       assert.equal(f.notifications.at(-1).contact.viewportRevision, revision + 1);
       assert.equal(f.diagnostics.length, 0);
-    }));
+    })
+  );
 test('MP browser a contact held while the canvas loses its box is cancelled, and input works when it is back', async () =>
   fixture(f => {
     f.browser.emit(f.browser.canvas, 'pointerdown');
@@ -706,10 +704,7 @@ test('MP browser a native up whose sample is refused still ends its contact, wit
       assert.ok(refusedPick(f.diagnostics[0]));
       // The captured contact does not pick: it ends on its own target over the same stage.
       f.browser.emit(f.browser.window, 'pointerup', { pointerId: 2, clientX: 120, buttons: 0 });
-      assert.deepEqual(
-        [f.notifications.at(-1).kind, f.notifications.at(-1).target],
-        ['end', f.right]
-      );
+      assert.deepEqual([f.notifications.at(-1).kind, f.notifications.at(-1).target], ['end', f.right]);
       assert.equal(f.browser.captures.size, 0);
     },
     { create: false }
@@ -755,10 +750,7 @@ test('MP browser a platform clock that steps back between two pointers is not a 
     globalThis.EventTarget.prototype.dispatchEvent.call(f.browser.window, stale);
     assert.equal(f.input.state, 'active');
     assert.equal(f.input.contacts.length, 2);
-    assert.deepEqual(
-      [f.notifications.at(-1).kind, f.notifications.at(-1).contact.timestamp],
-      ['move', latest]
-    );
+    assert.deepEqual([f.notifications.at(-1).kind, f.notifications.at(-1).contact.timestamp], ['move', latest]);
     assert.equal(f.diagnostics.length, 0);
   }));
 test('MP browser WebGL loss suspends until explicit interactive readiness', async () =>

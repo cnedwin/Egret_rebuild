@@ -271,7 +271,7 @@ test('SS06 a screen that fails to be made is not kept; a handle that throws does
 
 // Break caught: with the order of 7.2, a screen closed while it is still loading appearing afterwards, or two calls
 // interleaving.
-test("SS07 in-turn: calls wait for the ones before; a screen closed while made closes once it is made", async () => {
+test('SS07 in-turn: calls wait for the ones before; a screen closed while made closes once it is made', async () => {
   const log = [];
   const stack = createUiScreenStack({ calls: 'in-turn' });
   let finish;
@@ -369,7 +369,7 @@ for (const calls of orders) {
     assert.equal(stack.active, next);
     assert.equal(await old, undefined);
     assert.deepEqual(told, ['hide failed', 'close failed'], 'in the order the hooks ran');
-    assert.equal(replaced.state, 'pending', 'the promise is the new page\'s result');
+    assert.equal(replaced.state, 'pending', "the promise is the new page's result");
   });
 
   // Break caught: a close of a screen that is not open closing the one opened just after it, or taking a waiting
