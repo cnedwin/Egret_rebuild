@@ -167,6 +167,11 @@ export interface BrowserGameOptions {
    * `wheel` and a button's hover look need. Made only when true is given; its module is loaded only then.
    */
   readonly hover?: boolean;
+  /**
+   * The most display nodes the pointer and hover input the game makes may visit to find what a contact is over: their
+   * `maxNodes`, a whole number from 1 to 65,536. Each input's own default, 65,536, when not given.
+   */
+  readonly inputMaxNodes?: number;
   /** A panel over the canvas with frames a second, what a frame holds and how busy the Host is. Not made unless true is given. */
   readonly stats?: boolean;
   /**
@@ -549,6 +554,8 @@ function readGameOptions(options: BrowserGameOptions) {
     [options.pointer, options.keyboard, options.hover, options.autoStart, options.stats, options.staticLayers].some(
       flag => flag !== undefined && typeof flag !== 'boolean'
     ) ||
+    (options.inputMaxNodes !== undefined &&
+      (!Number.isInteger(options.inputMaxNodes) || options.inputMaxNodes < 1 || options.inputMaxNodes > 65536)) ||
     !GAME_FITS.includes(options.fit ?? 'none') ||
     typeof wholeScale !== 'boolean' ||
     (wholeScale && (plannedFit(options.fit ?? 'none') === undefined || pixelRatio !== 1)) ||
@@ -733,10 +740,11 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     };
     const frameNow = (): SharedFrameOptions2D => frame;
     const stageSize = (): { readonly width: number; readonly height: number } => frame;
+    const inputBudget = options.inputMaxNodes === undefined ? {} : { maxNodes: options.inputMaxNodes };
     const pointer =
       options.pointer === false
         ? undefined
-        : createBrowserPointerInput({ engine, scope, width, height, size: stageSize });
+        : createBrowserPointerInput({ engine, scope, width, height, size: stageSize, ...inputBudget });
     const keyboard = options.keyboard === false ? undefined : createBrowserKeyboardInput({ engine, scope });
     // The entry makes the input; the adapter's own module, which the entry re-exports, also lets the game give up the
     // suspension its rendering host holds, as it does for the pointer.
@@ -755,6 +763,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               width,
               height,
               size: stageSize,
+              ...inputBudget,
               ...(onError === undefined ? {} : { onError })
             })
           );

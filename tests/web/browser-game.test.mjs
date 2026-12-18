@@ -1548,7 +1548,7 @@ test('BG15 World3D asked for WebGPU goes on to WebGL2 when navigator.gpu throws,
  * its corner; the game draws only when a case calls `drawFrame`, as a loop of the game's own does. Pointer events
  * reach the listeners on the canvas the way the GL ports' loss and restoration do.
  */
-async function hoverGame(t) {
+async function hoverGame(t, extra = {}) {
   const ports = glPorts();
   const doc = Object.assign(page().document, { nodeType: 9, visibilityState: 'visible' });
   const body = { nodeType: 1, parentNode: doc };
@@ -1586,7 +1586,8 @@ async function hoverGame(t) {
     height: 100,
     canvas,
     backend: 'webgl2',
-    hover: true
+    hover: true,
+    ...extra
   });
   t.after(() => game.dispose());
   const node = game.scope.use(new egret.DisplayObjectContainer());
@@ -1726,5 +1727,36 @@ test('BG19 a game tells its listeners of a lost context and of the first frame d
     assert.deepEqual(changes, ['lost', 'restored']);
   } finally {
     await game.dispose();
+  }
+});
+
+// The browser pointer input reads the page's WebIDL getters, which only its own test file stands in for; a real
+// page checks that the game gives it the budget too.
+test('BG20 inputMaxNodes is the hit-test budget of the hover input a game makes', async t => {
+  for (const inputMaxNodes of [0, 65537, 1.5, '8', null])
+    await assert.rejects(hoverGame(t, { inputMaxNodes }), coded('BROWSER_GAME_OPTIONS_INVALID'), String(inputMaxNodes));
+  const reports = [];
+  const before = globalThis.reportError;
+  globalThis.reportError = error => reports.push(error);
+  t.after(() => {
+    globalThis.reportError = before;
+  });
+  // The stage and its one child are two nodes: a budget of one cannot reach the child, the game's own default can.
+  for (const [extra, reached] of [
+    [{}, true],
+    [{ inputMaxNodes: 2 }, true],
+    [{ inputMaxNodes: 1 }, false]
+  ]) {
+    const { game, move, kinds } = await hoverGame(t, extra);
+    assert.notEqual(game.drawFrame(game.frame), undefined);
+    reports.length = 0;
+    move();
+    assert.deepEqual(kinds, reached ? ['enter'] : [], JSON.stringify(extra));
+    assert.equal(game.hover.state, 'active');
+    // What the budget refused is reported, and the input goes on.
+    const limit = error => error?.code === 'HIT_TEST_TREE_LIMIT' || (error?.cause !== undefined && limit(error.cause));
+    assert.equal(reports.length > 0, !reached, String(reports));
+    assert.ok(reports.every(limit), String(reports));
+    game.dispose();
   }
 });

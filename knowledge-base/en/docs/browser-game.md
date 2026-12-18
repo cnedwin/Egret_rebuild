@@ -127,6 +127,7 @@ This opt-in path needs `@egret/engine/bitmapfont` in the import map. The control
 | `onError(error)` | Told of what stopped the loop, and of an error the Engine can only report, such as a listener of a tap that threw and so ended pointer input, or a listener of `onContextChange` that threw | The failure is thrown, or reported to the page, where the console shows it |
 | `pointer`, `keyboard` | `false` leaves that input out | Both are made |
 | `hover` | `true` makes hover and wheel input, as `game.hover`; its module is loaded only then | No hover input |
+| `inputMaxNodes` | The most display nodes the pointer and hover input may visit to find what a contact is over, from 1 to 65,536: their `maxNodes`. A contact over more is reported and reaches nothing, and the input goes on | 65,536 |
 | `stats` | `true` shows the panel | No panel |
 | `fit`, `fitTo` | How the canvas fills an element: `'contain'` whole inside it, `'cover'` covering it, `'stretch'` to its shape, `'expand'` filling it with a stage that grows around the design, or as Egret 5's `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` and `'fixedWide'`. `fitTo` is that element | `'none'`, and the canvas's parent |
 | `portrait`, `insets` | With a fit other than `'none'`, `'cover'` and `'stretch'`: the stage's size while the element is taller than wide, and what covers its edges in CSS pixels. See [Fitting a stage to a screen](screen-fit.md) | `width` × `height`, and the page's `safe-area-inset` values |
