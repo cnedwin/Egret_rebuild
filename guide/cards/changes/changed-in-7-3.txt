@@ -28,7 +28,7 @@ Changed defaults and behaviour:
 - Content, font and Spine loaders and videos unregister their asset types when disposed. `asset-loading`
 - `normal()` of `createRandom` gives other numbers from its second call on: record seeded replays and pinned tests again. `balance-from-runs`
 - `width` and `height` measure up to 65,536 nodes and 262,144 primitives instead of throwing `BOUNDS_TREE_LIMIT`.
-- The WeChat export copies a data file only when the code or `index.html` names it, and lists the rest in `left`. `ship-wechat-minigame`
+- The WeChat export copies a data file only when the code or `index.html` names it, and lists the rest in `left`; one the code imports is in `game.js` already, listed as `bundled`. `ship-wechat-minigame`
 - A refresh of the engine copy keeps the game's own files under `vendor/`. `vendor-engine`
 
 New names:
