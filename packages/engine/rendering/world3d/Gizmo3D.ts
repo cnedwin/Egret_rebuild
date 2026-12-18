@@ -69,6 +69,17 @@ const unit = (a: ArrayLike<number>): V3 => {
 };
 const snap = (value: number, step: number | undefined): number =>
   step !== undefined && step > 0 ? Math.round(value / step) * step : value;
+/**
+ * Every handle draws over the scene, is never culled and takes no part in shadows. The shadow pass tests depth for
+ * every caster, so a handle that cast would mark the ground under the object it moves.
+ */
+const asHandle = (mesh: Mesh3D): Mesh3D => {
+  mesh.renderOrder = 100000;
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return mesh;
+};
 
 interface Drag {
   handle: GizmoHandle3D;
@@ -180,11 +191,7 @@ export class TransformGizmo3D extends Object3D {
     else if (axis === 2) quatFromAxisAngle(mesh.quaternion, [1, 0, 0], Math.PI / 2);
     mesh.position[axis] = offset;
     mesh.markTransformDirty();
-    mesh.renderOrder = 100000;
-    mesh.frustumCulled = false;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    group.addChild(mesh);
+    group.addChild(asHandle(mesh));
     return mesh;
   }
   private build(): void {
@@ -206,9 +213,7 @@ export class TransformGizmo3D extends Object3D {
       if (i === 0) quatFromAxisAngle(circle.quaternion, [0, 1, 0], Math.PI / 2);
       else if (i === 1) quatFromAxisAngle(circle.quaternion, [1, 0, 0], Math.PI / 2);
       circle.markTransformDirty();
-      circle.renderOrder = 100000;
-      circle.frustumCulled = false;
-      this.#groups.rotate.addChild(circle);
+      this.#groups.rotate.addChild(asHandle(circle));
       // Plane handles: a small square between two axes, colored like the axis it leaves out.
       const plane = (['yz', 'xz', 'xy'] as const)[i]!,
         middle = (PLANE_FROM + PLANE_TO) / 2;
@@ -217,17 +222,13 @@ export class TransformGizmo3D extends Object3D {
       else if (i === 1) quatFromAxisAngle(tile.quaternion, [1, 0, 0], Math.PI / 2);
       tile.position.set([i === 0 ? 0 : middle, i === 1 ? 0 : middle, i === 2 ? 0 : middle]);
       tile.markTransformDirty();
-      tile.renderOrder = 100000;
-      tile.frustumCulled = false;
-      this.#groups.translate.addChild(tile);
+      this.#groups.translate.addChild(asHandle(tile));
     }
     const center = new Mesh3D(
       createSphereGeometry3D({ radius: 0.07, widthSegments: 12, heightSegments: 8 }),
       this.handleMaterial('xyz', [0.85, 0.85, 0.85])
     );
-    center.renderOrder = 100000;
-    center.frustumCulled = false;
-    this.#groups.scale.addChild(center);
+    this.#groups.scale.addChild(asHandle(center));
   }
 
   /** World scale that keeps the handles the same size on screen. */

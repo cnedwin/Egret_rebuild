@@ -830,6 +830,24 @@ test('the transform gizmo moves, turns and resizes an object from rays', () => {
   assert.equal(gizmo.parent, undefined);
 });
 
+test('no transform gizmo handle casts or receives a shadow', () => {
+  // The shadow pass tests depth for every caster, so a handle that cast would mark the ground under the object.
+  const camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 100 }),
+    gizmo = createTransformGizmo3D(camera),
+    handles = [];
+  gizmo.traverse(node => {
+    if (node instanceof Mesh3D) handles.push(node);
+  });
+  // Per axis: two arrow parts, two scale parts, a ring and a plane square; then the centre.
+  assert.equal(handles.length, 19);
+  for (const mesh of handles) {
+    assert.equal(mesh.castShadow, false);
+    assert.equal(mesh.receiveShadow, false);
+    assert.equal(mesh.renderOrder, 100000);
+    assert.equal(mesh.frustumCulled, false);
+  }
+});
+
 test('see-through materials wait for the opaque pass and copy their volume settings', () => {
   const glass = createGlassMaterial3D({ thickness: 0.5, ior: 1.33 });
   assert.deepEqual(

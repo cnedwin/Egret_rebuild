@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Transform gizmo handles cast no shadow",
+    "body": "Since 7.3.0 the WebGL2 shadow pass tests depth for every caster, so the rotation rings, plane squares and centre sphere of a `TransformGizmo3D` cast shadows onto the scene when shadows were on. Every gizmo handle now takes no part in shadows, as its arrow and scale parts already did. The handles still draw over the scene and are never culled."
+  },
+  "zh": {
+    "title": "变换控件的手柄不再投影",
+    "body": "从 7.3.0 起，WebGL2 阴影通道对每个投影物体都做深度测试，因此开启阴影时，`TransformGizmo3D` 的旋转环、平面方块和中心球会在场景上投下影子。现在所有手柄都不参与阴影，与箭头和缩放手柄原来的设置一致。手柄仍然画在场景之上，也不会被裁剪。"
+  }
+}
