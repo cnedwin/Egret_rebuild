@@ -73,7 +73,9 @@ export interface UiScreenStackOptions {
    * waiting for a screen's own `open`: a screen being made holds its place and is shown when its `open` settles, and
    * one closed while it is made is never shown. With `'in-turn'`, the order of 7.2, after the calls before it are
    * done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one whose
-   * `open` never settles holds every later call.
+   * `open` never settles holds every later call. There a call that closes the modal settles once the next waiting
+   * modal that can be made is shown, or none is left waiting, and listeners are told of a modal that failed to be made
+   * at that point too.
    */
   readonly calls?: 'in-turn' | 'at-once';
 }
@@ -122,7 +124,10 @@ export interface UiScreenStack {
   /** The screen in front, or undefined. */
   readonly active: UiScreenDefinition<any, any> | undefined;
   snapshot(): UiScreenStackSnapshot;
-  /** Calls `listener` with the stack after each change. Returns its removal. */
+  /**
+   * Calls `listener` with the stack after each change. With `calls: 'in-turn'` it is also called, as in 7.2, after a
+   * `popTo`, `closeAll`, `dispose()` or a screen's own close that closed nothing. Returns its removal.
+   */
   onChange(listener: (snapshot: UiScreenStackSnapshot) => void): () => void;
   /** Closes every screen. From this call on, what is asked is refused; a second call gives the same promise. */
   dispose(): Promise<void>;
@@ -214,11 +219,17 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   const listeners = new Set<(snapshot: UiScreenStackSnapshot) => void>();
   // Calls take effect in steps: one at a time, in the order of the calls, each in a turn of its own after its call has
   // returned. A step calls hooks and listeners and waits for nothing. With 'in-turn', while a screen's own `open` is
-  // pending no later step is applied; `release` is the step that ends that making and lets the others go on.
+  // pending no later step is applied; `release` is the step that ends that making and lets the others go on. A call
+  // whose own step began a making, the next modal's when it closed the modal, settles as in 7.2 once no making is
+  // pending: when that modal is shown, or it and those after it have failed. `settleMade` holds its settling till then.
+  // In 7.2 listeners were also told of a modal that failed to be made only once the making it began for the next modal
+  // was over: `toldAfter` counts those tellings, all of the stack as it then is.
   const steps: (() => void)[] = [];
   let pumping = false,
     held = false,
-    release: (() => void) | undefined;
+    release: (() => void) | undefined,
+    settleMade: (() => void) | undefined,
+    toldAfter = 0;
 
   /** Tells `onError`, or the page, of a failure no promise is given. It never throws, so a step runs to its end. */
   function report(cause: unknown): void {
@@ -253,6 +264,14 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
         // A step catches what it calls; this keeps the stack going whatever a definition does.
         report(cause);
       }
+    if (!held) {
+      for (; toldAfter > 0; toldAfter--) tell();
+      if (settleMade !== undefined) {
+        const settle = settleMade;
+        settleMade = undefined;
+        settle();
+      }
+    }
     if (ready()) void Promise.resolve().then(pump);
     else pumping = false;
   }
@@ -267,15 +286,23 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     steps.push(step);
     schedule();
   }
-  /** A step asked for by a call: its promise settles in the step, with what the step gives or throws. */
+  /**
+   * A step asked for by a call: its promise settles with what the step gives or throws, in the step, or with 'in-turn',
+   * when the step began a making, once no making is pending.
+   */
   function ask<T>(step: () => T): Promise<T> {
     return new Promise<T>((resolve, reject) =>
       enqueue(() => {
+        let settle: () => void;
         try {
-          resolve(step());
+          const value = step();
+          settle = () => resolve(value);
         } catch (cause) {
-          reject(cause);
+          settle = () => reject(cause);
         }
+        // Only 'in-turn' holds; a step begins with nothing held, so what holds now is this step's own making.
+        if (held) settleMade = settle;
+        else settle();
       })
     );
   }
@@ -426,18 +453,25 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     const errors: unknown[] = [];
     arrange(errors);
     if (freed) showNextModal();
-    tell();
+    // Only 'in-turn' holds, and only for the making of the next modal begun just now: tell of this once it is over.
+    if (held) toldAfter++;
+    else tell();
     for (const failure of errors) report(failure);
   }
   function showNextModal(): void {
     while (modal === undefined && waiting.length > 0) place(waiting.shift()!);
   }
-  /** Closes screens, top first, and arranges the stack once after. Gives back what their hooks threw. */
+  /**
+   * Closes screens, top first, and arranges the stack once after. Gives back what their hooks threw. Listeners are
+   * told when a screen closed, or with 'in-turn', as in 7.2, also when none did.
+   */
   function shut(closing: readonly Entry[], result?: unknown): unknown[] {
     const errors: unknown[] = [];
-    let freed = false;
+    let freed = false,
+      changed = false;
     for (const entry of closing) {
       if (entry.state === 'closed') continue;
+      changed = true;
       const shown = entry.state === 'open';
       if (entry.state === 'waiting') {
         // A modal waiting its turn leaves the queue.
@@ -463,7 +497,7 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       entry.settle(result);
     }
     arrange(errors);
-    tell();
+    if (changed || inTurn) tell();
     if (freed) showNextModal();
     return errors;
   }
@@ -550,7 +584,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
       // Which screen is meant is settled now: one opened after this call is another.
       const entry = entries.get(screen.id);
       return ask(() => {
-        if (entry !== undefined && entry.screen === screen) settleErrors(shut([entry], result));
+        // One closed since is left alone, and nobody is told, as in 7.2.
+        if (entry !== undefined && entry.screen === screen && entry.state !== 'closed')
+          settleErrors(shut([entry], result));
       });
     },
     replace(screen, params) {
