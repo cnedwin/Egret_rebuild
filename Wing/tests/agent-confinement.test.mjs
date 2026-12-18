@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a Claude Code session Wing starts may read, write and run (server/local-agents.mjs). A session that may read or
+// change files is given the file tools it needs and nothing that runs commands or fetches pages, and no tool is
+// pre-approved by its bare name. Its file tools refuse every path outside its folder and the folders Wing names; it
+// runs no hook, connects no server and takes no settings from the folder it works in; Wing's own key and settings files
+// are denied by name. Wing reads the version of the creator's Claude Code first and starts no such session on a release
+// older than the first that has these limits. A session that answers in text only is unchanged. Each command line is
+// asserted whole, as a stand-in agent received it.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { CLAUDE_CODE_MIN_VERSION, claudeAbsoluteRule, tryRunLocalAgentCli } from '../server/local-agents.mjs';
+
+const wingDir = path.resolve(import.meta.dirname, '..');
+const windows = process.platform === 'win32';
+// The fake agent answers a review at once, whatever its command line says.
+const REVIEW = 'You are the lead designer and the QA lead of this game. Play the build and list its issues.';
+const WRITE_INSTRUCTION =
+  'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.';
+const READ_INSTRUCTION = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+const STREAM = ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+
+function tempDir(t, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return dir;
+}
+
+/** A stand-in Claude Code at a path of its own that says it is `version` and records each call. */
+function claudeAt(t, version = '2.1.347') {
+  const dir = tempDir(t, 'claude-bin');
+  const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
+  const log = path.join(dir, 'log.jsonl');
+  const versions = path.join(dir, 'versions.log');
+  const env = { FAKE_AGENT_LOG: log, FAKE_AGENT_VERSION: version, FAKE_AGENT_VERSION_LOG: versions };
+  let bin;
+  if (windows) {
+    bin = path.join(dir, 'claude.cmd');
+    const sets = Object.entries(env).map(([key, value]) => `@set "${key}=${value}"\r\n`);
+    fs.writeFileSync(bin, `${sets.join('')}@"${process.execPath}" "${script}" %*\r\n`);
+  } else {
+    bin = path.join(dir, 'claude');
+    const exports = Object.entries(env).map(([key, value]) => `${key}='${value}'`);
+    fs.writeFileSync(bin, `#!/bin/sh\nexport ${exports.join(' ')}\nexec "${process.execPath}" "${script}" "$@"\n`, {
+      mode: 0o755
+    });
+  }
+  const lines = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+  return {
+    bin,
+    calls: () => lines(log).map(line => JSON.parse(line)),
+    versionReads: () => lines(versions).length
+  };
+}
+
+/** A home of Wing's own for the test, whose key and settings files the session is denied. */
+function wingHome(t) {
+  const home = tempDir(t, 'confined-home');
+  const previous = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  t.after(() => {
+    if (previous === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previous;
+  });
+  return home;
+}
+
+/** Claude Code's rule for an absolute path, written out: `//`, then the path in POSIX form. */
+function absolute(tool, file) {
+  const posix = windows
+    ? file.replace(/^([A-Za-z]):\\/, (_, drive) => `/${drive.toLowerCase()}/`).replaceAll('\\', '/')
+    : file;
+  return `${tool}(/${posix})`;
+}
+
+/** The settings Wing passes for a Wing whose home is `home`, under its path as given and as it resolves. */
+function limitsFor(home) {
+  const homes = [...new Set([home, fs.realpathSync.native(home)])];
+  return {
+    disableAllHooks: true,
+    permissions: {
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      deny: homes.flatMap(dir =>
+        ['providers.local.json', 'workspace.json'].flatMap(name =>
+          ['Read', 'Edit'].map(tool => absolute(tool, path.join(dir, name)))
+        )
+      )
+    }
+  };
+}
+
+/** A command line with its `--settings` value read as JSON and put aside, so the rest can be compared whole. */
+function apart(args) {
+  const at = args.indexOf('--settings');
+  assert.ok(at > 0, `no --settings in ${JSON.stringify(args)}`);
+  return { args: args.with(at + 1, '<settings>'), settings: JSON.parse(args[at + 1]) };
+}
+
+/** Claude Code's names of the file tools, which a bare allow rule would grant on every path. */
+const BARE_TOOLS = ['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'LS', 'Bash', 'WebFetch'];
+
+test('a Claude Code session that writes has the file tools of its folder and of the folders Wing names, and no more', async t => {
+  const home = wingHome(t);
+  const claude = claudeAt(t);
+  const dir = tempDir(t, 'confined-studio');
+  const pictures = tempDir(t, 'confined-pictures');
+  const outside = path.join(pictures, 'style.png');
+  const inside = path.join(dir, 'assets-style.png');
+  fs.writeFileSync(outside, 'picture');
+  fs.writeFileSync(inside, 'picture');
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, { write: true, images: [outside, inside] });
+  assert.equal(answer.ok, true, answer.error);
+  const [call] = claude.calls();
+  const { args, settings } = apart(call.args);
+  assert.deepEqual(args, [
+    '-p',
+    WRITE_INSTRUCTION,
+    ...STREAM,
+    '--permission-mode',
+    'acceptEdits',
+    '--tools',
+    'Read,Write,Edit,Glob,Grep,TodoWrite',
+    '--setting-sources',
+    'user',
+    '--strict-mcp-config',
+    '--settings',
+    '<settings>',
+    // Only the folder of the picture outside its own is added; the session may read and change it.
+    '--add-dir',
+    pictures
+  ]);
+  assert.deepEqual(settings, limitsFor(home));
+  // No tool is approved by its bare name: such a rule reaches every path the creator's account can.
+  assert.ok(!call.args.includes('--allowedTools') && !call.args.includes('--allowed-tools'));
+  for (const tool of BARE_TOOLS) assert.ok(!call.args.includes(tool), tool);
+  assert.equal(fs.realpathSync.native(call.cwd), fs.realpathSync.native(dir));
+});
+
+test('a continued session is held by the same limits, with the model and effort of its phase', async t => {
+  const home = wingHome(t);
+  const claude = claudeAt(t);
+  const dir = tempDir(t, 'confined-resume');
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, {
+    write: true,
+    resume: 'session-studio-1',
+    model: 'opus',
+    effort: 'high'
+  });
+  assert.equal(answer.ok, true, answer.error);
+  const { args, settings } = apart(claude.calls()[0].args);
+  assert.deepEqual(args, [
+    '-p',
+    WRITE_INSTRUCTION,
+    ...STREAM,
+    '--permission-mode',
+    'acceptEdits',
+    '--tools',
+    'Read,Write,Edit,Glob,Grep,TodoWrite',
+    '--setting-sources',
+    'user',
+    '--strict-mcp-config',
+    '--settings',
+    '<settings>',
+    '--resume',
+    'session-studio-1',
+    '--model',
+    'opus',
+    '--effort',
+    'high'
+  ]);
+  assert.deepEqual(settings, limitsFor(home));
+});
+
+test('a Claude Code session that only reads has the same read limit and no tool that writes, runs or fetches', async t => {
+  const home = wingHome(t);
+  const claude = claudeAt(t);
+  const dir = tempDir(t, 'confined-review');
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, { write: false });
+  assert.equal(answer.ok, true, answer.error);
+  const [call] = claude.calls();
+  const { args, settings } = apart(call.args);
+  assert.deepEqual(args, [
+    '-p',
+    READ_INSTRUCTION,
+    ...STREAM,
+    '--tools',
+    'Read,Glob,Grep,TodoWrite',
+    '--setting-sources',
+    'user',
+    '--strict-mcp-config',
+    '--settings',
+    '<settings>'
+  ]);
+  assert.deepEqual(settings, limitsFor(home));
+  for (const tool of BARE_TOOLS) assert.ok(!call.args.includes(tool), tool);
+});
+
+test('a session that answers in text only is unchanged, and Wing does not ask its version', async t => {
+  wingHome(t);
+  const claude = claudeAt(t, '2.0.0');
+  const dir = tempDir(t, 'confined-text');
+  const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, { textOnly: true });
+  assert.equal(answer.ok, true, answer.error);
+  assert.deepEqual(claude.calls()[0].args, [
+    '-p',
+    READ_INSTRUCTION,
+    ...STREAM,
+    '--tools',
+    '',
+    '--strict-mcp-config',
+    '--permission-mode',
+    'dontAsk',
+    '--no-session-persistence'
+  ]);
+  assert.equal(claude.versionReads(), 0);
+});
+
+test('an older Claude Code, or one whose version cannot be read, starts no session that reads or writes files', async t => {
+  wingHome(t);
+  const dir = tempDir(t, 'confined-old');
+  assert.equal(CLAUDE_CODE_MIN_VERSION, '2.1.314');
+  // 2.1.99 is compared by its numbers: as text it would sort after 2.1.314.
+  for (const version of ['2.1.313', '2.1.99', '2.0.400', '1.9.999']) {
+    const old = claudeAt(t, version);
+    for (const write of [true, false]) {
+      const refused = await tryRunLocalAgentCli(old.bin, 'claude', REVIEW, dir, { write });
+      assert.equal(refused.ok, false);
+      assert.ok(refused.error.includes(version), refused.error);
+      assert.ok(refused.error.includes('2.1.314'), refused.error);
+      assert.match(refused.error, /更新 Claude Code/);
+    }
+    assert.deepEqual(old.calls(), [], `${version} started no session`);
+  }
+  const unknown = claudeAt(t, 'unknown');
+  const refused = await tryRunLocalAgentCli(unknown.bin, 'claude', REVIEW, dir, { write: true });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.error.includes('2.1.314'), refused.error);
+  assert.match(refused.error, /版本/);
+  assert.deepEqual(unknown.calls(), []);
+  // A text answer needs no file tools: an old release still gives one.
+  const text = await tryRunLocalAgentCli(claudeAt(t, '2.1.0').bin, 'claude', REVIEW, dir, { textOnly: true });
+  assert.equal(text.ok, true, text.error);
+});
+
+test('the first release with the limits, and every later one, is started; its version is read once', async t => {
+  wingHome(t);
+  const dir = tempDir(t, 'confined-new');
+  for (const version of ['2.1.314', '2.1.1000', '2.2.0', '3.0.0']) {
+    const claude = claudeAt(t, version);
+    for (const write of [true, false, true]) {
+      const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, { write });
+      assert.equal(answer.ok, true, `${version}: ${answer.error}`);
+    }
+    assert.equal(claude.calls().length, 3);
+    assert.equal(claude.versionReads(), 1, version);
+  }
+});
+
+test("Wing's files are denied by their absolute paths, in POSIX form on Windows; a path a rule cannot hold is left out", () => {
+  assert.equal(
+    claudeAbsoluteRule('Read', 'C:\\Users\\张三\\.egret-wing\\providers.local.json', 'win32'),
+    'Read(//c/Users/张三/.egret-wing/providers.local.json)'
+  );
+  assert.equal(
+    claudeAbsoluteRule('Edit', 'D:\\Wing Home\\workspace.json', 'win32'),
+    'Edit(//d/Wing Home/workspace.json)'
+  );
+  assert.equal(
+    claudeAbsoluteRule('Read', '/home/ana/.egret-wing/providers.local.json', 'linux'),
+    'Read(//home/ana/.egret-wing/providers.local.json)'
+  );
+  // Characters that the rules read as patterns, or that the Windows shell reads as its own, and paths that are not
+  // plain absolute ones.
+  for (const [file, platform] of [
+    ['C:\\Users\\A&B\\.egret-wing\\providers.local.json', 'win32'],
+    ['C:\\Users\\a%PATH%b\\workspace.json', 'win32'],
+    ['\\\\server\\share\\providers.local.json', 'win32'],
+    ['/home/a(b)/providers.local.json', 'linux'],
+    ['/home/*/providers.local.json', 'linux'],
+    ['/home/[ab]/workspace.json', 'darwin'],
+    ['/home/!a/workspace.json', 'darwin'],
+    ['relative/providers.local.json', 'linux']
+  ])
+    assert.equal(claudeAbsoluteRule('Read', file, platform), null, file);
+});

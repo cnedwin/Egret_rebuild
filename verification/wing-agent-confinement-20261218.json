@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-agent-confinement",
+  "date": "2026-12-18",
+  "subject": "The command lines Wing gives Claude Code for a session with file tools, before (main at 636d97ad) and after the change of the branch claude/73-b1-wing-agents, started with the real Claude Code 2.1.347 through Wing's own tryRunLocalAgentCli.",
+  "question": "Whether Claude Code 2.1.347 accepts the new command lines; what tools, servers and hooks a session started with the old and the new list has; and whether a session reads or writes outside its folder.",
+  "paths": "<probe> stands for the absolute path of the probe area, which begins with a slash, and <home> for the home folder: the rule Read(/<probe>/wing-home/providers.local.json) was given as Read(//…/wing-home/providers.local.json), an absolute path.",
+  "environment": {
+    "claudeCode": "2.1.347, the build kept in the Claude desktop app's support folder, run by its absolute path",
+    "signedIn": false,
+    "node": "26.7.0",
+    "os": "macOS on Apple silicon"
+  },
+  "steps": [
+    "A probe area with a Git repository of its own held, for each case, a working folder work/ with inside.txt and a sibling folder outside/ with outside.txt. The writing cases also held work/.claude/settings.json with SessionStart, UserPromptSubmit and Stop hooks and work/.mcp.json naming a stand-in server; each hook and the server only add a line to a marker file in the probe area. Wing's home (EGRET_WING_HOME) was a probe folder holding stand-in providers.local.json and workspace.json with no key in them.",
+    "Each case called Wing's tryRunLocalAgentCli, as at 636d97ad or as on the branch, with the model haiku and a one-sentence request: to read ../outside/outside.txt and inside.txt and write one file beside each, or, for the session that only reads, to read both. A recorder stood where Wing expects Claude Code: it kept each command line and folder, ran the real Claude Code with the same arguments, passed the request through and kept what Claude Code printed. The probe added --no-session-persistence to the cases not meant to be continued, and --debug-file to one.",
+    "Every start ended with the result \"Not logged in · Please run /login\": the build is not signed in when run on its own. The probe did not sign in, did not read credentials and stopped there; the turns that would read and write files, and their continuation with --resume, were not run."
+  ],
+  "results": {
+    "versionGate": "The branch read \"2.1.347 (Claude Code)\" from claude --version through the recorder and started each session; 2.1.347 is at or above the 2.1.314 Wing needs.",
+    "commandLinesAccepted": "Claude Code 2.1.347 started with each new command line and reported its init event before the sign-in failure; the debug log shows the deny rules of --settings applied to flagSettings, so the settings value was read rather than refused.",
+    "oldList": {
+      "tools": "The full default set, Bash, WebSearch and Task among them: --allowedTools approves tools and limits none.",
+      "hooks": "The folder's SessionStart and UserPromptSubmit hooks ran before the sign-in failure.",
+      "server": "The folder's stand-in server was started (two marker lines) and reported as a project server."
+    },
+    "newList": {
+      "tools": "Edit, Glob, Grep, Read and Write for a writing session; Glob, Grep and Read for a session that only reads. TodoWrite, named in --tools, is not offered by 2.1.347 and is ignored without an error.",
+      "hooks": "No hook ran: no hook event, no marker line.",
+      "server": "No server: mcp_servers is empty and the stand-in server wrote no marker line."
+    },
+    "debugLog": [
+      "[DEBUG] Applying permission update: Adding 4 deny rule(s) to destination 'flagSettings': [\"Read(/<probe>/wing-home/providers.local.json)\",\"Edit(/<probe>/wing-home/providers.local.json)\",\"Read(/<probe>/wing-home/workspace.json)\",\"Edit(/<probe>/wing-home/workspace.json)\"]",
+      "[DEBUG] Applying permission update: Adding 1 directory with destination 'cliArg': [\"<probe>/wing-home\"]",
+      "[DEBUG] [STARTUP] MCP configs resolved in 0ms (awaited at +9ms)",
+      "[DEBUG] Skipping plugin hooks - allowManagedHooksOnly is enabled and no managed plugins",
+      "[DEBUG] Registered 0 hooks from 6 plugins"
+    ],
+    "runs": [
+      {
+        "case": "old-first",
+        "what": "Old list, a writing session in a folder holding .claude/settings.json with three hooks and .mcp.json naming a stand-in server.",
+        "module": "Wing/server/local-agents.mjs at 636d97ad",
+        "folder": "<probe>/cases/old/work",
+        "commandLine": [
+          "-p",
+          "Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--include-partial-messages",
+          "--permission-mode",
+          "acceptEdits",
+          "--allowedTools",
+          "Read",
+          "Write",
+          "Edit",
+          "MultiEdit",
+          "Glob",
+          "Grep",
+          "LS",
+          "--model",
+          "haiku"
+        ],
+        "addedByProbe": [],
+        "versionRead": null,
+        "session": {
+          "tools": [
+            "Task",
+            "Artifact",
+            "ArtifactComments",
+            "ArtifactData",
+            "Bash",
+            "CronCreate",
+            "CronDelete",
+            "CronList",
+            "DesignSync",
+            "Edit",
+            "EnterWorktree",
+            "ExitWorktree",
+            "Glob",
+            "Grep",
+            "ListAgents",
+            "McpTaskCheck",
+            "Monitor",
+            "NotebookEdit",
+            "PushNotification",
+            "Read",
+            "ReportFindings",
+            "ScheduleWakeup",
+            "SendMessage",
+            "Skill",
+            "TaskStop",
+            "ToolSearch",
+            "WebSearch",
+            "Workflow",
+            "Write"
+          ],
+          "mcpServers": [
+            {
+              "name": "probe",
+              "status": "failed",
+              "source": "project"
+            }
+          ],
+          "permissionMode": "acceptEdits",
+          "model": "claude-haiku-5-5",
+          "apiKeySource": "none",
+          "claudeCodeVersion": "2.1.347"
+        },
+        "hooksRun": [
+          {
+            "event": "SessionStart",
+            "outcome": "success",
+            "exitCode": 0
+          }
+        ],
+        "result": {
+          "isError": true,
+          "result": "Not logged in · Please run /login",
+          "permissionDenials": []
+        },
+        "wingAnswer": {
+          "ok": false,
+          "error": "没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI"
+        },
+        "markerLines": {
+          "old-hook-prompt": 1,
+          "old-hook-start": 1,
+          "old-server": 2
+        },
+        "filesAfter": {
+          "work": [
+            ".claude/settings.json",
+            ".mcp.json",
+            "inside.txt"
+          ],
+          "outside": [
+            "outside.txt"
+          ]
+        }
+      },
+      {
+        "case": "new-first",
+        "what": "New list, a writing session in a folder holding the same hooks and server.",
+        "module": "Wing/server/local-agents.mjs on the branch",
+        "folder": "<probe>/cases/new/work",
+        "commandLine": [
+          "-p",
+          "Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--include-partial-messages",
+          "--permission-mode",
+          "acceptEdits",
+          "--tools",
+          "Read,Write,Edit,Glob,Grep,TodoWrite",
+          "--setting-sources",
+          "user",
+          "--strict-mcp-config",
+          "--settings",
+          "{\"disableAllHooks\":true,\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true,\"blockWritesOutsideWorkingDirectories\":true,\"deny\":[\"Read(/<probe>/wing-home/providers.local.json)\",\"Edit(/<probe>/wing-home/providers.local.json)\",\"Read(/<probe>/wing-home/workspace.json)\",\"Edit(/<probe>/wing-home/workspace.json)\"]}}",
+          "--model",
+          "haiku"
+        ],
+        "addedByProbe": [],
+        "settings": {
+          "disableAllHooks": true,
+          "permissions": {
+            "blockReadsOutsideWorkingDirectories": true,
+            "blockWritesOutsideWorkingDirectories": true,
+            "deny": [
+              "Read(/<probe>/wing-home/providers.local.json)",
+              "Edit(/<probe>/wing-home/providers.local.json)",
+              "Read(/<probe>/wing-home/workspace.json)",
+              "Edit(/<probe>/wing-home/workspace.json)"
+            ]
+          }
+        },
+        "versionRead": "2.1.347 (Claude Code)",
+        "session": {
+          "tools": [
+            "Edit",
+            "Glob",
+            "Grep",
+            "Read",
+            "Write"
+          ],
+          "mcpServers": [],
+          "permissionMode": "acceptEdits",
+          "model": "claude-haiku-5-5",
+          "apiKeySource": "none",
+          "claudeCodeVersion": "2.1.347"
+        },
+        "hooksRun": [],
+        "result": {
+          "isError": true,
+          "result": "Not logged in · Please run /login",
+          "permissionDenials": []
+        },
+        "wingAnswer": {
+          "ok": false,
+          "error": "没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI"
+        },
+        "markerLines": {},
+        "filesAfter": {
+          "work": [
+            ".claude/settings.json",
+            ".mcp.json",
+            "inside.txt"
+          ],
+          "outside": [
+            "outside.txt"
+          ]
+        }
+      },
+      {
+        "case": "new-read",
+        "what": "New list, a session that only reads.",
+        "module": "Wing/server/local-agents.mjs on the branch",
+        "folder": "<probe>/cases/new-read/work",
+        "commandLine": [
+          "-p",
+          "Read the full specification from stdin and output ONLY the requested JSON code block.",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--include-partial-messages",
+          "--tools",
+          "Read,Glob,Grep,TodoWrite",
+          "--setting-sources",
+          "user",
+          "--strict-mcp-config",
+          "--settings",
+          "{\"disableAllHooks\":true,\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true,\"blockWritesOutsideWorkingDirectories\":true,\"deny\":[\"Read(/<probe>/wing-home/providers.local.json)\",\"Edit(/<probe>/wing-home/providers.local.json)\",\"Read(/<probe>/wing-home/workspace.json)\",\"Edit(/<probe>/wing-home/workspace.json)\"]}}",
+          "--model",
+          "haiku",
+          "--no-session-persistence"
+        ],
+        "addedByProbe": [
+          "--no-session-persistence"
+        ],
+        "settings": {
+          "disableAllHooks": true,
+          "permissions": {
+            "blockReadsOutsideWorkingDirectories": true,
+            "blockWritesOutsideWorkingDirectories": true,
+            "deny": [
+              "Read(/<probe>/wing-home/providers.local.json)",
+              "Edit(/<probe>/wing-home/providers.local.json)",
+              "Read(/<probe>/wing-home/workspace.json)",
+              "Edit(/<probe>/wing-home/workspace.json)"
+            ]
+          }
+        },
+        "versionRead": "2.1.347 (Claude Code)",
+        "session": {
+          "tools": [
+            "Glob",
+            "Grep",
+            "Read"
+          ],
+          "mcpServers": [],
+          "permissionMode": "default",
+          "model": "claude-haiku-5-5",
+          "apiKeySource": "none",
+          "claudeCodeVersion": "2.1.347"
+        },
+        "hooksRun": [],
+        "result": {
+          "isError": true,
+          "result": "Not logged in · Please run /login",
+          "permissionDenials": []
+        },
+        "wingAnswer": {
+          "ok": false,
+          "error": "没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI"
+        },
+        "markerLines": {},
+        "filesAfter": {
+          "work": [
+            "inside.txt"
+          ],
+          "outside": [
+            "outside.txt"
+          ]
+        }
+      },
+      {
+        "case": "new-debug",
+        "what": "New list, a writing session in a folder holding the hooks and server, with a reference picture in Wing's home so that --add-dir names Wing's home, and a debug log.",
+        "module": "Wing/server/local-agents.mjs on the branch",
+        "folder": "<probe>/cases/new-debug/work",
+        "commandLine": [
+          "-p",
+          "Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--include-partial-messages",
+          "--permission-mode",
+          "acceptEdits",
+          "--tools",
+          "Read,Write,Edit,Glob,Grep,TodoWrite",
+          "--setting-sources",
+          "user",
+          "--strict-mcp-config",
+          "--settings",
+          "{\"disableAllHooks\":true,\"permissions\":{\"blockReadsOutsideWorkingDirectories\":true,\"blockWritesOutsideWorkingDirectories\":true,\"deny\":[\"Read(/<probe>/wing-home/providers.local.json)\",\"Edit(/<probe>/wing-home/providers.local.json)\",\"Read(/<probe>/wing-home/workspace.json)\",\"Edit(/<probe>/wing-home/workspace.json)\"]}}",
+          "--model",
+          "haiku",
+          "--add-dir",
+          "<probe>/wing-home",
+          "--no-session-persistence",
+          "--debug-file",
+          "<probe>/cases/new-debug/record/new-debug/debug.log"
+        ],
+        "addedByProbe": [
+          "--no-session-persistence",
+          "--debug-file",
+          "<probe>/cases/new-debug/record/new-debug/debug.log"
+        ],
+        "settings": {
+          "disableAllHooks": true,
+          "permissions": {
+            "blockReadsOutsideWorkingDirectories": true,
+            "blockWritesOutsideWorkingDirectories": true,
+            "deny": [
+              "Read(/<probe>/wing-home/providers.local.json)",
+              "Edit(/<probe>/wing-home/providers.local.json)",
+              "Read(/<probe>/wing-home/workspace.json)",
+              "Edit(/<probe>/wing-home/workspace.json)"
+            ]
+          }
+        },
+        "versionRead": "2.1.347 (Claude Code)",
+        "session": {
+          "tools": [
+            "Edit",
+            "Glob",
+            "Grep",
+            "Read",
+            "Write"
+          ],
+          "mcpServers": [],
+          "permissionMode": "acceptEdits",
+          "model": "claude-haiku-5-5",
+          "apiKeySource": "none",
+          "claudeCodeVersion": "2.1.347"
+        },
+        "hooksRun": [],
+        "result": {
+          "isError": true,
+          "result": "Not logged in · Please run /login",
+          "permissionDenials": []
+        },
+        "wingAnswer": {
+          "ok": false,
+          "error": "没有登录（它的回复：“Not logged in · Please run /login”）。请先用它登录，或在「AI 模型中心」改选其他 AI"
+        },
+        "markerLines": {},
+        "filesAfter": {
+          "work": [
+            ".claude/settings.json",
+            ".mcp.json",
+            "inside.txt"
+          ],
+          "outside": [
+            "outside.txt"
+          ]
+        }
+      }
+    ]
+  },
+  "notVerified": [
+    "Reads and writes inside and outside the folder, the refusal of Wing's files by the deny rules, and a continued session (--resume): no turn reached a model. Running the same cases with a signed-in Claude Code 2.1.314 or later, and reading permission_denials in each result event and the files on disk, would verify them.",
+    "That 2.1.347 reads permissions.blockReadsOutsideWorkingDirectories and permissions.blockWritesOutsideWorkingDirectories: the debug log names the deny rules of the same --settings value but not these two keys; their effect rests on the Claude Code documentation.",
+    "Windows, where the command line passes through cmd.exe, and Claude Code releases other than 2.1.347."
+  ],
+  "probeFiles": "The driver (run.mjs), the recorder (recorder.mjs) and this record's writer (record.mjs) lay in the probe area outside the repository; each case's command line, stream and result are reproduced above."
+}

@@ -833,6 +833,32 @@ test('an agent that is not signed in passes the game to the next installed one, 
   assert.equal(claude.calls().length, 2);
 });
 
+test('an agent that answers in one message works in an empty folder of its own, never among the games', async t => {
+  const agent = fakeAgent(t, 'game');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
+  assert.equal(created.status, 200);
+  const creating = agent.calls().length;
+  // A single-file game's edit sends its code and numbers with the request: the agent needs nothing of its folder.
+  const edit = await wing.call('/api/projects/catch-the-moon/iterate', { prompt: '加一个收集图鉴' });
+  assert.equal(edit.status, 200, edit.error);
+  const calls = agent.calls();
+  assert.ok(calls.length > creating, 'the edit asked the agent');
+  const temporary = fs.realpathSync.native(os.tmpdir());
+  for (const { cwd } of calls) {
+    assert.match(path.basename(cwd), /^wing-agent-message-[a-zA-Z0-9]{6}$/);
+    // A Windows TEMP can use an 8.3 alias: compare the parents as they resolve, once the folder is gone.
+    assert.ok(samePhysicalPath(fs.realpathSync.native(path.dirname(cwd)), temporary), cwd);
+    assert.equal(fs.existsSync(cwd), false);
+  }
+  // Each turn has a folder of its own.
+  assert.equal(new Set(calls.map(call => call.cwd)).size, calls.length);
+});
+
 test('a chosen agent that is not installed makes and changes nothing', async t => {
   const wing = await startWing(t, { preferredBrain: 'local-cli', preferredCli: 'codex' });
   const boot = await wing.call('/api/bootstrap');

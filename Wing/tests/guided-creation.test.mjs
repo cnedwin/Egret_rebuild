@@ -269,6 +269,12 @@ test('pictures Codex keeps only in its session folder are found there', async t 
   ({ draft } = await wing.call(`/api/guided/${draft.id}/pick`, { step: 'doc' }));
   ({ draft } = await wing.call(`/api/guided/${draft.id}/generate`, { step: 'style' }));
   assert.equal(draft.steps.style.options.filter(option => option.imageUrl).length, 5);
+  // Each step is answered in an empty folder of its own, removed after, not among the creator's games.
+  assert.ok(codex.calls().length >= 2);
+  for (const { cwd } of codex.calls()) {
+    assert.match(path.basename(cwd), /^wing-agent-message-[a-zA-Z0-9]{6}$/);
+    assert.equal(fs.existsSync(cwd), false);
+  }
 });
 
 test('an agent that cannot draw writes its pictures as SVG, kept without scripts; a game with no other characters skips them', async t => {

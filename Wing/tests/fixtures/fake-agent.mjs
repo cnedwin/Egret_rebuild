@@ -6,6 +6,15 @@
 // FAKE_AGENT_FIX_FILE.
 import fs from 'node:fs';
 
+// Asked for its version, as Wing asks Claude Code before a session that may read or change files, it answers as Claude
+// Code does, with FAKE_AGENT_VERSION or a recent release. It reads nothing, logs no turn, and adds a line to
+// FAKE_AGENT_VERSION_LOG.
+if (process.argv[2] === '--version') {
+  if (process.env.FAKE_AGENT_VERSION_LOG) fs.appendFileSync(process.env.FAKE_AGENT_VERSION_LOG, 'version\n');
+  process.stdout.write(`${process.env.FAKE_AGENT_VERSION || '2.1.347'} (Claude Code)\n`);
+  process.exit(0);
+}
+
 let specification = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) specification += chunk;

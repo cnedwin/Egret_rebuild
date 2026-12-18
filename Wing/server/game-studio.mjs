@@ -1706,7 +1706,13 @@ Reply with one line in Chinese that says what changed, as the player will see it
 `;
 }
 
-/** What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files. */
+/**
+ * What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files, and
+ * the settings and instructions the agents read from the folder they work in, at the top of the game. A game's own
+ * could give the session hooks, servers or permissions, or put its instructions above Wing's task; and an agent that
+ * changed them in the copy failed the whole edit, as a change to a hidden file is refused. They stay in the game as
+ * they are, neither copied nor taken back.
+ */
 const EDIT_LEFT_OUT = new Set([
   '.git',
   '.wing',
@@ -1714,7 +1720,22 @@ const EDIT_LEFT_OUT = new Set([
   'node_modules',
   'AGENTS.md',
   'CLAUDE.md',
-  'wing.project.json'
+  'wing.project.json',
+  // Claude Code.
+  '.claude',
+  '.mcp.json',
+  'CLAUDE.local.md',
+  // Codex, and the skills folder it shares with other agents.
+  '.codex',
+  '.agents',
+  'AGENTS.override.md',
+  // Gemini CLI, Qwen Code, OpenCode and CodeBuddy, which AI Center also finds.
+  '.gemini',
+  '.qwen',
+  '.opencode',
+  'opencode.json',
+  'opencode.jsonc',
+  '.codebuddy'
 ]);
 
 /** The original slots, assets and table identity of the agent's working copy. */
