@@ -14,6 +14,7 @@ on:
       - 'examples/play/roll3d.mjs'
       - '.github/workflows/npm-publish.yml'
       - 'tests/repository/pack-release.test.mjs'
+      - 'tests/publication/engine-release-guards.test.mjs'
       - 'tests/repository/check-npm-next.test.mjs'
       - 'tools/check-npm-next.mjs'
       - 'tests/repository/guide*'
@@ -54,6 +55,7 @@ jobs:
           tests/repository/guide-context.test.mjs tests/repository/guide-polish.test.mjs
           tests/repository/api-reference.test.mjs tests/repository/guide-kit.test.mjs
           tests/repository/check-npm-next.test.mjs tests/repository/pack-release.test.mjs
+          tests/publication/engine-release-guards.test.mjs
       - name: Pack the modules, offline guide and game creator and install in empty projects
         run: |
           node tools/pack-release.mjs --version "${TAG#v}" --out "$RUNNER_TEMP/release"
