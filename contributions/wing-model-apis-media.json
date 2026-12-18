@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/tests/provider-apis-media.test.mjs",
+      "originRole": "First-party Wing stand-in service regressions for the picture and sound model requests (Gemini Nano Banana 3, ElevenLabs Eleven v4, Volcengine Seedream 5.5, FLUX 3.1 on fal), checked against each service's public documentation as of 18 December 2026; no real service is called; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

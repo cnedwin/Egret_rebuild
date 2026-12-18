@@ -2,10 +2,10 @@
   "date": "2026-12-18",
   "en": {
     "title": "Wing follows the December 2026 text model changes",
-    "body": "Doubao Seed 2.2 Turbo joins Wing's Volcano Engine models, DeepSeek's fast model is labelled V4.1 Flash 1214, and saved settings that name Gemini 4 Argon or the OpenAI GPT-5 nano, pro, 5.1, o3-pro, GPT-4o mini and GPT-4.1 mini models are read as their successors."
+    "body": "OpenAI's flagship GPT-6.3 Astra, Gemini 4 Neon and Doubao Seed 2.2 Turbo join Wing's text models, and DeepSeek's fast model is labelled V4.1 Flash 1214. A saved setting that names a model its service has shut down or set a date for is read as its successor: Gemini 4 Argon; OpenAI's GPT-5 nano and pro, GPT-5.1, o3-pro, GPT-4o mini and GPT-4.1 mini; Claude Opus 4.5 by its alias; Qwen-Plus, Qwen-Flash, Qwen3.5-Plus and Qwen3.5-Flash; and Doubao Seed 2.0 Pro."
   },
   "zh": {
     "title": "Wing 跟进 2026 年 12 月的文本模型变化",
-    "body": "火山方舟模型新增豆包 Seed 2.2 Turbo，DeepSeek 快速模型标注为 V4.1 Flash 1214；已保存设置中的 Gemini 4 Argon，以及 OpenAI 的 GPT-5 nano、pro、5.1、o3-pro、GPT-4o mini 和 GPT-4.1 mini，会按其接替模型读取。"
+    "body": "Wing 的文本模型新增 OpenAI 旗舰 GPT-6.3 Astra、Gemini 4 Neon 和豆包 Seed 2.2 Turbo，DeepSeek 快速模型标注为 V4.1 Flash 1214。已保存的设置里，服务方已停用或已公布停用日期的模型，都按其接替模型读取：Gemini 4 Argon；OpenAI 的 GPT-5 nano 和 pro、GPT-5.1、o3-pro、GPT-4o mini 和 GPT-4.1 mini；以别名保存的 Claude Opus 4.5；Qwen-Plus、Qwen-Flash、Qwen3.5-Plus 和 Qwen3.5-Flash；以及豆包 Seed 2.0 Pro。"
   }
 }

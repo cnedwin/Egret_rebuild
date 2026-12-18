@@ -6,12 +6,12 @@
  *  - Code & Multimodal Vision Brains (6):
  *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
  *  - 2D Game Sprites & Concept Art (5):
- *      Google Gemini (Nano Banana) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
+ *      Google Gemini (Nano Banana 3) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
  *      · Alibaba Tongyi Wanxiang (Wan 2.7) · ByteDance Jimeng (Seedream 5.5)
  *  - 3D Mesh / GLB Modeling (4):
  *      Tripo 3D · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin
  *  - Game SFX, Voice & BGM Music (2 + Studio WAV Synth):
- *      ElevenLabs (Sound Effects v3 / Eleven v3 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
+ *      ElevenLabs (Sound Effects v3 / Eleven v4 TTS / Music v2.5) · MiniMax (Speech 2.8 / music for its earlier users)
  *
  * The interfaces and models are those each service's documentation gave on 6 December 2026; settings an earlier Wing
  * saved that name what a service retired are read as their successors (`withoutRetiredSettings`).
@@ -44,11 +44,13 @@ export const PROVIDER_CATALOG = [
     textModels: [
       { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen（推荐：日常编码与智能体）' },
       { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon（最强推理）' },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon（快速完成复杂编码）' },
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash（快速多模态）' },
       { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite（大批量、低成本）' }
     ],
     imageModels: [
-      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（推荐：角色与道具生图）' },
+      { id: 'gemini-nano-banana-3', label: 'Nano Banana 3（推荐：透明背景角色与道具）' },
+      { id: 'gemini-nano-banana-2.1', label: 'Nano Banana 2.1（角色与道具生图）' },
       { id: 'gemini-3-pro-image', label: 'Gemini 3 Pro Image（高精度原画与界面贴图）' },
       { id: 'gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash-Lite Image（快速、低成本）' }
     ]
@@ -78,7 +80,8 @@ export const PROVIDER_CATALOG = [
     defaultBaseUrl: 'https://api.openai.com/v1',
     textModels: [
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol（推荐：编码与智能体）' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（深度推理）' },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra（旗舰：复杂推理与编码）' },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra（上一代深度推理）' },
       { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra（均衡）' },
       { id: 'gpt-6-luna', label: 'GPT-6 Luna（快速、低成本）' }
     ],
@@ -148,6 +151,7 @@ export const PROVIDER_CATALOG = [
     imageModels: [
       { id: 'fal-ai/recraft/v4.1/text-to-image', label: 'Recraft V4.1（推荐：游戏 UI 徽章与道具）' },
       { id: 'fal-ai/recraft/v3/text-to-image', label: 'Recraft V3（数字插画风格）' },
+      { id: 'blackforestlabs/flux-3.1/text-to-image', label: 'FLUX 3.1（Black Forest Labs 最新原画）' },
       { id: 'fal-ai/flux-2-flex', label: 'FLUX.2 Flex（新一代原画）' },
       { id: 'fal-ai/flux-pro/v1.1', label: 'FLUX 1.1 Pro（商业概念原画）' },
       { id: 'fal-ai/flux/schnell', label: 'FLUX.1 Schnell（极速草图）' }
@@ -224,8 +228,12 @@ export const PROVIDER_CATALOG = [
     envVar: 'ELEVENLABS_API_KEY',
     defaultBaseUrl: 'https://api.elevenlabs.io/v1',
     audioModels: [
-      { id: 'eleven_v3', label: 'Eleven v3（推荐：中文与多语种角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）' },
-      { id: 'eleven_v4', label: 'Eleven v4（最新配音模型）' },
+      {
+        id: 'eleven_v4',
+        label: 'Eleven v4（推荐：中文与 90 多种语言的角色配音；音效用 Sound Effects v3，配乐用 Music v2.5）'
+      },
+      { id: 'eleven_v4_turbo', label: 'Eleven v4 Turbo（低延迟配音）' },
+      { id: 'eleven_v3', label: 'Eleven v3（上一代配音模型）' },
       { id: 'eleven_flash_v2_5', label: 'Flash v2.5（超低延迟旁白）' }
     ]
   },
@@ -486,27 +494,32 @@ const DEFAULT_PROVIDERS = buildDefaultProvidersState();
 /**
  * Addresses and models a service retired, deprecated or set a shutdown date for, by provider, and what Wing uses in
  * their place, so that settings saved by an earlier Wing keep working: each model goes to the current one of its kind
- * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 6 December 2026:
- * - Gemini shut its 2.5 Pro and Flash on 1 December 2026 and routed Argon to Carbon on 15 December, its Imagen models in 2025 and August 2026, and its 3 Pro
- *   Image preview in June 2026; 2.5 Flash Image shuts by March 2027.
- * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026, and retires Opus 4.5 on 22
- *   January 2027; Haiku 4.5's date has passed.
- * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shut GPT-5, its mini, nano and pro, o3 and o3-pro on 11 December 2026, and
- *   shuts GPT-4.1, GPT-4o and their minis on 14 January 2027 and GPT-5.1 and 5.3 Codex in April 2027.
- * - DeepSeek's `deepseek-flash` became V4.1 Flash 1214 on 14 December 2026; it retired `deepseek-chat` and `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
- * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, and retires Qwen-Plus
- *   and Wanx 2.1 in March 2027.
- * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0.
+ * (a flagship to the flagship, a fast one to the fast one). As each service's documentation stood on 18 December 2026:
+ * - Gemini shut its 2.5 Pro and Flash on 1 December 2026 and routed Argon to Carbon on 15 December; it shut its Imagen
+ *   models in 2025 and August 2026 and its 3 Pro Image preview in June 2026, and 2.5 Flash Image shuts by March 2027.
+ * - Anthropic retired Sonnet 4 and Opus 4 in June 2026 and Sonnet 4.5 in November 2026, and retires Opus 4.5, by its
+ *   dated name and its alias, on 22 January 2027; Haiku 4.5's date has passed.
+ * - OpenAI shut o4-mini, gpt-image-1 and DALL·E 3, shut GPT-5, its mini, nano and pro, o3 and o3-pro on 11 December
+ *   2026, and shuts GPT-4.1, GPT-4o and their minis on 14 January 2027 and GPT-5.1, 5.3 Codex and 5.4 nano in April
+ *   2027.
+ * - DeepSeek's `deepseek-flash` became V4.1 Flash 1214 on 14 December 2026; it retired `deepseek-chat` and
+ *   `deepseek-reasoner` on 24 July 2026, and documents no `/v1` path.
+ * - Alibaba took Qwen3-Coder-Plus, QwQ-Plus, Qwen-Max, Qwen-VL-Max and Flux-Merged offline, takes Qwen3.5-Plus
+ *   offline on 19 January 2027, and retires Qwen-Plus, Qwen-Flash, Qwen3.5-Flash and Wanx 2.1 in March 2027.
+ * - Volcengine's model list no longer has Seed 1.6, Doubao 1.5 or Seedream 3.0, and Seed 2.0 Pro reaches its end of
+ *   service on 22 January 2027.
  * - fal names Recraft V3 `fal-ai/recraft/v3/text-to-image`.
  * - Tencent's 3D generation is its ai3d API, signed with a SecretId and SecretKey, of models 3.0 and 3.1 and a rapid
  *   job; the address Wing used is documented nowhere.
- * - Meshy makes no models with Meshy-7 after 31 December 2026 or Meshy-6 after 28 January 2027, and names Meshy-7.1
- *   and Meshy-7.5 in their place; `latest` is Meshy-7.5, whose GLB files are often two or three times larger.
+ * - Meshy's documented models no longer list Meshy-5 or 4; it makes no models with Meshy-7 after 31 December 2026 or
+ *   Meshy-6 after 28 January 2027 and names Meshy-7.1 and Meshy-7.5 in their place; `latest` is Meshy-7.5, whose GLB
+ *   files are often two or three times larger.
  * - Hyper3D moved Rodin to api.hyper3d.com, and its current tiers are Gen-2.5.
- * - ElevenLabs deprecated Sound Effects v2 and Turbo v2 and v2.5.
+ * - ElevenLabs deprecated Sound Effects v2, which it removes on 1 March 2027, Music v1 (31 January 2027) and Turbo v2
+ *   and v2.5; Eleven v4, which speaks Chinese among more than 90 languages, is its flagship.
  * - MiniMax documents its Chinese platform at api.minimax.cn, and its speech models up to 2.8.
  * - Tripo moved to its v3 API at another address, where `v2.5-20250123` was retired on 1 December 2026 and only v3
- *   tasks can be rigged; Meshy's documented models no longer list Meshy-5 or 4.
+ *   tasks can be rigged.
  */
 const RETIRED_SETTINGS = {
   gemini: {
@@ -533,6 +546,7 @@ const RETIRED_SETTINGS = {
       'claude-sonnet-4-5': 'claude-sonnet-5-5',
       'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
       'claude-opus-4-5-20251101': 'claude-opus-5-5',
+      'claude-opus-4-5': 'claude-opus-5-5',
       'claude-haiku-4-5': 'claude-haiku-5-5',
       'claude-haiku-4-5-20251001': 'claude-haiku-5-5'
     }
@@ -582,10 +596,14 @@ const RETIRED_SETTINGS = {
       'qwen-max-latest': 'qwen4-max',
       'qwen-max': 'qwen4-max',
       'qwen-plus-latest': 'qwen3.7-plus',
+      'qwen-plus': 'qwen3.7-plus',
+      'qwen3.5-plus': 'qwen3.7-plus',
       'qwen-vl-max-latest': 'qwen3.7-plus',
       'qwen-vl-max': 'qwen3.7-plus',
       'qwen3-vl-plus': 'qwen3.7-plus',
-      'qwen3-coder-flash': 'qwen3.8-flash'
+      'qwen3-coder-flash': 'qwen3.8-flash',
+      'qwen-flash': 'qwen3.8-flash',
+      'qwen3.5-flash': 'qwen3.8-flash'
     },
     imageModel: {
       'wanx2.1-t2i-turbo': 'wan2.7-image',
@@ -599,7 +617,8 @@ const RETIRED_SETTINGS = {
       'doubao-seed-1-6-thinking-250615': 'doubao-seed-2-1-pro-260915',
       'doubao-seed-1-6-flash-250615': 'doubao-seed-2-1-turbo-260628',
       'doubao-1-5-pro-32k-250115': 'doubao-seed-2-1-pro-260915',
-      'doubao-1-5-vision-pro-32k-250115': 'doubao-seed-2-1-pro-260915'
+      'doubao-1-5-vision-pro-32k-250115': 'doubao-seed-2-1-pro-260915',
+      'doubao-seed-2-0-pro-260215': 'doubao-seed-2-1-pro-260915'
     },
     imageModel: {
       'doubao-seedream-3-0-t2i-250415': 'doubao-seedream-5-5-261028',
@@ -617,7 +636,7 @@ const RETIRED_SETTINGS = {
   },
   elevenlabs: {
     audioModel: {
-      eleven_text_to_sound_v2: 'eleven_v3',
+      eleven_text_to_sound_v2: 'eleven_v4',
       eleven_turbo_v2_5: 'eleven_flash_v2_5',
       eleven_turbo_v2: 'eleven_flash_v2'
     }
@@ -636,6 +655,12 @@ const RETIRED_SETTINGS = {
   },
   meshy: { model3d: { 'meshy-5': 'latest', 'meshy-4': 'latest', 'meshy-6': 'meshy-7.5', 'meshy-7': 'meshy-7.1' } }
 };
+
+/**
+ * The voice a game's lines are spoken in: Eldrin, which ElevenLabs names in place of George, one of its default voices.
+ * Those expire on 31 December 2026, and accounts created since March 2026 never had them.
+ */
+const ELEVENLABS_VOICE = '6WwXjDDEMyNmFG95zycZ';
 
 /**
  * The moves Wing asks a rigged figure for, as `wing.act` names them: idle, walk, attack, hit and die. Tripo takes its
@@ -2222,10 +2247,10 @@ export class MultimodalByokHub {
 
       if (chosenAudio === 'elevenlabs' && cfg.elevenlabs?.apiKey) {
         // A sound effect is made by Sound Effects v3, music by Eleven Music v2.5, and a voice by the speech model
-        // AI Center picks; Sound Effects v2 and Music v1 are deprecated.
+        // AI Center picks, Eleven v4 unless it picks another; Sound Effects v2 and Music v1 are deprecated.
         const base = cfg.elevenlabs.baseUrl.replace(/\/$/, '');
-        const chosen = cfg.elevenlabs.audioModel || 'eleven_v3';
-        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v3' : chosen;
+        const chosen = cfg.elevenlabs.audioModel || 'eleven_v4';
+        const speech = /text_to_sound|music/.test(chosen) ? 'eleven_v4' : chosen;
         const [endpoint, body, model] =
           kind === 'audio_bgm'
             ? [
@@ -2239,7 +2264,7 @@ export class MultimodalByokHub {
                 'music_v2_5'
               ]
             : kind === 'audio_voice'
-              ? [`${base}/text-to-speech/JBFqnCBsd6RMkjVDRZzb`, { text: effectivePrompt, model_id: speech }, speech]
+              ? [`${base}/text-to-speech/${ELEVENLABS_VOICE}`, { text: effectivePrompt, model_id: speech }, speech]
               : [
                   `${base}/sound-generation`,
                   {
@@ -2481,9 +2506,13 @@ export class MultimodalByokHub {
       }
 
       // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
+      // Nano Banana 3, released on 8 December 2026, is the one that takes `imageConfig.background`: it draws the sprite
+      // on a transparent background, as a PNG; the others draw it on a dark one. A model may answer an opaque picture
+      // as a JPEG, which is kept as one.
       if (imgProvider === 'gemini') {
-        const model = cfg.gemini.imageModel || 'gemini-nano-banana-2.1';
+        const model = cfg.gemini.imageModel || 'gemini-nano-banana-3';
         const base = cfg.gemini.baseUrl.replace(/\/$/, '');
+        const transparent = /^gemini-nano-banana-3(?:-|$)/i.test(model);
         const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
@@ -2492,12 +2521,17 @@ export class MultimodalByokHub {
               {
                 parts: [
                   {
-                    text: `Generate a high-craft game sprite illustration on dark clean background: ${effectivePrompt}`
+                    text: `Generate a high-craft game sprite illustration on ${
+                      transparent ? 'a transparent background' : 'dark clean background'
+                    }: ${effectivePrompt}`
                   }
                 ]
               }
             ],
-            generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } }
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE'],
+              imageConfig: { aspectRatio: '1:1', ...(transparent ? { background: 'TRANSPARENT' } : {}) }
+            }
           })
         });
         if (res.ok) {
@@ -2505,7 +2539,9 @@ export class MultimodalByokHub {
           const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
           const inline = imgPart?.inlineData || imgPart?.inline_data;
           if (inline?.data) {
-            const filename = `${slotId}-${Date.now()}.png`;
+            const mime = String(inline.mimeType || inline.mime_type || '');
+            const ext = /^image\/jpe?g$/i.test(mime) ? 'jpg' : /^image\/webp$/i.test(mime) ? 'webp' : 'png';
+            const filename = `${slotId}-${Date.now()}.${ext}`;
             fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
             return {
               provider: `Gemini (${model})`,
@@ -2515,11 +2551,14 @@ export class MultimodalByokHub {
         }
       }
 
-      // 3. FAL.ai: Recraft and FLUX all take `image_size` and answer `images[0].url`. Recraft V3 draws a realistic
-      // image unless told otherwise; a game's sprite is a digital illustration.
+      // 3. FAL.ai: Recraft and FLUX.2 take `image_size`, and all answer `images[0].url`. Recraft V3 draws a realistic
+      // image unless told otherwise; a game's sprite is a digital illustration. FLUX 3 and 3.1, which Black Forest Labs
+      // serves on fal under its own name, take `aspect_ratio` and `resolution` instead, and answer a JPEG unless asked
+      // for a PNG.
       if (imgProvider === 'fal') {
         const model = (cfg.fal.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
         const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
+        const flux3 = /^blackforestlabs\/flux-3/.test(model);
         const res = await fetch(`${cfg.fal.baseUrl.replace(/\/$/, '')}/${model}`, {
           method: 'POST',
           headers: {
@@ -2528,7 +2567,7 @@ export class MultimodalByokHub {
           },
           body: JSON.stringify({
             prompt: `${effectivePrompt}, game asset icon sprite, centered, clean silhouette`,
-            image_size: 'square_hd',
+            ...(flux3 ? { aspect_ratio: '1:1', output_format: 'png' } : { image_size: 'square_hd' }),
             ...(recraftV3 ? { style: 'digital_illustration' } : {})
           })
         });
@@ -2551,9 +2590,12 @@ export class MultimodalByokHub {
         }
       }
 
-      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to.
+      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to. Seedream
+      // 5.5 draws a sprite on a transparent background as a PNG (`background`, `output_format`); Seedream 5.0, which an
+      // endpoint (`ep-`) may serve, draws no transparent picture from text, so an endpoint is asked without them.
       if (imgProvider === 'doubao') {
         const model = cfg.doubao.imageModel || 'doubao-seedream-5-5-261028';
+        const transparent = /^doubao-seedream-5-5(?:-|$)/i.test(model);
         const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
           method: 'POST',
           headers: {
@@ -2564,6 +2606,7 @@ export class MultimodalByokHub {
             model,
             prompt: `${effectivePrompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`,
             size: '1024x1024',
+            ...(transparent ? { background: 'transparent', output_format: 'png' } : {}),
             response_format: 'b64_json',
             watermark: false
           })
