@@ -97,6 +97,10 @@ node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-play
 
 发现与登记路径在 Windows 按大小写不敏感方式排除私有执行、依赖及生成目录，清单不能覆盖排除规则。普通公开 AGENTS 文件仍有效；只有两个封存的 Three r186 研究构建精确路径／哈希保留既定例外。
 
+## 测试范围
+
+开发时只运行改动选中的测试：引擎使用 `node tools/check-incremental.mjs --base <base>`，加 `--explain` 可查看选中了哪些测试及原因；Wing 在 `Wing/` 下使用 `node scripts/select-tests.mjs --base <base> --run`。只有在复现 CI 失败或用户要求时，才运行完整本地流程（`node tools/prepush.mjs --integrated`、`node tools/test.mjs`）或全部 Wing 测试（在 `Wing/` 下运行 `npm test`）。合并前要求的完整检查，由 GitHub 上受保护的 CI 完成，本地不必再跑一遍。推送钩子和受保护的 CI 仍是完整门禁，其中任何检查都不减少。详见[依赖感知的本地检查](knowledge-base/Cns/docs/dependency-aware-checks.md)。
+
 ## 授权
 
 推送、发行、部署和仓库管理以用户实际授权为准，既有授权在其范围内持续有效。本地生成或验证不代表远端发布完成。本约定不授予账号权限，不扩大外部发布、消息发送或资产使用授权。

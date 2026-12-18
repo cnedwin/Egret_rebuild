@@ -97,6 +97,10 @@ Verification tools need at least the Node and Playwright versions that `tools/br
 
 Discovery and registered inventory paths exclude private execution, dependency and generated trees case-insensitively on Windows; listings cannot override exclusions. Public AGENTS files remain valid. Only the two exact sealed Three r186 research build paths/hashes retain their documented exceptions.
 
+## Test scope
+
+While developing, run only the tests that a change selects: `node tools/check-incremental.mjs --base <base>` for the engine, whose `--explain` shows what it selects and why, and `node scripts/select-tests.mjs --base <base> --run` in `Wing/` for Wing. Run the complete local route (`node tools/prepush.mjs --integrated`, `node tools/test.mjs`) or the whole Wing suite (`npm test` in `Wing/`) only to reproduce a CI failure or when the user asks for it. The complete integrated check that a merge candidate needs is the protected CI job's run; it need not be repeated locally. The push hook and protected CI remain the complete gate; nothing in them is reduced. See [dependency-aware checks](knowledge-base/en/docs/dependency-aware-checks.md).
+
 ## Authorization
 
 Pushes, releases, deployments and repository administration require actual user authorization. Existing authorization remains applicable to its scope; local generation or verification does not prove remote publication. This agreement grants no account permissions and expands no authorization for external publication, message sending or asset use.
