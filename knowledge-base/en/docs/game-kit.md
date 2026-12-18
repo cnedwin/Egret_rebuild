@@ -220,8 +220,11 @@ Only the JavaScript files the named entries import, directly or through other fi
 | `vendor/importmap.js` | a plain `<script src>` that adds the same map, for pages that would rather not paste it |
 | `vendor/node-register.mjs` | `node --import ./vendor/node-register.mjs rules.test.mjs`: the game's rules and tests run in Node under the names the page uses |
 | `vendor/SOURCE.md` | the commit and entries it was made from |
+| `vendor/egret-copy.json` | the record of every file the tool wrote, with the SHA-256 and length of its bytes |
 
-Running it again refreshes the copy and takes away files no entry needs any more.
+Running it again refreshes the copy and takes away files no entry needs any more. Only the files that `vendor/egret-copy.json` lists are replaced or removed: a game's own files beside the copy, such as `vendor/howler.min.js` or `vendor/libs/`, are left alone. A listed file that was changed by hand is named in the output: replaced when an entry still needs it, otherwise kept and taken out of the record. The record belongs with the copy; commit it with `vendor/`.
+
+The tool refuses before it writes anything in two cases: a path it would write holds a file it never wrote, such as an `importmap.json` of the game's own in a `vendor/` folder the tool did not make; or `vendor/egret-copy.json` cannot be read, since a damaged record is never taken for a missing one. `--dry-run` prints what a run would create, replace, remove and keep, and writes nothing. A copy made before the record is recognised by the first line of its `SOURCE.md`, and only the paths that earlier versions of the tool wrote are claimed; `--claim-legacy` makes the same claim for such a copy whose `SOURCE.md` was removed. `node vendor/egret.mjs new` copies only the files the record lists, so a new game starts without the first game's own files.
 
 ## Errors
 

@@ -2,7 +2,7 @@
 // Copies the part of a built engine that a game loads into the game's own
 // folder, and writes the import map and the Node loader that find it there.
 //
-//   node tools/vendor-game.mjs <game folder> <entry> [<entry> ...]
+//   node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--no-agent-kit] [--dry-run] [--claim-legacy]
 //   node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d @egret/engine/kit
 //
 // Only the JavaScript files the named entries import, directly or through other
@@ -10,13 +10,24 @@
 // `vendor/importmap.json` (pasted into its import map, or read by
 // `vendor/importmap.js`); rules and tests run them in Node through
 // `node --import ./vendor/node-register.mjs`. `vendor/SOURCE.md` records the
-// commit and the entries. Run it again to refresh: files no entry needs any
-// more are taken away.
+// commit and the entries. Run it again to refresh: files of the copy that no entry
+// needs any more are taken away.
 //
 // The copy also carries what a coding agent asks while it works in the game: the
 // engine's guide and its command, under vendor/egret/, started by
 // `node vendor/egret.mjs guide <question>` (see tools/egret.mjs). `--no-agent-kit`
 // leaves them out.
+//
+// `vendor/egret-copy.json` records every file the tool wrote there, with the hash of
+// the bytes it wrote (tools/lib/owned-files.mjs). A refresh replaces or removes only
+// files that record lists, and removes a listed file only while its bytes are the
+// recorded ones: a changed file that no entry needs is kept and named. Everything
+// else in vendor/ is the game's and is not touched. A planned path that holds a file
+// the tool never wrote, or a record that cannot be read, refuses the run before the
+// first write. `--dry-run` prints what a run would do and writes nothing. A folder
+// made before the record is recognised by its SOURCE.md; `--claim-legacy` claims one
+// whose SOURCE.md was removed. Either way only the paths an earlier version could
+// have written are claimed.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +35,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportsFromReference } from './egret-check.mjs';
 import { collectErrorCodes } from './error-codes.mjs';
+import { OwnedFilesError, applyOwned, planOwned, readOwned, refusalOf } from './lib/owned-files.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const PACKAGES = ['contracts', 'runtime', 'engine', 'spine', 'project'];
@@ -157,155 +169,314 @@ export function agentKitFiles() {
   return files.sort((a, b) => (a[1] < b[1] ? -1 : 1));
 }
 
+/** The record of the copy, in vendor/; the manifest of tools/lib/owned-files.mjs. */
+const COPY_RECORD = 'egret-copy.json';
+/** The tool that owns the files the record lists. */
+const TOOL = 'tools/vendor-game.mjs';
+/** The names every version of the tool wrote at the top of vendor/. */
+const FIXED = [
+  'importmap.json',
+  'importmap.js',
+  'node-register.mjs',
+  'node-resolve.mjs',
+  'SOURCE.md',
+  'LICENSE',
+  'NOTICE'
+];
+const utf8 = text => Buffer.from(text, 'utf8');
+/** The folder of a third-party package under vendor/, as planVendor names it. */
+const thirdPartyFolder = name => name.replace('/', '__');
+
 /**
- * Writes the agent kit into `vendor`: vendor/egret/ is the tool's own, so it is replaced whole and a card the guide no
- * longer has goes with it. The error codes are listed, since the sentences come from the runtime in the copy.
+ * The agent kit by its path under vendor/, with its bytes: the command and the guide under egret/, the error codes,
+ * what each entry exports, pngjs, and egret.mjs to start it. A card the guide no longer has is not planned, so a refresh
+ * takes it away. The error codes are listed, since the sentences come from the runtime in the copy.
  */
-function writeAgentKit(vendor) {
-  const kit = path.join(vendor, 'egret');
-  fs.rmSync(kit, { recursive: true, force: true });
-  for (const [from, to] of agentKitFiles()) {
-    const target = path.join(vendor, ...to.split('/'));
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(path.join(root, ...from.split('/')), target);
-  }
-  fs.writeFileSync(path.join(kit, 'error-codes.json'), JSON.stringify({ codes: collectErrorCodes() }) + '\n');
+function agentKit() {
+  const files = new Map();
+  for (const [from, to] of agentKitFiles()) files.set(to, fs.readFileSync(path.join(root, ...from.split('/'))));
+  files.set('egret/error-codes.json', utf8(JSON.stringify({ codes: collectErrorCodes() }) + '\n'));
   // verify-game reads its pictures with pngjs (MIT), which goes with it, licence and all, under third-party/: a games
   // repository ignores node_modules folders.
   const pngjs = path.dirname(createRequire(import.meta.url).resolve('pngjs/package.json'));
   for (const file of ['package.json', 'LICENSE'])
-    fs.cpSync(path.join(pngjs, file), path.join(kit, 'third-party', 'pngjs', file));
-  fs.cpSync(path.join(pngjs, 'lib'), path.join(kit, 'third-party', 'pngjs', 'lib'), { recursive: true });
+    files.set('egret/third-party/pngjs/' + file, fs.readFileSync(path.join(pngjs, file)));
+  for (const entry of fs.readdirSync(path.join(pngjs, 'lib'), { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const full = path.join(entry.parentPath, entry.name);
+    files.set('egret/third-party/pngjs/' + path.relative(pngjs, full).split(path.sep).join('/'), fs.readFileSync(full));
+  }
   // What each entry exports, for `egret check`, from the API reference the build writes.
   const reference = fs.readFileSync(path.join(root, 'knowledge-base', 'en', 'docs', 'api-reference.md'), 'utf8');
   const entries = Object.fromEntries(
     [...exportsFromReference(reference)].map(([entry, names]) => [entry, [...names].sort()])
   );
-  fs.writeFileSync(path.join(kit, 'exports.json'), JSON.stringify({ entries }) + '\n');
-  fs.writeFileSync(
-    path.join(vendor, 'egret.mjs'),
-    '#!/usr/bin/env node\n' +
-      "// The engine's command for an agent working in this game, copied by tools/vendor-game.mjs:\n" +
-      '//   node vendor/egret.mjs guide <question>   the cards of the engine guide that answer\n' +
-      '//   node vendor/egret.mjs guide --case <name>   find a game or template by its title or id\n' +
-      '//   node vendor/egret.mjs card <id>          one card;  list [<area> | all]  the areas or an area\n' +
-      '//   node vendor/egret.mjs explain <CODE>     an engine error in English and Chinese, with its cards\n' +
-      "//   node vendor/egret.mjs notes [--check]    which of this game's ENGINE-NOTES the engine copy has fixed\n" +
-      "//   node vendor/egret.mjs check [--strict]   this game's files read for common mistakes, with the cards\n" +
-      '//   node vendor/egret.mjs verify             this game run in a headless browser (needs Playwright)\n' +
-      '//   node vendor/egret.mjs new ../Another     a new game beside this one, with this engine copy\n' +
-      "import { main } from './egret/tools/egret.mjs';\n" +
-      'const { code, text } = await main(process.argv.slice(2));\n' +
-      'process.stdout.write(text);\n' +
-      'process.exitCode = code;\n'
+  files.set('egret/exports.json', utf8(JSON.stringify({ entries }) + '\n'));
+  files.set(
+    'egret.mjs',
+    utf8(
+      '#!/usr/bin/env node\n' +
+        "// The engine's command for an agent working in this game, copied by tools/vendor-game.mjs:\n" +
+        '//   node vendor/egret.mjs guide <question>   the cards of the engine guide that answer\n' +
+        '//   node vendor/egret.mjs guide --case <name>   find a game or template by its title or id\n' +
+        '//   node vendor/egret.mjs card <id>          one card;  list [<area> | all]  the areas or an area\n' +
+        '//   node vendor/egret.mjs explain <CODE>     an engine error in English and Chinese, with its cards\n' +
+        "//   node vendor/egret.mjs notes [--check]    which of this game's ENGINE-NOTES the engine copy has fixed\n" +
+        "//   node vendor/egret.mjs check [--strict]   this game's files read for common mistakes, with the cards\n" +
+        '//   node vendor/egret.mjs verify             this game run in a headless browser (needs Playwright)\n' +
+        '//   node vendor/egret.mjs new ../Another     a new game beside this one, with this engine copy\n' +
+        "import { main } from './egret/tools/egret.mjs';\n" +
+        'const { code, text } = await main(process.argv.slice(2));\n' +
+        'process.stdout.write(text);\n' +
+        'process.exitCode = code;\n'
+    )
   );
+  return files;
 }
 
-/** Copies the plan into `<game>/vendor` and writes the import map, the Node loader and SOURCE.md. */
-export function vendorGame(game, entries, options = {}) {
-  const agentKit = options.agentKit ?? true;
-  const plan = planVendor(entries);
-  const vendor = path.join(path.resolve(game), 'vendor');
-  fs.mkdirSync(vendor, { recursive: true });
-  const keep = new Set(['importmap.json', 'importmap.js', 'node-register.mjs', 'node-resolve.mjs', 'SOURCE.md']);
-  for (const relative of plan.files.values()) keep.add(relative);
+/** Every file a copy of `plan` holds, by its path under vendor/, with the bytes to write. Nothing is written. */
+function copyFiles(plan, entries, commit, withKit) {
+  const files = new Map();
   // Copy, without the source-map comment; the code is otherwise unchanged.
-  for (const [source, relative] of plan.files) {
-    const to = path.join(vendor, ...relative.split('/'));
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'));
-  }
+  for (const [source, relative] of plan.files)
+    files.set(relative, utf8(fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n')));
   // Licences: the engine's and each third-party package's own.
-  for (const name of ['LICENSE', 'NOTICE']) {
-    if (!fs.existsSync(path.join(root, name))) continue;
-    fs.copyFileSync(path.join(root, name), path.join(vendor, name));
-    keep.add(name);
-  }
-  for (const info of plan.third) {
-    for (const file of fs.readdirSync(info.dir)) {
-      if (!/^(licen[cs]e|notice|copying)/i.test(file)) continue;
-      const relative = path.posix.join(info.name.replace('/', '__'), file);
-      fs.copyFileSync(path.join(info.dir, file), path.join(vendor, ...relative.split('/')));
-      keep.add(relative);
-    }
-  }
-  // Take away what an earlier run copied and no entry needs now; only .js files and licences are touched.
-  for (const file of fs.readdirSync(vendor, { recursive: true, withFileTypes: true })) {
-    if (!file.isFile()) continue;
-    if (/^egret(\.mjs$|[\\/])/.test(path.relative(vendor, path.join(file.parentPath, file.name)))) continue;
-    const relative = path.relative(vendor, path.join(file.parentPath, file.name)).split(path.sep).join('/');
-    if (!keep.has(relative) && /\.(m?js)$/.test(relative)) fs.unlinkSync(path.join(vendor, relative));
-  }
+  for (const name of ['LICENSE', 'NOTICE'])
+    if (fs.existsSync(path.join(root, name))) files.set(name, fs.readFileSync(path.join(root, name)));
+  for (const info of plan.third)
+    for (const entry of fs.readdirSync(info.dir, { withFileTypes: true }))
+      if (entry.isFile() && /^(licen[cs]e|notice|copying)/i.test(entry.name))
+        files.set(
+          path.posix.join(thirdPartyFolder(info.name), entry.name),
+          fs.readFileSync(path.join(info.dir, entry.name))
+        );
   const imports = Object.fromEntries(
     Object.entries(plan.map).map(([spec, relative]) => [spec, './vendor/' + relative])
   );
-  fs.writeFileSync(path.join(vendor, 'importmap.json'), JSON.stringify({ imports }, null, 2) + '\n');
+  files.set('importmap.json', utf8(JSON.stringify({ imports }, null, 2) + '\n'));
   const relativeMap = Object.fromEntries(Object.entries(plan.map).map(([spec, relative]) => [spec, './' + relative]));
-  fs.writeFileSync(
-    path.join(vendor, 'importmap.js'),
-    "// Adds the engine's import map to the page. Load it with a plain <script src> before any module script.\n" +
-      `const imports = ${JSON.stringify(relativeMap, null, 2)};\n` +
-      'const base = document.currentScript.src;\n' +
-      'for (const name of Object.keys(imports)) imports[name] = new URL(imports[name], base).href;\n' +
-      "const map = document.createElement('script');\n" +
-      "map.type = 'importmap';\n" +
-      'map.textContent = JSON.stringify({ imports });\n' +
-      'document.currentScript.after(map);\n'
+  files.set(
+    'importmap.js',
+    utf8(
+      "// Adds the engine's import map to the page. Load it with a plain <script src> before any module script.\n" +
+        `const imports = ${JSON.stringify(relativeMap, null, 2)};\n` +
+        'const base = document.currentScript.src;\n' +
+        'for (const name of Object.keys(imports)) imports[name] = new URL(imports[name], base).href;\n' +
+        "const map = document.createElement('script');\n" +
+        "map.type = 'importmap';\n" +
+        'map.textContent = JSON.stringify({ imports });\n' +
+        'document.currentScript.after(map);\n'
+    )
   );
-  const resolver =
-    "// Lets Node find the engine copy in this folder under the names the page's import map uses,\n" +
-    '// so rules and tests run unchanged outside a browser. Registered by node-register.mjs.\n' +
-    `export const MAP = ${JSON.stringify(relativeMap, null, 2)};\n` +
-    'export function resolve(specifier, context, next) {\n' +
-    '  const file = MAP[specifier];\n' +
-    '  return file ? { url: new URL(file, import.meta.url).href, shortCircuit: true } : next(specifier, context);\n' +
-    '}\n';
-  fs.writeFileSync(path.join(vendor, 'node-resolve.mjs'), resolver);
-  fs.writeFileSync(
-    path.join(vendor, 'node-register.mjs'),
-    '// node --import ./vendor/node-register.mjs your-script.mjs\n' +
-      "import * as module from 'node:module';\n" +
-      "import { resolve } from './node-resolve.mjs';\n" +
-      '// registerHooks runs in this thread (Node 22.15 and later); register is the older, separate-thread form.\n' +
-      "if (typeof module.registerHooks === 'function') module.registerHooks({ resolve });\n" +
-      "else module.register('./node-resolve.mjs', import.meta.url);\n"
+  files.set(
+    'node-resolve.mjs',
+    utf8(
+      "// Lets Node find the engine copy in this folder under the names the page's import map uses,\n" +
+        '// so rules and tests run unchanged outside a browser. Registered by node-register.mjs.\n' +
+        `export const MAP = ${JSON.stringify(relativeMap, null, 2)};\n` +
+        'export function resolve(specifier, context, next) {\n' +
+        '  const file = MAP[specifier];\n' +
+        '  return file ? { url: new URL(file, import.meta.url).href, shortCircuit: true } : next(specifier, context);\n' +
+        '}\n'
+    )
   );
+  files.set(
+    'node-register.mjs',
+    utf8(
+      '// node --import ./vendor/node-register.mjs your-script.mjs\n' +
+        "import * as module from 'node:module';\n" +
+        "import { resolve } from './node-resolve.mjs';\n" +
+        '// registerHooks runs in this thread (Node 22.15 and later); register is the older, separate-thread form.\n' +
+        "if (typeof module.registerHooks === 'function') module.registerHooks({ resolve });\n" +
+        "else module.register('./node-resolve.mjs', import.meta.url);\n"
+    )
+  );
+  files.set(
+    'SOURCE.md',
+    utf8(
+      '# Vendored engine\n\n' +
+        `- Egret Engine community rebuild, commit \`${commit}\`, copied by \`tools/vendor-game.mjs\`.\n` +
+        `- Entries: ${entries.map(e => '`' + e + '`').join(', ')}. Only the JavaScript files they import are kept; source maps and declarations are left out.\n` +
+        (plan.third.length
+          ? `- Third-party packages, copied with their own licences: ${plan.third.map(t => `\`${t.name}\` (${t.license ?? 'see its licence file'})`).join(', ')}.\n`
+          : '') +
+        '- First-party engine code: Apache-2.0, see `LICENSE` and `NOTICE`.\n' +
+        '- In a page: add `vendor/importmap.json` to the import map, or load `vendor/importmap.js` first. In Node: `node --import ./vendor/node-register.mjs`.\n' +
+        (withKit
+          ? "- For a coding agent: `node vendor/egret.mjs guide <question>` asks the engine's guide, copied with its command under `vendor/egret/`; `node vendor/egret.mjs explain <ERROR_CODE>` gives an engine error in English and Chinese. `verify` runs the game in a headless browser with `pngjs` (MIT, `vendor/egret/third-party/pngjs`).\n"
+          : '')
+    )
+  );
+  if (withKit) for (const [file, bytes] of agentKit()) files.set(file, bytes);
+  return files;
+}
+
+/**
+ * The legacy claim of a folder that has no record: the paths an earlier version of this tool could have written. Its
+ * versions wrote the names of FIXED, egret.mjs, everything under egret/, the .js and .mjs files under the dist folders
+ * of the five packages, and the folders of the third-party packages that SOURCE.md names; each of them wrote SOURCE.md
+ * with the header `# Vendored engine` and that list. The claim is taken when SOURCE.md has the header, or when the caller
+ * says the tool made the folder (`--claim-legacy`). Inside it a refresh does what those versions did: a planned path is
+ * replaced, and a script or a file of the agent kit that no entry needs is removed. Outside it nothing is replaced or
+ * removed. Undefined when the folder is not known to be the tool's.
+ */
+function legacyClaim(vendor, requested) {
+  let source;
+  try {
+    source = fs.readFileSync(path.join(vendor, 'SOURCE.md'), 'utf8');
+  } catch {
+    source = undefined;
+  }
+  const made = source !== undefined && source.split('\n', 1)[0].replace(/\r$/, '') === '# Vendored engine';
+  if (!made && !requested) return undefined;
+  const listed = source?.split('\n').find(line => line.startsWith('- Third-party packages')) ?? '';
+  const third = [...listed.matchAll(/`((?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*)`/gi)]
+    .map(([, name]) => thirdPartyFolder(name))
+    .filter(folder => !PACKAGES.includes(folder) && folder !== 'egret');
+  const script = file => /\.m?js$/.test(file);
+  const dist = file => PACKAGES.some(name => file.startsWith(name + '/dist/'));
+  const thirdParty = file => third.some(folder => file.startsWith(folder + '/'));
+  const kit = file => file === 'egret.mjs' || file.startsWith('egret/');
+  return {
+    wrote: file => FIXED.includes(file) || kit(file) || (dist(file) && script(file)) || thirdParty(file),
+    removed: file => kit(file) || ((dist(file) || thirdParty(file)) && script(file))
+  };
+}
+
+/** The last line of a refusal: what to do about the paths it names. */
+function refusalHint(decisions) {
+  if (decisions.collisions.length === 0) return '';
+  if (decisions.record === 'none')
+    return (
+      `This folder has neither ${COPY_RECORD} nor a SOURCE.md of this tool, so it is not known to be an engine copy: ` +
+      'move these files out of the way, or, if tools/vendor-game.mjs made the folder and its SOURCE.md was removed, ' +
+      'run again with --claim-legacy.'
+    );
+  if (decisions.record === 'legacy')
+    return "No earlier version of this tool wrote these paths, so they are the game's: move them out of the way and run again.";
+  return "The record of the copy does not list these files, so they are the game's: move them out of the way and run again.";
+}
+
+/**
+ * Copies the plan into `<game>/vendor` and writes the import map, the Node loader, SOURCE.md and the record of the
+ * copy, `vendor/egret-copy.json`. Returns the number of engine files, the import map, the commit, whether the agent kit
+ * is in, and `decisions`: what was done to each path, as `planOwned` of tools/lib/owned-files.mjs sorts it.
+ *
+ * Throws an error with `code` OWNED_MANIFEST_UNREADABLE when the record cannot be read, and OWNED_FILES_REFUSED with
+ * `decisions` when a planned path holds a file the tool never wrote or something that is not a regular file; nothing is
+ * written then. `options.dryRun` returns the decisions and writes nothing. `options.claimLegacy` claims a folder without
+ * a record whose SOURCE.md was removed. `options.agentKit` false leaves the agent kit out.
+ */
+export function vendorGame(game, entries, options = {}) {
+  const agentKit = options.agentKit ?? true;
+  const dryRun = options.dryRun === true;
+  const plan = planVendor(entries);
+  const vendor = path.join(path.resolve(game), 'vendor');
   let commit = 'unknown';
   try {
     commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
     /* not a checkout */
   }
-  fs.writeFileSync(
-    path.join(vendor, 'SOURCE.md'),
-    '# Vendored engine\n\n' +
-      `- Egret Engine community rebuild, commit \`${commit}\`, copied by \`tools/vendor-game.mjs\`.\n` +
-      `- Entries: ${entries.map(e => '`' + e + '`').join(', ')}. Only the JavaScript files they import are kept; source maps and declarations are left out.\n` +
-      (plan.third.length
-        ? `- Third-party packages, copied with their own licences: ${plan.third.map(t => `\`${t.name}\` (${t.license ?? 'see its licence file'})`).join(', ')}.\n`
-        : '') +
-      '- First-party engine code: Apache-2.0, see `LICENSE` and `NOTICE`.\n' +
-      '- In a page: add `vendor/importmap.json` to the import map, or load `vendor/importmap.js` first. In Node: `node --import ./vendor/node-register.mjs`.\n' +
-      (agentKit
-        ? "- For a coding agent: `node vendor/egret.mjs guide <question>` asks the engine's guide, copied with its command under `vendor/egret/`; `node vendor/egret.mjs explain <ERROR_CODE>` gives an engine error in English and Chinese. `verify` runs the game in a headless browser with `pngjs` (MIT, `vendor/egret/third-party/pngjs`).\n"
-        : '')
-  );
-  if (agentKit) writeAgentKit(vendor);
-  else {
-    fs.rmSync(path.join(vendor, 'egret'), { recursive: true, force: true });
-    fs.rmSync(path.join(vendor, 'egret.mjs'), { force: true });
+  const files = copyFiles(plan, entries, commit, agentKit);
+  const manifest = readOwned(vendor, COPY_RECORD, { tool: TOOL });
+  const legacy = manifest === null ? legacyClaim(vendor, options.claimLegacy === true) : undefined;
+  const decisions = planOwned(vendor, manifest, files, { legacy });
+  const refusal = refusalOf(decisions, refusalHint(decisions));
+  if (refusal !== undefined) throw refusal;
+  // The packages of a checkout stay at 0.0.0 until a release names a version, so the commit says what the copy is of.
+  if (!dryRun)
+    applyOwned(vendor, COPY_RECORD, decisions, {
+      tool: TOOL,
+      source: { commit },
+      arguments: { entries: [...entries], agentKit }
+    });
+  return { files: plan.files.size, map: plan.map, commit, agentKit, decisions, dryRun };
+}
+
+const NOTES = {
+  replaceChanged: 'changed since the tool wrote it',
+  keepChanged: "changed since the tool wrote it; no entry needs it, so it is the game's now",
+  unfinished: 'left by a run that stopped'
+};
+
+/** What the command prints for a result of vendorGame: the plan of a dry run, or what a run did. */
+function describeCopy(result, vendor) {
+  const d = result.decisions;
+  const unfinished = new Set(d.unfinished);
+  const list = (heading, files) => (files.length ? [heading, ...files.map(file => '    ' + file)] : []);
+  const legacy =
+    d.legacy === undefined
+      ? []
+      : [
+          `${vendor} has no record of the copy, and was made by an earlier version of this tool: ` +
+            `${d.legacy.claimed} files it could have written are the tool's.`,
+          ...list('Left as they are, and not in the record:', d.legacy.untouched)
+        ];
+  const current = d.unchanged.length + d.adopt.length;
+  if (result.dryRun) {
+    const line = (action, file, note) => `${action.padEnd(7)} ${file}` + (note ? `  (${note})` : '');
+    const changed = new Set(d.replaceChanged);
+    const replaced = [...d.replace, ...d.replaceChanged].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const rows = [
+      ...d.create.map(file => line('create', file)),
+      ...replaced.map(file =>
+        line('replace', file, changed.has(file) ? NOTES.replaceChanged : unfinished.has(file) && NOTES.unfinished)
+      ),
+      ...d.remove.map(file => line('remove', file, unfinished.has(file) && NOTES.unfinished)),
+      ...d.keepChanged.map(file => line('keep', file, NOTES.keepChanged))
+    ];
+    return (
+      [
+        `Dry run: nothing is written. ${result.files} files from ${result.commit} would go into ${vendor}:`,
+        ...rows,
+        `${current} files are current and stay as they are.` +
+          (d.dropped.length ? ` ${d.dropped.length} entries of the record name files that are gone.` : ''),
+        ...legacy
+      ].join('\n') + '\n'
+    );
   }
-  return { files: plan.files.size, map: plan.map, commit, agentKit };
+  const written = d.create.length + d.replace.length + d.replaceChanged.length;
+  return (
+    [
+      `${result.files} files from ${result.commit} into ${vendor}`,
+      `Wrote ${written} files (${d.create.length} new) and removed ${d.remove.length} that no entry needs; ` +
+        `${current} were current. The record of the copy is ${path.join(vendor, COPY_RECORD)}.`,
+      ...list(
+        'These files were replaced though changed since the tool wrote them; a refresh restores the copy:',
+        d.replaceChanged
+      ),
+      ...list(
+        "These files were kept because changed since the tool wrote them; no entry needs them, so they are the game's now:",
+        d.keepChanged
+      ),
+      ...list('These files were left by a run that stopped, and were written again or removed:', d.unfinished),
+      ...legacy
+    ].join('\n') + '\n'
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
-  const agentKit = !args.includes('--no-agent-kit');
-  const [game, ...entries] = args.filter(arg => arg !== '--no-agent-kit');
+  const flags = ['--no-agent-kit', '--dry-run', '--claim-legacy'];
+  const [game, ...entries] = args.filter(arg => !flags.includes(arg));
   if (!game || entries.length === 0) {
-    console.error('Usage: node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--no-agent-kit]');
+    console.error(
+      'Usage: node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--no-agent-kit] [--dry-run] [--claim-legacy]'
+    );
     process.exit(2);
   }
-  const result = vendorGame(game, entries, { agentKit });
-  console.log(`${result.files} files from ${result.commit} into ${path.join(game, 'vendor')}`);
+  let result;
+  try {
+    result = vendorGame(game, entries, {
+      agentKit: !args.includes('--no-agent-kit'),
+      dryRun: args.includes('--dry-run'),
+      claimLegacy: args.includes('--claim-legacy')
+    });
+  } catch (error) {
+    if (!(error instanceof OwnedFilesError)) throw error;
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+  if (result !== undefined) process.stdout.write(describeCopy(result, path.join(game, 'vendor')));
 }

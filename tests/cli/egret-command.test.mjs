@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { describeErrorCode } from '../../packages/runtime/dist/errorHelp.js';
 import { collectErrorCodes } from '../../tools/error-codes.mjs';
 import { errorCodeRows, explain, main } from '../../tools/egret.mjs';
@@ -88,9 +89,17 @@ test('EG03 the engine copy carries the command and the guide, answers as here, a
     assert.equal(explained.status, 0, explained.stderr);
     assert.ok(explained.stdout.includes(describeErrorCode('ASSET_LEASE_RELEASED', 'zh')));
     assert.match(egret().stdout, /node vendor\/egret\.mjs guide /);
-    // A card the guide no longer has goes with the next copy.
+    // A card the guide no longer has goes with the next copy. An earlier copy wrote it, so the record of the copy
+    // lists it with its bytes; a file the copy never wrote would be the game's and stay.
     const stray = path.join(vendor, 'egret', 'guide', 'cards', 'perf', 'dropped-card.txt');
     fs.writeFileSync(stray, '---\nid: dropped-card\n---\n');
+    const record = JSON.parse(fs.readFileSync(path.join(vendor, 'egret-copy.json'), 'utf8'));
+    const bytes = fs.readFileSync(stray);
+    record.files['egret/guide/cards/perf/dropped-card.txt'] = {
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      bytes: bytes.length
+    };
+    fs.writeFileSync(path.join(vendor, 'egret-copy.json'), JSON.stringify(record, null, 2) + '\n');
     vendorGame(game, ['@egret/engine']);
     assert.equal(fs.existsSync(stray), false);
     vendorGame(game, ['@egret/engine'], { agentKit: false });
