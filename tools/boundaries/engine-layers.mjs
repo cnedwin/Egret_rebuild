@@ -28,7 +28,8 @@ const engineLazyImports = new Set([
     [
       '../webgpu.js',
       '../webgl2.js',
-      '../hover.js',
+      // The hover adapter's own module, which also gives up the suspension of the game's Host after a restoration.
+      '../input/BrowserHoverInput.js',
       '../text.js',
       './browserGameParagraph.js',
       './browserGameGlyphFont.js'

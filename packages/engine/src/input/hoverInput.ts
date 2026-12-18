@@ -60,6 +60,20 @@ interface Entry {
  * frame capture in `@egret/runtime`), so that a stage which can be drawn can be hovered.
  */
 const STAGE_NODES = 65536;
+/**
+ * Who keeps an input suspended: the application through `setInteractive(false)`, and the rendering host after a lost
+ * context. The input is active while neither does.
+ */
+type SuspensionHolder = 'application' | 'host';
+const hostHolds = new WeakMap<object, (held: boolean) => void>();
+/**
+ * Private browser assembly authority; never exported by the optional public entry. A lost context suspends the input
+ * for its rendering host, and the host gives that suspension up once it draws again; a suspension of the application
+ * stays. A closed input is left as it is.
+ */
+export function holdHoverForHost(input: HoverInput, held: boolean): void {
+  hostHolds.get(input)?.(held);
+}
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -123,12 +137,27 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
     failure: EgretError | undefined;
 
   const eligible = (target: DisplayObject): boolean => acceptsRoutedInput(target, owner, scope, operations, maxNodes);
+  const holders = new Set<SuspensionHolder>();
+  /** Suspends the input for a holder; what is hovered is left with `suspended`. */
+  function hold(holder: SuspensionHolder): void {
+    if (state === 'closed') return;
+    holders.add(holder);
+    state = 'suspended';
+    dropAll('suspended');
+  }
+  /** Gives up the holders' suspensions. The input is active again when no holder is left. */
+  function release(...released: SuspensionHolder[]): void {
+    if (state === 'closed') return;
+    for (const holder of released) holders.delete(holder);
+    if (holders.size === 0) state = 'active';
+  }
   function closeNative(): void {
     if (closed) return;
     closed = true;
     releaseEngine?.();
     releaseEngine = undefined;
     scope?.remove(retire);
+    hostHolds.delete(input);
     const callbacks = [...closers];
     closers.clear();
     const cleanup = runCleanup(callbacks);
@@ -495,15 +524,12 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
         dropAll('viewport');
         if (!isClosed()) revision = next;
       }),
+    // The application resumes what it and a lost rendering host suspended.
     setInteractive: (interactive: boolean): void =>
       invoke(() => {
         if (typeof interactive !== 'boolean') throw new EgretError('HOVER_INPUT_OPTIONS_INVALID');
-        if (state === 'closed') return;
-        if (interactive) state = 'active';
-        else {
-          state = 'suspended';
-          dropAll('suspended');
-        }
+        if (interactive) release('application', 'host');
+        else hold('application');
       }),
     observe: (listener: (notification: HoverNotification) => void): (() => void) => {
       if (typeof listener !== 'function') throw new EgretError('HOVER_INPUT_OPTIONS_INVALID');
@@ -530,6 +556,7 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
     releaseEngine = owner.onClose(retire);
     scope.add(retire);
     scope.use(input);
+    hostHolds.set(input, held => invoke(() => (held ? hold('host') : release('host'))));
     owner.assertReady();
     scope.assertOpen();
     return input;

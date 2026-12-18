@@ -32,6 +32,7 @@ import { createBrowserFrameLoop } from '../loop.js';
 import type { BrowserFrameLoop, BrowserFrameLoopOptions, BrowserFrameTiming } from '../loop.js';
 import { createBrowserPointerInput } from '../pointer.js';
 import type { PointerInput } from '../pointer.js';
+import { releaseBrowserPointerHost } from '../input/BrowserPointerInput.js';
 import { createBrowserKeyboardInput } from '../keyboard.js';
 import type { KeyboardInput } from '../keyboard.js';
 import type { createBrowserHoverInput } from '../hover.js';
@@ -726,10 +727,13 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         ? undefined
         : createBrowserPointerInput({ engine, scope, width, height, size: stageSize });
     const keyboard = options.keyboard === false ? undefined : createBrowserKeyboardInput({ engine, scope });
+    // The adapter's own module: the game gives up the suspension its rendering host holds, as it does for the pointer.
+    const hoverModule = options.hover === true ? await import('../input/BrowserHoverInput.js') : undefined;
     const hover =
-      options.hover === true
-        ? scope.use(
-            (await import('../hover.js')).createBrowserHoverInput({
+      hoverModule === undefined
+        ? undefined
+        : scope.use(
+            hoverModule.createBrowserHoverInput({
               engine,
               scope,
               canvas,
@@ -738,8 +742,23 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               size: stageSize,
               ...(onError === undefined ? {} : { onError })
             })
-          )
-        : undefined;
+          );
+    // A lost WebGL context suspends pointer and hover input for the Host. While the Host restores its context or
+    // device, the game notes the loss; the first frame drawn on the restored one ends that suspension. A suspension
+    // the application asked for itself stays.
+    let lostSince = false,
+      drawnGeneration: number | undefined;
+    const noteLoss = (): void => {
+      lostSince = true;
+    };
+    const drewOn = (generation: number): void => {
+      const restored = lostSince || (drawnGeneration !== undefined && generation !== drawnGeneration);
+      drawnGeneration = generation;
+      if (!restored) return;
+      lostSince = false;
+      if (pointer !== undefined) releaseBrowserPointerHost(pointer);
+      if (hover !== undefined) hoverModule?.releaseBrowserHoverHost(hover);
+    };
     const panel = (stats = options.stats === true ? createBrowserStatsPanel({ canvas, label: backend }) : undefined);
     let drawn: SharedRenderFrame2D | undefined;
     const readPreparation = options.measureSharedFrames ? host.observeSharedPreparation?.() : undefined;
@@ -770,7 +789,10 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         labels.waitAtlas();
       }
       // Nothing is drawn while the Host restores its context or device; the next frame after it is.
-      if (restoring()) return undefined;
+      if (restoring()) {
+        noteLoss();
+        return undefined;
+      }
       const pending = redraw,
         nextRevision = revision?.revision,
         nextLayer = staticCache?.api.revision ?? 0,
@@ -782,13 +804,17 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           frame = engine.renderSharedFrame(given);
         } catch (cause) {
           // A context or device lost while this frame was drawn: the Host restores it, and a later frame is drawn.
-          if (restoring()) return undefined;
+          if (restoring()) {
+            noteLoss();
+            return undefined;
+          }
           if (!(cause instanceof EgretError) || cause.code !== 'FRAME_IMAGE_BUDGET') throw cause;
           frameUsage.refuse(cause);
           return undefined;
         }
         drawn = frame;
         if (firstSubmit === undefined) firstSubmit = performance.now();
+        drewOn(host.getSessionStatus().generation);
         // A refused frame leaves the dirty request pending; a late mutation after capture is not acknowledged.
         if (nextRevision !== undefined) {
           lastFrame = given;
@@ -822,13 +848,22 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       frame: frameNow,
       ...(revision === undefined
         ? // While the Host restores its context or device, nothing is drawn; time and input still advance.
-          { shouldRender: () => !restoring() }
+          {
+            shouldRender: () => {
+              if (!restoring()) return true;
+              noteLoss();
+              return false;
+            }
+          }
         : {
             shouldRender: () => {
               // Raster packing/disposal is work that must settle even when a static frame is retained.
               labels.sweep();
               labels.waitAtlas();
-              if (restoring()) return false;
+              if (restoring()) {
+                noteLoss();
+                return false;
+              }
               return (
                 lastRevision !== revision.revision ||
                 lastLayerRevision !== (staticCache?.api.revision ?? 0) ||

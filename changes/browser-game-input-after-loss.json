@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A browser game's pointer and hover input work again after a restored WebGL2 context",
+    "body": "A lost WebGL2 context suspends pointer and hover input for the rendering host, and nothing in a browser game or a Play game resumed them, so every tap and hover was dead after the context came back. The game now resumes both inputs once it has drawn the first frame on the restored context. Hover input has the same holders as pointer input: an input the application suspended itself with `setInteractive(false)` stays suspended through a loss and its restoration, and `setInteractive(true)` still resumes both. See [the browser game](docs/browser-game.md#a-lost-context-or-device) and [hover and wheel](docs/pointer-hover.md)."
+  },
+  "zh": {
+    "title": "WebGL2 上下文恢复后，浏览器游戏的指针与悬停输入重新可用",
+    "body": "WebGL2 上下文丢失会替渲染宿主暂停指针和悬停输入，而浏览器游戏和 Play 游戏都不会恢复它们，所以上下文回来之后所有点击和悬停都失效。现在游戏在恢复后的上下文上画出第一帧时恢复这两种输入。悬停输入与指针输入有了同样的持有者：应用自己用 `setInteractive(false)` 暂停的输入在丢失和恢复之后仍保持暂停，`setInteractive(true)` 仍会同时恢复两者。详见[浏览器游戏](docs/browser-game.md#a-lost-context-or-device)和[悬停与滚轮](docs/pointer-hover.md)。"
+  }
+}

@@ -77,7 +77,7 @@ leave 会说明原因：
 
 画布移动或改变大小时，正在悬停的对象按旧的 `viewportRevision` 离开，下一次移动按新的映射。窗口尺寸变化、滚动和方向变化会立即触发。没有事件的布局变化在下一次指针事件时发现。
 
-适配器不捕获指针，也不设置样式，所以能与 `createBrowserPointerInput` 共用画布。WebGL 上下文丢失会暂停输入，渲染宿主恢复后由应用调用 `setInteractive(true)` 恢复。
+适配器不捕获指针，也不设置样式，所以能与 `createBrowserPointerInput` 共用画布。WebGL 上下文丢失会替渲染宿主暂停输入，渲染宿主恢复后由应用调用 `setInteractive(true)` 恢复。浏览器游戏会在恢复后的上下文上画出第一帧时自己恢复输入；应用用 `setInteractive(false)` 暂停的输入保持暂停，直到应用自己恢复。
 
 Scope 释放和 Engine 关闭会结束输入：正在悬停的对象以 `dispose` 原因离开，监听器被移除，`onClose` 监听器运行。`capacity` 限制同时悬停的指针数量（默认 4，最多 16）。多出的指针通过 `onError` 报告，其余指针继续工作。
 

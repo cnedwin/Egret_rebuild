@@ -1541,3 +1541,98 @@ test('BG15 World3D asked for WebGPU goes on to WebGL2 when navigator.gpu throws,
     assert.deepEqual(kinds, ['webgl2'], name + ': the canvas is asked for WebGL2 only');
   }
 });
+
+/**
+ * A WebGL2 game with hover input. The canvas of the GL ports is also the canvas of the page, 100 by 100 CSS pixels at
+ * its corner; the game draws only when a case calls `drawFrame`, as a loop of the game's own does. Pointer events
+ * reach the listeners on the canvas the way the GL ports' loss and restoration do.
+ */
+async function hoverGame(t) {
+  const ports = glPorts();
+  const doc = Object.assign(page().document, { nodeType: 9, visibilityState: 'visible' });
+  const body = { nodeType: 1, parentNode: doc };
+  const added = [];
+  const add = ports.canvas.addEventListener;
+  const canvas = Object.assign(ports.canvas, {
+    nodeType: 1,
+    parentNode: body,
+    ownerDocument: doc,
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    addEventListener(type, listener, options) {
+      added.push({ type, listener });
+      return add.call(this, type, listener, options);
+    }
+  });
+  const quiet = { addEventListener() {}, removeEventListener() {} };
+  // The computed style of an ordinary element: no transform, border or padding.
+  const style = name =>
+    /^(?:padding|border)-/.test(name) ? '0px' : name === 'zoom' ? 'normal' : name === 'object-fit' ? 'fill' : 'none';
+  Object.assign(doc, quiet);
+  stand(t, {
+    ...gamePage(),
+    document: doc,
+    window: {
+      ...quiet,
+      document: doc,
+      createImageBitmap() {},
+      getComputedStyle: () => ({ getPropertyValue: style })
+    }
+  });
+  const game = await createBrowserGame({
+    ...quietGame,
+    width: 100,
+    height: 100,
+    canvas,
+    backend: 'webgl2',
+    hover: true
+  });
+  t.after(() => game.dispose());
+  const node = game.scope.use(new egret.DisplayObjectContainer());
+  node.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+  node.touchEnabled = true;
+  game.stage.addChild(node);
+  const kinds = [];
+  game.hover.observe(notice => kinds.push(notice.kind + (notice.reason ? '/' + notice.reason : '')));
+  let time = 0;
+  const move = () => {
+    const event = { type: 'pointermove', pointerId: 1, pointerType: 'mouse', buttons: 0, clientX: 20, clientY: 20 };
+    event.timeStamp = ++time;
+    for (const row of [...added]) if (row.type === 'pointermove') row.listener.call(canvas, event);
+  };
+  return { game, ports, move, kinds };
+}
+
+test('BG16 the first frame a game draws on a restored WebGL2 context resumes the input the loss suspended', async t => {
+  const { game, ports, move, kinds } = await hoverGame(t);
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  move();
+  assert.deepEqual(kinds, ['enter']);
+  ports.lose();
+  assert.equal(game.hover.state, 'suspended');
+  assert.equal(game.drawFrame(game.frame), undefined, 'nothing is drawn while the Host restores its context');
+  ports.restore();
+  await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+  assert.equal(game.hover.state, 'suspended', 'a restored context is not yet a frame drawn on it');
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  assert.equal(game.hover.state, 'active');
+  move();
+  assert.deepEqual(kinds, ['enter', 'leave/suspended', 'enter']);
+});
+
+test('BG17 what the application suspended stays suspended through a restored context', async t => {
+  const { game, ports, move, kinds } = await hoverGame(t);
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  game.hover.setInteractive(false);
+  ports.lose();
+  ports.restore();
+  await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+  assert.notEqual(game.drawFrame(game.frame), undefined);
+  assert.equal(game.hover.state, 'suspended');
+  move();
+  assert.deepEqual(kinds, []);
+  // The application's own resume ends its suspension and the Host's, as it always has.
+  game.hover.setInteractive(true);
+  move();
+  assert.deepEqual(kinds, ['enter']);
+});
