@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/fixtures/world3d-recording.mjs",
+      "originRole": "First-party recording WebGL2 and WebGPU stand-ins that describe World3D material draws in terms both backends share and note requests a device would refuse; independently authored with AI assistance from the WebGL 2.0 and WebGPU specification texts; no third-party code consulted or copied; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-backend-parity.test.mjs",
+      "originRole": "First-party cross-backend World3D parity regressions through the public entries, with a table of named differences and their reasons; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-upload-keys.test.mjs",
+      "originRole": "First-party World3D upload-key regressions: which logical buffers each renderer writes again after an edit, checked per backend against one table; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
