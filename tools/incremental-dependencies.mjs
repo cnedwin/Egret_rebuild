@@ -214,9 +214,9 @@ export function importClosure(root, file) {
  * What each test reaches. Its files are those it and they write as paths, and its sources are the package sources
  * that any of them names by specifier or by source or output path. A JSON file is data: the paths it lists are reached,
  * but not followed further, or a test that reaches a ledger would reach every file the ledger lists. A test is shared
- * when a file it runs (one it imports, or one of the tests' own folders that it reaches) installs loader hooks, imports
- * with a computed specifier or reads the packages through a computed path, or runs Node in a subprocess while the test
- * reaches the packages.
+ * when a file it runs (one it imports, or a file of the test folders that a test or helper names) installs loader
+ * hooks, imports with a computed specifier or reads the packages through a computed path, or runs Node in a subprocess
+ * while the test reaches the packages.
  */
 export function testReach(root, tests, graph) {
   const inside = file =>
@@ -272,12 +272,14 @@ export function testReach(root, tests, graph) {
           if (!file.endsWith('.json')) queue.push(next);
         }
     }
-    // The files the test runs: those it imports, and the files of the tests' own folders it reaches through them.
+    // The files the test runs: those it imports, and the files of the test folders that a file of those folders names,
+    // such as a child script. A tool that lists tests names them as data.
     const runs = new Set([test]);
     queue = [test];
     while (queue.length) {
-      const result = scan(queue.pop());
-      for (const next of [...result.imports, ...result.targets.filter(own)])
+      const file = queue.pop();
+      const result = scan(file);
+      for (const next of [...result.imports, ...(own(file) ? result.targets.filter(own) : [])])
         if (!runs.has(next)) {
           runs.add(next);
           queue.push(next);

@@ -218,8 +218,8 @@ test('a JSON file is data: the paths it lists are reached, and not followed furt
 });
 
 // Break caught: treat as seen a test that installs hooks, computes an import or a package path, or runs Node on the
-// packages, itself or in a file of the tests it imports or names; or share a test that only names such a tool, or runs
-// Node without reaching the packages.
+// packages, itself or in a file of the tests it imports or names; or share a test that only names such a tool, imports
+// a tool that lists such a file, or runs Node without reaching the packages.
 test('a test whose use of the packages cannot be seen is shared, and says why', () => {
   const f = graphFixture();
   try {
@@ -240,6 +240,8 @@ test('a test whose use of the packages cannot be seen is shared, and says why', 
       ['tests/repository/loads.test.mjs', "import '../helpers/load.mjs';\n"],
       ['tests/repository/script.test.mjs', "export const script = new URL('./script.mjs', import.meta.url);\n"],
       ['tests/repository/script.mjs', 'export const load = name => import(name);\n'],
+      ['tests/repository/lists.test.mjs', "import '../../tools/lists.mjs';\n"],
+      ['tools/lists.mjs', "export const scripts = ['tests/repository/script.mjs'];\n"],
       ['tests/helpers/load.mjs', 'export const load = name => import(name);\n'],
       ['tests/repository/mention.test.mjs', "export const tool = 'tools/loader.mjs';\n"],
       ['tools/loader.mjs', 'export const load = name => import(name);\n']
