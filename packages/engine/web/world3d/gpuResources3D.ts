@@ -18,6 +18,7 @@ import { TextureResidency3D, type TextureAllocation3D, type TextureReplacement3D
 import {
   Texture3D,
   RenderTarget3D,
+  compressedChainLayout3D,
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -1013,12 +1014,11 @@ export class GpuResources3D {
         'WORLD3D_RESOURCE_FAILED',
         'compressed format ' + source.format + ' is not supported by this device'
       );
-    let width = source.width,
-      height = source.height;
+    // WebGL2 takes each level at its own size; the layout is the one WebGPU rounds to whole blocks.
+    const layout = compressedChainLayout3D(source, false);
     source.levels.forEach((level, index) => {
-      gl.compressedTexImage2D(target, index, internal, width, height, 0, level);
-      width = Math.max(1, width >> 1);
-      height = Math.max(1, height >> 1);
+      const { uploadWidth, uploadHeight } = layout.levels[index]!;
+      gl.compressedTexImage2D(target, index, internal, uploadWidth, uploadHeight, 0, level);
     });
   }
   /** Bind a cube texture and return its highest mip level (used as a roughness scale). */

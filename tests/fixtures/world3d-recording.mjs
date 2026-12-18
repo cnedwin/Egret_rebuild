@@ -2,8 +2,9 @@
 // Recording WebGL2 and WebGPU stand-ins for comparing the two World3D renderers. Each answers what a renderer asks,
 // follows enough state to describe a material draw in terms both backends share, and notes what a real device would
 // refuse: an instance range past the bound instance buffer, an index range past the index buffer, a WebGPU viewport
-// outside its attachment, a write past a buffer or past its source, and a block-compressed allocation the format rules
-// forbid. They record requests, not results: pixels, drivers and timing need a real browser.
+// outside its attachment, a write past a buffer or past its source, a block-compressed allocation the format rules
+// forbid, and a WebGPU copy into a block format that names partial blocks, leaves the level's whole blocks or reads
+// past its data. They record requests, not results: pixels, drivers and timing need a real browser.
 //
 // A draw is described as { pass, depth, topology, indexed, count, first, instances, instanceCapacity, cull, frontFace,
 // depthTest, depthWrite, blend, offset, rect }. `pass` is 'canvas', 'texture' or 'depth-only'; `depthTest` and
@@ -61,6 +62,11 @@ function copyOf(view, start, count) {
 export function recordingGL({ width = 64, height = 32 } = {}) {
   const constants = new Map(),
     names = new Map();
+  // Cube faces are named by adding 0 to 5 to the first, so they get six consecutive values.
+  ['POSITIVE_X', 'NEGATIVE_X', 'POSITIVE_Y', 'NEGATIVE_Y', 'POSITIVE_Z', 'NEGATIVE_Z'].forEach((face, i) => {
+    constants.set('TEXTURE_CUBE_MAP_' + face, 0x8515 + i);
+    names.set(0x8515 + i, 'TEXTURE_CUBE_MAP_' + face);
+  });
   let serial = 0;
   const caps = new Set();
   const defaultVao = { kind: 'vao', element: null, attributes: new Map() };
@@ -392,7 +398,7 @@ export function recordingGPU(t, { width = 64, height = 32, format = 'bgra8unorm'
     if (compressed) {
       const blockWidth = Number(compressed[2] ?? 4),
         blockHeight = Number(compressed[3] ?? 4);
-      log.textures.push({ texture: made, format: descriptor.format, width: made.width, height: made.height });
+      log.textures.push({ texture: made, format: descriptor.format, width: made.width, height: made.height, levels: made.mipLevelCount });
       if (made.width % blockWidth !== 0 || made.height % blockHeight !== 0)
         refuse('compressed-extent', made.width + 'x' + made.height + ' ' + descriptor.format);
     }
@@ -490,8 +496,34 @@ export function recordingGPU(t, { width = 64, height = 32, format = 'bgra8unorm'
       features: new Set(['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc']),
       queue: {
         writeBuffer,
-        writeTexture: (destination, _data, _layout, size) =>
-          log.uploads.push({ texture: destination.texture, mipLevel: destination.mipLevel ?? 0, size: [...size] }),
+        writeTexture: (destination, data, layout, size) => {
+          const texture = destination.texture,
+            mipLevel = destination.mipLevel ?? 0,
+            extent = [...size];
+          const upload = { texture, mipLevel, layer: destination.origin?.[2] ?? 0, size: extent };
+          log.uploads.push(upload);
+          const compressed = GPU_COMPRESSED.exec(texture?.format ?? '');
+          if (!compressed) return;
+          // A copy into a block format names whole blocks and stays inside the level's size rounded up to them.
+          const blockWidth = Number(compressed[2] ?? 4),
+            blockHeight = Number(compressed[3] ?? 4),
+            blockBytes = /^(bc1|bc4|etc2-rgb8unorm|etc2-rgb8a1|eac-r11)/.test(texture.format) ? 8 : 16;
+          const levelWidth = Math.ceil(Math.max(1, texture.width >> mipLevel) / blockWidth) * blockWidth,
+            levelHeight = Math.ceil(Math.max(1, texture.height >> mipLevel) / blockHeight) * blockHeight;
+          const columns = extent[0] / blockWidth,
+            rows = extent[1] / blockHeight;
+          upload.bytes = layout.bytesPerRow * rows;
+          const available = (ArrayBuffer.isView(data) ? data.byteLength : data.byteLength) - (layout.offset ?? 0);
+          if (
+            !Number.isInteger(columns) ||
+            !Number.isInteger(rows) ||
+            extent[0] > levelWidth ||
+            extent[1] > levelHeight ||
+            layout.bytesPerRow < columns * blockBytes ||
+            upload.bytes > available
+          )
+            refuse('texture-copy', extent.join('x') + ' into level ' + mipLevel + ' of ' + texture.format);
+        },
         submit() {},
         onSubmittedWorkDone: () => Promise.resolve(),
         copyExternalImageToTexture() {}

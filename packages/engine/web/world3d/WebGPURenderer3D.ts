@@ -34,10 +34,10 @@ import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rende
 import { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import {
-  COMPRESSED_BLOCK_BYTES_3D,
   CubeTexture3D,
   RenderTarget3D,
   TEXTURE3D_LIMITS,
+  compressedChainLayout3D,
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -965,8 +965,9 @@ export class WebGPURenderer3D implements Renderer3D {
         'compressed format ' + source.format + ' is not supported by this device'
       );
     // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
+    const layout = compressedChainLayout3D(source, true);
     const gpu = this.#memory.texture(this.device, 'textures', {
-      size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
+      size: [layout.width, layout.height],
       format,
       mipLevelCount: source.levels.length,
       usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
@@ -1073,20 +1074,15 @@ export class WebGPURenderer3D implements Renderer3D {
    * for an 18-texel edge at its 4- and 5-texel level, that block stays zero.
    */
   private writeCompressedChain(gpu: GPUTexture, source: CompressedPixels3D, layer: number): void {
-    const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
-    let width = source.width,
-      height = source.height;
+    const layout = compressedChainLayout3D(source, true);
     source.levels.forEach((level, mipLevel) => {
-      const columns = Math.ceil(width / 4),
-        rows = Math.ceil(height / 4);
+      const { bytesPerRow, rows, uploadWidth, uploadHeight } = layout.levels[mipLevel]!;
       this.device.queue.writeTexture(
         { texture: gpu, mipLevel, origin: [0, 0, layer] },
         level.buffer as ArrayBuffer,
-        { offset: level.byteOffset, bytesPerRow: columns * block, rowsPerImage: rows },
-        [columns * 4, rows * 4]
+        { offset: level.byteOffset, bytesPerRow, rowsPerImage: rows },
+        [uploadWidth, uploadHeight]
       );
-      width = Math.max(1, width >> 1);
-      height = Math.max(1, height >> 1);
     });
   }
   private compressedFormat(format: CompressedFormat3D, srgb: boolean): GPUTextureFormat | undefined {
@@ -1133,7 +1129,7 @@ export class WebGPURenderer3D implements Renderer3D {
           )
         )
           throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
-        const edge = Math.ceil(first.width / 4) * 4;
+        const edge = compressedChainLayout3D(first, true).width;
         const gpu = this.#memory.texture(this.device, 'textures', {
           size: [edge, edge, 6],
           format,

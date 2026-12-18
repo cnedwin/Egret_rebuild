@@ -28,6 +28,10 @@
     {
       "path": "changes/world3d-wire-indices.json",
       "originRole": "First-party work. Bilingual changelog entry for wireframe edge lists that follow index edits made in place. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-compressed-layout.test.mjs",
+      "originRole": "First-party regressions for the block-compressed chain layout both World3D renderers upload: level sizes, whole-block copies and stored bytes; independently authored with AI assistance from the WebGPU and WebGL 2.0 specification texts; Apache-2.0."
     }
   ],
   "documents": []
