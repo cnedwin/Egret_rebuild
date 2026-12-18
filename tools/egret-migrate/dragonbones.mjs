@@ -503,8 +503,50 @@ function clipOf(raw, path, indices, slots, budget) {
   };
 }
 
-/** Convert bounded DragonBones 5.x JSON + atlas to editable Egret 7 region-skeleton data. */
-export function convertDragonBones(skeleton, textureAtlas) {
+const CLAMPED_TINT =
+  'A slot colour multiplier plus offset passes full scale. Egret 5 clamps the result on each texel; the converted tint clamps the colour itself, so mid tones of this slot can differ from Egret 5 by up to about 90 of 255 codes.';
+
+// A converted tint holds the classic multipliers and then the offsets of a colour as fractions. One finding per
+// slot whose multiplier plus offset passes full scale on a channel, in its own colour or at any colour key,
+// naming the clip and channel of the largest sum. Keys interpolate linearly, so no sum between keys is larger.
+function clampedTints(armature, file) {
+  const out = [];
+  for (const [index, slot] of armature.slots.entries()) {
+    // A sum that differs from 1 only by rounding the two fractions changes no code.
+    let largest = 1 + 1e-9,
+      at;
+    const visit = (tint, animation) => {
+      for (let channel = 0; tint && channel < 3; channel++)
+        if (tint[channel] + tint[3 + channel] > largest) {
+          largest = tint[channel] + tint[3 + channel];
+          at = { animation, channel: 'rgb'[channel] };
+        }
+    };
+    visit(slot.colorTint);
+    for (const clip of armature.clips)
+      for (const track of clip.slotTracks)
+        if (track.slot === index) for (const key of track.color ?? []) visit(key.value, clip.name);
+    if (at)
+      out.push({
+        code: 'MIGRATE_DRAGONBONES_TINT_CLAMPED',
+        ...(file === undefined ? {} : { file }),
+        armature: armature.name,
+        slot: slot.name,
+        ...(at.animation === undefined ? {} : { animation: at.animation }),
+        channel: at.channel,
+        multiplierPlusOffset: Math.round(largest * 10000) / 10000,
+        message: CLAMPED_TINT
+      });
+  }
+  return out;
+}
+
+/**
+ * Convert bounded DragonBones 5.x JSON + atlas to editable Egret 7 region-skeleton data. Give `findings` an array
+ * to receive what converts but is not drawn as the original drew it; `file` names the skeleton in each finding.
+ * Findings go to the caller's report, never into the descriptor.
+ */
+export function convertDragonBones(skeleton, textureAtlas, { file, findings: sink } = {}) {
   const raw = record(skeleton, 'skeleton', [
     'name',
     'version',
@@ -575,5 +617,7 @@ export function convertDragonBones(skeleton, textureAtlas) {
     armatures
   };
   if (JSON.stringify(descriptor).length > 8388608) failure('skeleton', 'native descriptor exceeds byte budget');
+  // Only a skeleton that converted completely reports.
+  sink?.push(...armatures.flatMap(armature => clampedTints(armature, file)));
   return descriptor;
 }

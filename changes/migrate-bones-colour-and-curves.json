@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Show DragonBones slot flashes and tints as Egret 5 did after migration",
+    "body": "Migrate converted a slot colour offset into a term that darkens light texels, so a white flash showed black on white artwork. Slot colours now follow the classic transform: flashes match Egret 5 on every texel, and other tints come close to the Egret 5 player, including plain multiplied tints, which change from earlier conversions. A tint whose multiplier plus offset passes full scale is clamped and reported as a `MIGRATE_DRAGONBONES_TINT_CLAMPED` finding. Games converted earlier keep the old mapping until they are converted again."
+  },
+  "zh": {
+    "title": "迁移后的龙骨插槽闪白与着色与白鹭 5 一致",
+    "body": "Migrate 曾把插槽颜色偏移换算成会压暗浅色纹素的颜色项，白色图案上的闪白显示为黑色。插槽颜色现按经典变换换算：闪白在所有纹素上与白鹭 5 一致，其他着色也更接近白鹭 5 播放器，其中纯乘数着色的结果与此前的转换不同。乘数加偏移超过满量程的着色会被截断，并以 `MIGRATE_DRAGONBONES_TINT_CLAMPED` 发现报告。此前转换的游戏保留旧换算，重新转换后才会更新。"
+  }
+}

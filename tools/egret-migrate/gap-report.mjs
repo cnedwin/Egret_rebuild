@@ -375,6 +375,8 @@ export function generateGapReport(folder, options = {}) {
   // Explicit manifests and extra asset directories need not be part of the RES discovery scan.
   if (selection?.resources)
     collectAssetUses(selection.resources, uses, options.resources ?? 'resource/default.res.json');
+  // A skeleton listed by several manifests reports its findings once.
+  const reportedSkeletons = new Set();
   for (const resPath of resManifests) {
     try {
       const root = path.posix.dirname(resPath);
@@ -418,7 +420,8 @@ export function generateGapReport(folder, options = {}) {
                 if (pngItem && !discoveredBones.some(b => b.skeleton === r.name)) {
                   discoveredBones.push({ skeleton: r.name, atlas: texItem.name, texture: pngItem.name });
                 }
-                convertDragonBones(parsed, texJson);
+                convertDragonBones(parsed, texJson, reportedSkeletons.has(sp) ? {} : { file: sp, findings });
+                reportedSkeletons.add(sp);
               }
             }
           } catch (dbErr) {

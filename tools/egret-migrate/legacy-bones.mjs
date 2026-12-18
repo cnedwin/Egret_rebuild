@@ -377,6 +377,23 @@ function onStage(node, stage) {
   return false;
 }
 
+// The standard sRGB decode that the engine applies to texture codes, kept here because this module is copied
+// into converted games and imports nothing of the engine.
+function decodeSrgb(code) {
+  return code <= 0.04045 ? code / 12.92 : ((code + 0.055) / 1.055) ** 2.4;
+}
+
+// A DragonBones slot colour is the classic transform: per channel, on the straight sRGB code c of a texel,
+// c' = clamp(c * M + O, 0, 1), where the tint holds the multipliers M and then the offsets O as fractions. The
+// shared material's light and dark terms are linear-light coefficients, so a texel shows
+// E(D(c) * light + (1 - D(c)) * dark). Light D(min(1, M + O)) and dark D(O) reproduce the classic result on
+// black and white texels while M + O <= 1, and on every texel when M is 0, the usual flash; between those
+// texels a multiplier-only tint stays within 7.5 of 255 codes and a mixed one within 27. Past full scale the
+// light term clamps, and the converter reports that slot.
+function tintLight(tint, channel) {
+  return decodeSrgb(Math.min(1, tint[channel] + tint[3 + channel]));
+}
+
 const materialBlendMap = {
   normal: 'normal',
   add: 'add-accumulate',
@@ -415,8 +432,8 @@ export function createLegacyBones({
     const samplingDomain = smoothing ? domain : 'region';
     if (tint)
       return sdk.createSharedMaterial2D({
-        light: [tint[0], tint[1], tint[2], 1],
-        dark: [tint[3], tint[4], tint[5]],
+        light: [tintLight(tint, 0), tintLight(tint, 1), tintLight(tint, 2), 1],
+        dark: [decodeSrgb(tint[3]), decodeSrgb(tint[4]), decodeSrgb(tint[5])],
         blend,
         samplingDomain,
         filter
