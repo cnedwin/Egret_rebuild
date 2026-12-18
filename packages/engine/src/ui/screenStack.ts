@@ -74,7 +74,8 @@ export interface UiScreenStackOptions {
    * one closed while it is made is never shown. With `'in-turn'`, the order of 7.2, after the calls before it are
    * done, a screen still being made included: a screen's `open` must not await a call on the same stack, and one whose
    * `open` never settles holds every later call. There a call that closes the modal settles once the next waiting
-   * modal that can be made is shown, or none is left waiting.
+   * modal that can be made is shown, or none is left waiting, and listeners are told of a modal that failed to be made
+   * at that point too.
    */
   readonly calls?: 'in-turn' | 'at-once';
 }
@@ -221,11 +222,14 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
   // pending no later step is applied; `release` is the step that ends that making and lets the others go on. A call
   // whose own step began a making, the next modal's when it closed the modal, settles as in 7.2 once no making is
   // pending: when that modal is shown, or it and those after it have failed. `settleMade` holds its settling till then.
+  // In 7.2 listeners were also told of a modal that failed to be made only once the making it began for the next modal
+  // was over: `toldAfter` counts those tellings, all of the stack as it then is.
   const steps: (() => void)[] = [];
   let pumping = false,
     held = false,
     release: (() => void) | undefined,
-    settleMade: (() => void) | undefined;
+    settleMade: (() => void) | undefined,
+    toldAfter = 0;
 
   /** Tells `onError`, or the page, of a failure no promise is given. It never throws, so a step runs to its end. */
   function report(cause: unknown): void {
@@ -260,10 +264,13 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
         // A step catches what it calls; this keeps the stack going whatever a definition does.
         report(cause);
       }
-    if (!held && settleMade !== undefined) {
-      const settle = settleMade;
-      settleMade = undefined;
-      settle();
+    if (!held) {
+      for (; toldAfter > 0; toldAfter--) tell();
+      if (settleMade !== undefined) {
+        const settle = settleMade;
+        settleMade = undefined;
+        settle();
+      }
     }
     if (ready()) void Promise.resolve().then(pump);
     else pumping = false;
@@ -446,7 +453,9 @@ export function createUiScreenStack(options: UiScreenStackOptions = {}): UiScree
     const errors: unknown[] = [];
     arrange(errors);
     if (freed) showNextModal();
-    tell();
+    // Only 'in-turn' holds, and only for the making of the next modal begun just now: tell of this once it is over.
+    if (held) toldAfter++;
+    else tell();
     for (const failure of errors) report(failure);
   }
   function showNextModal(): void {

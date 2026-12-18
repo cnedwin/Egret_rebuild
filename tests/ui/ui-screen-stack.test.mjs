@@ -1278,8 +1278,9 @@ function listen(stack) {
 const snap = (active, modal = undefined, waiting = [], state = 'open') => ({ active, modal, waiting, state });
 
 // What listeners are told. In 7.2 a close that found its screen closed told them nothing; a screen's own close that
-// found it closed, and a popTo or closeAll that closed nothing, told them all the same. With 'in-turn' that stays so;
-// with 'at-once' a call that changes nothing tells them nothing.
+// found it closed, and a popTo or closeAll that closed nothing, told them all the same; and a modal that failed to be
+// made was told of once the modal after it was made. With 'in-turn' that stays so; with 'at-once' a call that changes
+// nothing tells them nothing.
 for (const calls of orders) {
   const atOnce = calls === 'at-once';
 
@@ -1336,5 +1337,51 @@ for (const calls of orders) {
     await stack.dispose();
     const gone = snap(undefined, undefined, [], 'closed');
     assert.deepEqual(told, atOnce ? [gone] : [snap(undefined), gone]);
+  });
+
+  // Break caught: with the order of 7.2, listeners told of a modal that failed to be made before the modal after it
+  // is made, or the close that began its making settling before they are told.
+  test(`SS31 [${calls}] listeners told of a modal that fails while the next is made`, async () => {
+    // The modal second fails when its making ends, or at once, in the step of the close.
+    for (const atFirst of [false, true]) {
+      const log = [],
+        broken = deferred(),
+        late = deferred();
+      const stack = stackIn(calls);
+      const first = slow('first', 'modal', log);
+      const second = atFirst
+        ? screen('second', 'modal', {
+            make() {
+              throw new Error('no art');
+            }
+          })
+        : slow('second', 'modal', log, { until: () => broken.promise });
+      void stack.open(slow('home', 'page', log));
+      void stack.open(first);
+      const failing = watch(stack.open(second));
+      void stack.open(slow('third', 'modal', log, { until: () => late.promise }));
+      await settled();
+      const told = listen(stack);
+      let toldWhenClosed;
+      void stack.close(first).then(() => {
+        toldWhenClosed = told.length;
+      });
+      await settled();
+      const queue = snap('home', undefined, ['second', 'third']),
+        left = snap('home');
+      if (!atFirst) {
+        assert.deepEqual(told, [queue]);
+        broken.reject(new Error('no art'));
+        await settled();
+      }
+      assert.equal(failing.reason?.message, 'no art');
+      assert.deepEqual(told, atOnce ? [queue, left] : [queue], 'in turn, nothing until the next modal is made');
+      late.resolve();
+      await settled();
+      const shown = snap('third', 'third');
+      assert.deepEqual(told, atOnce ? [queue, left, shown] : [queue, shown, shown]);
+      // At once the close settles in its step, after what that step told; in turn after the last of them.
+      assert.equal(toldWhenClosed, atOnce ? (atFirst ? 2 : 1) : 3);
+    }
   });
 }
