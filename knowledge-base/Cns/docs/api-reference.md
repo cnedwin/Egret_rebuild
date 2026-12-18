@@ -1338,7 +1338,7 @@
 | `UiScreenDefinition` | 接口 | A kind of screen: its name, its layer, what the back key does on it, and how it is made. |
 | `UiScreenHandle` | 接口 | What a screen is told. |
 | `UiScreenLayer` | 类型 | Where a screen goes: a page of the stack, a popup over the pages, or a modal, of which one is shown at a time. |
-| `UiScreenStack` | 接口 | Pages, popups and modals, opened and closed in turn. |
+| `UiScreenStack` | 接口 | Pages, popups and modals, opened and closed by calls that take effect at once, in the order they are made, or with `calls: 'in-turn'` each after the calls before it. |
 | `UiScreenStackOptions` | 接口 | A screen stack to make: how many screens it holds, and who is told of failures nothing else is told of. |
 | `UiScreenStackSnapshot` | 接口 | The stack as it is now, by the screens' ids. |
 | `UiSkinState` | 类型 | Which named states of a control are on, to choose its skin. |

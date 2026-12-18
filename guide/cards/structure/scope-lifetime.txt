@@ -1,0 +1,36 @@
+---
+id: scope-lifetime
+title: What a Scope holds, when a value leaves it, and scope.size and scope.forget
+applies: [engine, web, world3d, play, play3d]
+triggers: [Scope, Scope.size, Scope.forget, scope.size, scope.forget, OWNERSHIP_CONFLICT, "scope leak", "scope keeps growing", "memory grows over a session", "one scope for the whole game", "values held by a scope", "forget a value", "作用域", "作用域泄漏", "内存一直涨", "长生命周期作用域"]
+local: [stage, enemy, loader]
+baseline: 7.3.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/public-api-design-and-naming.md, line: 64, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/runtime/src/Scope.ts, line: 35, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+engine: 093a56e39dc54e738627897bf4553b584a942a88
+---
+
+# What a Scope holds, when a value leaves it, and scope.size and scope.forget
+
+A `Scope` holds each value given to `use` until the value ends, until `scope.forget(value)` gives it up, or until the scope closes, which cleans what is still held in reverse order, each value once. Since 7.3 a long-lived scope lets go of what ends by itself:
+
+- a display object when it is disposed, an asset lease when it is released or revoked;
+- a clock subscription or a tween when it is retired, with the timers, delayed calls and motions that run on them.
+
+Other values stay held, and counted, until the scope closes, also after they end: those of the other engine factories, such as sequence playback and controllers, asset and manifest groups, content loaders, inputs, gestures, UI, browser game labels, 3D views and Spine, and other runtime values given to `use`, such as a texture.
+
+```js
+const enemy = stage.addChild(scope.use(new Sprite()));
+enemy.dispose();                 // leaves the scope by itself
+loader.dispose();                // a content loader stays held until the scope closes...
+scope.forget(loader);            // ...unless the scope is told to let it go
+console.log(scope.size);         // the number of values held now
+```
+
+Rules:
+
+- Give a screen or a level its own scope and close it when it ends. A scope for the whole game suits values that end by themselves; end the others in a shorter scope, or call `scope.forget(value)` after ending them.
+- Read `scope.size` at the end of each level in a long session: a number that keeps rising is something still held.
+- `forget` runs no cleanup and never throws. It returns false for a value the scope does not hold, on a closed scope, and for a display object or an asset lease, which leave by themselves. The scope stays the owner: another scope refuses the value with `OWNERSHIP_CONFLICT`.
+- A value of the game whose end the scope cannot see calls `scope.forget(this)` from its own `dispose`.

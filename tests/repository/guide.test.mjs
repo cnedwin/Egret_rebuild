@@ -27,6 +27,7 @@ import {
   parseCard,
   readArea,
   readIndex,
+  releaseCard,
   render,
   run
 } from '../../tools/egret-guide.mjs';
@@ -463,8 +464,61 @@ const QUERIES = [
   ['a rhythm game with a chart of notes', 'genre-rhythm'],
   ['做一个塔防游戏', 'genre-tower-defence'],
   ['kart racing game with rivals', 'genre-driving'],
-  ['a detective game with evidence and a verdict', 'genre-deduction']
+  ['a detective game with evidence and a verdict', 'genre-deduction'],
+  // What a release changed, and the cards its lines send to, asked by name and in words.
+  ['what changed', 'changed-in-7-3'],
+  ['upgrade to 7.3', 'changed-in-7-3'],
+  ['new in 7.3', 'changed-in-7-3'],
+  ["what's new in Egret 7.3", 'changed-in-7-3'],
+  ['升级到 7.3 要注意什么', 'changed-in-7-3'],
+  ['7.3 有什么变化', 'changed-in-7-3'],
+  ['close the loading screen when the next page is shown', 'screen-stack'],
+  ['UiScreenStackOptions.calls', 'screen-stack'],
+  ['加载界面不关', 'screen-stack'],
+  ['SAVE_STORE_CONFLICT', 'save-guard'],
+  ['the game is open in two tabs and one overwrites the save', 'save-guard'],
+  ['scope.forget', 'scope-lifetime'],
+  ['a scope for the whole game keeps growing', 'scope-lifetime'],
+  ['inputMaxNodes', 'pick-budget'],
+  ['HIT_TEST_TREE_LIMIT', 'pick-budget'],
+  ['game.onContextChange', 'context-loss'],
+  ['bake the background layers again after the context is restored', 'context-loss'],
+  ['engine.assets.unregister', 'asset-loading'],
+  ['InstancedMesh3D.count', 'world3d-draw-cost']
 ];
+
+// Break caught: a question about a release that misses its card, or a game's own upgrade or a Wing engine question that
+// is sent to it.
+test('GD14 a question about what a release changed finds its card, and only such a question', () => {
+  for (const query of [
+    'What changed in the engine?',
+    'Egret 7.3 release notes',
+    'breaking changes in 7.3',
+    '白鹭引擎升级后哪些默认值变了',
+    'Egret 7.3 有哪些新 API',
+    'what changed?'
+  ])
+    assert.equal(answer(cards, query).ids[0], 'changed-in-7-3', query);
+  for (const query of [
+    'upgrade the sword in the shop',
+    '角色升级特效',
+    'what changed in 7.2',
+    'a new engine entry for a game'
+  ])
+    assert.equal(releaseCard(cards, query), undefined, query);
+  // The card has no trigger of a word that a game's own changes share, so such a question is not answered with it first.
+  for (const query of [
+    'upgrade the sword in the shop',
+    'the score changed twice',
+    'egret game starts black',
+    'upgrade the engine copy in my game',
+    '版本变化后存档读不出来'
+  ])
+    assert.notEqual(answer(cards, query).ids[0], 'changed-in-7-3', query);
+  assert.equal(releaseCard(cards, 'upgrade to 7.3.0'), 'changed-in-7-3');
+  assert.equal(answer(cards, 'Wing 升级引擎后兼容性').ids[0], 'wing-engine-selection');
+  assert.equal(answer(cards, '白鹭5迁移到7.2.4').ids[0], 'migrate-web');
+});
 
 // Break caught: a change to the ranking or to a card that sends a known question to the wrong card.
 test('GD07 the command line returns the expected card first for a fixed set of questions', () => {

@@ -426,6 +426,37 @@ export function characterMotionGuide(query, mode) {
   if (explicit || acting || layered || clips) return model ? 'model-in-code' : 'wing-bones';
 }
 
+// A question about what a release changed: what changed or is new, an upgrade, release notes. Taken as one only with a
+// version (7.3) or the engine named, since a game's own upgrades and changes are asked in the same words.
+const RELEASE_QUESTION =
+  /\bwhat(?:'s| is| has)? (?:changed|new)\b|\b(?:new|changed?|changes|different) (?:in|since|from)\b|\bnew (?:apis?|names|options|features|defaults)\b|\bchanged defaults?\b|\bbreaking changes?\b|\brelease notes?\b|\bchangelog\b|\bupgrad(?:e|es|ed|ing)\b|\bmigrat(?:e|es|ed|ing) to\b|升级|迁移到|新功能|新增|新\s*(?:api|接口|方法|参数|选项)|有(?:什么|哪些)新|(?:什么|哪些)(?:变化|改动|变更|不同)|改了什么|默认值/i;
+const RELEASE_VERSION = /(?<![\d.])([7-9])\.(\d{1,2})(?:\.\d{1,3})?(?!\.?\d)/;
+const ENGINE_WORD = /\begret\b|\bengine\b|白鹭|引擎/i;
+// The same question asked with nothing else, as in `what changed`. The card has no trigger of these words, which a
+// game's own changes share.
+const RELEASE_ALONE =
+  /^[\s?？!！.。]*(?:what(?:'s| is| has)? (?:changed|new)|release notes?|changelog|changed defaults?|breaking changes?|new (?:apis?|names|features)|有什么(?:变化|改动|新功能)|新功能|改了什么|更新日志)[\s?？!！.。]*$/i;
+// Refreshing the engine copy in a game is its own task (vendor-engine).
+const ENGINE_COPY = /\bvendor\b|engine copy|引擎副本/i;
+
+/**
+ * The card of what a release changed, `changed-in-<major>-<minor>`, for a question about it: the release it names, or
+ * the newest one when it names the engine and no version. Undefined when the question is not one, or names a release
+ * no card is about.
+ */
+export function releaseCard(cards, text) {
+  if (!RELEASE_QUESTION.test(text) || ENGINE_COPY.test(text)) return undefined;
+  const version = RELEASE_VERSION.exec(text);
+  if (!version && !ENGINE_WORD.test(text) && !RELEASE_ALONE.test(text)) return undefined;
+  const releases = cards
+    .map(card => /^changed-in-(\d+)-(\d+)$/.exec(card.id))
+    .filter(Boolean)
+    .map(([id, major, minor]) => ({ id, major: Number(major), minor: Number(minor) }))
+    .sort((a, b) => b.major - a.major || b.minor - a.minor);
+  if (version) return releases.find(r => r.major === Number(version[1]) && r.minor === Number(version[2]))?.id;
+  return releases[0]?.id;
+}
+
 export function search(cards, query, mode) {
   const id = normal(query);
   const direct = cards.find(c => c.id === id);
@@ -478,6 +509,7 @@ export function search(cards, query, mode) {
     ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
     ...(workflow ? [[workflow, /./]] : []),
     ['wing-engine-selection', /\bwing\b.*(?:引擎版本|升级引擎|选择引擎|engine (?:selection|version|upgrade))/i],
+    [releaseCard(cards, host), /./],
     ['wing-balance-tables', /\bwing\b.*(?:修改表格|数值表|配表|balance (?:sheet|table))/i],
     ['rsdk-portable', /\brsdk\b|\begret runtime sdk\b|原生打包|原生宿主/i],
     [

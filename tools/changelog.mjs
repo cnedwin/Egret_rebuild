@@ -15,6 +15,10 @@
 //   "removed":    [{ "entry": "@egret/engine", "name": "Engine.older", "since": "7.1.0" }]   (since: when it was deprecated)
 // The names are code, the same in both languages; a fold prints them in each changelog as a Deprecated / Removed part of
 // the entry's section. tools/check-api-compatibility.mjs requires these lists for what a change deprecates or removes.
+//
+// An entry that changes the default of a public name lists it in a third optional list, which a fold prints as a
+// Changed defaults part, and which tools/check-agent-names.mjs requires a card or llms.txt to name:
+//   "changed":    [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -33,7 +37,8 @@ export const API_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const API_NAME = /^[^\s`][^`\r\n]*$/;
 const API_LISTS = Object.freeze({
   deprecated: ['entry', 'name', 'since', 'replacement'],
-  removed: ['entry', 'name', 'since']
+  removed: ['entry', 'name', 'since'],
+  changed: ['entry', 'name', 'since']
 });
 
 /** The waiting entries, in the order they are folded: newest date first, then by name. Throws on a malformed one. */
@@ -66,7 +71,7 @@ function checkEntry(file, entry) {
     ['date', 'en', 'zh'].some(key => !keys.includes(key)) ||
     keys.some(key => !['date', 'en', 'zh', ...Object.keys(API_LISTS)].includes(key))
   )
-    fail('an entry has exactly date, en and zh, and may add deprecated and removed');
+    fail('an entry has exactly date, en and zh, and may add deprecated and removed, and changed');
   if (typeof entry.date !== 'string' || !DATE.test(entry.date) || Number.isNaN(Date.parse(entry.date)))
     fail('date is a day written YYYY-MM-DD');
   for (const language of ['en', 'zh']) {
@@ -119,7 +124,9 @@ const API_PART = Object.freeze({
       (api.replacement === null
         ? 'No replacement.'
         : `Use \`${api.replacement.name}\` from \`${api.replacement.entry}\` instead.`),
-    removed: api => `- Removed: \`${api.name}\` from \`${api.entry}\`, deprecated in ${api.since}.`
+    removed: api => `- Removed: \`${api.name}\` from \`${api.entry}\`, deprecated in ${api.since}.`,
+    changedHeading: '### Changed defaults',
+    changed: api => `- Changed in ${api.since}: the default of \`${api.name}\` from \`${api.entry}\`.`
   },
   zh: {
     heading: '### 弃用 / 移除',
@@ -128,14 +135,20 @@ const API_PART = Object.freeze({
       (api.replacement === null
         ? '没有替代。'
         : `请改用 \`${api.replacement.entry}\` 的 \`${api.replacement.name}\`。`),
-    removed: api => `- 已移除：\`${api.entry}\` 的 \`${api.name}\`（自 ${api.since} 起弃用）。`
+    removed: api => `- 已移除：\`${api.entry}\` 的 \`${api.name}\`（自 ${api.since} 起弃用）。`,
+    changedHeading: '### 默认值变更',
+    changed: api => `- 自 ${api.since} 起改变默认值：\`${api.entry}\` 的 \`${api.name}\`。`
   }
 });
-/** The Deprecated / Removed part of an entry's section, or nothing when it lists no API. */
+/** The Deprecated / Removed and Changed defaults parts of an entry's section, or nothing when it lists no API. */
 function apiPart(entry, language) {
   const part = API_PART[language],
-    lines = [...(entry.deprecated ?? []).map(part.deprecated), ...(entry.removed ?? []).map(part.removed)];
-  return lines.length === 0 ? '' : `\n${part.heading}\n\n${lines.join('\n')}\n`;
+    lines = [...(entry.deprecated ?? []).map(part.deprecated), ...(entry.removed ?? []).map(part.removed)],
+    changed = (entry.changed ?? []).map(part.changed);
+  return (
+    (lines.length === 0 ? '' : `\n${part.heading}\n\n${lines.join('\n')}\n`) +
+    (changed.length === 0 ? '' : `\n${part.changedHeading}\n\n${changed.join('\n')}\n`)
+  );
 }
 /** The section an entry becomes in one language's changelog. */
 export function section(entry, language) {

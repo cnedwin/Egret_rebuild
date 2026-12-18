@@ -92,7 +92,10 @@ export interface UiScreenStackSnapshot {
   readonly covered: readonly string[];
 }
 
-/** Pages, popups and modals, opened and closed in turn. */
+/**
+ * Pages, popups and modals, opened and closed by calls that take effect at once, in the order they are made, or with
+ * `calls: 'in-turn'` each after the calls before it.
+ */
 export interface UiScreenStack {
   /**
    * Opens a screen with its parameters: in its place at once, shown when its `open` settles, or with

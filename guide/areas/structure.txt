@@ -1,3 +1,4 @@
 # Structure
 
 - [sim-view-split](../cards/structure/sim-view-split.txt) · engine world3d web · Rules apart from the picture, tested and run in Node.
+- [scope-lifetime](../cards/structure/scope-lifetime.txt) · engine web world3d play play3d · What a Scope holds, when values leave it, size and forget.

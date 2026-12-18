@@ -1,0 +1,35 @@
+---
+id: save-guard
+title: A save open in two pages, a bad write, and values JSON would change
+applies: [engine, web, world3d, play, play3d]
+triggers: [SAVE_STORE_CONFLICT, SaveStoreOptions.guard, SaveStoreOptions.merge, "save guard", "guard true", "two tabs", "two pages", "game open twice", "save conflict", "save overwritten", "other tab overwrote the save", "merge saves", "save backup", "NaN in save", "save refused invalid", "存档冲突", "两个标签页", "双开", "存档被覆盖", "存档备份", "合并存档"]
+local: [defaults]
+baseline: 7.3.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 76, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 78, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/kit/saveStore.ts, line: 36, commit: 093a56e39dc54e738627897bf4553b584a942a88, pin: 093a56e39dc54e738627897bf4553b584a942a88 }
+engine: 093a56e39dc54e738627897bf4553b584a942a88
+---
+
+# A save open in two pages, a bad write, and values JSON would change
+
+Since 7.3 every write of `createSaveStore` is checked as the next launch would read it. Data that JSON stores as something else, such as NaN (stored as `null`) or a `Set` (stored as `{}`), is refused: nothing is stored, the call returns `false` and `onProblem` hears `invalid` with the first field lost, as in `coins: NaN is stored as null`. Keep a save to numbers, strings, booleans, lists and plain objects.
+
+For a game a player may open in two tabs, or a save that must survive a bad write, add `guard: true`:
+
+```js
+const save = createSaveStore({
+  key: 'my-game', version: 2, defaults, storage: browserSaveStorage(), guard: true,
+  merge: (theirs, mine) => ({ ...mine, best: Math.max(theirs.best, mine.best) }),
+  onProblem: problem => console.warn(problem.kind, problem.cause),
+});
+```
+
+- The save loaded is kept once under `<key>.bak` before the session's first write, and loaded when the key cannot be read.
+- The key is read again before each write. When another page stored a save meanwhile, the write returns `false` and `onProblem` hears `write-failed` with the cause `SAVE_STORE_CONFLICT`. Every later write of that store is refused the same way: make the store again to read the other page's save, then apply the change. With `merge(theirs, mine)` the store keeps what it returns, which must pass `validate`.
+- A save of a newer version is never written over.
+- With `guard`, data JSON would change, such as a `Date`, is refused too: store a number or a string in its place.
+- It costs one read per save and one extra write per session, and narrows the race to one read and one write; it does not close it. Over storage that lives in this page's memory it sees nothing.
+
+After a refused write, never grant a reward again to retry it (see `save-update-callbacks`). `knowledge-base/en/docs/game-kit.md` has the whole store.

@@ -81,6 +81,8 @@ A change that deprecates or removes public API lists it in its changelog entry, 
 
 Searching either changelog for that heading lists every deprecation and removal with its date.
 
+A change that changes the default of a public name, so that code which leaves it out behaves otherwise, lists the name in a third optional list, `changed`, with the version that changes it: `"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`. A fold prints it under the heading Changed defaults, 默认值变更 in the Chinese changelog. A behaviour that changes without a name of its own is told in the body alone.
+
 ## The check
 
 `tools/check-api-compatibility.mjs` compares the public API of the working tree with that of a base commit:
@@ -113,6 +115,21 @@ It records nothing and compares no bytes, so it is not part of the [evidence lan
 - Types and signatures. A changed parameter or result type can break consumers without removing a name. Review covers it, and the type lanes hold the consumer types of fourteen features exactly.
 - Behaviour, which the behaviour tests hold.
 - Timing: whether a removal's window has passed, and whether the release that carries a change has the right number. The release review covers it.
+
+## Names an agent can learn
+
+Coding agents learn the engine from what it ships for them: the guide's cards and `llms.txt`. A name they are not told of is one they never use, or use from memory of an older release. `tools/check-agent-names.mjs` therefore fails a change that adds a public name, or lists a changed default under `changed`, that no card and no `llms.txt` names:
+
+```text
+node tools/check-agent-names.mjs [--base <commit>]
+```
+
+- The added names are those of the compatibility check, against the same base. A member of an export that the change adds goes with its export.
+- A card names a name in its triggers or its body, written whole: an export as it is spelled, a member as `Name.member` with the first part in any case, so `scope.forget(value)` names `Scope.forget`.
+- A name that agents need not be told of goes in `guide/api-name-waivers.json`, `{ "schemaVersion": 1, "waivers": [{ "name", "reason" }] }`, with a reason of one line. Review reads every waiver. A waiver of a name that a card or `llms.txt` names is refused as needless.
+- The release card of the `changes` area lists the release's changed defaults and new names, each with the card to read. A new name usually goes there and in the card that explains it.
+
+`tests/repository/agent-names.test.mjs` runs the check with the other tests, without network. Like the compatibility check it needs the built working tree and a base, and it records nothing. It checks that a name is written, not that the card explains it well: review covers that.
 
 ## Release review
 
