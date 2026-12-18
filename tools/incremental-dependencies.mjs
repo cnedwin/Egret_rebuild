@@ -260,17 +260,21 @@ export function testReach(root, tests, graph) {
   const reach = new Map();
   for (const test of tests) {
     const files = new Set([test]);
+    const followed = new Set([test]);
     const sources = new Set();
     let queue = [test];
     while (queue.length) {
       const file = queue.pop();
       const result = scan(file);
       for (const source of result.sources) sources.add(source);
-      for (const next of result.targets)
-        if (!files.has(next)) {
-          files.add(next);
-          if (!file.endsWith('.json')) queue.push(next);
+      for (const next of result.targets) {
+        files.add(next);
+        // A file is followed when a test, a module or a script names it, whichever file named it first.
+        if (!file.endsWith('.json') && !followed.has(next)) {
+          followed.add(next);
+          queue.push(next);
         }
+      }
     }
     // The files the test runs: those it imports, and the files of the test folders that a file of those folders names,
     // such as a child script. A tool that lists tests names them as data.

@@ -188,8 +188,8 @@ test('a helper or a test selects the tests that reach it, itself included', () =
   }
 });
 
-// Break caught: follow the paths a ledger lists, so that a test reaching it reaches every file it names, or lose the
-// files it lists.
+// Break caught: follow the paths a ledger lists, so that a test reaching it reaches every file it names, lose the files
+// it lists, or leave unfollowed a file that a ledger lists before a module names it.
 test('a JSON file is data: the paths it lists are reached, and not followed further', () => {
   const f = graphFixture();
   try {
@@ -212,6 +212,20 @@ test('a JSON file is data: the paths it lists are reached, and not followed furt
       assert.equal(p.profile, 'full');
       assert.match(p.reasons[0], /tests\/helpers\/listed\.mjs: no test reaches it/);
     });
+    // A test that reaches the ledger first and then a module naming the same tool follows the tool.
+    f.put(
+      'tests/repository/both.test.mjs',
+      "import '../helpers/via.mjs';\nexport const ledger = 'tools/ledger.json';\n"
+    );
+    f.put('tests/helpers/via.mjs', "export const tool = 'tools/listed.mjs';\n");
+    f.git('add', '.');
+    commit(f, 'both');
+    f.put('tests/helpers/listed.mjs', 'export const changed = true;\n');
+    const p = selectChecks(f.root, { base: f.git('rev-parse', 'HEAD') });
+    assert.deepEqual(
+      [p.profile, p.scopedTests],
+      ['selected', { 'tests/helpers/listed.mjs': ['tests/repository/both.test.mjs'] }]
+    );
   } finally {
     f.close();
   }
@@ -499,6 +513,43 @@ test('a product change selects only the root tests that read the product', () =>
     f.put('tools/bridge.mjs', "export const kit = 'runtime-sdk/kit';\n");
     p = selectChecks(f.root, { base: f.base });
     assert.deepEqual([p.profile, p.scopedTests['tools/bridge.mjs']], ['selected', ['tests/cli/via-tool.test.mjs']]);
+  } finally {
+    f.close();
+  }
+});
+
+// Break caught: count as a product's reader a test that reaches only a ledger listing a file that names the product,
+// or miss one that reaches a product file the ledger lists, or that a module names after the ledger lists it.
+test('a JSON file names the product files it lists, and the files it lists are not followed further', () => {
+  const f = selectionFixture();
+  try {
+    for (const [file, text] of [
+      ['tests/repository/ledger.test.mjs', "export const ledger = 'tools/ledger.json';\n"],
+      ['tests/repository/both.test.mjs', "import '../../tools/via.mjs';\nexport const ledger = 'tools/ledger.json';\n"],
+      ['tools/ledger.json', '{ "files": ["GameServer/host.mjs", "tools/names-wing.mjs"] }\n'],
+      ['tools/via.mjs', "export const tool = 'tools/names-wing.mjs';\n"],
+      ['tools/names-wing.mjs', "export const folder = 'Wing/server';\n"]
+    ])
+      f.put(file, text);
+    f.git('add', '.');
+    commit(f, 'ledger');
+    const base = f.git('rev-parse', 'HEAD');
+    f.put('Wing/server/tool.mjs', 'export const changed = true;\n');
+    f.put('GameServer/host.mjs', 'export const changed = true;\n');
+    const p = selectChecks(f.root, { base });
+    assert.equal(p.profile, 'selected');
+    assert.deepEqual(p.scopedTests, {
+      'GameServer/': [
+        'tests/native/spawned.test.mjs',
+        'tests/repository/both.test.mjs',
+        'tests/repository/ledger.test.mjs'
+      ],
+      'Wing/': [
+        'tests/cli/wing-import.test.mjs',
+        'tests/publication/repository.test.mjs',
+        'tests/repository/both.test.mjs'
+      ]
+    });
   } finally {
     f.close();
   }

@@ -60,8 +60,8 @@ const ROOTED = /(['"`])((?:[\w.@-]+\/)+[\w.@-]+\.(?:[cm]?js|[cm]?ts|json))\1/g;
 /**
  * For each product, the tests that read it: the test, or a file it reaches, lies inside the product's directory or
  * names it (`Wing/`, `'Wing'`). A test reaches every file whose path it writes as a string, relative to itself or from
- * the repository root, and every file those reach: an import, a `new URL(...)` or a script it runs. A path put together
- * at run time is not followed.
+ * the repository root, and every file those reach: an import, a `new URL(...)` or a script it runs. A JSON file is
+ * data: the paths it lists are reached, but not followed further. A path put together at run time is not followed.
  * @param {string} root
  * @param {string[]} tests
  * @param {readonly string[]} [products]
@@ -95,20 +95,23 @@ export function productReaders(root, tests, products = PRODUCTS) {
   }
   const readers = Object.fromEntries(products.map(name => [name, []]));
   for (const test of tests) {
-    const seen = new Set([test]),
+    const reached = new Set([test]),
+      followed = new Set([test]),
       queue = [test],
       found = new Set();
     while (queue.length) {
       const file = queue.pop();
-      for (const name of products) if (file.startsWith(name + '/')) found.add(name);
       const entry = scan(file);
       for (const name of entry.names) found.add(name);
-      for (const target of entry.next)
-        if (!seen.has(target)) {
-          seen.add(target);
+      for (const target of entry.next) {
+        reached.add(target);
+        if (!file.endsWith('.json') && !followed.has(target)) {
+          followed.add(target);
           queue.push(target);
         }
+      }
     }
+    for (const file of reached) for (const name of products) if (file.startsWith(name + '/')) found.add(name);
     for (const name of found) readers[name].push(test);
   }
   return readers;
