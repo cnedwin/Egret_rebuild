@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/durable-file.mjs",
+      "originRole": "First-party Wing. One helper for the settings and records Wing keeps: an exclusive flushed temporary file in the same folder, a rename retried while Windows holds the target, a flush of the folder on POSIX, one readable generation kept as .bak, unreadable bytes kept under a .corrupt- name and reported, and read errors thrown rather than read as defaults. Design from the repository's durable-writes research, which read write-file-atomic 8.0.0 (github.com/npm/write-file-atomic), atomically 2.1.1 (github.com/fabiospampinato/atomically), Visual Studio Code's pfs.ts and libuv's fs.c for behaviour only on 2026-12-18; no code was copied. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/durable-file.test.mjs",
+      "originRole": "First-party Wing tests of the durable-file helper: a failure at every file call of a write, a process killed at every step, a damaged file restored from its backup or kept aside, repeated busy reads, interleaved updates, the flush order and file permissions. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
