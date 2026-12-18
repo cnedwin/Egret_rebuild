@@ -161,7 +161,7 @@ const wanted = bundle.entries('hero', quality).map(entry => entry.name);
 const files = await bundle.read(wanted);
 ```
 
-The file is a 12-byte header, a JSON index of names, offsets, sizes, types, tags and checksums, and the entries one after another, each starting at a multiple of four bytes. Opening asks for the first 64 KB, and once more when the index is longer. `read` fetches the named entries, joining neighbours less than 64 KB apart into one request, and checks each against the index. `bundle.ranged` says whether the host answered ranges, and `bundle.transferred` gives the bytes fetched. `readAssetBundleIndex`, `sliceAssetBundle` and `planAssetBundleRanges` do the same work on bytes a game already has.
+The file is a 12-byte header, a JSON index of names, offsets, sizes, types, tags and checksums, and the entries one after another, each starting at a multiple of four bytes. Opening asks for the first 64 KB, and once more, for exactly the header and index, when the index is longer. A smaller bundle ends that answer early, which is accepted when it holds the whole index, even where the response shows no readable `Content-Range` (as on another origin that does not expose it). An empty entry is given as no bytes without a request. `read` fetches the named entries, joining neighbours less than 64 KB apart into one request, and checks each against the index. `bundle.ranged` says whether the host answered ranges, and `bundle.transferred` gives the bytes fetched. `readAssetBundleIndex`, `sliceAssetBundle` and `planAssetBundleRanges` do the same work on bytes a game already has.
 
 ## Models by picture quality
 

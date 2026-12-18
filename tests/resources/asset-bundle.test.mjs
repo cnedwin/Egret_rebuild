@@ -106,3 +106,87 @@ test('AB05 a host that ignores ranges gives the whole file once, and that is kep
   await assert.rejects(openBrowserAssetBundle('gone.bin', missing), { code: 'ASSET_BUNDLE_FETCH_FAILED' });
   await assert.rejects(openBrowserAssetBundle('', {}), { code: 'ASSET_BUNDLE_INVALID' });
 });
+
+// Break caught: a bundle shorter than the first range asked for refused whenever the host's answer carries no readable
+// Content-Range (another origin that does not expose it), and a request for the empty range of an empty entry.
+test('AB06 a short answer to the first range opens the bundle without a readable Content-Range', async () => {
+  const file = writeAssetBundle(INPUTS);
+  for (const header of [undefined, 'garbage', 'bytes */' + file.length]) {
+    const log = [];
+    const fetch = async (url, init = {}) => {
+      const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.Range);
+      log.push([Number(a), Number(b)]);
+      const part = file.slice(Number(a), Number(b) + 1);
+      return new Response(part, { status: 206, headers: header ? { 'Content-Range': header } : {} });
+    };
+    const bundle = await openBrowserAssetBundle('pack.bin', { fetch });
+    assert.equal(bundle.ranged, true, String(header));
+    assert.deepEqual(log, [[0, 64 * 1024 - 1]], 'one request holds the header and the index: ' + header);
+    const got = await bundle.read(['models/hero-low.glb', 'art/hall.webp']);
+    assert.deepEqual(got.get('models/hero-low.glb'), INPUTS[1].bytes);
+    assert.deepEqual(got.get('art/hall.webp'), INPUTS[2].bytes);
+  }
+});
+
+test('AB07 a short answer that does not hold the whole index is asked again for exactly the index, and judged', async () => {
+  const file = writeAssetBundle(INPUTS);
+  const index = readAssetBundleIndex(file);
+  const head = index.entries[0].offset;
+  // Served in pieces of 40 bytes with no Content-Range: the second, exact request is answered whole.
+  const asked = [];
+  const fetch = async (url, init = {}) => {
+    const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.Range);
+    asked.push([Number(a), Number(b)]);
+    const end = asked.length === 1 ? Math.min(Number(b), 39) : Number(b);
+    return new Response(file.slice(Number(a), end + 1), { status: 206 });
+  };
+  const bundle = await openBrowserAssetBundle('pack.bin', { fetch });
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1][0], 0);
+  assert.ok(asked[1][1] + 1 <= head, 'exactly the header and the index');
+  assert.deepEqual(
+    bundle.entries().map(e => e.name),
+    INPUTS.map(i => i.name)
+  );
+  // A file cut inside its index cannot be opened: the exact request is not answered in full.
+  const cut = file.slice(0, 40);
+  const cutFetch = async (url, init = {}) => {
+    const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(init.headers.Range);
+    return new Response(cut.slice(Number(a), Number(b) + 1), { status: 206 });
+  };
+  await assert.rejects(openBrowserAssetBundle('cut.bin', { fetch: cutFetch }), { code: 'ASSET_BUNDLE_RANGE_INVALID' });
+});
+
+test('AB08 an empty entry is given empty without a request, alone or with others', async () => {
+  const file = writeAssetBundle(INPUTS);
+  const index = readAssetBundleIndex(file);
+  const empty = index.entries[3];
+  const requests = [];
+  const { fetch: served } = host(file);
+  const fetch = async (url, init = {}) => {
+    const range = init.headers?.Range;
+    requests.push(range ?? 'whole');
+    if (range) {
+      const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(range);
+      // A real host answers an empty range with 416.
+      if (Number(b) < Number(a)) return new Response('', { status: 416 });
+    }
+    return served(url, init);
+  };
+  const bundle = await openBrowserAssetBundle('pack.bin', { fetch });
+  const opened = requests.length;
+  assert.equal(empty.size, 0);
+  const alone = await bundle.get('sound/step.wav');
+  assert.deepEqual(alone, new Uint8Array(0));
+  assert.equal(requests.length, opened, 'no request for an empty range');
+  // Distant from the other entry, so that the plan keeps them apart: the other is still fetched.
+  const two = await bundle.read(['sound/step.wav', 'models/hero-high.glb']);
+  assert.deepEqual(two.get('sound/step.wav'), new Uint8Array(0));
+  assert.deepEqual(two.get('models/hero-high.glb'), INPUTS[0].bytes);
+  assert.ok(requests.slice(opened).every(range => range === 'whole' || /^bytes=(\d+)-(\d+)$/.test(range)));
+  assert.ok(requests.slice(opened).length <= 1);
+  // A host that ignores Range is still asked nothing for the empty entry.
+  const plain = host(file, { ranges: false });
+  const whole = await openBrowserAssetBundle('pack.bin', { fetch: plain.fetch });
+  assert.deepEqual(await whole.get('sound/step.wav'), new Uint8Array(0));
+});

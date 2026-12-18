@@ -18,7 +18,8 @@ export interface BrowserVideoOptions {
   /**
    * One address, or the same film in several files to choose from, as `<source>` elements give them: the first the
    * browser can play is played, and one that fails to load gives way to the next. A file's `type` (`video/webm`, say)
-   * lets the browser pass over what it cannot play without loading it.
+   * lets the browser pass over what it cannot play without loading it. When none of them can be played the video is
+   * `failed`, and a `play()` asked of it is refused.
    */
   readonly src?: string | readonly (string | BrowserVideoSource)[];
   readonly stream?: MediaStream;
@@ -174,6 +175,26 @@ export function createBrowserVideo(options: BrowserVideoOptions): BrowserVideo {
     ]
   ];
   for (const [name, listener] of events) element.addEventListener(name, listener);
+  // A list of files becomes <source> children. One that cannot be loaded or played is told to its own child and
+  // never to the element: when none is left the element only waits for another child, tells nothing, and leaves a
+  // play asked of it unanswered for good. So the children are listened to, and the end of the list is told here.
+  const children: HTMLSourceElement[] = [],
+    unanswered = new Set<(cause: unknown) => void>();
+  let exhausted = false;
+  const nothingToPlay = (): DOMException =>
+    new DOMException('None of the files of the video could be played.', 'NotSupportedError');
+  const childFailed = (event: Event): void => {
+    // A browser may stop telling before the last child: after a file that failed to load it passes over children
+    // whose type it cannot play. The element waiting for a source, or the last child failing, ends the list.
+    if (
+      closed ||
+      !(element.networkState === element.NETWORK_NO_SOURCE || event.currentTarget === children[children.length - 1])
+    )
+      return;
+    exhausted = true;
+    state = 'failed';
+    for (const refuse of [...unanswered]) refuse(nothingToPlay());
+  };
   if (typeof src === 'string') element.src = src;
   else if (src !== undefined)
     for (const item of src as readonly (string | BrowserVideoSource)[]) {
@@ -183,6 +204,8 @@ export function createBrowserVideo(options: BrowserVideoOptions): BrowserVideo {
         child.src = item.src;
         if (item.type !== undefined) child.type = item.type;
       }
+      child.addEventListener('error', childFailed);
+      children.push(child);
       element.appendChild(child);
     }
   else if (stream !== undefined) element.srcObject = stream;
@@ -249,7 +272,20 @@ export function createBrowserVideo(options: BrowserVideoOptions): BrowserVideo {
     },
     async play(): Promise<void> {
       if (state === 'ended') state = 'paused';
-      await element.play();
+      // Nothing of the list can be played and the element still waits for a file: it would never answer.
+      if (exhausted && element.networkState === element.NETWORK_NO_SOURCE) throw nothingToPlay();
+      await new Promise<void>((resolve, reject) => {
+        // Answered by the element, or by the end of the list where the element says nothing; the first one counts.
+        const refuse = (cause: unknown): void => {
+          unanswered.delete(refuse);
+          reject(cause);
+        };
+        unanswered.add(refuse);
+        Promise.resolve(element.play()).then(() => {
+          unanswered.delete(refuse);
+          resolve();
+        }, refuse);
+      });
     },
     pause(): void {
       element.pause();
@@ -263,6 +299,7 @@ export function createBrowserVideo(options: BrowserVideoOptions): BrowserVideo {
       if (callback !== undefined && typeof element.cancelVideoFrameCallback === 'function')
         element.cancelVideoFrameCallback(callback);
       for (const [name, listener] of events) element.removeEventListener(name, listener);
+      for (const child of children) child.removeEventListener('error', childFailed);
       element.pause();
       // A page's own element is left as it was given; one made here lets go of what it was playing.
       if (given === undefined) {

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "A video whose files all fail now reports it",
+    "body": "A browser video made from a list of files stayed in the loading state and left play() pending for good when none of the files could be loaded or played, because the browser tells those failures to each source element and not to the video. The video now listens to its sources, becomes failed when the last one fails, and play() is refused with VIDEO_PLAY_REFUSED. A list whose first file fails still plays the next."
+  },
+  "zh": {
+    "title": "文件全部失败的视频现在会报告失败",
+    "body": "由文件列表创建的浏览器视频，在所有文件都无法加载或播放时会一直停在加载状态，play() 也永不返回，因为浏览器只把这些失败通知给各个 source 元素，而不通知视频本身。现在视频会监听各个来源，最后一个失败时进入 failed 状态，play() 以 VIDEO_PLAY_REFUSED 拒绝。第一个文件失败的列表仍会播放下一个。"
+  }
+}

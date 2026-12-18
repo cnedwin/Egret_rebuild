@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Small asset bundles open over any origin, and empty entries need no request",
+    "body": "Opening a bundle over byte ranges no longer fails when the response to the first request hides its Content-Range, as responses from another origin do unless the server exposes the header. A shorter answer is accepted when it holds the whole header and index, and otherwise the exact range is asked for. An empty entry is read as no bytes without a request, where a range for it was refused or answered with the whole file."
+  },
+  "zh": {
+    "title": "小型资源包可从任何来源打开，空条目不再发请求",
+    "body": "按字节范围打开资源包时，首个响应看不到 Content-Range（跨源响应在服务器未暴露该头时就是如此）不再导致失败：回答较短时，只要已包含完整的文件头和索引就接受，否则按精确范围再请求一次。空条目按零字节读取，不再发出会被拒绝或返回整个文件的请求。"
+  }
+}
