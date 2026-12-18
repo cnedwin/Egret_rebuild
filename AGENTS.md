@@ -251,6 +251,10 @@ When keeping an authorized phone awake is part of the task, hold one bounded USB
 
 `tests/rendering/shared-capture-retention.test.mjs` is a CPU UNIT. It builds and changes scenes through the public Engine and captures every frame twice: with the built private `packages/runtime/dist/sharedFrameCapture.js` collector that reads and writes no kept record, and through `captureSharedFrame`. Only this test may import that module. The two captures must be equal, refusals included, for stated changes and for scenes changed at random; the test also states which command records are given again, that nothing kept stands for a check, and that a node at rest is still checked and charged.
 
+## Play touch control units
+
+`tests/web/play-touch-removed-unit.test.mjs` is a labelled UNIT. Only this file may import the built private `packages/engine/dist/web/play/playTouch.js`. It drives `createPlayTouch` with a test-owned game whose sprites are genuine public Sprites on a genuine Engine Stage, plain pointer-event objects, and a test-owned port that records, in order, the keys held and let go and the places of the stick. It states that a button or fixed stick removed or ended, with a finger on it or not, lets its key or stick go through the port before it draws and is not written to once it has ended, and that a control off the stage takes no fresh touch. It adds no product export, loader hook or interception, and grants no private import elsewhere. It establishes the module's release order, not browser input: `examples/play/verify-touch-removed.mjs` checks the same removals through the public `play()` with Chromium protocol touches.
+
 ## Shader variant census units
 
 `tools/shader-variants/sources.mjs` is the only module that imports the built private shader generators, and it imports exactly these files:
