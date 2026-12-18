@@ -311,6 +311,7 @@ export function agentsMd({ title, target, recipe }) {
   return `# ${title}: how to work on this game
 
 A game on the Egret engine, for ${t.name}. The engine is copied in \`vendor/\` with its guide; do not edit \`vendor/\`.
+The copy is Egret Engine 7 at the commit \`vendor/SOURCE.md\` names, which may be newer than the Egret you remember: before relying on a remembered API, ask \`node vendor/egret.mjs guide <API name>\`, and after an engine refresh ask \`node vendor/egret.mjs guide "what changed"\`.
 ${kind}
 ## Ask before you write
 

@@ -7,13 +7,15 @@ const read = file => fs.readFileSync(path.join(ROOT, file));
 const present = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const version = JSON.parse(read('engine-version.json')).version;
 
-function instructions() {
+function instructions(engine) {
   return [
     '# Building this game with Egret',
     '',
     'Use the installed game version. The offline reference is Egret ' +
       version +
       '. Read .egret/llms.txt for API names.',
+    (engine ? 'This game uses Egret ' + engine + ', which' : 'Its Egret') +
+      ' may be newer than the Egret you remember. Before relying on a remembered API, search it with `node .egret/tools/guide-cli.mjs "<API name>"`; after an engine upgrade ask `node .egret/tools/guide-cli.mjs "what changed"`.',
     'From the project root run `node .egret/tools/guide-cli.mjs --card first-playable-world` before designing the opening.',
     'Search by error, intent or API name with `node .egret/tools/guide-cli.mjs "game.touchButton" --budget 800`.',
     'For a genre run `node .egret/tools/guide-cli.mjs --area genre "side scroller"`.',
@@ -22,9 +24,21 @@ function instructions() {
     'Use a single appropriate recipe and inspect actual exports if versions differ. Keep game code out of .egret.',
     'Play in a browser. Check a visible effect on the first action, release, the next action and a restart.',
     '',
-    '先核实项目实际版本。按玩法、API 或错误检索一张相关卡片。实际试玩首次操作、松手、再次操作和重开，核对场景变化。',
+    '先核实项目实际版本。引擎可能比你记得的更新：使用记忆中的 API 前先检索它，升级引擎后先查 "what changed"。按玩法、API 或错误检索一张相关卡片。实际试玩首次操作、松手、再次操作和重开，核对场景变化。',
     ''
   ].join('\n');
+}
+
+/** The exact @egret/engine version the game's package.json declares, as a new game has it before installation. */
+function declaredEngine(root) {
+  try {
+    const declared = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).dependencies?.[
+      '@egret/engine'
+    ];
+    return typeof declared === 'string' && /^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(declared) ? declared : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Only explicit initialization writes to a game. Keep every existing instruction byte for byte. */
@@ -54,7 +68,7 @@ export function installGuide(directory) {
         force: false
       });
     }
-    const hint = instructions();
+    const hint = instructions(project.engine ?? declaredEngine(root));
     for (const name of ['AGENTS.md', 'CLAUDE.md', 'llms.txt']) {
       const destination = path.join(root, name);
       if (present(destination)) {

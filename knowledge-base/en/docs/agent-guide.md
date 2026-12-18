@@ -17,6 +17,7 @@ Coding agents write most of the games built on this engine. They need to know th
 `AGENTS.md` stays under 1,000 tokens. It names:
 
 - the commands;
+- the engine the copy is, which may be newer than the agent's training, and the rule to ask the guide about an API before relying on a remembered one;
 - the way through a game;
 - the stage, fit and input for the target, and the card for where it ships;
 - what to run before saying it is done.
@@ -139,6 +140,10 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
 ```
 
 Each release packages the reviewed cards and case catalog alongside the same search code. To add a lesson, follow the [review loop](#the-loop) below. Only checked-in cards enter the packages. The project tools never send gameplay or source files back to the engine team.
+
+### An engine newer than the agent
+
+An agent's training can predate the engine a game uses, and it then writes calls and defaults from an older release with confidence. The instructions that `egret new`, `create-egret` and `guide init` write name the engine the game uses and tell the agent to search an API in the guide before relying on a remembered one, and to ask `what changed` after an upgrade. That question, or one that names a release, such as `upgrade to 7.3`, finds the release's card in the `changes` area: its changed defaults first, then its new names, each with the card to read. `llms.txt` opens with the same list in short.
 
 ### Reading the engine checkout
 
