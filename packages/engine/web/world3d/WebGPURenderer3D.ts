@@ -21,6 +21,7 @@ import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import {
   type AnimationTexture3D,
@@ -75,7 +76,6 @@ import {
   packInstanceStream3D,
   packMorphStorage3D,
   packStreamSlot3D,
-  packWireIndices3D,
   skinLayout3D,
   surfaceHints3D,
   surfaceLayouts3D,
@@ -1285,13 +1285,15 @@ export class WebGPURenderer3D implements Renderer3D {
     return entry;
   }
   private wireframe(geometry: Geometry3D, entry: GeometryGpu): { buffer: GPUBuffer; count: number } {
-    if (entry.wire && entry.wire.version === geometry.version) return entry.wire;
-    const lines = packWireIndices3D(geometry);
+    // The revision both renderers read; it follows the index data as well as the geometry.
+    const revision = wireRevision3D(geometry);
+    if (entry.wire && entry.wire.version === revision) return entry.wire;
+    const lines = wireIndices3D(geometry, true) as Uint32Array;
     this.#memory.destroy(entry.wire?.buffer);
     const wire = {
       buffer: this.writeBuffer(undefined, lines, BUFFER_USAGE.INDEX).buffer,
       count: lines.length,
-      version: geometry.version
+      version: revision
     };
     entry.wire = wire;
     return wire;

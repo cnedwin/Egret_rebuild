@@ -57,9 +57,7 @@ const TABLE = {
   }
 };
 /** Cells that are still wrong, with the finding that repairs them; each must still be observed as wrong. */
-const STALE = [
-  { row: 'index edited in place and touched', column: 'wire', finding: 'W5 (#52): the edge list is keyed on geometry.version' }
-];
+const STALE = [];
 
 function scene() {
   const root = new Scene3D();
@@ -131,3 +129,26 @@ for (const [row, { edit, expect }] of Object.entries(TABLE)) {
     }
   });
 }
+
+test('UK the edge list both backends upload follows an index edited in place', async t => {
+  for (const backend of await backends(t)) {
+    const made = scene();
+    assert.equal(backend.renderer.render(made.root, made.camera), true);
+    backend.recorder.take();
+    const index = made.wire.geometry.index;
+    [index.data[0], index.data[1]] = [index.data[1], index.data[0]];
+    index.touch();
+    assert.equal(backend.renderer.render(made.root, made.camera), true);
+    const lines = [];
+    for (let t = 0; t + 2 < index.data.length; t += 3) {
+      const [a, b, c] = [index.data[t], index.data[t + 1], index.data[t + 2]];
+      lines.push(a, b, b, c, c, a);
+    }
+    const uploads = backend.recorder.take().uploads.filter(upload =>
+      backend.gpu ? upload.buffer?.usage & 16 && upload.data.byteLength === lines.length * 4 : upload.target === 'ELEMENT_ARRAY_BUFFER' && upload.data.length === lines.length
+    );
+    assert.equal(uploads.length, 1, backend.name);
+    const data = backend.gpu ? new Uint32Array(uploads[0].data.buffer, uploads[0].data.byteOffset, lines.length) : uploads[0].data;
+    assert.deepEqual(Array.from(data), lines, backend.name);
+  }
+});

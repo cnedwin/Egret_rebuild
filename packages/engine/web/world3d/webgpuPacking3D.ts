@@ -372,19 +372,6 @@ export function packMorphStorage3D(
   return data;
 }
 
-export function packWireIndices3D(geometry: Geometry3D): Uint32Array {
-  const source = geometry.index?.data,
-    triangles = Math.floor(geometry.drawCount / 3),
-    lines = new Uint32Array(triangles * 6);
-  for (let t = 0; t < triangles; t++) {
-    const a = source ? source[t * 3]! : t * 3,
-      b = source ? source[t * 3 + 1]! : t * 3 + 1,
-      c = source ? source[t * 3 + 2]! : t * 3 + 2;
-    lines.set([a, b, b, c, c, a], t * 6);
-  }
-  return lines;
-}
-
 /** The renderer calls this only when its geometry has a morph storage buffer. */
 export function writeObjectMorph3D(
   mesh: Mesh3D,

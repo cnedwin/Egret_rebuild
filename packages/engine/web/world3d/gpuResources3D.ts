@@ -7,6 +7,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import { instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import {
   type AnimationTexture3D,
@@ -590,17 +591,11 @@ export class GpuResources3D {
   /** Vertex array whose element buffer lists every triangle edge, for wireframe drawing. */
   wireframe(geometry: Geometry3D): { vao: WebGLVertexArrayObject; count: number; type: number } {
     const entry = this.#geometries.get(geometry)!;
-    if (entry.wire && entry.wire.version === geometry.version) return entry.wire;
-    const gl = this.#gl,
-      source = geometry.index?.data,
-      triangles = Math.floor(geometry.drawCount / 3);
-    const lines = geometry.vertexCount > 65535 ? new Uint32Array(triangles * 6) : new Uint16Array(triangles * 6);
-    for (let t = 0; t < triangles; t++) {
-      const a = source ? source[t * 3]! : t * 3,
-        b = source ? source[t * 3 + 1]! : t * 3 + 1,
-        c = source ? source[t * 3 + 2]! : t * 3 + 2;
-      lines.set([a, b, b, c, c, a], t * 6);
-    }
+    // The revision both renderers read; it follows the index data as well as the geometry.
+    const revision = wireRevision3D(geometry);
+    if (entry.wire && entry.wire.version === revision) return entry.wire;
+    const gl = this.#gl;
+    const lines = wireIndices3D(geometry, geometry.vertexCount > 65535);
     this.releaseWire(entry);
     const buffer = this.buffer(),
       vao = gl.createVertexArray();
@@ -615,7 +610,7 @@ export class GpuResources3D {
       vao,
       buffer,
       source: undefined,
-      version: geometry.version,
+      version: revision,
       byteLength: lines.byteLength,
       count: lines.length,
       type: this.glType(lines)

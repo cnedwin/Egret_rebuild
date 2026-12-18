@@ -20,6 +20,14 @@
     {
       "path": "changes/world3d-instance-count.json",
       "originRole": "First-party work. Bilingual changelog entry for InstancedMesh3D count bounds and the shared instance count of both renderers. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/wireIndices3D.ts",
+      "originRole": "First-party private World3D module that builds the wireframe edge list and the revision deciding when both renderers rebuild it; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-wire-indices.json",
+      "originRole": "First-party work. Bilingual changelog entry for wireframe edge lists that follow index edits made in place. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []
