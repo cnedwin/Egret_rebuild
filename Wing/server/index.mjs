@@ -266,6 +266,22 @@ export async function createWingServer(options = {}) {
     broadcast('storage-problem', problem);
   });
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
+  // The recycle bin finishes what a stopped process left before the server answers, and empties old entries daily.
+  try {
+    workspace.recoverTrash();
+    workspace.expireTrash();
+  } catch (error) {
+    console.warn('[wing] 回收站整理失败：', error?.message || error);
+  }
+  const trashTimer = setInterval(
+    () => {
+      try {
+        workspace.expireTrash();
+      } catch {}
+    },
+    24 * 60 * 60 * 1000
+  );
+  trashTimer.unref();
   const desktop = createDesktopRuntimeManager({
     rootDir: ROOT_DIR,
     baseRootDir: options.baseRootDir || process.env.EGRET_WING_BASE_DIR || ROOT_DIR,
@@ -1045,7 +1061,9 @@ export async function createWingServer(options = {}) {
         const [, entryId, action] = trashMatch;
         try {
           if (action === 'restore') {
-            const { catalog, restored } = workspace.restoreFromTrash(decodeURIComponent(entryId));
+            // A copy from another volume runs in a worker; the answer waits for it, the server does not.
+            const started = workspace.restoreFromTrash(decodeURIComponent(entryId));
+            const { catalog, restored } = started.transfer ? await started.transfer : started;
             broadcast('project-created', { project: { id: restored.id } });
             sendJson(res, 200, {
               restored,
@@ -1681,7 +1699,8 @@ export async function createWingServer(options = {}) {
           return;
         }
         try {
-          const { catalog, trashed } = workspace.deleteUserProject(projectId);
+          const started = workspace.deleteUserProject(projectId);
+          const { catalog, trashed } = started.transfer ? await started.transfer : started;
           engineSelections.delete(projectId);
           broadcast('project-created', { deletedId: projectId });
           sendJson(res, 200, {
@@ -3359,6 +3378,7 @@ export async function createWingServer(options = {}) {
     },
     async close() {
       stopStorageProblems();
+      clearInterval(trashTimer);
       drafts.clear();
       await closeLanguage();
       jobs.close();

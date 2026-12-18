@@ -30,6 +30,23 @@
     {
       "path": "changes/wing-commit-store-home.json",
       "originRole": "First-party changelog entry for Wing's commit records following its home; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/workspace/recycle-bin.mjs",
+      "originRole": "First-party Wing recycle bin: each step of a delete and a restore recorded in trash.json before it is taken, a detach rename beside the project that refuses a held file with nothing changed, a cross-volume copy in a worker, recovery from records and folders alone, adoption of entries without a readable record, and expiry at the earliest a day after an entry was first seen expired. Design from the repository's durable-writes research (recycle bin version 2). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/workspace/recycle-copy.mjs",
+      "originRole": "First-party Wing worker that copies a project to the recycle bin's volume under a .partial name, compares the two trees by name, kind, size and SHA-256, flushes the copy and renames it into place. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/recycle-bin.test.mjs",
+      "originRole": "First-party Wing tests of the recycle bin: a delete and a restore stopped before every file call, a bin on another volume, a failing copy, a held file, a record that cannot be written, entries without a readable record, a clock set a year ahead, and recovery run twice or by two managers. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-recycle-bin-recovery.json",
+      "originRole": "First-party changelog entry for Wing's recoverable recycle bin; Apache-2.0."
     }
   ]
 }
