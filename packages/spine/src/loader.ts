@@ -45,6 +45,7 @@ const GROUP = Engine.prototype.createManifestGroup,
   USE = Scope.prototype.use;
 const SCOPE_STATE = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
 const REGISTER = AssetManager.prototype.register,
+  UNREGISTER = AssetManager.prototype.unregister,
   ACQUIRE = AssetManager.prototype.acquire;
 const VALUE = Object.getOwnPropertyDescriptor(AssetLease.prototype, 'value')!.get!,
   RELEASE = AssetLease.prototype.release;
@@ -463,6 +464,8 @@ export function createSpineContentLoader(
       );
     } finally {
       stages.clear();
+      // Nothing is loaded through this loader again. A value still lent is disposed by its provider when released.
+      for (const type of [textures, metadata, straight, setup]) APPLY(UNREGISTER, manager, [type]);
       dropPorts();
     }
   }

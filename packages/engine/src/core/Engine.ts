@@ -294,13 +294,17 @@ export class Engine {
       assetGroupOperations!
     );
     const assets = this.assets;
-    const register = assets.register;
+    const register = assets.register,
+      unregister = assets.unregister;
     registerContentEngine(this, {
       assertOpen,
       isScope: (scope: unknown): scope is Scope =>
         typeof scope === 'object' && scope !== null && this.#engineScopes.has(scope as Scope),
       register: (type, provider): void => {
         Reflect.apply(register, assets, [type, provider]);
+      },
+      unregister: (type): void => {
+        Reflect.apply(unregister, assets, [type]);
       },
       group: (scope, manifest, roots, bindings, options) =>
         this.#manifestAssetGroupOwner.create(scope, manifest, roots, bindings, options),

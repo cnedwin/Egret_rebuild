@@ -353,6 +353,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   ASSET_LOAD_FAILED: '提供者加载资源失败。它抛出的内容在 cause 中。',
   ASSET_PROVIDER_MISSING: '没有为这种资源类型注册提供者。请在获取之前用 engine.assets.register 注册。',
   ASSET_PROVIDER_REGISTERED: '这种资源类型已经注册过提供者。',
+  ASSET_TYPE_UNREGISTERED: '这种资源类型已经注销，不会再注册。要换新的提供者，请用 createAssetType 创建新的类型。',
   ASSET_ACQUIRE_CANCELLED: '对资源的请求被取消了：由它的信号取消，或者因为它的作用域被销毁。',
   ASSET_LEASE_RELEASED: '租约已释放，它的资源可能已不存在。请重新获取该资源。',
   BITMAP_TEXTURE_REQUIRED: 'Bitmap 要用 engine.assets.acquire 得到的纹理租约创建。',

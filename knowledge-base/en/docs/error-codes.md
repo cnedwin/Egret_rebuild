@@ -100,6 +100,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `ASSET_SIGNAL_FAILED` | The signal of the asset manager failed. The cause is in cause. |
 | `ASSET_TYPE_INVALID` | The type given to the asset manager is not valid. |
 | `ASSET_TYPE_MISMATCH` | The type given to the asset manager does not match. |
+| `ASSET_TYPE_UNREGISTERED` | This type of asset was unregistered and is not registered again. Create a new type with createAssetType for a new provider. |
 | `ASSET_VALUE_INVALID` | The value given to the asset manager is not valid. |
 
 ### ASSET_BUNDLE

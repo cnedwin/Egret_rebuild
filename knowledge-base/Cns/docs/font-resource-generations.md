@@ -14,7 +14,7 @@
 
 单个字体最大 32 MiB，整次构建的源输入／输出预算为 64/512 MiB。普通存储单个 blob 最大 16 MiB；明确的 font-sfnt/1 存储与浏览器传输配置准入更大的字体，最大 32 MiB。默认 PNG／元数据限制以内容构建流水线为准。浏览器字节源在交给无 DOM 的加载器前校验精确长度及 SHA-256。并行编码传输额度最大 64 MiB，每个文件按两倍大小预留；该额度不代表物理内存保证。
 
-@egret/engine/resources 的 createFontContentLoader 使用已有 AssetManager 和真实 ManifestGroup／Scope。目录最多 128 项，每组 1–16 个唯一字体和唯一别名、合计最大 32 MiB；最多八个组及 64 MiB 逻辑源字节。就绪组的 getFonts 返回不可变描述；组及所属 Scope 有效时，copyBytes 返回独立副本。销毁 Scope 会取消待完成加载并退役该组。浏览器便利接口 createManifestFontContentLoader 提供 loader、source 以及异步 close。
+@egret/engine/resources 的 createFontContentLoader 使用已有 AssetManager 和真实 ManifestGroup／Scope。目录最多 128 项，每组 1–16 个唯一字体和唯一别名、合计最大 32 MiB；最多八个组及 64 MiB 逻辑源字节。就绪组的 getFonts 返回不可变描述；组及所属 Scope 有效时，copyBytes 返回独立副本。销毁 Scope 会取消待完成加载并退役该组。销毁 loader 会注销它的类型，Engine 不再保留它的 provider，也不再保留其绑定的 ID。浏览器便利接口 createManifestFontContentLoader 提供 loader、source 以及异步 close。
 
 ## 不可变字体集合
 

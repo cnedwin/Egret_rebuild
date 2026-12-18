@@ -409,6 +409,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ASSET_PROVIDER_MISSING:
     'No provider is registered for this type of asset. Register one with engine.assets.register before acquiring it.',
   ASSET_PROVIDER_REGISTERED: 'A provider is already registered for this type of asset.',
+  ASSET_TYPE_UNREGISTERED:
+    'This type of asset was unregistered and is not registered again. Create a new type with createAssetType for a new provider.',
   ASSET_ACQUIRE_CANCELLED: 'The request for the asset was cancelled, by its signal or because its scope was disposed.',
   ASSET_LEASE_RELEASED: 'The lease was released and its asset may be gone. Acquire the asset again.',
   BITMAP_TEXTURE_REQUIRED: 'A Bitmap is made with a lease of a texture from engine.assets.acquire.',

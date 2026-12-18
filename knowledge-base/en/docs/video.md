@@ -35,7 +35,7 @@ A video has `state` (`loading`, `ready`, `playing`, `paused`, `ended`, `failed`,
 
 ## How a picture reaches the screen, and what it costs
 
-The browser source learns of each picture the element presents (with `requestVideoFrameCallback` where the browser has it, otherwise on each change of time), draws it into a canvas of the size it will be shown at, reads it back, and gives it as an `ImageData2D`. The player makes it a texture, leases it under the video's own asset type, gives it to the Bitmap and lets go of the picture before, whose texture is disposed when nothing holds it. The renderer uploads it as a new page.
+The browser source learns of each picture the element presents (with `requestVideoFrameCallback` where the browser has it, otherwise on each change of time), draws it into a canvas of the size it will be shown at, reads it back, and gives it as an `ImageData2D`. The player makes it a texture, leases it under the video's own asset type, gives it to the Bitmap and lets go of the picture before, whose texture is disposed when nothing holds it. Disposing the video unregisters that type, so the Engine keeps nothing of the video. The renderer uploads it as a new page.
 
 So each new picture is read back and uploaded whole, on the main thread: about `width × height × 4` bytes twice. A 640 by 360 video at 30 pictures a second moves about 28 MB a second each way. `maxWidth` keeps that in hand; a path that hands the element to the GPU without reading it back is not in this slice.
 
@@ -55,7 +55,7 @@ So each new picture is read back and uploaded whole, on the main thread: about `
 
 | What | Where | Result |
 | --- | --- | --- |
-| Options, each new picture becoming the Bitmap's texture with the one before let go and its texture disposed, pictures of another size, the same picture not made twice, a picture taken while another is still on its way, play, pause, seek and sound passed on and checked, a refused play, the end told once each time, throwing listeners, bad pictures, disposal with a picture still on its way, and a strict TypeScript consumer of both entries with five refused misuses | Node, [`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 7 cases |
+| Options, each new picture becoming the Bitmap's texture with the one before let go and its texture disposed, pictures of another size, the same picture not made twice, a picture taken while another is still on its way, play, pause, seek and sound passed on and checked, a refused play, the end told once each time, throwing listeners, bad pictures, disposal with a picture still on its way, a strict TypeScript consumer of both entries with five refused misuses, and nothing of a disposed video left with the Engine | Node, [`tests/media/video.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/media/video.test.mjs) | 8 cases |
 | The example: a live canvas stream followed through at least three of its colours, read from the canvas; four seconds the page recorded as WebM, shown before it plays, paused and still, played to its end and told once, then looping | Headless Chromium 153, software WebGL2 | 2 scenarios |
 | Files from other tools and codecs, Safari and Firefox, a hardware GPU, a phone, the cost of large videos | — | Not run |
 

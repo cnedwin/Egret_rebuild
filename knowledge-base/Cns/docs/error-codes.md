@@ -100,6 +100,7 @@
 | `ASSET_SIGNAL_FAILED` | 资源管理器的 `signal` 失败了。原因在 cause 中。 |
 | `ASSET_TYPE_INVALID` | 交给资源管理器的 `type` 无效。 |
 | `ASSET_TYPE_MISMATCH` | 交给资源管理器的 `type` 不匹配。 |
+| `ASSET_TYPE_UNREGISTERED` | 这种资源类型已经注销，不会再注册。要换新的提供者，请用 createAssetType 创建新的类型。 |
 | `ASSET_VALUE_INVALID` | 交给资源管理器的 `value` 无效。 |
 
 ### ASSET_BUNDLE

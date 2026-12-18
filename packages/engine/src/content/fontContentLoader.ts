@@ -168,6 +168,8 @@ export function createFontContentLoader(
           first ??= cause;
         }
       }
+      // Nothing is loaded through this loader again. A value still lent is disposed by its provider when released.
+      owner.unregister(type);
       if (first !== undefined) throw first;
     },
     load(scope: Scope, roots: readonly string[], options?: Parameters<FontContentLoader['load']>[2]) {

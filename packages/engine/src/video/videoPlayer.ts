@@ -205,7 +205,9 @@ export function createVideo(options: VideoOptions): Video {
         () => bitmap?.dispose(),
         () => shown?.release(),
         () => display.dispose(),
-        () => source.dispose()
+        () => source.dispose(),
+        // The type ends with the video: a picture still on its way is disposed by the provider when it is let go.
+        () => assets.unregister(type)
       ])
         try {
           step();

@@ -39,3 +39,26 @@ test('Spine label admission preserves paired UTF-16 and rejects malformed names'
   for (const name of ['🧭皮影', 'A\ud834\udd1eB', 'x'.repeat(255)]) assert.equal(validSpineLabel(name), true);
   for (const name of ['A\ud834B', 'A\udd1eB', '\u0000', '\u001f', '\u007f', '', 'x'.repeat(256)]) assert.equal(validSpineLabel(name), false);
 });
+
+// Break caught: a disposed loader leaves its four asset types registered, so a binding it gave out still reaches its
+// providers and every loader made in a session stays with the Engine.
+test('a disposed loader gives back its asset types, and a binding it gave out loads no more', async t => {
+  const engine = await createEngine({ host: host().adapter });
+  t.after(() => engine.dispose());
+  const data = fixture(),
+    p = ports(data);
+  let page;
+  const loader = createSpineContentLoader(engine, engine.createScope(), data.manifest, bindings => {
+    page = bindings.find(row => row.kind === 'image').binding;
+    return p.factory(bindings);
+  });
+  const lease = await engine.assets.acquire(page.ref),
+    value = lease.value;
+  loader.dispose();
+  // A value already lent stays until it is released, and its provider disposes it then.
+  assert.equal(lease.value, value);
+  lease.release();
+  assert.deepEqual([p.retired.includes(value), value.isDisposed], [true, true]);
+  await assert.rejects(engine.assets.acquire(page.ref), error => error.code === 'ASSET_PROVIDER_MISSING');
+  await loader.close();
+});
