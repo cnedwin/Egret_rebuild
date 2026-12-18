@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "Egret Game Server 0.5.0",
+    "body": "Gateways verify the credentials they issue before reading storage and admit a socket only after its credential verifies. Each seat has its own command credit, so one fast connection cannot push other players out. Room writes, admission and node upkeep use separate PostgreSQL sessions, up to six per node. Each node renews its room leases in one statement a second, and `egs export-replay` no longer locks a live room. In a local fleet, node starts and a hung node no longer delay requests for rooms on other nodes. With the current `worker.mjs`, a rule that throws on a player command refuses it with `RULES_FAILED` instead of suspending the room. The protocol and database schema are unchanged, and the client pins Egret Engine 7.3.0. Rebuild existing deployments in a new directory and allow for the extra database sessions."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.5.0",
+    "body": "网关在读取存储之前校验自己签发的凭据，连接在凭据验证通过后才占用名额。每个席位有独立的命令额度，单条发送过快的连接无法把其他玩家挤出房间。房间写入、准入和节点维护使用各自的 PostgreSQL 会话，每个节点最多六个。每个节点每秒用一条语句续租其全部房间，`egs export-replay` 不再锁定运行中的房间。在本机节点池中，节点启动和无响应的节点不再拖慢其他节点上房间的请求。使用当前的 `worker.mjs` 时，规则在处理玩家命令时抛出异常会以 `RULES_FAILED` 拒绝该命令，不再挂起房间。通信协议和数据库结构不变，客户端固定依赖白鹭引擎 7.3.0。已有部署请重新构建到新目录，并为新增的数据库会话预留余量。"
+  }
+}
