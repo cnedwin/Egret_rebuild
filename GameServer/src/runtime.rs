@@ -9,6 +9,21 @@ use tokio::time::timeout;
 mod pool;
 pub use pool::Worker;
 
+/// The rules threw while evaluating an input. Only a player command turns
+/// this into a refusal; every other input still fails closed.
+#[derive(Debug)]
+pub struct RulesFault;
+impl std::fmt::Display for RulesFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Rules threw an exception")
+    }
+}
+impl std::error::Error for RulesFault {}
+
+fn faulted(result: &Value) -> bool {
+    *result == json!({"fault": true})
+}
+
 pub const LIMIT: usize = 256 * 1024;
 
 pub fn digest(bytes: impl AsRef<[u8]>) -> String {
@@ -152,6 +167,9 @@ impl Worker {
         let result = timeout(Duration::from_secs(3), self.exchange(request))
             .await
             .context("Rule deadline")??;
+        if faulted(&result) {
+            return Err(RulesFault.into());
+        }
         if let Some(error) = result["error"].as_str() {
             ensure!(
                 error.len() <= 64 && error.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'),

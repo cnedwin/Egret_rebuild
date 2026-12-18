@@ -33,7 +33,7 @@ async function fixture(t, args = [], overrides={}) {
     assert.equal(r.status,code);
     if (code===200) return {...await r.json(),url};
   };
-  return {url,port,cli,issue,env,stop};
+  return {url,port,cli,issue,env,stop,pid:child.pid};
 }
 test('fleet routes a room as a unit and drains without interrupting play or reconnect', {timeout:60000}, async t=>{
   const {url,port,cli,issue,env}=await fixture(t);
@@ -79,6 +79,34 @@ test('fleet auto growth is bounded and duplicate admissions reserve a single roo
     await wait(250);
   }
   assert.equal((await cli('capacity')).nodes.length,2);
+});
+
+test('a stopped node does not delay players of rooms on another node', {skip:process.platform==='win32',timeout:60000}, async t=>{
+  const {url,cli,issue,env,pid}=await fixture(t);
+  const room=await issue();
+  await connect(t,room,'p1');
+  const children=async()=>(await invoke('pgrep',['-P',String(pid)])).stdout.trim().split('\n').map(Number);
+  const before=new Set(await children());
+  assert.equal((await cli('scale','--nodes','2')).nodes.length,2);
+  const [stopped]=(await children()).filter(p=>!before.has(p));
+  process.kill(stopped,'SIGSTOP');
+  const latencies=[];
+  try {
+    for (let i=0;i<3;i++) {
+      // Sampling the stopped node lasts until its deadline.
+      const sampling=fetch(url+'/v1/admin/capacity',{headers:{authorization:'Bearer '+env.EGS_ADMIN_KEY}});
+      await wait(100);
+      const start=performance.now();
+      const viewer=await connect(t,room,'spectator');
+      latencies.push(performance.now()-start);
+      assert.equal(viewer.current.type,'view');
+      viewer.ws.close();
+      await sampling;
+    }
+  } finally {
+    process.kill(stopped,'SIGCONT');
+  }
+  assert.ok(Math.min(...latencies)<300,'the healthy room waited '+latencies.map(Math.round).join(', ')+' ms');
 });
 
 test('a node retires only after pending tickets are handed off or admitted', {timeout:40000}, async t=>{

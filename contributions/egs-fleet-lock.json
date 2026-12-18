@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-fleet-lock.json",
+      "originRole": "First-party work. Bilingual changelog entry for the EGS fleet router lock scope. Mechanism research only, no code copied: Tokio 1.54 documentation on choosing std::sync::Mutex for short critical sections (https://docs.rs/tokio/1.54.2/tokio/sync/struct.Mutex.html, MIT). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

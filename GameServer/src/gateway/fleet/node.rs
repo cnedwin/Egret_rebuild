@@ -72,7 +72,7 @@ impl Process {
             let _ = child.wait().await;
         }
     }
-    async fn sample(&self, drain: Option<bool>) -> Result<Value> {
+    pub(super) async fn sample(&self, drain: Option<bool>) -> Result<Value> {
         let payload = drain.map(|b| Bytes::from(json!({"draining":b}).to_string()));
         let (code, data) = rpc(
             self.port,
@@ -100,6 +100,7 @@ pub(super) struct Node {
     pub ready: bool,
     pub retiring: bool,
     pub active: std::collections::HashSet<String>,
+    pub sampled: u64,
 }
 impl Node {
     pub async fn spawn(root: &Path, opt: &Options) -> Result<Self> {
@@ -165,13 +166,20 @@ impl Node {
             ready: false,
             retiring: false,
             active: Default::default(),
+            sampled: 0,
         };
         node.update(None).await?;
         Ok(node)
     }
     pub async fn update(&mut self, drain: Option<bool>) -> Result<()> {
+        let sample = self.process.sample(drain).await;
+        self.apply(sample, drain)
+    }
+    // Apply a sample read from this node's own process. A failed read leaves
+    // the node out of routing until a later sample succeeds.
+    pub fn apply(&mut self, sample: Result<Value>, drain: Option<bool>) -> Result<()> {
         self.ready = false;
-        let mut sample = self.process.sample(drain).await?;
+        let mut sample = sample?;
         let ids = sample
             .as_object_mut()
             .unwrap()
@@ -185,6 +193,15 @@ impl Node {
         self.retiring = drain.unwrap_or(self.retiring);
         self.ready = true;
         Ok(())
+    }
+    // Apply a numbered result unless one that was requested later is applied
+    // already. A drain change the child accepted counts either way.
+    pub fn record(&mut self, round: u64, sample: Result<Value>, drain: Option<bool>) -> Result<()> {
+        if round < self.sampled {
+            return sample.map(|_| self.retiring = drain.unwrap_or(self.retiring));
+        }
+        self.sampled = round;
+        self.apply(sample, drain)
     }
     pub fn draining(&self) -> bool {
         self.retiring || self.sample["draining"] == true

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-rules-failed.json",
+      "originRole": "First-party work. Bilingual changelog entry for the EGS RULES_FAILED refusal. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

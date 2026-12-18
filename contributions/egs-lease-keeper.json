@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/cluster/keeper.rs",
+      "originRole": "First-party work. Node-level EGS lease keeper: one batch statement a second renews the leases of rooms whose actor made progress, skips rows held by room writes and never revives an expired lease; dropping a room's handle stops renewal. Mechanism research only, no code copied: PostgreSQL 16 documentation on FOR UPDATE SKIP LOCKED and data-modifying WITH queries (https://www.postgresql.org/docs/16/sql-select.html, PostgreSQL License). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/egs-lease-keeper.json",
+      "originRole": "First-party work. Bilingual changelog entry for EGS batch lease renewal and lock-free export. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

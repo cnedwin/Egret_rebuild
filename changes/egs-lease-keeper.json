@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "en": {
+    "title": "EGS renews room leases in one batch and exports without locking",
+    "body": "Each EGS node renews the leases of all rooms it runs once a second in one statement that skips rows a room write holds and never revives an expired lease. Commits and refusals extend their room's lease in the same statement that checks the fence, so a long control step, such as a 16-seat start over a slow database, no longer suspends the room. `egs export-replay` reads one read-only snapshot without locking the room and has 60 seconds, so exporting a long match no longer delays or suspends the live room."
+  },
+  "zh": {
+    "title": "EGS 批量续租房间租约，导出不再加锁",
+    "body": "每个 EGS 节点每秒用一条语句为其运行的全部房间续租；该语句跳过正被房间写入占用的行，且从不恢复已过期的租约。提交和拒绝记录在检查租约栅栏的同一语句中延长所在房间的租约，因此较长的控制步骤（例如数据库较慢时 16 个席位的开局）不再使房间挂起。`egs export-replay` 读取一份只读快照，不锁定房间，时限为 60 秒，导出长对局不再延迟或挂起运行中的房间。"
+  }
+}

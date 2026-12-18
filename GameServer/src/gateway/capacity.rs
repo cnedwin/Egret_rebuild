@@ -1,9 +1,82 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Operator-only node metrics. Room identifiers and player data stay private.
 use super::*;
-use std::sync::atomic::Ordering;
+use axum::extract::ws::Utf8Bytes;
+use std::{
+    collections::VecDeque,
+    sync::{PoisonError, atomic::Ordering},
+};
+use tokio::sync::oneshot;
 
 pub(super) const SOCKET_LIMIT: usize = 512;
+/// Upgraded sockets that have not yet presented a verified credential, per
+/// node. They wait outside the connection limit above.
+pub(super) const WAITING_LIMIT: usize = 64;
+/// A client sends its join frame as soon as the socket opens.
+const JOIN_WINDOW: Duration = Duration::from_secs(2);
+
+/// Sockets waiting for a join frame and its verification. They hold none of
+/// the connection permits. When the budget is full the socket that has
+/// waited longest gives way, so silent sockets cannot keep a player out.
+pub(super) struct Waiting {
+    limit: usize,
+    queue: std::sync::Mutex<(u64, Queue)>,
+}
+/// Each waiting socket's serial and the signal that asks it to give way.
+type Queue = VecDeque<(u64, oneshot::Sender<()>)>;
+pub(super) struct Wait {
+    waiting: Arc<Waiting>,
+    serial: u64,
+    evicted: oneshot::Receiver<()>,
+}
+impl Waiting {
+    pub(super) fn new(limit: usize) -> Arc<Self> {
+        Arc::new(Self {
+            limit: limit.max(1),
+            queue: Default::default(),
+        })
+    }
+    pub(super) fn enter(self: &Arc<Self>) -> Wait {
+        let (sender, evicted) = oneshot::channel();
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.0 += 1;
+        let serial = queue.0;
+        if queue.1.len() >= self.limit
+            && let Some((_, oldest)) = queue.1.pop_front()
+        {
+            let _ = oldest.send(());
+        }
+        queue.1.push_back((serial, sender));
+        Wait {
+            waiting: self.clone(),
+            serial,
+            evicted,
+        }
+    }
+}
+impl Wait {
+    /// The join frame, read within the join window unless a newer socket
+    /// needs this place first. A socket that gave way may try again.
+    pub(super) async fn join(&mut self, ws: &mut WebSocket) -> Result<Utf8Bytes, &'static str> {
+        tokio::select! {
+            frame = timeout(JOIN_WINDOW, ws.next()) => match frame {
+                Ok(Some(Ok(Ws::Text(text)))) => Ok(text),
+                _ => Err("INVALID_JOIN"),
+            },
+            _ = &mut self.evicted => Err("ROOM_UNAVAILABLE"),
+        }
+    }
+}
+impl Drop for Wait {
+    fn drop(&mut self) {
+        let mut queue = self
+            .waiting
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        queue.1.retain(|(serial, _)| *serial != self.serial);
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,5 +155,25 @@ impl Gateway {
             sample["peers"] = discovery.peers(self);
         }
         Json(sample)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_socket_that_waited_longest_gives_way() {
+        let waiting = Waiting::new(2);
+        let mut first = waiting.enter();
+        let left = waiting.enter();
+        drop(left);
+        let mut third = waiting.enter();
+        assert!(first.evicted.try_recv().is_err());
+        let _fourth = waiting.enter();
+        assert!(first.evicted.try_recv().is_ok());
+        assert!(third.evicted.try_recv().is_err());
+        drop(first);
+        assert_eq!(waiting.queue.lock().unwrap().1.len(), 2);
     }
 }
