@@ -1351,7 +1351,7 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
 });
 
 /** A game on the GL ports whose loop the test steps, and what it is told. */
-async function steppedGame(t, ports, measured = false) {
+async function steppedGame(t, ports, measured = false, extra = {}) {
   let requested;
   stand(t, {
     ...gamePage(),
@@ -1370,6 +1370,7 @@ async function steppedGame(t, ports, measured = false) {
   const game = await createBrowserGame({
     ...quietGame,
     ...(measured ? { measureSharedFrames: true } : {}),
+    ...extra,
     canvas: ports.canvas,
     backend: 'webgl2',
     onError: error => errors.push(error),
@@ -1635,4 +1636,95 @@ test('BG17 what the application suspended stays suspended through a restored con
   game.hover.setInteractive(true);
   move();
   assert.deepEqual(kinds, ['enter']);
+});
+
+test('BG18 a placed layer lost with its context is dropped, and the game draws on and places it again once baked', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports, false, { staticLayers: true });
+  try {
+    const cache = game.staticLayers;
+    const background = game.scope.use(new egret.Sprite());
+    background.graphics.beginFill(0x995530).drawRect(0, 0, 64, 64).endFill();
+    // The application keeps the recipe of its layer, as the guide asks: a capture of the background alone.
+    const recipe = () => {
+      game.stage.addChild(background);
+      try {
+        return game.engine.captureSharedFrame({
+          width: 128,
+          height: 64,
+          clearColor: 0,
+          clearAlpha: 0,
+          outputAlpha: 'premultiplied'
+        });
+      } finally {
+        game.stage.removeChild(background);
+      }
+    };
+    const layer = cache.createLayer();
+    await layer.update(recipe());
+    const place = () => cache.setPlacements([{ layer, x: 0, y: 0, width: 128, height: 64 }]);
+    place();
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    ports.lose();
+    step(16);
+    assert.equal(layer.state, 'stale');
+    const placed = cache.revision;
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    step(32);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(outcomes, ['submitted', 'retained', 'submitted']);
+    assert.ok(cache.revision > placed, 'dropping the placement changes the revision, which wakes an on-demand game');
+    assert.equal(cache.getStatus().readyLayers, 0);
+    await cache.whenReady();
+    await layer.update(recipe());
+    place();
+    step(48);
+    assert.equal(layer.state, 'ready');
+    assert.deepEqual(outcomes.slice(-1), ['submitted']);
+    assert.deepEqual(errors, []);
+    assert.equal(game.loop.state, 'running');
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG19 a game tells its listeners of a lost context and of the first frame drawn on the restored one', async t => {
+  const ports = glCanvas(),
+    { game, errors, step } = await steppedGame(t, ports);
+  try {
+    const changes = [],
+      failure = new Error('a listener that throws');
+    const stop = game.onContextChange(change => changes.push(change));
+    game.onContextChange(() => {
+      throw failure;
+    });
+    assert.throws(() => game.onContextChange(undefined), coded('BROWSER_GAME_OPTIONS_INVALID'));
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    assert.deepEqual(changes, []);
+    ports.lose();
+    step(16);
+    step(32);
+    assert.deepEqual(changes, ['lost'], 'told once, when the game first finds the context gone');
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    assert.deepEqual(changes, ['lost'], 'a restored context is not yet a frame drawn on it');
+    step(48);
+    step(64);
+    assert.deepEqual(changes, ['lost', 'restored']);
+    // The listener that threw is told as an error the game can only report, and nothing else stops.
+    assert.deepEqual(errors, [failure, failure]);
+    assert.equal(game.loop.state, 'running');
+    stop();
+    ports.lose();
+    step(80);
+    assert.deepEqual(changes, ['lost', 'restored']);
+  } finally {
+    await game.dispose();
+  }
 });
