@@ -11,7 +11,7 @@
 | [白鹭引擎 7.3.1](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
 | [Egret Wing 1.4.1](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.3.1。默认导出的原生工程需要配套的 RSDK 1.1.1 工具包。依赖浏览器接口的离线游戏可选 H5。 |
 | [RSDK 1.1.1](rsdk-developer-preview.md) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
-| [白鹭游戏服务器（EGS）0.5.1](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.5.1/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。0.5.1 客户端固定使用引擎 7.3.1。可选启用 Apple 登录和 StoreKit 验单。 |
+| [白鹭游戏服务器（EGS）0.6.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.6.0/GameServer/README.zh-CN.md) | 用 SDK 建房、旁观、查赛果，在 Wing 中试玩八人《星桥》并检查房间容量。0.6.0 客户端固定使用引擎 7.3.1。可选启用 Apple 登录和 StoreKit 验单。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [Egret Migrate 1.3.1](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.zh-CN.md) | 新工程默认使用白鹭 7.3.1。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.1 或保留兼容播放，并记录原因。插槽闪白和着色按白鹭 5 的变换换算，缓动曲线播放每一段。 |
 
