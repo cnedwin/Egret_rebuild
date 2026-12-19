@@ -7,13 +7,14 @@
 //                               [--skip <path>]... [--json <file>]
 //
 // With --write:
-// 1. Each PNG that can move is encoded to `<name>.ktx2` beside it (tools/content/ktx2.mjs). A picture moves when its
-//    sides are multiples of 4 within 4096 and 4,194,304 pixels, it is not a font or pixel art, no Spine atlas or other
-//    data file names it, every address of it in code is given straight to `loadTexture` or `image`, and it keeps at
-//    least --min-psnr dB (34 by default).
+// 1. Each PNG that can move is encoded to `<name>.ktx2` beside it (tools/content/ktx2.mjs). A picture moves when it
+//    is within 4096 on a side and 4,194,304 pixels, it is not a font or pixel art, no Spine atlas or other data file
+//    names it, every address of it in code is given straight to `loadTexture` or `image`, and it keeps at least
+//    --min-psnr dB (34 by default). Its sides need not be multiples of 4: the encoder pads the last blocks and the
+//    loader gives the game a texture of the picture's own size.
 // 2. Those addresses change to the .ktx2 file. Pages and style sheets keep the PNG, since a browser cannot show KTX2.
-// 3. The object given to `play()` or `createBrowserGame()` gains the `ktx2` option, which names the transcoder that
-//    the engine copy brings.
+// 3. The object given to `play()`, `createBrowserGame()`, `play3d()` or `play3dAttached()` gains the `ktx2` option,
+//    which names the transcoder that the engine copy brings.
 // 4. The engine copy is refreshed (tools/vendor-game.mjs) with the entries it has and `@egret/engine/web/ktx2`, which
 //    brings the Basis Universal transcoder to vendor/basis/.
 // What it cannot do by itself is listed with its file and line: addresses built at run time, pictures named in data
