@@ -3,9 +3,12 @@
 // reimplement: Google's Draco mesh decoder and the Basis Universal texture
 // transcoder. The application loads the decoder module itself (the engine
 // ships neither) and passes it here; the result plugs into `decodeDraco` and
-// `transcodeKtx2`. Nothing in this file touches the DOM.
+// `transcodeKtx2`. The Basis adapter calls the module through the steps 2D
+// pages share. Nothing in this file touches the DOM.
+import { BASIS_TARGETS, Ktx2TranscodeError, basisFlag, callBasis, transcodeBasisLevels } from '../ktx2Basis.js';
 import { World3DError } from './core3D.js';
 import type { GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
+import { readStoredKtx23D } from './Ktx23D.js';
 import type { Ktx2Info3D, Ktx2Result3D } from './Ktx23D.js';
 import type { CompressedFormat3D, TextureColorSpace3D } from './Texture3D.js';
 
@@ -111,23 +114,33 @@ export interface BasisModule3D {
   initializeBasis(): void;
   readonly KTX2File: new (data: Uint8Array) => Opaque;
 }
-// Target numbers of the transcoder, which are fixed by its public interface.
-const BASIS_TARGETS: Readonly<Record<CompressedFormat3D | 'rgba8', number>> = Object.freeze({
-  'etc2-rgba8': 1,
-  bc1: 2,
-  bc3: 3,
-  bc7: 6,
-  'astc-4x4': 10,
-  rgba8: 13,
-  'etc2-rgb8': 0
-});
+
+/** The colour space the data format descriptor names, read leniently: a file without a readable one is linear. */
+function fileColorSpace(file: Uint8Array): TextureColorSpace3D {
+  // The transfer function byte of the data format descriptor says whether colors are sRGB.
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength),
+    descriptor = view.getUint32(48, true);
+  return descriptor > 0 && descriptor + 15 <= file.byteLength && file[descriptor + 14] === 2 ? 'srgb' : 'linear';
+}
+/** A shared step's refusal as the World3D error it always was. */
+function world3dError(error: unknown): unknown {
+  if (!(error instanceof Ktx2TranscodeError)) return error;
+  return new World3DError(
+    'WORLD3D_INPUT_INVALID',
+    error.reason === 'module' ? error.message : 'ktx2: ' + error.message
+  );
+}
 
 /**
  * Turn an initialized Basis Universal transcoder module into the
  * `transcodeKtx2` option. `supports` reports which compressed formats the
- * device can sample in the file's colour space (pass
+ * device can sample in the texture's colour space (pass
  * `(format, colorSpace) => renderer.supportsCompressedFormat(format, colorSpace)`);
- * the best available one is chosen, with plain RGBA as the fallback.
+ * the best available one is chosen, with plain RGBA as the fallback. The
+ * colour space is the one the loader was asked for, or else the file's own.
+ * Only Basis Universal payloads (vkFormat 0) reach the module: a file of a
+ * format the reader knows, wrapped in Zstandard or zlib, is read as
+ * `parseKtx23D` reads it without a transcoder.
  */
 export function createBasisTranscoder3D(
   basis: BasisModule3D,
@@ -137,24 +150,20 @@ export function createBasisTranscoder3D(
     throw new World3DError('WORLD3D_INPUT_INVALID', 'Basis transcoder module');
   let ready = false;
   return info => {
+    if (typeof info.vkFormat === 'number' && info.vkFormat !== 0) return readStoredKtx23D(info.file, info.firstLevel);
     if (!ready) {
       basis.initializeBasis();
       ready = true;
     }
     const file = new basis.KTX2File(info.file);
     try {
-      if (!call(file, 'isValid'))
-        throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: the transcoder rejected the file');
-      const alpha = call(file, 'getHasAlpha') === true || call(file, 'getHasAlpha') === 1,
-        uastc = call(file, 'isUASTC') === true || call(file, 'isUASTC') === 1;
-      // The transfer function byte of the data format descriptor says whether colors are sRGB. A device may
-      // offer a format for linear data only, so the choice below asks for the file's own colour space.
-      const view = new DataView(info.file.buffer, info.file.byteOffset, info.file.byteLength),
-        descriptor = view.getUint32(48, true);
+      if (!callBasis(file, 'isValid')) throw new Ktx2TranscodeError('rejected', 'the transcoder rejected the file');
+      const alpha = basisFlag(file, 'getHasAlpha'),
+        uastc = basisFlag(file, 'isUASTC');
+      // A device may offer a format for linear data only, so the choice below asks for the colour space the
+      // texture will be made in.
       const colorSpace: TextureColorSpace3D =
-        descriptor > 0 && descriptor + 15 <= info.file.byteLength && info.file[descriptor + 14] === 2
-          ? 'srgb'
-          : 'linear';
+        info.colorSpace === 'srgb' || info.colorSpace === 'linear' ? info.colorSpace : fileColorSpace(info.file);
       // High-quality UASTC maps best onto ASTC and BC7; ETC1S is cheapest to turn into ETC.
       const opaqueEtc: CompressedFormat3D = 'etc2-rgb8',
         order: CompressedFormat3D[] = uastc
@@ -162,24 +171,18 @@ export function createBasisTranscoder3D(
           : [alpha ? 'etc2-rgba8' : opaqueEtc, 'bc7', 'astc-4x4', alpha ? 'bc3' : 'bc1'];
       const format = order.find(candidate => supports(candidate, colorSpace)),
         target = BASIS_TARGETS[format ?? 'rgba8'];
-      if (!call(file, 'startTranscoding'))
-        throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: transcoding could not start');
-      const levels: Uint8Array[] = [];
+      if (!callBasis(file, 'startTranscoding')) throw new Ktx2TranscodeError('start', 'transcoding could not start');
       // Basis indexes the original container. Keep the file intact and skip work before the selected mip.
       const first = info.firstLevel ?? 0;
       if (!Number.isInteger(first) || first < 0 || first >= info.levelCount)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: firstLevel');
       const width = Math.max(1, info.width >> first),
         height = Math.max(1, info.height >> first);
-      for (let level = first; level < (format ? info.levelCount : first + 1); level++) {
-        const size = call(file, 'getImageTranscodedSizeInBytes', level, 0, 0, target) as number,
-          pixels = new Uint8Array(size);
-        if (!call(file, 'transcodeImage', pixels, level, 0, 0, target, 0, -1, -1))
-          throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: level ' + level + ' could not be transcoded');
-        levels.push(pixels);
-      }
+      const levels: Uint8Array[] = transcodeBasisLevels(file, target, first, format ? info.levelCount : first + 1);
       if (!format) return { source: { width, height, data: levels[0]! }, colorSpace };
       return { source: { width, height, format, levels }, colorSpace };
+    } catch (error) {
+      throw world3dError(error);
     } finally {
       call(file, 'close');
       call(file, 'delete');

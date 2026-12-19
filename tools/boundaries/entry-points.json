@@ -58,6 +58,7 @@
     "./web/audio": "web/audio",
     "./ui/semantics": "semantics",
     "./ui/testing": "ui/testing",
-    "./web/semantics": "web/semantics"
+    "./web/semantics": "web/semantics",
+    "./web/ktx2": "web/ktx2"
   }
 }

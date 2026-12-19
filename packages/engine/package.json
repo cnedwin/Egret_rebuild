@@ -207,6 +207,10 @@
     "./web/semantics": {
       "types": "./dist/web/semantics.d.ts",
       "import": "./dist/web/semantics.js"
+    },
+    "./web/ktx2": {
+      "types": "./dist/web/ktx2.d.ts",
+      "import": "./dist/web/ktx2.js"
     }
   },
   "dependencies": {

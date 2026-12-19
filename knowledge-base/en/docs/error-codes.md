@@ -617,6 +617,14 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `KEYBOARD_INPUT_SAMPLE_INVALID` | The sample given to keyboard input is not valid. |
 | `KEYBOARD_INPUT_SURFACE_INVALID` | The surface given to keyboard input is not valid. |
 
+### KTX2
+
+| Code | Meaning |
+| --- | --- |
+| `KTX2_INVALID` | What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause. |
+| `KTX2_TRANSCODER_CLOSED` | The KTX2 transcoder was closed and takes nothing more. Make a new one. |
+| `KTX2_TRANSCODE_FAILED` | Transcoding a KTX2 picture failed: the transcoder could not start, load or work, or returned something else than was asked for. The cause is in cause. |
+
 ### LAYOUT
 
 | Code | Meaning |
