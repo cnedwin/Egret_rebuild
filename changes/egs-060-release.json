@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-19",
+  "en": {
+    "title": "Egret Game Server 0.6.0",
+    "body": "Use the client SDK to create or match a room, join by code, watch, cancel a queued seat and read the confirmed result. New Quest projects allocate whole rounds by default. The eight-seat Starspan example shows how to declare one bounded integer action and implement its rules in TypeScript without rebuilding the host. Inspect model readiness and room ID capacity before deployment."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.6.0",
+    "body": "客户端 SDK 可建房、匹配、按码加入、旁观、撤回排队并读取已确认的赛果。新建 Quest 工程默认按完整轮次分配行动机会。八人示例《星桥》展示如何在工程中声明一个有界整数动作，用 TypeScript 编写规则，复用同一宿主。部署前可检查模型能力和房间 ID 余量。"
+  }
+}
