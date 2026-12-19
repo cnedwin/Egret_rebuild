@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/content/ktx2.mjs",
+      "originRole": "First-party KTX2 page encoder and report of the content build: page bytes by the shared 2D rule, UASTC 4x4 by the reviewed Basis Universal 2.50 encoder, PSNR over the pixels of the picture itself; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/content/content-ktx2-encoder.test.mjs",
+      "originRole": "First-party regression of the KTX2 page encoder with synthetic pictures and an independent transcoder read; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/content/content-ktx2-build.test.mjs",
+      "originRole": "First-party regression of KTX2 images in the content build: importer, recipe profile, manifest entries, build keys and receipt report, with synthetic fixtures; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [],
+  "frozenInputs": [
+    {
+      "path": "third-party/basis-universal-2.50/LICENSE",
+      "originRole": "Upstream Apache-2.0 license text of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/LICENSE, unmodified.",
+      "bytes": 11347,
+      "sha256": "065fcf48d6af21c0b75e23be5ed5753aee75c892e1c2cf178fa6736305614a5c"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/NOTICE",
+      "originRole": "Upstream NOTICE of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/NOTICE, unmodified.",
+      "bytes": 998,
+      "sha256": "a710c77f53231533f19fbc00e04a7109077f2dec74232b62a96f2ac1a1c04c85"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_encoder.js",
+      "originRole": "Upstream Emscripten encoder build of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/webgl/encoder/build/basis_encoder.js, unmodified; content-build tool only.",
+      "bytes": 103878,
+      "sha256": "d225ce1e7012609bcfbe338351c8778d95eb1c19d404314d513b2b2df94a6ffb"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_encoder.wasm",
+      "originRole": "Upstream WebAssembly encoder build of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/webgl/encoder/build/basis_encoder.wasm, unmodified; content-build tool only.",
+      "bytes": 3287321,
+      "sha256": "48d4e39ccaa1e290a17d00c13b353a728227bb439108d5e6c944fe6ab80552db"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_transcoder.js",
+      "originRole": "Upstream Emscripten transcoder build of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/webgl/transcoder/build/basis_transcoder.js, unmodified.",
+      "bytes": 50538,
+      "sha256": "720dd9bd09c7cada6d87f1b7b70cec713df04da88cd641ac3212559353834dc8"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_transcoder.wasm",
+      "originRole": "Upstream WebAssembly transcoder build of Basis Universal v2_50 (Binomial LLC, Apache-2.0), tag v2_50 at commit 9bebe16726b3a61c8c213eeee3b7cffb462ef34e: https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/webgl/transcoder/build/basis_transcoder.wasm, unmodified.",
+      "bytes": 1060846,
+      "sha256": "a0f65d4a30ecb3269d01ead7d0a3477d2b0208146d083625a90623f473f6c139"
+    }
+  ]
+}

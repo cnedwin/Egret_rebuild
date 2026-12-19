@@ -7,6 +7,7 @@ import {createAtlasImportPlan} from '@egret/project/atlas';
 import {createSpineImportPlan} from '@egret/project/spine';
 import {decodeContentPng} from './png.mjs';
 import {inspectFontArtifact} from '@egret/contracts/resources';
+import {KTX2_ENCODER_OPTIONS,loadedKtx2Codec,readKtx2PageInfo} from './ktx2.mjs';
 const require=createRequire(import.meta.url);
 const {parseTree:parseJsonTree}=require('jsonc-parser');
 const PNGJS_VERSION=JSON.parse(readFileSync(require.resolve('pngjs/package.json'),'utf8')).version;
@@ -15,6 +16,8 @@ const signature=[137,80,78,71,13,10,26,10];
 const mappings=Object.freeze({
   'egret.font':Object.freeze({kind:'font',format:'egret.font/1',reference:'none',dependency:undefined}),
   'egret.png':Object.freeze({kind:'image',format:'png/1',reference:'rgba8/1',dependency:undefined}),
+  // The same PNG source as a KTX2 file of UASTC 4x4 blocks holding its 2D page, by the encoder its options name.
+  'egret.ktx2-uastc':Object.freeze({kind:'image',format:'ktx2-uastc/1',reference:'rgba8/1',dependency:undefined}),
   'egret.aseprite-atlas':Object.freeze({kind:'atlas',format:'egret.atlas/1',reference:'none',dependency:'image'}),
   'egret.sequence':Object.freeze({kind:'sequence',format:'egret.sequence/1',reference:'none',dependency:'atlas'}),
   'egret.atlas-pages':Object.freeze({kind:'atlas',format:'egret.atlas-pages/1',reference:'none',dependency:'images'}),
@@ -51,7 +54,9 @@ function admitEntry(entry){
   if(!entry||!exact(entry.importer,['id','version'])||entry.importer.version!=='1.0.0'||!Object.hasOwn(mappings,entry.importer.id))throw fault('INPUT','Content importer must be one of the registered 1.0.0 producers.');
   const mapping=mappings[entry.importer.id],settings=entry.settings;
   if(entry.resourceKind!==mapping.kind||entry.artifactFormatVersion!==mapping.format||!exact(settings,['recipeSchemaVersion','options','producer','outputFormatVersion','referenceFormatVersion'])||settings.recipeSchemaVersion!==1||settings.outputFormatVersion!==mapping.format||settings.referenceFormatVersion!==mapping.reference||!exact(settings.producer,['nodeVersion','pngjsVersion','zlibVersion'])||Object.keys(actual).some(key=>settings.producer[key]!==actual[key]))throw fault('INPUT','Content kind, artifact format, settings envelope and actual producer identity must match the selected finite importer.');
-  if(mapping.kind==='font'?(!exact(settings.options,['family','flavor'])||!text(settings.options.family)||!settings.options.family.length||settings.options.family.length>256||/[\u0000-\u001f\u007f]/u.test(settings.options.family)||!['truetype','opentype'].includes(settings.options.flavor)):mapping.dependency==='images'?!exact(settings.options,[]):mapping.kind==='spine-atlas'?!spinePageNames(settings.options):mapping.kind==='spine'?!exact(settings.options,['coreVersion'])||settings.options.coreVersion!==SPINE_CORE:mapping.kind==='atlas'?!exact(settings.options,['pageName'])||!text(settings.options.pageName)||!settings.options.pageName:!exact(settings.options,[]))throw fault('INPUT','Only the finite importer options are supported.');
+  const ktx2=entry.importer.id==='egret.ktx2-uastc';
+  if(ktx2&&(!exact(settings.options,Object.keys(KTX2_ENCODER_OPTIONS))||canonical(settings.options)!==canonical(KTX2_ENCODER_OPTIONS)))throw fault('INPUT','A KTX2 entry is built by the encoder its options name, and this tool has Basis Universal '+KTX2_ENCODER_OPTIONS.basisUniversalVersion+' (encoder wasm '+KTX2_ENCODER_OPTIONS.encoderWasmSha256+') at UASTC quality '+KTX2_ENCODER_OPTIONS.uastcQuality+', effort level '+KTX2_ENCODER_OPTIONS.uastcEffortLevel+' and Zstd level '+KTX2_ENCODER_OPTIONS.zstdLevel+'.');
+  if(ktx2?false:mapping.kind==='font'?(!exact(settings.options,['family','flavor'])||!text(settings.options.family)||!settings.options.family.length||settings.options.family.length>256||/[\u0000-\u001f\u007f]/u.test(settings.options.family)||!['truetype','opentype'].includes(settings.options.flavor)):mapping.dependency==='images'?!exact(settings.options,[]):mapping.kind==='spine-atlas'?!spinePageNames(settings.options):mapping.kind==='spine'?!exact(settings.options,['coreVersion'])||settings.options.coreVersion!==SPINE_CORE:mapping.kind==='atlas'?!exact(settings.options,['pageName'])||!text(settings.options.pageName)||!settings.options.pageName:!exact(settings.options,[]))throw fault('INPUT','Only the finite importer options are supported.');
   if(!Array.isArray(entry.dependencies)||(mapping.dependency==='images'?!integer(entry.dependencies.length,1,16):mapping.dependency==='pages'?entry.dependencies.length!==settings.options.pageNames.length:entry.dependencies.length!==(mapping.dependency?1:0)))throw fault('INPUT','Content importer requires its exact declared dependency count.');
   return mapping;
 }
@@ -90,11 +95,16 @@ function dependencyFor(entry,dependencies,mapping){
   const outputs=dependency.outputs,roles=mapping.dependency==='image'?['primary','rgba']:['primary'];
   if(outputs.length!==roles.length||roles.some(name=>outputs.filter(o=>o?.name===name).length!==1))throw fault('INPUT','Dependency must supply its exact intrinsic output roles.');
   for(const output of outputs){
-    const expected=output.name==='rgba'?'application/octet-stream':mapping.dependency==='image'?'image/png':mapping.dependency==='spine-atlas'?'text/plain':'application/json';
+    const expected=output.name==='rgba'?'application/octet-stream':mapping.dependency==='image'?(dependency.entry.importer.id==='egret.ktx2-uastc'?'image/ktx2':'image/png'):mapping.dependency==='spine-atlas'?'text/plain':'application/json';
     if(!exact(output,['name','mediaType','bytes'])||output.mediaType!==expected)throw fault('INPUT','Dependency output media type or shape is invalid.');
     view(output.bytes);
   }
   return dependency;
+}
+/** A page's size from its image dependency: the PNG header, or the KTX2 header, which keeps the picture's own size. */
+function pageSize(dependency,primary){
+  if(dependency.entry.importer.id!=='egret.ktx2-uastc')return header(primary);
+  const info=readKtx2PageInfo(primary);return {width:info.width,height:info.height,rgbaBytes:info.width*info.height*4};
 }
 function provenance(value){
   if(!value||!['origin','license','notice'].every(key=>text(value[key])))throw fault('PROFILE','Atlas metadata and page require actual origin, license and notice provenance strings.');
@@ -150,8 +160,8 @@ function buildAtlasPages(entry,source,dependencies,remainingOutputBytes){
     const page=value.pages[index];if(!exact(page,['name','frames'])||!validName(page.name)||pageNames.has(page.name)||!Array.isArray(page.frames)||!integer(page.frames.length,1,1024))invalid();
     pageNames.add(page.name);total+=page.frames.length;units+=page.name.length;if(total>8192)invalid();
     const dependency=dependencyFor({...entry,dependencies:[entry.dependencies[index]]},[dependencies[index]],{dependency:'image'});
-    const primary=view(dependency.outputs.find(output=>output.name==='primary').bytes),rgba=view(dependency.outputs.find(output=>output.name==='rgba').bytes),dimensions=header(primary);
-    if(primary.length>SOURCE_LIMIT||!dimensions||rgba.length!==dimensions.rgbaBytes)throw fault('INPUT','Atlas page must be the exact verified PNG/RGBA dependency.');
+    const primary=view(dependency.outputs.find(output=>output.name==='primary').bytes),rgba=view(dependency.outputs.find(output=>output.name==='rgba').bytes),dimensions=pageSize(dependency,primary);
+    if(primary.length>SOURCE_LIMIT||!dimensions||rgba.length!==dimensions.rgbaBytes)throw fault('INPUT','Atlas page must be the exact verified PNG or KTX2 dependency with its RGBA reference.');
     const names=new Set(),frames=[];let pageNameUnits=0;
     for(const frame of page.frames){
       if(!exact(frame,['name','x','y','width','height','layout'])||!validName(frame.name)||names.has(frame.name)||!integer(frame.x,0,dimensions.width)||!integer(frame.y,0,dimensions.height)
@@ -241,18 +251,24 @@ export function buildContentResource(entry,sourceBytes,dependencies,{remainingSc
     return {outputs:[{name:'primary',mediaType:info.format==='truetype'?'font/ttf':'font/otf',bytes:new Uint8Array(source)}],scanlineBytes:0};
   }
   if(mapping.kind==='image'){
-
+    // A KTX2 entry decodes the same PNG; its primary output, the encoded file, is counted once it is made.
+    const ktx2=entry.importer.id==='egret.ktx2-uastc',kept=ktx2?0:source.length;
     if(source.length>SOURCE_LIMIT)throw fault('LIMIT','PNG encoded source exceeds 8 MiB.');
     const reserved=header(source);
-    if(reserved&&(2*reserved.scanlineBytes>remainingScanlineBytes||source.length+reserved.rgbaBytes>remainingOutputBytes))throw fault('LIMIT','PNG two-pass scanline work or complete primary/RGBA output exceeds the remaining budget.');
+    if(reserved&&(2*reserved.scanlineBytes>remainingScanlineBytes||kept+reserved.rgbaBytes>remainingOutputBytes))throw fault('LIMIT','PNG two-pass scanline work or complete primary/RGBA output exceeds the remaining budget.');
+    const codec=ktx2?loadedKtx2Codec():undefined;
+    if(ktx2&&!codec)throw fault('KTX2','A KTX2 entry needs the encoder loaded first: await loadKtx2Codec() from tools/content/ktx2.mjs.');
     const decoded=decodeContentPng(source),work=2*decoded.scanlineBytes;
-    if(work>remainingScanlineBytes||source.length+decoded.rgba.length>remainingOutputBytes)throw fault('LIMIT','PNG decoded work or output exceeds the remaining budget.');
-    return {outputs:[{name:'primary',mediaType:'image/png',bytes:new Uint8Array(source)},{name:'rgba',mediaType:'application/octet-stream',bytes:decoded.rgba}],scanlineBytes:work};
+    if(work>remainingScanlineBytes||kept+decoded.rgba.length>remainingOutputBytes)throw fault('LIMIT','PNG decoded work or output exceeds the remaining budget.');
+    if(!ktx2)return {outputs:[{name:'primary',mediaType:'image/png',bytes:new Uint8Array(source)},{name:'rgba',mediaType:'application/octet-stream',bytes:decoded.rgba}],scanlineBytes:work};
+    const file=codec.encode(decoded.width,decoded.height,decoded.rgba);
+    if(file.length+decoded.rgba.length>remainingOutputBytes)throw fault('LIMIT','KTX2 file and RGBA output exceed the remaining budget.');
+    return {outputs:[{name:'primary',mediaType:'image/ktx2',bytes:file},{name:'rgba',mediaType:'application/octet-stream',bytes:decoded.rgba}],scanlineBytes:work};
   }
   if(source.length>ARTIFACT_LIMIT)throw fault('LIMIT','Atlas and sequence metadata sources are limited to 4 MiB.');
   if(mapping.kind==='atlas'){
-    const primary=view(dependency.outputs.find(o=>o.name==='primary').bytes),rgba=view(dependency.outputs.find(o=>o.name==='rgba').bytes),dimensions=header(primary);
-    if(primary.length>SOURCE_LIMIT||!dimensions||rgba.length!==dimensions.rgbaBytes)throw fault('INPUT','Image dependency must contain a bounded PNG header and exact owned RGBA reference length.');
+    const primary=view(dependency.outputs.find(o=>o.name==='primary').bytes),rgba=view(dependency.outputs.find(o=>o.name==='rgba').bytes),dimensions=pageSize(dependency,primary);
+    if(primary.length>SOURCE_LIMIT||!dimensions||rgba.length!==dimensions.rgbaBytes)throw fault('INPUT','Image dependency must contain a bounded PNG or KTX2 header and exact owned RGBA reference length.');
     const result=createAtlasImportPlan({profile:'aseprite-json-array-1.3.18.6-v1',source:{id:'metadata',text:decodeText(source),provenance:provenance(entry.provenance)},page:{pageName:entry.settings.options.pageName,assetId:'page0',width:dimensions.width,height:dimensions.height,provenance:provenance(dependency.entry.provenance)}});
     if(!result.ok)throw fault('PROFILE','Atlas metadata was refused by the supported Aseprite planner: '+result.diagnostics[0].code,result);
     return artifact({format:'egret.atlas/1',pageDependency:0,width:dimensions.width,height:dimensions.height,frames:result.value.spriteSheetFrames,sequenceInput:result.value.sequenceInput},remainingOutputBytes);

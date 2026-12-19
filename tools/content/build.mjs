@@ -10,6 +10,7 @@ import {ownerRelativePath,samePhysicalPath} from '../lib/file-identity.mjs';
 import {readContentInput} from './input.mjs';
 import {getContentProducer,buildContentResource} from './importers.mjs';
 import {openContentStore} from './store.mjs';
+import {loadKtx2Codec,reportKtx2Build} from './ktx2.mjs';
 // Outputs and scanline work are four times their first values, as the area of one page is: a run
 // still admits seven cold pages of the largest size.
 const SOURCE_BUDGET=67108864,OUTPUT_BUDGET=536870912,SCANLINE_BUDGET=268435456;
@@ -43,6 +44,10 @@ export async function buildContentProject({projectStore,projectRoot,recipe,cache
     const bytes=readContentInput(projectRoot,file.path,{expectedLength:file.byteLength,expectedSha256:file.sha256,maximum:plan.entries.filter(entry=>entry.source.id===file.id).every(entry=>entry.resourceKind==='font')?33554432:8388608});
     sources.set(id,bytes);await yieldTask();
   }
+  // KTX2 images are encoded, and every KTX2 image of the plan is measured for the receipt, by the reviewed Basis
+  // Universal release; it is loaded, and its files checked, before any output is written.
+  const ktx2=plan.entries.some(entry=>entry.importer.id==='egret.ktx2-uastc');
+  if(ktx2)await loadKtx2Codec();
   try{
     checkCancellation(signal);const storeOptions=plan.entries.some(entry=>entry.resourceKind==='font')?{profile:'font-sfnt/1'}:{};cache=openContentStore(cacheRoot,storeOptions);output=samePhysicalPath(cacheRoot,outputRoot)?cache:openContentStore(outputRoot,storeOptions);
     const ordered=[],seen=new Set();
@@ -68,6 +73,7 @@ export async function buildContentProject({projectStore,projectRoot,recipe,cache
       rows.push({resourceId:entry.id,buildKey:entry.buildKey,cache:previous?.complete?'hit':previous?'missing-blob':'miss',outputs:files});
       await yieldTask();
     }
+    const ktx2Report=ktx2?reportKtx2Build(ordered,id=>built.get(id).outputs):undefined;
     const intrinsic=[...built].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([resourceId,value])=>({resourceId,buildKey:byId.get(resourceId).buildKey,files:value.files}));
     const binding=checked(bindContentArtifacts(snapshot,plan,intrinsic,outputPrefix));
     const manifestBytes=Buffer.from(checked(serializeResourceManifest(binding.manifest)),'utf8');
@@ -84,7 +90,7 @@ export async function buildContentProject({projectStore,projectRoot,recipe,cache
     checkCancellation(signal);
     ready=output.publishGeneration(generation,manifestBytes);
     if(ready.id!==generationId)throw failure('CONTENT_STORE_INTEGRITY','Published generation identity disagrees.');
-    result={status:'ready',generationId,manifestPath:outputPrefix+'/'+ready.path,manifest:binding.manifest,adoption:{status:'not_requested'},receipt:{format:'egret.content-build-receipt/1',projectId:snapshot.projectId,baseRevision:snapshot.revision,targetProfile:plan.targetProfile,producer,generationId,manifest:manifestDescriptor,resources:rows.sort((a,b)=>a.resourceId<b.resourceId?-1:a.resourceId>b.resourceId?1:0),work:{sourceBytes,outputBytes,scanlineBytes}}};
+    result={status:'ready',generationId,manifestPath:outputPrefix+'/'+ready.path,manifest:binding.manifest,adoption:{status:'not_requested'},receipt:{format:'egret.content-build-receipt/1',projectId:snapshot.projectId,baseRevision:snapshot.revision,targetProfile:plan.targetProfile,producer,generationId,manifest:manifestDescriptor,resources:rows.sort((a,b)=>a.resourceId<b.resourceId?-1:a.resourceId>b.resourceId?1:0),work:{sourceBytes,outputBytes,scanlineBytes},...(ktx2Report?{ktx2:ktx2Report}:{})}};
     // Only a complete ready generation makes these outputs cache discoverable.
     for(const item of intrinsic)cache.publishRecord(item.buildKey,item.files);
     await yieldTask();

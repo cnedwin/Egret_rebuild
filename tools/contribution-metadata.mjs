@@ -35,6 +35,34 @@ const ANDROID_V8_LEGAL = new Map([
     { bytes: 82707, sha256: 'f567fb3f5c2481a6bd042fdbc04c4d3918d522dff06d7eddf58a92d1d5eabb85' }
   ]
 ]);
+// The reviewed Basis Universal 2.50 release that encodes and reads KTX2 pages: its licence, its notice and its four
+// WebAssembly build files, each unchanged from upstream tag v2_50.
+const BASIS_UNIVERSAL = new Map([
+  [
+    'third-party/basis-universal-2.50/LICENSE',
+    { bytes: 11347, sha256: '065fcf48d6af21c0b75e23be5ed5753aee75c892e1c2cf178fa6736305614a5c' }
+  ],
+  [
+    'third-party/basis-universal-2.50/NOTICE',
+    { bytes: 998, sha256: 'a710c77f53231533f19fbc00e04a7109077f2dec74232b62a96f2ac1a1c04c85' }
+  ],
+  [
+    'third-party/basis-universal-2.50/basis_encoder.js',
+    { bytes: 103878, sha256: 'd225ce1e7012609bcfbe338351c8778d95eb1c19d404314d513b2b2df94a6ffb' }
+  ],
+  [
+    'third-party/basis-universal-2.50/basis_encoder.wasm',
+    { bytes: 3287321, sha256: '48d4e39ccaa1e290a17d00c13b353a728227bb439108d5e6c944fe6ab80552db' }
+  ],
+  [
+    'third-party/basis-universal-2.50/basis_transcoder.js',
+    { bytes: 50538, sha256: '720dd9bd09c7cada6d87f1b7b70cec713df04da88cd641ac3212559353834dc8' }
+  ],
+  [
+    'third-party/basis-universal-2.50/basis_transcoder.wasm',
+    { bytes: 1060846, sha256: 'a0f65d4a30ecb3269d01ead7d0a3477d2b0208146d083625a90623f473f6c139' }
+  ]
+]);
 // Exact new paragraph-distribution legal originals reviewed with this package.
 const PARAGRAPH_LEGAL = new Map([
   [
@@ -472,14 +500,17 @@ export function planMetadata(root, { base } = {}) {
           row.path === PNGJS_LICENSE.path ||
           row.path === SPINE_LEGAL.path ||
           PARAGRAPH_LEGAL.has(row.path) ||
-          ANDROID_V8_LEGAL.has(row.path)
+          ANDROID_V8_LEGAL.has(row.path) ||
+          BASIS_UNIVERSAL.has(row.path)
         )
       )
         throw Error('Invalid frozen compiler or reviewed license path');
       if (row.path === PNGJS_LICENSE.path && (row.bytes !== PNGJS_LICENSE.bytes || row.sha256 !== PNGJS_LICENSE.sha256))
         throw Error('Reviewed license identity differs');
       const legal =
-        row.path === SPINE_LEGAL.path ? SPINE_LEGAL : (PARAGRAPH_LEGAL.get(row.path) ?? ANDROID_V8_LEGAL.get(row.path));
+        row.path === SPINE_LEGAL.path
+          ? SPINE_LEGAL
+          : (PARAGRAPH_LEGAL.get(row.path) ?? ANDROID_V8_LEGAL.get(row.path) ?? BASIS_UNIVERSAL.get(row.path));
       if (legal && (row.bytes !== legal.bytes || row.sha256 !== legal.sha256))
         throw Error('Reviewed paragraph legal identity differs');
       logicalPath(row.path);
