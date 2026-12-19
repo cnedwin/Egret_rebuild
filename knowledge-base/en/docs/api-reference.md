@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 51 entries, 1734 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1747 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1994,3 +1994,21 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserSemantics` | interface | The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. |
 | `BrowserSemanticsOptions` | interface | Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. |
 | `createBrowserSemantics` | function | Projects a semantic tree to the page, for assistive technology. |
+
+## `@egret/engine/web/ktx2`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `BasisModule2D` | type | The parts of an initialized Basis Universal transcoder module, `await BASIS()` of the official `basis_transcoder.js`, that are called: `initializeBasis` and the methods of its `KTX2File`. |
+| `BasisWorkerTranscoderOptions2D` | interface | Where the workers of `createBasisWorkerTranscoder2D` find the transcoder, and how many there may be. |
+| `createBasisTranscoder2D` | function | A transcoder that runs an initialized Basis Universal module, `await BASIS()` of the official `basis_transcoder.js`, on the page's thread: the page waits while the module works, which for a large picture is long enough to miss frames; `createBasisWorkerTranscoder2D` keeps that work off the page. |
+| `createBasisWorkerTranscoder2D` | function | A transcoder that runs the official Basis Universal transcoder in workers, so the page does not wait for it. |
+| `decodeKtx2Image2D` | function | Decodes a KTX2 picture of the Egret content build for a 2D page: to blocks of the first format of `options.formats` in the order ASTC 4x4, BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none. |
+| `inspectKtx2Image2D` | function | Checks a KTX2 picture of the Egret content build without transcoding it: its size, the picture's own, and whether it stores alpha. |
+| `Ktx2Image2D` | interface | A decoded KTX2 picture. |
+| `Ktx2ImageInfo2D` | interface | What a KTX2 picture is: its size and whether it stores alpha. |
+| `Ktx2ImageOptions2D` | interface | How a KTX2 picture is decoded: the transcoder, and the block formats the Host samples. |
+| `Ktx2Transcoder2D` | type | Transcodes KTX 2.0 files without blocking its caller. |
+| `Ktx2TranscodeRequest2D` | type | What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` for `levelCount` levels. |
+| `Ktx2TranscodeResult2D` | type | A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. |
+| `Ktx2TranscodeTarget2D` | type | The formats a Basis Universal payload is transcoded to: 4 x 4 blocks of a GPU format, or RGBA, 8 bits a channel. |

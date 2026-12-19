@@ -36,6 +36,39 @@
     {
       "path": "tests/rendering/shared-webgl2-compressed.test.mjs",
       "originRole": "First-party public behavior regression of the shared WebGL2 Host with compressed 2D pages: the extensions it asks for by name, the formats it lists for each context generation, and the storage, block writes and budget of compressed pages, through genuine built SDK captures and test-owned GL ports; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Basis.ts",
+      "originRole": "First-party DOM-free Basis Universal transcoding steps shared by 2D pages and World3D: target formats, the requests a KTX2 file admits, an asynchronous transcoder interface and a same-thread transcoder over a module the caller loads; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2BasisWorker.ts",
+      "originRole": "First-party Basis Universal Worker transcoder: the classic worker script as a static string, its message protocol and a bounded first-in first-out pool with cancellation and closing; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Image2D.ts",
+      "originRole": "First-party KTX2 picture decoding for 2D pages: format choice in the order ASTC 4x4, BC7, ETC2 RGBA8, strict result checks, padded block images and the return of RGBA8 pictures to straight alpha; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/ktx2.ts",
+      "originRole": "First-party optional browser entry @egret/engine/web/ktx2 for Basis Universal transcoders and KTX2 pictures of 2D pages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/ktx2/BrowserKtx2.ts",
+      "originRole": "First-party browser adapter of the KTX2 entry: Worker start from a Blob URL, transcoder and WebAssembly addresses read against the page and neutral failures translated to EgretError codes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/ktx2-basis-worker-unit.test.mjs",
+      "originRole": "First-party labelled CPU UNIT of the built Basis Worker script, message protocol and pool under the permission for built engine/dist/rendering helpers, run against a test-owned module and worker stand-in; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/web/ktx2-images.test.mjs",
+      "originRole": "First-party public behavior regression of @egret/engine/web/ktx2 with a test-owned Basis module: inspection, format choice, padded block images, straight alpha return, cancellation and the error codes; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [],

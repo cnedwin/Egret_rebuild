@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 51 个入口、1734 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1747 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1994,3 +1994,21 @@
 | `BrowserSemantics` | 接口 | The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. |
 | `BrowserSemanticsOptions` | 接口 | Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. |
 | `createBrowserSemantics` | 函数 | Projects a semantic tree to the page, for assistive technology. |
+
+## `@egret/engine/web/ktx2`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `BasisModule2D` | 类型 | The parts of an initialized Basis Universal transcoder module, `await BASIS()` of the official `basis_transcoder.js`, that are called: `initializeBasis` and the methods of its `KTX2File`. |
+| `BasisWorkerTranscoderOptions2D` | 接口 | Where the workers of `createBasisWorkerTranscoder2D` find the transcoder, and how many there may be. |
+| `createBasisTranscoder2D` | 函数 | A transcoder that runs an initialized Basis Universal module, `await BASIS()` of the official `basis_transcoder.js`, on the page's thread: the page waits while the module works, which for a large picture is long enough to miss frames; `createBasisWorkerTranscoder2D` keeps that work off the page. |
+| `createBasisWorkerTranscoder2D` | 函数 | A transcoder that runs the official Basis Universal transcoder in workers, so the page does not wait for it. |
+| `decodeKtx2Image2D` | 函数 | Decodes a KTX2 picture of the Egret content build for a 2D page: to blocks of the first format of `options.formats` in the order ASTC 4x4, BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none. |
+| `inspectKtx2Image2D` | 函数 | Checks a KTX2 picture of the Egret content build without transcoding it: its size, the picture's own, and whether it stores alpha. |
+| `Ktx2Image2D` | 接口 | A decoded KTX2 picture. |
+| `Ktx2ImageInfo2D` | 接口 | What a KTX2 picture is: its size and whether it stores alpha. |
+| `Ktx2ImageOptions2D` | 接口 | How a KTX2 picture is decoded: the transcoder, and the block formats the Host samples. |
+| `Ktx2Transcoder2D` | 类型 | Transcodes KTX 2.0 files without blocking its caller. |
+| `Ktx2TranscodeRequest2D` | 类型 | What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` for `levelCount` levels. |
+| `Ktx2TranscodeResult2D` | 类型 | A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. |
+| `Ktx2TranscodeTarget2D` | 类型 | The formats a Basis Universal payload is transcoded to: 4 x 4 blocks of a GPU format, or RGBA, 8 bits a channel. |
