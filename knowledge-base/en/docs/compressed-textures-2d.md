@@ -10,7 +10,7 @@ The engine does not bundle the transcoder. The game serves the official `basis_t
 
 ## Public use
 
-`play`, `createBrowserGame` and the World3D `play3d` and `play3dAttached` take a `ktx2` option. With it, `game.image(url)` and `game.browser.loadTexture(url)` load a KTX2 file as they load a PNG:
+`play`, `createBrowserGame` and the World3D `play3d` and `play3dAttached` take a `ktx2` option, a `BrowserKtx2Options`. With it, `game.image(url)` and `game.browser.loadTexture(url)` load a KTX2 file as they load a PNG:
 
 ```js
 import { play } from '@egret/engine/play';
@@ -26,7 +26,7 @@ await play({
 });
 ```
 
-The file is told by its first 12 bytes, not by its name. With `transcoderUrl` and `wasmUrl`, the transcoder starts in a Worker when the first KTX2 file loads and stops when the game closes; a game that loads none starts no Worker. `ktx2: { transcoder }` lends the game a transcoder made with `@egret/engine/web/ktx2` instead, which the game does not close:
+The file is told by its first 12 bytes, not by its name. With `transcoderUrl` and `wasmUrl`, the game makes its transcoder when the first KTX2 file loads, resolving the two addresses against the page then, and closes it when the game ends; a game that loads none loads no transcoder. An address that cannot be resolved fails that load with `ASSET_LOAD_FAILED`, its cause `KTX2_INVALID`, and a transcoder that could not be made is made again by the next KTX2 file. `ktx2: { transcoder }` lends the game a transcoder made with `@egret/engine/web/ktx2` instead, which the game does not close:
 
 | Name | What it does |
 | --- | --- |
@@ -35,9 +35,9 @@ The file is told by its first 12 bytes, not by its name. With `transcoderUrl` an
 | `decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` | Checks a file and transcodes it to the first of `formats`, or to RGBA8 with straight alpha when `formats` is empty. Gives `{ image, width, height }`. |
 | `inspectKtx2Image2D(bytes)` | Checks a file without transcoding it and gives its `width`, `height` and `hasAlpha`. |
 
-`formats` is the `compressedPageFormats` of the Host that draws the game, in the order ASTC 4x4, BC7, ETC2 RGBA8. `play` and `createBrowserGame` read it from their own Host as each picture loads. A game that makes its Host with `createSharedWebGL2Host` or `createSharedWebGPUHost` passes it to `createBrowserImageTextureProvider` or to the manifest content loader as `ktx2: { transcoder, formats }`.
+`play` and `createBrowserGame` transcode each picture for the `compressedPageFormats` their Host lists as it is decoded, the first of ASTC 4x4, BC7 and ETC2 RGBA8: a picture decoded while the context or device is lost is RGBA8, and one already decoded keeps its format. The other loaders take a `Ktx2TextureOptions2D`, `{ transcoder, formats }`, whose transcoder they borrow and never close: the kit's `decodeBrowserImage(bytes, { ktx2 })` and `createBrowserImageTextureProvider({ readBytes, ktx2 })`, and `createManifestContentLoader(engine, manifest, options)`, whose `ManifestContentLoaderOptions` add `ktx2` to those of its byte source. `formats` is a list, read as each picture is decoded, or a function called then; a game that makes its Host with `createSharedWebGL2Host` or `createSharedWebGPUHost` gives `() => host.compressedPageFormats`. An option of another shape is refused with `KTX2_INVALID` when the loader takes it.
 
-A manifest entry that the content build makes for a KTX2 picture is an `image` entry with importer `egret.ktx2-uastc` 1.0.0, artifact format `ktx2-uastc/1` and media type `image/ktx2`; atlases and sequences depend on it as on a PNG entry. A manifest with such an entry needs the `ktx2` option when its loader is made, or the loader is refused with `CONTENT_KTX2_TRANSCODER_REQUIRED` before anything loads.
+A manifest entry that the content build makes for a KTX2 picture is an `image` entry with importer `egret.ktx2-uastc` 1.0.0, artifact format `ktx2-uastc/1` and media type `image/ktx2`; atlases and sequences depend on it as on a PNG entry. A manifest with such an entry needs the `ktx2` option when its loader is made, or the loader is refused with `CONTENT_KTX2_TRANSCODER_REQUIRED` before anything loads. Its KTX2 entries are checked for length and SHA-256 as its PNG entries are, and share their two decode permits and their deadline; `getStatus().ktx2` counts their jobs and bytes. Closing the loader cancels them and waits for transcodes already started.
 
 The workers run from a script the engine makes as a `blob:` address. A page with a content security policy allows `worker-src blob:`, the transcoder's address in `script-src` and `connect-src`, and, where the browser asks for it, `'wasm-unsafe-eval'`.
 
@@ -54,7 +54,7 @@ The workers run from a script the engine makes as a `blob:` address. A page with
 
 A file that differs in any of these is refused with `KTX2_INVALID`, its cause naming the check. Nothing is guessed: a file with straight alpha, or another Basis payload such as ETC1S, is not shown with wrong colours. World3D reads such files through its own [KTX2 reader](world3d.md).
 
-The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the game is given a texture view of the picture's own size, so its `width` and `height`, its hit area and its repeat period are those of the picture. A picture whose padded size passes 4,194,304 pixels, 2047 by 2049 for one, is refused.
+The sides need not be multiples of 4. The file holds whole 4 by 4 blocks, its last row and column of blocks padded by the encoder, and its header holds the size of the picture. A compressed page is uploaded with the padded size, and the texture is the crop of the picture's own size at the top left of the blocks: its `width`, `height` and `sourceRect`, its hit area and its repeat period are those of the picture, and sprite sheets, atlases and sequences read their frames within it. The encoder fills the padding by repeating the edge pixels, so linear filtering brings no fringe in at the right and bottom edges. A picture whose padded size passes 4,194,304 pixels, 2047 by 2049 for one, is refused.
 
 ## On the device
 
@@ -70,9 +70,9 @@ A frame that draws a compressed page in a format its Host does not list is refus
 
 ## Limits
 
-- **One level.** A material with `mipmapFilter: 'linear'` that draws a compressed page refuses the frame with the profile code. Keep such pictures as PNG.
-- **No pixels on the CPU.** `texture.imageData` of a compressed texture throws `TEXTURE_IMAGE_COMPRESSED`; `texture.compressedImageData` gives the blocks. Masks and hit tests by pixel need a PNG.
-- **Spine pages and native replay stay PNG.** The Spine loader reads its pages as RGBA8, and the native players replay RGBA pages.
+- **One level.** `play` draws a compressed picture with linear filtering from its one level, where it draws a PNG from smaller copies too, so a picture drawn far below its size can shimmer. A material with `mipmapFilter: 'linear'` that draws a compressed page refuses the frame with the profile code. Keep such pictures as PNG.
+- **No pixels on the CPU.** `texture.imageData` of a compressed texture throws `TEXTURE_IMAGE_COMPRESSED`; `texture.compressedImageData` gives the blocks. Masks and hit tests by pixel need a PNG. The kit's `maxPixels` and `maxEdge` do not apply: a KTX2 picture is never scaled.
+- **Spine pages and native replay stay PNG.** The Spine loader refuses a KTX2 page with `SPINE_PAGE_PROFILE_FAILED` when it is made. The native players of the runtime SDK replay RGBA pages: their project frames refuse a compressed page, and their play sessions check the `ktx2` option without using it.
 - **Fonts and pixel art.** A 4 by 4 block shows at glyph edges and at the hard edges of pixel art; keep those as PNG.
 - **Neighbouring regions.** Two regions of one atlas in the same 4 by 4 block share its error. Give regions sizes and gaps in multiples of 4.
 - **A replaced WebGPU device.** A picture is transcoded for the formats of the device it loads on. If WebGPU replaces a lost device with one that lacks that format, frames that draw the picture are refused until it is loaded again.
@@ -112,6 +112,16 @@ With `--write` it also adds the `ktx2` option to the object given to `play`, `cr
 The refresh brings the engine of this checkout. When the copy was made before 7.3.0 the tool says so: read `node vendor/egret.mjs guide changed-in-7-3` and check the screen stack after the refresh. Run the game's own checks and look at the moved pictures before publishing.
 
 ## What was checked
+
+On 2026-12-19, on an Apple M4 Pro with Node 26.7.0:
+
+- In Node, with no GPU: the reader and checks of the files (`tests/web/ktx2-images.test.mjs`); the workers, with stand-in `self`, `importScripts` and `fetch` (`tests/rendering/ktx2-basis-worker-unit.test.mjs`); the WebGL2 and WebGPU Hosts with test-owned GL and GPU ports, for their extensions and features, uploads by whole rows of blocks, budgets, refusals and uploads again after a lost context (`tests/rendering/shared-webgl2-compressed.test.mjs`, `tests/rendering/shared-webgpu-compressed.test.mjs`); and that the engine's page premultiply equals `premultiplyImageData2D` for all 65,536 pairs of colour and alpha (`tests/rendering/shared-page-premultiply.test.mjs`).
+- With the official encoder and transcoder 2.50 in Node: the content build importer and its PSNR (`tests/content/content-ktx2-encoder.test.mjs`, `tests/content/content-ktx2-build.test.mjs`); a built manifest loaded from a local HTTP server with Node's `fetch` and transcoded to ASTC 4x4, BC7, ETC2 RGBA8 and RGBA8 (`tests/resources/manifest-ktx2-content.test.mjs`); and the files the migration writes, decoded at their own size over padded blocks (`tests/repository/migrate-ktx2.test.mjs`).
+- Games, `play` and the kit with stand-in pages and transcoders (`tests/web/ktx2-loading.test.mjs`), and the refusals of compressed pages by native project frames and of KTX2 pages by the Spine loader.
+- In headless Edge 159 with Playwright 1.63.0, the `shared-webgl2` and `shared-webgpu` browser gates pass with the changed Hosts. Their cases draw RGBA pages: they show the PNG path unchanged, not compressed pages.
+- A dry run of the migration over a copy of a 7.x card game of the games repository with 41 PNG pictures: one moves (768 by 512, 365 KiB to 144 KiB, 38.0 dB, GPU memory 1,536 KiB to 384 KiB); five are to change by hand, their addresses built at run time by the UI; 35 stay PNG, named by a Spine atlas.
+
+Not checked: compressed pages drawn by a browser's GPU, the Worker in a browser, phones, Safari and Firefox.
 
 ## Open
 

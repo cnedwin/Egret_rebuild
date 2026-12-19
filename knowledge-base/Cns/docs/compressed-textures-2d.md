@@ -10,7 +10,7 @@
 
 ## 公开用法
 
-`play`、`createBrowserGame` 以及 World3D 的 `play3d` 和 `play3dAttached` 接受 `ktx2` 选项。有了它，`game.image(url)` 和 `game.browser.loadTexture(url)` 加载 KTX2 文件的方式与加载 PNG 相同：
+`play`、`createBrowserGame` 以及 World3D 的 `play3d` 和 `play3dAttached` 接受 `ktx2` 选项，类型是 `BrowserKtx2Options`。有了它，`game.image(url)` 和 `game.browser.loadTexture(url)` 加载 KTX2 文件的方式与加载 PNG 相同：
 
 ```js
 import { play } from '@egret/engine/play';
@@ -26,7 +26,7 @@ await play({
 });
 ```
 
-文件按开头 12 个字节识别，不看文件名。给出 `transcoderUrl` 和 `wasmUrl` 时，转码器在加载第一个 KTX2 文件时于 Worker 中启动，游戏关闭时停止；一个 KTX2 文件都不加载的游戏不会启动 Worker。也可以用 `ktx2: { transcoder }` 借给游戏一个用 `@egret/engine/web/ktx2` 创建的转码器，游戏不会关闭它：
+文件按开头 12 个字节识别，不看文件名。给出 `transcoderUrl` 和 `wasmUrl` 时，游戏在加载第一个 KTX2 文件时创建转码器，这时才相对页面解析两个地址，游戏结束时关闭它；一个 KTX2 文件都不加载的游戏不会加载转码器。地址解析不了时，这次加载以 `ASSET_LOAD_FAILED` 失败，原因是 `KTX2_INVALID`；转码器创建失败时，下一个 KTX2 文件会重新创建。也可以用 `ktx2: { transcoder }` 借给游戏一个用 `@egret/engine/web/ktx2` 创建的转码器，游戏不会关闭它：
 
 | 名称 | 作用 |
 | --- | --- |
@@ -35,9 +35,9 @@ await play({
 | `decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` | 检查文件，转码成 `formats` 中的第一个格式；`formats` 为空时转成直通透明的 RGBA8。返回 `{ image, width, height }`。 |
 | `inspectKtx2Image2D(bytes)` | 只检查文件、不转码，返回它的 `width`、`height` 和 `hasAlpha`。 |
 
-`formats` 是绘制游戏的 Host 的 `compressedPageFormats`，按 ASTC 4x4、BC7、ETC2 RGBA8 的顺序排列。`play` 和 `createBrowserGame` 在每张图加载时从自己的 Host 读取。自己用 `createSharedWebGL2Host` 或 `createSharedWebGPUHost` 创建 Host 的游戏，以 `ktx2: { transcoder, formats }` 的形式把它传给 `createBrowserImageTextureProvider` 或资源清单的内容加载器。
+`play` 和 `createBrowserGame` 在解码每张图的那一刻读取自己 Host 列出的 `compressedPageFormats`，按 ASTC 4x4、BC7、ETC2 RGBA8 的顺序取第一个：上下文或设备丢失期间解码的图片是 RGBA8，已经解码的图片保持原格式。其他加载器接受 `Ktx2TextureOptions2D`，即 `{ transcoder, formats }`，转码器是借来的，加载器从不关闭它：kit 的 `decodeBrowserImage(bytes, { ktx2 })` 和 `createBrowserImageTextureProvider({ readBytes, ktx2 })`，以及 `createManifestContentLoader(engine, manifest, options)`，它的 `ManifestContentLoaderOptions` 在字节源选项之外加了 `ktx2`。`formats` 可以是列表，在每张图解码时读取；也可以是函数，在那时调用。自己用 `createSharedWebGL2Host` 或 `createSharedWebGPUHost` 创建 Host 的游戏，传 `() => host.compressedPageFormats`。形状不对的选项在加载器接收时以 `KTX2_INVALID` 拒绝。
 
-内容构建为 KTX2 图片生成的清单条目是 `image` 条目，导入器为 `egret.ktx2-uastc` 1.0.0，产物格式为 `ktx2-uastc/1`，媒体类型为 `image/ktx2`；图集和序列帧依赖它的方式与依赖 PNG 条目相同。含有这种条目的清单，创建加载器时必须给出 `ktx2` 选项，否则在任何内容加载之前就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。
+内容构建为 KTX2 图片生成的清单条目是 `image` 条目，导入器为 `egret.ktx2-uastc` 1.0.0，产物格式为 `ktx2-uastc/1`，媒体类型为 `image/ktx2`；图集和序列帧依赖它的方式与依赖 PNG 条目相同。含有这种条目的清单，创建加载器时必须给出 `ktx2` 选项，否则在任何内容加载之前就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。KTX2 条目与 PNG 条目一样检查长度和 SHA-256，并与它们共用两个解码许可和截止时间；`getStatus().ktx2` 统计它们的任务和字节。关闭加载器会取消这些任务，并等待已经开始的转码结束。
 
 Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安全策略的页面要允许 `worker-src blob:`，在 `script-src` 和 `connect-src` 中允许转码器的地址，浏览器要求时还要允许 `'wasm-unsafe-eval'`。
 
@@ -54,7 +54,7 @@ Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安�
 
 任何一项不符合的文件都以 `KTX2_INVALID` 拒绝，cause 会指出是哪一项检查。引擎不做猜测：直通透明的文件，或 ETC1S 等其他 Basis 载荷，不会以错误的颜色显示。World3D 用自己的 [KTX2 读取器](world3d.md)读取这类文件。
 
-宽高不必是 4 的倍数。文件存的是完整的 4×4 块，最后一行和一列块由编码器补齐，文件头记录图片本身的尺寸。压缩页按补齐后的尺寸上传，游戏拿到的是图片原尺寸的纹理视图，所以它的 `width`、`height`、点击区域和重复周期都与图片一致。补齐后超过 4,194,304 像素的图片会被拒绝，例如 2047×2049。
+宽高不必是 4 的倍数。文件存的是完整的 4×4 块，最后一行和一列块由编码器补齐，文件头记录图片本身的尺寸。压缩页按补齐后的尺寸上传，纹理是块左上角、图片原尺寸的裁剪：它的 `width`、`height` 和 `sourceRect`、点击区域和重复周期都与图片一致，精灵表、图集和序列帧也在图片范围内读取帧。编码器补齐时重复边缘像素，所以线性过滤不会在右边和下边带进色边。补齐后超过 4,194,304 像素的图片会被拒绝，例如 2047×2049。
 
 ## 设备上
 
@@ -70,9 +70,9 @@ WebGL2 Host 为每一代上下文查询这三个扩展，上下文恢复后会�
 
 ## 限制
 
-- **只有一层。** 设置 `mipmapFilter: 'linear'` 的材质绘制压缩页时，这一帧会以 profile 错误码拒绝。这类图片请保留 PNG。
-- **CPU 上没有像素。** 压缩纹理的 `texture.imageData` 会抛出 `TEXTURE_IMAGE_COMPRESSED`；`texture.compressedImageData` 给出块数据。按像素的遮罩和点击测试需要 PNG。
-- **Spine 页面和原生回放仍用 PNG。** Spine 加载器按 RGBA8 读取页面，原生播放器回放的也是 RGBA 页面。
+- **只有一层。** `play` 从唯一的一层以线性过滤绘制压缩图片，而 PNG 还会用缩小的副本，所以远小于原尺寸绘制的图片可能闪烁。设置 `mipmapFilter: 'linear'` 的材质绘制压缩页时，这一帧会以 profile 错误码拒绝。这类图片请保留 PNG。
+- **CPU 上没有像素。** 压缩纹理的 `texture.imageData` 会抛出 `TEXTURE_IMAGE_COMPRESSED`；`texture.compressedImageData` 给出块数据。按像素的遮罩和点击测试需要 PNG。kit 的 `maxPixels` 和 `maxEdge` 不作用于 KTX2：KTX2 图片从不缩放。
+- **Spine 页面和原生回放仍用 PNG。** Spine 加载器在创建时以 `SPINE_PAGE_PROFILE_FAILED` 拒绝 KTX2 页面。运行时 SDK 的原生播放器回放 RGBA 页面：它们的项目帧拒绝压缩页，它们的 play 会话检查 `ktx2` 选项但不使用它。
 - **字体和像素画。** 字形边缘和像素画的硬边会显出 4×4 块；这些请保留 PNG。
 - **相邻区域。** 同一图集里落在同一个 4×4 块内的两个区域会共享这个块的误差。区域的尺寸和间距请取 4 的倍数。
 - **WebGPU 换了设备。** 图片按加载时所在设备的格式转码。如果 WebGPU 用缺少该格式的新设备替换丢失的设备，绘制这张图的帧会被拒绝，直到重新加载它。
@@ -112,6 +112,16 @@ node tools/migrate-ktx2.mjs ../MyGame --write
 刷新带来的是当前检出的引擎。如果副本是在 7.3.0 之前生成的，工具会提示：刷新后阅读 `node vendor/egret.mjs guide changed-in-7-3`，并检查界面栈。发布之前，请运行游戏自己的检查，并查看迁移后的图片。
 
 ## 已检查的内容
+
+2026-12-19，在 Apple M4 Pro 上用 Node 26.7.0：
+
+- 在 Node 中、不用 GPU：文件的读取和检查（`tests/web/ktx2-images.test.mjs`）；Worker，其中 `self`、`importScripts` 和 `fetch` 都是测试自己的替身（`tests/rendering/ktx2-basis-worker-unit.test.mjs`）；WebGL2 和 WebGPU Host 配合测试自己的 GL 和 GPU 端口，检查扩展和特性、按整行块上传、预算、拒绝，以及上下文丢失后重新上传（`tests/rendering/shared-webgl2-compressed.test.mjs`、`tests/rendering/shared-webgpu-compressed.test.mjs`）；引擎的页面预乘与 `premultiplyImageData2D` 在全部 65,536 种颜色和透明度组合上一致（`tests/rendering/shared-page-premultiply.test.mjs`）。
+- 在 Node 中用官方编码器和转码器 2.50：内容构建的导入器及其 PSNR（`tests/content/content-ktx2-encoder.test.mjs`、`tests/content/content-ktx2-build.test.mjs`）；从本地 HTTP 服务器用 Node 的 `fetch` 加载构建好的清单，并转码成 ASTC 4x4、BC7、ETC2 RGBA8 和 RGBA8（`tests/resources/manifest-ktx2-content.test.mjs`）；迁移写出的文件在补齐的块上按原尺寸解码（`tests/repository/migrate-ktx2.test.mjs`）。
+- 游戏、`play` 和 kit 配合替身页面和替身转码器（`tests/web/ktx2-loading.test.mjs`），以及原生项目帧拒绝压缩页、Spine 加载器拒绝 KTX2 页面。
+- 在无窗口的 Edge 159 中用 Playwright 1.63.0，`shared-webgl2` 和 `shared-webgpu` 两个浏览器门禁在改动后的 Host 上通过。它们的用例绘制的是 RGBA 页面：说明 PNG 路径没有变化，没有检查压缩页。
+- 对游戏仓库里一个 7.x 卡牌游戏的副本空跑迁移，共 41 张 PNG：1 张迁移（768×512，365 KiB 变为 144 KiB，38.0 dB，显存从 1,536 KiB 降到 384 KiB）；5 张需要手动修改，它们的地址由界面在运行时拼出；35 张保留 PNG，因为 Spine 图集引用了它们。
+
+尚未检查：浏览器 GPU 实际绘制压缩页、浏览器中的 Worker、手机、Safari 和 Firefox。
 
 ## 尚未完成
 
