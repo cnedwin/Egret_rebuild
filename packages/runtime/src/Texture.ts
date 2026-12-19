@@ -1,5 +1,11 @@
-import { isImageData2D } from "@egret/contracts";
-import type { ImageData2D, TextureRegion2D, TextureViewRegionInput2D, TextureViewRegion2D } from "@egret/contracts";
+import { isCompressedImageData2D, isImageData2D } from "@egret/contracts";
+import type {
+  CompressedImageData2D,
+  ImageData2D,
+  TextureRegion2D,
+  TextureViewRegionInput2D,
+  TextureViewRegion2D
+} from "@egret/contracts";
 import { EgretError } from "./EgretError.js";
 
 // Capture the original intrinsic before descriptor callbacks can replace it;
@@ -10,8 +16,10 @@ const safeInteger = Number.isSafeInteger;
 const TypeFault = TypeError;
 const RangeFault = RangeError;
 const CREATION_TOKEN: unique symbol = Symbol("egret.textureFactory");
+/** The image a texture shows: straight sRGB pixels, or compressed blocks a 2D page samples as they are. */
+export type TextureImage2D = ImageData2D | CompressedImageData2D;
 interface TextureState {
-  readonly image: ImageData2D | undefined;
+  readonly image: TextureImage2D | undefined;
   readonly sourceRect: TextureRegion2D;
   readonly viewRegion: TextureViewRegion2D | null;
 }
@@ -20,7 +28,7 @@ const readState = states.get.bind(states);
 const writeState = states.set.bind(states);
 const hasState = states.has.bind(states);
 let createInstance: (
-  image: ImageData2D,
+  image: TextureImage2D,
   sourceRect: TextureRegion2D,
   viewRegion?: TextureViewRegion2D | null
 ) => Texture;
@@ -32,7 +40,7 @@ function stateOf(value: unknown): TextureState {
 }
 
 /** Snapshot every known field before validation; no callbacks occur at commit. */
-function copyRegion(image: ImageData2D, input: TextureRegion2D | undefined): TextureRegion2D {
+function copyRegion(image: TextureImage2D, input: TextureRegion2D | undefined): TextureRegion2D {
   if (input === undefined) return freeze({ x: 0, y: 0, width: image.width, height: image.height });
   try {
     if (input === null || typeof input !== "object") throw new TypeError("Texture region must be a record");
@@ -70,7 +78,7 @@ function viewInteger(value: unknown, positive: boolean, maximum: number): number
 }
 
 /** Stage the entire region before validation, then own both immutable records. */
-function copyViewRegion(image: ImageData2D, input: TextureViewRegionInput2D): TextureViewRegion2D {
+function copyViewRegion(image: TextureImage2D, input: TextureViewRegionInput2D): TextureViewRegion2D {
   try {
     if (typeof input !== "object" || input === null || isArray(input)) {
       throw new TypeFault("Texture view region must be a record");
@@ -121,7 +129,7 @@ export class Texture {
   declare private readonly textureBrand: void;
 
   private constructor(
-    image: ImageData2D,
+    image: TextureImage2D,
     sourceRect: TextureRegion2D,
     token: typeof CREATION_TOKEN,
     viewRegion: TextureViewRegion2D | null
@@ -137,8 +145,16 @@ export class Texture {
       new Texture(image, sourceRect, CREATION_TOKEN, viewRegion);
   }
 
+  /** The pixels of the image. A texture of a compressed image has none: read `compressedImageData` instead. */
   public get imageData(): ImageData2D {
-    return readTextureSnapshot(this).image;
+    const image = readTextureSnapshot(this).image;
+    if (isCompressedImageData2D(image)) throw new EgretError("TEXTURE_IMAGE_COMPRESSED");
+    return image;
+  }
+  /** The compressed image this texture shows, or null when it shows pixels. */
+  public get compressedImageData(): CompressedImageData2D | null {
+    const image = readTextureSnapshot(this).image;
+    return isCompressedImageData2D(image) ? image : null;
   }
   public get sourceRect(): TextureRegion2D {
     return stateOf(this).sourceRect;
@@ -164,16 +180,19 @@ export class Texture {
   }
 }
 
-/** A texture of a whole image or of a rectangle of it. */
-export function createTexture(image: ImageData2D, sourceRect?: TextureRegion2D): Texture {
-  if (!isImageData2D(image))
+/** A texture of a whole image or of a rectangle of it. The image is pixels or a compressed image. */
+export function createTexture(image: ImageData2D | CompressedImageData2D, sourceRect?: TextureRegion2D): Texture {
+  if (!isImageData2D(image) && !isCompressedImageData2D(image))
     throw new EgretError("TEXTURE_IMAGE_INVALID", { cause: new TypeError("Authentic ImageData2D required") });
   return createInstance(image, copyRegion(image, sourceRect));
 }
 
-/** Create an explicit logical view over an authentic straight CPU image. */
-export function createTextureView(image: ImageData2D, region: TextureViewRegionInput2D): Texture {
-  if (!isImageData2D(image))
+/** Create an explicit logical view over an authentic CPU image, pixels or compressed. */
+export function createTextureView(
+  image: ImageData2D | CompressedImageData2D,
+  region: TextureViewRegionInput2D
+): Texture {
+  if (!isImageData2D(image) && !isCompressedImageData2D(image))
     throw new EgretError("TEXTURE_IMAGE_INVALID", { cause: new TypeFault("Authentic ImageData2D required") });
   const viewRegion = copyViewRegion(image, region);
   // Instance allocation/registry failures are outside region-error wrapping.
@@ -186,13 +205,13 @@ export function isTexture(value: unknown): value is Texture {
 }
 
 export interface TextureSnapshot2D {
-  readonly image: ImageData2D;
+  readonly image: TextureImage2D;
   readonly sourceRect: TextureRegion2D;
   readonly viewRegion: TextureViewRegion2D | null;
 }
 
 /** The image alone, under the checks of `readTextureSnapshot` and without a record of its own. */
-export function readTextureImage(texture: Texture): ImageData2D {
+export function readTextureImage(texture: Texture): TextureImage2D {
   const image = stateOf(texture).image;
   if (image === undefined) throw new EgretError("TEXTURE_DISPOSED");
   return image;

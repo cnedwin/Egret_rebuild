@@ -6,6 +6,17 @@ export type { Point2D } from './Point2D.js';
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from './RenderFrame2D.js';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from './ImageData2D.js';
 export type { ImageData2DInput, ImageData2D, TextureRegion2D } from './ImageData2D.js';
+export {
+  createCompressedImageData2D,
+  isCompressedImageData2D,
+  copyCompressedImageData2DBlocks
+} from './CompressedImageData2D.js';
+export type {
+  CompressedImageFormat2D,
+  CompressedImageData2DInput,
+  CompressedImageData2D
+} from './CompressedImageData2D.js';
+export { premultiplyImageData2D } from './sharedPagePixels2D.js';
 export { createTexturedGeometry2D, isTexturedGeometry2D } from './TexturedGeometry2D.js';
 export type {
   TexturedFloatArray2D,

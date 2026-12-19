@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ImageData2D } from '@egret/contracts';
+import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
 import type { OwnedWebGPUTexture } from './webgpuLifetime.js';
 
@@ -21,7 +21,7 @@ export interface ImageResidencyEntry {
   validation?: Promise<void>;
 }
 export interface ImageResidencyCandidate {
-  image: ImageData2D;
+  image: ImageData2D | CompressedImageData2D;
   viewIndex: number;
   entry: ImageResidencyEntry;
   transferred: boolean;
@@ -57,14 +57,14 @@ export function collectWebGPUImageDemand(
   projectionPlan: ProjectionPlan2D,
   draws: readonly ImageResidencyDraw[],
   shared: boolean,
-  directory: WeakMap<ImageData2D, Map<string, ImageResidencyEntry>>,
+  directory: WeakMap<ImageData2D | CompressedImageData2D, Map<string, ImageResidencyEntry>>,
   enabled: boolean,
   epoch: object,
   hits: Map<number, ImageResidencyEntry>,
   candidates: Map<number, ImageResidencyCandidate>,
   borrowSubmitted: boolean
 ): number {
-  const buckets = new Map<ImageData2D, Map<string, ImageResidencyEntry>>();
+  const buckets = new Map<ImageData2D | CompressedImageData2D, Map<string, ImageResidencyEntry>>();
   let bytes = 0;
   for (const draw of draws) {
     if (

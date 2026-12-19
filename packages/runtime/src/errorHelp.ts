@@ -415,6 +415,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ASSET_LEASE_RELEASED: 'The lease was released and its asset may be gone. Acquire the asset again.',
   BITMAP_TEXTURE_REQUIRED: 'A Bitmap is made with a lease of a texture from engine.assets.acquire.',
   TEXTURE_DISPOSED: 'The texture was disposed and can no longer be shown.',
+  TEXTURE_IMAGE_COMPRESSED:
+    'The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead.',
   SHARED_MATERIAL_UNSUPPORTED:
     'The material cannot be used on this object: a mesh made for a region samples by region, not by page.',
   MESH_GEOMETRY_INVALID: 'What was given is not a geometry made by createSharedGeometry2D or createTexturedGeometry2D.',

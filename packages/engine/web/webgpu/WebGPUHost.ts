@@ -94,7 +94,7 @@ import type {
 } from './webgpuRetentionPool.js';
 export type { SharedWebGPUHostOptions } from './sharedWebGPUOptions.js';
 import { readOwnedSharedFrame } from '#egret-textured-frame-state';
-import type { ImageData2D } from '@egret/contracts';
+import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
@@ -596,7 +596,7 @@ class WebGPUHostImplementation {
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
   private imageRevision = {};
-  private imageDirectory = new WeakMap<ImageData2D, Map<string, ImageResidencyEntry>>();
+  private imageDirectory = new WeakMap<ImageData2D | CompressedImageData2D, Map<string, ImageResidencyEntry>>();
   private imageOldest: ImageResidencyEntry | undefined;
   private imageNewest: ImageResidencyEntry | undefined;
   private readyCount = 0;

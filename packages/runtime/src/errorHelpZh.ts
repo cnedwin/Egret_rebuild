@@ -358,6 +358,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   ASSET_LEASE_RELEASED: '租约已释放，它的资源可能已不存在。请重新获取该资源。',
   BITMAP_TEXTURE_REQUIRED: 'Bitmap 要用 engine.assets.acquire 得到的纹理租约创建。',
   TEXTURE_DISPOSED: '纹理已销毁，不能再显示。',
+  TEXTURE_IMAGE_COMPRESSED: '这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。',
   SHARED_MATERIAL_UNSUPPORTED: '该材质不能用于这个对象：为区域创建的网格按区域采样，不能按页采样。',
   MESH_GEOMETRY_INVALID: '给出的不是由 createSharedGeometry2D 或 createTexturedGeometry2D 创建的几何体。',
   UI_MANAGED_GEOMETRY: '这个对象的位置和尺寸由 UI 管理。请修改它的布局，而不是它的 x、y 或缩放。',

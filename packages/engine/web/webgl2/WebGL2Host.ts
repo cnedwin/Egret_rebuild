@@ -11,7 +11,7 @@ import {
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
-import type { CancellationSignal, ImageData2D, SharedRenderFrame2D } from '@egret/contracts';
+import type { CancellationSignal, CompressedImageData2D, ImageData2D, SharedRenderFrame2D } from '@egret/contracts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import type {
   SharedFrameUpload,
@@ -171,7 +171,7 @@ type Lease = LedgerLease<Request, GLNativeOwner>;
 type Handle = LedgerHandle<Request, GLNativeOwner>;
 type Ticket = ReturnType<typeof deferred<SharedWebGL2Readback>> & { bound: boolean };
 interface Page {
-  readonly source: ImageData2D;
+  readonly source: ImageData2D | CompressedImageData2D;
   readonly native: GLNativeOwner;
   readonly generation: number;
   /** Whether the page is one opaque white pixel, as the page of every shape is: each sample of it is 1. */
@@ -185,7 +185,8 @@ interface Page {
   ready: boolean;
   pins: number;
 }
-const whitePixel = (source: ImageData2D, pixels: Uint8Array): boolean =>
+const whitePixel = (source: ImageData2D | CompressedImageData2D, pixels: Uint8Array): boolean =>
+  !('bytesPerBlockRow' in source) &&
   source.width === 1 &&
   source.height === 1 &&
   pixels.length === 4 &&
@@ -379,7 +380,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly retention = new SharedPreparationRetention2D();
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
-  private readonly pages = new Map<ImageData2D, Page>();
+  private readonly pages = new Map<ImageData2D | CompressedImageData2D, Page>();
   private readonly layers = new SharedLayerLedger2D<SharedWebGL2Layer2D, LayerRevision>();
   private layerBytes = 0;
   private layerProgram: LayerProgram | undefined;

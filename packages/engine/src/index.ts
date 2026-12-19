@@ -60,6 +60,13 @@ export type { Timer, Delayed } from './time/timer.js';
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from '@egret/contracts';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from '@egret/contracts';
 export type { ImageData2DInput, ImageData2D, TextureRegion2D } from '@egret/contracts';
+export {
+  createCompressedImageData2D,
+  isCompressedImageData2D,
+  copyCompressedImageData2DBlocks,
+  premultiplyImageData2D
+} from '@egret/contracts';
+export type { CompressedImageFormat2D, CompressedImageData2DInput, CompressedImageData2D } from '@egret/contracts';
 export { createTexturedGeometry2D, isTexturedGeometry2D } from '@egret/contracts';
 export type {
   TexturedFloatArray2D,

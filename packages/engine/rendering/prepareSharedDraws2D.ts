@@ -1,4 +1,11 @@
-import { isImageData2D, isSharedGeometry2D, isSharedMaterial2D, isTexturedGeometry2D } from '@egret/contracts';
+import {
+  isCompressedImageData2D,
+  isImageData2D,
+  isSharedGeometry2D,
+  isSharedMaterial2D,
+  isTexturedGeometry2D
+} from '@egret/contracts';
+import type { CompressedImageFormat2D } from '@egret/contracts';
 import { fitEffectTargets2D, prepareEffects2D } from './sharedEffects2D.js';
 import type { PreparedEffects2D } from './sharedEffects2D.js';
 import type {
@@ -518,15 +525,19 @@ export function sharedBackingExtent2D(
     return undefined;
   return { width, height };
 }
-/** The browser Host consumes these private representations synchronously during submission. */
+/**
+ * The browser Host consumes these private representations synchronously during submission. `compressedPageFormats`
+ * are the compressed formats the Host samples now: a compressed page of another format is refused.
+ */
 export function prepareSharedDrawsForSubmission2D(
   frame: SharedRenderFrame2D,
   width: number,
   height: number,
   options: SharedPreparationOptions2D,
-  retention?: SharedPreparationRetention2D
+  retention?: SharedPreparationRetention2D,
+  compressedPageFormats: readonly CompressedImageFormat2D[] = []
 ): PreparedSharedFrame2D {
-  return prepareSharedGeometry(frame, width, height, options, retention, true, true);
+  return prepareSharedGeometry(frame, width, height, options, retention, true, true, compressedPageFormats);
 }
 function prepareSharedGeometry(
   frame: SharedRenderFrame2D,
@@ -535,7 +546,8 @@ function prepareSharedGeometry(
   options: SharedPreparationOptions2D,
   retention: SharedPreparationRetention2D | undefined,
   engineOwned: boolean,
-  forSubmission: boolean
+  forSubmission: boolean,
+  compressedPageFormats: readonly CompressedImageFormat2D[] = []
 ): PreparedSharedFrame2D {
   if (frame.profile !== 'egret.shared-frame2d/1' || sharedBlendSpace2D(frame) === undefined) sharedFailure('profile');
   if (
@@ -567,15 +579,21 @@ function prepareSharedGeometry(
         source = index === undefined ? undefined : frame.pages[index]?.source;
       if (source !== undefined && isImageData2D(source))
         pageLevels[index!] = sharedPageLevels2D(source.width, source.height);
+      // A compressed page has its one level only: the Host cannot make its smaller copies.
+      else if (source !== undefined && isCompressedImageData2D(source)) sharedFailure('profile');
     }
   for (let index = 0; index < frame.pages.length; index++) {
     const page = frame.pages[index]!;
+    const compressed = isCompressedImageData2D(page.source);
     if (
-      !isImageData2D(page.source) ||
-      page.sourceRepresentation !== 'egret.srgb-straight-rgba8/1' ||
-      page.canonicalRepresentation !== 'egret.alpha8-capped-srgb-pma8/1'
+      page.canonicalRepresentation !== 'egret.alpha8-capped-srgb-pma8/1' ||
+      (compressed
+        ? page.sourceRepresentation !== 'egret.block4x4-srgb-pma8/1' || page.builtin !== undefined
+        : !isImageData2D(page.source) || page.sourceRepresentation !== 'egret.srgb-straight-rgba8/1')
     )
       sharedFailure('frame');
+    if (compressed && !compressedPageFormats.includes((page.source as { format: CompressedImageFormat2D }).format))
+      sharedFailure('profile');
     pageBytes = add(
       pageBytes,
       pageLevels[index] === 1

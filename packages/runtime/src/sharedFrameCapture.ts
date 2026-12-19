@@ -1,4 +1,9 @@
-import { createSharedMaterial2D, isSharedGeometry2D, isTexturedGeometry2D } from '@egret/contracts';
+import {
+  createSharedMaterial2D,
+  isCompressedImageData2D,
+  isSharedGeometry2D,
+  isTexturedGeometry2D
+} from '@egret/contracts';
 import type {
   ClipRectangle2D,
   ImageData2D,
@@ -22,6 +27,7 @@ import type { EngineContext } from './ownership.js';
 import type { Primitive, VisualState } from './displayVisualState.js';
 import type { BitmapCaptureState, BitmapCaptureView } from './bitmapDisplayState.js';
 import type { MeshCaptureState } from './meshDisplayState.js';
+import type { TextureImage2D } from './Texture.js';
 import type { TextFieldDisplayState } from './textDisplayState.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './ownership.js';
@@ -335,7 +341,7 @@ class CaptureBudget {
   // Header plus all five empty table arrays are charged even for a clear-only frame.
   private metadata = 256 + 5 * 24;
   private readonly geometryOwners = new Set<Geometry>();
-  private readonly sourceOwners = new Set<ImageData2D>();
+  private readonly sourceOwners = new Set<TextureImage2D>();
   private readonly clipOwners = new Set<ClipRectangle2D>();
   /** `capture` is the number of the capture this budget is for. */
   public constructor(private readonly capture: number) {}
@@ -355,7 +361,7 @@ class CaptureBudget {
     this.geometryBytes = debit(this.geometryBytes, value.logicalByteLength, 16777216);
     this.geometryOwners.add(value);
   }
-  public source(value: ImageData2D): void {
+  public source(value: TextureImage2D): void {
     if (this.sourceOwners.has(value)) return;
     debit(this.sourceOwners.size, 1, 64, 'FRAME_IMAGE_BUDGET');
     // 64 MiB of distinct pages in one frame. A Host may be configured to admit less.
@@ -782,8 +788,8 @@ function captureSharedContent(
   const materials: SharedMaterial2D[] = [],
     geometries: Geometry[] = [];
   // A standalone page uses one region. Allocate collision buckets only for additional atlas regions.
-  const firstRegions = new Map<ImageData2D, number>(),
-    extraRegions = new Map<ImageData2D, Map<number, number[]>>();
+  const firstRegions = new Map<TextureImage2D, number>(),
+    extraRegions = new Map<TextureImage2D, Map<number, number[]>>();
   // The value each region of the table was made from: a kept value met again is that region, with no number compared.
   const regionValues: TextureViewRegion2D[] = [];
   const materialIndexes = new Map<string, number>(),
@@ -813,7 +819,7 @@ function captureSharedContent(
     materialObjects.set(material, index);
     return index;
   }
-  function regionIndex(image: ImageData2D, value: TextureViewRegion2D, hash?: number): number {
+  function regionIndex(image: TextureImage2D, value: TextureViewRegion2D, hash?: number): number {
     const first = firstRegions.get(image);
     if (first !== undefined && (regionValues[first] === value || sameRegion(regions[first]!, value))) return first;
     const owner = first === undefined ? undefined : extraRegions.get(image),
@@ -831,12 +837,18 @@ function captureSharedContent(
       budget.metadataBytes(96 + 8);
       pageIndex = pages.length;
       pages.push(
-        freeze({
-          source: image,
-          ...(image === SHAPE_PAGE ? { builtin: 'solid-white' as const } : {}),
-          sourceRepresentation: 'egret.srgb-straight-rgba8/1',
-          canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
-        })
+        isCompressedImageData2D(image)
+          ? freeze({
+              source: image,
+              sourceRepresentation: 'egret.block4x4-srgb-pma8/1',
+              canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
+            })
+          : freeze({
+              source: image,
+              ...(image === SHAPE_PAGE ? { builtin: 'solid-white' as const } : {}),
+              sourceRepresentation: 'egret.srgb-straight-rgba8/1',
+              canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
+            })
       );
     } else pageIndex = regions[first]!.pageIndex;
     budget.metadataBytes(128 + 8);
@@ -1336,7 +1348,7 @@ function captureSharedContent(
       const occurrenceId = nextOccurrence++,
         fill = part.bitmap;
       referencedTuples(matrix, part.geometry);
-      let image = SHAPE_PAGE,
+      let image: TextureImage2D = SHAPE_PAGE,
         region: Parameters<typeof regionIndex>[1] = SHAPE_REGION,
         drawn = material;
       if (fill !== undefined) {
@@ -1503,7 +1515,7 @@ function captureSharedContent(
       if (materials[kept.restMaterialIndex] !== kept.restTableMaterial) return false;
       const place = kept.restRegionIndex;
       if (place >= 0) {
-        let image: ImageData2D;
+        let image: TextureImage2D;
         try {
           image = readBitmapSource(kept.bitmap!.lease);
         } catch {

@@ -1,5 +1,5 @@
-import { copyImageData2DPixels } from '@egret/contracts';
-import type { ImageData2D } from '@egret/contracts';
+import { copyCompressedImageData2DBlocks, isCompressedImageData2D, premultiplyImageData2D } from '@egret/contracts';
+import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
 /** Selected sRGB transfer. Alpha and tint coefficients are never gamma converted. */
 export function decodeSharedSRGB(value: number): number {
@@ -74,17 +74,8 @@ const caps = Object.freeze(
     return code;
   })
 );
-// All alpha and channel inputs are bytes. Precompute the exact scalar rule once.
-const premultipliedSrgb = new Uint8Array(256 * 256);
-for (let alpha = 0; alpha < 256; alpha++) {
-  const a = alpha / 255,
-    cap = caps[alpha]!;
-  for (let code = 0; code < 256; code++)
-    premultipliedSrgb[(alpha << 8) | code] = Math.min(
-      cap,
-      Math.floor(255 * encodeSharedSRGB(a * decodeSharedSRGB(code / 255)) + 0.5)
-    );
-}
+// Level zero of a page is premultiplied by premultiplyImageData2D of @egret/contracts, the rule a build tool that
+// compresses a page applies as well. The caps above bound the smaller levels made here in the same way.
 /**
  * How many levels a page of this size has when it carries its smaller copies: the page itself, then each copy
  * half as large, rounded down and never below one texel, down to one texel.
@@ -172,71 +163,47 @@ function sampleCopy(diagnostics: SharedPageCopyDiagnostics2D): void {
     excess ? Number.MAX_SAFE_INTEGER : diagnostics.canonicalBytes + diagnostics.scratchBytes
   );
 }
-function writePremultipliedPixel(source: Uint8Array, output: Uint8Array, offset: number, alpha: number): void {
-  const row = alpha << 8;
-  output[offset] = premultipliedSrgb[row | source[offset]!]!;
-  output[offset + 1] = premultipliedSrgb[row | source[offset + 1]!]!;
-  output[offset + 2] = premultipliedSrgb[row | source[offset + 2]!]!;
-  output[offset + 3] = alpha;
-}
-
-// Four separated neighboring pairs select a loop. Every pixel in the chosen loop still uses its own alpha.
-function hasEndpointRuns(source: Uint8Array, start: number, end: number): boolean {
-  if (end - start < 32) return false;
-  const stride = Math.floor((end - start) / 16) * 4;
-  for (let sample = 0; sample < 4; sample++) {
-    const offset = start + sample * stride + 3;
-    const alpha = source[offset]!;
-    if ((alpha !== 0 && alpha !== 255) || source[offset + 4] !== alpha) return false;
-  }
-  return true;
-}
-
-/** One actual source copy and one tight canonical output; callers reserve that peak first. */
+/**
+ * One actual source copy and one tight canonical output; callers reserve that peak first. A compressed page is
+ * already in the page's colours: its blocks are copied as they are, and it has one level.
+ */
 export function copySharedPagePixels(
-  image: ImageData2D,
+  image: ImageData2D | CompressedImageData2D,
   diagnostics?: SharedPageCopyDiagnostics2D,
   levels = 1
 ): Uint8Array<ArrayBuffer> {
-  let source: ReturnType<typeof copyImageData2DPixels> | undefined, output: Uint8Array<ArrayBuffer> | undefined;
-  try {
-    source = copyImageData2DPixels(image);
+  if (isCompressedImageData2D(image)) {
+    if (levels !== 1) throw new RangeError('A compressed page has one level');
+    const blocks = copyCompressedImageData2DBlocks(image);
     if (diagnostics) {
-      diagnostics.scratchBytes += source.byteLength;
+      diagnostics.canonicalBytes += blocks.byteLength;
+      sampleCopy(diagnostics);
+    }
+    return blocks;
+  }
+  let scratch = 0,
+    output: Uint8Array<ArrayBuffer> | undefined;
+  try {
+    // premultiplyImageData2D copies the source once while it converts: that copy is the scratch of this call.
+    if (diagnostics) {
+      diagnostics.scratchBytes += image.byteLength;
+      scratch = image.byteLength;
       sampleCopy(diagnostics);
     }
     output = new Uint8Array(
-      levels === 1 ? source.byteLength : sharedPageChainBytes2D(image.width, image.height, levels)
+      levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels)
     );
     if (diagnostics) {
       diagnostics.canonicalBytes += output.byteLength;
       sampleCopy(diagnostics);
     }
-    const sourceWords = new Uint32Array(source.buffer, source.byteOffset, source.length / 4);
-    const outputWords = new Uint32Array(output.buffer, output.byteOffset, sourceWords.length);
-    const blockBytes = 1024 * 4;
-    for (let start = 0; start < source.length; start += blockBytes) {
-      const end = Math.min(start + blockBytes, source.length);
-      if (!hasEndpointRuns(source, start, end)) {
-        for (let offset = start; offset < end; offset += 4) {
-          writePremultipliedPixel(source, output, offset, source[offset + 3]!);
-        }
-        continue;
-      }
-      for (let offset = start; offset < end; offset += 4) {
-        const alpha = source[offset + 3]!;
-        // Transparent black is already zero. Whole-word copying preserves byte order on either endianness.
-        if (alpha === 0) continue;
-        if (alpha === 255) outputWords[offset / 4] = sourceWords[offset / 4]!;
-        else writePremultipliedPixel(source, output, offset, alpha);
-      }
-    }
+    premultiplyImageData2D(image, output);
     if (levels > 1) fillSharedLevels2D(output, image.width, image.height, levels);
     return output;
   } catch (cause) {
     if (diagnostics && output) diagnostics.canonicalBytes -= output.byteLength;
     throw cause;
   } finally {
-    if (diagnostics && source) diagnostics.scratchBytes -= source.byteLength;
+    if (diagnostics && scratch) diagnostics.scratchBytes -= scratch;
   }
 }

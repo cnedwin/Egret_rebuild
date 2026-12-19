@@ -1077,6 +1077,7 @@
 | --- | --- |
 | `TEXTURE_DISPOSED` | 纹理已销毁，不能再显示。 |
 | `TEXTURE_FACTORY_REQUIRED` | 纹理要用它的工厂函数创建，不能用 new。 |
+| `TEXTURE_IMAGE_COMPRESSED` | 这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。 |
 | `TEXTURE_IMAGE_INVALID` | 交给纹理的 `image` 无效。 |
 | `TEXTURE_INVALID` | 交给纹理的内容无效。 |
 | `TEXTURE_REGION_INVALID` | 交给纹理的 `region` 无效。 |

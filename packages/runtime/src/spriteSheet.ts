@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Disposable, ImageData2D, TextureRegion2D } from "@egret/contracts";
+import type { Disposable, TextureRegion2D } from "@egret/contracts";
 import { isAssetLease } from "./AssetLease.js";
 import type { AssetLease } from "./AssetLease.js";
 import { applyBitmapAtlasFrame, readBitmapImage, spriteSheetBitmapOperations } from "./Bitmap.js";
@@ -7,7 +7,7 @@ import type { Bitmap } from "./Bitmap.js";
 import { EgretError } from "./EgretError.js";
 import { commitBinding, engineOf } from "./ownership.js";
 import type { EngineContext } from "./ownership.js";
-import type { Texture, TextureSnapshot2D } from "./Texture.js";
+import type { Texture, TextureImage2D, TextureSnapshot2D } from "./Texture.js";
 
 import { captureAtlasFrameLayout, copyAtlasFrameLayout } from "./atlasFrameLayout.js";
 import type { AtlasFrameLayout } from "./atlasFrameLayout.js";
@@ -45,7 +45,7 @@ interface SheetState {
   readonly atlasWidth: number;
   readonly atlasHeight: number;
   lease: AssetLease<Texture> | undefined;
-  image: ImageData2D | undefined;
+  image: TextureImage2D | undefined;
   disposed: boolean;
   creatingBitmap: boolean;
 }
@@ -80,7 +80,11 @@ function stateOf(receiver: unknown): SheetState {
 }
 
 /** Original context and private resource slots precede caller-controlled fields. */
-function readAtlas(engine: EngineContext, lease: AssetLease<Texture>, expectedImage?: ImageData2D): TextureSnapshot2D {
+function readAtlas(
+  engine: EngineContext,
+  lease: AssetLease<Texture>,
+  expectedImage?: TextureImage2D
+): TextureSnapshot2D {
   engine.assertOpen();
   const snapshot = readBitmapImage(lease);
   const { image, sourceRect } = snapshot;
