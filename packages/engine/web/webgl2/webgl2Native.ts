@@ -92,6 +92,7 @@ const METHODS = [
   'texParameteri',
   'texStorage2D',
   'texSubImage2D',
+  'compressedTexSubImage2D',
   'renderbufferStorage',
   'framebufferTexture2D',
   'framebufferRenderbuffer',
@@ -122,6 +123,20 @@ const KINDS: readonly GLNativeKind[] = [
   'VertexArray',
   'Sync'
 ];
+/**
+ * The compressed page formats in the order a Host lists them, each with the extension that brings it and its two
+ * internal formats: UNORM, whose texels texelFetch returns as the page's sRGB codes, as it returns those of RGBA8, and
+ * sRGB, which the texture unit decodes to light and filters, as it does SRGB8_ALPHA8. Both come with the extension.
+ */
+const PAGE_FORMATS = [
+  ['astc-4x4', 'WEBGL_compressed_texture_astc', 0x93b0, 0x93d0],
+  ['bc7', 'EXT_texture_compression_bptc', 0x8e8c, 0x8e8d],
+  ['etc2-rgba8', 'WEBGL_compressed_texture_etc', 0x9278, 0x9279]
+] as const;
+/** A compressed page format: blocks of 4 x 4 pixels, 16 bytes each. */
+type GLPageFormat = (typeof PAGE_FORMATS)[number][0];
+/** The extensions a session asks its context for, by name, and no other. */
+type GLExtensionName = 'KHR_parallel_shader_compile' | (typeof PAGE_FORMATS)[number][1];
 
 /** A program whose shaders are compiled and which is linked, its outcome not yet asked. */
 interface SubmittedProgram {
@@ -144,6 +159,8 @@ export class GLNativeSession {
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
   public hardwarePages = false;
   private readonly calls = new Map<string, (...args: unknown[]) => unknown>();
+  /** The context's getExtension once it is read: null when the context has none. */
+  private lookup: ((name: string) => unknown) | null | undefined;
   private readonly qualifiedColorTargets = new WeakSet<WebGLTexture>();
   private readonly qualifiedDepthTargets = new WeakMap<WebGLTexture, WeakSet<WebGLRenderbuffer>>();
   public constructor(
@@ -163,9 +180,11 @@ export class GLNativeSession {
       if (typeof candidate !== 'function') throw new TypeError(name);
       const raw = candidate.bind(context) as (...args: unknown[]) => unknown;
       this.calls.set(name, raw);
+      // The bytes of a pixel a page write carries: four of RGBA8, or one of blocks, 16 for 4 x 4 pixels. None else.
+      const texel = name === 'texSubImage2D' ? 4 : name === 'compressedTexSubImage2D' ? 1 : 0;
       // Specialize once so ordinary native draws and binds never read the clock.
       const call =
-        timing && name === 'texSubImage2D'
+        timing && texel
           ? (...args: unknown[]): unknown => {
               const start = this.recordOwners ? this.startTiming() : undefined;
               try {
@@ -180,9 +199,9 @@ export class GLNativeSession {
           gate();
           const value = call(...args);
           // Observe the real page write before the existing post-call gate can throw.
-          if (name === 'texSubImage2D' && this.diagnostics) {
+          if (texel && this.diagnostics) {
             const state = this.diagnostics,
-              bytes = (args[4] as number) * (args[5] as number) * 4;
+              bytes = (args[4] as number) * (args[5] as number) * texel;
             if (
               state.totals.pageWriteCalls === Number.MAX_SAFE_INTEGER ||
               bytes > Number.MAX_SAFE_INTEGER - state.totals.pageWriteBytes
@@ -472,26 +491,62 @@ export class GLNativeSession {
     return this.finishProgram(this.submitProgram(vertex, fragment, true));
   }
   /**
+   * The context's extension of this name, or null. `getExtension` is read once a generation, by that name, between
+   * gates, and asked only for the extensions this session names; it is no part of the finite capture, and a context
+   * without it, or without the extension, is not refused. Asking for an extension enables it for the generation.
+   */
+  private extension(name: GLExtensionName): object | null {
+    this.gate();
+    if (this.lookup === undefined) {
+      const lookup = (this.context as unknown as { readonly getExtension?: unknown }).getExtension;
+      this.gate();
+      this.lookup = typeof lookup === 'function' ? (lookup as (name: string) => unknown) : null;
+    }
+    const extension = this.lookup === null ? null : this.lookup.call(this.context, name);
+    this.gate();
+    return typeof extension === 'object' && extension !== null ? extension : null;
+  }
+  /**
+   * The compressed page formats this context samples, in the order a Host lists them: ASTC 4x4 when
+   * WEBGL_compressed_texture_astc lists the LDR profile, BC7 with EXT_texture_compression_bptc and ETC2 RGBA8 with
+   * WEBGL_compressed_texture_etc. Asked once a generation, before its first page; the profiles are read and asked
+   * between gates as well. A context without these extensions is not refused: its Host lists no format.
+   */
+  public compressedPageFormats(): readonly GLPageFormat[] {
+    const formats: GLPageFormat[] = [];
+    for (const [format, name] of PAGE_FORMATS) {
+      const extension = this.extension(name);
+      if (extension === null) continue;
+      if (format === 'astc-4x4') {
+        const profiles = (extension as { readonly getSupportedProfiles?: unknown }).getSupportedProfiles;
+        this.gate();
+        const listed = typeof profiles === 'function' ? (profiles as () => unknown).call(extension) : undefined;
+        this.gate();
+        // A page is a low dynamic range image: the HDR profile alone does not decode it.
+        if (!Array.isArray(listed) || !listed.includes('ldr')) continue;
+      }
+      formats.push(format);
+    }
+    return Object.freeze(formats);
+  }
+  /** The internal format of a compressed page's texture: sRGB when this session's pages are, else UNORM. */
+  public pageFormat(format: GLPageFormat): number {
+    for (const [name, , unorm, srgb] of PAGE_FORMATS) if (name === format) return this.hardwarePages ? srgb : unorm;
+    throw new TypeError(format);
+  }
+  /**
    * The programs of `sources`, made together when the context has KHR_parallel_shader_compile: every shader is
    * compiled and every program linked first, and their completion is then asked, with `wait` between the asks, so the
    * driver builds them side by side and the page goes on meanwhile. Undefined without the extension: the caller makes
-   * them one by one with `program`, as before. The extension is looked up once, by name, between gates; it is no part
-   * of the finite capture, and a context without it is not refused.
+   * them one by one with `program`, as before. The extension is looked up by name, between gates.
    */
   public preparePrograms(
     sources: readonly (readonly [vertex: string, fragment: string])[],
     wait: () => Promise<void>
   ): Promise<WebGLProgram[]> | undefined {
-    this.gate();
-    const lookup = (this.context as unknown as { readonly getExtension?: unknown }).getExtension;
-    this.gate();
-    const extension =
-      typeof lookup === 'function'
-        ? ((lookup as (name: string) => unknown).call(this.context, 'KHR_parallel_shader_compile') as {
-            readonly COMPLETION_STATUS_KHR?: unknown;
-          } | null)
-        : null;
-    this.gate();
+    const extension = this.extension('KHR_parallel_shader_compile') as {
+      readonly COMPLETION_STATUS_KHR?: unknown;
+    } | null;
     const completion = extension?.COMPLETION_STATUS_KHR;
     this.gate();
     // COMPLETION_STATUS_KHR is 0x91B1 by the extension's specification; anything else is not that extension.
@@ -650,11 +705,25 @@ export class GLNativeSession {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
-  public texture(owner: GLNativeOwner, width: number, height: number, working: boolean, levels = 1): void {
+  /** Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks. */
+  public texture(
+    owner: GLNativeOwner,
+    width: number,
+    height: number,
+    working: boolean,
+    levels = 1,
+    format?: GLPageFormat
+  ): void {
     const gl = this.gl;
     const srgb = working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, width, height);
+    gl.texStorage2D(
+      gl.TEXTURE_2D,
+      levels,
+      format === undefined ? (srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8) : this.pageFormat(format),
+      width,
+      height
+    );
     for (const [name, value] of [
       // Keep every uploaded level accessible to explicit texelFetch on ANGLE D3D11.
       [gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST],

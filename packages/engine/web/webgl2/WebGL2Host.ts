@@ -11,7 +11,13 @@ import {
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
-import type { CancellationSignal, CompressedImageData2D, ImageData2D, SharedRenderFrame2D } from '@egret/contracts';
+import type {
+  CancellationSignal,
+  CompressedImageData2D,
+  CompressedImageFormat2D,
+  ImageData2D,
+  SharedRenderFrame2D
+} from '@egret/contracts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import type {
   SharedFrameUpload,
@@ -194,6 +200,64 @@ const whitePixel = (source: ImageData2D | CompressedImageData2D, pixels: Uint8Ar
   pixels[1] === 255 &&
   pixels[2] === 255 &&
   pixels[3] === 255;
+/** No compressed page format: what a Host lists while it is not active, and after it closes. */
+const NO_PAGE_FORMATS: readonly CompressedImageFormat2D[] = Object.freeze([]);
+/** The blocks of a compressed page, written in rows of blocks: a row of blocks is four rows of pixels. */
+interface BlockWrite {
+  readonly kind: 'blocks';
+  readonly page: Page;
+  readonly blocks: Uint8Array<ArrayBuffer>;
+  /** The internal format of the page's texture. */
+  readonly format: number;
+  readonly width: number;
+  /** Bytes of one row of blocks. */
+  readonly stride: number;
+  readonly rows: number;
+  /** The next row of blocks to write. */
+  row: number;
+}
+function blockWrite(
+  page: Page,
+  source: CompressedImageData2D,
+  blocks: Uint8Array<ArrayBuffer>,
+  format: number
+): BlockWrite {
+  // A row that no single write holds could never be written; no page is that wide.
+  if (source.bytesPerBlockRow > 4194304) throw glFailure('WEBGL2_FRAME_BUDGET');
+  return {
+    kind: 'blocks',
+    page,
+    blocks,
+    format,
+    width: source.width,
+    stride: source.bytesPerBlockRow,
+    rows: source.height / 4,
+    row: 0
+  };
+}
+/**
+ * Writes the next whole rows of blocks that fit in `budget` bytes, and at most 4 MiB, as one call; returns the bytes
+ * written, none when no row fits. The blocks go to the GPU as they are: no conversion, no smaller copies.
+ */
+function writeBlockRows(gl: WebGL2RenderingContext, write: BlockWrite, budget: number): number {
+  const rows = Math.min(write.rows - write.row, Math.floor(Math.min(budget, 4194304) / write.stride));
+  if (rows <= 0) return 0;
+  const offset = write.row * write.stride,
+    bytes = rows * write.stride;
+  gl.bindTexture(gl.TEXTURE_2D, write.page.native.value as WebGLTexture);
+  gl.compressedTexSubImage2D(
+    gl.TEXTURE_2D,
+    0,
+    0,
+    4 * write.row,
+    write.width,
+    4 * rows,
+    write.format,
+    write.blocks.subarray(offset, offset + bytes)
+  );
+  write.row += rows;
+  return bytes;
+}
 type LayerSlot = SharedLayerSlot2D<LayerRevision>;
 type LayerWrite = SharedLayerWrite2D<LayerRevision>;
 type LayerInput = { readonly write: LayerWrite } | { readonly placements: readonly SharedWebGL2LayerPlacement2D[] };
@@ -262,6 +326,7 @@ type UploadWrite =
       width: number;
       height: number;
     }
+  | BlockWrite
   | {
       kind: 'buffer';
       target: number;
@@ -381,6 +446,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
   private readonly pages = new Map<ImageData2D | CompressedImageData2D, Page>();
+  /** The compressed page formats of the current generation, asked of its context as it started. */
+  private pageFormats = NO_PAGE_FORMATS;
   private readonly layers = new SharedLayerLedger2D<SharedWebGL2Layer2D, LayerRevision>();
   private layerBytes = 0;
   private layerProgram: LayerProgram | undefined;
@@ -426,6 +493,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     Object.defineProperty(this, 'sharedFrameProfile', { writable: false, configurable: false });
     Object.defineProperty(this, 'sharedBlendSpace', { writable: false, configurable: false });
     this.cpu.resolve();
+  }
+  /**
+   * The compressed page formats this Host samples now, of `astc-4x4`, `bc7` and `etc2-rgba8` in that order: those
+   * whose extension its current context generation has, asked again of each new generation. Empty while the Host is
+   * not active, and after it closes.
+   */
+  public get compressedPageFormats(): readonly CompressedImageFormat2D[] {
+    return this.state === 'active' ? this.pageFormats : NO_PAGE_FORMATS;
   }
   private recordTiming(
     phase: SharedWebGL2TimingPhase,
@@ -790,6 +865,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.resolveVAO = undefined;
       this.limits = undefined;
       this.native = undefined;
+      this.pageFormats = NO_PAGE_FORMATS;
       this.generation++;
       this.token = {};
       const token = this.token;
@@ -862,6 +938,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         const p = gl.getShaderPrecisionFormat(type, gl.HIGH_FLOAT);
         if (!p || p.precision < 23 || p.rangeMin < 126 || p.rangeMax < 127) throw glFailure('WEBGL2_CONTEXT_LIMIT');
       }
+      // Asked of each generation; the Host lists them once the generation is active.
+      const pageFormats = native.compressedPageFormats();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       native.attachment(false);
       this.framebuffer = native.create('Framebuffer').value as WebGLFramebuffer;
@@ -947,6 +1025,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.resolveVAO = native.create('VertexArray').value as WebGLVertexArrayObject;
       native.check();
       this.generationGate(token);
+      this.pageFormats = pageFormats;
       this.state = 'active';
       this.generationFailure = null;
       const ended = clock();
@@ -1196,12 +1275,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             if (!backing) throw glFailure('WEBGL2_BACKING_LIMIT');
             const { width, height } = backing;
             // A frame baked into a layer is another sequence of frames; it neither takes nor replaces what the ordinary frames keep.
+            // A compressed page of a format this generation cannot sample is refused here, as `profile`.
             const prepared = prepareSharedDrawsForSubmission2D(
               frame,
               width,
               height,
               options,
-              layerWrite ? undefined : this.retention
+              layerWrite ? undefined : this.retention,
+              this.pageFormats
             );
             const ticket = !layerWrite && !staging && this.ticket && !this.ticket.bound ? this.ticket : undefined;
             const reserve = staging ? options.enableReadback : !!ticket;
@@ -1691,6 +1772,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       };
       record.pages.push(page);
       work.layout.pageTextures.set(index, page);
+      if (source.format !== 'rgba8unorm') {
+        // A compressed page is its one level of blocks, written in rows of blocks.
+        native.texture(owner, source.width, source.height, false, 1, source.format);
+        work.writes.push(blockWrite(page, source, pixels, native.pageFormat(source.format)));
+        continue;
+      }
       native.texture(owner, source.width, source.height, false, levels);
       for (const [level, { width, height, offset }] of sharedPageLevelLayout2D(
         source.width,
@@ -1779,6 +1866,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           write.row += rows;
           remaining -= bytes;
           if (write.row === write.height) work.writeIndex++;
+        } else if (write.kind === 'blocks') {
+          // Whole rows of blocks, as whole rows of pixels above.
+          const bytes = writeBlockRows(gl, write, remaining);
+          if (bytes === 0) break;
+          remaining -= bytes;
+          if (write.row === write.rows) work.writeIndex++;
         } else {
           const bytes = Math.min(write.data.byteLength - write.cursor, Math.floor(remaining / write.unit) * write.unit);
           if (bytes === 0) break;
@@ -2012,6 +2105,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         };
         record.pages.push(page);
         pageTextures.set(index, page);
+        if (source.format !== 'rgba8unorm') {
+          // A compressed page is its one level of blocks, written in rows of blocks, at most 4 MiB a call.
+          native.texture(owner, source.width, source.height, false, 1, source.format);
+          const write = blockWrite(page, source, pixels, native.pageFormat(source.format));
+          while (write.row < write.rows) writeBlockRows(gl, write, 4194304);
+          continue;
+        }
         native.texture(owner, source.width, source.height, false, levels);
         for (const [level, { width, height, offset }] of sharedPageLevelLayout2D(
           source.width,

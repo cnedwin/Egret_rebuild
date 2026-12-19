@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
+import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '../shared/sharedFrameUpload.js';
 
@@ -219,6 +219,13 @@ export interface SharedWebGL2StartupTiming {
 export interface SharedWebGL2Host extends SharedRenderHostAdapter {
   getStartupTiming(): SharedWebGL2StartupTiming | undefined;
   readonly surface: HTMLCanvasElement;
+  /**
+   * The compressed page formats the host samples now, of `astc-4x4`, `bc7` and `etc2-rgba8` in that order: those
+   * whose WebGL extension its current context has (ASTC with the LDR profile), asked again of each restored context.
+   * A frame with a compressed page of another format is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED`. Frozen;
+   * empty while the host is not active, and after it closes.
+   */
+  readonly compressedPageFormats: readonly CompressedImageFormat2D[];
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;

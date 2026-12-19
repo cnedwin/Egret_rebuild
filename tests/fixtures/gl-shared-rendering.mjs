@@ -38,13 +38,32 @@ const constants = {
   TIMEOUT_EXPIRED:37147, CONDITION_SATISFIED:37148, WAIT_FAILED:37149,
 };
 /**
+ * The compressed texture extensions a context may have, each with its internal formats for 4 x 4 blocks of 16 bytes:
+ * UNORM, then sRGB, by the numbers of its specification.
+ */
+export const COMPRESSED_EXTENSIONS = Object.freeze({
+  astc: ['WEBGL_compressed_texture_astc', { COMPRESSED_RGBA_ASTC_4x4_KHR:0x93b0, COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR:0x93d0 }],
+  bptc: ['EXT_texture_compression_bptc', { COMPRESSED_RGBA_BPTC_UNORM_EXT:0x8e8c, COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:0x8e8d }],
+  etc: ['WEBGL_compressed_texture_etc', { COMPRESSED_RGBA8_ETC2_EAC:0x9278, COMPRESSED_SRGB8_ALPHA8_ETC2_EAC:0x9279 }],
+});
+/**
  * `parameters` replaces the value of a named capability, by its constant name. `workingEncoding` is what a bound
  * framebuffer's attachment reports: SRGB for working targets of light, LINEAR for RGBA8 targets of codes.
+ * `extensions`, when given, adds getExtension: `astc` is the list WEBGL_compressed_texture_astc's
+ * getSupportedProfiles returns, or false when the context has no such extension; `bptc` and `etc` say whether it has
+ * EXT_texture_compression_bptc and WEBGL_compressed_texture_etc. They are read when an extension is asked for, so a
+ * test may change them before a restore. Without `extensions` the context has no getExtension at all. Asking for an
+ * extension enables it until the context is restored, and a compressed texture is made and written only in a format
+ * whose extension is enabled, in whole blocks, as WebGL requires.
  */
 export function glPorts({ alignment = 256, colorEncoding = constants.LINEAR, workingEncoding = constants.SRGB,
-  attributes = {}, parameters = {} } = {}) {
+  attributes = {}, parameters = {}, extensions } = {}) {
   const events = [], owners = [], errors = [], listeners = new Map(), buffers = new Map();
   let ordinal = 0, generation = 1, lost = false, framebuffer = null, program = null, readOrdinal = 0;
+  // The texture each unit holds, and the storage of each texture: its internal format, size and levels.
+  let unit = 0; const units = new Map(), storage = new WeakMap(), enabled = new Set();
+  const compressedFormats = new Map(Object.values(COMPRESSED_EXTENSIONS).flatMap(([name, formats]) =>
+    Object.values(formats).map(format => [format, name])));
   const options = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false };
   const f = { events, owners, errors, fail:undefined, onCall:undefined, nextPixels:undefined, autoSignal:true };
   const log = (name, ...args) => {
@@ -125,6 +144,37 @@ export function glPorts({ alignment = 256, colorEncoding = constants.LINEAR, wor
     'compileShader','linkProgram','detachShader','uniformBlockBinding','uniform1i','uniform1f','uniform2f',
     'enableVertexAttribArray','disableVertexAttribArray','vertexAttribPointer','vertexAttribDivisor','drawArrays','drawElements','flush'])
     gl[name] = (...args) => log(name, ...args);
+  // The texture state compressed blocks are checked against. Each records its call as the others do.
+  gl.activeTexture = texture => { log('activeTexture', texture); unit = texture - gl.TEXTURE0; };
+  gl.bindTexture = (target, texture) => { log('bindTexture', target, texture); if (target === gl.TEXTURE_2D) units.set(unit, texture); };
+  gl.texStorage2D = (target, levels, format, width, height) => {
+    log('texStorage2D', target, levels, format, width, height);
+    const name = compressedFormats.get(format), texture = units.get(unit);
+    if (name !== undefined) assert.ok(enabled.has(name), 'a compressed texture of an enabled extension: ' + name);
+    if (texture) storage.set(texture, { format, width, height, levels });
+  };
+  gl.compressedTexSubImage2D = (target, level, x, y, width, height, format, data) => {
+    log('compressedTexSubImage2D', target, level, x, y, width, height, format, data.slice());
+    const name = compressedFormats.get(format), texture = units.get(unit), held = texture && storage.get(texture);
+    assert.ok(name !== undefined && enabled.has(name), 'blocks of an enabled compressed format');
+    assert.equal(target, gl.TEXTURE_2D);
+    assert.ok(held && held.format === format && level < held.levels, 'blocks of the bound texture\'s own format');
+    assert.ok(x % 4 === 0 && y % 4 === 0 && x + width <= held.width && y + height <= held.height, 'blocks within the texture');
+    assert.ok((width % 4 === 0 || x + width === held.width) && (height % 4 === 0 || y + height === held.height), 'whole blocks');
+    assert.equal(data.byteLength, Math.ceil(width / 4) * Math.ceil(height / 4) * 16, 'sixteen bytes a block');
+  };
+  if (extensions) {
+    // One object an extension, as a context gives; whether the context has it is read from `extensions` when asked.
+    const objects = new Map(Object.entries(COMPRESSED_EXTENSIONS).map(([key, [name, formats]]) => [name, [key,
+      Object.freeze({ ...formats, ...(key === 'astc' ? { getSupportedProfiles() { log('getSupportedProfiles'); return [...extensions.astc]; } } : {}) })]]));
+    gl.getExtension = name => {
+      log('getExtension', name);
+      const [key, extension] = objects.get(name) ?? [];
+      if (lost || !extension || !extensions[key]) return null;
+      enabled.add(name);
+      return extension;
+    };
+  }
   const emit = type => {
     const event = { type, defaultPrevented:false, preventDefault() { this.defaultPrevented = true; } };
     for (const listener of [...listeners.get(type) ?? []]) listener.call(canvas, event);
@@ -133,7 +183,7 @@ export function glPorts({ alignment = 256, colorEncoding = constants.LINEAR, wor
   return Object.assign(f, { gl, canvas, options,
     signalAll() { for (const object of owners) if (object.kind === 'Sync') object.signaled = true; },
     lose(expectPrevented = true) { lost = true; const event = emit('webglcontextlost'); if (expectPrevented) assert.equal(event.defaultPrevented, true); return event; },
-    restore() { generation++; lost = false; buffers.clear(); framebuffer = null; program = null; return emit('webglcontextrestored'); },
+    restore() { generation++; lost = false; buffers.clear(); framebuffer = null; program = null; unit = 0; units.clear(); enabled.clear(); return emit('webglcontextrestored'); },
     syntheticLoss() { return emit('webglcontextlost'); },
     live() { return owners.filter(o => !o.deleted && o.generation === generation && !lost); },
     listenerCount() { return [...listeners.values()].reduce((sum, set) => sum + set.size, 0); },
