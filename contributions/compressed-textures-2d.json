@@ -77,6 +77,18 @@
     {
       "path": "knowledge-base/Cns/docs/compressed-textures-2d.md",
       "originRole": "First-party bilingual guide to compressed 2D textures: KTX2 files of UASTC 4x4, their transcoding and upload, limits, the content build and the migration of 7.x games; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/assets/ktx2-pictures.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/assets/compressed-pages.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/compressed-textures-2d.json",
+      "originRole": "First-party bilingual changelog entry for compressed 2D textures and the KTX2 entry; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [

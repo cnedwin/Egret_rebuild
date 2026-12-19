@@ -1,0 +1,28 @@
+---
+id: compressed-pages
+title: Transcode KTX2 yourself and draw compressed pages with your own Host
+applies: [engine, web, world3d]
+triggers: ["CompressedImageData2D", "compressedPageFormats", "decodeKtx2Image2D", "createBasisWorkerTranscoder2D", "TEXTURE_IMAGE_COMPRESSED", "WEBGL2_FRAME_PROFILE_UNSUPPORTED", "WEBGPU_FRAME_PROFILE_UNSUPPORTED", "自定义 Host 压缩页", "Worker 转码 KTX2", "KTX2 色彩空间"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 38, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 67, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 385, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
+engine: 7844d5a5c656185f75306e660b81fcc5b117f8aa
+---
+
+# Transcode KTX2 yourself and draw compressed pages with your own Host
+
+`@egret/engine/web/ktx2` holds the steps `play` uses. `createBasisWorkerTranscoder2D` runs the official transcoder in 1 to 4 Workers from a `blob:` script (`BasisWorkerTranscoderOptions2D`: `transcoderUrl`, `wasmUrl`, `workers`); `createBasisTranscoder2D` runs a `BasisModule2D` you loaded on this thread. Both give a `Ktx2Transcoder2D`, whose `transcode` takes a `Ktx2TranscodeRequest2D` with a `Ktx2TranscodeTarget2D` and gives a `Ktx2TranscodeResult2D`; `close` ends it.
+
+`decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` takes `Ktx2ImageOptions2D` and gives a `Ktx2Image2D`: `image` is a `CompressedImageData2D` padded to whole blocks, or straight RGBA when `formats` is empty, and `width` and `height` are the picture's, to show through a texture view. `inspectKtx2Image2D` gives a `Ktx2ImageInfo2D` without transcoding.
+
+Give as `formats` the Host's list when each picture loads: `SharedWebGL2Host.compressedPageFormats`, `SharedLayerWebGL2Host.compressedPageFormats` or `SharedWebGPUHost.compressedPageFormats`, empty while the Host is not active. A frame drawing a format its Host does not list, or a compressed page under `mipmapFilter: 'linear'`, is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
+
+`texture.compressedImageData` holds the blocks; `texture.imageData` throws `TEXTURE_IMAGE_COMPRESSED`. A custom Host tests `isCompressedImageData2D(page.source)` and reads blocks with `copyCompressedImageData2DBlocks`. `createCompressedImageData2D` makes one from a `CompressedImageData2DInput` of a `CompressedImageFormat2D`. `premultiplyImageData2D` gives the page bytes of a straight picture, which the content build encodes.
+
+World3D: `Ktx2Options3D.colorSpace` of `parseKtx23D` or `loadTexture3D` reaches the transcoder as `Ktx2Info3D.colorSpace`, so `createBasisTranscoder3D` picks a format the device samples in that space.
+
+**Replay.** With a device listing no format, `decodeKtx2Image2D` gives RGBA; aborting `signal` while a Worker waits rejects with its reason.
+
+`@egret/engine/web/ktx2` 提供 `play` 内部用的转码步骤：Worker 转码器、主线程转码器、解码与检查。`formats` 取自己 Host 的 `compressedPageFormats`，在每张图加载时读取；Host 未就绪时为空，此时得到 RGBA。压缩纹理没有 `imageData`，块数据在 `compressedImageData`。自定义 Host 要先用 `isCompressedImageData2D` 判断页面。World3D 可用 `colorSpace` 指定纹理的色彩空间。
