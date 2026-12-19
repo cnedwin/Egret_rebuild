@@ -355,7 +355,7 @@ test('runtime parity: multi-filter chains, blend modes, graphics bitmap fill, al
       const main = new egret.Sprite();
       // Capabilities additions
       assert.equal(egret.Capabilities.language, 'zh-CN');
-      assert.equal(egret.Capabilities.engineVersion, '7.3.0');
+      assert.equal(egret.Capabilities.engineVersion, '7.3.1');
       assert.equal(egret.Capabilities.boundingClientWidth, 960);
       assert.equal(egret.Capabilities.boundingClientHeight, 640);
 

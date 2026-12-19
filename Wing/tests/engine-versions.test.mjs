@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.3.0');
+  assert.equal(version, '7.3.1');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -87,6 +87,19 @@ test('the official games, offline previews, exports and types use the same Studi
     assert.equal(meta.engineVersion, version, id);
     assert.equal(meta.engine, 'builtin', id);
   }
+});
+
+test('the bundled World3D transform handles stay out of shadows', async () => {
+  const { Mesh3D, createPerspectiveCamera3D, createTransformGizmo3D } = await import('../vendor/egret3d/egret3d.mjs');
+  const camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 100 });
+  let handles = 0;
+  createTransformGizmo3D(camera).traverse(node => {
+    if (!(node instanceof Mesh3D)) return;
+    handles++;
+    assert.equal(node.castShadow, false);
+    assert.equal(node.receiveShadow, false);
+  });
+  assert.equal(handles, 19);
 });
 
 test('the minimum, the order of releases and what makes one incompatible', () => {

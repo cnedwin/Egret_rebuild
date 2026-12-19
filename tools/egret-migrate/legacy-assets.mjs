@@ -10,7 +10,7 @@ import { planLegacyResourceManifestConversion } from '../../packages/project/dis
 import { logicalPath } from '../lib/file-identity.mjs';
 
 // Rebuilding a pinned project must use the capabilities of its original Web texture loader.
-const caBXLoaders = ['7.2.6', '7.2.7', '7.3.0'];
+const caBXLoaders = ['7.2.6', '7.2.7', '7.3.0', '7.3.1'];
 
 // The classic player interpolates one texel across the trim edge. Prove this safe on
 // the normalized PNG at conversion time, without copying a texture in the browser.

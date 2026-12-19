@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.4.1",
+    "points": [
+      {
+        "en": "Start any of the twelve offline templates with Egret Engine 7.3.1 and matching TypeScript declarations.",
+        "zh": "12 款离线模板统一使用白鹭引擎 7.3.1 和配套的 TypeScript 类型声明。"
+      },
+      {
+        "en": "In World3D, rotation rings, plane handles and the center ball of the transform gizmo no longer cast shadows on the scene.",
+        "zh": "在 World3D 中，变换控件的旋转环、平面手柄和中心球不再向场景投射阴影。"
+      },
+      {
+        "en": "Follow the bundled engine guide to the exact source revision used for the 2D and 3D engines.",
+        "zh": "内置引擎指南中的链接指向 2D 和 3D 引擎所用的同一版源码。"
+      }
+    ]
+  },
+  {
     "version": "1.4.0",
     "points": [
       {
@@ -84,31 +101,6 @@
       {
         "en": "Check the marked dishes before serving duplicate orders. Watch the market light up with the first three sales and return to the same stall.",
         "zh": "《灯湾夜市》有多份同款菜时，出餐前就能看清要交哪一份。头三单逐一点亮船、塔和桥，重开还能回到原来的摊位。"
-      }
-    ]
-  },
-  {
-    "version": "1.2.0",
-    "points": [
-      {
-        "en": "Glide over ink-wash islands in Inkfeather Seven. Follow the split brushstrokes as the egret folds its wings into a dash.",
-        "zh": "《墨羽七斩》掠过水墨群岛，收翼冲刺时，青羽在纸上拉出浓淡不同的笔锋。"
-      },
-      {
-        "en": "Read a rival’s stance on the ice, steer a silk kite through a bend or watch the mountain whale bank around a sky island.",
-        "zh": "冰上对决看对手起势，过弯观察车手与绸带，云岛迎战负山鲸。"
-      },
-      {
-        "en": "Guide a shadow puppet, see a dish change hands at the market and follow light through the mirrors of Tidelight.",
-        "zh": "牵动皮影双签，在夜市看掌柜递盘，转动灯镜让光路接通。"
-      },
-      {
-        "en": "Explore five built-in 3D models in the template source. Import a replacement in the same slot to try your own design.",
-        "zh": "五个模型改用模板内的代码建模。可以直接编辑造型，也可以在原槽位导入替换模型。"
-      },
-      {
-        "en": "Describe a character and an action. Wing carries the intended game camera into modeling and compares poses where tracking is available.",
-        "zh": "描述角色和动作，Wing 在建模时考虑实际游戏机位。能追踪到同一角色时，可从试玩画面中对照动作。"
       }
     ]
   }
