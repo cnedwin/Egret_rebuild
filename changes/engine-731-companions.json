@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-19",
+  "en": {
+    "title": "Engine 7.3.1 and its companion tools",
+    "body": "The World3D transform gizmo no longer casts or receives shadows. Wing 1.4.1 puts 7.3.1 in all twelve templates. The three RSDK 1.1.1 kits and the EGS 0.5.1 sample client use the same engine version. Migrate 1.3.1 selects it for new conversions and keeps the recorded bundle for rebuilds. The Bones 7.1.1 adapter remains compatible."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.3.1 和配套工具",
+    "body": "World3D 变换控件不再投射或接收阴影。Wing 1.4.1 的 12 款模板、RSDK 1.1.1 的三个平台工具包和 EGS 0.5.1 示例客户端统一使用引擎 7.3.1。Migrate 1.3.1 的新转换使用同一版本，重建时保留原引擎包。龙骨 7.1.1 的适配器继续兼容。"
+  }
+}

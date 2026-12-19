@@ -20,7 +20,7 @@
 使用 Node.js 26.7.0，创建一个能直接玩的打砖块游戏。
 
 ```sh
-npm create egret@7.3.0 my-game
+npm create egret@7.3.1 my-game
 cd my-game
 npm install
 npm start
@@ -28,11 +28,11 @@ npm start
 
 打开[本地游戏](http://127.0.0.1:8000)，用左右方向键移动挡板。在 `main.mjs` 中把挡板速度从 `300` 改成 `450`，保存后刷新，试试手感。
 
-- **想做 3D** · 将第一条命令换成 `npm create egret@7.3.0 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
+- **想做 3D** · 将第一条命令换成 `npm create egret@7.3.1 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
 - **用 Agent 开发** · 在编码助手中打开工程目录。两个起始工程都带有 `AGENTS.md`、`CLAUDE.md` 和离线指南。
-- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
+- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
 
-已有项目可以运行 `npm install --save-exact @egret/engine@7.3.0` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-browser.zip)。
+已有项目可以运行 `npm install --save-exact @egret/engine@7.3.1` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-browser.zip)。
 
 ### 用 Egret Wing 试玩并改造模板
 
@@ -54,11 +54,11 @@ npx --no-install egret-wing --no-open
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 搭建可操作的场景，再用 [World3D](knowledge-base/Cns/docs/world3d.md) 加载 glTF 模型、设置灯光和阴影。 |
 | 制作角色动画 | 在 [Wing 中调整角色动作](Wing/README.zh-CN.md#调整角色动作并用于场景)，将导出的动画交给 [龙骨播放器](Bones/README.zh-CN.md)，通过白鹭 Mesh2D 绘制。 |
 | 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
-| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.0) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.0)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
+| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
-| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.3.0/egret-migrate-skill-1.3.0.zip) |
+| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.3.1/egret-migrate-skill-1.3.1.zip) |
 
 ## 移动应用打包
 
@@ -73,7 +73,7 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
-**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.0/egret-rsdk-android-1.1.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.0/egret-rsdk-ios-1.1.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.0/egret-rsdk-harmonyos-1.1.0.zip)
+**下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.1/egret-rsdk-android-1.1.1.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.1/egret-rsdk-ios-1.1.1.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.1.1/egret-rsdk-harmonyos-1.1.1.zip)
 
 已有游戏可以通过[可移植游戏入口](knowledge-base/Cns/docs/native-portable-project.md)复用玩法逻辑和资源。请对照[渲染能力与设备实测记录](knowledge-base/Cns/docs/rsdk-native-full-runtime.md)核对用到的效果，按目标平台适配依赖浏览器的接口。
 
@@ -83,12 +83,12 @@ npx --no-install egret-wing --no-open
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
-| [白鹭引擎 7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.0) | GPU 上下文丢失后浏览器游戏继续运行，界面栈的调用不再等待正在创建的界面，存档拒绝写入下次启动读不回的内容。 |
-| [Egret Wing 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.4.0) | 用当前模型绘制透明背景精灵并为台词配音，审查密集的游戏动作，写入失败时设置不丢失。内置引擎 7.3.0。 |
+| [白鹭引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | World3D 的 19 个变换手柄不再投射或接收阴影，选中物体时场景中不再出现控件的影子。 |
+| [Egret Wing 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.4.1) | 用当前模型绘制透明背景精灵并为台词配音，审查密集的游戏动作，写入失败时设置不丢失。内置引擎 7.3.1。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
-| [RSDK 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.0) | 配套白鹭引擎 7.3.0。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
-| [白鹭游戏服务器（EGS）0.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.5.0) | 网关在读取存储之前校验自己签发的凭据，每个席位有独立的命令额度，房间写入、准入和节点维护使用各自的 PostgreSQL 会话。客户端使用引擎 7.3.0。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.3.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.3.0) | 新迁移目标为引擎 7.3.0。经典龙骨插槽的闪白和着色按白鹭 5 的变换换算，缓动曲线播放每一段。重建保留已锁定引擎。 |
+| [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.1) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
+| [白鹭游戏服务器（EGS）0.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.1) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.5.1) | 网关在读取存储之前校验自己签发的凭据，每个席位有独立的命令额度，房间写入、准入和节点维护使用各自的 PostgreSQL 会话。客户端使用引擎 7.3.1。[安装与升级](GameServer/release/README.zh-CN.md) |
+| [Egret Migrate 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.3.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.3.1) | 新迁移目标为引擎 7.3.1。经典龙骨插槽的闪白和着色按白鹭 5 的变换换算，缓动曲线播放每一段。重建保留已锁定引擎。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

@@ -26,7 +26,8 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, 'repository');
   mkdirSync(repo);
-  const source = run('git', ['archive', 'HEAD', 'GameServer', '.cargo/config.toml', 'LICENSE', 'NOTICE',
+  // Match the source repository's byte policy when this fixture archives committed files on Windows.
+  const source = run('git', ['archive', 'HEAD', 'GameServer', '.gitattributes', '.cargo/config.toml', 'LICENSE', 'NOTICE',
     'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/jsonc-parser-3.3.1.LICENSE',
     'Wing/vendor/egret2d', 'tools/lib/file-identity.mjs'], root, { encoding: null });
   run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -118,6 +119,11 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
       'third-party/jsonc-parser-3.3.1.LICENSE']) assert.deepEqual(read(pkg, file), read(repo, file));
     for (const file of ['README.md', 'README.zh-CN.md']) {
       const guide = read(pkg, file).toString();
+      assert.ok(guide.includes('egs-v' + version));
+      assert.ok(guide.includes(row.name + '@' + version));
+      if (row.name.endsWith('-client')) {
+        assert.ok(guide.includes('@egret/engine@' + manifest.dependencies['@egret/engine']));
+      }
       assert.ok(guide.includes('https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/GameServer/'));
       assert.doesNotMatch(guide, /\]\((?!https?:|#)/);
     }

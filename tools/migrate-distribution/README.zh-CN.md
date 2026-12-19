@@ -8,18 +8,18 @@
 
 只有成功转换到龙骨 7 的工程才会复制命令行包内的三个龙骨 7.1.1 播放模块。这三个文件与 7.1.0 逐字节一致。技能 ZIP 仅含指引。
 
-经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.zh-CN.md)。
+经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.zh-CN.md)。
 
-Migrate 1.3.0 默认将新工程迁移到白鹭 7.3.0。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.3.0` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
+Migrate 1.3.1 默认将新工程迁移到白鹭 7.3.1。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.3.1` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
 
 ```sh
-npm install --save-exact @egret/migrate@1.3.0
+npm install --save-exact @egret/migrate@1.3.1
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.3.0
+npm install --save-exact @cnedwin/egret-migrate@1.3.1
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -30,9 +30,9 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`），自动串联调用 `inspect`、`convert`、`rebuild`、`compile-classic`、`compile-theme`、`verify` 与 `preview`。
 
-## 核查 7.3.0 迁移
+## 核查 7.3.1 迁移
 
-自动发现仅选择本地版本为 7.3.0 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.3.0，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.3.0 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
+自动发现仅选择本地版本为 7.3.1 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.3.1，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.3.1 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
 
 ### Migrate 1.3.0 的龙骨绘制
 
@@ -42,7 +42,7 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 ### 资源与可选模块
 
-目标为 7.2.6、7.2.7 或 7.3.0 时，如果非交错的 8 位 RGB 或 RGBA PNG 满足浏览器纹理限制，且首个 IDAT 前仅有一个非空 caBX 块，可以保留原始字节。每个块都须通过 CRC 校验。加载不会验证凭证真伪。如果工程锁定的引擎早于 7.2.6，或图片需要重新编码，请保留原图，另用兼容的运行时副本。
+目标为 7.2.6、7.2.7、7.3.0 或 7.3.1 时，如果非交错的 8 位 RGB 或 RGBA PNG 满足浏览器纹理限制，且首个 IDAT 前仅有一个非空 caBX 块，可以保留原始字节。每个块都须通过 CRC 校验。加载不会验证凭证真伪。如果工程锁定的引擎早于 7.2.6，或图片需要重新编码，请保留原图，另用兼容的运行时副本。
 
 参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。查看 `gap-report` 的 `adapters`，核对自定义模块和重复的宿主调用，再用 `inspect` 检查选中的脚本。使用 `convert --strict-api`，让报告中的接口和引擎功能缺口阻止转换。
 
@@ -52,10 +52,10 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 `rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版 sRGB 配置授权。经过语义分析的工程须再次传入 `--typescript`。
 
-请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.3.0` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.3.0 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.3.0)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
+请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.3.1` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.3.1 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.3.1)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
 
 ```sh
-node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.3.0 --with migrate-full --out ./migrate-engine
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.3.1 --with migrate-full --out ./migrate-engine
 egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```
 
@@ -76,4 +76,4 @@ egret-migrate upgrade --source <白鹭7新工程> --out <体验升级工程> --p
 
 通过 `convert` 生成的白鹭 7 工程已自动内置所需兼容桥接模块，无需额外安装其他兼容包即可独立运行。高阶手工组装场景也可按需从本包直接导入 `@egret/migrate/web`、`@egret/migrate/protocol`、`@egret/migrate/theme-factories`、`@egret/migrate/android` 或 `@egret/migrate/scene`。
 
-完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.zh-CN.md)。
+完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.zh-CN.md)。

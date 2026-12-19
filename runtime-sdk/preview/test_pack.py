@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -177,7 +177,7 @@ class PreviewKitTest(unittest.TestCase):
                     guide = (kit / "knowledge-base" / language / "docs" / "rsdk-developer-preview.md")
                     instructions = guide.read_text(encoding="utf-8")
                     self.assertIn("rsdk-v" + VERSION, instructions)
-                    self.assertIn(manifest["engineVersion"], instructions)
+                    self.assertIn('"engineVersion": "' + manifest["engineVersion"] + '"', instructions)
                     self.assertIn("egret-rsdk-$PLATFORM-" + VERSION + ".zip", instructions)
                     for name in ("@egret/rsdk", "@egret/rsdk-build-tools", "@cnedwin/egret-rsdk",
                                  "@cnedwin/egret-rsdk-build-tools"):

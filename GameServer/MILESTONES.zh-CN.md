@@ -2,6 +2,8 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
+**0.5.1** 将 npm 和 GitHub Packages 客户端的 `@egret/engine` 依赖更新到 7.3.1，源码套件同步使用 Wing 1.4.1 的 2D 模块。沿用 0.5.0 的通信协议和数据库结构。
+
 **0.5.0** 加固入场和[房间存储](deploy/README.zh-CN.md)。网关在读取存储之前校验自己签发的凭据，连接在凭据验证通过后才占用名额，每个席位有独立的命令额度。房间写入、准入和节点维护使用各自的 PostgreSQL 会话，导出回放不再锁定运行中的房间。工程带有当前的 `worker.mjs` 后，规则在处理玩家命令时抛出异常会以 `RULES_FAILED` 拒绝该命令。通信协议和数据库结构不变。
 
 **0.4.3** 为[示例大厅](examples/lobby/README.zh-CN.md)增加可选的 Apple 登录与撤销授权、StoreKit 交易校验和权益核对。RSDK 客户端通过 `createAppleGameCloud` 对接这些服务。默认构建保持原有登录方式。
