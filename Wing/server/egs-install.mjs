@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeFileDurable } from './durable-file.mjs';
 import { checkIntegrity, compareVersions, extractPackage, isRelease } from './engine-versions.mjs';
 
 const registry = 'https://registry.npmjs.org/@egret';
@@ -147,7 +148,7 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
       // No npm install hooks. Build the exact Cargo.lock outside the game and isolate it from parent workspaces.
       const build = path.join(temp, 'build');
       fs.mkdirSync(build);
-      fs.writeFileSync(path.join(build, 'Cargo.toml'), '[workspace]\nmembers=["GameServer"]\nresolver="3"\n');
+      writeFileDurable(path.join(build, 'Cargo.toml'), '[workspace]\nmembers=["GameServer"]\nresolver="3"\n');
       fs.cpSync(project, path.join(build, 'GameServer'), { recursive: true });
       fs.copyFileSync(path.join(project, 'Cargo.lock'), path.join(build, 'Cargo.lock'));
       const buildEnv = hostEnvironment(env);
