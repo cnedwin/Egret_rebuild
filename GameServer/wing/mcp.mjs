@@ -9,7 +9,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { checkWingProject, creationSource, PlanFailure, runEgs, verifyPublicBuild } from './health.mjs';
-import { createWingPreview } from './preview.mjs';
+import { createWingPreview, QuestBudgetError } from './preview.mjs';
 
 const templateRoot = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const name = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,47}$' };
@@ -20,10 +20,18 @@ const room = {
   minPlayers: { type: 'integer', minimum: 2, maximum: 16 },
   teamCount: { type: 'integer', minimum: 0, maximum: 2, enum: [0, 2] }
 };
-const turnLimit = { type: 'integer', minimum: 2, maximum: 128 };
+const questTurns = {
+  fullRounds: { type: 'boolean', description: 'Use complete rounds (default for new quests) or false for a fixed total. 新冒险默认采用完整轮次，设为 false 可固定总步数。' },
+  turnLimit: {
+    type: 'integer', minimum: 2, maximum: 128,
+    description: 'Total moves across all seats. Full rounds require a multiple of the seat count. 全局总步数。完整轮次要求总步数为席位数的整数倍。'
+  }
+};
 const targetScore = { type: 'integer', minimum: 1, maximum: 100 };
 const label = { type: 'string', minLength: 1, maxLength: 24 };
-const closed = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const closed = (properties, optional = {}) => ({
+  type: 'object', properties: { ...properties, ...optional }, required: Object.keys(properties), additionalProperties: false
+});
 const move = closed({
   label, energy: { type: 'integer', minimum: -9, maximum: 9 },
   points: { type: 'integer', minimum: 0, maximum: 9 }, next: { type: 'integer', minimum: 0, maximum: 7 }
@@ -32,17 +40,17 @@ const scene = closed({ name: label, moves: { type: 'array', minItems: 2, maxItem
 const design = {
   description: 'Quest JSON up to 4096 bytes. Reach every scene from index zero. Each scene needs distinct moves and a nonnegative energy option. 冒险设计最多 4096 字节。从第零幕可到达所有场景，每幕选项名称互异，至少一项不耗能。',
   ...closed({
-    title: label, energy: { type: 'integer', minimum: 0, maximum: 9 }, targetScore, turnLimit,
+    title: label, energy: { type: 'integer', minimum: 0, maximum: 9 }, targetScore,
     palette: { type: 'string', enum: ['ocean', 'ember'] },
     strategy: { type: 'string', enum: ['greedy', 'reserve'] },
     scenes: { type: 'array', minItems: 1, maxItems: 8, items: scene }
-  })
+  }, questTurns)
 };
 const patch = {
   type: 'object', minProperties: 1, additionalProperties: false,
   properties: {
     ...room,
-    targetScore, turnLimit,
+    targetScore, ...questTurns,
     questionMs: { type: 'integer', minimum: 100, maximum: 120000 },
     botDelayMs: { type: 'integer', minimum: 0, maximum: 119999 },
     lockOnWrong: { type: 'boolean' },
@@ -285,8 +293,8 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       const result = await runEgs({ binary, project: templateRoot }, ['new', target, ...template]);
       register(projectId);
       // Include the generated module names, never the absolute project directory.
-      const { game, check, design, writes } = result;
-      return { projectId, game, check, ...(result.room && { room: result.room }), ...(design && { design, writes }) };
+      const { game, check, room, turnBudget, design, writes } = result;
+      return { projectId, game, check, ...(room && { room }), ...(turnBudget && { turnBudget }), ...(design && { design, writes }) };
     }
     const options = { binary, project: existing(projectId) };
     if (toolName === 'wing_egs_inspect') {
@@ -355,7 +363,11 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       if (closed) return Promise.resolve({ ok: false, error: 'EGS_SESSION_CLOSED' });
       queue = queue.then(async () => {
         try { return { ok: true, ...await invoke(toolName, args) }; }
-        catch (error) { return { ok: false, error: error instanceof ToolError || error instanceof PlanFailure || error instanceof CapacityError ? error.message : 'EGS_OPERATION_FAILED' }; }
+        catch (error) {
+          const known = error instanceof ToolError || error instanceof PlanFailure
+            || error instanceof QuestBudgetError || error instanceof CapacityError;
+          return { ok: false, error: known ? error.message : 'EGS_OPERATION_FAILED' };
+        }
       });
       return queue;
     },

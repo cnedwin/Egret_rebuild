@@ -12,7 +12,9 @@ struct Quest {
     title: String,
     energy: u8,
     target_score: u8,
-    turn_limit: u8,
+    #[serde(default = "default_rounds")]
+    full_rounds: bool,
+    turn_limit: Option<u64>,
     palette: String,
     strategy: String,
     scenes: Vec<Scene>,
@@ -40,6 +42,9 @@ fn label(s: &str) -> bool {
             .any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
 }
 
+fn default_rounds() -> bool {
+    true
+}
 pub fn parse(source: &str) -> Result<Design> {
     ensure!(source.len() <= 4096, "Invalid quest size");
     // Serde also decodes structs from positional sequences. Require named
@@ -54,6 +59,12 @@ pub fn parse(source: &str) -> Result<Design> {
                 .is_some_and(|moves| moves.iter().all(serde_json::Value::is_object)))),
         "Invalid quest schema"
     );
+    ensure!(
+        !shape
+            .get("turnLimit")
+            .is_some_and(serde_json::Value::is_null),
+        "Invalid quest turnLimit"
+    );
     let data: Quest =
         serde_json::from_str(source).map_err(|_| anyhow::anyhow!("Invalid quest schema"))?;
     data.design()
@@ -65,7 +76,7 @@ impl Quest {
             label(&self.title)
                 && self.energy <= 9
                 && (1..=100).contains(&self.target_score)
-                && (2..=128).contains(&self.turn_limit)
+                && (self.full_rounds || self.turn_limit.is_none_or(|v| (2..=128).contains(&v)))
                 && matches!(self.palette.as_str(), "ocean" | "ember")
                 && matches!(self.strategy.as_str(), "greedy" | "reserve")
                 && (1..=8).contains(&self.scenes.len()),
@@ -103,7 +114,10 @@ impl Quest {
             seen.len() == self.scenes.len(),
             "Invalid quest graph contains unreachable scenes"
         );
-        let manifest = json!({"version":1,"game":"quest","config":{"targetScore":self.target_score,"turnLimit":self.turn_limit,"playerCount":2}});
+        let mut manifest = json!({"version":1,"game":"quest","config":{"targetScore":self.target_score,"fullRounds":self.full_rounds,"playerCount":2}});
+        if let Some(limit) = self.turn_limit {
+            manifest["config"]["turnLimit"] = json!(limit);
+        }
         let style = json!({"title":self.title,"energy":self.energy,"palette":self.palette,"strategy":self.strategy,"scenes":self.scenes});
         ensure!(
             serde_json::to_vec(&style)?.len() <= 4096,

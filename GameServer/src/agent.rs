@@ -52,7 +52,8 @@ fn parameters(kind: Kind) -> Value {
         }),
         Kind::Quest => json!({
         "targetScore":{"type":"integer","minimum":1,"maximum":100,"default":7},
-        "turnLimit":{"type":"integer","minimum":2,"maximum":128,"default":12},
+        "turnLimit":{"type":"integer","minimum":2,"maximum":128},
+        "fullRounds":{"type":"boolean"},
         "playerCount":{"type":"integer","minimum":2,"maximum":16},
         "minPlayers":{"type":"integer","minimum":2,"maximum":16},
         "teamCount":{"type":"integer","minimum":0,"maximum":0}
@@ -63,6 +64,9 @@ fn parameters(kind: Kind) -> Value {
 
 fn validate(config: &Value, schema: &Value) -> Result<Value> {
     let fields = config.as_object().context("Expected game parameters")?;
+    if schema.get("fullRounds").is_some() && config["fullRounds"] == true {
+        crate::layout::Layout::parse("quest", config)?;
+    }
     for (key, value) in fields {
         let rule = schema.get(key).context("Unsupported game parameter")?;
         if rule["type"] == "boolean" {
@@ -95,11 +99,17 @@ fn validate(config: &Value, schema: &Value) -> Result<Value> {
             effective["teamCount"] = layout.team_count.into();
         }
     }
-    if schema.get("turnLimit").is_some()
-        && let Some(layout) = crate::layout::Layout::parse("quest", config)?
-    {
-        effective["minPlayers"] = layout.min_players.into();
-        effective["teamCount"] = 0.into();
+    if schema.get("turnLimit").is_some() {
+        let layout = crate::layout::Layout::parse("quest", config)?;
+        if let Some(layout) = layout {
+            effective["minPlayers"] = layout.min_players.into();
+            effective["teamCount"] = 0.into();
+        }
+        effective["turnLimit"] = crate::layout::quest_limit(
+            config,
+            layout.unwrap_or(crate::layout::LEGACY).player_count,
+        )?
+        .into();
     }
     Ok(effective)
 }
@@ -256,7 +266,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             ]);
         }
     }
-    Ok(json!({
+    let mut report = json!({
         "version":1,"egsVersion":env!("CARGO_PKG_VERSION"),"game":settings.game,
         "rulesHash":rules.hash,"sourceId":source_id,"config":config,"effectiveConfig":effective,
         "capabilities":{"offline":true,"modelHttp":cfg!(feature = "model-http"),"plan":can_plan,"fork":can_fork,"replay":true,"spectator":true},
@@ -303,7 +313,9 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
                 "Send only actions in the current view.","Retry the original command ID after an ambiguous receipt.",
                 "Dispose the room and client when the scene closes."]
         }
-    }))
+    });
+    settings.attach_budget(&mut report)?;
+    Ok(report)
 }
 
 // In a round starting on a host tick, try the first eligible buzz and the last
@@ -591,11 +603,13 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
             "Proposed game failed the two-player scoring check"
         );
     }
-    Ok(json!({
+    let mut report = json!({
         "version":1,"game":settings.game,"rulesHash":rules.hash,"sourceId":settings.id(),
         "before":{"version":1,"game":settings.game,"config":settings.config},
         "after":{"version":1,"game":settings.game,"config":proposed.config},
         "diff":diff,"writes":[],"warnings":warnings,
         "check":{"games":2,"steps":check["steps"],"wins":check["wins"],"assertions":assertions(kind)}
-    }))
+    });
+    proposed.attach_budget(&mut report)?;
+    Ok(report)
 }

@@ -111,6 +111,7 @@ struct Pool {
     last_change: Instant,
     spare_since: Option<Instant>,
     build: Value,
+    full_round_limit: Option<u64>,
 }
 struct RouterState {
     database: Option<Cluster>,
@@ -237,6 +238,62 @@ impl RouterState {
         .map(|row| row.map(|r| r.layout))
         .map_err(|_| UNAVAILABLE)
     }
+    async fn prepare_layout(
+        &self,
+        id: &str,
+        path: &str,
+        mut bytes: Bytes,
+    ) -> Result<Bytes, StatusCode> {
+        let (fixed, limit) = {
+            let pool = lock(&self.pool);
+            (
+                pool.routes.get(id).and_then(|r| r.layout),
+                pool.full_round_limit,
+            )
+        };
+        let quest = self.health["game"] == "quest";
+        if fixed.is_none() && !quest {
+            return Ok(bytes);
+        }
+        // An omitted layout means the original room, even if that process
+        // is gone. Decode before rewriting to reject duplicate keys.
+        let supplied = if path == "/v1/grants" {
+            serde_json::from_slice::<Grant>(&bytes)
+                .map_err(|_| StatusCode::BAD_REQUEST)?
+                .room
+        } else {
+            serde_json::from_slice::<Create>(&bytes)
+                .map_err(|_| StatusCode::BAD_REQUEST)?
+                .room
+        };
+        let layout = if let Some(request) = supplied {
+            let room = self.health.get("room").ok_or(StatusCode::BAD_REQUEST)?;
+            let host = serde_json::from_value(room.clone()).map_err(|_| UNAVAILABLE)?;
+            request.validate(host)?
+        } else if let Some(layout) = fixed {
+            let mut data: Value =
+                serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+            data["room"] = json!(layout);
+            bytes = Bytes::from(data.to_string());
+            layout
+        } else {
+            return Ok(bytes);
+        };
+        // All Quest modes score individuals, even without a health limit.
+        if quest && layout.team_count != 0 {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        if fixed.is_some_and(|prior| prior != layout) {
+            return Err(StatusCode::CONFLICT);
+        }
+        // Cold credentials and renewals can refer to a prior build. Check
+        // the lease outside the pool lock and before charging capacity.
+        if layouts::budget_conflict(layout, limit) {
+            let db = self.database.as_ref().ok_or(StatusCode::BAD_REQUEST)?;
+            layouts::leased_room(db, id, layout).await?;
+        }
+        Ok(bytes)
+    }
     async fn assign(
         &self,
         id: &str,
@@ -244,37 +301,7 @@ impl RouterState {
         path: &'static str,
         bytes: Bytes,
     ) -> Result<(Arc<Process>, Value), StatusCode> {
-        let bytes = {
-            let pool = lock(&self.pool);
-            if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
-                // An omitted layout means the original room, even if that
-                // process is gone. Decode before rewriting to reject duplicate keys.
-                let supplied = if path == "/v1/grants" {
-                    serde_json::from_slice::<Grant>(&bytes)
-                        .map_err(|_| StatusCode::BAD_REQUEST)?
-                        .room
-                } else {
-                    serde_json::from_slice::<Create>(&bytes)
-                        .map_err(|_| StatusCode::BAD_REQUEST)?
-                        .room
-                };
-                if let Some(request) = supplied {
-                    let host = serde_json::from_value(self.health["room"].clone())
-                        .map_err(|_| UNAVAILABLE)?;
-                    if request.validate(host)? != fixed {
-                        return Err(StatusCode::CONFLICT);
-                    }
-                    bytes
-                } else {
-                    let mut data: Value =
-                        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
-                    data["room"] = json!(fixed);
-                    Bytes::from(data.to_string())
-                }
-            } else {
-                bytes
-            }
-        };
+        let bytes = self.prepare_layout(id, path, bytes).await?;
         let node = scheduler::reserve(&self.pool, id, seats).await?;
         let reply = rpc(node.port, &node.key, path, Some(bytes), Some(&node)).await;
         let (code, mut value) = reply.unwrap_or((UNAVAILABLE, Value::Null));
@@ -492,12 +519,16 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         last_change: Instant::now(),
         spare_since: None,
         build: Value::Null,
+        full_round_limit: None,
     });
     scheduler::resize(&pool, desired).await?;
     let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
+    }
+    if let Some(limit) = lock(&pool).full_round_limit {
+        health["fullRoundLimit"] = limit.into();
     }
     let s = Arc::new(RouterState {
         database,

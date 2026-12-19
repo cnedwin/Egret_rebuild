@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { recordBuild } from '../../Wing/server/game-health.mjs';
 import { fingerprintFile, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { createGameClient, RoomEvent } from '../client/index.mjs';
-import { localEnvironment, startLocalGame } from './preview.mjs';
+import { localEnvironment, QuestBudgetError, startLocalGame } from './preview.mjs';
 
 const execute = promisify(execFile);
 const template = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
@@ -75,6 +75,8 @@ export async function runEgs({ binary, project }, args) {
   } catch (error) {
     // Never forward child argv, prompts or full diagnostics into the health record.
     if (error.code === 'ENOENT') throw new Error('EGS binary not found. Set EGS_BIN or pass --egs.');
+    const budgetError = QuestBudgetError.fromStderr(error.stderr);
+    if (budgetError) throw budgetError;
     if (args[0] === 'plan' || args[0] === 'fork') {
       const code = planFailures.get(error.stderr?.trim().replace(/^Error: /, ''));
       if (code) throw new PlanFailure(code);
@@ -135,7 +137,7 @@ function hasPrivateField({ seat, view }) {
   return false;
 }
 
-async function exerciseSessions(options) {
+async function exerciseSessions(options, { config, turnBudget } = {}) {
   const host = await startLocalGame(options);
   const { roomId, game, port, tickets } = host.room;
   const client = createGameClient({ url: 'ws://127.0.0.1:' + port + '/v1/socket' });
@@ -145,10 +147,21 @@ async function exerciseSessions(options) {
     const seats = [...Array.from({ length: count }, (_, i) => 'p' + (i + 1)), 'spectator'];
     const rooms = await Promise.all(seats.map(seat => client.joinRoom({ roomId, game, ticket: tickets[seat] })));
     const owner = rooms[0], guest = rooms[count - 1], observer = rooms[count];
+    // A legacy rule can supply its own default. Inspect only knows the template fallback.
+    const ruleDefault = turnBudget?.mode === 'legacy' && config?.turnLimit === undefined;
+    const expectedLimit = ruleDefault ? owner.snapshot.view.turnLimit : turnBudget?.turnLimit;
+    if (game === 'quest' && (!Number.isInteger(expectedLimit) || turnBudget.perSeat?.length !== count)) {
+      throw new Error('Missing or invalid Quest turn budget');
+    }
     let leaked = false;
+    let budgetMismatch = false;
+    function observe(snapshot) {
+      leaked ||= hasPrivateField(snapshot);
+      budgetMismatch ||= game === 'quest' && snapshot.view.turnLimit !== expectedLimit;
+    }
     for (const room of rooms) {
-      leaked ||= hasPrivateField(room.snapshot);
-      room.on(RoomEvent.CHANGE, event => { leaked ||= hasPrivateField(event.payload); });
+      observe(room.snapshot);
+      room.on(RoomEvent.CHANGE, event => observe(event.payload));
     }
     const before = guest.snapshot;
     const receipt = await owner.sendCommand('start');
@@ -168,6 +181,7 @@ async function exerciseSessions(options) {
       throw new Error('The returning player did not recover the original seat');
     }
     if (leaked) throw new Error('A session exposed a private field');
+    if (budgetMismatch) throw new Error('Inconsistent Quest turn budget in live views');
     for (const [index, room] of rooms.entries()) {
       const { seat, view, matchId } = room.snapshot;
       if (seat !== seats[index] || view.seat !== seat || matchId !== owner.snapshot.matchId
@@ -183,7 +197,8 @@ async function exerciseSessions(options) {
     if (host.room.room && (visible.bots.length || Object.keys(visible.scores).length !== count)) {
       throw new Error('Unexpected multiplayer roster');
     }
-    return { players: count, spectators: 1, newConnection, sameMatch };
+    const sessions = { players: count, spectators: 1, newConnection, sameMatch };
+    return turnBudget && turnBudget.turnLimit === expectedLimit ? { sessions, turnBudget } : { sessions };
   } finally {
     try { client.dispose(); } finally { await host.dispose(); }
   }
@@ -223,10 +238,12 @@ export async function checkWingProject({ binary, project, record }) {
     const files = verifyPublicBuild(output);
     passed.push(step);
     step = 'local sessions';
-    const sessions = await exerciseSessions({ binary, project: output });
+    const deployment = { binary, project: output };
+    const inspection = game === 'quest' ? await runEgs(deployment, ['inspect']) : undefined;
+    const live = await exerciseSessions(deployment, inspection);
     passed.push(step);
     step = undefined;
-    return { game, buildHash, simulation, replay, files, passed, sessions };
+    return { game, buildHash, simulation, replay, files, passed, ...live };
   } finally {
     try { saveHealth(project, passed, step); }
     finally { rmSync(work, { recursive: true, force: true }); }

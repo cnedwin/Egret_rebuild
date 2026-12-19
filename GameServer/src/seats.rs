@@ -17,6 +17,23 @@ pub struct Layout {
     pub team_count: u8,
 }
 
+/// Resolve the budget once the actual playable seats (including bots) are known.
+/// Defaults stay implicit in the project so another layout can use its own total.
+pub fn full_round_limit(players: u8, requested: Option<u64>) -> Result<u64> {
+    ensure!((2..=16).contains(&players), "Expected 2..16 seats");
+    let seats = u64::from(players);
+    let Some(turns) = requested else {
+        return Ok(12u64.div_ceil(seats) * seats);
+    };
+    if !(2..=128).contains(&turns) || !turns.is_multiple_of(seats) {
+        let nearest = ((turns.min(128) + seats / 2) / seats).clamp(1, 128 / seats) * seats;
+        anyhow::bail!(
+            "Quest full rounds require a turnLimit multiple of {players} in 2..128. Nearest legal total: {nearest}"
+        );
+    }
+    Ok(turns)
+}
+
 impl Layout {
     pub fn validate(self) -> Result<Self> {
         ensure!(

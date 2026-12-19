@@ -239,6 +239,9 @@ pub async fn create(
 ) -> Result<Value> {
     let mut game = design.manifest;
     room.apply(&mut game["config"]);
+    if game["game"] == "quest" {
+        crate::layout::Layout::parse("quest", &game["config"])?;
+    }
     let mut files = editable(root, rules, &game)?;
     if let Some(style) = &design.style {
         if game["game"] == "quest" {
@@ -307,6 +310,7 @@ test('the opening turn matches the design and keeps the other player private', (
     let check = replay::simulate(&generated, &settings, 1, None).await?;
     save(dir, files)?;
     let mut result = json!({"project":dir,"game":game["game"],"check":check});
+    settings.attach_budget(&mut result)?;
     if let Some(layout) = settings.layout()? {
         result["room"] = json!(layout);
     }

@@ -148,9 +148,7 @@ impl Gateway {
         if let Some(routes) = routes {
             sample["managedRoutes"] = json!(routes);
         }
-        if let Some(layout) = self.layout {
-            sample["room"] = json!(layout);
-        }
+        self.describe_layout(&mut sample);
         if let Some(discovery) = &self.discovery {
             sample["peers"] = discovery.peers(self);
         }

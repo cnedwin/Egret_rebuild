@@ -6,7 +6,7 @@ use super::{
     credentials::{self, Claim, Credentials},
     now_seconds,
 };
-use crate::cluster::Allocation;
+use crate::cluster::{Allocation, Cluster};
 pub(super) use crate::seats::{Request, provided};
 
 impl Request {
@@ -22,6 +22,30 @@ impl Request {
 pub(super) struct Admission {
     pub layout: Option<Layout>,
     pub available: bool,
+}
+
+pub(super) fn budget_conflict(layout: Layout, limit: Option<u64>) -> bool {
+    limit.is_some_and(|turns| {
+        crate::seats::full_round_limit(layout.player_count, Some(turns)).is_err()
+    })
+}
+
+// A different turn budget may only relay an existing, leased room. Never
+// supply creation arguments here. The issuing gateway checks the owner route.
+pub(super) async fn leased_room(
+    db: &Cluster,
+    id: &str,
+    layout: Layout,
+) -> Result<Allocation, StatusCode> {
+    let row = db
+        .allocation(id, None)
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    if row.layout != layout || row.owner.is_none() {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(row)
 }
 
 impl Gateway {
@@ -81,23 +105,28 @@ impl Gateway {
         let requested = request.map(|r| r.validate(host)).transpose()?;
         let desired = requested.unwrap_or(host);
         // Validate game-specific limits before either storage mode reserves this ID.
-        let settings = self
-            .hub
-            .settings
-            .with_layout(desired)
-            .map_err(|_| StatusCode::BAD_REQUEST)?;
+        let settings = self.hub.settings.with_layout(desired);
         let actual = if let Some(db) = &self.hub.database {
-            let build = settings.id();
-            let row = db
-                .allocation(id, Some((&build, desired)))
-                .await
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-                .ok_or(StatusCode::CONFLICT)?;
+            let row = match settings {
+                Ok(settings) => db
+                    .allocation(id, Some((&settings.id(), desired)))
+                    .await
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                    .ok_or(StatusCode::CONFLICT)?,
+                Err(_)
+                    if desired.team_count == 0
+                        && budget_conflict(desired, self.explicit_round_limit()) =>
+                {
+                    leased_room(db, id, desired).await?
+                }
+                Err(_) => return Err(StatusCode::BAD_REQUEST),
+            };
             if !self.can_serve(&row) {
                 return Err(StatusCode::CONFLICT);
             }
             row.layout
         } else {
+            settings.map_err(|_| StatusCode::BAD_REQUEST)?;
             let mut rooms = self.rooms.lock().await;
             if rooms.len() >= 4096 && !rooms.contains_key(id) {
                 return Err(StatusCode::TOO_MANY_REQUESTS);

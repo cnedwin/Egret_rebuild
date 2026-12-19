@@ -4,16 +4,19 @@ import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { binary, connect, request } from './support.mjs';
 
 const invoke = promisify(execFile);
-async function fixture(t, args = [], overrides={}) {
+async function fixture(t, args = [], overrides={}, game = 'buzzer') {
   const key = () => randomBytes(32).toString('hex');
   const env = { PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, EGS_SECRET:key(), EGS_ADMIN_KEY:key(),...overrides };
-  const child = spawn(binary, ['fleet','--port','0','--max-nodes','3','--game','buzzer','--players','12', ...args],
+  const child = spawn(binary, ['fleet','--port','0','--max-nodes','3','--game',game,'--players','12', ...args],
     { env, stdio:['ignore','pipe','inherit'] });
   const exit = once(child, 'exit');
   const stop=async () => { if (child.exitCode === null && !child.signalCode) child.kill(); await exit; };
@@ -200,3 +203,122 @@ test('concurrent sampling cannot erase a fresh reservation for an older ID',
     assert.equal(now.availableRooms,0);
     await issue(randomUUID(),503);
 });
+
+async function questFleetArgs(t, mode) {
+  if (mode === 'legacy') return [];
+  const root = mkdtempSync(join(tmpdir(), 'egs-fleet-rounds-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = join(root, 'quest');
+  const design = { title: 'Island', energy: 1, targetScore: 7, palette: 'ocean', strategy: 'greedy',
+    scenes: [{ name: 'Port', moves: [
+      { label: 'Rest', points: 0, energy: 1, next: 0 }, { label: 'Sail', points: 1, energy: 0, next: 0 }
+    ] }] };
+  if (mode === 'explicit') design.turnLimit = 24;
+  if (mode === 'fixed') design.fullRounds = false;
+  await invoke(binary, ['new', project, '--design', JSON.stringify(design), '--players', '12'],
+    { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot } });
+  return ['--project', project];
+}
+
+function questPost(fleet, action, data) {
+  return fetch(fleet.url + '/v1/' + action, {
+    method: 'POST', headers: { authorization: 'Bearer ' + fleet.env.EGS_ADMIN_KEY },
+    body: JSON.stringify(data)
+  });
+}
+
+for (const mode of ['automatic', 'fixed', 'legacy', 'explicit']) {
+  test('Quest fleet rejects four seats in two teams before scheduling in ' + mode + ' mode',
+    { timeout: 30000 }, async t => {
+      const args = await questFleetArgs(t, mode);
+      const fleet = await fixture(t, [...args, '--rooms-per-node', '1'], {}, 'quest');
+      const health = await (await fetch(fleet.url + '/healthz')).json();
+      assert.equal(health.fullRoundLimit, mode === 'explicit' ? 24 : undefined);
+      const roomId = randomUUID(), room = { playerCount: 4, minPlayers: 4, teamCount: 2 };
+      const reject = async () => {
+        for (const action of ['rooms', 'grants']) {
+          const response = await questPost(fleet, action, { roomId, room, ...(action === 'grants' && { seat: 'p1' }) });
+          assert.equal(response.status, 400);
+          assert.equal(await response.text(), '');
+        }
+      };
+      await reject();
+      assert.equal((await fleet.cli('capacity')).reservedRooms, 0);
+      // On a full fleet a request reaching the scheduler would return 503.
+      // The same path would start another node if auto scaling were enabled.
+      await fleet.issue();
+      await fleet.issue(randomUUID(), 503);
+      await reject();
+      const capacity = await fleet.cli('capacity');
+      assert.equal(capacity.reservedRooms, 1);
+      assert.equal(capacity.nodes.length, 1);
+      assert.equal(capacity.desiredNodes, 1);
+    });
+}
+
+test('Quest fleet restores a cold five-seat grant across a turn budget change',
+  { timeout: 45000, skip: !process.env.EGS_TEST_DATABASE_URL && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+    const database = process.env.EGS_TEST_DATABASE_URL;
+    const address = new URL(database);
+    assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+    const args = await questFleetArgs(t, 'explicit');
+    const original = await fixture(t, [], { EGS_DATABASE_URL: database }, 'quest');
+    const roomId = randomUUID(), room = { playerCount: 5, minPlayers: 2, teamCount: 0 };
+    const grant = { roomId, room, seat: 'p5' };
+    const created = await questPost(original, 'rooms', { roomId, room });
+    assert.equal(created.status, 200);
+    const issued = await created.json();
+    const owner = await connect(t, { ...issued, url: original.url }, 'p1');
+    assert.equal(owner.current.view.turnLimit, 12);
+    const old = await questPost(original, 'grants', grant);
+    assert.equal(old.status, 200);
+    const previous = await old.json();
+
+    const next = await fixture(t, args, original.env, 'quest');
+    const exchange = token => fetch(next.url + '/v1/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }
+    });
+    assert.equal((await exchange(previous.grant + 'x')).status, 401);
+    assert.equal((await questPost(next, 'grants', { ...grant, roomId: randomUUID() })).status, 400);
+    assert.equal((await next.cli('capacity')).reservedRooms, 0);
+    const restored = await exchange(previous.grant);
+    assert.equal(restored.status, 200);
+    assert.equal((await questPost(next, 'grants', { roomId, seat: 'p5' })).status, 200);
+    const renewed = await questPost(next, 'grants', grant);
+    assert.equal(renewed.status, 200);
+    const response = await exchange((await renewed.json()).grant);
+    assert.equal(response.status, 200);
+    const { ticket } = await response.json();
+    const guest = await connect(t, { ...issued, url: next.url, tickets: { p5: ticket } }, 'p5');
+    assert.equal(guest.current.matchId, owner.current.matchId);
+    assert.equal(guest.current.view.turnLimit, 12);
+  });
+
+test('Quest fleet checks the turn budget before scheduling even when every node is full',
+  { timeout: 45000 }, async t => {
+    const args = await questFleetArgs(t, 'explicit');
+    const { url, env, cli, issue } = await fixture(t,
+      [...args, '--nodes', '2', '--rooms-per-node', '1'], {}, 'quest');
+    const health = await (await fetch(url + '/healthz')).json();
+    assert.equal(health.fullRoundLimit, 24);
+    const invalid = async (action, roomId) => {
+      const response = await fetch(url + '/v1/' + action, {
+        method: 'POST', headers: { authorization: 'Bearer ' + env.EGS_ADMIN_KEY },
+        body: JSON.stringify({ roomId, room: { playerCount: 5, minPlayers: 2 },
+          ...(action === 'grants' && { seat: 'p1' }) })
+      });
+      assert.equal(response.status, 400);
+      assert.equal(await response.text(), '');
+    };
+    const id = randomUUID();
+    await invalid('rooms', id);
+    await invalid('grants', id);
+    assert.equal((await cli('capacity')).reservedRooms, 0);
+    await issue(id);
+    await issue();
+    assert.equal((await cli('capacity')).reservedRooms, 2);
+    await issue(randomUUID(), 503);
+    await invalid('rooms', randomUUID());
+    await invalid('grants', randomUUID());
+    assert.equal((await cli('capacity')).reservedRooms, 2);
+  });

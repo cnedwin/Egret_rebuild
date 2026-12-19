@@ -294,11 +294,25 @@ impl Pool {
                     continue;
                 }
             };
+            // Pin the admission constraint even across replacement of every
+            // child. A missing field must not relax a running fleet's policy.
+            let limit = if let Some(value) = n.sample.get("fullRoundLimit") {
+                let layout: Layout = serde_json::from_value(n.sample["room"].clone())?;
+                ensure!(n.sample["game"] == "quest" && layout.team_count == 0);
+                let turns = value.as_u64().context("Invalid fullRoundLimit")?;
+                Some(crate::seats::full_round_limit(
+                    layout.player_count,
+                    Some(turns),
+                )?)
+            } else {
+                None
+            };
             if self.build.is_null() {
                 self.build = n.sample["buildHash"].clone();
+                self.full_round_limit = limit;
             }
             ensure!(
-                self.build == n.sample["buildHash"],
+                self.build == n.sample["buildHash"] && self.full_round_limit == limit,
                 "Game build changed. Restart the fleet"
             );
             added.push(n);
@@ -558,6 +572,7 @@ mod tests {
                     last_change: Instant::now(),
                     spare_since: None,
                     build: Value::Null,
+                    full_round_limit: None,
                 },
                 a,
                 b,

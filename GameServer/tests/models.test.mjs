@@ -292,8 +292,14 @@ test('brief retries only bounded validation failures and never passes rejected c
   assert.equal(made.game,'quest');
   assert.deepEqual(made.design,{scenes:1,strategy:'reserve',palette:'ember'});
   assert.match(await readFile(join(dir,'valid','rules','questDesign.ts'),'utf8'),/沙漠集市/);
+  const regenerated = await model(t, (_, res, n) => reply(res, {
+    ...graph, ...(n === 1 ? { fullRounds: false } : n === 2 ? {} : { turnLimit: 15 })
+  }));
+  const five = await cli(['new',join(dir,'five'),'--brief','Play with five','--players','5'],regenerated.env);
+  assert.equal(regenerated.calls.length, 3);
+  assert.deepEqual(five.turnBudget.perSeat, [3, 3, 3, 3, 3]);
   const bad = await model(t,(_,res)=>reply(res,{...graph,turnLimit:0}));
   await assert.rejects(cli(['new',join(dir,'bad'),'--brief','Try again'],bad.env),/Invalid quest/);
   assert.equal(bad.calls.length,3);
-  assert.deepEqual(await readdir(dir),['valid']);
+  assert.deepEqual((await readdir(dir)).sort(),['five','valid']);
 });

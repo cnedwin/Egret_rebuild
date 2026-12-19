@@ -16,7 +16,7 @@ use crate::{
     parties,
     registry::{Auth, Key, Registry},
     saves::Saves,
-    seats::{Layout, Request as RoomRequest, provided},
+    seats::{Layout, Request as RoomRequest, full_round_limit, provided},
     state::{Access, Action},
 };
 use anyhow::{Context, Result, ensure};
@@ -573,6 +573,12 @@ async fn route(
                         if lobby.egs.is_quest() && layout.is_some_and(|r| r.team_count != 0) {
                             return Err(Status::BAD_REQUEST);
                         }
+                        // Check the effective layout before entering the queue,
+                        // allocating a room ID or consuming a request receipt.
+                        if let (Some(room), Some(limit)) = (layout, lobby.egs.full_round_limit()) {
+                            full_round_limit(room.player_count, Some(limit))
+                                .map_err(|_| Status::BAD_REQUEST)?;
+                        }
                         let op = if action == "create" {
                             Action::Create(layout)
                         } else {
@@ -656,10 +662,16 @@ pub async fn run() -> Result<()> {
                 health["room"] == json!(egs.layout()),
                 "Set EGS_LOBBY_PLAYERS for a configurable shared gateway"
             );
+            // An older replica that ignores the limit cannot share this
+            // registry. Preserve the original identity for unrestricted hosts.
+            let scope = match egs.full_round_limit() {
+                Some(limit) => json!({"buildHash":build,"fullRoundLimit":limit}),
+                None => json!(build),
+            };
             let config = (
                 env::var("EGS_LOBBY_NAMESPACE")?,
                 &health["game"],
-                build,
+                scope,
                 egs.layout(),
                 proofs,
                 registry.logins.bindings(),

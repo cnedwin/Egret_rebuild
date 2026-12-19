@@ -88,7 +88,7 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 停止上一次预览。可使用内置冒险模板，也可直接传入 JSON 场景图。冒险支持 2 到 16 人，默认两人，按个人计分（`teamCount: 0`）。
 
 ~~~sh
-node "$adapter" new "$workdir/quest" --template quest --players 12 --min-players 2
+node "$adapter" new "$workdir/quest" --template quest --players 5 --min-players 2
 design='{"title":"Island","targetScore":7,"turnLimit":12,"energy":2,"palette":"ocean","strategy":"greedy","scenes":[{"name":"Port","moves":[{"label":"Sail","energy":-1,"points":2,"next":0},{"label":"Rest","energy":1,"points":1,"next":0}]}]}'
 node "$adapter" new "$workdir/island" --design "$design" --players 3
 node "$adapter" --project "$workdir/island" preview --check
@@ -98,7 +98,26 @@ node "$adapter" --project "$workdir/island" preview --check
 
 `--template`、`--description`、`--design` 和 `--brief` 至多选一项。本地设计最多 4096 个 UTF-8 字节。场景共 1 到 8 个，名称各异，从第 0 幕沿 `next` 必须能到达每一幕。每幕提供 2 到 4 个名称不同的行动，其中至少一个不消耗体力。也可以改用 `--brief '设计一条海岸邮路'` 生成冒险。这需要前述创作模型配置，简报（最多 2048 个 UTF-8 字节）将发送给该服务。所有输入都应避免填写凭据。
 
-用 Wing MCP 时，将 `design` 作为 JSON 对象传给 `wing_egs_create`，嵌套字段约束可从 `tools/list` 查看。也可改用 `template: "quest"` 或 `brief`。用 `wing_egs_inspect` 查看工程，再通过 `wing_egs_plan` 模拟 `{"turnLimit":8,"targetScore":5}` 等变更。回合上限为 2 到 128，目标得分为 1 到 100。使用返回的 `sourceId` 创建副本，在副本中运行 `wing_egs_check`。用其返回的 `recordingId` 调用 `wing_egs_compare`，用新的 `outputId` 调用 `wing_egs_export`。录制和设计文件应保密。
+### 查看每席能行动几次
+
+`--template quest` 新建的官方冒险默认设置 `config.fullRounds: true`，省略 `turnLimit`。上例的五席房间只需两人即可开局，全局共有 15 步。EGS 计算时计入机器人占用的玩家席位，排除观众。重连不会改变预算。有人先达到目标分数时，对局仍会提前结束。
+
+使用 Wing MCP 时，向 `wing_egs_create` 传入 `template: "quest"`、`design` 对象或 `brief`，字段约束见 `tools/list`。在 `--design` 或 MCP 的 `design` 中，`fullRounds` 和 `turnLimit` 都可以省略，均不接受 `null`。命令行 `new` 和 MCP 的 `wing_egs_create`、`wing_egs_inspect`、`wing_egs_plan` 都在结果顶层返回 `turnBudget`。上例的值为 `{"mode":"automatic","turnLimit":15,"perSeat":[3,3,3,3,3]}`。数组从 p1 起按席位排列，表示对局走到上限时每席的行动次数。
+
+| 模式 | 总步数如何确定 |
+| --- | --- |
+| `automatic` | 开启完整轮次并省略总步数时，EGS 从 12 步起，选取第一个能被席位数整除的总步数。 |
+| `explicit` | 开启完整轮次并指定总步数时，数值须在 2 到 128 之间且能被席位数整除。出错时 EGS 保留原输入。 |
+| `fixed` | 设置 `fullRounds: false` 可固定全局总步数，范围为 2 到 128，默认 12。部分席位可能没有行动机会。 |
+| `legacy` | 旧工程缺少 `config.fullRounds` 时沿用原配置。检查不会改写文件。 |
+
+只有请求通过结构校验且 EGS 已知席位数时，Wing MCP 才能提示最近的合法总步数。仅传 `{"turnLimit":129}` 的补丁超出 MCP 上限 128，Wing 在读取房间布局前就会返回 `EGS_INVALID_ARGUMENT`。12 席开启完整轮次时，输入 128 可通过 MCP 结构校验，EGS 会建议 120 步。用命令行创建 12 席冒险时，设计中填写 129 步也会得到 120 步的建议。
+
+要在三席冒险中试玩八步短局，将 `{"fullRounds":false,"turnLimit":8,"targetScore":5}` 作为 `patch` 传给 `wing_egs_plan`，可看到 `perSeat: [3,3,2]`。目标得分范围为 1 到 100。将相同补丁和返回的 `sourceId` 传给 `wing_egs_fork` 创建副本。
+
+对副本运行 `wing_egs_check`。它与 `check`、`preview --check` 一样，使用 `egs inspect` 读取部署包的预算，核对实际席位数和所有玩家、观众视图中的 `view.turnLimit`，包括玩家重连后的视图。旧工程未显式设置 `turnLimit` 时，体检以一号玩家视图中的总步数为准。如果自定义规则的默认值与检查预估不同，体检报告会省略 `turnBudget`。
+
+用返回的 `recordingId` 调用 `wing_egs_compare`，用新的 `outputId` 调用 `wing_egs_export`。录制和设计文件应保密。
 
 ## 试玩《萤火接力》
 

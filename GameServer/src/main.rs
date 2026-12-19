@@ -234,8 +234,8 @@ async fn main() -> Result<()> {
             } else if let Some(prompt) = brief {
                 let mut config = json!({"playerCount":2});
                 room.apply(&mut config);
-                layout::Layout::parse("quest", &config)?;
-                model::compose(&prompt).await?
+                let layout = layout::Layout::parse("quest", &config)?.unwrap_or(layout::LEGACY);
+                model::compose(&prompt, layout.player_count).await?
             } else if let Some(text) = description {
                 model::generate(&text).await?
             } else {

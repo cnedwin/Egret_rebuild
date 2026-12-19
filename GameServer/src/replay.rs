@@ -73,6 +73,10 @@ pub async fn replay(path: &Path, rules: &Rules, comparison: Option<Settings>) ->
     let header: Value = serde_json::from_str(&rows.next().context("No header")??)?;
     ensure!(header["version"] == 1, "Unknown recording version");
     let settings: Settings = serde_json::from_value(header["settings"].clone())?;
+    ensure!(
+        settings.quest_turns_v1 == settings.resolved_quest_budget()?,
+        "Recording has an inconsistent Quest turn budget"
+    );
     let comparing = comparison.is_some();
     let settings = match comparison {
         Some(mut current) => {
@@ -175,10 +179,7 @@ pub async fn simulate(
     let profile = settings.profile()?;
     let (simulation_ms, limit) = match profile.kind {
         Kind::Buzzer => (10, 2000),
-        Kind::Quest => (
-            profile.tick_ms,
-            2 + settings.config["turnLimit"].as_u64().unwrap_or(12).min(128),
-        ),
+        Kind::Quest => (profile.tick_ms, 2 + settings.quest_turns()?),
         Kind::Dribble => (profile.tick_ms, 2000),
         // Two setup inputs, then at most one move per unlit cell.
         Kind::Firefly => (profile.tick_ms, 2 + 48),
