@@ -69,7 +69,7 @@ export async function watchWorkbench(t, page, app) {
     }
   });
 
-  async function click(button, { label, testId, endpoint, opens, timeout = 30_000 }) {
+  async function click(button, { label, testId, endpoint, opens, sameDocument = false, timeout = 30_000 }) {
     const input = [],
       requests = [],
       server = [];
@@ -103,7 +103,7 @@ export async function watchWorkbench(t, page, app) {
       const dialog = opens?.waitFor({ state: 'visible', timeout }).then(() => {
         dialogVisible = elapsed();
       });
-      const gesture = button.click(opens ? { timeout, noWaitAfter: true } : { timeout }).then(() => {
+      const gesture = button.click(opens || sameDocument ? { timeout, noWaitAfter: true } : { timeout }).then(() => {
         acknowledged = elapsed();
       });
       const outcomes = await Promise.allSettled([gesture, reply, dialog]);
