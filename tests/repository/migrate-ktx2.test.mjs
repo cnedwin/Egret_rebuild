@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+// tools/migrate-ktx2.mjs: which pictures of a game move to KTX2, which addresses change, where the ktx2 option goes
+// and what is left to be done by hand. The encoder and the engine copy refresh are replaced by test functions here;
+// tests/content covers the encoder itself.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PNG } from 'pngjs';
+import { describeMigration, migrateKtx2 } from '../../tools/migrate-ktx2.mjs';
+
+const temporary = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-ktx2-migrate-'));
+
+function png(width, height) {
+  const picture = new PNG({ width, height });
+  for (let i = 0; i < picture.data.length; i += 4) picture.data.set([200, 100, 50, i % 8 === 0 ? 128 : 255], i);
+  return PNG.sync.write(picture);
+}
+
+function write(game, file, content) {
+  const full = path.join(game, file);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content);
+}
+
+/** A game with an engine copy record, pictures and code that names them in the ways the tool tells apart. */
+function makeGame() {
+  const game = temporary();
+  write(
+    game,
+    'vendor/egret-copy.json',
+    JSON.stringify({
+      source: { commit: 'unknown' },
+      arguments: { entries: ['@egret/engine', '@egret/engine/play'], agentKit: false }
+    })
+  );
+  for (const name of ['hero', 'tiles', 'title', 'sheet', 'page', 'logo', 'world', 'dusk', 'odd'])
+    write(game, `assets/${name}.png`, png(name === 'odd' ? 10 : 16, name === 'odd' ? 6 : 8));
+  write(game, 'assets/spine/puppet.png', png(8, 8));
+  write(game, 'assets/spine/puppet.atlas', 'puppet.png\nsize: 8,8\n');
+  write(
+    game,
+    'src/main.mjs',
+    [
+      "import { play } from '@egret/engine/play';",
+      "import { loadTexture3D } from '@egret/engine/webgl2/world3d';",
+      "const texture = file => game.browser.loadTexture(new URL('../assets/' + file, import.meta.url).href);",
+      "const markUrl = new URL('../assets/title.png', import.meta.url).href;",
+      'const sound = { play() {} };',
+      'await play({',
+      '  width: 320,',
+      '  setup(game) {',
+      "    game.image(new URL('../assets/hero.png', import.meta.url).href);",
+      "    texture('tiles.png');",
+      '    game.image(markUrl);',
+      "    const names = ['sheet.png'];",
+      '    for (const name of [1, 2]) game.image(`../assets/dusk-${name}.png`);',
+      "    loadTexture3D(new URL('../assets/world.png', import.meta.url).href);",
+      "    game.image(new URL('../assets/odd.png', import.meta.url).href);",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  write(game, 'index.html', '<link rel="icon" href="assets/logo.png"><img src="assets/page.png">\n');
+  write(
+    game,
+    'src/extra.mjs',
+    "import { play } from '@egret/engine/play';\nconst options = {};\nawait play(options);\ngame.image('assets/page.png');\n"
+  );
+  return game;
+}
+
+const encoder =
+  calls =>
+  async ({ width, height, pixels }) => {
+    calls.push({ width, height, pixels: pixels.length });
+    return {
+      bytes: new Uint8Array([1, 2, 3, width, height]),
+      hasAlpha: true,
+      psnr: 41,
+      alphaPsnr: 47,
+      worstBlockPsnr: 33
+    };
+  };
+
+test('MK01 a dry run decides every picture, names what is left by hand and writes nothing', async () => {
+  const game = makeGame();
+  try {
+    const before = fs.readFileSync(path.join(game, 'src/main.mjs'), 'utf8');
+    const calls = [];
+    const report = await migrateKtx2(game, { encode: encoder(calls), vendor: () => assert.fail('no refresh') });
+    const status = Object.fromEntries(report.pictures.map(picture => [picture.path, picture.status]));
+    assert.deepEqual(status, {
+      'assets/dusk.png': 'keep',
+      'assets/hero.png': 'move',
+      'assets/logo.png': 'keep',
+      'assets/odd.png': 'move',
+      'assets/page.png': 'move',
+      'assets/sheet.png': 'manual',
+      'assets/spine/puppet.png': 'keep',
+      'assets/tiles.png': 'move',
+      'assets/title.png': 'move',
+      'assets/world.png': 'keep'
+    });
+    const reasons = Object.fromEntries(
+      report.pictures
+        .filter(picture => picture.reasons.length)
+        .map(picture => [picture.path, picture.reasons[0].reason])
+    );
+    assert.equal(reasons['assets/spine/puppet.png'], 'atlas');
+    assert.equal(reasons['assets/world.png'], 'world3d');
+    assert.equal(reasons['assets/logo.png'], 'page', 'a page alone does not move a picture');
+    assert.equal(reasons['assets/dusk.png'], 'unused', 'dusk-${name}.png names no dusk.png');
+    // A picture whose sides are not multiples of 4 moves: the encoder pads its blocks and the loader shows its size.
+    assert.ok(calls.some(call => call.width === 10 && call.height === 6));
+    assert.deepEqual(
+      report.startup.map(call => [call.file, call.line, call.kind, call.status]),
+      [
+        ['src/extra.mjs', 3, 'play', 'manual'],
+        ['src/main.mjs', 6, 'play', 'add']
+      ]
+    );
+    assert.equal(report.engine.adds[0], '@egret/engine/web/ktx2');
+    assert.equal(fs.readFileSync(path.join(game, 'src/main.mjs'), 'utf8'), before);
+    assert.equal(fs.existsSync(path.join(game, 'assets/hero.ktx2')), false);
+    const text = describeMigration(report).join('\n');
+    assert.match(text, /src\/main\.mjs:12 address not given straight to loadTexture or image/);
+    assert.match(text, /src\/extra\.mjs:3 play\(\) - add the ktx2 option by hand/);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+test('MK02 --write writes each KTX2 beside its PNG, changes the loading addresses and gives play the ktx2 option', async () => {
+  const game = makeGame();
+  try {
+    const refreshed = [];
+    const report = await migrateKtx2(game, {
+      write: true,
+      encode: encoder([]),
+      vendor: (folder, entries, agentKit) => refreshed.push({ folder, entries, agentKit })
+    });
+    for (const name of ['hero', 'tiles', 'title', 'odd', 'page']) {
+      assert.ok(fs.existsSync(path.join(game, `assets/${name}.ktx2`)), name);
+      assert.ok(fs.existsSync(path.join(game, `assets/${name}.png`)), `${name} keeps its PNG`);
+    }
+    assert.equal(fs.existsSync(path.join(game, 'assets/sheet.ktx2')), false, 'a picture left by hand is not written');
+    const main = fs.readFileSync(path.join(game, 'src/main.mjs'), 'utf8');
+    assert.match(main, /game\.image\(new URL\('\.\.\/assets\/hero\.ktx2', import\.meta\.url\)\.href\)/);
+    assert.match(main, /texture\('tiles\.ktx2'\)/);
+    assert.match(main, /new URL\('\.\.\/assets\/title\.ktx2', import\.meta\.url\)/);
+    assert.match(main, /const names = \['sheet\.png'\]/);
+    assert.match(main, /loadTexture3D\(new URL\('\.\.\/assets\/world\.png'/);
+    assert.match(
+      main,
+      /await play\(\{\n {2}ktx2: \{ transcoderUrl: new URL\('\.\.\/vendor\/basis\/basis_transcoder\.js', import\.meta\.url\)\.href, wasmUrl: new URL\('\.\.\/vendor\/basis\/basis_transcoder\.wasm', import\.meta\.url\)\.href \},\n {2}width: 320,/
+    );
+    assert.match(main, /const sound = \{ play\(\) \{\} \};/);
+    const extra = fs.readFileSync(path.join(game, 'src/extra.mjs'), 'utf8');
+    assert.match(extra, /game\.image\('assets\/page\.ktx2'\)/);
+    assert.match(extra, /await play\(options\)/);
+    assert.match(fs.readFileSync(path.join(game, 'index.html'), 'utf8'), /assets\/page\.png/);
+    assert.deepEqual(refreshed, [
+      { folder: game, entries: ['@egret/engine', '@egret/engine/play', '@egret/engine/web/ktx2'], agentKit: false }
+    ]);
+    assert.equal(report.engine.refreshed, true);
+    assert.deepEqual(
+      report.startup.map(call => call.status),
+      ['manual', 'added']
+    );
+    // A second run finds the option and the moved addresses in place.
+    const again = await migrateKtx2(game, { encode: encoder([]), vendor: () => {} });
+    assert.deepEqual(
+      again.startup.map(call => call.status),
+      ['manual', 'present']
+    );
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+test('MK03 --remove-png takes away a moved PNG that no page names, and a quality limit keeps a picture as PNG', async () => {
+  const game = makeGame();
+  try {
+    const encode = async input => ({ ...(await encoder([])(input)), psnr: input.width === 10 ? 20 : 41 });
+    const report = await migrateKtx2(game, { write: true, removePng: true, encode, vendor: () => {} });
+    assert.equal(fs.existsSync(path.join(game, 'assets/hero.png')), false);
+    assert.equal(fs.existsSync(path.join(game, 'assets/page.png')), true, 'the page still shows it');
+    const odd = report.pictures.find(picture => picture.path === 'assets/odd.png');
+    assert.equal(odd.status, 'keep');
+    assert.equal(odd.reasons[0].reason, 'quality');
+    assert.equal(fs.existsSync(path.join(game, 'assets/odd.png')), true);
+    assert.match(fs.readFileSync(path.join(game, 'src/main.mjs'), 'utf8'), /assets\/odd\.png/);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+test('MK04 a folder without an engine copy is read and told how to add the entry; --convert-manual writes its files', async () => {
+  const game = temporary();
+  try {
+    write(game, 'art/a.png', png(8, 8));
+    write(game, 'src/app.mjs', "const all = ['a.png'];\n");
+    const report = await migrateKtx2(game, { write: true, convertManual: true, encode: encoder([]) });
+    assert.equal(report.engine, undefined);
+    assert.equal(report.notes[0].kind, 'no-engine-copy');
+    assert.equal(report.pictures[0].status, 'manual');
+    assert.ok(fs.existsSync(path.join(game, 'art/a.ktx2')));
+    assert.equal(fs.readFileSync(path.join(game, 'src/app.mjs'), 'utf8'), "const all = ['a.png'];\n");
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
