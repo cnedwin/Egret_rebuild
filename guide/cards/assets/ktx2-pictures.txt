@@ -2,7 +2,7 @@
 id: ktx2-pictures
 title: Load KTX2 pictures that stay compressed in GPU memory
 applies: [play, web]
-triggers: ["KTX2", "ktx2", "Basis Universal", "UASTC", "compressed texture", "texture compression", "GPU memory", "压缩纹理", "纹理压缩", "显存不够", "KTX2_INVALID", "KTX2_TRANSCODE_FAILED", "KTX2_TRANSCODER_CLOSED", "migrate ktx2", "迁移到 KTX2"]
+triggers: ["KTX2", "ktx2", "Basis Universal", "UASTC", "compressed texture", "texture compression", "GPU memory", "压缩纹理", "纹理压缩", "显存不够", "KTX2_INVALID", "KTX2_TRANSCODER_REQUIRED", "KTX2_TRANSCODE_FAILED", "KTX2_TRANSCODER_CLOSED", "migrate ktx2", "迁移到 KTX2"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 11, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
@@ -27,11 +27,11 @@ await play({
 });
 ```
 
-`createBrowserGame` takes the same option, and `game.browser.loadTexture` then loads KTX2 too. The file is told by its first bytes. The Worker starts with the first KTX2 load and stops with the game; `ktx2: { transcoder }` lends one the game leaves open. A device without the three formats gets RGBA8 from the same file. Sides need not be multiples of 4.
+`PlayOptions.ktx2`, which `Play3DOptions.ktx2` and `Play3DAttachedOptions.ktx2` share, and `BrowserGameOptions.ktx2` of `createBrowserGame` take a `BrowserKtx2Options`; `game.browser.loadTexture` then loads KTX2 too. The file is told by its first bytes. The Worker starts with the first KTX2 load and stops with the game; `ktx2: { transcoder }` lends one the game leaves open. A device without the three formats gets RGBA8 from the same file. Sides need not be multiples of 4.
 
 Make files with the content build importer `egret.ktx2-uastc`. Move a 7.x game with `node tools/migrate-ktx2.mjs ../Game`, a dry run, then `--write`: it encodes each PNG whose every address reaches `game.image` or `game.browser.loadTexture` and keeps 34 dB, changes those addresses, adds the option and refreshes the engine copy. It names the addresses to change by hand.
 
-`KTX2_INVALID`: not a 2D page of the content build (straight alpha, ETC1S, mipmaps, over 4096 or 8 MiB). `KTX2_TRANSCODE_FAILED`: the Worker could not start or load; check the two addresses and allow `worker-src blob:`. `KTX2_TRANSCODER_CLOSED`: a load after the game closed.
+`KTX2_TRANSCODER_REQUIRED`: a KTX2 file and no `ktx2` option. `KTX2_INVALID`: not a 2D page of the content build (straight alpha, ETC1S, mipmaps, over 4096 or 8 MiB). `KTX2_TRANSCODE_FAILED`: the Worker could not start or load; check the two addresses and allow `worker-src blob:`. `KTX2_TRANSCODER_CLOSED`: a load after the game closed.
 
 **Replay.** Load one KTX2 and its PNG on WebGL2 and WebGPU. Image bytes of the frame should fall to about a quarter, and a 30 by 30 picture keeps `width` and `height` 30. Then on a device with none of the formats the picture still shows.
 

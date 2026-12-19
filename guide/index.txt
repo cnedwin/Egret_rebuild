@@ -29,7 +29,7 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 - [animation](areas/animation.txt) · 1 card · Frame walks from an atlas and markers on a sequence controller.
 - [physics](areas/physics.txt) · 1 card · Weights on rope joints in 2D, cutting them, and bodies that start held.
 - [audio](areas/audio.txt) · 3 cards · Sounds made in code, mixed with cues and a limiter, and the clock of a rhythm game.
-- [assets](areas/assets.txt) · 6 cards · Loading, startup, provenance and KTX2 pictures.
+- [assets](areas/assets.txt) · 7 cards · Loading, startup, provenance and KTX2 pictures.
 - [ship](areas/ship.txt) · 4 cards · A web page, a phone app, a WeChat mini game or Steam.
 - [verify](areas/verify.txt) · 3 cards · Compare builds, test on devices and record engine issues.
 - [errors](areas/errors.txt) · 1 card · An engine error by its code.

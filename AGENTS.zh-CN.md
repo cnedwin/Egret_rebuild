@@ -243,9 +243,11 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 
 ## 2D 页面的 KTX2 图片
 
-可选入口 `@egret/engine/web/ktx2` 导出 `createBasisTranscoder2D`、`createBasisWorkerTranscoder2D`、`decodeKtx2Image2D`、`inspectKtx2Image2D` 和九个擦除类型。具体步骤在 DOM-free 的 `rendering/ktx2Container`、`ktx2Basis`、`ktx2BasisWorker` 和 `ktx2Image2D` 模块中，它们只导入 `@egret/contracts`；浏览器模块另加错误类型、地址解析，以及从 Blob URL 启动经典 Worker，其他入口都不导出这四个工厂。引擎不附带 Basis Universal 代码：应用自己提供官方的 `basis_transcoder.js` 和 `.wasm`，`tools/vendor-game.mjs` 会把它们连同 LICENSE 和 NOTICE 从 `third-party/basis-universal-2.50/` 复制过去；内容构建也从这个目录运行官方编码器。遵循[指南](knowledge-base/Cns/docs/compressed-textures-2d.md)。
+可选入口 `@egret/engine/web/ktx2` 导出 `createBasisTranscoder2D`、`createBasisWorkerTranscoder2D`、`decodeKtx2Image2D`、`inspectKtx2Image2D` 和十一个擦除类型。具体步骤在 DOM-free 的 `rendering/ktx2Container`、`ktx2Basis`、`ktx2BasisWorker` 和 `ktx2Image2D` 模块中，它们只导入 `@egret/contracts`；浏览器模块另加错误类型、地址解析，以及从 Blob URL 启动经典 Worker，其他入口都不导出这四个工厂。浏览器游戏、`play`、kit 和资源清单的加载器通过内部模块 `web/ktx2/ktx2Textures` 使用它，这个模块在第一张 KTX2 图片到来时才导入浏览器模块。引擎不附带 Basis Universal 代码：应用自己提供官方的 `basis_transcoder.js` 和 `.wasm`，`tools/vendor-game.mjs` 会把它们连同 LICENSE 和 NOTICE 从 `third-party/basis-universal-2.50/` 复制过去；内容构建也从这个目录运行官方编码器。遵循[指南](knowledge-base/Cns/docs/compressed-textures-2d.md)。
 
 `tests/rendering/ktx2-basis-worker-unit.test.mjs` 是明确标记的 CPU UNIT，依据构建后 `engine/dist/rendering` 辅助模块的既有许可。它导入 `ktx2BasisWorker.js` 和 `ktx2Basis.js`，用 `new Function` 和 `node:vm` 在自己的作用域里运行 Worker 脚本，其中的 `self`、`importScripts` 和 `fetch` 都是测试自己的对象；再用测试自有的 Worker 和官方模块的结构替身驱动 Worker 池。它不替换任何全局，也不启动真实 Worker。`tests/web/ktx2-images.test.mjs` 用构建后的公开入口和同样的替身。两者都不能证明浏览器 Worker、官方模块或 GPU 的行为；内容构建的测试在 Node 里加载官方文件，浏览器行为需要独立证据。
+
+`tests/web/ktx2-loading.test.mjs` 和 `tests/resources/manifest-ktx2-content.test.mjs` 使用构建后的引擎公开入口。它们可以在单个用例内，以全局名称 `window`、`document` 和 `ImageBitmap` 定义测试自己的替身，前者还可以定义 `Worker`、`requestAnimationFrame` 和 `cancelAnimationFrame`，并在用例结束后放回每个原有的属性描述，原来没有的就删除；不拦截任何原生原型。清单测试从本地 HTTP 服务器向 Node 的 `fetch` 提供内容构建生成的文件，并在核对它记录的摘要后，通过 `node:vm` 运行 `third-party/basis-universal-2.50/` 中的官方转码器。两者说明的是加载器如何处理给它的字节、选项和转码器，不能证明浏览器的解码器、Worker 或 GPU 的行为。
 
 ## 已授权 Android 开发会话
 

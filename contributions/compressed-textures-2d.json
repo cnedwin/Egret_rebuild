@@ -87,6 +87,10 @@
       "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "guide/cards/assets/ktx2-loaders.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "changes/compressed-textures-2d.json",
       "originRole": "First-party bilingual changelog entry for compressed 2D textures and the KTX2 entry; independently authored with AI assistance; Apache-2.0."
     }

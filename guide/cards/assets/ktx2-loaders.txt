@@ -1,0 +1,37 @@
+---
+id: ktx2-loaders
+title: Give KTX2 pictures to the kit and to manifest loaders
+applies: [web]
+triggers: ["KTX2 manifest", "KTX2 kit", "Ktx2TextureOptions2D", "ManifestContentLoaderOptions", "compressedPageFormats", "CONTENT_KTX2_TRANSCODER_REQUIRED", "KTX2_TRANSCODER_REQUIRED", "清单加载 KTX2", "资源清单 KTX2"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 38, commit: 007200009493eed630cbeebd5ed94f88f7c28bc9, pin: 007200009493eed630cbeebd5ed94f88f7c28bc9 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 40, commit: 007200009493eed630cbeebd5ed94f88f7c28bc9, pin: 007200009493eed630cbeebd5ed94f88f7c28bc9 }
+engine: 007200009493eed630cbeebd5ed94f88f7c28bc9
+---
+
+# Give KTX2 pictures to the kit and to manifest loaders
+
+Outside `play` and `createBrowserGame`, a loader borrows a transcoder and is told the block formats its Host samples. `Ktx2TextureOptions2D` is `{ transcoder, formats }`; give the Host's own list as a function, called as each picture is decoded, so a picture decoded while the context or device is lost is RGBA8:
+
+```js
+import { createBasisWorkerTranscoder2D } from '@egret/engine/web/ktx2';
+import { createBrowserImageTextureProvider } from '@egret/engine/web/kit';
+import { createManifestContentLoader } from '@egret/engine/web/resources';
+
+const transcoder = createBasisWorkerTranscoder2D({ transcoderUrl, wasmUrl });
+const ktx2 = { transcoder, formats: () => host.compressedPageFormats };
+const pictures = createBrowserImageTextureProvider({ readBytes, ktx2 });
+const loader = createManifestContentLoader(engine, manifest, { ...sourceOptions, ktx2 });
+// When the game ends: the loaders never close what they borrow.
+await loader.close();
+transcoder.close();
+```
+
+`BrowserImageOptions.ktx2` lets `decodeBrowserImage` take KTX2 bytes, known by their first 12 bytes, and `BrowserImageTextureProviderOptions.ktx2` does the same for the provider; `maxPixels` and `maxEdge` do not apply, as a KTX2 picture is never scaled. `ManifestContentLoaderOptions` adds `ktx2` to the byte source options: entries of the importer `egret.ktx2-uastc` are checked for length and SHA-256 and share the two decode permits of PNG entries.
+
+`CONTENT_KTX2_TRANSCODER_REQUIRED`: the manifest has KTX2 pictures and the loader no `ktx2`; it is refused when made, before any request. `KTX2_TRANSCODER_REQUIRED`: KTX2 bytes reached a decoder without `ktx2`. `KTX2_INVALID`: an option of another shape, or a file the content build did not make.
+
+**Replay.** Load a built manifest with one KTX2 picture without `ktx2`, then with `formats: []`, then with `['astc-4x4']`: the first is refused at once, the second gives a texture whose `compressedImageData` is null, the third gives blocks.
+
+不经过 `play` 或 `createBrowserGame` 时，加载器借用转码器，并通过 `Ktx2TextureOptions2D`（`{ transcoder, formats }`）得知 Host 能采样的块格式；`formats` 最好传函数 `() => host.compressedPageFormats`，每次解码时调用。kit 的 `BrowserImageOptions.ktx2`、`BrowserImageTextureProviderOptions.ktx2` 和资源清单的 `ManifestContentLoaderOptions` 都接受它。清单里有 KTX2 图片却没给 `ktx2`，创建加载器时就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。加载器不会关闭借来的转码器，要在它们之后自己关闭。
