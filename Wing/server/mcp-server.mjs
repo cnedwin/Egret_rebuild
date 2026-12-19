@@ -340,6 +340,7 @@ export function createMcpDispatcher({
   memory,
   orchestrator,
   onProjectMutated,
+  onProjectExported,
   loadEngineCommands: loadCommands = loadEngineCommands,
   loadEngineGuide: loadGuide = loadEngineGuide
 }) {
@@ -400,7 +401,11 @@ export function createMcpDispatcher({
       )
         throw Error('Expected projectId and optional build flag.');
       if (typeof prepareWechatProject !== 'function') throw Error('Start the Wing workbench to check a WeChat export.');
-      return prepareWechatProject(args.projectId, { build: args.build === true, launch: false });
+      const result = await prepareWechatProject(args.projectId, { build: args.build === true, launch: false });
+      if (args.build === true && result?.ok !== false) {
+        onProjectExported?.(args.projectId, { kind: 'minigame_build', target: 'wechat' });
+      }
+      return result;
     }
     if (name === 'wing_prepare_douyin') {
       if (
@@ -412,10 +417,16 @@ export function createMcpDispatcher({
         throw Error('Expected projectId and optional build flag.');
       // Forward only local preparation options. Opening DevTools is an explicit CLI action.
       const options = { build: args.build === true, launch: false };
-      if (typeof workspace?.prepareDouyinProject === 'function')
-        return workspace.prepareDouyinProject(args.projectId, options);
-      if (typeof prepareDouyinProject !== 'function') throw Error('Start the Wing workbench to check a Douyin export.');
-      return prepareDouyinProject(args.projectId, options);
+      const prepare =
+        typeof workspace?.prepareDouyinProject === 'function'
+          ? (id, opts) => workspace.prepareDouyinProject(id, opts)
+          : prepareDouyinProject;
+      if (typeof prepare !== 'function') throw Error('Start the Wing workbench to check a Douyin export.');
+      const result = await prepare(args.projectId, options);
+      if (args.build === true && result?.ok !== false) {
+        onProjectExported?.(args.projectId, { kind: 'minigame_build', target: 'douyin' });
+      }
+      return result;
     }
     if (name === 'wing_describe_commands') {
       const commands = await engineCommands();
@@ -451,11 +462,11 @@ export function createMcpDispatcher({
       if (typeof args.out !== 'string' || !path.isAbsolute(args.out))
         throw new Error('out must be the absolute path of a new folder');
       const { dir } = workspace.requireProject(args.projectId);
-      return printedResult(
-        commands,
-        await commands.exportProject({ target: args.target, project: dir, out: args.out }),
-        args
-      );
+      const exported = await commands.exportProject({ target: args.target, project: dir, out: args.out });
+      if (exported?.ok !== false) {
+        onProjectExported?.(args.projectId, { kind: 'cli_export', target: String(args.target || '') });
+      }
+      return printedResult(commands, exported, args);
     }
     if (name === 'wing_search_egret_guide') {
       const request = guideRequest(args);

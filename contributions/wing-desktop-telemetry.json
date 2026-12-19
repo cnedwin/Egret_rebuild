@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "en": "Wing/docs/TELEMETRY_SERVER.md",
+      "zh": "Wing/docs/TELEMETRY_SERVER.zh-CN.md"
+    }
+  ],
+  "files": [
+    {
+      "criticalComment": true,
+      "path": "Wing/server/desktop-telemetry.mjs",
+      "originRole": "First-party Egret Wing desktop telemetry client for project creation and export events. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "Wing/scripts/official-telemetry-server.mjs",
+      "originRole": "First-party zero-dependency telemetry receiver and per-user attribution reporter for egret.com. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/scripts/deploy-official-telemetry.sh",
+      "originRole": "First-party Linux systemd deployment script for the egret.com Wing telemetry receiver. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "Wing/tests/desktop-telemetry.test.mjs",
+      "originRole": "First-party end-to-end tests for Wing desktop telemetry, OS/IP collection and per-user attribution. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/docs/TELEMETRY_SERVER.md",
+      "originRole": "First-party English deployment guide for the egret.com Wing desktop telemetry receiver. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/docs/TELEMETRY_SERVER.zh-CN.md",
+      "originRole": "First-party Chinese deployment guide for the egret.com Wing desktop telemetry receiver. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
