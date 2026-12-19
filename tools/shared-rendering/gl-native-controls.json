@@ -27,12 +27,12 @@
     "implementation": "Omit the source sRGB decode in the premultiplied page table while retaining source alpha, encoding, cap and all other channel operations.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 9764,
-      "sha256": "08151168dc00eb51a08fdfee8e4fee22806fe28be454d479d631df84b1e4332d"
+      "bytes": 10518,
+      "sha256": "bfe0f5e1037f7cdbd9e0b1f2e284491d1c8789b10a0991d64536701f49601203"
     },
     "changed": {
-      "bytes": 9748,
-      "sha256": "34c67f64a8f8a1d69c61031a84d8498c5bb07eec3d95a66f9baaba7645c2cb65"
+      "bytes": 10502,
+      "sha256": "ed8efa63eb1a07d4d4b2f485aa83aff47211bd528d6fdd8e1752bc68b943b11c"
     }
   },
   {
@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "bytes": 126329,
-      "sha256": "e63a2e215f2224a0e45bac449214fa019c631209721432909f980c7f77cc8281"
+      "bytes": 129948,
+      "sha256": "19f338f06e8ccc080a9145fff9e914870b7c0c3225c9fbbef68a43e234b11391"
     },
     "changed": {
-      "bytes": 126308,
-      "sha256": "5469e60f41e858663ee514c50d3f99ec3162f6774e55b6f7735783165b656e40"
+      "bytes": 129927,
+      "sha256": "45e33971fea8d39e57d4cc10fcae3a57934e33fe3f1b22b3203ae3ce68f2ff53"
     }
   },
   {
