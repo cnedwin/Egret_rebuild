@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // tools/migrate-ktx2.mjs: which pictures of a game move to KTX2, which addresses change, where the ktx2 option goes
-// and what is left to be done by hand. The encoder and the engine copy refresh are replaced by test functions here;
-// tests/content covers the encoder itself.
+// and what is left to be done by hand. The encoder and the engine copy refresh are replaced by test functions in the
+// first cases; tests/content covers the encoder itself. The last case runs the content build's encoder and reads what
+// it wrote through the public KTX2 entry with the reviewed Basis Universal transcoder, which the test loads itself.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
+import { copyImageData2DPixels, isCompressedImageData2D, isImageData2D } from '@egret/engine';
+import { createBasisTranscoder2D, decodeKtx2Image2D, inspectKtx2Image2D } from '@egret/engine/web/ktx2';
 import { describeMigration, migrateKtx2 } from '../../tools/migrate-ktx2.mjs';
 
 const temporary = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-ktx2-migrate-'));
@@ -210,6 +216,68 @@ test('MK04 a folder without an engine copy is read and told how to add the entry
     assert.ok(fs.existsSync(path.join(game, 'art/a.ktx2')));
     assert.equal(fs.readFileSync(path.join(game, 'src/app.mjs'), 'utf8'), "const all = ['a.png'];\n");
   } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+/** The reviewed Basis Universal transcoder, loaded and initialized as a page loads it, outside the code under test. */
+async function officialTranscoder() {
+  const file = fileURLToPath(new URL('../../third-party/basis-universal-2.50/basis_transcoder.js', import.meta.url)),
+    body = vm.compileFunction(
+      fs.readFileSync(file, 'utf8'),
+      ['exports', 'require', 'module', '__filename', '__dirname'],
+      {
+        filename: file
+      }
+    ),
+    module = { exports: {} };
+  body(module.exports, createRequire(file), module, file, path.dirname(file));
+  const basis = await module.exports({
+    wasmBinary: fs.readFileSync(file.replace(/\.js$/, '.wasm')),
+    print() {},
+    printErr() {}
+  });
+  basis.initializeBasis();
+  return basis;
+}
+
+test('MK05 the files --write makes with the content build encoder are 2D pages the engine decodes at their own size', async () => {
+  const game = makeGame();
+  const transcoder = createBasisTranscoder2D(await officialTranscoder());
+  try {
+    const report = await migrateKtx2(game, { write: true, vendor: () => {} });
+    const moved = report.pictures.filter(picture => picture.status === 'move').map(picture => picture.path);
+    assert.deepEqual(moved.sort(), [
+      'assets/hero.png',
+      'assets/odd.png',
+      'assets/page.png',
+      'assets/tiles.png',
+      'assets/title.png'
+    ]);
+    for (const picture of moved) {
+      const bytes = new Uint8Array(fs.readFileSync(path.join(game, picture.replace(/\.png$/, '.ktx2'))));
+      const size = picture === 'assets/odd.png' ? [10, 6] : [16, 8];
+      assert.deepEqual(inspectKtx2Image2D(bytes), { width: size[0], height: size[1], hasAlpha: true }, picture);
+      // The blocks cover the picture rounded up to whole blocks, and the picture keeps its own size.
+      const blocks = await decodeKtx2Image2D(bytes, { transcoder, formats: ['astc-4x4'] });
+      assert.ok(isCompressedImageData2D(blocks.image), picture);
+      assert.deepEqual(
+        [blocks.width, blocks.height, blocks.image.width, blocks.image.height, blocks.image.format],
+        [...size, Math.ceil(size[0] / 4) * 4, Math.ceil(size[1] / 4) * 4, 'astc-4x4'],
+        picture
+      );
+      // Without a block format the picture comes back as straight RGBA close to the PNG it was made from.
+      const rgba = await decodeKtx2Image2D(bytes, { transcoder, formats: [] });
+      assert.ok(isImageData2D(rgba.image), picture);
+      assert.deepEqual([rgba.image.width, rgba.image.height], size, picture);
+      const source = PNG.sync.read(fs.readFileSync(path.join(game, picture))).data,
+        decoded = copyImageData2DPixels(rgba.image);
+      let worst = 0;
+      for (let at = 0; at < source.length; at++) worst = Math.max(worst, Math.abs(source[at] - decoded[at]));
+      assert.ok(worst <= 8, picture + ' differs by ' + worst);
+    }
+  } finally {
+    transcoder.close();
     fs.rmSync(game, { recursive: true, force: true });
   }
 });
