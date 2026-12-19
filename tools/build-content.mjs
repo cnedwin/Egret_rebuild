@@ -158,16 +158,20 @@ export async function runContentCLI(values) {
       checked(serializeProjectSnapshot(projectStore.getSnapshot()), 'SNAPSHOT')
     );
   exclusive(options.root, options.receipt, JSON.stringify(report, null, 2) + '\n');
+  // The receipt holds the KTX2 report; its warnings are also given here, for whoever runs the build.
+  const warnings = (result.receipt?.ktx2?.warnings ?? []).map(warning => warning.message);
   return {
     status: result.status,
     exitCode: result.status === 'adopted' ? 0 : 1,
     generationId: result.generationId,
-    receiptPath: options.receipt
+    receiptPath: options.receipt,
+    ...(warnings.length ? { warnings } : {})
   };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const result = await runContentCLI(process.argv.slice(2));
+    for (const warning of result.warnings ?? []) process.stderr.write('warning: ' + warning + '\n');
     process.stdout.write(JSON.stringify(result) + '\n');
     process.exitCode = result.exitCode;
   } catch (error) {

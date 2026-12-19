@@ -163,6 +163,16 @@ function producerValue(value: JsonValue | undefined): JsonObject {
   return p;
 }
 const SPINE_CORE = '4.3.13';
+// The one encoder of KTX2 images: Basis Universal 2.50 by the digest of its encoder module, UASTC quality 100 at effort
+// level 2, and Zstd level 6. A recipe gives `{}`, and the plan records this encoder in the entry's options, so the
+// entry's build key follows the encoder and no other key does.
+const KTX2_UASTC_ENCODER: JsonObject = {
+  basisUniversalVersion: '2.50',
+  encoderWasmSha256: '48d4e39ccaa1e290a17d00c13b353a728227bb439108d5e6c944fe6ab80552db',
+  uastcQuality: 100,
+  uastcEffortLevel: 2,
+  zstdLevel: 6
+};
 function reserved(options: JsonObject, producer: JsonObject, format: string, kind: string): JsonObject {
   return {
     recipeSchemaVersion: 1,
@@ -191,6 +201,16 @@ function profile(
     return { kind: 'font', options };
   }
   if (i.id === 'egret.png' && format === 'png/1') return { kind: 'image', options: object(settings, []) };
+  // A KTX2 image: the same PNG source, encoded as UASTC 4x4. A recipe may also spell the encoder out, as a plan does.
+  if (i.id === 'egret.ktx2-uastc' && format === 'ktx2-uastc/1') {
+    const given =
+      settings && typeof settings === 'object' && !Array.isArray(settings) && Object.keys(settings).length === 0
+        ? KTX2_UASTC_ENCODER
+        : object(settings, Object.keys(KTX2_UASTC_ENCODER));
+    if (!same(given, KTX2_UASTC_ENCODER))
+      fail('A KTX2 image is encoded by Basis Universal 2.50 at UASTC quality 100: give {} or that exact encoder.');
+    return { kind: 'image', options: { ...KTX2_UASTC_ENCODER } };
+  }
   if (i.id === 'egret.sequence' && format === 'egret.sequence/1')
     return { kind: 'sequence', options: object(settings, []) };
   if (i.id === 'egret.atlas-pages' && format === 'egret.atlas-pages/1')
@@ -425,7 +445,10 @@ function bind(
       fail('Output resource or build key does not match the shared evaluated plan.');
     const wanted =
       e.resourceKind === 'image'
-        ? { primary: 'image/png', rgba: 'application/octet-stream' }
+        ? {
+            primary: e.importer.id === 'egret.ktx2-uastc' ? 'image/ktx2' : 'image/png',
+            rgba: 'application/octet-stream'
+          }
         : e.resourceKind === 'font'
           ? { primary: (e.settings.options as JsonObject).flavor === 'truetype' ? 'font/ttf' : 'font/otf' }
           : e.resourceKind === 'spine-atlas'

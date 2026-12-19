@@ -404,6 +404,59 @@ test('reviewed optional paragraph legal originals register once and cannot be re
   }
 });
 
+test('the reviewed Basis Universal 2.50 release registers file for file and cannot be rehashed', () => {
+  const f = fixture();
+  try {
+    const release = [
+      new URL('../../third-party/basis-universal-2.50/LICENSE', import.meta.url),
+      new URL('../../third-party/basis-universal-2.50/NOTICE', import.meta.url),
+      new URL('../../third-party/basis-universal-2.50/basis_encoder.js', import.meta.url),
+      new URL('../../third-party/basis-universal-2.50/basis_encoder.wasm', import.meta.url),
+      new URL('../../third-party/basis-universal-2.50/basis_transcoder.js', import.meta.url),
+      new URL('../../third-party/basis-universal-2.50/basis_transcoder.wasm', import.meta.url)
+    ];
+    const rows = release.map(url => {
+      const file = 'third-party/basis-universal-2.50/' + path.basename(fileURLToPath(url)),
+        bytes = fs.readFileSync(url);
+      f.put(file, bytes);
+      return {
+        path: file,
+        bytes: bytes.length,
+        sha256: hash(bytes),
+        originRole: 'Unmodified upstream Basis Universal v2_50 file; Apache-2.0.'
+      };
+    });
+    const declaration = { schemaVersion: 1, files: [], documents: [], frozenInputs: rows };
+    f.put('contributions/basis-universal.json', JSON.stringify(declaration));
+    const plan = planMetadata(f.root, { base: f.base });
+    writeMetadata(f.root, plan);
+    checkIntegrated(f.root, planMetadata(f.root, { base: f.base }));
+    const recorded = JSON.parse(plan.outputs['source-origin.json']).files;
+    assert.deepEqual(
+      rows.map(row => recorded.find(x => x.path === row.path)),
+      rows
+    );
+    // A rebuilt module is another file, whatever the declaration says of it.
+    const wasm = rows[3],
+      rebuilt = Buffer.concat([fs.readFileSync(release[3]), Buffer.from('rebuilt')]);
+    f.put(wasm.path, rebuilt);
+    wasm.bytes = rebuilt.length;
+    wasm.sha256 = hash(rebuilt);
+    f.put('contributions/basis-universal.json', JSON.stringify(declaration));
+    assert.throws(() => planMetadata(f.root, { base: f.base }), /Reviewed paragraph legal identity differs/);
+    // Only the six reviewed paths are admitted from the release folder.
+    const extra = { ...rows[0], path: 'third-party/basis-universal-2.50/README.md' };
+    f.put(extra.path, fs.readFileSync(release[0]));
+    f.put(
+      'contributions/basis-universal.json',
+      JSON.stringify({ schemaVersion: 1, files: [], documents: [], frozenInputs: [extra] })
+    );
+    assert.throws(() => planMetadata(f.root, { base: f.base }), /Invalid frozen compiler or reviewed license path/);
+  } finally {
+    f.close();
+  }
+});
+
 // Ledgers are refreshed after merges. The cases below build that history with real commits.
 const commit = (f, message) => {
   f.git('add', '.');
