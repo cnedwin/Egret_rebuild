@@ -21,7 +21,7 @@ function publicHttps(value, field) {
     u.password ||
     isIP(u.hostname) ||
     !u.hostname.includes('.') ||
-    !u.hostname.split('.').every((part) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part)) ||
+    !u.hostname.split('.').every(part => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part)) ||
     /\.(?:local|internal|localhost|invalid|test|lan|home|example)$/i.test(u.hostname)
   ) {
     throw new Error(field + '请使用公开的 HTTPS 域名，不能包含账号、密钥、查询参数或本机地址');

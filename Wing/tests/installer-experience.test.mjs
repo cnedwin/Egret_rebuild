@@ -128,6 +128,21 @@ test('the Windows installer handles silent install, repair, unrelated folders an
     $assembly = [Reflection.Assembly]::LoadFile($env:TEST_WING_SETUP)
     $activate = $assembly.GetType("EgretWingInstaller.InstallerCore").GetMethod("Activate",[Reflection.BindingFlags]"NonPublic,Static")
     $folder = $env:TEST_WING_DIR
+    # Hold a file without delete sharing, as a scanner can do just after extraction.
+    Add-Type -TypeDefinition @'
+using System.IO;
+using System.Threading;
+public static class TemporaryReader {
+    public static void Hold(string file) {
+        var stream = File.Open(file, FileMode.Create, FileAccess.Write, FileShare.Read);
+        ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(180); stream.Dispose(); });
+    }
+}
+'@
+    [IO.Directory]::CreateDirectory("$folder.prepared") | Out-Null
+    [TemporaryReader]::Hold((Join-Path "$folder.prepared" 'held'))
+    $activate.Invoke($null,@("$folder.prepared","$folder.ready",$null))
+    if (!(Test-Path -LiteralPath (Join-Path "$folder.ready" 'held'))) {exit 3}
     try { $activate.Invoke($null,@("$folder.absent",$folder,"$folder.saved"));exit 2 }
     catch { if ($_.Exception.GetBaseException() -isnot [IO.DirectoryNotFoundException]) {throw} }
     exit 0

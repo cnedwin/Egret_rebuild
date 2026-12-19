@@ -100,8 +100,13 @@ export function ReleasePanel({
 
   useEffect(() => {
     if (!state || !onOnline) return;
-    onOnline(!state.release.egs?.enabled ? 'off' :
-      state.problems.some(row => row.text.includes('配置 EGS')) ? 'missing' : 'configured');
+    onOnline(
+      !state.release.egs?.enabled
+        ? 'off'
+        : state.problems.some(row => row.text.includes('配置 EGS'))
+          ? 'missing'
+          : 'configured'
+    );
   }, [state, onOnline]);
 
   async function importPlayers(file: File) {
@@ -240,39 +245,74 @@ export function ReleasePanel({
       </div>
       <div className="egs-form" data-testid="egs-form">
         <label className="egs-choice">
-          <input type="checkbox" data-testid="release-egs-enabled"
-            disabled={draft.egsRequired} checked={draft.egs?.enabled === true}
-            onChange={e => setDraft({ ...draft, egs: {
-              gateway: '', lobby: '', sessionPath: '/v1/session', socketPath: '/v1/socket',
-              ...draft.egs, enabled: e.target.checked
-            } })} />
+          <input
+            type="checkbox"
+            data-testid="release-egs-enabled"
+            disabled={draft.egsRequired}
+            checked={draft.egs?.enabled === true}
+            onChange={e =>
+              setDraft({
+                ...draft,
+                egs: {
+                  gateway: '',
+                  lobby: '',
+                  sessionPath: '/v1/session',
+                  socketPath: '/v1/socket',
+                  ...draft.egs,
+                  enabled: e.target.checked
+                }
+              })
+            }
+          />
           联机服务 · EGS{draft.egsRequired ? '（此项目必填）' : ''}
         </label>
-        {draft.egs?.enabled && <>
-          <small>填写玩家可以访问的正式地址。请将对局接口代理到游戏同源域名，启用 HTTPS 和 WebSocket。不要填写密钥、令牌或内网地址。</small>
-          {([
-            ['gateway', '对局服务器 · HTTPS 域名，可带端口', 'https://play.example.com'],
-            ['lobby', '登录与大厅 · HTTPS 地址', 'https://play.example.com/lobby'],
-            ['sessionPath', '换票接口 · HTTPS', '/v1/session'],
-            ['socketPath', '实时通信接口 · WSS', '/v1/socket']
-          ] as const).map(([key, label, placeholder]) => (
-            <Field key={key} label={label}>
-              <input style={inputStyle} data-testid={'release-egs-' + key} autoComplete="off"
-                required maxLength={400} spellCheck={false} placeholder={placeholder} value={draft.egs![key]}
-                onChange={e => {
-                  const value = e.target.value;
-                  const egs = { ...draft.egs!, [key]: value };
-                  if (key === 'gateway' && (!egs.lobby || egs.lobby === draft.egs!.gateway.replace(/\/$/, '') + '/lobby'))
-                    egs.lobby = value ? value.replace(/\/$/, '') + '/lobby' : '';
-                  setDraft({ ...draft, egs });
-                }} />
-            </Field>
-          ))}
-          {draft.egs.gateway.startsWith('https://') && <small>
-            通信地址 {draft.egs.gateway.replace(/^https:/, 'wss:').replace(/\/$/, '') + draft.egs.socketPath}
-          </small>}
-          <small>保存后在导出游戏的 wing.egs 读取地址。上线前需部署大厅与对局服务，游戏代码负责登录和加入房间。</small>
-        </>}
+        {draft.egs?.enabled && (
+          <>
+            <small>
+              填写玩家可以访问的正式地址。请将对局接口代理到游戏同源域名，启用 HTTPS 和
+              WebSocket。不要填写密钥、令牌或内网地址。
+            </small>
+            {(
+              [
+                ['gateway', '对局服务器 · HTTPS 域名，可带端口', 'https://play.example.com'],
+                ['lobby', '登录与大厅 · HTTPS 地址', 'https://play.example.com/lobby'],
+                ['sessionPath', '换票接口 · HTTPS', '/v1/session'],
+                ['socketPath', '实时通信接口 · WSS', '/v1/socket']
+              ] as const
+            ).map(([key, label, placeholder]) => (
+              <Field key={key} label={label}>
+                <input
+                  style={inputStyle}
+                  data-testid={'release-egs-' + key}
+                  autoComplete="off"
+                  required
+                  maxLength={400}
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  value={draft.egs![key]}
+                  onChange={e => {
+                    const value = e.target.value;
+                    const egs = { ...draft.egs!, [key]: value };
+                    if (
+                      key === 'gateway' &&
+                      (!egs.lobby || egs.lobby === draft.egs!.gateway.replace(/\/$/, '') + '/lobby')
+                    )
+                      egs.lobby = value ? value.replace(/\/$/, '') + '/lobby' : '';
+                    setDraft({ ...draft, egs });
+                  }}
+                />
+              </Field>
+            ))}
+            {draft.egs.gateway.startsWith('https://') && (
+              <small>
+                通信地址 {draft.egs.gateway.replace(/^https:/, 'wss:').replace(/\/$/, '') + draft.egs.socketPath}
+              </small>
+            )}
+            <small>
+              网页和小游戏可通过 wing.egs 读取地址。上线前请部署大厅与对局服务。原生导出和离线应用暂不支持 EGS。
+            </small>
+          </>
+        )}
       </div>
       <div style={grid}>
         <Field label="一句话简介（中文）">

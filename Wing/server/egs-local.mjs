@@ -58,7 +58,7 @@ async function launch(host, env, signal, origin) {
     if (child.exitCode === null && !child.signalCode) child.kill();
   };
   process.once('exit', terminate);
-  const closed = new Promise((resolve) =>
+  const closed = new Promise(resolve =>
     child.once('close', () => {
       process.off('exit', terminate);
       resolve();
@@ -185,7 +185,7 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
       update: update ? available : undefined,
       lookup,
       signal,
-      report: (label) => {
+      report: label => {
         phase = label;
       }
     });
@@ -213,7 +213,7 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
       controller = new AbortController();
       const { signal } = controller;
       pending = connect(update, origin, signal)
-        .catch((reason) => {
+        .catch(reason => {
           if (signal.aborted) return;
           phase = running ? 'ready' : 'error';
           error =

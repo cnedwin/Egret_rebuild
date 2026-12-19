@@ -175,7 +175,9 @@ export default function App() {
   const [safeGuideVisible, setSafeGuideVisible] = useState<boolean>(false);
   const [egsRelease, setEgsRelease] = useState<'off' | 'missing' | 'configured'>('off');
   const releaseDrawer = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { setEgsRelease('off'); }, [activeId, publishModal]);
+  useEffect(() => {
+    setEgsRelease('off');
+  }, [activeId, publishModal]);
   const [releaseSaved, setReleaseSaved] = useState(0);
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
   // What the stage shows besides the game, so that a stage the check reloads comes back paused or guided as it was.
@@ -264,7 +266,9 @@ export default function App() {
     ...(sparkIs3d ? { animation: 'auto' as const } : {}),
     ...(online ? { egs: true } : {})
   };
-  useEffect(() => { if (!newSparkModal) setOnlineChoice(undefined); }, [newSparkModal]);
+  useEffect(() => {
+    if (!newSparkModal) setOnlineChoice(undefined);
+  }, [newSparkModal]);
   const animationHint = useMemo(() => {
     if (sparkIs3d) return '3D 角色优先使用 GLB / glTF 模型自带的动作。静态模型需要另做动画。';
     const picked = sparkChoices.animation;
@@ -3654,8 +3658,16 @@ export default function App() {
 
             {moreMenuOpen && (
               <div className="popover-menu" role="menu">
-                <button type="button" role="menuitem" className="popover-item" data-testid="open-egs"
-                  onClick={() => { setMoreMenuOpen(false); egs.open(); }}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="popover-item"
+                  data-testid="open-egs"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    egs.open();
+                  }}
+                >
                   联机服务{egs.state.phase === 'ready' ? ' · 已连接' : ''}
                 </button>
                 <button
@@ -6340,8 +6352,12 @@ export default function App() {
                         onChange={e => setNewSparkBrief(e.target.value)}
                       />
                       <label className="egs-choice">
-                        <input type="checkbox" data-testid="spark-egs" checked={online}
-                          onChange={e => setOnlineChoice(e.target.checked)} />
+                        <input
+                          type="checkbox"
+                          data-testid="spark-egs"
+                          checked={online}
+                          onChange={e => setOnlineChoice(e.target.checked)}
+                        />
                         联机游戏 · EGS
                         {online && <small>创建时自动查找并准备本机服务</small>}
                       </label>
@@ -7939,16 +7955,24 @@ export default function App() {
             {egsRelease !== 'off' && (
               <div className="egs-form" data-testid="egs-publish-status">
                 <strong>{egsRelease === 'missing' ? '发布前请配置 EGS 联机服务' : '已配置 EGS 联机地址'}</strong>
-                <small>{egsRelease === 'missing'
-                  ? '正式包不能连接本机试玩房间。请填写玩家能访问的服务器域名、登录地址和通信接口。'
-                  : '已检查地址格式。请在目标平台确认域名白名单，用实际账号验证登录和对局。'}</small>
-                <button className="btn-outline" type="button" onClick={() => {
-                  const drawer = releaseDrawer.current;
-                  if (!drawer) return;
-                  drawer.open = true;
-                  drawer.querySelector<HTMLInputElement>('[data-testid="release-egs-gateway"]')?.focus();
-                  drawer.querySelector('.egs-form')?.scrollIntoView({ block: 'center' });
-                }}>设置联机服务</button>
+                <small>
+                  {egsRelease === 'missing'
+                    ? '正式包不能连接本机试玩房间。请填写玩家能访问的服务器域名、登录地址和通信接口。'
+                    : '已检查地址格式。请在目标平台确认域名白名单，用实际账号验证登录和对局。'}
+                </small>
+                <button
+                  className="btn-outline"
+                  type="button"
+                  onClick={() => {
+                    const drawer = releaseDrawer.current;
+                    if (!drawer) return;
+                    drawer.open = true;
+                    drawer.querySelector<HTMLInputElement>('[data-testid="release-egs-gateway"]')?.focus();
+                    drawer.querySelector('.egs-form')?.scrollIntoView({ block: 'center' });
+                  }}
+                >
+                  设置联机服务
+                </button>
               </div>
             )}
             <MobileExport

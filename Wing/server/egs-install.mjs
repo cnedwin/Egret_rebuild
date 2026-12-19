@@ -58,11 +58,11 @@ function run(command, args, options, message) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { ...options, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let text = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    child.stdout.setEncoding('utf8').on('data', chunk => {
       if (text.length < 512) text += chunk;
     });
     child.on('error', () => reject(new Error(message)));
-    child.on('close', (code) => (code === 0 ? resolve(text.trim()) : reject(new Error(message))));
+    child.on('close', code => (code === 0 ? resolve(text.trim()) : reject(new Error(message))));
   });
 }
 

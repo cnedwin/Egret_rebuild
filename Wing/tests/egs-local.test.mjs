@@ -75,7 +75,7 @@ async function fixture(t, wsEnabled) {
 }
 
 // The workbench can disconnect without owning the server that answered the probe.
-test('two requests share discovery, no download for a live service and stop leaves it running', async (t) => {
+test('two requests share discovery, no download for a live service and stop leaves it running', async t => {
   const port = await fixture(t, true);
   const service = createEgsService({
     env: { EGS_LOCAL_PORT: String(port) },
@@ -94,7 +94,7 @@ test('two requests share discovery, no download for a live service and stop leav
   assert.equal((await probeEgs(port, AbortSignal.timeout(2500))).game, 'buzzer');
 });
 
-test('a health page without a socket cannot report a working room or silently switch ports', async (t) => {
+test('a health page without a socket cannot report a working room or silently switch ports', async t => {
   const port = await fixture(t, false);
   const s = createEgsService({ env: { EGS_LOCAL_PORT: String(port) } });
   await s.start();
@@ -103,7 +103,7 @@ test('a health page without a socket cannot report a working room or silently sw
   await s.stop();
 });
 
-test('an interrupted connection returns to idle and leaks no invitations', async (t) => {
+test('an interrupted connection returns to idle and leaks no invitations', async t => {
   const port = await fixture(t, true);
   const s = createEgsService({ env: { EGS_LOCAL_PORT: String(port) } });
   const task = s.start();
@@ -114,26 +114,24 @@ test('an interrupted connection returns to idle and leaks no invitations', async
   assert(!JSON.stringify(s.status()).includes('ticket'));
 });
 
-test(
-  'real binary, optional update, invitations and process disposal',
-  { skip: !process.env.WING_TEST_EGS_BIN },
-  async (t) => {
-    const s = createEgsService({
-      env: { ...process.env, EGS_LOCAL_PORT: '', EGS_BIN: process.env.WING_TEST_EGS_BIN },
-      lookup: async () => ({ version: '0.6.9' })
-    });
-    t.after(() => s.stop());
-    await s.start();
-    const first = await s.check();
-    assert.equal(first.phase, 'ready');
-    assert.equal(first.source, 'custom');
-    assert.equal(first.update, true);
-    assert.equal(first.version, '0.6.0');
-    await s.start();
-    assert.equal(first.port, s.status().port);
-    assert.deepEqual(Object.keys(await s.invitations()), ['p1', 'p2', 'spectator']);
-    assert(!JSON.stringify(first).includes('ticket'));
-    await s.stop();
-    await assert.rejects(probeEgs(first.port, AbortSignal.timeout(1000)));
-  }
-);
+test('real binary, optional update, invitations and process disposal', {
+  skip: !process.env.WING_TEST_EGS_BIN
+}, async t => {
+  const s = createEgsService({
+    env: { ...process.env, EGS_LOCAL_PORT: '', EGS_BIN: process.env.WING_TEST_EGS_BIN },
+    lookup: async () => ({ version: '0.6.9' })
+  });
+  t.after(() => s.stop());
+  await s.start();
+  const first = await s.check();
+  assert.equal(first.phase, 'ready');
+  assert.equal(first.source, 'custom');
+  assert.equal(first.update, true);
+  assert.equal(first.version, '0.6.0');
+  await s.start();
+  assert.equal(first.port, s.status().port);
+  assert.deepEqual(Object.keys(await s.invitations()), ['p1', 'p2', 'spectator']);
+  assert(!JSON.stringify(first).includes('ticket'));
+  await s.stop();
+  await assert.rejects(probeEgs(first.port, AbortSignal.timeout(1000)));
+});
