@@ -261,6 +261,7 @@ export class WorkspaceManager {
       task = { controller, users: 0, intents };
       task.promise = this.duplicateProject({ sourceId: projectId, modular, intents, signal: controller.signal })
         .then(forked => {
+          this.onAutoFork?.(projectId, forked);
           onFork?.(projectId, forked);
           return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
         })
@@ -273,9 +274,10 @@ export class WorkspaceManager {
     return subscribe(task, signal);
   }
 
-  constructor({ templatesRoot, protectTemplates = true, homeDir }) {
+  constructor({ templatesRoot, protectTemplates = true, homeDir, onAutoFork }) {
     this.templatesRoot = path.resolve(templatesRoot);
     this.protectTemplates = protectTemplates;
+    this.onAutoFork = onAutoFork;
     this.homeDir = getUserWingHome(homeDir);
     this.configFile = path.join(this.homeDir, 'workspace.json');
 
@@ -437,13 +439,15 @@ export class WorkspaceManager {
       return { id: project.id, dir: project.dir, autoForked: false, forkedProject: null };
     }
     const intent = this.#intent(project, workspaceRequest());
+    const recovered = this.#recover(intent);
     const forked =
-      this.#recover(intent) ??
+      recovered ??
       this.forkProject({
         sourceId: project.id,
         onScaffoldModular: upgradeProjectToModularTs,
         intents: intent ? [intent] : []
       });
+    if (!recovered) this.onAutoFork?.(project.id, forked);
     onFork?.(project.id, forked);
     return { id: forked.id, dir: forked.diskPath, autoForked: true, forkedProject: forked };
   }
