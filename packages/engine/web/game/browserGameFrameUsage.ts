@@ -82,7 +82,8 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
     refusing = false;
   const measure = (frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void => {
     let bytes = 0;
-    for (const page of frame.pages) if (page.builtin === undefined) bytes += page.source.byteLength;
+    for (const page of frame.pages)
+      if (page.builtin === undefined) bytes += (page.compressedSource ?? page.source).byteLength;
     usage = Object.freeze({
       pages: frame.pages.length,
       regions: frame.regions.length,

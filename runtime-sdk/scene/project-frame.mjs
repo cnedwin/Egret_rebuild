@@ -285,12 +285,13 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       [frame.width, frame.height].some(v => !Number.isInteger(v) || v < 1 || v > 16384))
     throw new RangeError('Invalid project frame header');
   const used = new Set();
-  const slots = frame.pages.map(({source, builtin, sourceRepresentation}) => {
+  const slots = frame.pages.map(page => {
     // Native players upload and sample RGBA pages only. A page of compressed blocks, a KTX2 picture the browser
     // transcoded for its GPU, has no pixels for them: the frame is refused, naming what to change.
-    if (sourceRepresentation === 'egret.block4x4-srgb-pma8/1')
+    if (page.compressedSource !== undefined)
       throw new Error('Unsupported compressed project page: native players replay RGBA pages only; load PNG pictures, ' +
         'or KTX2 pictures with no compressed formats (ktx2 formats: []), for a native player');
+    const {source, builtin} = page;
     // A normal 1×1 white texture is still owned by the game. Only the vector
     // capture's dedicated page is supplied by the native renderer at slot zero.
     if (builtin === 'solid-white' && source.width === 1 && source.height === 1) return 0;

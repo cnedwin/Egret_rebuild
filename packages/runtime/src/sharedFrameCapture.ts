@@ -839,8 +839,14 @@ function captureSharedContent(
       pages.push(
         isCompressedImageData2D(image)
           ? freeze({
-              source: image,
-              sourceRepresentation: 'egret.block4x4-srgb-pma8/1',
+              compressedSource: image,
+              // Keep the 7.3 pixel contract. A Host must never take GPU blocks for RGBA pixels.
+              get source(): never {
+                throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
+              },
+              get sourceRepresentation(): never {
+                throw new EgretError('TEXTURE_IMAGE_COMPRESSED');
+              },
               canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1'
             })
           : freeze({
@@ -1525,7 +1531,7 @@ function captureSharedContent(
         const region = regions[place];
         if (
           region === undefined ||
-          pages[region.pageIndex]!.source !== image ||
+          (pages[region.pageIndex]!.compressedSource ?? pages[region.pageIndex]!.source) !== image ||
           (regionValues[place] !== kept.restTableRegion && !sameRegion(region, kept.region!))
         )
           return false;

@@ -303,7 +303,7 @@ function resolveAddress(game, address, pictures) {
 function shapeReason(picture) {
   if (picture.error) return { reason: 'unreadable', detail: picture.error };
   const { width, height } = picture;
-  if (width > MAX_EDGE || height > MAX_EDGE || width * height > MAX_PIXELS)
+  if (width > MAX_EDGE || height > MAX_EDGE || Math.ceil(width / 4) * Math.ceil(height / 4) * 16 > MAX_PIXELS)
     return { reason: 'too-large', detail: `${width}x${height}` };
   if (/(^|[/_.-])(fonts?|glyphs?|bitmap-?font)([/_.-]|$)/i.test(picture.path)) return { reason: 'font' };
   if (/(^|[/_.-])(pixel|pixels|pixel-?art|8-?bit)([/_.-]|$)/i.test(picture.path)) return { reason: 'pixel-art' };
@@ -428,7 +428,7 @@ async function defaultVendor(game, entries, agentKit) {
 
 const REASONS = {
   unreadable: 'pngjs cannot read it',
-  'too-large': 'larger than 4096 on a side or 4,194,304 pixels',
+  'too-large': 'larger than 4096 on a side or 4,194,304 pixels after padding to whole blocks',
   world3d: 'a World3D loader reads it: World3D takes KTX2 through its own transcoder option, so this tool leaves it',
   font: 'a font page: glyph edges show block artefacts',
   'pixel-art': 'pixel art: block artefacts show at hard edges',
@@ -576,8 +576,7 @@ export async function migrateKtx2(gameFolder, options = {}) {
   }
 
   const moving = pictures.filter(picture => picture.status === 'move');
-  // A moved PNG that no page or style sheet names is named by nothing once its addresses change. The tool deletes
-  // nothing of the game's: it marks the PNG for its owner.
+  // A scan cannot rule out dynamic URLs. Flag possible leftovers and let the game owner decide.
   for (const picture of moving) picture.pngLeftover = !picture.references.some(reference => reference.kind === 'page');
   const writing = pictures.filter(
     picture => picture.status === 'move' || (options.convertManual === true && picture.status === 'manual')
@@ -587,9 +586,23 @@ export async function migrateKtx2(gameFolder, options = {}) {
 
   // Write.
   if (write && writing.length) {
-    for (const picture of writing) {
+    // Check all destinations before changing the game. A matching file can be reused on retry,
+    // but an existing name alone never gives the migration tool ownership of a game's assets.
+    const outputs = writing.map(picture => {
       const target = path.join(game, picture.path.replace(/\.png$/i, '.ktx2'));
-      fs.writeFileSync(target, picture.ktx2);
+      const entry = fs.lstatSync(target, { throwIfNoEntry: false });
+      if (entry && (!entry.isFile() || !fs.readFileSync(target).equals(picture.ktx2)))
+        throw new Error(`Refusing to overwrite ${posix(path.relative(game, target))}`);
+      return { picture, target, exists: Boolean(entry) };
+    });
+    // The vendor tool checks file ownership. Leave the game on its working PNG paths if it refuses.
+    if (copy) {
+      const entries = copy.entries.includes(KTX2_ENTRY) ? copy.entries : [...copy.entries, KTX2_ENTRY];
+      await (options.vendor ?? defaultVendor)(game, entries, copy.agentKit);
+      report.engine.refreshed = true;
+    }
+    for (const { picture, target, exists } of outputs) {
+      if (!exists) fs.writeFileSync(target, picture.ktx2, { flag: 'wx' });
       picture.written = posix(path.relative(game, target));
     }
     // Change each address given straight to a loading call, last first so that earlier indexes stay put, and give
@@ -622,11 +635,6 @@ export async function migrateKtx2(gameFolder, options = {}) {
       }
       if (text !== original) fs.writeFileSync(full, text);
     }
-    if (copy) {
-      const entries = copy.entries.includes(KTX2_ENTRY) ? copy.entries : [...copy.entries, KTX2_ENTRY];
-      await (options.vendor ?? defaultVendor)(game, entries, copy.agentKit);
-      report.engine.refreshed = true;
-    }
   }
 
   const sum = (list, read) => list.reduce((total, item) => total + read(item), 0);
@@ -638,7 +646,7 @@ export async function migrateKtx2(gameFolder, options = {}) {
     pngBytes: sum(moving, picture => picture.bytes),
     ktx2Bytes: sum(moving, picture => picture.ktx2Bytes),
     memoryBefore: sum(moving, picture => picture.width * picture.height * 4),
-    memoryAfter: sum(moving, picture => picture.width * picture.height)
+    memoryAfter: sum(moving, picture => Math.ceil(picture.width / 4) * Math.ceil(picture.height / 4) * 16)
   };
   for (const picture of pictures) {
     delete picture.pixels;
@@ -672,8 +680,8 @@ export function describeMigration(report) {
   const leftover = report.pictures.filter(picture => picture.pngLeftover).length;
   if (leftover)
     lines.push(
-      `${leftover} moved PNG file${leftover === 1 ? ' is' : 's are'} then named by nothing. The tool deletes none: ` +
-        'delete them once the moved game is checked.'
+      `${leftover} moved PNG file${leftover === 1 ? ' is' : 's are'} potentially unused. The tool keeps the files. ` +
+        'Check dynamic references before removing them.'
     );
   const groups = [
     ['move', 'Move'],
@@ -696,7 +704,7 @@ export function describeMigration(report) {
         .map(reason => REASONS[reason.reason] + (reason.detail ? ` (${reason.detail})` : ''))
         .join('; ');
       lines.push(
-        `  ${picture.path} ${size}${measured}${why ? ' - ' + why : ''}${picture.pngLeftover ? ' [PNG then named by nothing]' : ''}`
+        `  ${picture.path} ${size}${measured}${why ? ' - ' + why : ''}${picture.pngLeftover ? ' [check dynamic PNG references]' : ''}`
       );
       if (status === 'manual')
         for (const reference of picture.references.filter(

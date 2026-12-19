@@ -8,7 +8,10 @@ import {
 import { fitEffectTargets2D, prepareEffects2D } from './sharedEffects2D.js';
 import type { PreparedEffects2D } from './sharedEffects2D.js';
 import type {
+  CompressedImageData2D,
   CompressedImageFormat2D,
+  ImageData2D,
+  SharedPage2D,
   SharedRenderFrame2D,
   SharedRenderCommand2D,
   SharedMaterial2D,
@@ -238,6 +241,14 @@ export interface SharedUVDomain2D {
   readonly height: number;
   readonly limit: number;
 }
+
+// Optional lookups must still reach the frame validator for an out-of-bounds region.
+export function sharedPageImage(page: SharedPage2D): ImageData2D | CompressedImageData2D {
+  return page.compressedSource ?? page.source;
+}
+function lookupPageImage(page: SharedPage2D | undefined) {
+  return page === undefined ? undefined : sharedPageImage(page);
+}
 /** Undefined for a draw without a page, whose corners are not qualified. */
 export function sharedUVDomain(
   draw: Pick<PreparedSharedDraw2D, 'region' | 'material' | 'pageIndex'>,
@@ -245,7 +256,7 @@ export function sharedUVDomain(
 ): SharedUVDomain2D | undefined {
   if (draw.pageIndex === undefined) return undefined;
   const region = draw.region!,
-    page = frame.pages[draw.pageIndex]!.source,
+    page = sharedPageImage(frame.pages[draw.pageIndex]!),
     material = draw.material;
   const width = material.samplingDomain === 'page' ? page.width : region.logicalWidth;
   const height = material.samplingDomain === 'page' ? page.height : region.logicalHeight;
@@ -576,7 +587,7 @@ function prepareSharedGeometry(
       frame.materials[command.materialIndex]?.mipmapFilter === 'linear'
     ) {
       const index = frame.regions[command.regionIndex]?.pageIndex,
-        source = index === undefined ? undefined : frame.pages[index]?.source;
+        source = index === undefined ? undefined : lookupPageImage(frame.pages[index]);
       if (source !== undefined && isImageData2D(source))
         pageLevels[index!] = sharedPageLevels2D(source.width, source.height);
       // A compressed page has its one level only: the Host cannot make its smaller copies.
@@ -584,21 +595,17 @@ function prepareSharedGeometry(
     }
   for (let index = 0; index < frame.pages.length; index++) {
     const page = frame.pages[index]!;
-    const compressed = isCompressedImageData2D(page.source);
-    if (
-      page.canonicalRepresentation !== 'egret.alpha8-capped-srgb-pma8/1' ||
-      (compressed
-        ? page.sourceRepresentation !== 'egret.block4x4-srgb-pma8/1' || page.builtin !== undefined
-        : !isImageData2D(page.source) || page.sourceRepresentation !== 'egret.srgb-straight-rgba8/1')
-    )
+    const image = sharedPageImage(page);
+    if (page.canonicalRepresentation !== 'egret.alpha8-capped-srgb-pma8/1') sharedFailure('frame');
+    if (page.compressedSource !== undefined) {
+      if (!isCompressedImageData2D(page.compressedSource) || page.builtin !== undefined) sharedFailure('frame');
+      if (!compressedPageFormats.includes(page.compressedSource.format)) sharedFailure('profile');
+    } else if (!isImageData2D(image) || page.sourceRepresentation !== 'egret.srgb-straight-rgba8/1') {
       sharedFailure('frame');
-    if (compressed && !compressedPageFormats.includes((page.source as { format: CompressedImageFormat2D }).format))
-      sharedFailure('profile');
+    }
     pageBytes = add(
       pageBytes,
-      pageLevels[index] === 1
-        ? page.source.byteLength
-        : sharedPageChainBytes2D(page.source.width, page.source.height, pageLevels[index]!),
+      pageLevels[index] === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, pageLevels[index]!),
       pageLimit
     );
   }
@@ -611,7 +618,7 @@ function prepareSharedGeometry(
     geometryBytes = add(geometryBytes, geometry.logicalByteLength, options.maxFrameGeometryBytes);
   }
   for (const region of frame.regions) {
-    const page = frame.pages[region.pageIndex]?.source,
+    const page = lookupPageImage(frame.pages[region.pageIndex]),
       p = region.packed;
     if (
       !Number.isSafeInteger(region.pageIndex) ||
@@ -1016,7 +1023,7 @@ function prepareSharedGeometry(
       coordinate(m.ty);
       unit(command.opacity);
       // A kept draw with these inputs gives its geometry, if its charges fit. Otherwise the draw is prepared below, as without retention.
-      const page = pageIndex === undefined ? undefined : frame.pages[pageIndex]!.source,
+      const page = pageIndex === undefined ? undefined : sharedPageImage(frame.pages[pageIndex]!),
         geometry = command.kind === 'mesh' ? frame.geometries[command.geometryIndex]! : undefined;
       const found = retention?.find(command.ordinal, command, material, region, page, geometry);
       if (found !== undefined && found.polygons !== undefined && budget.tryReplayStageCost(found.geometryCost!)) {
@@ -1170,7 +1177,7 @@ function prepareSharedGeometry(
                 region.quarterTurn === 1 ? h - t : region.quarterTurn === 2 ? w - s : region.quarterTurn === 3 ? t : s;
               const y =
                 region.quarterTurn === 1 ? s : region.quarterTurn === 2 ? h - t : region.quarterTurn === 3 ? w - s : t;
-              const page = frame.pages[pageIndex!]!.source;
+              const page = sharedPageImage(frame.pages[pageIndex!]!);
               u = (p.x + x) / page.width;
               v = (p.y + y) / page.height;
             }

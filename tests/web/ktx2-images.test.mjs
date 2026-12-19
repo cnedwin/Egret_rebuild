@@ -41,23 +41,29 @@ function page(width, height, changes = {}) {
     channel: 3,
     premultiplied: true,
     descriptor: true,
-    payload: 16,
     ...changes
   };
   const descriptorOffset = 80 + 24 * o.levels,
     descriptorLength = o.descriptor ? 44 : 0,
-    dataOffset = descriptorOffset + descriptorLength,
-    total = dataOffset + o.payload * o.levels;
+    dataOffset = Math.ceil((descriptorOffset + descriptorLength) / 16) * 16;
+  const lengths = Array.from({ length: o.levels }, (_, level) =>
+    blockBytes(Math.max(1, width >> level), Math.max(1, height >> level))
+  );
+  const total = lengths.reduce((sum, length) => sum + (o.storedBytes ?? length), dataOffset);
   const bytes = new Uint8Array(total),
     view = new DataView(bytes.buffer);
   bytes.set(IDENTIFIER);
   [o.vkFormat, o.typeSize, width, height, o.depth, o.layers, o.faces, o.levels, o.supercompression].forEach(
     (value, index) => view.setUint32(12 + index * 4, value, true)
   );
-  for (let level = 0; level < o.levels; level++) {
-    view.setBigUint64(80 + level * 24, BigInt(dataOffset + level * o.payload), true);
-    view.setBigUint64(88 + level * 24, BigInt(o.payload), true);
-    view.setBigUint64(96 + level * 24, BigInt(o.payload), true);
+  // The smallest mip comes first in the file, the largest first in the index.
+  let offset = dataOffset;
+  for (let level = o.levels - 1; level >= 0; level--) {
+    const stored = o.storedBytes ?? lengths[level];
+    view.setBigUint64(80 + level * 24, BigInt(offset), true);
+    view.setBigUint64(88 + level * 24, BigInt(stored), true);
+    view.setBigUint64(96 + level * 24, BigInt(lengths[level]), true);
+    offset += stored;
   }
   if (o.descriptor) {
     view.setUint32(48, descriptorOffset, true);
@@ -205,6 +211,43 @@ test('KTX02 a file that is not a 2D page of the content build is refused with KT
   const large = new Uint8Array(8 * 1024 * 1024 + 1);
   large.set(page(4, 4));
   refused(large, /8 MiB/);
+});
+
+test('KTX02b a 2D page checks its block dimensions and both indexed lengths before transcoding', async () => {
+  const { transcoder, requests } = standIn(fitting(0));
+  const refused = async (bytes, cause) => {
+    assert.throws(() => inspectKtx2Image2D(bytes), egret('KTX2_INVALID', cause));
+    await assert.rejects(decodeKtx2Image2D(bytes, { transcoder, formats: [] }), egret('KTX2_INVALID', cause));
+  };
+  // 5 x 7 needs four blocks, even though neither side is a multiple of four.
+  const raw = page(5, 7);
+  assert.equal(new DataView(raw.buffer).getBigUint64(88, true), 64n);
+  for (const offset of [0n, 80n, 104n, 147n]) {
+    const bytes = raw.slice();
+    new DataView(bytes.buffer).setBigUint64(80, offset, true);
+    await refused(bytes, /overlapping UASTC metadata/);
+  }
+  for (let axis = 0; axis < 4; axis++) {
+    const bytes = raw.slice();
+    const dfd = new DataView(bytes.buffer).getUint32(48, true);
+    bytes[dfd + 16 + axis] ^= 1;
+    await refused(bytes, /4 x 4/);
+  }
+  for (const supercompression of [0, 2]) {
+    for (const unpacked of [0n, 48n, 80n, 0x100000040n]) {
+      const bytes = page(5, 7, { supercompression });
+      new DataView(bytes.buffer).setBigUint64(96, unpacked, true);
+      await refused(bytes, /uncompressed UASTC level length/);
+    }
+    await refused(page(5, 7, { supercompression, storedBytes: 0 }), /stored UASTC level length/);
+    await refused(page(5, 7, { supercompression }).subarray(0, -1), /level range/);
+  }
+  for (const storedBytes of [48, 80]) {
+    await refused(page(5, 7, { storedBytes }), /stored UASTC level length/);
+    const zstd = page(5, 7, { supercompression: 2, storedBytes });
+    assert.deepEqual(inspectKtx2Image2D(zstd), { width: 5, height: 7, hasAlpha: true });
+  }
+  assert.equal(requests.length, 0);
 });
 
 test('KTX03 a page is transcoded to ASTC 4x4, then BC7, then ETC2 RGBA8, its blocks covering whole blocks', async () => {

@@ -472,12 +472,15 @@ test('a compressed page is refused with a message that names what a native playe
     const lease = scope.use(await engine.assets.acquire(egret.createAssetRef(type, 'page'), {signal: scope.signal}));
     engine.stage.addChild(scope.use(new egret.Bitmap(lease)));
     const captured = engine.captureSharedFrame({width: 16, height: 16});
-    assert.deepEqual(captured.pages.map(row => row.sourceRepresentation), ['egret.block4x4-srgb-pma8/1']);
-    assert.throws(() => encodeProjectFrame(captured, 0, new Map([[captured.pages[0].source, 1]])),
+    assert.equal(captured.pages.length, 1);
+    assert.ok(egret.isCompressedImageData2D(captured.pages[0].compressedSource));
+    for (const field of ['source', 'sourceRepresentation'])
+      assert.throws(() => captured.pages[0][field], {code: 'TEXTURE_IMAGE_COMPRESSED'});
+    assert.throws(() => encodeProjectFrame(captured, 0, new Map([[captured.pages[0].compressedSource, 1]])),
       /compressed project page: native players replay RGBA pages only/);
     // The same frame with a page of pixels in its place is replayed.
     const pixels = {width: 8, height: 4},
-      page = {...captured.pages[0], source: pixels, sourceRepresentation: 'egret.srgb-straight-rgba8/1'};
+      page = {canonicalRepresentation: captured.pages[0].canonicalRepresentation, source: pixels, sourceRepresentation: 'egret.srgb-straight-rgba8/1'};
     assert.ok(encodeProjectFrame({...captured, pages: [page]}, 0, new Map([[pixels, 1]])).byteLength > 0);
   } finally {
     scope.dispose();

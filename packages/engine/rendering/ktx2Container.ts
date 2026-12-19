@@ -52,6 +52,8 @@ export interface Ktx2DataFormat {
   readonly colorPrimaries: number;
   readonly transferFunction: number;
   readonly flags: number;
+  /** Whether the descriptor specifies a 4 x 4 x 1 x 1 texel block. */
+  readonly block4x4: boolean;
   /** The channel of the first sample: for UASTC, 0 RGB, 3 RGBA, 4 RRR, 5 RRRG, 6 RG. */
   readonly firstChannel: number;
 }
@@ -98,6 +100,8 @@ function readDataFormat(bytes: Uint8Array, view: DataView, offset: number, lengt
     colorPrimaries: bytes[block + 9]!,
     transferFunction: bytes[block + 10]!,
     flags: bytes[block + 11]!,
+    // Each dimension is stored minus one, including the two unused dimensions.
+    block4x4: bytes[block + 12] === 3 && bytes[block + 13] === 3 && bytes[block + 14] === 0 && bytes[block + 15] === 0,
     firstChannel: bytes[block + 24 + 3]! & 0x0f
   };
 }
@@ -174,7 +178,9 @@ export function readKtx2Page2D(bytes: Uint8Array, maxEdge: number, maxPixels: nu
   if (bytes.byteLength > KTX2_PAGE_MAX_BYTES_2D) fail('profile', 'file is larger than 8 MiB');
   const container = readKtx2Container(bytes, 1, maxEdge, 1);
   const { width, height, dataFormat } = container;
-  if (width * height > maxPixels || Math.ceil(width / 4) * Math.ceil(height / 4) * 16 > maxPixels) fail('size', 'size');
+  // Each UASTC block covers 16 pixels and occupies 16 bytes before supercompression.
+  const blockBytes = Math.ceil(width / 4) * Math.ceil(height / 4) * 16;
+  if (width * height > maxPixels || blockBytes > maxPixels) fail('size', 'size');
   if (container.vkFormat !== 0 || container.typeSize !== 1)
     fail('profile', 'not a Basis Universal payload (vkFormat ' + container.vkFormat + ')');
   if (container.supercompression !== 0 && container.supercompression !== 2)
@@ -184,6 +190,18 @@ export function readKtx2Page2D(bytes: Uint8Array, maxEdge: number, maxPixels: nu
   if (dataFormat.colorModel !== KTX2_COLOR_MODEL_UASTC)
     fail('profile', 'colour model ' + dataFormat.colorModel + ' is not UASTC');
   if (dataFormat.transferFunction !== KTX2_TRANSFER_SRGB) fail('profile', 'colours are not sRGB');
+  if (!dataFormat.block4x4) fail('profile', 'UASTC texel blocks must be 4 x 4');
+  // The one-level 2D profile places image data after the index and the descriptor.
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const descriptorStart = header.getUint32(48, true);
+  const descriptorEnd = descriptorStart + header.getUint32(52, true);
+  if (descriptorStart < 104 || container.levels[0]!.byteOffset - bytes.byteOffset < descriptorEnd)
+    fail('profile', 'overlapping UASTC metadata');
+  const storedBytes = container.levels[0]!.byteLength;
+  if (container.unpackedSizes[0] !== blockBytes) fail('profile', 'wrong uncompressed UASTC level length');
+  // Zstandard may change the stored length in either direction. The shared reader already checked the file range.
+  if (storedBytes === 0 || (container.supercompression === 0 && storedBytes !== blockBytes))
+    fail('profile', 'wrong stored UASTC level length');
   const channel = dataFormat.firstChannel;
   if (channel !== 0 && channel !== 3) fail('profile', 'channels are not RGB or RGBA');
   const hasAlpha = channel === 3;

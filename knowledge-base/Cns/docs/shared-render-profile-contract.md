@@ -109,7 +109,7 @@ as = o * tv * tm * a
 
 页采用单 mip 的 rgba8unorm-srgb，每 texel 四字节。按完整源页收费，并在首次驻留时转换，不按每个区域重复转换。除下面的块压缩表示外，encoded-PMA 和浮点源只是预留扩展，在本包明确不支持，不伪装成既有 ImageData2D。
 
-页也可以来自 `CompressedImageData2D`，源表示为 `egret.block4x4-srgb-pma8/1`：ASTC 4x4、BC7 或 ETC2 RGBA8 的 4×4 块，解码后的 texel 代表上面的页表示。内容构建先用 `premultiplyImageData2D` 按同一规则处理，再编码；块编码器的误差不在本合同范围内。块数据按原样上传到对应块格式的 sRGB 纹理（WebGL2 exact 模式采样 UNORM 格式，在着色器中解码），只有一层，页按块数据字节计费，每 texel 一字节。这种页的宽高是 4 的倍数；其他尺寸的图片是它左上部分的纹理视图。Host 在 `compressedPageFormats` 中列出它能采样的格式，顺序为 ASTC 4x4、BC7、ETC2 RGBA8；没有设备或上下文时列表为空。如果一帧绘制的压缩页格式不在 Host 的列表中，或使用需要更小层级的过滤，这一帧在绘制任何内容之前就以 profile 错误码拒绝。见[2D 压缩纹理](compressed-textures-2d.md)。
+自定义宿主先读 `SharedPage2D.compressedSource`。压缩页的 RGBA 专属字段 `source` 和 `sourceRepresentation` 会抛出 `TEXTURE_IMAGE_COMPRESSED`。`CompressedImageData2D` 中存放的是 ASTC 4x4、BC7 或 ETC2 RGBA8 的 4×4 块，解码后的 texel 代表上面的页表示。内容构建先用 `premultiplyImageData2D` 按同一规则处理，再编码；块编码器的误差不在本合同范围内。块数据按原样上传到对应块格式的 sRGB 纹理（WebGL2 exact 模式采样 UNORM 格式，在着色器中解码），只有一层，页按块数据字节计费，每 texel 一字节。这种页的宽高是 4 的倍数；其他尺寸的图片是它左上部分的纹理视图。Host 在 `compressedPageFormats` 中列出它能采样的格式，顺序为 ASTC 4x4、BC7、ETC2 RGBA8；没有设备或上下文时列表为空。如果一帧绘制的压缩页格式不在 Host 的列表中，或使用需要更小层级的过滤，这一帧在绘制任何内容之前就以 profile 错误码拒绝。见[2D 压缩纹理](compressed-textures-2d.md)。
 
 region 采样的 q = (uW,vH) 为插值后的逻辑 texel 位置。每轴逻辑尺寸 W、trim t、内容尺寸 w 对应：
 

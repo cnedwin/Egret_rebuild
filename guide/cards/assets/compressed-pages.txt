@@ -19,7 +19,7 @@ engine: 7844d5a5c656185f75306e660b81fcc5b117f8aa
 
 Give as `formats` the Host's list when each picture loads: `SharedWebGL2Host.compressedPageFormats`, `SharedLayerWebGL2Host.compressedPageFormats` or `SharedWebGPUHost.compressedPageFormats`, empty while the Host is not active. A frame drawing a format its Host does not list, or a compressed page under `mipmapFilter: 'linear'`, is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
 
-`texture.compressedImageData` holds the blocks; `texture.imageData` throws `TEXTURE_IMAGE_COMPRESSED`. A custom Host tests `isCompressedImageData2D(page.source)` and reads blocks with `copyCompressedImageData2DBlocks`. `createCompressedImageData2D` makes one from a `CompressedImageData2DInput` of a `CompressedImageFormat2D`. `premultiplyImageData2D` gives the page bytes of a straight picture, which the content build encodes.
+`texture.compressedImageData` holds the blocks; `texture.imageData` throws `TEXTURE_IMAGE_COMPRESSED`. A custom Host reads `SharedPage2D.compressedSource` first, tests `isCompressedImageData2D(page.compressedSource)` and reads blocks with `copyCompressedImageData2DBlocks`. `createCompressedImageData2D` makes one from a `CompressedImageData2DInput` of a `CompressedImageFormat2D`. `premultiplyImageData2D` gives the page bytes of a straight picture, which the content build encodes.
 
 World3D: `Ktx2Options3D.colorSpace` of `parseKtx23D` or `loadTexture3D` reaches the transcoder as `Ktx2Info3D.colorSpace`, so `createBasisTranscoder3D` picks a format the device samples in that space.
 

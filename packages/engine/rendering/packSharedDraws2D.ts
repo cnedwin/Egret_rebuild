@@ -3,6 +3,7 @@ import {
   isPreparedContainedQuad,
   qualifySharedUVIn,
   sharedFailure,
+  sharedPageImage,
   sharedUVDomain,
   writePreparedContainedQuad
 } from './prepareSharedDraws2D.js';
@@ -61,7 +62,7 @@ export function packSharedRegions2D(frame: PreparedSharedFrame2D['frame']): Uint
     const region = regions[i]!,
       p = region.packed,
       odd = region.quarterTurn === 1 || region.quarterTurn === 3,
-      page = frame.pages[region.pageIndex]!.source;
+      page = sharedPageImage(frame.pages[region.pageIndex]!);
     table[o] = region.logicalWidth;
     table[o + 1] = region.logicalHeight;
     table[o + 2] = region.trimX;
@@ -89,7 +90,7 @@ const halvings = (value: number): number => (value === 0 ? 32 : 31 - Math.clz32(
  */
 function mipReach(draw: PreparedSharedDraw2D, frame: PreparedSharedFrame2D['frame']): [number, number] {
   const region = draw.region!,
-    page = frame.pages[region.pageIndex]!.source,
+    page = sharedPageImage(frame.pages[region.pageIndex]!),
     deepest = sharedPageLevels2D(page.width, page.height) - 1,
     p = region.packed;
   if (

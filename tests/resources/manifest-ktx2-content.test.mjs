@@ -491,6 +491,24 @@ test('MK04 the byte source checks each KTX2 file before the transcoder sees it',
   assert.equal(loader.getStatus().ktx2.current.jobs, 0);
 });
 
+test('MK04a an ETC2 and BC7 device loads the BC7 page irrespective of feature enumeration order', async t => {
+  const { manifest } = await project();
+  pngPage(t);
+  const engine = await engineOf(t),
+    served = await serve(t),
+    lent = await lend();
+  const loader = createManifestContentLoader(engine, manifest, {
+    baseUrl: served.baseUrl,
+    ktx2: { transcoder: lent.transcoder, formats: ['etc2-rgba8', 'bc7'] }
+  });
+  t.after(() => loader.close());
+  const group = loader.load(engine.createScope(), ['e_hero']);
+  await group.ready;
+  const blocks = group.getImage('e_hero').value.compressedImageData;
+  assert.deepEqual(lent.targets, ['bc7']);
+  assert.deepEqual([blocks.format, blocks.width, blocks.height, blocks.byteLength], ['bc7', 32, 20, 640]);
+});
+
 // Break caught: KTX2 images are transcoded all at once, outside the permits that the byte source gives its decodes.
 test('MK05 KTX2 images are transcoded two at a time, under the decode permits of the byte source', async t => {
   const { manifest } = await project();

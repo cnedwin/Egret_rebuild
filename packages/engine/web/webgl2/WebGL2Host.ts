@@ -1301,7 +1301,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             )
               throw glFailure('WEBGL2_CONTEXT_LIMIT');
             const projectionPlan = {
-              views: frame.pages.map(({ source: image }, index) => {
+              views: frame.pages.map((page, index) => {
+                const image = page.compressedSource ?? page.source;
                 const levels = prepared.pageLevels?.[index] ?? 1;
                 return {
                   image,

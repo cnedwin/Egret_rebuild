@@ -32,7 +32,7 @@ await play({
 | --- | --- |
 | `createBasisWorkerTranscoder2D({ transcoderUrl, wasmUrl, workers })` | 在 1 到 4 个 Worker 中转码，不写 `workers` 时为 1 个。两个地址相对页面解析。 |
 | `createBasisTranscoder2D(module)` | 用游戏自己加载并初始化的 Basis 模块，在调用线程上转码。 |
-| `decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` | 检查文件，转码成 `formats` 中的第一个格式；`formats` 为空时转成直通透明的 RGBA8。返回 `{ image, width, height }`。 |
+| `decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` | 检查文件，按 ASTC 4×4、BC7、ETC2 RGBA8 的顺序选择 `formats` 中第一个受支持的格式；`formats` 为空时转成直通透明的 RGBA8。返回 `{ image, width, height }`。 |
 | `inspectKtx2Image2D(bytes)` | 只检查文件、不转码，返回它的 `width`、`height` 和 `hasAlpha`。 |
 
 `play` 和 `createBrowserGame` 在解码每张图的那一刻读取自己 Host 列出的 `compressedPageFormats`，按 ASTC 4x4、BC7、ETC2 RGBA8 的顺序取第一个：上下文或设备丢失期间解码的图片是 RGBA8，已经解码的图片保持原格式。其他加载器接受 `Ktx2TextureOptions2D`，即 `{ transcoder, formats }`，转码器是借来的，加载器从不关闭它：kit 的 `decodeBrowserImage(bytes, { ktx2 })` 和 `createBrowserImageTextureProvider({ readBytes, ktx2 })`，以及 `createManifestContentLoader(engine, manifest, options)`，它的 `ManifestContentLoaderOptions` 在字节源选项之外加了 `ktx2`。`formats` 可以是列表，在每张图解码时读取；也可以是函数，在那时调用。自己用 `createSharedWebGL2Host` 或 `createSharedWebGPUHost` 创建 Host 的游戏，传 `() => host.compressedPageFormats`。形状不对的选项在加载器接收时以 `KTX2_INVALID` 拒绝。
@@ -71,6 +71,7 @@ WebGL2 Host 为每一代上下文查询这三个扩展，上下文恢复后会�
 ## 限制
 
 - **只有一层。** `play` 从唯一的一层以线性过滤绘制压缩图片，而 PNG 还会用缩小的副本，所以远小于原尺寸绘制的图片可能闪烁。设置 `mipmapFilter: 'linear'` 的材质绘制压缩页时，这一帧会以 profile 错误码拒绝。这类图片请保留 PNG。
+- **自定义宿主。** 用 `page.compressedSource ?? page.source` 读取图像。压缩页没有普通 RGBA 像素，直接读取它的 `source` 或 `sourceRepresentation` 会抛出 `TEXTURE_IMAGE_COMPRESSED`。旧游戏使用的这两个字段保留原类型。
 - **CPU 上没有像素。** 压缩纹理的 `texture.imageData` 会抛出 `TEXTURE_IMAGE_COMPRESSED`；`texture.compressedImageData` 给出块数据。按像素的遮罩和点击测试需要 PNG。kit 的 `maxPixels` 和 `maxEdge` 不作用于 KTX2：KTX2 图片从不缩放。
 - **Spine 页面和原生回放仍用 PNG。** Spine 加载器在创建时以 `SPINE_PAGE_PROFILE_FAILED` 拒绝 KTX2 页面。运行时 SDK 的原生播放器回放 RGBA 页面：它们的项目帧拒绝压缩页，它们的 play 会话检查 `ktx2` 选项但不使用它。
 - **字体和像素画。** 字形边缘和像素画的硬边会显出 4×4 块；这些请保留 PNG。
@@ -107,7 +108,7 @@ node tools/migrate-ktx2.mjs ../MyGame --write
 - **手动修改。** 地址在运行时拼接、存在列表里，或写在数据文件中。工具会指出文件和行号。`--convert-manual` 也会为这类图片写出 KTX2 文件。
 - **保留 PNG。** Spine 图集或字体引用了它、World3D 加载器读取它、只有页面和样式表引用它、文件名表明它是字体或像素画、尺寸超出限制、编码后画质低于阈值，或者没有找到它的地址。
 
-加上 `--write` 时，工具还会给传给 `play`、`createBrowserGame`、`play3d` 或 `play3dAttached` 的对象加上 `ktx2` 选项，并用当前检出的引擎刷新引擎副本，保留原有入口并加上 `@egret/engine/web/ktx2`。工具不删除游戏里的任何文件：PNG 文件都保留，报告会标出每张已迁移且没有页面或样式表引用的 PNG，检查过迁移后的游戏再自行删除。`--skip <路径>` 让某张图保留 PNG，`--json <文件>` 写出完整报告。
+加上 `--write` 时，工具还会给传给 `play`、`createBrowserGame`、`play3d` 或 `play3dAttached` 的对象加上 `ktx2` 选项，并用当前检出的引擎刷新引擎副本，保留原有入口并加上 `@egret/engine/web/ktx2`。工具保留原始 PNG。删除报告中标出的文件前，请检查动态路径是否仍在使用它们。若引擎副本刷新失败，游戏仍使用原图路径。目标 KTX2 文件内容一致时直接复用。若目标位置已有不同内容的文件、链接或目录，工具会在写入图片和修改地址前停止。`--skip <路径>` 让某张图保留 PNG，`--json <文件>` 写出完整报告。
 
 刷新带来的是当前检出的引擎。如果副本是在 7.3.0 之前生成的，工具会提示：刷新后阅读 `node vendor/egret.mjs guide changed-in-7-3`，并检查界面栈。发布之前，请运行游戏自己的检查，并查看迁移后的图片。
 

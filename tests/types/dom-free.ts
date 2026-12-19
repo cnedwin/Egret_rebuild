@@ -18,7 +18,10 @@ import {collectSharedFrameContent} from '../../packages/runtime/dist/index.js';
 import type {CapturedSharedContent2D,Stage} from '../../packages/runtime/dist/index.js';
 declare const stage:Stage;
 const captured:CapturedSharedContent2D=collectSharedFrameContent(stage);
-const images:readonly (ImageData2D|CompressedImageData2D)[]=captured.pages.map(page=>page.source);
+const images:readonly ImageData2D[]=captured.pages.map(page=>page.source);
+const rgba:readonly 'egret.srgb-straight-rgba8/1'[]=captured.pages.map(page=>page.sourceRepresentation);
+const allPages:readonly (ImageData2D|CompressedImageData2D)[]=captured.pages.map(page=>page.compressedSource??page.source);
+void rgba;void allPages;
 void captured;void images;
 
 // Logical coordinate queries require no host globals.

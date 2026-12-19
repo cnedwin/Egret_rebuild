@@ -78,7 +78,7 @@ export function planSharedSubmission2D(
   )
     failDevice();
   const views = prepared.frame.pages.map((page, index) => {
-    const image = page.source,
+    const image = page.compressedSource ?? page.source,
       levels = prepared.pageLevels?.[index] ?? 1;
     if (image.width > hardware.maxTextureDimension2D || image.height > hardware.maxTextureDimension2D) failDevice();
     return {

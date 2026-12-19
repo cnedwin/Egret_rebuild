@@ -195,7 +195,7 @@ test('MK03 the tool deletes no PNG: it marks a moved PNG that no page names, and
     const named = file => report.pictures.find(picture => picture.path === file);
     assert.equal(fs.existsSync(path.join(game, 'assets/hero.png')), true, 'the tool deletes nothing of the game');
     assert.equal(named('assets/hero.png').pngLeftover, true);
-    assert.match(describeMigration(report).join('\n'), /assets\/hero\.png .*\[PNG then named by nothing\]/);
+    assert.match(describeMigration(report).join('\n'), /assets\/hero\.png .*\[check dynamic PNG references\]/);
     assert.equal(fs.existsSync(path.join(game, 'assets/page.png')), true);
     assert.equal(named('assets/page.png').pngLeftover, false, 'the page still shows it');
     const odd = report.pictures.find(picture => picture.path === 'assets/odd.png');
@@ -203,6 +203,48 @@ test('MK03 the tool deletes no PNG: it marks a moved PNG that no page names, and
     assert.equal(odd.reasons[0].reason, 'quality');
     assert.equal(fs.existsSync(path.join(game, 'assets/odd.png')), true);
     assert.match(fs.readFileSync(path.join(game, 'src/main.mjs'), 'utf8'), /assets\/odd\.png/);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+test('MK03a an existing, different KTX2 stops the whole write before any picture or address changes', async () => {
+  const game = makeGame();
+  try {
+    const source = path.join(game, 'src/main.mjs');
+    const before = fs.readFileSync(source);
+    const target = path.join(game, 'assets/title.ktx2');
+    const options = { write: true, encode: encoder([]), vendor: () => assert.fail('no refresh') };
+    fs.writeFileSync(target, 'original');
+    await assert.rejects(migrateKtx2(game, options), /title\.ktx2/);
+    assert.equal(fs.readFileSync(target, 'utf8'), 'original');
+    assert.deepEqual(fs.readFileSync(source), before);
+    assert.equal(fs.existsSync(path.join(game, 'assets/hero.ktx2')), false);
+    // A previous run may already have written identical bytes before the source was updated.
+    fs.writeFileSync(target, new Uint8Array([1, 2, 3, 16, 8]));
+    await migrateKtx2(game, { ...options, vendor: () => {} });
+    assert.match(fs.readFileSync(source, 'utf8'), /assets\/title\.ktx2/);
+  } finally {
+    fs.rmSync(game, { recursive: true, force: true });
+  }
+});
+
+test('MK03b a refused vendor refresh leaves PNG loading intact and the same migration can be retried', async () => {
+  const game = makeGame();
+  try {
+    const source = path.join(game, 'src/main.mjs');
+    const before = fs.readFileSync(source);
+    const options = { write: true, encode: encoder([]) };
+    const vendor = async () => {
+      throw new Error('vendor ownership refusal');
+    };
+    await assert.rejects(migrateKtx2(game, { ...options, vendor }), /vendor ownership refusal/);
+    assert.deepEqual(fs.readFileSync(source), before);
+    assert.equal(fs.existsSync(path.join(game, 'assets/hero.ktx2')), false);
+    const report = await migrateKtx2(game, { ...options, vendor: () => {} });
+    assert.equal(report.engine.refreshed, true);
+    assert.equal(report.totals.memoryAfter, 4 * 16 * 8 + 12 * 8);
+    assert.match(fs.readFileSync(source, 'utf8'), /assets\/hero\.ktx2/);
   } finally {
     fs.rmSync(game, { recursive: true, force: true });
   }

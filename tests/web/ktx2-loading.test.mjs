@@ -23,10 +23,10 @@ const IDENTIFIER = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 
 /** A KTX 2.0 file as the Egret content build writes a 2D page, as ktx2-images.test.mjs writes one. */
 function page(width, height) {
   const levels = 1,
-    payload = 16,
+    payload = blockBytes(width, height),
     descriptorOffset = 80 + 24 * levels,
     descriptorLength = 44,
-    dataOffset = descriptorOffset + descriptorLength,
+    dataOffset = Math.ceil((descriptorOffset + descriptorLength) / 16) * 16,
     total = dataOffset + payload * levels;
   const bytes = new Uint8Array(total),
     view = new DataView(bytes.buffer);

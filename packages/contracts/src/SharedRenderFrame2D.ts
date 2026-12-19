@@ -34,14 +34,15 @@ export interface SharedFrameOptions2D {
 /**
  * One image that a frame's commands sample from, with how its pixels are represented. A page made from an
  * `ImageData2D` holds straight sRGB pixels (`egret.srgb-straight-rgba8/1`) that the Host converts; a page made from a
- * `CompressedImageData2D` holds 4 x 4 blocks already in the page's colours (`egret.block4x4-srgb-pma8/1`), which
- * the Host uploads as they are.
+ * `CompressedImageData2D` exposes its GPU-ready blocks on `compressedSource`. Hosts that accept compressed
+ * images read that field first. On a compressed page the two RGBA-only accessors throw TEXTURE_IMAGE_COMPRESSED.
  */
 export interface SharedPage2D {
   /** Present only for the capture-owned opaque white texel used to fill vector paths. */
   readonly builtin?: 'solid-white';
-  readonly source: ImageData2D | CompressedImageData2D;
-  readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1' | 'egret.block4x4-srgb-pma8/1';
+  readonly compressedSource?: CompressedImageData2D;
+  readonly source: ImageData2D;
+  readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
   readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';
 }
 

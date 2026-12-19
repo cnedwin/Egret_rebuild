@@ -5,7 +5,7 @@
 // third-party/basis-universal-2.50. The file is read back with the transcoder of the same release to measure what the
 // page lost.
 //
-// A picture of any size is accepted within 4096 on a side and 4,194,304 pixels. The file keeps that size: the encoder
+// The 4,194,304 pixel limit includes padding to whole blocks. The file keeps the original dimensions. The encoder
 // fills the blocks past the right and bottom edges by repeating the edge pixels, and every measure counts the
 // picture's own pixels only.
 import fs from 'node:fs';
@@ -60,6 +60,11 @@ function failure(code, message, cause) {
   return error;
 }
 
+// The GPU uploads whole 4 by 4 blocks even for a cropped image.
+function exceedsPage(width, height) {
+  return width > EDGE_LIMIT || height > EDGE_LIMIT || Math.ceil(width / 4) * Math.ceil(height / 4) * 16 > PIXEL_LIMIT;
+}
+
 /** The bytes of the 2D page for straight pixels, by the engine's own rule; the page's size limits apply. */
 function pageOf(width, height, pixels) {
   let image;
@@ -73,6 +78,8 @@ function pageOf(width, height, pixels) {
       cause
     );
   }
+  if (exceedsPage(image.width, image.height))
+    throw failure('INPUT', 'The KTX2 page exceeds 4,194,304 pixels after padding to whole blocks.');
   return premultiplyImageData2D(image);
 }
 
@@ -92,8 +99,8 @@ function readHeader(bytes) {
     height = u32(24),
     scheme = u32(44);
   if (u32(12) !== 0 || u32(16) !== 1) refuse('its format is not Basis Universal (vkFormat 0, typeSize 1)');
-  if (!width || !height || width > EDGE_LIMIT || height > EDGE_LIMIT || width * height > PIXEL_LIMIT)
-    refuse('its size is outside 4096 on a side and 4,194,304 pixels');
+  if (!width || !height || exceedsPage(width, height))
+    refuse('its padded size exceeds 4096 on a side or 4,194,304 pixels');
   if (u32(28) !== 0 || u32(32) !== 0 || u32(36) !== 1) refuse('it is not one 2D image');
   if (u32(40) !== 1) refuse('it has more than one level');
   if (scheme !== 0 && scheme !== 2) refuse('its supercompression is neither none nor Zstd');
@@ -336,7 +343,7 @@ export function loadedKtx2Codec() {
 
 /**
  * Encodes a picture as the KTX2 file of its 2D page. `pixels` are straight sRGB RGBA8, `width x height x 4` bytes from
- * the top row; any size within 4096 on a side and 4,194,304 pixels. The result holds the file's bytes, whether it has
+ * the top row, within 4096 per side and 4,194,304 padded pixels. The result holds the file's bytes, whether it has
  * alpha, and the PSNR in dB of its colour, of its alpha and of its worst 32 x 32 block against the page, measured on
  * the picture's own pixels after the same release decodes it; Infinity is no loss at all.
  */
