@@ -95,7 +95,7 @@ struct Gateway {
     assets: std::collections::BTreeMap<String, Bytes>,
     policy: String,
     layout: Option<Layout>,
-    rooms: Mutex<HashMap<String, Layout>>,
+    layout_table: Mutex<layouts::MemoryLayouts>,
 }
 impl Gateway {
     fn credentials(&self, layout: Option<Layout>) -> Credentials<'_> {
@@ -785,7 +785,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         discovery: args.discover.then(discovery::Directory::default),
         policy,
         layout,
-        rooms: Mutex::default(),
+        layout_table: Mutex::default(),
         assets,
     });
     if args.discover {

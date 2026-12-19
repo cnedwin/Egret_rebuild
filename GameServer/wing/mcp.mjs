@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional local stdio adapter. Tool arguments never choose an executable, command line, absolute path or model URL.
+import { CapabilitiesError, readCapabilities, templates } from './capabilities.mjs';
 import { CapacityError, readCapacity } from './capacity.mjs';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync } from 'node:fs';
@@ -72,7 +73,7 @@ const project = { projectId: name };
 const tools = [
   tool('create',
     'Creates a project using at most one of template, description, design or brief. Quest accepts local design data or a brief requiring an author model. A configured model receives descriptions and briefs. 从模板、描述、设计或创意简报中选一项创建工程。冒险可直接使用本地设计，也可向创作模型发送简报。配置模型后，描述也会发送给模型。',
-    { ...project, ...room, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly', 'quest'] },
+    { ...project, ...room, template: { type: 'string', enum: templates },
       description: { type: 'string', maxLength: 2048 }, design, brief: { type: 'string', maxLength: 2048 } },
     ['projectId']),
   tool('inspect',
@@ -98,7 +99,10 @@ const tools = [
     { ...project, recordingId: uuid }),
   tool('export',
     'Builds a new local EGS deployment under outputId and verifies its public files. No upload. 在新目录中构建本地部署包并检查公开文件，不上传。',
-    { ...project, outputId: name })
+    { ...project, outputId: name }),
+  tool('capabilities',
+    'Checks local author and bot configuration before project creation without contacting providers. Wing previews use rule bots and receive no model settings. 建项前在本机检查作者和机器人模型配置，不请求模型服务。Wing 试玩只使用规则机器人，不传入模型配置。',
+    { template: { type: 'string', enum: templates } }, [])
 ];
 
 class ToolError extends Error {}
@@ -270,6 +274,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
   async function invoke(toolName, args) {
     const definition = tools.find(item => item.name === toolName);
     requireThat(definition);
+    if (toolName === 'wing_egs_capabilities' && args === undefined) args = {};
     validate(definition.inputSchema, args);
     const { projectId } = args;
     if (toolName === 'wing_egs_stop') {
@@ -283,6 +288,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       return { recordingId: file ? remember(dir, file) : null };
     }
     requireThat(rootId === identity(workspace) && binaryId === identity(binary, false), 'EGS_INVALID_PATH');
+    if (toolName === 'wing_egs_capabilities') return readCapabilities(binary, args.template);
     if (toolName === 'wing_egs_create') {
       const template = creationSource(args);
       requireThat(template);
@@ -365,7 +371,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
         try { return { ok: true, ...await invoke(toolName, args) }; }
         catch (error) {
           const known = error instanceof ToolError || error instanceof PlanFailure
-            || error instanceof QuestBudgetError || error instanceof CapacityError;
+            || error instanceof QuestBudgetError || error instanceof CapacityError || error instanceof CapabilitiesError;
           return { ok: false, error: known ? error.message : 'EGS_OPERATION_FAILED' };
         }
       });

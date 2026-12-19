@@ -26,6 +26,22 @@ The offline selector recognizes `buzzer`, `quiz`, `trivia`, `抢答` and `答题
 
 ## Configure a model explicitly
 
+### Check before creating a project
+
+In a build containing this change, run `egs capabilities --template quest` from an empty directory. No project, provider request or prompt is required. The JSON reports the compiled `modelHttp` flag and separates the author and bot roles. `configured` means the URL and model variables are present. Check `supported` as well. The author can write a Quest brief. Description selection covers buzzer, dribble and firefly. Only buzzer accepts one model player, p1–p3. This limit does not apply to ordinary rule bots.
+
+| Role status | Next step |
+|---|---|
+| `featureMissing` | Choose the HTTP build below. |
+| `unconfigured` | Set the role endpoint and model if needed. |
+| `invalid` | Correct the role settings, including the bot seat. |
+| `ready` | Local configuration passed. Service availability is unknown. |
+| `available` / `unavailable` | The selected service did or did not return the expected fixed JSON in the explicit probe. |
+
+Only the CLI flag `--probe author` or `--probe bot` requests a live check. With a supported role and valid settings it sends one fixed, potentially billable message using that role's credentials. It excludes player and project data. Check the role status in the JSON, even on a successful command. A successful probe cannot guarantee a later creation request. With no author URL, `--description` stays offline. Setting it opts that command into online selection. A blocked or failed online path does not retry locally. `--brief` always needs the online author. Use a reviewed local `--design` for offline Quest generation.
+
+The [source launcher](../release/README.md) keeps the offline executable by default. Set `EGS_NPM_MODEL_HTTP=1` for the optional build. For Docker, run `docker build -f GameServer/deploy/Dockerfile --build-arg EGS_MODEL_HTTP=1 -t egs-model .` from the repository root, then `docker run --rm --network none egs-model capabilities --template buzzer`. Omit the build argument for the offline image. Supply model configuration at runtime only.
+
 The default build keeps offline descriptions and rule bots and omits the model HTTP client. With `EGS_AUTHOR_URL` set, `new --description` reports the missing feature. With `EGS_BOT_URL` set, `dev` and `serve` report it. Rebuild before configuring a role that needs model access.
 
 ```sh
@@ -39,7 +55,7 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 | Project creation | `EGS_AUTHOR_URL` | `EGS_AUTHOR_MODEL` | `EGS_AUTHOR_KEY` | 10 s, 160 output tokens |
 | Live quiz player | `EGS_BOT_URL` | `EGS_BOT_MODEL` | `EGS_BOT_KEY` | Up to 600 ms, 64 output tokens |
 
-Omit a role’s URL to disable it. Set its URL and model ID only in the relevant process. Use a complete HTTPS endpoint ending in `/chat/completions`. Loopback servers may also use HTTP at `127.0.0.1`, `[::1]` or `localhost`, for example `http://127.0.0.1:8080/v1/chat/completions`. Redirects, proxy discovery, URL credentials, query strings and fragments are disabled. The client caps the HTTP response body at 16 KiB and the returned message at 512 bytes.
+Omit a role’s URL to disable it. Set its URL and model ID only in the relevant process. Use a complete HTTPS endpoint ending in `/chat/completions`. Loopback servers may also use HTTP at `127.0.0.1`, `[::1]` or `localhost`, for example `http://127.0.0.1:8080/v1/chat/completions`. Redirects, proxy discovery, URL credentials, query strings and fragments are disabled. The HTTP body limit is 16 KiB. Message limits are 512 bytes for template selection and player decisions, 4,096 for a Quest brief and 128 for a probe. Probes request at most 32 completion tokens and time out after five seconds. Even after a failed probe, `description: online` means the next description will be sent to the configured service. Unset the author URL before using offline selection.
 
 - **Authoring** sends the trimmed description (1–2048 UTF-8 bytes) and a fixed template instruction. Alongside the Firefly Relay design below, supported responses include `{"game":"dribble"}` or `{"game":"buzzer","targetScore":7,"questionSeconds":12,"lockOnWrong":true}`. The host checks the ranges, converts seconds to milliseconds and copies local project files. An invalid or unavailable configured model fails creation. Unset `EGS_AUTHOR_URL` to use offline selection.
 - **Seat control** defaults to `p3`. When the player model is enabled, set `EGS_BOT_SEAT=p1` or `p2` on the server to cover a disconnected player instead. A request can start only after the server hands that seat to a bot. The server checks the seat again on return. A human reclaiming the seat invalidates pending decisions, even if a later disconnect delegates it again. Accepted substitute actions are recorded as system inputs. A player cannot send these inputs.

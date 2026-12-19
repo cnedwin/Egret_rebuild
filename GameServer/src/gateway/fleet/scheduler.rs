@@ -105,6 +105,10 @@ impl Pool {
             .find(|n| n.process.id == r.node && n.ready)
             .map(|n| n.process.clone())
     }
+    // Router entries have a separate lifetime and include all storage modes.
+    fn route_limit(&self) -> usize {
+        4096 * usize::from(self.options.max_nodes)
+    }
     // Reserve a placed route, or report that no node has room for it now.
     fn try_reserve(
         &mut self,
@@ -127,9 +131,8 @@ impl Pool {
         {
             return Err(UNAVAILABLE);
         }
-        if self.routes.len() >= 4096 * usize::from(self.options.max_nodes)
-            && !self.routes.contains_key(id)
-        {
+        if self.routes.len() >= self.route_limit() && !self.routes.contains_key(id) {
+            self.route_rejections = self.route_rejections.saturating_add(1);
             return Err(StatusCode::TOO_MANY_REQUESTS);
         }
         let previous = self.routes.get(id);
@@ -143,6 +146,7 @@ impl Pool {
         self.routes.insert(
             id.into(),
             Route {
+                tag: route_tag(&p.key, id),
                 node: p.id.clone(),
                 touched,
                 reserved_at: Instant::now(),
@@ -226,11 +230,11 @@ impl Pool {
             if !n.ready {
                 continue;
             }
-            self.routes.retain(|id, r| {
+            self.routes.retain(|_, r| {
                 if r.node != n.process.id {
                     return true;
                 }
-                r.active = n.active.contains(id);
+                r.active = n.active.contains(&r.tag);
                 if r.active || r.reserved_at.elapsed() > HOLD {
                     r.pending = false;
                 }
@@ -410,6 +414,7 @@ impl Pool {
             (desired, "steady")
         };
         json!({"version":1,"game":self.nodes.first().map(|n|&n.sample["game"]),"buildHash":self.build,
+            "routeCapacity":capacity::quota(self.routes.len(), self.route_limit(), self.route_rejections, "route_limit"),
             "nodes":nodes,"activeRooms":rooms,"reservedRooms":reserved,"connections":connections,
             "availableRooms":free_rooms,"availableConnections":free_seats,"estimatedRooms":estimated,
             "desiredNodes":desired,"recommendedNodes":suggestion,"maxNodes":max,"reason":reason,"auto":self.options.auto})
@@ -568,6 +573,7 @@ mod tests {
                     rounds: 0,
                     nodes,
                     routes: HashMap::new(),
+                    route_rejections: 0,
                     desired: 2,
                     last_change: Instant::now(),
                     spare_since: None,
@@ -583,6 +589,7 @@ mod tests {
             // A resize to one node retires `b` while a ticket is pending there.
             let now = Instant::now();
             let ticket = Route {
+                tag: route_tag(&race.b.key, "ticket"),
                 layout: None,
                 node: race.b.id.clone(),
                 touched: now,

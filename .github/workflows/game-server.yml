@@ -97,3 +97,8 @@ jobs:
           docker compose build node1
           docker compose up -d --wait --no-build
           node --test GameServer/tests/compose.mjs
+          docker run --rm --network none egret-game-server:local capabilities --template quest |
+            jq -e '.modelHttp == false and .author.status == "featureMissing"'
+          docker build -f GameServer/deploy/Dockerfile --build-arg EGS_MODEL_HTTP=1 -t egret-game-server:model-http .
+          docker run --rm --network none egret-game-server:model-http capabilities --template buzzer |
+            jq -e '.modelHttp == true and .author.status == "unconfigured" and .bot.supported'

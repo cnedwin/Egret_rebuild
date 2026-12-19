@@ -235,6 +235,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
     let can_plan = template && !fields.is_empty() && settings.config == config;
     let can_fork = can_plan && !root.join("manifest.json").exists();
     let mut commands = json!({
+        "capabilities":["egs","capabilities","--template",settings.game],
         "inspect":["egs","inspect"],"test":["egs","test","--games","2"],
         "play":["egs","dev","--port","0"],"build":["egs","build","--output","<new-directory>"],
         "replay":["egs","replay","<recording>"],

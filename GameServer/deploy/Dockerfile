@@ -6,7 +6,12 @@ COPY GameServer/src/ src/
 COPY GameServer/rules/questDesign.ts rules/questDesign.ts
 COPY GameServer/authoring/ authoring/
 COPY GameServer/storage/schema.sql storage/schema.sql
-RUN cargo build --release --locked --bin egs
+ARG EGS_MODEL_HTTP=0
+RUN case "$EGS_MODEL_HTTP" in \
+      0) cargo build --release --locked --bin egs ;; \
+      1) cargo build --release --locked --bin egs --features model-http ;; \
+      *) echo 'EGS_MODEL_HTTP must be 0 or 1' >&2; exit 2 ;; \
+    esac
 
 FROM node:26.7.0-bookworm-slim@sha256:4db36457f406501e6f608802e5da617e5fbd0e80b75901b6a09de1ae5a667d32 AS runtime
 WORKDIR /app

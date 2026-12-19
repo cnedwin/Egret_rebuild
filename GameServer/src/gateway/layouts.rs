@@ -2,12 +2,57 @@
 //! Resolve a trusted room request once. Grants, reconnections and recovery
 //! always read the original allocation, including when servers share storage.
 use super::{
-    Gateway, Layout, StatusCode,
+    Gateway, Layout, StatusCode, capacity,
     credentials::{self, Claim, Credentials},
     now_seconds,
 };
 use crate::cluster::{Allocation, Cluster};
 pub(super) use crate::seats::{Request, provided};
+use serde_json::Value;
+use std::collections::HashMap;
+
+// Entries live for this process. Actor retirement or grant expiry alone
+// cannot prove that an old credential will never be presented again.
+#[derive(Default)]
+pub(super) struct MemoryLayouts<const LIMIT: usize = 4096> {
+    entries: HashMap<String, Layout>,
+    rejected: u64,
+}
+
+impl<const LIMIT: usize> MemoryLayouts<LIMIT> {
+    fn reserve(
+        &mut self,
+        id: &str,
+        host: Layout,
+        requested: Option<Layout>,
+    ) -> Result<Layout, StatusCode> {
+        if let Some(&stored) = self.entries.get(id) {
+            return confirm(host, requested, stored);
+        }
+        if self.entries.len() >= LIMIT {
+            self.rejected = self.rejected.saturating_add(1);
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        let desired = requested.unwrap_or(host);
+        self.entries.insert(id.into(), desired);
+        Ok(desired)
+    }
+
+    fn report(&self) -> Value {
+        let mut report =
+            capacity::quota(self.entries.len(), LIMIT, self.rejected, "layout_id_limit");
+        report["storage"] = "memory".into();
+        report["recommendation"] = "use_postgresql".into();
+        report
+    }
+}
+
+fn confirm(host: Layout, requested: Option<Layout>, actual: Layout) -> Result<Layout, StatusCode> {
+    if actual.player_count > host.player_count || requested.is_some_and(|r| r != actual) {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(actual)
+}
 
 impl Request {
     pub(super) fn admits(&self, seat: &str) -> bool {
@@ -49,6 +94,16 @@ pub(super) async fn leased_room(
 }
 
 impl Gateway {
+    pub(super) async fn layout_capacity(&self) -> Value {
+        if self.layout.is_none() {
+            return serde_json::json!({"storage":"legacy"});
+        }
+        if self.hub.database.is_some() {
+            return serde_json::json!({"storage":"postgresql"});
+        }
+        self.layout_table.lock().await.report()
+    }
+
     // The room may be smaller than this host's default. A different build
     // can still relay to the current owner during a rolling deployment.
     fn can_serve(&self, row: &Allocation) -> bool {
@@ -124,18 +179,14 @@ impl Gateway {
             if !self.can_serve(&row) {
                 return Err(StatusCode::CONFLICT);
             }
-            row.layout
+            confirm(host, requested, row.layout)?
         } else {
             settings.map_err(|_| StatusCode::BAD_REQUEST)?;
-            let mut rooms = self.rooms.lock().await;
-            if rooms.len() >= 4096 && !rooms.contains_key(id) {
-                return Err(StatusCode::TOO_MANY_REQUESTS);
-            }
-            *rooms.entry(id.into()).or_insert(desired)
+            self.layout_table
+                .lock()
+                .await
+                .reserve(id, host, requested)?
         };
-        if actual.player_count > host.player_count || requested.is_some_and(|r| r != actual) {
-            return Err(StatusCode::CONFLICT);
-        }
         Ok(Some(actual))
     }
 
@@ -192,9 +243,10 @@ impl Gateway {
             (row.layout, self.can_serve(&row))
         } else {
             let layout = self
-                .rooms
+                .layout_table
                 .lock()
                 .await
+                .entries
                 .get(id)
                 .copied()
                 .ok_or("INVALID_TICKET")?;
@@ -204,5 +256,46 @@ impl Gateway {
             layout: Some(layout),
             available,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn layout_capacity_pins_the_last_slot_and_counts_only_new_id_refusals() {
+        let mut table = MemoryLayouts::<2>::default();
+        let host = Layout {
+            player_count: 8,
+            min_players: 2,
+            team_count: 0,
+        };
+        let small = Layout {
+            player_count: 4,
+            ..host
+        };
+        assert_eq!(table.reserve("first", host, None), Ok(host));
+        assert_eq!(table.report()["remaining"], 1);
+        assert_eq!(table.reserve("last", host, Some(small)), Ok(small));
+        assert_eq!(table.report()["reason"], "layout_id_limit");
+        assert_eq!(table.report()["rejected"], 0);
+        assert_eq!(
+            table.reserve("new", host, None),
+            Err(StatusCode::TOO_MANY_REQUESTS)
+        );
+        assert_eq!(table.reserve("last", host, Some(small)), Ok(small));
+        assert_eq!(
+            table.reserve("last", host, Some(host)),
+            Err(StatusCode::CONFLICT)
+        );
+        assert_eq!(table.reserve("last", host, None), Ok(small));
+        assert_eq!(table.reserve("first", host, None), Ok(host));
+        assert_eq!(
+            table.report(),
+            json!({"storage":"memory","used":2,"limit":2,"remaining":0,"rejected":1,
+                "reason":"layout_id_limit","recommendation":"use_postgresql"})
+        );
     }
 }

@@ -40,7 +40,7 @@ node --test rules/tests/*.test.mjs
 
 ## 用 stdio 接入 Wing
 
-[完成 Wing 准备工作](../wing/README.zh-CN.md)后，在 Agent 的设置中注册以下本地 MCP 进程。外层配置按客户端要求填写。示例路径要替换为仓库、可执行文件和已存在的私有工作目录的真实绝对路径。仅接入可信仓库和工程。Wing 只为已配置的 stdio 会话加载这九个工具，编辑器的 HTTP 工具保持不变。
+[完成 Wing 准备工作](../wing/README.zh-CN.md)后，在 Agent 的设置中注册以下本地 MCP 进程。外层配置按客户端要求填写。示例路径要替换为仓库、可执行文件和已存在的私有工作目录的真实绝对路径。仅接入可信仓库和工程。Wing 只为已配置的 stdio 会话加载这十个工具。建项前可用目标模板调用 `wing_egs_capabilities` 检查本地配置，不向模型发送请求。编辑器的 HTTP 工具保持不变。
 
 ~~~json
 {

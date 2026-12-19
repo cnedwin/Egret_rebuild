@@ -30,13 +30,33 @@
 
 使用可配置人数的网关时，若数据库共享、游戏和密钥一致且已配置节点路由，小容量网关可以向当前拥有者转发已有的大房间。它不能分配或接管超过本机容量的房间。路由消失时，已验证身份的玩家可在兼容拥有者恢复服务后重试。旧模式的票据域仍独立。空闲回收期间，加入该房间的请求等待租约释放，其他房间仍可正常入场。
 
+## 长时间运行前检查布局容量
+
+独立节点用运维密钥作为 Bearer 凭据读取 `GET /v1/admin/capacity`，通过鉴权的排空响应也包含这些计数。[本机节点池](../deploy/README.zh-CN.md#本机节点池)可用 `egs capacity --json` 或 Wing 的容量命令逐个查看 `nodes[].layoutCapacity`。当 `ready: false` 时，显示的可能是该节点上一次成功采样的值。管理接口应留在私网，报告不含房间或玩家 ID，公开的 `/healthz` 不提供这些指标。
+
+| `layoutCapacity.storage` | 节点的计数范围 |
+| --- | --- |
+| `memory` | 当前进程已分配的不同配置化房间 ID，包括尚无人连接的房间。 |
+| `postgresql` | 布局保存在共享数据库中，不占本机布局额度。 |
+| `legacy` | 玩法未启用可配置布局。即使用数据库保存对局，也不占本机布局额度。 |
+
+只有 `memory` 返回已用量 `used`、上限 `limit`（4,096）、余量 `remaining`、拒绝次数 `rejected`、原因 `reason` 和建议 `recommendation`。旧服务缺少这些诊断时，余量未知。创建房间或签发授权都可能占用 ID。余量降至零时，首次拒绝前就会显示 `reason: "layout_id_limit"`。此后每次因该表已满拒绝新 ID，返回 HTTP 429，并在当前进程的 `layoutCapacity.rejected` 中累加，与节点原有的顶层 `rejected` 分开统计。通过其他准入检查后，原 ID 仍可按原布局使用，省略布局即沿用原值，提交合法但冲突的布局返回 HTTP 409。
+
+节点池另有顶层 `routeCapacity`，统计所有存储模式共用的路由表。它也返回 `used`、`limit`、`remaining`、`rejected` 和 `reason`。上限为 4,096 × `maxNodes`，满表时显示 `route_limit`，请求可能在到达节点之前就收到 HTTP 429。两种表有余量时 `reason` 均为 null。节点池顶层的扩缩容 `reason`、`availableRooms`、执行中的房间、临时预留、大厅名额和命令回执上限各自独立。其他节点的余量不能改变已有分配。
+
+`use_postgresql` 建议长期运行的配置化游戏使用 PostgreSQL。应在额度用尽前安排迁移。若已满，停止向该节点分配新 ID，保留已有房间的重连路由，等旧局结束或安全排空。新局在启用 PostgreSQL 的部署上使用新 ID。不要循环重试 429。重启内存节点会丢失状态。执行器退出、完赛或经过固定时间都不会释放布局。允许复用前，须在并发条件下证明旧授权、旧票据、重连、跨节点旧路由和回放均不能复活旧局或把原席位交给其他玩家。
+
 ## 本机容量验收
 
 使用 Node.js 26.7.0，在完成构建的 `GameServer` 目录运行下列命令。默认使用调试版，也可通过 `EGS_BIN` 指定待测程序。验证持久化时，将 `EGS_TEST_DATABASE_URL` 指向 `127.0.0.1` 上可丢弃的 PostgreSQL 实例，地址不带查询参数。该次测试会在实例中留下对局记录。
 
 ```sh
+cargo test --locked --bin egs layout_capacity
+node --test --test-name-pattern "layout capacity" tests/node-capacity.test.mjs tests/fleet.test.mjs
 node --test tests/stability.test.mjs tests/workers.test.mjs
 node deploy/capacity.mjs
 ```
+
+布局测试使用两条记录的小型夹具，并在真实内存节点上让两个请求并发争夺第 4,096 个名额。未提供测试数据库时跳过 PostgreSQL 用例。Wing 测试还检查旧报告兼容性，并拒绝计数不一致的报告。
 
 容量检查分别接入 12 名和 16 名玩家并同时抢答，随后运行 64 个双人实时房间。检查对局隔离、席位视图、回执和时钟推进。耗时包含本机测试脚本开销。这是短时功能检查，选定进程数之前还需在目标环境测量持续负载、尾部延迟和内存。

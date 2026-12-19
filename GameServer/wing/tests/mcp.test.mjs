@@ -71,6 +71,72 @@ function start(t, root, env = {}) {
   };
 }
 
+test('capabilities needs no project, never contacts a model and keeps Wing play isolated', testOptions, async t => {
+  const root = workspace(t);
+  let requests = 0;
+  const server = createServer((_req, res) => { requests++; res.writeHead(503).end(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = 'http://127.0.0.1:' + server.address().port + '/v1/chat/completions';
+  const env = {
+    EGS_AUTHOR_URL: url, EGS_AUTHOR_MODEL: 'private-author', EGS_AUTHOR_KEY: randomUUID(),
+    EGS_BOT_URL: url, EGS_BOT_MODEL: 'private-bot', EGS_BOT_KEY: randomUUID(), EGS_BOT_SEAT: 'p3',
+    EGS_ADMIN_KEY: randomUUID(), EGS_SECRET: randomUUID()
+  };
+  const session = start(t, root, env);
+  const schema = (await session.list()).find(tool => tool.name === 'wing_egs_capabilities').inputSchema;
+  assert.deepEqual(schema.required, []);
+  assert.deepEqual(Object.keys(schema.properties), ['template']);
+  assert.equal(schema.additionalProperties, false);
+  const templates = ['buzzer', 'dribble', 'firefly', 'quest'];
+  assert.deepEqual(schema.properties.template.enum, templates);
+  for (const args of [
+    { probe: 'bot' }, { template: 'quest', probe: 'author' }, { template: '--probe' }, { template: null },
+    { projectId: 'quiz' }, { binary }, { url }, { description: 'private' }, { brief: 'private' }, { key: 'private' }
+  ]) assert.deepEqual(await session.call('capabilities', args, false), { ok: false, error: 'EGS_INVALID_ARGUMENT' });
+
+  const cli = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
+  const query = (...args) => promisify(execFile)(process.execPath, [cli, '--egs', binary, 'capabilities', ...args], {
+    cwd: root, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env }
+  });
+  for (const template of [null, ...templates]) {
+    const { stdout, stderr } = await query(...(template ? ['--template', template] : []));
+    assert.equal(stderr, '');
+    const { modelHttp } = JSON.parse(stdout);
+    assert.equal(typeof modelHttp, 'boolean');
+    const role = { configured: true, status: modelHttp ? 'ready' : 'featureMissing',
+      next: modelHttp ? 'probeExplicitly' : 'buildModelHttp', supported: true };
+    const report = { version: 1, modelHttp, template, description: modelHttp ? 'online' : 'blocked', author: role,
+      bot: !template || template === 'buzzer' ? role : { ...role, supported: false, next: 'chooseSupportedTemplate' } };
+    assert.deepEqual(JSON.parse(stdout), report);
+    assert.deepEqual(await session.call('capabilities', template ? { template } : {}), { ok: true, ...report });
+    if (!template) assert.deepEqual(await session.call('capabilities'), { ok: true, ...report });
+  }
+  for (const args of [['--probe', 'author'], ['--template', 'other'], ['--project', root], ['--description', 'private']]) {
+    await assert.rejects(query(...args), error => error.stdout === '' && !error.stderr.includes(root));
+  }
+  await assert.rejects(query('--private-input'), error => !error.stderr.includes('private-input'));
+  assert.ok(!existsSync(join(root, 'game.json')));
+  // An empty role variable must see exactly the same policy at creation and at preflight.
+  for (const key of ['EGS_AUTHOR_KEY', 'EGS_AUTHOR_URL']) {
+    const missing = start(t, root, { ...env, [key]: '' });
+    const report = await missing.call('capabilities');
+    assert.equal(report.description, 'blocked');
+    await missing.call('create', { projectId: 'blocked', description: 'dribble' }, false);
+    assert.equal(existsSync(join(root, 'blocked')), false);
+    assert.equal(requests, 0);
+  }
+  const invalid = start(t, root, { ...env, EGS_BOT_SEAT: 'p4' });
+  const state = await invalid.call('capabilities', { template: 'buzzer' });
+  assert.equal(state.bot.status, state.modelHttp ? 'invalid' : 'featureMissing');
+  const game = { projectId: 'quiz' };
+  await invalid.call('create', game);
+  const { sessionId } = await invalid.call('preview', game);
+  await invalid.call('stop', { sessionId });
+  assert.equal(requests, 0);
+});
+
 test('capacity reads only the owner-configured loopback service and never forwards credentials', testOptions, async t => {
   const root = workspace(t);
   const key = 'private-wing-fleet-test-key-'.repeat(2);
@@ -230,7 +296,7 @@ test('stdio discovers complete bilingual tools and preserves trusted projects ac
   const tools = await session.list();
   assert.deepEqual(tools.slice(0, WING_MCP_TOOLS.length), WING_MCP_TOOLS);
   const extra = tools.slice(WING_MCP_TOOLS.length);
-  assert.equal(extra.length, 9);
+  assert.equal(extra.length, 10);
   for (const tool of extra) {
     assert.match(tool.name, /^wing_egs_/);
     assert.match(tool.description, /^[A-Z].{59,}\. [㐀-鿿]/);

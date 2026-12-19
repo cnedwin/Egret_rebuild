@@ -30,13 +30,33 @@ With PostgreSQL, successful ordinary receipts move to `egs_receipts`. Each trans
 
 A configurable gateway may relay an existing larger room to its current owner with a shared database, matching game and key, and a configured peer. It cannot allocate or take over a room above its capacity. If the route disappears, authenticated players may retry after a compatible owner returns. The legacy ticket domain stays separate. During idle retirement, joins to that room wait for lease release without blocking unrelated rooms.
 
+## Check layout capacity before a long run
+
+On a standalone node, read `GET /v1/admin/capacity` with the operator bearer key. The authenticated drain response includes the same counters. For a [local fleet](../deploy/README.md#local-fleet), use `egs capacity --json` or Wing's capacity command. Inspect each `nodes[].layoutCapacity` separately. A node with `ready: false` can show its last successful sample. The figures are private and do not appear on `/healthz`. Keep the admin endpoint private. Reports contain no room or player IDs.
+
+| `layoutCapacity.storage` | What the node counts |
+| --- | --- |
+| `memory` | Each distinct configurable room ID allocated by this process, including allocations made before the first join. |
+| `postgresql` | A configurable layout in shared storage. The local layout quota does not apply. |
+| `legacy` | A game without configurable room layouts, even when a database stores its matches. The local layout quota does not apply. |
+
+Only `memory` reports `used`, `limit` (4,096), `remaining`, `rejected`, `reason` and `recommendation`. Missing diagnostics on an older server mean unknown. Creating a room or issuing a grant can reserve the ID. At zero remaining, `reason` becomes `layout_id_limit` even before the first refusal. Each refusal of a new ID by this table returns HTTP 429 and increments `layoutCapacity.rejected` for the lifetime of the process. The node's existing top-level `rejected` counter stays separate. The original layout still works if other admission checks pass. Omitting the layout reuses it, and a conflicting valid layout returns HTTP 409.
+
+A fleet also reports `routeCapacity` for its own routing table across all storage modes. It reports `used`, `limit`, `remaining`, `rejected` and `reason`. The limit is 4,096 × `maxNodes`. When the table fills, the reason is `route_limit`. This table can refuse a new ID with HTTP 429 before a node sees it. For either table, `reason` is null while space remains. The fleet's scaling `reason`, `availableRooms`, active rooms, pending reservations, lobby slots and command receipt limits measure different resources. Free slots on another node cannot change an existing allocation.
+
+The `use_postgresql` recommendation means long-running configurable games should use PostgreSQL. Plan the transition while space remains. If the table fills, stop assigning new IDs there, preserve existing routes for reconnects and finish or drain those matches safely. Start new games with fresh IDs on a PostgreSQL-backed deployment. Do not retry 429 in a loop. Restarting a memory node loses its state. Neither actor retirement, match completion nor a timer frees a layout. Before allowing reuse, prove that old grants, tickets, reconnects, cross-node routes and replays cannot revive an old match or transfer a seat to another player, including during concurrent requests.
+
 ## Exercise capacity locally
 
 Run these commands from the built `GameServer` directory with Node.js 26.7.0. Use the normal debug binary or set `EGS_BIN` to the candidate under test. For database coverage, repeat with `EGS_TEST_DATABASE_URL` pointing to a disposable PostgreSQL instance at `127.0.0.1` without URL options. The database run leaves test history in that instance.
 
 ```sh
+cargo test --locked --bin egs layout_capacity
+node --test --test-name-pattern "layout capacity" tests/node-capacity.test.mjs tests/fleet.test.mjs
 node --test tests/stability.test.mjs tests/workers.test.mjs
 node deploy/capacity.mjs
 ```
+
+The layout tests use a two-entry fixture and race two requests for the 4,096th slot on a real in-memory node. The PostgreSQL case skips without a test database. The Wing test also checks older reports and rejects inconsistent totals.
 
 The capacity check connects 12 and 16 separate players, races buzzes, then runs 64 active two-player rooms. It verifies distinct matches, seat projections, acknowledgements and forward progress. The reported times include the local harness. This is a short functional check. Measure sustained load, tail latency and memory on the intended deployment before choosing a worker count.

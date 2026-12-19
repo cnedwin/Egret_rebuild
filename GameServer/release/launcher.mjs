@@ -31,9 +31,14 @@ async function main(args) {
     console.log('egret-game-server ' + version);
     return;
   }
+  const option = process.env.EGS_NPM_MODEL_HTTP ?? '0';
+  if (!['0', '1'].includes(option)) throw new Error('EGS_NPM_MODEL_HTTP must be 0 or 1');
+  // Keep the existing offline cache. A second executable must never replace it.
+  const online = option === '1';
+  const variant = online ? sourceCommit + '-model-http' : sourceCommit;
   const custom = windows ? process.env.LOCALAPPDATA : process.env.XDG_CACHE_HOME;
   const base = custom && isAbsolute(custom) ? custom : join(homedir(), process.platform === 'darwin' ? 'Library/Caches' : '.cache');
-  const cache = join(base, 'egret', 'game-server', process.platform + '-' + process.arch, sourceCommit);
+  const cache = join(base, 'egret', 'game-server', process.platform + '-' + process.arch, variant);
   const binary = windows ? 'egs.exe' : 'egs';
   const program = join(cache, binary);
   if (!existsSync(program)) {
@@ -47,9 +52,10 @@ async function main(args) {
       // workspace discovery here without altering the source manifest or its lock.
       writeFileSync(join(scratch, 'Cargo.toml'), '[workspace]\nmembers = ["GameServer"]\nresolver = "3"\n');
       copyFileSync(join(project, 'Cargo.lock'), join(scratch, 'Cargo.lock'));
-      console.error('Building Egret Game Server ' + version + ' with Cargo…');
+      console.error('Building Egret Game Server ' + version + (online ? ' with model-http' : '') + ' with Cargo…');
       if (!await execute(windows ? 'cargo.exe' : 'cargo',
-        ['build', '--locked', '--release', '--bin', 'egs', '--target-dir', join(scratch, 'target')], project)) return;
+        ['build', '--locked', '--release', '--bin', 'egs', '--target-dir', join(scratch, 'target'),
+          ...(online ? ['--features', 'model-http'] : [])], project)) return;
       // Expose only a complete executable, even during two simultaneous first launches.
       if (!existsSync(program)) renameSync(join(scratch, 'target', 'release', binary), program);
     } finally {

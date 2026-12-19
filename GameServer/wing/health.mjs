@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { authorEnvironment } from './capabilities.mjs';
 import { execFile } from 'node:child_process';
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -62,13 +63,8 @@ export function creationSource(values) {
 export class PlanFailure extends Error {}
 
 export async function runEgs({ binary, project }, args) {
-  const env = localEnvironment();
   const source = args[0] === 'new' ? args[2] : undefined;
-  if (source === '--description' || source === '--brief') {
-    for (const key of ['EGS_AUTHOR_URL', 'EGS_AUTHOR_MODEL', 'EGS_AUTHOR_KEY']) {
-      if (process.env[key]) env[key] = process.env[key];
-    }
-  }
+  const env = source === '--description' || source === '--brief' ? authorEnvironment() : localEnvironment();
   try {
     const { stdout } = await execute(binary, ['--project', project, ...args], { env, timeout: source === '--brief' ? 35000 : 30000 });
     return JSON.parse(stdout);

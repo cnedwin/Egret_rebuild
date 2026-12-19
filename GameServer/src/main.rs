@@ -64,6 +64,14 @@ impl Game {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Report local model readiness without opening a project. Only --probe contacts a provider.
+    Capabilities {
+        #[arg(long, value_parser=clap::builder::PossibleValuesParser::new(games::names()))]
+        template: Option<String>,
+        /// Send one fixed, possibly billable request. No project data is sent.
+        #[arg(long, value_parser=["author","bot"])]
+        probe: Option<String>,
+    },
     /// Print the portable project and API context for tools.
     Inspect,
     /// Simulate a proposed configuration change without touching the project.
@@ -173,6 +181,11 @@ fn parse_patch(text: &str) -> Result<Value> {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     match &cli.command {
+        Command::Capabilities { template, probe } => {
+            let report = model::capabilities(template.as_deref(), probe.as_deref()).await;
+            println!("{report}");
+            return Ok(());
+        }
         Command::Capacity(target) => return target.call(None).await,
         Command::Scale(scale) => return scale.target.call(Some(scale.nodes)).await,
         _ => {}
@@ -244,7 +257,7 @@ async fn main() -> Result<()> {
             project::create(&root, &rules, &directory, source, room).await?
         }
         Command::Build { output } => project::build(&root, &rules, &output).await?,
-        Command::Capacity(_) | Command::Scale(_) => unreachable!(),
+        Command::Capabilities { .. } | Command::Capacity(_) | Command::Scale(_) => unreachable!(),
         Command::Fleet(options) => {
             drop(rules);
             return gateway::fleet::run(root, options).await;

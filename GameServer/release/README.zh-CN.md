@@ -10,6 +10,8 @@ EGS 0.5.1 配套 Wing 1.4.1 和 RSDK 1.1.1。发行附件、公共 npm 和 GitHu
 
 请参阅 [0.5.1 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.5.1)，从同一渠道安装 CLI 和客户端。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
+**适用于 0.5.1 之后含此次更改的源码包。** 建项前运行 `egs capabilities`。设置 `EGS_NPM_MODEL_HTTP=1` 选用模型网络客户端，同一系统、架构和源码版本会单独缓存这一构建。取消设置或改为 `0` 可恢复使用原离线缓存。查看 `--version` 无法确认编译特性。参见[配置与显式探测](../docs/compute-and-models.zh-CN.md)。
+
 - **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.5.1.tgz` 和 `egret-egs-client-0.5.1.tgz` 的路径替换下方安装命令里的两个包名。EGS 0.5.1 客户端固定依赖 `@egret/engine` 7.3.1。其他构建请查看客户端 `package.json` 中的 `dependencies["@egret/engine"]`。若需要直接用源码构建，可将 `egret-egs-0.5.1-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
 - **npm。** 两个包都可用后，在空目录中执行以下命令。预期版本为 0.5.1，团队获胜两局，两个导出值均为函数。
 - **GitHub Packages。** 使用有权读取包的账户，只将 `@cnedwin` 映射到 `https://npm.pkg.github.com`。改用 `@cnedwin/egret-egs@0.5.1` 和 `@cnedwin/egret-egs-client@0.5.1`，同步调整导入路径。凭据放在工程外。

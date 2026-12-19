@@ -239,6 +239,10 @@ test('a read-only npm CLI builds in the user cache and runs from an unrelated Ru
     if (process.platform !== 'win32') for (const folder of folders) chmodSync(folder, 0o555);
     assert.equal(cli(cwd, '-V').trim(), 'egret-game-server ' + version);
     assert.equal(existsSync(cache), false);
+    env.EGS_NPM_MODEL_HTTP = 'invalid';
+    assert.throws(() => cli(cwd, 'capabilities'), /EGS_NPM_MODEL_HTTP/);
+    assert.equal(existsSync(cache), false);
+    delete env.EGS_NPM_MODEL_HTTP;
     cli(cwd, 'new', 'sample game', '--template', 'dribble');
     assert.equal(JSON.parse(cli(cwd, '--project', 'sample game', 'test', '--games', '2')).wins.team, 2);
     assert.equal(JSON.parse(cli(join(cwd, 'sample game'), 'inspect')).game, 'dribble');
@@ -249,6 +253,14 @@ test('a read-only npm CLI builds in the user cache and runs from an unrelated Ru
     }
     assert.deepEqual(readdirSync(cwd).sort(), [...before, 'cache', 'sample game'].sort());
     assert.equal(readdirSync(cache, { recursive: true }).filter(name => /(?:^|[\\/])egs(?:\.exe)?$/.test(name)).length, 1);
+    const preflight = () => JSON.parse(cli(cwd, 'capabilities', '--template', 'quest'));
+    assert.equal(preflight().modelHttp, false);
+    env.EGS_NPM_MODEL_HTTP = '1';
+    assert.equal(preflight().author.status, 'unconfigured');
+    assert.equal(preflight().modelHttp, true);
+    env.EGS_NPM_MODEL_HTTP = '0';
+    assert.equal(preflight().author.status, 'featureMissing');
+    assert.equal(readdirSync(cache, { recursive: true }).filter(name => /(?:^|[\\/])egs(?:\.exe)?$/.test(name)).length, 2);
   } finally {
     if (process.platform !== 'win32') for (const folder of folders) chmodSync(folder, 0o755);
   }
