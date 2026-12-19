@@ -137,3 +137,57 @@ EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameSe
 ~~~
 
 [打包测试](../native/native.test.mjs)调用 iOS 与 Android 导出器，让实际导出的 JavaScript 通过受控原生消息接口连接本地服务，检查恢复后是否使用新票据、能否看到另一位玩家更新的分数，并覆盖缺少网络权限和入房期间关闭场景的情况。设备 TLS、签名、安装和 GPU 渲染需另行验收。
+
+## 在仓库外创作一局八人落子游戏
+
+《星桥》使用 4×4 棋盘，每人落两子，每格值一星或两星。第二子和第一子的位置呈象棋马步时有搭桥加分。服务端负责计分，客户端显示共用棋盘和本席位当前可选的位置。观众看不到可选格和体力。
+
+使用**同一修订**中包含本示例的宿主和 Wing 适配器。已发布的 0.5.1 CLI 早于新动作契约。开始前检查 `inspect` 是否返回 `turnActionV1`，只看版本号无法判定。宿主提前准备一次，作者只需可执行文件、相匹配的模板和 Node.js 26.7.0。新游戏不需要重编 Rust。Wing 仍需已配置的工作区。若安装的是只含源码的 npm 包，首次使用需编译工具链。
+
+进入空目录，变量 `adapter` 指向 `GameServer/wing/egs-wing.mjs`，`sample` 指向 `GameServer/examples/tiles`，`egs` 指向宿主可执行文件。使用绝对路径，在私有目录中操作。示例使用 POSIX shell 变量。
+
+```sh
+node "$adapter" --egs "$egs" new seed --template quest --players 8 --min-players 8
+node "$sample/install.mjs" seed table
+"$egs" --project table inspect
+node "$adapter" --egs "$egs" --project table check
+node "$adapter" --egs "$egs" --project table preview --record-dir private-records
+```
+
+安装工具只读新建的副本，另建可编辑工程。可在 `table/rules/quest.ts` 改计分和合法落点，在 `table/play/main.mjs` 改界面，修改后再次运行检查。密钥和私有规则都应留在公开资源之外。不使用 Wing 也能建初始工程，将 `$templates` 指向可信的 EGS 模板目录，运行 `"$egs" --project "$templates" new seed --template quest --players 8 --min-players 8`。
+
+`$templates` 使用可信且可编辑的 Quest 模板目录，包含 `game.json`、规则、客户端、许可和公开资源。不打开 Wing 也能从上级目录检查新规则、录制一局并回放。每次使用新的录像路径。
+
+```sh
+node --test table/rules/tests/rules.test.mjs
+"$egs" --project table test --games 1 --record solo.egs
+"$egs" --project table replay solo.egs
+```
+
+仅在本机打开预览链接。p1 开始后，每席依次点空格。用下拉框切到 p3 至 p8，回到初始的三个视角开始下一轮。第 16 手结束后核对观众看到的结果。用 Ctrl+C 停止预览，另开一个不依赖 Wing 的终端，`$trace` 指向本局实际的私有录像。
+
+```sh
+"$egs" --project table build --output deploy
+"$egs" --project deploy replay "$trace"
+"$egs" --project deploy test --games 1
+```
+
+再次预览时加 `--no-hold`，只连接 p1 和 p2 时开局应被拒绝。观众不占玩家席位。默认演示会用六个本地客户端补足人数。
+
+### 声明一个回合动作
+
+```json
+{
+  "playerCount": 8, "minPlayers": 8, "teamCount": 0, "fullRounds": true, "turnLimit": 16,
+  "turnActionV1": {
+    "name": "place", "field": "cell", "minimum": 0, "maximum": 15,
+    "counter": "round", "tickMs": 100
+  }
+}
+```
+
+以上为 `game.json` 中的 `config` 片段。使用 Quest 个人赛，固定声明的席位布局，显式选择轮次模式。可替换 `choose` 这一个动作。动作和字段名使用 1–24 个小写英文字母，排除内置命令、系统名称和保留字段。参数为单个整数，含边界，要求 `0 ≤ minimum < maximum ≤ 63`。时钟固定为 100 毫秒，动作必须在当前轮提交。时间、席位、p1 开局和机器人接管仍由宿主控制。仅改声明无法让原规则实现新动作。
+
+宿主在 `name` 和 `field` 中均保留 `constructor`、`prototype`、`join`、`system`、`control`、`bot`、`init`、`tick`、`start`、`move`、`choose`、`light`、`answer`、`buzz`、`seat`、`type`、`payload`、`round`。例如点烽火可用 `ignite(tower)`，`light` 已用于萤火接力。更名后先执行 `egs inspect`，仅运行 Node 规则测试无法确认宿主是否接受新名称。
+
+只在当前行动席位展示 `view.choices`。视图允许时可调用 `room.sendCommand("place", { cell: 5 })`。规则需实现新动作、验证棋盘并分别生成各席位视图。宿主检查对外声明的合法整数选项和只读观众字段，作者仍须审查其他私有数据。契约参与房间身份与录像校验。未声明的工程沿用旧协议。自定义 TypeScript 在共享执行池外运行，只应运行可信代码。通用模板补丁与派生工具不会重写自定义协议。

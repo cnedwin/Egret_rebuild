@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "criticalComment": true,
+      "path": "GameServer/examples/tiles/quest.ts",
+      "originRole": "First-party Egret Game Server Starspan placement rules and seat projection. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "GameServer/examples/tiles/install.mjs",
+      "originRole": "First-party Egret Game Server Starspan local copy installer. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "GameServer/examples/tiles/main.mjs",
+      "originRole": "First-party Egret Game Server Starspan browser controller. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/tiles/index.html",
+      "originRole": "First-party Egret Game Server Starspan static HTML entry. The controller lives in main.mjs. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "GameServer/examples/tiles/style.css",
+      "originRole": "First-party Egret Game Server Starspan responsive board styles. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "criticalComment": true,
+      "path": "GameServer/examples/tiles/check-turn.mjs",
+      "originRole": "First-party Egret Game Server Starspan installed project regression. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

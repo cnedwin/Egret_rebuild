@@ -15,10 +15,10 @@ import { promisify } from 'node:util';
 import { binary, connect, request } from './support.mjs';
 
 const invoke = promisify(execFile);
-async function fixture(t, args = [], overrides={}, game = 'buzzer') {
+async function fixture(t, args = [], overrides={}, game = 'buzzer', players = '12') {
   const key = () => randomBytes(32).toString('hex');
   const env = { PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, EGS_SECRET:key(), EGS_ADMIN_KEY:key(),...overrides };
-  const child = spawn(binary, ['fleet','--port','0','--max-nodes','3','--game',game,'--players','12', ...args],
+  const child = spawn(binary, ['fleet','--port','0','--max-nodes','3','--game',game,'--players',players, ...args],
     { env, stdio:['ignore','pipe','inherit'] });
   const exit = once(child, 'exit');
   const stop=async () => { if (child.exitCode === null && !child.signalCode) child.kill(); await exit; };
@@ -294,6 +294,38 @@ test('Quest fleet restores a cold five-seat grant across a turn budget change',
     const guest = await connect(t, { ...issued, url: next.url, tickets: { p5: ticket } }, 'p5');
     assert.equal(guest.current.matchId, owner.current.matchId);
     assert.equal(guest.current.view.turnLimit, 12);
+  });
+
+test('a fixed roster fleet relays a cold grant only to a live prior owner',
+  { timeout: 45000, skip: !process.env.EGS_TEST_DATABASE_URL && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+    const database = process.env.EGS_TEST_DATABASE_URL;
+    const address = new URL(database);
+    assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+    const root = mkdtempSync(join(tmpdir(), 'egs-roster-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const project = join(root, 'board'), seed = join(root, 'seed');
+    await invoke(binary, ['new', seed, '--template', 'quest', '--players', '8', '--min-players', '8']);
+    await invoke(process.execPath, ['examples/tiles/install.mjs', seed, project]);
+    const original = await fixture(t, [], { EGS_DATABASE_URL: database }, 'quest');
+    // Four divides 16. Only the roster check prevents a new four-player room.
+    const roomId = randomUUID(), room = { playerCount: 4, minPlayers: 2, teamCount: 0 };
+    const issued = await (await questPost(original, 'rooms', { roomId, room })).json();
+    const owner = await connect(t, { ...issued, url: original.url }, 'p1');
+    const grant = { roomId, room, seat: 'p4' };
+    const previous = await (await questPost(original, 'grants', grant)).json();
+    const next = await fixture(t, ['--project', project], original.env, 'quest', '8');
+    assert.equal((await questPost(next, 'grants', { ...grant, roomId: randomUUID() })).status, 400);
+    assert.equal((await next.cli('capacity')).reservedRooms, 0);
+    const token = await fetch(next.url + '/v1/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + previous.grant }
+    });
+    assert.equal(token.status, 200);
+    const ticket = (await token.json()).ticket;
+    const guest = await connect(t, { ...issued, url: next.url, tickets: { p4: ticket } }, 'p4');
+    assert.equal(guest.current.matchId, owner.current.matchId);
+    for (const fields of [{ room }, {}]) {
+      assert.equal((await questPost(next, 'grants', { roomId, seat: 'p4', ...fields })).status, 200);
+    }
   });
 
 test('Quest fleet checks the turn budget before scheduling even when every node is full',

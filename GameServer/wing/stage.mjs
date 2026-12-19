@@ -27,13 +27,14 @@ function serveStaticFile(response, path) {
 export async function createWingStage(onlineChecks = 0) {
   const registry = mkdtempSync(join(tmpdir(), 'egs-wing-'));
   let preview;
+  let roster = () => ({});
   try {
     preview = await startPreview({
       hosts: ['127.0.0.1'], originFile: join(registry, 'stage.json'), publicDir,
       resolveProject: id => id === 'egs' ? project : null,
       serveStaticFile,
       sendJson(response, status, data) {
-        response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...data, onlineChecks }));
+        response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...data, onlineChecks, ...roster() }));
       }
     });
   } catch (error) {
@@ -43,9 +44,15 @@ export async function createWingStage(onlineChecks = 0) {
   let closing;
   return {
     origin: preview.url,
-    invite(links) {
+    invite(links, { minPlayers, held = new Set() } = {}) {
       const hash = '#' + new URLSearchParams(links);
-      parseInvitations(hash);
+      const extra = Object.keys(parseInvitations(hash)).slice(2, -1);
+      minPlayers ??= extra.length + 2;
+      if (!Number.isInteger(minPlayers) || minPlayers < 2 || minPlayers > extra.length + 2) {
+        throw new Error('Invalid minimum player count');
+      }
+      // Only validated seat IDs and the threshold belong in the public stage metadata.
+      roster = () => ({ minPlayers, heldSeats: extra.filter(seat => held.has(seat)) });
       return preview.url + '/stage.html?project=egs' + hash;
     },
     dispose() {

@@ -77,6 +77,11 @@ pub async fn replay(path: &Path, rules: &Rules, comparison: Option<Settings>) ->
         settings.quest_turns_v1 == settings.resolved_quest_budget()?,
         "Recording has an inconsistent Quest turn budget"
     );
+    ensure!(
+        settings.turn_action_v1
+            == crate::games::TurnAction::read(&settings.game, &settings.config)?,
+        "Recording has an inconsistent turn action"
+    );
     let comparing = comparison.is_some();
     let settings = match comparison {
         Some(mut current) => {
@@ -223,7 +228,11 @@ pub async fn simulate(
                         choices.last()
                     }
                     .context("Dead end")?;
-                    Input::new(seat, "choose", json!({"choice":action["choice"]}))
+                    if let Some(command) = &settings.turn_action_v1 {
+                        command.input(seat, &action["choice"])
+                    } else {
+                        Input::new(seat, "choose", json!({"choice":action["choice"]}))
+                    }
                 }
                 Some(frame) if profile.kind == Kind::Firefly => light(frame, player)?,
                 Some(frame) if profile.kind == Kind::Dribble => {

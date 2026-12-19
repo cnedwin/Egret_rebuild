@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101329">
+  <title>星桥 · Starspan</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./play/style.css">
+  <script type="module" src="./play/main.mjs"></script>
+</head>
+<body data-state="connecting">
+  <header>
+    <h1>
+      <svg viewBox="0 0 44 40" aria-hidden="true">
+        <path d="M6 28Q6 7 32 10M6 28Q21 37 32 10" stroke="#909de2" stroke-width="1.5" fill="none"/>
+        <path fill="#85f3d2" d="M32 0Q33 9 42 10Q33 11 32 20Q31 11 22 10Q31 9 32 0"/>
+        <path fill="#ffda85" d="M7 21Q8 27 14 28Q8 29 7 35Q6 29 0 28Q6 27 7 21"/>
+        <circle fill="#eaefff" cx="31" cy="32" r="2"/>
+      </svg>
+      星桥 <span>STARSPAN</span>
+    </h1>
+    <button id="connection" disabled>连接中</button>
+    <button id="language" lang="en">EN</button>
+  </header>
+
+  <main>
+    <div id="intro" role="status">正在连接 · Connecting…</div>
+    <noscript>请启用 JavaScript · Please enable JavaScript.</noscript>
+    <!-- Keep the board hidden until the client has the first private seat view. -->
+    <div id="match" hidden>
+      <section class="table">
+        <div class="turn">
+          <div><small id="stage"></small><h2 id="prompt" aria-live="polite"></h2></div>
+          <button id="start" hidden></button>
+          <strong id="count"></strong>
+        </div>
+        <div id="board" role="group" aria-label="星图 · Star map"></div>
+        <p id="notice" role="alert" hidden></p>
+      </section>
+      <aside>
+        <div class="identity"><strong id="role"></strong><span id="energy"></span></div>
+        <ol id="players" aria-label="积分 · Scores"></ol>
+        <div class="legend">
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <path stroke="currentColor" stroke-dasharray="3 3" fill="none" d="M7 24V10H36"/>
+            <path fill="#ffda85" d="M7 17L9 22L14 24L9 26L7 31L5 26L0 24L5 22Z"/>
+            <path fill="#85f3d2" d="M36 3L38 8L43 10L38 12L36 17L34 12L29 10L34 8Z"/>
+            <text x="16" y="33" fill="currentColor" font-size="14" font-weight="bold">+3</text>
+          </svg>
+          <p id="rules"></p>
+        </div>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

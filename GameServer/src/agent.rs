@@ -315,6 +315,15 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
                 "Dispose the room and client when the scene closes."]
         }
     });
+    if let Some(action) = &settings.turn_action_v1 {
+        report["turnActionV1"] = json!(action);
+        let actions = &mut report["publicContract"]["actions"];
+        actions.as_object_mut().unwrap().remove("choose");
+        actions[&action.name] = json!({
+            "seat":"turn","maxLag":0,"choicesFrom":"view.choices[].choice",
+            "payload":{(action.field.as_str()):{"type":"integer","minimum":action.minimum,"maximum":action.maximum}}
+        });
+    }
     settings.attach_budget(&mut report)?;
     Ok(report)
 }

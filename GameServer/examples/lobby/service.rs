@@ -570,6 +570,9 @@ async fn route(
                     "create" | "match" => {
                         let req: Intent = parse(&bytes)?;
                         let layout = req.resolve(lobby.egs.layout())?;
+                        if lobby.egs.fixed_roster && layout != lobby.egs.layout() {
+                            return Err(Status::BAD_REQUEST);
+                        }
                         if lobby.egs.is_quest() && layout.is_some_and(|r| r.team_count != 0) {
                             return Err(Status::BAD_REQUEST);
                         }
@@ -665,6 +668,9 @@ pub async fn run() -> Result<()> {
             // An older replica that ignores the limit cannot share this
             // registry. Preserve the original identity for unrestricted hosts.
             let scope = match egs.full_round_limit() {
+                limit if egs.fixed_roster => {
+                    json!({"buildHash":build,"fixedRoster":true,"fullRoundLimit":limit})
+                }
                 Some(limit) => json!({"buildHash":build,"fullRoundLimit":limit}),
                 None => json!(build),
             };

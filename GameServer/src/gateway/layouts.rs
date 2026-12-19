@@ -75,7 +75,7 @@ pub(super) fn budget_conflict(layout: Layout, limit: Option<u64>) -> bool {
     })
 }
 
-// A different turn budget may only relay an existing, leased room. Never
+// A different roster or turn budget can only relay an existing, leased room. Never
 // supply creation arguments here. The issuing gateway checks the owner route.
 pub(super) async fn leased_room(
     db: &Cluster,
@@ -170,7 +170,8 @@ impl Gateway {
                     .ok_or(StatusCode::CONFLICT)?,
                 Err(_)
                     if desired.team_count == 0
-                        && budget_conflict(desired, self.explicit_round_limit()) =>
+                        && (budget_conflict(desired, self.explicit_round_limit())
+                            || (self.hub.settings.turn_action_v1.is_some() && desired != host)) =>
                 {
                     leased_room(db, id, desired).await?
                 }

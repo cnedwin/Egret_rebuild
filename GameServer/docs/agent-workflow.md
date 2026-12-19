@@ -137,3 +137,57 @@ EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameSe
 ~~~
 
 The [packaging test](../native/native.test.mjs) runs both iOS and Android exporters. It connects their JavaScript output to a local server through controlled native mailboxes, checks for a new ticket and the other player's updated score after resume, and covers missing network permission and closure during admission. Device TLS, signing, installation and GPU rendering require separate acceptance.
+
+## Author an eight-player placement game outside the checkout
+
+**Starspan** is a four-by-four board. Each player places two pieces on cells worth one or two stars. A second piece a knight’s move from the first earns a bridge bonus. The server computes the score. The client shows the current seat's legal choices and the shared board. The spectator receives no choices or energy.
+
+Use a host and Wing adapter built from the **same revision that includes this example**. The public 0.5.1 CLI predates the action contract. Check `inspect` for `turnActionV1` before playing a new game. Version output alone is insufficient. Provision the host once. The author needs the executable, matching template files and Node.js 26.7.0. Creating another game does not require Rust. Wing still runs from a configured checkout. A source-only npm installation requires a compiler on first use.
+
+From an empty directory, set `adapter` to the absolute path of `GameServer/wing/egs-wing.mjs`, `sample` to `GameServer/examples/tiles` and `egs` to the executable. Use private directories. These shell examples use POSIX variables.
+
+```sh
+node "$adapter" --egs "$egs" new seed --template quest --players 8 --min-players 8
+node "$sample/install.mjs" seed table
+"$egs" --project table inspect
+node "$adapter" --egs "$egs" --project table check
+node "$adapter" --egs "$egs" --project table preview --record-dir private-records
+```
+
+The installer reads a fresh copy and writes a separate game. Edit `table/rules/quest.ts` for scores or legal moves and `table/play/main.mjs` for the interface. Keep credentials and private rules out of public assets. Run the checks again after editing. To create the seed without Wing, use `"$egs" --project "$templates" new seed --template quest --players 8 --min-players 8` with a trusted EGS template directory.
+
+For `$templates`, use a trusted editable Quest template with `game.json`, rules, client, licenses and public assets. Without Wing you can also check the installed rules, record one game and replay it from the parent directory. Use a new recording path each time.
+
+```sh
+node --test table/rules/tests/rules.test.mjs
+"$egs" --project table test --games 1 --record solo.egs
+"$egs" --project table replay solo.egs
+```
+
+Open the local link privately. Start as p1. Play an empty cell as each seat in turn. Switch to p3–p8 with the selector. Return to the three initial views for the next round. After 16 moves, compare the spectator's result. Stop the preview with Ctrl+C and use a new terminal without Wing. Substitute the actual private recording for `$trace`.
+
+```sh
+"$egs" --project table build --output deploy
+"$egs" --project deploy replay "$trace"
+"$egs" --project deploy test --games 1
+```
+
+In a second preview add `--no-hold`. With only p1 and p2 connected, start must fail. A spectator never occupies a player slot. The default preview connects six local clients to demonstrate a full roster.
+
+### Declare one turn command
+
+```json
+{
+  "playerCount": 8, "minPlayers": 8, "teamCount": 0, "fullRounds": true, "turnLimit": 16,
+  "turnActionV1": {
+    "name": "place", "field": "cell", "minimum": 0, "maximum": 15,
+    "counter": "round", "tickMs": 100
+  }
+}
+```
+
+This is part of `game.json` → `config`. The Quest profile pins the declared individual roster. Keep an explicit round mode. The host accepts one replacement for `choose`. Both identifiers use 1–24 lowercase ASCII letters. Built-in commands, system names and reserved fields are excluded. Use one integer field with inclusive bounds `0 ≤ minimum < maximum ≤ 63`. The round clock is 100 ms with zero lag. The server owns time, seats, p1 start authority and bot control. A declaration cannot make the stock rule understand a new command.
+
+The host reserves `constructor`, `prototype`, `join`, `system`, `control`, `bot`, `init`, `tick`, `start`, `move`, `choose`, `light`, `answer`, `buzz`, `seat`, `type`, `payload`, `round` for both `name` and `field`. Use `ignite(tower)` for a beacon game. The built-in action `light` belongs to Firefly. Run `egs inspect` immediately after a rename. A Node rule test alone cannot verify host admission.
+
+Render only `view.choices` on the active seat and send `room.sendCommand("place", { cell: 5 })` only when advertised. The worker must implement the new action, validate the board and project each seat separately. The host checks the advertised integer choices and read-only spectator fields. Authors still need to review other private data. The declaration participates in room identity and recording validation. Unmarked games keep the previous protocol. Custom TypeScript remains outside the shared executor pool. Run only trusted code. The ordinary template patch and fork tools do not rewrite a custom protocol.

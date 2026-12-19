@@ -15,6 +15,10 @@ style.textContent = `
   #egs-wing button { background: #183347; border: 0; border-radius: 8px; font: inherit;
     color: inherit; padding: 9px 16px; cursor: pointer; }
   #egs-wing [aria-pressed="true"] { color: #10344b; background: #61e4cf; }
+  #egs-wing [role="status"] { display: flex; flex-wrap: wrap; align-items: center; flex-basis: 100%;
+    padding: 0 6px; font-size: 14px; gap: 6px 14px; color: #b1cddd; }
+  #egs-wing [data-state="stage"] { color: #61e4cf; }
+  #egs-wing [data-state="unheld"], #egs-wing [data-short="true"] { color: #ffce85; }
   #egs-wing section { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(100%, 320px), 1fr);
     overflow: auto; gap: 8px; padding: 0 8px 8px; }
   #egs-wing iframe { width: 100%; height: 100%; border: 0; border-radius: 12px; background: #eff6f7; }
@@ -35,12 +39,40 @@ const screens = document.createElement('section');
 root.append(nav, screens);
 document.body.append(root);
 
-function launch(links) {
+async function readBoot() {
+  const response = await fetch('/games-live/egs/boot.json');
+  return response.json();
+}
+
+function launch(links, { minPlayers, heldSeats }) {
   const initial = ['p1', 'p2', 'spectator'];
   const frames = new Map();
   const extra = Object.keys(links).filter(seat => !initial.includes(seat));
   const selector = document.createElement('select');
   const label = seat => seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家';
+  const roster = document.createElement('div');
+  roster.setAttribute('role', 'status');
+  roster.setAttribute('aria-label', '额外玩家席位');
+  function updateRoster() {
+    if (!extra.length) return;
+    const summary = document.createElement('span');
+    const labels = { stage: '已切换至舞台', held: '本地代持', unheld: '未代持' };
+    let local = 2;
+    const seats = extra.map(seat => {
+      const state = frames.has(seat) ? 'stage' : heldSeats.includes(seat) ? 'held' : 'unheld';
+      if (state !== 'unheld') local++;
+      const badge = document.createElement('span');
+      badge.dataset.seat = seat;
+      badge.dataset.state = state;
+      badge.textContent = seat + ' · ' + labels[state];
+      return badge;
+    });
+    // Local windows are not proof of a live connection. Only the host can accept a start.
+    summary.dataset.short = String(local < minPlayers);
+    summary.textContent = '开局需 ' + minPlayers + ' 人 · ' + (local < minPlayers
+      ? '本地还缺 ' + (minPlayers - local) + ' 席，请切换其他玩家视角加入' : '实际在线人数以服务器为准');
+    roster.replaceChildren(summary, ...seats);
+  }
   function open(seat) {
     if (frames.has(seat)) return;
     const frame = document.createElement('iframe');
@@ -56,6 +88,7 @@ function launch(links) {
     if (seat !== 'all') open(seat);
     for (const item of nav.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.seat === seat));
     selector.value = extra.includes(seat) ? seat : '';
+    updateRoster();
     // Keep a visited frame's connection and private state when switching perspectives.
     for (const [id, frame] of frames) frame.hidden = seat === 'all' ? !initial.includes(id) : id !== seat;
   }
@@ -73,15 +106,24 @@ function launch(links) {
     selector.append(placeholder);
     for (const seat of extra) selector.append(new Option(label(seat), seat));
     selector.onchange = () => show(selector.value);
-    nav.append(selector);
+    nav.append(selector, roster);
+    // A holder may have been disconnected while this window was in the background.
+    if (heldSeats.length) window.addEventListener('focus', async () => {
+      try {
+        heldSeats = (await readBoot()).heldSeats;
+        updateRoster();
+      } catch {
+        roster.textContent = '无法更新本机席位，请检查试玩服务';
+      }
+    });
   }
   initial.forEach(open);
   show('all');
 }
 
 if (fragment) {
-  launch(parseInvitations(fragment));
-  const boot = await fetch('/games-live/egs/boot.json');
-  const { onlineChecks } = await boot.json();
+  const links = parseInvitations(fragment);
+  const { onlineChecks, minPlayers, heldSeats } = await readBoot();
+  launch(links, { minPlayers, heldSeats });
   if (onlineChecks) title.textContent += '　体检 ' + onlineChecks + ' 项通过';
-} else title.textContent = '请重新打开终端中的 Wing 试玩地址';
+} else title.textContent = '请重新启动 Wing 预览并打开新的启动页';

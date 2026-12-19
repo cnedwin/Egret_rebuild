@@ -10,7 +10,7 @@ import { acceptsSource, createSourceKit } from '../release/kit.mjs';
 
 const repository = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).trim());
 test('private study reports and unexpected data cannot enter a kit', () => {
-  for (const file of ['release/study.json', 'deploy/secret.yaml', 'release/people.md', 'generation/manifest.json',
+  for (const file of ['examples/tiles/session.egs', 'examples/tiles/private.mjs', 'release/study.json', 'deploy/secret.yaml', 'release/people.md', 'generation/manifest.json',
     'release/generation/3/rules/index.ts', 'tests/.env.mjs', 'dist/play.mjs', 'src/target/file.rs']) {
     assert.equal(acceptsSource('GameServer/' + file), false);
   }
@@ -25,7 +25,8 @@ test('the CLI source kit carries exact committed sources and does not replace ar
   assert.equal(result.files > 50, true);
   assert.match(result.sha256, /^[0-9a-f]{64}$/);
   assert.equal(result.sha256, createSourceKit(repository, join(dir, 'copy.tar.gz')).sha256);
-  const names = execFileSync('tar', ['-tzf', output], { encoding: 'utf8' }).trim().split('\n');
+  const names = execFileSync('tar', ['-tzf', output], { encoding: 'utf8' })
+    .trim().split(/\r?\n/);
   for (const name of ['GameServer/Cargo.lock', 'GameServer/game.json', 'GameServer/authoring/AGENTS.md',
     'GameServer/client/cloud-native.mjs', 'GameServer/client/cloud-native.d.mts',
     'GameServer/client/cloud.mjs', 'GameServer/client/cloud.d.mts', 'GameServer/examples/lobby/saves.rs',
@@ -40,6 +41,9 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/tests/multiplayer.test.mjs', 'GameServer/tests/lobby-multi.test.mjs',
     'GameServer/docs/player-services.md', 'GameServer/docs/player-services.zh-CN.md',
     'GameServer/examples/lobby/parties.rs', 'GameServer/examples/lobby/identity.rs',
+    'GameServer/examples/tiles/check-turn.mjs', 'GameServer/examples/tiles/index.html',
+    'GameServer/examples/tiles/install.mjs', 'GameServer/examples/tiles/main.mjs',
+    'GameServer/examples/tiles/quest.ts', 'GameServer/examples/tiles/style.css',
     'GameServer/examples/lobby/saves/social.rs', 'GameServer/examples/lobby/saves/ranks.rs',
     'GameServer/tests/lobby-fixture.mjs', 'GameServer/tests/identity.test.mjs',
     'GameServer/tests/social.test.mjs', 'GameServer/tests/parties.test.mjs', 'GameServer/tests/ranks.test.mjs',

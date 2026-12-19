@@ -32,6 +32,7 @@ pub struct Egs {
     http: Client,
     host: Option<(&'static str, Layout)>,
     full_round_limit: Option<u64>,
+    pub fixed_roster: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,6 +72,7 @@ impl Egs {
             admin,
             host: None,
             full_round_limit: None,
+            fixed_roster: false,
             bound_game: None,
             http: Client::builder()
                 .no_proxy()
@@ -119,6 +121,7 @@ impl Egs {
         } else {
             None
         };
+        self.fixed_roster = health["fixedRoster"] == true;
         self.host = Some((game, layout));
         Ok(health)
     }

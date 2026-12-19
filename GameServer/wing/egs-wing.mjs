@@ -4,19 +4,19 @@ import { readCapacity } from './capacity.mjs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { checkWingProject, creationSource, runEgs, verifyPublicBuild } from './health.mjs';
-import { createWingPreview } from './preview.mjs';
+import { createWingPreview, launchPage } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
   capabilities [--template buzzer|dribble|firefly|quest]  (local settings only, no project needed)
   capacity [--json]  (EGS_FLEET_PORT and EGS_ADMIN_KEY from the operator environment only)
   new <copy> [--template buzzer|dribble|firefly|quest | --description <text> | --design <json> | --brief <text>] [--players N] [--min-players M] [--teams 0|2]
-  preview [--record-dir <private-directory>] [--check] [--stdio]
+  preview [--no-hold] [--record-dir <private-directory>] [--check] [--stdio]
   check [--record <private.egs>]
   compare <private.egs>
   build --output <new-directory>
 
-The preview URL grants access to all local seats. Keep it private.
-试玩地址包含全部本地席位的权限，请勿分享。`;
+Open the private launch page within two minutes. Use --no-hold to leave seats after p2 open.
+请在两分钟内打开本机启动页，勿分享地址。可用 --no-hold 取消第 3 席起的本地代持。`;
 
 async function preview(options, values) {
   const stopped = Promise.withResolvers();
@@ -24,17 +24,21 @@ async function preview(options, values) {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   if (values.stdio) process.stdin.once('end', stop).resume();
-  let session;
+  let session, launch;
   try {
     const health = values.check ? await checkWingProject(options) : undefined;
-    session = await createWingPreview({ ...options, recordDir: values['record-dir'], onlineChecks: health?.passed.length });
-    console.log(JSON.stringify({ url: session.url, health }));
+    session = await createWingPreview({
+      ...options, recordDir: values['record-dir'], onlineChecks: health?.passed.length, holdSeats: !values['no-hold']
+    });
+    launch = await launchPage(session.url, Boolean(values['record-dir']));
+    console.log(JSON.stringify({ url: launch.url, health }));
     const exit = await Promise.race([session.closed, stopped.promise]);
     if (exit && exit.code !== 0) throw new Error('EGS preview stopped unexpectedly');
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     if (values.stdio) process.stdin.off('end', stop).pause();
+    launch?.dispose();
     await session?.dispose();
   }
 }
@@ -47,7 +51,7 @@ async function main() {
     options: {
       egs: string, project: string, template: string, description: string, design: string, brief: string, output: string,
       players: string, 'min-players': string, teams: string,
-      record: string, 'record-dir': string, check: flag, stdio: flag, json: flag, help: flag
+      record: string, 'record-dir': string, 'no-hold': flag, check: flag, stdio: flag, json: flag, help: flag
     }
   });
   if (values.help) return console.log(usage);
@@ -66,7 +70,7 @@ async function main() {
   };
   const [command, path] = positionals;
   const accepted = {
-    new: ['template', 'description', 'design', 'brief', 'players', 'min-players', 'teams'], preview: ['record-dir', 'check', 'stdio'],
+    new: ['template', 'description', 'design', 'brief', 'players', 'min-players', 'teams'], preview: ['record-dir', 'check', 'stdio', 'no-hold'],
     check: ['record'], compare: [], build: ['output']
   };
   if (!Object.hasOwn(accepted, command)
