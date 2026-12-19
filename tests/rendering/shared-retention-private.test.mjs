@@ -138,8 +138,12 @@ test('UNIT RET04 target keys distinguish shape and kind, while unsupported targe
     { format: 'rgba8unorm' }, { usage: 16 }, { sampleCount: 2 },
     { mipLevelCount: 2 }, { depthOrArrayLayers: 2 },
     { recipe: 'egret.shared-reverse-depth/1' }, { kind: 'other' },
+    // A compressed page texture, at its own byte count or at that of RGBA8, is never a pooled target.
+    ...['astc-4x4-unorm-srgb', 'bc7-rgba-unorm-srgb', 'etc2-rgba8unorm-srgb'].flatMap(format =>
+      [{ format }, { format, byteLength: 64 * 32 }, { format, usage: 6, byteLength: 64 * 32 }]),
   ]) {
     assert.throws(() => p.plan([{ ...original, ...change }]), TypeError);
+    assert.throws(() => f.created({ ...original, ...change }), TypeError);
   }
   const plan = p.plan([
     target('depth', 0, 64, 32), target('color', 1, 32, 64), buffer(2, 8192),

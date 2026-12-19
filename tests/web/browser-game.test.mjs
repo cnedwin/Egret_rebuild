@@ -1350,6 +1350,52 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
   });
 });
 
+// Break caught: show that WebGPU works with a device made without the compression features the Host's own device asks
+// for, so a device the Host cannot make is found only once the canvas holds a WebGPU context, or ask for a feature
+// the adapter does not offer.
+test('BG11b the device that shows WebGPU works asks for the compression features the Host asks its own for', async t => {
+  await withPorts(async f => {
+    stand(t, gamePage());
+    const gpu = globalThis.navigator.gpu,
+      descriptors = [];
+    let looked = 0,
+      ended = 0;
+    gpu.requestAdapter = () =>
+      Promise.resolve({
+        features: new Set(['texture-compression-etc2', 'timestamp-query', 'texture-compression-astc']),
+        requestDevice(...args) {
+          const first = descriptors.length === 0;
+          descriptors.push(args);
+          return Promise.resolve(
+            first
+              ? {
+                  destroy() {
+                    looked++;
+                  }
+                }
+              : f.device
+          );
+        }
+      });
+    f.device.features = new Set(['texture-compression-astc', 'texture-compression-etc2']);
+    f.device.destroy = () => {
+      ended++;
+    };
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    const game = await pumped(f, createBrowserGame({ ...quietGame, width: 8, height: 8, canvas: f.canvas }));
+    try {
+      assert.equal(game.backend, 'webgpu');
+      const wanted = [{ requiredFeatures: ['texture-compression-astc', 'texture-compression-etc2'] }];
+      assert.deepEqual(descriptors, [wanted, wanted], "the probe's device and the Host's own ask for the same");
+      assert.equal(looked, 1);
+      assert.deepEqual(game.host.compressedPageFormats, ['astc-4x4', 'etc2-rgba8']);
+    } finally {
+      await pumped(f, game.dispose());
+    }
+    assert.equal(ended, 1);
+  });
+});
+
 /** A game on the GL ports whose loop the test steps, and what it is told. */
 async function steppedGame(t, ports, measured = false, extra = {}) {
   let requested;

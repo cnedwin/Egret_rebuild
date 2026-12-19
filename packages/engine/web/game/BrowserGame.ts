@@ -344,13 +344,17 @@ interface WebGPUProbe {
 
 /**
  * Whether WebGPU works here, asked without touching the canvas, which can hold one kind of context only: the page's
- * `navigator.gpu` is read, an adapter is asked for, and a device of it is made and destroyed again, all within
- * `WEBGPU_WAIT_MS`. A page without WebGPU or without an adapter has none to use; a read that throws, a request that is
- * refused and a wait that runs out are troubles a game is warned of.
+ * `navigator.gpu` is read, an adapter is asked for, and a device of it is made, with the features the Host asks for,
+ * and destroyed again, all within `WEBGPU_WAIT_MS`. A page without WebGPU or without an adapter has none to use; a read
+ * that throws, a request that is refused and a wait that runs out are troubles a game is warned of.
  */
 async function probeWebGPU(): Promise<WebGPUProbe> {
   type Device = { destroy?(): void } | null | undefined;
-  type Gpu = { requestAdapter(): Promise<{ requestDevice(): Promise<Device> } | null | undefined> };
+  type Adapter = {
+    readonly features?: unknown;
+    requestDevice(descriptor: { readonly requiredFeatures: string[] }): Promise<Device>;
+  };
+  type Gpu = { requestAdapter(): Promise<Adapter | null | undefined> };
   const trouble = (reason: string, cause?: unknown): WebGPUProbe => ({
     usable: false,
     trouble: cause === undefined ? { reason } : { reason, cause }
@@ -372,7 +376,17 @@ async function probeWebGPU(): Promise<WebGPUProbe> {
     if (adapter === undefined || adapter === null) return { usable: false };
     let device: Device;
     try {
-      device = await adapter.requestDevice();
+      // Made as the WebGPU Host makes its own, with each block-compression family the adapter offers, so a device the
+      // Host could not make is found here, before the canvas is given to WebGPU.
+      const offered = adapter.features;
+      const has =
+        typeof offered === 'object' && offered !== null ? (offered as { readonly has?: unknown }).has : undefined;
+      const requiredFeatures = [
+        'texture-compression-astc',
+        'texture-compression-bc',
+        'texture-compression-etc2'
+      ].filter(feature => typeof has === 'function' && has.call(offered, feature) === true);
+      device = await adapter.requestDevice({ requiredFeatures });
     } catch (cause) {
       return trouble('the browser refused a device', cause);
     }
