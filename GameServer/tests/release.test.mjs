@@ -26,7 +26,8 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, 'repository');
   mkdirSync(repo);
-  const source = run('git', ['archive', 'HEAD', 'GameServer', '.cargo/config.toml', 'LICENSE', 'NOTICE',
+  // Match the source repository's byte policy when this fixture archives committed files on Windows.
+  const source = run('git', ['archive', 'HEAD', 'GameServer', '.gitattributes', '.cargo/config.toml', 'LICENSE', 'NOTICE',
     'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/jsonc-parser-3.3.1.LICENSE',
     'Wing/vendor/egret2d', 'tools/lib/file-identity.mjs'], root, { encoding: null });
   run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });

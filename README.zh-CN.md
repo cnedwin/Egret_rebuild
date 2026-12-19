@@ -83,7 +83,7 @@ npx --no-install egret-wing --no-open
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
-| [白鹭引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | GPU 上下文丢失后浏览器游戏继续运行，界面栈的调用不再等待正在创建的界面，存档拒绝写入下次启动读不回的内容。 |
+| [白鹭引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | World3D 的 19 个变换手柄不再投射或接收阴影，选中物体时场景中不再出现控件的影子。 |
 | [Egret Wing 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.4.1) | 用当前模型绘制透明背景精灵并为台词配音，审查密集的游戏动作，写入失败时设置不丢失。内置引擎 7.3.1。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.1) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |

@@ -83,7 +83,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 
 | Release | npm | Highlights |
 | --- | --- | --- |
-| [Egret Engine 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | Browser games go on after a lost GPU context, screen stack calls no longer wait for a screen being made, and saves refuse a write the next launch could not read. |
+| [Egret Engine 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | All 19 World3D transform handles stay out of shadow passes. Selecting an object no longer casts a gizmo shadow on the scene. |
 | [Egret Wing 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.4.1) | Draw transparent sprites and voice lines with current models, review dense game animations and keep settings through a failed write. Includes Engine 7.3.1. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | Size a character from its idle pose so a large attack effect does not shrink the body. |
 | [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.1) | Pairs with Engine 7.3.1. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
