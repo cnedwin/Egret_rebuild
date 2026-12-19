@@ -145,13 +145,13 @@ tests/webgpu-submission-preparation.test.mjs 与 tests/webgpu-submission-precede
 
 ## M1.4 WebGL2 公开行为与源码边界
 
-WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `createSharedWebGL2Host`、原有九个擦除类型，以及宿主管理的 2D 图层缓存和有界效果所需的五个附加类型。根入口不加载 WebGL2 模块。调用者提供的 shader 或原生对象均不是 SDK 输入。
+WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `createSharedWebGL2Host`、原有九个擦除类型，以及宿主管理的 2D 图层缓存和有界效果所需的五个附加类型。根入口不加载 WebGL2 模块。调用者提供的 shader 或原生对象均不是 SDK 输入。Host 在 `compressedPageFormats` 中列出当前这一代上下文能采样的压缩页格式，不在 active 状态时为空。
 
-`tests/rendering/shared-webgl2-controls.test.mjs` 与 `tests/fixtures/gl-shared-rendering.mjs` 使用构建后的公开 SDK 入口、真实 Engine 捕获，以及测试自有的 canvas、GL 和事件端口。属性 getter、指定故障、完成延迟与重入回调仅作用于这些自有端口／选项。形似帧的对象只用于拒绝对照，不能作为已接受夹具。除下述精确时钟对照外，这些单元不增加私有产品导入、加载钩子、全局／原型拦截或测试导出。它们证明受控准入、命令顺序、逻辑所有权与生命周期结果；真实浏览器像素、原生丢失／恢复及性能需要独立证据。既有选项／arena、共享存储与保留资源 UNIT 权限保持不变。
+`tests/rendering/shared-webgl2-controls.test.mjs`、`tests/rendering/shared-webgl2-compressed.test.mjs` 与 `tests/fixtures/gl-shared-rendering.mjs` 使用构建后的公开 SDK 入口、真实 Engine 捕获，以及测试自有的 canvas、GL、扩展和事件端口。属性 getter、指定故障、完成延迟与重入回调仅作用于这些自有端口／选项。形似帧的对象只用于拒绝对照，不能作为已接受夹具。除下述精确时钟对照外，这些单元不增加私有产品导入、加载钩子、全局／原型拦截或测试导出。它们证明受控准入、命令顺序、逻辑所有权与生命周期结果；真实浏览器像素、原生丢失／恢复及性能需要独立证据。既有选项／arena、共享存储与保留资源 UNIT 权限保持不变。
 
 仅 `tests/rendering/shared-webgl2-controls.test.mjs` 中明确标记的单调截止时间对照，可临时用测试自有单调时钟替换完整的 `globalThis.performance` 描述符，在不等待实际时间的情况下跨过保持不变的 30 秒 Host sync 截止时间或已配置的恢复截止时间，包括独立恢复尝试与重复丢失事件的处理。必须在 `finally` 中、普通清理之前恢复原始完整描述符，并把对照限定在指定用例内。该许可不允许其他全局／原型拦截、缩短产品截止时间、原生故障模拟或性能结论。
 
-源码边界固定两个公开导出映射、九个 WebGL2 模块的源码／产物／声明全部依赖边、Host 的精确注册表导入及受场景模式约束的导入。原生捕获仅限 `webgl2Native` 中枚举的 68 个方法，以及八类资源的创建／删除操作；捕获逐一读取具名方法并绑定其所属上下文。捕获之外，`preparePrograms` 在门控之间按名读取一次 `getExtension`，只用它查询 `KHR_parallel_shader_compile`；两者任一缺失时仍逐个创建程序，不拒绝该上下文。该许可不允许枚举原生上下文／原型、计算式依赖发现、动态代码构造或通用拦截。既有 WebGPU 捕获、闭包与验证器额度继续独立适用。源码检查与原始 WebGL 前置验证不代表 SDK 验收或恢复已完成。
+源码边界固定两个公开导出映射、九个 WebGL2 模块的源码／产物／声明全部依赖边、Host 的精确注册表导入及受场景模式约束的导入。原生捕获仅限 `webgl2Native` 中枚举的 69 个方法（其中包括 `compressedTexSubImage2D`），以及八类资源的创建／删除操作；捕获逐一读取具名方法并绑定其所属上下文，并把每次正常返回的 `texSubImage2D` 和 `compressedTexSubImage2D` 调用计为一次页写入：RGBA8 每像素四字节，块数据每像素一字节。捕获之外，会话在每一代上下文中、门控之间按名读取一次 `getExtension`，只用它查询 `WEBGL_compressed_texture_astc`、`EXT_texture_compression_bptc`、`WEBGL_compressed_texture_etc` 和 `KHR_parallel_shader_compile`；ASTC 扩展的 `getSupportedProfiles` 也在门控之间读取并调用，结果含 `ldr` 时才列出 ASTC。上下文没有 `getExtension` 或没有这些扩展时，仍逐个创建程序，不列出压缩页格式，也不拒绝该上下文。该许可不允许枚举原生上下文／原型、计算式依赖发现、动态代码构造或通用拦截。既有 WebGPU 捕获、闭包与验证器额度继续独立适用。源码检查与原始 WebGL 前置验证不代表 SDK 验收或恢复已完成。
 
 <!-- M14-NATIVE-PUBLIC-BEGIN -->
 ## M1.4 有限公开原生采集器
@@ -240,6 +240,12 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 可选入口 `@egret/engine/ui/semantics` 导出 `createUiSemantics`、`semanticBoundsOf`、`createUiListSemantics`、`semanticBoxOf` 和十九个擦除类型。列表辅助对象和盒的度量通过结构类型读取托管 UI 根，不导入 UI 入口的任何内容。可选入口 `@egret/engine/web/semantics` 导出 `createBrowserSemantics` 和两个擦除类型。语义树只导入 runtime 和引擎内部的舞台查询辅助模块，不接触页面。浏览器模块只为类型导入语义树入口，另导入错误类型，不导入任何私有内容，其他入口也不包含这五者。遵循[指南](knowledge-base/Cns/docs/ui-semantics.md)。
 
 只有 `tests/web/browser-semantics.test.mjs` 可以在 `window`、`document` 和 `reportError` 这几个全局名称下定义测试自有的页面替身，并在每个用例之后恢复它们。替身是测试自己的对象，不拦截任何原生原型。这些用例说明投射写入了什么、如何处理交给它的事件。`examples/ui-controls/verify.mjs` 读取 Chromium 为真实页面计算出的无障碍树。没有运行读屏软件或其他辅助技术，也没有运行 Safari 或 Firefox；无障碍树通过检查不等于界面在读屏软件下可用。
+
+## 2D 页面的 KTX2 图片
+
+可选入口 `@egret/engine/web/ktx2` 导出 `createBasisTranscoder2D`、`createBasisWorkerTranscoder2D`、`decodeKtx2Image2D`、`inspectKtx2Image2D` 和九个擦除类型。具体步骤在 DOM-free 的 `rendering/ktx2Container`、`ktx2Basis`、`ktx2BasisWorker` 和 `ktx2Image2D` 模块中，它们只导入 `@egret/contracts`；浏览器模块另加错误类型、地址解析，以及从 Blob URL 启动经典 Worker，其他入口都不导出这四个工厂。引擎不附带 Basis Universal 代码：应用自己提供官方的 `basis_transcoder.js` 和 `.wasm`，`tools/vendor-game.mjs` 会把它们连同 LICENSE 和 NOTICE 从 `third-party/basis-universal-2.50/` 复制过去；内容构建也从这个目录运行官方编码器。遵循[指南](knowledge-base/Cns/docs/compressed-textures-2d.md)。
+
+`tests/rendering/ktx2-basis-worker-unit.test.mjs` 是明确标记的 CPU UNIT，依据构建后 `engine/dist/rendering` 辅助模块的既有许可。它导入 `ktx2BasisWorker.js` 和 `ktx2Basis.js`，用 `new Function` 和 `node:vm` 在自己的作用域里运行 Worker 脚本，其中的 `self`、`importScripts` 和 `fetch` 都是测试自己的对象；再用测试自有的 Worker 和官方模块的结构替身驱动 Worker 池。它不替换任何全局，也不启动真实 Worker。`tests/web/ktx2-images.test.mjs` 用构建后的公开入口和同样的替身。两者都不能证明浏览器 Worker、官方模块或 GPU 的行为；内容构建的测试在 Node 里加载官方文件，浏览器行为需要独立证据。
 
 ## 已授权 Android 开发会话
 

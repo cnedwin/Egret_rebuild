@@ -177,7 +177,7 @@ ManifestByteSource.getStatus() 返回 ManifestByteSourceStatus。固定清单 PN
 | Host images | readyBytes、readyEntries、pinnedReadyBytes、pinnedReadyEntries、allocatedLogicalBytes、reservedCreditBytes。被固定的 READY 是 READY 的子集；实际分配与尚未实体化的预留额度分别报告。 |
 | Host reusable | idleBytes、idleEntries、leasedBytes、leasedEntries、reservedBytes、reservedEntries、detachedBytes、detachedEntries、unknownBytes、unknownEntries。idle、leased、detached 与 unknown 描述原有账本的分配状态。reserved 是与 leased 分配重叠的归还额度，计算已分配字节时不再重复累加。保留策略将 idle 与 reserved 的字节合计限制为 32 MiB。 |
 | Host unknownNative | knownLogicalBytes、objects。未确定的原生义务在关闭和代次变化后仍可见。对象大小未知时，已知字节数为零不能证明安全清理。 |
-| Host totals | pageWriteCalls、pageWriteBytes、readyCapacityEvictions。仅统计正常返回的原生页写入及实际因容量导致的 READY 移除。这些累计量描述传输／淘汰，不代表实时内存或原生验证成功。 |
+| Host totals | pageWriteCalls、pageWriteBytes、readyCapacityEvictions。仅统计正常返回的原生页写入及实际因容量导致的 READY 移除；压缩页的写入按块数据字节计，每 texel 一字节。这些累计量描述传输／淘汰，不代表实时内存或原生验证成功。 |
 
 固定 PNG provider 的 blobLogicalBytes 使用原生 Blob 成功构造后、已校验的单一分块载荷长度，不额外读取 Blob.size getter。activeDecodes 从进入捕获的解码器调用开始，持续到其原始结果结算，包含同步调用区间；因此同步抛出异常也可能产生短暂高水位，随后由原有 finally 释放计数。unknownNativeObjects 统计既有无效或校验失败的义务，以及无法确认清理的对象；正常获取后尚未完成常规校验，本身不构成未知义务。迟到且已取消的 bitmap 不增加尺寸读取，清理失败按原始对象去重计数。
 

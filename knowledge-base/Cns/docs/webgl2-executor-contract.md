@@ -129,7 +129,9 @@ Engine 在调用 Host 前提交真实帧与 frame ID。因此 GL 的同步拒绝
 
 每代拥有一个 shared program、一个固定输出 resolve program，scene 才增加 B1 program；对应 VAO 至多三个。一个 working FBO 绑定当前 record 租用的 color/depth。没有逐 draw program/VAO 或 target 组合缓存。建立全部依赖的 framebuffer、draw/read buffer、viewport、vertex/UBO/texture、blend、mask、depth/scissor/cull/stencil/dither/sample 与 pixel-store 状态；附件改变时检查完整性。淘汰和关闭时解除保存的原生引用；resize 核对实际 drawing-buffer 尺寸。
 
-上下文提供 `KHR_parallel_shader_compile`（其 `COMPLETION_STATUS_KHR` 为 0x91B1）时，每次初始化先编译并链接全部程序，再每 8 ms 询问一次完成状态，让驱动并行构建、页面照常运行；全部完成后才读取链接结果，链接失败时与逐个创建一样报告出错着色器的日志。每次询问都经过代际门控，因此丢失、stop、close 或恢复期限会以与初始化其他环节相同的结果结束等待。`getExtension` 在有限捕获之外只读取一次；上下文没有它或没有该扩展时，仍与以前一样逐个创建并检查程序，两个程序之间用零延迟定时器把主线程让给页面；每次让出后同样经过代际门控。
+上下文提供 `KHR_parallel_shader_compile`（其 `COMPLETION_STATUS_KHR` 为 0x91B1）时，每次初始化先编译并链接全部程序，再每 8 ms 询问一次完成状态，让驱动并行构建、页面照常运行；全部完成后才读取链接结果，链接失败时与逐个创建一样报告出错着色器的日志。每次询问都经过代际门控，因此丢失、stop、close 或恢复期限会以与初始化其他环节相同的结果结束等待。`getExtension` 在有限捕获之外、门控之间按名读取，每一代上下文一次；上下文没有它或没有该扩展时，仍与以前一样逐个创建并检查程序，两个程序之间用零延迟定时器把主线程让给页面；每次让出后同样经过代际门控。
+
+同一次读取还按名查询三个压缩纹理扩展：`WEBGL_compressed_texture_astc`、`EXT_texture_compression_bptc` 和 `WEBGL_compressed_texture_etc`。ASTC 扩展的 `getSupportedProfiles` 也在门控之间读取并调用，只有结果含 `ldr` 时才列出 ASTC 4x4。Host 处于 active 状态时，`compressedPageFormats` 按 ASTC 4x4、BC7、ETC2 RGBA8 的顺序列出当前这一代能用的格式，其他状态下为空。压缩页用 `texStorage2D` 存储：`sampling: 'exact'` 用 UNORM 块格式，`'hardware'` 用 sRGB 块格式，只有一层；再用 `compressedTexSubImage2D` 按整行块写入，每次最多 4 MiB，与分段写入共用每个任务的预算。压缩页不在 CPU 上转换，不生成更小的层级，也不做白页探测；按块数据字节计费。上下文恢复后，Host 用保留的块数据重新写入。捕获把每次返回的 `compressedTexSubImage2D` 调用计为一次页写入，每 texel 一字节；`texSubImage2D` 则按每 texel 四字节计。见[2D 压缩纹理](compressed-textures-2d.md)。
 
 宿主可设 `pageBatching: 'single-page'`；即使有并行扩展，也从准入的启动/恢复程序集合中省掉昂贵的多页源码。同页相邻兼容绘制仍合并，换页则按顺序拆批。默认 `'multi-page'` 保持原行为，两者沿用相同的准备、存储和读回约束。`getStartupTiming()` 报告成功的原生代各准备阶段墙钟耗时；parallelPrograms 为 true 时，独立程序值属于共同 programPreparationMs 之后的绑定/取回，并非独立编译耗时。单页模式不会延迟创建多页程序。
 
