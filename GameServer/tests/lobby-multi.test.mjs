@@ -213,3 +213,93 @@ test('dynamic lobbies refuse incompatible hosts and never pass grants for anothe
       assert.equal((await post(host, 'grant', { roomId })).game, game);
     }
   });
+
+test('the public cloud API completes an underfilled invitation, restores the result and starts a fresh room',
+  { timeout: 30000 }, async t => {
+    const { recover, enterWithGrant } = await setup(t, 8);
+    const [owner, guest, observer, outsider] = await Promise.all(
+      [0, 1, 2, 3].map(async i => (await recover(i)).cloud));
+    const intent = { requestId: 'first', room: { playerCount: 8, minPlayers: 2 } };
+    const created = await owner.createRoom(intent);
+    const { roomId, joinCode, watchCode } = created;
+    assert.deepEqual(await owner.createRoom(intent), created);
+    await assert.rejects(owner.createRoom({ ...intent, room: { playerCount: 4 } }));
+    const reference = { roomId };
+    const joined = await guest.joinRoomByCode({ requestId: 'join', code: joinCode });
+    assert.equal(joined.seat, 'p2');
+    assert.equal(joined.joinCode, undefined);
+    const watched = await observer.watchRoom({ requestId: 'watch', code: watchCode });
+    assert.equal(watched.seat, 'spectator');
+    const info = await guest.getRoomDetails(reference);
+    assert.deepEqual(info, { roomId, seat: 'p2', status: 'waiting', admission: 'invitation',
+      room: { ...intent.room, teamCount: 0 }, phase: 'admitted', canRequestGrant: true, canCancel: false });
+    await assert.rejects(outsider.getRoomDetails(reference));
+    const enter = async (cloud, seat) => enterWithGrant(await cloud.getRoomGrant(roomId), roomId, seat);
+    const player = await enter(owner, 'p1');
+    const spectator = await enter(observer, 'spectator');
+    assert.deepEqual(spectator.snapshot.view.actions, []);
+    assert.equal((await player.sendCommand('start')).accepted, false);
+    const second = await enter(guest, 'p2');
+    const query = { roomId, matchId: player.snapshot.matchId };
+    assert.equal((await guest.getRoomResult(query)).phase, 'waiting');
+    second.dispose();
+    const returned = await enter(guest, 'p2');
+    assert.equal(returned.snapshot.matchId, query.matchId);
+    assert.ok((await player.sendCommand('start')).accepted);
+    for (let i = 0; i < 5; i++) {
+      assert.ok((await player.sendCommand('buzz')).accepted);
+      const view = player.snapshot.view;
+      const sum = view.question.match(/\d+/g).map(Number).reduce((x, y) => x + y);
+      assert.ok((await player.sendCommand('answer', { choice: view.choices.indexOf(sum) })).accepted);
+    }
+    const final = await owner.getRoomResult(query);
+    assert.equal(final.phase, 'finished');
+    assert.equal(final.winner, 'p1');
+    assert.deepEqual(await observer.getRoomResult(query), final);
+    await assert.rejects(outsider.getRoomResult(query));
+    await assert.rejects(guest.getRoomResult({ roomId, matchId: '0'.repeat(32) }));
+    const { cloud, rooms } = await recover(0);
+    assert.deepEqual(rooms, [{ roomId, seat: 'p1', status: 'waiting' }]);
+    const details = await cloud.getRoomDetails(reference);
+    assert.equal(details.phase, 'finished');
+    assert.equal(details.canRequestGrant, false);
+    assert.equal(details.matchId, query.matchId);
+    assert.deepEqual(await cloud.getRoomResult(query), final);
+    await assert.rejects(cloud.getRoomGrant(roomId));
+    assert.notEqual((await cloud.createRoom({ requestId: 'again' })).roomId, roomId);
+  });
+
+test('public queue operations preserve seats across cancellation, refill and a last-seat race',
+  { timeout: 30000 }, async t => {
+    const { recover } = await setup(t, 8);
+    const clients = await Promise.all(Array.from({ length: 10 }, async (_, i) => (await recover(i)).cloud));
+    const intent = { requestId: 'queue', room: { playerCount: 8, minPlayers: 2 } };
+    const match = i => clients[i].matchRoom(intent);
+    const { roomId } = await match(0);
+    const ref = { roomId };
+    for (let i = 1; i < 7; i++) assert.equal((await match(i)).seat, 'p' + (i + 1));
+    const waiting = await clients[0].getRoomDetails(ref);
+    assert.equal(waiting.phase, 'queued');
+    assert.ok(waiting.canCancel && !waiting.canRequestGrant);
+    await assert.rejects(clients[0].getRoomGrant(roomId));
+    const cancelled = await clients[1].cancelMatch(ref);
+    assert.equal(cancelled.status, 'cancelled');
+    assert.deepEqual(await clients[1].cancelMatch(ref), cancelled);
+    assert.equal((await match(7)).seat, 'p2');
+    const [last, withdrawal] = await Promise.allSettled([match(8), clients[2].cancelMatch(ref)]);
+    assert.equal(last.status, 'fulfilled');
+    assert.equal(last.value.roomId, roomId);
+    if (withdrawal.status === 'fulfilled') {
+      assert.equal(withdrawal.value.status, 'cancelled');
+      assert.equal((await match(9)).roomId, roomId);
+    } else {
+      assert.equal((await clients[2].getRoomDetails(ref)).phase, 'admitted');
+    }
+    const full = await clients[0].getRoomDetails(ref);
+    assert.equal(full.status, 'matched');
+    assert.ok(full.canRequestGrant && !full.canCancel);
+    assert.equal((await clients[1].getRoomDetails(ref)).phase, 'cancelled');
+    await assert.rejects(clients[1].getRoomGrant(roomId));
+    assert.equal((await clients[3].getRoomGrant(roomId)).seat, 'p4');
+    assert.equal((await clients[7].getRoomGrant(roomId)).seat, 'p2');
+  });

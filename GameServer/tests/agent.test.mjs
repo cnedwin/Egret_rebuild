@@ -65,6 +65,8 @@ test('inspection reveals the Egret contract without reading out private project 
   assert.equal(services.client, 'createGameCloud');
   assert.ok(services.social.includes('sendMessage'));
   assert.ok(services.party.includes('matchParty'));
+  assert.deepEqual(services.rooms, ['createRoom', 'matchRoom', 'joinRoomByCode', 'watchRoom',
+    'cancelMatch', 'getRoomDetails', 'getRoomResult']);
   assert.ok(services.competition.includes('leaderboard'));
   assert.ok(services.serverOnly.competition.includes('recordScore'));
   assert.ok(!services.competition.includes('recordScore'));

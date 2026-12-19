@@ -56,18 +56,22 @@ impl Room {
         self.join.is_none() && self.active() && self.vacancy().is_some()
     }
 
-    fn describe(&self, room: &str, player: &str, now: u64, key: &Key) -> Value {
-        if let Some(seat) = self.withdrawn.get(player) {
-            return json!({"roomId":room, "seat":seat, "status":"cancelled"});
-        }
-        let seat = self.members[player].as_str();
-        let status = if self.cancelled {
+    fn assignment(&self) -> &'static str {
+        if self.cancelled {
             "cancelled"
         } else if self.vacancy().is_none() {
             "matched"
         } else {
             "waiting"
-        };
+        }
+    }
+
+    fn describe(&self, room: &str, player: &str, now: u64, key: &Key) -> Value {
+        if let Some(seat) = self.withdrawn.get(player) {
+            return json!({"roomId":room, "seat":seat, "status":"cancelled"});
+        }
+        let seat = self.members[player].as_str();
+        let status = self.assignment();
         let mut reply = json!({"roomId":room, "seat":seat, "status":status});
         if let Some(layout) = self.layout {
             reply["room"] = json!(layout);
@@ -433,6 +437,43 @@ impl Store {
         Ok(seat)
     }
 
+    // Keep the old login and receipt shapes intact. Allocation is not game
+    // progress: only a verified result can establish a finished match here.
+    pub fn details(&self, player: &str, id: &str) -> Reply {
+        let room = self.rooms.get(id).ok_or(Status::FORBIDDEN)?;
+        let withdrawn = room.withdrawn.get(player);
+        let seat = withdrawn
+            .or_else(|| room.members.get(player))
+            .ok_or(Status::FORBIDDEN)?;
+        let cancelled = withdrawn.is_some() || room.cancelled;
+        let phase = if cancelled {
+            "cancelled"
+        } else if room.result.is_some() {
+            "finished"
+        } else if room.queued() {
+            "queued"
+        } else {
+            "admitted"
+        };
+        let mut details = json!({
+            "roomId": id, "seat": seat,
+            "admission": if room.join.is_some() { "invitation" } else { "queue" },
+            "phase": phase,
+            "status": if cancelled { "cancelled" } else { room.assignment() },
+            "canRequestGrant": phase == "admitted",
+            "canCancel": phase == "queued",
+        });
+        if withdrawn.is_none() {
+            if let Some(layout) = room.layout {
+                details["room"] = json!(layout);
+            }
+            if let Some(result) = &room.result {
+                details["matchId"] = result["matchId"].clone();
+            }
+        }
+        Ok(details)
+    }
+
     pub fn result(&self, id: &str, match_id: &str) -> Result<Option<Value>, Status> {
         let room = self.rooms.get(id).ok_or(Status::FORBIDDEN)?;
         if let Some(value) = &room.result
@@ -465,6 +506,69 @@ mod capacity_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn details_respect_queue_expiry_and_preserve_legacy_summaries() {
+        let mut store = Store::default();
+        let waiting = store
+            .enter("owner", "m".into(), Action::Match(None), 0)
+            .unwrap();
+        let id = waiting["roomId"].as_str().unwrap();
+        assert_eq!(store.details("outsider", id), Err(Status::FORBIDDEN));
+        assert_eq!(store.details("owner", id).unwrap()["phase"], "queued");
+        store.expire(INVITE);
+        assert_eq!(store.details("owner", id).unwrap()["phase"], "cancelled");
+        store.expire(ROOM);
+        assert_eq!(store.details("owner", id), Err(Status::FORBIDDEN));
+
+        let invitation = store
+            .enter("owner", "create".into(), Action::Create(None), ROOM)
+            .unwrap();
+        let id = invitation["roomId"].as_str().unwrap();
+        let details = store.details("owner", id).unwrap();
+        assert_eq!(details["phase"], "admitted");
+        assert!(details.get("watchCode").is_none() && details.get("joinCode").is_none());
+        store
+            .finish(id, json!({"phase":"finished","matchId":"match"}))
+            .unwrap();
+        let legacy = store.login("owner", Access::Primary, ROOM);
+        assert_eq!(legacy["rooms"][0]["status"], "waiting");
+        let done = store.details("owner", id).unwrap();
+        assert_eq!(done["phase"], "finished");
+        assert_eq!(done["matchId"], "match");
+        assert_eq!(done["canRequestGrant"], false);
+    }
+
+    #[test]
+    fn withdrawn_seat_cannot_read_the_replacement_match() {
+        let mut store = Store::default();
+        let queue = || {
+            Action::Match(Some(Layout {
+                player_count: 3,
+                min_players: 2,
+                team_count: 0,
+            }))
+        };
+        let matched = store.enter("first", "req".into(), queue(), 1).unwrap();
+        let id = matched["roomId"].as_str().unwrap();
+        store.enter("other", "req".into(), queue(), 1).unwrap();
+        store.cancel("first", id, 2).unwrap();
+        let replacement = store
+            .enter("replacement", "req".into(), queue(), 3)
+            .unwrap();
+        assert_eq!(replacement["seat"], "p1");
+        store.enter("last", "req".into(), queue(), 3).unwrap();
+        store
+            .finish(id, json!({"phase":"finished","matchId":"match"}))
+            .unwrap();
+        let withdrawn = store.details("first", id).unwrap();
+        assert_eq!(withdrawn["phase"], "cancelled");
+        assert!(withdrawn.get("matchId").is_none());
+        assert_eq!(
+            store.details("replacement", id).unwrap()["matchId"],
+            "match"
+        );
+    }
 
     #[test]
     fn known_room_codes_do_not_spend_the_unknown_code_budget() {

@@ -99,6 +99,7 @@ Send JSON objects by POST with one `Authorization: Bearer …` header. Use the p
 | `/lobby/match` | `{requestId, room?}` | The first player waits as `p1`. Each other player gets the lowest vacant seat. Repeat the original request to observe `status` changing from `waiting` to `matched`. |
 | `/lobby/cancel` | `{roomId}` | Withdraw your own pending match request. Others keep their seats. A retry stays `cancelled`. Use a fresh request ID after this queue fills, empties or expires. |
 | `/lobby/grant` | `{roomId}` | One member's `game`, `roomId`, `seat`, `grant` and `expiresAt`. Waiting or cancelled matchmaking entries receive no grant. |
+| `/lobby/roomDetails` | `{roomId}` | Read your seat and the room phase. A withdrawn player sees only their cancellation. |
 | `/lobby/result` | `{roomId, matchId}` | Members receive only `roomId`, `matchId`, `phase`, `winner` and decimal-string `seq`. Take the match ID from the admitted room snapshot. |
 
 Use one fresh request ID per intent, such as a UUID. Retrying the same ID for that player returns current membership. Changing the action or code returns 409. Room join and watch codes use ten random hexadecimal digits, expire five minutes after room creation and share a five-miss limit per player per 60-second window. Logging in again does not reset that limit. Automatic matching also expires after five minutes. Authentication failures return 401, denied membership 403, conflicting requests 409 and exhausted budgets 429.
@@ -120,6 +121,36 @@ const room = await client.joinRoom({
 ```
 
 The provider obtains a fresh ticket for each connection. Call `room.pause()` on suspension, await `room.resume()` on return and dispose the client on exit. On `INVALID_TICKET`, repeat login, find the same membership, request a new grant and rejoin. Login rotation does not revoke a previously issued EGS grant, ticket or socket. Those follow the [service lifetimes](../../docs/agent-workflow.md).
+
+### Play through a room with the SDK
+
+Create three separate `createGameCloud` clients from `@egret/egs-client/cloud`. Use the codes before they expire and give each invitee only the relevant code. Pick a unique `requestId` per intent. Preserve the ID and parameters on retry. The new methods accept an optional second `AbortSignal` argument. Cancelling a local wait cannot undo a server operation.
+
+```js
+// Each client has already signed in with its own account.
+const room = { playerCount: 8, minPlayers: 2 };
+const created = await host.createRoom({ requestId: 'eight-seat-table', room });
+const { roomId, joinCode, watchCode } = created;
+await guest.joinRoomByCode({ requestId: 'join-1', code: joinCode });
+await observer.watchRoom({ requestId: 'view-1', code: watchCode });
+const ref = { roomId };
+const details = await guest.getRoomDetails(ref);
+if (details.canRequestGrant) {
+  const grantReply = await guest.getRoomGrant(roomId);
+  // Connect as shown above. Each member gets a separate grant.
+}
+```
+
+A login summary of `waiting` means seats remain unassigned. An invitation can still be ready, playing or even settled. `matched` means all seats were assigned. Neither status indicates presence. Read `getRoomDetails({roomId})` after login or reconnection and follow its `phase`.
+
+| Phase | Available action |
+|---|---|
+| `queued` | The queue entered with `matchRoom({requestId, room})` still needs players. Offer `cancelMatch({roomId})` only when `canCancel` is true. Recheck details if the last seat races a withdrawal. |
+| `admitted` | Request a grant subject to server checks. Read the authoritative snapshot for game state. Only p1 can start after the minimum is reached. While waiting for the host, offer reconnection or a fresh room with a new request ID. Spectators have read-only access. |
+| `finished` | Members call `getRoomResult({roomId, matchId})` using the snapshot ID first. A confirmed final result releases active capacity once. After signing in again use the `matchId` from details to read it again. |
+| `cancelled` | You withdrew or the queue expired. Use a new request ID to match again. |
+
+Older lobbies can return 404 for details. The SDK reports `CLOUD_NOT_FOUND`. Leave the phase unknown and use the known admission path or suggest upgrading the lobby. Avoid automatic create or join retries. Reconcile membership after timeouts.
 
 ## Cloud saves
 

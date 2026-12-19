@@ -283,6 +283,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
                 "client":"createGameCloud","nativeClient":"createNativeGameCloud",
                 "declarations":"client/cloud.d.mts",
                 "session":["login","claimLogin","getRoomGrant","logout","dispose"],
+                "rooms":["createRoom","matchRoom","joinRoomByCode","watchRoom","cancelMatch","getRoomDetails","getRoomResult"],
                 "saves":["readSave","writeSave","deleteSave"],
                 "devices":["linkDevice","claimDevice","listDevices","revokeDevice"],
                 "party":crate::services::PARTY,"social":crate::services::SOCIAL,

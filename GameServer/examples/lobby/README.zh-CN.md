@@ -99,6 +99,7 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 | `/lobby/match` | `{requestId, room?}` | 首位玩家以 `p1` 等待，后续不同身份的玩家取得编号最小的空位。重试原请求即可观察 `status` 从 `waiting` 变为 `matched`。 |
 | `/lobby/cancel` | `{roomId}` | 在等待期间撤销自己的排队请求，其他人保留原席位。重试仍返回 `cancelled`。本队列满员、清空或过期后，使用新请求 ID 重新排队。 |
 | `/lobby/grant` | `{roomId}` | 只返回当前成员的 `game`、`roomId`、`seat`、`grant` 和 `expiresAt`。等待中或已取消的自动匹配不能领授权。 |
+| `/lobby/roomDetails` | `{roomId}` | 仅返回本人席位及房间阶段。已撤回的玩家只能看到自己的取消记录。 |
 | `/lobby/result` | `{roomId, matchId}` | 仅向成员返回 `roomId`、`matchId`、`phase`、`winner` 和十进制字符串 `seq`。对局 ID 取自入场后的房间快照。 |
 
 每次新操作使用新的请求 ID，例如 UUID。同一玩家用同一 ID 重试时获取当前成员状态，变更操作或邀请码会返回 409。加入码和观战码由十位随机十六进制数字组成，建房五分钟后过期。每名玩家每 60 秒最多输错五次，两类邀请码共用额度，再次登录不会清空计数。自动匹配也会在五分钟后过期。认证失败返回 401，越权返回 403，请求冲突返回 409，超过限额返回 429。
@@ -120,6 +121,36 @@ const room = await client.joinRoom({
 ```
 
 每次建立连接时，票据提供方都会申请新票。切后台时调用 `room.pause()`，回到前台时等待 `room.resume()`，退出时释放客户端。遇到 `INVALID_TICKET` 时重新登录，找到原有成员关系，再次申请授权并入场。大厅会话轮换不会吊销已签发的 EGS 授权、入场票或已建立的连接，它们遵守[服务端的有效期](../../docs/agent-workflow.zh-CN.md)。
+
+### 用客户端完成一局
+
+从 `@egret/egs-client/cloud` 创建三个独立的 `createGameCloud` 实例。以下示例在邀请码有效期内执行。只把相应的邀请码交给受邀者。新操作换用唯一的 `requestId`，重试原操作时沿用同一 ID 和参数。新方法可选传第二个参数 `AbortSignal`。取消本地等待不会撤销已到达服务器的操作。
+
+```js
+// Each client has already signed in with its own account.
+const room = { playerCount: 8, minPlayers: 2 };
+const created = await host.createRoom({ requestId: 'eight-seat-table', room });
+const { roomId, joinCode, watchCode } = created;
+await guest.joinRoomByCode({ requestId: 'join-1', code: joinCode });
+await observer.watchRoom({ requestId: 'view-1', code: watchCode });
+const ref = { roomId };
+const details = await guest.getRoomDetails(ref);
+if (details.canRequestGrant) {
+  const grantReply = await guest.getRoomGrant(roomId);
+  // Connect as shown above. Each member gets a separate grant.
+}
+```
+
+登录摘要的 `waiting` 表示席位尚未分满。它可以出现在允许开局、已开局甚至已结算的邀请房间。`matched` 表示席位已分满。两者都不代表玩家在线。登录或重连后读取 `getRoomDetails({roomId})`，根据 `phase` 选择后续操作。
+
+| 阶段 | 可做的操作 |
+|---|---|
+| `queued` | 用 `matchRoom({requestId, room})` 自动匹配的队列仍未满。只有 `canCancel` 时显示 `cancelMatch({roomId})`。撤回与最后一席加入竞态时重查详情。 |
+| `admitted` | 可申请授权，仍须由服务器校验。使用权威快照判断是否已开局。仅 p1 能在满足最低人数后开局。等待房主时提供重新连接，或用新的请求 ID 另开房。观众只读。 |
+| `finished` | 成员用 `getRoomResult({roomId, matchId})` 读取快照对应的赛果。首次查询用快照中的对局 ID，核实终局后大厅只释放一次活跃名额。重登后可用详情中的 `matchId` 复查。 |
+| `cancelled` | 本人已撤回或队列失效。重新匹配须使用新的请求 ID。 |
+
+旧服若对详情返回 404，SDK 报 `CLOUD_NOT_FOUND`。保留未知状态，按已知入场方式恢复或提示升级大厅。不要自动重发创建或加入请求。遇到超时先核对成员记录。
 
 ## 云存档
 

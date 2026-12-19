@@ -553,7 +553,7 @@ async fn route(
     lobby
         .apply(
             Auth::Session(proof),
-            action != "partyStatus",
+            !matches!(action.as_str(), "partyStatus" | "roomDetails"),
             |state, now| {
                 let store = &mut state.store;
                 let player = store.player(proof, now)?;
@@ -589,6 +589,7 @@ async fn route(
                         };
                         store.enter(&player, req.request_id, op, now)?
                     }
+                    "roomDetails" => store.details(&player, &parse::<Room>(&bytes)?.room_id)?,
                     "cancel" => store.cancel(&player, &parse::<Room>(&bytes)?.room_id, now)?,
                     _ => return Err(Status::NOT_FOUND),
                 };
