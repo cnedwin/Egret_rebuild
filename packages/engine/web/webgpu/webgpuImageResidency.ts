@@ -3,9 +3,29 @@ import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
 import type { OwnedWebGPUTexture } from './webgpuLifetime.js';
 
+/** The format of a page texture: a shared page in its source's format, or a legacy page of plain codes. */
+export type ImageResidencyFormat =
+  | 'rgba8unorm'
+  | 'rgba8unorm-srgb'
+  | 'astc-4x4-unorm-srgb'
+  | 'bc7-rgba-unorm-srgb'
+  | 'etc2-rgba8unorm-srgb';
+/**
+ * The texture format of a shared page for each source format. Each is sRGB, so the GPU decodes what the page holds,
+ * premultiplied sRGB codes or blocks of them, into linear light as the shaders read it.
+ */
+const SHARED_PAGE_FORMATS: {
+  readonly [Format in (ImageData2D | CompressedImageData2D)['format']]: ImageResidencyFormat;
+} = {
+  rgba8unorm: 'rgba8unorm-srgb',
+  'astc-4x4': 'astc-4x4-unorm-srgb',
+  bc7: 'bc7-rgba-unorm-srgb',
+  'etc2-rgba8': 'etc2-rgba8unorm-srgb'
+};
+
 // READY metadata never retains an image, frame, projection, record or callback.
 export interface ImageResidencyEntry {
-  format: 'rgba8unorm' | 'rgba8unorm-srgb';
+  format: ImageResidencyFormat;
   identity: object;
   epoch: object;
   bucket: Map<string, ImageResidencyEntry>;
@@ -76,8 +96,10 @@ export function collectWebGPUImageDemand(
       continue;
     const view = projectionPlan.views[draw.viewIndex]!,
       region = view.region;
+    // A compressed page and a page of RGBA8 pixels are different textures: the key names the format.
+    const format: ImageResidencyFormat = shared ? SHARED_PAGE_FORMATS[view.image.format] : 'rgba8unorm';
     const cropKey =
-      (shared ? 'shared:egret.alpha8-capped-srgb-pma8/1:rgba8unorm-srgb:' : '') +
+      (shared ? 'shared:egret.alpha8-capped-srgb-pma8/1:' + format + ':' : '') +
       `${region.x},${region.y},${region.width},${region.height}` +
       // A page kept with one level cannot serve a draw that samples its smaller copies.
       ((view.levels ?? 1) === 1 ? '' : `:levels=${view.levels}`);
@@ -99,7 +121,7 @@ export function collectWebGPUImageDemand(
         viewIndex: draw.viewIndex,
         transferred: false,
         entry: {
-          format: shared ? 'rgba8unorm-srgb' : 'rgba8unorm',
+          format,
           identity: {},
           epoch,
           bucket,

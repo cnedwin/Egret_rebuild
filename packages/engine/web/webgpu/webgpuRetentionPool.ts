@@ -104,6 +104,8 @@ export function createWebGPURetentionPool(
       throw new TypeError('Invalid target request');
     }
   }
+  // A target's key names its format and its bytes: a texture is reused only as the same kind of texture. Page
+  // textures, compressed or not, never enter the pool, and a request in another format is refused above.
   function keyOf(value: RetentionRequest | RetentionHandle): string {
     return value.kind === 'buffer'
       ? 'buffer:' + value.usage + ':' + value.byteLength
@@ -123,7 +125,9 @@ export function createWebGPURetentionPool(
           ':' +
           value.depthOrArrayLayers +
           ':' +
-          value.recipe;
+          value.recipe +
+          ':' +
+          value.byteLength;
   }
 
   function keyed(input: RetentionRequest): { request: RetentionRequest; key: string } {
