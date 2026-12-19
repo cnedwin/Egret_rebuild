@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/contracts/src/CompressedImageData2D.ts",
+      "originRole": "First-party compressed 2D image contract: 4 x 4 blocks in ASTC 4x4, BC7 or ETC2 RGBA8 with the colours of a 2D page, copied and authenticated by identity; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/contracts/src/sharedPagePixels2D.ts",
+      "originRole": "First-party 2D page colour rule shared by the engine and the content build: sRGB premultiplied in linear light and capped by alpha; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Container.ts",
+      "originRole": "First-party DOM-free KTX 2.0 container reader shared by 2D pages and World3D: header, level index and data format descriptor checked against the file length; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/migrate-ktx2.mjs",
+      "originRole": "First-party migration tool that moves the PNG pictures of an Egret 7.x game to KTX2, changes the loading addresses it can prove and lists the rest; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/repository/migrate-ktx2.test.mjs",
+      "originRole": "First-party repository regression of the KTX2 migration tool with a temporary game, a test encoder and a test engine copy refresh; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
