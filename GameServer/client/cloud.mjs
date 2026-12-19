@@ -227,10 +227,83 @@ function party(result, input, owner, action) {
     && Number(seat.slice(1)) <= 2 * size && leader === (seat === 'p1' || seat === 'p2');
 }
 
+const roomCode = value => typeof value === 'string' && /^[A-F0-9]{10}$/.test(value);
+const roomSize = integer(2, 16);
+const layoutOptions = { minPlayers: roomSize, teamCount: n => n === 0 || n === 2 };
+const layoutRequest = shape({ playerCount: roomSize }, layoutOptions);
+const layoutReply = shape({ playerCount: roomSize, ...layoutOptions });
+function validLayout(room) {
+  const { playerCount, minPlayers = playerCount, teamCount = 0 } = room;
+  return minPlayers <= playerCount && (!teamCount || (playerCount >= 4 && playerCount % 2 === 0));
+}
+const roomIntent = shape({ requestId: identifier }, { room: value => layoutRequest(value) && validLayout(value) });
+const invitation = shape({ requestId: identifier, code: roomCode });
+const roomKey = shape({ roomId: identifier });
+const member = { roomId: identifier, seat: seatName, status: s => ['waiting', 'matched', 'cancelled'].includes(s) };
+const settings = { room: value => layoutReply(value) && validLayout(value) };
+const fits = (seat, room) => !room || seat === 'spectator' || Number(seat.slice(1)) <= room.playerCount;
+const receipt = shape(member, { ...settings, joinCode: roomCode, watchCode: roomCode, codeExpiresAt: expiry });
+
+function admission(result, input, owner, action) {
+  const { roomId, seat, status, room, joinCode, watchCode, codeExpiresAt } = result;
+  if (!receipt(result) || !fits(seat, room) || (seat === 'spectator') !== (action === 'watch')) return false;
+  if ((action === 'create' && seat !== 'p1') || (action === 'join' && seat === 'p1')) return false;
+  if (status === 'cancelled' && action !== 'match' && action !== 'cancel') return false;
+  if (action === 'cancel' && (roomId !== input.roomId || status !== 'cancelled' || room)) return false;
+
+  // Withdrawn players retain their seat number but lose the layout. Expired
+  // queues can still return it. With no explicit request the host sets defaults.
+  if (input.room) {
+    const { playerCount, minPlayers = playerCount, teamCount = 0 } = input.room;
+    if (!fits(seat, input.room) || (!room && status !== 'cancelled')) return false;
+    if (room && (room.playerCount !== playerCount || room.minPlayers !== minPlayers
+        || room.teamCount !== teamCount)) return false;
+  }
+  // Replaying an admission after expiry or settlement returns no codes.
+  if (!watchCode) return !joinCode && !codeExpiresAt;
+  if (seat !== 'p1' || !codeExpiresAt) return false;
+  if (status === 'matched') return !joinCode;
+  return action === 'create' && status === 'waiting' && !!joinCode && joinCode !== watchCode;
+}
+
+const detail = shape({ ...member, admission: a => a === 'invitation' || a === 'queue',
+  phase: p => ['queued', 'admitted', 'finished', 'cancelled'].includes(p),
+  canRequestGrant: flag, canCancel: flag }, { ...settings, matchId: identifier });
+function roomDetails(result, input) {
+  const { roomId, seat, room, admission, status, phase, canRequestGrant, canCancel, matchId } = result;
+  if (!detail(result) || roomId !== input.roomId || !fits(seat, room)
+      || canRequestGrant !== (phase === 'admitted') || canCancel !== (phase === 'queued')
+      || (matchId !== undefined) !== (phase === 'finished')) return false;
+  if (phase === 'queued' || phase === 'cancelled') {
+    return admission === 'queue' && seat !== 'spectator' && status === (phase === 'queued' ? 'waiting' : 'cancelled');
+  }
+  // An invitation can end with vacancies. Only a full queue admits members.
+  return status === 'matched' || (admission === 'invitation' && status === 'waiting');
+}
+
+const roomSequence = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value)
+  && BigInt(value) <= 18446744073709551615n;
+const winner = value => (seatName(value) && value !== 'spectator') || ['team', 'teamA', 'teamB'].includes(value);
+function roomResult(result, input) {
+  const { phase } = result;
+  return ['waiting', 'playing', 'finished'].includes(phase) && shape({
+    roomId: exact(input.roomId), matchId: exact(input.matchId), seq: roomSequence,
+    phase: exact(phase), winner: phase === 'finished' ? winner : exact(null)
+  })(result);
+}
+
 const acknowledged = shape({ ok: exact(true) });
 const contact = [shape({ playerId: identifier }), acknowledged];
 const guild = [shape({ guildId: sequence }), acknowledged];
 const services = {
+  // The optional third field names the public method when it differs from the wire action.
+  create: [roomIntent, admission, 'createRoom'],
+  match: [roomIntent, admission, 'matchRoom'],
+  join: [invitation, admission, 'joinRoomByCode'],
+  watch: [invitation, admission, 'watchRoom'],
+  cancel: [roomKey, admission, 'cancelMatch'],
+  result: [shape({ roomId: identifier, matchId: identifier }), roomResult, 'getRoomResult'],
+  roomDetails: [roomKey, roomDetails, 'getRoomDetails'],
   friendRequest: contact, friendAccept: contact, friendRemove: contact, blockPlayer: contact, unblockPlayer: contact,
   friends: [shape({}, cursor), socialPage(shape({ id: sequence, playerId: identifier,
     state: state => ['pending', 'received', 'friend', 'blocked'].includes(state) }))],
@@ -293,6 +366,11 @@ export function createGameCloud(options, bindApple) {
     check(current);
     if (!key && !(key === null && ['apple/start', 'apple/finish'].includes(action)))
       throw new EgretError('CLOUD_UNAUTHORIZED');
+    if (signal !== undefined && (typeof signal?.aborted !== 'boolean'
+        || typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function')) {
+      throw new EgretError('INVALID_CLOUD_REQUEST');
+    }
+    if (signal?.aborted) throw new EgretError('CLOUD_CANCELLED');
     if (pending.size >= 16) throw new EgretError('CLOUD_BUSY');
     const controller = new AbortController();
     let cancel;
@@ -305,9 +383,9 @@ export function createGameCloud(options, bindApple) {
     });
     pending.add(cancel);
     const aborted = () => cancel('CLOUD_CANCELLED');
-    signal?.addEventListener('abort', aborted, { once: true });
     const timer = setTimeout(() => cancel('CLOUD_TIMEOUT'), timeoutMs);
     try {
+      signal?.addEventListener('abort', aborted, { once: true });
       const attempt = async () => {
         try {
           const { status, data } = await request(url + '/' + action, key, body, controller.signal);
@@ -331,8 +409,8 @@ export function createGameCloud(options, bindApple) {
       return accept(result);
     } finally {
       pending.delete(cancel);
-      signal?.removeEventListener('abort', aborted);
       clearTimeout(timer);
+      signal?.removeEventListener('abort', aborted);
     }
   }
 
@@ -364,14 +442,14 @@ export function createGameCloud(options, bindApple) {
       const { playerId, expiresAt, rooms } = result;
       if (!identifier(playerId)
           || typeof result.session !== 'string' || !/^[a-f0-9]{32}$/.test(result.session)
-          || playerId === credential || playerId === result.session
+          || playerId === credential || playerId.includes(result.session)
           || !expiry(expiresAt) || !Array.isArray(rooms) || rooms.length > 128) {
         throw new EgretError('INVALID_CLOUD_RESPONSE');
       }
       const seen = new Map();
       const summaries = rooms.map(room => {
         if (!object(room) || !identifier(room.roomId) || seen.has(room.roomId)
-            || room.roomId === result.session || room.roomId === credential || !seatName(room.seat)
+            || room.roomId.includes(result.session) || room.roomId === credential || !seatName(room.seat)
             || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
         seen.set(room.roomId, room.seat);
         return { roomId: room.roomId, seat: room.seat, status: room.status };
@@ -384,26 +462,26 @@ export function createGameCloud(options, bindApple) {
     }, signal);
   }
 
+  function rememberSeat({ roomId, seat }) {
+    if (memberships.has(roomId) && memberships.get(roomId) !== seat) throw new EgretError('INVALID_CLOUD_RESPONSE');
+    memberships.set(roomId, seat);
+  }
+
   async function service(action, input, signal) {
     const [validate, accept] = services[action];
     const current = generation;
     check(current);
-    // Service requests contain only scalar fields. A shallow copy keeps reply
-    // checks independent of changes by a caller-owned transport.
     const expected = snapshot(input, 512, 'INVALID_CLOUD_REQUEST');
     if (!validate(expected) || (expected.playerId !== undefined && expected.playerId === owner)) {
       throw new EgretError('INVALID_CLOUD_REQUEST');
     }
-    return call(action, session, { ...expected }, current, result => {
+    // Only the optional room settings are nested. Keep the checked values private.
+    const body = expected.room ? { ...expected, room: { ...expected.room } } : { ...expected };
+    return call(action, session, body, current, result => {
       if (!accept(result, expected, owner, action) || JSON.stringify(result).includes(session)) {
         throw new EgretError('INVALID_CLOUD_RESPONSE');
       }
-      if (accept === party && result.status === 'matched') {
-        if (memberships.has(result.roomId) && memberships.get(result.roomId) !== result.seat) {
-          throw new EgretError('INVALID_CLOUD_RESPONSE');
-        }
-        memberships.set(result.roomId, result.seat);
-      }
+      if (Object.hasOwn(result, 'seat')) rememberSeat(result);
       return result;
     }, signal);
   }
@@ -555,7 +633,9 @@ export function createGameCloud(options, bindApple) {
     };
   });
 
-  const methods = Object.keys(services).map(action => [action, input => service(action, input)]);
+  const methods = Object.entries(services).map(([action, [, , method]]) => method
+    ? [method, (input, signal) => service(action, input, signal)]
+    : [action, input => service(action, input)]);
   return Object.freeze({
     get isDisposed() { return disposed; },
     ...Object.fromEntries(methods),
@@ -609,12 +689,12 @@ export function createGameCloud(options, bindApple) {
       if (!identifier(roomId)) throw new EgretError('INVALID_JOIN');
       return call('grant', session, { roomId }, generation, result => {
         if (Object.keys(result).length !== 5 || result.roomId !== roomId || !seatName(result.seat, result.game)
-            || (memberships.has(roomId) && memberships.get(roomId) !== result.seat)
-            || !identifier(result.game) || result.game === session || !expiry(result.expiresAt)
-            || typeof result.grant !== 'string' || result.grant === session
+            || !identifier(result.game) || !expiry(result.expiresAt) || JSON.stringify(result).includes(session)
+            || typeof result.grant !== 'string'
             || !/^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(result.grant)) {
           throw new EgretError('INVALID_CLOUD_RESPONSE');
         }
+        rememberSeat(result);
         return result;
       });
     },

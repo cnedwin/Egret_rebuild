@@ -11,6 +11,15 @@ export function cloudNative(services: PlayerServices, url: string) {
   return createNativeGameCloud(createPlayerNetwork(services.host), { url });
 }
 
+export async function nativeRoom(services: PlayerServices, url: string, roomId: string, signal: AbortSignal) {
+  const cloud = cloudNative(services, url);
+  const details = await cloud.getRoomDetails({ roomId }, signal);
+  if (details.phase === 'finished') return cloud.getRoomResult({ roomId, matchId: details.matchId }, signal);
+  if (details.canCancel) return cloud.cancelMatch({ roomId }, signal);
+  // @ts-expect-error Pass the signal itself, not a request options object.
+  await cloud.matchRoom({ requestId: 'native' }, { signal });
+}
+
 export async function connectNative(services: PlayerServices, url: string) {
   const transport = await createNativeGameTransport(createPlayerNetwork(services.host), url);
   return createGameClient(transport);

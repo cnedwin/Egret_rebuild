@@ -112,6 +112,11 @@ test('two shared lobbies release a room once, keeping original admission, final 
     const [final, again] = await both(node => node.post(a, 'result', query));
     assert.deepEqual(final, again);
     assert.equal(final.winner, 'p1');
+    const summary = await two.post(b, 'roomDetails', { roomId });
+    assert.equal(summary.phase, 'finished');
+    assert.equal(summary.status, 'matched');
+    assert.equal(summary.matchId, query.matchId);
+    await one.post(c, 'roomDetails', { roomId }, 403);
     const [second, replay] = await both(node => node.post(a, 'create', next));
     assert.deepEqual(replay, second);
     assert.notEqual(second.roomId, roomId);
@@ -122,6 +127,7 @@ test('two shared lobbies release a room once, keeping original admission, final 
     await two.stop();
     for (const key of ['ROOMS', 'PARTIES', 'RECEIPTS']) await start({ ['EGS_LOBBY_MAX_' + key]: '9' }, true);
     const replaced = await start();
+    assert.deepEqual(await replaced.post(b, 'roomDetails', { roomId }), summary);
     const first = await replaced.post(a, 'create', create);
     assert.equal(first.roomId, roomId);
     assert.ok(!first.joinCode && !first.watchCode);

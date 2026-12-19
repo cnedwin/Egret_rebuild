@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from '@egret/engine';
 import { createGameTicketProvider } from '../index.mjs';
-import { createGameCloud, type GameCloudRequest, type GameSave } from '../cloud.mjs';
+import { createGameCloud, type GameCloud, type GameCloudRequest, type GameSave } from '../cloud.mjs';
 
 export async function pair(scope: Scope, primary: string, request: GameCloudRequest) {
   const url = 'https://game.example.invalid/lobby';
@@ -118,4 +118,64 @@ export function watch(scope: Scope, request: GameCloudRequest) {
   // @ts-expect-error The subscription cannot authenticate another player's session.
   cloud.watchSocial({ session: 'other', onChange() {} });
   subscription.dispose();
+}
+
+export async function roomCycle(cloud: GameCloud, guest: GameCloud, observer: GameCloud,
+  signal: Parameters<GameCloudRequest>[3]) {
+  const created = await cloud.createRoom({ requestId: 'host', room: { playerCount: 8, minPlayers: 2 } }, signal);
+  const host: 'p1' = created.seat;
+  const teams: 0 | 2 | undefined = created.room?.teamCount;
+  if (created.joinCode) {
+    const expires: number = created.codeExpiresAt;
+    const watchCode: string = created.watchCode;
+    const joined = await guest.joinRoomByCode({ requestId: 'join', code: created.joinCode }, signal);
+    // @ts-expect-error An invited player cannot redistribute a private code.
+    joined.watchCode;
+  }
+  if (created.watchCode) {
+    const viewer = await observer.watchRoom({ requestId: 'watch', code: created.watchCode }, signal);
+    const seat: 'spectator' = viewer.seat;
+    // @ts-expect-error The spectator has no lobby session in the receipt.
+    viewer.session;
+  }
+  const match = await cloud.matchRoom({ requestId: 'queue', room: { playerCount: 4, teamCount: 2 } }, signal);
+  if (match.watchCode) {
+    const seat: 'p1' = match.seat;
+    const full: 'matched' = match.status;
+    const expires: number = match.codeExpiresAt;
+  }
+  const key = { roomId: match.roomId };
+  const details = await cloud.getRoomDetails(key, signal);
+  if (details.canCancel) {
+    const status: 'waiting' = details.status;
+    const cancelled: 'cancelled' = (await cloud.cancelMatch(key, signal)).status;
+  } else if (details.canRequestGrant) {
+    const admitted: 'admitted' = details.phase;
+    await cloud.getRoomGrant(details.roomId);
+  } else if (details.phase === 'finished') {
+    const result = await cloud.getRoomResult({ ...key, matchId: details.matchId }, signal);
+    const seq: string = result.seq;
+    if (result.phase === 'finished') {
+      const winner: string = result.winner;
+      // @ts-expect-error Spectators cannot win.
+      const spectator: typeof result.winner = 'spectator';
+    } else {
+      const pending: null = result.winner;
+    }
+  }
+  // @ts-expect-error No caller-selected seat.
+  await cloud.createRoom({ requestId: 'intent', seat: host });
+  // @ts-expect-error Two teams or individual scoring.
+  await cloud.matchRoom({ requestId: 'intent', room: { playerCount: 4, teamCount: 1 } });
+  // @ts-expect-error A request ID is required when joining.
+  await cloud.joinRoomByCode({ code: 'A123456789' });
+  // @ts-expect-error The cancellation signal is a separate argument.
+  await cloud.watchRoom({ requestId: 'see', code: 'A123456789', signal });
+  // @ts-expect-error Only the server can report a winner.
+  await cloud.getRoomResult({ ...key, matchId: 'match', winner: 'p1' });
+  // @ts-expect-error No positional room IDs for the new methods.
+  await cloud.getRoomDetails(created.roomId);
+  // @ts-expect-error A grant still takes a room ID.
+  await cloud.getRoomGrant(key);
+  return teams;
 }

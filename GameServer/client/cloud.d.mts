@@ -39,6 +39,66 @@ export interface GameCloudRoom {
   readonly status: 'waiting' | 'matched';
 }
 
+type RoomKey = { readonly roomId: string };
+type PlayerSeat = Exclude<GameTicketOptions['seat'], 'spectator'>;
+type Invitation = Intent & { readonly code: string };
+
+export interface GameCloudRoomLayout {
+  readonly playerCount: number;
+  readonly minPlayers: number;
+  readonly teamCount: 0 | 2;
+}
+
+export interface GameCloudRoomIntent extends Intent {
+  /** Omit for host defaults. Within a request minPlayers defaults to playerCount and teamCount to 0. */
+  readonly room?: {
+    readonly playerCount: number;
+    readonly minPlayers?: number;
+    readonly teamCount?: 0 | 2;
+  };
+}
+
+type Membership = RoomKey & { readonly room?: GameCloudRoomLayout };
+type LiveWatchCode = { readonly watchCode: string; readonly codeExpiresAt: number };
+type NoCodes = { readonly watchCode?: never; readonly codeExpiresAt?: never };
+type CancelledMatch = RoomKey & { readonly seat: PlayerSeat; readonly status: 'cancelled' };
+
+/** Codes expire together. A full invitation can still accept spectators. */
+export type GameCloudCreatedRoom = Membership & { readonly seat: 'p1' } & (
+  | (NoCodes & { readonly status: 'waiting' | 'matched'; readonly joinCode?: never })
+  | (LiveWatchCode & { readonly status: 'waiting'; readonly joinCode: string })
+  | (LiveWatchCode & { readonly status: 'matched'; readonly joinCode?: never })
+);
+
+export type GameCloudMatch = Membership & (
+  | (NoCodes & { readonly seat: PlayerSeat; readonly status: 'waiting' | 'matched' | 'cancelled' })
+  | (LiveWatchCode & { readonly seat: 'p1'; readonly status: 'matched' })
+);
+
+type Assigned = GameCloudRoom & ({ readonly admission: 'invitation' }
+  | { readonly admission: 'queue'; readonly status: 'matched' });
+
+/** Admission describes lobby permissions. The gateway decides whether play can start. */
+export type GameCloudRoomDetails = Membership & (
+  | { readonly admission: 'queue'; readonly seat: PlayerSeat; readonly status: 'waiting';
+      readonly phase: 'queued'; readonly canRequestGrant: false; readonly canCancel: true; readonly matchId?: never }
+  | (Assigned & { readonly phase: 'admitted'; readonly canRequestGrant: true;
+      readonly canCancel: false; readonly matchId?: never })
+  | (Assigned & { readonly phase: 'finished'; readonly canRequestGrant: false;
+      readonly canCancel: false; readonly matchId: string })
+  | (CancelledMatch & { readonly admission: 'queue'; readonly phase: 'cancelled';
+      readonly canRequestGrant: false; readonly canCancel: false; readonly matchId?: never })
+);
+
+type MatchKey = RoomKey & { readonly matchId: string };
+export type GameCloudRoomResult = MatchKey & {
+  /** Unsigned 64-bit sequence, preserved as a decimal string. */
+  readonly seq: string;
+} & (
+  | { readonly phase: 'waiting' | 'playing'; readonly winner: null }
+  | { readonly phase: 'finished'; readonly winner: PlayerSeat | 'team' | 'teamA' | 'teamB' }
+);
+
 export interface GameRoomGrant extends Omit<GameTicketOptions, 'url'> {
   readonly expiresAt: number;
 }
@@ -195,6 +255,22 @@ export interface GameCloud {
   /** Registered devices only. The reply contains no device credentials. */
   listDevices(): Promise<readonly GameCloudDevice[]>;
   revokeDevice(deviceId: string): Promise<void>;
+  /** Use a fresh requestId for each intent. Retry with the same ID and unchanged settings.
+   * Room methods report absent lobby routes as CLOUD_NOT_FOUND and never replay requests automatically. */
+  createRoom(input: GameCloudRoomIntent, signal?: CloudSignal): Promise<GameCloudCreatedRoom>;
+  matchRoom(input: GameCloudRoomIntent, signal?: CloudSignal): Promise<GameCloudMatch>;
+  joinRoomByCode(input: Invitation, signal?: CloudSignal): Promise<GameCloudRoom & Membership & {
+    readonly seat: Exclude<PlayerSeat, 'p1'>;
+  }>;
+  watchRoom(input: Invitation, signal?: CloudSignal): Promise<GameCloudRoom & Membership & {
+    readonly seat: 'spectator';
+  }>;
+  /** Withdraw a queued seat. Replaying the same cancellation returns the withdrawn seat. */
+  cancelMatch(input: RoomKey, signal?: CloudSignal): Promise<CancelledMatch>;
+  /** Read using the matchId from a gateway snapshot or finished room details. */
+  getRoomResult(input: MatchKey, signal?: CloudSignal): Promise<GameCloudRoomResult>;
+  /** CLOUD_NOT_FOUND means the lobby lacks this route. Do not infer permissions from login status. */
+  getRoomDetails(input: RoomKey, signal?: CloudSignal): Promise<GameCloudRoomDetails>;
   /** Supply this private grant to createGameTicketProvider with the trusted session endpoint. */
   getRoomGrant(roomId: string): Promise<GameRoomGrant>;
   readSave(slot: number): Promise<GameSave>;
