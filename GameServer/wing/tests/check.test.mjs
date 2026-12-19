@@ -14,11 +14,11 @@ import { checkWingProject, runEgs, verifyPublicBuild } from '../health.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-async function fork(t, template) {
+async function fork(t, template, ...args) {
   const dir = mkdtempSync(join(realpathSync(tmpdir()), 'egs-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const project = join(dir, 'copy');
-  const result = await runEgs({ binary, project: root }, ['new', project, '--template', template]);
+  const result = await runEgs({ binary, project: root }, ['new', project, '--template', template, ...args]);
   assert.equal(result.game, template);
   return { binary, project, dir };
 }
@@ -57,6 +57,64 @@ for (const key of ['lastChoice', 'grant', 'state', 'ticket']) test('Wing rejects
   assert.notEqual(broken, source);
   writeFileSync(path, canonicalTextBytes(broken));
   await assert.rejects(checkWingProject(copy), /private field/);
+  assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
+});
+
+test('Quest checks the deployed budget across live seats and keeps unmarked copies unchanged', { timeout: 30000 }, async t => {
+  const copy = await fork(t, 'quest', '--players', '5', '--min-players', '2');
+  const path = join(copy.project, 'game.json');
+  const original = readFileSync(path);
+  const report = await checkWingProject(copy);
+  assert.deepEqual(report.turnBudget, { mode: 'automatic', turnLimit: 15, perSeat: [3, 3, 3, 3, 3] });
+  assert.equal(report.sessions.players, 5);
+  assert.deepEqual(readFileSync(path), original);
+
+  const legacy = JSON.parse(original);
+  delete legacy.config.fullRounds;
+  legacy.config.turnLimit = 4;
+  const bytes = canonicalTextBytes(JSON.stringify(legacy));
+  writeFileSync(path, bytes);
+  assert.deepEqual((await checkWingProject(copy)).turnBudget, { mode: 'legacy', turnLimit: 4, perSeat: [1, 1, 1, 1, 0] });
+  assert.deepEqual(readFileSync(path), bytes);
+});
+
+test('Quest checks a legacy custom default against live views without imposing the template total', { timeout: 30000 }, async t => {
+  const copy = await fork(t, 'quest', '--players', '5');
+  const path = join(copy.project, 'game.json');
+  const legacy = JSON.parse(readFileSync(path));
+  delete legacy.config.fullRounds;
+  legacy.config.targetScore = 100;
+  const bytes = canonicalTextBytes(JSON.stringify(legacy));
+  writeFileSync(path, bytes);
+  const rules = join(copy.project, 'rules/quest.ts');
+  const source = readFileSync(rules, 'utf8');
+  const custom = source.replace('turnLimit = 12', 'turnLimit = 10');
+  assert.notEqual(custom, source);
+  writeFileSync(rules, canonicalTextBytes(custom));
+
+  const report = await checkWingProject(copy);
+  assert.equal(report.simulation.steps, 12); // Initialization, start and ten moves.
+  assert.equal(report.sessions.sameMatch, true);
+  assert.equal(report.sessions.newConnection, true);
+  assert.equal(report.turnBudget, undefined);
+  assert.deepEqual(readFileSync(path), bytes);
+
+  const inconsistent = custom.replace('targetScore, turnLimit, energy:',
+    'targetScore, turnLimit: seat === "spectator" ? 12 : turnLimit, energy:');
+  assert.notEqual(inconsistent, custom);
+  writeFileSync(rules, canonicalTextBytes(inconsistent));
+  await assert.rejects(checkWingProject(copy), /Quest turn budget/);
+});
+
+test('Quest budget mismatches in a spectator view fail live checks', { timeout: 30000 }, async t => {
+  const copy = await fork(t, 'quest');
+  const path = join(copy.project, 'rules/quest.ts');
+  const source = readFileSync(path, 'utf8');
+  const broken = source.replace('targetScore, turnLimit, energy:',
+    'targetScore, turnLimit: seat === "spectator" && state.phase === "waiting" ? 4 : turnLimit, energy:');
+  assert.notEqual(broken, source);
+  writeFileSync(path, canonicalTextBytes(broken));
+  await assert.rejects(checkWingProject(copy), /Quest turn budget/);
   assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
 });
 

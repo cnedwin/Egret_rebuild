@@ -241,3 +241,112 @@ test('only a compatible build or a gateway with a live owner route issues multip
     const local = await connect(t, { ...original, url: same.url }, 'p12');
     assert.equal(local.current.matchId, owner.current.matchId);
   });
+
+test('automatic Quest rooms derive their own budget while legacy and fixed totals stay unchanged',
+  { timeout: 30000 }, async t => {
+    const root = temporary(t), automatic = join(root, 'automatic'), fixed = join(root, 'fixed');
+    cli(['new', automatic, '--template', 'quest', ...options]);
+    const { sourceId } = cli(['--project', automatic, 'inspect']);
+    cli(['--project', automatic, 'fork', '--patch', '{"fullRounds":false,"turnLimit":12}',
+      '--source-id', sourceId, '--output', fixed]);
+    for (const [args, total] of [[options, 12], [['--project', fixed], 12], [['--project', automatic], 15]]) {
+      const host = await startService(t, 'quest', key(), {}, args);
+      const health = await (await fetch(host.url + '/healthz')).json();
+      assert.ok(!Object.hasOwn(health, 'fullRoundLimit'));
+      const roomId = randomUUID();
+      const issued = await post(host, 'rooms', { roomId, room: { playerCount: 5, minPlayers: 2 } });
+      const run = { ...issued, url: host.url };
+      const seat = await connect(t, run, 'p5');
+      assert.equal(seat.current.view.turnLimit, total);
+      const restored = await post(host, 'rooms', { roomId });
+      assert.deepEqual(restored.room, issued.room);
+      const observer = await connect(t, { ...restored, url: host.url }, 'spectator');
+      assert.equal(observer.current.view.turnLimit, total);
+    }
+  });
+
+for (const persistent of [false, true]) {
+  test('explicit Quest budgets reject invalid layouts before reserving a ' + (persistent ? 'PostgreSQL' : 'local') + ' ID',
+    { timeout: 30000, skip: persistent && !database && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+      if (persistent) {
+        const address = new URL(database);
+        assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+      }
+      const project = join(temporary(t), 'quest');
+      const design = { title: 'Island', energy: 1, targetScore: 7, turnLimit: 128, palette: 'ocean', strategy: 'greedy',
+        scenes: [{ name: 'Port', moves: [
+          { label: 'Rest', points: 0, energy: 1, next: 0 }, { label: 'Sail', points: 1, energy: 0, next: 0 }
+        ] }] };
+      cli(['new', project, '--design', JSON.stringify(design), ...options]);
+      const env = persistent ? { EGS_DATABASE_URL: database } : {};
+      const host = await startService(t, 'quest', key(), env, ['--project', project]);
+      assert.equal((await (await fetch(host.url + '/healthz')).json()).fullRoundLimit, 128);
+      const roomId = randomUUID();
+      for (const playerCount of [3, 5, 6, 12, 15]) {
+        const room = { playerCount, minPlayers: 2 };
+        await post(host, 'rooms', { roomId, room }, 400);
+        await post(host, 'grants', { roomId, room, seat: 'spectator' }, 400);
+      }
+      const room = { playerCount: 8, minPlayers: 3, teamCount: 0 };
+      const issued = await post(host, 'rooms', { roomId, room });
+      assert.deepEqual(issued.room, room);
+      await post(host, 'rooms', { roomId, room: { playerCount: 4 } }, 409);
+      assert.deepEqual((await post(host, 'rooms', { roomId })).room, room);
+      const seat = await connect(t, { ...issued, url: host.url }, 'p8');
+      assert.equal(seat.current.view.turnLimit, 128);
+    });
+}
+
+test('a 16-turn Quest gateway renews five-seat grants only through the live original owner',
+  { timeout: 40000, skip: !database && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+    const address = new URL(database);
+    assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+    const root = temporary(t), base = join(root, 'base'), project = join(root, 'explicit');
+    cli(['new', base, '--template', 'quest', ...options]);
+    const { sourceId } = cli(['--project', base, 'inspect']);
+    cli(['--project', base, 'fork', '--patch', '{"turnLimit":16}', '--source-id', sourceId, '--output', project]);
+
+    const secret = key(), env = { EGS_DATABASE_URL: database };
+    const stable = await startService(t, 'quest', secret, env, [...options, '--node-id', 'old-quest']);
+    const args = ['--project', project];
+    const canary = await startService(t, 'quest', secret, env,
+      [...args, '--node-id', 'new-quest', '--peer', 'old-quest=' + new URL(stable.url).host]);
+    const isolated = await startService(t, 'quest', secret, env, [...args, '--node-id', 'isolated']);
+    assert.equal((await (await fetch(canary.url + '/healthz')).json()).fullRoundLimit, 16);
+    const roomId = randomUUID(), room = { playerCount: 5, minPlayers: 2, teamCount: 0 };
+    const grant = { roomId, room, seat: 'p5' };
+    const exchange = token => fetch(canary.url + '/v1/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }
+    });
+
+    // A failed first request must leave the ID free for the original build.
+    await post(canary, 'grants', grant, 400);
+    await post(canary, 'rooms', { roomId, room }, 400);
+    const original = await post(stable, 'rooms', { roomId, room });
+    const previous = await post(stable, 'grants', grant);
+    await post(canary, 'grants', grant, 409);
+    assert.equal((await exchange(previous.grant)).status, 503);
+
+    const owner = await connect(t, { ...original, url: stable.url }, 'p1');
+    assert.equal(owner.current.view.turnLimit, 12);
+    await post(isolated, 'grants', grant, 409);
+    await post({ ...canary, admin: key() }, 'grants', grant, 401);
+    await post(canary, 'grants', { ...grant, seat: 'p6' }, 400);
+    await post(canary, 'grants', { ...grant, room: { ...room, minPlayers: 3 } }, 409);
+    assert.equal((await exchange(previous.grant + 'x')).status, 401);
+    assert.equal((await exchange(previous.grant)).status, 200);
+
+    for (const fields of [{ room }, {}]) {
+      const issued = await post(canary, 'rooms', { roomId, ...fields });
+      assert.deepEqual(issued.room, room);
+      const renewed = await post(canary, 'grants', { roomId, seat: 'p5', ...fields });
+      const response = await exchange(renewed.grant);
+      assert.equal(response.status, 200);
+      const { ticket } = await response.json();
+      const guest = await connect(t, { ...issued, url: canary.url, tickets: { p5: ticket } }, 'p5');
+      assert.equal(guest.current.seat, 'p5');
+      assert.equal(guest.current.matchId, owner.current.matchId);
+      assert.equal(guest.current.view.turnLimit, 12);
+      guest.ws.close();
+    }
+  });

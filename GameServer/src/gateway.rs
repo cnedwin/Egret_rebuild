@@ -106,6 +106,26 @@ impl Gateway {
         }
     }
 
+    // Automatic budgets depend on the final layout. Only an explicit
+    // full-round total can restrict smaller rooms at admission.
+    fn explicit_round_limit(&self) -> Option<u64> {
+        let settings = &self.hub.settings;
+        if settings.game == "quest" && settings.config["fullRounds"] == true {
+            settings.config["turnLimit"].as_u64()
+        } else {
+            None
+        }
+    }
+
+    fn describe_layout(&self, report: &mut Value) {
+        if let Some(layout) = self.layout {
+            report["room"] = json!(layout);
+            if let Some(limit) = self.explicit_round_limit() {
+                report["fullRoundLimit"] = limit.into();
+            }
+        }
+    }
+
     fn issue(&self, id: &str, layout: Option<Layout>) -> Value {
         let mut tickets = json!({});
         let expiry = now_seconds() + LOGIN_SECONDS;
@@ -129,9 +149,7 @@ type Shared = Arc<Gateway>;
 
 async fn health(State(app): State<Shared>) -> Json<Value> {
     let mut reply = json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node,"ruleWorkers":app.rule_workers});
-    if let Some(layout) = app.layout {
-        reply["room"] = json!(layout);
-    }
+    app.describe_layout(&mut reply);
     Json(reply)
 }
 #[derive(Deserialize)]

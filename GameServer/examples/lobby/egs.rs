@@ -31,6 +31,7 @@ pub struct Egs {
     admin: String,
     http: Client,
     host: Option<(&'static str, Layout)>,
+    full_round_limit: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -69,6 +70,7 @@ impl Egs {
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             admin,
             host: None,
+            full_round_limit: None,
             bound_game: None,
             http: Client::builder()
                 .no_proxy()
@@ -110,12 +112,23 @@ impl Egs {
             layout.validate()?.player_count == expected,
             "Lobby and host room settings disagree"
         );
+        self.full_round_limit = if let Some(value) = health.get("fullRoundLimit") {
+            ensure!(game == "quest", "Invalid EGS health");
+            let turns = value.as_u64().context("Invalid EGS health")?;
+            Some(crate::seats::full_round_limit(expected, Some(turns))?)
+        } else {
+            None
+        };
         self.host = Some((game, layout));
         Ok(health)
     }
 
     pub fn layout(&self) -> Option<Layout> {
         self.host.map(|(_, layout)| layout)
+    }
+
+    pub fn full_round_limit(&self) -> Option<u64> {
+        self.full_round_limit
     }
 
     pub fn bind_game(&mut self, game: &str) {

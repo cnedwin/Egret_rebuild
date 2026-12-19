@@ -4,6 +4,17 @@ import { createInterface } from 'node:readline';
 import { createWingStage } from './stage.mjs';
 import { createGameClient, RoomEvent } from '../client/index.mjs';
 
+// Only the complete host diagnostic may cross the CLI and MCP boundaries.
+export class QuestBudgetError extends Error {
+  static fromStderr(stderr) {
+    const message = stderr?.trim().replace(/^Error: /, '');
+    const match = /^Quest full rounds require a turnLimit multiple of ([1-9]\d?) in 2\.\.128\. Nearest legal total: ([1-9]\d{0,2})$/.exec(message);
+    if (!match) return;
+    const players = Number(match[1]), nearest = Number(match[2]);
+    if (players >= 2 && players <= 16 && nearest >= 2 && nearest <= 128) return new QuestBudgetError(message);
+  }
+}
+
 // A preview never inherits deployment credentials or a production database.
 export function localEnvironment() {
   const env = {};
@@ -17,11 +28,16 @@ export async function startLocalGame({ binary, project, origin, recordDir }) {
   const args = ['--project', project, 'dev', '--port', '0'];
   if (origin) args.push('--wing-origin', origin);
   if (recordDir) args.push('--record-dir', recordDir);
-  const host = spawn(binary, args, { stdio: ['ignore', 'pipe', 'inherit'], env: localEnvironment() });
+  const host = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'], env: localEnvironment() });
+  let diagnostic = '';
+  host.stderr.setEncoding('utf8').on('data', text => {
+    // Discard oversized output in full, even if its prefix looks like a known error.
+    if (diagnostic !== undefined) diagnostic = diagnostic.length + text.length <= 256 ? diagnostic + text : undefined;
+  });
   const lines = createInterface({ input: host.stdout });
   const ready = Promise.withResolvers();
   const closed = new Promise(resolve => host.once('close', (code, signal) => {
-    ready.reject(new Error('EGS exited before issuing local invitations'));
+    ready.reject(QuestBudgetError.fromStderr(diagnostic) ?? new Error('EGS exited before issuing local invitations'));
     resolve({ code, signal });
   }));
   host.once('error', ready.reject);
@@ -46,6 +62,7 @@ export async function startLocalGame({ binary, project, origin, recordDir }) {
     throw error;
   } finally {
     clearTimeout(deadline);
+    diagnostic = undefined;
     lines.close();
     host.stdout.resume();
   }

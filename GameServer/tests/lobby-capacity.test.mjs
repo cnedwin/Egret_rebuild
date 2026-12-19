@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -215,4 +216,32 @@ test('capacity rehearsal distinguishes renewed logins from session reuse without
       assert.equal(report.roomIds, 2);
       assert.equal(report.matchIds, 2);
     }
+  });
+
+test('shared Quest replicas require the same admission limit even with an identical advertised build',
+  { timeout: 30000 }, async t => {
+    const start = await setup(t);
+    const health = { version: 1, game: 'quest', buildHash: 'a'.repeat(64), fullRoundLimit: 12,
+      room: { playerCount: 6, minPlayers: 2, teamCount: 0 } };
+    const server = createServer((req, res) => {
+      if (req.url === '/healthz') return res.end(JSON.stringify(health));
+      res.writeHead(404).end();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const config = { EGS_PORT: String(server.address().port), EGS_LOBBY_PLAYERS: '6' };
+    const one = await start(config);
+    const { session } = await one.login(0);
+    const requestId = 'queue';
+    await one.post(session, 'match', { requestId, room: { playerCount: 5, minPlayers: 2 } }, 400);
+    const entered = await one.post(session, 'match', { requestId, room: { playerCount: 4, minPlayers: 2 } });
+    health.fullRoundLimit = 18;
+    await start(config, true);
+    delete health.fullRoundLimit;
+    await start(config, true);
+    health.fullRoundLimit = 12;
+    const two = await start(config);
+    const retry = await two.post(session, 'match', { requestId, room: { playerCount: 4, minPlayers: 2 } });
+    assert.deepEqual(retry, entered);
   });

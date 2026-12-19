@@ -2,17 +2,74 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { canonicalTextBytes } from '../../../tools/lib/file-identity.mjs';
 import { binary } from '../../tests/support.mjs';
+import { QuestBudgetError } from '../preview.mjs';
 
 const path = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
 const script = [path, '--egs', binary];
+
+test('Quest diagnostics reject extra text and malformed numbers', () => {
+  const valid = 'Quest full rounds require a turnLimit multiple of 16 in 2..128. Nearest legal total: 128';
+  assert.equal(QuestBudgetError.fromStderr('Error: ' + valid + '\r\n').message, valid);
+  for (const text of [
+    'prefix ' + valid, valid + '\nprivate', valid + ' extra', valid.replace('2..128', '2xx128'),
+    valid.replace('16', '0'), valid.replace('16', '-1'), valid.replace('16', '17'),
+    valid.replace(': 128', ': 0'), valid.replace(': 128', ': 01'), valid.replace(': 128', ': 129')
+  ]) assert.equal(QuestBudgetError.fromStderr(text), undefined);
+});
+
+test('Quest diagnostics only return the suggested total and leave the design unchanged', async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'egs-cli-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const copy = join(temp, 'quest');
+  const design = {
+    title: 'Island', energy: 2, targetScore: 7, palette: 'ocean', strategy: 'greedy', turnLimit: 12,
+    scenes: [{ name: 'Pier', moves: [
+      { label: 'Sail', energy: -1, points: 2, next: 0 }, { label: 'Rest', energy: 1, points: 1, next: 0 }
+    ] }]
+  };
+  const create = (data, players = 5) => promisify(execFile)(process.execPath,
+    [...script, 'new', copy, '--design', JSON.stringify(data), '--players', String(players)]);
+  const diagnostic = error => {
+    assert.equal(error.stdout, '');
+    assert.deepEqual(JSON.parse(error.stderr), {
+      error: 'Quest full rounds require a turnLimit multiple of 5 in 2..128. Nearest legal total: 10'
+    });
+    return true;
+  };
+  await assert.rejects(create(design), diagnostic);
+  await assert.rejects(create({ ...design, turnLimit: 129 }, 12), error => {
+    assert.equal(error.stdout, '');
+    assert.deepEqual(JSON.parse(error.stderr), {
+      error: 'Quest full rounds require a turnLimit multiple of 12 in 2..128. Nearest legal total: 120'
+    });
+    return true;
+  });
+  for (const field of ['fullRounds', 'turnLimit']) {
+    await assert.rejects(create({ ...design, [field]: null }), error => JSON.parse(error.stderr).error === 'EGS new failed');
+  }
+  assert.ok(!existsSync(copy));
+  const { stdout } = await create({ ...design, fullRounds: false });
+  assert.deepEqual(JSON.parse(stdout).turnBudget, { mode: 'fixed', turnLimit: 12, perSeat: [3, 3, 2, 2, 2] });
+  const file = join(copy, 'game.json');
+  const manifest = JSON.parse(readFileSync(file));
+  manifest.config.fullRounds = true;
+  const invalid = canonicalTextBytes(JSON.stringify(manifest));
+  writeFileSync(file, invalid);
+  for (const command of ['check', 'preview']) {
+    await assert.rejects(promisify(execFile)(process.execPath,
+      [...script, '--project', copy, command], { timeout: 10000 }), diagnostic);
+    assert.deepEqual(readFileSync(file), invalid);
+  }
+});
 
 test('the checkout CLI creates, checks, compares, previews and exports a copy without a Wing daemon', { timeout: 30000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'egs-cli-'));

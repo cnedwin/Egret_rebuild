@@ -130,6 +130,10 @@ pub struct Settings {
     pub seed: u32,
     pub config: Value,
     pub build_hash: String,
+    // Serialized into the room identity and the replay header. Older hosts
+    // cannot adopt a match whose implicit limit they would interpret as 12.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quest_turns_v1: Option<u64>,
 }
 impl Settings {
     pub fn new(game: &str, seed: u32, config: Value, rules: &Rules) -> Result<Self> {
@@ -138,12 +142,15 @@ impl Settings {
             "Invalid game/config"
         );
         crate::layout::Layout::parse(game, &config)?;
-        Ok(Self {
+        let mut settings = Self {
             game: game.into(),
             seed,
             config,
             build_hash: rules.hash.clone(),
-        })
+            quest_turns_v1: None,
+        };
+        settings.quest_turns_v1 = settings.resolved_quest_budget()?;
+        Ok(settings)
     }
     pub fn profile(&self) -> Result<&'static crate::games::Profile> {
         crate::games::find(&self.game).context("Unknown game profile")
@@ -161,8 +168,11 @@ impl Worker {
         seq: u64,
         now: u64,
     ) -> Result<Result<Frame, String>> {
-        let request = json!({"game":settings.game,"input":input,"state":last.map(|v|&v.state),
+        let mut request = json!({"game":settings.game,"input":input,"state":last.map(|v|&v.state),
             "ctx":{"seed":settings.seed,"config":settings.config,"nowMs":now,"seq":seq.to_string()}});
+        if let Some(limit) = settings.quest_turns_v1 {
+            request["ctx"]["config"]["turnLimit"] = limit.into();
+        }
         // Bound queueing plus execution below a four-second ownership lease.
         let result = timeout(Duration::from_secs(3), self.exchange(request))
             .await

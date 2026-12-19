@@ -88,7 +88,7 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 Stop the previous preview. Use the built-in quest or supply a scene graph as JSON. Quest supports 2–16 players, defaults to two and uses individual scores (`teamCount: 0`).
 
 ~~~sh
-node "$adapter" new "$workdir/quest" --template quest --players 12 --min-players 2
+node "$adapter" new "$workdir/quest" --template quest --players 5 --min-players 2
 design='{"title":"Island","targetScore":7,"turnLimit":12,"energy":2,"palette":"ocean","strategy":"greedy","scenes":[{"name":"Port","moves":[{"label":"Sail","energy":-1,"points":2,"next":0},{"label":"Rest","energy":1,"points":1,"next":0}]}]}'
 node "$adapter" new "$workdir/island" --design "$design" --players 3
 node "$adapter" --project "$workdir/island" preview --check
@@ -98,7 +98,26 @@ Start as player 1. Choose a move for each player in turn, switching to player 3 
 
 Select at most one of `--template`, `--description`, `--design` and `--brief`. The local design limit is 4096 UTF-8 bytes. Each of 1–8 uniquely named scenes must be reachable from scene zero via `next`. Give each scene 2–4 distinct moves, including one with a nonnegative energy change. To generate a quest with the configured authoring service, use `--brief 'Design a coastal mail route'` instead. This requires the model configuration above and sends the brief (up to 2048 UTF-8 bytes) to the service. Keep credentials out of all inputs.
 
-In Wing MCP, pass `design` as a JSON object to `wing_egs_create`. See `tools/list` for the nested schema. Alternatively provide `template: "quest"` or a `brief`. Use `wing_egs_inspect` and plan a patch such as `{"turnLimit":8,"targetScore":5}` with `wing_egs_plan`. The ranges are 2–128 turns and 1–100 points. Fork with the returned `sourceId`, then run `wing_egs_check` on the copy. Use its `recordingId` for `wing_egs_compare` and a fresh `outputId` for `wing_egs_export`. Keep recordings and design files private.
+### Check how many turns each seat gets
+
+`--template quest` creates an official Quest with `config.fullRounds: true` and leaves `turnLimit` unset. The five-seat example above allows 15 moves even when only two players are needed to start. EGS counts all playable seats, including bots, and excludes spectators. Reconnecting leaves the budget unchanged. Reaching the target score can still end the match early.
+
+In Wing MCP, pass `template: "quest"`, a `design` object or a `brief` to `wing_egs_create`. See `tools/list` for the schema. In `--design` or MCP `design`, both `fullRounds` and `turnLimit` are optional. Neither accepts `null`. The CLI's `new` command and MCP's `wing_egs_create`, `wing_egs_inspect` and `wing_egs_plan` return a top-level `turnBudget`. For the five-seat example it is `{"mode":"automatic","turnLimit":15,"perSeat":[3,3,3,3,3]}`. The array lists opportunities in seat order from p1 if play reaches the limit.
+
+| Mode | How EGS sets the total |
+| --- | --- |
+| `automatic` | With full rounds and no total, EGS uses the smallest multiple of the seat count that is at least 12. |
+| `explicit` | With full rounds, supply a total of 2–128 moves divisible by the seat count. EGS leaves invalid totals unchanged. |
+| `fixed` | Set `fullRounds: false` for a fixed total of 2–128 moves (default 12). Some seats may get zero moves. |
+| `legacy` | An existing project without `config.fullRounds` keeps its original settings. Inspection leaves the file unchanged. |
+
+Wing MCP can suggest the nearest legal total only after the request passes schema validation and EGS knows the seat count. A patch containing only `{"turnLimit":129}` exceeds the MCP maximum of 128 and returns `EGS_INVALID_ARGUMENT` before Wing reads the room layout. With 12 seats and full rounds, MCP accepts 128 for validation and EGS suggests 120. The CLI can also suggest 120 for a 12-seat design requesting 129.
+
+To try eight moves across three seats, pass `{"fullRounds":false,"turnLimit":8,"targetScore":5}` as the `patch` to `wing_egs_plan`. Expect `perSeat: [3,3,2]`. The target score can range from 1 to 100. Use the same patch and the returned `sourceId` with `wing_egs_fork`.
+
+Run `wing_egs_check` on the copy. Like `check` and `preview --check`, it reads the budget from `egs inspect` on the deployment. It checks the live seat count and compares `view.turnLimit` across all player and spectator views, including after a player reconnects. For a legacy project with no explicit `turnLimit`, the first player's view supplies the reference total. If the custom rule uses a different default from the inspection estimate, the health report omits `turnBudget`.
+
+Use the returned `recordingId` for `wing_egs_compare` and a fresh `outputId` for `wing_egs_export`. Keep recordings and design files private.
 
 ## Play Firefly Relay
 

@@ -307,8 +307,16 @@ test('quest creation keeps designs private through inspect, fork, live checks, r
       { label: 'Sail', energy: -1, points: 2, next: 0 }, { label: 'Rest', energy: 1, points: 1, next: 0 }
     ] }]
   };
-  const schema = (await session.list()).find(tool => tool.name === 'wing_egs_create').inputSchema.properties;
+  const tools = await session.list();
+  const schema = tools.find(tool => tool.name === 'wing_egs_create').inputSchema.properties;
   assert.ok(schema.template.enum.includes('quest'));
+  assert.equal(schema.design.properties.turnLimit.maximum, 128);
+  for (const tool of tools.filter(tool => ['wing_egs_plan', 'wing_egs_fork'].includes(tool.name))) {
+    assert.equal(tool.inputSchema.properties.patch.properties.turnLimit.maximum, 128);
+  }
+  assert.equal(schema.design.properties.fullRounds.type, 'boolean');
+  assert.ok(!schema.design.required.includes('fullRounds'));
+  assert.ok(!schema.design.required.includes('turnLimit'));
   assert.equal(schema.design.properties.scenes.items.properties.moves.items.properties.next.maximum, 7);
   assert.equal(schema.brief.maxLength, 2048);
   for (const args of [
@@ -316,12 +324,20 @@ test('quest creation keeps designs private through inspect, fork, live checks, r
     { brief: 'Bearer private' }, { brief: '航'.repeat(683) }, { brief: 'EGS_AUTHOR_KEY=value' },
     { brief: 'p12.12.' + 'a'.repeat(32) + '.' + 'f'.repeat(64) },
     { design: { ...design, title: 'token=private' } }, { design: { ...design, scenes: [] } },
+    { design: { ...design, turnLimit: null } }, { design: { ...design, fullRounds: null } },
+    { design: { ...design, turnLimit: 129 } },
+    { design: { ...design, fullRounds: 'false' } }, { template: 'quest', fullRounds: false },
     { design: { ...design, scenes: [{ ...design.scenes[0], script: 'run' }] } }
   ]) assert.equal((await session.call('create', { ...game, ...args }, false)).error, 'EGS_INVALID_ARGUMENT');
   const unconfigured = await session.call('create', { ...game, brief: 'Create an island mail route' }, false);
   assert.equal(unconfigured.error, 'EGS_OPERATION_FAILED');
   assert.ok(!existsSync(join(root, game.projectId)));
+  const diagnostic = 'Quest full rounds require a turnLimit multiple of 12 in 2..128. Nearest legal total: 12';
+  const invalid = await session.call('create', { ...game, design: { ...design, turnLimit: 4 }, playerCount: 12 }, false);
+  assert.deepEqual(invalid, { ok: false, error: diagnostic });
+  assert.ok(!existsSync(join(root, game.projectId)));
   const result = await session.call('create', { ...game, design, playerCount: 12, minPlayers: 2 });
+  assert.deepEqual(result.turnBudget, { mode: 'explicit', turnLimit: 12, perSeat: Array(12).fill(1) });
   assert.equal(result.game, 'quest');
   assert.equal(result.design.scenes, 1);
   assert.doesNotMatch(JSON.stringify(result), /Island Post|Sail/);
@@ -329,23 +345,52 @@ test('quest creation keeps designs private through inspect, fork, live checks, r
   assert.equal(before.publicContract.actions.choose.payload.choice.maximum, 3);
   assert.equal(before.publicContract.players.at(-1), 'p12');
   assert.equal(before.parameters.turnLimit.maximum, 128);
-  await session.call('plan', { ...game, patch: { turnLimit: 129 } }, false);
-  const patch = { turnLimit: 4, targetScore: 9 };
+  assert.deepEqual(before.turnBudget, result.turnBudget);
+  assert.equal(before.config.fullRounds, true);
+  for (const patch of [{ turnLimit: 129 }, { fullRounds: null }, { fullRounds: 0 }]) {
+    assert.equal((await session.call('plan', { ...game, patch }, false)).error, 'EGS_INVALID_ARGUMENT');
+  }
+  const nearMax = await session.call('plan', { ...game, patch: { turnLimit: 128 } }, false);
+  assert.equal(nearMax.error, 'Quest full rounds require a turnLimit multiple of 12 in 2..128. Nearest legal total: 120');
+  const short = { ...game, patch: { turnLimit: 4 } };
+  assert.equal((await session.call('plan', short, false)).error, diagnostic);
+  assert.equal((await session.call('fork', { ...short, sourceId: before.sourceId, newProjectId: 'short' }, false)).error, diagnostic);
+  assert.ok(!existsSync(join(root, 'short')));
+  const patch = { fullRounds: false, turnLimit: 4, targetScore: 9 };
   const plan = await session.call('plan', { ...game, patch });
+  assert.deepEqual(plan.turnBudget, { mode: 'fixed', turnLimit: 4, perSeat: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0] });
   assert.equal(plan.sourceId, before.sourceId);
   const edited = { projectId: 'short' };
   await session.call('fork', { ...game, patch, sourceId: plan.sourceId, newProjectId: edited.projectId });
-  assert.equal((await session.call('inspect', edited)).config.turnLimit, 4);
+  const copy = await session.call('inspect', edited);
+  assert.equal(copy.config.turnLimit, 4);
+  assert.equal(copy.config.fullRounds, false);
+  assert.deepEqual(copy.turnBudget, plan.turnBudget);
   assert.equal((await session.call('inspect', game)).config.turnLimit, 12);
   const check = await session.call('check', edited);
+  assert.deepEqual(check.turnBudget, plan.turnBudget);
   assert.deepEqual(check.sessions, { players: 12, spectators: 1, sameMatch: true, newConnection: true });
   assert.equal((await session.call('compare', { ...edited, recordingId: check.recordingId })).matched, true);
   assert.equal((await session.call('export', { ...edited, outputId: 'deploy' })).buildHash, check.buildHash);
-  assert.equal((await session.call('create', { projectId: 'builtin', template: 'quest' })).game, 'quest');
+  const builtin = { projectId: 'builtin' };
+  const automatic = await session.call('create', { ...builtin, template: 'quest', playerCount: 5, minPlayers: 2 });
+  assert.equal(automatic.game, 'quest');
+  assert.deepEqual(automatic.turnBudget, { mode: 'automatic', turnLimit: 15, perSeat: [3, 3, 3, 3, 3] });
+  const inspected = await session.call('inspect', builtin);
+  assert.deepEqual(inspected.turnBudget, automatic.turnBudget);
+  assert.ok(!Object.hasOwn(inspected.config, 'turnLimit'));
+  const resized = await session.call('plan', { ...builtin, patch: { playerCount: 16 } });
+  assert.deepEqual(resized.turnBudget, { mode: 'automatic', turnLimit: 16, perSeat: Array(16).fill(1) });
+  const { turnLimit, ...implicit } = design;
+  const custom = await session.call('create', { projectId: 'custom', design: implicit, playerCount: 5 });
+  assert.deepEqual(custom.turnBudget, automatic.turnBudget);
+  const fixed = await session.call('create', { projectId: 'fixed', playerCount: 5, design: { ...design, fullRounds: false } });
+  assert.deepEqual(fixed.turnBudget, { mode: 'fixed', turnLimit, perSeat: [3, 3, 2, 2, 2] });
   const cli = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
   const output = execFileSync(process.execPath, [cli, '--egs', binary, 'new', join(root, 'cli'),
     '--design', JSON.stringify(design), '--players', '4'], { stdio: 'pipe' });
   assert.equal(JSON.parse(output).room.playerCount, 4);
+  assert.deepEqual(JSON.parse(output).turnBudget, { mode: 'explicit', turnLimit: 12, perSeat: [3, 3, 3, 3] });
 });
 
 test('Firefly Relay keeps parameter edits scoped to a new project', testOptions, async t => {

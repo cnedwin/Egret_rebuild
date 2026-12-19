@@ -303,3 +303,41 @@ test('public queue operations preserve seats across cancellation, refill and a l
     assert.equal((await clients[3].getRoomGrant(roomId)).seat, 'p4');
     assert.equal((await clients[7].getRoomGrant(roomId)).seat, 'p2');
   });
+
+test('Quest validates a gateway limit before creating a room, queue entry or receipt',
+  { timeout: 30000 }, async t => {
+    const room = { playerCount: 8, minPlayers: 2, teamCount: 0 };
+    const health = { version: 1, game: 'quest', room };
+    const server = createServer((req, res) => {
+      if (req.url === '/healthz') return res.end(JSON.stringify(health));
+      res.writeHead(404).end();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const { port } = server.address();
+    for (const limit of [null, '16', 0, 12, 136]) {
+      health.fullRoundLimit = limit;
+      await openLobby(t, 8, port, { refuse: true });
+    }
+    health.fullRoundLimit = 16;
+    health.game = 'buzzer';
+    await openLobby(t, 8, port, { refuse: true });
+    health.game = 'quest';
+    const { sessions: [owner, guest], post, login } = await openLobby(t, 8, port);
+    const invalid = { playerCount: 5, minPlayers: 2 };
+    for (const action of ['create', 'match']) {
+      await post(owner, action, { requestId: action, room: invalid }, 400);
+    }
+    const restored = await login(0);
+    assert.deepEqual(restored.rooms, []);
+    const valid = { playerCount: 4, minPlayers: 3, teamCount: 0 };
+    const created = await post(restored.session, 'create', { requestId: 'create', room: valid });
+    assert.deepEqual(created.room, valid);
+    const matched = await post(restored.session, 'match', { requestId: 'match', room: valid });
+    assert.equal(matched.seat, 'p1');
+    const next = await post(guest, 'match', { requestId: 'next', room: valid });
+    assert.equal(next.roomId, matched.roomId);
+    assert.equal(next.seat, 'p2');
+    assert.deepEqual((await post(guest, 'create', { requestId: 'default' })).room, room);
+  });
