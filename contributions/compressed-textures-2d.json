@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/contracts/src/CompressedImageData2D.ts",
+      "originRole": "First-party compressed 2D image contract: 4 x 4 blocks in ASTC 4x4, BC7 or ETC2 RGBA8 with the colours of a 2D page, copied and authenticated by identity; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/contracts/src/sharedPagePixels2D.ts",
+      "originRole": "First-party 2D page colour rule shared by the engine and the content build: sRGB premultiplied in linear light and capped by alpha; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Container.ts",
+      "originRole": "First-party DOM-free KTX 2.0 container reader shared by 2D pages and World3D: header, level index and data format descriptor checked against the file length; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/migrate-ktx2.mjs",
+      "originRole": "First-party migration tool that moves the PNG pictures of an Egret 7.x game to KTX2, changes the loading addresses it can prove and lists the rest; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/repository/migrate-ktx2.test.mjs",
+      "originRole": "First-party repository regression of the KTX2 migration tool with a temporary game, a test encoder and a test engine copy refresh; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-webgpu-compressed.test.mjs",
+      "originRole": "First-party public behavior regression of the shared WebGPU Host with compressed 2D pages: the formats it lists, the features it asks a device for, and the texture, layout and bytes it writes, through genuine built SDK captures and test-owned GPU ports; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-page-premultiply.test.mjs",
+      "originRole": "First-party CPU UNIT holding the page bytes of the engine's copySharedPagePixels equal to the public premultiplyImageData2D for every alpha and channel byte and through both engine loops; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-webgl2-compressed.test.mjs",
+      "originRole": "First-party public behavior regression of the shared WebGL2 Host with compressed 2D pages: the extensions it asks for by name, the formats it lists for each context generation, and the storage, block writes and budget of compressed pages, through genuine built SDK captures and test-owned GL ports; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Basis.ts",
+      "originRole": "First-party DOM-free Basis Universal transcoding steps shared by 2D pages and World3D: target formats, the requests a KTX2 file admits, an asynchronous transcoder interface and a same-thread transcoder over a module the caller loads; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2BasisWorker.ts",
+      "originRole": "First-party Basis Universal Worker transcoder: the classic worker script as a static string, its message protocol and a bounded first-in first-out pool with cancellation and closing; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/ktx2Image2D.ts",
+      "originRole": "First-party KTX2 picture decoding for 2D pages: format choice in the order ASTC 4x4, BC7, ETC2 RGBA8, strict result checks, padded block images and the return of RGBA8 pictures to straight alpha; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/ktx2.ts",
+      "originRole": "First-party optional browser entry @egret/engine/web/ktx2 for Basis Universal transcoders and KTX2 pictures of 2D pages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/ktx2/BrowserKtx2.ts",
+      "originRole": "First-party browser adapter of the KTX2 entry: Worker start from a Blob URL, transcoder and WebAssembly addresses read against the page and neutral failures translated to EgretError codes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/ktx2-basis-worker-unit.test.mjs",
+      "originRole": "First-party labelled CPU UNIT of the built Basis Worker script, message protocol and pool under the permission for built engine/dist/rendering helpers, run against a test-owned module and worker stand-in; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/web/ktx2-images.test.mjs",
+      "originRole": "First-party public behavior regression of @egret/engine/web/ktx2 with a test-owned Basis module: inspection, format choice, padded block images, straight alpha return, cancellation and the error codes; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/compressed-textures-2d.md",
+      "originRole": "First-party bilingual guide to compressed 2D textures: KTX2 files of UASTC 4x4, their transcoding and upload, limits, the content build and the migration of 7.x games; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/compressed-textures-2d.md",
+      "originRole": "First-party bilingual guide to compressed 2D textures: KTX2 files of UASTC 4x4, their transcoding and upload, limits, the content build and the migration of 7.x games; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/assets/ktx2-pictures.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/assets/compressed-pages.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/assets/ktx2-loaders.txt",
+      "originRole": "First-party guide card on compressed 2D textures, read from the engine's documentation and sources and checked by the guide's name, size, evidence and retrieval tests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/compressed-textures-2d.json",
+      "originRole": "First-party bilingual changelog entry for compressed 2D textures and the KTX2 entry; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/compressed-textures-2d.md",
+      "zh": "knowledge-base/Cns/docs/compressed-textures-2d.md"
+    }
+  ],
+  "frozenInputs": [
+    {
+      "path": "tests/types/shared-render-3-diagnostic-expectations.json",
+      "bytes": 4948,
+      "sha256": "374cf2628ef3d1e647260148d1ad159bb35a5b79e735427428097f0e08dcccad",
+      "originRole": "First-party actual unsuppressed TypeScript 7.0.2 shared-render consumer diagnostics after a shared page source became an ImageData2D or a CompressedImageData2D; the 24 recorded diagnostic tuples of its predecessor are observed again unchanged from the public built consumer; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/types/shared-webgl2-4-diagnostic-expectations.json",
+      "bytes": 5452,
+      "sha256": "6876e8d1e271b15ee4fee8b3fb442b936c253181e21f58365bb3c743e274e420",
+      "originRole": "First-party actual unsuppressed TypeScript 7.0.2 WebGL2 consumer diagnostics after a shared page source became an ImageData2D or a CompressedImageData2D; the 20 recorded diagnostic tuples of its predecessor are observed again unchanged from the public built consumer, with the renewed shared-render pins; AI-assisted; Apache-2.0."
+    }
+  ]
+}

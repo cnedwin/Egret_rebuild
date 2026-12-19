@@ -965,6 +965,36 @@
       "path": "runtime-sdk/android/network/licenses/slf4j-2.0.13.LICENSE",
       "bytes": 1154,
       "sha256": "6fbe2eaf44b193b8a40eed9208f52848572224ad8d7672dd09418aa174847e73"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/LICENSE",
+      "bytes": 11347,
+      "sha256": "065fcf48d6af21c0b75e23be5ed5753aee75c892e1c2cf178fa6736305614a5c"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/NOTICE",
+      "bytes": 998,
+      "sha256": "a710c77f53231533f19fbc00e04a7109077f2dec74232b62a96f2ac1a1c04c85"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_encoder.js",
+      "bytes": 103878,
+      "sha256": "d225ce1e7012609bcfbe338351c8778d95eb1c19d404314d513b2b2df94a6ffb"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_encoder.wasm",
+      "bytes": 3287321,
+      "sha256": "48d4e39ccaa1e290a17d00c13b353a728227bb439108d5e6c944fe6ab80552db"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_transcoder.js",
+      "bytes": 50538,
+      "sha256": "720dd9bd09c7cada6d87f1b7b70cec713df04da88cd641ac3212559353834dc8"
+    },
+    {
+      "path": "third-party/basis-universal-2.50/basis_transcoder.wasm",
+      "bytes": 1060846,
+      "sha256": "a0f65d4a30ecb3269d01ead7d0a3477d2b0208146d083625a90623f473f6c139"
     }
   ],
   "largeFiles": [

@@ -39,6 +39,10 @@ import { OwnedFilesError, applyOwned, planOwned, readOwned, refusalOf } from './
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const PACKAGES = ['contracts', 'runtime', 'engine', 'spine', 'project'];
+/** The entry that reads KTX2 pictures, and the Basis Universal files a page needs for it, which no entry imports. */
+const KTX2_ENTRY = '@egret/engine/web/ktx2';
+const BASIS_DIR = path.join(root, 'third-party', 'basis-universal-2.50');
+const BASIS_FILES = ['basis_transcoder.js', 'basis_transcoder.wasm', 'LICENSE', 'NOTICE'];
 
 /** The import target of an `exports` value under the `import` condition. */
 function target(value) {
@@ -284,6 +288,10 @@ function copyFiles(plan, entries, commit, withKit) {
           path.posix.join(thirdPartyFolder(info.name), entry.name),
           fs.readFileSync(path.join(info.dir, entry.name))
         );
+  // KTX2 pictures are transcoded by Basis Universal, which the engine does not bundle: the page loads the two files
+  // by address. They and their licence go under basis/, byte for byte.
+  const ktx2 = entries.includes(KTX2_ENTRY);
+  if (ktx2) for (const name of BASIS_FILES) files.set('basis/' + name, fs.readFileSync(path.join(BASIS_DIR, name)));
   const imports = Object.fromEntries(
     Object.entries(plan.map).map(([spec, relative]) => [spec, './vendor/' + relative])
   );
@@ -333,6 +341,9 @@ function copyFiles(plan, entries, commit, withKit) {
         `- Entries: ${entries.map(e => '`' + e + '`').join(', ')}. Only the JavaScript files they import are kept; source maps and declarations are left out.\n` +
         (plan.third.length
           ? `- Third-party packages, copied with their own licences: ${plan.third.map(t => `\`${t.name}\` (${t.license ?? 'see its licence file'})`).join(', ')}.\n`
+          : '') +
+        (ktx2
+          ? '- Basis Universal 2.50 transcoder (Apache-2.0, Binomial LLC) under `vendor/basis/`, with its `LICENSE` and `NOTICE`: a page that loads KTX2 pictures names `vendor/basis/basis_transcoder.js` and `vendor/basis/basis_transcoder.wasm` in the `ktx2` option.\n'
           : '') +
         '- First-party engine code: Apache-2.0, see `LICENSE` and `NOTICE`.\n' +
         '- In a page: add `vendor/importmap.json` to the import map, or load `vendor/importmap.js` first. In Node: `node --import ./vendor/node-register.mjs`.\n' +

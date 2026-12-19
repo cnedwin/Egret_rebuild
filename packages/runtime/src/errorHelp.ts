@@ -55,6 +55,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD_FOCUS_SCOPE', 'a keyboard focus scope'],
   ['KEYBOARD_INPUT', 'keyboard input'],
   ['KEYBOARD', 'the keyboard'],
+  ['KTX2', 'KTX2 picture decoding'],
   ['LAYOUT', 'a layout'],
   ['MANIFEST_BINDING', 'a manifest binding'],
   ['MANIFEST_GROUP', 'a manifest group'],
@@ -415,6 +416,19 @@ const WRITTEN: Readonly<Record<string, string>> = {
   ASSET_LEASE_RELEASED: 'The lease was released and its asset may be gone. Acquire the asset again.',
   BITMAP_TEXTURE_REQUIRED: 'A Bitmap is made with a lease of a texture from engine.assets.acquire.',
   TEXTURE_DISPOSED: 'The texture was disposed and can no longer be shown.',
+  TEXTURE_IMAGE_COMPRESSED:
+    'The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead.',
+  KTX2_INVALID:
+    'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
+  KTX2_TRANSCODE_FAILED:
+    'Transcoding a KTX2 picture failed: the transcoder could not start, load or work, or returned something else than was asked for. The cause is in cause.',
+  KTX2_TRANSCODER_CLOSED: 'The KTX2 transcoder was closed and takes nothing more. Make a new one.',
+  KTX2_TRANSCODER_REQUIRED:
+    'A KTX2 picture was loaded without a transcoder. Give the game or play the ktx2 option, { transcoderUrl, wasmUrl } of the hosted basis_transcoder.js and .wasm or { transcoder }, or give decodeBrowserImage and the image texture provider ktx2: { transcoder, formats }.',
+  CONTENT_KTX2_TRANSCODER_REQUIRED:
+    'The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats ?? [].',
+  SPINE_PAGE_PROFILE_FAILED:
+    'A page of a Spine atlas is not a PNG image of the content build of at most 8 MiB. Spine reads its pages as pixels: build them with the PNG importer, egret.png, not as KTX2. The skeleton is named in cause.',
   SHARED_MATERIAL_UNSUPPORTED:
     'The material cannot be used on this object: a mesh made for a region samples by region, not by page.',
   MESH_GEOMETRY_INVALID: 'What was given is not a geometry made by createSharedGeometry2D or createTexturedGeometry2D.',

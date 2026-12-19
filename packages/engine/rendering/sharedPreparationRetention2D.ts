@@ -1,5 +1,6 @@
 import type {
   ClipRectangle2D,
+  CompressedImageData2D,
   ImageData2D,
   Matrix2D,
   Rectangle2D,
@@ -48,7 +49,7 @@ export interface RetainedSharedDraw2D {
   command: SharedDrawCommand2D;
   material: SharedMaterial2D;
   region: SharedRegion2D | undefined;
-  page: ImageData2D | undefined;
+  page: ImageData2D | CompressedImageData2D | undefined;
   geometry: Geometry | undefined;
   polygons: readonly (readonly SharedPoint2D[])[] | undefined;
   vertexReservation: number;
@@ -121,7 +122,7 @@ function sameDraw(
   command: SharedDrawCommand2D,
   material: SharedMaterial2D,
   region: SharedRegion2D | undefined,
-  page: ImageData2D | undefined,
+  page: ImageData2D | CompressedImageData2D | undefined,
   geometry: Geometry | undefined
 ): boolean {
   const old = kept.command;
@@ -257,7 +258,7 @@ export class SharedPreparationRetention2D {
     command: SharedDrawCommand2D,
     material: SharedMaterial2D,
     region: SharedRegion2D | undefined,
-    page: ImageData2D | undefined,
+    page: ImageData2D | CompressedImageData2D | undefined,
     geometry: Geometry | undefined
   ): RetainedSharedDraw2D | undefined {
     if (this.#nextCount >= SHARED_RETAINED_DRAWS_2D) return undefined;
@@ -355,7 +356,7 @@ export class SharedPreparationRetention2D {
     command: SharedDrawCommand2D,
     material: SharedMaterial2D,
     region: SharedRegion2D | undefined,
-    page: ImageData2D | undefined,
+    page: ImageData2D | CompressedImageData2D | undefined,
     geometry: Geometry | undefined,
     prepared: PreparedSharedDraw2D,
     preparedVertices: number,

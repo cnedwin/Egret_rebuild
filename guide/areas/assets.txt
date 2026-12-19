@@ -4,3 +4,6 @@
 - [fast-startup](../cards/assets/fast-startup.txt) · engine web world3d play3d · What to load first and after, and measuring a start.
 - [asset-provenance](../cards/assets/asset-provenance.txt) · play play3d engine world3d web · The source, licence and changes of every shipped file.
 - [picture-decode](../cards/assets/picture-decode.txt) · play web · Diagnose PNG credentials, WebP covers and interrupted loads.
+- [ktx2-pictures](../cards/assets/ktx2-pictures.txt) · play web · KTX2 pictures that stay compressed in GPU memory, and moving 7.x PNGs.
+- [compressed-pages](../cards/assets/compressed-pages.txt) · engine web world3d · Transcode KTX2 yourself and draw compressed pages with your own Host.
+- [ktx2-loaders](../cards/assets/ktx2-loaders.txt) · web · KTX2 pictures through the kit and manifest loaders.

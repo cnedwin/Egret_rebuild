@@ -187,7 +187,8 @@ const m15ResourceSurfaces = [
       'ManifestTextureProvider',
       'ManifestTextureProviderStatus',
       'ManifestTextureProviderOptions',
-      'ManifestContentLoader'
+      'ManifestContentLoader',
+      'ManifestContentLoaderOptions'
     ],
     {
       './resources/ManifestFontContentLoader.js': {
@@ -202,7 +203,14 @@ const m15ResourceSurfaces = [
         value: ['createManifestPngTextureProvider'],
         type: ['BrowserPngPorts', 'ManifestTextureProvider', 'ManifestTextureProviderStatus']
       },
-      '@egret/runtime': { value: ['EgretError'], type: ['Scope'] },
+      // The KTX2 images of a manifest: their provider, and the check of the option that lends it a transcoder.
+      './resources/ManifestKtx2TextureProvider.js': {
+        value: ['createManifestKtx2TextureProvider', 'emptyKtx2TextureStatus'],
+        type: ['ManifestKtx2TextureProvider']
+      },
+      './ktx2/ktx2Textures.js': { value: ['readKtx2TextureOptions'] },
+      './ktx2/BrowserKtx2.js': { type: ['Ktx2TextureOptions2D'] },
+      '@egret/runtime': { value: ['EgretError'], type: ['AssetLoadContext', 'AssetRef', 'Scope', 'Texture'] },
       '@egret/engine': { type: ['Engine'] },
       '@egret/engine/resources': {
         value: ['createContentLoader'],

@@ -57,6 +57,7 @@ import { pointerTapActivation, semanticTapActivation } from './playActivation.js
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
 import { boundsOf } from '../internal/stageQueries.js';
+import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
 export interface PlayUiScale {
@@ -198,6 +199,12 @@ export interface PlayOptions {
   readonly blendSpace?: 'linear' | 'srgb';
   /** Under what name `game.save` keeps its values in the page's storage. The page's path unless given. */
   readonly saveKey?: string;
+  /**
+   * What `game.image` and `game.browser.loadTexture` transcode KTX2 pictures with, as the `ktx2` option of the browser
+   * game: `{ transcoder }`, lent and not closed, or `{ transcoderUrl, wasmUrl, workers }`, of which the game makes a
+   * transcoder when it loads its first KTX2 picture and which it closes when it ends.
+   */
+  readonly ktx2?: BrowserGameOptions['ktx2'];
   /**
    * Less motion for a player who asks for it: shakes are left out and flashes are faint. The system's
    * `prefers-reduced-motion` unless given, followed as the player changes it; `game.reducedMotion` changes it later.
@@ -701,8 +708,10 @@ export interface PlayGame {
   /**
    * A picture from an address (a PNG beside the page, say), its middle at `x`, `y`, scaled to `width` and `height`.
    * Given one of the two, it keeps its shape; given neither, its own size. It is smooth, and drawn from its smaller
-   * copies when small, unless `smooth: false`, which keeps every texel sharp, for pixel art. It goes on the world
-   * layer unless given another, and is a sprite to move, turn, fade and remove.
+   * copies when small, unless `smooth: false`, which keeps every texel sharp, for pixel art. A KTX2 picture, which
+   * needs the `ktx2` option of `play`, is transcoded to blocks the GPU samples where it can: those have no smaller
+   * copies, and are drawn smooth from their one level. It goes on the world layer unless given another, and is a
+   * sprite to move, turn, fade and remove.
    */
   image(url: string, options?: PlayImageOptions): Promise<Sprite>;
   /** A bar of health, time or power, on the ui layer unless given another; set its `value` and it slides there. */
@@ -980,6 +989,13 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const blendSpace = options.blendSpace ?? 'srgb';
   if (blendSpace !== 'linear' && blendSpace !== 'srgb') throw invalid("blendSpace is 'srgb' or 'linear'");
   let fontFamily = options.fontFamily === undefined ? 'sans-serif' : playFontFamily(options.fontFamily);
+  // The game checks the option again; this check names it before a page is needed.
+  let ktx2: PlayOptions['ktx2'];
+  try {
+    ktx2 = readBrowserKtx2Options(options.ktx2);
+  } catch (cause) {
+    throw invalid(cause instanceof Error ? cause.message : 'ktx2 is { transcoder } or { transcoderUrl, wasmUrl }');
+  }
   const page = driver
     ? undefined
     : (options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document);
@@ -1049,6 +1065,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
       ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
+      ...(ktx2 === undefined ? {} : { ktx2 }),
       ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
       ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
       pixelRatio: playDensity,
@@ -2764,8 +2781,10 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       images.add(image);
       const { holder } = image;
       try {
-        // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
-        picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
+        // The portable atlas, and a picture of compressed blocks, have only the base level. Keep linear sampling
+        // without requesting a mip chain.
+        picture.sharedMaterial =
+          o.smooth === false ? SHARP : driver || lease.value.compressedImageData !== null ? LINEAR : SMOOTH;
         const own = { width: picture.width, height: picture.height },
           w = finite(o.width) && o.width > 0 ? o.width : undefined,
           h = finite(o.height) && o.height > 0 ? o.height : undefined;

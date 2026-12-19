@@ -374,6 +374,7 @@
 | 错误码 | 含义 |
 | --- | --- |
 | `CONTENT_ENGINE_INVALID` | 交给内容加载的 `engine` 无效。 |
+| `CONTENT_KTX2_TRANSCODER_REQUIRED` | 资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats ?? []。 |
 | `CONTENT_MANIFEST_INVALID` | 交给内容加载的 `manifest` 无效。 |
 | `CONTENT_METADATA_LIMIT` | 超出了内容加载的 `metadata` 上限。 |
 | `CONTENT_PROVIDERS_INVALID` | 交给内容加载的 `providers` 无效。 |
@@ -616,6 +617,15 @@
 | `KEYBOARD_INPUT_REENTRANT` | 在键盘输入自己的回调里又调用了它。 |
 | `KEYBOARD_INPUT_SAMPLE_INVALID` | 交给键盘输入的 `sample` 无效。 |
 | `KEYBOARD_INPUT_SURFACE_INVALID` | 交给键盘输入的 `surface` 无效。 |
+
+### KTX2
+
+| 错误码 | 含义 |
+| --- | --- |
+| `KTX2_INVALID` | 读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。 |
+| `KTX2_TRANSCODER_CLOSED` | KTX2 转码器已关闭，不再接受请求。请新建一个。 |
+| `KTX2_TRANSCODER_REQUIRED` | 加载了 KTX2 图片，却没有提供转码器。请给游戏或 play 传 ktx2 选项：自己托管的 basis_transcoder.js 和 .wasm 的地址 { transcoderUrl, wasmUrl }，或者 { transcoder }；直接用 decodeBrowserImage 或图片纹理提供者时，传 ktx2: { transcoder, formats }。 |
+| `KTX2_TRANSCODE_FAILED` | KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。 |
 
 ### LAYOUT
 
@@ -1077,6 +1087,7 @@
 | --- | --- |
 | `TEXTURE_DISPOSED` | 纹理已销毁，不能再显示。 |
 | `TEXTURE_FACTORY_REQUIRED` | 纹理要用它的工厂函数创建，不能用 new。 |
+| `TEXTURE_IMAGE_COMPRESSED` | 这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。 |
 | `TEXTURE_IMAGE_INVALID` | 交给纹理的 `image` 无效。 |
 | `TEXTURE_INVALID` | 交给纹理的内容无效。 |
 | `TEXTURE_REGION_INVALID` | 交给纹理的 `region` 无效。 |

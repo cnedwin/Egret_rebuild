@@ -7,7 +7,7 @@ import {
   type AssetLease, type Texture, type Engine, type HostAdapter,
   type TexturedGeometry2D, type SharedGeometry2D, type SharedGeometryInput2D,
   type SharedMaterial2D, type SharedMaterialInput2D,
-  type ImageData2D, type TextureViewRegionInput2D, type TextureViewRegion2D,
+  type ImageData2D, type CompressedImageData2D, type TextureViewRegionInput2D, type TextureViewRegion2D,
   type SharedFrameProfile2D, type SharedOutputAlpha2D, type SharedFrameOptions2D,
   type SharedRenderFrame2D,
   type SharedRenderHostAdapter,
@@ -170,7 +170,7 @@ export function completeFrames(engine: Engine, host: SharedRenderHostAdapter) {
         const region = saved.regions[command.regionIndex];
         if (region !== undefined) {
           const page = saved.pages[region.pageIndex];
-          const source: ImageData2D | undefined = page?.source;
+          const source: ImageData2D | CompressedImageData2D | undefined = page?.source;
           void source;
         }
         if (command.kind === 'mesh') {

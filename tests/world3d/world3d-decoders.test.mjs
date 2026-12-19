@@ -649,3 +649,152 @@ test('a KTX2 edge budget skips larger decodes but still validates the full index
     code('WORLD3D_BUDGET')
   );
 });
+
+/** A stand-in of the official Basis Universal module for a UASTC file with alpha; it records what it is asked. */
+function basisModule(calls) {
+  return {
+    initializeBasis() {
+      calls.push('init');
+    },
+    KTX2File: class {
+      constructor() {
+        calls.push('open');
+      }
+      isValid() {
+        return true;
+      }
+      getHasAlpha() {
+        return true;
+      }
+      isUASTC() {
+        return true;
+      }
+      startTranscoding() {
+        return true;
+      }
+      getImageTranscodedSizeInBytes(level, layer, face, format) {
+        return format === 13 ? 64 : 16;
+      }
+      transcodeImage(pixels, level, layer, face, format) {
+        pixels.fill(format);
+        return true;
+      }
+      close() {
+        calls.push('close');
+      }
+      delete() {
+        calls.push('delete');
+      }
+    }
+  };
+}
+
+test('the Basis adapter hands the module Basis Universal payloads only and reads stored formats itself', async () => {
+  const calls = [];
+  const transcode = createBasisTranscoder3D(basisModule(calls), () => true);
+  const large = Uint8Array.from({ length: 64 }, (_, i) => (i * 3) & 255),
+    small = Uint8Array.from({ length: 16 }, (_, i) => 200 - i),
+    pixels = Uint8Array.from({ length: 16 }, (_, i) => i * 16);
+  for (const [scheme, pack] of [
+    [2, data => new Uint8Array(zlib.zstdCompressSync(data))],
+    [3, data => new Uint8Array(zlib.deflateSync(data))]
+  ]) {
+    // A known format wrapped in Zstandard or zlib reads as it does without the adapter, budget included.
+    const blocks = ktx2(145, 8, 8, [pack(large), pack(small)], scheme, [64, 16]);
+    assert.deepEqual(await parseKtx23D(blocks, { transcode }), await parseKtx23D(blocks));
+    const mip = await parseKtx23D(blocks, { maxEdge: 4, transcode });
+    assert.deepEqual([mip.source.width, mip.source.levels.length, [...mip.source.levels[0]]], [4, 1, [...small]]);
+    const rgba = await parseKtx23D(ktx2(43, 2, 2, [pack(pixels)], scheme, [16]), { transcode });
+    assert.deepEqual([[...rgba.source.data], rgba.colorSpace], [[...pixels], 'srgb']);
+    // A level that does not unpack to its stated size is refused as the reader refuses it.
+    await assert.rejects(
+      parseKtx23D(ktx2(145, 8, 8, [pack(large), pack(small)], scheme, [64, 12]), { transcode }),
+      error => error instanceof World3DError
+    );
+  }
+  // Called with a stored file, as a caller of the option may call it.
+  const stored = ktx2(37, 2, 2, [pixels], 0, [16]);
+  const direct = transcode({
+    vkFormat: 37,
+    width: 2,
+    height: 2,
+    levelCount: 1,
+    supercompression: 0,
+    levels: [],
+    file: stored
+  });
+  assert.deepEqual([[...direct.source.data], direct.colorSpace], [[...pixels], 'linear']);
+  // A format no reader knows is no Basis Universal payload either.
+  await assert.rejects(parseKtx23D(ktx2(1000, 4, 4, [new Uint8Array(16)], 0, [16]), { transcode }), {
+    code: 'WORLD3D_GLTF_UNSUPPORTED',
+    message: /ktx2: this payload needs a transcoder \(vkFormat 1000, supercompression 0\)$/
+  });
+  assert.deepEqual(calls, []);
+  // A Basis Universal payload still goes to the module.
+  assert.equal(
+    (await parseKtx23D(ktx2(0, 4, 4, [new Uint8Array(12)], 0, [0]), { transcode })).source.format,
+    'astc-4x4'
+  );
+  assert.deepEqual(calls, ['init', 'open', 'close', 'delete']);
+});
+
+test('the Basis adapter picks a format the device samples in the colour space the texture is made in', async () => {
+  const asked = [];
+  const transcode = createBasisTranscoder3D(basisModule([]), (format, colorSpace) => {
+    asked.push([format, colorSpace]);
+    return format === 'bc7' && colorSpace === 'linear';
+  });
+  // A file whose descriptor marks sRGB, as the earlier adapter case writes one.
+  const file = ktx2(0, 4, 4, [new Uint8Array(12)], 0, [0]);
+  const tagged = new Uint8Array(file.length + 32);
+  tagged.set(file);
+  new DataView(tagged.buffer).setUint32(48, file.length, true);
+  tagged[file.length + 14] = 2;
+  // Made in linear light, the texture asks for formats sampled in linear light.
+  const linear = await parseKtx23D(tagged, { colorSpace: 'linear', transcode });
+  assert.deepEqual([linear.source.format, linear.colorSpace], ['bc7', 'linear']);
+  assert.deepEqual(asked, [
+    ['astc-4x4', 'linear'],
+    ['bc7', 'linear']
+  ]);
+  // Without a colour space, the file's own is asked for.
+  asked.length = 0;
+  const own = await parseKtx23D(tagged, { transcode });
+  assert.deepEqual([own.source.data.length, own.colorSpace], [64, 'srgb']);
+  assert.deepEqual(
+    asked.map(([format, colorSpace]) => format + ' ' + colorSpace),
+    ['astc-4x4 srgb', 'bc7 srgb', 'etc2-rgba8 srgb', 'bc3 srgb']
+  );
+  // An injected decoder is told the colour space as it is given.
+  const seen = [];
+  await parseKtx23D(tagged, {
+    colorSpace: 'srgb',
+    transcode(info) {
+      seen.push(info.colorSpace);
+      return linear;
+    }
+  });
+  await parseKtx23D(tagged, {
+    transcode(info) {
+      seen.push('colorSpace' in info);
+      return linear;
+    }
+  });
+  assert.deepEqual(seen, ['srgb', false]);
+  await assert.rejects(parseKtx23D(tagged, { colorSpace: 'display-p3', transcode }), {
+    code: 'WORLD3D_INPUT_INVALID',
+    message: /ktx2: colorSpace$/
+  });
+  // loadTexture3D passes its colour space on. A data: address needs no server and no stand-in fetch.
+  const { loadTexture3D } = await import('@egret/engine/webgl2/world3d');
+  asked.length = 0;
+  const texture = await loadTexture3D(
+    'data:application/octet-stream;base64,' + Buffer.from(tagged).toString('base64'),
+    {
+      colorSpace: 'linear',
+      transcodeKtx2: transcode
+    }
+  );
+  assert.deepEqual([texture.colorSpace, asked.at(-1)], ['linear', ['bc7', 'linear']]);
+  texture.dispose();
+});

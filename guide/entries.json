@@ -97,6 +97,7 @@
     "@egret/engine/web/kit": [
       "@egret/engine/kit"
     ],
+    "@egret/engine/web/ktx2": [],
     "@egret/engine/web/loop": [],
     "@egret/engine/web/paragraph": [],
     "@egret/engine/web/pointer": [],

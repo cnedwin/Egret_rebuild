@@ -1,5 +1,6 @@
 import type { HostAdapter } from './HostAdapter.js';
 import type { ImageData2D } from './ImageData2D.js';
+import type { CompressedImageData2D } from './CompressedImageData2D.js';
 import type { Matrix2D, Rectangle2D, ClipRectangle2D } from './RenderFrame2D.js';
 import type { TexturedGeometry2D } from './TexturedGeometry2D.js';
 import type { SharedGeometry2D } from './SharedGeometry2D.js';
@@ -30,10 +31,16 @@ export interface SharedFrameOptions2D {
   readonly outputAlpha?: SharedOutputAlpha2D;
 }
 
-/** One image that a frame's commands sample from, with how its pixels are represented. */
+/**
+ * One image that a frame's commands sample from, with how its pixels are represented. A page made from an
+ * `ImageData2D` holds straight sRGB pixels (`egret.srgb-straight-rgba8/1`) that the Host converts; a page made from a
+ * `CompressedImageData2D` exposes its GPU-ready blocks on `compressedSource`. Hosts that accept compressed
+ * images read that field first. On a compressed page the two RGBA-only accessors throw TEXTURE_IMAGE_COMPRESSED.
+ */
 export interface SharedPage2D {
   /** Present only for the capture-owned opaque white texel used to fill vector paths. */
   readonly builtin?: 'solid-white';
+  readonly compressedSource?: CompressedImageData2D;
   readonly source: ImageData2D;
   readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
   readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';

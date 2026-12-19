@@ -308,6 +308,7 @@ const glNativeMethods = [
   'texParameteri',
   'texStorage2D',
   'texSubImage2D',
+  'compressedTexSubImage2D',
   'renderbufferStorage',
   'framebufferTexture2D',
   'framebufferRenderbuffer',
@@ -356,11 +357,13 @@ for (const file of ['packages/engine/web/webgl2/webgl2Native.ts', 'packages/engi
     )
       throw new Error('M14: finite native method/kind list mismatch: ' + file + '/' + name);
   }
-  // The existing post-call gate follows one fixed scalar observation of the
-  // original texSubImage2D return. No new native lookup or invocation is allowed.
+  // The existing post-call gate follows one fixed scalar observation of the original
+  // texSubImage2D or compressedTexSubImage2D return: four bytes a pixel of RGBA8, one of
+  // 4 x 4 blocks of 16 bytes. No new native lookup or invocation is allowed.
+  const texel = "const texel=name==='texSubImage2D'?4:name==='compressedTexSubImage2D'?1:0;";
   const pageWriteObservation =
-    "if(name==='texSubImage2D'&&this.diagnostics){const state=this.diagnostics,bytes=" +
-    (typed ? '(args[4] as number)*(args[5] as number)*4;' : 'args[4]*args[5]*4;') +
+    'if(texel&&this.diagnostics){const state=this.diagnostics,bytes=' +
+    (typed ? '(args[4] as number)*(args[5] as number)*texel;' : 'args[4]*args[5]*texel;') +
     'if(state.totals.pageWriteCalls===Number.MAX_SAFE_INTEGER||bytes>Number.MAX_SAFE_INTEGER-state.totals.pageWriteBytes)state.saturated=true;' +
     'state.totals.pageWriteCalls=Math.min(Number.MAX_SAFE_INTEGER,state.totals.pageWriteCalls+1);' +
     'state.totals.pageWriteBytes=Math.min(Number.MAX_SAFE_INTEGER,state.totals.pageWriteBytes+bytes);}';
@@ -375,11 +378,12 @@ for (const file of ['packages/engine/web/webgl2/webgl2Native.ts', 'packages/engi
     'const raw=candidate.bind(context)' +
     signature +
     'this.calls.set(name,raw);' +
-    "const call=timing&&name==='texSubImage2D'?" +
+    texel +
+    'const call=timing&&texel?' +
     (typed ? '(...args:unknown[]):unknown=>' : '(...args)=>') +
     '{const start=this.recordOwners?this.startTiming():undefined;' +
     "try{return raw(...args);}finally{this.finishTiming('texture-upload',start);}}:raw;";
-  const ordinaryCapture = 'const call=candidate.bind(context)' + signature + 'this.calls.set(name,call);';
+  const ordinaryCapture = 'const call=candidate.bind(context)' + signature + 'this.calls.set(name,call);' + texel;
   const capture =
     capturePrefix +
     (hasGLTiming ? timingCapture : ordinaryCapture) +

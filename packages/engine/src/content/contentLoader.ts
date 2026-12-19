@@ -62,10 +62,14 @@ export function createContentLoader(
   const descriptions: ContentBinding[] = [];
   for (const e of entries.values()) {
     const multi = e.resourceKind === 'atlas' && e.importer.id === 'egret.atlas-pages';
+    // An image is a PNG, or a KTX2 picture of UASTC blocks that a provider transcodes for its Host. Atlases and
+    // sequences depend on either kind alike.
     const profile = multi
       ? ['egret.atlas-pages', 'egret.atlas-pages/1', 'application/json', e.dependencies.length]
       : e.resourceKind === 'image'
-        ? ['egret.png', 'png/1', 'image/png', 0]
+        ? e.importer.id === 'egret.ktx2-uastc'
+          ? ['egret.ktx2-uastc', 'ktx2-uastc/1', 'image/ktx2', 0]
+          : ['egret.png', 'png/1', 'image/png', 0]
         : e.resourceKind === 'atlas'
           ? ['egret.aseprite-atlas', 'egret.atlas/1', 'application/json', 1]
           : e.resourceKind === 'sequence'

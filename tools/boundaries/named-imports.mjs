@@ -118,6 +118,7 @@ const m15DeepClauses = {
       'kind': 'type',
       'members': [
         'AssetLease',
+        'CompressedImageFormat2D',
         'DisplayObject',
         'DiagnosticHandler',
         'Engine',
@@ -144,6 +145,7 @@ const m15DeepClauses = {
       'kind': 'type',
       'members': [
         'AssetLease',
+        'CompressedImageFormat2D',
         'DisplayObject',
         'DiagnosticHandler',
         'Engine',

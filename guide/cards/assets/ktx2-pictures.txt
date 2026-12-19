@@ -1,0 +1,38 @@
+---
+id: ktx2-pictures
+title: Load KTX2 pictures that stay compressed in GPU memory
+applies: [play, web]
+triggers: ["KTX2", "ktx2", "Basis Universal", "UASTC", "compressed texture", "texture compression", "GPU memory", "压缩纹理", "纹理压缩", "显存不够", "KTX2_INVALID", "KTX2_TRANSCODER_REQUIRED", "KTX2_TRANSCODE_FAILED", "KTX2_TRANSCODER_CLOSED", "migrate ktx2", "迁移到 KTX2"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 11, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 92, commit: 7844d5a5c656185f75306e660b81fcc5b117f8aa, pin: 7844d5a5c656185f75306e660b81fcc5b117f8aa }
+engine: 7844d5a5c656185f75306e660b81fcc5b117f8aa
+---
+
+# Load KTX2 pictures that stay compressed in GPU memory
+
+A KTX2 page of UASTC 4x4 stays ASTC 4x4, BC7 or ETC2 RGBA8 on the GPU, a quarter of an RGBA8 page. Use it for large backgrounds, UI and character atlases when GPU memory is short; a KTX2 file is smaller than its PNG but larger than a WebP. Keep fonts, pixel art, Spine pages, pictures read by pixel and materials with mipmaps as PNG.
+
+Serve the official `basis_transcoder.js` and its WebAssembly from `vendor/basis/` (an engine copy made with `@egret/engine/web/ktx2` brings both) and give their addresses:
+
+```js
+import { play } from '@egret/engine/play';
+
+await play({
+  ktx2: { transcoderUrl: 'vendor/basis/basis_transcoder.js', wasmUrl: 'vendor/basis/basis_transcoder.wasm' },
+  async setup(game) {
+    await game.image('assets/hall.ktx2', { layer: 'world' });
+  }
+});
+```
+
+`PlayOptions.ktx2`, which `Play3DOptions.ktx2` and `Play3DAttachedOptions.ktx2` share, and `BrowserGameOptions.ktx2` of `createBrowserGame` take a `BrowserKtx2Options`; `game.browser.loadTexture` then loads KTX2 too. The file is told by its first bytes. The Worker starts with the first KTX2 load and stops with the game; `ktx2: { transcoder }` lends one the game leaves open. A device without the three formats gets RGBA8 from the same file. Sides need not be multiples of 4.
+
+Make files with the content build importer `egret.ktx2-uastc`. Move a 7.x game with `node tools/migrate-ktx2.mjs ../Game`, a dry run, then `--write`: it encodes each PNG whose every address reaches `game.image` or `game.browser.loadTexture` and keeps 34 dB, changes those addresses, adds the option and refreshes the engine copy. It names the addresses to change by hand.
+
+`KTX2_TRANSCODER_REQUIRED`: a KTX2 file and no `ktx2` option. `KTX2_INVALID`: not a 2D page of the content build (straight alpha, ETC1S, mipmaps, over 4096 or 8 MiB). `KTX2_TRANSCODE_FAILED`: the Worker could not start or load; check the two addresses and allow `worker-src blob:`. `KTX2_TRANSCODER_CLOSED`: a load after the game closed.
+
+**Replay.** Load one KTX2 and its PNG on WebGL2 and WebGPU. Image bytes of the frame should fall to about a quarter, and a 30 by 30 picture keeps `width` and `height` 30. Then on a device with none of the formats the picture still shows.
+
+UASTC 4x4 的 KTX2 页面在 GPU 上保持 ASTC、BC7 或 ETC2 压缩，只占 RGBA8 的四分之一，适合显存紧张时的大背景、UI 和角色图集；文件比 PNG 小、比 WebP 大。字体、像素画、Spine 页面、按像素读取的图和需要 mipmap 的材质保留 PNG。给 `play` 或 `createBrowserGame` 传 `ktx2` 选项，写明转码器两个文件的地址即可加载。7.x 游戏可先空跑 `node tools/migrate-ktx2.mjs ../Game`，再加 `--write` 迁移。

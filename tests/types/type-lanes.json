@@ -277,7 +277,7 @@
     "tests/types/browser-png-negative.ts(67,7): error TS2540: Cannot assign to 'decode' because it is a read-only property.",
     "tests/types/browser-png-negative.ts(69,7): error TS2540: Cannot assign to 'createCanvas' because it is a read-only property.",
     "tests/types/browser-png-negative.ts(71,15): error TS2540: Cannot assign to 'imageOrientation' because it is a read-only property.",
-    "tests/types/browser-png-negative.ts(73,18): error TS2740: Type '{}' is missing the following properties from type 'Texture': textureBrand, imageData, sourceRect, viewRegion, and 4 more.",
+    "tests/types/browser-png-negative.ts(73,18): error TS2740: Type '{}' is missing the following properties from type 'Texture': textureBrand, imageData, compressedImageData, sourceRect, and 5 more.",
     "tests/types/browser-png-negative.ts(75,7): error TS2322: Type 'Promise<void>' is not assignable to type 'void'.",
     "tests/types/browser-png-negative.ts(77,11): error TS2345: Argument of type 'BrowserTextureProvider' is not assignable to parameter of type 'ScopeValue'.",
     "  Type 'BrowserTextureProvider' is not assignable to type 'Disposable'.",

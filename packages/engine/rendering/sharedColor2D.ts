@@ -1,5 +1,5 @@
-import { copyImageData2DPixels } from '@egret/contracts';
-import type { ImageData2D } from '@egret/contracts';
+import { copyCompressedImageData2DBlocks, copyImageData2DPixels, isCompressedImageData2D } from '@egret/contracts';
+import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
 /** Selected sRGB transfer. Alpha and tint coefficients are never gamma converted. */
 export function decodeSharedSRGB(value: number): number {
@@ -74,7 +74,9 @@ const caps = Object.freeze(
     return code;
   })
 );
-// All alpha and channel inputs are bytes. Precompute the exact scalar rule once.
+// All alpha and channel inputs are bytes. Precompute the exact scalar rule once. premultiplyImageData2D of
+// @egret/contracts applies the same rule for a build tool that compresses a page; tests/rendering/shared-page-
+// premultiply.test.mjs holds the two equal for every alpha and channel byte.
 const premultipliedSrgb = new Uint8Array(256 * 256);
 for (let alpha = 0; alpha < 256; alpha++) {
   const a = alpha / 255,
@@ -192,12 +194,24 @@ function hasEndpointRuns(source: Uint8Array, start: number, end: number): boolea
   return true;
 }
 
-/** One actual source copy and one tight canonical output; callers reserve that peak first. */
+/**
+ * One actual source copy and one tight canonical output; callers reserve that peak first. A compressed page is
+ * already in the page's colours: its blocks are copied as they are, and it has one level.
+ */
 export function copySharedPagePixels(
-  image: ImageData2D,
+  image: ImageData2D | CompressedImageData2D,
   diagnostics?: SharedPageCopyDiagnostics2D,
   levels = 1
 ): Uint8Array<ArrayBuffer> {
+  if (isCompressedImageData2D(image)) {
+    if (levels !== 1) throw new RangeError('A compressed page has one level');
+    const blocks = copyCompressedImageData2DBlocks(image);
+    if (diagnostics) {
+      diagnostics.canonicalBytes += blocks.byteLength;
+      sampleCopy(diagnostics);
+    }
+    return blocks;
+  }
   let source: ReturnType<typeof copyImageData2DPixels> | undefined, output: Uint8Array<ArrayBuffer> | undefined;
   try {
     source = copyImageData2DPixels(image);

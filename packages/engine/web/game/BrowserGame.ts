@@ -5,6 +5,7 @@ import { EgretError } from '@egret/runtime';
 import { createEngineForProfile, SHARED_FRAME_PROFILE_2D } from '@egret/engine';
 import type {
   AssetLease,
+  CompressedImageFormat2D,
   DisplayObject,
   DiagnosticHandler,
   Engine,
@@ -19,6 +20,8 @@ import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
 import { createBrowserStaticLayers } from '../shared/browserStaticLayers.js';
 import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
+import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
+import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
 import { createGameFrameUsage } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
@@ -199,6 +202,14 @@ export interface BrowserGameOptions {
   readonly uiScale?: ScreenUiScale;
   /** The loop starts at once unless false is given; then `game.loop.start()` starts it. */
   readonly autoStart?: boolean;
+  /**
+   * What `loadTexture` transcodes KTX2 pictures with, which it knows by their first bytes: `{ transcoder }` of
+   * `@egret/engine/web/ktx2`, which the game uses and does not close, or `{ transcoderUrl, wasmUrl, workers }`, the
+   * addresses of the official `basis_transcoder.js` and `basis_transcoder.wasm` the page hosts, of which the game makes
+   * `createBasisWorkerTranscoder2D` when it loads its first KTX2 picture and which it closes when it ends. Without it a
+   * KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED`.
+   */
+  readonly ktx2?: BrowserKtx2Options;
 }
 /** A game in a canvas: its Engine, host and stage, its frame loop and input, and calls that load textures and make labels. */
 export interface BrowserGame {
@@ -207,8 +218,15 @@ export interface BrowserGame {
   getStartupTiming(): BrowserGameStartupTiming;
   readonly backend: BrowserGameBackend;
   readonly engine: Engine;
-  /** The Host that draws: its status says what it holds and what last went wrong. It ends with the game. */
-  readonly host: { getStatus(): { readonly pendingFrames: number }; whenIdle(): Promise<void> };
+  /**
+   * The Host that draws: its status says what it holds and what last went wrong, and `compressedPageFormats` the block
+   * formats its context or device samples now, none while it is lost. It ends with the game.
+   */
+  readonly host: {
+    getStatus(): { readonly pendingFrames: number };
+    whenIdle(): Promise<void>;
+    readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+  };
   /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
   readonly staticLayers?: BrowserGameStaticLayers;
   /** The stage of the Engine: what is added to it is drawn. */
@@ -240,8 +258,11 @@ export interface BrowserGame {
   readonly hover: BrowserGameHoverInput | undefined;
   readonly stats: BrowserStatsPanel | undefined;
   /**
-   * Loads a PNG, JPEG, WebP, GIF or AVIF image and gives the lease of its texture, for `new Bitmap(lease)` or
+   * Loads a PNG, JPEG, WebP, GIF, AVIF or KTX2 image and gives the lease of its texture, for `new Bitmap(lease)` or
    * `graphics.beginBitmapFill(lease)`. The lease belongs to the game's scope. The same address loaded twice is one texture.
+   * The format is read from the first bytes, not the address. A KTX2 picture is transcoded with the `ktx2` option for
+   * the formats the Host samples as it is decoded, to compressed blocks, or to RGBA pixels when the Host lists none; a
+   * texture of blocks has no pixels to read, and its size is the picture's even where its blocks cover a little more.
    */
   loadTexture(url: string): Promise<AssetLease<Texture>>;
   /**
@@ -344,13 +365,17 @@ interface WebGPUProbe {
 
 /**
  * Whether WebGPU works here, asked without touching the canvas, which can hold one kind of context only: the page's
- * `navigator.gpu` is read, an adapter is asked for, and a device of it is made and destroyed again, all within
- * `WEBGPU_WAIT_MS`. A page without WebGPU or without an adapter has none to use; a read that throws, a request that is
- * refused and a wait that runs out are troubles a game is warned of.
+ * `navigator.gpu` is read, an adapter is asked for, and a device of it is made, with the features the Host asks for,
+ * and destroyed again, all within `WEBGPU_WAIT_MS`. A page without WebGPU or without an adapter has none to use; a read
+ * that throws, a request that is refused and a wait that runs out are troubles a game is warned of.
  */
 async function probeWebGPU(): Promise<WebGPUProbe> {
   type Device = { destroy?(): void } | null | undefined;
-  type Gpu = { requestAdapter(): Promise<{ requestDevice(): Promise<Device> } | null | undefined> };
+  type Adapter = {
+    readonly features?: unknown;
+    requestDevice(descriptor: { readonly requiredFeatures: string[] }): Promise<Device>;
+  };
+  type Gpu = { requestAdapter(): Promise<Adapter | null | undefined> };
   const trouble = (reason: string, cause?: unknown): WebGPUProbe => ({
     usable: false,
     trouble: cause === undefined ? { reason } : { reason, cause }
@@ -372,7 +397,17 @@ async function probeWebGPU(): Promise<WebGPUProbe> {
     if (adapter === undefined || adapter === null) return { usable: false };
     let device: Device;
     try {
-      device = await adapter.requestDevice();
+      // Made as the WebGPU Host makes its own, with each block-compression family the adapter offers, so a device the
+      // Host could not make is found here, before the canvas is given to WebGPU.
+      const offered = adapter.features;
+      const has =
+        typeof offered === 'object' && offered !== null ? (offered as { readonly has?: unknown }).has : undefined;
+      const requiredFeatures = [
+        'texture-compression-astc',
+        'texture-compression-bc',
+        'texture-compression-etc2'
+      ].filter(feature => typeof has === 'function' && has.call(offered, feature) === true);
+      device = await adapter.requestDevice({ requiredFeatures });
     } catch (cause) {
       return trouble('the browser refused a device', cause);
     }
@@ -583,6 +618,12 @@ function readGameOptions(options: BrowserGameOptions) {
     (options.fitTo !== undefined && (options.fitTo === null || typeof options.fitTo !== 'object'))
   )
     throw invalid();
+  let ktx2: BrowserKtx2Options | undefined;
+  try {
+    ktx2 = readBrowserKtx2Options(options.ktx2);
+  } catch (cause) {
+    throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
+  }
   const planFor = (box: ScreenSize, insets?: ScreenInsets): ScreenPlan =>
     planScreen({
       box,
@@ -614,7 +655,8 @@ function readGameOptions(options: BrowserGameOptions) {
     renderMode,
     wholeScale,
     pixelRatio,
-    planFor
+    planFor,
+    ktx2
   };
 }
 
@@ -640,7 +682,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     renderMode,
     wholeScale,
     pixelRatio,
-    planFor
+    planFor,
+    ktx2
   } = readGameOptions(options);
   let screen = planFor({ width, height });
   // Measure the selected module and native host separately. Neither needs to load the other backend.
@@ -975,7 +1018,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       }
     }));
     // Images the game loads, and pixels painted in code; each texture is leased for a scope.
-    const textures = createGameTextures(engine, scope),
+    // A KTX2 picture is transcoded for the formats the game's Host samples when the picture is decoded.
+    const textures = createGameTextures(
+        engine,
+        scope,
+        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] }
+      ),
       leasePixels = textures.leasePixels;
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
     // stage follows the plan of the screen: its size, and, with a portrait size, its shape.

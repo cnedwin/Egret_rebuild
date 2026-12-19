@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The textures of a browser game: images it loads from the page, and pixels painted in code or read from a canvas.
-// An image is fetched only when `loadTexture` asks for it, at most four at a time, and decoded by its bytes.
+// An image is fetched only when `loadTexture` asks for it, at most four at a time, and decoded by its bytes: a KTX2
+// picture is transcoded for the game's Host with the transcoder of the game's `ktx2` option.
 import { EgretError } from '@egret/runtime';
 import { createAssetRef, createAssetType, createImageData2D, createTexture, isTexture } from '@egret/engine';
 import type { AssetLease, DisplayObject, Engine, Scope, Texture } from '@egret/engine';
@@ -8,6 +9,8 @@ import { admitStaticGraphicsTextureOptions, rasterizeStaticGraphics } from '../s
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { createBrowserTextureProvider } from '../image.js';
 import { decodeBrowserImage, sniffBrowserImageFormat } from '../resources/BrowserImageTextures.js';
+import { createGameKtx2Transcoder, decodeKtx2Texture, isKtx2File } from '../ktx2/ktx2Textures.js';
+import type { GameKtx2 } from '../ktx2/ktx2Textures.js';
 import { createGameImageAdmission } from './GameImageAdmission.js';
 import { readDetachedGraphicsCapture } from '#egret-textured-frame-state';
 
@@ -118,15 +121,20 @@ export interface GameTextures {
   textureFromCanvas(source: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** A bounded independent texture of detached native Graphics. */
   textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
-  /** After the Engine has ended: the image provider ends. */
+  /** After the Engine has ended: the image provider ends, and a KTX2 transcoder the game made is closed. */
   close(): Promise<void>;
 }
 
-/** Registers the game's two texture types with its Engine. */
-export function createGameTextures(engine: Engine, scope: Scope): GameTextures {
+/**
+ * Registers the game's two texture types with its Engine. `ktx2`, the game's option and its Host's formats, lets it
+ * load KTX2 pictures; without it a KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED`.
+ */
+export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2): GameTextures {
   // Keep the strict PNG decoder and its ownership contract. Route other known encodings by
   // bytes so file names, query strings and response content types cannot select a wrong decoder.
   const imageType = createAssetType<Texture>('egret.browser-game.image', isTexture);
+  // A lent transcoder is used as it is; one of addresses is made by the first KTX2 picture and closed with the game.
+  const transcoder = ktx2 === undefined ? undefined : createGameKtx2Transcoder(ktx2.option);
   const pendingPngBytes = new WeakMap<object, Uint8Array<ArrayBuffer>>();
   const pngTextures = new WeakSet<Texture>();
   const imageJobs = createGameImageAdmission(MAX_GAME_IMAGE_JOBS);
@@ -162,6 +170,16 @@ export function createGameTextures(engine: Engine, scope: Scope): GameTextures {
           throw new EgretError('WEB_PNG_READ_FAILED', { cause });
         }
         if (context.signal.aborted) throw context.signal.reason;
+        if (isKtx2File(bytes)) {
+          if (transcoder === undefined) throw new EgretError('KTX2_TRANSCODER_REQUIRED');
+          const lent = await transcoder.get();
+          if (context.signal.aborted) throw context.signal.reason;
+          // The formats are those of the game's Host as the picture is decoded: none while it is lost, which gives RGBA.
+          const texture = await decodeKtx2Texture(bytes, { transcoder: lent, formats: ktx2!.formats }, context.signal);
+          if (!context.signal.aborted) return texture;
+          texture.dispose();
+          throw context.signal.reason;
+        }
         const format = sniffBrowserImageFormat(bytes);
         if (format !== undefined && format !== 'png') {
           const texture = await decodeBrowserImage(bytes);
@@ -309,6 +327,9 @@ export function createGameTextures(engine: Engine, scope: Scope): GameTextures {
         staticGraphicsPending = false;
       }
     },
-    close: () => images.close()
+    close: async () => {
+      transcoder?.close();
+      await images.close();
+    }
   };
 }

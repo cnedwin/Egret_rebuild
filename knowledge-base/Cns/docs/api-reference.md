@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 51 个入口、1727 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1750 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -37,10 +37,15 @@
 | `CancellationListener` | 类型 | A DOM-free cancellation listener; it receives no host Event object. |
 | `CancellationSignal` | 接口 | One-way cancellation state. |
 | `ClipRectangle2D` | 接口 | A clip rectangle together with the matrix that places it on the frame. |
+| `CompressedImageData2D` | 接口 | An immutable compressed image. |
+| `CompressedImageData2DInput` | 接口 | The size, format and blocks of a compressed image to copy: rows of blocks from the top, blocks from the left. |
+| `CompressedImageFormat2D` | 类型 | The block formats a compressed 2D image can hold. |
 | `CoordinateQueryOptions` | 接口 | Receiver-inclusive ancestor budget; omitted maxNodes defaults to 4096. |
+| `copyCompressedImageData2DBlocks` | 函数 | A fresh copy of a compressed image's blocks, which the caller owns. |
 | `copyImageData2DPixels` | 函数 | A fresh copy of an image's pixels, which the caller owns. |
 | `createAssetRef` | 函数 | Keep the caller's valid ID byte-for-byte; whitespace is not normalization. |
 | `createAssetType` | 函数 | Makes an asset type from a name and a check that a loaded value is of that type. |
+| `createCompressedImageData2D` | 函数 | Copies the blocks into an image this module owns; a wrong size, format or byte count is refused. |
 | `createEngine` | 函数 | An Engine without a render port: it captures frames and does not render them. |
 | `createEngineForProfile` | 函数 | Exact negotiation completes all successful port reads before semantics. |
 | `createEventType` | 函数 | Matching uses descriptor object identity; equal key strings do not alias types. |
@@ -49,10 +54,10 @@
 | `createSequenceClip` | 函数 | Checks and freezes a sequence from its atlas size and frames; malformed input is refused. |
 | `createSharedGeometry2D` | 函数 | Copies and checks a mesh into a shared geometry that renderers can draw; malformed arrays are refused. |
 | `createSharedMaterial2D` | 函数 | Checks and freezes a material for shared meshes; values out of range are refused. |
-| `createSpriteSheet` | 函数 | Build one exact-name table from a genuine full-image lease without acquiring another resource. |
+| `createSpriteSheet` | 函数 | Build one exact-name table from a genuine lease of a whole picture without acquiring another resource. |
 | `createTexture` | 函数 | A texture of a whole image or of a rectangle of it. |
 | `createTexturedGeometry2D` | 函数 | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
-| `createTextureView` | 函数 | Create an explicit logical view over an authentic straight CPU image. |
+| `createTextureView` | 函数 | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
 | `createTimer` | 函数 | A timer: `createTimer(engine, scope, 1, 5).onTimer(n => …).onComplete(() => …).start()`. |
 | `Delayed` | 接口 | A call to come: `cancel` takes it back if it has not been made. |
 | `describeErrorCode` | 函数 | A sentence for an error code: what went wrong and, for the codes a game meets most, what to do. |
@@ -91,6 +96,7 @@
 | `IMAGE_LIMITS_2D` | 值 | The largest image accepted: its longest edge and its number of pixels. |
 | `ImageData2D` | 接口 | Immutable CPU byte identity; the brand conveys no asset or GPU authority. |
 | `ImageData2DInput` | 接口 | The size and pixels of an image to copy: sRGB RGBA, eight bits a channel, rows top to bottom. |
+| `isCompressedImageData2D` | 函数 | Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. |
 | `isImageData2D` | 函数 | Whether a value is an image made by `createImageData2D`, without reading any of its properties. |
 | `isTexture` | 函数 | Brand-only: disposal does not change the identity of a Texture. |
 | `isTexturedGeometry2D` | 函数 | Whether a value is a geometry made by `createTexturedGeometry2D`, without reading any of its properties. |
@@ -108,6 +114,7 @@
 | `NineSliceInsets2D` | 接口 | Border widths in the same units as the unrotated source crop. |
 | `Point` | 类 | A place: `x` and `y`. |
 | `Point2D` | 接口 | An owned logical-coordinate value; query results are frozen at runtime. |
+| `premultiplyImageData2D` | 函数 | The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as `egret.alpha8-capped-srgb-pma8/1` says. |
 | `Rectangle` | 类 | A rectangle: its top left corner `x`, `y`, and its `width` and `height`. |
 | `Rectangle2D` | 接口 | An axis-aligned rectangle in its own coordinate space. |
 | `RectangleLike` | 接口 | Anything with a rectangle's x, y, width and height. |
@@ -1088,13 +1095,14 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `createManifestByteSource` | 函数 | Reads a manifest's files from a base URL, checking each one's length and SHA-256. |
-| `createManifestContentLoader` | 函数 | Integrity-checked PNG/UTF-8 transport plus the DOM-free content assembly. |
+| `createManifestContentLoader` | 函数 | Integrity-checked PNG, KTX2 and UTF-8 transport plus the DOM-free content assembly. |
 | `createManifestFontContentLoader` | 函数 | Fonts share the authenticated byte transport and the Engine's existing resource manager. |
 | `createManifestTextureProvider` | 函数 | Source authentication precedes every caller-controlled options read. |
 | `ManifestByteSource` | 接口 | Reads a manifest's files over the network and checks their digests. |
 | `ManifestByteSourceOptions` | 接口 | A manifest byte source to make: its profile, the URL it fetches from, its deadline and retries. |
 | `ManifestByteSourceStatus` | 接口 | How many reads a byte source has now and at most, and whether it was full. |
 | `ManifestContentLoader` | 接口 | A content loader for a manifest in the browser: its status, and a call that closes it. |
+| `ManifestContentLoaderOptions` | 接口 | Where a manifest's files are, as for its byte source, and how its KTX2 images are transcoded. |
 | `ManifestFontContentLoader` | 接口 | A font content loader for a manifest, with the byte source it reads from. |
 | `ManifestTextureProvider` | 接口 | A texture provider for a manifest's images, with its status. |
 | `ManifestTextureProviderOptions` | 接口 | A manifest texture provider to make: the ports it decodes with. |
@@ -1770,7 +1778,7 @@
 | `BrowserImageCanvas` | 接口 | A canvas to draw a decoded image into. |
 | `BrowserImageContext` | 接口 | The drawing context of such a canvas: draw an image and read its pixels. |
 | `BrowserImageFormat` | 类型 | The picture formats the browser route recognises by their first bytes. |
-| `BrowserImageOptions` | 接口 | How images are decoded: the largest size accepted, and the ports used. |
+| `BrowserImageOptions` | 接口 | How images are decoded: the largest size accepted, the ports used, and how KTX2 pictures are transcoded. |
 | `BrowserImagePorts` | 接口 | How the browser makes a canvas and decodes an image, for image textures. |
 | `BrowserImageSource` | 类型 | What `textureFromCanvas` and `decodeBrowserImage` can read pixels from. |
 | `BrowserImageTextureProviderOptions` | 接口 | Where an image texture provider reads the bytes of each image from. |
@@ -1785,7 +1793,7 @@
 | `BrowserWakeLockOptions` | 接口 | The page whose screen is kept awake. |
 | `BrowserWakeLockStatus` | 类型 | What keeping the screen awake has come to. |
 | `BundleCache` | 接口 | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
-| `createBrowserImageTextureProvider` | 函数 | An asset provider that reads bytes with `readBytes` and decodes them with the browser. |
+| `createBrowserImageTextureProvider` | 函数 | An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the `ktx2` option, which is checked here. |
 | `createBrowserWakeLock` | 函数 | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
 | `createTouchButton` | 函数 | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | 函数 | A stick that appears where a finger lands in its zone of `element` and follows it. |
@@ -1987,3 +1995,23 @@
 | `BrowserSemantics` | 接口 | The semantic tree projected as elements over the canvas, for screen readers: sync it after the tree changes. |
 | `BrowserSemanticsOptions` | 接口 | Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. |
 | `createBrowserSemantics` | 函数 | Projects a semantic tree to the page, for assistive technology. |
+
+## `@egret/engine/web/ktx2`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `BasisModule2D` | 类型 | The parts of an initialized Basis Universal transcoder module, `await BASIS()` of the official `basis_transcoder.js`, that are called: `initializeBasis` and the methods of its `KTX2File`. |
+| `BasisWorkerTranscoderOptions2D` | 接口 | Where the workers of `createBasisWorkerTranscoder2D` find the transcoder, and how many there may be. |
+| `BrowserKtx2Options` | 类型 | The `ktx2` option of `createBrowserGame` and `play`, which a game needs to load KTX2 pictures. |
+| `createBasisTranscoder2D` | 函数 | A transcoder that runs an initialized Basis Universal module, `await BASIS()` of the official `basis_transcoder.js`, on the page's thread: the page waits while the module works, which for a large picture is long enough to miss frames; `createBasisWorkerTranscoder2D` keeps that work off the page. |
+| `createBasisWorkerTranscoder2D` | 函数 | A transcoder that runs the official Basis Universal transcoder in workers, so the page does not wait for it. |
+| `decodeKtx2Image2D` | 函数 | Decodes a KTX2 picture of the Egret content build for a 2D page: to blocks of the first format of `options.formats` in the order ASTC 4x4, BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none. |
+| `inspectKtx2Image2D` | 函数 | Checks a KTX2 picture of the Egret content build without transcoding it: its size, the picture's own, and whether it stores alpha. |
+| `Ktx2Image2D` | 接口 | A decoded KTX2 picture. |
+| `Ktx2ImageInfo2D` | 接口 | What a KTX2 picture is: its size and whether it stores alpha. |
+| `Ktx2ImageOptions2D` | 接口 | How a KTX2 picture is decoded: the transcoder, and the block formats the Host samples. |
+| `Ktx2TextureOptions2D` | 接口 | The `ktx2` option of a loader of textures: `decodeBrowserImage`, `createBrowserImageTextureProvider` and `createManifestContentLoader`. |
+| `Ktx2Transcoder2D` | 类型 | Transcodes KTX 2.0 files without blocking its caller. |
+| `Ktx2TranscodeRequest2D` | 类型 | What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` for `levelCount` levels. |
+| `Ktx2TranscodeResult2D` | 类型 | A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. |
+| `Ktx2TranscodeTarget2D` | 类型 | The formats a Basis Universal payload is transcoded to: 4 x 4 blocks of a GPU format, or RGBA, 8 bits a channel. |

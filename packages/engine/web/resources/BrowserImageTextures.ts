@@ -5,10 +5,15 @@
 // the same way. This is the forgiving route: it accepts what the browser can
 // show, and it scales a picture down to the 2D image limits instead of refusing
 // it. `createBrowserTextureProvider` remains the strict PNG route for manifests
-// that pin exact bytes.
+// that pin exact bytes. A KTX2 picture is known by its first 12 bytes and
+// transcoded with the transcoder the `ktx2` option lends; the module of the
+// KTX2 entry that does it is loaded the first time such a picture comes.
 import { createImageData2D, IMAGE_LIMITS_2D } from '@egret/contracts';
+import type { CancellationSignal } from '@egret/contracts';
 import { createTexture, EgretError } from '@egret/runtime';
 import type { AssetLoadContext, AssetProvider, AssetRef, Texture } from '@egret/runtime';
+import { decodeKtx2Texture, isKtx2File, readKtx2TextureOptions } from '../ktx2/ktx2Textures.js';
+import type { Ktx2TextureOptions2D } from '../ktx2/BrowserKtx2.js';
 
 /** What `textureFromCanvas` and `decodeBrowserImage` can read pixels from. */
 export type BrowserImageSource =
@@ -48,7 +53,7 @@ export interface BrowserDecodedImage {
   readonly release?: () => void;
 }
 
-/** How images are decoded: the largest size accepted, and the ports used. */
+/** How images are decoded: the largest size accepted, the ports used, and how KTX2 pictures are transcoded. */
 export interface BrowserImageOptions {
   /** Largest area kept, in pixels; larger pictures are scaled down. At most the 2D image limit. */
   readonly maxPixels?: number;
@@ -56,6 +61,12 @@ export interface BrowserImageOptions {
   readonly maxEdge?: number;
   /** Replaces the browser operations, for tests or other hosts. */
   readonly ports?: BrowserImagePorts;
+  /**
+   * The transcoder for KTX2 pictures, which are known by their first 12 bytes, and the block formats of the Host that
+   * draws them. A KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED` without it. A KTX2 picture is not scaled:
+   * `maxPixels` and `maxEdge` do not apply to it, and its texture has the picture's own size.
+   */
+  readonly ktx2?: Ktx2TextureOptions2D;
 }
 /** Where an image texture provider reads the bytes of each image from. */
 export interface BrowserImageTextureProviderOptions extends BrowserImageOptions {
@@ -183,15 +194,28 @@ export function textureFromCanvas(source: BrowserImageSource, options: BrowserIm
   return readPixels(source, size.width, size.height, options, options.ports ?? browserPorts());
 }
 
-/** Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. */
+/**
+ * Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. KTX2 bytes are transcoded
+ * with the `ktx2` option instead, and refused with `KTX2_TRANSCODER_REQUIRED` without it.
+ */
 export async function decodeBrowserImage(
   bytes: Uint8Array<ArrayBuffer>,
   options: BrowserImageOptions = {}
 ): Promise<Texture> {
+  return decodeImage(bytes, options, readKtx2TextureOptions(options?.ktx2));
+}
+
+async function decodeImage(
+  bytes: Uint8Array<ArrayBuffer>,
+  options: BrowserImageOptions,
+  ktx2: Ktx2TextureOptions2D | undefined,
+  signal?: CancellationSignal
+): Promise<Texture> {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0)
     fail('BROWSER_IMAGE_BYTES_INVALID', new TypeError('bytes'));
+  if (isKtx2File(bytes)) return decodeKtx2Texture(bytes, ktx2, signal);
   const format = sniffBrowserImageFormat(bytes);
-  if (!format) fail('BROWSER_IMAGE_FORMAT_UNKNOWN', new TypeError('Not PNG, JPEG, WebP, GIF or AVIF'));
+  if (!format) fail('BROWSER_IMAGE_FORMAT_UNKNOWN', new TypeError('Not PNG, JPEG, WebP, GIF, AVIF or KTX2'));
   const ports = options.ports ?? browserPorts();
   let decoded: BrowserDecodedImage;
   try {
@@ -208,17 +232,19 @@ export async function decodeBrowserImage(
 }
 
 /**
- * An asset provider that reads bytes with `readBytes` and decodes them with the browser. Register it for a
- * texture asset type; disposing a texture releases it.
+ * An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the
+ * `ktx2` option, which is checked here. Register it for a texture asset type; disposing a texture releases it.
  */
 export function createBrowserImageTextureProvider(options: BrowserImageTextureProviderOptions): AssetProvider<Texture> {
   if (typeof options?.readBytes !== 'function') fail('BROWSER_IMAGE_PROVIDER_INVALID', new TypeError('readBytes'));
   const { readBytes, ...rest } = options;
+  const ktx2 = readKtx2TextureOptions(rest.ktx2);
   return {
     async load(ref, context) {
       const bytes = await readBytes(ref, context);
       if (context.signal?.aborted) throw context.signal.reason;
-      return decodeBrowserImage(bytes, rest);
+      // A KTX2 picture whose load is cancelled while it is transcoded is dropped, and the load rejects.
+      return decodeImage(bytes, rest, ktx2, context.signal);
     },
     dispose(texture) {
       texture.dispose();

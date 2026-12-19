@@ -306,9 +306,16 @@ if (JSON.stringify(gpuExport) !== JSON.stringify({ types: './dist/web/webgpu.d.t
   throw new Error('webgpu export mapping mismatch');
 if (completeGPUValues.some(name => name in facade)) throw new Error('GPU factory leaks into the root entry');
 const imageValues = ['IMAGE_LIMITS_2D', 'copyImageData2DPixels', 'createImageData2D', 'isImageData2D'];
+// Block-compressed 2D pictures and the page colour rule that the content build shares with the engine.
+const compressedImageValues = [
+  'copyCompressedImageData2DBlocks',
+  'createCompressedImageData2D',
+  'isCompressedImageData2D',
+  'premultiplyImageData2D'
+];
 const geometryValues = ['createTexturedGeometry2D', 'isTexturedGeometry2D'];
 const geometryTypes = ['TexturedFloatArray2D', 'TexturedIndexArray2D', 'TexturedGeometry2DInput', 'TexturedGeometry2D'];
-const contractValues = [...imageValues, ...geometryValues].sort();
+const contractValues = [...imageValues, ...compressedImageValues, ...geometryValues].sort();
 const sharedContractValues = [
   'createSharedMaterial2D',
   'createSharedGeometry2D',
@@ -321,8 +328,10 @@ const colorContractValues = ['decodeSRGBByte'];
 const completeContractValues = [...contractValues, ...sharedContractValues, ...colorContractValues].sort();
 if (JSON.stringify(Object.keys(contractsFacade)) !== JSON.stringify(completeContractValues))
   throw new Error('contracts: executable image/geometry export surface mismatch');
-for (const name of imageValues)
-  if (facade[name] !== contractsFacade[name]) throw new Error(`engine: image contract identity mismatch: ${name}`);
+for (const name of [...imageValues, ...compressedImageValues])
+  if (typeof contractsFacade[name] !== 'function' && !imageValues.includes(name))
+    throw new Error(`contracts: ${name} is not a function`);
+  else if (facade[name] !== contractsFacade[name]) throw new Error(`engine: image contract identity mismatch: ${name}`);
 for (const name of geometryValues)
   if (typeof contractsFacade[name] !== 'function' || facade[name] !== contractsFacade[name])
     throw new Error(`engine: geometry contract identity mismatch: ${name}`);
@@ -382,7 +391,8 @@ const completeRootValues = [
   'createSharedGeometry2D',
   'SHARED_FRAME_PROFILE_2D',
   'createTextureView',
-  'gameDragRuntime'
+  'gameDragRuntime',
+  ...compressedImageValues
 ].sort();
 if (
   typeof facade.createEngineForProfile !== 'function' ||

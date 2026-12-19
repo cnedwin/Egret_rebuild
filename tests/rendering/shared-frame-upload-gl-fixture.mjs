@@ -43,11 +43,12 @@ export function signalPort() {
     abort(cause) { aborted = true; reason = cause; for (const listener of [...listeners]) listener.call(signal); },
   });
 }
-export function uploadRows(events) { return events.filter(row => row[0] === 'bufferSubData' || row[0] === 'texSubImage2D'); }
+export function uploadRows(events) { return events.filter(row => ['bufferSubData','texSubImage2D','compressedTexSubImage2D'].includes(row[0])); }
 export function visibleRows(events) { return events.filter(row => ['drawArrays','drawElements','readPixels','getBufferSubData'].includes(row[0])); }
 export function payloadBytes(name, args) {
   if (name === 'bufferSubData') return args[2].byteLength;
   if (name === 'texSubImage2D') return args[4] * args[5] * 4;
+  if (name === 'compressedTexSubImage2D') return args[7].byteLength;
   return 0;
 }
 // Each first native write schedules one real marker. Only that marker resets the

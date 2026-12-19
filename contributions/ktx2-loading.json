@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/ktx2/ktx2Textures.ts",
+      "originRole": "First-party KTX2 textures of the browser loaders: the ktx2 options of games, play, the kit and manifests checked when they are made, a game's transcoder lent or made of addresses and closed with it, and a KTX2 picture decoded for the formats of its Host at decode time, padded blocks shown as a top-left crop of the picture's own size; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/resources/ManifestKtx2TextureProvider.ts",
+      "originRole": "First-party texture provider of the KTX2 images of a resource manifest: bytes checked by the manifest byte source, transcodes under its two decode permits with a lent transcoder, cancellation, status counters and a close that waits for started transcodes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/ktx2-loading.test.mjs",
+      "originRole": "First-party public behavior regression of KTX2 loading in browser games, play and the image kit, and of the ktx2 option that the 3D plays give to play, with a test-owned transcoder, GL ports, a local HTTP server and a Worker stand-in: options, formats read at decode time, RGBA8 fallback, padded crops, caching and transcoder lifetime; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/resources/manifest-ktx2-content.test.mjs",
+      "originRole": "First-party public behavior regression of KTX2 images in a resource manifest built by the content build from synthetic pictures, served by a local HTTP server and transcoded by the reviewed Basis Universal transcoder: creation refusal, formats, atlas and sequence pages, integrity, decode permits, cancellation and close; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [],
+  "frozenInputs": []
+}

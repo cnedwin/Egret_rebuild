@@ -458,6 +458,36 @@ test('only the built-in solid Graphics page may use native slot zero', async () 
   } finally { await engine.dispose(); }
 });
 
+// Break caught: a page of compressed blocks, a KTX2 picture the browser transcoded, is sent to a native player that
+// uploads RGBA pages only, and fails there with no word of what to change.
+test('a compressed page is refused with a message that names what a native player replays', async () => {
+  const {captureHost} = await import('./scene.mjs');
+  const egret = await import('@egret/engine');
+  const engine = await egret.createEngine({host: captureHost()}), scope = engine.createScope();
+  try {
+    const blocks = egret.createCompressedImageData2D({width: 8, height: 4, format: 'bc7', blocks: new Uint8Array(32)});
+    const texture = egret.createTexture(blocks, {x: 0, y: 0, width: 6, height: 3}),
+      type = egret.createAssetType('compressed-project-page', egret.isTexture);
+    engine.assets.register(type, {load: async () => texture, dispose: value => value.dispose()});
+    const lease = scope.use(await engine.assets.acquire(egret.createAssetRef(type, 'page'), {signal: scope.signal}));
+    engine.stage.addChild(scope.use(new egret.Bitmap(lease)));
+    const captured = engine.captureSharedFrame({width: 16, height: 16});
+    assert.equal(captured.pages.length, 1);
+    assert.ok(egret.isCompressedImageData2D(captured.pages[0].compressedSource));
+    for (const field of ['source', 'sourceRepresentation'])
+      assert.throws(() => captured.pages[0][field], {code: 'TEXTURE_IMAGE_COMPRESSED'});
+    assert.throws(() => encodeProjectFrame(captured, 0, new Map([[captured.pages[0].compressedSource, 1]])),
+      /compressed project page: native players replay RGBA pages only/);
+    // The same frame with a page of pixels in its place is replayed.
+    const pixels = {width: 8, height: 4},
+      page = {canonicalRepresentation: captured.pages[0].canonicalRepresentation, source: pixels, sourceRepresentation: 'egret.srgb-straight-rgba8/1'};
+    assert.ok(encodeProjectFrame({...captured, pages: [page]}, 0, new Map([[pixels, 1]])).byteLength > 0);
+  } finally {
+    scope.dispose();
+    await engine.dispose();
+  }
+});
+
 const effectState = {blurRadius: 0, clips: [], colorMatrix: [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,17, 0,0,0,1,0]};
 const enter = (id, effect = effectState) => ({kind: 'barrier', reason: 'effect-enter', boundaryId: id, effect});
 const exit = id => ({kind: 'barrier', reason: 'effect-exit', boundaryId: id});

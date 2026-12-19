@@ -23,7 +23,7 @@ import type {
   SharedFrameSubmission,
   SharedFrameUpload
 } from '../shared/sharedFrameUpload.js';
-import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
+import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
 import { admitSharedWebGPUOptions } from './sharedWebGPUOptions.js';
 import type { SharedWebGPUHostOptions, SharedWebGPUConfiguration } from './sharedWebGPUOptions.js';
@@ -94,7 +94,7 @@ import type {
 } from './webgpuRetentionPool.js';
 export type { SharedWebGPUHostOptions } from './sharedWebGPUOptions.js';
 import { readOwnedSharedFrame } from '#egret-textured-frame-state';
-import type { ImageData2D } from '@egret/contracts';
+import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
@@ -319,6 +319,14 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   /** Draw a frame over kept layers: the layers in painter order over the frame's clear, then the frame. */
   renderSharedFrameWithLayers(frame: SharedRenderFrame2D, layers: readonly SharedWebGPULayerPlacement2D[]): undefined;
   getSharedLayerStatus(): SharedWebGPULayerStatus;
+  /**
+   * The compressed formats a frame's pages may hold: those whose texture-compression feature the device has, in the
+   * order `'astc-4x4'`, `'bc7'`, `'etc2-rgba8'`. A Host that makes its device asks for each of these features its
+   * adapter offers; a borrowed device keeps the features it was made with. Empty until the Host is ready, while its
+   * device is lost or being replaced, and once it is stopped or closed. A frame with a compressed page in a format
+   * not listed is refused with `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
+   */
+  readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
 }
 type Ticket = ReturnType<typeof deferred<WebGPUReadback | SharedWebGPUReadback>> & { bound: boolean };
 /** Preallocated ownership until a returned target is registered or destroyed. */
@@ -350,7 +358,46 @@ type NativeCapture = {
   shader: GPUDevice['createShaderModule'];
   pipeline: GPUDevice['createRenderPipelineAsync'];
   lazyPipeline: GPUDevice['createRenderPipeline'];
+  compressedFormats: readonly CompressedImageFormat2D[];
 };
+/** Each compressed page format, with the device feature that samples it, in the order a Host lists them. */
+const COMPRESSED_PAGE_FEATURES = [
+  ['astc-4x4', 'texture-compression-astc'],
+  ['bc7', 'texture-compression-bc'],
+  ['etc2-rgba8', 'texture-compression-etc2']
+] as const;
+const NO_COMPRESSED_FORMATS: readonly CompressedImageFormat2D[] = Object.freeze([]);
+/**
+ * The rows of `COMPRESSED_PAGE_FEATURES` whose feature a set of features has: an adapter's or a device's. A value that
+ * is not a set of features, such as a device stand-in without one, has none.
+ */
+function offeredCompression(features: unknown, gate: () => void): (typeof COMPRESSED_PAGE_FEATURES)[number][] {
+  if (!isObject(features)) return [];
+  const has = (features as { readonly has?: unknown }).has;
+  gate();
+  if (typeof has !== 'function') return [];
+  const offered: (typeof COMPRESSED_PAGE_FEATURES)[number][] = [];
+  for (const row of COMPRESSED_PAGE_FEATURES) {
+    const present = has.call(features, row[1]) === true;
+    gate();
+    if (present) offered.push(row);
+  }
+  return offered;
+}
+/** The compressed page formats a device's features sample, frozen. */
+function compressedFormatsOf(features: unknown, gate: () => void): readonly CompressedImageFormat2D[] {
+  const offered = offeredCompression(features, gate);
+  return offered.length === 0 ? NO_COMPRESSED_FORMATS : Object.freeze(offered.map(([format]) => format));
+}
+/**
+ * The bytes of one row a page is written in, and how many rows of texels it covers: a row of RGBA8 texels, or a row
+ * of 4 x 4 blocks of 16 bytes for a compressed format.
+ */
+function pageRowLayout(format: ImageResidencyEntry['format'], width: number): { bytes: number; texels: 1 | 4 } {
+  return format === 'rgba8unorm' || format === 'rgba8unorm-srgb'
+    ? { bytes: 4 * width, texels: 1 }
+    : { bytes: 16 * (width / 4), texels: 4 };
+}
 const DEVICE_LIMIT_KEYS = [
   'maxTextureDimension2D',
   'maxBufferSize',
@@ -376,6 +423,8 @@ interface GenerationOwner {
   readonly epoch: object;
   readonly format: 'rgba8unorm' | 'bgra8unorm';
   readonly alpha: 'premultiplied' | 'opaque';
+  /** The compressed page formats this generation's device samples. */
+  readonly compressedFormats: readonly CompressedImageFormat2D[];
   readonly fence: GPUQueue['onSubmittedWorkDone'];
   readonly pop: () => Promise<GPUError | null>;
   readonly native: {
@@ -452,6 +501,9 @@ type StageWrite =
       data: Uint8Array<ArrayBuffer>;
       width: number;
       height: number;
+      /** Bytes of one row written, and the rows of texels it covers: 1, or 4 for a row of compressed blocks. */
+      rowBytes: number;
+      rowTexels: 1 | 4;
       offset: number;
       mipLevel: number;
     };
@@ -596,7 +648,7 @@ class WebGPUHostImplementation {
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
   private imageRevision = {};
-  private imageDirectory = new WeakMap<ImageData2D, Map<string, ImageResidencyEntry>>();
+  private imageDirectory = new WeakMap<ImageData2D | CompressedImageData2D, Map<string, ImageResidencyEntry>>();
   private imageOldest: ImageResidencyEntry | undefined;
   private imageNewest: ImageResidencyEntry | undefined;
   private readyCount = 0;
@@ -738,8 +790,19 @@ class WebGPUHostImplementation {
         },
         enumerable: true
       },
-      getSharedLayerStatus: { value: (): SharedWebGPULayerStatus => this.layerStatus(), enumerable: true }
+      getSharedLayerStatus: { value: (): SharedWebGPULayerStatus => this.layerStatus(), enumerable: true },
+      compressedPageFormats: {
+        get: (): readonly CompressedImageFormat2D[] => this.sampledCompressedFormats(),
+        enumerable: true
+      }
     });
+  }
+  /** The compressed page formats of the device frames are drawn with now; none while no frame can be drawn. */
+  private sampledCompressedFormats(): readonly CompressedImageFormat2D[] {
+    const owner = this.owner;
+    return this.state === 'active' && owner !== undefined && !owner.invalidated
+      ? owner.compressedFormats
+      : NO_COMPRESSED_FORMATS;
   }
   /** A revision is ready while the Host is on the generation that baked it. */
   private layerReady(revision: LayerRevision | undefined): revision is LayerRevision {
@@ -1141,6 +1204,8 @@ class WebGPUHostImplementation {
     gate();
     const lostGetter = Object.getOwnPropertyDescriptor(prototype, 'lost')?.get;
     const limitsGetter = Object.getOwnPropertyDescriptor(prototype, 'limits')?.get;
+    // Optional: a device whose features cannot be read samples no compressed page.
+    const featuresGetter = Object.getOwnPropertyDescriptor(prototype, 'features')?.get;
     if (typeof lostGetter !== 'function' || typeof limitsGetter !== 'function')
       throw new TypeError('Native GPUDevice accessors unavailable');
     const lost = observed(lostGetter.call(device) as Promise<GPUDeviceLostInfo>);
@@ -1169,6 +1234,12 @@ class WebGPUHostImplementation {
       limits['maxInterStageShaderVariables']! < 8
     )
       throw new TypeError('Device capabilities');
+    let compressedFormats = NO_COMPRESSED_FORMATS;
+    if (typeof featuresGetter === 'function') {
+      const features: unknown = featuresGetter.call(device);
+      gate();
+      compressedFormats = compressedFormatsOf(features, gate);
+    }
     const queue = device.queue;
     gate();
     const capture = <K extends keyof GPUDevice>(key: K): GPUDevice[K] => this.method(device, key, gate);
@@ -1176,6 +1247,7 @@ class WebGPUHostImplementation {
       device,
       lost,
       limits,
+      compressedFormats,
       add: capture('addEventListener'),
       remove: capture('removeEventListener'),
       write: this.method(queue, 'writeBuffer', gate),
@@ -1499,7 +1571,12 @@ class WebGPUHostImplementation {
         if (!adapter) throw new ClassifiedWebGPUFailure('WEBGPU_ADAPTER_UNAVAILABLE');
         stage = 'WEBGPU_DEVICE_FAILED';
         const acquire = this.method(adapter, 'requestDevice', gate);
-        device = await observed(acquire());
+        // A device cannot gain a feature later: ask for each block-compression family the adapter offers, so the
+        // pages of every compressed format it can sample may be drawn.
+        const offered: unknown = adapter.features;
+        gate();
+        const requiredFeatures = offeredCompression(offered, gate).map(([, feature]) => feature);
+        device = await observed(acquire({ requiredFeatures }));
       }
       // Acquire ownership before checking cancellation so close can clean a late device.
       this.device = device;
@@ -1547,6 +1624,13 @@ class WebGPUHostImplementation {
             throw new ClassifiedWebGPUFailure('WEBGPU_DEVICE_LIMIT');
         }
       }
+      // What the device samples is judged by its own features: a borrowed device keeps those it was made with.
+      let compressedFormats = native?.compressedFormats;
+      if (!compressedFormats) {
+        const features: unknown = device.features;
+        gate();
+        compressedFormats = compressedFormatsOf(features, gate);
+      }
       {
         if (this.generation === Number.MAX_SAFE_INTEGER)
           throw new ClassifiedWebGPUFailure('WEBGPU_GENERATION_EXHAUSTED');
@@ -1558,6 +1642,7 @@ class WebGPUHostImplementation {
           epoch: this.imageEpoch,
           format: this.format,
           alpha: SHARED_OPTIONS.get(this)!.outputAlpha,
+          compressedFormats,
           fence: this.fence!,
           pop: this.pop!,
           native: {
@@ -2081,31 +2166,39 @@ class WebGPUHostImplementation {
     const candidate = use.candidates.get(viewIndex)!,
       projection = record.projectionPlan!.views[viewIndex]!;
     const owned = this.ownedTexture(projection, record, gate, candidate);
-    // A page with smaller copies carries each level's bytes after the one before it.
+    // A page with smaller copies carries each level's bytes after the one before it. A compressed page has one level,
+    // its blocks as they are, written a row of blocks at a time: bytesPerRow and rowsPerImage count rows of blocks.
     const chain = record.projections[viewIndex]!,
       levels = sharedPageLevelLayout2D(projection.region.width, projection.region.height, projection.levels ?? 1);
     if (record.stage) {
-      for (const [mipLevel, { width, height, offset }] of levels.entries())
+      for (const [mipLevel, { width, height, offset }] of levels.entries()) {
+        const row = pageRowLayout(candidate.entry.format, width);
         record.stage.writes.push({
           kind: 'texture',
           texture: owned.texture,
-          data: chain.subarray(offset, offset + 4 * width * height),
+          data: chain.subarray(offset, offset + row.bytes * (height / row.texels)),
           width,
           height,
+          rowBytes: row.bytes,
+          rowTexels: row.texels,
           offset: 0,
           mipLevel
         });
+      }
       return owned;
     }
     // Attempted queue writes retain the original fence obligation, including throws.
     use.touchedQueue = true;
-    for (const [mipLevel, { width, height, offset }] of levels.entries())
+    for (const [mipLevel, { width, height, offset }] of levels.entries()) {
+      const row = pageRowLayout(candidate.entry.format, width),
+        rows = height / row.texels;
       (record.owner?.native.writeTexture ?? this.writeTexture!)(
         { texture: owned.texture, mipLevel, origin: { x: 0, y: 0, z: 0 }, aspect: 'all' },
-        chain.subarray(offset, offset + 4 * width * height),
-        { offset: 0, bytesPerRow: 4 * width, rowsPerImage: height },
+        chain.subarray(offset, offset + row.bytes * rows),
+        { offset: 0, bytesPerRow: row.bytes, rowsPerImage: rows },
         { width, height, depthOrArrayLayers: 1 }
       );
+    }
     if (record.shared) this.resourcePageWrite(record.projections[viewIndex]!.byteLength);
     gate();
     return owned;
@@ -2405,12 +2498,14 @@ class WebGPUHostImplementation {
             if (!backing) refuse('WEBGPU_BACKING_LIMIT');
             const { width, height } = backing;
             // A bake is another sequence of frames; it neither takes nor replaces what the ordinary frames keep.
+            // A compressed page is admitted only in a format the current device samples.
             const prepared = prepareSharedDrawsForSubmission2D(
                 frame,
                 width,
                 height,
                 options,
-                layerWrite ? undefined : this.retention
+                layerWrite ? undefined : this.retention,
+                this.sampledCompressedFormats()
               ),
               ticket = !layerWrite && this.ticket && !this.ticket.bound ? this.ticket : undefined;
             const storage = planSharedSubmission2D(
@@ -2798,11 +2893,12 @@ class WebGPUHostImplementation {
             }
             while (stage.cursor < stage.writes.length) {
               const write = stage.writes[stage.cursor]!;
-              const unit = write.kind === 'buffer' ? write.unit : 4 * write.width;
+              // A texture is written in whole rows: of texels, or of 4 x 4 blocks for a compressed page.
+              const unit = write.kind === 'buffer' ? write.unit : write.rowBytes;
               const available =
                 write.kind === 'buffer'
                   ? write.data.byteLength - write.offset
-                  : 4 * write.width * write.height - write.offset;
+                  : write.rowBytes * (write.height / write.rowTexels) - write.offset;
               const count = Math.min(available, Math.floor(remaining / unit) * unit);
               if (count === 0) {
                 more = true;
@@ -2815,18 +2911,18 @@ class WebGPUHostImplementation {
                 const view = new Uint8Array(write.data.buffer, write.data.byteOffset + write.offset, count);
                 record.owner!.native.write(write.buffer, write.offset, view);
               } else {
-                const row = write.width * 4,
+                const row = write.rowBytes,
                   rows = count / row;
                 record.owner!.native.writeTexture(
                   {
                     texture: write.texture,
                     mipLevel: write.mipLevel,
-                    origin: { x: 0, y: write.offset / row, z: 0 },
+                    origin: { x: 0, y: (write.offset / row) * write.rowTexels, z: 0 },
                     aspect: 'all'
                   },
                   write.data,
                   { offset: write.offset, bytesPerRow: row, rowsPerImage: rows },
-                  { width: write.width, height: rows, depthOrArrayLayers: 1 }
+                  { width: write.width, height: rows * write.rowTexels, depthOrArrayLayers: 1 }
                 );
                 this.resourcePageWrite(count);
               }
