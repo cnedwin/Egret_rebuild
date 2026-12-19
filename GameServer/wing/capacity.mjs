@@ -16,6 +16,28 @@ function counters(source, fields, optional = []) {
   }));
 }
 
+const quotaFields = ['used', 'limit', 'remaining', 'rejected'];
+
+function quota(source, limit, reason) {
+  check(source && typeof source === 'object' && !Array.isArray(source));
+  const values = counters(source, quotaFields);
+  check(values.limit === limit && values.remaining === limit - values.used);
+  check(source.reason === (values.remaining === 0 ? reason : null));
+  return { ...values, reason: source.reason };
+}
+
+// Older reports omit these diagnostics. Only the in-memory table has a local quota.
+function layoutCapacity(node) {
+  if (!Object.hasOwn(node, 'layoutCapacity')) return {};
+  const data = node.layoutCapacity, storage = data?.storage;
+  if (storage === 'legacy' || storage === 'postgresql') {
+    check(![...quotaFields, 'reason', 'recommendation'].some(field => Object.hasOwn(data, field)));
+    return { layoutCapacity: { storage } };
+  }
+  check(storage === 'memory' && data.recommendation === 'use_postgresql');
+  return { layoutCapacity: { storage, ...quota(data, 4096, 'layout_id_limit'), recommendation: data.recommendation } };
+}
+
 // A missing flag in an older v1 report means unknown. Never turn it into a false health signal.
 function flag(source, field) {
   if (!Object.hasOwn(source, field)) return {};
@@ -43,12 +65,15 @@ function project(doc, expectedGame) {
     const metrics = counters(node, [...totals, 'roomLimit', 'connectionLimit', 'queuedMessages',
       'ruleWorkers', 'rulesBusy', 'rulesQueued'],
       ['reservedRooms', 'rejected', 'ruleCalls', 'ruleFailures', 'ruleLatencyUs', 'ruleMaxLatencyUs']);
-    return { nodeId: node.nodeId, ...metrics, draining: node.draining, ...flag(node, 'ready') };
+    return { nodeId: node.nodeId, ...metrics, draining: node.draining, ...flag(node, 'ready'), ...layoutCapacity(node) };
   });
   const metrics = counters(doc, [...totals, 'estimatedRooms', 'recommendedNodes', 'desiredNodes', 'maxNodes'],
     ['reservedRooms']);
   check(nodes.length <= metrics.maxNodes && metrics.maxNodes <= 16);
   for (const count of [metrics.recommendedNodes, metrics.desiredNodes]) check(count >= 1 && count <= metrics.maxNodes);
+  if (Object.hasOwn(doc, 'routeCapacity')) {
+    metrics.routeCapacity = quota(doc.routeCapacity, 4096 * metrics.maxNodes, 'route_limit');
+  }
   return { version: 1, game: doc.game, buildHash: doc.buildHash, nodes, ...metrics, reason: doc.reason, ...flag(doc, 'auto') };
 }
 

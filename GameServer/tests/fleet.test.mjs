@@ -5,10 +5,12 @@ import { spawn, execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { binary, connect, request } from './support.mjs';
 
@@ -322,3 +324,79 @@ test('Quest fleet checks the turn budget before scheduling even when every node 
     await invalid('grants', randomUUID());
     assert.equal((await cli('capacity')).reservedRooms, 2);
   });
+
+test('fleet reports layout capacity per node separately from its route table', async t => {
+  const { cli, issue, url } = await fixture(t, ['--nodes', '2', '--rooms-per-node', '1']);
+  const first = await issue(), second = await issue();
+  await issue(first.roomId);
+  const player = await connect(t, first, 'p1');
+  assert.equal(player.current.type, 'view');
+  const report = await cli('capacity');
+  assert.equal(report.activeRooms, 1);
+  assert.equal(report.reservedRooms, 1);
+  assert.deepEqual(report.routeCapacity,
+    { used: 2, limit: 12288, remaining: 12286, rejected: 0, reason: null });
+  assert.equal(report.nodes.length, 2);
+  for (const node of report.nodes) {
+    assert.deepEqual(node.layoutCapacity, { storage: 'memory', used: 1, limit: 4096, remaining: 4095,
+      rejected: 0, reason: null, recommendation: 'use_postgresql' });
+    assert.ok(!Object.hasOwn(node, 'managedRoutes'));
+  }
+  for (const value of [first.roomId, second.roomId, player.current.matchId, first.tickets.p1]) {
+    assert.ok(!JSON.stringify(report).includes(value));
+  }
+  const health = await (await fetch(url + '/healthz')).json();
+  for (const field of ['layoutCapacity', 'routeCapacity', 'nodes']) assert.ok(!Object.hasOwn(health, field));
+});
+
+test('Wing projects only validated layout capacity and independent route totals', async t => {
+  const node = { nodeId: 'node-a', activeRooms: 0, roomLimit: 64, connections: 0, connectionLimit: 512,
+    availableRooms: 64, availableConnections: 512, draining: false, queuedMessages: 0,
+    ruleWorkers: 1, rulesBusy: 0, rulesQueued: 0 };
+  const report = { version: 1, game: 'buzzer', buildHash: 'a'.repeat(64), nodes: [node],
+    activeRooms: 0, connections: 0, availableRooms: 64, availableConnections: 512, estimatedRooms: 39,
+    recommendedNodes: 1, desiredNodes: 1, maxNodes: 3, reason: 'steady' };
+  const key = randomBytes(32).toString('hex'), privateId = randomUUID();
+  const server = createServer((req, res) => {
+    if (req.url !== '/v1/admin/capacity' || req.headers.authorization !== 'Bearer ' + key) {
+      return res.writeHead(403).end();
+    }
+    res.end(JSON.stringify(report));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const read = async () => {
+    const { stdout } = await invoke(process.execPath,
+      [fileURLToPath(new URL('../wing/egs-wing.mjs', import.meta.url)), 'capacity', '--json'],
+      { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
+        EGS_ADMIN_KEY: key, EGS_FLEET_PORT: String(server.address().port) }, timeout: 10000 });
+    assert.ok(!stdout.includes(key) && !stdout.includes(privateId));
+    return JSON.parse(stdout);
+  };
+  assert.deepEqual(await read(), report);
+  const full = { storage: 'memory', used: 4096, limit: 4096, remaining: 0, rejected: 2,
+    reason: 'layout_id_limit', recommendation: 'use_postgresql' };
+  const routes = { used: 7, limit: 12288, remaining: 12281, rejected: 0, reason: null };
+  report.routeCapacity = { ...routes, roomId: privateId };
+  for (const capacity of [full, { storage: 'legacy' }, { storage: 'postgresql' }]) {
+    node.layoutCapacity = { ...capacity, roomId: privateId, secret: key };
+    const result = await read();
+    assert.deepEqual(result.nodes[0].layoutCapacity, capacity);
+    assert.deepEqual(result.routeCapacity, routes);
+  }
+  const invalid = error => error.code === 1 && error.stderr.includes('EGS_CAPACITY_INVALID')
+    && !error.stderr.includes(key) && !error.stderr.includes(privateId);
+  for (const override of [{ rejected: -1 }, { storage: privateId }, { remaining: 1 },
+    { limit: 4097, remaining: 1 }, { reason: null }, { recommendation: key }, { storage: 'legacy' }]) {
+    node.layoutCapacity = { ...full, ...override };
+    await assert.rejects(read(), invalid);
+  }
+  node.layoutCapacity = { ...full, used: 1, remaining: 4095, reason: null, rejected: 0 };
+  report.routeCapacity = { ...routes, used: routes.limit, remaining: 0, rejected: 1, reason: 'route_limit' };
+  const saturated = await read();
+  assert.deepEqual(saturated.nodes[0].layoutCapacity, node.layoutCapacity);
+  assert.deepEqual(saturated.routeCapacity, report.routeCapacity);
+  report.routeCapacity = { ...routes, reason: privateId };
+  await assert.rejects(read(), invalid);
+});

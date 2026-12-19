@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "criticalComment": true,
+      "path": "GameServer/wing/capabilities.mjs",
+      "originRole": "First-party Egret Game Server local model preflight and allowlisted role projection for Wing. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

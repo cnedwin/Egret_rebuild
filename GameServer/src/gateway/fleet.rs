@@ -89,7 +89,17 @@ pub(super) fn proof(key: &str, challenge: &HeaderValue) -> HeaderValue {
         .parse()
         .unwrap()
 }
+// Only the supervisor and its child need to correlate active rooms. Use
+// a separate domain and the child's process key so samples carry no room IDs.
+pub(super) fn route_tag(key: &str, id: &str) -> String {
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).unwrap();
+    mac.update(b"egs-fleet-route-v1/");
+    mac.update(id.as_bytes());
+    format!("{:x}", mac.finalize().into_bytes())
+}
+
 struct Route {
+    tag: String,
     layout: Option<Layout>,
     node: String,
     touched: Instant,
@@ -107,6 +117,7 @@ struct Pool {
     rounds: u64,
     nodes: Vec<Node>,
     routes: HashMap<String, Route>,
+    route_rejections: u64,
     desired: usize,
     last_change: Instant,
     spare_since: Option<Instant>,
@@ -515,6 +526,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         rounds: 0,
         nodes: vec![],
         routes: HashMap::new(),
+        route_rejections: 0,
         desired,
         last_change: Instant::now(),
         spare_since: None,

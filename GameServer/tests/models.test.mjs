@@ -303,3 +303,72 @@ test('brief retries only bounded validation failures and never passes rejected c
   assert.equal(bad.calls.length,3);
   assert.deepEqual((await readdir(dir)).sort(),['five','valid']);
 });
+
+nodeTest('capabilities works before project creation, does not call a provider and discloses no configuration', async t => {
+  const { calls, env } = await model(t, (_, res) => res.end('unexpected'));
+  const root = await directory(t);
+  const status = (args = [], vars = {}) =>
+    cli(['--project', join(root, 'not-created'), 'capabilities', ...args], vars);
+  const empty = await status();
+  assert.equal(empty.modelHttp, httpEnabled);
+  assert.equal(empty.description, 'offline');
+  assert.equal(empty.author.configured, false);
+  assert.equal(empty.author.status, httpEnabled ? 'unconfigured' : 'featureMissing');
+  for (const name of ['quest', 'firefly', 'dribble', 'buzzer']) {
+    const report = await status(['--template', name], env);
+    assert.equal(report.template, name);
+    assert.equal(report.bot.supported, name === 'buzzer');
+    assert.equal(report.author.configured, true);
+    assert.equal(report.author.status, httpEnabled ? 'ready' : 'featureMissing');
+    assert.equal(report.description, httpEnabled ? 'online' : 'blocked');
+    assert.doesNotMatch(JSON.stringify(report), /127\.0\.0\.1|local-player|local-creator|chat\/completions/);
+  }
+  const broken = await status([], { ...env, EGS_AUTHOR_MODEL: 'invalid name', EGS_BOT_SEAT: 'p4' });
+  assert.equal(broken.author.status, httpEnabled ? 'invalid' : 'featureMissing');
+  assert.equal(broken.bot.status, httpEnabled ? 'invalid' : 'featureMissing');
+  assert.equal(broken.description, 'blocked');
+  await assert.rejects(status(['--probe', 'unknown'], env));
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('only an explicit probe sends a fixed request and a refused service never receives project text', async t => {
+  const { env, calls } = await model(t, (_, res, i) => {
+    if (i === 1) return reply(res, { ok: true });
+    res.writeHead(503).end('private service detail');
+  });
+  const probe = (role, template) => cli(['capabilities', '--template', template, '--probe', role], env);
+  const author = await probe('author', 'quest');
+  assert.equal(author.author.status, 'available');
+  assert.equal(author.bot.status, 'ready');
+  assert.equal(calls[0].authorization, 'Bearer local-creator');
+  await probe('bot', 'quest');
+  assert.equal(calls.length, 1);
+  const unavailable = await probe('bot', 'buzzer');
+  assert.equal(unavailable.bot.status, 'unavailable');
+  assert.equal(calls[1].authorization, 'Bearer local-player');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].body.messages, calls[1].body.messages);
+  const failedAuthor = await probe('author', 'quest');
+  assert.equal(failedAuthor.author.status, 'unavailable');
+  // A failed probe does not disable network use in a later CLI invocation.
+  assert.equal(failedAuthor.description, 'online');
+  const root = await directory(t);
+  await assert.rejects(cli(['new', join(root, 'test'), '--description', 'dribble'], env));
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].body.messages.at(-1).content, 'dribble');
+  assert.deepEqual(await readdir(root), []);
+  assert.doesNotMatch(JSON.stringify(unavailable), /private service|local-player|local-creator|127\.0\.0\.1/);
+});
+
+nodeTest('a missing model role never writes a partial project or switches an online request to local selection', async t => {
+  const root = await directory(t);
+  const { calls, env } = await model(t, (_, res) => res.writeHead(503).end());
+  await assert.rejects(cli(['new', join(root, 'brief'), '--brief', 'offline quest']));
+  await assert.rejects(cli(['new', join(root, 'description'), '--description', 'dribble'], env));
+  assert.equal(calls.length, httpEnabled ? 1 : 0);
+  assert.deepEqual(await readdir(root), []);
+  const game = await cli(['new', join(root, 'local'), '--description', 'dribble']);
+  assert.equal(game.game, 'dribble');
+  assert.equal(calls.length, httpEnabled ? 1 : 0);
+});

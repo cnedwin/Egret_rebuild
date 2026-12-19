@@ -40,7 +40,7 @@ Review the returned `writes` list. The generated client palette, TypeScript defa
 
 ## Connect Wing over stdio
 
-After [setting up Wing](../wing/README.md), register the following local MCP process in the agent's settings. Adapt the surrounding configuration to the client. Replace example paths with absolute, physical paths to the checkout, binary and an existing private workspace. Use a trusted checkout and projects only. Wing loads the nine tools only for a configured stdio session. The editor's HTTP tools remain unchanged.
+After [setting up Wing](../wing/README.md), register the following local MCP process in the agent's settings. Adapt the surrounding configuration to the client. Replace example paths with absolute, physical paths to the checkout, binary and an existing private workspace. Use a trusted checkout and projects only. Wing loads the ten tools only for a configured stdio session. Before creating a project, call `wing_egs_capabilities` with the intended template to check local settings without contacting a model. The editor's HTTP tools remain unchanged.
 
 ~~~json
 {

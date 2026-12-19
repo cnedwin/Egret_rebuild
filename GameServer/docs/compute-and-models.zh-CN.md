@@ -26,6 +26,22 @@ unset EGS_AUTHOR_URL EGS_BOT_URL EGS_DATABASE_URL EGS_SECRET
 
 ## 显式配置模型
 
+### 建项前检查
+
+使用含本次改动的构建，在空目录运行 `egs capabilities --template quest`。无需工程或提示词，默认不请求服务。JSON 分别给出编译开关 `modelHttp`、作者和机器人两种角色。`configured` 只表示已提供地址和模型变量，还应检查模板是否支持该角色（`supported`）。作者可以编写 Quest 简报，描述选型覆盖抢答、运球、萤火接力。仅抢答允许一个模型玩家，范围 p1–p3。普通规则机器人不受这一限制。
+
+| 角色状态 | 下一步 |
+|---|---|
+| `featureMissing` | 选择下方的联网构建。 |
+| `unconfigured` | 按需配置该角色的端点与模型。 |
+| `invalid` | 更正角色配置，包括机器人席位。 |
+| `ready` | 本地配置通过，服务可用性未知。 |
+| `available` / `unavailable` | 主动探测时，指定服务是否按要求返回固定 JSON。 |
+
+仅原生 CLI 的 `--probe author` 或 `--probe bot` 会主动探测。角色受支持且配置有效时，用该角色的授权发送一次可能计费的固定消息，不含玩家和工程数据。命令正常返回也应检查角色状态。探测成功不能保证下次建项成功。未配置作者地址时 `--description` 在本地解析，设置地址即选择在线解析。配置受阻或请求失败时不会静默回退。`--brief` 始终需要在线作者，离线创建 Quest 可用已审阅的本地 `--design`。
+
+[源码启动器](../release/README.zh-CN.md)默认使用离线程序，设置 `EGS_NPM_MODEL_HTTP=1` 可选用联网构建。容器从仓库根目录运行 `docker build -f GameServer/deploy/Dockerfile --build-arg EGS_MODEL_HTTP=1 -t egs-model .`，再运行 `docker run --rm --network none egs-model capabilities --template buzzer`。省略构建参数即为离线镜像。仅在运行时传入模型配置。
+
 默认构建保留离线描述解析和规则机器人，省去模型 HTTP 客户端。若设置了 `EGS_AUTHOR_URL`，默认构建在 `new --description` 时会明确报错。设置 `EGS_BOT_URL` 时，`dev` 和 `serve` 也会提示所需特性。需要访问模型时，用下列命令重新构建，再配置对应角色。
 
 ```sh
@@ -39,7 +55,7 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 | 创建工程 | `EGS_AUTHOR_URL` | `EGS_AUTHOR_MODEL` | `EGS_AUTHOR_KEY` | 10 秒，输出 160 个 token |
 | 在线抢答玩家 | `EGS_BOT_URL` | `EGS_BOT_MODEL` | `EGS_BOT_KEY` | 最多 600 毫秒，输出 64 个 token |
 
-未配置角色的 URL 时，该角色关闭模型功能。仅在对应进程配置 URL 和模型 ID。端点必须是以 `/chat/completions` 结尾的完整 HTTPS 地址。回环服务还可在 `127.0.0.1`、`[::1]` 或 `localhost` 上使用 HTTP，例如 `http://127.0.0.1:8080/v1/chat/completions`。客户端禁用重定向、代理发现、URL 凭据、查询串和片段。HTTP 响应体上限为 16 KiB，返回的消息正文上限为 512 字节。
+未配置角色的 URL 时，该角色关闭模型功能。仅在对应进程配置 URL 和模型 ID。端点必须是以 `/chat/completions` 结尾的完整 HTTPS 地址。回环服务还可在 `127.0.0.1`、`[::1]` 或 `localhost` 上使用 HTTP，例如 `http://127.0.0.1:8080/v1/chat/completions`。客户端禁用重定向、代理发现、URL 凭据、查询串和片段。HTTP 响应体上限为 16 KiB。返回的消息正文按用途限制，选模板和机器人决策为 512 字节，Quest 简报为 4,096 字节，探测为 128 字节。探测最多请求 32 个输出 token，超时为 5 秒。即使上次探测失败，`description: online` 仍表示下一次描述会发给配置的服务。需要离线解析时先取消设置作者地址。
 
 - **创作**只发送去除首尾空白的描述（1–2048 个 UTF-8 字节）和固定的模板选择指令。除下文的萤火方案外，服务还可以返回 `{"game":"dribble"}` 或 `{"game":"buzzer","targetScore":7,"questionSeconds":12,"lockOnWrong":true}`。宿主核对取值范围、将秒换算为毫秒，并复制本地工程文件。已配置的模型不能使用或回复不合法时，创建失败。取消设置 `EGS_AUTHOR_URL` 即可使用离线选择器。
 - **席位控制**默认使用 `p3`。启用玩家模型后，可在服务端设置 `EGS_BOT_SEAT=p1` 或 `p2` 代管断线玩家。只有服务端将该席位交给机器人后才可请求模型，收到回复时还会复核控制权。玩家接回席位后，之前的提议失效，即使再次断线也不会生效。已采纳的代管动作以系统输入录制，玩家不能自行提交。

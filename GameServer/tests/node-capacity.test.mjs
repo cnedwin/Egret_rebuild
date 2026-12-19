@@ -236,3 +236,87 @@ test('a slow discovery link expires cached routes, recovers and supports takeove
     assert.deepEqual(await resumed.send(start), receipt);
     assert.equal((await api(gateway, capacity)).activeRooms, 1);
   });
+
+function memoryLayout(used, rejected = 0) {
+  return { storage: 'memory', used, limit: 4096, remaining: 4096 - used, rejected,
+    reason: used === 4096 ? 'layout_id_limit' : null, recommendation: 'use_postgresql' };
+}
+
+test('layout capacity counts allocations before any join and stays private', async t => {
+  const node = await startService(t, 'buzzer', key(), {}, ['--players', '8']);
+  const roomId = randomUUID(), room = { playerCount: 4 };
+  await api(node, capacity, undefined, 401, null);
+  await api(node, 'grants', { roomId, seat: 'p5', room }, 400);
+  await api(node, 'rooms', { roomId, room: { playerCount: 9 } }, 400);
+  assert.deepEqual((await api(node, capacity)).layoutCapacity, memoryLayout(0));
+  const grant = await api(node, 'grants', { roomId, room, seat: 'p1' });
+  const issued = await api(node, 'rooms', { roomId });
+  assert.equal(issued.room.playerCount, 4);
+  await api(node, 'rooms', { roomId, room: { playerCount: 3 } }, 409);
+  const report = await api(node, drain, { draining: true });
+  assert.equal(report.activeRooms, 0);
+  assert.deepEqual(report.layoutCapacity, memoryLayout(1));
+  for (const value of [roomId, grant.grant, issued.tickets.p1, node.admin]) {
+    assert.ok(!JSON.stringify(report).includes(value));
+  }
+  await api(node, 'rooms', { roomId: randomUUID() }, 503);
+  assert.deepEqual((await api(node, capacity)).layoutCapacity, memoryLayout(1));
+  assert.deepEqual((await api(node, drain, { draining: false })).layoutCapacity, memoryLayout(1));
+  const health = await (await fetch(node.url + '/healthz')).json();
+  assert.ok(!Object.hasOwn(health, 'layoutCapacity'));
+});
+
+for (const storage of ['legacy', 'postgresql']) {
+  test('layout capacity excludes ' + storage + ' allocations',
+    { skip: storage === 'postgresql' && !database && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+      const persistent = storage === 'postgresql';
+      if (persistent) localDatabase();
+      const node = await startService(t, 'buzzer', key(), persistent ? { EGS_DATABASE_URL: database } : {},
+        persistent ? ['--players', '8'] : []);
+      const roomId = randomUUID();
+      const issued = await api(node, 'rooms', { roomId });
+      await api(node, 'grants', { roomId, seat: 'p1' });
+      const player = await connect(t, { ...node, ...issued }, 'p1');
+      assert.equal(player.current.type, 'view');
+      const report = await api(node, capacity);
+      assert.equal(report.activeRooms, 1);
+      assert.deepEqual(report.layoutCapacity, { storage });
+      assert.ok(!JSON.stringify(report).includes(roomId));
+    });
+}
+
+test('layout capacity admits exactly 4096 IDs and preserves the original layout at the limit',
+  { timeout: 120000 }, async t => {
+    const node = await startService(t, 'buzzer', key(), {}, ['--players', '4']);
+    const room = { playerCount: 2 }, seat = 'p2', prefix = randomUUID();
+    const grant = index => api(node, 'grants', { roomId: prefix + '-' + index, room, seat });
+    // Keep only a bounded batch in flight. No actors or sockets are needed to fill the table.
+    for (let i = 0; i < 4095; i += 8) {
+      await Promise.all(Array.from({ length: Math.min(8, 4095 - i) }, (_, j) => grant(i + j)));
+    }
+    assert.deepEqual((await api(node, capacity)).layoutCapacity, memoryLayout(4095));
+    const contenders = [prefix + '-last', prefix + '-other'];
+    const answers = await Promise.all(contenders.map(roomId => fetch(node.url + '/v1/rooms', {
+      method: 'POST', headers: { authorization: 'Bearer ' + node.admin },
+      body: JSON.stringify({ roomId, room })
+    })));
+    assert.deepEqual(answers.map(r => r.status).sort(), [200, 429]);
+    const issued = await answers.find(r => r.status === 200).json();
+    assert.equal((await answers.find(r => r.status === 429).text()).length, 0);
+    const { roomId } = issued;
+    await api(node, 'grants', { roomId: randomUUID(), room, seat }, 429);
+    await api(node, 'rooms', { roomId: randomUUID() }, 429);
+    await api(node, 'rooms', { roomId, room: { playerCount: 3 } }, 409);
+    await api(node, 'grants', { roomId, room: { playerCount: 3 }, seat }, 409);
+    await grant(0);
+    await api(node, 'grants', { roomId, room, seat });
+    assert.deepEqual((await api(node, 'rooms', { roomId })).room, issued.room);
+    const full = await api(node, capacity);
+    assert.equal(full.activeRooms, 0);
+    assert.equal(full.rejected, 0);
+    assert.deepEqual(full.layoutCapacity, memoryLayout(4096, 3));
+    assert.ok(!JSON.stringify(full).includes(prefix));
+    const player = await connect(t, { ...node, ...issued }, seat);
+    assert.equal(player.current.seat, seat);
+    assert.deepEqual((await api(node, capacity)).layoutCapacity, full.layoutCapacity);
+  });

@@ -24,6 +24,23 @@ Open the returned `url` locally. Wait until both player panes are connected. The
 
 **Treat the preview URL as a credential.** The fragment contains all short-lived development invitations. Each page removes the fragment from its own history entry. Use the terminal link to open the page again. Keep the startup JSON, raw recordings and private paths out of public reports. Stop both loopback services with Ctrl+C. A launcher can pass `--stdio` and close stdin to stop them. The adapter uses the in-memory host with fresh tickets. Deployment secrets and database settings stay outside the preview.
 
+## Check model settings before creating a project
+
+Use the trusted EGS binary configured above. Both commands read local settings without opening a project or contacting a model provider.
+
+~~~sh
+node "$adapter" capabilities
+node "$adapter" capabilities --template quest
+~~~
+
+In a configured Wing stdio session, call `wing_egs_capabilities` with `{}` or `{"template":"quest"}`. The existing `EGS_BIN` and private `EGS_WORKSPACE` are required for registration. The workspace can be empty. The only optional argument is `template` (`buzzer`, `dribble`, `firefly` or `quest`). Omit it to see both roles without a template filter.
+
+- `modelHttp` reports whether the binary includes the model HTTP client. For each of `author` and `bot`, check `supported` for template support, `configured` for the presence of endpoint and model variables, and `status` and `next` for the local result and suggested action. `featureMissing`, `unconfigured` and `invalid` distinguish build, setup and validation issues. `ready` leaves service availability unverified.
+- For Quest, `author` applies to `--brief`, which requires online authoring. For the other templates it applies to selection by `--description`. The `description` field tells you whether a later description stays local (`offline`), goes to the configured author (`online`) or cannot run (`blocked`). Use `--template` or a local Quest `--design` to keep creation offline.
+- Only the native buzzer host supports a model player. **Wing previews and play checks receive no model settings.** They use rule bots even when `bot.status` is `ready`.
+
+Wing accepts no probe option. Only an explicit [native CLI probe](../docs/compute-and-models.md) can send a fixed, potentially billable request and report `available` or `unavailable`. Keep credentials in the trusted process environment. Wing filters the report to versioned fields and known codes. For `EGS_CAPABILITIES_UNAVAILABLE`, check the executable and whether it supports this command. `EGS_CAPABILITIES_INVALID` means the response did not match the expected report. Existing commands do not depend on this check.
+
 ## Preview a 12-player quiz or a team match
 
 Stop the first preview with Ctrl+C. Reuse the shell variables above to create two separate copies.
@@ -53,6 +70,8 @@ node GameServer/wing/egs-wing.mjs capacity --json
 In an existing [stdio session](../docs/agent-workflow.md) with these variables, request `wing_egs_inspect` with `{"projectId":"quiz","includeCapacity":true}`. The normal inspection skips this request. Wing contacts only the configured loopback fleet endpoint, never follows redirects and accepts no key, address or port from the tool call. The command returns a version 1 report. The inspection puts it under `capacity` and rejects a different game. Compare the fleet's `buildHash` with your intended deployment separately.
 
 Read `activeRooms` and `connections` alongside pending reservations (`reservedRooms`). Reservations already consume capacity. Use `availableRooms`, `availableConnections` and `estimatedRooms` to estimate how many more rooms of the configured size can start. Check each node's `ready` and `draining` flags, queues, `rejected` and `ruleFailures` before acting. Earlier reports may omit these fields. Treat a missing value as unknown. Verify sustained throughput with a separate load test.
+
+Before assigning a fresh ID, also check `routeCapacity.remaining` for the fleet and `layoutCapacity.remaining` on the target node. A full in-memory layout table returns HTTP 429 for new IDs even when the room estimate is positive. Legacy and PostgreSQL layouts have no such quota. Missing data from older hosts is unknown.
 
 Compare `recommendedNodes` with the target `desiredNodes` and ceiling `maxNodes`. A fleet started with `egs fleet --auto` reports `auto: true` and may resize after a delay. For example, an idle two-node fleet can recommend one node while both still run. Wing only reads the snapshot and leaves the health score unchanged.
 

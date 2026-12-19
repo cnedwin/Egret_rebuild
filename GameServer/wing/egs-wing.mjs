@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readCapabilities } from './capabilities.mjs';
 import { readCapacity } from './capacity.mjs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,7 @@ import { checkWingProject, creationSource, runEgs, verifyPublicBuild } from './h
 import { createWingPreview } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
+  capabilities [--template buzzer|dribble|firefly|quest]  (local settings only, no project needed)
   capacity [--json]  (EGS_FLEET_PORT and EGS_ADMIN_KEY from the operator environment only)
   new <copy> [--template buzzer|dribble|firefly|quest | --description <text> | --design <json> | --brief <text>] [--players N] [--min-players M] [--teams 0|2]
   preview [--record-dir <private-directory>] [--check] [--stdio]
@@ -53,8 +55,13 @@ async function main() {
     if (positionals.length !== 1 || Object.keys(values).some(name => name !== 'json')) throw new Error(usage);
     return console.log(JSON.stringify(await readCapacity()));
   }
+  const binary = values.egs ?? process.env.EGS_BIN ?? 'egs';
+  if (positionals[0] === 'capabilities') {
+    if (positionals.length !== 1 || Object.keys(values).some(name => !['egs', 'template'].includes(name))) throw new Error(usage);
+    return console.log(JSON.stringify(await readCapabilities(binary, values.template)));
+  }
   const options = {
-    binary: values.egs ?? process.env.EGS_BIN ?? 'egs',
+    binary,
     project: values.project ?? fileURLToPath(new URL('../', import.meta.url))
   };
   const [command, path] = positionals;
@@ -89,6 +96,8 @@ async function main() {
 
 try { await main(); }
 catch (error) {
-  console.error(JSON.stringify({ error: error.message }));
+  // Argument parser errors can quote a rejected option or its value.
+  const invalidArgs = typeof error.code === 'string' && error.code.startsWith('ERR_PARSE_ARGS_');
+  console.error(JSON.stringify({ error: invalidArgs ? usage : error.message }));
   process.exitCode = 1;
 }

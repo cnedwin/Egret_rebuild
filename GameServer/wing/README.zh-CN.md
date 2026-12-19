@@ -24,6 +24,23 @@ node "$adapter" --project "$workdir/quiz" preview --check --record-dir "$workdir
 
 **试玩地址属于访问凭据。** 地址片段包含所有席位的短期开发票据。每个页面都会从自己的当前历史记录中移除地址片段。再次打开时请使用终端给出的原始链接。公开报告中不要出现启动 JSON、原始录制文件和私人路径。按 Ctrl+C 可停止两个本地服务。外部启动器可传入 `--stdio`，通过关闭标准输入停止服务。预览使用内存宿主和新票据，不继承部署密钥和数据库设置。
 
+## 建项前检查模型配置
+
+使用上面配置的可信 EGS 程序。以下命令只读取本机配置，无需打开工程，也不会请求模型服务。
+
+~~~sh
+node "$adapter" capabilities
+node "$adapter" capabilities --template quest
+~~~
+
+在已配置的 Wing stdio 会话中，用 `{}` 或 `{"template":"quest"}` 调用 `wing_egs_capabilities`。注册仍需指定 `EGS_BIN` 和私有工作目录 `EGS_WORKSPACE`，目录可以为空。工具只接受可选的 `template` 参数，可选值为 `buzzer`、`dribble`、`firefly` 和 `quest`。省略时可查看两个角色的配置，不限定模板。
+
+- `modelHttp` 表示程序是否包含模型 HTTP 客户端。对 `author` 和 `bot` 两个角色，用 `supported` 查看模板支持情况，用 `configured` 查看是否已提供端点和模型变量，再看 `status` 与 `next` 给出的本地结果和下一步建议。`featureMissing`、`unconfigured`、`invalid` 分别表示缺少编译特性、未配置和配置无效。`ready` 表示本地检查通过，服务可用性仍待验证。
+- Quest 的 `author` 对应必须联网的 `--brief`，其他模板对应 `--description` 的模型选型。`description` 表示后续提交的描述会在本地解析（`offline`）、发送给已配置的创作模型（`online`）或因配置受阻（`blocked`）。要离线建项，可使用 `--template` 或 Quest 本地 `--design`。
+- 只有原生抢答宿主支持模型玩家。**Wing 试玩和联机体检均不传入模型配置。** 即使 `bot.status` 为 `ready`，试玩仍使用规则机器人。
+
+Wing 不接受探测参数。只有显式执行[原生 CLI 探测](../docs/compute-and-models.zh-CN.md)才会发送固定内容的请求，可能产生费用，并可返回 `available` 或 `unavailable`。凭据只放在可信进程的环境中。Wing 只返回约定字段和已知状态码。遇到 `EGS_CAPABILITIES_UNAVAILABLE` 时，检查可执行文件及其版本是否支持该命令。`EGS_CAPABILITIES_INVALID` 表示返回内容不符合约定。旧命令无需先执行此检查。
+
 ## 试玩 12 人抢答或分队赛
 
 按 Ctrl+C 停止上一个预览。沿用前面的终端变量，创建两个独立的工程副本。
@@ -53,6 +70,8 @@ node GameServer/wing/egs-wing.mjs capacity --json
 在已配置上述变量的 [stdio 会话](../docs/agent-workflow.zh-CN.md)中，使用 `{"projectId":"quiz","includeCapacity":true}` 调用 `wing_egs_inspect`。默认检查不会发出容量请求。Wing 仅连接预设的本机回环端口，不跟随重定向，不接收工具参数传入的密钥、地址或端口。命令行返回版本 1 的报告。工程检查将报告放在 `capacity` 字段中，并拒绝游戏类型不一致的结果。请另行将集群的 `buildHash` 与目标部署进行核对。
 
 同时查看活跃房间数 `activeRooms`、连接数 `connections` 和预留房间数 `reservedRooms`。预留已占用容量。结合 `availableRooms`、`availableConnections` 和 `estimatedRooms` 估算按配置人数还能开多少间房。操作前检查各节点的 `ready`、`draining`、队列、拒绝次数 `rejected` 和规则失败次数 `ruleFailures`。旧报告可能缺少部分字段，缺失值按未知处理。持续吞吐能力需另做负载测试。
+
+分配新 ID 前还要看集群的 `routeCapacity.remaining` 和目标节点的 `layoutCapacity.remaining`。即使可运行房间数大于零，内存布局表满时新 ID 仍会收到 HTTP 429。旧式房间与 PostgreSQL 没有此内存额度，旧版本未提供的字段表示未知。
 
 将建议节点数 `recommendedNodes` 与目标节点数 `desiredNodes` 和上限 `maxNodes` 对照。以 `egs fleet --auto` 启动的集群会报告 `auto: true`，并可能在等待一段时间后自行扩缩容。例如，两个空闲节点仍在运行时，集群可能已建议缩减至一个节点。Wing 仅读取快照，体检评分保持不变。
 

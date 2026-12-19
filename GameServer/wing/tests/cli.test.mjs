@@ -16,6 +16,52 @@ import { QuestBudgetError } from '../preview.mjs';
 const path = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
 const script = [path, '--egs', binary];
 
+test('capabilities filters child output and handles older binaries without echoing diagnostics', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'egs-capabilities-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // Node stands in for the trusted executable. Its first argument must be the project-free subcommand.
+  const run = (...args) => promisify(execFile)(process.execPath, [path, 'capabilities', ...args], {
+    cwd, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_BIN: process.execPath,
+      EGS_ADMIN_KEY: 'private-admin', EGS_SECRET: 'private-session', EGS_SDK_BEARER: 'private-bearer' }
+  });
+  const child = source => writeFileSync(join(cwd, 'capabilities'), canonicalTextBytes(source));
+  const rejected = code => error => error.stdout === '' && error.stderr.trim() === JSON.stringify({ error: code });
+  child("console.error('private failure'); process.exitCode = 1;");
+  await assert.rejects(run(), rejected('EGS_CAPABILITIES_UNAVAILABLE'));
+  child("console.log('private malformed response');");
+  await assert.rejects(run(), rejected('EGS_CAPABILITIES_INVALID'));
+  const role = { configured: false, status: 'unconfigured', next: 'configureRole', supported: true };
+  const report = { version: 1, modelHttp: true, template: null, description: 'offline', author: role, bot: role };
+  const extra = { endpoint: 'https://private.invalid', message: 'private input', authorization: 'Bearer private' };
+  const respond = data => child(`
+    if (process.argv.length !== 2 || process.env.EGS_SECRET || process.env.EGS_ADMIN_KEY || process.env.EGS_SDK_BEARER) process.exit(1);
+    console.error('private warning');
+    console.log(${JSON.stringify(JSON.stringify(data))});
+  `);
+  respond({ ...report, ...extra, author: { ...role, ...extra }, bot: { ...role, ...extra } });
+  const { stdout, stderr } = await run();
+  assert.equal(stderr, '');
+  assert.deepEqual(JSON.parse(stdout), report);
+  const missing = { ...role, status: 'featureMissing', next: 'buildModelHttp' };
+  const offline = { ...report, modelHttp: false, author: missing, bot: missing };
+  respond(offline);
+  assert.deepEqual(JSON.parse((await run()).stdout), offline);
+  for (const fields of [
+    { version: 2 }, { template: 'quest' }, { description: 'private input' }, { modelHttp: 'true' }, { bot: null },
+    { author: { ...role, next: extra.endpoint } }, { bot: { ...role, status: extra.authorization } },
+    { bot: { ...role, configured: true, status: 'available', next: 'useConfiguredRole' } },
+    { bot: { ...role, configured: true, status: 'unavailable', next: 'checkService' } },
+    { author: { ...role, status: 'constructor' } }, { author: { ...role, next: 'checkSettings' } },
+    { bot: { ...role, supported: false, status: 'private', next: 'chooseSupportedTemplate' } },
+    { author: { ...role, status: 'ready', next: 'probeExplicitly' } }, { modelHttp: false },
+    { description: 'online' }, { description: 'blocked' },
+    { bot: { ...role, configured: 1 } }, { author: { ...role, supported: 'true' } }
+  ]) {
+    respond({ ...report, ...fields });
+    await assert.rejects(run(), rejected('EGS_CAPABILITIES_INVALID'));
+  }
+});
+
 test('Quest diagnostics reject extra text and malformed numbers', () => {
   const valid = 'Quest full rounds require a turnLimit multiple of 16 in 2..128. Nearest legal total: 128';
   assert.equal(QuestBudgetError.fromStderr('Error: ' + valid + '\r\n').message, valid);

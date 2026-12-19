@@ -480,12 +480,7 @@ impl BotAdapter {
         let Some(endpoint) = Endpoint::read(PLAYER, |key| std::env::var(key).ok())? else {
             return Ok(None);
         };
-        let seat = match std::env::var("EGS_BOT_SEAT").as_deref() {
-            Ok("p1") => "p1",
-            Ok("p2") => "p2",
-            Ok("p3") | Err(std::env::VarError::NotPresent) => "p3",
-            _ => anyhow::bail!("EGS_BOT_SEAT must be p1, p2 or p3"),
-        };
+        let seat = configured_seat()?;
         Ok(Some(Self::new(endpoint, seat)))
     }
 
@@ -539,5 +534,99 @@ impl BotAdapter {
         payload["seat"] = seat.into();
         payload["type"] = kind.into();
         Some(Input::new("system", "bot", payload))
+    }
+}
+
+// Readiness is a local check. Only the explicit CLI probe may issue a
+// provider request. Never project URLs, credentials, model IDs or responses.
+pub async fn capabilities(template: Option<&str>, probe: Option<&str>) -> Value {
+    let bot_supported =
+        template.is_none_or(|name| crate::games::find(name).is_some_and(|game| game.model));
+    let author = role_status(AUTHOR, true, probe == Some("author")).await;
+    let bot = role_status(PLAYER, bot_supported, probe == Some("bot")).await;
+    // This describes where new --description sends data, not whether a probe succeeded.
+    let description = if std::env::var_os("EGS_AUTHOR_URL").is_none() {
+        "offline"
+    } else if matches!(
+        author["status"].as_str(),
+        Some("ready" | "available" | "unavailable")
+    ) {
+        "online"
+    } else {
+        "blocked"
+    };
+    json!({
+        "version": 1, "modelHttp": cfg!(feature = "model-http"),
+        "template": template, "description": description,
+        "author": author, "bot": bot
+    })
+}
+
+async fn role_status(prefix: &str, supported: bool, probe: bool) -> Value {
+    let enabled = std::env::var_os(format!("{prefix}_URL")).is_some();
+    let configured = enabled && std::env::var_os(format!("{prefix}_MODEL")).is_some();
+    let env = |key: &str| std::env::var(key).ok();
+    let status = if !cfg!(feature = "model-http") {
+        "featureMissing"
+    } else if !enabled {
+        "unconfigured"
+    } else {
+        match Endpoint::read(prefix, env) {
+            Err(_) | Ok(None) => "invalid",
+            #[cfg(not(feature = "model-http"))]
+            Ok(Some(endpoint)) => match endpoint {},
+            #[cfg(feature = "model-http")]
+            Ok(Some(endpoint)) => {
+                if prefix == PLAYER && configured_seat().is_err() {
+                    "invalid"
+                } else if probe && supported {
+                    match endpoint
+                        .content(
+                            "Return only a JSON object.",
+                            "Return {\"ok\":true}.",
+                            32,
+                            Duration::from_secs(5),
+                            128,
+                        )
+                        .await
+                    {
+                        Ok(text)
+                            if serde_json::from_str::<Value>(&text)
+                                .is_ok_and(|value| value == json!({"ok":true})) =>
+                        {
+                            "available"
+                        }
+                        _ => "unavailable",
+                    }
+                } else {
+                    "ready"
+                }
+            }
+        }
+    };
+    #[cfg(not(feature = "model-http"))]
+    let _ = probe;
+    let next = if !supported {
+        "chooseSupportedTemplate"
+    } else {
+        match status {
+            "featureMissing" => "buildModelHttp",
+            "unconfigured" => "configureRole",
+            "invalid" => "checkSettings",
+            "ready" => "probeExplicitly",
+            "available" => "useConfiguredRole",
+            _ => "checkService",
+        }
+    };
+    json!({"configured":configured,"status":status,"next":next,"supported":supported})
+}
+
+#[cfg(feature = "model-http")]
+fn configured_seat() -> Result<&'static str> {
+    match std::env::var("EGS_BOT_SEAT").as_deref() {
+        Ok("p1") => Ok("p1"),
+        Ok("p2") => Ok("p2"),
+        Ok("p3") | Err(std::env::VarError::NotPresent) => Ok("p3"),
+        _ => anyhow::bail!("EGS_BOT_SEAT must be p1, p2 or p3"),
     }
 }

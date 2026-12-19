@@ -8,6 +8,13 @@ use std::{
 };
 use tokio::sync::oneshot;
 
+// Each table is sampled under its own lock. The reason describes current
+// saturation, whereas rejected counts refusals over the process lifetime.
+pub(super) fn quota(used: usize, limit: usize, rejected: u64, reason: &str) -> Value {
+    json!({"used":used,"limit":limit,"remaining":limit.saturating_sub(used),
+        "rejected":rejected,"reason":(used >= limit).then_some(reason)})
+}
+
 pub(super) const SOCKET_LIMIT: usize = 512;
 /// Upgraded sockets that have not yet presented a verified credential, per
 /// node. They wait outside the connection limit above.
@@ -145,8 +152,10 @@ impl Gateway {
             "ruleCalls":load.calls,"ruleFailures":load.failures,
             "ruleLatencyUs":load.total_us.checked_div(load.calls).unwrap_or(0),"ruleMaxLatencyUs":load.max_us,
         });
-        if let Some(routes) = routes {
-            sample["managedRoutes"] = json!(routes);
+        sample["layoutCapacity"] = self.layout_capacity().await;
+        if let (Some(routes), Some(key)) = (routes, self.admin.as_deref()) {
+            let tags: Vec<_> = routes.iter().map(|id| fleet::route_tag(key, id)).collect();
+            sample["managedRoutes"] = json!(tags);
         }
         self.describe_layout(&mut sample);
         if let Some(discovery) = &self.discovery {
