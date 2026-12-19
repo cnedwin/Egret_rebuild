@@ -449,7 +449,8 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
   try {
     await input.fill(text);
     const clicked = performance.timeOrigin + performance.now();
-    await button.click();
+    // The template is copied in place. Wait for the POST below, never a preview iframe navigation.
+    await button.click(fork ? { noWaitAfter: true } : {});
     if (fork) {
       const started = await bounded(received.promise, 'template POST');
       const writing = await bounded(saving.promise, 'template copy and backup', copyBudget);

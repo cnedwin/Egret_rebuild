@@ -2,24 +2,30 @@
 
 English | [简体中文](../../Cns/docs/release-archives.md)
 
-Egret Engine [7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0) removes ways in which a 7.2 game could get stuck: a browser game draws and takes input again after a lost GPU context, screen stack calls no longer wait for a screen being made, and pointer input no longer closes on a pick over its budget. Saves refuse a write the next launch could not read.
+Egret Engine [7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) fixes shadows cast by the World3D transform gizmo. The public API is unchanged from 7.3.0.
 
-The links below pin the editable starter, browser files and modular archives to 7.3.0. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.4.0/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
+The links below pin the editable starter, browser files and modular archives to 7.3.1. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.4.1/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
 When using the Bones mirror, set only `@cnedwin:registry=https://npm.pkg.github.com` in your npm configuration. Keep the public registry for `@egret/engine`. For the standalone player, install `@egret/bones` from public npm.
 
 | Use case | Download |
 | --- | --- |
-| Start with an editable 2D game | [Starter project](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-first-game.zip) |
-| Add the engine to a web page | [Browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-browser.zip). For 2D, choose [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret2d.js) or [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret2d.mjs). For World3D, choose [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret3d.js) or [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret3d.mjs). |
-| Import modules into an npm project | Versioned archives: [`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-engine-7.3.0.tgz), [`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-contracts-7.3.0.tgz), [`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-runtime-7.3.0.tgz), [`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-project-7.3.0.tgz), [`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-spine-7.3.0.tgz) |
-| Create a game or query the guide offline | [`create-egret`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/npm-create-egret-7.3.0.tgz) · [`@egret/guide`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/npm-egret-guide-7.3.0.tgz) |
+| Start with an editable 2D game | [Starter project](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-first-game.zip) |
+| Add the engine to a web page | [Browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-browser.zip). For 2D, choose [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret2d.js) or [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret2d.mjs). For World3D, choose [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret3d.js) or [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret3d.mjs). |
+| Import modules into an npm project | Versioned archives: [`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-engine-7.3.1.tgz), [`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-contracts-7.3.1.tgz), [`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-runtime-7.3.1.tgz), [`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-project-7.3.1.tgz), [`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-spine-7.3.1.tgz) |
+| Create a game or query the guide offline | [`create-egret`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/npm-create-egret-7.3.1.tgz) · [`@egret/guide`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/npm-egret-guide-7.3.1.tgz) |
 
-The [release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/release.json) lists the source commit, file sizes and SHA-256 digests. Serve downloaded browser files from your own game directory or site. Include the licence notices from the browser archive when redistributing them.
+The [release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/release.json) lists the source commit, file sizes and SHA-256 digests. Serve downloaded browser files from your own game directory or site. Include the licence notices from the browser archive when redistributing them.
 
-The previous stable releases [7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7), [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6), [7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5), [7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4), [7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3), [7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2), [7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1), [7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0), [7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8), [7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7), [7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6), [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5), [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4), [7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) and [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) remain available. The previous candidate, [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3), remains available from GitHub and by exact version on npm.
+The previous stable releases [7.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0), [7.2.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.7), [7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6), [7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5), [7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4), [7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3), [7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2), [7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1), [7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0), [7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8), [7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7), [7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6), [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5), [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4), [7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) and [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) remain available. The previous candidate, [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3), remains available from GitHub and by exact version on npm.
 
 On November 22, 2026, GitHub returned 404 for the tags and release downloads of two earlier versions. For historical builds, use the [7.0.1-rc.2 source](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c), [0.1.0-preview.1 source](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) or [7.0.1-rc.1 browser-build record](https://github.com/cnedwin/Egret_rebuild/pull/367).
+
+## What's new in 7.3.1
+
+Built from [bf18c6c9b](https://github.com/cnedwin/Egret_rebuild/commit/bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8). All 19 handles for translation, rotation and scaling now stay out of shadow passes. Selecting an object no longer leaves the control’s shadow on the ground. The [release installer check](https://github.com/cnedwin/Egret_rebuild/pull/897) waits until npm serves each archive before testing a clean install.
+
+Wing 1.4.1, RSDK 1.1.1 and the EGS 0.5.1 sample client use 7.3.1. Migrate 1.3.1 selects it for new conversions and preserves the engine recorded by an earlier conversion. For current migration instructions, use the skill shipped with Migrate 1.3.1. The earlier Engine 7.3.1 guide describes Migrate 1.3.0.
 
 ## What's new in 7.3.0
 
@@ -194,7 +200,7 @@ The separately versioned [RSDK 1.0.1 build toolkit](https://github.com/cnedwin/E
 
 ## Run and edit the starter
 
-1. Extract the [starter ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-first-game.zip) into a new folder. Its `package.json` pins the engine archive from this release and esbuild 0.28.2.
+1. Extract the [starter ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-first-game.zip) into a new folder. Its `package.json` pins the engine archive from this release and esbuild 0.28.2.
 2. With Node.js 26.7.0 and npm, run `npm install`, then `npm start`. Open `http://127.0.0.1:8000`. Click the amber square or press Space. It moves 32 stage units per action.
 3. In `main.mjs`, change `STEP` from `32` to `64`, save and reload the page. The square now moves twice as far. Press Ctrl+C in the terminal to stop the local server.
 
@@ -204,7 +210,7 @@ On npm, `latest` selects the stable release. A newer preview can take precedence
 
 ```sh
 npm view @egret/engine dist-tags.latest
-npm install --save-exact @egret/engine@7.3.0
+npm install --save-exact @egret/engine@7.3.1
 ```
 
 `@egret/engine` brings `@egret/contracts` and `@egret/runtime` of the same version. Add `@egret/project` for the project format or `@egret/spine` for Spine. `npm install @egret/engine@next` installs the newest release, which is a candidate when one is newer than the stable release. To pin a version listed on public npm, use `--save-exact` and specify the version in the install command.
@@ -212,14 +218,14 @@ npm install --save-exact @egret/engine@7.3.0
 The same packages also install from GitHub Releases by archive address, without the registry for Egret's own packages:
 
 ```sh
-npm install https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.0/egret-engine-7.3.0.tgz
+npm install https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-engine-7.3.1.tgz
 ```
 
 npm then fetches `@egret/contracts` and `@egret/runtime` from the same release. To add project format or Spine support, run `npm install` with the corresponding `.tgz` URL in the table.
 
 ## Install the prebuilt browser scripts from npm
 
-The five modular packages provide feature-specific imports. Two additional npm packages distribute the prebuilt browser scripts from their corresponding GitHub release. Use `@egret/2d@7.3.0` or `@egret/3d@7.3.0` to pin this release.
+The five modular packages provide feature-specific imports. Two additional npm packages distribute the prebuilt browser scripts from their corresponding GitHub release. Use `@egret/2d@7.3.1` or `@egret/3d@7.3.1` to pin this release.
 
 | Game | Install | Module entry | Script to copy |
 | --- | --- | --- | --- |
@@ -234,7 +240,7 @@ For projects that consume GitHub Packages, `@cnedwin/egret-browser` combines the
 
 ```sh
 npm login --scope=@cnedwin --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install --save-exact @cnedwin/egret-browser@7.3.0
+npm install --save-exact @cnedwin/egret-browser@7.3.1
 ```
 
 GitHub requires authentication for npm downloads even when the package is public. At the password prompt, use a classic personal access token with `read:packages` from an account with access to the package. Import `play` from `@cnedwin/egret-browser` or its `/2d` entry, or import `play3d` from `@cnedwin/egret-browser/3d`. For a plain HTML page, copy one classic script from the package. [GitHub Packages installation and browser examples](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/github-browser-distribution/README.md)
@@ -267,7 +273,7 @@ For all fifteen packages in this workflow (nine engine, two RSDK, one Migrate, t
 
 The workflow checks tags before publishing. Stable releases publish to `latest`. After integrity and installation checks, the job fills missing or older `next` tags and keeps newer previews. For example, publishing 7.3.0 keeps `next` at 7.4.0-rc.1. A prerelease publishes only to `next` and must exceed `latest` and not trail an existing preview. The five products have independent versions. An outdated dispatch, unreadable tags or failed readback fails the job.
 
-Inspect with `EGRET_AGENT_PACKAGES=true node tools/check-npm-next.mjs --plan v7.3.0` or supply an `rsdk-v`, `egs-v`, `bones-v` or `migrate-v` tag. To repair tags only, run the same workflow on `main` with the same three release inputs and select `tags_only`. Every npm archive must already match its recorded integrity. For stable releases, `latest` must match the release. This mode never publishes or changes `latest`. Sequential writes can partially succeed. Check the summary, fix any permission errors and rerun. The job rechecks before each retry, skips current tags and confirms the whole product from the public registry. Use this workflow as the only tag writer. Its concurrency group serializes runs, but npm has no conditional tag update to guard against an external write between a read and a write.
+Inspect with `EGRET_AGENT_PACKAGES=true node tools/check-npm-next.mjs --plan v7.3.1` or supply an `rsdk-v`, `egs-v`, `bones-v` or `migrate-v` tag. To repair tags only, run the same workflow on `main` with the same three release inputs and select `tags_only`. Every npm archive must already match its recorded integrity. For stable releases, `latest` must match the release. This mode never publishes or changes `latest`. Sequential writes can partially succeed. Check the summary, fix any permission errors and rerun. The job rechecks before each retry, skips current tags and confirms the whole product from the public registry. Use this workflow as the only tag writer. Its concurrency group serializes runs, but npm has no conditional tag update to guard against an external write between a read and a write.
 
 For staged publishing, select the files in the `registry` array, in order. Never select by filename pattern. Include `agentTools` only after explicitly authorizing both tool packages and checking ownership. The publication script requires `--agent-tools` for that choice. Verify each selected archive against the manifest, then run `npm stage publish <archive> --tag latest --access public` for each selected file. After approval on npm, read back `dist.integrity` and `dist-tags` for every public package and install by name in an empty project. Use `--tag next` when staging a candidate.
 

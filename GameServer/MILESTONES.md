@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.5.1** pins `@egret/engine` 7.3.1 in the npm and GitHub Packages clients and includes the Wing 1.4.1 2D module in the source kit. It retains the 0.5.0 protocol and database schema.
+
 **0.5.0** hardens admission and [room storage](deploy/README.md). Gateways verify the credentials they issue before reading storage, admit a socket only after its credential verifies and give each seat its own command credit. Room writes, admission and node upkeep use separate PostgreSQL sessions, and replay exports no longer lock a live room. Once a project carries the current `worker.mjs`, a rule that throws on a player command refuses it with `RULES_FAILED`. The protocol and database schema are unchanged.
 
 **0.4.3** adds optional Apple sign-in and revocation, StoreKit verification and entitlement reconciliation to the [example lobby](examples/lobby/README.md). RSDK clients use `createAppleGameCloud`. Default builds retain the existing login flow.

@@ -8,12 +8,12 @@ These are stable releases. Preview results and device coverage are listed separa
 
 | Guide | Where to start |
 | --- | --- |
-| [Egret Engine 7.3.0](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.0) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
-| [Egret Wing 1.4.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.0. Use the matching RSDK 1.1.0 kit for native exports or select offline H5 for games that need browser APIs. |
-| [RSDK 1.1.0](rsdk-developer-preview.md) | Pairs with Engine 7.3.0. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
-| [Egret Game Server (EGS) 0.4.3](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Try a multiplayer session, reconnect a player and check room capacity. The 0.4.3 client pins Engine 7.2.6. Apple sign-in and StoreKit verification are optional. |
+| [Egret Engine 7.3.1](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
+| [Egret Wing 1.4.1](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.1. Use the matching RSDK 1.1.1 kit for native exports or select offline H5 for games that need browser APIs. |
+| [RSDK 1.1.1](rsdk-developer-preview.md) | Pairs with Engine 7.3.1. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
+| [Egret Game Server (EGS) 0.5.1](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.5.1/GameServer/README.md) | Try a multiplayer session, reconnect a player and check room capacity. The 0.5.1 client pins Engine 7.3.1. Apple sign-in and StoreKit verification are optional. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) | Size a character from its idle pose so a large attack effect does not shrink the body. |
-| [Egret Migrate 1.3.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.0/tools/egret-migrate/README.md) | New conversions target Egret 7.3.0. Each supported DragonBones 5.x set uses Bones 7.1.1 or keeps compatibility playback with a recorded reason. Slot flashes and tints follow the Egret 5 transform, and easing curves play every segment. |
+| [Egret Migrate 1.3.1](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.md) | New conversions target Egret 7.3.1. Each supported DragonBones 5.x set uses Bones 7.1.1 or keeps compatibility playback with a recorded reason. Slot flashes and tints follow the Egret 5 transform, and easing curves play every segment. |
 
 When selecting target devices, check the limits of the available evidence.
 

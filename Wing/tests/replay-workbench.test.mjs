@@ -179,23 +179,34 @@ test('a saved moment survives reload, refuses a different scene and replays with
     // The transparent HUD and 3D scene have independent clocks. Observe actual render
     // submissions, including the clock that continues recording while writing a note.
     await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
-    const sample = await frame.evaluate(async () => {
+    const sample = await frame.evaluate(async playing => {
       const { runtime } = window.__wingController;
       const { app } = runtime.rawGame;
       const start = app.renderer.info.frame;
       const ticks = runtime.frameCount;
       const scale = app.resolutionScale;
       const quality = app.quality;
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      // Display callbacks can outpace the game clock. Keep the original baseline even
+      // through hit stops. Three real steps must pass without another scene submission.
+      const { loop } = runtime.rawGame.browser;
+      const initial = loop.snapshot().steps;
+      let steps = 0;
+      for (let i = 0; i < 24; i++) {
+        await new Promise(requestAnimationFrame);
+        steps = loop.snapshot().steps - initial;
+        if (steps >= 3 && (!playing || runtime.frameCount > ticks)) break;
+      }
       return {
+        steps,
         draws: app.renderer.info.frame - start,
         updates: runtime.frameCount - ticks,
         sameQuality: app.resolutionScale === scale && app.quality === quality,
         quality,
         scale
       };
-    });
+    }, playing);
     t.diagnostic(label + ' ' + JSON.stringify(sample));
+    assert.ok(sample.steps >= 3, label + ' needs three actual loop steps');
     assert.equal(sample.draws, 0);
     assert.equal(sample.updates > 0, playing);
     assert.ok(sample.sameQuality);
@@ -279,8 +290,16 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await item.getByAltText('试玩瞬间快照').waitFor();
   const replay = item.getByRole('button', { name: '复看操作' });
   await play(second);
-  await input.click(get('btn-pause-resume'), { label: 'Pause arena', testId: 'btn-pause-resume' });
-  await second.waitForFunction(() => window.__wingController.runtime.pausedByStudio);
+  // Pause changes the current arena in place. Its state, not a navigation, is the acknowledgement.
+  const pauseStarted = performance.now();
+  await input.click(get('btn-pause-resume'), {
+    label: 'Pause arena',
+    testId: 'btn-pause-resume',
+    sameDocument: true
+  });
+  const remaining = 30_000 - (performance.now() - pauseStarted);
+  assert.ok(remaining > 0, 'pause click exceeded its deadline');
+  await second.waitForFunction(() => window.__wingController.runtime.pausedByStudio, undefined, { timeout: remaining });
   const live = () =>
     second.evaluate(() => {
       const { runtime } = window.__wingController;

@@ -63,12 +63,12 @@ These short tests exclude lobby admission, spectators, forwarding, public networ
 1. Start with one node for a small trial. Enable PostgreSQL from the start if rooms must survive a restart. Check readiness with a disposable join and a committed action. `/healthz` alone does not check database health.
 2. To add a node, give it a unique ID and private endpoint, the same build and compatible settings, keys and database. Update the explicit `--peer` mappings on the affected nodes. Plan any required restart after active rooms finish. The bundled Compose file has fixed identities and port mappings, so duplicating a service with `--scale` alone will not configure the cluster.
 3. Have the admission service assign new rooms to gateways with available capacity. Route a room's players and reconnects to its owner when possible. Stop assigning new rooms before removing a node, wait for existing matches to finish and verify recovery before changing routes. For more machines use protected private connectivity and test loss of a host and its database path.
-4. Size the [example lobby](../examples/lobby/README.md#limits) separately. EGS 0.4.1 limits the registry to 128 retained rooms and each process to 128 social streams. With 0.5.0, call `/lobby/result` after each match to release the room's active slot once the result is verified. Size the account and stream limits for players and spectators. Retained history, receipts and shared snapshot size still bound turnover.
+4. Size the [example lobby](../examples/lobby/README.md#limits) separately. EGS 0.4.1 limits the registry to 128 retained rooms and each process to 128 social streams. With 0.5.1, call `/lobby/result` after each match to release the room's active slot once the result is verified. Size the account and stream limits for players and spectators. Retained history, receipts and shared snapshot size still bound turnover.
 5. Before launch, sustain the target mix with real rules and reconnects. Record active rooms, sockets, queued messages, worker CPU and memory, database latency, P95/P99 receipt time and failed admissions. Repeat with a draining node and a slow database. Set your scale-out thresholds from the measured latency budget and reserve capacity for failures.
 
 ## Local fleet
 
-Use EGS 0.5.0 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
+Use EGS 0.5.1 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
 
 Set two different random secrets privately before starting. `EGS_SECRET` needs at least 32 bytes. Use 32–4096 printable ASCII characters without spaces for `EGS_ADMIN_KEY`. Keep the same game secret, build and database across restarts. Omit `EGS_DATABASE_URL` only for disposable games. For persistent play supply a PostgreSQL URL whose only host is `127.0.0.1`. The application role needs permission to initialize its tables. The router and children share the host network namespace.
 
@@ -97,7 +97,7 @@ Point the trusted lobby at port 8787. Only proxy public game routes to players. 
 
 ## Rehearse two waves of 100 rooms
 
-Use the 0.5.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
+Use the 0.5.1 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
 
 ```sh
 cargo build --manifest-path GameServer/Cargo.toml --locked --release --features model-http --bin egs --example lobby
