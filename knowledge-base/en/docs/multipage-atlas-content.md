@@ -6,17 +6,17 @@ M2.1 adds the first-party `egret.atlas-pages` 1.0.0 profile to the existing cont
 
 ## Source and artifact
 
-Recipes use importer `{id: 'egret.atlas-pages', version: '1.0.0'}`, artifact format `egret.atlas-pages/1`, empty settings and one to sixteen distinct ordered PNG resource dependencies. The authored JSON source has this shape:
+Recipes use importer `{id: 'egret.atlas-pages', version: '1.0.0'}`, artifact format `egret.atlas-pages/1`, empty settings and one to sixteen distinct ordered image resource dependencies, each a PNG entry or a [KTX2 entry](compressed-textures-2d.md) (`egret.ktx2-uastc`). The authored JSON source has this shape:
 
 ```json
 {"format":"egret.atlas-pages-source/1","pages":[{"name":"characters","frames":[{"name":"idle","x":0,"y":0,"width":2,"height":2,"layout":{"sourceWidth":2,"sourceHeight":2,"trimX":0,"trimY":0,"packedRotation":0}}]}]}
 ```
 
-Source page order binds exactly to dependency order. A page contains its logical name and frames; the producer obtains page dimensions from the verified PNG dependency. The canonical output additionally stores each page's `pageDependency` ordinal, width and height. No physical path or owning project/resource/file ID is embedded in intrinsic output. Duplicate JSON properties, unknown fields, invalid names or invalid frame layouts are refused. Runtime admission requires the exact canonical output, including property order and numeric spelling, rather than accepting arbitrary JSON with equivalent parsed values.
+Source page order binds exactly to dependency order. A page contains its logical name and frames; the producer obtains page dimensions from the verified PNG dependency, or from the KTX2 header, which keeps the picture's own size. The canonical output additionally stores each page's `pageDependency` ordinal, width and height. No physical path or owning project/resource/file ID is embedded in intrinsic output. Duplicate JSON properties, unknown fields, invalid names or invalid frame layouts are refused. Runtime admission requires the exact canonical output, including property order and numeric spelling, rather than accepting arbitrary JSON with equivalent parsed values.
 
 Names are exact, case-sensitive logical strings of one to 128 UTF-16 units, with valid Unicode scalar values and no ASCII control characters. They are not filesystem paths. Page names are unique within an atlas; frame names are unique within a page. Two different pages may both contain `idle`.
 
-Limits are sixteen pages, 1,024 frames per page, 8,192 frames in total, 32,768 frame-name units per page (the existing SpriteSheet limit), and 262,144 total name units. PNG bounds: at most 4,096 per dimension and 4,194,304 pixels per page. Source metadata and canonical output are each limited to 4 MiB by the Node producer; browser metadata transport retains its 4 MiB byte bound. The core also bounds supplied metadata strings to 4,194,304 UTF-16 units. Existing per-build source/output/scanline budgets and the 128-resource group closure apply independently.
+Limits are sixteen pages, 1,024 frames per page, 8,192 frames in total, 32,768 frame-name units per page (the existing SpriteSheet limit), and 262,144 total name units. Page bounds: at most 4,096 per dimension and 4,194,304 pixels per page. Source metadata and canonical output are each limited to 4 MiB by the Node producer; browser metadata transport retains its 4 MiB byte bound. The core also bounds supplied metadata strings to 4,194,304 UTF-16 units. Existing per-build source/output/scanline budgets and the 128-resource group closure apply independently.
 
 Each frame contains a packed rectangle plus the existing trim/rotation layout. `packedRotation` is 0 or 90, meaning the existing packed clockwise-rotation convention. Logical trimmed width/height swap for a 90-degree packed rectangle; trim offsets and that logical rectangle must fit the declared untrimmed source dimensions. Source dimensions are bounded to 65,535. This profile adds no renderer, UV algorithm or alternate SpriteSheet.
 
