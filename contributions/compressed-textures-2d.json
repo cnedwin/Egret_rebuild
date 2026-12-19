@@ -32,6 +32,10 @@
     {
       "path": "tests/rendering/shared-page-premultiply.test.mjs",
       "originRole": "First-party CPU UNIT holding the page bytes of the engine's copySharedPagePixels equal to the public premultiplyImageData2D for every alpha and channel byte and through both engine loops; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-webgl2-compressed.test.mjs",
+      "originRole": "First-party public behavior regression of the shared WebGL2 Host with compressed 2D pages: the extensions it asks for by name, the formats it lists for each context generation, and the storage, block writes and budget of compressed pages, through genuine built SDK captures and test-owned GL ports; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [],
