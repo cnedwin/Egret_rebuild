@@ -1625,6 +1625,13 @@ test(
 );
 
 // KHR_parallel_shader_compile: the context's own extension object, its completion status asked per program.
+// A context is asked for the three compressed texture extensions first, then for this one: each once, by name.
+const LOOKUPS = [
+  'WEBGL_compressed_texture_astc',
+  'EXT_texture_compression_bptc',
+  'WEBGL_compressed_texture_etc',
+  'KHR_parallel_shader_compile'
+];
 const COMPLETION = 0x91b1,
   LINK = 0x8b82,
   COMPILE = 0x8b81;
@@ -1668,7 +1675,7 @@ test(
       try {
         await Promise.all([h.start(), p.start()]);
         assert.equal(h.getStatus().state, 'active');
-        assert.deepEqual(control.names, ['KHR_parallel_shader_compile'], 'one lookup, by name');
+        assert.deepEqual(control.names, LOOKUPS, 'one lookup each, by name');
         const links = indices(f, ([name]) => name === 'linkProgram'),
           asks = indices(f, ([name]) => name === 'completion'),
           outcomes = indices(f, ([name, , pname]) => name === 'getProgramParameter' && pname === LINK);
@@ -1716,7 +1723,7 @@ test('GL G22 without the extension each program is made and checked in turn, the
     assert.equal(f.live().length, 0);
     traces.push(programTrace(f));
   }
-  assert.deepEqual(absent.control.names, ['KHR_parallel_shader_compile']);
+  assert.deepEqual(absent.control.names, LOOKUPS);
   assert.deepEqual(traces[1], traces[0], 'a context without the extension starts exactly as one without getExtension');
   assert.ok(!traces[0].includes('completion'));
   // Each link is checked before the next program's shaders are made.
