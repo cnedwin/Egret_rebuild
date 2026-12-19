@@ -54,6 +54,7 @@ export const ZH_AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD_FOCUS_SCOPE', '键盘焦点范围'],
   ['KEYBOARD_INPUT', '键盘输入'],
   ['KEYBOARD', '键盘'],
+  ['KTX2', 'KTX2 图片解码'],
   ['LAYOUT', '布局'],
   ['MANIFEST_BINDING', '清单绑定'],
   ['MANIFEST_GROUP', '清单组'],
@@ -359,6 +360,10 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   BITMAP_TEXTURE_REQUIRED: 'Bitmap 要用 engine.assets.acquire 得到的纹理租约创建。',
   TEXTURE_DISPOSED: '纹理已销毁，不能再显示。',
   TEXTURE_IMAGE_COMPRESSED: '这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。',
+  KTX2_INVALID:
+    '读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。',
+  KTX2_TRANSCODE_FAILED: 'KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。',
+  KTX2_TRANSCODER_CLOSED: 'KTX2 转码器已关闭，不再接受请求。请新建一个。',
   SHARED_MATERIAL_UNSUPPORTED: '该材质不能用于这个对象：为区域创建的网格按区域采样，不能按页采样。',
   MESH_GEOMETRY_INVALID: '给出的不是由 createSharedGeometry2D 或 createTexturedGeometry2D 创建的几何体。',
   UI_MANAGED_GEOMETRY: '这个对象的位置和尺寸由 UI 管理。请修改它的布局，而不是它的 x、y 或缩放。',

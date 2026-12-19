@@ -55,6 +55,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD_FOCUS_SCOPE', 'a keyboard focus scope'],
   ['KEYBOARD_INPUT', 'keyboard input'],
   ['KEYBOARD', 'the keyboard'],
+  ['KTX2', 'KTX2 picture decoding'],
   ['LAYOUT', 'a layout'],
   ['MANIFEST_BINDING', 'a manifest binding'],
   ['MANIFEST_GROUP', 'a manifest group'],
@@ -417,6 +418,11 @@ const WRITTEN: Readonly<Record<string, string>> = {
   TEXTURE_DISPOSED: 'The texture was disposed and can no longer be shown.',
   TEXTURE_IMAGE_COMPRESSED:
     'The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead.',
+  KTX2_INVALID:
+    'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
+  KTX2_TRANSCODE_FAILED:
+    'Transcoding a KTX2 picture failed: the transcoder could not start, load or work, or returned something else than was asked for. The cause is in cause.',
+  KTX2_TRANSCODER_CLOSED: 'The KTX2 transcoder was closed and takes nothing more. Make a new one.',
   SHARED_MATERIAL_UNSUPPORTED:
     'The material cannot be used on this object: a mesh made for a region samples by region, not by page.',
   MESH_GEOMETRY_INVALID: 'What was given is not a geometry made by createSharedGeometry2D or createTexturedGeometry2D.',

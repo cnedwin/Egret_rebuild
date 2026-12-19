@@ -617,6 +617,14 @@
 | `KEYBOARD_INPUT_SAMPLE_INVALID` | 交给键盘输入的 `sample` 无效。 |
 | `KEYBOARD_INPUT_SURFACE_INVALID` | 交给键盘输入的 `surface` 无效。 |
 
+### KTX2
+
+| 错误码 | 含义 |
+| --- | --- |
+| `KTX2_INVALID` | 读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。 |
+| `KTX2_TRANSCODER_CLOSED` | KTX2 转码器已关闭，不再接受请求。请新建一个。 |
+| `KTX2_TRANSCODE_FAILED` | KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。 |
+
 ### LAYOUT
 
 | 错误码 | 含义 |
