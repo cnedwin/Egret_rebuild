@@ -129,7 +129,7 @@ Create three separate `createGameCloud` clients from `@egret/egs-client/cloud`. 
 ```js
 // Each client has already signed in with its own account.
 const room = { playerCount: 8, minPlayers: 2 };
-const created = await host.createRoom({ requestId: 'table-1', room });
+const created = await host.createRoom({ requestId: 'eight-seat-table', room });
 const { roomId, joinCode, watchCode } = created;
 await guest.joinRoomByCode({ requestId: 'join-1', code: joinCode });
 await observer.watchRoom({ requestId: 'view-1', code: watchCode });

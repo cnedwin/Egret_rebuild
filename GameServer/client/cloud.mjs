@@ -451,7 +451,9 @@ export function createGameCloud(options, bindApple) {
         if (!object(room) || !identifier(room.roomId) || seen.has(room.roomId)
             || room.roomId.includes(result.session) || room.roomId === credential || !seatName(room.seat)
             || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
-        seen.set(room.roomId, room.seat);
+        // Older services can omit the layout. Preserve their summary projection.
+        const layout = room.room && settings.room(room.room) ? { ...room.room } : undefined;
+        seen.set(room.roomId, { seat: room.seat, layout });
         return { roomId: room.roomId, seat: room.seat, status: room.status };
       });
       // Keep the verified seats independent of any changes to the returned summaries.
@@ -462,9 +464,14 @@ export function createGameCloud(options, bindApple) {
     }, signal);
   }
 
-  function rememberSeat({ roomId, seat }) {
-    if (memberships.has(roomId) && memberships.get(roomId) !== seat) throw new EgretError('INVALID_CLOUD_RESPONSE');
-    memberships.set(roomId, seat);
+  function rememberSeat({ roomId, seat, room }) {
+    const prior = memberships.get(roomId);
+    const layout = prior?.layout;
+    if ((prior && prior.seat !== seat) || (layout && room && (layout.playerCount !== room.playerCount
+        || layout.minPlayers !== room.minPlayers || layout.teamCount !== room.teamCount))) {
+      throw new EgretError('INVALID_CLOUD_RESPONSE');
+    }
+    memberships.set(roomId, { seat, layout: layout ?? (room && { ...room }) });
   }
 
   async function service(action, input, signal) {
@@ -480,6 +487,13 @@ export function createGameCloud(options, bindApple) {
     return call(action, session, body, current, result => {
       if (!accept(result, expected, owner, action) || JSON.stringify(result).includes(session)) {
         throw new EgretError('INVALID_CLOUD_RESPONSE');
+      }
+      if (action === 'result' && result.phase === 'finished') {
+        const layout = memberships.get(result.roomId)?.layout;
+        if (layout && !(layout.teamCount === 2 ? ['teamA', 'teamB'].includes(result.winner)
+          : seatName(result.winner) && fits(result.winner, layout))) {
+          throw new EgretError('INVALID_CLOUD_RESPONSE');
+        }
       }
       if (Object.hasOwn(result, 'seat')) rememberSeat(result);
       return result;

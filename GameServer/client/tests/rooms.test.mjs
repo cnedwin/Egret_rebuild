@@ -330,3 +330,26 @@ test('the native adapter forwards room requests through the same private session
   await assert.rejects(pending, error('CLOUD_CANCELLED'));
   assert.equal(calls[2].signal.aborted, true);
 });
+
+test('a result respects the private layout learned from login or admission', async t => {
+  const pair = { ...room, playerCount: 2 };
+  const teams = { ...room, teamCount: 2 };
+  let reply;
+  const cloud = await client(t, () => ok(reply), [{ ...host, room: pair }]);
+  for (const winner of ['p3', 'p16', 'team', 'teamA']) {
+    reply = { ...finished, winner };
+    await assert.rejects(cloud.getRoomResult(query), invalid);
+  }
+  reply = { ...finished, winner: 'p2' };
+  assert.deepEqual(await cloud.getRoomResult(query), reply);
+  reply = { ...details, room };
+  await assert.rejects(cloud.getRoomDetails(table), invalid);
+  reply = { ...host, roomId: 'teams', room: teams };
+  const created = await cloud.createRoom(intent);
+  created.room.teamCount = 0;
+  const teamQuery = { ...query, roomId: 'teams' };
+  reply = { ...finished, ...teamQuery };
+  await assert.rejects(cloud.getRoomResult(teamQuery), invalid);
+  reply = { ...reply, winner: 'teamB' };
+  assert.deepEqual(await cloud.getRoomResult(teamQuery), reply);
+});
