@@ -368,6 +368,8 @@ export interface WingUi {
 
 /** What Wing gives a game beside the engine's game: tuning, tables, scenes, saves and feedback effects. */
 export interface WingContext<Game = PlayGame> {
+  /** The released game's public EGS endpoints. No private credentials or preview tickets. */
+  readonly egs?: Readonly<{ protocol: 1; lobbyUrl: string; sessionUrl: string; socketUrl: string }>;
   /** Bind before the first fixed step of each scene. Record resolved intents before applying them.
    * Restore and advance an isolated copy only. Drawing the copy must never save, send or mutate live rules. */
   readonly replay?: {

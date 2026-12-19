@@ -6,7 +6,7 @@ RSDK **1.1.1** is a separately versioned SDK and build toolkit, distributed as t
 
 ## What is included in 1.1.1
 
-The three RSDK 1.1.1 kits use Engine 7.3.1 sources alongside Wing 1.4.1. Check for `"engineVersion": "7.3.1"` in `kit.json`. Its `sourceCommit` identifies the RSDK build commit. The updated World3D source excludes transform handles from shadow casting. Native hosts and build commands carry over from RSDK 1.1.0, which paired with Engine 7.3.0.
+The three RSDK 1.1.1 kits use Engine 7.3.1 sources alongside Wing 1.5.0. Check for `"engineVersion": "7.3.1"` in `kit.json`. Its `sourceCommit` identifies the RSDK build commit. The updated World3D source excludes transform handles from shadow casting. Native hosts and build commands carry over from RSDK 1.1.0, which paired with Engine 7.3.0.
 
 ### Features carried over from 1.1.0
 

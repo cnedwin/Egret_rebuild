@@ -218,6 +218,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
 
   // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
   const release = readRelease(projectDir);
+  if (offlineApp && release.egs) throw new Error('离线应用不能访问 EGS，请使用支持网络的发布目标。');
   const direct = directPngFiles(standaloneGameCode, project.id, assetFiles);
   const inlineBoot = {
     projectId: project.id,
@@ -1371,7 +1372,17 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   }
   for (const name of ['design.md', 'plan.json', 'wing.game.json', 'slots.json', 'release.json']) {
     const file = path.join(projectDir, name);
-    if (fs.existsSync(file)) files[name] = fs.readFileSync(file);
+    if (fs.existsSync(file)) {
+      files[name] = fs.readFileSync(file);
+      if (name === 'release.json') {
+        const doc = JSON.parse(files[name].toString('utf8').replace(/^\uFEFF/, ''));
+        // An imported file may contain private fields not accepted by the release editor.
+        if (doc?.egs) {
+          doc.egs = readRelease(projectDir).egs;
+          files[name] = strToU8(JSON.stringify(doc, null, 2));
+        }
+      }
+    }
   }
   // Its art and sound: a sprite sheet names its frames by the stage's addresses, which here are the page's own.
   const stageAssets = /\/games-live\/[^/"]+\/assets\//g;

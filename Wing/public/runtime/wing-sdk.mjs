@@ -5187,6 +5187,8 @@ function createWingController(mode, initialConfig, kit = null) {
 
   const replay = stageReplay(runtime, () => activeSceneId ?? '', postToWorkbench);
   const wing = {
+    // Only the validated public endpoints, never local room invitations or server secrets.
+    ...(initialConfig.egs ? { egs: Object.freeze({ ...initialConfig.egs }) } : {}),
     replay: exportedGame() || AUTOPLAY ? undefined : replay.game,
     get mode() {
       return runtime.mode;

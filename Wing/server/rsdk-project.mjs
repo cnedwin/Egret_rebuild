@@ -6,7 +6,8 @@ import path from 'node:path';
 import { zipSync } from 'fflate';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile-project.mjs';
-import { validateMobileIdentity } from './release-kit.mjs';
+import { readRelease, validateMobileIdentity } from './release-kit.mjs';
+import { onlineProblem } from './egs-release.mjs';
 import { nativeProject, validateMetadata } from './native-project.mjs';
 import { tuningSpec } from './rsdk-tuning.mjs';
 import { parseIosSettings } from './mobile/ios.mjs';
@@ -273,6 +274,11 @@ function portableInput({ projectDir, appId, version, versionCode, iconPath }, ta
 
 export async function releaseProject(options, target, runtime, env = process.env) {
   if (mobileRuntime(runtime) === 'h5') return mobileProject(options, target);
+  // Native Wing boot has no EGS transport yet. Never deliver a game with its required endpoints silently missing.
+  if (!options.portable) {
+    const { egs } = readRelease(options.projectDir);
+    if (egs) throw new Error(onlineProblem(egs) || 'Wing 原生导出尚未接入 EGS，请改用网页或小游戏。');
+  }
   const rsdkRoot = installedKit(target, env);
   if (!rsdkRoot) throw new Error(needKit);
   if (options.portable) return portableInput(options, target, rsdkRoot);

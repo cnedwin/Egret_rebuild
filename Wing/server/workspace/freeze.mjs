@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { inputLimit, capacity, workspaceFiles } from './budget.mjs';
 import { runFileJob } from '../workspace-manager.mjs';
+import { readRelease } from '../release-kit.mjs';
+import { onlineProblem } from '../egs-release.mjs';
+import { sendJson } from '../workbench/http.mjs';
 import { workspaceRequest } from '../workbench/lifecycle.mjs';
 
 // Resolve once. Keep independent bytes alive through the final compiler read or the socket's drain.
@@ -92,6 +95,9 @@ export function downloadProject(res, project, name, kind, target, runtime) {
   return withFrozenProject(
     project,
     async options => {
+      // Validate the frozen copy so a simultaneous edit cannot evade the release check.
+      const problem = onlineProblem(readRelease(options.projectDir).egs);
+      if (problem) return sendJson(res, 422, { code: 'EGS_RELEASE_REQUIRED', error: problem });
       const bytes = await runFileJob({ op: 'deliver', options, kind, target, runtime }, signal);
       return finishDownload(res, bytes, name);
     },

@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compareTemplates } from './template-originality.mjs';
 
+import { endpoints, onlineProblem, onlineSettings, updateOnlineSettings } from './egs-release.mjs';
+
 export const RELEASE_FILE = 'release.json';
 /** Where a game keeps the pictures of its last playtest, for the screenshots of a store. */
 export const SHOTS_DIR = path.join('.wing', 'shots');
@@ -123,6 +125,9 @@ function releaseFields(doc, project, game, tables) {
     summary: { zh: summary.zh || line(game.subtitle || game.summary, LIMITS.summary), en: summary.en },
     description,
     keywords: { zh: keywords(doc.keywords?.zh), en: keywords(doc.keywords?.en) },
+    ...(project.egs === true || doc.egs?.enabled === true
+      ? { egs: onlineSettings(doc.egs, true), egsRequired: project.egs === true }
+      : {}),
     storeUrl: webUrl(doc.storeUrl),
     privacyContact: line(doc.privacyContact, LIMITS.contact),
     analyticsUrl: secureUrl(doc.analyticsUrl),
@@ -139,7 +144,7 @@ function releaseFields(doc, project, game, tables) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin', 'mobile'];
+const CREATOR_FIELDS = ['egs', 'storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin', 'mobile'];
 
 // A common subset of Java package names, Apple bundle identifiers and HarmonyOS bundle names.
 const reserved = new Set(
@@ -173,6 +178,7 @@ export function writeRelease(dir, patch = {}) {
   const file = path.join(dir, RELEASE_FILE);
   const doc = readJson(file, {});
   const next = { ...doc };
+  if ('egs' in patch) next.egs = updateOnlineSettings(patch.egs, readRelease(dir).egsRequired);
   if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...readRelease(dir).mobile, ...patch.mobile });
   if ('version' in patch) {
     const version = line(patch.version, 20);
@@ -356,7 +362,13 @@ export function releaseLine(dir) {
 
 /** What an exported game's boot carries of its release: its version, and the address of its reports when it has one. */
 export function releaseBoot(release) {
-  return { version: release.version, ...(release.analyticsUrl ? { analytics: { url: release.analyticsUrl } } : {}) };
+  const problem = onlineProblem(release.egs);
+  if (problem) throw new Error(problem);
+  return {
+    version: release.version,
+    ...(release.egs ? { egs: endpoints(release.egs) } : {}),
+    ...(release.analyticsUrl ? { analytics: { url: release.analyticsUrl } } : {})
+  };
 }
 
 /** The game's privacy note in `lang`, saying only what its code does. */
@@ -491,6 +503,8 @@ export function keepShots(from, to) {
 export function releaseProblems(release, icon, facts = {}) {
   const problems = [];
   const all = text => problems.push({ target: 'all', text });
+  const online = onlineProblem(release.egs);
+  if (online) all(online);
   if (!release.name.en) all('还没有英文名');
   if (!release.given.summary) all('一句话简介还缺中文或英文');
   if (!release.given.description) all('商店详细介绍还缺中文或英文');

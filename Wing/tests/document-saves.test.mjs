@@ -60,12 +60,19 @@ async function openEditor(t, projectId = id, service = app) {
   });
   page.setDefaultTimeout(14000);
   const read = async (target = projectId) => {
-    const response = await page.request.get(service.url + '/api/projects/' + target);
+    // Long fixture delays can straddle the server's keep-alive window. Isolate
+    // the test client's reads from idle sockets without replaying any write.
+    const response = await page.request.get(service.url + '/api/projects/' + target, {
+      headers: { Connection: 'close' }
+    });
     assert.equal(response.status(), 200);
     return response.json();
   };
   const initial = await read();
-  const opened = await page.request.post(service.url + '/api/workspace/opened', { data: { projectId } });
+  const opened = await page.request.post(service.url + '/api/workspace/opened', {
+    headers: { Connection: 'close' },
+    data: { projectId }
+  });
   assert.equal(opened.status(), 200);
   await page.goto(service.url);
   await page.getByTestId('mode-pro').click();
@@ -194,7 +201,11 @@ test('the project hub keeps typing after a rename and follows the other window',
   const here = await hub(editor);
   const there = await hub(peer);
   const stage = await (await peer.page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
-  await stage.waitForFunction(() => window.__wingController?.runtime.hubVisible);
+  // The hub can cover the canvas before the asynchronous game boot installs its clock.
+  await stage.waitForFunction(() => {
+    const runtime = window.__wingController?.runtime;
+    return runtime?.hubVisible && !!runtime.rawGame?.browser?.loop;
+  });
   await retainedFrame(stage);
   await here.edit('月亮初稿');
   await delayResponse(editor.page, project + '/rename', here.submit, async saved => {

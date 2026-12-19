@@ -5,7 +5,7 @@
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
-**1.4.1 更新。** 12 款模板已升级至白鹭引擎 7.3.1。在开启阴影的 World3D 场景中，变换控件的旋转环、平面手柄和中心球不再投下阴影。
+**1.5.0 更新。** 描述一款联机游戏，Wing 会在创建项目时准备本机 EGS。打开「更多 → 联机服务」试玩双人抢答，在「发布与测试」配置玩家使用的正式地址。
 
 **试玩十二款模板。** 新建一份模板副本，先玩一局再动手改。《冰下还声》里看篙衣举桨，挡开后看冰上的铜色刻度，距离合适再出刀。《霞渡放鸢》里沿岸找入弯路线，松开漂移时看车轮后的绸带。《灯湾夜市》里按青瓷碟上的红记号出餐，前三单会依次点亮船、塔和桥。已有工程与存档留在原处。
 
@@ -352,7 +352,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 使用 Rust 1.100.0 编译移动构建助手。x64 安装包内置该助手和 Node.js，可运行 Wing 并打包 H5。RSDK 原生构建还需安装 Rust 及目标平台的标准库。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
-- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.4.1。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.4.1 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.4.1。若更新要求更换 Node.js 主版本，请使用完整安装包。
+- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.5.0。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.5.0 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.5.0。若更新要求更换 Node.js 主版本，请使用完整安装包。
 
 ### 7. 🧠 实时因果舞台 · 四层活体记忆 · 13 大 BYOK 模型与本地 CLI
 - **因果舞台**支持暂停点选对象局部精修、时间线快照、手感滑块同步和双版对照。
@@ -363,11 +363,9 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 ## 快速启动
 
-Wing 1.4.1 为 12 款离线模板内置白鹭引擎 7.3.1 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.3.1`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
+Wing 1.5.0 为 12 款离线模板内置白鹭引擎 7.3.1 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.3.1`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
 
-从源码仓库启动 `egret-wing-mcp` 时，可设置 `EGS_BIN` 和 `EGS_WORKSPACE` 启用九个 [EGS 联调工具](../GameServer/docs/agent-workflow.zh-CN.md)。前者指向单独构建的 EGS 可执行文件，后者指向已创建的私有工作目录，两者都使用真实绝对路径。此功能只在已配置的 stdio 会话中启用。Wing 安装包不包含 EGS。
-
-使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.4.1` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.4.1`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
+使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.5.0` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.5.0`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
 
 **编辑时的 3D 预览。** 默认 3D 主舞台在暂停或被对话框遮挡时保留画面，记录灵感时继续采集操作。截图、回放和试玩使用游戏原有画质。指向编辑器控件、编辑或写入模板时，绘制缓慢的视图也可以短暂让出资源，正在进行的游戏输入优先。自定义水面反射等离屏绘制可在 `game.app.view?.paused` 为真时跳过额外绘制，继续运行游戏逻辑。已有工程保留自己的代码。显式帧回调、历史对照、草稿和导出的游戏沿用原来的绘制策略。
 
@@ -375,7 +373,7 @@ Wing 1.4.1 为 12 款离线模板内置白鹭引擎 7.3.1 和配套类型声明�
 
 使用此功能需要在电脑上安装 Git 并设置提交姓名和邮箱。请只在可信仓库中使用，Git 会执行仓库钩子并沿用本机签名配置。若同一文件中只有部分修改已暂存，请先在 Git 中处理。也可运行 `npx --no-install egret-wing git save --project ./my-game` 保存版本，或运行 `npx --no-install egret-wing git history --project ./my-game` 查看历史。把示例路径换成个人游戏目录。命令行读取磁盘文件，请先保存编辑器草稿。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-1.4.1-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.4.1 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.1) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.0)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.5.0-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.5.0 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.0) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.4.1)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
@@ -400,7 +398,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-1.4.1-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-1.5.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。
@@ -416,6 +414,22 @@ esbuild 0.25.12 和 robust-predicates 3.0.3 也是运行时依赖。每个游戏
 TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2d`、`@egret/3d` 导入引擎类型，类型检查依据的是引擎自己的声明。每个接口错误都带有稳定的 `code`。详见 [TypeScript 项目](./docs/ARCHITECTURE.zh-CN.md#4-typescript-项目) 和 [错误码](./docs/ARCHITECTURE.zh-CN.md#5-错误码)。
 
 更多工程架构细节、接口说明与跨端打包指引请参阅 [中文架构说明](./docs/ARCHITECTURE.zh-CN.md)。
+
+### 本机联调与发布配置
+
+Windows 完整安装包包含本机对局程序。从旧版热更新或通过 npm 安装的用户，可连接已有服务，或按下文从源码构建。
+
+桌面版默认向 egret.com 发送项目创建和导出事件，包括由设备信息生成的持久标识和系统版本。启动前设置环境变量 `EGRET_WING_TELEMETRY=0` 可关闭。详见[统计说明](./docs/TELEMETRY_SERVER.zh-CN.md)。
+
+1. 在「新建」里描述一款联机游戏，或勾选「联机游戏 · EGS」。如果只想在同一台设备上轮流玩，可以取消勾选。直接创建和分步创作都会记住选择，并在创作时准备本机服务。单机项目不会触发安装。
+2. 打开「更多 → 联机服务」。Wing 先检查本机 8787 端口，也可以用 `EGS_LOCAL_PORT` 指定端口。只有 `/healthz` 和 `/v1/socket` 的 WebSocket 握手都通过，才提示连通。外部进程由原程序管理。健康检查中的 1 是协议版本，不能据此推断程序版本或玩家是否已入座。点击「检查更新」可以比对已识别的程序版本与 npm 正式版。请在对局结束后确认更新。
+3. 新构建的 Windows 安装包自带 EGS 0.6.0。找不到可用程序时，Wing 下载 `@egret/egs` 兼容的 0.6.x 正式版，校验 SHA-512 并复用同一提交的本机编译缓存。从源码首次构建需要 Rust 1.100.0、Cargo、链接器和依赖访问权限。构建安装包时可以用 `WING_EGS_ARCHIVE` 指定官方 CLI 归档。要调试自己的规则工程，启动 Wing 前用 `EGS_BIN` 和 `EGS_PROJECT` 分别指定程序和可信工程的绝对路径。
+4. 点「双人试玩」，打开两位玩家和旁观者的窗口，由玩家一开局。内置抢答示例用于验证连接和比分同步。自创游戏还要实现自己的规则、玩家入座和画面更新。不要分享或提交本机邀请链接。关闭面板后仍可继续玩，停止房间或退出 Wing 时释放本机服务。
+5. 在「发布与测试」点击「设置联机服务」。已有项目也可从上架信息里启用 EGS。填写公开的 HTTPS 对局域名和大厅地址，确认换票接口 `/v1/session` 和通信接口 `/v1/socket`。浏览器对局应通过游戏同源的网关连接。面板检查地址格式，实际部署、证书和平台白名单仍需单独核验。未配置时不能导出 HTML、源码包和小游戏。Wing 的 RSDK 原生导出和离线应用暂不支持这套联机配置。启用 EGS 的项目会在打包前收到提示。密钥只留在服务端。
+
+导出后，游戏通过 `wing.egs.lobbyUrl`、`wing.egs.sessionUrl` 和 `wing.egs.socketUrl` 读取地址。接入时参考[客户端入座流程](../GameServer/docs/agent-workflow.zh-CN.md)和[大厅示例](../GameServer/examples/lobby/README.zh-CN.md)。本机创作默认不连正式服。导出客户端不会自动部署大厅或服务器。
+
+若要启用十个 [EGS Agent 联调工具](../GameServer/docs/agent-workflow.zh-CN.md)，从完整源码仓库启动 `egret-wing-mcp`，用 `EGS_BIN` 和 `EGS_WORKSPACE` 分别指定可信 EGS 程序与已存在的私有工作目录，两者都使用真实绝对路径。这组可选工具通过 stdio 独立接入。
 
 ### 关于 Wing 与正式发布
 

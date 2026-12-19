@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Setup")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing 安装向导")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
-[assembly: AssemblyInformationalVersion("1.4.1")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyInformationalVersion("1.5.0")]
 
 namespace EgretWingInstaller
 {
@@ -528,7 +528,25 @@ namespace EgretWingInstaller
         private static void Activate(string stage, string target, string backup)
         {
             if (backup != null) Directory.Move(target, backup);
-            try { Directory.Move(stage, target); }
+            try
+            {
+                // A short-lived handle on a freshly unpacked file can prevent the
+                // directory rename. Retry only this move, never replace a new target.
+                for (int attempt = 0; ; attempt++)
+                {
+                    try { Directory.Move(stage, target); break; }
+                    catch (IOException error)
+                    {
+                        int code = error.HResult & 0xffff;
+                        if (attempt >= 6 || (code != 5 && code != 32 && code != 33) ||
+                            !Directory.Exists(stage) || Directory.Exists(target) || File.Exists(target))
+                            throw;
+                        Thread.Sleep(40 << Math.Min(attempt, 3));
+                        CheckParents(stage);
+                        CheckParents(target);
+                    }
+                }
+            }
             catch
             {
                 if (backup != null)

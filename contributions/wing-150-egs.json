@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/egs-install.mjs",
+      "criticalComment": true,
+      "originRole": "First-party Egret Wing compatible server acquisition, integrity verification and Windows installer staging. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/egs-local.mjs",
+      "criticalComment": true,
+      "originRole": "First-party Egret Wing loopback discovery, process ownership, connection checks and invitations. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/egs-release.mjs",
+      "criticalComment": true,
+      "originRole": "First-party Egret Wing public multiplayer endpoint validation and export selection. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/src/EgsPanel.tsx",
+      "criticalComment": true,
+      "originRole": "First-party Egret Wing multiplayer service controls and creation intent detection. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/src/egs-panel.css",
+      "originRole": "First-party Egret Wing workbench styles for multiplayer service and release settings. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/egs-local.test.mjs",
+      "criticalComment": true,
+      "originRole": "First-party Egret Wing local service discovery, cancellation and release configuration tests. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}

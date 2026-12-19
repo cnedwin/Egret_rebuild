@@ -39,6 +39,7 @@ async function openWing(
     templates = [],
     games = ['catch-the-moon'],
     viewport,
+    egs,
     deferStage = false,
     prepare
   } = {}
@@ -56,7 +57,7 @@ async function openWing(
     fs.cpSync(path.join(fixtureGames, game), path.join(gamesRoot, game), { recursive: true });
   }
   prepare?.(home);
-  const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true, egs });
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   t.after(async () => {
     await browser.close();
@@ -811,4 +812,81 @@ test('opening a project plays nothing; the stage check asked for leaves no save;
 
   await page.getByTestId('scene-pill-chart').click();
   assert.equal(await page.evaluate(() => document.activeElement?.dataset?.testid), 'main-stage-iframe');
+});
+
+test('multiplayer creation starts EGS and refuses public delivery until the endpoints are saved', {
+  skip: skip || (!process.env.WING_TEST_EGS_BIN && 'Set WING_TEST_EGS_BIN to a trusted EGS 0.6 binary')
+}, async t => {
+  const { page, app } = await openWing(t, {
+    egs: {
+      env: {
+        ...process.env,
+        EGS_BIN: process.env.WING_TEST_EGS_BIN,
+        EGS_LOCAL_PORT: '',
+        EGS_PROJECT: path.resolve(wingDir, '../GameServer')
+      },
+      lookup: async () => ({ version: '0.6.0' })
+    }
+  });
+  const by = id => page.getByTestId(id);
+  const noHeader = await page.request.post(app.url + '/api/egs/start');
+  assert.equal(noHeader.status(), 403);
+  await by('open-new-spark').click();
+  const idea = by('new-spark-textarea');
+  await idea.fill('同屏双人离线小游戏');
+  assert.equal(await by('spark-egs').isChecked(), false);
+  await idea.fill('一场双人联机抢答游戏。先抢到问题的人回答。');
+  assert.equal(await by('spark-egs').isChecked(), true);
+  await by('spark-egs').uncheck();
+  assert.equal(await by('spark-egs').isChecked(), false);
+  await by('spark-egs').check();
+  const [created] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/spark-create')),
+    by('new-spark-submit').click()
+  ]);
+  assert.ok(created.ok());
+  const { project } = await created.json();
+  await by('open-more-menu').click();
+  await by('open-egs').click();
+  const dialog = page.locator('.egs-panel');
+  await dialog.getByText('本地服务已连通', { exact: true }).waitFor();
+  await dialog.getByText('双人试玩', { exact: true }).click();
+  const take = async (name, seat) => {
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), dialog.getByRole('link', { name }).click()]);
+    await tab.locator('body[data-state="ready"][data-seat="' + seat + '"]').waitFor();
+    return tab;
+  };
+  const p1 = await take(/玩家一/, 'p1');
+  const p2 = await take(/玩家二/, 'p2');
+  const observer = await take(/旁观/, 'spectator');
+  await p1.locator('#start').click();
+  await observer.locator('body[data-phase="playing"]').waitFor();
+  await p2.locator('#buzz').click();
+  await p2.locator('[data-choice="0"]:enabled').waitFor();
+  const sum = (await p2.locator('#question').textContent()).match(/\d+/g).reduce((t, n) => t + Number(n), 0);
+  const correct = (await p2.locator('[data-choice] span').allTextContents()).indexOf(String(sum));
+  assert.ok(correct >= 0);
+  await p2.locator('[data-choice="' + correct + '"]').click();
+  await observer.waitForFunction(() => /2 号\s*玩家\s*1\b/.test(document.body.innerText));
+  await Promise.all([p1, p2, observer].map(tab => tab.close()));
+  await dialog.getByText('停止本机房间').click();
+  await dialog.getByText('未连接', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await by('open-publish-modal').click();
+  await by('egs-publish-status').getByRole('button').click();
+  assert.ok(await by('release-egs-enabled').isDisabled());
+  const url = app.url + '/api/projects/' + project.id + '/export/playable.html';
+  assert.equal((await page.request.get(url)).status(), 422);
+  await by('release-egs-gateway').fill('https://play.example.com');
+  assert.equal(await by('release-egs-lobby').inputValue(), 'https://play.example.com/lobby');
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/release') && r.request().method() === 'PUT'),
+    by('btn-save-release').click()
+  ]);
+  assert.ok(saved.ok());
+  const ok = await page.request.get(url);
+  assert.ok(ok.ok());
+  const html = await ok.text();
+  assert.ok(html.includes('wss://play.example.com/v1/socket'));
+  assert.ok(!html.includes('#ticket=p1.'));
 });

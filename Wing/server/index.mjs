@@ -96,6 +96,7 @@ import { mobileSettings } from './mobile-project.mjs';
 import { iosInputs, iosPlugins, nativeExportIssue } from './rsdk-project.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { downloadProject, finishDownload, withFrozenProject } from './workspace/freeze.mjs';
+import { createEgsService } from './egs-local.mjs';
 import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
@@ -250,6 +251,7 @@ export async function createWingServer(options = {}) {
   const isDefaultGamesRoot = path.resolve(gamesRoot) === path.resolve(path.join(ROOT_DIR, 'games'));
   const protectTemplates = options.protectTemplates ?? isDefaultGamesRoot;
   const homeDir = options.homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const egs = createEgsService({ root: path.join(homeDir, 'egs'), ...options.egs });
   const isDesktopSession = Boolean(options.isDesktopShell ?? process.env.EGRET_WING_DESKTOP_SHELL === '1');
   const mobileDesktop = isDesktopSession
     ? desktopMobile({
@@ -984,6 +986,39 @@ export async function createWingServer(options = {}) {
           lanUrl: lanPreview?.url ?? null,
           mcpEndpoint: `http://127.0.0.1:${actualPort}/mcp`
         });
+        return;
+      }
+
+      if (pathname.startsWith('/api/egs/')) {
+        // Keep process control and private invitations off the game and LAN origins.
+        if (req.headers['x-wing-egs'] !== '1') {
+          sendJson(res, 403, { error: '请从 Wing 本机工作台操作' });
+          return;
+        }
+        const action = pathname.slice('/api/egs/'.length);
+        if (action === 'status' && req.method === 'GET') {
+          sendJson(res, 200, egs.status());
+          return;
+        }
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: '需要 POST 请求' });
+          return;
+        }
+        if (action === 'inspect') {
+          sendJson(res, 200, await egs.inspect());
+        } else if (action === 'start' || action === 'update') {
+          const origin = 'http://127.0.0.1:' + server.address().port;
+          void egs.start(action === 'update', origin);
+          sendJson(res, 202, egs.status());
+        } else if (action === 'stop') {
+          sendJson(res, 200, await egs.stop());
+        } else if (action === 'check') {
+          sendJson(res, 200, await egs.check());
+        } else if (action === 'play') {
+          const links = await egs.invitations().catch(() => undefined);
+          if (links) sendJson(res, 200, { links });
+          else sendJson(res, 409, { error: '双人试玩房间不可用，请重新连接本地服务。' });
+        } else sendJson(res, 404, { error: '未知联机服务操作' });
         return;
       }
 
@@ -3480,7 +3515,7 @@ export async function createWingServer(options = {}) {
       for (const client of wss.clients) client.terminate();
       await new Promise(r => wss.close(r));
       await new Promise(r => server.close(r));
-      await Promise.all([localPreview.close(), lanPreview?.close(), gitRoutes.dispose()]);
+      await Promise.all([localPreview.close(), lanPreview?.close(), gitRoutes.dispose(), egs.stop()]);
     }
   };
   return appHandle;
