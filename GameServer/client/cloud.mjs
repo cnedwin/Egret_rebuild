@@ -453,6 +453,7 @@ export function createGameCloud(options, bindApple) {
             || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
         // Older services can omit the layout. Preserve their summary projection.
         const layout = room.room && settings.room(room.room) ? { ...room.room } : undefined;
+        if (!fits(room.seat, layout)) throw new EgretError('INVALID_CLOUD_RESPONSE');
         seen.set(room.roomId, { seat: room.seat, layout });
         return { roomId: room.roomId, seat: room.seat, status: room.status };
       });

@@ -40,7 +40,8 @@ test('login keeps legacy summaries only and rejects IDs containing the private s
   let reply;
   const cloud = createGameCloud({ url, request: async () => ok(reply) });
   t.after(() => cloud.dispose());
-  for (reply of [{ ...login, playerId: 'user_' + session },
+  for (reply of [{ ...login, rooms: [{ ...host, seat: 'p16', room }] },
+    { ...login, playerId: 'user_' + session },
     { ...login, rooms: [{ ...host, roomId: 'room_' + session }] }]) {
     await assert.rejects(cloud.login(credential), invalid);
   }

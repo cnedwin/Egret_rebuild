@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/tests/rooms.test.mjs",
+      "originRole": "First-party Egret Game Server room admission, cancellation, result and session compatibility tests. Independently authored with AI assistance. Apache-2.0."
+    }
+  ]
+}
