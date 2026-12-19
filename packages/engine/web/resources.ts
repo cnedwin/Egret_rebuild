@@ -68,7 +68,7 @@ export interface ManifestContentLoader extends ContentLoader {
 export interface ManifestContentLoaderOptions extends ManifestByteSourceOptions {
   /**
    * The transcoder of the manifest's KTX2 images, which the loader borrows and never closes, and the block formats of
-   * the Host that draws them, best given as `() => host.compressedPageFormats`: a function is called as each image is
+   * the Host that draws them, best given as `() => host.compressedPageFormats ?? []`: a function is called as each image is
    * decoded, a list read then. A manifest with KTX2 images is refused without it when the loader is made, with
    * `CONTENT_KTX2_TRANSCODER_REQUIRED`.
    */

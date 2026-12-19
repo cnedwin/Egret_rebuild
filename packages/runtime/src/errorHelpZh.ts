@@ -367,7 +367,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   KTX2_TRANSCODER_REQUIRED:
     '加载了 KTX2 图片，却没有提供转码器。请给游戏或 play 传 ktx2 选项：自己托管的 basis_transcoder.js 和 .wasm 的地址 { transcoderUrl, wasmUrl }，或者 { transcoder }；直接用 decodeBrowserImage 或图片纹理提供者时，传 ktx2: { transcoder, formats }。',
   CONTENT_KTX2_TRANSCODER_REQUIRED:
-    '资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats。',
+    '资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats ?? []。',
   SPINE_PAGE_PROFILE_FAILED:
     'Spine 图集的某一页不是内容构建产出的、不超过 8 MiB 的 PNG 图片。Spine 按像素读取页面，所以页面要用 PNG 导入器 egret.png 构建，不能是 KTX2。是哪个骨骼，见 cause。',
   SHARED_MATERIAL_UNSUPPORTED: '该材质不能用于这个对象：为区域创建的网格按区域采样，不能按页采样。',

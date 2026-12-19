@@ -225,7 +225,7 @@ export interface BrowserGame {
   readonly host: {
     getStatus(): { readonly pendingFrames: number };
     whenIdle(): Promise<void>;
-    readonly compressedPageFormats: readonly CompressedImageFormat2D[];
+    readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
   };
   /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
   readonly staticLayers?: BrowserGameStaticLayers;
@@ -1022,7 +1022,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     const textures = createGameTextures(
         engine,
         scope,
-        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats }
+        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] }
       ),
       leasePixels = textures.leasePixels;
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the

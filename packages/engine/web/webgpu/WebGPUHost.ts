@@ -326,7 +326,7 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
    * device is lost or being replaced, and once it is stopped or closed. A frame with a compressed page in a format
    * not listed is refused with `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
    */
-  readonly compressedPageFormats: readonly CompressedImageFormat2D[];
+  readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
 }
 type Ticket = ReturnType<typeof deferred<WebGPUReadback | SharedWebGPUReadback>> & { bound: boolean };
 /** Preallocated ownership until a returned target is registered or destroyed. */

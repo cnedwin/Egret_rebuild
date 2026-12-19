@@ -374,7 +374,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | Code | Meaning |
 | --- | --- |
 | `CONTENT_ENGINE_INVALID` | The engine given to content loading is not valid. |
-| `CONTENT_KTX2_TRANSCODER_REQUIRED` | The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats. |
+| `CONTENT_KTX2_TRANSCODER_REQUIRED` | The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats ?? []. |
 | `CONTENT_MANIFEST_INVALID` | The manifest given to content loading is not valid. |
 | `CONTENT_METADATA_LIMIT` | The metadata limit of content loading was passed. |
 | `CONTENT_PROVIDERS_INVALID` | The providers given to content loading is not valid. |

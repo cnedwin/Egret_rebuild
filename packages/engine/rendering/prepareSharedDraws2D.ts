@@ -605,7 +605,9 @@ function prepareSharedGeometry(
     }
     pageBytes = add(
       pageBytes,
-      pageLevels[index] === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, pageLevels[index]!),
+      pageLevels[index] === 1
+        ? image.byteLength
+        : sharedPageChainBytes2D(image.width, image.height, pageLevels[index]!),
       pageLimit
     );
   }

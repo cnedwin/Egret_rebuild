@@ -17,7 +17,7 @@ engine: 7844d5a5c656185f75306e660b81fcc5b117f8aa
 
 `decodeKtx2Image2D(bytes, { transcoder, formats }, signal)` takes `Ktx2ImageOptions2D` and gives a `Ktx2Image2D`: `image` is a `CompressedImageData2D` padded to whole blocks, or straight RGBA when `formats` is empty, and `width` and `height` are the picture's, to show through a texture view. `inspectKtx2Image2D` gives a `Ktx2ImageInfo2D` without transcoding.
 
-Give as `formats` the Host's list when each picture loads: `SharedWebGL2Host.compressedPageFormats`, `SharedLayerWebGL2Host.compressedPageFormats` or `SharedWebGPUHost.compressedPageFormats`, empty while the Host is not active. A frame drawing a format its Host does not list, or a compressed page under `mipmapFilter: 'linear'`, is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
+Give as `formats` the Host's list when each picture loads: `SharedWebGL2Host.compressedPageFormats`, `SharedLayerWebGL2Host.compressedPageFormats` or `SharedWebGPUHost.compressedPageFormats`, empty while the Host is not active. Use `[]` when a custom Host omits this optional capability. A frame drawing a format its Host does not list, or a compressed page under `mipmapFilter: 'linear'`, is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED` or `WEBGPU_FRAME_PROFILE_UNSUPPORTED`.
 
 `texture.compressedImageData` holds the blocks; `texture.imageData` throws `TEXTURE_IMAGE_COMPRESSED`. A custom Host reads `SharedPage2D.compressedSource` first, tests `isCompressedImageData2D(page.compressedSource)` and reads blocks with `copyCompressedImageData2DBlocks`. `createCompressedImageData2D` makes one from a `CompressedImageData2DInput` of a `CompressedImageFormat2D`. `premultiplyImageData2D` gives the page bytes of a straight picture, which the content build encodes.
 
@@ -25,4 +25,4 @@ World3D: `Ktx2Options3D.colorSpace` of `parseKtx23D` or `loadTexture3D` reaches 
 
 **Replay.** With a device listing no format, `decodeKtx2Image2D` gives RGBA; aborting `signal` while a Worker waits rejects with its reason.
 
-`@egret/engine/web/ktx2` 提供 `play` 内部用的转码步骤：Worker 转码器、主线程转码器、解码与检查。`formats` 取自己 Host 的 `compressedPageFormats`，在每张图加载时读取；Host 未就绪时为空，此时得到 RGBA。压缩纹理没有 `imageData`，块数据在 `compressedImageData`。自定义 Host 要先用 `isCompressedImageData2D` 判断页面。World3D 可用 `colorSpace` 指定纹理的色彩空间。
+`@egret/engine/web/ktx2` 提供 `play` 内部用的转码步骤：Worker 转码器、主线程转码器、解码与检查。`formats` 取自己 Host 的 `compressedPageFormats`，在每张图加载时读取；Host 未就绪时为空，此时得到 RGBA。压缩纹理没有 `imageData`，块数据在 `compressedImageData`。自定义 Host 缺少格式列表时按 `[]` 处理。读像素前先检查 `SharedPage2D.compressedSource`。World3D 可用 `colorSpace` 指定纹理的色彩空间。

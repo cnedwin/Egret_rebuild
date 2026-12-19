@@ -65,7 +65,7 @@ export interface Ktx2TextureOptions2D {
   readonly transcoder: Ktx2Transcoder2D;
   /**
    * The block formats of the Host that draws the textures, as its `compressedPageFormats` lists them, or a function
-   * that gives them: `() => host.compressedPageFormats`. A function is called once for each picture, as it is decoded,
+   * that gives them: `() => host.compressedPageFormats ?? []`. A function is called once for each picture, as it is decoded,
    * so pictures follow the Host through a lost and restored context or device. A picture is transcoded to the first
    * of ASTC 4x4, BC7 and ETC2 RGBA8 listed, or to RGBA when none is.
    */

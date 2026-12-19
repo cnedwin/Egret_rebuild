@@ -374,7 +374,7 @@
 | 错误码 | 含义 |
 | --- | --- |
 | `CONTENT_ENGINE_INVALID` | 交给内容加载的 `engine` 无效。 |
-| `CONTENT_KTX2_TRANSCODER_REQUIRED` | 资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats。 |
+| `CONTENT_KTX2_TRANSCODER_REQUIRED` | 资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats ?? []。 |
 | `CONTENT_MANIFEST_INVALID` | 交给内容加载的 `manifest` 无效。 |
 | `CONTENT_METADATA_LIMIT` | 超出了内容加载的 `metadata` 上限。 |
 | `CONTENT_PROVIDERS_INVALID` | 交给内容加载的 `providers` 无效。 |

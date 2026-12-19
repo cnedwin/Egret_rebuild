@@ -225,7 +225,7 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
    * A frame with a compressed page of another format is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED`. Frozen;
    * empty while the host is not active, and after it closes.
    */
-  readonly compressedPageFormats: readonly CompressedImageFormat2D[];
+  readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;

@@ -426,7 +426,7 @@ const WRITTEN: Readonly<Record<string, string>> = {
   KTX2_TRANSCODER_REQUIRED:
     'A KTX2 picture was loaded without a transcoder. Give the game or play the ktx2 option, { transcoderUrl, wasmUrl } of the hosted basis_transcoder.js and .wasm or { transcoder }, or give decodeBrowserImage and the image texture provider ktx2: { transcoder, formats }.',
   CONTENT_KTX2_TRANSCODER_REQUIRED:
-    'The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats.',
+    'The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats ?? [].',
   SPINE_PAGE_PROFILE_FAILED:
     'A page of a Spine atlas is not a PNG image of the content build of at most 8 MiB. Spine reads its pages as pixels: build them with the PNG importer, egret.png, not as KTX2. The skeleton is named in cause.',
   SHARED_MATERIAL_UNSUPPORTED:

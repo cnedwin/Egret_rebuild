@@ -80,3 +80,10 @@ staticTexture.release();
 game.textureFromStaticGraphics(staticRoot,{width:8});
 // @ts-expect-error an arbitrary object is not a display node
 game.textureFromStaticGraphics({}, {width:8,height:8});
+
+// A 7.3 Host or typed test double need not implement compressed page support.
+type LegacyCompatible<T> = Omit<T, 'compressedPageFormats'> extends T ? true : false;
+const legacyGameHost: LegacyCompatible<BrowserGame['host']> = true;
+const legacyGLHost: LegacyCompatible<import('@egret/engine/webgl2').SharedWebGL2Host> = true;
+const legacyGPUHost: LegacyCompatible<import('@egret/engine/webgpu').SharedWebGPUHost> = true;
+void legacyGameHost; void legacyGLHost; void legacyGPUHost;

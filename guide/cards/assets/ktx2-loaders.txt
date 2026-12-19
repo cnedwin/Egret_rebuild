@@ -20,7 +20,7 @@ import { createBrowserImageTextureProvider } from '@egret/engine/web/kit';
 import { createManifestContentLoader } from '@egret/engine/web/resources';
 
 const transcoder = createBasisWorkerTranscoder2D({ transcoderUrl, wasmUrl });
-const ktx2 = { transcoder, formats: () => host.compressedPageFormats };
+const ktx2 = { transcoder, formats: () => host.compressedPageFormats ?? [] };
 const pictures = createBrowserImageTextureProvider({ readBytes, ktx2 });
 const loader = createManifestContentLoader(engine, manifest, { ...sourceOptions, ktx2 });
 // When the game ends: the loaders never close what they borrow.
@@ -34,4 +34,4 @@ transcoder.close();
 
 **Replay.** Load a built manifest with one KTX2 picture without `ktx2`, then with `formats: []`, then with `['astc-4x4']`: the first is refused at once, the second gives a texture whose `compressedImageData` is null, the third gives blocks.
 
-不经过 `play` 或 `createBrowserGame` 时，加载器借用转码器，并通过 `Ktx2TextureOptions2D`（`{ transcoder, formats }`）得知 Host 能采样的块格式；`formats` 最好传函数 `() => host.compressedPageFormats`，每次解码时调用。kit 的 `BrowserImageOptions.ktx2`、`BrowserImageTextureProviderOptions.ktx2` 和资源清单的 `ManifestContentLoaderOptions` 都接受它。清单里有 KTX2 图片却没给 `ktx2`，创建加载器时就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。加载器不会关闭借来的转码器，要在它们之后自己关闭。
+不经过 `play` 或 `createBrowserGame` 时，加载器借用转码器，并通过 `Ktx2TextureOptions2D`（`{ transcoder, formats }`）得知 Host 能采样的块格式；`formats` 最好传函数 `() => host.compressedPageFormats ?? []`，每次解码时调用。kit 的 `BrowserImageOptions.ktx2`、`BrowserImageTextureProviderOptions.ktx2` 和资源清单的 `ManifestContentLoaderOptions` 都接受它。清单里有 KTX2 图片却没给 `ktx2`，创建加载器时就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。加载器不会关闭借来的转码器，要在它们之后自己关闭。
