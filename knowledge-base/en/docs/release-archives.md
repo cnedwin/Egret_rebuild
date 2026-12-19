@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/release-archives.md)
 
 Egret Engine [7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) fixes shadows cast by the World3D transform gizmo. The public API is unchanged from 7.3.0.
 
-The links below pin the editable starter, browser files and modular archives to 7.3.1. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.4.1/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
+The links below pin the editable starter, browser files and modular archives to 7.3.1. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.5.0/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
 When using the Bones mirror, set only `@cnedwin:registry=https://npm.pkg.github.com` in your npm configuration. Keep the public registry for `@egret/engine`. For the standalone player, install `@egret/bones` from public npm.
 
@@ -25,7 +25,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 Built from [bf18c6c9b](https://github.com/cnedwin/Egret_rebuild/commit/bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8). All 19 handles for translation, rotation and scaling now stay out of shadow passes. Selecting an object no longer leaves the control’s shadow on the ground. The [release installer check](https://github.com/cnedwin/Egret_rebuild/pull/897) waits until npm serves each archive before testing a clean install.
 
-Wing 1.4.1, RSDK 1.1.1 and the EGS 0.6.0 sample client use 7.3.1. Migrate 1.3.1 selects it for new conversions and preserves the engine recorded by an earlier conversion. For current migration instructions, use the skill shipped with Migrate 1.3.1. The earlier Engine 7.3.1 guide describes Migrate 1.3.0.
+Wing 1.5.0, RSDK 1.1.1 and the EGS 0.6.0 sample client use 7.3.1. Migrate 1.3.1 selects it for new conversions and preserves the engine recorded by an earlier conversion. For current migration instructions, use the skill shipped with Migrate 1.3.1. The earlier Engine 7.3.1 guide describes Migrate 1.3.0.
 
 ## What's new in 7.3.0
 

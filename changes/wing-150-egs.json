@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Egret Wing 1.5.0 brings local multiplayer into the workbench",
+    "body": "Create a multiplayer project, check a local EGS connection and open a two-player quiz with a spectator. The full Windows installer includes EGS 0.6.0. Web and mini-game exports require public addresses for the lobby, session exchange and live connection. Hosting the game server remains a separate step."
+  },
+  "zh": {
+    "title": "Egret Wing 1.5.0 支持在工作台中调试联机游戏",
+    "body": "创建联机项目后，可检查本机 EGS 连接，打开两个玩家窗口和旁观席试玩抢答。Windows 完整安装包内置 EGS 0.6.0。导出网页或小游戏前须配置公开大厅、换票和实时通信地址。正式服务器仍需单独部署。"
+  }
+}

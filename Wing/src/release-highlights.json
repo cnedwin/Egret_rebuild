@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.5.0",
+    "points": [
+      {
+        "en": "Start a multiplayer project and let Wing find a local Egret Game Server. The Windows installer includes EGS 0.6.0.",
+        "zh": "创建联机项目时，Wing 会查找本机服务。Windows 安装包自带 EGS 0.6.0。"
+      },
+      {
+        "en": "Open Multiplayer Service under More to check connectivity, look for updates and try a two-player quiz with a spectator.",
+        "zh": "在「更多 → 联机服务」检查连接和更新，打开两个玩家窗口和旁观窗口试玩抢答。"
+      },
+      {
+        "en": "Set public lobby, session and WebSocket endpoints before export. Wing keeps local playtest invitations out of the game.",
+        "zh": "导出前配置公开大厅地址、换票和实时通信接口。本机试玩邀请不会写入游戏的联机配置。"
+      },
+      {
+        "en": "Desktop builds report project creation and export events. Set EGRET_WING_TELEMETRY=0 before launch to opt out.",
+        "zh": "桌面版提供创建与导出事件统计。启动前设置 EGRET_WING_TELEMETRY=0 可关闭。"
+      }
+    ]
+  },
+  {
     "version": "1.4.1",
     "points": [
       {
@@ -76,31 +97,6 @@
       {
         "en": "Compare a flagged pose side by side. Keep local corrections in a separate action and preserve the original artwork, events and motion.",
         "zh": "并排查看问题帧和修复效果。局部改动另存为动作副本，保留原画、事件和原动作。"
-      }
-    ]
-  },
-  {
-    "version": "1.3.0",
-    "points": [
-      {
-        "en": "Describe a game in a sentence. Check the first choice, its visible response and the next move in the plan for your new project.",
-        "zh": "用一句话描述游戏，在新工程的策划案里检查玩家的第一步、画面回应和接下来的选择。"
-      },
-      {
-        "en": "Compare earlier and current playtest shots in visual review. Wing flags mismatched views so a camera change is easier to spot.",
-        "zh": "视觉评审可以对照前后两次试玩画面。机位或采样帧对不上时，评审会标明差异。"
-      },
-      {
-        "en": "Read six different opponents on the ice. Parry the opening sweep, check your reach and step in for a counterattack.",
-        "zh": "《冰下还声》的六位守关者各有起手动作。格开横扫，看清距离再上前反击。"
-      },
-      {
-        "en": "Follow the riverbank through a drift in Kitewake. On WebGL2, a low-detail start can gain resolution without switching effects mid-race.",
-        "zh": "《霞渡放鸢》沿河岸漂移。WebGL2 低档起跑时，自动提高分辨率也能避免途中突然开启后期特效。"
-      },
-      {
-        "en": "Check the marked dishes before serving duplicate orders. Watch the market light up with the first three sales and return to the same stall.",
-        "zh": "《灯湾夜市》有多份同款菜时，出餐前就能看清要交哪一份。头三单逐一点亮船、塔和桥，重开还能回到原来的摊位。"
       }
     ]
   }
