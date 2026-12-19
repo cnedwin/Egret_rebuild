@@ -159,11 +159,13 @@ function textureOptions(options: TextureLoadOptions3D): TextureOptions3D {
 export async function loadTexture3D(url: string, options: TextureLoadOptions3D = {}): Promise<Texture3D> {
   const bytes = await fetchBytes(url, options);
   if (isKtx23D(bytes)) {
-    // KTX2 rows are stored top-down and cannot be flipped once block-compressed.
+    // KTX2 rows are stored top-down and cannot be flipped once block-compressed. A colour space the caller chose
+    // reaches the transcoder, which picks a format the device samples in it.
     const parsed = await decodeStep(options, () =>
       parseKtx23D(bytes, {
         ...(options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {}),
-        ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge })
+        ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge }),
+        ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace })
       })
     );
     checkActive(options);

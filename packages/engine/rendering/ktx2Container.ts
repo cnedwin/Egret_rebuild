@@ -68,7 +68,7 @@ export interface Ktx2Container {
   readonly levels: Uint8Array[];
   /** The size each level unpacks to, as the level index states it. */
   readonly unpackedSizes: readonly number[];
-  /** Absent when the file has no basic descriptor block. */
+  /** Absent when the file has no basic descriptor block, or when the caller did not ask for it. */
   readonly dataFormat: Ktx2DataFormat | undefined;
 }
 
@@ -104,9 +104,16 @@ function readDataFormat(bytes: Uint8Array, view: DataView, offset: number, lengt
 
 /**
  * The header, level index and data format of a file holding one 2D texture (`faces` 1) or one cube map (`faces` 6),
- * at most `maxEdge` pixels on a side and `maxLevels` levels.
+ * at most `maxEdge` pixels on a side and `maxLevels` levels. With `descriptor` false the data format descriptor is
+ * neither read nor checked, for a reader that takes the format from the header alone.
  */
-export function readKtx2Container(bytes: Uint8Array, faces: 1 | 6, maxEdge: number, maxLevels: number): Ktx2Container {
+export function readKtx2Container(
+  bytes: Uint8Array,
+  faces: 1 | 6,
+  maxEdge: number,
+  maxLevels: number,
+  descriptor = true
+): Ktx2Container {
   if (!isKtx2File(bytes)) fail('identifier', 'identifier');
   if (bytes.byteLength < 80) fail('header', 'header');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -138,7 +145,9 @@ export function readKtx2Container(bytes: Uint8Array, faces: 1 | 6, maxEdge: numb
     levels.push(bytes.subarray(offset, offset + length));
     unpackedSizes.push(Number(view.getBigUint64(base + 16, true)));
   }
-  const dataFormat = readDataFormat(bytes, view, view.getUint32(48, true), view.getUint32(52, true));
+  const dataFormat = descriptor
+    ? readDataFormat(bytes, view, view.getUint32(48, true), view.getUint32(52, true))
+    : undefined;
   return { vkFormat, typeSize, width, height, faces, levelCount, supercompression, levels, unpackedSizes, dataFormat };
 }
 
@@ -155,21 +164,22 @@ export const KTX2_PAGE_MAX_BYTES_2D = 8388608;
 
 /**
  * Checks that a file is a 2D page as the Egret content build writes it: one UASTC LDR 4 x 4 image of the Basis
- * Universal payload (vkFormat 0), sRGB, one level, no layers, depth or faces, stored as it is or in Zstandard, its
- * sides multiples of 4 within the 2D image limits, and colours premultiplied by alpha when it stores alpha. Nothing
- * is guessed: a file that differs in any of these is refused with reason `profile`.
+ * Universal payload (vkFormat 0), sRGB, one level, no layers, depth or faces, stored as it is or in Zstandard, within
+ * the 2D image limits, and colours premultiplied by alpha when it stores alpha. Nothing is guessed: a file that
+ * differs in any of these is refused with reason `profile`. The sides may be any size: the blocks cover the picture
+ * rounded up to whole blocks, and those rounded sides must fit `maxPixels` too, as a compressed image holds them.
+ * The returned size is the picture's own.
  */
 export function readKtx2Page2D(bytes: Uint8Array, maxEdge: number, maxPixels: number): Ktx2Page2D {
   if (bytes.byteLength > KTX2_PAGE_MAX_BYTES_2D) fail('profile', 'file is larger than 8 MiB');
   const container = readKtx2Container(bytes, 1, maxEdge, 1);
   const { width, height, dataFormat } = container;
-  if (width * height > maxPixels) fail('size', 'size');
+  if (width * height > maxPixels || Math.ceil(width / 4) * Math.ceil(height / 4) * 16 > maxPixels) fail('size', 'size');
   if (container.vkFormat !== 0 || container.typeSize !== 1)
     fail('profile', 'not a Basis Universal payload (vkFormat ' + container.vkFormat + ')');
   if (container.supercompression !== 0 && container.supercompression !== 2)
     fail('profile', 'supercompression ' + container.supercompression + ' is not none or Zstandard');
   if (container.levelCount !== 1) fail('profile', 'more than one level');
-  if (width % 4 !== 0 || height % 4 !== 0) fail('profile', 'sides are not multiples of 4');
   if (dataFormat === undefined) fail('descriptor', 'no data format descriptor');
   if (dataFormat.colorModel !== KTX2_COLOR_MODEL_UASTC)
     fail('profile', 'colour model ' + dataFormat.colorModel + ' is not UASTC');
