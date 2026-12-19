@@ -74,7 +74,7 @@ function installedCli() {
 export function desktopMobile(options) {
   const cli = installedCli();
   let last;
-  const { env, homeDir } = options;
+  const { env, homeDir, onComplete } = options;
   return {
     get busy() {
       return last?.state === 'running';
@@ -99,7 +99,12 @@ export function desktopMobile(options) {
       const out = path.join(folder, target + '-' + Date.now());
       const job = (last = { project, target, format, runtime, state: 'running' });
       buildMobile(input, { target, format, runtime, out, env, confirm: confirmMobile }).then(
-        result => Object.assign(job, { state: 'complete', result }),
+        result => {
+          Object.assign(job, { state: 'complete', result });
+          try {
+            onComplete?.({ project, target, format, runtime, result });
+          } catch {}
+        },
         error => Object.assign(job, { state: 'failed', error: error.message, diagnostics: error.diagnostics })
       );
       return job;
