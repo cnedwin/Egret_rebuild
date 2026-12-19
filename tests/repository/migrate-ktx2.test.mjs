@@ -187,13 +187,17 @@ test('MK02 --write writes each KTX2 beside its PNG, changes the loading addresse
   }
 });
 
-test('MK03 --remove-png takes away a moved PNG that no page names, and a quality limit keeps a picture as PNG', async () => {
+test('MK03 the tool deletes no PNG: it marks a moved PNG that no page names, and a quality limit keeps a picture as PNG', async () => {
   const game = makeGame();
   try {
     const encode = async input => ({ ...(await encoder([])(input)), psnr: input.width === 10 ? 20 : 41 });
-    const report = await migrateKtx2(game, { write: true, removePng: true, encode, vendor: () => {} });
-    assert.equal(fs.existsSync(path.join(game, 'assets/hero.png')), false);
-    assert.equal(fs.existsSync(path.join(game, 'assets/page.png')), true, 'the page still shows it');
+    const report = await migrateKtx2(game, { write: true, encode, vendor: () => {} });
+    const named = file => report.pictures.find(picture => picture.path === file);
+    assert.equal(fs.existsSync(path.join(game, 'assets/hero.png')), true, 'the tool deletes nothing of the game');
+    assert.equal(named('assets/hero.png').pngLeftover, true);
+    assert.match(describeMigration(report).join('\n'), /assets\/hero\.png .*\[PNG then named by nothing\]/);
+    assert.equal(fs.existsSync(path.join(game, 'assets/page.png')), true);
+    assert.equal(named('assets/page.png').pngLeftover, false, 'the page still shows it');
     const odd = report.pictures.find(picture => picture.path === 'assets/odd.png');
     assert.equal(odd.status, 'keep');
     assert.equal(odd.reasons[0].reason, 'quality');

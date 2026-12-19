@@ -3,7 +3,7 @@
 // keeps in a quarter of the memory of the same picture as PNG. The tool reads the game, decides picture by picture and,
 // by default, only prints what it would do; `--write` does it.
 //
-//   node tools/migrate-ktx2.mjs <game folder> [--write] [--min-psnr <dB>] [--remove-png] [--convert-manual]
+//   node tools/migrate-ktx2.mjs <game folder> [--write] [--min-psnr <dB>] [--convert-manual]
 //                               [--skip <path>]... [--json <file>]
 //
 // With --write:
@@ -19,7 +19,8 @@
 //    brings the Basis Universal transcoder to vendor/basis/.
 // What it cannot do by itself is listed with its file and line: addresses built at run time, pictures named in data
 // files, a call given an options variable instead of an object, a material that asks for mipmaps.
-// `--remove-png` deletes each moved PNG that no page or style sheet names. `--convert-manual` also writes the .ktx2
+// The tool deletes nothing of the game's: each moved PNG that no page or style sheet names is marked in the report,
+// for its owner to delete once the moved game is checked. `--convert-manual` also writes the .ktx2
 // file of a picture whose addresses are left to be changed by hand.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -575,6 +576,9 @@ export async function migrateKtx2(gameFolder, options = {}) {
   }
 
   const moving = pictures.filter(picture => picture.status === 'move');
+  // A moved PNG that no page or style sheet names is named by nothing once its addresses change. The tool deletes
+  // nothing of the game's: it marks the PNG for its owner.
+  for (const picture of moving) picture.pngLeftover = !picture.references.some(reference => reference.kind === 'page');
   const writing = pictures.filter(
     picture => picture.status === 'move' || (options.convertManual === true && picture.status === 'manual')
   );
@@ -618,12 +622,6 @@ export async function migrateKtx2(gameFolder, options = {}) {
       }
       if (text !== original) fs.writeFileSync(full, text);
     }
-    if (options.removePng === true)
-      for (const picture of moving)
-        if (!picture.references.some(reference => reference.kind === 'page')) {
-          fs.rmSync(path.join(game, picture.path));
-          picture.removed = true;
-        }
     if (copy) {
       const entries = copy.entries.includes(KTX2_ENTRY) ? copy.entries : [...copy.entries, KTX2_ENTRY];
       await (options.vendor ?? defaultVendor)(game, entries, copy.agentKit);
@@ -671,6 +669,12 @@ export function describeMigration(report) {
     lines.push(
       `Moving files: ${kib(t.pngBytes)} PNG -> ${kib(t.ktx2Bytes)} KTX2; texture memory ${kib(t.memoryBefore)} -> ${kib(t.memoryAfter)}.`
     );
+  const leftover = report.pictures.filter(picture => picture.pngLeftover).length;
+  if (leftover)
+    lines.push(
+      `${leftover} moved PNG file${leftover === 1 ? ' is' : 's are'} then named by nothing. The tool deletes none: ` +
+        'delete them once the moved game is checked.'
+    );
   const groups = [
     ['move', 'Move'],
     ['manual', 'Change by hand'],
@@ -692,7 +696,7 @@ export function describeMigration(report) {
         .map(reason => REASONS[reason.reason] + (reason.detail ? ` (${reason.detail})` : ''))
         .join('; ');
       lines.push(
-        `  ${picture.path} ${size}${measured}${why ? ' - ' + why : ''}${picture.removed ? ' [PNG removed]' : ''}`
+        `  ${picture.path} ${size}${measured}${why ? ' - ' + why : ''}${picture.pngLeftover ? ' [PNG then named by nothing]' : ''}`
       );
       if (status === 'manual')
         for (const reference of picture.references.filter(
@@ -735,7 +739,6 @@ function parseArguments(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--write') options.write = true;
-    else if (arg === '--remove-png') options.removePng = true;
     else if (arg === '--convert-manual') options.convertManual = true;
     else if (arg === '--min-psnr') options.minPsnr = Number(argv[++i]);
     else if (arg === '--skip') options.skip.push(argv[++i]);
@@ -750,7 +753,7 @@ function parseArguments(argv) {
 }
 
 const USAGE =
-  'node tools/migrate-ktx2.mjs <game folder> [--write] [--min-psnr <dB>] [--remove-png] [--convert-manual] ' +
+  'node tools/migrate-ktx2.mjs <game folder> [--write] [--min-psnr <dB>] [--convert-manual] ' +
   '[--skip <path>]... [--json <file>]';
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -107,7 +107,7 @@ Without `--write` it prints what it would do and writes nothing. For each PNG it
 - **Change by hand.** An address is built at run time, kept in a list, or named in a data file. The tool names the file and line. `--convert-manual` writes the KTX2 file for such a picture as well.
 - **Stay PNG.** A Spine atlas or a font names it, a World3D loader reads it, only pages and style sheets name it, its name says it is a font or pixel art, it is larger than the limits, the encoded file falls below the quality limit, or no address of it was found.
 
-With `--write` it also adds the `ktx2` option to the object given to `play`, `createBrowserGame`, `play3d` or `play3dAttached`, and refreshes the engine copy from this checkout with the entries it had and `@egret/engine/web/ktx2`. The PNG files stay unless `--remove-png` is given, which removes each moved PNG that no page or style sheet names. `--skip <path>` keeps a picture as PNG, and `--json <file>` writes the whole report.
+With `--write` it also adds the `ktx2` option to the object given to `play`, `createBrowserGame`, `play3d` or `play3dAttached`, and refreshes the engine copy from this checkout with the entries it had and `@egret/engine/web/ktx2`. The tool deletes nothing of the game's: the PNG files stay, and the report marks each moved PNG that no page or style sheet names, to delete once the moved game is checked. `--skip <path>` keeps a picture as PNG, and `--json <file>` writes the whole report.
 
 The refresh brings the engine of this checkout. When the copy was made before 7.3.0 the tool says so: read `node vendor/egret.mjs guide changed-in-7-3` and check the screen stack after the refresh. Run the game's own checks and look at the moved pictures before publishing.
 

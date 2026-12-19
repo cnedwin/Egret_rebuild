@@ -107,7 +107,7 @@ node tools/migrate-ktx2.mjs ../MyGame --write
 - **手动修改。** 地址在运行时拼接、存在列表里，或写在数据文件中。工具会指出文件和行号。`--convert-manual` 也会为这类图片写出 KTX2 文件。
 - **保留 PNG。** Spine 图集或字体引用了它、World3D 加载器读取它、只有页面和样式表引用它、文件名表明它是字体或像素画、尺寸超出限制、编码后画质低于阈值，或者没有找到它的地址。
 
-加上 `--write` 时，工具还会给传给 `play`、`createBrowserGame`、`play3d` 或 `play3dAttached` 的对象加上 `ktx2` 选项，并用当前检出的引擎刷新引擎副本，保留原有入口并加上 `@egret/engine/web/ktx2`。PNG 文件默认保留；加上 `--remove-png` 时，删除每张已迁移且没有页面或样式表引用的 PNG。`--skip <路径>` 让某张图保留 PNG，`--json <文件>` 写出完整报告。
+加上 `--write` 时，工具还会给传给 `play`、`createBrowserGame`、`play3d` 或 `play3dAttached` 的对象加上 `ktx2` 选项，并用当前检出的引擎刷新引擎副本，保留原有入口并加上 `@egret/engine/web/ktx2`。工具不删除游戏里的任何文件：PNG 文件都保留，报告会标出每张已迁移且没有页面或样式表引用的 PNG，检查过迁移后的游戏再自行删除。`--skip <路径>` 让某张图保留 PNG，`--json <文件>` 写出完整报告。
 
 刷新带来的是当前检出的引擎。如果副本是在 7.3.0 之前生成的，工具会提示：刷新后阅读 `node vendor/egret.mjs guide changed-in-7-3`，并检查界面栈。发布之前，请运行游戏自己的检查，并查看迁移后的图片。
 
