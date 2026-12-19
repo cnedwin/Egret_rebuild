@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -39,6 +39,51 @@ async function subscribe(t, lobby, session) {
   await until(() => frames.length);
   return { ws, frames };
 }
+
+// No credential is sent during an upgrade. Only the first frame can prove identity.
+function upgrade(address, origin) {
+  return new Promise((resolve, reject) => {
+    const req = request(address.replace('ws:', 'http:'), { headers: {
+      Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13',
+      'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: origin,
+    } });
+    req.once('response', res => { res.resume(); resolve(res.statusCode); });
+    req.once('upgrade', (res, peer) => { peer.destroy(); resolve(res.statusCode); });
+    req.once('error', reject);
+    req.end();
+  });
+}
+
+test('live admission separates pending handshakes from signed-in players', options, async t => {
+  const { start, a, b } = await fixture(t);
+  const lobby = await start(undefined, undefined, undefined, { limit: 4, origin: 'https://game.example:8443' });
+  const alice = (await lobby.post(a, 'login', {})).session;
+  const bob = (await lobby.post(b, 'login', {})).session;
+  const existing = await subscribe(t, lobby, bob);
+  assert.deepEqual(existing.frames, ['ready']);
+  const waiting = socket(t, lobby.liveURL);
+  await once(waiting, 'open');
+  const closed = once(waiting, 'close');
+  // Reject the wrong origin even when the pending quota is already full.
+  assert.equal(await upgrade(lobby.liveURL, 'https://game.example'), 403);
+  assert.equal(await upgrade(lobby.liveURL, 'https://game.example:8443'), 429);
+  await lobby.post(alice, 'friendRequest', { playerId: 'b' });
+  await until(() => existing.frames.includes('changed'));
+  await closed;
+  const next = await subscribe(t, lobby, alice);
+  assert.deepEqual(next.frames, ['ready']);
+  const full = [existing, next, await subscribe(t, lobby, alice), await subscribe(t, lobby, bob)];
+  assert.equal(await upgrade(lobby.liveURL, 'https://game.example:8443'), 429);
+  await Promise.all(full.map(({ ws }) => {
+    const done = once(ws, 'close');
+    ws.close();
+    return done;
+  }));
+  // All four authenticated slots and the pending slot must be usable again.
+  for (const session of [alice, bob, alice, bob]) {
+    assert.deepEqual((await subscribe(t, lobby, session)).frames, ['ready']);
+  }
+});
 
 test('a delayed authentication frame closes the transport without revoking a valid login',options,async t=>{
   const {start,a} = await fixture(t);
@@ -190,7 +235,7 @@ test('browser watches a shared inbox and loses its subscription on remote sessio
   { timeout:30000, skip:options.skip || !process.env.EGS_BROWSER }, async t => {
     const { chromium } = await import('../../Wing/node_modules/playwright-core/index.mjs');
     const { start, a, b, project } = await fixture(t,true);
-    const left = await start(), right = await start();
+    const left = await start();
     const { session } = await left.post(a,'login',{});
     const browser = await chromium.launch({ executablePath:process.env.EGS_BROWSER, headless:true });
     try {
@@ -214,7 +259,9 @@ test('browser watches a shared inbox and loses its subscription on remote sessio
       site.listen(0,'127.0.0.1');
       await once(site,'listening');
       t.after(()=>{site.close(); site.closeAllConnections();});
-      await page.goto('http://127.0.0.1:'+site.address().port);
+      const origin = 'http://127.0.0.1:' + site.address().port;
+      const right = await start(undefined, undefined, undefined, { origin });
+      await page.goto(origin);
       await page.evaluate(async ({ url, b, liveURL })=>{
         const { createGameCloud } = await import('/cloud.mjs');
         const cloud = createGameCloud({url,

@@ -200,7 +200,9 @@ impl Process {
                 "--max-old-space-size=64",
                 "--disallow-code-generation-from-strings",
             ])
-            .arg(format!("--allow-fs-read={}", dir.canonicalize()?.display()))
+            // Node resolves this against the child's private rules directory.
+            // Windows verbatim paths from canonicalize() fail Node's permission check.
+            .arg("--allow-fs-read=.")
             .arg("worker.mjs")
             .kill_on_drop(true)
             .stdin(Stdio::piped())
@@ -239,6 +241,36 @@ mod tests {
 
     fn stock() -> Result<Rules> {
         Rules::load(Path::new(env!("CARGO_MANIFEST_DIR")))
+    }
+
+    #[tokio::test]
+    async fn worker_can_import_its_rules_but_cannot_read_siblings() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path().join("rules worker");
+        std::fs::create_dir(&dir)?;
+        std::fs::write(root.path().join("private.txt"), "outside")?;
+        std::fs::write(dir.join("rule.ts"), "export const value: number = 7;")?;
+        std::fs::write(
+            dir.join("worker.mjs"),
+            r#"
+            import { value } from './rule.ts';
+            import { readFileSync } from 'node:fs';
+            process.stdin.once('data', () => {
+                try {
+                    readFileSync('../private.txt');
+                    console.log('null');
+                } catch (error) {
+                    console.log(JSON.stringify([value, error.code]));
+                }
+            });
+        "#,
+        )?;
+        let reply = Process::spawn(&dir)?.request(b"{}".to_vec()).await?;
+        ensure!(
+            reply == json!([7, "ERR_ACCESS_DENIED"]),
+            "Unexpected rule read scope"
+        );
+        Ok(())
     }
 
     #[tokio::test]
