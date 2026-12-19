@@ -29,10 +29,12 @@ export async function fixture(t, shared = false) {
   const a = proof(), phone = proof(), b = proof();
   const identities = [{ playerId: 'a', credential: a, deviceCredentials: [phone] }, { playerId: 'b', credential: b }];
   const namespace = randomUUID();
-  async function start(game = namespace, excludedPlayer, providers) {
+  async function start(game = namespace, excludedPlayer, providers, live = {}) {
     const child = spawn(lobby, [], { stdio: ['ignore', 'pipe', 'inherit'], env: {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: egs.admin,
       EGS_PORT: new URL(egs.url).port, EGS_LOBBY_IDENTITIES: JSON.stringify(identities.filter(row => row.playerId !== excludedPlayer)),
+      ...(live.origin ? { EGS_LOBBY_LIVE_ORIGIN: live.origin } : {}),
+      ...(live.limit ? { EGS_LOBBY_MAX_STREAMS: String(live.limit) } : {}),
       ...(providers ? { EGS_LOBBY_PROVIDERS: JSON.stringify(providers) } : {}),
       EGS_LOBBY_SHARED: shared ? '1' : '0', EGS_LOBBY_DATABASE_URL: database, EGS_LOBBY_NAMESPACE: game
     } });

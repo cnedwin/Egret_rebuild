@@ -689,7 +689,8 @@ pub async fn run() -> Result<()> {
         .context("Lobby bind")?;
     let live = saves
         .as_ref()
-        .map(|s| live::Live::start(s.listener_config(), streams));
+        .map(|s| live::Live::start(s.listener_config(), streams))
+        .transpose()?;
     let app = oauth::routes(
         Router::new()
             .route("/lobby/live", get(live::upgrade))

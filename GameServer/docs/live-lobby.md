@@ -83,6 +83,14 @@ The lobby caps outstanding attempts at 256 per process and runs at most eight pr
 
 A database-backed lobby accepts an optional WebSocket upgrade at `GET /lobby/live`. Put it behind trusted WSS and keep the same origin as the HTTPS lobby. The reverse proxy must support WebSocket upgrades. An RSDK package must allow both HTTPS and redirect-free WSS to that origin. HTTP-only clients can continue polling.
 
+### Live connection policy
+
+A browser must send one valid Origin. By default the lobby compares it with Host, using HTTPS for public sites and HTTP for local development on localhost, 127.0.0.1 or [::1]. For public deployment, pin the public origin or require a trusted WSS proxy to validate Host against the public site and preserve both Host and Origin. If the proxy replaces Host, you must set `EGS_LOBBY_LIVE_ORIGIN=https://game.example.com:8443` to the exact public site, including any non-default port. Use no path or trailing slash. The lobby ignores forwarded host headers. A missing Origin remains compatible with native clients. Set `EGS_LOBBY_LIVE_REQUIRE_ORIGIN=1` only when all clients send Origin. A present but invalid or disallowed origin returns 403 before admission. Every client still authenticates in its first message.
+
+The existing live socket limit includes pending upgrades. Reserve file descriptors for this limit plus HTTP requests, database connections and other open files. At most one quarter of that limit, rounded up and capped at 16, may wait for authentication. At the default 128 this permits 16 pending openings within the 128 slots. With a limit of one, even a pending connection occupies the only slot. A full quota returns 429. A successful login frees the pending slot immediately. A failed opening releases its permits on exit. An opening timeout does not invalidate the HTTP session.
+
+On Windows with Node 26.7.0 and PostgreSQL 16.16, the admission and capacity suites passed all 11 cases, including Chrome over loopback, a held handshake, login rotation across replicas and a 129-socket limit. The Windows rule worker grants read access to its private working directory, and the regression rejects a sibling file. These checks do not cover an external TLS proxy or a physical RSDK client.
+
 Call `watchSocial` on a signed-in `createGameCloud` or `createNativeGameCloud` client. The example assumes a game-provided inbox renderer, a chat refresh function and an error handler.
 
 ~~~js

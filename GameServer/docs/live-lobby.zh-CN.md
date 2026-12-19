@@ -85,6 +85,14 @@ async function signInWithGitHub(cloud) {
 
 已启用数据库的大厅可在 `GET /lobby/live` 升级 WebSocket。通过可信代理提供 WSS，与 HTTPS 大厅使用相同主机和端口。代理需要支持 WebSocket 升级。RSDK 打包时要允许访问该主机的 HTTPS 和禁止重定向的 WSS。仅支持 HTTP 的客户端可以继续轮询。
 
+### 实时连接准入
+
+浏览器须发送唯一有效的 Origin。大厅默认按照 Host 核对站点。公网使用 HTTPS，本地开发的 localhost、127.0.0.1 和 [::1] 使用 HTTP。公网部署必须固定对外来源，或由受信任的 WSS 代理严格核对实际站点的 Host 并保留 Host 和 Origin。代理改写 Host 时，必须设置 `EGS_LOBBY_LIVE_ORIGIN=https://game.example.com:8443`，精确指定对外站点及非默认端口，不带路径和末尾斜杠。大厅忽略转发主机头。默认兼容不发送 Origin 的原生客户端。所有客户端均发送 Origin 时，才启用 `EGS_LOBBY_LIVE_REQUIRE_ORIGIN=1`。来源无效或不匹配时，在分配连接名额前返回 403。所有客户端仍须通过首条消息验证会话。
+
+进程原有的实时连接上限包含待认证连接。除这部分文件描述符外，还要为 HTTP 请求、数据库连接及其他打开的文件留足余量。其中，等待认证的连接最多占四分之一，向上取整且不超过 16。默认 128 个名额中最多 16 个可等待认证。若总上限为 1，等待中的连接也会占用唯一名额。名额不足时返回 429。登录成功立即归还待认证名额，失败的连接退出时归还所占名额。首帧超时不会撤销 HTTP 会话。
+
+Windows、Node 26.7.0 和 PostgreSQL 16.16 下的准入与容量测试通过 11 项，包括 Chrome 本机回环访问、待认证连接、跨副本登录轮换和 129 个连接的上限。Windows 规则进程仅授权读取自己的工作目录，回归测试确认相邻文件不在权限范围内。外部 TLS 代理和 RSDK 真机尚未在这组测试中验证。
+
 在已登录的 `createGameCloud` 或 `createNativeGameCloud` 客户端上调用 `watchSocial`。下例中的收件箱渲染、聊天刷新和错误提示由游戏提供。
 
 ~~~js
