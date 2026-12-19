@@ -28,7 +28,7 @@ npm ls @egret/engine
 node --input-type=module -e 'import { createGameClient } from "@egret/egs-client"; import { createAppleGameCloud } from "@egret/egs-client/cloud-native"; console.log(typeof createGameClient, typeof createAppleGameCloud)'
 ~~~
 
-安装完成后，在同一目录中运行包内的八人示例。命令将创建两个新目录和一份私有录像，复跑时请换用新路径。
+安装完成后，在同一目录中运行包内的八人示例。命令将创建两个新目录和一份私有录像，复跑时请换用新路径。 示例采用公共 npm 路径。使用 GitHub Packages 时，将下面的示例安装命令改为 `node node_modules/@cnedwin/egret-egs/source/GameServer/examples/tiles/install.mjs seed table`，其余命令不变。
 
 ~~~sh
 ./node_modules/.bin/egs new seed --template quest --players 8 --min-players 8
