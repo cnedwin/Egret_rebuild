@@ -25,7 +25,8 @@ test('the CLI source kit carries exact committed sources and does not replace ar
   assert.equal(result.files > 50, true);
   assert.match(result.sha256, /^[0-9a-f]{64}$/);
   assert.equal(result.sha256, createSourceKit(repository, join(dir, 'copy.tar.gz')).sha256);
-  const names = execFileSync('tar', ['-tzf', output], { encoding: 'utf8' }).trim().split('\n');
+  const names = execFileSync('tar', ['-tzf', output], { encoding: 'utf8' })
+    .trim().split(/\r?\n/);
   for (const name of ['GameServer/Cargo.lock', 'GameServer/game.json', 'GameServer/authoring/AGENTS.md',
     'GameServer/client/cloud-native.mjs', 'GameServer/client/cloud-native.d.mts',
     'GameServer/client/cloud.mjs', 'GameServer/client/cloud.d.mts', 'GameServer/examples/lobby/saves.rs',
