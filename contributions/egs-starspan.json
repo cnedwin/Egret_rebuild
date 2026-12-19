@@ -18,9 +18,8 @@
       "originRole": "First-party Egret Game Server Starspan browser controller. Independently authored with AI assistance. Apache-2.0."
     },
     {
-      "criticalComment": true,
       "path": "GameServer/examples/tiles/index.html",
-      "originRole": "First-party Egret Game Server Starspan browser entry. Independently authored with AI assistance. Apache-2.0."
+      "originRole": "First-party Egret Game Server Starspan static HTML entry. The controller lives in main.mjs. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "criticalComment": true,
