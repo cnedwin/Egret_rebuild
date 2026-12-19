@@ -28,6 +28,10 @@
     {
       "path": "tests/rendering/shared-webgpu-compressed.test.mjs",
       "originRole": "First-party public behavior regression of the shared WebGPU Host with compressed 2D pages: the formats it lists, the features it asks a device for, and the texture, layout and bytes it writes, through genuine built SDK captures and test-owned GPU ports; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-page-premultiply.test.mjs",
+      "originRole": "First-party CPU UNIT holding the page bytes of the engine's copySharedPagePixels equal to the public premultiplyImageData2D for every alpha and channel byte and through both engine loops; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [],
