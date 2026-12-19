@@ -120,8 +120,9 @@ node tools/migrate-ktx2.mjs ../MyGame --write
 - 游戏、`play` 和 kit 配合替身页面和替身转码器（`tests/web/ktx2-loading.test.mjs`），以及原生项目帧拒绝压缩页、Spine 加载器拒绝 KTX2 页面。
 - 在无窗口的 Edge 159 中用 Playwright 1.63.0，`shared-webgl2` 和 `shared-webgpu` 两个浏览器门禁在改动后的 Host 上通过。它们的用例绘制的是 RGBA 页面：说明 PNG 路径没有变化，没有检查压缩页。
 - 对游戏仓库里一个 7.x 卡牌游戏的副本空跑迁移，共 41 张 PNG：1 张迁移（768×512，365 KiB 变为 144 KiB，38.0 dB，显存从 1,536 KiB 降到 384 KiB）；5 张需要手动修改，它们的地址由界面在运行时拼出；35 张保留 PNG，因为 Spine 图集引用了它们。
+- 在另一份副本上用 `--write` 迁移后，游戏在无窗口的 Edge 159 中运行：加载了 `tiles.ktx2`、官方转码器和它的 WebAssembly，控制台没有任何输出。WebGL2（`sampling: 'exact'`）下，Host 把 768×512 的页面建成 ASTC 4x4（`0x93B0`），并用 `compressedTexSubImage2D` 写入；屏幕上相同的棋子与 PNG 版相比为 45.0 和 45.6 dB。把游戏的后端改成 WebGPU 后，设备具备三种压缩特性，页面格式是 `astc-4x4-unorm-srgb`。
 
-尚未检查：浏览器 GPU 实际绘制压缩页、浏览器中的 Worker、手机、Safari 和 Firefox。
+尚未检查：浏览器中的 BC7、ETC2 RGBA8 和 RGBA8 回退、手机、Safari 和 Firefox。
 
 ## 尚未完成
 

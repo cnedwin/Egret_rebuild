@@ -120,8 +120,9 @@ On 2026-12-19, on an Apple M4 Pro with Node 26.7.0:
 - Games, `play` and the kit with stand-in pages and transcoders (`tests/web/ktx2-loading.test.mjs`), and the refusals of compressed pages by native project frames and of KTX2 pages by the Spine loader.
 - In headless Edge 159 with Playwright 1.63.0, the `shared-webgl2` and `shared-webgpu` browser gates pass with the changed Hosts. Their cases draw RGBA pages: they show the PNG path unchanged, not compressed pages.
 - A dry run of the migration over a copy of a 7.x card game of the games repository with 41 PNG pictures: one moves (768 by 512, 365 KiB to 144 KiB, 38.0 dB, GPU memory 1,536 KiB to 384 KiB); five are to change by hand, their addresses built at run time by the UI; 35 stay PNG, named by a Spine atlas.
+- With `--write` on another copy, the migrated game ran in headless Edge 159: it loaded `tiles.ktx2`, the official transcoder and its WebAssembly, and wrote nothing to the console. On WebGL2 (`sampling: 'exact'`) the Host made the 768 by 512 page ASTC 4x4 (`0x93B0`) and wrote it with `compressedTexSubImage2D`; the same pieces on screen came out at 45.0 and 45.6 dB against the PNG game. With the game's backend changed to WebGPU, the device had the three compression features and the page was `astc-4x4-unorm-srgb`.
 
-Not checked: compressed pages drawn by a browser's GPU, the Worker in a browser, phones, Safari and Firefox.
+Not checked: BC7, ETC2 RGBA8 and the RGBA8 fallback in a browser, phones, Safari and Firefox.
 
 ## Open
 
