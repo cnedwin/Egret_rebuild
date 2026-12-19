@@ -18,6 +18,10 @@ const data = new Set([
   'GameServer/deploy/compose.yaml', 'GameServer/Cargo.lock', 'GameServer/Cargo.toml',
   'GameServer/compute/Cargo.lock', 'GameServer/compute/Cargo.toml', 'GameServer/game.json',
   'GameServer/native/network-profile.json', 'GameServer/native/project.json',
+  // Admit the playable example by exact name. Recordings and local projects stay private.
+  'GameServer/examples/tiles/check-turn.mjs', 'GameServer/examples/tiles/index.html',
+  'GameServer/examples/tiles/install.mjs', 'GameServer/examples/tiles/main.mjs',
+  'GameServer/examples/tiles/quest.ts', 'GameServer/examples/tiles/style.css',
   'GameServer/deploy/recovery.json', 'GameServer/deploy/recovery-m3.json',
   'GameServer/deploy/recovery-current.json', 'GameServer/deploy/recovery-precheck.json'
 ]);

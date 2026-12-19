@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -117,6 +118,21 @@ test('Quest diagnostics only return the suggested total and leave the design unc
   }
 });
 
+async function openPreview(t, project, ...flags) {
+  const preview = spawn(process.execPath, [...script, '--project', project, 'preview', '--stdio', ...flags], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const closed = once(preview, 'close');
+  t.after(async () => { if (!preview.killed && preview.exitCode === null) preview.kill(); await closed; });
+  const lines = createInterface({ input: preview.stdout });
+  const message = await Promise.race([once(lines, 'line'), closed.then(() => { throw new Error('Wing exited too early'); })]);
+  assert.ok(!/ticket|#p1=/i.test(message[0]));
+  const { url } = JSON.parse(message[0]);
+  assert.equal(new URL(url).hash, '');
+  const landing = await fetch(url);
+  assert.equal(landing.status, 200);
+  assert.ok(!/ticket|p1\.|本机录制/.test(await landing.text()));
+  return { url, async stop() { preview.stdin.end(); await closed; } };
+}
+
 test('the checkout CLI creates, checks, compares, previews and exports a copy without a Wing daemon', { timeout: 30000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'egs-cli-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
@@ -130,14 +146,35 @@ test('the checkout CLI creates, checks, compares, previews and exports a copy wi
   assert.equal((await command(...args, 'compare', record)).hash, result.replay.hash);
   assert.equal((await command(...args, 'build', '--output', join(temp, 'export'))).buildHash, result.buildHash);
 
-  const preview = spawn(process.execPath, [...script, ...args, 'preview', '--stdio'], { stdio: ['pipe', 'pipe', 'inherit'] });
-  const closed = once(preview, 'close');
-  t.after(async () => { if (!preview.killed && preview.exitCode === null) preview.kill(); await closed; });
-  const lines = createInterface({ input: preview.stdout });
-  const message = await Promise.race([once(lines, 'line'), closed.then(() => { throw new Error('Wing exited too early'); })]);
-  const { url } = JSON.parse(message[0]);
-  assert.equal((await fetch(url)).status, 200);
-  preview.stdin.end();
-  await closed;
-  await assert.rejects(fetch(url));
+  const preview = await openPreview(t, copy);
+  await preview.stop();
+  await assert.rejects(fetch(preview.url));
+});
+
+test('Wing CLI --no-hold leaves eight Quest seats to the stage and stops on stdin close', { timeout: 25000 }, async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'egs-cli-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const copy = join(temp, 'party');
+  const command = (...args) => promisify(execFile)(process.execPath, [...script, ...args]);
+  await command('new', copy, '--template', 'quest', '--players', '8');
+  await assert.rejects(command('--project', copy, 'check', '--no-hold'), error => error.code === 1 && !error.stdout);
+  const preview = await openPreview(t, copy, '--no-hold');
+  const origin = new URL(preview.url).origin;
+  // Keep the private redirect fragment out of assertions and diagnostics.
+  const stage = await new Promise((resolve, reject) => {
+    const req = request(new URL('/open', origin), {
+      method: 'POST', headers: { origin, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-User': '?1' }
+    }, response => {
+      response.resume();
+      if (response.statusCode !== 303) reject(new Error('Local activation failed'));
+      else resolve(new URL(response.headers.location).origin);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  const boot = await (await fetch(stage + '/games-live/egs/boot.json')).json();
+  assert.equal(boot.minPlayers, 8);
+  assert.deepEqual(boot.heldSeats, []);
+  await preview.stop();
+  await assert.rejects(fetch(stage));
 });

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md)
 
-Use this checkout adapter to preview multiplayer games on [Wing's live stage](../../Wing/server/play-preview.mjs). The default quiz has two players, two server bots and a spectator. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Launch it from the terminal or enable the [optional Wing MCP tools](../docs/agent-workflow.md). The desktop menu stays unchanged.
+Use this checkout adapter to preview multiplayer games on [Wing's live stage](../../Wing/server/play-preview.mjs). The default quiz has two players, two server bots and a spectator. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Start with `node GameServer/wing/egs-wing.mjs --project <copy> preview` or use `wing_egs_preview` in the [optional Wing MCP tools](../docs/agent-workflow.md). [Try Starspan with eight seats](#try-the-eight-seat-starspan-example-in-wing). The desktop menu stays unchanged.
 
 ## Play a project copy
 
@@ -20,9 +20,9 @@ node "$adapter" new "$workdir/quiz" --template buzzer
 node "$adapter" --project "$workdir/quiz" preview --check --record-dir "$workdir/records"
 ~~~
 
-Open the returned `url` locally. Wait until both player panes are connected. The first player starts the game. Press Space or **抢答** to buzz, then choose A–D. The first player to reach the target wins. For the second example use `--template dribble` with a fresh destination. Hold the arrows or WASD to steer the ball to the gold flag. Both players' inputs count.
+Open the returned `url` locally within two minutes and click **Open preview**. Wait until both player panes are connected. The first player starts the game. Press Space or **抢答** to buzz, then choose A–D. The first player to reach the target wins. For the second example use `--template dribble` with a fresh destination. Hold the arrows or WASD to steer the ball to the gold flag. Both players' inputs count.
 
-**Treat the preview URL as a credential.** The fragment contains all short-lived development invitations. Each page removes the fragment from its own history entry. Use the terminal link to open the page again. Keep the startup JSON, raw recordings and private paths out of public reports. Stop both loopback services with Ctrl+C. A launcher can pass `--stdio` and close stdin to stop them. The adapter uses the in-memory host with fresh tickets. Deployment secrets and database settings stay outside the preview.
+**Keep the launch page private.** The CLI and MCP return a one-use local link without tickets. Clicking the button opens the stage with short-lived invitations. Each page clears its fragment. Restart the preview for another link. Keep startup JSON, raw recordings and private paths out of public reports. Stop the local services with Ctrl+C. A launcher can pass `--stdio` and close stdin to stop them. The adapter uses the in-memory host with fresh tickets. Deployment secrets and database settings stay outside the preview.
 
 ## Check model settings before creating a project
 
@@ -55,7 +55,7 @@ node "$adapter" --project "$workdir/party" preview --check
 - `--min-players` sets the start threshold from 2 to the seat count. The default requires every seat. In the first copy, player 1 can start with 10 players connected. The host assigns bots to vacant seats at the start.
 - `--teams 2` requires an even seat count of at least four. Odd seats join team A and even seats join team B. The first team whose combined score reaches the target wins. Personal scores remain visible and each player's answer stays private. The default is individual play (`--teams 0`).
 
-Wing opens player 1, player 2 and the spectator first. Clients without a UI join the remaining seats so you can start immediately. Start as player 1, select player 12 under **其他玩家视角**, buzz, then switch away and back to answer. Each seat opens a pane only on first selection and stays connected while hidden. Use **1、2 号和观众** to return to the initial panes. To try the team match, stop the preview and run `node "$adapter" --project "$workdir/teams" preview --check`.
+Wing opens player 1, player 2 and the spectator first. By default, clients without a UI join the remaining seats so you can start immediately. Start as player 1, select player 12 under **其他玩家视角**, buzz, then switch away and back to answer. Each seat opens a pane only on first selection and stays connected while hidden. Use **1、2 号和观众** to return to the initial panes. To try the team match, stop the preview and run `node "$adapter" --project "$workdir/teams" preview --check`.
 
 For Wing MCP, pass `playerCount`, `minPlayers` and `teamCount` directly to `wing_egs_create`, for example `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`. To change the room, pass `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}` to `wing_egs_plan`. Use the same flat fields in `patch` for `wing_egs_fork` and supply the returned `sourceId` and a fresh `newProjectId`.
 
@@ -101,6 +101,24 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 `new` also accepts `--description <text>` in place of `--template`. This selects a supported template and settings. Build with `--features model-http` and configure `EGS_AUTHOR_URL`, `EGS_AUTHOR_MODEL` and, when needed, `EGS_AUTHOR_KEY` only to use the optional authoring service. With this configuration the description is sent to that service. Keep credentials out of prompts.
 
 `check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and connect every playable seat and a spectator to the new deployment, including a reconnect. The `sessions` summary verifies a fresh connection to the same match. The check rejects known private field names even in nested projections and verifies that the spectator has no actions. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
+
+## Try the eight-seat Starspan example in Wing
+
+Stop the previous preview. Run these commands from the repository root with the variables above. The [installer](../examples/tiles/install.mjs) reads a fresh eight-seat Quest copy and writes a separate project. Keep the original template and the installed rules separate.
+
+~~~sh
+node "$adapter" new "$workdir/seed" --template quest --players 8 --min-players 8
+node GameServer/examples/tiles/install.mjs "$workdir/seed" "$workdir/tiles"
+node "$adapter" --project "$workdir/tiles" preview --check --no-hold
+~~~
+
+1. Click **打开联机舞台 · Open preview**. The initial panes show p1, p2 and a read-only spectator. With `--no-hold`, p3–p8 show **未代持** (open). The stage shows six missing local seats. Start as p1 to see the server reject the attempt with `NEED_PLAYERS`. The spectator does not count.
+2. Select p8 under **其他玩家视角**. Its label changes to **已切换至舞台** (opened on stage). Return to **1、2 号和观众**. Hidden panes stay connected. Open p3–p7 in turn, wait for each to connect, then return to p1 to start. The stage counts local panes and holders. Only the server knows which players are connected.
+3. Stop with Ctrl+C. Repeat without `--no-hold` to let local clients hold p3–p8 by default (**本地代持**). Opening a seat replaces its holder. The separate `--check` session always connects all seats and closes before the preview opens.
+
+For Wing MCP, put the trusted copy under `EGS_WORKSPACE` and register its directory name in `EGS_PROJECTS` at startup. Use `wing_egs_inspect` and `wing_egs_check`, then call `wing_egs_preview` with `{"projectId":"tiles","holdSeats":false}`. Omit the boolean for default holding. Open `launchUrl` locally and stop with `wing_egs_stop` using the returned `sessionId`. The preview tool cannot choose a player or send a game command. Only run projects you trust locally. Keep external rules out of shared hosts.
+
+In this copy, `inspect.turnActionV1` declares `place` in place of `choose`. Wing checks both identifiers and the integer range against the v1 restrictions and `publicContract.actions`. It sends one legal move from the current seat's `view.choices`, for example `{"type":"place","payload":{"cell":0}}` if cell 0 is offered. Only the active seat, including a bot-controlled seat, receives choices. The host determines identity, turn and permissions. The 16 moves give each player two turns. Standard Quest keeps `choose`.
 
 ## Create a turn-based Quest
 
@@ -256,6 +274,14 @@ node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
+~~~
+
+To check the Wing changes separately, run the adapter tests, the two ordinary Quest browser cases, then the Starspan browser case that rebuilds a standalone deployment.
+
+~~~sh
+node --test --test-concurrency=1 --test-name-pattern 'v1 identifiers|external eight-seat|Wing CLI --no-hold|leave extra seats|headless seats|without holders' GameServer/wing/tests/check.test.mjs GameServer/wing/tests/cli.test.mjs GameServer/wing/tests/mcp.test.mjs GameServer/wing/tests/multi-stage.test.mjs
+node --test --test-name-pattern 'Wing shows eight Quest' GameServer/wing/tests/browser.mjs
+node --test --test-name-pattern 'eight-seat placement game' GameServer/wing/tests/browser.mjs
 ~~~
 
 The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all four templates on local services, including the three Egret canvases, reconnection and focus switching. The 12-player quiz checks switching away from player 12 during a buzz, returning to answer and keeping the choice private from the spectator. The three-player quest verifies that a move keeps its original index when an earlier choice is unavailable. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.

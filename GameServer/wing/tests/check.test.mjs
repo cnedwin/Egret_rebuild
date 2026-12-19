@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,8 +10,8 @@ import { canonicalTextBytes } from '../../../tools/lib/file-identity.mjs';
 import { readHealthRecord } from '../../../Wing/server/game-health.mjs';
 import { createGameClient } from '../../client/index.mjs';
 import { binary } from '../../tests/support.mjs';
-import { startLocalGame } from '../preview.mjs';
-import { checkWingProject, runEgs, verifyPublicBuild } from '../health.mjs';
+import { localEnvironment, startLocalGame } from '../preview.mjs';
+import { checkWingProject, questTurnAction, runEgs, verifyPublicBuild } from '../health.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -58,6 +59,66 @@ for (const key of ['lastChoice', 'grant', 'state', 'ticket']) test('Wing rejects
   writeFileSync(path, canonicalTextBytes(broken));
   await assert.rejects(checkWingProject(copy), /private field/);
   assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
+});
+
+test('Quest validates both v1 identifiers, limits and public authority before using a turn action', () => {
+  const declaration = { name: 'place', field: 'cell', minimum: 0, maximum: 15, counter: 'round', tickMs: 100 };
+  const report = changes => {
+    const turnActionV1 = { ...declaration, ...changes };
+    const { name, field, minimum, maximum } = turnActionV1;
+    return {
+      game: 'quest', config: { playerCount: 8, fullRounds: true }, turnActionV1,
+      publicContract: { actions: {
+        start: { seat: 'p1', minPlayers: 8, maxLag: 0, payload: {} },
+        [name]: { seat: 'turn', maxLag: 0, choicesFrom: 'view.choices[].choice',
+          payload: { [field]: { type: 'integer', minimum, maximum } } }
+      } }
+    };
+  };
+  assert.equal(questTurnAction({ game: 'quest', publicContract: { actions: { choose: {} } } }), undefined);
+  assert.deepEqual(questTurnAction(report()), declaration);
+  const alternate = report({ name: 'x', field: 'a'.repeat(24), minimum: 40, maximum: 63 });
+  alternate.config.fullRounds = false;
+  assert.deepEqual(questTurnAction(alternate), alternate.turnActionV1);
+  const invalid = value => assert.throws(() => questTurnAction(value), { message: 'Invalid Quest turn action' });
+  for (const key of ['name', 'field']) {
+    for (const value of ['', 'a'.repeat(25), 'A', 'a1', 'p_1', 'x\n', 1, null, 'constructor', 'prototype',
+      'join', 'system', 'control', 'bot', 'init', 'tick', 'start', 'move', 'choose', 'light', 'answer',
+      'buzz', 'seat', 'type', 'payload', 'round']) invalid(report({ [key]: value }));
+  }
+  for (const changes of [
+    { minimum: -1 }, { minimum: 15 }, { maximum: 64 }, { maximum: 2.5 }, { minimum: '0' },
+    { counter: 'tick' }, { tickMs: 101 }, { role: 'p2' }
+  ]) invalid(report(changes));
+  invalid({ game: 'quest', publicContract: report().publicContract });
+  invalid({ ...report(), game: 'buzzer' });
+  invalid({ ...report(), turnActionV1: null });
+  invalid({ ...report(), config: { playerCount: 8 } });
+  invalid({ ...report(), config: { playerCount: 8, fullRounds: true, minPlayers: null } });
+  for (const change of [
+    actions => { actions.choose = {}; },
+    actions => { actions.start.seat = 'p2'; },
+    actions => { actions.place.seat = 'p1'; },
+    actions => { actions.place.payload.seat = {}; },
+    actions => { actions.place.payload.cell.maximum = 16; }
+  ]) {
+    const info = report();
+    change(info.publicContract.actions);
+    invalid(info);
+  }
+});
+
+test('Wing checks the external eight-seat Quest place action in an isolated deployment', { timeout: 30000 }, async t => {
+  const seed = await fork(t, 'quest', '--players', '8', '--min-players', '8');
+  const project = join(seed.dir, 'tiles');
+  execFileSync(process.execPath, [join(root, 'examples/tiles/install.mjs'), seed.project, project],
+    { env: localEnvironment(), stdio: 'pipe' });
+  const report = await checkWingProject({ binary, project });
+  assert.deepEqual(report.sessions, { players: 8, spectators: 1, newConnection: true, sameMatch: true });
+  assert.equal(report.simulation.steps, 18);
+  assert.equal(report.replay.steps, report.simulation.steps);
+  assert.deepEqual(report.turnBudget.perSeat, Array(8).fill(2));
+  assert.ok(!/ticket|lastChoices|seed|strategy|\.egs|#p1=/i.test(JSON.stringify(report)));
 });
 
 test('Quest checks the deployed budget across live seats and keeps unmarked copies unchanged', { timeout: 30000 }, async t => {

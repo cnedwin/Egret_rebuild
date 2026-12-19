@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { recordBuild } from '../../Wing/server/game-health.mjs';
 import { fingerprintFile, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { createGameClient, RoomEvent } from '../client/index.mjs';
@@ -133,13 +133,59 @@ function hasPrivateField({ seat, view }) {
   return false;
 }
 
-async function exerciseSessions(options, { config, turnBudget } = {}) {
+// Mirror TurnAction::read in src/games.rs. Never accept a command or a payload from a tool caller.
+const reserved = new Set(['constructor', 'prototype', 'join', 'system', 'control', 'bot', 'init', 'tick',
+  'start', 'move', 'choose', 'light', 'answer', 'buzz', 'seat', 'type', 'payload', 'round']);
+const identifier = value => typeof value === 'string' && /^[a-z]{1,24}$/.test(value) && !reserved.has(value);
+
+export function questTurnAction(inspection) {
+  if (!Object.hasOwn(inspection, 'turnActionV1')) {
+    const actions = inspection.publicContract?.actions;
+    if (inspection.game === 'quest' && actions && Object.keys(actions).some(key => !['start', 'choose'].includes(key))) {
+      throw new Error('Invalid Quest turn action');
+    }
+    return;
+  }
+  const { game, config, publicContract, turnActionV1 } = inspection;
+  const { name, field, minimum, maximum } = turnActionV1 ?? {};
+  const count = config?.playerCount;
+  const minPlayers = config?.minPlayers === undefined ? count : config.minPlayers;
+  if (game !== 'quest' || !Number.isInteger(count) || count < 2 || count > 16
+      || !Number.isInteger(minPlayers) || minPlayers < 2 || minPlayers > count || typeof config.fullRounds !== 'boolean'
+      || !identifier(name) || !identifier(field) || !Number.isInteger(minimum) || !Number.isInteger(maximum)
+      || minimum < 0 || minimum >= maximum || maximum > 63
+      || !isDeepStrictEqual(turnActionV1, { name, field, minimum, maximum, counter: 'round', tickMs: 100 })
+      || !isDeepStrictEqual(publicContract?.actions, {
+        start: { seat: 'p1', minPlayers, maxLag: 0, payload: {} },
+        [name]: { seat: 'turn', maxLag: 0, choicesFrom: 'view.choices[].choice',
+          payload: { [field]: { type: 'integer', minimum, maximum } } }
+      })) throw new Error('Invalid Quest turn action');
+  return turnActionV1;
+}
+
+function validTurnView({ seat, view }, action) {
+  if (view.game !== 'quest' || view.seat !== seat || !['waiting', 'playing', 'finished'].includes(view.phase)
+      || !Number.isSafeInteger(view.round) || view.round < 0 || !Array.isArray(view.choices)) return false;
+  // A bot-controlled seat still needs its own choices to make a move.
+  const active = seat !== 'spectator' && view.phase === 'playing' && view.turn === seat;
+  const start = view.phase === 'waiting' && seat === 'p1';
+  if (!isDeepStrictEqual(view.actions, active ? [action.name] : start ? ['start'] : [])) return false;
+  if (!active) return view.choices.length === 0;
+  const choices = view.choices.map(option => option?.choice);
+  return choices.length > 0 && new Set(choices).size === choices.length
+    && choices.every(value => Number.isInteger(value) && value >= action.minimum && value <= action.maximum);
+}
+
+async function exerciseSessions(options, inspection = {}) {
+  const { config, turnBudget } = inspection;
+  const action = questTurnAction(inspection);
   const host = await startLocalGame(options);
   const { roomId, game, port, tickets } = host.room;
   const client = createGameClient({ url: 'ws://127.0.0.1:' + port + '/v1/socket' });
   try {
     const count = host.room.room?.playerCount ?? 2;
     if (!Number.isInteger(count) || count < 2 || count > 16) throw new Error('Invalid player count');
+    if (action && (game !== 'quest' || config.playerCount !== count)) throw new Error('Unexpected Quest room');
     const seats = [...Array.from({ length: count }, (_, i) => 'p' + (i + 1)), 'spectator'];
     const rooms = await Promise.all(seats.map(seat => client.joinRoom({ roomId, game, ticket: tickets[seat] })));
     const owner = rooms[0], guest = rooms[count - 1], observer = rooms[count];
@@ -151,18 +197,35 @@ async function exerciseSessions(options, { config, turnBudget } = {}) {
     }
     let leaked = false;
     let budgetMismatch = false;
+    let invalidTurn = false;
     function observe(snapshot) {
       leaked ||= hasPrivateField(snapshot);
+      invalidTurn ||= Boolean(action) && !validTurnView(snapshot, action);
       budgetMismatch ||= game === 'quest' && snapshot.view.turnLimit !== expectedLimit;
     }
     for (const room of rooms) {
       observe(room.snapshot);
       room.on(RoomEvent.CHANGE, event => observe(event.payload));
     }
+    if (action && (invalidTurn || leaked || rooms.some((room, i) => room.snapshot.seat !== seats[i]
+        || room.snapshot.view.phase !== 'waiting'))) throw new Error('Invalid Quest opening views');
     const before = guest.snapshot;
     const receipt = await owner.sendCommand('start');
     if (!receipt.accepted) throw new Error('Opening command was rejected');
-    if (game === 'quest') {
+    if (action) {
+      const turn = owner.snapshot.view.turn;
+      const current = rooms[seats.indexOf(turn)];
+      for (let attempt = 0; current && current.snapshot.view.phase === 'waiting' && attempt < 100; attempt++) await wait(20);
+      if (invalidTurn || leaked || !current || turn === 'spectator' || current.snapshot.seat !== turn
+          || current.snapshot.view.phase !== 'playing' || current.snapshot.view.turn !== turn
+          || !validTurnView(current.snapshot, action)) {
+        throw new Error('Invalid Quest turn view');
+      }
+      const value = current.snapshot.view.choices[0].choice;
+      if (!(await current.sendCommand(action.name, { [action.field]: value })).accepted) {
+        throw new Error('Quest turn action was rejected');
+      }
+    } else if (game === 'quest') {
       const choice = owner.snapshot.view.choices?.[0]?.choice;
       if (!Number.isInteger(choice) || !owner.snapshot.view.actions.includes('choose')
           || !(await owner.sendCommand('choose', { choice })).accepted) throw new Error('Quest choice was rejected');
@@ -177,6 +240,7 @@ async function exerciseSessions(options, { config, turnBudget } = {}) {
       throw new Error('The returning player did not recover the original seat');
     }
     if (leaked) throw new Error('A session exposed a private field');
+    if (invalidTurn) throw new Error('Invalid Quest turn view');
     if (budgetMismatch) throw new Error('Inconsistent Quest turn budget in live views');
     for (const [index, room] of rooms.entries()) {
       const { seat, view, matchId } = room.snapshot;
@@ -237,9 +301,17 @@ export async function checkWingProject({ binary, project, record }) {
     const deployment = { binary, project: output };
     const inspection = game === 'quest' ? await runEgs(deployment, ['inspect']) : undefined;
     const live = await exerciseSessions(deployment, inspection);
+    let results = { simulation, replay };
+    if (inspection?.turnActionV1) {
+      // The external rules supply the winner. Only report a real seat and the public totals.
+      const { winner, steps, hash } = replay;
+      if (!Array.from({ length: live.sessions.players }, (_, i) => 'p' + (i + 1)).includes(winner)
+          || simulation.games !== 1 || simulation.wins?.[winner] !== 1) throw new Error('Invalid Quest result');
+      results = { simulation: { games: 1, steps, wins: { [winner]: 1 } }, replay: { winner, steps, hash } };
+    }
     passed.push(step);
     step = undefined;
-    return { game, buildHash, simulation, replay, files, passed, ...live };
+    return { game, buildHash, ...results, files, passed, ...live };
   } finally {
     try { saveHealth(project, passed, step); }
     finally { rmSync(work, { recursive: true, force: true }); }

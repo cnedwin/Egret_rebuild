@@ -134,6 +134,9 @@ pub struct Settings {
     // cannot adopt a match whose implicit limit they would interpret as 12.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quest_turns_v1: Option<u64>,
+    // Keep versioned command authority in the room digest and replay, never in a client projection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_action_v1: Option<crate::games::TurnAction>,
 }
 impl Settings {
     pub fn new(game: &str, seed: u32, config: Value, rules: &Rules) -> Result<Self> {
@@ -143,6 +146,7 @@ impl Settings {
         );
         crate::layout::Layout::parse(game, &config)?;
         let mut settings = Self {
+            turn_action_v1: crate::games::TurnAction::read(game, &config)?,
             game: game.into(),
             seed,
             config,
@@ -168,6 +172,11 @@ impl Worker {
         seq: u64,
         now: u64,
     ) -> Result<Result<Frame, String>> {
+        if let Some(action) = &settings.turn_action_v1
+            && let Some(reason) = action.refusal(input, last)
+        {
+            return Ok(Err(reason.into()));
+        }
         let mut request = json!({"game":settings.game,"input":input,"state":last.map(|v|&v.state),
             "ctx":{"seed":settings.seed,"config":settings.config,"nowMs":now,"seq":seq.to_string()}});
         if let Some(limit) = settings.quest_turns_v1 {
@@ -200,8 +209,20 @@ impl Worker {
                 .is_some_and(|v| v.len() == crate::layout::projections(layout).count()),
             "Invalid recipients"
         );
+        let board = &frame.views["spectator"];
+        if settings.turn_action_v1.is_some() && board["phase"] == "playing" {
+            ensure!(
+                board["turn"]
+                    .as_str()
+                    .is_some_and(|id| layout.is_some_and(|l| l.players().contains(&id))),
+                "Turn must belong to an active player seat"
+            );
+        }
         for seat in crate::layout::projections(layout) {
             let view = &frame.views[seat];
+            if let Some(action) = &settings.turn_action_v1 {
+                action.check_view(seat, view, board)?;
+            }
             ensure!(
                 view["seat"] == seat && view["game"] == settings.game && view["actions"].is_array(),
                 "Invalid seat view"

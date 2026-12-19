@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 · [Egret Game Server](../README.zh-CN.md)
 
-这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，支持多人联机试玩。默认抢答模板有两名玩家、两名服务端机器人和一名观众。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，可从终端启动，也可以启用[可选的 Wing MCP 工具](../docs/agent-workflow.zh-CN.md)。桌面菜单保持不变。
+这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，支持多人联机试玩。默认抢答模板有两名玩家、两名服务端机器人和一名观众。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，从终端运行 `node GameServer/wing/egs-wing.mjs --project <副本目录> preview`，也可启用[可选的 Wing MCP 工具](../docs/agent-workflow.zh-CN.md)并调用 `wing_egs_preview`。[试玩八人外部示例《星桥》](#在-wing-试玩八人外部示例星桥)。桌面菜单保持不变。
 
 ## 在工程副本中试玩
 
@@ -20,9 +20,9 @@ node "$adapter" new "$workdir/quiz" --template buzzer
 node "$adapter" --project "$workdir/quiz" preview --check --record-dir "$workdir/records"
 ~~~
 
-在本机打开返回的 `url`。等两名玩家都连上后，由 1 号玩家开始游戏。按空格或点按**抢答**，再选 A 到 D 的答案。先达到目标分数者获胜。体验第二款游戏时，换用新目录和 `--template dribble`。按住方向键或 WASD，把球送到金色旗帜下。两人的方向输入会合并。
+在两分钟内用本机浏览器打开返回的 `url`，点击**打开联机舞台**。等两名玩家都连上后，由 1 号玩家开始游戏。按空格或点按**抢答**，再选 A 到 D 的答案。先达到目标分数者获胜。体验第二款游戏时，换用新目录和 `--template dribble`。按住方向键或 WASD，把球送到金色旗帜下。两人的方向输入会合并。
 
-**试玩地址属于访问凭据。** 地址片段包含所有席位的短期开发票据。每个页面都会从自己的当前历史记录中移除地址片段。再次打开时请使用终端给出的原始链接。公开报告中不要出现启动 JSON、原始录制文件和私人路径。按 Ctrl+C 可停止两个本地服务。外部启动器可传入 `--stdio`，通过关闭标准输入停止服务。预览使用内存宿主和新票据，不继承部署密钥和数据库设置。
+**请勿分享启动页地址。** CLI 和 MCP 只返回不含票据的一次性本机链接。点击按钮后，浏览器使用短期邀请打开舞台，各页面会移除自己的地址片段。需要新链接时请重新启动预览。公开报告中不要出现启动 JSON、原始录制文件和私人路径。按 Ctrl+C 可停止本地服务。外部启动器可传入 `--stdio`，通过关闭标准输入停止服务。预览使用内存宿主和新票据，不继承部署密钥和数据库设置。
 
 ## 建项前检查模型配置
 
@@ -55,7 +55,7 @@ node "$adapter" --project "$workdir/party" preview --check
 - `--min-players` 指定开局人数，最少 2 人，最多为席位总数，默认满员开局。第一个副本有 10 名玩家连上时，1 号玩家就可以开局。开局时，宿主安排机器人补齐空位。
 - `--teams 2` 要求席位数为偶数且至少 4 人。奇数席位进入 A 队，偶数席位进入 B 队。队员得分之和先达到目标的队伍获胜。个人得分公开，作答选项仅本人可见。默认使用个人赛规则（`--teams 0`）。
 
-Wing 先显示 1 号、2 号和观众视角，其余席位由无界面客户端入场，方便直接开局。用 1 号玩家开局，在**其他玩家视角**中选择 12 号，抢答后切到别的席位，再切回来作答。首次选中其他席位时才加载对应页面，隐藏的页面保持连接。点击 **1、2 号和观众** 返回初始视角。要试玩分队赛，停止预览后运行 `node "$adapter" --project "$workdir/teams" preview --check`。
+Wing 先显示 1 号、2 号和观众视角，其余席位默认由无界面客户端入场，方便直接开局。用 1 号玩家开局，在**其他玩家视角**中选择 12 号，抢答后切到别的席位，再切回来作答。首次选中其他席位时才加载对应页面，隐藏的页面保持连接。点击 **1、2 号和观众** 返回初始视角。要试玩分队赛，停止预览后运行 `node "$adapter" --project "$workdir/teams" preview --check`。
 
 使用 Wing MCP 时，`wing_egs_create` 直接接收 `playerCount`、`minPlayers` 和 `teamCount`，例如 `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`。要调整房间参数，向 `wing_egs_plan` 传入 `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}`。调用 `wing_egs_fork` 时，在 `patch` 中平铺同样的字段，再提供方案返回的 `sourceId` 和未使用的 `newProjectId`。
 
@@ -101,6 +101,24 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 `new` 还可以用 `--description <text>` 替代 `--template`，从已支持的模板中选择玩法和配置。需要接入可选创作服务时，先用 `--features model-http` 构建，再设置 `EGS_AUTHOR_URL`、`EGS_AUTHOR_MODEL` 和服务需要的 `EGS_AUTHOR_KEY`。配置后，玩法描述会发送给该服务。不要在描述中填写凭据。
 
 `check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并将每个玩家席位和一名观众接入新部署包，验证断线重连。`sessions` 摘要会核对新连接是否恢复原对局。体检还会拒绝嵌套投影中已知的私有字段名，核实观众没有可用动作。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
+
+## 在 Wing 试玩八人外部示例《星桥》
+
+停止上一次预览。从仓库根目录运行以下命令，沿用前面的变量。[安装器](../examples/tiles/install.mjs)读取新建的八人冒险副本，写入另一个工程目录，保留原始模板。
+
+~~~sh
+node "$adapter" new "$workdir/seed" --template quest --players 8 --min-players 8
+node GameServer/examples/tiles/install.mjs "$workdir/seed" "$workdir/tiles"
+node "$adapter" --project "$workdir/tiles" preview --check --no-hold
+~~~
+
+1. 点击**打开联机舞台**，先看 p1、p2 和只读观众三个画面。传入 `--no-hold` 后，p3 到 p8 显示**未代持**，舞台提示本地还缺 6 席。由 p1 尝试开局，服务器会返回 `NEED_PLAYERS`，画面提示开局人数不足。观众不计入开局人数。
+2. 在**其他玩家视角**中选择 8 号，p8 会显示**已切换至舞台**。点击 **1、2 号和观众** 返回三画面，隐藏的席位保持连接。依次打开 p3 到 p7，等每席连上后回到 p1 开局。舞台根据本机打开的视角和代持席位提示缺口，实际在线人数由服务器判断。
+3. 按 Ctrl+C 停止。去掉 `--no-hold` 再次预览，p3 到 p8 默认显示**本地代持**。打开某个席位的视角时，该席位的代持客户端退出。`--check` 会先在独立房间内接入全部席位，体检结束后关闭该房间，再开始试玩。
+
+使用 Wing MCP 时，将可信副本放在 `EGS_WORKSPACE` 下，启动时在 `EGS_PROJECTS` 登记目录名。先运行 `wing_egs_inspect` 和 `wing_egs_check`，再向 `wing_egs_preview` 传入 `{"projectId":"tiles","holdSeats":false}`。省略布尔字段时默认代持。在本机打开 `launchUrl`，用返回的 `sessionId` 调用 `wing_egs_stop` 停止。预览工具不能指定玩家或代发游戏命令。只在本机运行可信工程，外部规则不得接入共享宿主进程。
+
+本例的 `inspect.turnActionV1` 声明用 `place` 替换 `choose`。Wing 根据 v1 限制和 `publicContract.actions` 核对动作名、字段名及整数范围，体检仅从当前出手席位的 `view.choices` 中选择一个合法值。例如格子 0 可选时，发送 `{"type":"place","payload":{"cell":0}}`。只有当前席位收到选项，轮到机器人时同样如此。座位、时序和权限由服务器确定。共 16 步，每人出手两次。标准冒险继续使用 `choose`。
 
 ## 创建回合制冒险
 
@@ -256,6 +274,14 @@ node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
+~~~
+
+单独验证八人试玩时，可依次运行适配器回归、普通冒险的两种代持模式，以及《星桥》从浏览器试玩到独立构建的验收。
+
+~~~sh
+node --test --test-concurrency=1 --test-name-pattern 'v1 identifiers|external eight-seat|Wing CLI --no-hold|leave extra seats|headless seats|without holders' GameServer/wing/tests/check.test.mjs GameServer/wing/tests/cli.test.mjs GameServer/wing/tests/mcp.test.mjs GameServer/wing/tests/multi-stage.test.mjs
+node --test --test-name-pattern 'Wing shows eight Quest' GameServer/wing/tests/browser.mjs
+node --test --test-name-pattern 'eight-seat placement game' GameServer/wing/tests/browser.mjs
 ~~~
 
 Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证四个模板，检查三块白鹭画布、重连和视角切换。12 人抢答测试检查 12 号玩家在抢答后切走、返回作答，核对观众无法看到该玩家的选择。三人冒险检查前面的选项不可用时，后续行动能否保留原始编号。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。

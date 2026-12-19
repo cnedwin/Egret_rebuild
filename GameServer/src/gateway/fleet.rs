@@ -123,6 +123,7 @@ struct Pool {
     spare_since: Option<Instant>,
     build: Value,
     full_round_limit: Option<u64>,
+    fixed_roster: Option<Layout>,
 }
 struct RouterState {
     database: Option<Cluster>,
@@ -291,6 +292,8 @@ impl RouterState {
             return Ok(bytes);
         };
         // All Quest modes score individuals, even without a health limit.
+        let different_roster =
+            self.health["fixedRoster"] == true && self.health["room"] != json!(layout);
         if quest && layout.team_count != 0 {
             return Err(StatusCode::BAD_REQUEST);
         }
@@ -299,7 +302,7 @@ impl RouterState {
         }
         // Cold credentials and renewals can refer to a prior build. Check
         // the lease outside the pool lock and before charging capacity.
-        if layouts::budget_conflict(layout, limit) {
+        if different_roster || layouts::budget_conflict(layout, limit) {
             let db = self.database.as_ref().ok_or(StatusCode::BAD_REQUEST)?;
             layouts::leased_room(db, id, layout).await?;
         }
@@ -532,12 +535,16 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         spare_since: None,
         build: Value::Null,
         full_round_limit: None,
+        fixed_roster: None,
     });
     scheduler::resize(&pool, desired).await?;
     let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
+    }
+    if first["fixedRoster"] == true {
+        health["fixedRoster"] = true.into();
     }
     if let Some(limit) = lock(&pool).full_round_limit {
         health["fullRoundLimit"] = limit.into();

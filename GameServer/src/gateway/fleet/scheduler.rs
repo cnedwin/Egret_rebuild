@@ -311,12 +311,21 @@ impl Pool {
             } else {
                 None
             };
+            // A custom turn rule can depend on an exact roster throughout a rollout.
+            let roster = if n.sample["fixedRoster"] == true {
+                Some(serde_json::from_value::<Layout>(n.sample["room"].clone())?.validate()?)
+            } else {
+                None
+            };
             if self.build.is_null() {
+                self.fixed_roster = roster;
                 self.build = n.sample["buildHash"].clone();
                 self.full_round_limit = limit;
             }
             ensure!(
-                self.build == n.sample["buildHash"] && self.full_round_limit == limit,
+                self.build == n.sample["buildHash"]
+                    && self.full_round_limit == limit
+                    && self.fixed_roster == roster,
                 "Game build changed. Restart the fleet"
             );
             added.push(n);
@@ -579,6 +588,7 @@ mod tests {
                     spare_since: None,
                     build: Value::Null,
                     full_round_limit: None,
+                    fixed_roster: None,
                 },
                 a,
                 b,

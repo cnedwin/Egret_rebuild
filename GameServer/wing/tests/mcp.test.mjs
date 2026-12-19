@@ -576,6 +576,48 @@ function activate(launchUrl) {
   });
 }
 
+test('Wing MCP preview can leave extra seats open without accepting remote commands', testOptions, async t => {
+  const root = workspace(t);
+  const maker = start(t, root);
+  await maker.call('create', { projectId: 'base', template: 'quest', playerCount: 8 });
+  await maker.close();
+  const install = fileURLToPath(new URL('../../examples/tiles/install.mjs', import.meta.url));
+  execFileSync(process.execPath, [install, join(root, 'base'), join(root, 'table')],
+    { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, stdio: 'pipe' });
+  const session = start(t, root, { EGS_PROJECTS: 'table' });
+  const game = { projectId: 'table' };
+  const info = await session.call('inspect', game);
+  assert.deepEqual(info.turnActionV1, { name: 'place', field: 'cell', minimum: 0, maximum: 15, counter: 'round', tickMs: 100 });
+  assert.deepEqual(Object.keys(info.publicContract.actions).sort(), ['place', 'start']);
+  const health = await session.call('check', game);
+  assert.equal(health.simulation.steps, 18);
+  assert.ok(!Object.hasOwn(health.simulation, 'seed'));
+  const schema = (await session.list()).find(tool => tool.name === 'wing_egs_preview').inputSchema;
+  assert.deepEqual(schema.required, ['projectId']);
+  assert.equal(schema.properties.holdSeats.type, 'boolean');
+  for (const args of [{ holdSeats: 'false' }, { holdSeats: null }, { seat: 'p8' }, { command: 'place' }]) {
+    assert.equal((await session.call('preview', { ...game, ...args }, false)).error, 'EGS_INVALID_ARGUMENT');
+  }
+  const preview = await session.call('preview', { ...game, holdSeats: false });
+  const links = await activate(preview.launchUrl);
+  const origin = new URL(links.p1).origin;
+  const client = createGameClient({ url: origin.replace('http:', 'ws:') + '/v1/socket' });
+  t.after(() => client.dispose());
+  const joinSeat = seat => {
+    const play = new URL(links[seat]);
+    return client.joinRoom({
+      roomId: play.searchParams.get('roomId'), game: 'quest',
+      ticket: new URLSearchParams(play.hash.slice(1)).get('ticket')
+    });
+  };
+  const [owner] = await Promise.all(['p1', 'p2'].map(joinSeat));
+  assert.equal((await owner.sendCommand('start')).error, 'NEED_PLAYERS');
+  assert.equal((await joinSeat('p8')).snapshot.seat, 'p8');
+  client.dispose();
+  await session.call('stop', { sessionId: preview.sessionId });
+  await assert.rejects(fetch(origin));
+});
+
 test('preview requires local activation, records one match and stops on request or stdio close', testOptions, async t => {
   const root = workspace(t);
   const session = start(t, root);

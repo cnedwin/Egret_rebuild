@@ -481,7 +481,13 @@ impl Room<'_> {
         if !seats.players().contains(&seat) {
             return Some("FORBIDDEN");
         }
-        let Some(max_lag) = self.profile.max_lag(&c.r#type) else {
+        // The author may replace one turn command. No proposal can grant a
+        // system operation or alter the zero-lag policy for a turn.
+        let lag = match &self.settings.turn_action_v1 {
+            Some(action) if c.r#type != "start" => (c.r#type == action.name).then_some(0),
+            _ => self.profile.max_lag(&c.r#type),
+        };
+        let Some(max_lag) = lag else {
             return Some("FORBIDDEN");
         };
         if self.epoch.to_string() != c.epoch {
@@ -503,6 +509,15 @@ impl Room<'_> {
         };
         if sent.to_string() != c.turn_or_tick || sent > turn || turn - sent > max_lag {
             return Some("STALE_TURN");
+        }
+        // A start can transfer empty seats before running the worker. Reject
+        // malformed declarations first, without changing the legacy wire format.
+        if c.r#type == "start"
+            && let Some(action) = &self.settings.turn_action_v1
+            && let Some(error) =
+                action.refusal(&Input::new(seat, "start", c.payload.clone()), Some(frame))
+        {
+            return Some(error);
         }
         if c.r#type == "start"
             && self

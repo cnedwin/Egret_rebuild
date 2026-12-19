@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { binary } from './support.mjs';
+import { binary, connect, request, server, startService } from './support.mjs';
 
 const design = {
   "title": "海岛邮差",
@@ -181,4 +181,156 @@ test('auto budgets reach every seat when there is no early winner and replay at 
     assert.deepEqual(totals, Array(players).fill(expected / players));
     cli('replay', path);
   }
+});
+
+// Use a fresh copy, never the repository's official rule tree.
+const placement = { name: 'place', field: 'cell', minimum: 0, maximum: 15, counter: 'round', tickMs: 100 };
+
+test('a versioned player action changes the public contract without enabling arbitrary commands', async t => {
+  const root = join(await fresh(t), 'board');
+  run('new', root, '--template', 'quest', '--players', '8');
+  const path = join(root, 'game.json');
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  const declare = turnActionV1 => writeFile(path, JSON.stringify({
+    ...manifest, config: { ...manifest.config, turnActionV1 }
+  }));
+  const inspect = () => run('--project', root, 'inspect');
+  assert.ok(inspect().publicContract.actions.choose);
+  await declare(placement);
+  const report = inspect();
+  assert.deepEqual(report.turnActionV1, placement);
+  assert.deepEqual(Object.keys(report.publicContract.actions).sort(), ['place', 'start']);
+  assert.deepEqual(report.publicContract.actions.place.payload.cell, { type: 'integer', minimum: 0, maximum: 15 });
+  assert.equal(report.capabilities.fork, false);
+  // The declaration cannot make incompatible stock rules implement a new game.
+  assert.throws(() => run('--project', root, 'test', '--games', '1'));
+  for (const invalid of [
+    { name: 'system' }, { name: 'tick' }, { name: 'control' }, { name: 'start' }, { name: 'bot' },
+    { name: 'join' }, { name: 'choose' }, { name: 'constructor' }, { field: 'seat' }, { field: '__proto__' },
+    { field: '' }, { maximum: 64 }, { minimum: -1 }, { minimum: 16 }, { minimum: 1.5 },
+    { counter: 'tick' }, { tickMs: 1 }, { maxLag: 1 }, { version: 2 }
+  ]) {
+    await declare({ ...placement, ...invalid });
+    assert.throws(inspect, /turnActionV1/);
+  }
+  await declare(undefined);
+  assert.ok(inspect().publicContract.actions.choose);
+});
+
+// Copy the author's files into a separate project. The host and its installed
+// templates stay unchanged throughout negative inputs, play and replay.
+test('external placement rules keep cells private, reject illegal moves and replay the same game', async t => {
+  const dir = await fresh(t);
+  const seed = join(dir, 'seed'), board = join(dir, 'board'), trace = join(dir, 'record.egs');
+  const install = () => execFileSync(process.execPath, ['examples/tiles/install.mjs', seed, board], { stdio: 'pipe' });
+  run('new', seed, '--template', 'quest', '--players', '8', '--min-players', '8');
+  const previous = run('--project', seed, 'inspect');
+  install();
+  assert.throws(install);
+  // A child inheriting Node's test context would skip the installed suite.
+  const { PATH, SystemRoot } = process.env;
+  const checked = execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'rules/tests/rules.test.mjs'],
+    { cwd: board, env: { PATH, SystemRoot }, encoding: 'utf8' });
+  assert.match(checked, /^# pass 1$/m);
+  const cli = (...args) => run('--project', board, ...args);
+  const report = cli('inspect');
+  assert.deepEqual(report.turnActionV1, placement);
+  // Both four and eight divide 16. The declared roster, not the turn budget, rules out four.
+  assert.throws(() => cli('test', '--players', '4', '--min-players', '4'), /project roster/);
+  const node = await startService(t, 'quest', undefined, {}, ['--project', board]);
+  const grant = count => fetch(node.url + '/v1/grants', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + node.admin, 'content-type': 'application/json' },
+    body: JSON.stringify({ roomId: 'board', seat: 'p1', room: { playerCount: count, minPlayers: count } })
+  });
+  assert.equal((await grant(4)).status, 400);
+  assert.equal((await grant(8)).status, 200);
+  assert.notEqual(report.rulesHash, previous.rulesHash);
+  assert.deepEqual(run('--project', seed, 'inspect'), previous);
+  assert.equal(cli('test', '--games', '1', '--record', trace).steps, 18);
+  const records = (await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(records.slice(3).every(step => step.input.type === 'place' && Object.keys(step.views).length === 9));
+  assert.equal(cli('replay', trace).hash, records.at(-1).hash);
+  records[0].settings.turnActionV1.maximum--;
+  const changed = join(dir, 'changed.egs');
+  await writeFile(changed, records.map(row => JSON.stringify(row)).join('\n'));
+  assert.throws(() => cli('replay', changed), /inconsistent turn action/);
+
+  const match = await server(t, ['--project', board]);
+  const viewer = await connect(t, match, 'spectator');
+  const players = [await connect(t, match, 'p1'), await connect(t, match, 'p2')];
+  const [host, guest] = players;
+  assert.equal((await host.send(request(host, 'start'))).error, 'NEED_PLAYERS');
+  for (let n = 3; n <= 8; ++n) players.push(await connect(t, match, 'p' + n));
+  assert.ok((await host.send(request(host, 'start'))).accepted);
+  await host.until(row => row.view.turn === 'p1' && row.view.phase === 'playing');
+  await viewer.until(row => row.view.phase === 'playing');
+  assert.equal((await guest.send(request(guest, 'place', { cell: 0 }))).accepted, false);
+  assert.equal((await viewer.send(request(viewer, 'place', { cell: 0 }))).accepted, false);
+  for (const [action, payload] of [
+    ['choose', { choice: 1 }], ['control', {}], ['place', { cell: -1 }],
+    ['place', { cell: 16 }], ['place', { cell: 0, seat: 'p2' }], ['place', { cell: '1' }], ['place', {}]
+  ]) assert.equal((await host.send(request(host, action, payload))).accepted, false);
+  let original;
+  for (let i = 0; i < 16; ++i) {
+    const player = players[i % 8];
+    const ready = await player.until(row => row.view.actions.includes('place'));
+    if (i === 1) {
+      assert.equal((await player.send(request(player, 'place', { cell: 0 }))).accepted, false);
+      assert.equal((await host.send(original.move)).seq, original.seq);
+    }
+    assert.equal(ready.view.choices.length, 16 - i);
+    const move = request(player, 'place', { cell: i });
+    const accepted = await player.send(move);
+    assert.ok(accepted.accepted);
+    if (i === 0) original = { move, seq: accepted.seq };
+    if (i === 6) {
+      const before = players[7];
+      await before.until(row => row.view.turn === 'p8');
+      before.ws.close();
+      const returning = players[7] = await connect(t, match, 'p8');
+      await returning.until(row => row.view.actions.includes('place'));
+      assert.equal(returning.current.matchId, ready.matchId);
+    }
+  }
+  const result = await viewer.until(row => row.view.phase === 'finished');
+  assert.match(result.view.winner, /^p[1-8]$/);
+  for (const session of [...players, viewer]) {
+    for (const { view, seat } of session.frames.filter(frame => frame.type === 'view')) {
+      if (seat !== view.turn || view.phase !== 'playing') assert.deepEqual(view.choices, []);
+      if (seat === 'spectator') {
+        assert.deepEqual(view.actions, []);
+        assert.equal(view.energy, null);
+      }
+    }
+  }
+});
+
+test('a declared game cannot claim empty seats on invalid start or strand a turn outside its roster', async t => {
+  const dir = await fresh(t);
+  const seed = join(dir, 'seed'), board = join(dir, 'board');
+  run('new', seed, '--template', 'quest', '--players', '8', '--min-players', '8');
+  execFileSync(process.execPath, ['examples/tiles/install.mjs', seed, board], { stdio: 'pipe' });
+  const path = join(board, 'rules/quest.ts');
+  const source = await readFile(path, 'utf8');
+  // Simulate a faulty rule that agrees across projections but names no real player.
+  await writeFile(path, source.replace(/const turn = seats\[.*?\];/, 'const turn = "p9";'));
+  assert.throws(() => run('--project', board, 'test', '--games', '1'), /Turn must belong/);
+
+  // With two players a valid start should delegate the other six. No handoff
+  // is allowed for a malformed request, even when the minimum has been met.
+  const file = join(board, 'game.json');
+  const project = JSON.parse(await readFile(file, 'utf8'));
+  project.config.minPlayers = 2;
+  await writeFile(file, JSON.stringify(project));
+  await writeFile(path, source.replace('config.minPlayers === 8', 'config.minPlayers === 2'));
+  const match = await server(t, ['--project', board]);
+  const host = await connect(t, match, 'p1');
+  await connect(t, match, 'p2');
+  const before = host.current.seq;
+  const invalid = await host.send(request(host, 'start', null));
+  assert.equal(invalid.error, 'INVALID_COMMAND');
+  assert.equal(invalid.seq, before);
+  assert.ok((await host.send(request(host, 'start'))).accepted);
+  const after = await host.until(frame => frame.view.phase === 'playing');
+  assert.equal(after.view.bots.length, 6);
 });

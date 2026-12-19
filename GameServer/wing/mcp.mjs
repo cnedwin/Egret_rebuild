@@ -4,13 +4,11 @@ import { CapabilitiesError, readCapabilities, templates } from './capabilities.m
 import { CapacityError, readCapacity } from './capacity.mjs';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
-import { checkWingProject, creationSource, PlanFailure, runEgs, verifyPublicBuild } from './health.mjs';
-import { createWingPreview, QuestBudgetError } from './preview.mjs';
+import { checkWingProject, creationSource, PlanFailure, questTurnAction, runEgs, verifyPublicBuild } from './health.mjs';
+import { createWingPreview, launchPage, QuestBudgetError } from './preview.mjs';
 
 const templateRoot = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const name = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,47}$' };
@@ -89,8 +87,8 @@ const tools = [
     'Checks simulation, replay, public files and live sessions. Returns a recordingId for comparison. 验证模拟、回放、公开文件和真实会话，返回可用于比较的录制标识。',
     project),
   tool('preview',
-    'Starts one local recorded Wing preview. Give the local user the launchUrl to open within two minutes. 启动一次本地录制预览。请本机用户在两分钟内打开启动页。',
-    project),
+    'Starts one local recorded Wing preview. Open launchUrl locally within two minutes. Set holdSeats to false to leave seats after p2 open. 启动本机三画面录制预览。请在两分钟内打开启动页。设 holdSeats 为 false 可取消第 3 席起的本地代持。',
+    { ...project, holdSeats: { type: 'boolean' } }, ['projectId']),
   tool('stop',
     'Stops the recorded Wing preview and returns its recordingId if a room was joined. 关闭本次舞台预览，已加入房间时返回录制标识。',
     { sessionId: uuid }),
@@ -155,67 +153,6 @@ function safeTree(root) {
       else requireThat(stat.isFile() && stat.nlink === 1, 'EGS_INVALID_PATH');
     }
   }
-}
-
-const landing = `<!doctype html>
-<html lang="zh-CN">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Egret Wing · 联机试玩</title>
-<style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #eff6f7;
-    color: #142e59; font: 16px/1.6 system-ui, sans-serif; }
-  main { max-width: 26rem; padding: clamp(20px, 6vw, 42px); margin: 18px; background: white;
-    border-radius: 24px; box-shadow: 0 10px 30px #142e5914; }
-  strong { color: #006f65; } h1 { font-size: 1.6rem; } p { color: #516580; }
-  button { background: #142e59; color: white; border: 0; border-radius: 14px; cursor: pointer;
-    font: inherit; font-weight: bold; padding: 14px; width: 100%; margin-top: 12px; }
-  button:hover { background: #234b89; }
-</style>
-<main>
-  <strong>Egret Wing</strong>
-  <h1>两名玩家，一个观众视角</h1>
-  <p>点击后，三个视角将在同一舞台上打开。对局操作会在本机录制，请勿分享试玩地址。</p>
-  <p lang="en">Open three views on one stage. This local session records game actions. Keep the invitation private.</p>
-  <form method="post" action="/open"><button>打开联机舞台 · Open preview</button></form>
-</main></html>`;
-
-// Neither the tool response nor the landing page contains a ticket. Only a same-origin local
-// navigation made by a user gesture can consume the one-shot redirect to the private stage.
-async function launchPage(target) {
-  let origin;
-  let used = false;
-  const server = createServer((request, response) => {
-    response.setHeader('Cache-Control', 'no-store');
-    // A no-referrer form sends Origin: null in Chromium. Keep the local POST origin and omit cross-origin referrers.
-    response.setHeader('Referrer-Policy', 'same-origin');
-    response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
-    const headers = request.headers;
-    if (used || request.headersDistinct.host?.length !== 1 || 'http://' + headers.host !== origin) {
-      return response.writeHead(403).end();
-    }
-    if (request.method === 'GET' && request.url === '/') {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return response.end(landing);
-    }
-    if (request.method !== 'POST' || request.url !== '/open' || headers.origin !== origin ||
-        headers['sec-fetch-mode'] !== 'navigate' || headers['sec-fetch-user'] !== '?1') {
-      return response.writeHead(403).end();
-    }
-    used = true;
-    response.writeHead(303, { Location: target, Connection: 'close' }).end();
-    server.close();
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  origin = 'http://127.0.0.1:' + server.address().port;
-  const close = () => {
-    used = true;
-    server.close();
-    server.closeAllConnections();
-  };
-  const timer = setTimeout(close, 120000);
-  timer.unref();
-  return { url: origin + '/', dispose() { clearTimeout(timer); close(); } };
 }
 
 export function createGameServerTools({ binary, workspace, projects = '' }) {
@@ -305,6 +242,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
     const options = { binary, project: existing(projectId) };
     if (toolName === 'wing_egs_inspect') {
       const info = await runEgs(options, ['inspect']);
+      questTurnAction(info);
       if (args.includeCapacity) info.capacity = await readCapacity(info.game);
       return { projectId, ...info };
     }
@@ -327,7 +265,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       requireThat(!session, 'EGS_PREVIEW_ACTIVE');
       const dir = mkdtempSync(join(workspace, '.egs-records-'));
       const dirId = identity(dir);
-      const preview = await createWingPreview({ ...options, recordDir: dir });
+      const preview = await createWingPreview({ ...options, recordDir: dir, holdSeats: args.holdSeats });
       try {
         const launch = await launchPage(preview.url);
         const id = randomUUID();

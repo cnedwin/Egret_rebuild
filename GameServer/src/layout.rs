@@ -47,7 +47,12 @@ impl Options {
             && (settings.game != "buzzer" || bots == Some(2)))
     }
     pub fn configure(&self, mut settings: Settings) -> Result<Settings> {
+        let roster = settings.layout()?;
         self.apply(&mut settings.config);
+        ensure!(
+            settings.turn_action_v1.is_none() || settings.layout()? == roster,
+            "Declared turn actions require the project roster"
+        );
         match settings.layout()? {
             Some(layout) => settings.with_layout(layout),
             None => Ok(settings),
@@ -160,6 +165,10 @@ impl Settings {
         Layout::parse(&self.game, &self.config)
     }
     pub fn with_layout(&self, layout: Layout) -> Result<Self> {
+        ensure!(
+            self.turn_action_v1.is_none() || self.layout()? == Some(layout),
+            "Declared turn actions require the project roster"
+        );
         let mut settings = self.clone();
         for (key, value) in serde_json::to_value(layout.validate()?)?
             .as_object()

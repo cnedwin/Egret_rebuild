@@ -120,6 +120,9 @@ impl Gateway {
     fn describe_layout(&self, report: &mut Value) {
         if let Some(layout) = self.layout {
             report["room"] = json!(layout);
+            if self.hub.settings.turn_action_v1.is_some() {
+                report["fixedRoster"] = true.into();
+            }
             if let Some(limit) = self.explicit_round_limit() {
                 report["fullRoundLimit"] = limit.into();
             }
