@@ -7,7 +7,7 @@ declare const frame: SharedRenderFrame2D;
 void core; void sprite; void frame;
 
 import {createImageData2D,copyImageData2DPixels,isImageData2D,IMAGE_LIMITS_2D} from '@egret/engine';
-import type {ImageData2D,SharedImageCommand2D,SharedRenderCommand2D,TextureRegion2D} from '@egret/engine';
+import type {CompressedImageData2D,ImageData2D,SharedImageCommand2D,SharedRenderCommand2D,TextureRegion2D} from '@egret/engine';
 const image:ImageData2D=createImageData2D({width:1,height:1,pixels:new Uint8Array(new ArrayBuffer(4))});
 const pixels:Uint8Array<ArrayBuffer>=copyImageData2DPixels(image);
 declare const command:SharedImageCommand2D;
@@ -18,7 +18,7 @@ import {collectSharedFrameContent} from '../../packages/runtime/dist/index.js';
 import type {CapturedSharedContent2D,Stage} from '../../packages/runtime/dist/index.js';
 declare const stage:Stage;
 const captured:CapturedSharedContent2D=collectSharedFrameContent(stage);
-const images:readonly ImageData2D[]=captured.pages.map(page=>page.source);
+const images:readonly (ImageData2D|CompressedImageData2D)[]=captured.pages.map(page=>page.source);
 void captured;void images;
 
 // Logical coordinate queries require no host globals.

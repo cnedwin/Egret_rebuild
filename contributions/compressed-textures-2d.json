@@ -24,7 +24,25 @@
     {
       "path": "tests/repository/migrate-ktx2.test.mjs",
       "originRole": "First-party repository regression of the KTX2 migration tool with a temporary game, a test encoder and a test engine copy refresh; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/shared-webgpu-compressed.test.mjs",
+      "originRole": "First-party public behavior regression of the shared WebGPU Host with compressed 2D pages: the formats it lists, the features it asks a device for, and the texture, layout and bytes it writes, through genuine built SDK captures and test-owned GPU ports; independently authored with AI assistance; Apache-2.0."
     }
   ],
-  "documents": []
+  "documents": [],
+  "frozenInputs": [
+    {
+      "path": "tests/types/shared-render-3-diagnostic-expectations.json",
+      "bytes": 4948,
+      "sha256": "374cf2628ef3d1e647260148d1ad159bb35a5b79e735427428097f0e08dcccad",
+      "originRole": "First-party actual unsuppressed TypeScript 7.0.2 shared-render consumer diagnostics after a shared page source became an ImageData2D or a CompressedImageData2D; the 24 recorded diagnostic tuples of its predecessor are observed again unchanged from the public built consumer; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/types/shared-webgl2-4-diagnostic-expectations.json",
+      "bytes": 5452,
+      "sha256": "6876e8d1e271b15ee4fee8b3fb442b936c253181e21f58365bb3c743e274e420",
+      "originRole": "First-party actual unsuppressed TypeScript 7.0.2 WebGL2 consumer diagnostics after a shared page source became an ImageData2D or a CompressedImageData2D; the 20 recorded diagnostic tuples of its predecessor are observed again unchanged from the public built consumer, with the renewed shared-render pins; AI-assisted; Apache-2.0."
+    }
+  ]
 }

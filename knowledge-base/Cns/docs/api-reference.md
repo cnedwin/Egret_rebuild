@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 51 个入口、1727 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 51 个入口、1734 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -37,10 +37,15 @@
 | `CancellationListener` | 类型 | A DOM-free cancellation listener; it receives no host Event object. |
 | `CancellationSignal` | 接口 | One-way cancellation state. |
 | `ClipRectangle2D` | 接口 | A clip rectangle together with the matrix that places it on the frame. |
+| `CompressedImageData2D` | 接口 | An immutable compressed image. |
+| `CompressedImageData2DInput` | 接口 | The size, format and blocks of a compressed image to copy: rows of blocks from the top, blocks from the left. |
+| `CompressedImageFormat2D` | 类型 | The block formats a compressed 2D image can hold. |
 | `CoordinateQueryOptions` | 接口 | Receiver-inclusive ancestor budget; omitted maxNodes defaults to 4096. |
+| `copyCompressedImageData2DBlocks` | 函数 | A fresh copy of a compressed image's blocks, which the caller owns. |
 | `copyImageData2DPixels` | 函数 | A fresh copy of an image's pixels, which the caller owns. |
 | `createAssetRef` | 函数 | Keep the caller's valid ID byte-for-byte; whitespace is not normalization. |
 | `createAssetType` | 函数 | Makes an asset type from a name and a check that a loaded value is of that type. |
+| `createCompressedImageData2D` | 函数 | Copies the blocks into an image this module owns; a wrong size, format or byte count is refused. |
 | `createEngine` | 函数 | An Engine without a render port: it captures frames and does not render them. |
 | `createEngineForProfile` | 函数 | Exact negotiation completes all successful port reads before semantics. |
 | `createEventType` | 函数 | Matching uses descriptor object identity; equal key strings do not alias types. |
@@ -52,7 +57,7 @@
 | `createSpriteSheet` | 函数 | Build one exact-name table from a genuine full-image lease without acquiring another resource. |
 | `createTexture` | 函数 | A texture of a whole image or of a rectangle of it. |
 | `createTexturedGeometry2D` | 函数 | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
-| `createTextureView` | 函数 | Create an explicit logical view over an authentic straight CPU image. |
+| `createTextureView` | 函数 | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
 | `createTimer` | 函数 | A timer: `createTimer(engine, scope, 1, 5).onTimer(n => …).onComplete(() => …).start()`. |
 | `Delayed` | 接口 | A call to come: `cancel` takes it back if it has not been made. |
 | `describeErrorCode` | 函数 | A sentence for an error code: what went wrong and, for the codes a game meets most, what to do. |
@@ -91,6 +96,7 @@
 | `IMAGE_LIMITS_2D` | 值 | The largest image accepted: its longest edge and its number of pixels. |
 | `ImageData2D` | 接口 | Immutable CPU byte identity; the brand conveys no asset or GPU authority. |
 | `ImageData2DInput` | 接口 | The size and pixels of an image to copy: sRGB RGBA, eight bits a channel, rows top to bottom. |
+| `isCompressedImageData2D` | 函数 | Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. |
 | `isImageData2D` | 函数 | Whether a value is an image made by `createImageData2D`, without reading any of its properties. |
 | `isTexture` | 函数 | Brand-only: disposal does not change the identity of a Texture. |
 | `isTexturedGeometry2D` | 函数 | Whether a value is a geometry made by `createTexturedGeometry2D`, without reading any of its properties. |
@@ -108,6 +114,7 @@
 | `NineSliceInsets2D` | 接口 | Border widths in the same units as the unrotated source crop. |
 | `Point` | 类 | A place: `x` and `y`. |
 | `Point2D` | 接口 | An owned logical-coordinate value; query results are frozen at runtime. |
+| `premultiplyImageData2D` | 函数 | The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as `egret.alpha8-capped-srgb-pma8/1` says. |
 | `Rectangle` | 类 | A rectangle: its top left corner `x`, `y`, and its `width` and `height`. |
 | `Rectangle2D` | 接口 | An axis-aligned rectangle in its own coordinate space. |
 | `RectangleLike` | 接口 | Anything with a rectangle's x, y, width and height. |

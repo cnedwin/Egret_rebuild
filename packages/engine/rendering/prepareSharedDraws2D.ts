@@ -5,10 +5,10 @@ import {
   isSharedMaterial2D,
   isTexturedGeometry2D
 } from '@egret/contracts';
-import type { CompressedImageFormat2D } from '@egret/contracts';
 import { fitEffectTargets2D, prepareEffects2D } from './sharedEffects2D.js';
 import type { PreparedEffects2D } from './sharedEffects2D.js';
 import type {
+  CompressedImageFormat2D,
   SharedRenderFrame2D,
   SharedRenderCommand2D,
   SharedMaterial2D,

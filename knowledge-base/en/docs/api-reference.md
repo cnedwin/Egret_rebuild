@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 51 entries, 1727 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 51 entries, 1734 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -37,10 +37,15 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CancellationListener` | type | A DOM-free cancellation listener; it receives no host Event object. |
 | `CancellationSignal` | interface | One-way cancellation state. |
 | `ClipRectangle2D` | interface | A clip rectangle together with the matrix that places it on the frame. |
+| `CompressedImageData2D` | interface | An immutable compressed image. |
+| `CompressedImageData2DInput` | interface | The size, format and blocks of a compressed image to copy: rows of blocks from the top, blocks from the left. |
+| `CompressedImageFormat2D` | type | The block formats a compressed 2D image can hold. |
 | `CoordinateQueryOptions` | interface | Receiver-inclusive ancestor budget; omitted maxNodes defaults to 4096. |
+| `copyCompressedImageData2DBlocks` | function | A fresh copy of a compressed image's blocks, which the caller owns. |
 | `copyImageData2DPixels` | function | A fresh copy of an image's pixels, which the caller owns. |
 | `createAssetRef` | function | Keep the caller's valid ID byte-for-byte; whitespace is not normalization. |
 | `createAssetType` | function | Makes an asset type from a name and a check that a loaded value is of that type. |
+| `createCompressedImageData2D` | function | Copies the blocks into an image this module owns; a wrong size, format or byte count is refused. |
 | `createEngine` | function | An Engine without a render port: it captures frames and does not render them. |
 | `createEngineForProfile` | function | Exact negotiation completes all successful port reads before semantics. |
 | `createEventType` | function | Matching uses descriptor object identity; equal key strings do not alias types. |
@@ -52,7 +57,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createSpriteSheet` | function | Build one exact-name table from a genuine full-image lease without acquiring another resource. |
 | `createTexture` | function | A texture of a whole image or of a rectangle of it. |
 | `createTexturedGeometry2D` | function | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
-| `createTextureView` | function | Create an explicit logical view over an authentic straight CPU image. |
+| `createTextureView` | function | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
 | `createTimer` | function | A timer: `createTimer(engine, scope, 1, 5).onTimer(n => …).onComplete(() => …).start()`. |
 | `Delayed` | interface | A call to come: `cancel` takes it back if it has not been made. |
 | `describeErrorCode` | function | A sentence for an error code: what went wrong and, for the codes a game meets most, what to do. |
@@ -91,6 +96,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `IMAGE_LIMITS_2D` | value | The largest image accepted: its longest edge and its number of pixels. |
 | `ImageData2D` | interface | Immutable CPU byte identity; the brand conveys no asset or GPU authority. |
 | `ImageData2DInput` | interface | The size and pixels of an image to copy: sRGB RGBA, eight bits a channel, rows top to bottom. |
+| `isCompressedImageData2D` | function | Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. |
 | `isImageData2D` | function | Whether a value is an image made by `createImageData2D`, without reading any of its properties. |
 | `isTexture` | function | Brand-only: disposal does not change the identity of a Texture. |
 | `isTexturedGeometry2D` | function | Whether a value is a geometry made by `createTexturedGeometry2D`, without reading any of its properties. |
@@ -108,6 +114,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `NineSliceInsets2D` | interface | Border widths in the same units as the unrotated source crop. |
 | `Point` | class | A place: `x` and `y`. |
 | `Point2D` | interface | An owned logical-coordinate value; query results are frozen at runtime. |
+| `premultiplyImageData2D` | function | The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as `egret.alpha8-capped-srgb-pma8/1` says. |
 | `Rectangle` | class | A rectangle: its top left corner `x`, `y`, and its `width` and `height`. |
 | `Rectangle2D` | interface | An axis-aligned rectangle in its own coordinate space. |
 | `RectangleLike` | interface | Anything with a rectangle's x, y, width and height. |

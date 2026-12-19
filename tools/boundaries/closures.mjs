@@ -55,6 +55,7 @@ const m13SharedRenderingLiteralClosure = {
   'packages/contracts/dist/SharedMaterial2D.d.ts': [],
   'packages/contracts/dist/SharedMaterial2D.js': [],
   'packages/contracts/dist/SharedRenderFrame2D.d.ts': [
+    ['static', './CompressedImageData2D.js'],
     ['static', './HostAdapter.js'],
     ['static', './ImageData2D.js'],
     ['static', './RenderFrame2D.js'],
@@ -69,6 +70,7 @@ const m13SharedRenderingLiteralClosure = {
   'packages/contracts/src/SharedGeometry2D.ts': [],
   'packages/contracts/src/SharedMaterial2D.ts': [],
   'packages/contracts/src/SharedRenderFrame2D.ts': [
+    ['static', './CompressedImageData2D.js'],
     ['static', './HostAdapter.js'],
     ['static', './ImageData2D.js'],
     ['static', './RenderFrame2D.js'],
