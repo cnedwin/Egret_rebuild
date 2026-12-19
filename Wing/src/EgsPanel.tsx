@@ -58,6 +58,7 @@ export function useEgs(notify: Notify) {
   const announceUpdate = useRef(false);
 
   async function action(kind: string) {
+    // An earlier poll must not restore a room after the creator stops it.
     const id = ++seq.current;
     if (['start', 'update', 'stop'].includes(kind)) {
       setLinks(undefined);

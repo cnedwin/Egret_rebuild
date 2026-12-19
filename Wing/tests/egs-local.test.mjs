@@ -74,6 +74,7 @@ async function fixture(t, wsEnabled) {
   return app.address().port;
 }
 
+// The workbench can disconnect without owning the server that answered the probe.
 test('two requests share discovery, no download for a live service and stop leaves it running', async (t) => {
   const port = await fixture(t, true);
   const service = createEgsService({
