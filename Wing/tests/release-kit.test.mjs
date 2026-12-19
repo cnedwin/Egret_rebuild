@@ -354,3 +354,31 @@ test("an icon drawn into assets without a slot is still the game's icon", t => {
   assert.equal(icon.drawn, true);
   assert.equal(icon.name, 'icon.png');
 });
+
+test('EGS projects require release endpoints and ship only public settings to each online export', async t => {
+  const opts = releasedGame(t);
+  const meta = path.join(opts.projectDir,'wing.project.json');
+  fs.writeFileSync(meta,JSON.stringify({ ...JSON.parse(fs.readFileSync(meta)), egs:true }));
+  const state = releaseState(opts.projectDir);
+  assert.equal(state.release.egsRequired,true);
+  assert.ok(state.problems.some(row=>row.text.includes('配置 EGS')));
+  await assert.rejects(exportPlayableHtml(opts),/配置 EGS/);
+  await assert.rejects(exportProjectSourceZip(opts),/配置 EGS/);
+  assert.throws(()=>exportWechatMiniGameZip(opts),/配置 EGS/);
+  const egs={enabled:true,gateway:'https://play.example.com',lobby:'https://play.example.com/lobby',socketPath:'/rooms/socket',ticket:'never-export'};
+  writeRelease(opts.projectDir,{egs});
+  assert.equal(readRelease(opts.projectDir).egs.ticket,undefined);
+  const html=await exportPlayableHtml(opts);
+  assert.ok(html.includes('wss://play.example.com/rooms/socket'));
+  assert.ok(!html.includes('never-export'));
+  await assert.rejects(exportPlayableHtml({...opts,offlineApp:true}),/离线应用/);
+  const archive=unzipSync(await exportProjectSourceZip(opts));
+  const settings=JSON.parse(Buffer.from(archive['release.json']).toString('utf8'));
+  assert.equal(settings.egs.lobby,egs.lobby);
+  assert.ok(!settings.egs.ticket);
+  assert.equal(JSON.parse(mergeAgentRelease('{"egs":{"enabled":false}}',JSON.stringify(settings))).egs.enabled,true);
+  for (const platform of ['wechat','douyin']) {
+    const files=unzipSync(exportWechatMiniGameZip({...opts,platform}));
+    assert.ok(Object.values(files).some(data=>Buffer.from(data).includes('wss://play.example.com/rooms/socket')));
+  }
+});

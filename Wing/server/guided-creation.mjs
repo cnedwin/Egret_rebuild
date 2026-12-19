@@ -204,7 +204,7 @@ export class GuidedCreation {
     const draft = {
       id,
       brief: described,
-      choices: { dimension: picked.dimension, orientation: picked.orientation, animation: picked.animation },
+      choices: { dimension: picked.dimension, orientation: picked.orientation, animation: picked.animation, ...(picked.egs ? { egs: true } : {}) },
       briefUploads: [],
       doc: null,
       steps: {

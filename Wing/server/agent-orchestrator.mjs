@@ -648,6 +648,8 @@ export function creatorChoices(choices = {}, brief = '') {
       : requestedMotion(brief);
   const hero = '主角槽位的 id 使用 hero 或包含 hero 的语义名称，在代码里用 wing.slot2d 使用它';
   const lines = [
+    choices?.egs === true &&
+      '这是 EGS 联机项目。发布时从 wing.egs 读取 lobbyUrl、sessionUrl 和 socketUrl，按 EGS 协议 1 接入。开发预览没有正式端点时，明确标注本机试玩。不要把本机地址、门票、管理员密钥写进工程，不要用机器人伪装在线玩家。',
     dimension === '3d' &&
       '3D 游戏：用 wingPlay3d 编写；世界里的人物、生物和建筑用 model3d 槽位，通过 wing.slot3d 使用；界面上的头像、图标、地图和菜单底图是图片，用 sprite2d 槽位，通过 wing.asset 和 game.image 显示；不要 spine2d 槽位。',
     dimension === '2d' &&
@@ -666,6 +668,7 @@ export function creatorChoices(choices = {}, brief = '') {
     orientation,
     animation,
     build,
+    ...(choices?.egs === true ? { egs: true } : {}),
     prompt: lines.length ? '创作者在新建时的选择（必须遵守）：\n' + lines.map(line => '- ' + line).join('\n') : ''
   };
 }
@@ -895,7 +898,8 @@ export class AgentOrchestrator {
           dimension: picked.dimension,
           orientation: picked.orientation,
           animation: picked.animation,
-          build: picked.build
+          build: picked.build,
+          ...(picked.egs ? { egs: true } : {})
         },
         mode,
         width,
@@ -1600,6 +1604,7 @@ export class AgentOrchestrator {
       width: picked.orientation === 'portrait' ? 450 : picked.orientation === 'landscape' ? 960 : spec.width || 960,
       height: picked.orientation === 'portrait' ? 800 : picked.orientation === 'landscape' ? 540 : spec.height || 540,
       genre: 'custom-spark',
+      ...(picked.egs ? { egs: true } : {}),
       // The kind of game, and the gameplay genes the writer found fitting: the workbench offers them to the creator.
       gameGenre: String(spec.genre || creationGenres(brief)[0] || ''),
       genes: readGeneChoice(spec.genes),

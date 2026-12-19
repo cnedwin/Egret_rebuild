@@ -359,8 +359,6 @@ References for the independently implemented exporter include the [Douyin guide]
 
 Wing 1.4.1 bundles Egret Engine 7.3.1 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. Native mobile exports require a target RSDK kit matching the project engine exactly. For the bundled engine, check that `engineVersion` in `kit.json` is `7.3.1` and set `EGRET_RSDK_ROOT` to the absolute path of the extracted kit root.
 
-To enable the nine [EGS tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from a source checkout with `EGS_BIN` pointing to the separately built EGS binary and `EGS_WORKSPACE` to an existing private workspace. Use absolute physical paths for both. Only the configured stdio session loads these tools. The Wing installers do not bundle EGS.
-
 With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.4.1` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.4.1`. After either installation, run `npx --no-install egret-wing` to start Wing.
 
 **3D preview during editing.** The default main 3D view holds its image while paused or behind a dialog. Input recording continues while taking notes. Captures, replays and playtests draw at the game's configured quality. A slow view may also yield briefly while you point to an editor control, edit or save a template. Active game input takes priority. For custom offscreen passes such as water reflections, skip the extra draw while `game.app.view?.paused` is true and keep the simulation running. Existing projects keep their code. Explicit frame callbacks, history, drafts and exported games keep their own rendering policy.
@@ -402,6 +400,20 @@ While developing, `node scripts/select-tests.mjs --base origin/main` lists the t
 A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map and API reference.
+
+### Local multiplayer and release endpoints
+
+The following steps apply to builds with **More → Multiplayer service (联机服务)**. The published Wing 1.4.1 installer predates this panel.
+
+1. In **New**, describe an online game or tick **联机游戏 · EGS**. Clear the checkbox for local pass-and-play. Direct and guided creation remember the choice. Wing prepares the local service alongside creation. Single-player projects do not request an installation.
+2. Open **More → Multiplayer service**. Wing checks the loopback EGS endpoint on port 8787, or the port in `EGS_LOCAL_PORT`. It tests both `/healthz` and a WebSocket handshake at `/v1/socket`. It leaves external rooms running. A health reply identifies protocol 1, not the server release or a player's seat. Use **检查更新** to compare identified hosts with the stable npm release. Confirm a managed update only after play ends.
+3. A managed Windows installer build includes a ready-to-run EGS 0.6.0 host. On machines without a host, Wing downloads the compatible 0.6.x release of `@egret/egs`, verifies its SHA-512 digest and reuses the matching CLI cache. A source build needs Rust 1.100.0, Cargo, a linker and access to the locked dependencies. Local builds can set `WING_EGS_ARCHIVE` to the official CLI archive for the installer step. For a custom rules project, set absolute paths in `EGS_BIN` and `EGS_PROJECT` before launching Wing. Only select trusted rules.
+4. Choose **双人试玩** and open the player and spectator tabs. Player one starts the round. The bundled quiz checks connections and synchronized scoring. Your own game still needs its rules, seat authentication and drawing code. Keep private invitations out of chat and source control. Stop the room from the panel. Closing the panel leaves it running until Wing exits.
+5. In **发布与测试**, follow **设置联机服务**. Older projects can enable EGS in the store information drawer. Set the public HTTPS game origin and lobby URL. Review the default session and socket paths `/v1/session` and `/v1/socket`. Use a same-origin game gateway for browser WebSockets. The release editor checks syntax, not deployment, TLS or platform allowlists. HTML, source and mini-game exports require these settings. Offline wrappers cannot use EGS. Keep secrets on the server.
+
+Read `wing.egs.lobbyUrl`, `wing.egs.sessionUrl` and `wing.egs.socketUrl` in the released game. Follow the [client and seat guide](../GameServer/docs/agent-workflow.md) and [lobby example](../GameServer/examples/lobby/README.md). Local authoring has no production connection by default. Publishing the client does not deploy a lobby or a server.
+
+For the ten [EGS agent tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from the full source checkout with `EGS_BIN` and `EGS_WORKSPACE` set to the absolute physical paths of a trusted EGS executable and an existing private workspace. This optional stdio integration is independent of the desktop panel.
 
 ### About Wing and stable releases
 

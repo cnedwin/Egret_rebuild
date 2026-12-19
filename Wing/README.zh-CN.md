@@ -365,8 +365,6 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 Wing 1.4.1 为 12 款离线模板内置白鹭引擎 7.3.1 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.3.1`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
 
-从源码仓库启动 `egret-wing-mcp` 时，可设置 `EGS_BIN` 和 `EGS_WORKSPACE` 启用九个 [EGS 联调工具](../GameServer/docs/agent-workflow.zh-CN.md)。前者指向单独构建的 EGS 可执行文件，后者指向已创建的私有工作目录，两者都使用真实绝对路径。此功能只在已配置的 stdio 会话中启用。Wing 安装包不包含 EGS。
-
 使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.4.1` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.4.1`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
 
 **编辑时的 3D 预览。** 默认 3D 主舞台在暂停或被对话框遮挡时保留画面，记录灵感时继续采集操作。截图、回放和试玩使用游戏原有画质。指向编辑器控件、编辑或写入模板时，绘制缓慢的视图也可以短暂让出资源，正在进行的游戏输入优先。自定义水面反射等离屏绘制可在 `game.app.view?.paused` 为真时跳过额外绘制，继续运行游戏逻辑。已有工程保留自己的代码。显式帧回调、历史对照、草稿和导出的游戏沿用原来的绘制策略。
@@ -416,6 +414,20 @@ esbuild 0.25.12 和 robust-predicates 3.0.3 也是运行时依赖。每个游戏
 TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2d`、`@egret/3d` 导入引擎类型，类型检查依据的是引擎自己的声明。每个接口错误都带有稳定的 `code`。详见 [TypeScript 项目](./docs/ARCHITECTURE.zh-CN.md#4-typescript-项目) 和 [错误码](./docs/ARCHITECTURE.zh-CN.md#5-错误码)。
 
 更多工程架构细节、接口说明与跨端打包指引请参阅 [中文架构说明](./docs/ARCHITECTURE.zh-CN.md)。
+
+### 本机联调与发布配置
+
+以下步骤适用于带有「更多 → 联机服务」的新构建。已发布的 Wing 1.4.1 安装包还没有这个面板。
+
+1. 在「新建」里描述一款联机游戏，或勾选「联机游戏 · EGS」。如果只想在同一台设备上轮流玩，可以取消勾选。直接创建和分步创作都会记住选择，并在创作时准备本机服务。单机项目不会触发安装。
+2. 打开「更多 → 联机服务」。Wing 先检查本机 8787 端口，也可以用 `EGS_LOCAL_PORT` 指定端口。只有 `/healthz` 和 `/v1/socket` 的 WebSocket 握手都通过，才提示连通。外部进程由原程序管理。健康检查中的 1 是协议版本，不能据此推断程序版本或玩家是否已入座。点击「检查更新」可以比对已识别的程序版本与 npm 正式版。请在对局结束后确认更新。
+3. 新构建的 Windows 安装包自带 EGS 0.6.0。找不到可用程序时，Wing 下载 `@egret/egs` 兼容的 0.6.x 正式版，校验 SHA-512 并复用同一提交的本机编译缓存。从源码首次构建需要 Rust 1.100.0、Cargo、链接器和依赖访问权限。构建安装包时可以用 `WING_EGS_ARCHIVE` 指定官方 CLI 归档。要调试自己的规则工程，启动 Wing 前用 `EGS_BIN` 和 `EGS_PROJECT` 分别指定程序和可信工程的绝对路径。
+4. 点「双人试玩」，打开两位玩家和旁观者的窗口，由玩家一开局。内置抢答示例用于验证连接和比分同步。自创游戏还要实现自己的规则、玩家入座和画面更新。不要分享或提交本机邀请链接。关闭面板后仍可继续玩，停止房间或退出 Wing 时释放本机服务。
+5. 在「发布与测试」点击「设置联机服务」。已有项目也可从上架信息里启用 EGS。填写公开的 HTTPS 对局域名和大厅地址，确认换票接口 `/v1/session` 和通信接口 `/v1/socket`。浏览器对局应通过游戏同源的网关连接。面板检查地址格式，实际部署、证书和平台白名单仍需单独核验。未配置时不能导出 HTML、源码包和小游戏。离线应用不能连接 EGS。密钥只留在服务端。
+
+导出后，游戏通过 `wing.egs.lobbyUrl`、`wing.egs.sessionUrl` 和 `wing.egs.socketUrl` 读取地址。接入时参考[客户端入座流程](../GameServer/docs/agent-workflow.zh-CN.md)和[大厅示例](../GameServer/examples/lobby/README.zh-CN.md)。本机创作默认不连正式服。导出客户端不会自动部署大厅或服务器。
+
+若要启用十个 [EGS Agent 联调工具](../GameServer/docs/agent-workflow.zh-CN.md)，从完整源码仓库启动 `egret-wing-mcp`，用 `EGS_BIN` 和 `EGS_WORKSPACE` 分别指定可信 EGS 程序与已存在的私有工作目录，两者都使用真实绝对路径。这组可选工具通过 stdio 独立接入。
 
 ### 关于 Wing 与正式发布
 

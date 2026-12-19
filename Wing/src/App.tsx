@@ -22,6 +22,7 @@ import { materialize, mergeDiscovered, type Draft, type Tables } from './table-m
 import { GeneLab } from './GeneLab';
 import { MobileExport } from './MobileExport';
 import { WechatTestPanel } from './WechatTestPanel';
+import { EgsPanel, suggestsOnline, useEgs } from './EgsPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
 import { ReplayCard } from './BuildFilm';
@@ -172,6 +173,9 @@ export default function App() {
   // P1-4 & P1-5: 2D Game UI Prefab Assembler, Safe-Area Overlay & WeApp JSVM / DevTools state
   const [stageEditCategory, setStageEditCategory] = useState<'props' | 'ui'>('props');
   const [safeGuideVisible, setSafeGuideVisible] = useState<boolean>(false);
+  const [egsRelease, setEgsRelease] = useState<'off' | 'missing' | 'configured'>('off');
+  const releaseDrawer = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { setEgsRelease('off'); }, [activeId, publishModal]);
   const [releaseSaved, setReleaseSaved] = useState(0);
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
   // What the stage shows besides the game, so that a stage the check reloads comes back paused or guided as it was.
@@ -252,7 +256,15 @@ export default function App() {
   });
   // Remember the 2D pick when the creator switches dimensions. Never send it with a 3D request.
   const sparkIs3d = isGame3d(newSparkBrief, sparkChoices.dimension);
-  const creationChoices: SparkChoices = sparkIs3d ? { ...sparkChoices, animation: 'auto' } : sparkChoices;
+  const egs = useEgs(notify);
+  const [onlineChoice, setOnlineChoice] = useState<boolean>();
+  const online = onlineChoice ?? suggestsOnline(newSparkBrief);
+  const creationChoices = {
+    ...sparkChoices,
+    ...(sparkIs3d ? { animation: 'auto' as const } : {}),
+    ...(online ? { egs: true } : {})
+  };
+  useEffect(() => { if (!newSparkModal) setOnlineChoice(undefined); }, [newSparkModal]);
   const animationHint = useMemo(() => {
     if (sparkIs3d) return '3D 角色优先使用 GLB / glTF 模型自带的动作。静态模型需要另做动画。';
     const picked = sparkChoices.animation;
@@ -2488,6 +2500,7 @@ export default function App() {
 
   async function startGuidedCreation() {
     if (!newSparkBrief.trim() || guidedWait) return;
+    if (online) egs.prepare();
     setSparkStage('guided');
     setGuidedStartError('');
     try {
@@ -2527,6 +2540,7 @@ export default function App() {
 
   async function handleCreateFromSpark() {
     if (!newSparkBrief.trim() || creatingGame) return;
+    if (online) egs.prepare();
     setCreatingGame(true);
     setSparkError('');
     const buildId = beginBuild('create');
@@ -3238,6 +3252,7 @@ export default function App() {
   // Only blocking editor surfaces cover the playable area. The dock and
   // profiler can stay open throughout an ordinary full-quality playtest.
   const editorCovered = !!(
+    egs.opened ||
     quickSparkOpen ||
     aboutOpen ||
     newSparkModal ||
@@ -3639,6 +3654,10 @@ export default function App() {
 
             {moreMenuOpen && (
               <div className="popover-menu" role="menu">
+                <button type="button" role="menuitem" className="popover-item" data-testid="open-egs"
+                  onClick={() => { setMoreMenuOpen(false); egs.open(); }}>
+                  联机服务{egs.state.phase === 'ready' ? ' · 已连接' : ''}
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -6178,6 +6197,7 @@ export default function App() {
       </StageAndDesk>
 
       {/* MODAL 1: Unified New Game / Import Egret 5 Launchpad */}
+      {egs.opened && <EgsPanel service={egs} />}
       {newSparkModal && (
         <div className="modal-backdrop" onClick={() => setNewSparkModal(false)}>
           <div
@@ -6319,6 +6339,12 @@ export default function App() {
                         value={newSparkBrief}
                         onChange={e => setNewSparkBrief(e.target.value)}
                       />
+                      <label className="egs-choice">
+                        <input type="checkbox" data-testid="spark-egs" checked={online}
+                          onChange={e => setOnlineChoice(e.target.checked)} />
+                        联机游戏 · EGS
+                        {online && <small>创建时自动查找并准备本机服务</small>}
+                      </label>
 
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button
@@ -7910,6 +7936,21 @@ export default function App() {
               ）和锁定的参数。
             </div>
 
+            {egsRelease !== 'off' && (
+              <div className="egs-form" data-testid="egs-publish-status">
+                <strong>{egsRelease === 'missing' ? '发布前请配置 EGS 联机服务' : '已配置 EGS 联机地址'}</strong>
+                <small>{egsRelease === 'missing'
+                  ? '正式包不能连接本机试玩房间。请填写玩家能访问的服务器域名、登录地址和通信接口。'
+                  : '已检查地址格式。请在目标平台确认域名白名单，用实际账号验证登录和对局。'}</small>
+                <button className="btn-outline" type="button" onClick={() => {
+                  const drawer = releaseDrawer.current;
+                  if (!drawer) return;
+                  drawer.open = true;
+                  drawer.querySelector<HTMLInputElement>('[data-testid="release-egs-gateway"]')?.focus();
+                  drawer.querySelector('.egs-form')?.scrollIntoView({ block: 'center' });
+                }}>设置联机服务</button>
+              </div>
+            )}
             <MobileExport
               key={'mobile-' + activeId}
               revision={releaseSaved}
@@ -7945,12 +7986,14 @@ export default function App() {
               portrait={bundle?.project?.aspect === '9:16'}
             />
 
-            <details className="publish-release-drawer" data-testid="release-drawer">
+            <details ref={releaseDrawer} className="publish-release-drawer" data-testid="release-drawer">
               <summary className="publish-release-summary">
-                <strong>商店上架信息、AppID 与玩家数据</strong>
+                <strong>商店上架信息、联机服务、AppID 与玩家数据</strong>
                 <span>导出时自动带入图标、名称与平台编号 · 点击展开编辑</span>
               </summary>
               <ReleasePanel
+                key={activeId}
+                onOnline={setEgsRelease}
                 projectId={activeId}
                 notify={notify}
                 onSaved={data => {

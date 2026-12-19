@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verifyBuiltHighlights } from './release-highlights.mjs';
+import { stageBundledEgs } from '../server/egs-install.mjs';
 import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -186,6 +187,8 @@ export async function buildWindowsDesktopPackages() {
     path.join(sysroot.stdout.trim(), 'share/doc/rust/COPYRIGHT-library.html'),
     path.join(runtimeDir, 'COPYRIGHT-library.html')
   );
+  // Keep a working offline host in the base installer, independent of Wing's OTA updates.
+  await stageBundledEgs(runtimeDir);
   const workerTest = path.join(releaseDir, 'worker-test.exe');
   if (
     spawnSync(
