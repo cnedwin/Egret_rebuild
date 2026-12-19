@@ -7,6 +7,7 @@ import type { Bitmap } from "./Bitmap.js";
 import { EgretError } from "./EgretError.js";
 import { commitBinding, engineOf } from "./ownership.js";
 import type { EngineContext } from "./ownership.js";
+import { showsWholePicture } from "./Texture.js";
 import type { Texture, TextureImage2D, TextureSnapshot2D } from "./Texture.js";
 
 import { captureAtlasFrameLayout, copyAtlasFrameLayout } from "./atlasFrameLayout.js";
@@ -79,7 +80,10 @@ function stateOf(receiver: unknown): SheetState {
   return state;
 }
 
-/** Original context and private resource slots precede caller-controlled fields. */
+/**
+ * Original context and private resource slots precede caller-controlled fields. The atlas is the whole picture its
+ * texture shows: the whole image, or the picture of a KTX2 file at the top left of the blocks that cover it.
+ */
 function readAtlas(
   engine: EngineContext,
   lease: AssetLease<Texture>,
@@ -87,15 +91,7 @@ function readAtlas(
 ): TextureSnapshot2D {
   engine.assertOpen();
   const snapshot = readBitmapImage(lease);
-  const { image, sourceRect } = snapshot;
-  if (
-    snapshot.viewRegion !== null ||
-    sourceRect.x !== 0 ||
-    sourceRect.y !== 0 ||
-    sourceRect.width !== image.width ||
-    sourceRect.height !== image.height ||
-    (expectedImage !== undefined && image !== expectedImage)
-  ) {
+  if (!showsWholePicture(snapshot) || (expectedImage !== undefined && snapshot.image !== expectedImage)) {
     throw new EgretError("SPRITE_SHEET_ATLAS_INVALID");
   }
   return snapshot;
@@ -309,7 +305,7 @@ function createFacade(): SpriteSheet {
   return sheet;
 }
 
-/** Build one exact-name table from a genuine full-image lease without acquiring another resource. */
+/** Build one exact-name table from a genuine lease of a whole picture without acquiring another resource. */
 export function createSpriteSheet(
   atlasLease: AssetLease<Texture>,
   frames: readonly SpriteSheetFrameInput[],
@@ -318,7 +314,8 @@ export function createSpriteSheet(
   if (!isAssetLease(atlasLease)) throw new EgretError("SPRITE_SHEET_LEASE_INVALID");
   const engine = engineOf(atlasLease)!;
   const snapshot = readAtlas(engine, atlasLease);
-  const { image } = snapshot;
+  // Frames lie within the picture, whose size is that of the texture.
+  const { image, sourceRect: picture } = snapshot;
   if (profile !== undefined && profile !== "trim-rotation-v1") throw new EgretError("SPRITE_SHEET_INPUT_INVALID");
   const revalidate = (): void => {
     readAtlas(engine, atlasLease, image);
@@ -341,7 +338,12 @@ export function createSpriteSheet(
     const height = coordinate(frame.height.value, true);
     const right = x + width,
       bottom = y + height;
-    if (!Number.isSafeInteger(right) || !Number.isSafeInteger(bottom) || right > image.width || bottom > image.height) {
+    if (
+      !Number.isSafeInteger(right) ||
+      !Number.isSafeInteger(bottom) ||
+      right > picture.width ||
+      bottom > picture.height
+    ) {
       throw new EgretError("SPRITE_SHEET_REGION_INVALID");
     }
     seenNames.add(name);
@@ -373,8 +375,8 @@ export function createSpriteSheet(
     engine,
     names: Object.freeze(names),
     regions,
-    atlasWidth: image.width,
-    atlasHeight: image.height,
+    atlasWidth: picture.width,
+    atlasHeight: picture.height,
     lease: atlasLease,
     image,
     disposed: false,

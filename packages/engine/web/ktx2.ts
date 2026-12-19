@@ -9,6 +9,8 @@ export {
 export type {
   BasisModule2D,
   BasisWorkerTranscoderOptions2D,
+  BrowserKtx2Options,
+  Ktx2TextureOptions2D,
   Ktx2TranscodeRequest2D,
   Ktx2TranscodeResult2D,
   Ktx2TranscodeTarget2D,

@@ -423,6 +423,12 @@ const WRITTEN: Readonly<Record<string, string>> = {
   KTX2_TRANSCODE_FAILED:
     'Transcoding a KTX2 picture failed: the transcoder could not start, load or work, or returned something else than was asked for. The cause is in cause.',
   KTX2_TRANSCODER_CLOSED: 'The KTX2 transcoder was closed and takes nothing more. Make a new one.',
+  KTX2_TRANSCODER_REQUIRED:
+    'A KTX2 picture was loaded without a transcoder. Give the game or play the ktx2 option, { transcoderUrl, wasmUrl } of the hosted basis_transcoder.js and .wasm or { transcoder }, or give decodeBrowserImage and the image texture provider ktx2: { transcoder, formats }.',
+  CONTENT_KTX2_TRANSCODER_REQUIRED:
+    'The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats.',
+  SPINE_PAGE_PROFILE_FAILED:
+    'A page of a Spine atlas is not a PNG image of the content build of at most 8 MiB. Spine reads its pages as pixels: build them with the PNG importer, egret.png, not as KTX2. The skeleton is named in cause.',
   SHARED_MATERIAL_UNSUPPORTED:
     'The material cannot be used on this object: a mesh made for a region samples by region, not by page.',
   MESH_GEOMETRY_INVALID: 'What was given is not a geometry made by createSharedGeometry2D or createTexturedGeometry2D.',

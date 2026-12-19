@@ -4,6 +4,7 @@ import { EgretError } from './EgretError.js';
 import { commitBinding, engineOf } from './ownership.js';
 import { sampleSequenceClip, sequenceFrameStart } from './sequenceClip.js';
 import type { SequenceClip, SequencePlaybackMode, SequenceSample } from './sequenceClip.js';
+import { showsWholePicture } from './Texture.js';
 import type { Texture } from './Texture.js';
 
 interface Binding {
@@ -43,15 +44,13 @@ export class SequencePlayer {
     if (mode !== 'once' && mode !== 'loop') throw new EgretError('SEQ_INPUT_INVALID');
     // Authenticate before reading even frozen-looking public clip dimensions.
     sampleSequenceClip(clip, 0, { mode });
-    const { image, sourceRect } = snapshot;
+    // The atlas is the whole picture its texture shows, a KTX2 picture at the top left of the blocks that cover it
+    // included, and the clip was made for its size.
+    const { sourceRect } = snapshot;
     if (
-      snapshot.viewRegion !== null ||
-      sourceRect.x !== 0 ||
-      sourceRect.y !== 0 ||
-      sourceRect.width !== image.width ||
-      sourceRect.height !== image.height ||
-      clip.atlasWidth !== image.width ||
-      clip.atlasHeight !== image.height
+      !showsWholePicture(snapshot) ||
+      clip.atlasWidth !== sourceRect.width ||
+      clip.atlasHeight !== sourceRect.height
     ) {
       throw new EgretError('SEQ_ATLAS_MISMATCH');
     }

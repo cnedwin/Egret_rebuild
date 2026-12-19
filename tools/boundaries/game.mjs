@@ -70,6 +70,8 @@ const gameEntries = [
   '../webgl2.js',
   // The game measures what it pads with the budgets of what one frame draws.
   '../internal/stageQueries.js',
+  // The check of the game's ktx2 option.
+  '../ktx2/ktx2Textures.js',
   '@egret/runtime',
   '@egret/engine',
   '@egret/engine/text'
@@ -90,7 +92,7 @@ const gameImports = {
     './game/browserGameGlyphFont.js',
     './shared/staticGraphicsTexture.js'
   ],
-  'web/game/BrowserGame.ts': [...gameEntries, '../shared/staticGraphicsTexture.js'],
+  'web/game/BrowserGame.ts': [...gameEntries, '../shared/staticGraphicsTexture.js', '../ktx2/BrowserKtx2.js'],
   'dist/web/game/BrowserGame.js': gameEntries,
   'dist/web/game/BrowserGame.d.ts': [
     '../shared/staticGraphicsTexture.js',
@@ -107,6 +109,7 @@ const gameImports = {
     './BrowserStatsPanel.js',
     '../screen.js',
     '../webgl2.js',
+    '../ktx2/BrowserKtx2.js',
     '@egret/engine',
     '@egret/engine/text'
   ],
@@ -153,12 +156,14 @@ const gameImports = {
   'web/game/browserGameFamilies.ts': ['@egret/runtime'],
   'dist/web/game/browserGameFamilies.js': ['@egret/runtime'],
   'dist/web/game/browserGameFamilies.d.ts': [],
-  // The game's textures: images it loads, decoded by their bytes, and pixels painted in code.
+  // The game's textures: images it loads, decoded by their bytes, and pixels painted in code. A KTX2 picture is known
+  // by its bytes and transcoded through the KTX2 module, which loads the transcoding steps when the first one comes.
   'web/game/BrowserGameTextures.ts': [
     '@egret/runtime',
     '@egret/engine',
     '../image.js',
     '../resources/BrowserImageTextures.js',
+    '../ktx2/ktx2Textures.js',
     './GameImageAdmission.js',
     '../shared/staticGraphicsTexture.js',
     '#egret-textured-frame-state'
@@ -168,11 +173,16 @@ const gameImports = {
     '@egret/engine',
     '../image.js',
     '../resources/BrowserImageTextures.js',
+    '../ktx2/ktx2Textures.js',
     './GameImageAdmission.js',
     '../shared/staticGraphicsTexture.js',
     '#egret-textured-frame-state'
   ],
-  'dist/web/game/BrowserGameTextures.d.ts': ['@egret/engine', '../shared/staticGraphicsTexture.js'],
+  'dist/web/game/BrowserGameTextures.d.ts': [
+    '@egret/engine',
+    '../shared/staticGraphicsTexture.js',
+    '../ktx2/ktx2Textures.js'
+  ],
   // How the game's canvas fills its element; it reads only the screen plan's types.
   'web/game/browserGameScreen.ts': ['../screen.js'],
   'dist/web/game/browserGameScreen.js': [],

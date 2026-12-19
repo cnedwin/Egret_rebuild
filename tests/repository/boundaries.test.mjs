@@ -683,6 +683,16 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write("node_modules/@egret/project/resources.js", "export * from '../../../packages/project/dist/resources/index.js';\n");
     write("node_modules/@egret/engine/resources.js", "export * from '../../../packages/engine/dist/resources.js';\n");
     write("node_modules/@egret/engine/web-resources.js", "export * from '../../../packages/engine/dist/web/resources.js';\n");
+    // The facade's KTX2 images: an inert provider, option check and option type, for the copied facade to resolve.
+    write("packages/engine/web/resources/ManifestKtx2TextureProvider.ts", "export type ManifestKtx2TextureProvider = unknown;\nexport function createManifestKtx2TextureProvider() {}\nexport function emptyKtx2TextureStatus() {}\n");
+    write("packages/engine/dist/web/resources/ManifestKtx2TextureProvider.js", "export function createManifestKtx2TextureProvider() {}\nexport function emptyKtx2TextureStatus() {}\n");
+    write("packages/engine/dist/web/resources/ManifestKtx2TextureProvider.d.ts", "export type ManifestKtx2TextureProvider = unknown;\nexport declare function createManifestKtx2TextureProvider(): void;\nexport declare function emptyKtx2TextureStatus(): void;\n");
+    write("packages/engine/web/ktx2/ktx2Textures.ts", "export function readKtx2TextureOptions() {}\n");
+    write("packages/engine/dist/web/ktx2/ktx2Textures.js", "export function readKtx2TextureOptions() {}\n");
+    write("packages/engine/dist/web/ktx2/ktx2Textures.d.ts", "export declare function readKtx2TextureOptions(): void;\n");
+    write("packages/engine/web/ktx2/BrowserKtx2.ts", "export type Ktx2TextureOptions2D = unknown;\n");
+    write("packages/engine/dist/web/ktx2/BrowserKtx2.js", "export {};\n");
+    write("packages/engine/dist/web/ktx2/BrowserKtx2.d.ts", "export type Ktx2TextureOptions2D = unknown;\n");
     append('node_modules/@egret/runtime/index.js',"export {EgretError} from '../../../packages/runtime/dist/index.js';\n");
     const m15HostForward="export type {SharedDeviceSessionState,SharedDeviceSessionStatus,SharedHostResourceStatus} from './shared/sharedDeviceSession.js';\nexport type {SharedFrameUploadOptions,SharedFrameUploadReady,SharedFrameSubmission,SharedFrameUpload} from './shared/sharedFrameUpload.js';\n";
     for(const name of ['webgpu','webgl2']) for(const [directory,suffix] of [['web','.ts'],['dist/web','.d.ts']])

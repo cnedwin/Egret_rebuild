@@ -210,6 +210,18 @@ export interface TextureSnapshot2D {
   readonly viewRegion: TextureViewRegion2D | null;
 }
 
+/**
+ * Whether a texture shows the whole of its picture: its whole image, or the crop of the picture's own size at the top
+ * left of compressed blocks that cover it and less than one block more on each side, as a KTX2 picture whose sides are
+ * not multiples of 4 is decoded. A sprite sheet and a sequence read their frames within the picture.
+ */
+export function showsWholePicture(snapshot: TextureSnapshot2D): boolean {
+  const { image, sourceRect } = snapshot;
+  if (snapshot.viewRegion !== null || sourceRect.x !== 0 || sourceRect.y !== 0) return false;
+  if (sourceRect.width === image.width && sourceRect.height === image.height) return true;
+  return isCompressedImageData2D(image) && image.width - sourceRect.width < 4 && image.height - sourceRect.height < 4;
+}
+
 /** The image alone, under the checks of `readTextureSnapshot` and without a record of its own. */
 export function readTextureImage(texture: Texture): TextureImage2D {
   const image = stateOf(texture).image;

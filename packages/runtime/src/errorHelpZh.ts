@@ -364,6 +364,12 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
     '读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。',
   KTX2_TRANSCODE_FAILED: 'KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。',
   KTX2_TRANSCODER_CLOSED: 'KTX2 转码器已关闭，不再接受请求。请新建一个。',
+  KTX2_TRANSCODER_REQUIRED:
+    '加载了 KTX2 图片，却没有提供转码器。请给游戏或 play 传 ktx2 选项：自己托管的 basis_transcoder.js 和 .wasm 的地址 { transcoderUrl, wasmUrl }，或者 { transcoder }；直接用 decodeBrowserImage 或图片纹理提供者时，传 ktx2: { transcoder, formats }。',
+  CONTENT_KTX2_TRANSCODER_REQUIRED:
+    '资源清单里有 KTX2 图片，创建内容加载器时却没有提供转码器。请给 createManifestContentLoader 传 ktx2: { transcoder, formats }，formats 取绘制它们的 Host 支持的格式：() => host.compressedPageFormats。',
+  SPINE_PAGE_PROFILE_FAILED:
+    'Spine 图集的某一页不是内容构建产出的、不超过 8 MiB 的 PNG 图片。Spine 按像素读取页面，所以页面要用 PNG 导入器 egret.png 构建，不能是 KTX2。是哪个骨骼，见 cause。',
   SHARED_MATERIAL_UNSUPPORTED: '该材质不能用于这个对象：为区域创建的网格按区域采样，不能按页采样。',
   MESH_GEOMETRY_INVALID: '给出的不是由 createSharedGeometry2D 或 createTexturedGeometry2D 创建的几何体。',
   UI_MANAGED_GEOMETRY: '这个对象的位置和尺寸由 UI 管理。请修改它的布局，而不是它的 x、y 或缩放。',

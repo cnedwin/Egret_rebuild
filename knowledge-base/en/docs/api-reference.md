@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1747 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1750 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -54,7 +54,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createSequenceClip` | function | Checks and freezes a sequence from its atlas size and frames; malformed input is refused. |
 | `createSharedGeometry2D` | function | Copies and checks a mesh into a shared geometry that renderers can draw; malformed arrays are refused. |
 | `createSharedMaterial2D` | function | Checks and freezes a material for shared meshes; values out of range are refused. |
-| `createSpriteSheet` | function | Build one exact-name table from a genuine full-image lease without acquiring another resource. |
+| `createSpriteSheet` | function | Build one exact-name table from a genuine lease of a whole picture without acquiring another resource. |
 | `createTexture` | function | A texture of a whole image or of a rectangle of it. |
 | `createTexturedGeometry2D` | function | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
 | `createTextureView` | function | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
@@ -1095,13 +1095,14 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `createManifestByteSource` | function | Reads a manifest's files from a base URL, checking each one's length and SHA-256. |
-| `createManifestContentLoader` | function | Integrity-checked PNG/UTF-8 transport plus the DOM-free content assembly. |
+| `createManifestContentLoader` | function | Integrity-checked PNG, KTX2 and UTF-8 transport plus the DOM-free content assembly. |
 | `createManifestFontContentLoader` | function | Fonts share the authenticated byte transport and the Engine's existing resource manager. |
 | `createManifestTextureProvider` | function | Source authentication precedes every caller-controlled options read. |
 | `ManifestByteSource` | interface | Reads a manifest's files over the network and checks their digests. |
 | `ManifestByteSourceOptions` | interface | A manifest byte source to make: its profile, the URL it fetches from, its deadline and retries. |
 | `ManifestByteSourceStatus` | interface | How many reads a byte source has now and at most, and whether it was full. |
 | `ManifestContentLoader` | interface | A content loader for a manifest in the browser: its status, and a call that closes it. |
+| `ManifestContentLoaderOptions` | interface | Where a manifest's files are, as for its byte source, and how its KTX2 images are transcoded. |
 | `ManifestFontContentLoader` | interface | A font content loader for a manifest, with the byte source it reads from. |
 | `ManifestTextureProvider` | interface | A texture provider for a manifest's images, with its status. |
 | `ManifestTextureProviderOptions` | interface | A manifest texture provider to make: the ports it decodes with. |
@@ -1777,7 +1778,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserImageCanvas` | interface | A canvas to draw a decoded image into. |
 | `BrowserImageContext` | interface | The drawing context of such a canvas: draw an image and read its pixels. |
 | `BrowserImageFormat` | type | The picture formats the browser route recognises by their first bytes. |
-| `BrowserImageOptions` | interface | How images are decoded: the largest size accepted, and the ports used. |
+| `BrowserImageOptions` | interface | How images are decoded: the largest size accepted, the ports used, and how KTX2 pictures are transcoded. |
 | `BrowserImagePorts` | interface | How the browser makes a canvas and decodes an image, for image textures. |
 | `BrowserImageSource` | type | What `textureFromCanvas` and `decodeBrowserImage` can read pixels from. |
 | `BrowserImageTextureProviderOptions` | interface | Where an image texture provider reads the bytes of each image from. |
@@ -1792,7 +1793,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserWakeLockOptions` | interface | The page whose screen is kept awake. |
 | `BrowserWakeLockStatus` | type | What keeping the screen awake has come to. |
 | `BundleCache` | interface | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
-| `createBrowserImageTextureProvider` | function | An asset provider that reads bytes with `readBytes` and decodes them with the browser. |
+| `createBrowserImageTextureProvider` | function | An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the `ktx2` option, which is checked here. |
 | `createBrowserWakeLock` | function | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
 | `createTouchButton` | function | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | function | A stick that appears where a finger lands in its zone of `element` and follows it. |
@@ -2001,6 +2002,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | --- | --- | --- |
 | `BasisModule2D` | type | The parts of an initialized Basis Universal transcoder module, `await BASIS()` of the official `basis_transcoder.js`, that are called: `initializeBasis` and the methods of its `KTX2File`. |
 | `BasisWorkerTranscoderOptions2D` | interface | Where the workers of `createBasisWorkerTranscoder2D` find the transcoder, and how many there may be. |
+| `BrowserKtx2Options` | type | The `ktx2` option of `createBrowserGame` and `play`, which a game needs to load KTX2 pictures. |
 | `createBasisTranscoder2D` | function | A transcoder that runs an initialized Basis Universal module, `await BASIS()` of the official `basis_transcoder.js`, on the page's thread: the page waits while the module works, which for a large picture is long enough to miss frames; `createBasisWorkerTranscoder2D` keeps that work off the page. |
 | `createBasisWorkerTranscoder2D` | function | A transcoder that runs the official Basis Universal transcoder in workers, so the page does not wait for it. |
 | `decodeKtx2Image2D` | function | Decodes a KTX2 picture of the Egret content build for a 2D page: to blocks of the first format of `options.formats` in the order ASTC 4x4, BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none. |
@@ -2008,6 +2010,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Ktx2Image2D` | interface | A decoded KTX2 picture. |
 | `Ktx2ImageInfo2D` | interface | What a KTX2 picture is: its size and whether it stores alpha. |
 | `Ktx2ImageOptions2D` | interface | How a KTX2 picture is decoded: the transcoder, and the block formats the Host samples. |
+| `Ktx2TextureOptions2D` | interface | The `ktx2` option of a loader of textures: `decodeBrowserImage`, `createBrowserImageTextureProvider` and `createManifestContentLoader`. |
 | `Ktx2Transcoder2D` | type | Transcodes KTX 2.0 files without blocking its caller. |
 | `Ktx2TranscodeRequest2D` | type | What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` for `levelCount` levels. |
 | `Ktx2TranscodeResult2D` | type | A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. |

@@ -4,7 +4,7 @@
 // against the page and turns neutral refusals into Egret errors. The engine ships no transcoder: the application
 // hosts the official basis_transcoder.js and basis_transcoder.wasm, with their licence.
 import { EgretError } from '@egret/runtime';
-import type { CancellationSignal } from '@egret/contracts';
+import type { CancellationSignal, CompressedImageFormat2D } from '@egret/contracts';
 import { Ktx2ContainerError } from '../../rendering/ktx2Container.js';
 import { Ktx2TranscodeError, createBasisTranscoder } from '../../rendering/ktx2Basis.js';
 import type {
@@ -47,6 +47,29 @@ export interface BasisWorkerTranscoderOptions2D {
   readonly wasmUrl: string;
   /** How many workers may transcode at once, 1 to 4; 1 when left out. */
   readonly workers?: number;
+}
+
+/**
+ * The `ktx2` option of `createBrowserGame` and `play`, which a game needs to load KTX2 pictures. `{ transcoder }` lends
+ * the game a transcoder the application made and keeps: the game does not close it. `{ transcoderUrl, wasmUrl,
+ * workers }` names the official transcoder the application hosts: the game makes `createBasisWorkerTranscoder2D` of
+ * it when it loads its first KTX2 picture, and closes it when the game ends.
+ */
+export type BrowserKtx2Options = { readonly transcoder: Ktx2Transcoder2D } | BasisWorkerTranscoderOptions2D;
+
+/**
+ * The `ktx2` option of a loader of textures: `decodeBrowserImage`, `createBrowserImageTextureProvider` and
+ * `createManifestContentLoader`. The loader borrows the transcoder and never closes it.
+ */
+export interface Ktx2TextureOptions2D {
+  readonly transcoder: Ktx2Transcoder2D;
+  /**
+   * The block formats of the Host that draws the textures, as its `compressedPageFormats` lists them, or a function
+   * that gives them: `() => host.compressedPageFormats`. A function is called once for each picture, as it is decoded,
+   * so pictures follow the Host through a lost and restored context or device. A picture is transcoded to the first
+   * of ASTC 4x4, BC7 and ETC2 RGBA8 listed, or to RGBA when none is.
+   */
+  readonly formats: readonly CompressedImageFormat2D[] | (() => readonly CompressedImageFormat2D[]);
 }
 
 /**

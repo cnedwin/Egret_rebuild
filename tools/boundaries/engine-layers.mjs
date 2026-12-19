@@ -46,6 +46,9 @@ const engineLazyImports = new Set([
   'dist/web/play/playView.d.ts -> ../view.js',
   'dist/web/play/playView.d.ts -> @egret/engine/ui/view-session',
   'dist/web/play/playView.d.ts -> ./playDialogs.js',
+  // The steps that transcode a KTX2 picture load when the kit, a game or a manifest meets the first one.
+  'web/ktx2/ktx2Textures.ts -> ./BrowserKtx2.js',
+  'dist/web/ktx2/ktx2Textures.js -> ./BrowserKtx2.js',
   // Static baking is optional: importing the game or Play alone must not load geometric preparation.
   'web/shared/staticGraphicsTexture.ts -> ../../rendering/prepareSharedDraws2D.js',
   'dist/web/shared/staticGraphicsTexture.js -> ../../rendering/prepareSharedDraws2D.js',

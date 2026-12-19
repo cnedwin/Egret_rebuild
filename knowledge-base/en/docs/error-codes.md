@@ -374,6 +374,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | Code | Meaning |
 | --- | --- |
 | `CONTENT_ENGINE_INVALID` | The engine given to content loading is not valid. |
+| `CONTENT_KTX2_TRANSCODER_REQUIRED` | The manifest has KTX2 images, and the content loader was made without a transcoder. Give createManifestContentLoader ktx2: { transcoder, formats }, the formats being those of the Host that draws: () => host.compressedPageFormats. |
 | `CONTENT_MANIFEST_INVALID` | The manifest given to content loading is not valid. |
 | `CONTENT_METADATA_LIMIT` | The metadata limit of content loading was passed. |
 | `CONTENT_PROVIDERS_INVALID` | The providers given to content loading is not valid. |
@@ -623,6 +624,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | --- | --- |
 | `KTX2_INVALID` | What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause. |
 | `KTX2_TRANSCODER_CLOSED` | The KTX2 transcoder was closed and takes nothing more. Make a new one. |
+| `KTX2_TRANSCODER_REQUIRED` | A KTX2 picture was loaded without a transcoder. Give the game or play the ktx2 option, { transcoderUrl, wasmUrl } of the hosted basis_transcoder.js and .wasm or { transcoder }, or give decodeBrowserImage and the image texture provider ktx2: { transcoder, formats }. |
 | `KTX2_TRANSCODE_FAILED` | Transcoding a KTX2 picture failed: the transcoder could not start, load or work, or returned something else than was asked for. The cause is in cause. |
 
 ### LAYOUT
