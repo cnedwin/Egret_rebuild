@@ -74,8 +74,12 @@
       "originRole": "First-party desktop host minimal JSON reading and quoting; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/desktop/host/src/libraries.rs",
+      "originRole": "First-party desktop host library search that keeps Windows to its own directory, given directories and System32 for ANGLE and DXC, and reports where each was loaded from; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/main.rs",
-      "originRole": "First-party desktop host command line, window and headless frame loops, input, pacing, start-up step timings, discrete-GPU exports and run reports; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host command line, library search set-up, window and headless frame loops, input, pacing, start-up step timings, discrete-GPU exports and run reports; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/memory.rs",
@@ -123,7 +127,7 @@
     },
     {
       "path": "runtime-sdk/desktop/verify.mjs",
-      "originRole": "First-party desktop verification runner for pixels, a Wing template, injected taps, saves, reloads, timing, memory, the ANGLE libraries used, the Direct3D 12 compiler choice and the discrete-GPU exports per graphics back end; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop verification runner for pixels, a Wing template, injected taps, saves, reloads, timing, memory, the ANGLE and DXC libraries given and where the host loaded them from, the Direct3D 12 compiler choice and the discrete-GPU exports per graphics back end; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "verification/devices/desktop-host-p0-macos-20261220.json",

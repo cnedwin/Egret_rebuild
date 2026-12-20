@@ -7,12 +7,15 @@
 //
 //   node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
 //     [--backends dx12,vulkan,gl] [--allow-software] [--frames 600] [--window]
-//     [--dx12-compiler auto|dxc|fxc] [--angle-dir <dir with libEGL and libGLESv2>]
+//     [--dx12-compiler auto|dxc|fxc] [--angle-dir <dir with libEGL and libGLESv2>] [--dxc-dir <dir with dxcompiler.dll>]
 //     [--wing-game <id> [--wing <Wing dir>] [--tap FRAME:X:Y ...]]
 //
-// --angle-dir puts a directory holding ANGLE's libEGL and libGLESv2 first on
-// the library search path of every run, for a host whose GL back end goes
-// through ANGLE. The summary records the two libraries' digests, not the path.
+// --angle-dir names a directory holding ANGLE's libEGL and libGLESv2, for a
+// host whose GL back end goes through ANGLE, and --dxc-dir one holding
+// dxcompiler.dll. A Windows host is given them with --library-dir, since it
+// never searches PATH; elsewhere ANGLE's directory goes first on the
+// library search path. The summary records the libraries' digests, not the
+// paths, and each run report says where the host loaded them from.
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -29,7 +32,7 @@ const {values} = parseArgs({options: {
   host: {type: 'string'}, esbuild: {type: 'string'}, out: {type: 'string'},
   backends: {type: 'string', default: defaults}, 'allow-software': {type: 'boolean', default: false},
   frames: {type: 'string', default: '600'}, window: {type: 'boolean', default: false},
-  'dx12-compiler': {type: 'string', default: 'auto'}, 'angle-dir': {type: 'string'},
+  'dx12-compiler': {type: 'string', default: 'auto'}, 'angle-dir': {type: 'string'}, 'dxc-dir': {type: 'string'},
   'wing-game': {type: 'string'}, wing: {type: 'string'}, tap: {type: 'string', multiple: true, default: []}
 }});
 if (!values.host || !values.esbuild || !values.out) throw new Error('--host, --esbuild and --out are required');
@@ -40,18 +43,37 @@ const backends = values.backends.split(',').map(name => name.trim()).filter(Bool
 const frames = Number.parseInt(values.frames, 10);
 if (!Number.isInteger(frames) || frames < 1) throw new Error('--frames must be a positive integer');
 if (!['auto', 'dxc', 'fxc'].includes(values['dx12-compiler'])) throw new Error('--dx12-compiler is auto, dxc or fxc');
-// Every host run takes these; the default `auto` is the host's own default.
-const software = [...(values['allow-software'] ? ['--allow-software'] : []), '--dx12-compiler', values['dx12-compiler']];
+const libraryDirs = [];
+const digests = (dir, names) => Object.fromEntries(names.map(name => {
+  const bytes = readFileSync(path.join(dir, name));
+  return [name, {bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex')}];
+}));
 let angle = null;
 if (values['angle-dir']) {
   const dir = path.resolve(values['angle-dir']);
   const libraries = readdirSync(dir).filter(name => /^lib(EGL|GLESv2)\.(dll|dylib|so)$/.test(name)).sort();
   if (libraries.length !== 2) throw new Error('--angle-dir must hold libEGL and libGLESv2');
-  angle = Object.fromEntries(libraries.map(name => [name, createHash('sha256').update(readFileSync(path.join(dir, name))).digest('hex')]));
-  // Children inherit the environment; Windows looks up a DLL on PATH.
-  const key = {win32: 'PATH', darwin: 'DYLD_LIBRARY_PATH'}[process.platform] ?? 'LD_LIBRARY_PATH';
-  process.env[key] = [dir, process.env[key]].filter(Boolean).join(path.delimiter);
+  angle = digests(dir, libraries);
+  if (process.platform === 'win32') {
+    libraryDirs.push(dir);
+  } else {
+    // Children inherit the environment.
+    const key = process.platform === 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH';
+    process.env[key] = [dir, process.env[key]].filter(Boolean).join(path.delimiter);
+  }
 }
+let dxc = null;
+if (values['dxc-dir']) {
+  if (process.platform !== 'win32') throw new Error('--dxc-dir is for a Windows host');
+  const dir = path.resolve(values['dxc-dir']);
+  if (!existsSync(path.join(dir, 'dxcompiler.dll'))) throw new Error('--dxc-dir must hold dxcompiler.dll');
+  dxc = digests(dir, readdirSync(dir).filter(name => /^dx(compiler|il)\.dll$/i.test(name)).sort());
+  libraryDirs.push(dir);
+}
+const libraryArgs = libraryDirs.flatMap(dir => ['--library-dir', dir]);
+// Every host run takes these; the default `auto` is the host's own default.
+const software = [...(values['allow-software'] ? ['--allow-software'] : []), '--dx12-compiler', values['dx12-compiler'],
+  ...libraryArgs];
 mkdirSync(out, {recursive: true});
 
 function run(command, args, timeout = 10 * 60 * 1000) {
@@ -106,7 +128,7 @@ function compare(fileA, fileB) {
 }
 
 const keep = report => report && Object.fromEntries(['backend', 'adapter', 'deviceType', 'driver', 'driverInfo', 'software',
-  'attempts', 'dx12Compiler', 'glPath', 'frames', 'logical', 'stage', 'readyMs', 'publishedMs', 'firstFrameMs', 'startupMs',
+  'attempts', 'dx12Compiler', 'glPath', 'libraries', 'frames', 'logical', 'stage', 'readyMs', 'publishedMs', 'firstFrameMs', 'startupMs',
   'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
   'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'failure']
@@ -177,8 +199,10 @@ const summary = {schemaVersion: 1, generatedAt: new Date().toISOString(),
     cpuCount: os.cpus().length, memoryBytes: os.totalmem()},
   host: {file: path.basename(host), bytes: statSync(host).size, sha256: sha256(host)},
   options: {backends, allowSoftware: values['allow-software'], frames, window: values.window, game: game ?? null, taps: values.tap,
-    dx12Compiler: values['dx12-compiler'], dxcBesideHost: existsSync(path.join(path.dirname(host), 'dxcompiler.dll'))},
+    dx12Compiler: values['dx12-compiler'], dxcBesideHost: existsSync(path.join(path.dirname(host), 'dxcompiler.dll')),
+    libraryDirs: libraryDirs.length},
   angle,
+  dxc,
   scenes: Object.fromEntries(Object.entries(built).map(([name, result]) => [name, result.ok ? 'built' : result.tail])),
   backends: {}};
 let failed = Object.values(built).some(result => !result.ok);
@@ -192,7 +216,7 @@ for (const backend of backends) {
   mkdirSync(dir);
   const entry = summary.backends[backend] = {};
   const pixels = run(process.execPath, [path.join(here, 'check-wgpu-project.mjs'), '--host', host, '--backend', backend,
-    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : [])]);
+    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : []), ...libraryArgs]);
   entry.pixels = pixels.ok ? 'passed' : pixels.tail;
   const play = (scene, name, extra, headless = true) => {
     const result = run(host, ['--scene', path.join(scenes, scene), '--backend', backend, ...software, ...(headless ? ['--headless'] : []),

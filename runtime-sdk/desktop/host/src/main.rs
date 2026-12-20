@@ -13,6 +13,7 @@ mod gpu;
 mod images;
 mod js;
 mod json;
+mod libraries;
 mod memory;
 mod render2d;
 mod save;
@@ -47,6 +48,9 @@ struct Options {
     scene: PathBuf,
     backend: gpu::BackendChoice,
     compiler: gpu::ShaderCompiler,
+    /// Windows: directories searched for the shipped libraries after the
+    /// host's own, in place of PATH.
+    library_dirs: Vec<PathBuf>,
     software: bool,
     headless: bool,
     frames: Option<u32>,
@@ -67,17 +71,19 @@ struct Options {
 
 fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
-        \x20      [--dx12-compiler auto|dxc|fxc] [--headless] [--frames N] [--screenshot out.png] [--report out.json]\n\
-        \x20      [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced] [--diagnostics]\n\
+        \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
+        \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
+        \x20      [--diagnostics]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
-        \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--allow-software]");
+        \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
+        \x20      [--allow-software]");
     std::process::exit(2)
 }
 
 fn parse_options() -> Options {
     let mut options = Options {
-        scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, software: false,
-        headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
+        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
     };
     let mut args = std::env::args().skip(1);
@@ -88,6 +94,7 @@ fn parse_options() -> Options {
             "--scene" => scene = Some(PathBuf::from(value())),
             "--backend" => options.backend = gpu::BackendChoice::parse(&value()).unwrap_or_else(|| usage()),
             "--dx12-compiler" => options.compiler = gpu::ShaderCompiler::parse(&value()).unwrap_or_else(|| usage()),
+            "--library-dir" => options.library_dirs.push(PathBuf::from(value())),
             "--allow-software" => options.software = true,
             "--headless" => options.headless = true,
             "--frames" => options.frames = Some(value().parse().unwrap_or_else(|_| usage())),
@@ -273,6 +280,11 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         if info.backend == wgpu::Backend::Gl {
             fields.push(format!("\"glPath\":{}", json::quote(gpu::GL_PATH)));
         }
+        // Where the shipped libraries came from, by kind of place; Windows only.
+        let origins: Vec<String> = libraries::SHIPPED.iter()
+            .map(|name| format!("{}:{}", json::quote(name), libraries::origin(name).map_or("null".into(), json::quote)))
+            .collect();
+        fields.push(format!("\"libraries\":{}", if cfg!(windows) { format!("{{{}}}", origins.join(",")) } else { "null".into() }));
         let times = gpu.times;
         fields.push(format!("\"gpuOpenMs\":{}", timings(&[("instance", times.instance), ("surface", times.surface),
             ("adapter", times.adapter), ("device", times.device), ("allTiers", times.total)])));
@@ -861,6 +873,11 @@ impl ApplicationHandler for App {
 fn main() {
     let process_start = Instant::now();
     let options = parse_options();
+    // Before any graphics library loads.
+    if let Err(error) = libraries::configure(options.library_dirs.clone()) {
+        eprintln!("egret: library search: {error}");
+        std::process::exit(2);
+    }
     if let Some(dir) = options.check_fixtures.as_ref() {
         let code = match gpu::open(options.backend, options.software, options.compiler, None) {
             Ok((gpu, _)) => {

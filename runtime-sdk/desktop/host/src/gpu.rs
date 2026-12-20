@@ -63,10 +63,10 @@ impl BackendChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShaderCompiler {
     /// DXC when `dxcompiler.dll` sits beside the executable, as it does in a
-    /// Steam build; FXC otherwise. Unlike wgpu's own choice, this never picks
-    /// up whichever DXC happens to be on the search path.
+    /// Steam build, or in a directory given with --library-dir; FXC
+    /// otherwise.
     Auto,
-    /// DXC from beside the executable, or else from the search path.
+    /// DXC from the same places; the device fails to open without it.
     Dxc,
     /// FXC, which every Windows installation has and which is much slower.
     Fxc,
@@ -84,10 +84,7 @@ impl ShaderCompiler {
 
     /// The setting for wgpu, and its name for the run report.
     fn resolve(self) -> (wgpu::Dx12Compiler, &'static str) {
-        let beside = std::env::current_exe().ok()
-            .and_then(|exe| exe.parent().map(|dir| dir.join("dxcompiler.dll")))
-            .filter(|path| path.is_file());
-        match (self, beside) {
+        match (self, crate::libraries::find("dxcompiler.dll")) {
             (Self::Fxc, _) | (Self::Auto, None) => (wgpu::Dx12Compiler::Fxc, "fxc"),
             (_, Some(path)) => (wgpu::Dx12Compiler::DynamicDxc { dxc_path: path.to_string_lossy().into_owned() }, "dxc"),
             (Self::Dxc, None) => (wgpu::Dx12Compiler::default_dynamic_dxc(), "dxc"),

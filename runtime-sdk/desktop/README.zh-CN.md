@@ -23,9 +23,11 @@
 
 `--backend auto` 在 Windows 上依次尝试 D3D12、Vulkan、GL；macOS 上用 Metal；Linux 上依次尝试 Vulkan、GL。软件适配器（WARP、lavapipe、llvmpipe）默认拒绝；加上 `--allow-software` 后，所有硬件尝试都失败时，再按同样的后端顺序尝试软件适配器。macOS 上 wgpu 只在同时启用 ANGLE 时才编译 GL，所以 `--backend gl` 在 macOS 上会报告没有可用适配器；macOS 始终有 Metal。运行报告会列出每一次尝试。
 
-GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 目录里构建的 Windows 版不走 WGL，而是经 ANGLE 转到 Direct3D 11：该目录的 `.cargo/config.toml` 设置了 `cfg(windows_angle)`，wgpu 在编译时读取它。这样构建的程序需要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放在可执行文件旁边或库搜索路径上；缺了它们只有 GL 这一次尝试失败，运行报告会写明原因。这条路是为没有 D3D12 和 Vulkan 的 Windows 机器准备的兼容档候选。设计方案写的是经 ANGLE 的 OpenGL ES 3.0 配合现有的 Rust GLES 渲染器；两者选哪个，要等 Windows 真机的测量结果。
+GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 目录里构建的 Windows 版不走 WGL，而是经 ANGLE 转到 Direct3D 11：该目录的 `.cargo/config.toml` 设置了 `cfg(windows_angle)`，wgpu 在编译时读取它。这样构建的程序需要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放在可执行文件旁边，或放在用 `--library-dir` 指定的目录里；缺了它们只有 GL 这一次尝试失败，运行报告会写明原因。在 Windows 测试机上，这条路画出的全部像素用例、参考场景和《潮光显影》都与 D3D12 逐像素相同，而且跑在独立显卡上。因此建议用它作为没有 D3D12 和 Vulkan 的 Windows 机器的兼容档，取代设计方案里"经 ANGLE 的 OpenGL ES 3.0 配合现有 Rust GLES 渲染器"的做法。这一选择尚未决定。
 
-Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。除非强制指定 `dxc`，宿主只用可执行文件旁的 DXC，不会去搜索路径上的其他位置找。
+Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁边或用 `--library-dir` 指定的目录里有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。
+
+Windows 版宿主在加载任何图形库之前，先把本进程的库搜索范围限定为：自己所在的目录、用 `--library-dir` 指定的目录和 System32。它从不搜索当前目录和 PATH。第二轮 Windows 实测中，一个已安装的桌面应用放在 PATH 上的 ANGLE 顶替了缺失的那一份；放在这两处的恶意库也会被同样加载。运行报告的 `libraries` 写明 `libEGL.dll`、`libGLESv2.dll` 和 `dxcompiler.dll` 各自从哪里加载，取值为 `host`、`library-dir`、`system` 或 `elsewhere`，不写路径。
 
 Windows 版的可执行文件还导出了 `NvOptimusEnablement` 和 `AmdPowerXpressRequestHighPerformance`，值都是 1。双显卡笔记本的显卡切换驱动读取这两个符号，让程序在独立显卡上运行；GL 这类由驱动而不是 wgpu 选择显卡的情况也包括在内。`verify.mjs` 会检查这两个导出。
 
@@ -49,7 +51,7 @@ export RUSTY_V8_ARCHIVE=<下载的静态库文件>
 
 要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。
 
-在 Windows 上使用 GL 档，要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放到可执行文件旁边；使用 DXC 则放 `dxcompiler.dll`。测试机可以借用已安装的 Microsoft Edge 版本目录里的这两个 ANGLE 库，工作流就是这样做的。游戏随包附带哪个版本、以及相应的许可声明，尚未确定。
+在 Windows 上使用 GL 档，要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放到可执行文件旁边，或用 `--library-dir` 指定它们所在的目录；使用 DXC 时对 `dxcompiler.dll` 也这样处理。测试机可以从已安装的 Chromium 系浏览器借用这两个 ANGLE 库，前提是其中的 `libGLESv2.dll` 是好几 MB 的完整版本；在测试机上，Edge 159 两个文件都没带，一个 Chromium 版本带的是没有导出表的空壳。工作流会在运行器已安装的浏览器里查找。游戏随包附带哪个版本、以及相应的许可声明，尚未确定。
 
 ## 准备并运行场景
 
@@ -65,7 +67,8 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | 选项 | 作用 |
 | --- | --- |
 | `--backend auto\|dx12\|vulkan\|metal\|gl`、`--allow-software` | 选择图形后端，以及允许软件适配器。 |
-| `--dx12-compiler auto\|dxc\|fxc` | Direct3D 12 的着色器编译器；`auto` 用可执行文件旁的 DXC，没有时用 FXC。 |
+| `--dx12-compiler auto\|dxc\|fxc` | Direct3D 12 的着色器编译器；`auto` 用可执行文件旁或 `--library-dir` 里的 DXC，没有时用 FXC。 |
+| `--library-dir <目录>` | 仅 Windows：在这个目录里也查找 ANGLE 和 DXC。可重复；从不搜索 PATH。 |
 | `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，相同输入得到逐字节相同的画面。 |
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
@@ -77,14 +80,14 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 
 `check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入，以及一次按节奏运行以测量耗时和内存。它的 `summary.json` 不含本机路径。
 
-运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 把含 ANGLE 两个库的目录放到每次运行的库搜索路径最前面，并记录它们的 SHA-256；`--dx12-compiler` 把编译器选择传给宿主。
+运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 和 `--dxc-dir <目录>` 分别指定存放 ANGLE 两个库和 DXC 的目录；Windows 版宿主通过 `--library-dir` 收到它们，汇总记录每个库的大小和 SHA-256。`--dx12-compiler` 把编译器选择传给宿主。
 
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
   --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
 ```
 
-先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器里 Edge 自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
+先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
 
 ## 开发用 Mac 上的测量
 
@@ -116,13 +119,29 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | 开垂直同步的窗口中帧间隔，600 帧，p50 / p99 | 16.61 / 17.32 ms | 16.63 / 17.16 ms | 16.59 / 17.39 ms |
 | 限速 600 帧后的常驻内存 | 373 MiB | 227 MiB | 158 MiB |
 
-在这台机器上，D3D12 比 Vulkan 和 GL 启动更慢、占用内存更多；原因尚未调查，进程内存也计入了驱动持有的内存。目前怀疑两个原因，都还没有证实：可执行文件旁没有 DXC，wgpu 用 FXC 编译了 D3D12 着色器；它的 D3D12 分配器预先保留了 256 MiB 显存，实际只用了约 1 MiB。报告里新增的启动步骤、管线耗时和按显卡统计的显存，就是用来查清这一点的。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json)。
+在这台机器上，D3D12 比 Vulkan 和 GL 启动更慢、占用内存更多；进程内存也计入了驱动持有的内存，下面的第二轮解释了这两点。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json)。
+
+### 第二轮
+
+同一天在同一台机器上，D3D12（FXC）、Vulkan 和经 ANGLE 转到 Direct3D 11 的 GL 再次通过了全部 4,762 个探针和《潮光显影》的运行，离屏和窗口中都通过，画出的帧逐像素相同。每次运行都选中了 RTX 5090，可执行文件导出了两个独显符号。用 Windows SDK 自带的 DXC 1.9.2602.17 时，D3D12 同样通过。ANGLE 两个库取自本机安装的 Chromium 145（ANGLE 2.1.26821）。
+
+| 指标 | D3D12，FXC | D3D12，DXC | Vulkan | 经 ANGLE 的 GL |
+| --- | --- | --- | --- | --- |
+| 首帧，离屏，《潮光显影》 | 702 ms | 618 ms | 386 ms | 764 ms |
+| 打开设备，以及其中最长的一步 | 371 ms，适配器 305 ms | 396 ms，适配器 329 ms | 210 ms，实例 163 ms | 180 ms，实例 176 ms |
+| 创建渲染器及其管线 | 146 ms | 70 ms | 7 ms | 409 ms |
+| 窗口中的首帧 | 726 ms | 696 ms | 605 ms | 720 ms |
+| 开垂直同步的窗口中帧间隔，600 帧，p50 / p99 | 16.64 / 17.27 ms | 16.65 / 17.19 ms | 16.64 / 17.17 ms | 16.65 / 17.22 ms |
+| 离屏限速 600 帧后的常驻内存 | 370 MiB | 376 MiB | 227 MiB | 154 MiB |
+| RTX 5090 上的显存，本地 / 非本地 | 175 / 157 MiB | 175 / 157 MiB | 150 / 80 MiB | 21 / 16 MiB |
+
+这些数字回答了第一轮的问题。D3D12 启动慢，是因为选择适配器要花约 300 ms，而且 FXC 创建 normal 和 filter 两条管线分别用了 74 和 64 ms；DXC 只用 32 和 27 ms。DXC 并非处处更快：窗口的呈现管线用 DXC 要 28 ms，用 FXC 只要 5 ms。多占的内存与编译器无关：D3D12 下进程占用的非本地显存（即共享的系统内存）约为 Vulkan 下的两倍。经 ANGLE 的 GL 内存最少，但六条管线每条要 65–90 ms。每次运行中，核显都没有可测的显存占用。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0b-windows-20261220.json`](../../verification/devices/desktop-host-p0b-windows-20261220.json)。
 
 ## 内存
 
 在 V8 默认新生代设置下，《潮光显影》运行 1,800 帧后提交堆增长到 120 MiB，而游戏只使用 48 MiB。使用 `--max-semi-space-size=4` 时，提交堆保持在 50 MiB 左右，帧耗时不变，因此宿主默认采用它；`--v8-flags` 可以追加或覆盖。从 3,000 帧到 9,000 帧，常驻内存保持平稳。
 
-在 macOS 上，进程内存占用还计入约 190 MiB 由 Metal 驱动持有的图形内存：设备和管线建好后约 136 MiB，第一次提交后约 192 MiB，此后不变。D3D12 和 Vulkan 的数字需要另行测量；在 Windows 上，报告中的 `videoMemory` 按显卡统计这部分内存。
+在 macOS 上，进程内存占用还计入约 190 MiB 由 Metal 驱动持有的图形内存：设备和管线建好后约 136 MiB，第一次提交后约 192 MiB，此后不变。在 Windows 上，报告中的 `videoMemory` 按显卡统计这部分内存；数字见上文的 Windows 第二轮。
 
 ## 依赖
 
@@ -149,6 +168,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 ## 尚未完成
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，并与浏览器中的同一游戏逐一对比画面。
-- 在两种 Windows 兼容档之间做选择：已经做好的 wgpu GL 经 ANGLE，或现有 Rust GLES 渲染器经 ANGLE；以及确定游戏随包附带的 ANGLE 和 DXC 版本和它们的许可声明。
+- 决定 Windows 兼容档：wgpu GL 经 ANGLE 已在测试机上通过全部检查，建议用它取代现有 Rust GLES 渲染器经 ANGLE 的做法。
+- 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，所有项目共用一份，定期检查新版本，导出游戏时复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、游戏手柄、Steam 服务和打包。

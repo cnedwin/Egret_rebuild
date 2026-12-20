@@ -23,9 +23,11 @@ The game sees the same bridge as on iOS: timers, assets read whole or in chunks,
 
 `--backend auto` tries D3D12, then Vulkan, then GL on Windows; Metal on macOS; Vulkan, then GL on Linux. A software adapter (WARP, lavapipe, llvmpipe) is refused unless `--allow-software` is given; then the same back ends are tried again for a software adapter after every hardware attempt has failed. On macOS wgpu compiles GL only together with ANGLE, so `--backend gl` reports that no adapter is available there; macOS always has Metal. The run report lists every attempt.
 
-The GL back end is wgpu's own; on Linux it goes through EGL. Windows builds made in `runtime-sdk/desktop/host` take it through ANGLE on Direct3D 11 instead of WGL: the directory's `.cargo/config.toml` sets `cfg(windows_angle)`, which wgpu reads when it is compiled. Such a build needs ANGLE's `libEGL.dll` and `libGLESv2.dll` beside the executable or on the library search path; without them only the GL attempt fails, and the run report gives the reason. This path is a candidate for the compatibility tier for Windows machines without D3D12 or Vulkan. The design names OpenGL ES 3.0 through ANGLE with the existing Rust GLES renderer; the choice between the two waits for measurements on Windows hardware.
+The GL back end is wgpu's own; on Linux it goes through EGL. Windows builds made in `runtime-sdk/desktop/host` take it through ANGLE on Direct3D 11 instead of WGL: the directory's `.cargo/config.toml` sets `cfg(windows_angle)`, which wgpu reads when it is compiled. Such a build needs ANGLE's `libEGL.dll` and `libGLESv2.dll` beside the executable or in a directory given with `--library-dir`; without them only the GL attempt fails, and the run report gives the reason. On the Windows test machine this path drew every pixel corpus, the reference scene and Tidelight pixel-identical to D3D12, on the discrete GPU, so it is proposed as the compatibility tier for Windows machines without D3D12 or Vulkan, in place of the design's OpenGL ES 3.0 through ANGLE with the existing Rust GLES renderer. The choice is not decided.
 
-Direct3D 12 compiles the HLSL that wgpu writes with DXC when `dxcompiler.dll` from DirectXShaderCompiler v1.8.2502 or later sits beside the executable, and with FXC otherwise. Every Windows installation has FXC, which wgpu describes as old, slow and unmaintained. `--dx12-compiler dxc` or `fxc` forces one, and the run report names the one used. Unless `dxc` is forced, the host takes DXC only from beside the executable, never from elsewhere on the search path.
+Direct3D 12 compiles the HLSL that wgpu writes with DXC when `dxcompiler.dll` from DirectXShaderCompiler v1.8.2502 or later sits beside the executable or in a directory given with `--library-dir`, and with FXC otherwise. Every Windows installation has FXC, which wgpu describes as old, slow and unmaintained. `--dx12-compiler dxc` or `fxc` forces one, and the run report names the one used.
+
+Before it loads any graphics library, a Windows host narrows the process's library search to its own directory, the directories given with `--library-dir` and System32. It never searches the current directory or PATH. In the second Windows round a copy of ANGLE that an installed desktop application had put on PATH stood in for a missing one; a library planted in either place could be loaded the same way. The run report's `libraries` says where `libEGL.dll`, `libGLESv2.dll` and `dxcompiler.dll` came from, as `host`, `library-dir`, `system` or `elsewhere`, never as a path.
 
 On Windows the executable also exports `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance` with the value 1. The switchable-graphics drivers of hybrid laptops read them and run the program on the discrete GPU, also where the driver rather than wgpu picks the GPU, as for GL. `verify.mjs` checks both exports.
 
@@ -49,7 +51,7 @@ export RUSTY_V8_ARCHIVE=<downloaded archive>
 
 Build in `runtime-sdk/desktop/host`: Cargo reads the directory's `.cargo/config.toml`, which a Windows build needs for ANGLE, only when it runs there, and a `RUSTFLAGS` variable in the environment replaces it. The first build fetches the [locked crates](host/Cargo.lock).
 
-For the GL tier on Windows, put `libEGL.dll` and `libGLESv2.dll` from an ANGLE build beside the executable, and `dxcompiler.dll` for DXC. A test machine can borrow the two ANGLE libraries from the version folder of an installed Microsoft Edge, as the workflow does. Which builds a game ships, and their notices, are not decided yet.
+For the GL tier on Windows, put `libEGL.dll` and `libGLESv2.dll` from an ANGLE build beside the executable or pass their directory with `--library-dir`, and do the same with `dxcompiler.dll` for DXC. A test machine can borrow the two ANGLE libraries from an installed Chromium-based browser whose `libGLESv2.dll` is a full build of several megabytes; on the test machine Edge 159 shipped neither file and one Chromium build shipped empty stubs without exports. The workflow looks through the browsers installed on its runner. Which builds a game ships, and their notices, are not decided yet.
 
 ## Prepare and run a scene
 
@@ -65,7 +67,8 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | Option | Effect |
 | --- | --- |
 | `--backend auto\|dx12\|vulkan\|metal\|gl`, `--allow-software` | Choose the graphics back end, and admit a software adapter. |
-| `--dx12-compiler auto\|dxc\|fxc` | The Direct3D 12 shader compiler; `auto` takes DXC from beside the executable, or else FXC. |
+| `--dx12-compiler auto\|dxc\|fxc` | The Direct3D 12 shader compiler; `auto` takes DXC from beside the executable or a `--library-dir`, or else FXC. |
+| `--library-dir <dir>` | Windows only: also search this directory for ANGLE and DXC. Repeatable; PATH is never searched. |
 | `--headless --frames N` | Draw offscreen without a window; `--fixed-step` advances the game clock exactly one frame interval per frame, so the same inputs give byte-identical frames. |
 | `--tap FRAME:X:Y` | Headless only: press at a logical point for two frames. Repeatable. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
@@ -77,14 +80,14 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 
 `check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote and a paced run for timing and memory. Its `summary.json` names no local paths.
 
-The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` puts a folder with ANGLE's two libraries first on the library search path of every run and records their SHA-256; `--dx12-compiler` passes the compiler choice on.
+The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` and `--dxc-dir <dir>` name folders holding ANGLE's two libraries and DXC; a Windows host gets them with `--library-dir`, and the summary records each library's size and SHA-256. `--dx12-compiler` passes the compiler choice on.
 
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
   --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
 ```
 
-Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of the runner's Edge, Vulkan on lavapipe and Linux GL on llvmpipe.
+Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of a browser installed on the runner, Vulkan on lavapipe and Linux GL on llvmpipe.
 
 ## Measurements on the development Mac
 
@@ -116,13 +119,29 @@ On 20 December 2026, on an Intel Core Ultra 9 275HX with an NVIDIA GeForce RTX 5
 | Frame interval in a window with vsync, 600 frames, p50 / p99 | 16.61 / 17.32 ms | 16.63 / 17.16 ms | 16.59 / 17.39 ms |
 | Resident memory after 600 paced frames | 373 MiB | 227 MiB | 158 MiB |
 
-D3D12 starts slower and holds more memory than Vulkan and GL on this machine; the cause was not investigated, and the process figures include memory the drivers own. Two causes are suspected and not confirmed: without DXC beside it, wgpu compiled the D3D12 shaders with FXC, and its D3D12 allocator reserved 256 MiB of device memory up front for about 1 MiB in use. The start-up steps, pipeline times and per-adapter video memory in the report are there to settle it. These are measurements on one machine, not targets. The record is [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json).
+D3D12 started slower and held more memory than Vulkan and GL on this machine; the process figures include memory the drivers own, and the second round below explains both. These are measurements on one machine, not targets. The record is [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json).
+
+### Second round
+
+On the same machine and day, D3D12 with FXC, Vulkan and GL through ANGLE on Direct3D 11 again passed all 4,762 probes and the Tidelight run, headless and in a window, and drew pixel-identical frames. Every run chose the RTX 5090, and the executable exports both discrete-GPU symbols. D3D12 with DXC 1.9.2602.17 from the Windows SDK passed the same run. The ANGLE libraries came from an installed Chromium 145 build (ANGLE 2.1.26821).
+
+| Measure | D3D12, FXC | D3D12, DXC | Vulkan | GL through ANGLE |
+| --- | --- | --- | --- | --- |
+| First frame, headless, Tidelight | 702 ms | 618 ms | 386 ms | 764 ms |
+| Opening the device, and its longest step | 371 ms, adapter 305 ms | 396 ms, adapter 329 ms | 210 ms, instance 163 ms | 180 ms, instance 176 ms |
+| Creating the renderer and its pipelines | 146 ms | 70 ms | 7 ms | 409 ms |
+| First frame in a window | 726 ms | 696 ms | 605 ms | 720 ms |
+| Frame interval in a window with vsync, 600 frames, p50 / p99 | 16.64 / 17.27 ms | 16.65 / 17.19 ms | 16.64 / 17.17 ms | 16.65 / 17.22 ms |
+| Resident memory after 600 paced frames, headless | 370 MiB | 376 MiB | 227 MiB | 154 MiB |
+| Video memory on the RTX 5090, local / non-local | 175 / 157 MiB | 175 / 157 MiB | 150 / 80 MiB | 21 / 16 MiB |
+
+The figures answer the first round's question. D3D12 starts slower because choosing the adapter takes about 300 ms and FXC builds the normal and filter pipelines in 74 and 64 ms; DXC builds them in 32 and 27 ms. DXC was not faster everywhere: the present pipeline of a window took it 28 ms against 5 ms with FXC. The extra memory does not come from the compiler: under D3D12 the process holds about twice as much non-local video memory, that is shared system memory, as under Vulkan. GL through ANGLE needs the least memory but builds each of its six pipelines in 65–90 ms. The integrated GPU held no measurable video memory in any run. These are measurements on one machine, not targets. The record is [`desktop-host-p0b-windows-20261220.json`](../../verification/devices/desktop-host-p0b-windows-20261220.json).
 
 ## Memory
 
 V8's default young generation let the committed heap grow to 120 MiB over 1,800 frames of Tidelight while the game used 48 MiB. With `--max-semi-space-size=4` the committed heap stayed near 50 MiB at the same frame times, so the host uses it by default; `--v8-flags` adds to or overrides it. Resident memory stayed flat from 3,000 to 9,000 frames.
 
-On macOS the process footprint also counts about 190 MiB of graphics memory owned by the Metal driver: about 136 MiB once the device and pipelines exist and 192 MiB after the first submission, unchanged afterwards. D3D12 and Vulkan figures need their own measurement; on Windows the report's `videoMemory` counts them per adapter.
+On macOS the process footprint also counts about 190 MiB of graphics memory owned by the Metal driver: about 136 MiB once the device and pipelines exist and 192 MiB after the first submission, unchanged afterwards. On Windows the report's `videoMemory` counts them per adapter; the second Windows round above gives the figures.
 
 ## Dependencies
 
@@ -149,6 +168,7 @@ Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 66, `Unicode-3.0
 ## Not yet done
 
 - Linux on a real GPU, Windows on other GPU vendors, and a side-by-side comparison with the same game in a browser.
-- Choosing the Windows compatibility tier between wgpu's GL through ANGLE, built now, and the existing Rust GLES renderer on ANGLE; and choosing the ANGLE and DXC builds a game ships, with their notices.
+- Deciding the Windows compatibility tier: wgpu's GL through ANGLE passed every check on the test machine and is proposed in place of the existing Rust GLES renderer on ANGLE.
+- Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them, keep one copy for every project, check for newer versions and copy them into an exported game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Sound, ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, a game controller, Steam services and packaging.
