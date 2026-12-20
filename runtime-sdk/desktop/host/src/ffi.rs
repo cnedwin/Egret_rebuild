@@ -178,6 +178,336 @@ extern "C" {
     pub fn egret_save_remove(store: *mut EgretSaveStore, key: *const u8, key_length: usize) -> i32;
 }
 
+// World3D: mirrors of `runtime-sdk/native/include/egret_world3d.h`.
+
+#[repr(C)]
+pub struct EgretWorld3D {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+pub struct EgretLayerCache2D {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Geometry3D {
+    pub id: u32,
+    pub stride: u32,
+    pub vertices: *const u8,
+    pub indices: *const u8,
+    pub vertex_bytes: usize,
+    pub index_bytes: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Material3D {
+    pub vertex_colors: u32,
+    pub normal_page: u32,
+    pub metal_rough_page: u32,
+    pub normal_scale: [f32; 2],
+    pub emissive: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Lighting3D {
+    pub fog_density: f32,
+    pub fog_color: [f32; 3],
+    pub fill_direction: [f32; 3],
+    pub fill_color: [f32; 3],
+    pub point_count: u32,
+    /// xyz, range, linear rgb; unused rows are zero.
+    pub points: [[f32; 7]; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct TiledLights3D {
+    pub tiles_x: u32,
+    pub tiles_y: u32,
+    pub tile_size: u32,
+    pub tiled_count: u32,
+    pub direct_count: u32,
+    pub direct: [[f32; 7]; 8],
+    pub texels: *const f32,
+    pub float_count: usize,
+    pub revision: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ibl3D {
+    pub cube_id: u32,
+    pub cube_version: u32,
+    pub edge: u32,
+    pub flags: u32,
+    pub scene_intensity: f32,
+    pub faces: [u32; 6],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Shadow3D {
+    pub map_size: u32,
+    pub matrix: [f32; 16],
+    pub bias: f32,
+    pub normal_bias: f32,
+    pub radius: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct AdvancedShadow3D {
+    pub kind: u32,
+    pub atlas_size: u32,
+    pub tile_count: u32,
+    pub main_point_index: u32,
+    pub mirror_point_index: u32,
+    pub camera_near: f32,
+    pub cascade_splits: [f32; 4],
+    pub view_depth_plane: [f32; 4],
+    pub blend: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct AdvancedShadowTile3D {
+    pub matrix: [f32; 16],
+    pub bias: f32,
+    pub normal_bias: f32,
+    pub radius_pixels: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Water3D {
+    pub opaque_count: u32,
+    pub row_count: u32,
+    pub mirror_tone: u32,
+    pub mirror_exposure: f32,
+    pub view: [f32; 16],
+    pub inverse_projection: [f32; 16],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WaterDraw3D {
+    pub transmission: f32,
+    pub ior: f32,
+    pub thickness: f32,
+    pub attenuation_distance: f32,
+    pub softness: f32,
+    pub attenuation: [f32; 3],
+    pub uniforms: [f32; 16],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ThinTransmission3D {
+    pub main_opaque_count: u32,
+    pub mirror_opaque_count: u32,
+    pub row_count: u32,
+    pub main_samples: u32,
+    pub mirror_samples: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ThinTransmissionDraw3D {
+    pub transmission: f32,
+    pub ior: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Billboard3D {
+    pub rotation: f32,
+    pub flags: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceMaps3D {
+    pub emissive_page: u32,
+    pub occlusion_page: u32,
+    pub occlusion_strength: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Reflection3D {
+    pub target_id: u32,
+    pub target_version: u32,
+    pub width: u32,
+    pub height: u32,
+    pub content_frame: u32,
+    pub update: u32,
+    pub shadows: u32,
+    pub main_count: u32,
+    pub view_projection: [f32; 16],
+    pub eye: [f32; 3],
+    pub mirror_count: u32,
+    pub receiver_count: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ReflectionReceiver3D {
+    pub draw_index: u32,
+    pub strength: f32,
+    pub distortion: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Draw3D {
+    pub geometry: u32,
+    pub page: u32,
+    pub double_sided: u32,
+    pub world: [f32; 16],
+    pub albedo: [f32; 3],
+    pub roughness: f32,
+    pub metallic: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Instance3D {
+    pub group_id: u32,
+    pub count: u32,
+    pub matrix_start: u32,
+    pub matrix_count: u32,
+    pub color_start: u32,
+    pub color_count: u32,
+    pub matrices: *const f32,
+    pub colors: *const f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Decoded3D {
+    pub clear_rgba: [u8; 4],
+    pub view_projection: [f32; 16],
+    pub eye: [f32; 3],
+    pub to_sun: [f32; 3],
+    pub sun: [f32; 3],
+    pub sky: [f32; 3],
+    pub ground: [f32; 3],
+    pub ambient: [f32; 3],
+    pub geometries: *const Geometry3D,
+    pub draws: *const Draw3D,
+    pub geometry_count: usize,
+    pub draw_count: usize,
+    pub hud: Decoded2D,
+}
+
+impl Default for Decoded3D {
+    fn default() -> Self {
+        Self { clear_rgba: [0; 4], view_projection: [0.0; 16], eye: [0.0; 3], to_sun: [0.0; 3], sun: [0.0; 3],
+            sky: [0.0; 3], ground: [0.0; 3], ambient: [0.0; 3], geometries: std::ptr::null(), draws: std::ptr::null(),
+            geometry_count: 0, draw_count: 0, hud: Decoded2D::default() }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldPost3D {
+    pub flags: u32,
+    pub levels: u32,
+    pub exposure: f32,
+    pub threshold: f32,
+    pub knee: f32,
+    pub intensity: f32,
+    pub vignette: f32,
+    pub brightness: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct DepthPost3D {
+    pub flags: u32,
+    pub inverse_projection: [f32; 16],
+    pub ao: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Sky3D {
+    pub intensity: f32,
+    pub has_mirror: u32,
+    pub main_inverse: [f32; 16],
+    pub mirror_inverse: [f32; 16],
+}
+
+impl Default for Sky3D {
+    fn default() -> Self {
+        Self { intensity: 0.0, has_mirror: 0, main_inverse: [0.0; 16], mirror_inverse: [0.0; 16] }
+    }
+}
+
+extern "C" {
+    pub fn egret_world3d_instancing_version() -> u32;
+    pub fn egret_world3d_mixed_materials_version() -> u32;
+    pub fn egret_world3d_composable_version() -> u32;
+    pub fn egret_world3d_adaptive_sampler_version() -> u32;
+    pub fn egret_world3d_segmented_geometry_version() -> u32;
+    pub fn egret_world3d_create() -> *mut EgretWorld3D;
+    pub fn egret_world3d_destroy(world: *mut EgretWorld3D);
+    pub fn egret_world3d_stage_batch(world: *mut EgretWorld3D, packet: *const u8, length: usize,
+        geometries: *mut *const Geometry3D, count: *mut usize) -> i32;
+    pub fn egret_world3d_discard_batches(world: *mut EgretWorld3D);
+    pub fn egret_world3d_decode_composable_metal_resident(world: *mut EgretWorld3D, pages: *mut EgretFrame2D,
+        cache: *const EgretLayerCache2D, packet: *const u8, length: usize, width: u32, height: u32,
+        out: *mut Decoded3D) -> i32;
+    pub fn egret_world3d_get_material(world: *const EgretWorld3D, draw: usize) -> *const Material3D;
+    pub fn egret_world3d_get_blend(world: *const EgretWorld3D, draw: usize, opacity: *mut f32) -> i32;
+    pub fn egret_world3d_get_material_modes(world: *const EgretWorld3D, draw: usize, cutoff: *mut f32) -> i32;
+    pub fn egret_world3d_get_project_hud(world: *const EgretWorld3D) -> *const ProjectFrame2D;
+    pub fn egret_world3d_get_layered_hud(world: *const EgretWorld3D, count: *mut usize) -> *const c_void;
+    pub fn egret_world3d_get_lighting(world: *const EgretWorld3D) -> *const Lighting3D;
+    pub fn egret_world3d_get_tiled_lights(world: *const EgretWorld3D, mirror: u32) -> *const TiledLights3D;
+    pub fn egret_world3d_get_shadow(world: *const EgretWorld3D) -> *const Shadow3D;
+    pub fn egret_world3d_get_advanced_shadow(world: *const EgretWorld3D) -> *const AdvancedShadow3D;
+    pub fn egret_world3d_get_advanced_shadow_tile(world: *const EgretWorld3D, slot: usize) -> *const AdvancedShadowTile3D;
+    pub fn egret_world3d_get_advanced_shadow_mask(world: *const EgretWorld3D, draw: usize) -> i32;
+    pub fn egret_world3d_get_uv_transform(world: *const EgretWorld3D, draw: usize) -> *const f32;
+    pub fn egret_world3d_get_billboard(world: *const EgretWorld3D, draw: usize) -> *const Billboard3D;
+    pub fn egret_world3d_get_billboard_basis(world: *const EgretWorld3D, mirror: u32) -> *const f32;
+    pub fn egret_world3d_get_depth_write(world: *const EgretWorld3D, draw: usize) -> i32;
+    pub fn egret_world3d_get_draw_shadow(world: *const EgretWorld3D, draw: usize) -> i32;
+    pub fn egret_world3d_get_post(world: *const EgretWorld3D) -> *const WorldPost3D;
+    pub fn egret_world3d_get_metal_hook_count(world: *const EgretWorld3D) -> usize;
+    pub fn egret_world3d_get_metal_post_source(world: *const EgretWorld3D, length: *mut usize) -> *const u8;
+    pub fn egret_world3d_get_depth_post(world: *const EgretWorld3D) -> *const DepthPost3D;
+    pub fn egret_world3d_get_surface_maps(world: *const EgretWorld3D, draw: usize) -> *const SurfaceMaps3D;
+    pub fn egret_world3d_get_reflection(world: *const EgretWorld3D) -> *const Reflection3D;
+    pub fn egret_world3d_get_reflection_draw(world: *const EgretWorld3D, ordinal: usize) -> u32;
+    pub fn egret_world3d_get_reflection_receiver(world: *const EgretWorld3D, ordinal: usize)
+        -> *const ReflectionReceiver3D;
+    pub fn egret_world3d_get_samplers(world: *const EgretWorld3D, draw: usize) -> *const u32;
+    pub fn egret_world3d_get_linear_fog(world: *const EgretWorld3D, near_far: *mut f32) -> i32;
+    pub fn egret_world3d_get_sky(world: *const EgretWorld3D, sky: *mut Sky3D) -> i32;
+    pub fn egret_world3d_get_draw_fog(world: *const EgretWorld3D, draw: usize) -> i32;
+    pub fn egret_world3d_get_water(world: *const EgretWorld3D) -> *const Water3D;
+    pub fn egret_world3d_get_water_draw(world: *const EgretWorld3D, draw: usize) -> *const WaterDraw3D;
+    pub fn egret_world3d_get_thin_transmission(world: *const EgretWorld3D) -> *const ThinTransmission3D;
+    pub fn egret_world3d_get_thin_transmission_draw(world: *const EgretWorld3D, draw: usize)
+        -> *const ThinTransmissionDraw3D;
+    pub fn egret_world3d_finish_resident(world: *mut EgretWorld3D, accepted: u32);
+    pub fn egret_world3d_reset_resident(world: *mut EgretWorld3D);
+    pub fn egret_world3d_instance_row_limit(world: *const EgretWorld3D) -> u32;
+    pub fn egret_world3d_get_ibl(world: *const EgretWorld3D) -> *const Ibl3D;
+    pub fn egret_world3d_get_ibl_material(world: *const EgretWorld3D, draw: usize, intensity: *mut f32,
+        flags: *mut u32) -> i32;
+    pub fn egret_world3d_get_instances(world: *const EgretWorld3D, draw: usize) -> *const Instance3D;
+    pub fn egret_world3d_get_palette(world: *const EgretWorld3D, draw: usize, count: *mut usize) -> *const f32;
+}
+
 /// Borrow a decoder-owned array for the current frame.
 pub unsafe fn slice<'a, T>(data: *const T, count: usize) -> &'a [T] {
     if data.is_null() || count == 0 { &[] } else { std::slice::from_raw_parts(data, count) }

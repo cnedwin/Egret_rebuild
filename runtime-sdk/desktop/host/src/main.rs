@@ -15,11 +15,13 @@ mod js;
 mod json;
 mod libraries;
 mod memory;
+mod mips;
 mod pads;
 mod post;
 mod render2d;
 mod save;
 mod text;
+mod world3d;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -385,7 +387,8 @@ fn open_post(look: Option<post::Look>, gpu: &gpu::Gpu, measure: &mut Measure) ->
     }
 }
 
-fn load_runtime(options: &Options, text_density: f64) -> Result<js::Runtime, String> {
+/// `world3d` says the GPU draws World3D; the scene then declares it.
+fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<js::Runtime, String> {
     let assets = assets::Assets::open(&options.scene)?;
     let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
     let save = save::SaveStore::open(&save_dir);
@@ -400,6 +403,7 @@ fn load_runtime(options: &Options, text_density: f64) -> Result<js::Runtime, Str
         state.audio.open_device();
     }
     state.text_density = text_density;
+    state.world3d = world3d;
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
     let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
     runtime.run_script("prelude.js", PRELUDE)?;
@@ -632,6 +636,8 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             if let Some((digest, bytes)) = renderer.input_digest() {
                 fields.push(format!("\"inputDigest\":\"{digest:016x}\",\"inputBytes\":{bytes}"));
             }
+            fields.push(format!("\"world3d\":{{\"supported\":{},\"confirmedFrame\":{},\"lastFrame\":{}}}",
+                renderer.world_supported(), renderer.confirmed_frame(), renderer.world_report().as_deref().unwrap_or("null")));
             fields.push(format!("\"lastFrame\":{{\"draws\":{},\"passes\":{},\"vertices\":{},\"uniformBytes\":{}}}",
                 stats.draws, stats.passes, stats.vertices, stats.uniform_bytes));
             let mut pipelines = renderer.pipeline_ms.clone();
@@ -668,18 +674,92 @@ fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), St
     writer.write_image_data(rgba).map_err(|error| error.to_string())
 }
 
+/// The header length of a streamed World3D packet, or 0, as GameHost.m reads it.
+fn stream_header(packet: &[u8]) -> usize {
+    if packet.len() < 4 || &packet[..3] != b"E3D" {
+        return 0;
+    }
+    match packet[3] {
+        b'7' => 176,
+        b'9' | b'A' | b'B' => 184,
+        _ => 0,
+    }
+}
+
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+fn with_renderer<R>(runtime: &js::Runtime, f: impl FnOnce(&mut render2d::Renderer2D) -> R) -> Result<R, String> {
+    let mut state = runtime.state.borrow_mut();
+    Ok(f(state.renderer.as_mut().ok_or("renderer unavailable")?))
+}
+
+/// Stage the geometry batches a streamed World3D packet names, then decode
+/// and record the packet. A refused packet is dropped at once.
+fn deliver(runtime: &mut js::Runtime, epoch: u32, packet: &[u8], stage: &gpu::Stage,
+    encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+    let header = stream_header(packet);
+    if header != 0 {
+        let segmented = packet.len() >= 172 && packet[3] == b'B' && word(packet, 160) & 4 != 0;
+        if packet.len() < header || word(packet, 160) > if segmented { 7 } else { 3 }
+            || word(packet, 168) > if segmented { 128 } else { 64 } {
+            with_renderer(runtime, |renderer| renderer.discard_world_batches())?;
+            return Err("Invalid World3D stream envelope".into());
+        }
+        let (frame, count) = (word(packet, 4), word(packet, 168));
+        let magic: &[u8; 4] = if segmented { b"E3G2" } else { b"E3G1" };
+        for ordinal in 0..count {
+            let staged = runtime.scene_bytes("worldGeometryBatch",
+                &[js::Arg::Number(epoch as f64), js::Arg::Number(frame as f64), js::Arg::Number(ordinal as f64)], 2 * 1024 * 1024)
+                .and_then(|batch| {
+                    if batch.len() < if segmented { 36 } else { 24 } || &batch[..4] != magic || word(&batch, 4) != frame
+                        || word(&batch, 8) != ordinal || word(&batch, 12) != count {
+                        return Err("Invalid World3D geometry batch".into());
+                    }
+                    with_renderer(runtime, |renderer| renderer.stage_world_batch(&batch))?
+                });
+            if let Err(error) = staged {
+                with_renderer(runtime, |renderer| renderer.discard_world_batches())?;
+                return Err(error);
+            }
+        }
+    }
+    let result = with_renderer(runtime, |renderer| {
+        let result = renderer.encode(packet, &stage.view, stage.width, stage.height, encoder);
+        if result.is_err() {
+            renderer.finish_frame(false);
+        }
+        result
+    })?;
+    result
+}
+
 /// Capture one packet, decode it and record the stage pass into `encoder`.
+/// A World3D delta the decoder cannot apply is replaced by the full frame
+/// the scene recovers, as on iOS.
 fn capture_and_encode(runtime: &mut js::Runtime, index: u32, epoch: u32, stage: &gpu::Stage,
     encoder: &mut wgpu::CommandEncoder, measure: &mut Measure) -> Result<(), String> {
     let started = Instant::now();
-    runtime.frame(index, epoch, -1)?;
+    let confirmed = with_renderer(runtime, |renderer| renderer.confirmed_frame())?;
+    runtime.frame(index, epoch, confirmed)?;
     let captured = Instant::now();
     let packet = std::mem::take(&mut runtime.packet);
-    let result = {
-        let mut state = runtime.state.borrow_mut();
-        let renderer = state.renderer.as_mut().ok_or("renderer unavailable")?;
-        renderer.encode(&packet, &stage.view, stage.width, stage.height, encoder)
-    };
+    let mut result = deliver(runtime, epoch, &packet, stage, encoder);
+    if result.is_err() && packet.len() >= 8 && with_renderer(runtime, |renderer| renderer.world_status())? == 4 {
+        let frame = word(&packet, 4);
+        result = runtime.scene_bytes("recoverWorldFrame", &[js::Arg::Number(epoch as f64), js::Arg::Number(frame as f64)],
+            2 * 1024 * 1024).and_then(|full| {
+            let header = stream_header(&packet);
+            let same = full.len() >= 8 && full[..4] == packet[..4] && word(&full, 4) == frame;
+            let envelope = header == 0 || (full.len() >= header && packet.len() >= header
+                && word(&full, 160) == (1 | word(&packet, 160)) && word(&full, 164) == 0);
+            if !same || !envelope {
+                return Err("Recovery returned the wrong World3D frame".into());
+            }
+            deliver(runtime, epoch, &full, stage, encoder)
+        });
+    }
     runtime.packet = packet;
     if let Err(error) = result {
         runtime.state.borrow_mut().failure.get_or_insert(error.clone());
@@ -723,11 +803,22 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     measure.supersample_mode = Some(mode.name());
     let density = text_density(factor, options.scale);
     measure.text_density = Some(density);
+    // The GPU opens first: the scene declares World3D only when it draws.
     let started = Instant::now();
-    let mut runtime = match load_runtime(&options, density) {
-        Ok(runtime) => runtime,
+    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
+        Ok(opened) => opened,
         Err(error) => {
             finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+    eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let started = Instant::now();
+    let mut runtime = match load_runtime(&options, density, gpu.world3d) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            finish(&options, report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
             return 1;
         }
     };
@@ -735,19 +826,12 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     if let Some(path) = options.audio_out.as_deref() {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
-    let started = Instant::now();
-    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
-        Ok(opened) => opened,
-        Err(error) => {
-            finish(&options, report(&options, None, Some(&mut runtime), &measure, None, None, Some(&error)));
-            return 1;
-        }
-    };
-    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
-    eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
     let (mut post, format) = open_post(look, &gpu, &mut measure);
     let started = Instant::now();
     let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    if gpu.world3d {
+        renderer.enable_world();
+    }
     // The report's input digest tells a run whose inputs changed from one
     // whose GPU drew the same inputs differently.
     renderer.digest_inputs();
@@ -833,6 +917,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 resolve.encode(&gpu.device, &mut encoder, &stage, factor);
             }
             gpu.queue.submit([encoder.finish()]);
+            with_renderer(&runtime, |renderer| renderer.finish_frame(true))?;
             let waited = Instant::now();
             let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
             measure.gpu.push(waited.elapsed().as_secs_f64() * 1000.0);
@@ -901,6 +986,11 @@ struct App {
     focused: bool,
     pads: pads::Pads,
     paused: bool,
+    /// Hidden behind other windows, as the platform reports it.
+    occluded: bool,
+    /// Minimised. Windows reports this only as a zero-sized resize and
+    /// sends no occlusion event.
+    minimized: bool,
     modifiers: winit::keyboard::ModifiersState,
     closing: Option<Instant>,
     measure: Measure,
@@ -999,6 +1089,25 @@ impl App {
             }
             let resolved = self.post.is_none() && factor > 1;
             self.measure.stage_bytes = self.stage.as_ref().map(|stage| stage_bytes(stage, self.stage_format, output, resolved));
+        }
+    }
+
+    /// Pause the game while its window cannot be seen, and resume it after.
+    fn update_hidden(&mut self) {
+        let hidden = self.occluded || self.minimized;
+        if let Some(runtime) = self.runtime.as_mut() {
+            if self.published && hidden != self.paused {
+                let method = if hidden { "pause" } else { "resume" };
+                if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
+                    self.paused = hidden;
+                    runtime.state.borrow().audio.set_active(!hidden);
+                    self.next_frame = Instant::now();
+                    // A paused game lets go of its keys; a resumed one
+                    // is told of the pads again.
+                    self.keys_down.clear();
+                    self.pads.changed = true;
+                }
+            }
         }
     }
 
@@ -1106,6 +1215,9 @@ impl App {
             }
         }
         gpu.queue.submit([encoder.finish()]);
+        if let Some(renderer) = runtime.state.borrow_mut().renderer.as_mut() {
+            renderer.finish_frame(true);
+        }
         let submitted = Instant::now();
         if let Some(texture) = texture {
             gpu.queue.present(texture);
@@ -1291,7 +1403,7 @@ impl ApplicationHandler for App {
                 let density = text_density(self.factor, self.options.scale.max(1.0) * window.scale_factor());
                 self.measure.text_density = Some(density);
                 let started = Instant::now();
-                let runtime = match load_runtime(&self.options, density) {
+                let runtime = match load_runtime(&self.options, density, gpu.world3d) {
                     Ok(runtime) => runtime,
                     Err(error) => {
                         self.window = Some(window);
@@ -1300,8 +1412,11 @@ impl ApplicationHandler for App {
                 };
                 self.measure.phases.push(("runtime", gpu::elapsed_ms(started)));
                 let started = Instant::now();
-                runtime.state.borrow_mut().renderer =
-                    Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+                if gpu.world3d {
+                    renderer.enable_world();
+                }
+                runtime.state.borrow_mut().renderer = Some(renderer);
                 self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
                 self.runtime = Some(runtime);
                 self.gpu = Some(gpu);
@@ -1337,7 +1452,13 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            WindowEvent::Resized(size) => {
+                self.minimized = size.width == 0 || size.height == 0;
+                self.configure();
+                self.layout();
+                self.update_hidden();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
                 self.configure();
                 self.layout();
             }
@@ -1365,20 +1486,8 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
             WindowEvent::Occluded(occluded) => {
-                if let Some(runtime) = self.runtime.as_mut() {
-                    if self.published && occluded != self.paused {
-                        let method = if occluded { "pause" } else { "resume" };
-                        if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
-                            self.paused = occluded;
-                            runtime.state.borrow().audio.set_active(!occluded);
-                            self.next_frame = Instant::now();
-                            // A paused game lets go of its keys; a resumed one
-                            // is told of the pads again.
-                            self.keys_down.clear();
-                            self.pads.changed = true;
-                        }
-                    }
-                }
+                self.occluded = occluded;
+                self.update_hidden();
             }
             WindowEvent::RedrawRequested => {}
             _ => {}
@@ -1513,7 +1622,8 @@ fn main() {
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
         viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
-        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, modifiers: Default::default(),
+        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
+        modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false,
     };

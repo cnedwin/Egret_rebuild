@@ -57,7 +57,7 @@ impl Context<'_> {
         let slot = number(page, "slot")?;
         let (width, height) = (number(page, wide)?, number(page, high)?);
         let pixels = load(self.dir, text(page, "file")?)?;
-        if self.renderer.upload(slot, width, height, &pixels) { Ok(()) } else { Err(format!("page {slot} refused")) }
+        if self.renderer.upload(slot, width, height, &pixels, false, false) { Ok(()) } else { Err(format!("page {slot} refused")) }
     }
 
     fn check(&mut self, name: &str, pixels: &[u8], width: u32, height: u32, probes: &[Value]) -> Result<(), String> {
@@ -112,7 +112,7 @@ fn mask_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String> {
         let (width, height) = (number(test, "width")?, number(test, "height")?);
         let (page_width, page_height) = (number(test, "pageWidth")?, number(test, "pageHeight")?);
         let mask = load(context.dir, text(test, "file")?)?;
-        if !context.renderer.upload(1, page_width, page_height, &mask) {
+        if !context.renderer.upload(1, page_width, page_height, &mask, false, false) {
             return Err(format!("{name}: mask page refused"));
         }
         let first = context.draw_named(name, width, height)?;
@@ -120,7 +120,7 @@ fn mask_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String> {
         if flag(test, "replacement") {
             // Replacing the resident mask must change the unchanged command's result.
             let empty = load(context.dir, "effect-mask-empty.rgba")?;
-            if !context.renderer.upload(1, page_width, page_height, &empty) {
+            if !context.renderer.upload(1, page_width, page_height, &empty, false, false) {
                 return Err(format!("{name}: empty mask refused"));
             }
             let blank = context.draw_named(name, width, height)?;
@@ -131,7 +131,7 @@ fn mask_cases(context: &mut Context, cases: &[Value]) -> Result<usize, String> {
             if context.draw_named(name, width, height).is_ok() {
                 return Err(format!("{name}: drew with a released mask"));
             }
-            context.renderer.upload(1, page_width, page_height, &mask);
+            context.renderer.upload(1, page_width, page_height, &mask, false, false);
             if context.draw_named(name, width, height)? != first {
                 return Err(format!("{name}: restored mask differs"));
             }

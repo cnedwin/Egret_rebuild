@@ -59,7 +59,7 @@
     },
     {
       "path": "runtime-sdk/desktop/host/src/audio.rs",
-      "originRole": "First-party desktop host silent audio bridge placeholder; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host sound: the shared native mixer played on the system output device through cpal, Ogg Vorbis and MP3 decoded with lewton and nanomp3, loader threads and the offscreen mix capture; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/ffi.rs",
@@ -99,7 +99,7 @@
     },
     {
       "path": "runtime-sdk/desktop/host/src/render2d.rs",
-      "originRole": "First-party desktop host wgpu 2D frame-packet renderer ported from the iOS Metal project renderer, with pipeline creation times; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host wgpu 2D frame-packet renderer ported from the iOS Metal project renderer, with pipeline creation times, mipmapped World3D pages and the hand-off of World3D frames and their HUD; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/save.rs",
@@ -244,6 +244,26 @@
     {
       "path": "verification/devices/desktop-host-audio-20261221.json",
       "originRole": "First-party record of sound on the desktop host on the development Mac: offscreen mixes of two Wing template games with their hashes, Ogg Vorbis decoding, the verify sound checks and a window run on the default output device, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/world3d.rs",
+      "originRole": "Independently authored first-party World3D renderer of the desktop host, a wgpu port of the iOS Metal one: resident meshes and instances, the shadow atlas, the mirror pass, scene copies for water and thin glass, the sky, the World3D post chain, and the PC shadow, reflection and anisotropy settings; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/mips.rs",
+      "originRole": "First-party mip level generator of the desktop host for World3D pages and environment cube faces; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/shaders/world.wgsl",
+      "originRole": "Independently authored first-party WGSL port of the World3D surface shader of the iOS host: vertex pulling, skinning, instancing, standard lighting, shadows, tiled lights, planar reflection, water and thin transmission variants; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/shaders/world_post.wgsl",
+      "originRole": "Independently authored first-party WGSL port of the World3D sky and post shaders of the iOS host: sky cube, ambient occlusion, bloom down and up sampling, composition and FXAA; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-world3d-macos-20261221.json",
+      "originRole": "First-party record of World3D on the desktop host on the development Mac: five Wing 3D templates offscreen on Metal, the PC shadow and reflection sizes, the desktop presentation of Wing native games and the 2D regression check; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

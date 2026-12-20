@@ -35,6 +35,8 @@ pub struct HostState {
     /// Raster pixels per logical pixel for game text, fixed before the game
     /// starts; the other native hosts use two.
     pub text_density: f64,
+    /// The GPU draws World3D, so the scene may declare it.
+    pub world3d: bool,
 }
 
 impl HostState {
@@ -44,7 +46,7 @@ impl HostState {
         Self {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
-            text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0,
+            text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -254,8 +256,10 @@ fn bridge_upload(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, 
     if slot < 0 || width < 0 || height < 0 {
         return rv.set_bool(false);
     }
+    // World3D pages also keep every level: an sRGB colour view, a linear data copy.
+    let (world_color, world_data) = (args.get(4).is_true(), args.get(5).is_true());
     let accepted = with_bytes(args.get(3), 16 * 1024 * 1024,
-        |pixels| renderer.upload(slot as u32, width as u32, height as u32, pixels)).unwrap_or(false);
+        |pixels| renderer.upload(slot as u32, width as u32, height as u32, pixels, world_color, world_data)).unwrap_or(false);
     rv.set_bool(accepted);
 }
 
@@ -289,6 +293,32 @@ fn bridge_clip_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArg
 }
 fn bridge_tint_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_tint_version() }.min(1));
+}
+/// World3D versions are 0 on a GPU that does not draw World3D: the GL
+/// compatibility tier then declares 2D only.
+fn world_version(scope: &mut v8::PinScope, version: u32) -> u32 {
+    if shared(scope).borrow().world3d { version } else { 0 }
+}
+fn bridge_world_instancing(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let version = unsafe { crate::ffi::egret_world3d_instancing_version() };
+    rv.set_uint32(world_version(scope, version));
+}
+fn bridge_world_mixed(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let version = unsafe { crate::ffi::egret_world3d_mixed_materials_version() };
+    rv.set_uint32(world_version(scope, version));
+}
+fn bridge_world_composable(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    // The renderer implements composable features through thin transmission.
+    let version = unsafe { crate::ffi::egret_world3d_composable_version() }.min(20);
+    rv.set_uint32(world_version(scope, version));
+}
+fn bridge_world_samplers(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let version = unsafe { crate::ffi::egret_world3d_adaptive_sampler_version() };
+    rv.set_uint32(world_version(scope, version));
+}
+fn bridge_world_segments(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let version = unsafe { crate::ffi::egret_world3d_segmented_geometry_version() };
+    rv.set_uint32(world_version(scope, version));
 }
 fn bridge_frame_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     let tint = unsafe { crate::ffi::egret_frame2d_project_tint_version() };
@@ -586,6 +616,9 @@ impl Runtime {
                 "decodeImage" => bridge_decode_image,
                 "projectMaskVersion" => bridge_mask_version, "projectClipVersion" => bridge_clip_version,
                 "projectTintVersion" => bridge_tint_version, "projectFrameVersion" => bridge_frame_version,
+                "worldInstancingVersion" => bridge_world_instancing, "worldMixedMaterialsVersion" => bridge_world_mixed,
+                "worldComposableVersion" => bridge_world_composable, "worldAdaptiveSamplerVersion" => bridge_world_samplers,
+                "worldSegmentedGeometryVersion" => bridge_world_segments,
                 "readText" => bridge_read_text, "readBytes" => bridge_read_bytes, "openChunks" => bridge_open_chunks,
                 "openRangeChunks" => bridge_open_range_chunks, "nextChunk" => bridge_next_chunk,
                 "takeTextResult" => bridge_take_text, "takeBytesResult" => bridge_take_bytes,
@@ -701,6 +734,15 @@ impl Runtime {
             Ok(false) => Err(self.report("frame did not return a packet within 2 MiB".into())),
             Err(error) => Err(error),
         }
+    }
+
+    /// Call a scene method that returns at most `limit` bytes: a World3D
+    /// geometry batch or a recovered full frame.
+    pub fn scene_bytes(&mut self, method: &str, args: &[Arg], limit: usize) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        let returned = self.call("EgretDesktopScene", method, args,
+            |_, value| with_bytes(value, limit, |data| bytes.extend_from_slice(data)).is_some())?;
+        if returned { Ok(bytes) } else { Err(self.report(format!("{method} did not return bytes within {limit}"))) }
     }
 
     /// Fire due timers and deliver asset completions. Returns true if any JS ran.

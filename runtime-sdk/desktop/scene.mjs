@@ -19,7 +19,36 @@ function textDensity(bridge) {
 }
 
 /**
- * Admit only the 2D packet features the Rust renderer reports as implemented.
+ * The World3D features the Rust renderer reports, named as on iOS. The host
+ * reports version 0 on a back end that cannot read storage buffers in vertex
+ * shaders (the GL compatibility tier), and then no 3D game is admitted.
+ * Metal shader hooks and Metal post sources are not compiled on the desktop.
+ */
+function worldOptions(bridge) {
+  const instanced = version(bridge, 'worldInstancingVersion') >= 1;
+  const mixed = instanced && version(bridge, 'worldMixedMaterialsVersion') >= 1;
+  const composableVersion = version(bridge, 'worldComposableVersion');
+  const composable = mixed && composableVersion >= 1;
+  if (!composable) return {};
+  const at = least => composableVersion >= least;
+  return {
+    instancedWorld3D: true, mixedWorld3D: true, composableWorld3D: true,
+    composableLighting: at(2), composableShadows: at(3), composablePbrMaps: at(4), composableParticles: at(5),
+    composableReflection: at(6), composablePost: at(7), composableSamplers: at(8),
+    composableAdvancedTransparency: at(9), composableTiledLights: at(10), composableSsao: at(11),
+    composableLargeInstances: at(12), composableHdrInstances: at(12), composableIbl: at(13),
+    composableAdvancedShadows: at(14), composableUvTransform: at(15), composableBillboards: at(16),
+    composableLinearFog: at(17), composableSkyCube: at(18),
+    composableWater: at(19), waterRequiresPost: true,
+    composableThinTransmission: at(20), thinTransmissionRequiresPost: true,
+    segmentedGeometry: version(bridge, 'worldSegmentedGeometryVersion') >= 1,
+    adaptiveSamplers: version(bridge, 'worldAdaptiveSamplerVersion') === 1,
+    sharedGameCapabilities: ['world3d', 'world3d.skinning', 'world3d.residentGeometry', 'world3d.streamGeometry']
+  };
+}
+
+/**
+ * Admit only the packet features the Rust renderer reports as implemented.
  * The player has a keyboard and a mouse, and the host sends its gamepads.
  */
 export function createDesktopScene(bridge, openGame) {
@@ -43,7 +72,8 @@ export function createDesktopScene(bridge, openGame) {
     advanced2D: true,
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,
     affineClip: frameVersion >= 7 && version(bridge, 'projectClipVersion') >= 1,
-    spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1
+    spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1,
+    ...worldOptions(bridge)
   });
   return Object.freeze({...scene, gamepads});
 }

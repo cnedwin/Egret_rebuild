@@ -294,6 +294,26 @@ test('native text chunks preserve a large UTF-8 animation across the host read l
   const waiting = await ports.fetch(hero, { signal: cancel.signal });
   cancel.abort();
   await assert.rejects(waiting.arrayBuffer(), { name: 'AbortError' });
+
+  // The same shipped page describes a phone's touch screen, and a mouse and
+  // a keyboard on a desktop host, so games choose their desktop presentation
+  // and picture quality there.
+  assert.equal(ports.navigator.maxTouchPoints, 1);
+  assert.equal(ports.matchMedia('(pointer: coarse)').matches, true);
+  assert.equal(ports.matchMedia('(any-hover: none)').matches, true);
+  assert.equal(ports.matchMedia('(pointer: fine)').matches, false);
+  const desk = await createWingPorts(
+    // One native mixer owns an audio host, so the desktop host has its own.
+    { services: {}, hostPorts: { host: { ...host, audio: { ...host.audio }, keyboardAndMouse: true } } },
+    boot,
+    { width: 960, height: 540, assets: { [hero]: hero }, ranges: [{ path: 'wing-effects.wav', first: 0, count: 1 }] }
+  );
+  assert.equal(desk.navigator.maxTouchPoints, 0);
+  assert.equal(desk.matchMedia('(pointer: coarse)').matches, false);
+  assert.equal(desk.matchMedia('(hover: none)').matches, false);
+  assert.equal(desk.matchMedia('(pointer: fine)').matches, true);
+  assert.equal(desk.matchMedia('(any-hover: hover)').matches, true);
+  assert.equal(desk.matchMedia('(pointer: coarse), (max-width: 900px) and (max-height: 500px)').matches, false);
 });
 test('mini-game page graph ships and resolves the skeleton, atlas and pixels', async t => {
   for (const platform of ['wechat', 'douyin']) {

@@ -121,6 +121,20 @@ pub struct Gpu {
     pub times: OpenTimes,
     /// "dxc" or "fxc" on Direct3D 12.
     pub dx12_compiler: Option<&'static str>,
+    /// The device runs World3D: storage buffers in vertex shaders.
+    pub world3d: bool,
+}
+
+/// World3D pulls vertices, instance rows and skin palettes from storage
+/// buffers in the vertex shader. Direct3D 12, Vulkan and Metal offer that;
+/// the GL compatibility tier draws 2D only.
+fn world3d_capable(adapter: &wgpu::Adapter) -> bool {
+    let available = adapter.limits();
+    adapter.get_info().backend != wgpu::Backend::Gl
+        && adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::VERTEX_STORAGE)
+        && available.max_storage_buffers_per_shader_stage >= 4
+        && available.max_storage_buffers_in_vertex_stage >= 4
+        && available.max_storage_buffers_in_fragment_stage >= 1
 }
 
 fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
@@ -129,6 +143,13 @@ fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     limits.max_texture_dimension_2d = available.max_texture_dimension_2d.min(16384);
     limits.max_texture_dimension_1d = limits.max_texture_dimension_1d.min(available.max_texture_dimension_1d);
     limits.min_uniform_buffer_offset_alignment = available.min_uniform_buffer_offset_alignment.max(256);
+    if world3d_capable(adapter) {
+        limits.max_storage_buffers_per_shader_stage = available.max_storage_buffers_per_shader_stage.min(8);
+        limits.max_storage_buffers_in_vertex_stage = available.max_storage_buffers_in_vertex_stage.min(8);
+        limits.max_storage_buffers_in_fragment_stage = available.max_storage_buffers_in_fragment_stage.min(8);
+        limits.max_storage_buffer_binding_size = available.max_storage_buffer_binding_size;
+        limits.max_buffer_size = available.max_buffer_size;
+    }
     limits
 }
 
@@ -172,7 +193,8 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, 
     })).map_err(|error| format!("device: {error}"))?;
     times.device = elapsed_ms(started);
     let dx12_compiler = (info.backend == wgpu::Backend::Dx12).then_some(compiler_name);
-    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new(), times, dx12_compiler },
+    let world3d = world3d_capable(&adapter);
+    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new(), times, dx12_compiler, world3d },
         surface))
 }
 

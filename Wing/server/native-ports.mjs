@@ -461,7 +461,10 @@ export async function createWingPorts(
     createPositionalAudio3D: unavailableBrowser,
     createSharedWebGL2Host: unavailableBrowser
   };
-  const navigator = { maxTouchPoints: 1, userActivation: { hasBeenActive: false } };
+  // A desktop host has a mouse and a keyboard instead of a touch screen, so
+  // games choose their desktop presentation and picture quality there.
+  const desk = host?.keyboardAndMouse === true;
+  const navigator = { maxTouchPoints: desk ? 0 : 1, userActivation: { hasBeenActive: false } };
   const record =
     level =>
     (...args) => {
@@ -486,8 +489,9 @@ export async function createWingPorts(
     Audio,
     Image,
     ImageData,
-    // The native player exposes a fixed design rectangle and touch input.
-    // Rotating its physical display does not change this logical viewport.
+    // The native player exposes a fixed design rectangle and touch input, or
+    // a mouse on a desktop host. Rotating its physical display does not
+    // change this logical viewport.
     matchMedia(query) {
       const media = String(query);
       const matches = media
@@ -496,7 +500,8 @@ export async function createWingPorts(
         .some(group =>
           group.split(/\s+and\s+/).every(part => {
             const rule = part.replace(/\s+/g, '');
-            if (/^\((any-)?(pointer:coarse|hover:none)\)$/.test(rule)) return true;
+            if (/^\((any-)?(pointer:coarse|hover:none)\)$/.test(rule)) return !desk;
+            if (/^\((any-)?(pointer:fine|hover:hover)\)$/.test(rule)) return desk;
             if (rule === '(orientation:landscape)') return width > height;
             if (rule === '(orientation:portrait)') return width <= height;
             if (rule === 'screen' || rule === 'all') return true;

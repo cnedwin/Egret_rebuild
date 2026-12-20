@@ -4,6 +4,8 @@
 //! and owns the page table; this module only uploads, binds and draws.
 use crate::ffi::*;
 use crate::gpu::elapsed_ms;
+use crate::mips::{full_chain, Mips};
+use crate::world3d::{self, World3D};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hasher};
 use std::time::Instant;
@@ -43,11 +45,42 @@ fn linear(code: u8) -> f64 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
-struct Page {
-    _texture: wgpu::Texture,
+pub struct Page {
+    pub texture: wgpu::Texture,
     bind: wgpu::BindGroup,
     view: wgpu::TextureView,
     bytes: u64,
+    /// Every level of the sRGB texture, for a page World3D samples as colour.
+    pub world_color: Option<wgpu::TextureView>,
+    /// A linear copy with every level, for a page World3D samples as data
+    /// (normal, metal-roughness and occlusion maps).
+    pub world_data: Option<(wgpu::Texture, wgpu::TextureView)>,
+    /// Distinct for every upload; the white page is 0.
+    pub serial: u64,
+}
+
+/// The bytes a page holds: its base level, every level below it when
+/// mipmapped, as the Metal host counts them.
+fn page_bytes(width: u32, height: u32, mipmapped: bool) -> u64 {
+    let (mut w, mut h, mut total) = (width as u64, height as u64, 0);
+    loop {
+        total += w * h * 4;
+        if !mipmapped || (w == 1 && h == 1) {
+            return total;
+        }
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
+}
+
+/// A HUD the composable packet carries at its end, in a form the desktop
+/// host does not draw yet (coded UI or retained layers).
+fn tail_hud(packet: &[u8], minimum: usize, magic: &[u8; 4]) -> bool {
+    if packet.len() < 172 || &packet[..4] != b"E3DB" {
+        return false;
+    }
+    let hud = u32::from_le_bytes([packet[8], packet[9], packet[10], packet[11]]) as usize;
+    hud >= minimum && hud <= packet.len() - 172 && &packet[packet.len() - hud..packet.len() - hud + 4] == magic
 }
 
 /// A device buffer that only grows. Contents are rewritten every frame.
@@ -154,6 +187,19 @@ pub struct Renderer2D {
     /// order, with the bytes it covers. Runs of one build given the same
     /// inputs have the same digest on any GPU.
     digest: Option<(DefaultHasher, u64)>,
+    mips: Mips,
+    /// The World3D renderer and its shared decoder, made with the first
+    /// World3D packet or geometry batch.
+    world: Option<World3D>,
+    world_decoder: *mut EgretWorld3D,
+    /// The adapter runs the World3D shaders (storage buffers in vertex shaders).
+    world_supported: bool,
+    serial: u64,
+    /// The frame id of the World3D packet encoded last, until the host says
+    /// whether it was submitted.
+    world_frame: Option<u32>,
+    confirmed_frame: i64,
+    world_status: i32,
 }
 
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
@@ -310,6 +356,7 @@ impl Renderer2D {
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
+        let mips = Mips::new(&device);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
             page_layout, filter_layout, project_pipeline_layout, project_module,
@@ -327,6 +374,8 @@ impl Renderer2D {
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
             planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, digest: None, format,
+            mips, world: None, world_decoder: std::ptr::null_mut(), world_supported: false, serial: 0, world_frame: None,
+            confirmed_frame: -1, world_status: 0,
         };
         renderer.insert_solid();
         renderer
@@ -339,7 +388,7 @@ impl Renderer2D {
             label: Some("solid page"),
             size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
@@ -351,8 +400,31 @@ impl Renderer2D {
             label: Some("solid page"), layout: &self.page_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
         });
-        self.pages.insert(0, Page { _texture: texture, bind, view, bytes: 0 });
+        // World3D samples slot 0 for a material without a map: white as
+        // colour and as data.
+        let data = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("solid data page"),
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.queue.write_texture(data.as_image_copy(), &[255, 255, 255, 255],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
+            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
+        let data_view = data.create_view(&Default::default());
+        let world_color = Some(texture.create_view(&Default::default()));
+        self.pages.insert(0, Page { texture, bind, view, bytes: 0, world_color, world_data: Some((data, data_view)), serial: 0 });
     }
+
+    /// Admit World3D packets: the adapter runs storage buffers in vertex shaders.
+    pub fn enable_world(&mut self) {
+        self.world_supported = true;
+    }
+
+    pub fn world_supported(&self) -> bool { self.world_supported }
 
     pub fn device(&self) -> &wgpu::Device { &self.device }
     pub fn queue(&self) -> &wgpu::Queue { &self.queue }
@@ -387,42 +459,87 @@ impl Renderer2D {
         }
     }
 
-    pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8]) -> bool {
-        self.fold(1, &[slot, width, height], rgba);
+    /// `world_color` keeps every level of the sRGB texture for World3D
+    /// colour sampling; `world_data` adds a linear copy with every level for
+    /// World3D data maps. Both count against the residency budget.
+    pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8], world_color: bool, world_data: bool) -> bool {
+        if world_color || world_data {
+            self.fold(1, &[slot, width, height, world_color as u32, world_data as u32], rgba);
+        } else {
+            self.fold(1, &[slot, width, height], rgba);
+        }
         if slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
             || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > 16 * 1024 * 1024 {
+            return false;
+        }
+        if (world_color || world_data) && !self.world_supported {
             return false;
         }
         let limit = self.device.limits().max_texture_dimension_2d;
         if width > limit || height > limit {
             return false;
         }
-        let bytes = rgba.len() as u64;
+        let bytes = page_bytes(width, height, world_color) + if world_data { page_bytes(width, height, true) } else { 0 };
         let previous = self.pages.get(&slot).map_or(0, |page| page.bytes);
         if self.resident_bytes - previous + bytes > TEXTURE_BUDGET {
             return false;
         }
+        let levels = if world_color { full_chain(width, height) } else { 1 };
+        let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC;
+        if levels > 1 {
+            usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+        }
+        let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("page"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
+            label: Some("page"), size, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: STAGE_FORMAT, usage, view_formats: &[], texture_binding_view_dimension: None,
         });
-        self.queue.write_texture(texture.as_image_copy(), rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 });
+        self.queue.write_texture(texture.as_image_copy(), rgba, layout, size);
+        let data = world_data.then(|| {
+            let data_levels = full_chain(width, height);
+            let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC;
+            if data_levels > 1 {
+                usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+            }
+            let data = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("data page"), size, mip_level_count: data_levels, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage, view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            self.queue.write_texture(data.as_image_copy(), rgba, layout, size);
+            data
+        });
+        if levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1) {
+            // The levels are drawn now, before any frame can sample them.
+            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("page levels") });
+            if levels > 1 {
+                self.mips.generate(&self.device, &mut encoder, &texture, 0);
+            }
+            if let Some(data) = data.as_ref().filter(|data| data.mip_level_count() > 1) {
+                self.mips.generate(&self.device, &mut encoder, data, 0);
+            }
+            self.queue.submit([encoder.finish()]);
+        }
         if unsafe { egret_frame2d_page(self.decoder, slot, width, height) } != 0 {
             return false;
         }
-        let view = texture.create_view(&Default::default());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor { mip_level_count: Some(1), ..Default::default() });
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("page"), layout: &self.page_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
         });
+        let world_color = world_color.then(|| texture.create_view(&Default::default()));
+        let world_data = data.map(|data| {
+            let view = data.create_view(&Default::default());
+            (data, view)
+        });
+        self.serial += 1;
         self.resident_bytes = self.resident_bytes - previous + bytes;
-        self.pages.insert(slot, Page { _texture: texture, bind, view, bytes });
+        self.pages.insert(slot, Page { texture, bind, view, bytes, world_color, world_data, serial: self.serial });
+        if let Some(world) = self.world.as_mut() {
+            world.invalidate_page(slot);
+        }
         true
     }
 
@@ -437,6 +554,9 @@ impl Renderer2D {
         }
         self.pages.remove(&slot);
         self.resident_bytes -= bytes;
+        if let Some(world) = self.world.as_mut() {
+            world.invalidate_page(slot);
+        }
         true
     }
 
@@ -446,6 +566,7 @@ impl Renderer2D {
             self.release(slot);
         }
         self.planes.clear();
+        self.reset_world();
     }
 
     fn reserve(&mut self, size: u64) -> u32 {
@@ -567,11 +688,15 @@ impl Renderer2D {
         encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
         self.fold(3, &[width, height], packet);
         self.stats = FrameStats::default();
+        self.world_frame = None;
+        self.world_status = 0;
+        if packet.len() >= 3 && &packet[..3] == b"E3D" {
+            return self.encode_world(packet, target, width, height, encoder);
+        }
+        // Staged geometry belongs to the World3D frame that follows it.
+        self.discard_world_batches();
         if packet.len() >= 4 && &packet[..4] == b"EGR2" {
             return self.encode_quads(packet, target, width, height, encoder);
-        }
-        if packet.len() >= 3 && &packet[..3] == b"E3D" {
-            return Err("World3D packets are not admitted by the desktop host yet".into());
         }
         if packet.len() >= 4 && (&packet[..4] == b"CBR1" || &packet[..4] == b"LFR1") {
             return Err("coded or retained-layer UI is not admitted by the desktop host yet".into());
@@ -601,6 +726,12 @@ impl Renderer2D {
         if status != 0 {
             return Err(format!("EGR2 decode refused the packet (status {status})"));
         }
+        self.record_quads(&scene, target, width, height, encoder, false)
+    }
+
+    /// Record decoded quads; over a World3D scene they load what it drew.
+    fn record_quads(&mut self, scene: &Decoded2D, target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder, load_existing: bool) -> Result<(), String> {
         let vertices = unsafe { slice(scene.vertices, scene.vertex_count) };
         let draws = unsafe { slice(scene.draws, scene.draw_count) };
         self.arena.clear();
@@ -617,7 +748,7 @@ impl Renderer2D {
         Self::write_lane(&self.device, &self.queue, &mut self.vertices, as_bytes(vertices));
         let clear = wgpu::Color { r: linear(scene.clear_rgba[0]), g: linear(scene.clear_rgba[1]),
             b: linear(scene.clear_rgba[2]), a: 1.0 };
-        let mut pass = Self::begin(encoder, target, wgpu::LoadOp::Clear(clear));
+        let mut pass = Self::begin(encoder, target, if load_existing { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(clear) });
         self.stats.passes = 1;
         self.stats.vertices = vertices.len() as u32;
         pass.set_pipeline(&self.quad_pipeline);
@@ -645,6 +776,12 @@ impl Renderer2D {
         if status != 0 {
             return Err(format!("project decode refused the packet (status {status})"));
         }
+        self.record_project(&scene, target, width, height, encoder, false)
+    }
+
+    /// Record a decoded project frame; a World3D HUD loads what the world drew.
+    fn record_project(&mut self, scene: &ProjectFrame2D, target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder, load_existing: bool) -> Result<(), String> {
         let vertices = unsafe { slice(scene.vertices, scene.vertex_count) };
         let indices = unsafe { slice(scene.indices, scene.index_count) };
         let lights = unsafe { slice(scene.lights, if scene.lights.is_null() { 0 } else { scene.vertex_count }) };
@@ -762,7 +899,7 @@ impl Renderer2D {
         let alpha = scene.clear_rgba[3] as f64 / 255.0;
         let clear = wgpu::Color { r: linear(scene.clear_rgba[0]) * alpha, g: linear(scene.clear_rgba[1]) * alpha,
             b: linear(scene.clear_rgba[2]) * alpha, a: alpha };
-        let mut pass = Some(Self::begin(encoder, target, wgpu::LoadOp::Clear(clear)));
+        let mut pass = Some(Self::begin(encoder, target, if load_existing { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(clear) }));
         self.stats.passes = 1;
         let mut bind = true;
         let mut depth = 0usize;
@@ -889,8 +1026,167 @@ impl Renderer2D {
     }
 }
 
+impl Renderer2D {
+    fn world_parts(&mut self) -> Result<(), String> {
+        if !self.world_supported {
+            return Err("World3D needs storage buffers in vertex shaders, which this adapter does not offer".into());
+        }
+        if self.world_decoder.is_null() {
+            self.world_decoder = unsafe { egret_world3d_create() };
+            if self.world_decoder.is_null() {
+                return Err("World3D decoder allocation failed".into());
+            }
+        }
+        if self.world.is_none() {
+            self.world = Some(World3D::new(&self.device, &self.queue));
+        }
+        Ok(())
+    }
+
+    /// Decode a composable World3D packet, draw the world into `target` and
+    /// its HUD over it, as MetalFrame does on iOS.
+    fn encode_world(&mut self, packet: &[u8], target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        if packet.len() < 8 {
+            return Err("short World3D packet".into());
+        }
+        self.world_frame = Some(u32::from_le_bytes([packet[4], packet[5], packet[6], packet[7]]));
+        self.world_parts()?;
+        if packet[3] != b'B' {
+            return Err("only composable World3D packets are admitted by the desktop host".into());
+        }
+        if tail_hud(packet, 48, b"CBR1") || tail_hud(packet, 120, b"LFR2") {
+            return Err("coded or retained-layer World3D HUDs are not admitted by the desktop host yet".into());
+        }
+        let mut decoded = Decoded3D::default();
+        let status = unsafe {
+            egret_world3d_decode_composable_metal_resident(self.world_decoder, self.decoder, std::ptr::null(), packet.as_ptr(),
+                packet.len(), width, height, &mut decoded)
+        };
+        if status != 0 {
+            self.world_status = status;
+            return Err(format!("World3D decode refused the packet (status {status})"));
+        }
+        let mut layered = 0usize;
+        unsafe { egret_world3d_get_layered_hud(self.world_decoder, &mut layered) };
+        if layered != 0 {
+            return Err("retained-layer World3D HUDs are not admitted by the desktop host yet".into());
+        }
+        // A registered page may lack the World3D views it is sampled through.
+        let d = self.world_decoder as *const EgretWorld3D;
+        let draws = unsafe { slice(decoded.draws, decoded.draw_count) };
+        for (i, draw) in draws.iter().enumerate() {
+            let material = unsafe { egret_world3d_get_material(d, i).as_ref() };
+            let maps = unsafe { egret_world3d_get_surface_maps(d, i).as_ref() };
+            let color = |slot: u32| self.pages.get(&slot).is_some_and(|page| page.world_color.is_some());
+            let data = |slot: u32| self.pages.get(&slot).is_some_and(|page| page.world_data.is_some());
+            let ready = material.is_some_and(|m| color(draw.page) && data(m.normal_page) && data(m.metal_rough_page))
+                && maps.is_none_or(|m| color(m.emissive_page) && data(m.occlusion_page));
+            if !ready {
+                self.world_status = 2;
+                return Err("Required World3D texture usage was not prepared".into());
+            }
+        }
+        // Rust has checked the streamed header; a reset draws only what this
+        // transaction defines.
+        let flags = packet[160];
+        let clear = wgpu::Color { r: linear(decoded.clear_rgba[0]), g: linear(decoded.clear_rgba[1]),
+            b: linear(decoded.clear_rgba[2]), a: 1.0 };
+        let frame = world3d::Frame {
+            decoder: self.world_decoder, world: &decoded, delta: flags & 1 == 0, streamed: true, retain_hidden: flags & 2 != 0,
+            target, format: self.format, width, height, clear, pages: &self.pages,
+        };
+        let world = self.world.as_mut().ok_or("missing World3D renderer")?;
+        world.encode(&frame, &mut self.mips, encoder)?;
+        // The world and every HUD effect share this submission: the HUD
+        // loads, not clears, what the world drew.
+        match unsafe { egret_world3d_get_project_hud(d).as_ref() } {
+            Some(hud) => self.record_project(hud, target, width, height, encoder, true),
+            None => self.record_quads(&decoded.hud, target, width, height, encoder, true),
+        }
+    }
+
+    /// Upload the meshes of one streamed World3D geometry batch.
+    pub fn stage_world_batch(&mut self, batch: &[u8]) -> Result<(), String> {
+        self.world_parts()?;
+        let mut geometries: *const Geometry3D = std::ptr::null();
+        let mut count = 0usize;
+        let status = unsafe { egret_world3d_stage_batch(self.world_decoder, batch.as_ptr(), batch.len(), &mut geometries, &mut count) };
+        if status != 0 {
+            self.discard_world_batches();
+            return Err(format!("World3D geometry batch refused (status {status})"));
+        }
+        let staged = self.world.as_mut().ok_or("missing World3D renderer")?.stage(unsafe { slice(geometries, count) });
+        if staged.is_err() {
+            self.discard_world_batches();
+        }
+        staged
+    }
+
+    pub fn discard_world_batches(&mut self) {
+        if !self.world_decoder.is_null() {
+            unsafe { egret_world3d_discard_batches(self.world_decoder) };
+        }
+        if let Some(world) = self.world.as_mut() {
+            world.discard_batches();
+        }
+    }
+
+    /// The id of the last World3D frame the host submitted, or -1.
+    pub fn confirmed_frame(&self) -> i64 {
+        self.confirmed_frame
+    }
+
+    /// The decoder status of the last refused World3D packet: 4 asks for the
+    /// full frame, 2 for a page World3D cannot sample yet.
+    pub fn world_status(&self) -> i32 {
+        self.world_status
+    }
+
+    /// The host submitted the frame encoded last (`accepted`) or dropped it.
+    pub fn finish_frame(&mut self, accepted: bool) {
+        match self.world_frame.take() {
+            Some(frame) => {
+                if !self.world_decoder.is_null() {
+                    unsafe { egret_world3d_finish_resident(self.world_decoder, accepted as u32) };
+                }
+                if let Some(world) = self.world.as_mut() {
+                    world.finish(accepted);
+                }
+                if accepted {
+                    self.confirmed_frame = frame as i64;
+                }
+            }
+            None => {
+                if accepted && (self.world.is_some() || self.confirmed_frame >= 0) {
+                    self.reset_world();
+                }
+            }
+        }
+    }
+
+    /// Let go of every resident World3D mesh, instance row and target.
+    pub fn reset_world(&mut self) {
+        if !self.world_decoder.is_null() {
+            unsafe { egret_world3d_reset_resident(self.world_decoder) };
+        }
+        self.confirmed_frame = -1;
+        self.world = None;
+        self.world_frame = None;
+    }
+
+    /// The World3D counters of the last accepted frame, as JSON.
+    pub fn world_report(&self) -> Option<String> {
+        self.world.as_ref().map(World3D::describe)
+    }
+}
+
 impl Drop for Renderer2D {
     fn drop(&mut self) {
+        self.world = None;
+        if !self.world_decoder.is_null() {
+            unsafe { egret_world3d_destroy(self.world_decoder) };
+        }
         unsafe { egret_frame2d_destroy(self.decoder) };
     }
 }
