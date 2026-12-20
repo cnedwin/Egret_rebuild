@@ -25,7 +25,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 Built from [bf18c6c9b](https://github.com/cnedwin/Egret_rebuild/commit/bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8). All 19 handles for translation, rotation and scaling now stay out of shadow passes. Selecting an object no longer leaves the control’s shadow on the ground. The [release installer check](https://github.com/cnedwin/Egret_rebuild/pull/897) waits until npm serves each archive before testing a clean install.
 
-Wing 1.5.1, RSDK 1.1.1 and the EGS 0.7.0 sample client use 7.3.1. Migrate 1.3.1 selects it for new conversions and preserves the engine recorded by an earlier conversion. For current migration instructions, use the skill shipped with Migrate 1.3.1. The earlier Engine 7.3.1 guide describes Migrate 1.3.0.
+Wing 1.5.1, RSDK 1.1.1 and the EGS 0.8.0 sample client use 7.3.1. Migrate 1.3.1 selects it for new conversions and preserves the engine recorded by an earlier conversion. For current migration instructions, use the skill shipped with Migrate 1.3.1. The earlier Engine 7.3.1 guide describes Migrate 1.3.0.
 
 ## What's new in 7.3.0
 

@@ -43,13 +43,34 @@ impl Cluster {
     pub async fn prepare_tables(&self) -> Result<()> {
         // Also establish the booking relation if this is the first host up.
         self.prepare_fleet().await?;
-        self.run(Lane::Maintenance, async |client| {
-            let tx = Self::admission(client).await?;
-            tx.batch_execute(INSTALL).await?;
-            tx.commit().await?;
-            Ok(())
+        // The foreign key on egs_rooms conflicts with CREATE INDEX CONCURRENTLY.
+        // Share the builder's guard, but never wait on it with a live snapshot:
+        // PostgreSQL may itself be waiting for that transaction to finish.
+        tokio::time::timeout(super::SCHEMA_LIMIT, async {
+            loop {
+                let installed = self
+                    .run(Lane::Maintenance, async |client| {
+                        let tx = Self::admission(client).await?;
+                        let guard = tx
+                            .query_one("SELECT pg_try_advisory_xact_lock(1701278323, 7)", &[])
+                            .await?;
+                        if !guard.get::<_, bool>(0) {
+                            tx.rollback().await?;
+                            return Ok(false);
+                        }
+                        tx.batch_execute(INSTALL).await?;
+                        tx.commit().await?;
+                        Ok(true)
+                    })
+                    .await?;
+                if installed {
+                    return Ok(());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
         })
         .await
+        .context("timed out waiting to install turn tables")?
     }
 
     /// Admission hint after local signature verification. Claim rechecks it.
@@ -476,6 +497,32 @@ mod tests {
             Ok(())
         })
         .await
+    }
+
+    #[tokio::test]
+    #[ignore = "requires EGS_TEST_DATABASE_URL"]
+    async fn table_install_waits_for_fleet_owner_index() -> Result<()> {
+        let url = std::env::var("EGS_TEST_DATABASE_URL")?;
+        let db = Cluster::connect_profile(&url, "table-bootstrap", false, Some("fixture")).await?;
+        db.prepare_fleet().await?;
+        // Hold the index builder's session lock on a separate connection. The
+        // table installer must wait even when IF NOT EXISTS would be a no-op.
+        let (builder, connection) = db.config.connect(tokio_postgres::NoTls).await?;
+        tokio::spawn(connection);
+        builder
+            .batch_execute("SET statement_timeout = 5000; SELECT pg_advisory_lock(1701278323, 7)")
+            .await?;
+        let install = db.prepare_tables();
+        tokio::pin!(install);
+        let first = tokio::time::timeout(std::time::Duration::from_millis(200), &mut install).await;
+        assert!(
+            first.is_err(),
+            "installer passed an active index builder: {first:?}"
+        );
+        builder
+            .batch_execute("SELECT pg_advisory_unlock(1701278323, 7)")
+            .await?;
+        install.await
     }
 
     #[tokio::test]

@@ -198,7 +198,8 @@ impl Cluster {
 
     // Do not index lease_until: it changes on every renewal and command.
     // Build the stable ownership index outside a transaction and without
-    // blocking room writes. The install lock dies with this one-off session.
+    // blocking room writes. Key 7 also keeps the turn-table foreign key DDL
+    // out of this build. The lock dies with this one-off session.
     async fn prepare_owner_index(&self) -> Result<()> {
         let (client, connection) = self.config.connect(NoTls).await?;
         tokio::spawn(connection);

@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.8.0** Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. The four-seat turn profile is opt-in. Its limits are admission controls. Sustained capacity on dedicated hardware remains unverified.
+
 **0.7.0** Run a shared map with up to 100 occupied or reserved seats per realm. Choose global or local updates and enable only the chat channels your game uses. Separate chat and combat processes can run on other hosts. The world client can reconnect with a fresh ticket and recover state from a snapshot.
 
 **0.6.0** Use the client SDK to create or match a room, join by code, watch, cancel a queued seat and read the confirmed result. New Quest projects allocate whole rounds by default. The eight-seat Starspan example shows how to declare one bounded integer action and implement its rules in TypeScript without rebuilding the host. Inspect model readiness and room ID capacity before deployment.

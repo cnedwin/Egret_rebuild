@@ -68,7 +68,7 @@ These short tests exclude lobby admission, spectators, forwarding, public networ
 
 ## Local fleet
 
-Use EGS 0.7.0 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
+Use EGS 0.8.0 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
 
 Set two different random secrets privately before starting. `EGS_SECRET` needs at least 32 bytes. Use 32–4096 printable ASCII characters without spaces for `EGS_ADMIN_KEY`. Keep the same game secret, build and database across restarts. Omit `EGS_DATABASE_URL` only for disposable games. For persistent play supply a PostgreSQL URL whose only host is `127.0.0.1`. The application role needs permission to initialize its tables. The router and children share the host network namespace.
 
@@ -236,6 +236,8 @@ The console shows the hosts in the local router's placement group. It never need
 
 For a source upgrade, use matching versions of the router, console and Linux kit. The first router adds nullable measurements to the Fleet registry and attempts a concurrent ownership index on the room table. If the optional index is unavailable, inspect the deployment log and the cost of the lease query. Counts still come from the database. The host list prioritizes this process and live hosts, returns up to 256 rows and sets `mesh.truncated` for an incomplete result. Process and resource samples expire independently after six seconds. Automatic add-host advice needs current host resource samples, so fixed deployments without sampling should use manual planning.
 
+When routers first start against the same database, four-seat setup waits for the ownership index builder to release its lock before creating the foreign key. Each wait releases both the transaction and the maintenance connection. Table setup has a 95-second deadline. A router that times out does not admit tables. Check PostgreSQL locks and index status before restarting that router.
+
 The Windows Edge 159 check used PostgreSQL, two loopback Fleet routers, two rooms and four occupied seats. During a local drain the number of eligible hosts changed from two to one, with both games still present. The check also covered cancel, resume, process scaling, Chinese and English layouts, a 390 CSS pixel viewport and sign-out. Mail tests use a substitute. The run does not establish production capacity or email delivery.
 
 The takeover audit compares two read-only PostgreSQL snapshots, one immediately after process exit and one after lease expiry before reconnecting. A commit already in flight can become visible between them. Both log prefixes must survive unchanged, all subsequent records must belong to the recovered writer and every event after the first snapshot must still replay. Run `EGS_PG_AUDIT=1 node --test --test-name-pattern='takeover audit|20 Hz dribble' tests/cluster.test.mjs` on Linux with `psql` and the disposable database below.
@@ -254,7 +256,7 @@ The fixture uses separate loopback listeners, distinct admin keys, real game pro
 
 ## Operator console
 
-The console and `--adaptive` below require this source revision. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.
+The console and `--adaptive` below require EGS 0.8.0. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.
 
 Build as above and run the two commands in separate trusted terminals at the repository root. Use Linux with visible cgroup v2 for the first command. Replace `--adaptive` with `--auto` or omit it for a manual fleet on other systems.
 
@@ -281,7 +283,7 @@ node --test --test-concurrency=1 --test-name-pattern='operator |console |sustain
 
 ## Rehearse two waves of 100 rooms
 
-Use the 0.7.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
+Use the 0.8.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
 
 ```sh
 cargo build --manifest-path GameServer/Cargo.toml --locked --release --features model-http --bin egs --example lobby
