@@ -167,6 +167,8 @@ jobs:
           import fs from 'node:fs';
           import { unzipSync } from 'fflate';
           import { createWingServer } from './server/index.mjs';
+          import { bundledEgs } from './server/egs-install.mjs';
+          import { createEgsService, probeEgs } from './server/egs-local.mjs';
           import { OFFICIAL_TEMPLATE_IDS } from './server/workspace-manager.mjs';
           import { builtinEngineVersion } from './server/engine-versions.mjs';
 
@@ -191,6 +193,25 @@ jobs:
               assert.equal(game.engineVersion, engineVersion, name);
             }
             assert.equal((await import('esbuild')).transformSync('const n: number = 1', { loader: 'ts' }).code.trim(), 'const n = 1;');
+            const egs = createEgsService({
+              root: process.env.EGRET_WING_HOME + '/egs',
+              env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGRET_WING_BASE_DIR: process.cwd() },
+              lookup: async () => { throw new Error('Offline installer must use the bundled EGS'); }
+            });
+            let port;
+            try {
+              await egs.start();
+              const room = egs.status();
+              assert.equal(room.phase, 'ready', room.error);
+              assert.equal(room.source, 'managed');
+              assert.equal(room.version, bundledEgs.version);
+              assert.equal(room.game, 'buzzer');
+              port = room.port;
+              assert.deepEqual(Object.keys(await egs.invitations()), ['p1', 'p2', 'spectator']);
+            } finally {
+              await egs.stop();
+            }
+            await assert.rejects(probeEgs(port, AbortSignal.timeout(1500)));
             const app = await createWingServer({ port: 0, protectTemplates: true });
             try {
               const page = await fetch(app.url);

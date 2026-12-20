@@ -9,7 +9,7 @@ These are stable releases. Preview results and device coverage are listed separa
 | Guide | Where to start |
 | --- | --- |
 | [Egret Engine 7.3.1](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
-| [Egret Wing 1.5.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.1. Use the matching RSDK 1.1.1 kit for native exports or select offline H5 for games that need browser APIs. |
+| [Egret Wing 1.5.1](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.1. Use the matching RSDK 1.1.1 kit for native exports or select offline H5 for games that need browser APIs. |
 | [RSDK 1.1.1](rsdk-developer-preview.md) | Pairs with Engine 7.3.1. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
 | [Egret Game Server (EGS) 0.7.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.7.0/GameServer/README.md) | Choose map visibility and chat channels per game, run battles separately and reconnect to a snapshot. The client uses Engine 7.3.1. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) | Size a character from its idle pose so a large attack effect does not shrink the body. |

@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.5.1",
+    "points": [
+      {
+        "en": "The full Windows installer now includes EGS 0.7.0. Open More → Multiplayer service to try the two-player quiz offline.",
+        "zh": "Windows 完整安装包内置 EGS 0.7.0。打开「更多 → 联机服务」，离线试玩双人抢答。"
+      },
+      {
+        "en": "Wing can install EGS 0.7.0 from npm and checks the CLI archive against its pinned SHA-512 digest before building.",
+        "zh": "Wing 可从 npm 自动安装 EGS 0.7.0，构建前会用预先记录的 SHA-512 校验 CLI 归档。"
+      },
+      {
+        "en": "Keep using EGS 0.6.x, including the copy bundled with Wing 1.5.0. Finish your game before confirming a managed update.",
+        "zh": "可继续使用 EGS 0.6.x，包括 Wing 1.5.0 随附的版本。请在对局结束后再确认更新。"
+      }
+    ]
+  },
+  {
     "version": "1.5.0",
     "points": [
       {
@@ -76,27 +93,6 @@
       {
         "en": "Export a native game with the matching RSDK 1.0.10 kit. Existing projects keep their chosen engine.",
         "zh": "原生游戏可用配套的 RSDK 1.0.10 工具包导出，已有工程继续沿用原先选定的引擎。"
-      }
-    ]
-  },
-  {
-    "version": "1.3.1",
-    "points": [
-      {
-        "en": "Describe a new Bones character and its move. Wing can draw separate parts and build a rig without a matching preset.",
-        "zh": "用一句话描述龙骨角色和动作。即使没有匹配的预设，Wing 也能分层绘制角色并搭建骨架。"
-      },
-      {
-        "en": "Rehearse the animation before saving. Scrub to the strike and check the pose, reach and ground contact.",
-        "zh": "保存前预演动作，拖到出招瞬间检查姿势、攻击距离和落地位置。"
-      },
-      {
-        "en": "Preview eight poses before asking AI to check for blocked features, loose joints, floating feet and sudden changes in timing.",
-        "zh": "先在本机预览八帧动作，再让 AI 检查遮挡穿插、关节脱节、脚底悬空和节奏突跳。"
-      },
-      {
-        "en": "Compare a flagged pose side by side. Keep local corrections in a separate action and preserve the original artwork, events and motion.",
-        "zh": "并排查看问题帧和修复效果。局部改动另存为动作副本，保留原画、事件和原动作。"
       }
     ]
   }

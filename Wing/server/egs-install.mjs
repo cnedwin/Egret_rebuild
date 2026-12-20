@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import childProcess from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeFileDurable } from './durable-file.mjs';
 import { checkIntegrity, compareVersions, extractPackage, isRelease } from './engine-versions.mjs';
@@ -12,12 +12,30 @@ const registry = 'https://registry.npmjs.org/@egret';
 const windows = process.platform === 'win32';
 const executable = windows ? 'egs.exe' : 'egs';
 const checkout = fileURLToPath(new URL('../../GameServer/', import.meta.url));
-const current = '0.6.0';
-const knownIntegrity =
-  'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==';
+export const bundledEgs = Object.freeze({
+  version: '0.7.0',
+  integrity: 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ=='
+});
+// An in-app update keeps the original Windows runtime, including Wing 1.5.0's offline host.
+const knownIntegrity = new Map([
+  [bundledEgs.version, bundledEgs.integrity],
+  ['0.6.0', 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==']
+]);
 
 export function compatible(version) {
-  return isRelease(version) && version.startsWith('0.6.');
+  return isRelease(version) && (version.startsWith('0.6.') || version.startsWith('0.7.'));
+}
+
+// Use the same checks for registry metadata, confirmed updates and local installer archives.
+function checkedRelease({ version, integrity }) {
+  if (
+    !isRelease(version) ||
+    typeof integrity !== 'string' ||
+    !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity) ||
+    (knownIntegrity.has(version) && knownIntegrity.get(version) !== integrity)
+  )
+    throw new Error('无法确认 EGS 正式版本或 SHA-512 校验值');
+  return { version, integrity };
 }
 
 export function hostEnvironment(env) {
@@ -45,19 +63,17 @@ async function readBytes(url, limit, ms, signal) {
 
 export async function latestHost(signal) {
   const published = JSON.parse(await readBytes(registry + '%2fegs/latest', 256 * 1024, 9000, signal));
-  if (
-    published.name !== '@egret/egs' ||
-    !isRelease(published.version) ||
-    !/^sha512-[A-Za-z0-9+/]{86}==$/.test(published.dist?.integrity ?? '') ||
-    (published.version === current && published.dist.integrity !== knownIntegrity)
-  )
-    throw new Error('无法确认 EGS 正式版本');
-  return { version: published.version, integrity: published.dist.integrity };
+  if (published.name !== '@egret/egs') throw new Error('无法确认 EGS 正式版本');
+  return checkedRelease({ version: published.version, integrity: published.dist?.integrity });
 }
 
 function run(command, args, options, message) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { ...options, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = childProcess.spawn(command, args, {
+      ...options,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
     let text = '';
     child.stdout.setEncoding('utf8').on('data', chunk => {
       if (text.length < 512) text += chunk;
@@ -84,48 +100,56 @@ function cachedBinary(env, commit) {
   return path.join(cache, 'egret', 'game-server', process.platform + '-' + process.arch, commit, executable);
 }
 
+async function localHost(root, version, signal, env) {
+  const dir = path.join(root, version);
+  const binary = path.join(dir, executable);
+  const project = path.join(dir, 'package/source/GameServer');
+  signal.throwIfAborted();
+  if (!fs.existsSync(binary) || !fs.existsSync(path.join(project, 'game.json'))) return;
+  // Discovery may skip a damaged copy. An explicit EGS_BIN still fails visibly.
+  try {
+    if ((await identify(binary, signal, env)) === version) return { binary, project, version, source: 'managed' };
+  } catch {
+    signal.throwIfAborted();
+  }
+}
+
 /** Install in a fresh directory and expose it only once its locked host actually runs. */
 export async function resolveHost({ root, env, update, signal, report, lookup = latestHost, staging = false }) {
-  if (env.EGS_BIN) {
+  if (!staging && env.EGS_BIN) {
     if (!path.isAbsolute(env.EGS_BIN)) throw new Error('EGS_BIN 必须为本机绝对路径');
     const version = await identify(env.EGS_BIN, signal, env);
     const project = env.EGS_PROJECT || checkout;
     if (!path.isAbsolute(project) || !fs.existsSync(path.join(project, 'game.json')))
       throw new Error('请设置 EGS_PROJECT 指向与 EGS_BIN 匹配的可信工程目录');
-    if (!compatible(version)) throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x');
+    if (!compatible(version))
+      throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x 或 0.7.x 正式版');
     return { binary: env.EGS_BIN, project, version, source: 'custom' };
   }
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  const installed = fs.readdirSync(root).filter(compatible).sort(compareVersions).reverse();
-  for (const version of installed) {
-    if (update && compareVersions(update.version, version) > 0) break;
-    const dir = path.join(root, version);
-    const binary = path.join(dir, executable);
-    const project = path.join(dir, 'package/source/GameServer');
-    if (
-      fs.existsSync(binary) &&
-      fs.existsSync(path.join(project, 'game.json')) &&
-      (await identify(binary, signal, env)) === version
-    )
-      return { binary, project, version, source: 'managed' };
+  if (staging) {
+    // A reused directory must never bypass archive verification or ship a second host.
+    if (fs.readdirSync(root).length) throw new Error('打包 EGS 需要空的暂存目录');
+  } else {
+    // Check both locations in version order. A full installer can provide a
+    // newer host than the download cache, even on a machine without Cargo.
+    const runtime = env.EGRET_WING_BASE_DIR && path.join(env.EGRET_WING_BASE_DIR, 'runtime', 'egs');
+    const versions = new Set(fs.readdirSync(root).filter(compatible));
+    if (runtime) for (const v of knownIntegrity.keys()) versions.add(v);
+    for (const version of [...versions].sort(compareVersions).reverse()) {
+      if (update && compareVersions(update.version, version) > 0) break;
+      const host = await localHost(root, version, signal, env);
+      if (host) return host;
+      if (runtime && knownIntegrity.has(version)) {
+        const bundled = await localHost(runtime, version, signal, env);
+        if (bundled) return bundled;
+      }
+    }
   }
   report('downloading');
-  if (!staging && env.EGRET_WING_BASE_DIR && !update) {
-    const bundled = path.join(env.EGRET_WING_BASE_DIR, 'runtime', 'egs', current);
-    const binary = path.join(bundled, executable);
-    const project = path.join(bundled, 'package/source/GameServer');
-    if (
-      fs.existsSync(binary) &&
-      fs.existsSync(path.join(project, 'game.json')) &&
-      (await identify(binary, signal, env)) === current
-    )
-      return { binary, project, version: current, source: 'managed' };
-  }
-  const release = update || (await lookup(signal));
-  const { version, integrity } = compatible(release.version)
-    ? release
-    : { version: current, integrity: knownIntegrity };
-  if (!compatible(version)) throw new Error('暂不支持此 EGS 版本');
+  const release = staging ? bundledEgs : update || (await lookup(signal));
+  // A future incompatible npm latest must not change what this Wing installs.
+  const { version, integrity } = checkedRelease(compatible(release.version) ? release : bundledEgs);
   const bytes =
     staging && env.WING_EGS_ARCHIVE
       ? fs.readFileSync(env.WING_EGS_ARCHIVE)
@@ -137,9 +161,15 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
     const pkg = path.join(temp, 'package');
     extractPackage(bytes, pkg, 'EGS');
     const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
-    if (meta.name !== '@egret/egs' || meta.version !== version || !/^[a-f0-9]{40}$/.test(meta.sourceCommit))
+    if (
+      meta.name !== '@egret/egs' ||
+      meta.version !== version ||
+      typeof meta.sourceCommit !== 'string' ||
+      !/^[a-f0-9]{40}$/.test(meta.sourceCommit)
+    )
       throw new Error('EGS 归档身份不匹配');
     const project = path.join(pkg, 'source/GameServer');
+    if (!fs.existsSync(path.join(project, 'game.json'))) throw new Error('EGS 归档缺少示例工程');
     const binary = path.join(temp, executable);
     const previous = cachedBinary(env, meta.sourceCommit);
     if (!staging && fs.existsSync(previous)) fs.copyFileSync(previous, binary);
@@ -196,13 +226,11 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
 export async function stageBundledEgs(runtimeDir) {
   // Windows environment keys are case-insensitive until copied into a plain object.
   const env = { ...process.env, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
-  delete env.EGS_BIN;
   return resolveHost({
     root: path.join(runtimeDir, 'egs'),
     env,
     staging: true,
     signal: AbortSignal.timeout(950000),
-    report() {},
-    lookup: async () => ({ version: current, integrity: knownIntegrity })
+    report() {}
   });
 }

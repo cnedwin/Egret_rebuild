@@ -16,7 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verifyBuiltHighlights } from './release-highlights.mjs';
-import { stageBundledEgs } from '../server/egs-install.mjs';
+import { bundledEgs, hostEnvironment, stageBundledEgs } from '../server/egs-install.mjs';
 import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +39,25 @@ function gameFiles(root) {
 
 // Check the extracted payload, including unexpected files, before the same installer can be published.
 export function verifyInstalledTemplates(installed, setup) {
+  // Verify the extracted offline host in the same acceptance step as the game templates.
+  const egs = path.join(installed, 'runtime/egs', bundledEgs.version);
+  const cli = JSON.parse(fs.readFileSync(path.join(egs, 'package/package.json'), 'utf8'));
+  const game = JSON.parse(fs.readFileSync(path.join(egs, 'package/source/GameServer/game.json'), 'utf8'));
+  const host = spawnSync(path.join(egs, 'egs.exe'), ['--version'], {
+    env: hostEnvironment(process.env),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 6000
+  });
+  if (
+    cli.name !== '@egret/egs' ||
+    cli.version !== bundledEgs.version ||
+    game.game !== 'buzzer' ||
+    host.status !== 0 ||
+    host.stdout.trim() !== 'egret-game-server ' + bundledEgs.version
+  )
+    throw new Error('Installed EGS host or quiz differs from @egret/egs@' + bundledEgs.version);
+
   const games = path.join(ROOT, 'games');
   const output = path.join(installed, 'games');
   const expected = gameFiles(games).filter(isTemplateFile);

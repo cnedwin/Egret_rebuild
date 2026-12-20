@@ -7,7 +7,7 @@ Use Node.js 26.7.0 with npm. From a project folder, install one distribution. Bo
 **Public npm**
 
 ```sh
-npm install @egret/wing
+npm install --ignore-scripts @egret/wing@1.5.1
 ```
 
 **GitHub Packages**
@@ -15,7 +15,7 @@ npm install @egret/wing
 Set `@cnedwin:registry=https://npm.pkg.github.com` in the consumer project's `.npmrc`. Use an account or workflow with read access to the package.
 
 ```sh
-npm install @cnedwin/egret-wing
+npm install --ignore-scripts @cnedwin/egret-wing@1.5.1
 ```
 
 Keep npm's optional dependencies enabled so esbuild and TypeScript install the binaries for your system. Wing uses the installed Node runtime. Start the studio and open the local URL it prints.
@@ -37,6 +37,6 @@ npx --no-install wing-douyin five-lanterns
 
 For MCP, connect to the running workbench at `http://127.0.0.1:4777/mcp`, or start the separate stdio command `egret-wing-mcp` from the project's npm bin directory. Open a game in the workbench to inspect its gameplay suggestions. Editing through a coding agent requires configuring an agent. Browser playtests use a local supported browser. Node dependencies retain their own licenses. The package includes Egret's license and notice, licenses for the bundled UI libraries, and the Spine runtime license in `dist/vendor/spine/LICENSE`.
 
-Run `npx --no-install egret-wing mobile --help` to check mobile export options. Native export is the default. Wing 1.5.0 bundles Engine 7.3.1. Use a target RSDK kit that matches the project engine version exactly and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root. Choose `--runtime h5` for offline web games. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
+Run `npx --no-install egret-wing mobile --help` to check mobile export options. Native export is the default. Wing 1.5.1 bundles Engine 7.3.1. Use a target RSDK kit that matches the project engine version exactly and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root. Choose `--runtime h5` for offline web games. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
 
-**Local multiplayer.** Open More → Multiplayer service to check EGS. The first local build from npm requires Rust 1.100, Cargo, a linker and network access. You can also connect to an existing service. For offline access to the quiz example, use the full Windows 1.5.0 installer. Set public endpoints in Publish and Test before exporting.
+**Local multiplayer.** Open **More → Multiplayer service**. Wing can reuse an existing EGS 0.6.x or 0.7.x host. If needed, it downloads the `@egret/egs` CLI and verifies the archive’s SHA-512 digest before building. The first build needs Rust 1.100.0, Cargo, a linker and network access. The full Wing 1.5.1 Windows installer includes EGS 0.7.0 for offline quiz playtests. Set public endpoints in **Publish and Test** before export.

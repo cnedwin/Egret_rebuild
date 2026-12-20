@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Egret Wing 1.5.1 supports EGS 0.7.0 for local multiplayer",
+    "body": "The full Windows installer includes EGS 0.7.0 for offline playtests. Wing also checks the SHA-512 digest of the 0.7.0 CLI archive before installing it from npm. Existing EGS 0.6.x hosts still work, including the copy in a Wing 1.5.0 installation after an in-app update. Use More → Multiplayer service for the two-player quiz and set public endpoints in Publish and Test before export."
+  },
+  "zh": {
+    "title": "白鹭 Wing 1.5.1 支持用 EGS 0.7.0 进行本机联机调试",
+    "body": "Windows 完整安装包内置 EGS 0.7.0，可离线试玩。Wing 从 npm 自动安装 0.7.0 时会先核对 CLI 归档的 SHA-512。已有 EGS 0.6.x 仍可使用，Wing 1.5.0 通过应用内更新升级后也能继续使用原安装包中的服务。在「更多 → 联机服务」试玩双人抢答，导出前在「发布与测试」配置公开地址。"
+  }
+}
