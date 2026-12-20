@@ -151,16 +151,19 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
       try { await options.setup?.(game); }
       catch (error) { setupFailure = {error}; throw error; }
     }
-    // Native atlas labels rasterize at density two. Measure with the same
-    // provider synchronously so setup can place text before texture upload.
-    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : 2)},{
+    // Native atlas labels rasterize at the host's text density, two unless
+    // the host says otherwise. Measure with the same provider synchronously
+    // so setup can place text before texture upload.
+    const given = host.textDensity;
+    const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
+    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : density)},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio,
       measureTextInk(lines,{family,size,weight,italic}) {
-        const runs = lines.map(text=>({text,fontFamily:family,size:size*2,weight,italic}));
+        const runs = lines.map(text=>({text,fontFamily:family,size:size*density,weight,italic}));
         return services.raster.measureTextInk(runs).map(m=>({
-          width:m.width/2, actualBoundingBoxLeft:-m.left/2, actualBoundingBoxRight:m.right/2,
-          actualBoundingBoxAscent:-m.top/2, actualBoundingBoxDescent:m.bottom/2
+          width:m.width/density, actualBoundingBoxLeft:-m.left/density, actualBoundingBoxRight:m.right/density,
+          actualBoundingBoxAscent:-m.top/density, actualBoundingBoxDescent:m.bottom/density
         }));
       }
     });

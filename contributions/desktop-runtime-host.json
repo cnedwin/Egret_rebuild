@@ -192,6 +192,10 @@
     {
       "path": "verification/devices/desktop-host-post-macos-20261220.json",
       "originRole": "First-party record of the desktop host post chain on the development Mac: defaults, how they were chosen on two Wing templates, frame hashes with the chain off and on, and the unchanged 8-bit path, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-text-aa-macos-20261220.json",
+      "originRole": "First-party record of supersampling and text density in the desktop host on the development Mac: frame hashes at supersampling 1 and 2, the unchanged frames at 1, costs, the decoder render-target allowance and explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

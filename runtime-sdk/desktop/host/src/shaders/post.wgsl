@@ -5,7 +5,10 @@
 // so a wide bright area glows at its edges while a small light glows whole.
 // What passes is blurred through a 13-tap pyramid and tented back up. One
 // composite then screens that glow over the stage, grades, vignettes, adds
-// grain and dithers into the sRGB output.
+// grain and dithers into the sRGB output. A supersampled stage is twice the
+// output in each direction; the composite's tap at each output pixel's centre
+// then lands on the shared corner of two-by-two stage pixels and averages
+// them, and with the chain off post_resolve does only that.
 // common.wgsl supplies linear_rgb and display_rgb.
 struct Level {
     source_texel: vec2<f32>,
@@ -114,6 +117,13 @@ struct Look {
 
 // The composite reads the glow through `source` and the stage through `second`.
 @group(0) @binding(4) var<uniform> look: Look;
+
+// The supersampled stage averaged down to the output in linear light, for the
+// image presented and captured when the chain is off.
+@fragment
+fn post_resolve(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    return textureSampleLevel(source, filtering, p.xy * level.target_texel, 0.0);
+}
 
 fn noise(v: vec3<u32>) -> f32 {
     var x = v.x * 1664525u + v.y * 1013904223u + v.z * 2654435761u;

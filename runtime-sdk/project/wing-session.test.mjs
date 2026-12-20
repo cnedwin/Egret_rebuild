@@ -111,6 +111,33 @@ test('native glyph counters share an outlined atlas, respect scope cleanup and r
   finally { await game.close(); }
 });
 
+test('a host text density measures and draws Play text at that density and keeps its logical size',async()=>{
+  const run = async density => {
+    const measured=[],drawn=[];
+    let width;
+    const {open,host} = fixture('2d',async({play})=>{
+      await play({...design,async setup(game){
+        const title = game.text('Play',{size:20,x:150,y:5});
+        width = title.width;
+        await title.ready;
+      }});
+    });
+    if (density !== undefined) host.textDensity = density;
+    const measure = host.raster.measureTextInk, draw = host.raster.drawText;
+    host.raster.measureTextInk = runs => {measured.push(...runs.map(item=>item.size));return measure(runs);};
+    host.raster.drawText = (w,h,runs) => {drawn.push(...runs.map(item=>item.size));return draw(w,h,runs);};
+    const game = await open();
+    try { return {width,measured,drawn}; }
+    finally { await game.close(); }
+  };
+  const two = await run(), three = await run(3);
+  const sizes = result => [result.measured,result.drawn].map(list=>[...new Set(list)]);
+  assert.deepEqual(sizes(two),[[40],[40]]);
+  assert.deepEqual(sizes(three),[[60],[60]]);
+  // Only the whole raster pixels of padding around the ink follow the density.
+  assert.ok(Math.abs(three.width-two.width)<1,`${two.width} ${three.width}`);
+});
+
 test('Wing Play drives the original tap, gesture surface, scaled engine clock, assets and storage',async()=>{
   let active,marker,taps=0;
   const events=[],steps=[];

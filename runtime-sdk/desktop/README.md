@@ -4,7 +4,7 @@
 
 `egret-desktop` is a native Windows, Linux and macOS host for games built on the Runtime SDK portable contract. It is a Rust program, not a web page in a wrapper: V8 runs the game script, the shared Rust decoder reads the 2D frame packets, and a wgpu renderer draws them with Direct3D 12, Vulkan, Metal or OpenGL. The same prepared scene runs on every back end.
 
-This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` quads and the advanced 2D project frames with alpha masks, affine clips, Spine two-colour tint and the blur and glow effect groups. It shapes and draws text, decodes PNG and JPEG images, reads packaged assets and keeps saves. A post chain in 16-bit floating point adds glow, colour grading and a vignette; see [PC post chain](#pc-post-chain). Sound is silent, and World3D, cached static layers, the network bridge, the native text editor and Steam services are not implemented yet.
+This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` quads and the advanced 2D project frames with alpha masks, affine clips, Spine two-colour tint and the blur and glow effect groups. It shapes and draws text, decodes PNG and JPEG images, reads packaged assets and keeps saves. A post chain in 16-bit floating point adds glow, colour grading and a vignette, and the stage is supersampled with game text drawn for its density; see [PC post chain](#pc-post-chain) and [Supersampling and text density](#supersampling-and-text-density). Sound is silent, and World3D, cached static layers, the network bridge, the native text editor and Steam services are not implemented yet.
 
 ## How it is put together
 
@@ -75,9 +75,11 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
 | `--post on\|off`, `--post-look JSON` | The PC post chain, on by default; `--post-look` sets look fields for one run. See [PC post chain](#pc-post-chain). |
+| `--supersample 1\|2` | Stage pixels per output pixel in each direction, 2 by default. See [Supersampling and text density](#supersampling-and-text-density). |
+| `--power high\|low` | On a machine with two GPUs, ask for the discrete one, the default, or the integrated one. |
 | `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
 
-In a window the stage always has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. Offscreen, `--scale 2` gives the same: shapes, images and text are rasterized at the stage size, not enlarged from the logical size.
+In a window the output has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. Offscreen, `--scale 2` gives the same output. Shapes, images and text are rasterized at the stage size, which supersampling makes twice the output's in each direction, not enlarged from the logical size.
 
 ## PC post chain
 
@@ -100,7 +102,7 @@ The post chain is on by default. The game then draws into a stage in 16-bit floa
 
 A scene sets its look in `desktop-scene.json`, for example `"post": {"bloom": 1.5, "vignette": 0.2}`, or turns the chain off with `"post": false`. `--post-look '{"bloom":0.8}'` sets fields for one run and `--post off` turns the chain off. Unknown fields and values out of range are refused. The run report's `post` gives the look, the pyramid's sizes and bytes, or why the chain is off; an adapter that cannot render, blend and filter `Rgba16Float` draws as before and reports `"reason":"unsupported"`. The chain grades the whole frame, the interface included, because the frame packet does not mark interface draws.
 
-On the development Mac at `--scale 2`:
+On the development Mac at `--scale 2`, before supersampling was added, when the stage was the output:
 
 | Frame | Stage | Mean channel change | Mean luma, off → on | Post-chain bytes |
 | --- | --- | --- | --- | --- |
@@ -110,13 +112,38 @@ On the development Mac at `--scale 2`:
 
 With the chain off the stage stays 8-bit sRGB: both games' frames were byte-identical to captures made before the change, and the 4,762 pixel-corpus probes still pass. With it on, two runs of the same inputs gave byte-identical frames. The median GPU wait went from 1.01 to 1.05 ms for the Fogharbor battle and from 0.58 to 0.93 ms for Tidelight, and a 1920×1080 window held 16.67 / 18.48 ms at p50 / p99 with the chain on. The half-float stage itself takes 8 bytes a pixel instead of 4.
 
-The defaults were chosen on these two games. With a fixed threshold and five wider levels mixed in by 0.75, Tidelight's pale moon washed the night sky lavender and the mean luma rose from 103.0 to 122.3. Raising the threshold with the surround and keeping three levels left the sky deep blue with a thin glow along the moon's edge, while Fogharbor's lantern and the player's light kept their glow and its interface text gained none. The record is [`desktop-host-post-macos-20261220.json`](../../verification/devices/desktop-host-post-macos-20261220.json). Windows, other GPUs and a look for each Wing template remain to be checked.
+The defaults were chosen on these two games. With a fixed threshold and five wider levels mixed in by 0.75, Tidelight's pale moon washed the night sky lavender and the mean luma rose from 103.0 to 122.3. Raising the threshold with the surround and keeping three levels left the sky deep blue with a thin glow along the moon's edge, while Fogharbor's lantern and the player's light kept their glow and its interface text gained none. The record is [`desktop-host-post-macos-20261220.json`](../../verification/devices/desktop-host-post-macos-20261220.json).
+
+On the Windows laptop of the measurements below, with its RTX 5090 Laptop GPU, the pixel corpora passed on D3D12, Vulkan and GL through ANGLE, every back end rendered the half-float stage, two runs with the chain on were byte-identical, and the three back ends stayed within one level of each other. The chain changed Tidelight's frame by a mean of 9.36 levels, the Fogharbor battle by 6.37 and its title screen by 9.19; the median GPU wait rose by about 0.07 to 0.1 ms, and a 1440×810 window held 16.65 / 17.38 ms on D3D12, 16.64 / 17.61 ms on Vulkan and 16.66 / 18.15 ms on GL at p50 / p99. With `--post off` the frames were byte-identical to the previous build's. The record is [`desktop-host-post-windows-20261220.json`](../../verification/devices/desktop-host-post-windows-20261220.json). Other GPUs and a look for each Wing template remain to be checked.
+
+## Supersampling and text density
+
+The browser build draws at the screen's resolution without antialiasing: a Graphics edge stays stepped unless the game sets `smoothing`, and a sprite drawn at a scale that is not a whole number gets pixels of uneven width. The desktop host supersamples instead. By default the stage has twice the output's pixels in each direction, every draw is rasterized at that size, and each frame is averaged down in linear light. With the post chain on, the composite reads the stage once at each output pixel's centre, where one bilinear tap averages the two-by-two stage pixels around it; with the chain off, a resolve pass does the same into the 8-bit image. Edges, thin lines, scaled sprites and text are antialiased this way, and no shader of the 2D renderer changes.
+
+Game text is rasterized for that stage. Native atlas labels and Play text are drawn at a density chosen once before the game starts: two raster pixels per logical pixel without supersampling, as on the other native hosts, and otherwise the stage's density at the start, rounded to a quarter and kept between two and three. The label atlas budgets grow with the square of the density, so the atlas holds as many labels as at density two, and a run of text may be up to 512 raster pixels high instead of 256. The window opens and the GPU starts before the game script runs, so that the density follows the display: on a display at twice the density a window starts at density three. A window that grows later keeps the density it started with, and paragraphs of the interface kit keep the density their style gives.
+
+A scene sets `"supersample": 1` in `desktop-scene.json` to draw at the output's size, and `--supersample 1` does the same for one run. A stage that would pass the device's largest texture falls back to 1. The run report gives `supersample`, `output`, `textDensity` and `stageBytes`, the bytes of the stage and of the resolved image; the post chain reports its own bytes. In the desktop host the shared frame decoder admits up to 1 GiB of render targets per frame instead of the 64 MiB of the phone hosts, because a supersampled stage and its effect planes are four times larger; the renderer still allocates only the planes a frame uses. Under the old limit the 5760×3240 stage of Fogharbor at `--scale 3` was refused.
+
+On the development Mac, from supersampling 1 to 2:
+
+| Frame | Output | Stage at 2 | GPU wait p50 (ms) | Stage and post-chain bytes |
+| --- | --- | --- | --- | --- |
+| Fogharbor battle, frame 61, `--scale 2` | 1920×1080 | 3840×2160 | 1.21 → 1.78 | 30.7 → 97.1 MB |
+| The same frame with the post chain off | 1920×1080 | 3840×2160 | 0.64 → 1.71 | 8.3 → 41.5 MB |
+| Tidelight first level, frame 200, `--scale 2` | 900×1600 | 1800×3200 | 0.92 → 1.91 | 21.4 → 67.4 MB |
+| Fogharbor battle, frame 61, `--scale 3` | 2880×1620 | 5760×3240 | 1.21 → 3.70 | 68.6 → 217.9 MB |
+
+Each GPU wait is the median of one offscreen run; repeated runs differ by a few tenths of a millisecond.
+
+With `--supersample 1` the frames of both games at `--scale 2`, with the chain on and off, were byte-identical to the captures made before the change, and the 4,762 pixel-corpus probes still pass. With supersampling, two runs of the same inputs gave byte-identical frames with the chain on and off, and the taps reached the same targets. Texture pages, which hold the label atlas, grew from 27.4 to 27.8 MB in Fogharbor and from 7.1 to 9.1 MB in Tidelight. A 1920×1080 window on the Mac's display at twice the density drew a 3840×2160 stage with text at density three and held 16.67 / 18.65 ms at p50 / p99, against 16.66 / 18.55 ms without supersampling.
+
+At `--scale 2` the text was already one to one with the output, so the change shows on edges, thin lines and scaled sprites: Fogharbor's pixel-art lanterns, drawn with nearest sampling at a scale that is not a whole number, lose their uneven steps. At `--scale 3`, the density of a 4K display, Fogharbor's interface text had been enlarged 1.5 times from density two into blocks and Tidelight's into blur; at density three both are sharp. The record is [`desktop-host-text-aa-macos-20261220.json`](../../verification/devices/desktop-host-text-aa-macos-20261220.json). Windows, integrated GPUs and 4K windows remain to be measured; `--power low` selects the integrated GPU of a machine that has two.
 
 ## Verify
 
 `check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote and a paced run for timing and memory. Its `summary.json` names no local paths.
 
-The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` and `--dxc-dir <dir>` name folders holding ANGLE's two libraries and DXC; a Windows host gets them with `--library-dir`, and the summary records each library's size and SHA-256. `--dx12-compiler` passes the compiler choice on.
+The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` and `--dxc-dir <dir>` name folders holding ANGLE's two libraries and DXC; a Windows host gets them with `--library-dir`, and the summary records each library's size and SHA-256. `--dx12-compiler` and `--power` pass the compiler and GPU choice on.
 
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
@@ -129,7 +156,7 @@ Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-script
 
 `compare-browser.mjs` runs one portable game in the host and in a browser and compares their frames channel by channel. It finds rendering faults; the PC build is meant to look better than the browser build, not the same.
 
-The host runs `--headless --fixed-step --unpaced --post off`, because the browser build has no post chain. The browser page steps the same frames on a virtual clock: it fires due timers first, holds each asset read until the host would deliver it and decodes images at once, as the host does, and retires one-shot sounds at the next frame like the silent P0 mixer. `fixed-step.js` gives both sides the same `Date` epoch and the same seeded `Math.random()`, and every run starts from an empty save. `--snapshot F` also compares frame F; the host runs once more for each snapshot.
+The host runs `--headless --fixed-step --unpaced --post off --supersample 1`, because the browser build has neither the post chain nor supersampling and draws text at density two. The browser page steps the same frames on a virtual clock: it fires due timers first, holds each asset read until the host would deliver it and decodes images at once, as the host does, and retires one-shot sounds at the next frame like the silent P0 mixer. `fixed-step.js` gives both sides the same `Date` epoch and the same seeded `Math.random()`, and every run starts from an empty save. `--snapshot F` also compares frame F; the host runs once more for each snapshot.
 
 ```sh
 node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
@@ -232,7 +259,7 @@ Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 66, `Unicode-3.0
 ## Not yet done
 
 - Linux on a real GPU, Windows on other GPU vendors, and the browser comparison on Windows and in Edge.
-- The rest of the PC quality tier: supersampling or multisampling, text atlases drawn at the stage's density instead of twice the logical size, World3D at its highest settings, high-resolution assets and a post look for each Wing template. The post chain has run only on the development Mac so far.
+- The rest of the PC quality tier: World3D at its highest settings with multisampling, high-resolution assets, a post look for each Wing template, and text that follows the window's density when the window changes after the start. Supersampling has been measured only on the development Mac so far.
 - Checking the Windows compatibility tier, wgpu's GL through ANGLE, with World3D and on a machine whose GPU has only a Direct3D 11 driver.
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.

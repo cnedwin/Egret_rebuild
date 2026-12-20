@@ -97,7 +97,7 @@ fn runs_from_json(text: &str, painted: bool) -> Option<Vec<Run>> {
         if text_units > 4096 || family_units > 256 || family.is_empty() || text.contains('\0') || family.contains('\0') {
             return None;
         }
-        let size = number(item.get("size"), 1.0, 256.0, false)?;
+        let size = number(item.get("size"), 1.0, 512.0, false)?;
         let weight = number(item.get("weight"), 1.0, 1000.0, true)?;
         let italic = item.get("italic")?.as_bool()?;
         total += text_units + family_units;

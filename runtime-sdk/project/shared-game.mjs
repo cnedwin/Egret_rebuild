@@ -84,6 +84,17 @@ function requireWorldView(game) {
  * Browser presentation is supplied by its caller; native presentation uses
  * the existing PortableGame contract, including native page ownership.
  */
+/**
+ * Label atlas options for a host that draws game text at a density other than
+ * two. Its labels take more pixels, so the byte budgets grow with the square
+ * of the density and hold as many labels as the defaults hold at two.
+ */
+function labelOptions(density) {
+  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {};
+  const growth = Math.max(1, (density / 2) ** 2);
+  return {pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
+}
+
 export async function openSharedGame(definition, host, {
   capabilities, raster = host?.raster, clock, state, subtreeEffects = false, world3D, present
 } = {}) {
@@ -156,7 +167,8 @@ export async function openSharedGame(definition, host, {
         if(gameDefinition.requires.includes('ui.views')){
           const {width,height}=gameDefinition;
           nativeUi=createNativeUiHost({engine:services.engine,host:{...host,raster},
-            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop')});
+            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop'),
+            labelOptions:labelOptions(host.textDensity)});
         }
         let candidate;
         try {

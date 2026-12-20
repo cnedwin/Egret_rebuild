@@ -8,6 +8,7 @@
 //   node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
 //     [--backends dx12,vulkan,gl] [--allow-software] [--frames 600] [--window]
 //     [--dx12-compiler auto|dxc|fxc] [--angle-dir <dir with libEGL and libGLESv2>] [--dxc-dir <dir with dxcompiler.dll>]
+//     [--power high|low]
 //     [--wing-game <id> [--wing <Wing dir>] [--tap FRAME:X:Y ...]]
 //
 // --angle-dir names a directory holding ANGLE's libEGL and libGLESv2, for a
@@ -33,7 +34,8 @@ const {values} = parseArgs({options: {
   backends: {type: 'string', default: defaults}, 'allow-software': {type: 'boolean', default: false},
   frames: {type: 'string', default: '600'}, window: {type: 'boolean', default: false},
   'dx12-compiler': {type: 'string', default: 'auto'}, 'angle-dir': {type: 'string'}, 'dxc-dir': {type: 'string'},
-  'wing-game': {type: 'string'}, wing: {type: 'string'}, tap: {type: 'string', multiple: true, default: []}
+  'wing-game': {type: 'string'}, wing: {type: 'string'}, tap: {type: 'string', multiple: true, default: []},
+  power: {type: 'string', default: 'high'}
 }});
 if (!values.host || !values.esbuild || !values.out) throw new Error('--host, --esbuild and --out are required');
 const host = path.resolve(values.host);
@@ -43,6 +45,7 @@ const backends = values.backends.split(',').map(name => name.trim()).filter(Bool
 const frames = Number.parseInt(values.frames, 10);
 if (!Number.isInteger(frames) || frames < 1) throw new Error('--frames must be a positive integer');
 if (!['auto', 'dxc', 'fxc'].includes(values['dx12-compiler'])) throw new Error('--dx12-compiler is auto, dxc or fxc');
+if (!['high', 'low'].includes(values.power)) throw new Error('--power is high or low');
 const libraryDirs = [];
 const digests = (dir, names) => Object.fromEntries(names.map(name => {
   const bytes = readFileSync(path.join(dir, name));
@@ -73,7 +76,7 @@ if (values['dxc-dir']) {
 const libraryArgs = libraryDirs.flatMap(dir => ['--library-dir', dir]);
 // Every host run takes these; the default `auto` is the host's own default.
 const software = [...(values['allow-software'] ? ['--allow-software'] : []), '--dx12-compiler', values['dx12-compiler'],
-  ...libraryArgs];
+  '--power', values.power, ...libraryArgs];
 mkdirSync(out, {recursive: true});
 
 function run(command, args, timeout = 10 * 60 * 1000) {
@@ -104,7 +107,7 @@ const keep = report => report && Object.fromEntries(['backend', 'adapter', 'devi
   'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
   'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'post',
-  'failure']
+  'supersample', 'output', 'textDensity', 'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
 
 /**
@@ -173,7 +176,7 @@ const summary = {schemaVersion: 1, generatedAt: new Date().toISOString(),
   host: {file: path.basename(host), bytes: statSync(host).size, sha256: sha256(host)},
   options: {backends, allowSoftware: values['allow-software'], frames, window: values.window, game: game ?? null, taps: values.tap,
     dx12Compiler: values['dx12-compiler'], dxcBesideHost: existsSync(path.join(path.dirname(host), 'dxcompiler.dll')),
-    libraryDirs: libraryDirs.length},
+    libraryDirs: libraryDirs.length, power: values.power},
   angle,
   dxc,
   scenes: Object.fromEntries(Object.entries(built).map(([name, result]) => [name, result.ok ? 'built' : result.tail])),
@@ -189,7 +192,8 @@ for (const backend of backends) {
   mkdirSync(dir);
   const entry = summary.backends[backend] = {};
   const pixels = run(process.execPath, [path.join(here, 'check-wgpu-project.mjs'), '--host', host, '--backend', backend,
-    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : []), ...libraryArgs]);
+    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : []), ...libraryArgs,
+    '--power', values.power]);
   entry.pixels = pixels.ok ? 'passed' : pixels.tail;
   const play = (scene, name, extra, headless = true) => {
     const result = run(host, ['--scene', path.join(scenes, scene), '--backend', backend, ...software, ...(headless ? ['--headless'] : []),

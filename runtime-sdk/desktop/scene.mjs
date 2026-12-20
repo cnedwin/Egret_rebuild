@@ -11,9 +11,16 @@ function version(bridge, name) {
   return Number.isInteger(value) ? value : 0;
 }
 
+/** The raster density the host chose for game text before the game started. */
+function textDensity(bridge) {
+  const value = typeof bridge.textDensity === 'function' ? bridge.textDensity() : 2;
+  return Number.isFinite(value) && value >= 2 && value <= 4 ? value : 2;
+}
+
 /** Admit only the 2D packet features the Rust renderer reports as implemented. */
 export function createDesktopScene(bridge, openGame) {
   const frameVersion = version(bridge, 'projectFrameVersion');
+  const density = textDensity(bridge);
   return createPortableScene(bridge, host => {
     const text = createGlyphRasterizer(bridge, host.signal);
     const images = createPortableImages(bridge, host.signal, 'Desktop');
@@ -23,8 +30,10 @@ export function createDesktopScene(bridge, openGame) {
       measureText: runs => bridge.measureTextRuns(JSON.stringify(runs)),
       measureTextInk: runs => bridge.measureTextInkRuns(JSON.stringify(runs)),
       drawText: (width, height, runs) => bridge.drawTextRuns(width, height, JSON.stringify(runs))
-    }, host, images, 'Desktop', text => bridge.textGraphemeEnds(text));
-    return openGame(withSharedGameMedia(host, {...(text && {text}), ...(images && {images}), ...(raster && {raster})}));
+    }, host, images, 'Desktop', text => bridge.textGraphemeEnds(text), {maxRunSize: 512});
+    // Game text is drawn at `textDensity`, which a supersampled stage raises above two.
+    return openGame(withSharedGameMedia(host, {...(text && {text}), ...(images && {images}), ...(raster && {raster}),
+      ...(density !== 2 && {textDensity: density})}));
   }, 'Desktop', {
     advanced2D: true,
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,

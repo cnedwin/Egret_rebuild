@@ -132,7 +132,7 @@ fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     limits
 }
 
-fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler,
+fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, power: wgpu::PowerPreference,
     window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
     let mut times = OpenTimes::default();
     let started = Instant::now();
@@ -152,7 +152,7 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler,
     times.surface = elapsed_ms(started);
     let started = Instant::now();
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
+        power_preference: power,
         force_fallback_adapter: software,
         compatible_surface: surface.as_ref(),
         apply_limit_buckets: false,
@@ -177,8 +177,9 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler,
 }
 
 /// Open the first working hardware tier; fall back to a software adapter,
-/// in the same order, only when `allow_software` is set.
-pub fn open(choice: BackendChoice, allow_software: bool, compiler: ShaderCompiler,
+/// in the same order, only when `allow_software` is set. `power` picks
+/// between a discrete and an integrated GPU where a machine has both.
+pub fn open(choice: BackendChoice, allow_software: bool, compiler: ShaderCompiler, power: wgpu::PowerPreference,
     window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
     let started = Instant::now();
     let mut attempts = Vec::new();
@@ -187,7 +188,7 @@ pub fn open(choice: BackendChoice, allow_software: bool, compiler: ShaderCompile
     for &software in passes {
         for &(backends, name) in &tiers {
             let label = if software { format!("{name} software") } else { name.to_string() };
-            match try_tier(backends, software, compiler, window) {
+            match try_tier(backends, software, compiler, power, window) {
                 Ok((mut gpu, surface)) => {
                     attempts.push(format!("{label}: ok"));
                     gpu.attempts = attempts;

@@ -75,13 +75,17 @@ struct Options {
     post: bool,
     /// JSON fields applied over the scene's post look, for this run only.
     post_look: Option<String>,
+    /// Stage pixels per output pixel in each direction, over the scene's.
+    supersample: Option<u32>,
+    /// The discrete GPU by default; `--power low` asks for the integrated one.
+    power: wgpu::PowerPreference,
 }
 
 fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
-        \x20      [--diagnostics] [--post on|off] [--post-look JSON]\n\
+        \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2] [--power high|low]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
@@ -93,7 +97,7 @@ fn parse_options() -> Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
-        post: true, post_look: None,
+        post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -119,6 +123,12 @@ fn parse_options() -> Options {
             "--fixed-step" => options.fixed_step = true,
             "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--post-look" => options.post_look = Some(value()),
+            "--supersample" => options.supersample = Some(match value().as_str() { "1" => 1, "2" => 2, _ => usage() }),
+            "--power" => options.power = match value().as_str() {
+                "high" => wgpu::PowerPreference::HighPerformance,
+                "low" => wgpu::PowerPreference::LowPower,
+                _ => usage(),
+            },
             "--tap" => {
                 let value = value();
                 let parts: Vec<&str> = value.split(':').collect();
@@ -162,13 +172,47 @@ struct SceneFile {
     frame_rate: f64,
     /// The scene's `post` value: false, or an object of look fields.
     post: Option<json::Value>,
+    /// The scene's `supersample` value.
+    supersample: Option<json::Value>,
 }
 
 fn read_scene_file(scene: &Path) -> SceneFile {
     let text = std::fs::read_to_string(scene.join("desktop-scene.json")).unwrap_or_default();
     let value = json::parse(&text).unwrap_or(json::Value::Null);
     let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r)).unwrap_or(60.0);
-    SceneFile { frame_rate, post: value.get("post").cloned() }
+    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned() }
+}
+
+/// Stage pixels per output pixel in each direction: two unless the scene or
+/// `--supersample` says one.
+fn supersample(options: &Options, scene: &SceneFile) -> Result<u32, String> {
+    if let Some(factor) = options.supersample {
+        return Ok(factor);
+    }
+    match &scene.supersample {
+        None => Ok(2),
+        Some(value) => match value.as_f64() {
+            Some(n) if n == 1.0 || n == 2.0 => Ok(n as u32),
+            _ => Err("desktop-scene.json: supersample: expected 1 or 2".into()),
+        },
+    }
+}
+
+/// Raster pixels per logical pixel for game text, fixed before the game
+/// starts from the stage density it will first have. Without supersampling
+/// text keeps the density two of the other native hosts; with it, text
+/// follows the stage up to three, in quarter steps.
+fn text_density(factor: u32, density: f64) -> f64 {
+    if factor < 2 {
+        return 2.0;
+    }
+    ((factor as f64 * density * 4.0).round() / 4.0).clamp(2.0, 3.0)
+}
+
+/// The supersampling factor the device can hold for an output size: the
+/// requested one unless the stage would pass the largest texture.
+fn stage_factor(requested: u32, output: (u32, u32), limit: u32) -> u32 {
+    if output.0.saturating_mul(requested) <= limit && output.1.saturating_mul(requested) <= limit { requested } else { 1 }
 }
 
 /// The post look for this run, or None when the chain is off.
@@ -205,7 +249,7 @@ fn open_post(look: Option<post::Look>, gpu: &gpu::Gpu, measure: &mut Measure) ->
     }
 }
 
-fn load_runtime(options: &Options) -> Result<js::Runtime, String> {
+fn load_runtime(options: &Options, text_density: f64) -> Result<js::Runtime, String> {
     let assets = assets::Assets::open(&options.scene)?;
     let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
     let save = save::SaveStore::open(&save_dir);
@@ -216,6 +260,7 @@ fn load_runtime(options: &Options) -> Result<js::Runtime, String> {
     if options.headless && options.fixed_step {
         state.virtual_ms = Some(0.0);
     }
+    state.text_density = text_density;
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
     let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
     runtime.run_script("prelude.js", PRELUDE)?;
@@ -287,6 +332,22 @@ struct Measure {
     virtual_ready_ms: Option<f64>,
     /// The report's `post` value, as JSON.
     post: Option<String>,
+    /// The supersampling factor of the stage last built, and the size of the
+    /// image it is averaged down to.
+    supersample: Option<(u32, (u32, u32))>,
+    text_density: Option<f64>,
+    /// Bytes of the stage texture and of the averaged image when the post
+    /// chain is off; the chain reports its own.
+    stage_bytes: Option<u64>,
+}
+
+fn texel_bytes(format: wgpu::TextureFormat) -> u64 {
+    if format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 }
+}
+
+fn stage_bytes(stage: &gpu::Stage, format: wgpu::TextureFormat, output: (u32, u32), resolved: bool) -> u64 {
+    stage.width as u64 * stage.height as u64 * texel_bytes(format)
+        + if resolved { output.0 as u64 * output.1 as u64 * 4 } else { 0 }
 }
 
 /// A JSON object of named milliseconds, in the given order.
@@ -354,6 +415,15 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     }
     if let Some((w, h)) = stage {
         fields.push(format!("\"stage\":[{w},{h}]"));
+    }
+    if let Some((factor, (w, h))) = measure.supersample {
+        fields.push(format!("\"supersample\":{factor},\"output\":[{w},{h}]"));
+    }
+    if let Some(density) = measure.text_density {
+        fields.push(format!("\"textDensity\":{density}"));
+    }
+    if let Some(bytes) = measure.stage_bytes {
+        fields.push(format!("\"stageBytes\":{bytes}"));
     }
     fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
     fields.push(format!("\"frames\":{}", measure.frames));
@@ -460,15 +530,17 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let scene_file = read_scene_file(&options.scene);
     let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
     let mut measure = Measure::default();
-    let look = match post_look(&options, &scene_file) {
-        Ok(look) => look,
+    let (look, factor) = match post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?))) {
+        Ok(chosen) => chosen,
         Err(error) => {
             finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
             return 1;
         }
     };
+    let density = text_density(factor, options.scale);
+    measure.text_density = Some(density);
     let started = Instant::now();
-    let mut runtime = match load_runtime(&options) {
+    let mut runtime = match load_runtime(&options, density) {
         Ok(runtime) => runtime,
         Err(error) => {
             finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
@@ -477,7 +549,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     };
     measure.phases.push(("runtime", gpu::elapsed_ms(started)));
     let started = Instant::now();
-    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, None) {
+    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
         Ok(opened) => opened,
         Err(error) => {
             finish(&options, report(&options, None, Some(&mut runtime), &measure, None, None, Some(&error)));
@@ -499,9 +571,13 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         logical = Some((width, height));
         measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         measure.virtual_ready_ms = runtime.state.borrow().virtual_ms;
-        let stage = gpu::Stage::new(&gpu.device, ((width as f64) * options.scale).round() as u32,
-            ((height as f64) * options.scale).round() as u32, format);
+        let output = (((width as f64) * options.scale).round() as u32, ((height as f64) * options.scale).round() as u32);
+        let factor = stage_factor(factor, output, gpu.device.limits().max_texture_dimension_2d);
+        let stage = gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, format);
         stage_size = Some((stage.width, stage.height));
+        measure.supersample = Some((factor, output));
+        let mut resolve = (post.is_none() && factor > 1).then(|| post::Resolve::new(&gpu.device));
+        measure.stage_bytes = Some(stage_bytes(&stage, format, output, resolve.is_some()));
         let started = Instant::now();
         publish(&mut runtime, true)?;
         measure.phases.push(("publish", gpu::elapsed_ms(started)));
@@ -527,7 +603,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             for &(at, x, y) in &options.taps {
                 let phase = if index == at { "down" } else if index == at + 2 { "up" } else { continue };
                 let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x * options.scale),
-                    js::Arg::Number(y * options.scale), js::Arg::Number(stage.width as f64), js::Arg::Number(stage.height as f64)];
+                    js::Arg::Number(y * options.scale), js::Arg::Number(output.0 as f64), js::Arg::Number(output.1 as f64)];
                 let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args)?;
                 eprintln!("egret: tap {phase} at frame {index} ({x}, {y}) accepted={accepted}");
                 measure.taps_sent += 1;
@@ -540,7 +616,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
             if let Some(post) = post.as_mut() {
-                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale);
+                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale * factor as f64, factor);
+            } else if let Some(resolve) = resolve.as_mut() {
+                resolve.encode(&gpu.device, &mut encoder, &stage, factor);
             }
             gpu.queue.submit([encoder.finish()]);
             let waited = Instant::now();
@@ -553,7 +631,8 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             }
         }
         if let Some(path) = &options.screenshot {
-            let shown = post.as_ref().and_then(|post| post.output()).unwrap_or(&stage);
+            let shown = post.as_ref().and_then(|post| post.output())
+                .or_else(|| resolve.as_ref().and_then(|resolve| resolve.output())).unwrap_or(&stage);
             screenshot(path, &gpu.device, &gpu.queue, shown)?;
         }
         Ok(())
@@ -586,6 +665,11 @@ struct App {
     look: Option<post::Look>,
     post: Option<post::Post>,
     stage_format: wgpu::TextureFormat,
+    /// The supersampling factor asked for, and the one the current stage has.
+    factor: u32,
+    stage_factor: u32,
+    /// Averages a supersampled stage when the post chain is off.
+    resolve: Option<post::Resolve>,
     viewport: Option<gpu::Viewport>,
     logical: Option<(u32, u32)>,
     published: bool,
@@ -683,7 +767,16 @@ impl App {
         }
         let (Some(gpu), Some(viewport)) = (self.gpu.as_ref(), self.viewport) else { return };
         if self.stage.is_none() {
-            self.stage = Some(gpu::Stage::new(&gpu.device, viewport.width, viewport.height, self.stage_format));
+            let output = (viewport.width, viewport.height);
+            let factor = stage_factor(self.factor, output, gpu.device.limits().max_texture_dimension_2d);
+            self.stage = Some(gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, self.stage_format));
+            self.stage_factor = factor;
+            self.measure.supersample = Some((factor, output));
+            if self.post.is_none() && factor > 1 && self.resolve.is_none() {
+                self.resolve = Some(post::Resolve::new(&gpu.device));
+            }
+            let resolved = self.post.is_none() && factor > 1;
+            self.measure.stage_bytes = self.stage.as_ref().map(|stage| stage_bytes(stage, self.stage_format, output, resolved));
         }
     }
 
@@ -732,11 +825,15 @@ impl App {
             return self.fail(event_loop, error);
         }
         self.tick += 1;
+        let factor = self.stage_factor;
         if let Some(post) = self.post.as_mut() {
-            let density = viewport.height as f64 / logical.1.max(1) as f64;
-            post.encode(&gpu.device, &gpu.queue, &mut encoder, stage, density);
+            let density = (viewport.height * factor) as f64 / logical.1.max(1) as f64;
+            post.encode(&gpu.device, &gpu.queue, &mut encoder, stage, density, factor);
+        } else if let (Some(resolve), true) = (self.resolve.as_mut(), factor > 1) {
+            resolve.encode(&gpu.device, &mut encoder, stage, factor);
         }
-        let shown = self.post.as_ref().and_then(|post| post.output()).unwrap_or(stage);
+        let shown = self.post.as_ref().and_then(|post| post.output())
+            .or_else(|| self.resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(stage);
         let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
@@ -808,19 +905,33 @@ impl ApplicationHandler for App {
         };
         self.measure.phases.push(("window", gpu::elapsed_ms(started)));
         let started = Instant::now();
-        match gpu::open(self.options.backend, self.options.software, self.options.compiler, Some(&window)) {
+        match gpu::open(self.options.backend, self.options.software, self.options.compiler, self.options.power,
+            Some(&window)) {
             Ok((gpu, surface)) => {
                 self.measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
                 eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
                 let (post, format) = open_post(self.look, &gpu, &mut self.measure);
                 self.post = post;
                 self.stage_format = format;
-                if let Some(runtime) = self.runtime.as_mut() {
-                    let started = Instant::now();
-                    runtime.state.borrow_mut().renderer =
-                        Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
-                    self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
-                }
+                // The game's text is drawn at the density the stage will
+                // first have, so the script starts once the window knows its
+                // monitor's scale.
+                let density = text_density(self.factor, self.options.scale.max(1.0) * window.scale_factor());
+                self.measure.text_density = Some(density);
+                let started = Instant::now();
+                let runtime = match load_runtime(&self.options, density) {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        self.window = Some(window);
+                        return self.fail(event_loop, error);
+                    }
+                };
+                self.measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+                let started = Instant::now();
+                runtime.state.borrow_mut().renderer =
+                    Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
+                self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
+                self.runtime = Some(runtime);
                 self.gpu = Some(gpu);
                 self.surface = surface;
             }
@@ -971,7 +1082,7 @@ fn main() {
         std::process::exit(2);
     }
     if let Some(dir) = options.check_fixtures.as_ref() {
-        let code = match gpu::open(options.backend, options.software, options.compiler, None) {
+        let code = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
             Ok((gpu, _)) => {
                 println!("{:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
                 match fixtures::run(dir, &gpu.device, &gpu.queue) {
@@ -996,33 +1107,24 @@ fn main() {
         std::process::exit(run_headless(options, process_start));
     }
     let scene_file = read_scene_file(&options.scene);
-    let look = post_look(&options, &scene_file).unwrap_or_else(|error| {
-        eprintln!("egret: {error}");
-        std::process::exit(1)
-    });
-    let frame_rate = scene_file.frame_rate;
-    let started = Instant::now();
-    let runtime = match load_runtime(&options) {
-        Ok(runtime) => runtime,
-        Err(error) => {
+    let (look, factor) = post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?)))
+        .unwrap_or_else(|error| {
             eprintln!("egret: {error}");
-            std::process::exit(1);
-        }
-    };
-    let runtime_ms = gpu::elapsed_ms(started);
+            std::process::exit(1)
+        });
+    let frame_rate = scene_file.frame_rate;
     let event_loop = EventLoop::new().unwrap_or_else(|error| {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
     });
     let mut app = App {
-        options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: Some(runtime),
+        options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
-        stage_format: render2d::STAGE_FORMAT, viewport: None,
+        stage_format: render2d::STAGE_FORMAT, factor, stage_factor: 1, resolve: None, viewport: None,
         logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
         pressed: false, paused: false, modifiers: Default::default(), closing: None, measure: Measure::default(),
         failure: None, exit_code: 0, ended: false,
     };
-    app.measure.phases.push(("runtime", runtime_ms));
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("egret: {error}");
         app.exit_code = 1;

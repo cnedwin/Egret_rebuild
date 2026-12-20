@@ -96,9 +96,10 @@ if (!prepared.ok) throw new Error(`Preparing the host scene failed:\n${prepared.
 const frameRate = readJson(path.join(scene, 'desktop-scene.json'))?.frameRate ?? 60;
 const libraryArgs = values['library-dir'].flatMap(dir => ['--library-dir', path.resolve(dir)]);
 // Each run starts from a fresh save, as the browser page does. The browser
-// has no post chain, so the host draws without it to compare like with like.
+// has neither the post chain nor supersampling, and draws text at density
+// two, so the host draws without them to compare like with like.
 const runHost = (count, name) => run(host, ['--scene', scene, '--headless', '--fixed-step', '--unpaced', '--frames', String(count),
-  '--post', 'off',
+  '--post', 'off', '--supersample', '1',
   '--backend', values['host-backend'], '--dx12-compiler', values['dx12-compiler'], ...libraryArgs,
   ...(values['allow-software'] ? ['--allow-software'] : []), ...taps.flatMap(({frame, x, y}) => ['--tap', `${frame}:${x}:${y}`]),
   '--screenshot', path.join(out, `${name}.png`), '--report', path.join(out, `${name}-report.json`), '--save-dir', path.join(out, `${name}-save`)]);

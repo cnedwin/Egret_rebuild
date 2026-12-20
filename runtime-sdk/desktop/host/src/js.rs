@@ -32,6 +32,9 @@ pub struct HostState {
     /// A fixed-step clock in milliseconds, advanced by the headless loop, in
     /// place of wall time: the same inputs then draw the same frames.
     pub virtual_ms: Option<f64>,
+    /// Raster pixels per logical pixel for game text, fixed before the game
+    /// starts; the other native hosts use two.
+    pub text_density: f64,
 }
 
 impl HostState {
@@ -39,7 +42,7 @@ impl HostState {
         Self {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: SilentAudio::default(),
-            text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None,
+            text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -175,6 +178,12 @@ fn bridge_now(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mu
     let state = shared(scope);
     let now = state.borrow().now_ms();
     rv.set_double(now);
+}
+
+fn bridge_text_density(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let state = shared(scope);
+    let density = state.borrow().text_density;
+    rv.set_double(density);
 }
 
 fn bridge_schedule(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
@@ -556,7 +565,7 @@ impl Runtime {
                 "requestScriptGroup" => bridge_request_script_group,
                 "rasterizeGlyphs" => bridge_rasterize_glyphs, "measureTextRuns" => bridge_measure_runs,
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,
-                "textGraphemeEnds" => bridge_grapheme_ends,
+                "textGraphemeEnds" => bridge_grapheme_ends, "textDensity" => bridge_text_density,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());

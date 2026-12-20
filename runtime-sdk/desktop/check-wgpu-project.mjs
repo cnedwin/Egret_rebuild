@@ -4,7 +4,7 @@
 // renderer on one chosen backend.
 //
 //   node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop> [--backend auto|dx12|vulkan|metal|gl]
-//     [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--allow-software]
+//     [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--allow-software] [--power high|low]
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -20,7 +20,8 @@ const {values} = parseArgs({options: {
   backend: {type: 'string', default: 'auto'},
   'dx12-compiler': {type: 'string', default: 'auto'},
   'library-dir': {type: 'string', multiple: true, default: []},
-  'allow-software': {type: 'boolean', default: false}
+  'allow-software': {type: 'boolean', default: false},
+  power: {type: 'string', default: 'high'}
 }});
 if (!values.host) throw new Error('--host <egret-desktop executable> is required');
 const dir = mkdtempSync(join(tmpdir(), 'egret-desktop-project-'));
@@ -33,7 +34,7 @@ try {
   await writeSpineTintFixtures(tint);
   execFileSync(resolve(values.host), ['--check-fixtures', dir, '--backend', values.backend,
     '--dx12-compiler', values['dx12-compiler'], ...values['library-dir'].flatMap(dir => ['--library-dir', resolve(dir)]),
-    ...(values['allow-software'] ? ['--allow-software'] : [])], {stdio: 'inherit'});
+    ...(values['allow-software'] ? ['--allow-software'] : []), '--power', values.power], {stdio: 'inherit'});
 } finally {
   rmSync(dir, {recursive: true, force: true});
 }

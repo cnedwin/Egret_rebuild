@@ -6,6 +6,11 @@
 //! blurs it through a pyramid, screens that glow over the stage, grades it
 //! and writes the sRGB image that is presented and captured. With the chain
 //! off the stage keeps its 8-bit sRGB format and no pixel changes.
+//!
+//! A supersampled stage has twice the output's pixels in each direction. The
+//! composite reads it at each output pixel's centre, the shared corner of
+//! two-by-two stage pixels, where one bilinear tap is their average in linear
+//! light; with the chain off, `Resolve` does only that.
 use crate::gpu::{elapsed_ms, Stage};
 use crate::json;
 use crate::render2d::{shader_source, STAGE_FORMAT};
@@ -134,6 +139,7 @@ struct Pass {
 struct Chain {
     stage: wgpu::Texture,
     density: f64,
+    factor: u32,
     bright: usize,
     levels: Vec<Level>,
     passes: Vec<Pass>,
@@ -211,6 +217,19 @@ fn pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, module: &wgpu
     })
 }
 
+fn linear_sampler(device: &wgpu::Device) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("post"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+        ..Default::default()
+    })
+}
+
 fn put(data: &mut [u8], at: usize, value: f32) {
     data[at..at + 4].copy_from_slice(&value.to_ne_bytes());
 }
@@ -230,16 +249,7 @@ impl Post {
             label: Some("post composite"),
             entries: &[texture_entry(0), sampler_entry(1), texture_entry(3), uniform_entry(4, LOOK_UNIFORM)],
         });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("post"),
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..Default::default()
-        });
+        let sampler = linear_sampler(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"), source: wgpu::ShaderSource::Wgsl(shader_source("post").into()),
         });
@@ -283,8 +293,9 @@ impl Post {
     }
 
     /// `density` is stage pixels per logical pixel; it chooses the level the
-    /// threshold reads, so the glow keeps its size in logical pixels.
-    fn build(&self, device: &wgpu::Device, stage: &Stage, density: f64) -> Chain {
+    /// threshold reads, so the glow keeps its size in logical pixels. The
+    /// output is the stage divided by the supersampling `factor`.
+    fn build(&self, device: &wgpu::Device, stage: &Stage, density: f64, factor: u32) -> Chain {
         let look = self.look;
         let bright = ((look.footprint as f64 * density).max(2.0).log2().round() as usize).clamp(1, 8);
         let mut sizes: Vec<(u32, u32)> = Vec::new();
@@ -369,8 +380,8 @@ impl Post {
         for index in (1..bright).rev() {
             pass(Kind::UpReplace, &levels[index], &levels[index - 1], None);
         }
-        let output = Stage::new(device, stage.width, stage.height, STAGE_FORMAT);
-        bytes += stage.width as u64 * stage.height as u64 * 4;
+        let output = Stage::new(device, stage.width / factor, stage.height / factor, STAGE_FORMAT);
+        bytes += output.width as u64 * output.height as u64 * 4;
         let composite_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("post composite"), layout: &self.composite_layout,
             entries: &[
@@ -380,15 +391,16 @@ impl Post {
                 wgpu::BindGroupEntry { binding: 4, resource: self.look_buffer.as_entire_binding() },
             ],
         });
-        Chain { stage: stage.texture.clone(), density, bright, levels, passes, composite_bind, output, bytes }
+        Chain { stage: stage.texture.clone(), density, factor, bright, levels, passes, composite_bind, output, bytes }
     }
 
     /// Record the chain after the stage pass; the result is `output()`.
     pub fn encode(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder,
-        stage: &Stage, density: f64) {
-        if self.chain.as_ref().is_none_or(|chain| chain.stage != stage.texture || chain.density != density) {
+        stage: &Stage, density: f64, factor: u32) {
+        if self.chain.as_ref().is_none_or(|chain| chain.stage != stage.texture || chain.density != density
+            || chain.factor != factor) {
             self.chain = None;
-            self.chain = Some(self.build(device, stage, density));
+            self.chain = Some(self.build(device, stage, density, factor));
         }
         let chain = self.chain.as_ref().unwrap();
         let look = self.look;
@@ -436,6 +448,74 @@ impl Post {
         });
         render.set_pipeline(&self.composite);
         render.set_bind_group(0, &chain.composite_bind, &[]);
+        render.draw(0..3, 0..1);
+    }
+}
+
+/// Averages a supersampled stage down to the image presented and captured
+/// when the post chain is off.
+pub struct Resolve {
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    pipeline: wgpu::RenderPipeline,
+    target: Option<(wgpu::Texture, u32, wgpu::BindGroup, Stage)>,
+}
+
+impl Resolve {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("post resolve"),
+            entries: &[texture_entry(0), sampler_entry(1), uniform_entry(2, LEVEL_UNIFORM)],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("post"), source: wgpu::ShaderSource::Wgsl(shader_source("post").into()),
+        });
+        let pipeline = pipeline(device, &layout, &module, "post_resolve", STAGE_FORMAT, None);
+        Resolve { layout, sampler: linear_sampler(device), pipeline, target: None }
+    }
+
+    /// The averaged image of the last encoded frame.
+    pub fn output(&self) -> Option<&Stage> {
+        self.target.as_ref().map(|(_, _, _, output)| output)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.output().map_or(0, |output| output.width as u64 * output.height as u64 * 4)
+    }
+
+    pub fn encode(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, stage: &Stage, factor: u32) {
+        if self.target.as_ref().is_none_or(|(texture, built, _, _)| *texture != stage.texture || *built != factor) {
+            self.target = None;
+            let output = Stage::new(device, stage.width / factor, stage.height / factor, STAGE_FORMAT);
+            let mut data = [0u8; LEVEL_UNIFORM as usize];
+            put(&mut data, 0, 1.0 / stage.width as f32);
+            put(&mut data, 4, 1.0 / stage.height as f32);
+            put(&mut data, 8, 1.0 / output.width as f32);
+            put(&mut data, 12, 1.0 / output.height as f32);
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("post resolve"), contents: &data, usage: wgpu::BufferUsages::UNIFORM,
+            });
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("post resolve"), layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&stage.view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    wgpu::BindGroupEntry { binding: 2, resource: buffer.as_entire_binding() },
+                ],
+            });
+            self.target = Some((stage.texture.clone(), factor, bind, output));
+        }
+        let (_, _, bind, output) = self.target.as_ref().unwrap();
+        let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("post resolve"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &output.view, depth_slice: None, resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
+        });
+        render.set_pipeline(&self.pipeline);
+        render.set_bind_group(0, bind, &[]);
         render.draw(0..3, 0..1);
     }
 }

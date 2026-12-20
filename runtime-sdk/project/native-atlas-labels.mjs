@@ -101,8 +101,8 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     !Number.isInteger(maxPages)||maxPages<1||2*maxPages>lastSlot-firstSlot+1||
     !Number.isInteger(pageEdge)||pageEdge<64||pageEdge>1024||
     !Number.isInteger(maxLabels)||maxLabels<1||maxLabels>2048||
-    !Number.isSafeInteger(maxLabelBytes)||maxLabelBytes<4||maxLabelBytes>32*1024*1024||
-    !Number.isSafeInteger(maxPageBytes)||maxPageBytes<4||maxPageBytes>48*1024*1024)
+    !Number.isSafeInteger(maxLabelBytes)||maxLabelBytes<4||maxLabelBytes>64*1024*1024||
+    !Number.isSafeInteger(maxPageBytes)||maxPageBytes<4||maxPageBytes>96*1024*1024)
     throw TypeError('Invalid native text atlas options');
   if(sampling!==undefined&&sampling!=='nearest'&&sampling!=='linear')throw TypeError('Invalid native atlas label sampling');
   cancel(scope.signal);
