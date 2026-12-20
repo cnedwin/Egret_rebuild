@@ -555,7 +555,7 @@
   "unverified": [
     "Windows on D3D12 and Vulkan, and Linux; World3D has run on Metal only.",
     "A window with World3D on any system; every run here was offscreen.",
-    "The GL compatibility tier draws no World3D: wgpu GL is not offered storage buffers in vertex shaders, so the scene declares no World3D there and 3D games stop at start.",
+    "The GL compatibility tier draws 2D only: the host declares no World3D on wgpu's GL back end, so 3D games stop at start there. Whether GL through ANGLE could carry World3D has not been tried.",
     "A comparison with a browser: compare-page.mjs refuses World3D games.",
     "Multisampling inside World3D; the PC host supersamples the stage instead.",
     "No template drew a sky cube, image-based light or thin glass in these runs (skyDraws 0, environment false); those parts are ported but not yet seen on screen.",
