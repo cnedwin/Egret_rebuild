@@ -2,7 +2,7 @@
 
 [English](world.md) | 简体中文 · [EGS](../README.zh-CN.md) · [设计取舍与实测](world-evaluation.zh-CN.md)
 
-此功能处于源码预览阶段，需从本地源码构建 CLI。EGS 0.6.0 的小房间、回合制规则和[大厅消息](live-lobby.zh-CN.md)仍沿用原有接口。每个逻辑服启动一个进程，在线玩家与断线保留席位合计最多 100 个。游戏后端负责选服、账号与成员关系。默认使用内存，可选 PostgreSQL 持久化。
+安装 [0.7.0 CLI 和客户端](../release/README.zh-CN.md)或从源码构建。使用 npm 时，示例中的 `"$EGS_BIN"` 可替换为 `npx egs`。EGS 0.6.0 的小房间、回合制规则和[大厅消息](live-lobby.zh-CN.md)仍沿用原有接口。每个逻辑服启动一个进程，在线玩家与断线保留席位合计最多 100 个。游戏后端负责选服、账号与成员关系。默认使用内存，可选 PostgreSQL 持久化。
 
 ## 从玩法出发配置
 
@@ -49,7 +49,7 @@ const { ticket } = await res.json(); // Return only to this player over HTTPS.
 
 ~~~js
 // Browser. Render from actors and provide the private ticket out of band.
-import { openWorld } from './GameServer/extensions/worldClient.mjs';
+import { openWorld } from '@egret/egs-client/world';
 const world = await openWorld({
   endpoint: 'ws://127.0.0.1:8790/world/v1/socket', realm: 'north', ticket,
   onEvent(message, actors) {
@@ -101,7 +101,7 @@ const response = await issue(account.numericId, { kind: body.kind, handle: body.
 
 ~~~js
 // Browser. requestMedia calls the game's authenticated HTTPS endpoint.
-import { joinWorldMedia } from './GameServer/extensions/agoraClient.mjs';
+import { joinWorldMedia } from '@egret/egs-client/agora';
 const media = await joinWorldMedia({
   sdk: AgoraRTC, kind: 'voice', signal: world.mediaSignal,
   authorize: kind => requestMedia(world.mediaRequest(kind)),
@@ -125,7 +125,7 @@ EGS 根据当前队伍分配语音频道，按逻辑服分配直播频道。只�
 ~~~
 
 ~~~js
-import { maintainWorld } from './GameServer/extensions/worldClient.mjs';
+import { maintainWorld } from '@egret/egs-client/world';
 
 function serviceLink(service, endpoint) {
   return maintainWorld({

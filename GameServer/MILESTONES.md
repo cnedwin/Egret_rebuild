@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.7.0** Run a shared map with up to 100 occupied or reserved seats per realm. Choose global or local updates and enable only the chat channels your game uses. Separate chat and combat processes can run on other hosts. The world client can reconnect with a fresh ticket and recover state from a snapshot.
+
 **0.6.0** Use the client SDK to create or match a room, join by code, watch, cancel a queued seat and read the confirmed result. New Quest projects allocate whole rounds by default. The eight-seat Starspan example shows how to declare one bounded integer action and implement its rules in TypeScript without rebuilding the host. Inspect model readiness and room ID capacity before deployment.
 
 **0.5.1** pins `@egret/engine` 7.3.1 in the npm and GitHub Packages clients and includes the Wing 1.4.1 2D module in the source kit. It retains the 0.5.0 protocol and database schema.

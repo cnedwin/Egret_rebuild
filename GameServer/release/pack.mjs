@@ -12,6 +12,7 @@ import { createSourceKit } from './kit.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const entries = ['index', 'native', 'scene', 'cloud', 'cloud-native'];
+const browserExtensions = new Map([['world', 'worldClient'], ['agora', 'agoraClient']]);
 const launcher = 'GameServer/release/launcher.mjs';
 const hash = (data, algorithm = 'sha256', format = 'hex') => createHash(algorithm).update(data).digest(format);
 const write = (file, text) => writeFileSync(file, canonicalTextBytes(text), { flag: 'wx' });
@@ -78,8 +79,14 @@ function packRegistry(work, source, product, version, sourceCommit, registry, cl
     manifest.types = './index.d.mts';
     manifest.exports = {};
     const modules = ['engine.mjs', 'GameClient.mjs'];
-    for (const entry of entries) {
-      modules.push(entry + '.mjs', entry + '.d.mts');
+    // Export browser adapters explicitly. Issuers and relays remain in the server kit.
+    for (const entry of [...entries, ...browserExtensions.keys()]) {
+      const extension = browserExtensions.get(entry);
+      for (const suffix of ['.mjs', '.d.mts']) {
+        const origin = extension ? 'extensions/' + extension : 'client/' + entry;
+        copyFileSync(join(source, 'GameServer', origin + suffix), join(stage, entry + suffix));
+        files.push(entry + suffix);
+      }
       manifest.exports[entry === 'index' ? '.' : './' + entry] = {
         types: './' + entry + '.d.mts', import: './' + entry + '.mjs'
       };

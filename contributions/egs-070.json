@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/extensions/worldClient.d.mts",
+      "originRole": "First-party Egret Game Server declarations for the optional browser client. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/agoraClient.d.mts",
+      "originRole": "First-party Egret Game Server declarations for the optional browser client. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

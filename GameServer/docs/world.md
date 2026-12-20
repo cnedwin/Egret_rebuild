@@ -2,7 +2,7 @@
 
 English | [简体中文](world.zh-CN.md) · [EGS](../README.md) · [Design decisions and measurements](world-evaluation.md)
 
-Source preview. Build the local CLI for this mode. EGS 0.6.0 room packages, turn-based rules and [lobby messages](live-lobby.md) keep their existing contracts. A world runs one simulation with optional PostgreSQL persistence with up to 100 occupied or reserved seats. Run one instance per logical realm. The application chooses a realm and provides account and group membership.
+Install the [0.7.0 CLI and client](../release/README.md) or build from source. With npm, use `npx egs` in place of `"$EGS_BIN"` in the examples. EGS 0.6.0 room packages, turn-based rules and [lobby messages](live-lobby.md) keep their existing contracts. A world runs one simulation with optional PostgreSQL persistence with up to 100 occupied or reserved seats. Run one instance per logical realm. The application chooses a realm and provides account and group membership.
 
 ## Start with the game
 
@@ -49,7 +49,7 @@ const { ticket } = await res.json(); // Return only to this player over HTTPS.
 
 ~~~js
 // Browser. Render from actors and provide the private ticket out of band.
-import { openWorld } from './GameServer/extensions/worldClient.mjs';
+import { openWorld } from '@egret/egs-client/world';
 const world = await openWorld({
   endpoint: 'ws://127.0.0.1:8790/world/v1/socket', realm: 'north', ticket,
   onEvent(message, actors) {
@@ -101,7 +101,7 @@ const response = await issue(account.numericId, { kind: body.kind, handle: body.
 
 ~~~js
 // Browser. requestMedia calls the game's authenticated HTTPS endpoint.
-import { joinWorldMedia } from './GameServer/extensions/agoraClient.mjs';
+import { joinWorldMedia } from '@egret/egs-client/agora';
 const media = await joinWorldMedia({
   sdk: AgoraRTC, kind: 'voice', signal: world.mediaSignal,
   authorize: kind => requestMedia(world.mediaRequest(kind)),
@@ -125,7 +125,7 @@ Use separate OS processes and resource limits for busy games. The preceding sing
 ~~~
 
 ~~~js
-import { maintainWorld } from './GameServer/extensions/worldClient.mjs';
+import { maintainWorld } from '@egret/egs-client/world';
 
 function serviceLink(service, endpoint) {
   return maintainWorld({

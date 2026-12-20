@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-**[EGS 0.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.6.0)** · [安装 CLI 和客户端](release/README.zh-CN.md)
+**[EGS 0.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.7.0)** · [安装 CLI 和客户端](release/README.zh-CN.md)
 
-EGS 0.6.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套件使用 Wing 1.4.1 同版的白鹭 2D 模块，与 RSDK 1.1.1 配套。由 0.5.x 升级时，请将工程重新构建到新目录，并让已有房间在原服务上结束。
+EGS 0.7.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套件使用 Wing 1.5.0 同版的白鹭 2D 模块，与 RSDK 1.1.1 配套。由 0.6.x 及更早版本 升级时，请将工程重新构建到新目录，并让已有房间在原服务上结束。
 
 试试八人棋盘游戏[《星桥》](docs/agent-workflow.zh-CN.md)。玩家轮流在 4×4 的棋盘上落子，服务端负责计分，只有当前玩家能看到合法落点。单人试玩时 Wing 可代持空席，加上 `--no-hold` 则能验证缺员时能否开局。
 
@@ -14,7 +14,7 @@ EGS 0.6.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套
 
 [源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [玩家服务](docs/player-services.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
-[多人地图预览](docs/world.zh-CN.md)可从源码构建。每款游戏可自行设置地图尺寸、玩家视野和聊天频道，可独立部署聊天与战场进程，配置断线托管，并按需启用 PostgreSQL 恢复。规划部署前请阅读[负载和故障测试](docs/world-evaluation.zh-CN.md)。
+用 `egs world` 启动[多人地图](docs/world.zh-CN.md)。每款游戏可自行设置地图尺寸、玩家视野和聊天频道，可独立部署聊天与战场进程，配置断线托管，并按需启用 PostgreSQL 恢复。规划部署前请阅读[负载和故障测试](docs/world-evaluation.zh-CN.md)。
 
 ## 试玩第一局
 
@@ -63,4 +63,4 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 
-EGS 0.6.0 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。
+EGS 0.7.0 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。

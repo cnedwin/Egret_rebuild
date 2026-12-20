@@ -130,11 +130,19 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
     if (row.name.endsWith('-client')) {
       assert.deepEqual(manifest.dependencies, { '@egret/engine': json(repo, 'Wing/vendor/egret2d/package.json').version });
       assert.equal(manifest.bin, undefined);
-      assert.deepEqual(Object.keys(manifest.exports), ['.', './native', './scene', './cloud', './cloud-native']);
+      assert.deepEqual(Object.keys(manifest.exports), ['.', './native', './scene', './cloud', './cloud-native', './world', './agora']);
       for (const [key, entry] of Object.entries(manifest.exports)) {
         const base = key === '.' ? 'index' : key.slice(2);
         assert.deepEqual(entry, { types: './' + base + '.d.mts', import: './' + base + '.mjs' });
         for (const path of Object.values(entry)) assert.ok(fingerprintFile(pkg, path.slice(2)).bytes);
+      }
+      for (const [entry, source] of [['world', 'worldClient'], ['agora', 'agoraClient']]) {
+        for (const suffix of ['.mjs', '.d.mts']) {
+          assert.deepEqual(read(pkg, entry + suffix), read(repo, 'GameServer/extensions/' + source + suffix));
+        }
+      }
+      for (const file of ['agoraIssuer.mjs', 'worldRelay.mjs', 'extensions']) {
+        assert.equal(existsSync(join(pkg, file)), false);
       }
       assert.deepEqual(read(pkg, 'cloud-native.mjs'), original);
       assert.deepEqual(read(pkg, 'cloud-native.d.mts'), read(repo, 'GameServer/client/cloud-native.d.mts'));
