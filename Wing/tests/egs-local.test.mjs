@@ -52,8 +52,7 @@ test('EGS accepts stable 0.6 and 0.7 releases only', () => {
 });
 
 test('the registry must match both pinned CLI releases and provide SHA-512 for later patches', async t => {
-  const previous =
-    'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==';
+  const previous = 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==';
   const other = 'sha512-' + Buffer.alloc(64, 7).toString('base64');
   let published;
   t.mock.method(globalThis, 'fetch', async (url, options) => {

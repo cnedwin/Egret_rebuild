@@ -12,7 +12,10 @@ const registry = 'https://registry.npmjs.org/@egret';
 const windows = process.platform === 'win32';
 const executable = windows ? 'egs.exe' : 'egs';
 const checkout = fileURLToPath(new URL('../../GameServer/', import.meta.url));
-export const bundledEgs = Object.freeze({ version: '0.7.0', integrity: 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ==' });
+export const bundledEgs = Object.freeze({
+  version: '0.7.0',
+  integrity: 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ=='
+});
 // An in-app update keeps the original Windows runtime, including Wing 1.5.0's offline host.
 const knownIntegrity = new Map([
   [bundledEgs.version, bundledEgs.integrity],
@@ -119,7 +122,8 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
     const project = env.EGS_PROJECT || checkout;
     if (!path.isAbsolute(project) || !fs.existsSync(path.join(project, 'game.json')))
       throw new Error('请设置 EGS_PROJECT 指向与 EGS_BIN 匹配的可信工程目录');
-    if (!compatible(version)) throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x 或 0.7.x 正式版');
+    if (!compatible(version))
+      throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x 或 0.7.x 正式版');
     return { binary: env.EGS_BIN, project, version, source: 'custom' };
   }
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
