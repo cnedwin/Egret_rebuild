@@ -6,6 +6,7 @@ mod discovery;
 pub mod fleet;
 mod layouts;
 mod matches;
+mod referee;
 pub mod world;
 use crate::layout::{LEGACY, Layout};
 
@@ -860,6 +861,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let router = Router::new()
         .route("/v1/admin/capacity", get(capacity::read))
         .route("/v1/admin/drain", post(capacity::drain))
+        .route("/v1/admin/matches/referee", post(referee::handle))
         .route("/v1/admin/matches/open", post(matches::open))
         .route("/v1/admin/matches/grant", post(matches::grant))
         .route("/v1/admin/matches/status", post(matches::status))

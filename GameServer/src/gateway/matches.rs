@@ -263,6 +263,16 @@ async fn current(
     Ok(slot)
 }
 
+// Never create or reopen a match on a control request. The inbox can only
+// refer to this generation, even if rotation wins the race after lookup.
+pub(super) async fn live(app: &Gateway, id: &str, generation: &str) -> Result<Inbox, StatusCode> {
+    let slot = current(app, id, generation).await?;
+    if !slot.active() {
+        return Err(CONFLICT);
+    }
+    slot.inbox.clone().ok_or(CONFLICT)
+}
+
 pub(super) async fn open(State(app): State<Shared>, request: Request) -> Reply {
     let Open {
         room_id: id,

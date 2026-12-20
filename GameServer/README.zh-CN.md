@@ -55,6 +55,8 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 [游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。[玩家服务](docs/player-services.zh-CN.md)支持可信后端签发一次性登录码、整队匹配、好友、公会、聊天、通知、排行榜和锦标赛。PostgreSQL 持久化存档、设备登记、社交数据和赛季记录，可按需接入[共享大厅、GitHub 登录与实时社交](docs/live-lobby.zh-CN.md)。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
 
+[服务端裁判示例](docs/referee.zh-CN.md)演示保留四个玩家席位，同时处理意图并发布逐席私有视图。
+
 ## 运行与恢复
 
 自定义规则经审计后可以[对照独占进程与可选的无状态进程池](docs/stateless-rules.zh-CN.md)，再决定进程数。

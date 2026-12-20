@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "A backend referee without a player seat",
+    "body": "A four-player Quest example submits intents, confirms rulings, handles deadlines and publishes public and seat-specific projections. Referee operations are generation-bound and have their own receipt budget."
+  },
+  "zh": {
+    "title": "服务端裁判不占用玩家席位",
+    "body": "四人 Quest 示例覆盖玩家意图、裁决确认、定时事件、公共数据与逐席私有投影。裁判操作绑定当局代次，使用独立的回执预算。"
+  }
+}

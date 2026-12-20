@@ -5,6 +5,7 @@
 //! transition or push another session out.
 mod input;
 pub mod output;
+pub(crate) mod referee;
 use crate::{
     cluster::Cluster,
     replay::{Record, Trace},
@@ -64,6 +65,7 @@ pub enum Message {
         grant: oneshot::Sender<Grant>,
     },
     Observe(oneshot::Sender<Value>),
+    Referee(Box<referee::Call>),
     // Ordered on the input queue, behind commands that already hold credit.
     Barrier {
         finish: bool,
@@ -807,6 +809,8 @@ impl Room<'_> {
                 }
             }
             Message::Input(id, input, _credit) => self.command(id, input).await?,
+            // Only the control queue has access to the match's ruling ledger.
+            Message::Referee(_) => anyhow::bail!("Referee request outside the control queue"),
             Message::Leave(id) => self.leave(id),
             Message::Bot {
                 epoch,
@@ -946,6 +950,7 @@ async fn run(
     let mut requested = 0;
     let mut budget = 64;
     let mut last_request = None;
+    let mut rulings = referee::Ledger::default();
     // Never await inference in the room. At most one request can be outstanding.
     loop {
         if let Some(lease) = &lease {
@@ -984,7 +989,10 @@ async fn run(
             });
         }
         tokio::select! {
-            Some(msg)=queues.0.recv()=>if room.dispatch(msg).await? {return Ok(());},
+            Some(msg)=queues.0.recv()=>match msg {
+                Message::Referee(call) => rulings.handle(&mut room, *call).await?,
+                other => if room.dispatch(other).await? {return Ok(());},
+            },
             Some(msg)=queues.1.recv()=>if room.dispatch(msg).await? {return Ok(());},
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{

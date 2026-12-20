@@ -19,13 +19,14 @@ const data = new Set([
   'GameServer/compute/Cargo.lock', 'GameServer/compute/Cargo.toml', 'GameServer/game.json',
   'GameServer/native/network-profile.json', 'GameServer/native/project.json',
   // Admit the playable example by exact name. Recordings and local projects stay private.
+  'GameServer/examples/referee/quest.ts', 'GameServer/examples/referee/game.json',
   'GameServer/examples/tiles/check-turn.mjs', 'GameServer/examples/tiles/index.html',
   'GameServer/examples/tiles/install.mjs', 'GameServer/examples/tiles/main.mjs',
   'GameServer/examples/tiles/quest.ts', 'GameServer/examples/tiles/style.css',
   'GameServer/deploy/recovery.json', 'GameServer/deploy/recovery-m3.json',
   'GameServer/deploy/recovery-current.json', 'GameServer/deploy/recovery-precheck.json'
 ]);
-const guides = /^(?:MILESTONES|README|authoring\/AGENTS|deploy\/(?:README|postgres-failover|verification)|docs\/(?:agent-workflow|compute-and-models|dependencies|design|multiplayer|player-services|quest|live-lobby|stability|stateless-rules|table-generations|world|world-evaluation)|examples\/lobby\/README|extensions\/README|release\/(?:README|study)|wing\/README)(?:\.zh-CN)?\.md$/;
+const guides = /^(?:MILESTONES|README|authoring\/AGENTS|deploy\/(?:README|postgres-failover|verification)|docs\/(?:agent-workflow|compute-and-models|dependencies|design|multiplayer|player-services|quest|live-lobby|referee|stability|stateless-rules|table-generations|world|world-evaluation)|examples\/lobby\/README|extensions\/README|release\/(?:README|study)|wing\/README)(?:\.zh-CN)?\.md$/;
 const code = /^(?:worker\.mjs|(?:client|compute|deploy|examples\/lobby|extensions|native|play|release|rules|src|storage|tests|wing)\/[a-zA-Z0-9_./-]+\.(?:rs|sql|ts|mts|mjs|html|css))$/;
 
 export function acceptsSource(path) {

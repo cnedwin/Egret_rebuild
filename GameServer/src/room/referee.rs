@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Only the owner can order a business ruling with joins, commands and ticks.
+//! A receipt lives exactly as long as this in-memory actor, never in a player's budget.
+use super::*;
+
+#[cfg(test)]
+mod tests;
+
+const MAX_RULINGS: usize = 4096;
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(
+    tag = "op",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(crate) enum Action {
+    Read {},
+    Resolve {
+        request_id: String,
+        expected_seq: String,
+        intent_seq: String,
+        choice: u8,
+    },
+    // Project rules validate application data and construct the projections.
+    // Raw envelopes are never merged into the socket protocol by the gateway.
+    Publish {
+        request_id: String,
+        expected_seq: String,
+        intent_seq: String,
+        public: Value,
+        private: BTreeMap<String, Value>,
+    },
+    Timer {
+        request_id: String,
+        expected_seq: String,
+        timer_id: String,
+    },
+}
+
+impl Action {
+    pub(crate) fn valid(&self) -> bool {
+        let sequence = |s: &str| s.parse::<u64>().is_ok_and(|n| n > 0 && n.to_string() == s);
+        match self {
+            Self::Read {} => true,
+            Self::Publish {
+                request_id,
+                expected_seq,
+                intent_seq,
+                public,
+                private,
+            } => {
+                valid_id(request_id)
+                    && sequence(expected_seq)
+                    && sequence(intent_seq)
+                    && public.is_object()
+                    && !private.is_empty()
+                    && private.iter().all(|(seat, fields)| {
+                        crate::seats::PLAYERS.contains(&seat.as_str()) && fields.is_object()
+                    })
+            }
+            Self::Resolve {
+                request_id,
+                expected_seq,
+                intent_seq,
+                ..
+            } => valid_id(request_id) && sequence(expected_seq) && sequence(intent_seq),
+            Self::Timer {
+                request_id,
+                expected_seq,
+                timer_id,
+            } => valid_id(request_id) && sequence(expected_seq) && valid_id(timer_id),
+        }
+    }
+}
+
+pub(crate) struct Call {
+    pub room_id: String,
+    pub generation: String,
+    pub action: Action,
+    pub reply: oneshot::Sender<Reply>,
+}
+
+#[derive(Debug)]
+pub(crate) enum Reply {
+    Ok(Value),
+    Conflict(Value),
+    Refused(Value),
+    Fault(Value),
+}
+
+#[derive(Default)]
+pub(super) struct Ledger {
+    // Never evict an accepted id and let a late retry become a fresh decision.
+    accepted: BTreeMap<String, (String, u64)>,
+}
+
+impl Ledger {
+    pub(super) async fn handle(&mut self, room: &mut Room<'_>, call: Call) -> Result<()> {
+        if call.reply.is_closed() {
+            return Ok(());
+        }
+        let reply = self.execute(room, &call).await?;
+        // A lost response after commit is recoverable by resending the same request.
+        let _ = call.reply.send(reply);
+        Ok(())
+    }
+
+    async fn execute(&mut self, room: &mut Room<'_>, call: &Call) -> Result<Reply> {
+        let seq = room.seq.to_string();
+        let failure = |code: &str| json!({"error":code,"seq":seq});
+        if call.room_id != room.id || call.generation != room.snapshot.match_id {
+            return Ok(Reply::Conflict(json!({"error":"STALE_GENERATION"})));
+        }
+        if room.hub.database.is_some()
+            || room.profile.kind != crate::games::Kind::Quest
+            || room.settings.turn_action_v1.is_some()
+            || room.settings.layout()?.is_none()
+        {
+            return Ok(Reply::Conflict(failure("REFEREE_UNAVAILABLE")));
+        }
+        let frame = room
+            .snapshot
+            .frame
+            .as_ref()
+            .context("Missing committed frame")?;
+        let projection = &frame.state["refereeV1"];
+        let (id, expected) = match &call.action {
+            Action::Read {} => {
+                if !projection.is_object() {
+                    return Ok(Reply::Conflict(failure("REFEREE_UNAVAILABLE")));
+                }
+                // Only explicit projections, never the rest of the private rule state.
+                let data = json!({"roomId":room.id,"generation":call.generation,"seq":seq,
+                    "serverNowMs":room.now_ms(),"referee":projection,"views":frame.views,
+                    "rulingBudget":{"limit":MAX_RULINGS,"remaining":MAX_RULINGS-self.accepted.len()}});
+                if serde_json::to_vec(&data)?.len() > crate::wire::VIEW_LIMIT {
+                    return Ok(Reply::Refused(failure("VIEW_TOO_LARGE")));
+                }
+                return Ok(Reply::Ok(data));
+            }
+            Action::Publish {
+                request_id,
+                expected_seq,
+                private,
+                ..
+            } => {
+                let players = room.settings.layout()?.context("No roster")?;
+                if private.len() != players.players().len()
+                    || !players.players().iter().all(|s| private.contains_key(*s))
+                {
+                    return Ok(Reply::Refused(failure("INVALID_RECIPIENTS")));
+                }
+                (request_id, expected_seq)
+            }
+            Action::Resolve {
+                request_id,
+                expected_seq,
+                ..
+            }
+            | Action::Timer {
+                request_id,
+                expected_seq,
+                ..
+            } => (request_id, expected_seq),
+        };
+        let ack = |n: u64| {
+            Reply::Ok(json!({"roomId":call.room_id,"generation":call.generation,
+            "requestId":id,"accepted":true,"seq":n.to_string()}))
+        };
+        let hash = digest(serde_json::to_vec(&call.action)?);
+        // Retry lookup precedes CAS, even after other commits or a terminal ruling.
+        if let Some((old, committed)) = self.accepted.get(id) {
+            return Ok(if *old == hash {
+                ack(*committed)
+            } else {
+                Reply::Conflict(failure("REQUEST_CONFLICT"))
+            });
+        }
+        if expected != &seq {
+            return Ok(Reply::Conflict(failure("STALE_SEQ")));
+        }
+        if !projection.is_object() {
+            return Ok(Reply::Conflict(failure("REFEREE_UNAVAILABLE")));
+        }
+        if self.accepted.len() >= MAX_RULINGS {
+            return Ok(Reply::Conflict(failure("REFEREE_LIMIT")));
+        }
+        let input = Input::new("system", "referee", serde_json::to_value(&call.action)?);
+        match room.apply(input, None).await {
+            Ok(None) => {
+                self.accepted.insert(id.clone(), (hash, room.seq));
+                Ok(ack(room.seq))
+            }
+            Ok(Some(code)) => Ok(Reply::Refused(failure(&code))),
+            Err(e) if e.is::<RulesFault>() => Ok(Reply::Fault(failure("RULES_FAILED"))),
+            // A failed write or broken worker must still suspend the actor.
+            Err(e) => Err(e),
+        }
+    }
+}

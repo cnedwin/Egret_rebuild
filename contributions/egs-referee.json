@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/gateway/referee.rs",
+      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/room/referee.rs",
+      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/room/referee/tests.rs",
+      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/referee/quest.ts",
+      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/referee/game.json",
+      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/referee-rules.test.mjs",
+      "originRole": "First-party Egret Game Server referee regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/referee.test.mjs",
+      "originRole": "First-party Egret Game Server referee regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/referee.md",
+      "originRole": "First-party Egret Game Server referee guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/referee.zh-CN.md",
+      "originRole": "First-party Egret Game Server referee guide. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/referee.md",
+      "zh": "GameServer/docs/referee.zh-CN.md"
+    }
+  ]
+}
