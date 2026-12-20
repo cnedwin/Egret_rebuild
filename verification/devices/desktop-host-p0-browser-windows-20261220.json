@@ -1,0 +1,677 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T14:43:45.549Z",
+  "sourceBaseline": "bc9b441011d78a1c4cb31015e42f9991687766ed",
+  "scope": "Fixed-step comparison of the P0 desktop host with the same portable game in Edge on a Windows development machine: two Wing templates, the host on D3D12 with DXC 1.10.2611 against Edge on WebGPU and WebGL2, at the games' logical size. Finds rendering faults; matching the browser pixel for pixel is not the target. Not World3D, sound, window mode at monitor resolution, or other GPUs.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableBytes": 52669952,
+    "executableSha256": "1655ab414adfaa318f7219b704b1f7247bb21e6923b63f0a13866b7e2ea07b09",
+    "dxc": {
+      "version": "1.10.2611.19",
+      "loadedFrom": "library directory given by --library-dir"
+    }
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "cpuCount": 24,
+    "memoryBytes": 68050067456,
+    "os": "Windows 11 10.0.26300",
+    "arch": "x64",
+    "displayScale": 1.5,
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ]
+  },
+  "browser": {
+    "kind": "Edge driven by Playwright with the default launch (headed, no extra flags)",
+    "channel": "msedge",
+    "version": "159.0.4402.55",
+    "playwright": "1.65.2",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+  },
+  "games": [
+    {
+      "name": "tidelight",
+      "logical": [
+        450,
+        800
+      ],
+      "frames": 200,
+      "taps": [
+        {
+          "frame": 60,
+          "x": 225,
+          "y": 633
+        }
+      ],
+      "host": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "software": false,
+        "dx12Compiler": "dxc",
+        "tapsAccepted": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "snapshotRuns": {
+          "30": true,
+          "120": true
+        }
+      },
+      "backends": {
+        "webgpu": {
+          "gpu": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "device": "",
+            "description": "",
+            "fallback": false
+          },
+          "frameFormat": {
+            "format": "rgba8unorm",
+            "sourceFormat": "bgra8unorm",
+            "colorSpace": "srgb"
+          },
+          "versusHost": {
+            "identical": 0.9023,
+            "within2": 0.9756,
+            "over8": 0.021,
+            "maxChannelDelta": 243,
+            "meanChannelDelta": 1.26,
+            "regionsOver8": 17,
+            "largestRegions": [
+              {
+                "x": 128,
+                "y": 8,
+                "width": 192,
+                "height": 80,
+                "pixels": 3935
+              },
+              {
+                "x": 160,
+                "y": 560,
+                "width": 128,
+                "height": 24,
+                "pixels": 774
+              },
+              {
+                "x": 264,
+                "y": 752,
+                "width": 88,
+                "height": 24,
+                "pixels": 372
+              }
+            ]
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.923,
+              "within2": 0.9723,
+              "over8": 0.0246,
+              "maxChannelDelta": 243,
+              "meanChannelDelta": 1.53,
+              "regionsOver8": 18,
+              "largestRegions": [
+                {
+                  "x": 128,
+                  "y": 8,
+                  "width": 192,
+                  "height": 80,
+                  "pixels": 3935
+                },
+                {
+                  "x": 72,
+                  "y": 560,
+                  "width": 160,
+                  "height": 24,
+                  "pixels": 999
+                },
+                {
+                  "x": 240,
+                  "y": 560,
+                  "width": 128,
+                  "height": 24,
+                  "pixels": 936
+                }
+              ]
+            },
+            {
+              "frame": 120,
+              "identical": 0.9237,
+              "within2": 0.9763,
+              "over8": 0.0204,
+              "maxChannelDelta": 243,
+              "meanChannelDelta": 1.21,
+              "regionsOver8": 18,
+              "largestRegions": [
+                {
+                  "x": 128,
+                  "y": 8,
+                  "width": 192,
+                  "height": 80,
+                  "pixels": 3935
+                },
+                {
+                  "x": 168,
+                  "y": 560,
+                  "width": 112,
+                  "height": 24,
+                  "pixels": 562
+                },
+                {
+                  "x": 264,
+                  "y": 752,
+                  "width": 88,
+                  "height": 24,
+                  "pixels": 372
+                }
+              ]
+            }
+          ]
+        },
+        "webgl2": {
+          "gpu": {
+            "vendor": "Google Inc. (NVIDIA)",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+          },
+          "frameFormat": {
+            "format": "rgba8unorm",
+            "sourceFormat": "rgba8unorm",
+            "colorSpace": "srgb"
+          },
+          "versusHost": {
+            "identical": 0.8608,
+            "within2": 0.9694,
+            "over8": 0.0271,
+            "maxChannelDelta": 243,
+            "meanChannelDelta": 1.69,
+            "regionsOver8": 40,
+            "largestRegions": [
+              {
+                "x": 128,
+                "y": 8,
+                "width": 192,
+                "height": 80,
+                "pixels": 3948
+              },
+              {
+                "x": 8,
+                "y": 536,
+                "width": 432,
+                "height": 8,
+                "pixels": 840
+              },
+              {
+                "x": 8,
+                "y": 592,
+                "width": 432,
+                "height": 8,
+                "pixels": 840
+              }
+            ]
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.8948,
+              "within2": 0.9669,
+              "over8": 0.0299,
+              "maxChannelDelta": 243,
+              "meanChannelDelta": 1.79,
+              "regionsOver8": 42,
+              "largestRegions": [
+                {
+                  "x": 128,
+                  "y": 8,
+                  "width": 192,
+                  "height": 80,
+                  "pixels": 3948
+                },
+                {
+                  "x": 8,
+                  "y": 536,
+                  "width": 432,
+                  "height": 8,
+                  "pixels": 840
+                },
+                {
+                  "x": 8,
+                  "y": 592,
+                  "width": 432,
+                  "height": 8,
+                  "pixels": 840
+                }
+              ]
+            },
+            {
+              "frame": 120,
+              "identical": 0.8914,
+              "within2": 0.9696,
+              "over8": 0.0269,
+              "maxChannelDelta": 243,
+              "meanChannelDelta": 1.65,
+              "regionsOver8": 39,
+              "largestRegions": [
+                {
+                  "x": 128,
+                  "y": 8,
+                  "width": 192,
+                  "height": 80,
+                  "pixels": 3948
+                },
+                {
+                  "x": 8,
+                  "y": 536,
+                  "width": 432,
+                  "height": 8,
+                  "pixels": 840
+                },
+                {
+                  "x": 8,
+                  "y": 592,
+                  "width": 432,
+                  "height": 8,
+                  "pixels": 840
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "browserPair": {
+        "identical": 0.8479,
+        "within2": 0.9895,
+        "over8": 0.0097,
+        "maxChannelDelta": 241,
+        "meanChannelDelta": 0.61,
+        "regionsOver8": 35,
+        "largestRegions": [
+          {
+            "x": 8,
+            "y": 536,
+            "width": 432,
+            "height": 8,
+            "pixels": 840
+          },
+          {
+            "x": 8,
+            "y": 592,
+            "width": 432,
+            "height": 8,
+            "pixels": 840
+          },
+          {
+            "x": 264,
+            "y": 752,
+            "width": 88,
+            "height": 24,
+            "pixels": 261
+          }
+        ]
+      }
+    },
+    {
+      "name": "fogharbor-lamplighter",
+      "logical": [
+        960,
+        540
+      ],
+      "frames": 480,
+      "taps": [
+        {
+          "frame": 30,
+          "x": 798,
+          "y": 470
+        }
+      ],
+      "host": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "software": false,
+        "dx12Compiler": "dxc",
+        "tapsAccepted": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "snapshotRuns": {
+          "60": true,
+          "200": true,
+          "400": true
+        }
+      },
+      "backends": {
+        "webgpu": {
+          "gpu": {
+            "vendor": "nvidia",
+            "architecture": "blackwell",
+            "device": "",
+            "description": "",
+            "fallback": false
+          },
+          "frameFormat": {
+            "format": "rgba8unorm",
+            "sourceFormat": "bgra8unorm",
+            "colorSpace": "srgb"
+          },
+          "versusHost": {
+            "identical": 0.2984,
+            "within2": 0.8704,
+            "over8": 0.0347,
+            "maxChannelDelta": 241,
+            "meanChannelDelta": 1.57,
+            "regionsOver8": 60,
+            "largestRegions": [
+              {
+                "x": 176,
+                "y": 0,
+                "width": 376,
+                "height": 128,
+                "pixels": 3889
+              },
+              {
+                "x": 384,
+                "y": 376,
+                "width": 184,
+                "height": 168,
+                "pixels": 2689
+              },
+              {
+                "x": 720,
+                "y": 0,
+                "width": 240,
+                "height": 56,
+                "pixels": 1783
+              }
+            ]
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.3447,
+              "within2": 0.8696,
+              "over8": 0.0345,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 1.5,
+              "regionsOver8": 59,
+              "largestRegions": [
+                {
+                  "x": 176,
+                  "y": 0,
+                  "width": 376,
+                  "height": 120,
+                  "pixels": 4076
+                },
+                {
+                  "x": 384,
+                  "y": 376,
+                  "width": 152,
+                  "height": 168,
+                  "pixels": 2342
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "width": 240,
+                  "height": 56,
+                  "pixels": 1783
+                }
+              ]
+            },
+            {
+              "frame": 200,
+              "identical": 0.3189,
+              "within2": 0.8673,
+              "over8": 0.0353,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 1.59,
+              "regionsOver8": 60,
+              "largestRegions": [
+                {
+                  "x": 176,
+                  "y": 0,
+                  "width": 384,
+                  "height": 120,
+                  "pixels": 4069
+                },
+                {
+                  "x": 384,
+                  "y": 376,
+                  "width": 184,
+                  "height": 168,
+                  "pixels": 2700
+                },
+                {
+                  "x": 720,
+                  "y": 0,
+                  "width": 240,
+                  "height": 56,
+                  "pixels": 1768
+                }
+              ]
+            },
+            {
+              "frame": 400,
+              "identical": 0.3046,
+              "within2": 0.8687,
+              "over8": 0.0352,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 1.58,
+              "regionsOver8": 58,
+              "largestRegions": [
+                {
+                  "x": 176,
+                  "y": 0,
+                  "width": 376,
+                  "height": 128,
+                  "pixels": 3965
+                },
+                {
+                  "x": 560,
+                  "y": 0,
+                  "width": 400,
+                  "height": 56,
+                  "pixels": 2812
+                },
+                {
+                  "x": 384,
+                  "y": 376,
+                  "width": 184,
+                  "height": 168,
+                  "pixels": 2684
+                }
+              ]
+            }
+          ]
+        },
+        "webgl2": {
+          "gpu": {
+            "vendor": "Google Inc. (NVIDIA)",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+          },
+          "frameFormat": {
+            "format": "rgba8unorm",
+            "sourceFormat": "rgba8unorm",
+            "colorSpace": "srgb"
+          },
+          "versusHost": {
+            "identical": 0.292,
+            "within2": 0.8608,
+            "over8": 0.045,
+            "maxChannelDelta": 241,
+            "meanChannelDelta": 2.34,
+            "regionsOver8": 44,
+            "largestRegions": [
+              {
+                "x": 0,
+                "y": 0,
+                "width": 960,
+                "height": 128,
+                "pixels": 10396
+              },
+              {
+                "x": 176,
+                "y": 376,
+                "width": 608,
+                "height": 168,
+                "pixels": 5498
+              },
+              {
+                "x": 56,
+                "y": 56,
+                "width": 272,
+                "height": 64,
+                "pixels": 1188
+              }
+            ]
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.3406,
+              "within2": 0.8605,
+              "over8": 0.0445,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 2.24,
+              "regionsOver8": 46,
+              "largestRegions": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "width": 720,
+                  "height": 128,
+                  "pixels": 7853
+                },
+                {
+                  "x": 176,
+                  "y": 376,
+                  "width": 608,
+                  "height": 168,
+                  "pixels": 4931
+                },
+                {
+                  "x": 704,
+                  "y": 0,
+                  "width": 256,
+                  "height": 88,
+                  "pixels": 2687
+                }
+              ]
+            },
+            {
+              "frame": 200,
+              "identical": 0.3122,
+              "within2": 0.8576,
+              "over8": 0.0455,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 2.37,
+              "regionsOver8": 48,
+              "largestRegions": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "width": 720,
+                  "height": 128,
+                  "pixels": 7824
+                },
+                {
+                  "x": 176,
+                  "y": 376,
+                  "width": 608,
+                  "height": 168,
+                  "pixels": 5504
+                },
+                {
+                  "x": 704,
+                  "y": 0,
+                  "width": 256,
+                  "height": 88,
+                  "pixels": 2684
+                }
+              ]
+            },
+            {
+              "frame": 400,
+              "identical": 0.3003,
+              "within2": 0.859,
+              "over8": 0.0455,
+              "maxChannelDelta": 241,
+              "meanChannelDelta": 2.35,
+              "regionsOver8": 46,
+              "largestRegions": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "width": 960,
+                  "height": 128,
+                  "pixels": 10955
+                },
+                {
+                  "x": 176,
+                  "y": 376,
+                  "width": 608,
+                  "height": 168,
+                  "pixels": 5483
+                },
+                {
+                  "x": 56,
+                  "y": 56,
+                  "width": 272,
+                  "height": 64,
+                  "pixels": 1372
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "browserPair": {
+        "identical": 0.9199,
+        "within2": 0.9859,
+        "over8": 0.0136,
+        "maxChannelDelta": 235,
+        "meanChannelDelta": 0.99,
+        "regionsOver8": 18,
+        "largestRegions": [
+          {
+            "x": 176,
+            "y": 448,
+            "width": 608,
+            "height": 32,
+            "pixels": 1572
+          },
+          {
+            "x": 176,
+            "y": 432,
+            "width": 608,
+            "height": 8,
+            "pixels": 1188
+          },
+          {
+            "x": 704,
+            "y": 8,
+            "width": 160,
+            "height": 64,
+            "pixels": 1044
+          }
+        ]
+      }
+    }
+  ],
+  "findings": [
+    "Every adapter was hardware: the host chose the RTX 5090 on D3D12, Edge WebGPU reported vendor nvidia, architecture blackwell, fallback false, and Edge WebGL2 ran through ANGLE on the RTX 5090 with Direct3D 11.",
+    "Bold Chinese text in the host is Microsoft YaHei Bold, as in Edge: the title, chapter line, \"白鹭 7\" and the button labels of tidelight showed no serif or other fallback face and no wrong character when enlarged; regular body text is slightly lighter in the host.",
+    "The largest region over 8 levels in tidelight is the title block (192 x 80 at 128,8), where the two sides rasterize the same face differently.",
+    "In fogharbor-lamplighter the HUD digits differ in face: the host draws the monospace numerals (\"100 / 100\", \"09:53\") with a Consolas-like face, while Edge on this Chinese page draws them with the Song-style NSimSun its per-script default gives; the spacing around the middle dot of \"第 1 波 · 点芯\" differs as well. This is font matching, not a broken glyph.",
+    "Most of fogharbor-lamplighter differs by one or two levels (about 30 percent identical, about 87 percent within 2), as on the Mac: the scaled translucent fog interpolates in linear light in the host and in encoded values in the browser. Edge WebGPU and WebGL2 agree with each other on about 92 percent of channels."
+  ],
+  "notes": [
+    "Screenshots stay on the test machine. These are measurements on one development machine, not targets."
+  ]
+}
