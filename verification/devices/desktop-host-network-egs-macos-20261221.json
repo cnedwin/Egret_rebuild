@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "d83555c6a16090a2e658f841273bb4e19436c440",
+  "scope": "The desktop host's TLS layer and a session with a real Egret Game Server, as changed by the commit that adds this record, on the development Mac: runtime-sdk/desktop/verify-network.mjs against egs serve on the same machine, and one fetch of a public page through the system's trust.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "executableBytes": 75190992,
+    "executableSha256": "546fd9480ec047f15ccda32e4bb4d281e3e5f5add29f58bedf1264287a9a531b",
+    "dependencies": "rustls 0.23.49 (ring and std, TLS 1.2 and 1.3), tokio-rustls 0.26.6 and rustls-platform-verifier 0.7.1 added, and ring 0.17.14 for the tests; the lockfile gained 18 package IDs and changed or removed none",
+    "lockfileSha256": "3bef6c804116695b0a41ab73cfcee7f445dbf8fe1b00946ed81841a988feeacf"
+  },
+  "server": {
+    "egs": "0.8.0",
+    "build": "debug, from GameServer in this tree, offline from the local crate cache",
+    "game": "buzzer, the default room: p1 the host, p2 a second player connected straight to EGS, p3 and p4 bots"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro",
+    "node": "v26.7.0"
+  },
+  "command": "node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> --esbuild <esbuild 0.28.2> --out <new directory> --public https://example.com",
+  "session": {
+    "frames": 720,
+    "taps": 13,
+    "schedule": "start at frame 30; buzz and answer choices 0 to 3 at frames 60 to 270; after the drop, four taps at frames 480 to 660; 60 frames a second, offscreen",
+    "readyMs": 78.143,
+    "firstFrameMs": 91.665,
+    "intervalMs": {
+      "p50": 16.3909,
+      "p95": 21.5972,
+      "p99": 23.1202,
+      "max": 26.8605
+    },
+    "processPeakResidentBytes": 78282752,
+    "hostNetwork": {
+      "origins": 2,
+      "tls": "system+test-ca",
+      "tlsReason": null,
+      "httpRequests": 3,
+      "httpResponses": 3,
+      "socketsOpened": 2,
+      "packetsReceived": 28,
+      "packetsSent": 15,
+      "closeCodes": {
+        "1006": 1
+      },
+      "failures": {}
+    },
+    "front": {
+      "tlsHandshakes": 5,
+      "negotiated": [
+        "TLSv1.3 TLS_AES_256_GCM_SHA384"
+      ],
+      "logins": 1,
+      "sessionExchanges": 2,
+      "upgrades": 2,
+      "drops": 1,
+      "reconnectMs": 245
+    },
+    "secondPlayer": {
+      "views": 14,
+      "lastPhase": "playing",
+      "lastRound": 2,
+      "lastScores": {
+        "p1": 1,
+        "p2": 0,
+        "p3": 0,
+        "p4": 0
+      }
+    },
+    "checks": {
+      "hostExited": true,
+      "testAuthorityForLoopback": true,
+      "loggedInOnce": true,
+      "started": true,
+      "tookBuzzerBeforeDrop": true,
+      "scoredBeforeDrop": true,
+      "droppedOnce": true,
+      "reconnectedWithFreshTicket": true,
+      "actedAfterReconnect": true,
+      "abnormalCloseSeen": true,
+      "noCredentialInOutput": true
+    },
+    "screenshot": {
+      "pixels": [
+        320,
+        120
+      ],
+      "sha256": "a990d2637beb863a06e2b460febf97724df4c4995d420de9185131e9301c9939",
+      "observed": "four score bars, p1's raised by its point and underlined as the host's seat; the question 21+2=? and its four choices; the post chain's bloom on the white figures"
+    }
+  },
+  "publicFetch": {
+    "origin": "https://example.com",
+    "status": 200,
+    "hostNetwork": {
+      "origins": 1,
+      "tls": "system",
+      "tlsReason": null,
+      "httpRequests": 1,
+      "httpResponses": 1,
+      "socketsOpened": 0,
+      "packetsReceived": 0,
+      "packetsSent": 0,
+      "closeCodes": {},
+      "failures": {}
+    },
+    "meaning": "macOS's trust, through rustls-platform-verifier and the Security framework, accepted the site's certificate chain; nothing was added to the system's trust"
+  },
+  "earlierRuns": "Two runs with the host before its system-trust fallback change passed the same checks, reconnecting 241 and 251 ms after the drop.",
+  "tests": {
+    "cargo": "cargo test --release --bin egret-desktop: 38 passed, five times in a row; 13 network rule tests, 5 over loopback and 3 over TLS",
+    "selection": "The workflow runs the same unit tests on Windows and Linux; the incremental selection runs in CI, not here."
+  },
+  "unverified": [
+    "Windows and Linux: the TLS layer, the platform verifier and the session have run on macOS only.",
+    "A window: every run here was offscreen.",
+    "A server across a real network with a certificate from a public authority, and the platform's revocation checks; loopback with a test authority reaches neither.",
+    "Post-quantum key exchange: ring offers X25519 and the NIST curves only.",
+    "The quiz's pause and resume, which a hidden window starts; this reconnect followed a dropped connection.",
+    "Wing's native export of a game that uses EGS, and Steam."
+  ],
+  "notes": [
+    "The front is Node's TLS server with a P-256 certificate for 127.0.0.1 that the script signs; the host negotiated TLS 1.3 with TLS_AES_256_GCM_SHA384. The host trusted that authority through --test-ca for loopback origins only.",
+    "The quiz copy differs from GameServer/native/game.mjs only in its three server addresses. A wrapper fetches the seat login from the front over the RSDK network, as a business backend would hand it over, and opens the quiz unchanged.",
+    "The bots of a default buzzer room buzz after four idle seconds; taps every half second keep the buzzer with the host.",
+    "An intermittent failure of the audio unit test a_wave_bank_plays_through_the_capture_and_loops_until_stopped was traced to the mixer's shared output registry, whose render does not wait for its lock, as a device callback must not: a render that met another test opening or retiring an output was silent and its voices held. The two tests that render through an output now take turns; the product is unchanged."
+  ]
+}

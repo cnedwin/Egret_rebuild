@@ -15,7 +15,7 @@
 | 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、焦点和遮挡事件。 |
 | 手柄 | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows 上用 Windows.Gaming.Input，macOS 上用 IOKit，Linux 上用经 udev 找到的 evdev 设备；场景用读到的手柄响应 `navigator.getGamepads()`。见[键盘、鼠标和手柄](#键盘鼠标和手柄)。 |
 | 声音 | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2、[`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2、[`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | 混音器用 `runtime-sdk/native` 里安卓和鸿蒙共用的那一个，经 WASAPI、Core Audio 或 ALSA 在系统默认输出设备上播放；Ogg Vorbis 和 MP3 用纯 Rust 解码。见[声音](#声音)。 |
-| 网络 | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2、[`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1、[`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0 | RSDK 播放器网络，规则与安卓播放器相同，HTTP/1.1 和 WebSocket 在一个后台线程上运行；TLS 层尚未加入。见[网络](#网络)。 |
+| 网络 | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2、[`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1、[`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0、[`rustls`](https://crates.io/crates/rustls/0.23.49) 0.23.49 | RSDK 播放器网络，规则与安卓播放器相同，HTTP/1.1 和 WebSocket 在一个后台线程上运行，TLS 按系统信任校验服务器。见[网络](#网络)。 |
 | 文字 | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 与 `swash` | 字形塑形、在已安装系统字体中回退，以及用于填充和描边的字形轮廓。 |
 | 帧数据包与存档 | `runtime-sdk/native` 的 `desktop` 特性 | iOS 和鸿蒙宿主已在使用的解码器、纹理页存储和存档存储。 |
 | 场景脚本 | `entry.mjs` 与 `scene.mjs` | 共用的便携场景；文字使用与 iOS 相同的有界 JSON 文字段描述。 |
@@ -81,6 +81,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--audio-out mix.wav` | 仅离屏模式：把游戏的混音写成 48 kHz、16 位立体声 WAV，每帧写一个帧间隔，相同的输入得到相同的字节；最多保留二十分钟。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
 | `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录（Windows 上为 `%APPDATA%\Egret\<场景>\saves`）。 |
+| `--test-ca <ca.pem>` | 仅供开发：回环源按这个 PEM 文件里的证书机构校验，其他源不受影响。见[网络](#网络)。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
@@ -210,7 +211,22 @@ Wing 原生游戏看到的页面环境由 `Wing/server/native-ports.mjs` 描述�
 
 场景经由与 iOS 相同的邮箱把请求交给宿主：最多 32 个等待处理，场景唤醒宿主时每次取 8 个。`net.rs` 在场景线程上执行安卓播放器的规则：只许列出的源，URL 检查，请求头和响应头白名单，HTTP 正文 4 MiB，WebSocket 二进制消息 1 MiB、文本消息 256 KiB，队列 64 个包，4 个套接字和 8 个传输对象，同时 4 个 HTTP 请求，12 秒超时，2 秒关闭等待，不跟随重定向，错误码也相同。包在下一次读取确认之前一直留在队列里，所以已经收到的包会在同一轮里回复请求它的读取。与鸿蒙一样，发送在帧写出之后才回复，每个套接字同一时刻只有一条在途。一个后台线程在单线程 Tokio 运行时上完成 I/O：HTTP/1.1 用 hyper，WebSocket 用游戏服务器也在用的 tokio-tungstenite。窗口模式下，这个线程的事件会立即唤醒事件循环。离屏运行时，游戏启动期间若有回复未到，固定步长时钟会等待，而不是跳到下一个定时器。
 
-这个版本还没有 TLS 层：在按系统信任校验服务器的 TLS 层加入之前，每次 HTTP 请求和握手都以 `NETWORK_HTTP_FAILED` 或 `NETWORK_CONNECT_FAILED` 失败，连接游戏服务器也需要它。单元测试覆盖了请求规则，并在本机回环上（不经 TLS）验证了：HTTP 请求返回状态、正文和允许的响应头；重定向原样返回、不被跟随；超过 4 MiB 的正文；以重定向回应的握手；以及回显文本并正常关闭的 WebSocket。2026-12-21 在开发用 Mac 上，带配置文件准备的场景经完整链路收到了能力报告和上述失败回复；不带配置文件时，游戏得知自己没有网络。
+每个连接都经过 TLS：rustls 0.23.49，加密实现用 ring；不协商 ALPN，因为这里的 hyper 只用 HTTP/1.1。rustls-platform-verifier 按系统信任校验每个服务器：Windows 和 macOS 上用系统证书库及其吊销检查，Linux 上用系统的根证书。宿主取不到系统信任时，每个连接都会失败，运行报告的 `network.tlsReason` 写明原因。密钥交换用经典算法：X25519 和 NIST 曲线。rustls 从 0.23.48 起把 ring 提供者标为弃用，因为 ring 没有后量子密钥交换；带混合交换的 aws-lc-rs 会给构建加入一个 C 库，这个选择留待以后决定。
+
+开发时，`--test-ca <ca.pem>` 让回环源（127.0.0.0/8、::1 和 localhost）按 PEM 文件里的证书机构校验，而且只对这些源生效。系统信任里不会加入任何东西，发布的游戏的配置文件也不会列出回环源。运行报告的 `network` 写明 TLS 层（`system`、`system+test-ca`、`test-ca` 或 `unavailable`），并统计 HTTP 请求、套接字、收发的包和关闭码，以及回复给游戏的错误码。
+
+单元测试覆盖了请求规则。在本机回环上不经 TLS，验证了：HTTP 请求返回状态、正文和允许的响应头；重定向原样返回、不被跟随；超过 4 MiB 的正文；以重定向回应的握手；以及回显文本并正常关闭的 WebSocket。用测试自己签发的证书机构和服务器证书，验证了：证书机构担保的 HTTP 请求；系统不信任的服务器；为其他名称签发的证书；以及服务器不发 close_notify 就消失的加密套接字，它和明文 TCP 一样以关闭码 1006 结束。
+
+`verify-network.mjs` 在宿主里运行 Egret Game Server 的原生抢答示例 `GameServer/native/game.mjs`，连接同一台机器上的 `egs serve`：
+
+```sh
+node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> \
+  --esbuild <module-directory> --out <new-directory> [--backend ...] [--library-dir <dir>] [--public https://example.com]
+```
+
+它生成一个测试证书机构和一张 127.0.0.1 的证书，启动一个 TLS 前端：前端把 HTTP 和 WebSocket 升级转发给 EGS，并代替业务后端提供一次性登录。然后让第二名玩家直接连上 EGS，把抢答示例的一份副本指向这个前端。宿主离屏运行，按脚本点击：开局、抢答，依次尝试每个选项，保证有一个答对。第二名玩家看到宿主得分后，前端突然切断连接；抢答示例自行重连之后，再点击四次，在新连接上出招。授权凭据、服务端密钥和管理员密钥只留在脚本的内存里，不会进入安装包、日志或输出目录。`--public` 另外运行一次，经系统信任访问一个公开网页。
+
+2026-12-21 在开发用 Mac 上，用本目录树构建的 EGS 0.8.0，在 Metal 上运行通过。经过前端的有 TLS 1.3、一次登录、两次用授权凭据换取入场票据和两次 WebSocket 升级。抢答示例得了分，连接切断后 245 毫秒重连，并在新连接上出了招。宿主统计到三次 HTTP 请求、两个套接字、收 28 个包、发 15 个包、一次 1006 关闭，没有失败。经 macOS 的系统信任访问 example.com 返回 200。记录见 [`desktop-host-network-egs-macos-20261221.json`](../../verification/devices/desktop-host-network-egs-macos-20261221.json)。
 
 ## 验证
 
@@ -310,7 +326,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 依赖
 
-宿主有 25 个直接依赖和 378 个传递依赖，全平台解析共 403 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `7a68d393001d10775f9282a83bc4ed95f4ba4a525c00300034f5bbf649c71191`。
+宿主有 28 个直接依赖和 393 个传递依赖，全平台解析共 421 个外部包，全部来自 crates.io；测试还直接用 `ring` 签发自己的证书。锁文件 SHA-256 为 `3bef6c804116695b0a41ab73cfcee7f445dbf8fe1b00946ed81841a988feeacf`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -339,8 +355,11 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
 | bytes | 1.12.2 | MIT | [tokio-rs/bytes](https://github.com/tokio-rs/bytes) |
 | data-encoding | 2.11.1 | MIT | [ia0/data-encoding](https://github.com/ia0/data-encoding) |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | [rustls/rustls](https://github.com/rustls/rustls) |
+| tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
+| rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 176 个、`MIT` 74 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`BSD-3-Clause` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
 
 ## 尚未完成
 
@@ -352,4 +371,4 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- `Intl` 所需的 ICU 数据、静态图层、网络的 TLS 层与真实 Egret Game Server 联调、原生文本编辑、Steam 服务和打包。
+- `Intl` 所需的 ICU 数据、静态图层、原生文本编辑、Steam 服务和打包。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

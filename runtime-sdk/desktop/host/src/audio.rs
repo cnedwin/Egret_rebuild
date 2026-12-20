@@ -867,6 +867,16 @@ impl Drop for Audio {
 mod tests {
     use super::*;
 
+    /// The mixer's outputs share one registry whose render never waits for
+    /// its lock, as a device callback must not: a render that meets another
+    /// test opening or retiring an output is silent and the voices hold.
+    /// The tests that render through an output take turns.
+    static OUTPUTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn turn() -> std::sync::MutexGuard<'static, ()> {
+        OUTPUTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn tone(rate: u32, channels: u16, frames: usize) -> Vec<u8> {
         let samples = (0..frames * channels as usize).map(|i| ((i % 64) as i16 - 32) * 512).collect();
         Pcm { rate, channels, samples }.wave()
@@ -901,6 +911,7 @@ mod tests {
 
     #[test]
     fn a_device_feed_spreads_and_steps_the_mix() {
+        let _turn = turn();
         let dir = std::env::temp_dir().join(format!("egret-feed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let clip = dir.join("ramp.wav");
@@ -968,6 +979,7 @@ mod tests {
 
     #[test]
     fn a_wave_bank_plays_through_the_capture_and_loops_until_stopped() {
+        let _turn = turn();
         let dir = std::env::temp_dir().join(format!("egret-sound-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let bank = dir.join("bank.wav");

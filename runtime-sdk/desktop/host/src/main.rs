@@ -95,6 +95,9 @@ struct Options {
     /// On Windows a window run that fails shows why in a dialog, unless
     /// `--no-dialog`: scripted runs read the report instead.
     dialog: bool,
+    /// Development only: certificate authorities in PEM that loopback
+    /// origins, and they alone, are checked against.
+    test_ca: Option<PathBuf>,
 }
 
 fn usage() -> ! {
@@ -102,7 +105,7 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
-        \x20      [--swapchain auto|srgb|linear] [--no-dialog]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
@@ -118,7 +121,7 @@ fn parse_options() -> Options {
         audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
-        linear_swapchain: None, dialog: true,
+        linear_swapchain: None, dialog: true, test_ca: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -135,6 +138,7 @@ fn parse_options() -> Options {
             "--screenshot" => options.screenshot = Some(PathBuf::from(value())),
             "--report" => options.report = Some(PathBuf::from(value())),
             "--save-dir" => options.save_dir = Some(PathBuf::from(value())),
+            "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
             "--no-dialog" => options.dialog = false,
@@ -410,7 +414,7 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<j
     state.text_density = text_density;
     state.world3d = world3d;
     if let Some(profile) = net::Profile::read(&options.scene)? {
-        state.network = Some(net::Network::start(profile, net::Tls::system())?);
+        state.network = Some(net::Network::start(profile, net::Tls::new(options.test_ca.as_deref())?)?);
     }
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
     let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
@@ -659,6 +663,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
         fields.push(format!("\"audio\":{}", state.audio.describe()));
+        if let Some(network) = state.network.as_ref() {
+            fields.push(format!("\"network\":{}", network.report()));
+        }
         fields.push(format!("\"fontLoadMs\":{}", optional(state.text.load_ms)));
     }
     let memory = memory::process_memory();

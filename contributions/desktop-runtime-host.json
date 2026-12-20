@@ -279,7 +279,15 @@
     },
     {
       "path": "runtime-sdk/desktop/host/src/net.rs",
-      "originRole": "First-party desktop host RSDK player network: the Android player's request rules and error codes on the scene thread, HTTP/1.1 and WebSocket I/O on a background Tokio thread; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host RSDK player network: the Android player's request rules and error codes on the scene thread, HTTP/1.1 and WebSocket I/O over rustls TLS checked against the system's trust on a background Tokio thread, and a test authority for loopback origins only; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/verify-network.mjs",
+      "originRole": "First-party desktop network verification: a test certificate authority, a TLS front before egs serve with a one-time login, a second player, and the Egret Game Server native quiz played offscreen in the host through admission, commands, a score, a dropped connection and its reconnect, with no credential in the package, logs or output; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-network-egs-macos-20261221.json",
+      "originRole": "First-party record of the desktop host's TLS layer on the development Mac: the EGS native quiz over TLS against egs serve with a reconnect after a dropped connection, a public fetch through the system's trust, and the unit tests, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

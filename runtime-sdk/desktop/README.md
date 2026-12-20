@@ -15,7 +15,7 @@ This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` qua
 | Windows and input | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | Window, mouse, keyboard, focus and occlusion events on all three systems. |
 | Gamepads | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows.Gaming.Input on Windows, IOKit on macOS and evdev found through udev on Linux; the scene answers `navigator.getGamepads()` with what it reads. See [Keyboard, mouse and gamepads](#keyboard-mouse-and-gamepads). |
 | Sound | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2, [`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2, [`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | The mixer the Android and HarmonyOS players share, from `runtime-sdk/native`, played on the system's default output device through WASAPI, Core Audio or ALSA; Ogg Vorbis and MP3 are decoded in pure Rust. See [Sound](#sound). |
-| Network | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2, [`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1, [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0 | The RSDK player network with the Android player's rules, HTTP/1.1 and WebSocket on one background thread; the TLS layer is still to come. See [Network](#network). |
+| Network | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2, [`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1, [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0, [`rustls`](https://crates.io/crates/rustls/0.23.49) 0.23.49 | The RSDK player network with the Android player's rules, HTTP/1.1 and WebSocket on one background thread, and TLS checked against the system's trust. See [Network](#network). |
 | Text | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 with `swash` | Shaping, font fallback over the installed system fonts, and glyph outlines for fill and stroke. |
 | Frame packets and saves | `runtime-sdk/native` with its `desktop` feature | The decoder, page store and save store the iOS and HarmonyOS hosts already use. |
 | Scene script | `entry.mjs` and `scene.mjs` | The shared portable scene; text uses the same bounded JSON run descriptors as iOS. |
@@ -81,6 +81,7 @@ Add `--project <dir>` to bundle a prepared project, and `--network <network-prof
 | `--audio-out mix.wav` | Headless only: write the game's sound mix as 48 kHz 16-bit stereo WAV, one frame interval per frame, so the same inputs give the same bytes; at most twenty minutes are kept. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
 | `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
+| `--test-ca <ca.pem>` | Development only: check loopback origins against the certificate authorities in this PEM file, and no other origin. See [Network](#network). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
 | `--post on\|off`, `--post-look JSON` | The PC post chain, on by default; `--post-look` sets look fields for one run. See [PC post chain](#pc-post-chain). |
 | `--supersample 1\|2\|auto` | Stage pixels per output pixel in each direction. `auto`, the default, starts at 2 and in a window falls back to 1 when frames cannot keep up. See [Supersampling and text density](#supersampling-and-text-density). |
@@ -210,7 +211,22 @@ A scene prepared with `--network <network-profile.json>` gets the RSDK player ne
 
 The scene hands requests to the host through the same mailbox as on iOS: up to 32 wait, collected eight at a time when the scene wakes the host. `net.rs` applies the Android player's rules on the scene thread: the listed origins, the URL checks, the request and response header lists, 4 MiB HTTP bodies, 1 MiB binary and 256 KiB text WebSocket messages, 64 queued packets, four sockets and eight transports, four exchanges at once, 12-second timeouts, a 2-second close, no redirects, and the same error codes. A packet stays queued until the next read acknowledges it, so a packet already received answers the read that asks for it in the same pump. As on HarmonyOS, a send is answered once its frame is written, and a socket has one in flight. One background thread does the I/O on a single-threaded Tokio runtime: hyper for HTTP/1.1, and for WebSocket tokio-tungstenite, which the game server uses too. In a window, an event from that thread wakes the event loop at once. Offscreen, while a game starts, a fixed-step clock waits for pending replies instead of jumping to its next timer.
 
-This build has no TLS layer yet: every exchange and handshake fails with `NETWORK_HTTP_FAILED` or `NETWORK_CONNECT_FAILED` until one that checks servers against the system's trust lands, and connecting to a game server needs it. The unit tests cover the request rules and, over loopback without TLS, an exchange's status, body and allowed headers, a redirect returned unfollowed, a body over 4 MiB, a handshake answered with a redirect, and a WebSocket that echoes text and closes normally. On the development Mac on 2026-12-21, a scene prepared with a profile received the capabilities report and those failures through the whole chain, and without a profile the game was told it has no network.
+Every connection goes through TLS: rustls 0.23.49 on ring, without ALPN, since hyper speaks only HTTP/1.1 here. rustls-platform-verifier checks each server against the system's trust: the certificate store and its revocation checks on Windows and macOS, and the system's root certificates on Linux. A host that cannot reach the system's trust fails every connection, and the run report's `network.tlsReason` says why. Key exchange is classical, X25519 and the NIST curves. rustls has marked its ring provider deprecated since 0.23.48 because ring has no post-quantum key exchange; aws-lc-rs, which has the hybrid exchange, would add a C library to the build, and that choice is left open.
+
+For development, `--test-ca <ca.pem>` checks loopback origins (127.0.0.0/8, ::1 and localhost) against the certificate authorities in a PEM file, and those origins only. Nothing is added to the system's trust, and a shipped game's profile lists no loopback origin. The run report's `network` names the TLS layer (`system`, `system+test-ca`, `test-ca` or `unavailable`) and counts the exchanges, sockets, packets and close codes, and the error codes the game was answered with.
+
+The unit tests cover the request rules. Over loopback without TLS they cover an exchange's status, body and allowed headers, a redirect returned unfollowed, a body over 4 MiB, a handshake answered with a redirect, and a WebSocket that echoes text and closes normally. With an authority and a server certificate that the tests sign themselves, they cover an exchange the authority vouches for, a server the system does not trust, a certificate for another name, and a secure socket whose server vanishes without close_notify, which ends with code 1006 as it does over plain TCP.
+
+`verify-network.mjs` plays the Egret Game Server native quiz, `GameServer/native/game.mjs`, in the host against `egs serve` on the same machine:
+
+```sh
+node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> \
+  --esbuild <module-directory> --out <new-directory> [--backend ...] [--library-dir <dir>] [--public https://example.com]
+```
+
+It makes a test authority and a certificate for 127.0.0.1, starts a TLS front that passes HTTP and the WebSocket upgrade to EGS and serves a one-time login in place of a business backend, joins a second player straight to EGS, and points a copy of the quiz at the front. The host runs offscreen with scripted taps: it starts the match, takes the buzzer and tries each answer in turn, so that one is right. Once the second player sees the host score, the front drops the connection abruptly, and four more taps act after the quiz has reconnected by itself. The grant, the secret and the administrator key stay in the script's memory and never reach the package, a log or the output. `--public` adds a run that fetches a public page through the system's trust.
+
+On the development Mac on 2026-12-21, with EGS 0.8.0 built from this tree, the run passed on Metal. TLS 1.3, one login, two session exchanges and two upgrades went through the front. The quiz scored, reconnected 245 ms after the drop and acted on the new connection. The host counted three exchanges, two sockets, 28 packets in and 15 out, one close with code 1006, and no failures. A fetch of example.com through macOS's trust answered 200. The record is [`desktop-host-network-egs-macos-20261221.json`](../../verification/devices/desktop-host-network-egs-macos-20261221.json).
 
 ## Verify
 
@@ -310,7 +326,7 @@ On macOS the process footprint also counts about 190 MiB of graphics memory owne
 
 ## Dependencies
 
-The host has 25 direct and 378 transitive crates, 403 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `7a68d393001d10775f9282a83bc4ed95f4ba4a525c00300034f5bbf649c71191`.
+The host has 28 direct and 393 transitive crates, 421 external package IDs in its all-platform resolution, all from crates.io; its tests also use `ring` directly to sign their own certificates. The lockfile SHA-256 is `3bef6c804116695b0a41ab73cfcee7f445dbf8fe1b00946ed81841a988feeacf`.
 
 | Crate | Version | Declared license | Upstream |
 | --- | --- | --- | --- |
@@ -339,8 +355,11 @@ The host has 25 direct and 378 transitive crates, 403 external package IDs in it
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
 | bytes | 1.12.2 | MIT | [tokio-rs/bytes](https://github.com/tokio-rs/bytes) |
 | data-encoding | 2.11.1 | MIT | [ia0/data-encoding](https://github.com/ia0/data-encoding) |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | [rustls/rustls](https://github.com/rustls/rustls) |
+| tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
+| rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-Transitive license declarations: `MIT OR Apache-2.0` 176, `MIT` 74, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 19, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `BSD-3-Clause` 4, `Unlicense OR MIT` 3, `Zlib` 3, `ISC` 3, and 2 or fewer each for 12 other expressions. Each of those offers a permissive choice; three also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+Transitive license declarations: `MIT OR Apache-2.0` 183, `MIT` 75, `Apache-2.0 OR MIT` 20, `Unicode-3.0` 20, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7, `BSD-3-Clause` 5, `ISC` 5, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `Unlicense OR MIT` 3, `Zlib` 3, and 2 or fewer each for 15 other expressions. Each of those offers a permissive choice; three also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. TLS adds `ring` (`Apache-2.0 AND ISC`), whose three license files cover its own code and the code it takes from BoringSSL, `rustls-webpki` and `untrusted` (ISC), and `subtle` (BSD-3-Clause); on Android only, the platform verifier would use `webpki-root-certs`, Mozilla's list of root certificates under CDLA-Permissive-2.0. A distributed game must carry the matching notices; packaging them is part of the next milestone.
 
 ## Not yet done
 
@@ -352,4 +371,4 @@ Transitive license declarations: `MIT OR Apache-2.0` 176, `MIT` 74, `Unicode-3.0
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Listening to the sound on all three systems, sound on Windows and Linux devices, M4A and AAC files, and choosing an output device other than the system's default.
-- ICU data for `Intl`, static layers, the network's TLS layer and sessions with a real Egret Game Server, the native text editor, Steam services and packaging.
+- ICU data for `Intl`, static layers, the native text editor, Steam services and packaging. The network has met a game server only on macOS, and its key exchange is not yet post-quantum.

@@ -42,6 +42,11 @@ hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio
 http-body-util = "=0.1.5"
 bytes = "1.12"
 data-encoding = "2.11"
+# TLS for the player network: rustls on ring, with each server checked
+# against the system's trust by the platform verifier.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "=0.26.6", default-features = false }
+rustls-platform-verifier = "=0.7.1"
 
 [target.'cfg(windows)'.dependencies]
 # Already built for wgpu's Vulkan and Direct3D 12 back ends with the first
@@ -52,6 +57,10 @@ windows = { version = "0.62.2", default-features = false, features = ["Win32_Fou
 [lints.rust]
 # Set by .cargo/config.toml for Windows builds: wgpu's GL back end uses ANGLE.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(windows_angle)"] }
+
+[dev-dependencies]
+# Tests sign a certificate authority and a server certificate of their own.
+ring = "=0.17.14"
 
 [profile.release]
 lto = "thin"

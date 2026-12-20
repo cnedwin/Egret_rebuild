@@ -297,19 +297,37 @@ struct Out {
     replies: VecDeque<Reply>,
     commands: Vec<Command>,
     closed: bool,
+    /// The failures the scene was answered with, by code, for the run report.
+    failures: BTreeMap<&'static str, u32>,
 }
 
 impl Out {
-    /// Answer a request once; a canceled request, or any after close, gets nothing.
-    fn finish(&mut self, id: u32, ok: bool, text: impl Into<String>) {
-        if self.pending.remove(&id).is_some() && !self.closed {
+    /// Answer a request once; a canceled request, or any after close, gets
+    /// nothing. Returns whether the scene is answered.
+    fn finish(&mut self, id: u32, ok: bool, text: impl Into<String>) -> bool {
+        let answered = self.pending.remove(&id).is_some() && !self.closed;
+        if answered {
             self.replies.push_back((id, ok, text.into()));
         }
+        answered
     }
 
     fn fail(&mut self, id: u32, code: &'static str) {
-        self.finish(id, false, code);
+        if self.finish(id, false, code) {
+            *self.failures.entry(code).or_default() += 1;
+        }
     }
+}
+
+/// What the network did in a run, for the run report.
+#[derive(Default)]
+struct Stats {
+    http_requests: u32,
+    http_responses: u32,
+    sockets_opened: u32,
+    packets_received: u32,
+    packets_sent: u32,
+    close_codes: BTreeMap<u16, u32>,
 }
 
 enum Packet {
@@ -389,7 +407,7 @@ impl Socket {
         }
         self.reader = None;
         match self.failure {
-            None => out.finish(reader, true, format!("{{\"done\":true,\"code\":{}}}", self.close_code)),
+            None => _ = out.finish(reader, true, format!("{{\"done\":true,\"code\":{}}}", self.close_code)),
             Some(failure) => out.fail(reader, failure),
         }
     }
@@ -397,7 +415,7 @@ impl Socket {
     fn finish_sender(&mut self, out: &mut Out, error: Option<&'static str>) {
         if let Some(sender) = self.sender.take() {
             match error {
-                None => out.finish(sender, true, "null"),
+                None => _ = out.finish(sender, true, "null"),
                 Some(error) => out.fail(sender, error),
             }
         }
@@ -408,7 +426,7 @@ impl Socket {
         self.detached = true;
         for waiter in std::mem::take(&mut self.close_waiters) {
             match error {
-                None => out.finish(waiter, true, "null"),
+                None => _ = out.finish(waiter, true, "null"),
                 Some(error) => out.fail(waiter, error),
             }
         }
@@ -524,7 +542,8 @@ impl Socket {
             self.explicitly_closed = true;
             self.detached = true;
             self.release(out, code::SOCKET_CLOSED);
-            return out.finish(id, true, "null");
+            out.finish(id, true, "null");
+            return;
         }
         if self.close_waiters.len() >= MAX_CLOSE_WAITERS {
             return out.fail(id, code::BACKPRESSURE);
@@ -560,12 +579,13 @@ struct Provider {
     http: HashSet<u32>,
     last_socket: u32,
     out: Out,
+    stats: Stats,
 }
 
 impl Provider {
     fn new(origins: Vec<String>) -> Self {
         Self { origins, sockets: BTreeMap::new(), live: HashSet::new(), http: HashSet::new(), last_socket: 0,
-            out: Out::default() }
+            out: Out::default(), stats: Stats::default() }
     }
 
     /// The scene's mailbox: at most eight requests or cancellations.
@@ -602,7 +622,7 @@ impl Provider {
         let value = json::parse(json).map_err(|_| code::INVALID_REQUEST)?;
         let op = value.get("op").and_then(Value::as_str).ok_or(code::INVALID_REQUEST)?;
         if op == "capabilities" {
-            self.out.finish(id, true, CAPABILITIES);
+            _ = self.out.finish(id, true, CAPABILITIES);
             return Ok(());
         }
         if op == "http" {
@@ -617,7 +637,7 @@ impl Provider {
                 Some(current) if !current.ended => current.close_explicitly(&mut self.out, id, now),
                 _ => {
                     self.sockets.remove(&socket);
-                    self.out.finish(id, true, "null");
+                    _ = self.out.finish(id, true, "null");
                 }
             }
             return Ok(());
@@ -630,7 +650,7 @@ impl Provider {
             "ack" => {
                 let sequence = value.get("sequence").and_then(whole).ok_or(code::INVALID_REQUEST)?;
                 match current.acknowledge(sequence, false) {
-                    true => self.out.finish(id, true, "null"),
+                    true => _ = self.out.finish(id, true, "null"),
                     false => self.out.fail(id, code::STALE_PACKET),
                 }
             }
@@ -673,6 +693,7 @@ impl Provider {
             return Ok(self.out.fail(id, code::BACKPRESSURE));
         }
         self.http.insert(id);
+        self.stats.http_requests += 1;
         self.out.pending.insert(id, Cancel::Http);
         let body = body.map(|body| (body, mime.to_string()));
         self.out.commands.push(Command::Http(HttpRequest { id, target, method, headers, body }));
@@ -736,35 +757,45 @@ impl Provider {
 
     fn event(&mut self, event: Event) {
         let out = &mut self.out;
+        let stats = &mut self.stats;
         match event {
             Event::Http(id, result) => {
                 self.http.remove(&id);
                 match result {
-                    Ok(text) => out.finish(id, true, text),
+                    Ok(text) => {
+                        stats.http_responses += 1;
+                        _ = out.finish(id, true, text);
+                    }
                     Err(error) => out.fail(id, error),
                 }
             }
             Event::Opened(socket) => {
-                if !self.sockets.get_mut(&socket).is_some_and(|current| current.on_opened(out)) {
+                if self.sockets.get_mut(&socket).is_some_and(|current| current.on_opened(out)) {
+                    stats.sockets_opened += 1;
+                } else {
                     out.commands.push(Command::Stop(socket));
                 }
             }
             Event::Text(socket, text) => {
+                stats.packets_received += 1;
                 if let Some(current) = self.sockets.get_mut(&socket) {
                     current.on_packet(out, Packet::Text(text));
                 }
             }
             Event::Binary(socket, bytes) => {
+                stats.packets_received += 1;
                 if let Some(current) = self.sockets.get_mut(&socket) {
                     current.on_packet(out, Packet::Binary(bytes));
                 }
             }
             Event::Sent(socket, ok) => {
+                stats.packets_sent += u32::from(ok);
                 if let Some(current) = self.sockets.get_mut(&socket) {
                     current.finish_sender(out, (!ok).then_some(code::SOCKET_FAILED));
                 }
             }
             Event::Closed(socket, close_code) => {
+                *stats.close_codes.entry(close_code).or_default() += 1;
                 if let Some(current) = self.sockets.get_mut(&socket) {
                     current.on_closed(out, close_code);
                 }
@@ -811,18 +842,74 @@ impl Provider {
 
 /// How the I/O thread secures a connection.
 pub enum Tls {
-    /// This build carries no TLS layer: every connection fails.
-    Unavailable,
+    /// rustls on ring. Every server is checked against the system's trust,
+    /// or, when that is unavailable, fails for the reason given; with a
+    /// test authority, loopback servers are checked against it alone.
+    Rustls { system: Result<tokio_rustls::TlsConnector, String>, loopback: Option<tokio_rustls::TlsConnector> },
     /// Tests only: plain TCP to a loopback server.
     #[cfg(test)]
     Plain,
 }
 
 impl Tls {
-    /// The platform's trust for public servers.
-    pub fn system() -> Self {
-        Tls::Unavailable
+    /// The system's trust, through the platform verifier: the certificate
+    /// store and revocation checks of Windows and macOS, and the system's
+    /// root certificates on Linux. `test_ca` names a PEM file of authorities
+    /// for development servers on this machine; it never applies to another
+    /// host, and nothing is added to the system's trust.
+    pub fn new(test_ca: Option<&Path>) -> Result<Tls, String> {
+        use rustls::pki_types::{pem::PemObject, CertificateDer};
+        use rustls_platform_verifier::BuilderVerifierExt;
+        let provider = crypto_provider();
+        let builder = || rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions();
+        let loopback = match test_ca {
+            None => None,
+            Some(path) => {
+                let failed = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
+                let bytes = std::fs::read(path).map_err(|error| failed(&error))?;
+                let mut roots = rustls::RootCertStore::empty();
+                for certificate in CertificateDer::pem_slice_iter(&bytes) {
+                    roots.add(certificate.map_err(|error| failed(&error))?).map_err(|error| failed(&error))?;
+                }
+                if roots.is_empty() {
+                    return Err(failed(&"no certificate"));
+                }
+                let config = builder().map_err(|error| format!("TLS: {error}"))?
+                    .with_root_certificates(roots).with_no_client_auth();
+                Some(tokio_rustls::TlsConnector::from(Arc::new(config)))
+            }
+        };
+        let system = builder().and_then(BuilderVerifierExt::with_platform_verifier)
+            .map(|builder| tokio_rustls::TlsConnector::from(Arc::new(builder.with_no_client_auth())))
+            .map_err(|error| format!("the system's trust is unavailable: {error}"));
+        Ok(Tls::Rustls { system, loopback })
     }
+
+    /// The run report's name for this layer, and why it is missing.
+    fn describe(&self) -> (&'static str, Option<String>) {
+        match self {
+            Tls::Rustls { system: Ok(_), loopback: None } => ("system", None),
+            Tls::Rustls { system: Ok(_), loopback: Some(_) } => ("system+test-ca", None),
+            Tls::Rustls { system: Err(reason), loopback: None } => ("unavailable", Some(reason.clone())),
+            Tls::Rustls { system: Err(reason), loopback: Some(_) } => ("test-ca", Some(reason.clone())),
+            #[cfg(test)]
+            Tls::Plain => ("plain", None),
+        }
+    }
+}
+
+/// rustls on ring. rustls marks this provider deprecated since 0.23.48
+/// because ring has no post-quantum key exchange; its X25519 and NIST
+/// curve exchanges remain supported. aws-lc-rs, which has the hybrid
+/// exchange, would add a C library to the build, a separate decision.
+#[allow(deprecated)]
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// 127.0.0.0/8, ::1 and localhost: the only hosts a test authority vouches for.
+fn is_loopback(host: &str) -> bool {
+    host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|address| address.is_loopback())
 }
 
 /// One scene's network: the request rules here, the I/O on its own thread.
@@ -831,10 +918,15 @@ pub struct Network {
     commands: tokio::sync::mpsc::UnboundedSender<Command>,
     events: mpsc::Receiver<Event>,
     signalled: Arc<AtomicBool>,
+    tls: (&'static str, Option<String>),
 }
 
 impl Network {
     pub fn start(profile: Profile, tls: Tls) -> Result<Network, String> {
+        let described = tls.describe();
+        if let Some(reason) = &described.1 {
+            eprintln!("egret: network: {reason}");
+        }
         let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
         let (sender, events) = mpsc::channel();
         let signalled = Arc::new(AtomicBool::new(false));
@@ -842,7 +934,22 @@ impl Network {
         std::thread::Builder::new().name("egret-network".into())
             .spawn(move || io::run(receiver, sender, flag, tls))
             .map_err(|error| format!("network thread: {error}"))?;
-        Ok(Network { provider: Provider::new(profile.origins), commands, events, signalled })
+        Ok(Network { provider: Provider::new(profile.origins), commands, events, signalled, tls: described })
+    }
+
+    /// The run report's `network`: the TLS layer and what the scene did.
+    pub fn report(&self) -> String {
+        let stats = &self.provider.stats;
+        let counts = |pairs: Vec<(String, u32)>| {
+            let fields: Vec<String> = pairs.into_iter().map(|(key, count)| format!("{}:{count}", json::quote(&key))).collect();
+            format!("{{{}}}", fields.join(","))
+        };
+        format!("{{\"origins\":{},\"tls\":\"{}\",\"tlsReason\":{},\"httpRequests\":{},\"httpResponses\":{},\
+            \"socketsOpened\":{},\"packetsReceived\":{},\"packetsSent\":{},\"closeCodes\":{},\"failures\":{}}}",
+            self.provider.origins.len(), self.tls.0, self.tls.1.as_deref().map_or("null".into(), json::quote),
+            stats.http_requests, stats.http_responses, stats.sockets_opened, stats.packets_received, stats.packets_sent,
+            counts(stats.close_codes.iter().map(|(code, count)| (code.to_string(), *count)).collect()),
+            counts(self.provider.out.failures.iter().map(|(code, count)| (code.to_string(), *count)).collect()))
     }
 
     /// Wake the scene thread when an event arrives while it waits.
@@ -909,6 +1016,7 @@ mod io {
     use http_body_util::{BodyExt, Full};
     use hyper::header::{CONTENT_TYPE, HOST, USER_AGENT};
     use hyper_util::rt::TokioIo;
+    use rustls::pki_types::ServerName;
     use tokio::io::{AsyncRead, AsyncWrite};
     use tokio::net::TcpStream;
     use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -1042,15 +1150,24 @@ mod io {
     }
 
     async fn dial(target: &Target, tls: &Tls) -> std::io::Result<Box<dyn Io>> {
-        let tcp = TcpStream::connect((target.host.as_str(), target.port)).await?;
-        let _ = tcp.set_nodelay(true);
-        match tls {
-            Tls::Unavailable => {
-                drop(tcp);
-                Err(std::io::Error::other("this build has no TLS layer"))
+        let secure = match tls {
+            Tls::Rustls { system, loopback } => {
+                let connector = match loopback.as_ref().filter(|_| super::is_loopback(&target.host)) {
+                    Some(connector) => connector,
+                    None => system.as_ref().map_err(|reason| std::io::Error::other(reason.clone()))?,
+                };
+                // An address is checked against the certificate's IP names and sends no SNI.
+                let name = ServerName::try_from(target.host.clone()).map_err(std::io::Error::other)?;
+                Some((connector.clone(), name))
             }
             #[cfg(test)]
-            Tls::Plain => Ok(Box::new(tcp)),
+            Tls::Plain => None,
+        };
+        let tcp = TcpStream::connect((target.host.as_str(), target.port)).await?;
+        let _ = tcp.set_nodelay(true);
+        match secure {
+            Some((connector, name)) => Ok(Box::new(connector.connect(name, tcp).await?)),
+            None => Ok(Box::new(tcp)),
         }
     }
 
@@ -1166,8 +1283,12 @@ mod io {
                     }
                     Some(Ok(_)) => {}
                     Some(Err(WsError::Capacity(_))) => return outbox.post(Event::Failed(socket, code::BACKPRESSURE)),
-                    // A connection that ends without a close frame closed abnormally (1006).
+                    // A connection that ends without a close frame closed abnormally (1006);
+                    // over TLS one that ends without close_notify reads as an unexpected end.
                     Some(Err(WsError::Protocol(ProtocolError::ResetWithoutClosingHandshake))) => {
+                        return outbox.post(Event::Closed(socket, close_code.unwrap_or(1006)));
+                    }
+                    Some(Err(WsError::Io(error))) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
                         return outbox.post(Event::Closed(socket, close_code.unwrap_or(1006)));
                     }
                     None | Some(Err(WsError::ConnectionClosed | WsError::AlreadyClosed)) => {
@@ -1670,6 +1791,260 @@ mod tests {
             assert!(ok && text.contains(r#""text":"echo hello 星""#) && text.contains(r#""ackNext":true"#), "{text}");
             assert_eq!(ask(&mut network, 4, r#"{"op":"close","id":1}"#), (true, "null".into()));
             server.join().unwrap();
+        }
+    }
+
+    /// The TLS layer against rustls servers on this machine, with an
+    /// authority and a server certificate the test makes for itself.
+    mod secure {
+        use super::super::*;
+        use ring::rand::SystemRandom;
+        use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+            let mut out = vec![tag];
+            match body.len() {
+                n if n < 0x80 => out.push(n as u8),
+                n if n < 0x100 => out.extend([0x81, n as u8]),
+                n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+            }
+            out.extend_from_slice(body);
+            out
+        }
+
+        fn seq(parts: &[&[u8]]) -> Vec<u8> {
+            tlv(0x30, &parts.concat())
+        }
+
+        fn oid(arcs: &[u64]) -> Vec<u8> {
+            let mut body = vec![(arcs[0] * 40 + arcs[1]) as u8];
+            for &arc in &arcs[2..] {
+                let mut bytes = vec![(arc & 0x7f) as u8];
+                let mut rest = arc >> 7;
+                while rest > 0 {
+                    bytes.push(0x80 | (rest & 0x7f) as u8);
+                    rest >>= 7;
+                }
+                bytes.reverse();
+                body.extend(bytes);
+            }
+            tlv(0x06, &body)
+        }
+
+        fn name(common: &str) -> Vec<u8> {
+            seq(&[&tlv(0x31, &seq(&[&oid(&[2, 5, 4, 3]), &tlv(0x0c, common.as_bytes())]))])
+        }
+
+        fn extension(id: &[u64], critical: bool, value: &[u8]) -> Vec<u8> {
+            let flag = if critical { tlv(0x01, &[0xff]) } else { Vec::new() };
+            seq(&[&oid(id), &flag, &tlv(0x04, value)])
+        }
+
+        /// UTCTime, `offset` seconds from now.
+        fn time(offset: i64) -> Vec<u8> {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + offset;
+            let (days, seconds) = (now.div_euclid(86_400), now.rem_euclid(86_400));
+            // The civil date of a day count since 1970-01-01.
+            let z = days + 719_468;
+            let era = z.div_euclid(146_097);
+            let doe = z - era * 146_097;
+            let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let day = doy - (153 * mp + 2) / 5 + 1;
+            let month = if mp < 10 { mp + 3 } else { mp - 9 };
+            let year = yoe + era * 400 + i64::from(month <= 2);
+            let text = format!("{:02}{month:02}{day:02}{:02}{:02}{:02}Z", year % 100, seconds / 3600, seconds / 60 % 60, seconds % 60);
+            tlv(0x17, text.as_bytes())
+        }
+
+        struct Issued {
+            der: Vec<u8>,
+            pkcs8: Vec<u8>,
+            key: EcdsaKeyPair,
+        }
+
+        /// A version 3 certificate for a new P-256 key, signed by `issuer` or by itself.
+        fn issue(subject: &str, serial: u8, issuer: Option<(&str, &EcdsaKeyPair)>, extensions: &[Vec<u8>]) -> Issued {
+            let rng = SystemRandom::new();
+            let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+            let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng).unwrap();
+            let algorithm = seq(&[&oid(&[1, 2, 840, 10045, 4, 3, 2])]);
+            let point = [&[0u8][..], key.public_key().as_ref()].concat();
+            let spki = seq(&[&seq(&[&oid(&[1, 2, 840, 10045, 2, 1]), &oid(&[1, 2, 840, 10045, 3, 1, 7])]), &tlv(0x03, &point)]);
+            let (issuer_name, signer) = issuer.unwrap_or((subject, &key));
+            let extensions: Vec<&[u8]> = extensions.iter().map(Vec::as_slice).collect();
+            let tbs = seq(&[&tlv(0xa0, &tlv(0x02, &[2])), &tlv(0x02, &[serial]), &algorithm, &name(issuer_name),
+                &seq(&[&time(-86_400), &time(86_400)]), &name(subject), &spki, &tlv(0xa3, &seq(&extensions))]);
+            let signature = signer.sign(&rng, &tbs).unwrap();
+            let der = seq(&[&tbs, &algorithm, &tlv(0x03, &[&[0u8][..], signature.as_ref()].concat())]);
+            Issued { der, pkcs8: pkcs8.as_ref().to_vec(), key }
+        }
+
+        /// The subject alternative names a server certificate carries.
+        const LOOPBACK_ADDRESS: &[u8] = &[0x87, 4, 127, 0, 0, 1];
+        const LOCALHOST_NAME: &[u8] = b"\x82\x09localhost";
+
+        fn authority() -> Issued {
+            issue("Egret test authority", 1, None, &[
+                extension(&[2, 5, 29, 19], true, &seq(&[&tlv(0x01, &[0xff])])),
+                extension(&[2, 5, 29, 15], true, &tlv(0x03, &[0x01, 0x06])),
+            ])
+        }
+
+        /// A server certificate the authority signs for one name.
+        fn certificate_for(authority: &Issued, name: &[u8]) -> Issued {
+            issue("Egret test server", 2, Some(("Egret test authority", &authority.key)), &[
+                extension(&[2, 5, 29, 15], true, &tlv(0x03, &[0x07, 0x80])),
+                extension(&[2, 5, 29, 37], false, &seq(&[&oid(&[1, 3, 6, 1, 5, 5, 7, 3, 1])])),
+                extension(&[2, 5, 29, 17], false, &seq(&[name])),
+            ])
+        }
+
+        /// The authority as a PEM file, removed when dropped.
+        struct Pem(std::path::PathBuf);
+
+        impl Pem {
+            fn write(authority: &Issued, label: &str) -> Pem {
+                let path = std::env::temp_dir().join(format!("egret-test-ca-{}-{label}.pem", std::process::id()));
+                let lines: Vec<String> = BASE64.encode(&authority.der).as_bytes().chunks(64)
+                    .map(|line| String::from_utf8(line.to_vec()).unwrap()).collect();
+                std::fs::write(&path, format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n"))).unwrap();
+                Pem(path)
+            }
+        }
+
+        impl Drop for Pem {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
+
+        /// Serve one TLS connection: answer an HTTP request with `response`,
+        /// or with `echo`, answer one WebSocket text message and then drop
+        /// the connection without a close frame or close_notify. Returns
+        /// whether a client completed the TLS handshake within twenty seconds.
+        fn serve(server: &Issued, response: &'static [u8], echo: bool) -> (u16, std::thread::JoinHandle<bool>) {
+            let provider = crypto_provider();
+            let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server.pkcs8.clone()));
+            let config = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap()
+                .with_no_client_auth().with_single_cert(vec![CertificateDer::from(server.der.clone())], key).unwrap();
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            listener.set_nonblocking(true).unwrap();
+            let thread = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                runtime.block_on(async move {
+                    let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                    let Ok(Ok((tcp, _))) = tokio::time::timeout(Duration::from_secs(20), listener.accept()).await else {
+                        return false;
+                    };
+                    let Ok(stream) = acceptor.accept(tcp).await else { return false };
+                    if echo {
+                        use futures_util::{SinkExt, StreamExt};
+                        use tokio_tungstenite::tungstenite::Message;
+                        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+                        if let Some(Ok(Message::Text(text))) = socket.next().await {
+                            socket.send(Message::text(format!("echo {}", text.as_str()))).await.unwrap();
+                        }
+                        // Gone without a close frame: the client sees an abnormal close.
+                        let (tcp, _) = socket.into_inner().into_inner();
+                        drop(tcp);
+                        return true;
+                    }
+                    let mut stream = stream;
+                    let mut request = Vec::new();
+                    let mut buffer = [0u8; 4096];
+                    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match stream.read(&mut buffer).await {
+                            Ok(read) if read > 0 => request.extend_from_slice(&buffer[..read]),
+                            _ => return true,
+                        }
+                    }
+                    stream.write_all(response).await.unwrap();
+                    let _ = stream.shutdown().await;
+                    true
+                })
+            });
+            (port, thread)
+        }
+
+        fn network_for(origins: &[String], tls: Tls) -> Network {
+            let list: Vec<String> = origins.iter().map(|origin| json::quote(origin)).collect();
+            let text = format!(r#"{{"schemaVersion":2,"origins":[{}],"webSocketRedirects":"reject"}}"#, list.join(","));
+            Network::start(Profile::parse(&text).unwrap(), tls).unwrap()
+        }
+
+        /// Longer than the host's 12 s HTTP deadline, which bounds a platform
+        /// verifier that consults the network about an unknown authority.
+        fn ask(network: &mut Network, id: u32, json: &str) -> (bool, String) {
+            network.dispatch(&format!(r#"[{{"id":{id},"json":{}}}]"#, json::quote(json))).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while Instant::now() < deadline {
+                network.poll();
+                if let Some((_, ok, text)) = network.take_replies().into_iter().find(|(reply, _, _)| *reply == id) {
+                    return (ok, text);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            panic!("request {id} was not answered");
+        }
+
+        const OK: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\n\r\nok";
+
+        #[test]
+        fn a_test_authority_vouches_for_loopback_servers() {
+            let authority = authority();
+            let server = certificate_for(&authority, LOOPBACK_ADDRESS);
+            let pem = Pem::write(&authority, "vouches");
+            let (port, thread) = serve(&server, OK, false);
+            let mut network = network_for(&[format!("https://127.0.0.1:{port}")], Tls::new(Some(&pem.0)).unwrap());
+            let (ok, text) = ask(&mut network, 1, &format!(r#"{{"op":"http","url":"https://127.0.0.1:{port}/v1/session"}}"#));
+            assert!(ok && text.contains(r#""status":200"#) && text.contains(r#""body":"b2s=""#), "{text}");
+            assert!(thread.join().unwrap());
+            assert!(network.report().contains(r#""tls":"system+test-ca""#), "{}", network.report());
+        }
+
+        #[test]
+        fn the_system_does_not_trust_a_test_authority_nor_a_name_it_did_not_sign() {
+            let authority = authority();
+            let server = certificate_for(&authority, LOOPBACK_ADDRESS);
+            let (port, thread) = serve(&server, OK, false);
+            let mut network = network_for(&[format!("https://127.0.0.1:{port}")], Tls::new(None).unwrap());
+            let (ok, text) = ask(&mut network, 1, &format!(r#"{{"op":"http","url":"https://127.0.0.1:{port}/"}}"#));
+            assert_eq!((ok, text.as_str()), (false, code::HTTP_FAILED));
+            assert!(!thread.join().unwrap());
+            // Even with the authority, a certificate that names only localhost does not admit 127.0.0.1.
+            let pem = Pem::write(&authority, "names");
+            let elsewhere = certificate_for(&authority, LOCALHOST_NAME);
+            let (port, thread) = serve(&elsewhere, OK, false);
+            let mut network = network_for(&[format!("https://127.0.0.1:{port}")], Tls::new(Some(&pem.0)).unwrap());
+            let (ok, text) = ask(&mut network, 1, &format!(r#"{{"op":"http","url":"https://127.0.0.1:{port}/"}}"#));
+            assert_eq!((ok, text.as_str()), (false, code::HTTP_FAILED));
+            assert!(!thread.join().unwrap());
+            assert!(Tls::new(Some(Path::new("/nonexistent/egret-test-ca.pem"))).is_err());
+        }
+
+        #[test]
+        fn a_secure_socket_ends_abnormally_when_the_server_vanishes() {
+            let authority = authority();
+            let server = certificate_for(&authority, LOOPBACK_ADDRESS);
+            let pem = Pem::write(&authority, "socket");
+            let (port, thread) = serve(&server, OK, true);
+            let mut network = network_for(&[format!("wss://127.0.0.1:{port}")], Tls::new(Some(&pem.0)).unwrap());
+            let (ok, text) = ask(&mut network, 1, &format!(r#"{{"op":"open","id":1,"url":"wss://127.0.0.1:{port}/v1/socket","allowText":true}}"#));
+            assert!(ok, "{text}");
+            assert_eq!(ask(&mut network, 2, r#"{"op":"sendText","id":1,"text":"hello"}"#), (true, "null".into()));
+            let (ok, text) = ask(&mut network, 3, r#"{"op":"receive","id":1}"#);
+            assert!(ok && text.contains(r#""text":"echo hello""#), "{text}");
+            assert!(thread.join().unwrap());
+            let (ok, text) = ask(&mut network, 4, r#"{"op":"receive","id":1,"ackSequence":1}"#);
+            assert_eq!((ok, text.as_str()), (true, r#"{"done":true,"code":1006}"#));
+            let report = network.report();
+            assert!(report.contains(r#""socketsOpened":1"#) && report.contains(r#""closeCodes":{"1006":1}"#), "{report}");
         }
     }
 }
