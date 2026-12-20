@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "game": "quest",
+  "config": {
+    "playerCount": 4,
+    "minPlayers": 4,
+    "teamCount": 0,
+    "fullRounds": true,
+    "turnLimit": 4,
+    "lampMs": 8000
+  }
+}

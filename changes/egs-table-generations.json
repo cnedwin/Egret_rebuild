@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Close and rotate memory matches on a fixed table",
+    "body": "A trusted backend can finish or dissolve a match, inspect the receipt budget and start a new generation with fresh admission keys. Legacy rooms retain their reconnect window."
+  },
+  "zh": {
+    "title": "固定房号可主动结案和换场",
+    "body": "单机内存模式新增服务端结案、解散、回执余量查询和换场接口。每局重新签发授权，原有房间的重连宽限保持不变。"
+  }
+}

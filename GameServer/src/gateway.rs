@@ -5,6 +5,8 @@ mod credentials;
 mod discovery;
 pub mod fleet;
 mod layouts;
+mod matches;
+mod referee;
 pub mod world;
 use crate::layout::{LEGACY, Layout};
 
@@ -67,6 +69,9 @@ pub struct Listen {
     /// Limit shared processes for bundled pure rules. Zero isolates every room.
     #[arg(long)]
     rule_workers: Option<usize>,
+    /// Authorize audited pure rules by complete rulesHash (standalone serve, 1..64 workers).
+    #[arg(long)]
+    stateless_rules_sha256: Option<String>,
     #[arg(long)]
     record_dir: Option<PathBuf>,
     /// Permit one local Wing stage to embed the playtest.
@@ -418,10 +423,17 @@ async fn session(
     {
         return Err("INVALID_JOIN");
     }
-    let (seat, layouts::Admission { layout, available }) = app
-        .verified(id, &join.ticket, |c| {
+    let (
+        seat,
+        layouts::Admission {
+            layout,
+            available,
+            generation,
+        },
+    ) = wait
+        .verify(app.verified(id, &join.ticket, |c| {
             c.admit(id, &join.ticket, now_seconds())
-        })
+        }))
         .await?;
     let _permit = app
         .capacity
@@ -473,10 +485,15 @@ async fn session(
         // Keep the node socket limit, owner check and bounded room inbox.
         // A single committed view never creates a live spectator session.
         let (tx, rx) = tokio::sync::oneshot::channel();
-        app.hub
-            .enter(id, settings, Message::Observe(tx))
-            .await
-            .ok_or("ROOM_UNAVAILABLE")?;
+        matches::enter(
+            app,
+            id,
+            settings,
+            Message::Observe(tx),
+            generation.as_deref(),
+        )
+        .await
+        .ok_or("ROOM_UNAVAILABLE")?;
         let view = timeout(DEADLINE, rx)
             .await
             .ok()
@@ -487,20 +504,20 @@ async fn session(
     let (output, mut rx) = room::output::channel();
     let connection = rand::random();
     let (grant, mut granted) = tokio::sync::oneshot::channel::<room::Grant>();
-    let inbox = app
-        .hub
-        .enter(
-            id,
-            settings,
-            Message::Join {
-                connection,
-                seat,
-                output,
-                grant,
-            },
-        )
-        .await
-        .ok_or("ROOM_UNAVAILABLE")?;
+    let inbox = matches::enter(
+        app,
+        id,
+        settings,
+        Message::Join {
+            connection,
+            seat,
+            output,
+            grant,
+        },
+        generation.as_deref(),
+    )
+    .await
+    .ok_or("ROOM_UNAVAILABLE")?;
     // Read commands only after the room accepted the join, and only while
     // holding credit of this seat. Without credit the socket is not read, so
     // TCP holds the sender back while views and receipts keep flowing.
@@ -527,7 +544,16 @@ async fn session(
                     Some(Ok(Ws::Text(s)))=>{
                         let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
                         let credit=permit.take().ok_or("ROOM_UNAVAILABLE")?;
-                        inbox.input.send(Message::Input(connection,input,credit)).await.map_err(|_|"ROOM_UNAVAILABLE")?;
+                        if inbox.input.send(Message::Input(connection,input,credit)).await.is_err(){
+                            // The room may already have queued MATCH_CLOSED. Drain its
+                            // output before treating an unexpected EOF as unavailable.
+                            return loop {
+                                let value=rx.recv().await.ok_or("ROOM_UNAVAILABLE")?;
+                                let last=value["type"]=="error";
+                                send(ws,value).await?;
+                                if last {break Ok(())}
+                            };
+                        }
                     },
                     Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
                     Some(Ok(Ws::Binary(_)))=>return Err("INVALID_COMMAND"),
@@ -689,7 +715,17 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let policy = format!(
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {ancestor}; base-uri 'none'"
     );
-    let rule_workers = rules.configure_workers(args.rule_workers)?;
+    let rule_workers = if let Some(pin) = &args.stateless_rules_sha256 {
+        ensure!(
+            !dev && !args.discover
+                && args.peer.is_empty()
+                && std::env::var_os("EGS_DATABASE_URL").is_none(),
+            "--stateless-rules-sha256 requires standalone serve"
+        );
+        rules.configure_stateless_workers(args.rule_workers, pin)?
+    } else {
+        rules.configure_workers(args.rule_workers)?
+    };
     let mut worker = rules.spawn()?;
     worker
         .step(
@@ -825,6 +861,12 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let router = Router::new()
         .route("/v1/admin/capacity", get(capacity::read))
         .route("/v1/admin/drain", post(capacity::drain))
+        .route("/v1/admin/matches/referee", post(referee::handle))
+        .route("/v1/admin/matches/open", post(matches::open))
+        .route("/v1/admin/matches/grant", post(matches::grant))
+        .route("/v1/admin/matches/status", post(matches::status))
+        .route("/v1/admin/matches/close", post(matches::close))
+        .route("/v1/admin/matches/rotate", post(matches::rotate))
         .route("/v1/rooms", post(create))
         .route("/v1/grants", post(grant))
         .route("/v1/session", post(exchange))

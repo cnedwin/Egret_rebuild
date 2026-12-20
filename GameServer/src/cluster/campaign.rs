@@ -166,6 +166,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals: BTreeMap::new(),
+        idle_since: std::time::Instant::now(),
         credits: HashMap::new(),
     };
     assert!(
@@ -275,6 +276,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         refusals: serde_json::from_value(restored.refusals)?,
         sessions: HashMap::new(),
         vacant: HashMap::new(),
+        idle_since: std::time::Instant::now(),
         credits: HashMap::new(),
     };
     let mut mail = join(&mut room).await?;

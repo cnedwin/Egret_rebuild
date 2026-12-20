@@ -51,9 +51,17 @@ The build writes only to a new directory. It copies eight explicit browser files
 
 ## Connect a game service
 
+For numbered memory rooms, [reuse a table across matches](docs/table-generations.md), check the receipt budget and release completed matches without waiting for reconnect expiry.
+
 The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a configurable queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. A primary login can [link and revoke devices](examples/lobby/README.md#link-another-device). [Player services](docs/player-services.md) add one-time login through a trusted backend, whole-party matching, friends, guilds, messages, an inbox, leaderboards and tournaments. PostgreSQL persists saves, device registrations, social data and season records. See [shared lobbies and live updates](docs/live-lobby.md) for opt-in cross-process sessions, GitHub sign-in and WebSocket subscriptions. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
 
+Use the [server referee example](docs/referee.md) to keep four player seats while resolving intents and publishing private views.
+
+Run [three matches on one table](examples/table-rotation/README.md) with reservations, owner approval, a temporary substitute and reconnect after takeover.
+
 ## Run and recover
+
+For audited custom rules, compare [private processes and opt-in stateless pools](docs/stateless-rules.md) before selecting a worker count.
 
 - `dev` binds to loopback and issues fixed invitations. Grant and session endpoints require `serve` or `fleet`. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.
 - `serve` requires distinct `EGS_SECRET` and `EGS_ADMIN_KEY` values of at least 32 bytes. Generate random keys and keep them outside the project. After application login, the trusted backend calls `POST /v1/grants` to authorize one seat. The client exchanges that grant over HTTPS at `POST /v1/session` for a new ticket on each WSS connection attempt. The separate admin call `POST /v1/rooms` returns all player and spectator invitations. Keep that response private. See the [session protocol](wing/README.md) and [Egret and RSDK examples](docs/agent-workflow.md).
