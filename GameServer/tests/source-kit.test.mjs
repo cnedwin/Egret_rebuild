@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { acceptsSource, createSourceKit } from '../release/kit.mjs';
 
 const repository = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).trim());
+test('the Docker build context and the source archive both include the world schema', () => {
+  const schema = 'GameServer/src/gateway/world/world.sql';
+  const rules = readFileSync(join(repository, 'GameServer/deploy/Dockerfile.dockerignore'), 'utf8').split(/\r?\n/);
+  assert.ok(rules.includes('!' + schema));
+  assert.ok(acceptsSource(schema));
+});
+
 test('private study reports and unexpected data cannot enter a kit', () => {
   for (const file of ['examples/tiles/session.egs', 'examples/tiles/private.mjs', 'release/study.json', 'deploy/secret.yaml', 'release/people.md', 'generation/manifest.json',
     'release/generation/3/rules/index.ts', 'tests/.env.mjs', 'dist/play.mjs', 'src/target/file.rs']) {
@@ -55,7 +62,7 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/tests/social.test.mjs', 'GameServer/tests/parties.test.mjs', 'GameServer/tests/ranks.test.mjs',
     'GameServer/src/services.rs', 'GameServer/src/layout.rs', 'GameServer/src/seats.rs', 'GameServer/src/gateway/layouts.rs',
     'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
-    'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/deploy/compose.yaml',
+    'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/src/gateway/world/world.sql', 'GameServer/deploy/compose.yaml',
     'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {
     assert.ok(names.includes(name), name);
     const bytes = execFileSync('tar', ['-xOzf', output, name], { maxBuffer: 4 * 1024 * 1024 });
