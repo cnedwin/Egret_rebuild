@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/docs/world-evaluation.md",
+      "originRole": "First-party Egret Game Server shared world guide and engineering evaluation (world-evaluation.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/world-evaluation.zh-CN.md",
+      "originRole": "First-party Egret Game Server shared world guide and engineering evaluation (world-evaluation.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/world.md",
+      "originRole": "First-party Egret Game Server shared world guide and engineering evaluation (world.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/world.zh-CN.md",
+      "originRole": "First-party Egret Game Server shared world guide and engineering evaluation (world.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/agoraClient.mjs",
+      "originRole": "First-party Egret Game Server optional world and media adapter (agoraClient.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/extensions/agoraIssuer.mjs",
+      "originRole": "First-party Egret Game Server optional world and media adapter (agoraIssuer.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/extensions/worldClient.mjs",
+      "originRole": "First-party Egret Game Server optional world and media adapter (worldClient.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/extensions/worldRelay.mjs",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (worldRelay.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (world.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/battle.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (battle.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/chat.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (chat.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/durable.rs",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (durable.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/durable/encounter.rs",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (encounter.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/field.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (field.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/field/checkpoint.rs",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (checkpoint.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/interest.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (interest.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/map.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (map.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/pilot.rs",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (pilot.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/positions.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (positions.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/tests.rs",
+      "originRole": "First-party Egret Game Server world simulation and isolated chat service (tests.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/world/world.sql",
+      "originRole": "First-party Egret Game Server world persistence, automation or delivery component (world.sql). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-browser.mjs",
+      "originRole": "First-party Egret Game Server world service validation (world-browser.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-durable.test.mjs",
+      "originRole": "First-party Egret Game Server integration test (world-durable.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-fixture.mjs",
+      "originRole": "First-party Egret Game Server world service validation (world-fixture.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-media.test.mjs",
+      "originRole": "First-party Egret Game Server world service validation (world-media.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-rtc.mjs",
+      "originRole": "First-party Egret Game Server integration test (world-rtc.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world-split.test.mjs",
+      "originRole": "First-party Egret Game Server world service validation (world-split.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/world.test.mjs",
+      "originRole": "First-party Egret Game Server world service validation (world.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/world.md",
+      "zh": "GameServer/docs/world.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/world-evaluation.md",
+      "zh": "GameServer/docs/world-evaluation.zh-CN.md"
+    }
+  ]
+}

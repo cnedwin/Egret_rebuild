@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS shared worlds, separate battle and chat servers",
+    "body": "The source preview adds configurable spatial updates, mounted combat and disconnect rules. Optional PostgreSQL checkpoints and encounter handoffs preserve battle results and queue delivery on retry. The guides cover Agora integration and 100-player tests."
+  },
+  "zh": {
+    "title": "EGS 多人地图、独立战斗与聊天服务",
+    "body": "源码预览支持可配置的区域同步、骑战和断线托管规则。启用 PostgreSQL 后，地图可从快照恢复，独立战场可接收角色并返回战果，结算和消息投递可重试。指南包含声网接入与百人测试。"
+  }
+}

@@ -5,6 +5,7 @@ mod credentials;
 mod discovery;
 pub mod fleet;
 mod layouts;
+pub mod world;
 use crate::layout::{LEGACY, Layout};
 
 use crate::{

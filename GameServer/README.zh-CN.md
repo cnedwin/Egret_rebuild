@@ -14,6 +14,8 @@ EGS 0.6.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套
 
 [源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [玩家服务](docs/player-services.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
+[多人地图预览](docs/world.zh-CN.md)可从源码构建。每款游戏可自行设置地图尺寸、玩家视野和聊天频道，可独立部署聊天与战场进程，配置断线托管，并按需启用 PostgreSQL 恢复。规划部署前请阅读[负载和故障测试](docs/world-evaluation.zh-CN.md)。
+
 ## 试玩第一局
 
 准备 Node.js 26.7.0、Rust 1.100.0、Cargo 和本机链接器。从仓库根目录执行下列 POSIX shell 命令。首次编译需要下载[锁定版本的依赖](Cargo.lock)。仓库已有[白鹭 2D 模块](../Wing/vendor/egret2d/README.zh-CN.md)，命令行试玩无需另装 Wing 或 npm 包。
