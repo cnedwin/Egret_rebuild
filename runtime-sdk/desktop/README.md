@@ -4,7 +4,7 @@
 
 `egret-desktop` is a native Windows, Linux and macOS host for games built on the Runtime SDK portable contract. It is a Rust program, not a web page in a wrapper: V8 runs the game script, the shared Rust decoder reads the 2D frame packets, and a wgpu renderer draws them with Direct3D 12, Vulkan, Metal or OpenGL. The same prepared scene runs on every back end.
 
-This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` quads and the advanced 2D project frames with alpha masks, affine clips, Spine two-colour tint and the blur and glow effect groups. It shapes and draws text, decodes PNG and JPEG images, reads packaged assets and keeps saves. Sound is silent, and World3D, cached static layers, the network bridge, the native text editor and Steam services are not implemented yet.
+This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` quads and the advanced 2D project frames with alpha masks, affine clips, Spine two-colour tint and the blur and glow effect groups. It shapes and draws text, decodes PNG and JPEG images, reads packaged assets and keeps saves. A post chain in 16-bit floating point adds glow, colour grading and a vignette; see [PC post chain](#pc-post-chain). Sound is silent, and World3D, cached static layers, the network bridge, the native text editor and Steam services are not implemented yet.
 
 ## How it is put together
 
@@ -74,9 +74,43 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
 | `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
+| `--post on\|off`, `--post-look JSON` | The PC post chain, on by default; `--post-look` sets look fields for one run. See [PC post chain](#pc-post-chain). |
 | `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
 
 In a window the stage always has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. Offscreen, `--scale 2` gives the same: shapes, images and text are rasterized at the stage size, not enlarged from the logical size.
+
+## PC post chain
+
+The post chain is on by default. The game then draws into a stage in 16-bit floating point (`Rgba16Float`) rather than 8-bit sRGB. Blending still happens in linear light, so a frame differs from the 8-bit one only by rounding, except where additive draws overlap: there light passes one instead of clipping, and the excess feeds the glow. After each frame the host:
+
+1. averages the stage down until a texel covers `footprint` logical pixels, so that thin strokes such as text stay under the threshold;
+2. keeps what passes a soft threshold on the largest channel. The threshold rises toward the brightness averaged four times wider, by `surround`, so that a wide pale area glows at its edges while a small light glows whole;
+3. blurs the result through `levels` half-size levels with a 13-tap filter and rebuilds it upwards, mixing each smaller level in by `scatter`;
+4. screens the glow over the stage, so that what the game drew is unchanged where nothing glows, white stays white and the glow never clips;
+5. grades in display values (contrast, saturation, warm highlights and cool shadows), darkens the corners along the frame's own ellipse, adds film grain if asked and a fixed dither of one code value, and writes the 8-bit sRGB image that the window presents and `--screenshot` reads.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `threshold`, `knee` | 0.35, 0.2 | Linear level of the largest channel from which an averaged texel glows, and the width of the soft knee below it. |
+| `surround` | 1 | How far the threshold rises toward the brightness around a texel; 0 keeps it fixed. |
+| `footprint` | 4 | Logical pixels averaged into one texel before the threshold. |
+| `bloom`, `scatter`, `levels` | 1.2, 0.55, 3 | Strength of the glow, how much each wider level adds, and how many levels lie below the threshold level. |
+| `exposure`, `contrast`, `saturation` | 1, 1.06, 1.08 | Applied before and in the grade. |
+| `warmth`, `vignette`, `grain` | 0.6, 0.3, 0 | Warm highlights and cool shadows, corner darkening, and film grain that changes every frame. |
+
+A scene sets its look in `desktop-scene.json`, for example `"post": {"bloom": 1.5, "vignette": 0.2}`, or turns the chain off with `"post": false`. `--post-look '{"bloom":0.8}'` sets fields for one run and `--post off` turns the chain off. Unknown fields and values out of range are refused. The run report's `post` gives the look, the pyramid's sizes and bytes, or why the chain is off; an adapter that cannot render, blend and filter `Rgba16Float` draws as before and reports `"reason":"unsupported"`. The chain grades the whole frame, the interface included, because the frame packet does not mark interface draws.
+
+On the development Mac at `--scale 2`:
+
+| Frame | Stage | Mean channel change | Mean luma, off → on | Post-chain bytes |
+| --- | --- | --- | --- | --- |
+| Fogharbor title screen, frame 40 | 1920×1080 | 9.68 | 91.3 → 96.8 | 14,160,960 |
+| Fogharbor battle, frame 61 | 1920×1080 | 6.37 | 75.4 → 72.3 | 14,160,960 |
+| Tidelight first level, frame 200 | 900×1600 | 9.31 | 103.0 → 107.5 | 9,833,200 |
+
+With the chain off the stage stays 8-bit sRGB: both games' frames were byte-identical to captures made before the change, and the 4,762 pixel-corpus probes still pass. With it on, two runs of the same inputs gave byte-identical frames. The median GPU wait went from 1.01 to 1.05 ms for the Fogharbor battle and from 0.58 to 0.93 ms for Tidelight, and a 1920×1080 window held 16.67 / 18.48 ms at p50 / p99 with the chain on. The half-float stage itself takes 8 bytes a pixel instead of 4.
+
+The defaults were chosen on these two games. With a fixed threshold and five wider levels mixed in by 0.75, Tidelight's pale moon washed the night sky lavender and the mean luma rose from 103.0 to 122.3. Raising the threshold with the surround and keeping three levels left the sky deep blue with a thin glow along the moon's edge, while Fogharbor's lantern and the player's light kept their glow and its interface text gained none. The record is [`desktop-host-post-macos-20261220.json`](../../verification/devices/desktop-host-post-macos-20261220.json). Windows, other GPUs and a look for each Wing template remain to be checked.
 
 ## Verify
 
@@ -95,7 +129,7 @@ Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-script
 
 `compare-browser.mjs` runs one portable game in the host and in a browser and compares their frames channel by channel. It finds rendering faults; the PC build is meant to look better than the browser build, not the same.
 
-The host runs `--headless --fixed-step --unpaced`. The browser page steps the same frames on a virtual clock: it fires due timers first, holds each asset read until the host would deliver it and decodes images at once, as the host does, and retires one-shot sounds at the next frame like the silent P0 mixer. `fixed-step.js` gives both sides the same `Date` epoch and the same seeded `Math.random()`, and every run starts from an empty save. `--snapshot F` also compares frame F; the host runs once more for each snapshot.
+The host runs `--headless --fixed-step --unpaced --post off`, because the browser build has no post chain. The browser page steps the same frames on a virtual clock: it fires due timers first, holds each asset read until the host would deliver it and decodes images at once, as the host does, and retires one-shot sounds at the next frame like the silent P0 mixer. `fixed-step.js` gives both sides the same `Date` epoch and the same seeded `Math.random()`, and every run starts from an empty save. `--snapshot F` also compares frame F; the host runs once more for each snapshot.
 
 ```sh
 node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
@@ -198,7 +232,7 @@ Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 66, `Unicode-3.0
 ## Not yet done
 
 - Linux on a real GPU, Windows on other GPU vendors, and the browser comparison on Windows and in Edge.
-- A PC quality tier above the browser build: post effects in 16-bit float (bloom, tone mapping, colour grading), multisampling or supersampling, World3D at its highest settings and high-resolution assets.
+- The rest of the PC quality tier: supersampling or multisampling, text atlases drawn at the stage's density instead of twice the logical size, World3D at its highest settings, high-resolution assets and a post look for each Wing template. The post chain has run only on the development Mac so far.
 - Checking the Windows compatibility tier, wgpu's GL through ANGLE, with World3D and on a machine whose GPU has only a Direct3D 11 driver.
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.

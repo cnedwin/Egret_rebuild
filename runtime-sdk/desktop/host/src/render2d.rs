@@ -143,6 +143,7 @@ pub struct Renderer2D {
     zero_darks: GrowBuffer,
     planes: Vec<Plane>,
     plane_size: (u32, u32),
+    format: wgpu::TextureFormat,
     uniform_alignment: u64,
     pub stats: FrameStats,
     /// Milliseconds to create each pipeline, in creation order. The back end
@@ -197,6 +198,7 @@ pub fn shader_source(name: &str) -> String {
         "quad" => include_str!("shaders/quad.wgsl"),
         "filter" => include_str!("shaders/filter.wgsl"),
         "present" => include_str!("shaders/present.wgsl"),
+        "post" => include_str!("shaders/post.wgsl"),
         _ => unreachable!(),
     };
     format!("{common}\n{body}")
@@ -230,7 +232,9 @@ fn put<T: Copy>(arena: &mut [u8], at: usize, value: T) {
 }
 
 impl Renderer2D {
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    /// `format` is the stage format: pipelines and effect planes follow it,
+    /// pages stay 8-bit sRGB.
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let decoder = unsafe { egret_frame2d_create() };
         assert!(!decoder.is_null(), "decoder allocation");
         let codes_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -289,17 +293,17 @@ impl Renderer2D {
             pipeline
         };
         let normal = timed("normal", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
-            "project_vertex", "project_fragment", &geometry, Blend::Normal, STAGE_FORMAT));
+            "project_vertex", "project_fragment", &geometry, Blend::Normal, format));
         let add = timed("add", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
-            "project_vertex", "project_fragment", &geometry, Blend::Add, STAGE_FORMAT));
+            "project_vertex", "project_fragment", &geometry, Blend::Add, format));
         let multiply = timed("multiply", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
-            "project_vertex", "project_fragment", &geometry, Blend::Multiply, STAGE_FORMAT));
+            "project_vertex", "project_fragment", &geometry, Blend::Multiply, format));
         let quad_pipeline = timed("quad", &|| create_pipeline(&device, &project_pipeline_layout, &quad_module,
-            "quad_vertex", "quad_fragment", &[Some(vertex_layout())], Blend::Normal, STAGE_FORMAT));
+            "quad_vertex", "quad_fragment", &[Some(vertex_layout())], Blend::Normal, format));
         let filter_pipeline = timed("filter", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
-            "filter_vertex", "filter_fragment", &[], Blend::Replace, STAGE_FORMAT));
+            "filter_vertex", "filter_fragment", &[], Blend::Replace, format));
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
-            "filter_vertex", "filter_fragment", &[], Blend::Normal, STAGE_FORMAT));
+            "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
@@ -317,7 +321,7 @@ impl Renderer2D {
             white_lights: GrowBuffer::new("white lights", wgpu::BufferUsages::VERTEX),
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
-            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms,
+            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, format,
         };
         renderer.insert_solid();
         renderer
@@ -349,7 +353,10 @@ impl Renderer2D {
     pub fn queue(&self) -> &wgpu::Queue { &self.queue }
     pub fn resident_bytes(&self) -> u64 { self.resident_bytes }
     pub fn page_count(&self) -> usize { self.pages.len().saturating_sub(1) }
-    pub fn plane_bytes(&self) -> u64 { self.planes.len() as u64 * self.plane_size.0 as u64 * self.plane_size.1 as u64 * 4 }
+    pub fn plane_bytes(&self) -> u64 {
+        let texel = self.format.block_copy_size(None).unwrap_or(4) as u64;
+        self.planes.len() as u64 * self.plane_size.0 as u64 * self.plane_size.1 as u64 * texel
+    }
 
     /// Admit a straight sRGB RGBA8 page. The previous texture stays alive in
     /// earlier submissions until the GPU retires them.
@@ -456,7 +463,7 @@ impl Renderer2D {
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("effect plane"),
                 size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: self.format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
@@ -518,7 +525,7 @@ impl Renderer2D {
             };
             let started = Instant::now();
             let created = create_pipeline(&self.device, &self.project_pipeline_layout, &self.project_module, vertex,
-                fragment, &buffers, blend, STAGE_FORMAT);
+                fragment, &buffers, blend, self.format);
             let names = if two_color { ["tint", "tintAdd", "tintMultiply", "tintScreen"] } else { ["normal", "add", "multiply", "screen"] };
             self.pipeline_ms.push((names[index], elapsed_ms(started)));
             if two_color { self.tint_pipelines[index] = Some(created) } else { self.draw_pipelines[index] = Some(created) }

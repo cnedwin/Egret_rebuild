@@ -15,6 +15,7 @@ mod js;
 mod json;
 mod libraries;
 mod memory;
+mod post;
 mod render2d;
 mod save;
 mod text;
@@ -70,13 +71,17 @@ struct Options {
     v8_flags: Option<String>,
     /// Headless only: advance the game clock exactly one frame interval per frame.
     fixed_step: bool,
+    /// The PC post chain; on unless `--post off` or the scene turns it off.
+    post: bool,
+    /// JSON fields applied over the scene's post look, for this run only.
+    post_look: Option<String>,
 }
 
 fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
-        \x20      [--diagnostics]\n\
+        \x20      [--diagnostics] [--post on|off] [--post-look JSON]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
@@ -88,6 +93,7 @@ fn parse_options() -> Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
+        post: true, post_look: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -111,6 +117,8 @@ fn parse_options() -> Options {
             "--check-fixtures" => options.check_fixtures = Some(PathBuf::from(value())),
             "--v8-flags" => options.v8_flags = Some(value()),
             "--fixed-step" => options.fixed_step = true,
+            "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--post-look" => options.post_look = Some(value()),
             "--tap" => {
                 let value = value();
                 let parts: Vec<&str> = value.split(':').collect();
@@ -152,13 +160,49 @@ fn default_save_dir(scene: &Path) -> PathBuf {
 
 struct SceneFile {
     frame_rate: f64,
+    /// The scene's `post` value: false, or an object of look fields.
+    post: Option<json::Value>,
 }
 
 fn read_scene_file(scene: &Path) -> SceneFile {
     let text = std::fs::read_to_string(scene.join("desktop-scene.json")).unwrap_or_default();
     let value = json::parse(&text).unwrap_or(json::Value::Null);
     let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r)).unwrap_or(60.0);
-    SceneFile { frame_rate }
+    SceneFile { frame_rate, post: value.get("post").cloned() }
+}
+
+/// The post look for this run, or None when the chain is off.
+fn post_look(options: &Options, scene: &SceneFile) -> Result<Option<post::Look>, String> {
+    if !options.post || matches!(scene.post, Some(json::Value::Bool(false))) {
+        return Ok(None);
+    }
+    let mut look = post::Look::default();
+    match &scene.post {
+        None | Some(json::Value::Bool(true)) => {}
+        Some(value) => look.merge(value).map_err(|error| format!("desktop-scene.json: {error}"))?,
+    }
+    if let Some(text) = &options.post_look {
+        let value = json::parse(text).map_err(|error| format!("--post-look: {error}"))?;
+        look.merge(&value).map_err(|error| format!("--post-look: {error}"))?;
+    }
+    Ok(Some(look))
+}
+
+/// Build the post chain when the look asks for it and the adapter can render
+/// the half-float stage. The returned format is the stage's.
+fn open_post(look: Option<post::Look>, gpu: &gpu::Gpu, measure: &mut Measure) -> (Option<post::Post>, wgpu::TextureFormat) {
+    match look {
+        Some(look) if post::supported(&gpu.adapter) => (Some(post::Post::new(&gpu.device, look)), post::HDR_FORMAT),
+        Some(_) => {
+            eprintln!("egret: post chain off: the adapter cannot render, blend and filter {:?}", post::HDR_FORMAT);
+            measure.post = Some("{\"on\":false,\"reason\":\"unsupported\"}".into());
+            (None, render2d::STAGE_FORMAT)
+        }
+        None => {
+            measure.post = Some("{\"on\":false,\"reason\":\"off\"}".into());
+            (None, render2d::STAGE_FORMAT)
+        }
+    }
 }
 
 fn load_runtime(options: &Options) -> Result<js::Runtime, String> {
@@ -241,6 +285,8 @@ struct Measure {
     /// The fixed-step clock when the scene became ready, for runs that
     /// replay the same frames elsewhere.
     virtual_ready_ms: Option<f64>,
+    /// The report's `post` value, as JSON.
+    post: Option<String>,
 }
 
 /// A JSON object of named milliseconds, in the given order.
@@ -309,6 +355,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     if let Some((w, h)) = stage {
         fields.push(format!("\"stage\":[{w},{h}]"));
     }
+    fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
     fields.push(format!("\"frames\":{}", measure.frames));
     fields.push(format!("\"readyMs\":{}", optional(measure.ready_ms)));
     fields.push(format!("\"publishedMs\":{}", optional(measure.published_ms)));
@@ -413,6 +460,13 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let scene_file = read_scene_file(&options.scene);
     let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
     let mut measure = Measure::default();
+    let look = match post_look(&options, &scene_file) {
+        Ok(look) => look,
+        Err(error) => {
+            finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
     let started = Instant::now();
     let mut runtime = match load_runtime(&options) {
         Ok(runtime) => runtime,
@@ -432,8 +486,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     };
     measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let (mut post, format) = open_post(look, &gpu, &mut measure);
     let started = Instant::now();
-    runtime.state.borrow_mut().renderer = Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone()));
+    runtime.state.borrow_mut().renderer = Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
     measure.phases.push(("renderer", gpu::elapsed_ms(started)));
     let mut logical = None;
     let mut stage_size = None;
@@ -445,7 +500,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         measure.virtual_ready_ms = runtime.state.borrow().virtual_ms;
         let stage = gpu::Stage::new(&gpu.device, ((width as f64) * options.scale).round() as u32,
-            ((height as f64) * options.scale).round() as u32);
+            ((height as f64) * options.scale).round() as u32, format);
         stage_size = Some((stage.width, stage.height));
         let started = Instant::now();
         publish(&mut runtime, true)?;
@@ -484,6 +539,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
+            if let Some(post) = post.as_mut() {
+                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale);
+            }
             gpu.queue.submit([encoder.finish()]);
             let waited = Instant::now();
             let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
@@ -495,10 +553,14 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             }
         }
         if let Some(path) = &options.screenshot {
-            screenshot(path, &gpu.device, &gpu.queue, &stage)?;
+            let shown = post.as_ref().and_then(|post| post.output()).unwrap_or(&stage);
+            screenshot(path, &gpu.device, &gpu.queue, shown)?;
         }
         Ok(())
     })();
+    if let Some(post) = post.as_ref() {
+        measure.post = Some(post.describe());
+    }
     let failure = outcome.err();
     let text = report(&options, Some(&gpu), Some(&mut runtime), &measure, logical, stage_size, failure.as_deref());
     finish(&options, text);
@@ -520,6 +582,10 @@ struct App {
     config: Option<wgpu::SurfaceConfiguration>,
     presenter: Option<gpu::Presenter>,
     stage: Option<gpu::Stage>,
+    /// The look for the post chain, or None when it is off.
+    look: Option<post::Look>,
+    post: Option<post::Post>,
+    stage_format: wgpu::TextureFormat,
     viewport: Option<gpu::Viewport>,
     logical: Option<(u32, u32)>,
     published: bool,
@@ -558,6 +624,9 @@ impl App {
             return event_loop.exit();
         }
         self.ended = true;
+        if let Some(post) = self.post.as_ref() {
+            self.measure.post = Some(post.describe());
+        }
         let text = report(&self.options, self.gpu.as_ref(), self.runtime.as_mut(), &self.measure, self.logical,
             self.stage.as_ref().map(|s| (s.width, s.height)), self.failure.as_deref());
         finish(&self.options, text);
@@ -614,7 +683,7 @@ impl App {
         }
         let (Some(gpu), Some(viewport)) = (self.gpu.as_ref(), self.viewport) else { return };
         if self.stage.is_none() {
-            self.stage = Some(gpu::Stage::new(&gpu.device, viewport.width, viewport.height));
+            self.stage = Some(gpu::Stage::new(&gpu.device, viewport.width, viewport.height, self.stage_format));
         }
     }
 
@@ -651,8 +720,9 @@ impl App {
             return;
         }
         self.layout();
-        let (Some(runtime), Some(gpu), Some(surface), Some(stage), Some(viewport)) =
-            (self.runtime.as_mut(), self.gpu.as_ref(), self.surface.as_ref(), self.stage.as_ref(), self.viewport) else {
+        let (Some(runtime), Some(gpu), Some(surface), Some(stage), Some(viewport), Some(logical)) =
+            (self.runtime.as_mut(), self.gpu.as_ref(), self.surface.as_ref(), self.stage.as_ref(), self.viewport,
+            self.logical) else {
             return;
         };
         let frame_start = Instant::now();
@@ -662,6 +732,11 @@ impl App {
             return self.fail(event_loop, error);
         }
         self.tick += 1;
+        if let Some(post) = self.post.as_mut() {
+            let density = viewport.height as f64 / logical.1.max(1) as f64;
+            post.encode(&gpu.device, &gpu.queue, &mut encoder, stage, density);
+        }
+        let shown = self.post.as_ref().and_then(|post| post.output()).unwrap_or(stage);
         let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
@@ -674,7 +749,7 @@ impl App {
             let view = texture.texture.create_view(&Default::default());
             if let Some(presenter) = self.presenter.as_mut() {
                 let target = (texture.texture.width(), texture.texture.height());
-                presenter.record(&gpu.device, &gpu.queue, &mut encoder, stage, &view, target, viewport);
+                presenter.record(&gpu.device, &gpu.queue, &mut encoder, shown, &view, target, viewport);
             }
         }
         gpu.queue.submit([encoder.finish()]);
@@ -692,7 +767,7 @@ impl App {
         }
         if self.options.frames.is_some_and(|frames| self.measure.frames >= frames) {
             if let Some(path) = self.options.screenshot.clone() {
-                if let Err(error) = screenshot(&path, &gpu.device, &gpu.queue, stage) {
+                if let Err(error) = screenshot(&path, &gpu.device, &gpu.queue, shown) {
                     return self.fail(event_loop, error);
                 }
             }
@@ -737,10 +812,13 @@ impl ApplicationHandler for App {
             Ok((gpu, surface)) => {
                 self.measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
                 eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+                let (post, format) = open_post(self.look, &gpu, &mut self.measure);
+                self.post = post;
+                self.stage_format = format;
                 if let Some(runtime) = self.runtime.as_mut() {
                     let started = Instant::now();
                     runtime.state.borrow_mut().renderer =
-                        Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone()));
+                        Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
                     self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
                 }
                 self.gpu = Some(gpu);
@@ -917,7 +995,12 @@ fn main() {
     if options.headless {
         std::process::exit(run_headless(options, process_start));
     }
-    let frame_rate = read_scene_file(&options.scene).frame_rate;
+    let scene_file = read_scene_file(&options.scene);
+    let look = post_look(&options, &scene_file).unwrap_or_else(|error| {
+        eprintln!("egret: {error}");
+        std::process::exit(1)
+    });
+    let frame_rate = scene_file.frame_rate;
     let started = Instant::now();
     let runtime = match load_runtime(&options) {
         Ok(runtime) => runtime,
@@ -933,7 +1016,8 @@ fn main() {
     });
     let mut app = App {
         options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: Some(runtime),
-        window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, viewport: None,
+        window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
+        stage_format: render2d::STAGE_FORMAT, viewport: None,
         logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
         pressed: false, paused: false, modifiers: Default::default(), closing: None, measure: Measure::default(),
         failure: None, exit_code: 0, ended: false,

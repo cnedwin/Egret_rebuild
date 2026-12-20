@@ -39,12 +39,18 @@ fn filter_vertex(@builtin(vertex_index) id: u32) -> @builtin(position) vec4<f32>
     return vec4<f32>(p, 0.0, 1.0);
 }
 
+// A half-float plane may hold alpha above one where additive draws overlap;
+// the 8-bit plane saturates it. Read it as the 8-bit plane would.
+fn bounded(value: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(value.rgb, min(value.a, 1.0));
+}
+
 fn read_content(at: vec2<i32>) -> vec4<f32> {
     let size = vec2<i32>(textureDimensions(content));
     if (any(at < vec2<i32>(0)) || any(at >= size)) {
         return vec4<f32>(0.0);
     }
-    return textureLoad(content, at, 0);
+    return bounded(textureLoad(content, at, 0));
 }
 
 fn read_spread(at: vec2<i32>) -> vec4<f32> {
@@ -52,7 +58,7 @@ fn read_spread(at: vec2<i32>) -> vec4<f32> {
     if (any(at < vec2<i32>(0)) || any(at >= size)) {
         return vec4<f32>(0.0);
     }
-    return textureLoad(spread, at, 0);
+    return bounded(textureLoad(spread, at, 0));
 }
 
 fn spread_alpha(from_spread: bool, at: vec2<i32>, axis: vec2<i32>) -> f32 {
@@ -102,7 +108,7 @@ fn filter_fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<
     if (clips.count != 0u && !inside_affine_clips(position.xy)) {
         discard;
     }
-    var c = textureLoad(content, at, 0);
+    var c = bounded(textureLoad(content, at, 0));
     if (filt.has_matrix != 0u) {
         var straight = vec4<f32>(0.0, 0.0, 0.0, c.a);
         if (c.a > 0.0) {

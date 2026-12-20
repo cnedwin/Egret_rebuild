@@ -103,7 +103,8 @@ const keep = report => report && Object.fromEntries(['backend', 'adapter', 'devi
   'attempts', 'dx12Compiler', 'glPath', 'libraries', 'frames', 'logical', 'stage', 'readyMs', 'publishedMs', 'firstFrameMs', 'startupMs',
   'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
-  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'failure']
+  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'post',
+  'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
 
 /**

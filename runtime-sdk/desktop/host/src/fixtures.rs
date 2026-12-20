@@ -5,7 +5,7 @@
 //! outside this host's scope and are skipped.
 use crate::gpu::Stage;
 use crate::json::{self, Value};
-use crate::render2d::{read_texture, Renderer2D};
+use crate::render2d::{read_texture, Renderer2D, STAGE_FORMAT};
 use std::path::Path;
 
 struct Context<'a> {
@@ -41,7 +41,7 @@ fn text<'v>(value: &'v Value, key: &str) -> Result<&'v str, String> {
 
 impl Context<'_> {
     fn draw(&mut self, packet: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
-        let stage = Stage::new(self.device, width, height);
+        let stage = Stage::new(self.device, width, height, STAGE_FORMAT);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.renderer.encode(packet, &stage.view, width, height, &mut encoder)?;
         self.queue.submit([encoder.finish()]);
@@ -195,7 +195,7 @@ fn physical_cases(context: &mut Context, dir: &Path, cases: &[Value], legacy: &s
 
 pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
     let mut lines = Vec::new();
-    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone()), probes: 0 };
+    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
     if let Some(Value::Array(cases)) = manifest(dir, "cases.json")? {
         let before = context.probes;
         let count = project_cases(&mut context, &cases)?;
@@ -216,7 +216,7 @@ pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Str
     if let Some(value) = manifest(&tint, "project-spine-tint.json")? {
         let before = context.probes;
         let cases = value.get("cases").and_then(Value::as_array).ok_or("tint cases")?;
-        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone()), probes: 0 };
+        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
         let count = physical_cases(&mut tinted, &tint, cases, "neutral", "both")?;
         context.probes += tinted.probes;
         lines.push(format!("{count} Spine two-color frames, {} probes", context.probes - before));

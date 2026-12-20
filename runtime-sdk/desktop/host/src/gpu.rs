@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Adapter selection in a fixed fallback order, the stage target and the
 //! present pass that letterboxes the stage into the window.
-use crate::render2d::{shader_source, STAGE_FORMAT};
+use crate::render2d::shader_source;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -209,11 +209,11 @@ pub struct Stage {
 }
 
 impl Stage {
-    pub fn new(device: &wgpu::Device, width: u32, height: u32) -> Self {
+    pub fn new(device: &wgpu::Device, width: u32, height: u32, format: wgpu::TextureFormat) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("stage"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
