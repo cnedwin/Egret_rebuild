@@ -55,6 +55,10 @@ pub struct HostState {
     pub text_density: f64,
     /// The GPU draws World3D, so the scene may declare it.
     pub world3d: bool,
+    /// The RSDK player network, when the prepared scene lists its origins.
+    pub network: Option<crate::net::Network>,
+    /// The scene's network mailbox holds requests or cancellations to collect.
+    pub network_wake: bool,
 }
 
 impl HostState {
@@ -65,6 +69,7 @@ impl HostState {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
+            network: None, network_wake: false,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -303,6 +308,18 @@ fn bridge_decode_image(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgum
     rv.set(object.into());
 }
 
+fn bridge_network_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(shared(scope).borrow().network.is_some() as u32);
+}
+/// Only a mark: the next pump collects the mailbox, outside this call.
+fn bridge_network_wake(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    shared(scope).borrow_mut().network_wake = true;
+}
+fn bridge_network_close(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    if let Some(network) = shared(scope).borrow_mut().network.as_mut() {
+        network.close();
+    }
+}
 fn bridge_mask_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_mask_version() });
 }
@@ -650,6 +667,8 @@ impl Runtime {
                 "rasterizeGlyphs" => bridge_rasterize_glyphs, "measureTextRuns" => bridge_measure_runs,
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,
                 "textGraphemeEnds" => bridge_grapheme_ends, "textDensity" => bridge_text_density,
+                "networkVersion" => bridge_network_version, "networkWake" => bridge_network_wake,
+                "networkClose" => bridge_network_close,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());
@@ -784,7 +803,48 @@ impl Runtime {
                 return ran;
             }
         }
+        if self.state.borrow().network.is_some() {
+            ran |= self.pump_network();
+        }
         self.state.borrow_mut().audio.settle();
+        ran
+    }
+
+    /// Hand the scene's network requests to the provider and its replies to
+    /// the scene until neither side has more, so a read of a packet that is
+    /// already queued is answered within this pump.
+    fn pump_network(&mut self) -> bool {
+        let mut ran = false;
+        for _ in 0..64 {
+            if std::mem::take(&mut self.state.borrow_mut().network_wake) {
+                ran = true;
+                let jobs = self.call("EgretDesktopScene", "networkRequests", &[],
+                    |scope, value| value.is_string().then(|| value.to_rust_string_lossy(scope)));
+                let Ok(jobs) = jobs else { return ran };
+                let mut state = self.state.borrow_mut();
+                if let (Some(jobs), Some(network)) = (jobs, state.network.as_mut()) {
+                    if let Err(error) = network.dispatch(&jobs) {
+                        eprintln!("egret: network mailbox: {error}");
+                    }
+                }
+            }
+            let replies = {
+                let mut state = self.state.borrow_mut();
+                let Some(network) = state.network.as_mut() else { return ran };
+                network.poll();
+                network.take_replies()
+            };
+            if replies.is_empty() && !self.state.borrow().network_wake {
+                break;
+            }
+            for (id, ok, text) in replies {
+                ran = true;
+                let args = [Arg::Number(id as f64), Arg::Bool(ok), Arg::Text(text)];
+                if self.call_void("EgretDesktopScene", "networkResult", &args).is_err() {
+                    return ran;
+                }
+            }
+        }
         ran
     }
 

@@ -16,6 +16,7 @@ mod json;
 mod libraries;
 mod memory;
 mod mips;
+mod net;
 mod pads;
 mod post;
 mod render2d;
@@ -28,7 +29,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 /// A fixed-step run's own Date and Math.random(), shared with the browser
@@ -408,6 +409,9 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<j
     }
     state.text_density = text_density;
     state.world3d = world3d;
+    if let Some(profile) = net::Profile::read(&options.scene)? {
+        state.network = Some(net::Network::start(profile, net::Tls::system())?);
+    }
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
     let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
     runtime.run_script("prelude.js", PRELUDE)?;
@@ -438,12 +442,17 @@ fn wait_ready(runtime: &mut js::Runtime, timeout: Duration) -> Result<(u32, u32)
         }
         if !ran && !runtime.state.borrow().assets.has_completions() {
             let mut state = runtime.state.borrow_mut();
-            // A fixed-step clock does not move by itself: jump to the next timer.
-            if let Some(now) = state.virtual_ms {
-                state.virtual_ms = Some(state.next_timer().map_or(now + 1.0, |due| (due as f64).max(now + 1.0)));
-            } else {
-                drop(state);
-                std::thread::sleep(Duration::from_millis(1));
+            // A fixed-step clock does not move by itself: jump to the next
+            // timer, unless a network reply is due, which comes in wall time.
+            let waiting = state.network.as_ref().is_some_and(|network| network.busy());
+            match state.virtual_ms {
+                Some(now) if !waiting => {
+                    state.virtual_ms = Some(state.next_timer().map_or(now + 1.0, |due| (due as f64).max(now + 1.0)));
+                }
+                _ => {
+                    drop(state);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
             }
         }
     }
@@ -1003,6 +1012,8 @@ struct App {
     /// When to show a window still hidden because the game has not given its
     /// size yet.
     reveal: Option<Instant>,
+    /// Wakes the loop when a network event arrives while it waits.
+    proxy: EventLoopProxy<()>,
     /// Set once the report is written and the pages are released. Windows
     /// still delivers events after `exit()` is requested; they must not
     /// draw or report again.
@@ -1426,6 +1437,12 @@ impl ApplicationHandler for App {
                     }
                 };
                 self.measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+                if let Some(network) = runtime.state.borrow().network.as_ref() {
+                    let proxy = self.proxy.clone();
+                    network.set_waker(Box::new(move || {
+                        let _ = proxy.send_event(());
+                    }));
+                }
                 let started = Instant::now();
                 let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
                 if gpu.world3d {
@@ -1656,7 +1673,7 @@ fn main() {
         pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
-        failure: None, exit_code: 0, ended: false, reveal: None,
+        failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),
     };
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("egret: {error}");

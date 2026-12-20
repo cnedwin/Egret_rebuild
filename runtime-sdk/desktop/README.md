@@ -15,11 +15,12 @@ This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` qua
 | Windows and input | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | Window, mouse, keyboard, focus and occlusion events on all three systems. |
 | Gamepads | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows.Gaming.Input on Windows, IOKit on macOS and evdev found through udev on Linux; the scene answers `navigator.getGamepads()` with what it reads. See [Keyboard, mouse and gamepads](#keyboard-mouse-and-gamepads). |
 | Sound | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2, [`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2, [`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | The mixer the Android and HarmonyOS players share, from `runtime-sdk/native`, played on the system's default output device through WASAPI, Core Audio or ALSA; Ogg Vorbis and MP3 are decoded in pure Rust. See [Sound](#sound). |
+| Network | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2, [`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1, [`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0 | The RSDK player network with the Android player's rules, HTTP/1.1 and WebSocket on one background thread; the TLS layer is still to come. See [Network](#network). |
 | Text | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 with `swash` | Shaping, font fallback over the installed system fonts, and glyph outlines for fill and stroke. |
 | Frame packets and saves | `runtime-sdk/native` with its `desktop` feature | The decoder, page store and save store the iOS and HarmonyOS hosts already use. |
 | Scene script | `entry.mjs` and `scene.mjs` | The shared portable scene; text uses the same bounded JSON run descriptors as iOS. |
 
-The game sees the same bridge as on iOS: timers, assets read whole or in chunks, saves, texture pages, glyph atlases and whole-run text. Frames are captured in JavaScript, decoded in Rust and recorded into one command buffer, as on the other native hosts.
+The game sees the same bridge as on iOS: timers, assets read whole or in chunks, saves, texture pages, glyph atlases and whole-run text, and the network when the scene has a profile. Frames are captured in JavaScript, decoded in Rust and recorded into one command buffer, as on the other native hosts.
 
 ## Back ends and fallback
 
@@ -66,7 +67,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 <target dir>/release/egret-desktop --scene ./work/desktop-scene
 ```
 
-Add `--project <dir>` to bundle a prepared project. A shipped game keeps its scene in a `scene` folder beside the executable and needs no argument.
+Add `--project <dir>` to bundle a prepared project, and `--network <network-profile.json>` to let it reach the origins the profile lists; see [Network](#network). A shipped game keeps its scene in a `scene` folder beside the executable and needs no argument.
 
 | Option | Effect |
 | --- | --- |
@@ -203,6 +204,14 @@ On the development Mac on 2026-12-21, the five Wing 3D templates ran offscreen o
 
 On the Windows development machine on 2026-12-21, a build of bc59c44ca ran the five templates offscreen on D3D12 and Vulkan on an RTX 5090 Laptop GPU without a failure, with the same World3D draws, shadow draws, post passes, shadow atlas and mirror sizes as Metal; `echoes-beneath-ice` at `--scale 2` drew a 2048×2048 mirror image on both. Repeated runs on one back end gave identical pixels. D3D12 and Vulkan differ by one or two levels in scattered pixels: 19.7% of the pixels of `echoes-beneath-ice`, of which 8 are more than 16 levels apart, and 43 pixels of `cloudlight-watch`; nothing is missing or misplaced. Unpaced frames took 4.8 and 4.1 ms at p50 in `kitewake`, and 6.2 and 5.8 ms in `echoes-beneath-ice`. In 1440×810 windows, `kitewake`, `echoes-beneath-ice` and `inkfeather-seven` played with WASD, J and Shift on both back ends at 16.6 ms a frame, about 17.4 ms at p99, with clean shadow edges and clear reflections on the lake, the ice and the pond. Long frames came when the first frame built the pipelines, 278 to 657 ms with FXC, and when the start loaded the scene. On the Intel GPU (`--power low`) every window fell back to drawing the stage at the output's size at frame 151. Offscreen builds made for the comparison showed that the doubled shadow atlas costs about 3 ms a frame on a stage twice the output, and that the larger mirror image and anisotropic filtering stay within the noise, so the PC settings are not why that GPU falls back. Minimized for four seconds, Fogharbor drew no frames and its mix stopped, and on return the game showed its own pause menu. Through ANGLE, a 3D game stopped at start, and its window closed after 1.3 seconds with the reason only on standard error; the message and dialog described above answer that. The record is [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json). In the next round, through ANGLE, `echoes-beneath-ice` never showed its window: the dialog came about 1.2 seconds after start with that explanation, closing it left exit code 1, and `--no-dialog` left it out. Fogharbor and `kitewake` opened once at 1440×810 in eight runs on D3D12 and Vulkan, and none of 48 captures failed; but `kitewake` on D3D12 showed a white window for about 300 ms, until the first frame 326 ms after it gave its size, which is why the window now waits for that frame. The record is [`desktop-host-start-failure-windows-20261221.json`](../../verification/devices/desktop-host-start-failure-windows-20261221.json).
 
+## Network
+
+A scene prepared with `--network <network-profile.json>` gets the RSDK player network that the Android, HarmonyOS and iOS players give games: `createPlayerNetwork` from `@egret/native-player-network`, through which the Egret Game Server clients connect. The profile is the one the iOS and Android exports read: schema version 2, 1 to 32 canonical `https://` and `wss://` origins, and `webSocketRedirects: "reject"`. `prepare.mjs` copies it into the scene. A project whose `nativeCapabilities.required` lists `network` stops there without one, and a scene without one has no network, as before.
+
+The scene hands requests to the host through the same mailbox as on iOS: up to 32 wait, collected eight at a time when the scene wakes the host. `net.rs` applies the Android player's rules on the scene thread: the listed origins, the URL checks, the request and response header lists, 4 MiB HTTP bodies, 1 MiB binary and 256 KiB text WebSocket messages, 64 queued packets, four sockets and eight transports, four exchanges at once, 12-second timeouts, a 2-second close, no redirects, and the same error codes. A packet stays queued until the next read acknowledges it, so a packet already received answers the read that asks for it in the same pump. As on HarmonyOS, a send is answered once its frame is written, and a socket has one in flight. One background thread does the I/O on a single-threaded Tokio runtime: hyper for HTTP/1.1, and for WebSocket tokio-tungstenite, which the game server uses too. In a window, an event from that thread wakes the event loop at once. Offscreen, while a game starts, a fixed-step clock waits for pending replies instead of jumping to its next timer.
+
+This build has no TLS layer yet: every exchange and handshake fails with `NETWORK_HTTP_FAILED` or `NETWORK_CONNECT_FAILED` until one that checks servers against the system's trust lands, and connecting to a game server needs it. The unit tests cover the request rules and, over loopback without TLS, an exchange's status, body and allowed headers, a redirect returned unfollowed, a body over 4 MiB, a handshake answered with a redirect, and a WebSocket that echoes text and closes normally. On the development Mac on 2026-12-21, a scene prepared with a profile received the capabilities report and those failures through the whole chain, and without a profile the game was told it has no network.
+
 ## Verify
 
 `check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote, injected keys, a scripted pad and a paced run for timing and memory. With both `--key` and `--pad`, keys and a pad that do the same in the game, such as Enter and a pad's A on a focused button, must draw the same frame. The touched run also writes the game's sound mix: the touches must start a sound that loads and is heard (`soundHeard`), and the mix, which the GPU plays no part in, must be the same bytes on every back end (`soundMix`). Its `summary.json` names no local paths.
@@ -301,7 +310,7 @@ On macOS the process footprint also counts about 190 MiB of graphics memory owne
 
 ## Dependencies
 
-The host has 17 direct and 353 transitive crates, 370 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `e6b7a38cd80424688cc9b6671d2312d4b90e5b3cd1c9d99f5a47590e316a7661`.
+The host has 25 direct and 378 transitive crates, 403 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `7a68d393001d10775f9282a83bc4ed95f4ba4a525c00300034f5bbf649c71191`.
 
 | Crate | Version | Declared license | Upstream |
 | --- | --- | --- | --- |
@@ -322,8 +331,16 @@ The host has 17 direct and 353 transitive crates, 370 external package IDs in it
 | pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2, Windows only, already reached through wgpu | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
+| tokio | 1.54.2 | MIT | [tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
+| hyper | 1.13.1 | MIT | [hyperium/hyper](https://github.com/hyperium/hyper) |
+| hyper-util | 0.1.22 | MIT | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
+| http-body-util | 0.1.5 | MIT | [hyperium/http-body](https://github.com/hyperium/http-body) |
+| tokio-tungstenite | 0.29.0 | MIT | [snapview/tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) |
+| futures-util | 0.3.34 | MIT OR Apache-2.0 | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
+| bytes | 1.12.2 | MIT | [tokio-rs/bytes](https://github.com/tokio-rs/bytes) |
+| data-encoding | 2.11.1 | MIT | [ia0/data-encoding](https://github.com/ia0/data-encoding) |
 
-Transitive license declarations: `MIT OR Apache-2.0` 160, `MIT` 69, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 19, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `BSD-3-Clause` 4, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `Unlicense OR MIT` 3, `Zlib` 3, `ISC` 3, and 2 or fewer each for 12 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+Transitive license declarations: `MIT OR Apache-2.0` 176, `MIT` 74, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 19, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `BSD-3-Clause` 4, `Unlicense OR MIT` 3, `Zlib` 3, `ISC` 3, and 2 or fewer each for 12 other expressions. Each of those offers a permissive choice; three also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. A distributed game must carry the matching notices; packaging them is part of the next milestone.
 
 ## Not yet done
 
@@ -335,4 +352,4 @@ Transitive license declarations: `MIT OR Apache-2.0` 160, `MIT` 69, `Unicode-3.0
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Listening to the sound on all three systems, sound on Windows and Linux devices, M4A and AAC files, and choosing an output device other than the system's default.
-- ICU data for `Intl`, static layers, the network bridge and Egret Game Server sessions, the native text editor, Steam services and packaging.
+- ICU data for `Intl`, static layers, the network's TLS layer and sessions with a real Egret Game Server, the native text editor, Steam services and packaging.

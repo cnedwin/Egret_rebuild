@@ -5,6 +5,7 @@ import {createPortableImages} from '../project/portable-images.mjs';
 import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
 import {createGlyphRasterizer} from '../ios/glyphs.mjs';
 import {createPortableRunRaster} from '../project/portable-run-raster.mjs';
+import {createNativeNetworkMailbox} from '../project/network-mailbox.mjs';
 import {installDesktopGamepads} from './gamepads.mjs';
 
 function version(bridge, name) {
@@ -50,12 +51,33 @@ function worldOptions(bridge) {
 /**
  * Admit only the packet features the Rust renderer reports as implemented.
  * The player has a keyboard and a mouse, and the host sends its gamepads.
+ * A scene prepared with a network profile also has the RSDK player network:
+ * as on iOS, the host collects requests from a mailbox when woken and
+ * answers each through `networkResult`.
  */
 export function createDesktopScene(bridge, openGame) {
   const frameVersion = version(bridge, 'projectFrameVersion');
   const density = textDensity(bridge);
   const gamepads = installDesktopGamepads();
-  const scene = createPortableScene(bridge, host => {
+  const networkAdmitted = version(bridge, 'networkVersion') >= 1 && typeof bridge.networkWake === 'function' &&
+    typeof bridge.networkClose === 'function';
+  let scene;
+  const network = networkAdmitted ? createNativeNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
+  const native = network ? Object.assign(Object.create(bridge), {
+    hostStart(id, action, json) {
+      const accepted = network.bridge.hostStart(id, action, json);
+      if (accepted) bridge.networkWake();
+      return accepted;
+    },
+    hostCancel(id) {
+      network.bridge.hostCancel(id);
+      bridge.networkWake();
+    },
+    hostTake(id) { return network.bridge.hostTake(id); }
+  }) : bridge;
+  const world = worldOptions(bridge);
+  const shared = [...(world.sharedGameCapabilities ?? []), ...(network ? ['network'] : [])];
+  scene = createPortableScene(native, host => {
     const text = createGlyphRasterizer(bridge, host.signal);
     const images = createPortableImages(bridge, host.signal, 'Desktop');
     // Bounded JSON descriptors, as on iOS, keep the bridge from walking a
@@ -73,7 +95,21 @@ export function createDesktopScene(bridge, openGame) {
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,
     affineClip: frameVersion >= 7 && version(bridge, 'projectClipVersion') >= 1,
     spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1,
-    ...worldOptions(bridge)
+    ...world, ...(shared.length && {sharedGameCapabilities: shared})
   });
-  return Object.freeze({...scene, gamepads});
+  if (!network) return Object.freeze({...scene, gamepads});
+  let closing;
+  return Object.freeze({...scene, gamepads,
+    networkRequests: () => JSON.stringify(network.pull()),
+    networkResult: (id, ok, text) => network.deliver(id, ok, text),
+    close() {
+      // Sockets belong to the scene: retire them at once, not after the game's own cleanup.
+      if (!closing) {
+        closing = scene.close();
+        network.close();
+        bridge.networkClose();
+      }
+      return closing;
+    }
+  });
 }

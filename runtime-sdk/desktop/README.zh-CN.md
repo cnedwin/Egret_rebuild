@@ -15,11 +15,12 @@
 | 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、焦点和遮挡事件。 |
 | 手柄 | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows 上用 Windows.Gaming.Input，macOS 上用 IOKit，Linux 上用经 udev 找到的 evdev 设备；场景用读到的手柄响应 `navigator.getGamepads()`。见[键盘、鼠标和手柄](#键盘鼠标和手柄)。 |
 | 声音 | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2、[`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2、[`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | 混音器用 `runtime-sdk/native` 里安卓和鸿蒙共用的那一个，经 WASAPI、Core Audio 或 ALSA 在系统默认输出设备上播放；Ogg Vorbis 和 MP3 用纯 Rust 解码。见[声音](#声音)。 |
+| 网络 | [`tokio`](https://crates.io/crates/tokio/1.54.2) 1.54.2、[`hyper`](https://crates.io/crates/hyper/1.13.1) 1.13.1、[`tokio-tungstenite`](https://crates.io/crates/tokio-tungstenite/0.29.0) 0.29.0 | RSDK 播放器网络，规则与安卓播放器相同，HTTP/1.1 和 WebSocket 在一个后台线程上运行；TLS 层尚未加入。见[网络](#网络)。 |
 | 文字 | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 与 `swash` | 字形塑形、在已安装系统字体中回退，以及用于填充和描边的字形轮廓。 |
 | 帧数据包与存档 | `runtime-sdk/native` 的 `desktop` 特性 | iOS 和鸿蒙宿主已在使用的解码器、纹理页存储和存档存储。 |
 | 场景脚本 | `entry.mjs` 与 `scene.mjs` | 共用的便携场景；文字使用与 iOS 相同的有界 JSON 文字段描述。 |
 
-游戏看到的桥接与 iOS 相同：计时器、整读或分块读取资源、存档、纹理页、字形图集和整段文字。与其他原生宿主一样，帧在 JavaScript 中采集，在 Rust 中解码，并录制进一个命令缓冲。
+游戏看到的桥接与 iOS 相同：计时器、整读或分块读取资源、存档、纹理页、字形图集和整段文字；场景带有网络配置文件时还有网络。与其他原生宿主一样，帧在 JavaScript 中采集，在 Rust 中解码，并录制进一个命令缓冲。
 
 ## 后端与回退
 
@@ -66,7 +67,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 <target 目录>/release/egret-desktop --scene ./work/desktop-scene
 ```
 
-加 `--project <目录>` 可打包准备好的工程。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，不需要参数。
+加 `--project <目录>` 可打包准备好的工程，加 `--network <network-profile.json>` 可让它访问配置文件列出的源，见[网络](#网络)。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，不需要参数。
 
 | 选项 | 作用 |
 | --- | --- |
@@ -203,6 +204,14 @@ Wing 原生游戏看到的页面环境由 `Wing/server/native-ports.mjs` 描述�
 
 2026-12-21 在 Windows 开发机上，用 bc59c44ca 构建的宿主：五个模板在 RTX 5090 Laptop GPU 的 D3D12 和 Vulkan 上离屏运行，没有失败，World3D 绘制数、阴影绘制数、后期 pass、阴影图集和镜面图像尺寸都与 Metal 相同；`echoes-beneath-ice` 在 `--scale 2` 下两个后端的镜面图像都是 2048×2048。同一后端重复运行，像素完全相同。D3D12 与 Vulkan 之间有零散像素差一两级：`echoes-beneath-ice` 有 19.7% 的像素不同，其中只有 8 个相差超过 16 级；`cloudlight-watch` 只有 43 个像素不同；没有缺失或错位。不限速时，`kitewake` 的帧间隔 p50 为 4.8 和 4.1 毫秒，`echoes-beneath-ice` 为 6.2 和 5.8 毫秒。在 1440×810 的窗口中，`kitewake`、`echoes-beneath-ice` 和 `inkfeather-seven` 在两个后端上都能用 WASD、J 和 Shift 玩，每帧 16.6 毫秒，p99 约 17.4 毫秒，阴影边缘干净，湖面、冰面和池塘的倒影清楚。长帧出现在第一帧创建管线时（FXC 下 278 到 657 毫秒）和开始游戏加载场景时。在 Intel 核显上（`--power low`），每个窗口都在第 151 帧退回按输出尺寸绘制舞台。为对比而构建的离屏变体显示，在两倍于输出的舞台上，加倍的阴影图集每帧约多 3 毫秒，放大的镜面图像和各向异性过滤都在噪声范围内，所以 PC 设置不是那块显卡退回的原因。《雾港借火人》最小化四秒期间没有出帧，混音停止，恢复后游戏显示自己的暂停菜单。经 ANGLE 时，3D 游戏在启动时停止，窗口 1.3 秒后关闭，原因只写在标准错误里；上面所说的说明和对话框就是为此加的。记录见 [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json)。下一轮复测中，经 ANGLE 运行 `echoes-beneath-ice` 时窗口始终没有显示：启动约 1.2 秒后弹出带那段说明的对话框，关闭后退出码为 1，加 `--no-dialog` 则不弹框。《雾港借火人》和 `kitewake` 在 D3D12 和 Vulkan 上共跑八次，窗口都只以 1440×810 打开一次，48 次截屏没有失败；但 `kitewake` 在 D3D12 上窗口有约 300 毫秒是白的，直到给出尺寸 326 毫秒后才出第一帧，所以现在窗口要等这一帧画好再显示。记录见 [`desktop-host-start-failure-windows-20261221.json`](../../verification/devices/desktop-host-start-failure-windows-20261221.json)。
 
+## 网络
+
+用 `--network <network-profile.json>` 准备的场景会得到安卓、鸿蒙和 iOS 播放器提供给游戏的 RSDK 播放器网络：游戏从 `@egret/native-player-network` 调用 `createPlayerNetwork`，Egret Game Server 的客户端也经由它连接。配置文件与 iOS 和安卓导出读取的相同：schemaVersion 为 2，列出 1 到 32 个规范的 `https://` 和 `wss://` 源，并且 `webSocketRedirects` 为 `"reject"`。`prepare.mjs` 把它复制进场景。项目的 `nativeCapabilities.required` 列出了 `network` 却没有配置文件时，打包在这一步停止；没有配置文件的场景和以前一样没有网络。
+
+场景经由与 iOS 相同的邮箱把请求交给宿主：最多 32 个等待处理，场景唤醒宿主时每次取 8 个。`net.rs` 在场景线程上执行安卓播放器的规则：只许列出的源，URL 检查，请求头和响应头白名单，HTTP 正文 4 MiB，WebSocket 二进制消息 1 MiB、文本消息 256 KiB，队列 64 个包，4 个套接字和 8 个传输对象，同时 4 个 HTTP 请求，12 秒超时，2 秒关闭等待，不跟随重定向，错误码也相同。包在下一次读取确认之前一直留在队列里，所以已经收到的包会在同一轮里回复请求它的读取。与鸿蒙一样，发送在帧写出之后才回复，每个套接字同一时刻只有一条在途。一个后台线程在单线程 Tokio 运行时上完成 I/O：HTTP/1.1 用 hyper，WebSocket 用游戏服务器也在用的 tokio-tungstenite。窗口模式下，这个线程的事件会立即唤醒事件循环。离屏运行时，游戏启动期间若有回复未到，固定步长时钟会等待，而不是跳到下一个定时器。
+
+这个版本还没有 TLS 层：在按系统信任校验服务器的 TLS 层加入之前，每次 HTTP 请求和握手都以 `NETWORK_HTTP_FAILED` 或 `NETWORK_CONNECT_FAILED` 失败，连接游戏服务器也需要它。单元测试覆盖了请求规则，并在本机回环上（不经 TLS）验证了：HTTP 请求返回状态、正文和允许的响应头；重定向原样返回、不被跟随；超过 4 MiB 的正文；以重定向回应的握手；以及回显文本并正常关闭的 WebSocket。2026-12-21 在开发用 Mac 上，带配置文件准备的场景经完整链路收到了能力报告和上述失败回复；不带配置文件时，游戏得知自己没有网络。
+
 ## 验证
 
 `check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入、注入按键、脚本手柄，以及一次按节奏运行以测量耗时和内存。同时给出 `--key` 和 `--pad` 时，在游戏里作用相同的按键和手柄操作（例如焦点按钮上的 Enter 和手柄 A 键）必须画出相同的画面。触摸那次运行还会写出游戏的混音：触摸必须让一个声音载入并发声（`soundHeard`）；混音与 GPU 无关，在每个后端上必须逐字节相同（`soundMix`）。它的 `summary.json` 不含本机路径。
@@ -301,7 +310,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 依赖
 
-宿主有 17 个直接依赖和 353 个传递依赖，全平台解析共 370 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `e6b7a38cd80424688cc9b6671d2312d4b90e5b3cd1c9d99f5a47590e316a7661`。
+宿主有 25 个直接依赖和 378 个传递依赖，全平台解析共 403 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `7a68d393001d10775f9282a83bc4ed95f4ba4a525c00300034f5bbf649c71191`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -322,8 +331,16 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2，仅 Windows，原本已经经 wgpu 引入 | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
+| tokio | 1.54.2 | MIT | [tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
+| hyper | 1.13.1 | MIT | [hyperium/hyper](https://github.com/hyperium/hyper) |
+| hyper-util | 0.1.22 | MIT | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
+| http-body-util | 0.1.5 | MIT | [hyperium/http-body](https://github.com/hyperium/http-body) |
+| tokio-tungstenite | 0.29.0 | MIT | [snapview/tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) |
+| futures-util | 0.3.34 | MIT OR Apache-2.0 | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
+| bytes | 1.12.2 | MIT | [tokio-rs/bytes](https://github.com/tokio-rs/bytes) |
+| data-encoding | 2.11.1 | MIT | [ia0/data-encoding](https://github.com/ia0/data-encoding) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 160 个、`MIT` 69 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`BSD-3-Clause` 4 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 176 个、`MIT` 74 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`BSD-3-Clause` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
 
 ## 尚未完成
 
@@ -335,4 +352,4 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- `Intl` 所需的 ICU 数据、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、Steam 服务和打包。
+- `Intl` 所需的 ICU 数据、静态图层、网络的 TLS 层与真实 Egret Game Server 联调、原生文本编辑、Steam 服务和打包。

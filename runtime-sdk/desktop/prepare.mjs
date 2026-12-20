@@ -7,10 +7,11 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from '../ios/packaged-assets.mjs';
+import {readNetworkProfile} from '../project/network-profile.mjs';
 
 const {values} = parseArgs({options: {
   esbuild: {type: 'string'}, out: {type: 'string'}, entry: {type: 'string'}, project: {type: 'string'},
-  sourcemap: {type: 'boolean', default: false}
+  network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}
 }});
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -19,6 +20,11 @@ const target = path.resolve(values.out);
 const projectRoot = values.project ? await realpath(path.resolve(values.project)) : undefined;
 const project = projectRoot ? await readProject(projectRoot) : undefined;
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/ios/fixture-game.mjs'));
+// The same canonical origin profile as the iOS and Android exports. Without
+// one the host offers no network, so a project that requires it stops here.
+const network = values.network ? await readNetworkProfile(values.network) : undefined;
+if (!network && project?.capabilities?.includes('network'))
+  throw Error('The project requires network: supply --network <network-profile.json> with the origins it may reach.');
 try { await lstat(target); throw Error('Prepared scene destination already exists'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 await mkdir(path.dirname(target), {recursive: true});
@@ -70,6 +76,8 @@ try {
   await writeFile(path.join(stage, 'bootstrap.js'), await readFile(path.join(root, 'runtime-sdk/android/player/v8/project-bootstrap.js'), 'utf8'));
   if (!values.entry && !project) await writeReferenceAssets(stage);
   else await stageAssets(stage, project?.assets);
+  if (network) await writeFile(path.join(stage, 'network-profile.json'),
+    JSON.stringify({schemaVersion: 2, origins: network.origins, webSocketRedirects: 'reject'}) + '\n');
   await writeFile(path.join(stage, 'desktop-scene.json'), JSON.stringify({schemaVersion: 1,
     ...(project?.orientation && {orientation: project.orientation}),
     ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate})}, null, 2) + '\n');

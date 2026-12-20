@@ -31,6 +31,17 @@ gilrs = "=0.11.2"
 cpal = "=0.18.2"
 lewton = "=0.10.2"
 nanomp3 = "=0.2.0"
+# The RSDK player network: HTTPS and WSS to the origins a prepared scene
+# names, on one background thread. The same WebSocket library as the game
+# server; HTTP/1.1 through hyper; base64 for the bridge's bodies.
+tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "time", "sync", "macros", "io-util"] }
+tokio-tungstenite = { version = "=0.29.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+http-body-util = "=0.1.5"
+bytes = "1.12"
+data-encoding = "2.11"
 
 [target.'cfg(windows)'.dependencies]
 # Already built for wgpu's Vulkan and Direct3D 12 back ends with the first

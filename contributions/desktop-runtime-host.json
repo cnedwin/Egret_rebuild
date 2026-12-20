@@ -276,6 +276,10 @@
     {
       "path": "verification/devices/desktop-host-window-first-frame-windows-20261221.json",
       "originRole": "First-party record on Windows of the desktop host window shown with its first frame and the start failure dialog in Chinese without the script stack; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/net.rs",
+      "originRole": "First-party desktop host RSDK player network: the Android player's request rules and error codes on the scene thread, HTTP/1.1 and WebSocket I/O on a background Tokio thread; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [

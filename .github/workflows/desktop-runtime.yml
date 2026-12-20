@@ -69,6 +69,9 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: Test the host's network rules over loopback, its sound, pads and failure messages
+        working-directory: runtime-sdk/desktop/host
+        run: cargo test --locked --release --bin egret-desktop --target-dir "$RUNNER_TEMP/desktop-target"
       - name: Verify pixels, a Wing template, touches, keys, a pad, saves and timing
         run: |
           angle=()
