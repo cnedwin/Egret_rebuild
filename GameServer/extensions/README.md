@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 These three first-party TypeScript examples cover [section 9 of the design](../docs/design.md). Each runs in memory, adds no packages and leaves the EGS wire protocol and published browser files unchanged.
 
+For the source-only [world and chat clients](../docs/world.md), see `worldClient.mjs`. The optional Agora integration separates backend token issuance in `agoraIssuer.mjs` from capture and playback in `agoraClient.mjs`. Use `worldRelay.mjs` on the backend to forward committed encounter results.
+
 ## Run the examples
 
 Use Node.js 26.7.0 from the repository root in a POSIX shell. After the tests, the example prints the two vote totals `[ 1, 1 ]`, a quiz question and the winning seat `p2`.

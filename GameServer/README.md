@@ -14,6 +14,8 @@ Try [Starspan](docs/agent-workflow.md), a four-by-four board for eight players. 
 
 [Source kit and upgrades](release/README.md) · [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Multiplayer rooms](docs/multiplayer.md) · [Player services](docs/player-services.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
+The [shared world preview](docs/world.md) is available from source. Configure map dimensions, player visibility and chat channels per game. Run dedicated chat and arena processes, configure disconnect behavior and opt into PostgreSQL recovery. See the [load and failure tests](docs/world-evaluation.md) before planning a deployment.
+
 ## Play the first match
 
 Use Node.js 26.7.0 and Rust 1.100.0 with Cargo and a native linker. Run the POSIX shell examples from the repository root. The first build fetches the [locked crates](Cargo.lock). The bundled [Egret 2D module](../Wing/vendor/egret2d/README.md) lets the CLI preview run without installing Wing or npm packages.

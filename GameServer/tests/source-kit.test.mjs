@@ -15,6 +15,12 @@ test('private study reports and unexpected data cannot enter a kit', () => {
     assert.equal(acceptsSource('GameServer/' + file), false);
   }
   assert.equal(acceptsSource('GameServer/release/study.md'), true);
+  for (const name of ['world', 'world-evaluation']) {
+    for (const suffix of ['.md', '.zh-CN.md']) {
+      assert.equal(acceptsSource('GameServer/docs/' + name + suffix), true);
+    }
+  }
+  assert.equal(acceptsSource('GameServer/docs/world-credentials.md'), false);
 });
 
 test('the CLI source kit carries exact committed sources and does not replace artifacts', t => {

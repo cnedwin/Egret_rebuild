@@ -64,6 +64,10 @@ impl Game {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Run one persistent-in-memory multiplayer map on a loopback port.
+    World(gateway::world::Options),
+    /// Run an isolated chat server with its own connections and budgets.
+    Chat(gateway::world::ChatOptions),
     /// Report local model readiness without opening a project. Only --probe contacts a provider.
     Capabilities {
         #[arg(long, value_parser=clap::builder::PossibleValuesParser::new(games::names()))]
@@ -181,6 +185,8 @@ fn parse_patch(text: &str) -> Result<Value> {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     match &cli.command {
+        Command::Chat(opts) => return gateway::world::run_chat(opts).await,
+        Command::World(opts) => return gateway::world::run(opts).await,
         Command::Capabilities { template, probe } => {
             let report = model::capabilities(template.as_deref(), probe.as_deref()).await;
             println!("{report}");
@@ -257,7 +263,11 @@ async fn main() -> Result<()> {
             project::create(&root, &rules, &directory, source, room).await?
         }
         Command::Build { output } => project::build(&root, &rules, &output).await?,
-        Command::Capabilities { .. } | Command::Capacity(_) | Command::Scale(_) => unreachable!(),
+        Command::Chat(_)
+        | Command::World(_)
+        | Command::Capabilities { .. }
+        | Command::Capacity(_)
+        | Command::Scale(_) => unreachable!(),
         Command::Fleet(options) => {
             drop(rules);
             return gateway::fleet::run(root, options).await;
