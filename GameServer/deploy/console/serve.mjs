@@ -36,7 +36,10 @@ function target(port,key) {
       method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},
       body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(name==='scale'?22000:5000)
     });
-    if(!res.ok) {await res.body?.cancel(); throw Error();}
+    if(!res.ok) {
+      await res.body?.cancel();
+      throw Object.assign(Error('Operator RPC rejected'),{status:res.status});
+    }
     return res.json();
   };
 }
@@ -92,7 +95,7 @@ export async function serve(env=process.env) {
       const key=req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
       if(!key||!sessions.has(key))return fail(401,'login_required');
       if(req.method==='GET'&&req.url==='/api/overview')return answer(200,pane.view());
-      if(!write||!/^\/api\/(logout|config|scale|mail|test-mail)$/.test(req.url))return fail(404,'unknown');
+      if(!write||!/^\/api\/(logout|config|scale|mail|test-mail|host-drain)$/.test(req.url))return fail(404,'unknown');
       const body=await bodyOf(req);
       if(req.url==='/api/logout'){sessions.delete(key);return answer(200,{});}
       const error=await pane.change(req.url.slice(5),body);

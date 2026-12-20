@@ -46,6 +46,16 @@
       </div>
       <div id="reason" hidden></div>
       <section id="overview">
+        <article class="panel" id="cluster" hidden>
+          <div class="row">
+            <h2 data-en="Cluster capacity">集群容量</h2>
+            <span id="clusterStatus" class="tag"></span>
+            <button id="drain" hidden></button>
+          </div>
+          <div id="totals"></div>
+          <div id="clusterNote"></div>
+        </article>
+        <h2 id="localTitle" hidden data-en="Local processes">本机进程</h2>
         <div id="stats" class="grid"></div>
         <div class="grid split">
           <article class="panel chart">
@@ -59,7 +69,7 @@
         </div>
         <article class="panel table" id="mesh" hidden>
           <div class="row"><h2 data-en="Host placement">跨主机调度</h2><span id="hostCount"></span></div>
-          <div class="scroll"><table><thead id="hostFields"></thead><tbody id="hosts"></tbody></table></div>
+          <div class="scroll" tabindex="0" role="region" aria-labelledby="hostCount"><table><thead id="hostFields"></thead><tbody id="hosts"></tbody></table></div>
         </article>
         <article class="panel table">
           <div class="row"><h2 data-en="Nodes">节点明细</h2><span id="count"></span></div>

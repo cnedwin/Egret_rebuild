@@ -225,14 +225,27 @@ Start the new host and check both directions. For maintenance remove the public 
 
 On WSL2 x64 with disposable PostgreSQL 16.16 the local host tests exercised install, start, drain, resume, refusal of a live switch, repair and rollback. Run `node --test --test-concurrency=1 tests/linux-*.test.mjs` as a non-root user with `EGS_BIN` and a disposable loopback `EGS_TEST_DATABASE_URL`. SSH transport tests use a substitute. Cross-machine enrollment, actual boot at startup and arm64 need separate verification.
 
+### Read the cluster panel and maintain one host
+
+The console shows the hosts in the local router's placement group. It never needs a remote admin key. Use one console as the notification source for the group to avoid duplicate cluster mail. Open each host's own console for local settings, local event history and maintenance.
+
+- **Read the right count.** Seats are occupied player slots, not unique accounts. An ingress can relay a game connection to another host. Do not add the two socket columns. A lease can already exist before the next room count arrives. PostgreSQL counts current leases and unconsumed bookings together in one snapshot. They can overlap process counters. Never add them to active rooms or subtract bookings again from the net estimate.
+- **Check the sample.** Each host shows its EGS version, a short build identifier and the age of its heartbeat. Missing or expired measurements are unknown. An older router can still provide a read-only overview. A partial host list is marked explicitly and cannot justify scaling out.
+- **Grow deliberately.** Check process limits, queue growth, health, available routes and outstanding reservations first. A persistent lack of openings with healthy hosts unable to grow can trigger an add-host recommendation. The estimate is for the current game and roster. The existing mail switch covers both local and cluster events, which are tracked separately. No host is purchased or enrolled by an alert.
+- **Maintain one machine.** Confirm the host ID in the drain dialog. The console sends the current revision to the local router only. A stale revision requires a refresh. Drain stops new placements and leaves live matches and rejoining players on the original route. Remove new ingress traffic and verify local rooms, leases, reservations, bookings and both socket counts before stopping. Check `host status` from the Linux kit. A missing count or an old sample cannot establish safe shutdown. Resume here to accept new rooms again. Drain state is process-local, so keep the ingress closed during restarts until both directions have been checked.
+
+For a source upgrade, use matching versions of the router, console and Linux kit. The first router adds nullable measurements to the Fleet registry and attempts a concurrent ownership index on the room table. If the optional index is unavailable, inspect the deployment log and the cost of the lease query. Counts still come from the database. The host list prioritizes this process and live hosts, returns up to 256 rows and sets `mesh.truncated` for an incomplete result. Process and resource samples expire independently after six seconds. Automatic add-host advice needs current host resource samples, so fixed deployments without sampling should use manual planning.
+
+The Windows Edge 159 check used PostgreSQL, two loopback Fleet routers, two rooms and four occupied seats. During a local drain the number of eligible hosts changed from two to one, with both games still present. The check also covered cancel, resume, process scaling, Chinese and English layouts, a 390 CSS pixel viewport and sign-out. Mail tests use a substitute. The run does not establish production capacity or email delivery.
+
 ### Reproduce the functional checks
 
 From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0. Set `EGS_BROWSER` to the Chromium executable for browser failover. The process pause test runs on Linux only.
 
 ~~~sh
-cargo test --locked mesh_ -- --include-ignored
+cargo test --locked -- --include-ignored mesh_ drain_requires aggregate_requires heartbeat_does summary_prioritizes process_limit_requires
 node --test --test-name-pattern='mesh |fleet routes a room as a unit' tests/fleet.test.mjs
-node --test tests/console.test.mjs
+node --test tests/console.test.mjs tests/mesh-monitor.test.mjs
 ~~~
 
 The fixture uses separate loopback listeners, distinct admin keys, real game processes and PostgreSQL. It exercises simultaneous admission, reconnect, drain, owner loss, receipt replay and incompatible hosts. It does not measure physical network failover, sustained capacity or the latency of a production database.
