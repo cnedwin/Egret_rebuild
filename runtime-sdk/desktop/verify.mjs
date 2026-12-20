@@ -159,8 +159,8 @@ for (const backend of backends) {
       saveWritten: savedFiles > 0,
       reloadRestored: entry.game.reload.ok && sha256(shot('game-reload')) !== sha256(shot('game-fresh'))
     } : {};
-    ok &&= Object.values(entry.game).every(result => result.ok !== false) && Object.values(entry.game.checks).every(Boolean);
     if (values.window) entry.game.window = play(game, 'game-window', ['--frames', String(frames), ...saves('window')], false);
+    ok &&= Object.values(entry.game).every(result => result.ok !== false) && Object.values(entry.game.checks).every(Boolean);
   }
   entry.ok = ok;
   failed ||= !ok;
@@ -178,7 +178,9 @@ for (const [backend, entry] of Object.entries(summary.backends)) {
     `  adapter=${entry.fixture.report?.adapter ?? '-'} (${entry.fixture.report?.deviceType ?? '-'})` +
     (entry.game ? `  checks=${JSON.stringify(entry.game.checks)}` : '') +
     (paced?.intervalMs ? `  interval p50/p99=${paced.intervalMs.p50.toFixed(2)}/${paced.intervalMs.p99.toFixed(2)}ms` +
-      `  firstFrame=${paced.firstFrameMs}ms  resident=${(paced.processResidentBytes / 1048576).toFixed(0)}MiB` : ''));
+      `  firstFrame=${paced.firstFrameMs}ms  resident=${(paced.processResidentBytes / 1048576).toFixed(0)}MiB` : '') +
+    (entry.game?.window ? `  window=${entry.game.window.ok ? 'ok' : 'FAIL'}` +
+      (entry.game.window.report?.intervalMs ? ` p50/p99=${entry.game.window.report.intervalMs.p50.toFixed(2)}/${entry.game.window.report.intervalMs.p99.toFixed(2)}ms` : '') : ''));
 }
 console.log(`summary: ${path.join(out, 'summary.json')}`);
 process.exitCode = failed ? 1 : 0;

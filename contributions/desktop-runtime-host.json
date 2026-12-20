@@ -120,6 +120,10 @@
     {
       "path": "verification/devices/desktop-host-p0-macos-20261220.json",
       "originRole": "First-party record of the desktop host prototype on the development Mac: pixel corpora, negative controls, a Wing template, timing and memory with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-p0-windows-20261220.json",
+      "originRole": "First-party record of the desktop host prototype on a Windows development machine with an NVIDIA GPU: pixel corpora and negative controls on D3D12, Vulkan and GL, determinism, a Wing template headless and in a window, the shutdown repair, timing and memory with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

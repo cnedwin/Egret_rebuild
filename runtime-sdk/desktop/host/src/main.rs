@@ -451,10 +451,17 @@ struct App {
     measure: Measure,
     failure: Option<String>,
     exit_code: i32,
+    /// Set once the report is written and the pages are released. Windows
+    /// still delivers events after `exit()` is requested; they must not
+    /// draw or report again.
+    ended: bool,
 }
 
 impl App {
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: String) {
+        if self.ended {
+            return;
+        }
         eprintln!("egret: {error}");
         if self.failure.is_none() {
             self.failure = Some(error);
@@ -464,6 +471,10 @@ impl App {
     }
 
     fn end(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ended {
+            return event_loop.exit();
+        }
+        self.ended = true;
         let text = report(&self.options, self.gpu.as_ref(), self.runtime.as_mut(), &self.measure, self.logical,
             self.stage.as_ref().map(|s| (s.width, s.height)), self.failure.as_deref());
         finish(&self.options, text);
@@ -653,6 +664,9 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if self.ended {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => {
                 if self.closing.is_none() {
@@ -707,6 +721,9 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ended {
+            return;
+        }
         let Some(runtime) = self.runtime.as_mut() else { return };
         runtime.pump();
         let (failure, ready, closed) = {
@@ -816,7 +833,7 @@ fn main() {
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, viewport: None,
         logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
         pressed: false, paused: false, modifiers: Default::default(), closing: None, measure: Measure::default(),
-        failure: None, exit_code: 0,
+        failure: None, exit_code: 0, ended: false,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("egret: {error}");

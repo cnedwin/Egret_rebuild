@@ -95,6 +95,20 @@ The Wing template Tidelight (450 × 800, 20 texture pages, 6.5 MiB) ran with tex
 
 The largest capture time is the first frame, which draws the interface text and uploads its pages. These are measurements on one development machine, not targets or Windows results.
 
+## Measurements on a Windows development machine
+
+On 20 December 2026, on an Intel Core Ultra 9 275HX with an NVIDIA GeForce RTX 5090 Laptop GPU, Windows 11 at 150 percent display scale and the release build, D3D12, Vulkan and GL each passed all 4,762 probes of the pixel corpora. Changing one expected value in a project frame or a mask frame failed the check on every back end. The reference scene and Tidelight drew pixel-identical frames on the three back ends, and two fixed-step runs with the same tap wrote the same screenshot on each of them and with `--backend auto`, which chose D3D12. The tap, the save and the reload behaved as on the Mac, headless and in a real window.
+
+| Measure | D3D12 | Vulkan | GL |
+| --- | --- | --- | --- |
+| First frame, headless, Tidelight | 806 ms | 427 ms | 319 ms |
+| Script capture per frame, paced, p50 | 2.18 ms | 2.24 ms | 1.62 ms |
+| Command recording per frame, p50 | 0.24 ms | 0.17 ms | 1.00 ms |
+| Frame interval in a window with vsync, 600 frames, p50 / p99 | 16.61 / 17.32 ms | 16.63 / 17.16 ms | 16.59 / 17.39 ms |
+| Resident memory after 600 paced frames | 373 MiB | 227 MiB | 158 MiB |
+
+D3D12 starts slower and holds more memory than Vulkan and GL on this machine; the cause was not investigated, and the process figures include memory the drivers own. These are measurements on one machine, not targets. The record is [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json).
+
 ## Memory
 
 V8's default young generation let the committed heap grow to 120 MiB over 1,800 frames of Tidelight while the game used 48 MiB. With `--max-semi-space-size=4` the committed heap stayed near 50 MiB at the same frame times, so the host uses it by default; `--v8-flags` adds to or overrides it. Resident memory stayed flat from 3,000 to 9,000 frames.
@@ -124,7 +138,7 @@ Transitive license declarations: `MIT OR Apache-2.0` 158, `MIT` 66, `Unicode-3.0
 
 ## Not yet done
 
-- Windows and Linux runs on real GPUs, and a side-by-side comparison with the same game in a browser.
+- Linux on a real GPU, Windows on other GPU vendors, and a side-by-side comparison with the same game in a browser.
 - The compatibility tier through ANGLE on Direct3D 11 with the existing Rust GLES renderer.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Sound, ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, a game controller, Steam services and packaging.
