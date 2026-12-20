@@ -8,6 +8,7 @@
 !GameServer/Cargo.lock
 !GameServer/Cargo.toml
 !GameServer/src/**/*.rs
+!GameServer/src/runtime/stateless.mjs
 !GameServer/src/gateway/world/world.sql
 !GameServer/authoring/AGENTS.md
 !GameServer/authoring/AGENTS.zh-CN.md

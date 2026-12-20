@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { acceptsSource, createSourceKit } from '../release/kit.mjs';
 
 const repository = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).trim());
-test('the Docker build context and the source archive both include the world schema', () => {
-  const schema = 'GameServer/src/gateway/world/world.sql';
+test('the image and the source kit include the embedded world schema and stateless runner', () => {
   const rules = readFileSync(join(repository, 'GameServer/deploy/Dockerfile.dockerignore'), 'utf8').split(/\r?\n/);
-  assert.ok(rules.includes('!' + schema));
-  assert.ok(acceptsSource(schema));
+  for (const source of ['GameServer/src/gateway/world/world.sql', 'GameServer/src/runtime/stateless.mjs']) {
+    assert.ok(rules.includes('!' + source), source);
+    assert.ok(acceptsSource(source), source);
+  }
 });
 
 test('private study reports and unexpected data cannot enter a kit', () => {
