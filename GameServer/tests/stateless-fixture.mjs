@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { get } from 'node:http';
 import { tmpdir } from 'node:os';
+import { json } from 'node:stream/consumers';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { binary, connect, startService } from './support.mjs';
@@ -65,12 +67,16 @@ export function serve(t, root, args = []) {
     ['--project', root, ...args]);
 }
 export async function capacity(host, signal = AbortSignal.timeout(4000)) {
-  const response = await fetch(host.url + '/v1/admin/capacity', {
-    signal,
-    headers: { authorization: 'Bearer ' + host.admin }
+  // Measure the live slot, not the queue behind the players' WebSocket
+  // upgrades. A one-shot operator socket keeps the original probe deadline.
+  const response = await new Promise((resolve, reject) => {
+    get(host.url + '/v1/admin/capacity', {
+      agent: false, signal,
+      headers: { authorization: 'Bearer ' + host.admin }
+    }, resolve).once('error', reject);
   });
-  assert.equal(response.status, 200);
-  return response.json();
+  assert.equal(response.statusCode, 200);
+  return json(response);
 }
 export async function openRoom(t, host, index) {
   const roomId = 'probe-' + index;
