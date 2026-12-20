@@ -1,0 +1,43 @@
+# Measuring turn-based rooms
+
+[简体中文](density.zh-CN.md) · [Match lifecycle](table-generations.md) · [Referee](referee.md)
+
+## Upgrade from 0.7.0
+
+Keep the existing server configuration to retain the default room and socket limits (64 and 512), private custom-rule processes and reconnect grace. No SDK change or database migration is required. A layout is a longer-lived allocation than an actor. Check HTTP 503 against active rooms and sockets, 429 against the layout budget (4096 IDs in memory), and `COMMAND_LIMIT` against the Quest receipt ledger (4096 successes per match). Finish a match explicitly and open a new generation on the same business ID. Never erase receipts on disconnect. PostgreSQL deployments keep their existing lifecycle.
+
+The authenticated capacity report adds `ruleProcesses.private` and `.shared` for child handles held by this node plus cumulative `.spawned`. An idle child that has exited can still be counted until checked or replaced. Use OS sampling for process residency. `ruleWorkers` remains the pool setting. Zero can mean a private child for every active room. Public health does not disclose these counts.
+
+## Opt-in observations
+
+Add `--match-timings` to Quest `serve`. On a private operator connection, POST `{"after":0}` to `/v1/admin/timings` with the admin bearer header. Use the returned `after` for the next page. Each process keeps 8192 recent operations in memory, up to 256 per response. Check the clock epoch, cursor, lost records, failed enqueues and both counters for requests that never reached normal recording (`notAdmitted`, `abandoned`). The latter counters start after reading an authenticated referee body or a player text frame. An overwritten or incomplete run cannot qualify. Restart without the flag to disable. Never put admin credentials in a browser, URL or log.
+
+The node measures complete input through admission, room queue, rule-slot wait, rule exchange, persistence when applicable, projection and enqueue. A monotonic process-local clock and a randomized table label allow pairing a committed choice with its final ruling by intent sequence. No raw identifiers, payloads, cards or credentials are recorded. The ring records actor operations. The separate `wire` totals cover downstream WebSocket payload encoding and writes. Payload bytes exclude network headers.
+
+- `server` spans both operations through final view and referee reply enqueue. The gap `outsideActors` includes network, the intervening read and external work. `combinedProcessing` sums the two individual operation durations. Percentiles are not additive.
+- `ack` ends when the acting player receives the confirmed private view. `all` covers the last of four. `refereeAck` ends at the HTTP caller. `externalRoundTrip` spans the first receipt to sending the ruling, including checking the pending intent. An independent business service's CPU time and durable commit latency are unmeasured here.
+- The fixture stops on missing samples, unexpected sequence changes, conflicting retries or wrong seat markers. Histograms use nearest rank, microsecond bins through 1 s and rounded-up milliseconds above. No subtraction between client and server clocks.
+
+## Reproduce workload A
+
+From GameServer use Node 26.7.0 and set `EGS_BIN` to the absolute release executable. The temporary test project uses public rules, seed 42, four real WebSockets and an HTTP referee with no seat. Review the fixture and worker together before changing the [stateless rule pin](stateless-rules.md). Never opt arbitrary rules into the pool.
+
+```sh
+cargo build --locked --release
+node --test tests/density*.test.mjs tests/rule-processes.test.mjs
+node tests/density/run.mjs --rooms 64 --workers 0
+node tests/density/run.mjs --rooms 64 --workers 4
+node tests/density/run.mjs --rooms 64 --workers 8
+node tests/density/run.mjs --rooms 64 --workers 8 --faults
+node tests/density/run.mjs --rooms 64 --workers 8 --no-timings
+```
+
+Windows x64, Core Ultra 9 275HX, 64 GB, local loopback, release build, memory storage. Each run used 256 players, 512 hands and 2048 immediate decisions. Ranges across three runs per mode below are throughput and p95 milliseconds. The load generator and synthetic referee shared a process on the server machine. Initial seating and closing were outside the play interval.
+
+| Mode | decision/s | server | combinedProcessing | workerWait | queue | ack | all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| private ×64 | 1575–1714 | 36.419–38.534 | 1.323–1.548 | 0–0 | 0.027–0.028 | 47.258–49.478 | 47.377–49.887 |
+| shared ×4 | 1189–1299 | 59.497–65.679 | 57.337–62.537 | 37.260–40.843 | 18.867–20.576 | 60.426–66.916 | 60.517–66.971 |
+| shared ×8 | 1502–1535 | 40.272–42.826 | 12.352–12.579 | 8.605–8.728 | 0.606–0.934 | 51.978–56.284 | 52.066–56.379 |
+
+Four slots spent 37.260–40.843 ms waiting at p95 versus 3.085–3.252 ms exchanging rules. Eight reduced waiting while retaining fewer child processes than private execution. The separate eight-worker fault run checked 128 player and 128 ruling retries plus 64 session replacements (p95 53.604 ms to first view). Timings off, one run each, private and eight workers reached 1781 and 1519 decisions/s. Those single controls do not establish overhead. The saturated loop cannot certify steady capacity. Measure staggered decisions every three seconds per table, every five-minute window and the whole run, then isolate recovery bursts. This sample has no remote load machine or public network data.

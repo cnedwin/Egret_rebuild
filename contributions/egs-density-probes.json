@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/timings.rs",
+      "originRole": "First-party Egret Game Server density probes implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/density.test.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density-rules.test.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/rule-processes.test.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density/client.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density/host.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density/metrics.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density/run.mjs",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/density/table.ts",
+      "originRole": "First-party Egret Game Server density probes regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/density.md",
+      "originRole": "First-party Egret Game Server density probes guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/density.zh-CN.md",
+      "originRole": "First-party Egret Game Server density probes guide. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/density.md",
+      "zh": "GameServer/docs/density.zh-CN.md"
+    }
+  ]
+}

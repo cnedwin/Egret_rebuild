@@ -133,6 +133,7 @@ impl Action {
 }
 
 pub(crate) struct Call {
+    pub arrival: Option<crate::timings::Arrival>,
     pub room_id: String,
     pub generation: String,
     pub action: Action,
@@ -154,13 +155,45 @@ pub(super) struct Ledger {
 }
 
 impl Ledger {
-    pub(super) async fn handle(&mut self, room: &mut Room<'_>, call: Call) -> Result<()> {
+    pub(super) async fn handle(&mut self, room: &mut Room<'_>, mut call: Call) -> Result<()> {
+        if let Some(arrival) = call.arrival.take() {
+            let (op, linked) = match &call.action {
+                Action::Read {} => ("read", None),
+                Action::Timer { .. } => ("timer", None),
+                Action::Resolve { intent_seq, .. } => ("resolve", intent_seq.parse().ok()),
+                Action::Publish { intent_seq, .. } => ("publish", intent_seq.parse().ok()),
+            };
+            let generation = room.snapshot.match_id.clone();
+            crate::timings::track(
+                Some(arrival),
+                &generation,
+                op,
+                linked,
+                self.respond(room, call),
+            )
+            .await
+        } else {
+            self.respond(room, call).await
+        }
+    }
+
+    async fn respond(&mut self, room: &mut Room<'_>, call: Call) -> Result<()> {
         if call.reply.is_closed() {
             return Ok(());
         }
         let reply = self.execute(room, &call).await?;
         // A lost response after commit is recoverable by resending the same request.
-        let _ = call.reply.send(reply);
+        if let Some(at) = crate::timings::measure() {
+            let (seq, accepted) = match &reply {
+                Reply::Ok(data) => (data["seq"].as_str().and_then(|s| s.parse().ok()), true),
+                _ => (None, false),
+            };
+            let sent = call.reply.send(reply).is_ok();
+            crate::timings::delivered(at, false, sent);
+            crate::timings::answer(seq, accepted, sent);
+        } else {
+            let _ = call.reply.send(reply);
+        }
         Ok(())
     }
 

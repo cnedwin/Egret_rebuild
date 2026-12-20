@@ -104,6 +104,7 @@ async fn send(
 ) -> Result<Value> {
     let (reply, rx) = oneshot::channel();
     let call = Call {
+        arrival: None,
         room_id: room.id.into(),
         generation: generation.into(),
         action: serde_json::from_value(action)?,

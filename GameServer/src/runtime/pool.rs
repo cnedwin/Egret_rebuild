@@ -83,17 +83,17 @@ impl Rules {
         }
         // Without explicit authorization a custom module stays private.
         let mut private = Pool::new(self.dir.clone(), 1);
-        private
-            .idle
-            .get_mut()
-            .push(Process::spawn(self.directory(), Runner::Project)?);
+        private.runner = Runner::PrivateProject;
+        let process = Process::spawn(self.directory(), private.runner, &self.load)?;
+        private.idle.get_mut().push(process);
         Ok(Worker(Arc::new(private), self.load.clone()))
     }
 }
 
 #[derive(Clone, Copy)]
 enum Runner {
-    Project,
+    PrivateProject,
+    SharedProject,
     Stateless,
 }
 
@@ -107,7 +107,7 @@ pub(super) struct Pool {
 impl Pool {
     fn new(dir: Arc<TempDir>, count: usize) -> Self {
         Self {
-            runner: Runner::Project,
+            runner: Runner::SharedProject,
             idle: Mutex::new(Vec::with_capacity(count)),
             slots: Semaphore::new(count),
             dir,
@@ -125,6 +125,19 @@ pub struct Load {
     pub failures: u64,
     pub total_us: u64,
     pub max_us: u64,
+    // Held child handles, including idle ones. OS exit may lag handle release.
+    pub private_processes: u64,
+    pub shared_processes: u64,
+    pub spawned_processes: u64,
+}
+
+impl Load {
+    fn held(&mut self, runner: Runner) -> &mut u64 {
+        match runner {
+            Runner::PrivateProject => &mut self.private_processes,
+            Runner::SharedProject | Runner::Stateless => &mut self.shared_processes,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -133,17 +146,27 @@ pub(super) struct Meter(std::sync::Mutex<Load>);
 struct Exchange<'a> {
     load: &'a Meter,
     start: std::time::Instant,
-    executing: bool,
+    acquired: Option<std::time::Instant>,
     success: bool,
 }
 
 impl Meter {
+    fn started(self: &Arc<Self>, runner: Runner) -> ProcessCount {
+        let mut load = self.0.lock().unwrap();
+        *load.held(runner) += 1;
+        load.spawned_processes += 1;
+        ProcessCount {
+            meter: self.clone(),
+            runner,
+        }
+    }
+
     fn queued(&self) -> Exchange<'_> {
         self.0.lock().unwrap().queued += 1;
         Exchange {
             load: self,
             start: std::time::Instant::now(),
-            executing: false,
+            acquired: None,
             success: false,
         }
     }
@@ -154,7 +177,9 @@ impl Exchange<'_> {
         let mut load = self.load.0.lock().unwrap();
         load.queued -= 1;
         load.busy += 1;
-        self.executing = true;
+        let now = std::time::Instant::now();
+        crate::timings::worker_wait(now.duration_since(self.start));
+        self.acquired = Some(now);
     }
 }
 
@@ -162,9 +187,13 @@ impl Drop for Exchange<'_> {
     fn drop(&mut self) {
         let us = self.start.elapsed().as_micros() as u64;
         let mut load = self.load.0.lock().unwrap();
-        if self.executing {
+        // The outer deadline can cancel either await. Account for elapsed
+        // time even when no rule response was produced.
+        if let Some(at) = self.acquired {
+            crate::timings::worker_run(at.elapsed());
             load.busy -= 1;
         } else {
+            crate::timings::worker_wait(self.start.elapsed());
             load.queued -= 1;
         }
         load.calls += 1;
@@ -183,10 +212,12 @@ impl Worker {
         bytes.push(b'\n');
         // Keep the original execution deadline. A queued room gets time to
         // replace a stalled child, subject to the overall limit in step().
+        // Drop the accounting guard before the permit on success and cancellation.
+        let _permit;
         let mut call = self.1.queued();
-        let _permit = self.0.slots.acquire().await?;
+        _permit = self.0.slots.acquire().await?;
         call.acquired();
-        let result = timeout(Duration::from_secs(2), self.0.run(bytes))
+        let result = timeout(Duration::from_secs(2), self.0.run(bytes, &self.1))
             .await
             .context("Rule deadline")?;
         call.success = result.is_ok();
@@ -195,12 +226,12 @@ impl Worker {
 }
 
 impl Pool {
-    async fn run(&self, bytes: Vec<u8>) -> Result<Value> {
+    async fn run(&self, bytes: Vec<u8>, meter: &Arc<Meter>) -> Result<Value> {
         // Never hold the idle-list lock across process creation or pipe I/O.
         let mut process = loop {
             let candidate = self.idle.lock().await.pop();
             let Some(mut candidate) = candidate else {
-                break Process::spawn(self.dir.path(), self.runner)?;
+                break Process::spawn(self.dir.path(), self.runner, meter)?;
             };
             if candidate.child.try_wait()?.is_none() {
                 break candidate;
@@ -221,10 +252,24 @@ impl Pool {
 struct Process {
     child: Child,
     output: BufReader<ChildStdout>,
+    // Drop after the handles, whether the process was idle or in flight.
+    _count: ProcessCount,
+}
+
+struct ProcessCount {
+    meter: Arc<Meter>,
+    runner: Runner,
+}
+
+impl Drop for ProcessCount {
+    fn drop(&mut self) {
+        let mut load = self.meter.0.lock().unwrap();
+        *load.held(self.runner) -= 1;
+    }
 }
 
 impl Process {
-    fn spawn(dir: &Path, runner: Runner) -> Result<Self> {
+    fn spawn(dir: &Path, runner: Runner, meter: &Arc<Meter>) -> Result<Self> {
         let mut command = Command::new("node");
         command.env_clear();
         for key in ["PATH", "SystemRoot", "WINDIR"] {
@@ -243,7 +288,7 @@ impl Process {
             // Windows verbatim paths from canonicalize() fail Node's permission check.
             .arg("--allow-fs-read=.");
         match runner {
-            Runner::Project => command.arg("worker.mjs"),
+            Runner::PrivateProject | Runner::SharedProject => command.arg("worker.mjs"),
             // The launcher is part of EGS. Never load a project-provided launcher
             // or add generated sources to the pinned project or its replay hash.
             Runner::Stateless => command.args([
@@ -264,7 +309,11 @@ impl Process {
             .spawn()
             .context("Node.js 26.7.0 is required for TypeScript rules")?;
         let output = BufReader::new(child.stdout.take().unwrap());
-        Ok(Self { child, output })
+        Ok(Self {
+            child,
+            output,
+            _count: meter.started(runner),
+        })
     }
 
     async fn request(&mut self, mut bytes: Vec<u8>) -> Result<Value> {
@@ -297,6 +346,18 @@ mod tests {
         Rules::load(Path::new(env!("CARGO_MANIFEST_DIR")))
     }
 
+    fn assert_processes(rules: &Rules, private: u64, shared: u64, spawned: u64) {
+        let load = rules.load_sample();
+        assert_eq!(
+            (
+                load.private_processes,
+                load.shared_processes,
+                load.spawned_processes
+            ),
+            (private, shared, spawned)
+        );
+    }
+
     #[tokio::test]
     async fn worker_can_import_its_rules_but_cannot_read_siblings() -> Result<()> {
         let root = tempfile::tempdir()?;
@@ -319,7 +380,7 @@ mod tests {
             });
         "#,
         )?;
-        let reply = Process::spawn(&dir, Runner::Project)?
+        let reply = Process::spawn(&dir, Runner::PrivateProject, &Arc::default())?
             .request(b"{}".to_vec())
             .await?;
         ensure!(
@@ -343,6 +404,7 @@ mod tests {
         let mut two = rules.spawn()?;
         ensure!(Arc::ptr_eq(&one.0, &two.0));
         ensure!(one.0.idle.lock().await.is_empty());
+        assert_processes(&rules, 0, 0, 0);
         let mut other = stock()?;
         other.configure_workers(None)?;
         ensure!(!Arc::ptr_eq(&one.0, &other.spawn()?.0));
@@ -350,6 +412,7 @@ mod tests {
         let settings = Settings::new("dribble", 42, json!({}), &rules)?;
         let frame = one.step(&settings, None, &init, 1, 0).await?;
         let first = one.0.idle.lock().await[0].child.id().unwrap();
+        assert_processes(&rules, 0, 1, 1);
         ensure!(two.step(&settings, None, &init, 1, 0).await? == frame);
         {
             let mut idle = two.0.idle.lock().await;
@@ -358,6 +421,10 @@ mod tests {
         }
         ensure!(one.step(&settings, None, &init, 1, 0).await? == frame);
         ensure!(one.0.idle.lock().await[0].child.id() != Some(first));
+        assert_processes(&rules, 0, 1, 2);
+        drop((one, two));
+        rules.configure_workers(Some(0))?;
+        assert_processes(&rules, 0, 0, 2);
         Ok(())
     }
 
@@ -389,12 +456,17 @@ for await (const line of createInterface({input: process.stdin})) {
     async fn a_process_whose_rules_threw_never_answers_again() -> Result<()> {
         let rules = fixture()?;
         let mut one = rules.spawn()?;
+        assert_processes(&rules, 1, 0, 1);
         ensure!(one.exchange(json!({})).await?["count"] == 1);
         ensure!(crate::runtime::faulted(
             &one.exchange(json!({"tag":"fault"})).await?
         ));
+        assert_processes(&rules, 0, 0, 1);
         // A fresh process answers the next input with fresh module state.
         ensure!(one.exchange(json!({})).await?["count"] == 1);
+        assert_processes(&rules, 1, 0, 2);
+        drop(one);
+        assert_processes(&rules, 0, 0, 2);
         Ok(())
     }
 
@@ -456,6 +528,7 @@ export function evaluate({ tag }: { tag: string }) {
             ensure!(b.exchange(json!({"tag":"bob"})).await? == clean("bob"));
         }
         ensure!(b.0.idle.lock().await[0].child.id() == pid);
+        assert_processes(&rules, 0, 1, 1);
         for tag in ["throw", "clock", "random"] {
             ensure!(crate::runtime::faulted(
                 &a.exchange(json!({"tag":tag})).await?
@@ -477,8 +550,11 @@ export function evaluate({ tag }: { tag: string }) {
                 .is_err()
         );
         ensure!(rules.load_sample().busy == 1 && rules.load_sample().queued == 0);
+        let spawned = rules.load_sample().spawned_processes;
+        assert_processes(&rules, 0, 1, spawned);
         drop(active);
         ensure!(a.0.idle.lock().await.is_empty());
+        assert_processes(&rules, 0, 0, spawned);
         ensure!(b.exchange(json!({"tag":"next"})).await? == clean("next"));
         let (deadline, next) = tokio::join!(biased;
             a.exchange(json!({"tag":"spin"})),
@@ -486,6 +562,7 @@ export function evaluate({ tag }: { tag: string }) {
         );
         ensure!(deadline.unwrap_err().to_string() == "Rule deadline");
         ensure!(next? == clean("queued"));
+        assert_processes(&rules, 0, 1, spawned + 2);
         let load = rules.load_sample();
         ensure!(load.busy == 0 && load.queued == 0 && load.failures == 3);
         ensure!(a.0.slots.available_permits() == 1 && a.0.idle.lock().await.len() == 1);

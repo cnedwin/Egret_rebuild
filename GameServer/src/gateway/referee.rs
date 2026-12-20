@@ -32,6 +32,7 @@ pub(super) async fn handle(
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let arrival = app.timings.as_ref().map(|r| r.arrive(bytes.len()));
     let RequestBody {
         room_id: id,
         generation,
@@ -47,6 +48,7 @@ pub(super) async fn handle(
     let inbox = super::matches::live(&app, &id, &generation).await?;
     let (reply, rx) = oneshot::channel();
     let call = Call {
+        arrival: arrival.map(crate::timings::Arrival::ready),
         room_id: id,
         generation,
         action,
@@ -55,7 +57,12 @@ pub(super) async fn handle(
     inbox
         .control
         .try_send(Message::Referee(Box::new(call)))
-        .map_err(|_| {
+        .map_err(|err| {
+            if let Message::Referee(mut call) = err.into_inner()
+                && let Some(a) = &mut call.arrival
+            {
+                a.refused();
+            }
             app.rejected();
             StatusCode::SERVICE_UNAVAILABLE
         })?;
