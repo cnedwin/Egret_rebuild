@@ -1,0 +1,1076 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T12:58:15.646Z",
+  "sourceBaseline": "311d5a46882ccfa64ccfe646848323b0c6997196",
+  "scope": "Second Windows round of the P0 desktop host on the same development machine as desktop-host-p0-windows-20261220.json: start-up step timing, per-adapter video memory through DXGI, the discrete-GPU exports, FXC against DXC on D3D12, and the GL compatibility tier through ANGLE on Direct3D 11, offscreen and in a real window. Not Linux, other GPU vendors, software adapters, sound, World3D, networking, Steam or packaging.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, Visual Studio 2022 Build Tools, built in runtime-sdk/desktop/host so cfg(windows_angle) applies, RUSTFLAGS unset",
+    "v8Crate": "158.1.0",
+    "v8StaticLibrarySha256": "6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745",
+    "wgpu": "31.0.1",
+    "executableBytes": 52610560,
+    "executableSha256": "bd3964ea05cc89d59dd45a5064db13a0179bc7ed0e88b0687f1a890bb6f4a165",
+    "discreteGpuExports": {
+      "NvOptimusEnablement": 1,
+      "AmdPowerXpressRequestHighPerformance": 1
+    }
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "cpuCount": 24,
+    "memoryBytes": 68050067456,
+    "os": "Windows 11 10.0.26300",
+    "arch": "x64",
+    "displayScale": 1.5,
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ]
+  },
+  "angle": {
+    "source": "the libEGL.dll and libGLESv2.dll of a locally installed Chromium 145.0.7632.6 build; nothing was downloaded",
+    "version": "OpenGL ES 3.0 (ANGLE 2.1.26821 git hash: 4c0ae3917d4f)",
+    "sha256": {
+      "libEGL.dll": "75c3aa541930d0d79b7daee17accc3153b2bd39890f53849451a9598d2acc321",
+      "libGLESv2.dll": "cb1f97f8f7e852d17b148b25c74213a498667ad117a1f45109ccb162d95a029e"
+    },
+    "notUsable": [
+      "Edge 159.0.4402.72 and 159.0.4402.55 ship no libEGL.dll or libGLESv2.dll in their application directories.",
+      "The libEGL.dll and libGLESv2.dll of a locally installed Chromium 158.0.8127.88 build have no export table (455,680 bytes each); loading them gives no EGL entry points and the GL tier reported that its libraries could not be loaded."
+    ]
+  },
+  "runA": {
+    "command": "verify.mjs --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633 --window --dx12-compiler fxc --angle-dir <ANGLE>",
+    "result": "passed",
+    "totalProbesPerBackend": 4762,
+    "crossBackend": {
+      "vulkan/fixture vs dx12/fixture": {
+        "sameSize": true,
+        "maxChannelDelta": 0,
+        "pixelsOver8": 0
+      },
+      "vulkan/game-fresh vs dx12/game-fresh": {
+        "sameSize": true,
+        "maxChannelDelta": 0,
+        "pixelsOver8": 0
+      },
+      "gl/fixture vs dx12/fixture": {
+        "sameSize": true,
+        "maxChannelDelta": 0,
+        "pixelsOver8": 0
+      },
+      "gl/game-fresh vs dx12/game-fresh": {
+        "sameSize": true,
+        "maxChannelDelta": 0,
+        "pixelsOver8": 0
+      }
+    },
+    "backends": {
+      "dx12": {
+        "result": "passed",
+        "pixels": "passed",
+        "fixture": {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "deviceType": "DiscreteGpu",
+          "driver": "32.0.16.2147",
+          "driverInfo": null,
+          "dx12Compiler": "fxc",
+          "glPath": null,
+          "attempts": [
+            "dx12: ok"
+          ],
+          "stage": [
+            320,
+            192
+          ],
+          "startupMs": {
+            "runtime": 19.31,
+            "gpuOpen": 422.6,
+            "renderer": 166.93,
+            "sceneReady": 0,
+            "publish": 0.44,
+            "firstFrame": 5.34
+          },
+          "gpuOpenMs": {
+            "instance": 13.13,
+            "surface": 0,
+            "adapter": 342.31,
+            "device": 67.15,
+            "allTiers": 422.59
+          },
+          "pipelineMs": {
+            "modules": 1.56,
+            "normal": 79.48,
+            "add": 0.42,
+            "multiply": 0.27,
+            "quad": 6.05,
+            "filter": 77.36,
+            "composite": 0.49
+          },
+          "readyMs": 609.2,
+          "firstFrameMs": 615.1,
+          "captureMs": {
+            "p50": 0.1,
+            "p99": 1.1
+          },
+          "intervalMs": {
+            "p50": 0.29,
+            "p99": 1.7
+          },
+          "gpuAllocatedBytes": 1048576,
+          "gpuReservedBytes": 268435456,
+          "processResidentBytes": 326647808,
+          "processPrivateBytes": 498765824,
+          "v8HeapUsedBytes": 6902576,
+          "v8HeapCommittedBytes": 10063872,
+          "videoMemory": [
+            {
+              "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+              "localBytes": 183091200,
+              "localBudgetBytes": 24504172544,
+              "nonLocalBytes": 161890304
+            },
+            {
+              "adapter": "Intel(R) Graphics",
+              "localBytes": 0,
+              "localBudgetBytes": 50064891904,
+              "nonLocalBytes": 0
+            }
+          ],
+          "pageCount": 1,
+          "lastFrame": {
+            "draws": 41,
+            "passes": 1,
+            "vertices": 252,
+            "uniformBytes": 11008
+          }
+        },
+        "wingTemplate": {
+          "checks": {
+            "inputChanged": true,
+            "saveWritten": true,
+            "reloadRestored": true
+          },
+          "taps": {
+            "sent": 2,
+            "accepted": 2
+          },
+          "offscreenPaced600": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "deviceType": "DiscreteGpu",
+            "driver": "32.0.16.2147",
+            "driverInfo": null,
+            "dx12Compiler": "fxc",
+            "glPath": null,
+            "attempts": [
+              "dx12: ok"
+            ],
+            "stage": [
+              450,
+              800
+            ],
+            "startupMs": {
+              "runtime": 64.62,
+              "gpuOpen": 370.85,
+              "renderer": 145.69,
+              "sceneReady": 113.24,
+              "publish": 0.29,
+              "firstFrame": 7.27
+            },
+            "gpuOpenMs": {
+              "instance": 12.12,
+              "surface": 0,
+              "adapter": 305.22,
+              "device": 53.51,
+              "allTiers": 370.85
+            },
+            "pipelineMs": {
+              "modules": 1.25,
+              "normal": 74.42,
+              "add": 0.35,
+              "multiply": 0.24,
+              "quad": 4.58,
+              "filter": 63.54,
+              "composite": 0.37
+            },
+            "readyMs": 694.61,
+            "firstFrameMs": 702.34,
+            "captureMs": {
+              "p50": 2.12,
+              "p99": 3.81
+            },
+            "intervalMs": {
+              "p50": 16.63,
+              "p99": 17.21
+            },
+            "gpuAllocatedBytes": 11075584,
+            "gpuReservedBytes": 268435456,
+            "processResidentBytes": 388190208,
+            "processPrivateBytes": 557731840,
+            "v8HeapUsedBytes": 24402304,
+            "v8HeapCommittedBytes": 45101056,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 183091200,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 164118528
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 0,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4399,
+              "uniformBytes": 23808
+            }
+          },
+          "window600": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "deviceType": "DiscreteGpu",
+            "driver": "32.0.16.2147",
+            "driverInfo": null,
+            "dx12Compiler": "fxc",
+            "glPath": null,
+            "attempts": [
+              "dx12: ok"
+            ],
+            "stage": [
+              675,
+              1200
+            ],
+            "startupMs": {
+              "runtime": 65.13,
+              "window": 45.71,
+              "gpuOpen": 372.33,
+              "renderer": 128.48,
+              "surface": 8.74,
+              "publish": 0.67,
+              "firstFrame": 7.6
+            },
+            "gpuOpenMs": {
+              "instance": 9.55,
+              "surface": 0.02,
+              "adapter": 297.6,
+              "device": 65.15,
+              "allTiers": 372.33
+            },
+            "pipelineMs": {
+              "modules": 1.37,
+              "normal": 58.58,
+              "add": 0.34,
+              "multiply": 0.24,
+              "quad": 4.49,
+              "filter": 61.97,
+              "composite": 0.56,
+              "present": 4.89
+            },
+            "readyMs": 714.51,
+            "firstFrameMs": 725.54,
+            "captureMs": {
+              "p50": 1.59,
+              "p99": 3.22
+            },
+            "intervalMs": {
+              "p50": 16.64,
+              "p99": 17.27
+            },
+            "gpuAllocatedBytes": 16515072,
+            "gpuReservedBytes": 268435456,
+            "processResidentBytes": 327540736,
+            "processPrivateBytes": 487530496,
+            "v8HeapUsedBytes": 25026816,
+            "v8HeapCommittedBytes": 45625344,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 193716224,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 169758720
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 0,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4423,
+              "uniformBytes": 23808
+            }
+          }
+        }
+      },
+      "vulkan": {
+        "result": "passed",
+        "pixels": "passed",
+        "fixture": {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "deviceType": "DiscreteGpu",
+          "driver": "NVIDIA",
+          "driverInfo": "621.47",
+          "dx12Compiler": null,
+          "glPath": null,
+          "attempts": [
+            "vulkan: ok"
+          ],
+          "stage": [
+            320,
+            192
+          ],
+          "startupMs": {
+            "runtime": 18.87,
+            "gpuOpen": 241.3,
+            "renderer": 7.01,
+            "sceneReady": 0,
+            "publish": 0.58,
+            "firstFrame": 4.58
+          },
+          "gpuOpenMs": {
+            "instance": 193.3,
+            "surface": 0,
+            "adapter": 5.7,
+            "device": 42.29,
+            "allTiers": 241.29
+          },
+          "pipelineMs": {
+            "modules": 1.71,
+            "normal": 2.22,
+            "add": 0.33,
+            "multiply": 0.26,
+            "quad": 0.23,
+            "filter": 0.51,
+            "composite": 0.32
+          },
+          "readyMs": 267.42,
+          "firstFrameMs": 272.72,
+          "captureMs": {
+            "p50": 0.1,
+            "p99": 1.12
+          },
+          "intervalMs": {
+            "p50": 0.24,
+            "p99": 1.41
+          },
+          "gpuAllocatedBytes": 723472,
+          "gpuReservedBytes": 218103808,
+          "processResidentBytes": 174616576,
+          "processPrivateBytes": 322220032,
+          "v8HeapUsedBytes": 6918440,
+          "v8HeapCommittedBytes": 10063872,
+          "videoMemory": [
+            {
+              "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+              "localBytes": 157138944,
+              "localBudgetBytes": 24504172544,
+              "nonLocalBytes": 80629760
+            },
+            {
+              "adapter": "Intel(R) Graphics",
+              "localBytes": 69632,
+              "localBudgetBytes": 50064891904,
+              "nonLocalBytes": 0
+            }
+          ],
+          "pageCount": 1,
+          "lastFrame": {
+            "draws": 41,
+            "passes": 1,
+            "vertices": 252,
+            "uniformBytes": 11008
+          }
+        },
+        "wingTemplate": {
+          "checks": {
+            "inputChanged": true,
+            "saveWritten": true,
+            "reloadRestored": true
+          },
+          "taps": {
+            "sent": 2,
+            "accepted": 2
+          },
+          "offscreenPaced600": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "deviceType": "DiscreteGpu",
+            "driver": "NVIDIA",
+            "driverInfo": "621.47",
+            "dx12Compiler": null,
+            "glPath": null,
+            "attempts": [
+              "vulkan: ok"
+            ],
+            "stage": [
+              450,
+              800
+            ],
+            "startupMs": {
+              "runtime": 55.16,
+              "gpuOpen": 210.4,
+              "renderer": 7.01,
+              "sceneReady": 108.17,
+              "publish": 0.24,
+              "firstFrame": 5.09
+            },
+            "gpuOpenMs": {
+              "instance": 163.01,
+              "surface": 0,
+              "adapter": 5.56,
+              "device": 41.82,
+              "allTiers": 210.39
+            },
+            "pipelineMs": {
+              "modules": 1.83,
+              "normal": 2.08,
+              "add": 0.3,
+              "multiply": 0.27,
+              "quad": 0.21,
+              "filter": 0.54,
+              "composite": 0.33
+            },
+            "readyMs": 380.93,
+            "firstFrameMs": 386.32,
+            "captureMs": {
+              "p50": 2.15,
+              "p99": 4.08
+            },
+            "intervalMs": {
+              "p50": 16.63,
+              "p99": 17.17
+            },
+            "gpuAllocatedBytes": 11315712,
+            "gpuReservedBytes": 218103808,
+            "processResidentBytes": 237715456,
+            "processPrivateBytes": 381120512,
+            "v8HeapUsedBytes": 24455912,
+            "v8HeapCommittedBytes": 44838912,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 157138944,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 83775488
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 69632,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4399,
+              "uniformBytes": 23808
+            }
+          },
+          "window600": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "deviceType": "DiscreteGpu",
+            "driver": "NVIDIA",
+            "driverInfo": "621.47",
+            "dx12Compiler": null,
+            "glPath": null,
+            "attempts": [
+              "vulkan: ok"
+            ],
+            "stage": [
+              675,
+              1200
+            ],
+            "startupMs": {
+              "runtime": 63.37,
+              "window": 39.18,
+              "gpuOpen": 207.33,
+              "renderer": 7.08,
+              "surface": 176.76,
+              "publish": 0.26,
+              "firstFrame": 4.03
+            },
+            "gpuOpenMs": {
+              "instance": 152.41,
+              "surface": 0.05,
+              "adapter": 11.25,
+              "device": 43.62,
+              "allTiers": 207.33
+            },
+            "pipelineMs": {
+              "modules": 1.33,
+              "normal": 3.16,
+              "add": 0.31,
+              "multiply": 0.23,
+              "quad": 0.19,
+              "filter": 0.44,
+              "composite": 0.26,
+              "present": 0.84
+            },
+            "readyMs": 597.62,
+            "firstFrameMs": 604.69,
+            "captureMs": {
+              "p50": 1.59,
+              "p99": 3.24
+            },
+            "intervalMs": {
+              "p50": 16.64,
+              "p99": 17.17
+            },
+            "gpuAllocatedBytes": 16699392,
+            "gpuReservedBytes": 218103808,
+            "processResidentBytes": 311128064,
+            "processPrivateBytes": 481718272,
+            "v8HeapUsedBytes": 23146072,
+            "v8HeapCommittedBytes": 47198208,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 201883648,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 111845376
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 69632,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4423,
+              "uniformBytes": 23808
+            }
+          }
+        }
+      },
+      "gl": {
+        "result": "passed",
+        "pixels": "passed",
+        "fixture": {
+          "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+          "deviceType": "Other",
+          "driver": null,
+          "driverInfo": "OpenGL ES 3.0 (ANGLE 2.1.26821 git hash: 4c0ae3917d4f)",
+          "dx12Compiler": null,
+          "glPath": "ANGLE (Direct3D 11)",
+          "attempts": [
+            "gl: ok"
+          ],
+          "stage": [
+            320,
+            192
+          ],
+          "startupMs": {
+            "runtime": 18.58,
+            "gpuOpen": 175.3,
+            "renderer": 454.57,
+            "sceneReady": 0,
+            "publish": 0.41,
+            "firstFrame": 6.06
+          },
+          "gpuOpenMs": {
+            "instance": 172.43,
+            "surface": 0,
+            "adapter": 2.54,
+            "device": 0.32,
+            "allTiers": 175.29
+          },
+          "pipelineMs": {
+            "modules": 1.51,
+            "normal": 97.01,
+            "add": 88.1,
+            "multiply": 84.05,
+            "quad": 5.65,
+            "filter": 88.71,
+            "composite": 88.75
+          },
+          "readyMs": 648.64,
+          "firstFrameMs": 655.12,
+          "captureMs": {
+            "p50": 0.1,
+            "p99": 1.06
+          },
+          "intervalMs": {
+            "p50": 0.3,
+            "p99": 1.4
+          },
+          "gpuAllocatedBytes": null,
+          "gpuReservedBytes": null,
+          "processResidentBytes": 89645056,
+          "processPrivateBytes": 88764416,
+          "v8HeapUsedBytes": 6862720,
+          "v8HeapCommittedBytes": 10063872,
+          "videoMemory": [
+            {
+              "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+              "localBytes": 9596928,
+              "localBudgetBytes": 24504172544,
+              "nonLocalBytes": 4804608
+            },
+            {
+              "adapter": "Intel(R) Graphics",
+              "localBytes": 0,
+              "localBudgetBytes": 50064891904,
+              "nonLocalBytes": 0
+            }
+          ],
+          "pageCount": 1,
+          "lastFrame": {
+            "draws": 41,
+            "passes": 1,
+            "vertices": 252,
+            "uniformBytes": 11008
+          }
+        },
+        "wingTemplate": {
+          "checks": {
+            "inputChanged": true,
+            "saveWritten": true,
+            "reloadRestored": true
+          },
+          "taps": {
+            "sent": 2,
+            "accepted": 2
+          },
+          "offscreenPaced600": {
+            "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+            "deviceType": "Other",
+            "driver": null,
+            "driverInfo": "OpenGL ES 3.0 (ANGLE 2.1.26821 git hash: 4c0ae3917d4f)",
+            "dx12Compiler": null,
+            "glPath": "ANGLE (Direct3D 11)",
+            "attempts": [
+              "gl: ok"
+            ],
+            "stage": [
+              450,
+              800
+            ],
+            "startupMs": {
+              "runtime": 56.69,
+              "gpuOpen": 180.36,
+              "renderer": 408.52,
+              "sceneReady": 110.06,
+              "publish": 0.23,
+              "firstFrame": 8.16
+            },
+            "gpuOpenMs": {
+              "instance": 176.06,
+              "surface": 0,
+              "adapter": 3.97,
+              "device": 0.32,
+              "allTiers": 180.35
+            },
+            "pipelineMs": {
+              "modules": 1.48,
+              "normal": 66.74,
+              "add": 69.33,
+              "multiply": 85.93,
+              "quad": 6.03,
+              "filter": 89.62,
+              "composite": 88.56
+            },
+            "readyMs": 755.81,
+            "firstFrameMs": 764.27,
+            "captureMs": {
+              "p50": 1.93,
+              "p99": 3.76
+            },
+            "intervalMs": {
+              "p50": 16.62,
+              "p99": 17.19
+            },
+            "gpuAllocatedBytes": null,
+            "gpuReservedBytes": null,
+            "processResidentBytes": 161013760,
+            "processPrivateBytes": 169766912,
+            "v8HeapUsedBytes": 25252648,
+            "v8HeapCommittedBytes": 44838912,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 22245376,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 16752640
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 0,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4399,
+              "uniformBytes": 23808
+            }
+          },
+          "window600": {
+            "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+            "deviceType": "Other",
+            "driver": null,
+            "driverInfo": "OpenGL ES 3.0 (ANGLE 2.1.26821 git hash: 4c0ae3917d4f)",
+            "dx12Compiler": null,
+            "glPath": "ANGLE (Direct3D 11)",
+            "attempts": [
+              "gl: ok"
+            ],
+            "stage": [
+              675,
+              1200
+            ],
+            "startupMs": {
+              "runtime": 64.75,
+              "window": 38.9,
+              "gpuOpen": 160.96,
+              "renderer": 347.42,
+              "surface": 5.3,
+              "publish": 0.27,
+              "firstFrame": 14.36
+            },
+            "gpuOpenMs": {
+              "instance": 158.01,
+              "surface": 0.02,
+              "adapter": 2.63,
+              "device": 0.29,
+              "allTiers": 160.96
+            },
+            "pipelineMs": {
+              "modules": 1.57,
+              "normal": 70.59,
+              "add": 65,
+              "multiply": 65.59,
+              "quad": 4.83,
+              "filter": 69.96,
+              "composite": 68.95,
+              "present": 4.4
+            },
+            "readyMs": 702.53,
+            "firstFrameMs": 720.05,
+            "captureMs": {
+              "p50": 1.53,
+              "p99": 3.21
+            },
+            "intervalMs": {
+              "p50": 16.65,
+              "p99": 17.22
+            },
+            "gpuAllocatedBytes": null,
+            "gpuReservedBytes": null,
+            "processResidentBytes": 169115648,
+            "processPrivateBytes": 184102912,
+            "v8HeapUsedBytes": 25547848,
+            "v8HeapCommittedBytes": 44576768,
+            "videoMemory": [
+              {
+                "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+                "localBytes": 38559744,
+                "localBudgetBytes": 24504172544,
+                "nonLocalBytes": 11718656
+              },
+              {
+                "adapter": "Intel(R) Graphics",
+                "localBytes": 0,
+                "localBudgetBytes": 50064891904,
+                "nonLocalBytes": 0
+              }
+            ],
+            "pageCount": 20,
+            "lastFrame": {
+              "draws": 75,
+              "passes": 5,
+              "vertices": 4423,
+              "uniformBytes": 23808
+            }
+          }
+        }
+      }
+    }
+  },
+  "runB": {
+    "command": "verify.mjs --backends dx12 --wing-game tidelight --tap 60:225:633 --window --dx12-compiler auto, with dxcompiler.dll and dxil.dll beside the executable",
+    "dxcompilerFileVersion": "1.9.2602.17",
+    "dxilFileVersion": "1.9.2602.17",
+    "dxcompilerSource": "Windows SDK 10.0.26100.0, x64",
+    "result": "passed",
+    "dx12": {
+      "result": "passed",
+      "pixels": "passed",
+      "fixture": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "driver": "32.0.16.2147",
+        "driverInfo": null,
+        "dx12Compiler": "dxc",
+        "glPath": null,
+        "attempts": [
+          "dx12: ok"
+        ],
+        "stage": [
+          320,
+          192
+        ],
+        "startupMs": {
+          "runtime": 14.89,
+          "gpuOpen": 406.07,
+          "renderer": 95.85,
+          "sceneReady": 0,
+          "publish": 0.41,
+          "firstFrame": 5.85
+        },
+        "gpuOpenMs": {
+          "instance": 9.3,
+          "surface": 0,
+          "adapter": 334.52,
+          "device": 62.24,
+          "allTiers": 406.07
+        },
+        "pipelineMs": {
+          "modules": 1.61,
+          "normal": 44.39,
+          "add": 0.43,
+          "multiply": 0.31,
+          "quad": 10.55,
+          "filter": 36.8,
+          "composite": 0.47
+        },
+        "readyMs": 517.08,
+        "firstFrameMs": 523.43,
+        "captureMs": {
+          "p50": 0.11,
+          "p99": 1.39
+        },
+        "intervalMs": {
+          "p50": 0.32,
+          "p99": 2.11
+        },
+        "gpuAllocatedBytes": 1048576,
+        "gpuReservedBytes": 268435456,
+        "processResidentBytes": 332165120,
+        "processPrivateBytes": 500862976,
+        "v8HeapUsedBytes": 6873048,
+        "v8HeapCommittedBytes": 10063872,
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localBytes": 183091200,
+            "localBudgetBytes": 24504172544,
+            "nonLocalBytes": 161890304
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localBytes": 0,
+            "localBudgetBytes": 50064891904,
+            "nonLocalBytes": 0
+          }
+        ],
+        "pageCount": 1,
+        "lastFrame": {
+          "draws": 41,
+          "passes": 1,
+          "vertices": 252,
+          "uniformBytes": 11008
+        }
+      },
+      "wingTemplate": {
+        "checks": {
+          "inputChanged": true,
+          "saveWritten": true,
+          "reloadRestored": true
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "offscreenPaced600": {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "deviceType": "DiscreteGpu",
+          "driver": "32.0.16.2147",
+          "driverInfo": null,
+          "dx12Compiler": "dxc",
+          "glPath": null,
+          "attempts": [
+            "dx12: ok"
+          ],
+          "stage": [
+            450,
+            800
+          ],
+          "startupMs": {
+            "runtime": 65.07,
+            "gpuOpen": 396.02,
+            "renderer": 70.19,
+            "sceneReady": 79.82,
+            "publish": 0.23,
+            "firstFrame": 5.94
+          },
+          "gpuOpenMs": {
+            "instance": 11.58,
+            "surface": 0,
+            "adapter": 328.62,
+            "device": 55.82,
+            "allTiers": 396.02
+          },
+          "pipelineMs": {
+            "modules": 1.31,
+            "normal": 32.01,
+            "add": 0.34,
+            "multiply": 0.24,
+            "quad": 8.15,
+            "filter": 26.86,
+            "composite": 0.36
+          },
+          "readyMs": 611.29,
+          "firstFrameMs": 617.6,
+          "captureMs": {
+            "p50": 1.96,
+            "p99": 3.76
+          },
+          "intervalMs": {
+            "p50": 16.64,
+            "p99": 17.23
+          },
+          "gpuAllocatedBytes": 11075584,
+          "gpuReservedBytes": 268435456,
+          "processResidentBytes": 394338304,
+          "processPrivateBytes": 557985792,
+          "v8HeapUsedBytes": 24680328,
+          "v8HeapCommittedBytes": 44576768,
+          "videoMemory": [
+            {
+              "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+              "localBytes": 183091200,
+              "localBudgetBytes": 24504172544,
+              "nonLocalBytes": 164118528
+            },
+            {
+              "adapter": "Intel(R) Graphics",
+              "localBytes": 0,
+              "localBudgetBytes": 50064891904,
+              "nonLocalBytes": 0
+            }
+          ],
+          "pageCount": 20,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "window600": {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "deviceType": "DiscreteGpu",
+          "driver": "32.0.16.2147",
+          "driverInfo": null,
+          "dx12Compiler": "dxc",
+          "glPath": null,
+          "attempts": [
+            "dx12: ok"
+          ],
+          "stage": [
+            675,
+            1200
+          ],
+          "startupMs": {
+            "runtime": 64.48,
+            "window": 42.5,
+            "gpuOpen": 387.48,
+            "renderer": 71.49,
+            "surface": 31.54,
+            "publish": 0.34,
+            "firstFrame": 7.65
+          },
+          "gpuOpenMs": {
+            "instance": 12.69,
+            "surface": 0.02,
+            "adapter": 316.28,
+            "device": 58.49,
+            "allTiers": 387.48
+          },
+          "pipelineMs": {
+            "modules": 1.29,
+            "normal": 32.5,
+            "add": 0.34,
+            "multiply": 0.23,
+            "quad": 8.55,
+            "filter": 27.31,
+            "composite": 0.36,
+            "present": 27.79
+          },
+          "readyMs": 685.12,
+          "firstFrameMs": 695.91,
+          "captureMs": {
+            "p50": 1.52,
+            "p99": 3.21
+          },
+          "intervalMs": {
+            "p50": 16.65,
+            "p99": 17.19
+          },
+          "gpuAllocatedBytes": 16515072,
+          "gpuReservedBytes": 268435456,
+          "processResidentBytes": 360816640,
+          "processPrivateBytes": 497995776,
+          "v8HeapUsedBytes": 25262192,
+          "v8HeapCommittedBytes": 45887488,
+          "videoMemory": [
+            {
+              "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+              "localBytes": 193716224,
+              "localBudgetBytes": 24504172544,
+              "nonLocalBytes": 169758720
+            },
+            {
+              "adapter": "Intel(R) Graphics",
+              "localBytes": 0,
+              "localBudgetBytes": 50064891904,
+              "nonLocalBytes": 0
+            }
+          ],
+          "pageCount": 20,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4423,
+            "uniformBytes": 23808
+          }
+        }
+      }
+    }
+  },
+  "runC": {
+    "command": "verify.mjs --backends gl, without --angle-dir",
+    "firstAttempt": "passed unexpectedly: the system PATH holds a directory of an installed desktop application that ships ANGLE 2.1.25161, and the host loaded its libEGL.dll",
+    "result": "failed as expected with that directory removed from PATH; the host exited with an error and did not crash",
+    "failure": "no usable graphics adapter (gl: adapter: No suitable graphics adapter found; noop not requested, vulkan not requested, metal not requested, dx12 not requested, gl drivers/libraries could not be loaded, webgpu not requested)"
+  },
+  "findings": [
+    "D3D12 start-up: gpuOpen took about 370 ms, of which adapter selection about 300 ms; Vulkan took about 210 ms, mostly instance creation (about 160 ms). With FXC the renderer step took about 146 ms offscreen, mostly the normal (74 ms) and filter (64 ms) pipelines; DXC cut it to about 70 ms (32 and 27 ms) and the first frame from about 702 to 618 ms.",
+    "D3D12 memory: the compiler did not change it. Process resident about 370 MiB against about 227 MiB on Vulkan; DXGI reported about 175 MiB local and 157 MiB non-local video memory on the RTX 5090 against about 150 and 80 MiB on Vulkan, so D3D12 holds about twice the non-local (shared system) memory.",
+    "GL through ANGLE on Direct3D 11 drew on the RTX 5090, not the integrated GPU, matched D3D12 pixel for pixel, and passed headless and windowed. Its renderer step took about 350-410 ms because each of six pipelines took 65-90 ms to build; process resident memory was about 154-161 MiB.",
+    "Every run selected the RTX 5090; the integrated GPU reported no measurable use. The executable exports NvOptimusEnablement and AmdPowerXpressRequestHighPerformance with value 1.",
+    "A libEGL.dll found on PATH is loaded when none is beside the executable or given with --angle-dir. A shipped game should load ANGLE from its own directory only."
+  ],
+  "notes": [
+    "These are measurements on one development machine, not targets."
+  ]
+}
