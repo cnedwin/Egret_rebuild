@@ -30,9 +30,11 @@ export async function preview(scope: Scope, ticket: string, draw: (snapshot: Roo
 }
 
 export async function login(scope: Scope, options: GameTicketOptions) {
-  const client = scope.use(createGameClient({ url: 'wss://example.invalid/v1/socket' }));
+  const client = scope.use(createGameClient({
+    url: 'wss://example.invalid/v1/socket', fallbackUrls: ['wss://backup.invalid/v1/socket'] as const
+  }));
   const { roomId, game } = options;
-  const getTicket = createGameTicketProvider(options);
+  const getTicket = createGameTicketProvider({ ...options, fallbackUrls: ['https://backup.invalid/v1/session'] });
   const credentials: JoinRoomWithProviderOptions = { roomId, game, getTicket };
   const room = await client.joinRoom(credentials);
   room.pause();

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Operate a Fleet across hosts",
+    "body": "See separate cluster and local room, seat, lease and connection counts. Confirm a local drain or resume, and receive capacity advice when current samples justify it."
+  },
+  "zh": {
+    "title": "EGS · 跨主机查看集群与维护本机",
+    "body": "区分集群与本机的房间、玩家席、租约和连接数据。确认后可排空或恢复本机，采样充分时获得扩容建议。"
+  }
+}

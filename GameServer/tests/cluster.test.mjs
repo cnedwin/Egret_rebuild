@@ -14,7 +14,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { binary, connect, request, server } from './support.mjs';
 import { evaluate } from '../rules/index.ts';
-import { auditDribble, auditReceipts, readRoom } from '../deploy/cluster-audit.mjs';
+import { auditDribble, auditReceipts, auditTakeover, readRoom } from '../deploy/cluster-audit.mjs';
 
 const database = process.env.EGS_TEST_DATABASE_URL;
 const audit = process.env.EGS_PG_AUDIT === '1';
@@ -486,6 +486,20 @@ test('verify each receipt through isolation, lost replies and two process failur
     before: checkpoint.seq, committed: committed.seq, recovered: saved.seq, points: saved.awards[0][1] }));
 });
 
+test('takeover audit accepts only commits visible by lease expiry from the retiring writer', () => {
+  const cut = { epoch:'8', seq:1, log:[{seq:1,epoch:8}] };
+  const expired = { expired:true, epoch:'8', seq:2, log:[...cut.log,{seq:2,epoch:8}] };
+  const restored = { epoch:'9', seq:'2' };
+  const saved = { epoch:'9', seq:3, log:[...expired.log,{seq:3,epoch:9}] };
+  auditTakeover(cut, expired, restored, saved);
+  assert.throws(() => auditTakeover(cut, {...expired,expired:false}, restored, saved), /Lease still live/);
+  const late = {...saved,log:[...expired.log,{seq:3,epoch:8}]};
+  assert.throws(() => auditTakeover(cut, expired, restored, late), /Old writer after takeover/);
+  const changed = {...saved,log:[cut.log[0],{seq:2,epoch:9},saved.log[2]]};
+  assert.throws(() => auditTakeover(cut, expired, restored, changed), /Expired log prefix changed/);
+  assert.throws(() => auditTakeover(cut, expired, {...restored,seq:'1'}, saved), /Recovery skipped/);
+});
+
 test('20 Hz dribble keeps the ball and clock moving forward across a live takeover', options, async t => {
   const boot = await cluster(t, ['a', 'b', 'c'], 'dribble');
   const a = await boot('a');
@@ -521,6 +535,9 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
     assert.ok(cut.snapshot.frame.state.tick >= checkpoint.view.tick);
   }
   await wait(leaseExpiry);
+  // Capture the expired generation before any new owner can be admitted.
+  const expired = audit && await readRoom(database, a.roomId);
+  if (expired) auditReceipts(expired, receipts, null);
 
   const resumed = await connect(t, c, 'p1', { ticket: a.tickets.p1 });
   const recovered = resumed.current;
@@ -561,10 +578,10 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   if (cut) {
     const saved = await readRoom(database, a.roomId);
     auditReceipts(saved, receipts, 'team');
-    t.diagnostic(JSON.stringify(auditDribble(cut, saved, recovered, evaluate)));
+    t.diagnostic(JSON.stringify(auditDribble(cut, saved, recovered, evaluate, expired)));
     const corrupt = structuredClone(cut);
     corrupt.snapshot.frame.state.ball.y++;
-    assert.throws(() => auditDribble(corrupt, saved, recovered, evaluate), /Projection mismatch/);
+    assert.throws(() => auditDribble(corrupt, saved, recovered, evaluate, expired), /Projection mismatch/);
   }
 });
 

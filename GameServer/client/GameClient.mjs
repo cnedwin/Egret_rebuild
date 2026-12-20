@@ -13,6 +13,40 @@ export function isNativeGameEndpoint(url) {
   return endpoint(url, 'wss', 'socket');
 }
 
+// Only application configuration can add an ingress. Keep session grants and
+// socket tickets on independently configured lists, even when their hosts match.
+const ticketRoutes = new WeakMap();
+const canonicalUrl = value => value.replace(/^(ws:\/\/[^/]+):80\//, '$1/')
+  .replace(/^((?:wss|https):\/\/[^/]+):443\//, '$1/');
+
+function trustedUrls(url, fallbacks, valid, code) {
+  if (!Array.isArray(fallbacks) || fallbacks.length > 7) throw new EgretError(code);
+  const urls = [url];
+  for (let i = 0; i < fallbacks.length; i++) urls.push(fallbacks[i]);
+  if (!urls.every(valid)) throw new EgretError(code);
+  if (urls.length === 1) return urls;
+  const keys = urls.map(canonicalUrl);
+  if (new Set(keys).size !== urls.length) throw new EgretError(code);
+  if (typeof URL === 'function') {
+    for (const key of keys) {
+      let parsed;
+      try { parsed = new URL(key); } catch { throw new EgretError(code); }
+      if (parsed.href !== key) throw new EgretError(code);
+    }
+  }
+  return Object.freeze(keys);
+}
+
+function localSocket(url) {
+  const match = typeof url === 'string' && /^ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::([1-9][0-9]{0,4}))?\/v1\/socket$/.exec(url);
+  return !!match && Number(match[1] ?? 80) <= 65535;
+}
+
+export function socketRoutes(url, fallbacks, native = false) {
+  const valid = !native && localSocket(url) ? localSocket : isNativeGameEndpoint;
+  return trustedUrls(url, fallbacks, valid, 'INVALID_SERVER_URL');
+}
+
 export const RoomEvent = Object.freeze({
   CHANGE: createEventType('roomChange'),
   STATE_CHANGE: createEventType('roomStateChange'),
@@ -113,8 +147,11 @@ const bearer = value => text(value) && /^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(
 async function exchangeTicket(url, grant, signal) {
   const reply = await fetch(url, {
     method: 'POST', headers: { Authorization: 'Bearer ' + grant }, signal,
-    redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer'
+    redirect: 'manual', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer'
   });
+  // A browser hides a manual redirect behind an opaque response. Neither it
+  // nor a visible 3xx is a transient transport failure. Never read Location.
+  if (reply.type === 'opaqueredirect' || reply.redirected) return { status: 0 };
   if (reply.status !== 200) return { status: reply.status };
   // A network interruption while reading the body is a transient failure.
   const body = await reply.text();
@@ -125,16 +162,16 @@ async function exchangeTicket(url, grant, signal) {
 }
 
 // Credentials stay inside the provider. Only the current seat ticket enters a join frame.
-export function createGameTicketProvider({ url, roomId, game, seat, grant, request = exchangeTicket }) {
-  if (!endpoint(url, 'https', 'session')
-      || !text(roomId) || !COMMAND_ID.test(roomId) || !text(game) || !COMMAND_ID.test(game)
+export function createGameTicketProvider({ url, fallbackUrls = [], roomId, game, seat, grant, request = exchangeTicket }) {
+  if (!text(roomId) || !COMMAND_ID.test(roomId) || !text(game) || !COMMAND_ID.test(game)
       || !ticketSeat(game, seat) || !bearer(grant) || typeof request !== 'function') {
     throw new EgretError('INVALID_SESSION');
   }
-  return async signal => {
+  const urls = trustedUrls(url, fallbackUrls, path => endpoint(path, 'https', 'session'), 'INVALID_SESSION');
+  const providers = urls.map(path => async signal => {
     if (signal.aborted) throw new EgretError('SESSION_CANCELLED');
     let reply;
-    try { reply = await request(url, grant, signal); }
+    try { reply = await request(path, grant, signal); }
     catch { throw new EgretError(signal.aborted ? 'SESSION_CANCELLED' : 'SESSION_UNAVAILABLE'); }
     if (signal.aborted) throw new EgretError('SESSION_CANCELLED');
     const { status, data } = reply ?? {};
@@ -146,7 +183,9 @@ export function createGameTicketProvider({ url, roomId, game, seat, grant, reque
       throw new EgretError('INVALID_TICKET');
     }
     return data.ticket;
-  };
+  });
+  ticketRoutes.set(providers[0], { providers, seat });
+  return providers[0];
 }
 
 export function createGameClient(options) {
@@ -158,7 +197,7 @@ export class GameClient {
   #options;
   #disposed = false;
 
-  constructor({ url, createSocket = path => new WebSocket(path), commandTimeoutMs = 5000, reconnectTimeoutMs = 10000 }) {
+  constructor({ url, fallbackUrls = [], createSocket = path => new WebSocket(path), commandTimeoutMs = 5000, reconnectTimeoutMs = 10000 }) {
     let endpoint;
     try {
       if (typeof URL === 'function') endpoint = new URL(url);
@@ -170,8 +209,10 @@ export class GameClient {
         || endpoint.hash || endpoint.search || typeof createSocket !== 'function') {
       throw new EgretError('INVALID_SERVER_URL');
     }
+    const urls = Array.isArray(fallbackUrls) && !fallbackUrls.length
+      ? [endpoint.href] : socketRoutes(url, fallbackUrls);
     this.#options = {
-      url: endpoint.href, createSocket,
+      urls, createSocket,
       commandTimeoutMs: timeout(commandTimeoutMs), reconnectTimeoutMs: timeout(reconnectTimeoutMs)
     };
   }
@@ -210,7 +251,11 @@ export class GameClient {
 
 export class GameRoom extends EventDispatcher {
   #join;
-  #getTicket;
+  #tickets;
+  #expectedSeat;
+  #socketIndex = 0;
+  #ticketIndex = 0;
+  #slice;
   #options;
   #release;
   #socket;
@@ -227,7 +272,13 @@ export class GameRoom extends EventDispatcher {
     super();
     if (owner !== ROOM_OWNER) throw new EgretError('GAME_CLIENT_REQUIRED');
     this.#join = join;
-    this.#getTicket = getTicket;
+    const route = ticketRoutes.get(getTicket);
+    this.#tickets = route?.providers ?? (getTicket && [getTicket]);
+    this.#expectedSeat = route?.seat;
+    // Reserve time for each failing leg, including a silent provider or an
+    // open socket that never delivers a view. The overall deadline stays fixed.
+    const slots = options.urls.length + (this.#tickets?.length ?? 1) - 1;
+    if (slots > 1) this.#slice = Math.max(1, Math.floor(options.reconnectTimeoutMs / slots));
     this.#options = options;
     this.#release = release;
   }
@@ -270,6 +321,8 @@ export class GameRoom extends EventDispatcher {
     const connection = deferred();
     this.#connection = connection;
     this.#delay = 200;
+    connection.failedRoutes = { ticket: 0, socket: 0 };
+    connection.expiresAt = Date.now() + this.#options.reconnectTimeoutMs;
     this.#deadline = setTimeout(() => {
       if (this.#connection === connection) this.#stop('ROOM_CONNECT_TIMEOUT');
     }, this.#options.reconnectTimeoutMs);
@@ -290,40 +343,66 @@ export class GameRoom extends EventDispatcher {
     const connection = this.#connection;
     this.#timer = setTimeout(() => {
       if (this.#connection === connection) this.#connect(connection);
-    }, this.#delay);
+    }, this.#slice ? Math.min(this.#delay, Math.floor(this.#slice / 4)) : this.#delay);
     this.#delay = Math.min(2000, this.#delay * 2);
   }
 
   async #connect(connection) {
-    const getTicket = this.#getTicket;
+    const getTicket = this.#tickets?.[this.#ticketIndex];
+    const attempt = {};
+    connection.attempt = attempt;
+    const current = () => this.#connection === connection && connection.attempt === attempt;
+    // Time each stage separately. A sole provider has nowhere to fail over
+    // to, so only the original overall deadline may abort that request.
+    const watch = (count, session) => {
+      clearTimeout(this.#timer);
+      if (count === 1) return;
+      // A fast rejection frees its share for the remaining routes. Give
+      // the last one a longer attempt, still within the original deadline.
+      const stage = session ? 'ticket' : 'socket';
+      const left = Math.max(1, count - connection.failedRoutes[stage]);
+      const remaining = connection.expiresAt - Date.now();
+      const slice = left === 1 ? remaining : Math.min(this.#slice, remaining / left);
+      this.#timer = setTimeout(() => {
+        if (current()) this.#lost(session);
+      }, Math.max(1, Math.floor(slice * 3 / 4)));
+    };
     let ticket = this.#join.ticket;
     if (getTicket) {
       const request = new AbortController();
-      connection.request = request;
+      attempt.request = request;
+      watch(this.#tickets.length, true);
       try {
         ticket = await getTicket(request.signal);
       } catch (error) {
-        if (this.#connection !== connection) return;
-        if (error instanceof EgretError && error.code === 'INVALID_TICKET') this.#stop('INVALID_TICKET');
-        else this.#later();
+        if (!current()) return;
+        attempt.request = undefined;
+        if (this.#slice) {
+          if (error?.code === 'SESSION_CANCELLED') return this.#stop('SESSION_CANCELLED');
+          if (error?.code !== 'SESSION_UNAVAILABLE') return this.#stop('INVALID_TICKET');
+        } else if (error instanceof EgretError && error.code === 'INVALID_TICKET') {
+          return this.#stop('INVALID_TICKET');
+        }
+        this.#lost(true);
         return;
-      } finally {
-        connection.request = undefined;
       }
-      if (this.#connection !== connection) return;
+      if (!current()) return;
+      attempt.request = undefined;
       if (!text(ticket)) return this.#stop('INVALID_TICKET');
     }
     const frame = JSON.stringify({ ...this.#join, ticket });
     if (tooLarge(frame, MAX_OUTBOUND_BYTES)) return this.#stop('ROOM_FRAME_TOO_LARGE');
+    watch(this.#options.urls.length, false);
+    const url = this.#options.urls[this.#socketIndex];
     let socket;
     try {
-      socket = this.#options.createSocket(this.#options.url);
+      socket = this.#options.createSocket(url);
     } catch {
-      if (this.#connection === connection) this.#later();
+      if (current()) this.#lost();
       return;
     }
     // A custom transport can synchronously close the scene or replace this attempt.
-    if (this.#connection !== connection) {
+    if (!current()) {
       try { socket.close(); } catch { /* The cancelled attempt already has its rejection. */ }
       return;
     }
@@ -331,6 +410,12 @@ export class GameRoom extends EventDispatcher {
     socket.onopen = () => {
       if (this.#socket !== socket) return;
       socket.onopen = null;
+      if (this.#slice) {
+        const actual = socket.url;
+        if (actual !== undefined && (!text(actual) || canonicalUrl(actual) !== canonicalUrl(url))) {
+          return this.#stop('INVALID_SERVER_URL');
+        }
+      }
       try { socket.send(frame); } catch { if (this.#socket === socket) this.#lost(); }
     };
     socket.onmessage = event => {
@@ -343,14 +428,21 @@ export class GameRoom extends EventDispatcher {
       } else if (frame.type === 'view') this.#view(frame);
       else if (this.#state === 'ready') this.#receipt(frame);
     };
-    socket.onclose = socket.onerror = () => {
+    socket.onerror = () => {
       if (this.#socket === socket) this.#lost();
+    };
+    socket.onclose = event => {
+      if (this.#socket !== socket) return;
+      if (this.#slice && event?.code && ![1000, 1001, 1005, 1006, 1011, 1012, 1013, 1014].includes(event.code)) {
+        this.#stop('ROOM_CLOSED');
+      } else this.#lost();
     };
   }
 
   #view(frame) {
     const previous = this.#snapshot;
     if (frame.roomId !== this.#join.roomId || frame.game !== this.#join.game
+        || (this.#expectedSeat !== undefined && frame.seat !== this.#expectedSeat)
         || (previous && (frame.matchId !== previous.matchId || frame.seat !== previous.seat))) {
       return this.#stop('ROOM_INVALID_MESSAGE');
     }
@@ -399,7 +491,7 @@ export class GameRoom extends EventDispatcher {
     this.#connection = undefined;
     if (error) connection?.reject(error);
     else connection?.resolve();
-    return connection?.request;
+    return connection?.attempt?.request;
   }
 
   // A custom transport can throw on close. Finish settling the room before
@@ -414,12 +506,21 @@ export class GameRoom extends EventDispatcher {
     return { superseded: this.#state !== state || this.#connection !== connection, cleanup };
   }
 
-  #lost() {
+  #lost(session = false) {
     const { superseded, cleanup } = this.#detachForTransition();
     if (superseded || this.#state === 'disposed' || this.#state === 'paused') return;
+    clearTimeout(this.#timer);
+    const request = this.#connection?.attempt?.request;
+    if (this.#connection) this.#connection.attempt = undefined;
+    // A failed socket consumes no ticket-provider slot. Give a known
+    // working provider the same chance when exchanging a fresh ticket.
+    if (this.#connection) this.#connection.failedRoutes[session ? 'ticket' : 'socket']++;
+    if (session) this.#ticketIndex = (this.#ticketIndex + 1) % this.#tickets.length;
+    else this.#socketIndex = (this.#socketIndex + 1) % this.#options.urls.length;
     this.#cancelCommands('ROOM_DISCONNECTED');
     if (this.#connection) this.#later();
     else this.#begin(true).catch(() => {});
+    request?.abort();
     this.#report(cleanup);
   }
 
@@ -510,7 +611,13 @@ export class GameRoom extends EventDispatcher {
     if (this.#socket !== socket) throw new EgretError('ROOM_DISCONNECTED');
     checkOutbound(bytes);
     const pending = deferred();
-    const timer = setTimeout(() => this.#unresolved(id, 'ROOM_RECEIPT_TIMEOUT'), this.#options.commandTimeoutMs);
+    const timer = setTimeout(() => {
+      if (this.#pending.get(id)?.timer !== timer) return;
+      this.#unresolved(id, 'ROOM_RECEIPT_TIMEOUT');
+      // A half-open connection can silently drop receipts. Retain the
+      // original envelope for explicit retry, but retire this transport.
+      if (this.#slice && this.#socket === socket && this.#state === 'ready') this.#lost();
+    }, this.#options.commandTimeoutMs);
     this.#pending.set(id, { ...pending, timer, bytes });
     this.#unconfirmed.delete(id);
     try { socket.send(bytes); } catch { if (this.#socket === socket) this.#lost(); }
@@ -533,7 +640,7 @@ export class GameRoom extends EventDispatcher {
     if (this.#state === 'disposed') return;
     this.#state = 'disposed';
     this.#release();
-    this.#release = this.#join = this.#getTicket = undefined;
+    this.#release = this.#join = this.#tickets = undefined;
     this.#endConnection(new EgretError('ROOM_DISPOSED'))?.abort();
     this.#cancelCommands('ROOM_DISPOSED');
     this.#unconfirmed.clear();

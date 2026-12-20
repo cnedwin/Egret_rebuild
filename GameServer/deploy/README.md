@@ -68,7 +68,7 @@ These short tests exclude lobby admission, spectators, forwarding, public networ
 
 ## Local fleet
 
-Use EGS 0.7.0 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
+Use EGS 0.8.0 for this section. The 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
 
 Set two different random secrets privately before starting. `EGS_SECRET` needs at least 32 bytes. Use 32–4096 printable ASCII characters without spaces for `EGS_ADMIN_KEY`. Keep the same game secret, build and database across restarts. Omit `EGS_DATABASE_URL` only for disposable games. For persistent play supply a PostgreSQL URL whose only host is `127.0.0.1`. The application role needs permission to initialize its tables. The router and children share the host network namespace.
 
@@ -95,9 +95,168 @@ Point the trusted lobby at port 8787. Only proxy public game routes to players. 
 
 [Wing and Agent diagnostics](../wing/README.md) read the same summary with `EGS_FLEET_PORT` and the operator-supplied admin key. The optional `includeCapacity` field of `wing_egs_inspect` is read-only. The normal project inspection makes no network requests. Keep operator credentials out of project files, model input and logs.
 
+## Place rooms across hosts
+
+This is an opt-in source build of `egs fleet`. A deployment starts with one host and adds another by starting the same project on that machine. No peer list, client update or restart of the first host is required. Each host runs its own local scheduler and console. PostgreSQL coordinates placement. Only the room owner writes the game state.
+
+### Connect the first two machines
+
+1. Use a dedicated PostgreSQL database for one deployment. Back it up and allow EGS to create its two fleet tables and indexes. Set the same `EGS_DATABASE_URL` target, strong `EGS_SECRET`, game build, seed and layout on both machines. Use separate `EGS_ADMIN_KEY` values. A Fleet router uses one additional maintenance session in mesh mode. Keep the keys in service configuration.
+2. Establish a trusted, encrypted private network between all hosts and the database. Only open the peer port to these machines. The peer listener requires a specific private IPv4 address, or loopback for tests. Peers authenticate both ends with fresh challenges before sending tickets. The transport itself does not encrypt traffic. Keep the operator API and console on loopback. Terminate HTTPS and WSS at a trusted ingress.
+3. Run one line on each Linux host, replacing the example addresses with the machine's own tunnel address. Choose a unique stable host ID and size each local process limit independently.
+
+~~~sh
+# First host
+egs fleet --game buzzer --players 12 --host-id east --mesh 10.40.0.11:8791 --adaptive --max-nodes 2
+# Additional host
+egs fleet --game buzzer --players 12 --host-id west --mesh 10.40.0.12:8791 --adaptive --max-nodes 2
+~~~
+
+Use `--auto` or fixed local process counts when host sampling is unavailable. Start each machine with the same mesh-capable build. Run `egs capacity --json` locally. Confirm both entries in `mesh.hosts` and test an actual cross-host join before directing players to the new ingress. The console separates the last advertised host totals from live local process counts. A valid heartbeat proves registration, not network reachability. A second entry point for clients is optional. For ingress failover, configure client backup endpoints as described below or use a load balancer with health checks.
+
+### Placement and maintenance
+
+- Hosts advertise every second. After six seconds without renewal, the host stops receiving new placements. An existing lease still wins. The scheduler considers committed rooms, whole-room reservations, remaining capacity and queue pressure. The selected host checks local limits again. Different builds and secrets cannot share new placements.
+- A short database transaction serializes requests for the same room. The initial reservation lasts 12 seconds. Successful admission renews the hold to 60 seconds. A confirmed child exchanges the reservation for its normal lease atomically. A reservation generation prevents late confirmations. Reconnects route to the owner even when the host is full or draining. Each cross-host socket uses capacity at both routers. The game protocol is unchanged.
+- To stop placing new rooms, send an authorized `POST /v1/admin/host-drain` with `{"draining":true}` to that machine's loopback Fleet endpoint. The setting lasts for this run. Use `false` to reopen. Remove this ingress from new traffic and wait for active rooms, reservations, local connections and `mesh.routerConnections` to reach zero before stopping the host. A relay can still have connected players with no local rooms. Existing sessions and previously reserved rooms are allowed to continue.
+- On failure, retry with the same room and command IDs. Never open a replacement game on a timeout. An unreachable host or unavailable database can cause a temporary 503 or `ROOM_UNAVAILABLE`. Recovery requires the previous lease to expire, healthy capacity, the shared database and a reachable entry point. A surviving host restores committed state and receipts on reconnect. Live sockets cannot migrate after a crash.
+- When adopting this mode from a local fleet or changing to an incompatible build, drain the original deployment first. Keep its entry point available until rooms finish. Roll back the same way. In-memory match administration and the world service remain separate. For dedicated turn tables see below. No automatic machine provisioning, rebalancing of active games or capacity guarantee is implied.
+
+### Detect unreachable peers
+
+Each ingress authenticates the peer listener before admitting new rooms. An advertisement alone does not qualify a remote host. `mesh.hosts[].reachable` is local to the reporting ingress. An unsuccessful probe or four seconds without a fresh result removes a peer from new placements. A host must report successfully to PostgreSQL to acknowledge the probe. After two consecutive successes, `warming` allows at most one new placement from warming paths per registration interval. After five, normal scheduling resumes. Local room, process and pressure limits still apply.
+
+A live lease or a valid reservation takes priority even when a peer is unreachable. Expect a temporary refusal until the owner can be reached or its lease expires. A database interruption cannot authorize an independent replacement or a second writer. Clients must treat an unanswered command as unresolved and reuse the command ID. For maintenance, verify both directions from the two consoles and keep existing connections open while draining. During a rolling upgrade, older routers cannot answer these probes. Upgrade idle hosts first and check capacity before draining another one.
+
+For browser WebSocket failover pass the exact game page origin to each remote Fleet router, for example `--game-origin https://play.example.com`. This opt-in applies only to game WebSockets. HTTP is permitted only on loopback for local development. Keep the game page's connection policy and the HTTPS session proxy's origin allowlist in sync. Never enable cross-origin access to the administrator endpoints.
+
+### Reconnect through a backup ingress
+
+Use endpoints configured by your application for the same fleet and room authority. The authenticated backend supplies `login` for one seat. Omit both `fallbackUrls` lists to keep single-endpoint recovery.
+
+```js
+import { createGameClient, createGameTicketProvider } from '@egret/egs-client';
+
+const client = createGameClient({
+  url: 'wss://a.example.com/v1/socket',
+  fallbackUrls: ['wss://b.example.com/v1/socket'],
+  reconnectTimeoutMs: 10000,
+  commandTimeoutMs: 5000
+});
+const { roomId, game, seat, grant } = login;
+const getTicket = createGameTicketProvider({
+  roomId, game, seat, grant,
+  url: 'https://a.example.com/v1/session',
+  fallbackUrls: ['https://b.example.com/v1/session']
+});
+const room = await client.joinRoom({ roomId, game, getTicket });
+```
+
+- Configure the two lists independently. Each accepts up to seven distinct backups, in order. Only the configured HTTPS endpoints receive the grant. Only the configured WSS endpoints receive the seat ticket. Use lowercase hosts and the exact paths above, without credentials, queries or fragments. For local web tests, a socket list can instead consist entirely of loopback `ws://` URLs. Never populate either list from a room message. The built-in fetch exchange rejects redirects. Custom transports must disable redirects too.
+- Pass the provider directly to `joinRoom`. Each room remembers the last working endpoint for each stage. Transport failures and `ROOM_UNAVAILABLE` rotate sockets. A transient exchange failure rotates session endpoints. Custom providers can reject with code `SESSION_UNAVAILABLE` for a transient failure. Ticket requests and handshakes have separate timers under one overall deadline. A sole ticket provider can use the remaining budget. The built-in provider checks the assigned seat on the first view. Invalid credentials, unexpected room or match identity, seat changes and stale recovery views stop retries.
+- With backups, a missing command receipt triggers reconnection even if the socket stays open. Keep the error's `commandId`. Once the same room object returns to `ready`, explicitly call `room.retryCommand(commandId)` if the action is still needed. It resends the original bytes. Recovery never submits a second action automatically. Without backups, receipt expiry leaves the socket open. Use `room.pause()` and `room.resume()` for backgrounding, and `client.dispose()` when finished.
+
+For RSDK, pass WSS backups as the third argument of `createNativeGameTransport(network, url, fallbackUrls)`. Set HTTPS backups on `createNativeGameTicketProvider` and allow all configured origins in the packaged network policy.
+
+### Four-seat turn tables on a private mesh
+
+Use a dedicated database, signing secret and encrypted network. Keep the operator key unique per host. Start with a reviewed [event-driven rule](../docs/density.md), the same build, four required players and an approved stateless rules hash on every host. For example, on one host run
+
+```sh
+egs --project GAME fleet --game quest --players 4 --min-players 4 \
+  --mesh 10.0.0.11:8800 --host-id east --rule-workers 2 \
+  --stateless-rules-sha256 "$APPROVED_RULES_HASH" --turn-tables 8 --turn-memory-mib 16
+```
+
+Change host ID and private address on the second machine. The example reserves up to four tables per process, with four players each and 64 overlapping socket slots. The 4 MiB per table is a planning credit. It does not cap RSS. Do not mix this pool with ordinary Fleet, another build or a memory-only table server. Drain old games first. Changing the build does not migrate active tables.
+
+- Authenticate every request to the local router with its own operator key. POST `/v1/admin/matches/open` with a logical `roomId` and unique `requestId`. Keep the returned `generation`. This creates a durable record only. It does not reserve capacity. Ask for `grant` with the logical ID, generation and seat p1–p4. Supply **the returned wire roomId** (the generation or `playRoomId`), grant and seat to the player. Do not use the logical ID on the socket. No spectator grant or legacy allocation endpoint is available here.
+- Exchange the grant at `/v1/session`. Retry temporary unavailability with the same generation. Use the [referee actions](../docs/referee.md) at `/v1/admin/matches/referee` with logical ID and generation. The router can forward once to the active owner. Restore a lost actor by reconnecting a seat before retrying the identical ruling. A read never starts a game. Private projections and committed ruling receipts survive takeover.
+- Use `status` with the logical ID and generation for sequence and budgets. Prefer an exact string `expectedSeq` for `close` or `rotate`, with reason `settled` or `dissolved`. Rotation also requires a fresh request ID. Retry an ambiguous operation unchanged. A later open needs the previous closed generation in `previousGeneration`. Closing invalidates the lease and booking. Disconnected players alone do not close a match. Settlement, retention and archival are operator responsibilities. Include the generation records and event history in database backups.
+- In GameServer, point `EGS_TEST_DATABASE_URL` at disposable loopback PostgreSQL and `EGS_BIN` at the matching binary. Run `node --test tests/fleet-tables.test.mjs`. Two local routers, two tables and five simultaneous players exercised cross-entry joins, conflict handling, private views, owner loss, duplicate receipts, rotation, stale grants and return to zero active rooms. This is a functional check. Multi-machine throughput remains unmeasured.
+
+### Install a verified Linux Fleet host
+
+Build once per target architecture on a trusted Linux x64 or arm64 builder. Supply the reviewed Linux EGS binary, Node 26.7.0 binary and the output of `egs build`. The kit contains the pinned runtime and project files from the manifest. It does not fetch packages on the server. Retain applicable licenses and notices when redistributing binaries. PostgreSQL, its backups, private networking, public TLS and a reverse proxy remain separate.
+
+```sh
+node deploy/linux-kit.mjs pack --binary "$EGS" --node "$NODE" --project "$BUILD" --out ./kit
+```
+
+Send the printed inventory digest separately over an authenticated channel. Transfer the directory preserving modes into a new private path on the host. Run as the intended unprivileged service user. Before executing any bundled code, use a clean shell and trusted system tools in the kit directory. Keep it private and unchanged.
+
+```sh
+set -eu
+export PATH=/usr/bin:/bin
+test ! -L bin && test ! -L inventory.json || exit 1
+test "$(sha256sum < inventory.json | cut -d' ' -f1)" = "$digest"
+for f in bin/node linux-kit.mjs; do
+  test -f "$f" && test ! -L "$f" || exit 1
+  want=$(jq -er --arg f "$f" '.files[$f]' inventory.json)
+  test "$(sha256sum < "$f" | cut -d' ' -f1)" = "$want"
+done
+env -i PATH="$PATH" ./bin/node linux-kit.mjs verify --dir . --digest "$digest"
+```
+
+Use a new absolute directory with simple names and a trusted parent. Provide the first host's JSON on stdin from a private file outside the game and release tree. Specify `hostId`, private `meshAddress` such as `10.0.0.11:8800` and `databaseUrl`. Optional keys are `port` (loopback, 8787), `mode` (`adaptive`, `auto` or `fixed`), `maxNodes` (4 by default, at most 16) and `profile` with `gameOrigin`, `ruleWorkers`, `turnTables`, `turnMemoryMiB` and `statelessRulesSha256` as needed. Review the game manifest and pin separately. Keep rule approval fixed across a rolling upgrade. A new pin requires a fresh deployment after drain.
+
+```sh
+root=/srv/egs/east
+./bin/node linux-host.mjs init "$root" "$digest" < "$PRIVATE_CONFIG"
+host() { action="$1"; shift; "$root/current/bin/node" "$root/current/linux-host.mjs" "$action" "$root" "$@"; }
+host doctor
+mkdir -p "$HOME/.config/systemd/user"
+host unit > "$HOME/.config/systemd/user/egs.service"
+systemctl --user daemon-reload
+systemctl --user enable --now egs
+host status
+```
+
+For a foreground run use `host start` instead of systemd. Enable user services at boot through the machine administrator. Runtime administration needs Linux procfs and util-linux flock. Protect the private state directory, including `host.json` (local admin key) and `cluster.json` (shared database and signing credentials). Never serve this directory as game assets.
+
+For another trusted private host, install the **same verified kit**. Preconfigure a restricted SSH account and pinned host key for the source. Run the first line on the source and transfer the JSON privately to the joining host. Run the second there within 120 seconds. Use an owner-only temporary file and remove it after use. The invitation is single-use, even if the connection drops after redemption. The receiving host gets its own admin key and the shared cluster credentials. Only enroll servers trusted with those credentials. Expiry does not revoke an enrolled machine.
+
+```sh
+(umask 077; host invite west 10.0.0.12:8800 > "$PRIVATE_INVITE")
+./bin/node linux-host.mjs join /srv/egs/west "$digest" egs@east /srv/egs/east < "$PRIVATE_INVITE"
+```
+
+Start the new host and check both directions. For maintenance remove the public ingress, run `host drain`, wait for leases, reservations and relay sockets to clear, then stop the service. In the new verified kit run `./bin/node linux-host.mjs upgrade "$root" "$digest"`. The service lock prevents a live switch. Run `host doctor`, restart and verify before directing traffic back. Use `host resume` to cancel drain before stopping. A trusted external kit can run `rollback "$root"` in place of upgrade to select the previous tree, or reapply the same digest to repair corrupted files. Preserve quarantined copies for investigation. Rollback never restores a database.
+
+On WSL2 x64 with disposable PostgreSQL 16.16 the local host tests exercised install, start, drain, resume, refusal of a live switch, repair and rollback. Run `node --test --test-concurrency=1 tests/linux-*.test.mjs` as a non-root user with `EGS_BIN` and a disposable loopback `EGS_TEST_DATABASE_URL`. SSH transport tests use a substitute. Cross-machine enrollment, actual boot at startup and arm64 need separate verification.
+
+### Read the cluster panel and maintain one host
+
+The console shows the hosts in the local router's placement group. It never needs a remote admin key. Use one console as the notification source for the group to avoid duplicate cluster mail. Open each host's own console for local settings, local event history and maintenance.
+
+- **Read the right count.** Seats are occupied player slots, not unique accounts. An ingress can relay a game connection to another host. Do not add the two socket columns. A lease can already exist before the next room count arrives. PostgreSQL counts current leases and unconsumed bookings together in one snapshot. They can overlap process counters. Never add them to active rooms or subtract bookings again from the net estimate.
+- **Check the sample.** Each host shows its EGS version, a short build identifier and the age of its heartbeat. Missing or expired measurements are unknown. An older router can still provide a read-only overview. A partial host list is marked explicitly and cannot justify scaling out.
+- **Grow deliberately.** Check process limits, queue growth, health, available routes and outstanding reservations first. A persistent lack of openings with healthy hosts unable to grow can trigger an add-host recommendation. The estimate is for the current game and roster. The existing mail switch covers both local and cluster events, which are tracked separately. No host is purchased or enrolled by an alert.
+- **Maintain one machine.** Confirm the host ID in the drain dialog. The console sends the current revision to the local router only. A stale revision requires a refresh. Drain stops new placements and leaves live matches and rejoining players on the original route. Remove new ingress traffic and verify local rooms, leases, reservations, bookings and both socket counts before stopping. Check `host status` from the Linux kit. A missing count or an old sample cannot establish safe shutdown. Resume here to accept new rooms again. Drain state is process-local, so keep the ingress closed during restarts until both directions have been checked.
+
+For a source upgrade, use matching versions of the router, console and Linux kit. The first router adds nullable measurements to the Fleet registry and attempts a concurrent ownership index on the room table. If the optional index is unavailable, inspect the deployment log and the cost of the lease query. Counts still come from the database. The host list prioritizes this process and live hosts, returns up to 256 rows and sets `mesh.truncated` for an incomplete result. Process and resource samples expire independently after six seconds. Automatic add-host advice needs current host resource samples, so fixed deployments without sampling should use manual planning.
+
+When routers first start against the same database, four-seat setup waits for the ownership index builder to release its lock before creating the foreign key. Each wait releases both the transaction and the maintenance connection. Table setup has a 95-second deadline. A router that times out does not admit tables. Check PostgreSQL locks and index status before restarting that router.
+
+The Windows Edge 159 check used PostgreSQL, two loopback Fleet routers, two rooms and four occupied seats. During a local drain the number of eligible hosts changed from two to one, with both games still present. The check also covered cancel, resume, process scaling, Chinese and English layouts, a 390 CSS pixel viewport and sign-out. Mail tests use a substitute. The run does not establish production capacity or email delivery.
+
+The takeover audit compares two read-only PostgreSQL snapshots, one immediately after process exit and one after lease expiry before reconnecting. A commit already in flight can become visible between them. Both log prefixes must survive unchanged, all subsequent records must belong to the recovered writer and every event after the first snapshot must still replay. Run `EGS_PG_AUDIT=1 node --test --test-name-pattern='takeover audit|20 Hz dribble' tests/cluster.test.mjs` on Linux with `psql` and the disposable database below.
+
+### Reproduce the functional checks
+
+From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0. Set `EGS_BROWSER` to the Chromium executable for browser failover. The process pause test runs on Linux only.
+
+~~~sh
+cargo test --locked -- --include-ignored mesh_ drain_requires aggregate_requires heartbeat_does summary_prioritizes process_limit_requires
+node --test --test-name-pattern='mesh |fleet routes a room as a unit' tests/fleet.test.mjs
+node --test tests/console.test.mjs tests/mesh-monitor.test.mjs
+~~~
+
+The fixture uses separate loopback listeners, distinct admin keys, real game processes and PostgreSQL. It exercises simultaneous admission, reconnect, drain, owner loss, receipt replay and incompatible hosts. It does not measure physical network failover, sustained capacity or the latency of a production database.
+
 ## Operator console
 
-The console and `--adaptive` below require this source revision. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.
+The console and `--adaptive` below require EGS 0.8.0. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.
 
 Build as above and run the two commands in separate trusted terminals at the repository root. Use Linux with visible cgroup v2 for the first command. Replace `--adaptive` with `--auto` or omit it for a manual fleet on other systems.
 
@@ -124,7 +283,7 @@ node --test --test-concurrency=1 --test-name-pattern='operator |console |sustain
 
 ## Rehearse two waves of 100 rooms
 
-Use the 0.7.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
+Use the 0.8.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
 
 ```sh
 cargo build --manifest-path GameServer/Cargo.toml --locked --release --features model-http --bin egs --example lobby

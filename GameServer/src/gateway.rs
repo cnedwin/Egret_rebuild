@@ -633,6 +633,8 @@ pub(crate) async fn relay(
     relay_checked(ws, target, join, forwarded, None, None).await
 }
 
+type PeerSocket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 async fn relay_checked(
     ws: &mut WebSocket,
     target: &str,
@@ -649,7 +651,7 @@ async fn relay_checked(
     let limits = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
         .max_message_size(Some(crate::wire::VIEW_LIMIT))
         .max_frame_size(Some(crate::wire::VIEW_LIMIT));
-    let (mut peer, response) = timeout(
+    let (peer, response) = timeout(
         DEADLINE,
         // Relay commands immediately, even when a previous frame is still unacknowledged.
         tokio_tungstenite::connect_async_with_config(req, Some(limits), true),
@@ -664,6 +666,10 @@ async fn relay_checked(
             "Local node changed"
         );
     }
+    relay_stream(ws, peer, join).await
+}
+
+async fn relay_stream(ws: &mut WebSocket, mut peer: PeerSocket, join: String) -> Result<()> {
     timeout(DEADLINE, peer.send(Peer::Text(join.into()))).await??;
     loop {
         tokio::select! {
@@ -768,12 +774,15 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         !args.match_timings || (!dev && settings.game == "quest"),
         "--match-timings requires a Quest serve host"
     );
+    let mesh_child = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1")
+        && std::env::var("EGS_MESH_CHILD").as_deref() == Ok("1");
     let rule_workers = if let Some(pin) = &args.stateless_rules_sha256 {
         ensure!(
             !dev && !args.discover
                 && args.peer.is_empty()
-                && std::env::var_os("EGS_DATABASE_URL").is_none(),
-            "--stateless-rules-sha256 requires standalone serve"
+                && (std::env::var_os("EGS_DATABASE_URL").is_none()
+                    || (mesh_child && args.turn_tables.is_some())),
+            "--stateless-rules-sha256 requires standalone serve or a managed mesh table"
         );
         rules.configure_stateless_workers(args.rule_workers, pin)?
     } else {
@@ -832,11 +841,14 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         );
         Some(key)
     };
+    let managed = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1");
     let database = match std::env::var("EGS_DATABASE_URL") {
         Ok(url) => Some(
-            Cluster::connect(
+            Cluster::connect_profile(
                 &url,
                 &format!("{}@{:032x}", args.node_id, rand::random::<u128>()),
+                mesh_child,
+                tables.map(|_| secret.as_str()),
             )
             .await?,
         ),
@@ -875,7 +887,6 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         recordings: args.record_dir,
         actors: Mutex::default(),
     });
-    let managed = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1");
     let (parent, disconnected) = tokio::sync::oneshot::channel();
     if managed {
         ensure!(

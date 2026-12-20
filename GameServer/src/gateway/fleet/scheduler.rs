@@ -45,13 +45,16 @@ fn ratio(a: usize, b: usize) -> usize {
     a.saturating_mul(1000) / b.max(1)
 }
 impl Pool {
-    fn automatic(&self) -> bool {
+    pub(super) fn automatic(&self) -> bool {
         self.options.auto || self.guard.as_ref().is_some_and(|g| g.policy.automatic)
     }
-    fn may_grow(&self) -> bool {
+    pub(super) fn may_grow(&self) -> bool {
         self.guard.as_ref().is_none_or(guard::Guard::may_grow)
     }
     fn seats(&self) -> usize {
+        if self.options.tables.is_some() {
+            return 4;
+        }
         self.nodes
             .first()
             .and_then(|n| n.sample["room"]["playerCount"].as_u64())
@@ -59,7 +62,7 @@ impl Pool {
             + 1
     }
     fn usage(&self, n: &Node) -> Usage {
-        let limit = self.options.rooms_per_node as usize;
+        let limit = self.options.room_limit();
         let mut used = Usage::default();
         let mut future = 0;
         for r in self.routes.values().filter(|r| r.node == n.process.id) {
@@ -79,9 +82,10 @@ impl Pool {
         } else {
             0
         };
-        used.pressure = ratio(used.rooms, limit).max(ratio(used.sockets, capacity::SOCKET_LIMIT));
+        used.pressure =
+            ratio(used.rooms, limit).max(ratio(used.sockets, self.options.socket_limit()));
         if n.ready && !n.draining() {
-            used.headroom = capacity::SOCKET_LIMIT.saturating_sub(used.sockets);
+            used.headroom = self.options.socket_limit().saturating_sub(used.sockets);
             used.available = limit.saturating_sub(used.rooms);
         }
         used
@@ -125,7 +129,11 @@ impl Pool {
         id: &str,
         seats: Option<usize>,
     ) -> Result<Option<Arc<Process>>, StatusCode> {
-        let seats = seats.unwrap_or_else(|| self.seats());
+        let seats = if self.options.tables.is_some() {
+            4
+        } else {
+            seats.unwrap_or_else(|| self.seats())
+        };
         if let Some(node) = self.lookup(id) {
             let r = self.routes.get_mut(id).unwrap();
             if r.inflight == 0 {
@@ -154,7 +162,9 @@ impl Pool {
         let layout = previous.and_then(|r| r.layout);
         let confirmed = previous.is_some_and(|r| r.confirmed);
         let touched = previous.map_or_else(Instant::now, |r| r.touched);
-        let seats = layout.map_or(seats, |l| usize::from(l.player_count) + 1);
+        let seats = layout.map_or(seats, |l| {
+            usize::from(l.player_count) + usize::from(self.options.tables.is_none())
+        });
         let Some(p) = self.choose(seats) else {
             return Ok(None);
         };
@@ -193,14 +203,19 @@ impl Pool {
                 route.reserved_at = route.touched;
                 route.layout = layout;
                 if let Some(l) = layout {
-                    route.seats = usize::from(l.player_count) + 1;
+                    route.seats =
+                        usize::from(l.player_count) + usize::from(self.options.tables.is_none());
                 }
             }
             if route.inflight == 0 && !success {
                 if !route.confirmed {
                     self.routes.remove(id);
-                } else if route.touched.elapsed() > HOLD {
-                    route.pending = false;
+                } else {
+                    // A rejected renewal cannot extend a previous hold.
+                    route.reserved_at = route.touched;
+                    if route.touched.elapsed() > HOLD {
+                        route.pending = false;
+                    }
                 }
             }
         }
@@ -237,7 +252,9 @@ impl Pool {
             }
         }
         self.routes.retain(|_, r| {
-            !r.node.is_empty() || r.touched.elapsed() < Duration::from_secs(LOGIN_SECONDS)
+            !r.node.is_empty()
+                || (self.options.tables.is_none()
+                    && r.touched.elapsed() < Duration::from_secs(LOGIN_SECONDS))
         });
         let mut drains = Vec::new();
         for i in 0..self.nodes.len() {
@@ -256,9 +273,13 @@ impl Pool {
                 if r.reserved_at.elapsed() > HOLD {
                     r.inflight = 0;
                 }
+                // A durable generation authenticates against its record, not
+                // an hour of cached layouts for every previously closed game.
                 r.active
+                    || r.pending
                     || r.inflight > 0
-                    || r.touched.elapsed() < Duration::from_secs(LOGIN_SECONDS)
+                    || (self.options.tables.is_none()
+                        && r.touched.elapsed() < Duration::from_secs(LOGIN_SECONDS))
             });
             if n.retiring
                 && !self
@@ -399,7 +420,7 @@ impl Pool {
         for n in &self.nodes {
             let u = self.usage(n);
             let mut sample = n.sample.clone();
-            sample["roomLimit"] = json!(self.options.rooms_per_node);
+            sample["roomLimit"] = json!(self.options.room_limit());
             sample["availableRooms"] = json!(u.available);
             sample["availableConnections"] = json!(u.headroom);
             sample["reservedRooms"] = json!(u.pending);
@@ -703,6 +724,58 @@ mod tests {
                 .record(&self.b, round, answer("b", 0, draining))
                 .context("Node removed")?
         }
+    }
+
+    #[tokio::test]
+    async fn mesh_short_match_releases_last_slot_without_erasing_a_renewal() -> Result<()> {
+        let mut race = Race::new()?;
+        race.sample(false);
+        let pool = &mut race.pool;
+        Arc::get_mut(&mut pool.options)
+            .context("owned options")?
+            .rooms_per_node = 1;
+        let node = pool
+            .try_reserve("short", Some(3))
+            .expect("reserve")
+            .context("slot")?;
+        pool.settle("short", &node, true, None);
+        let old = pool.unsettled_holds();
+        assert!(pool.choose(3).is_none());
+        pool.try_reserve("short", None)
+            .expect("renew")
+            .context("slot")?;
+        pool.clear_vacant(&old, vec!["short".into()]);
+        assert!(pool.choose(3).is_none());
+        pool.settle("short", &node, true, None);
+        pool.routes.get_mut("short").unwrap().touched += Duration::from_micros(1);
+        pool.clear_vacant(&old, vec!["short".into()]);
+        assert!(pool.choose(3).is_none());
+        let current = pool.unsettled_holds();
+        pool.clear_vacant(&current, vec!["short".into()]);
+        assert_eq!(pool.choose(3).context("released")?.id, node.id);
+        assert!(pool.routes["short"].confirmed);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn mesh_rejected_renewal_keeps_only_the_original_hold() -> Result<()> {
+        let mut race = Race::new()?;
+        race.sample(false);
+        let pool = &mut race.pool;
+        let node = pool
+            .try_reserve("renew", Some(3))
+            .expect("initial admission")
+            .context("reserve")?;
+        pool.settle("renew", &node, true, None);
+        let original = Instant::now() - Duration::from_secs(58);
+        pool.routes.get_mut("renew").unwrap().touched = original;
+        pool.try_reserve("renew", None)
+            .expect("renewal")
+            .context("renew")?;
+        pool.settle("renew", &node, false, None);
+        assert_eq!(pool.routes["renew"].reserved_at, original);
+        assert!(pool.routes["renew"].pending);
+        Ok(())
     }
 
     #[tokio::test]

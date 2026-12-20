@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/deploy/linux-kit.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/linux-host.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/linux-join.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/linux-host.test.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/linux-kit.test.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/linux-join.test.mjs",
+      "originRole": "First-party Egret Game Server Linux deployment kit and lifecycle regressions. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

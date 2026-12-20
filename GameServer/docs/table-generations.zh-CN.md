@@ -1,5 +1,7 @@
 # 固定房号连续开局
 
+本文说明单机模式。使用 PostgreSQL 与 Fleet 的四席回合桌请按[专用集群部署](../deploy/README.zh-CN.md)操作，区分业务房号和连接房号。
+
 [English](table-generations.md)
 
 游戏服务端用固定的 `roomId` 管理一张桌，预订记录保存本局 `generation`。这个值也是客户端连接中的 `matchId`。成员、结算、准入和持久存储由游戏服务端负责。管理接口只允许服务端调用。

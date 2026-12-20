@@ -7,6 +7,8 @@ type SocketListener<T = object> = { handle(event: T): void }['handle'];
 /** A fresh, unopened WebSocket-compatible transport. The client owns its event slots and lifetime. */
 export interface GameSocket {
   readonly bufferedAmount: number;
+  /** Actual socket URL when exposed by the transport. Redirects must be disabled. */
+  readonly url?: string;
   onopen: SocketListener | null;
   onmessage: SocketListener<{ readonly data: unknown }> | null;
   onerror: SocketListener | null;
@@ -17,17 +19,23 @@ export interface GameSocket {
 
 export interface GameClientOptions {
   readonly url: string;
+  /** Up to seven additional trusted WSS /v1/socket URLs, tried in order on transient failure. */
+  readonly fallbackUrls?: readonly string[];
+  /** Open only the requested URL, without following redirects. */
   readonly createSocket?: (url: string) => GameSocket;
-  /** Receipt deadline per attempt. Defaults to 5000 ms. */
+  /** Receipt deadline per attempt. With fallback URLs, expiry also reconnects without replaying the command. Defaults to 5000 ms. */
   readonly commandTimeoutMs?: number;
-  /** Overall budget for joining or restoring a connection. Defaults to 10000 ms. */
+  /** Total budget across all ticket requests, handshakes and backoffs. Defaults to 10000 ms. */
   readonly reconnectTimeoutMs?: number;
 }
 
 type TicketSignal = typeof globalThis extends { AbortController: new () => { readonly signal: infer S } }
   ? S : CancellationSignal;
 
-/** Called once per connection attempt, within the overall reconnect deadline. */
+/**
+ * Called once per attempt within the overall deadline. With fallbacks enabled,
+ * a custom provider may reject with code SESSION_UNAVAILABLE to retry.
+ */
 export type GameTicketProvider = (signal: TicketSignal) => Promise<string>;
 
 interface RoomIdentity {
@@ -38,6 +46,8 @@ interface RoomIdentity {
 export interface GameTicketOptions extends RoomIdentity {
   /** Trusted HTTPS endpoint ending in /v1/session. */
   readonly url: string;
+  /** Additional trusted HTTPS /v1/session URLs for joinRoom. Independent of the socket list. */
+  readonly fallbackUrls?: readonly string[];
   /** The server assigns one playable seat within the selected template or a read-only spectator role. */
   readonly seat: `p${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16}` | 'spectator';
   /** Single-seat credential supplied by the authenticated business backend. */

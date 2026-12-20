@@ -44,7 +44,7 @@ Windows x64，Core Ultra 9 275HX，64 GB，回环网络，release 构建，内�
 
 ## 启用受管回合制桌
 
-此配置适用于状态较小、由外部裁判驱动的 Quest 回合制游戏。普通节点沿用既有规则隔离、模拟时钟和配额。实时动作、需要观众的游戏、PostgreSQL、Fleet 及依赖周期推进的规则请继续使用原配置。四个必选席位各用一条连接，后台裁判通过 HTTP 裁决，不占玩家席位。
+此配置适用于状态较小、由外部裁判驱动的 Quest 回合制游戏。普通节点沿用既有规则隔离、模拟时钟和配额。实时动作、需要观众的游戏及依赖周期推进的规则请继续使用原配置。PostgreSQL 与 Fleet 接入见[专用集群部署](../deploy/README.zh-CN.md)。四个必选席位各用一条连接，后台裁判通过 HTTP 裁决，不占玩家席位。
 
 1. 按[无状态规则](stateless-rules.zh-CN.md)说明审查规则快照与执行器，在项目外保管审核通过的指纹，分别设置服务密钥和管理密钥。在 game.json 里将 `config.playerCount` 和 `config.minPlayers` 设为 4，`config.teamCount` 设为 0，`config.turnScheduleV1` 设为 `"events"`。初始状态须包含 `refereeV1` 投影。此模式拒绝 `turnActionV1` 及模型适配器。
 2. 启动独立的内存节点。按需开启最后一项测量选项。

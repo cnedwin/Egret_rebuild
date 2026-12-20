@@ -41,10 +41,15 @@ pub(super) async fn rpc(
             .body(Body::from(data.unwrap_or_default()))?;
         let response = tx.send_request(request).await?;
         let status = response.status();
-        if !status.is_success() {
+        // Referee conflicts and refusals include the authoritative sequence.
+        // Other RPCs retain their original status-only failure contract.
+        if !status.is_success() && path != tables::REFEREE {
             return Ok((status, Value::Null));
         }
-        let bytes = to_bytes(Body::new(response.into_body()), 65536).await?;
+        let bytes = to_bytes(Body::new(response.into_body()), crate::wire::VIEW_LIMIT).await?;
+        if bytes.is_empty() && !status.is_success() {
+            return Ok((status, Value::Null));
+        }
         Ok((status, serde_json::from_slice(&bytes)?))
     })
     .await?
@@ -107,7 +112,10 @@ pub(super) struct Node {
 }
 impl Node {
     pub async fn spawn(root: &Path, opt: &Options) -> Result<Self> {
-        let id = format!("egs-{:032x}", rand::random::<u128>());
+        let id = match &opt.incarnation {
+            Some(boot) => format!("{boot}-{:016x}", rand::random::<u64>()),
+            None => format!("egs-{:032x}", rand::random::<u128>()),
+        };
         let key = format!(
             "{:032x}{:032x}",
             rand::random::<u128>(),
@@ -140,12 +148,23 @@ impl Node {
         if let Some(n) = opt.rule_workers {
             cmd.arg("--rule-workers").arg(n.to_string());
         }
-        if std::env::var_os("EGS_DATABASE_URL").is_some() {
+        if let Some(count) = opt.turn_tables {
+            let pin = opt
+                .stateless_rules_sha256
+                .as_deref()
+                .context("--turn-tables requires --stateless-rules-sha256")?;
+            cmd.arg("--turn-tables").arg(count.to_string());
+            if let Some(mib) = opt.turn_memory_mib {
+                cmd.arg("--turn-memory-mib").arg(mib.to_string());
+            }
+            cmd.arg("--stateless-rules-sha256").arg(pin);
+        } else if opt.mesh.is_none() && std::env::var_os("EGS_DATABASE_URL").is_some() {
             cmd.arg("--discover");
         }
         let mut child = cmd
             .env("EGS_ADMIN_KEY", &key)
             .env("EGS_MANAGED_CHILD", "1")
+            .env("EGS_MESH_CHILD", if opt.mesh.is_some() { "1" } else { "0" })
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -172,6 +191,10 @@ impl Node {
             sampled: 0,
         };
         node.update().await?;
+        ensure!(
+            node.sample["turnTables"].is_object() == opt.turn_tables.is_some(),
+            "Unexpected child table profile"
+        );
         Ok(node)
     }
     pub async fn update(&mut self) -> Result<()> {

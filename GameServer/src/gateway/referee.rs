@@ -4,18 +4,21 @@ use super::*;
 use crate::room::referee::{Action, Call, Reply};
 use tokio::sync::oneshot;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RequestBody {
-    room_id: String,
-    generation: String,
+pub(super) struct RequestBody {
+    pub(super) room_id: String,
+    pub(super) generation: String,
     action: Action,
 }
 
-fn parse(bytes: &[u8]) -> Result<RequestBody, StatusCode> {
+pub(super) fn parse(bytes: &[u8]) -> Result<RequestBody, StatusCode> {
     let body: RequestBody = serde_json::from_slice(bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     if !valid_id(&body.room_id) || !valid_id(&body.generation) || !body.action.valid() {
         return Err(StatusCode::BAD_REQUEST);
+    }
+    if bytes.len() > 1024 && !matches!(&body.action, Action::Publish { .. }) {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
     Ok(body)
 }
@@ -28,7 +31,9 @@ pub(super) async fn handle(
     if request.uri().query().is_some() {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let bytes = timeout(DEADLINE, to_bytes(request.into_body(), CAP))
+    let managed = app.managed && app.hub.turn_tables.is_some() && app.hub.database.is_some();
+    let limit = CAP;
+    let bytes = timeout(DEADLINE, to_bytes(request.into_body(), limit))
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
@@ -38,18 +43,40 @@ pub(super) async fn handle(
         generation,
         action,
     } = parse(&bytes)?;
-    if bytes.len() > 1024 && !matches!(&action, Action::Publish { .. }) {
-        return Err(StatusCode::PAYLOAD_TOO_LARGE);
-    }
-    if app.hub.database.is_some() || app.hub.settings.game != "quest" {
+    if app.hub.settings.game != "quest" {
         return Err(StatusCode::CONFLICT);
     }
     // No lookup through Hub::enter. Even a read must never open or revive a room.
-    let inbox = super::matches::live(&app, &id, &generation).await?;
+    let inbox = if let Some(db) = &app.hub.database {
+        if !managed {
+            return Err(StatusCode::CONFLICT);
+        }
+        let busy = StatusCode::SERVICE_UNAVAILABLE;
+        let (code, _) = db
+            .table_admin(
+                &app.hub.settings.id(),
+                "locate",
+                &json!({"roomId":id,"generation":generation}),
+            )
+            .await
+            .map_err(|_| busy)?;
+        if code != 200 {
+            return Err(StatusCode::CONFLICT);
+        }
+        // A local inbox can outlive a lease during handover. Never read its
+        // projections or answer retries on behalf of the next owner.
+        let owner = db.owner(&generation).await.map_err(|_| busy)?;
+        if !owner.as_deref().is_some_and(|name| db.owns_lease(name)) {
+            return Err(busy);
+        }
+        app.hub.table_inbox(&generation).await.ok_or(busy)?
+    } else {
+        super::matches::live(&app, &id, &generation).await?
+    };
     let (reply, rx) = oneshot::channel();
     let call = Call {
         arrival: arrival.map(crate::timings::Arrival::ready),
-        room_id: id,
+        room_id: if managed { generation.clone() } else { id },
         generation,
         action,
         reply,

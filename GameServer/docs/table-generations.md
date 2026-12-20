@@ -1,5 +1,7 @@
 # One table, successive matches
 
+This guide covers standalone hosts. For four-seat tables with PostgreSQL and Fleet, follow the [dedicated mesh procedure](../deploy/README.md). The wire ID differs from the business ID.
+
 [简体中文](table-generations.zh-CN.md)
 
 Use a stable server-side `roomId` for a fixed table. Keep the assigned `generation` with the current booking. It is also the socket's `matchId`. The game service owns members, settlement, admission policy and durable storage. Only the game service may call the admin endpoints.

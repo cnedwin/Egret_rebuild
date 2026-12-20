@@ -1,5 +1,7 @@
 # 托管 Quest 的业务裁判
 
+本文说明单机模式。使用 PostgreSQL 与 Fleet 的四席回合桌请按[专用集群部署](../deploy/README.zh-CN.md)操作，区分业务房号和连接房号。
+
 [English](referee.md) · [潮灯规则](../examples/referee/quest.ts) · [四人配置](../examples/referee/game.json)
 
 适用于单机内存 `serve`。先显式开房并让座位接入，再调用裁判。网关按房间和代次查找已存在的房间实例，裁判不能创建、恢复或切换房间。数据库、Fleet 转发、普通 Quest 规则和 `turnActionV1` 均不适用。

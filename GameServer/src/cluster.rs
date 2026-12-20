@@ -11,8 +11,10 @@ use tokio::{
 use tokio_postgres::{Client, Config, IsolationLevel, NoTls, Transaction};
 
 pub mod discovery;
+pub mod fleet;
 mod keeper;
 mod receipts;
+pub mod tables;
 
 type Outcome<'a> = (Option<&'a str>, Option<(&'a str, &'a Value)>);
 
@@ -79,10 +81,13 @@ pub struct Allocation {
 }
 
 // Shared with the node's lease keeper.
+#[derive(Clone)]
 pub struct Cluster(Arc<Inner>);
 
 pub struct Inner {
     node: String,
+    mesh_child: bool,
+    table_pool: Option<String>,
     config: Config,
     pools: [Sessions; 3],
     leases: keeper::Registry,
@@ -97,12 +102,36 @@ impl std::ops::Deref for Cluster {
 
 impl Cluster {
     pub async fn connect(url: &str, node: &str) -> Result<Self> {
+        Self::connect_child(url, node, false).await
+    }
+    pub(crate) async fn connect_child(url: &str, node: &str, mesh_child: bool) -> Result<Self> {
+        Self::connect_profile(url, node, mesh_child, None).await
+    }
+
+    pub(crate) async fn connect_profile(
+        url: &str,
+        node: &str,
+        mesh_child: bool,
+        table_secret: Option<&str>,
+    ) -> Result<Self> {
         ensure!(!node.is_empty(), "missing node ID");
         let mut config: Config = url.parse()?;
         config.connect_timeout(IO_LIMIT);
         install_schema(&config).await?;
         Ok(Self(Arc::new(Inner {
             node: node.into(),
+            mesh_child,
+            // Only a domain-separated pool identifier goes to PostgreSQL.
+            table_pool: table_secret.map(|key| {
+                use sha2::{Digest, Sha256};
+                format!(
+                    "{:x}",
+                    Sha256::new()
+                        .chain_update(b"egs/turn-tables/v1/")
+                        .chain_update(key.as_bytes())
+                        .finalize()
+                )
+            }),
             config,
             pools: SESSIONS.map(|count| Sessions {
                 idle: Mutex::new(Vec::new()),
@@ -288,6 +317,10 @@ impl Cluster {
     pub async fn claim(&self, room: &str, build: &str) -> Result<Option<Lease>> {
         self.run(Lane::Rooms, async |client| {
             let tx = Self::admission(client).await?;
+            if self.mesh_child {
+                fleet::lock_booking(&tx,room).await?;
+                if let Some(pool)=&self.table_pool { tables::require_active(&tx,room,build,pool).await?; }
+            }
             tx.execute(
                 "INSERT INTO egs_rooms (room_id, build_hash, owner) VALUES ($1, $2, $3)
                  ON CONFLICT (room_id) DO NOTHING",
@@ -317,6 +350,11 @@ impl Cluster {
                 tx.rollback().await?;
                 return Ok(None);
             };
+            if self.mesh_child {
+                // Exchange the reservation for the durable lease in one
+                // transaction. Short matches must not leave a charged booking.
+                fleet::consume(&tx,room,&self.node).await?;
+            }
             let book = validate(&tx, room, true).await?;
             let mut snapshot: Option<Value> = row.get(2);
             if let Some(state) = &mut snapshot {
@@ -664,4 +702,83 @@ async fn concurrent_admission_ignores_repeatable_read_session_defaults() -> Resu
         Ok(())
     })
     .await
+}
+
+impl Cluster {
+    // A read or a cached receipt does
+    // not pass through commit_step, so check the same owner, epoch and revision.
+    // Hash a submitted ruling in the same JSONB representation as its event.
+    pub(crate) async fn table_fence(
+        &self,
+        room: &str,
+        epoch: u64,
+        seq: u64,
+        ruling: Option<&Value>,
+    ) -> Result<Option<String>> {
+        self.run(Lane::Rooms, async |client| {
+            let row = client
+                .query_opt(
+                    "SELECT encode(sha256(convert_to($5::jsonb::text, 'UTF8')), 'hex')
+                     FROM egs_rooms
+                     WHERE room_id = $1 AND owner = $2 AND epoch = $3 AND seq = $4
+                         AND lease_until > clock_timestamp()",
+                    &[
+                        &room,
+                        &self.node,
+                        &i64::try_from(epoch)?,
+                        &i64::try_from(seq)?,
+                        &ruling,
+                    ],
+                )
+                .await?
+                .context("room lease lost")?;
+            Ok(row.try_get(0)?)
+        })
+        .await
+    }
+
+    // claim already checked continuity and the event hashes. Stream only the
+    // committed system rulings through its snapshot, across all prior epochs.
+    // One extra row detects overflow without keeping private payloads in memory.
+    pub(crate) async fn table_rulings(
+        &self,
+        room: &str,
+        through: u64,
+        limit: usize,
+        mut visit: impl FnMut(u64, Value, String) -> Result<()> + Send,
+    ) -> Result<()> {
+        use futures_util::TryStreamExt;
+        use tokio_postgres::types::ToSql;
+
+        let through = i64::try_from(through)?;
+        let bound = i64::try_from(limit)?
+            .checked_add(1)
+            .context("ruling limit")?;
+        self.run(Lane::Rooms, async |client| {
+            let params: [&(dyn ToSql + Sync); 3] = [&room, &through, &bound];
+            let rows = client
+                .query_raw(
+                    "SELECT seq, event->'seq' = to_jsonb(seq::text), event->'input',
+                         encode(sha256(convert_to((event #> '{input,payload}')::text, 'UTF8')), 'hex')
+                     FROM egs_events
+                     WHERE room_id = $1 AND seq <= $2
+                         AND event #>> '{input,seat}' = 'system'
+                         AND event #>> '{input,type}' = 'referee'
+                     ORDER BY seq LIMIT $3",
+                    params,
+                )
+                .await?;
+            tokio::pin!(rows);
+            let mut count = 0;
+            while let Some(row) = rows.try_next().await? {
+                count += 1;
+                ensure!(count <= limit, "too many committed rulings");
+                ensure!(row.try_get::<_, bool>(1)?, "inconsistent ruling sequence");
+                let seq = u64::try_from(row.try_get::<_, i64>(0)?)?;
+                visit(seq, row.try_get(2)?, row.try_get(3)?)?;
+            }
+            Ok(())
+        })
+        .await
+    }
 }

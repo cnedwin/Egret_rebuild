@@ -60,7 +60,74 @@ const icons = [
   'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3'
 ];
 
+function showHosts(hosts, routerConnections) {
+  const c = data?.cluster;
+  $('mesh').hidden = !hosts || stale || data?.online === false;
+  $('cluster').hidden = !c || $('mesh').hidden;
+  $('localTitle').hidden = $('cluster').hidden;
+  $('hosts').replaceChildren();
+  $('hostCount').textContent = '';
+  $('totals').replaceChildren();
+  $('clusterNote').textContent = '';
+  $('drain').disabled = true;
+  $('drain').hidden = true;
+  if ($('mesh').hidden) return;
+  if (c) {
+    const labels = {
+      ok:t('正常','Healthy'), pressure:t('请检查','Check capacity'), limited:t('接近上限','Limited'),
+      unavailable:t('不可达','Unavailable'), warming:t('预热中','Warming'), draining:t('排空中','Draining')
+    };
+    const totals = [
+      [t('可分配主机','Eligible hosts'),num(c.eligibleHosts)+' / '+num(c.hostCount),t('在线 ','Online ')+num(c.onlineHosts)],
+      [t('活跃房间','Active rooms'),num(c.activeRooms),t('有效租约 ','Active leases ')+num(c.activeLeases)],
+      [t('已占玩家席','Occupied seats'),num(c.players),t('游戏连接 ','Game sockets ')+num(c.connections)],
+      [t('预计可接新房','Estimated openings'),num(c.estimatedRooms),t('未消费预订 ','Open bookings ')+num(c.outstandingBookings)]
+    ];
+    $('totals').innerHTML = totals.map(([k,v,note]) => '<div>'+k+'<strong>'+v+'</strong><small>'+note+'</small></div>').join('');
+    badge('clusterStatus', labels[c.status] || missing(), c.status === 'ok' ? 'good' : c.status === 'unavailable' ? 'bad' : 'warn');
+    $('clusterNote').textContent = c.truncated ?
+      t('列表不完整，仅展示部分主机。暂不估算集群总量。','Partial host list. Cluster totals are unavailable.') :
+      c.reason || t('按各主机最近一次上报统计。游戏连接和入口连接分别计数。','Latest host samples. Ingress and game sockets are counted separately.');
+    if (c.draining) {
+      // These two counters are pinned to the local router incarnation.
+      const here = data.capacity;
+      $('clusterNote').textContent += t(' · 本机有效租约 ',' · Local leases ') + num(here.activeLeases) +
+        t(' · 未消费预订 ',' · Open bookings ') + num(here.outstandingBookings) +
+        t(' · 入口连接 ',' · Ingress sockets ') + num(routerConnections) +
+        t('。停机前请撤下入口，并在主机上核查排空结果。','. Remove ingress traffic and verify drain on the host before shutdown.');
+    }
+    $('drain').hidden = !c.canDrain;
+    $('drain').disabled = posting || !c.canDrain;
+    $('drain').textContent = c.draining ? t('恢复接收新房','Resume this host') : t('排空本机','Drain this host');
+  }
+  const labels = en ? ['Server','Placement','Processes','Rooms','Reserved','Estimated free'] :
+    ['服务器','新房分配','进程','活跃房间','已预留','预计可接入'];
+  if (c) labels.push(...(en ?
+    ['Seats','Game / ingress','Leases','Bookings','Routes left','CPU / RAM','Free RAM','Rule processes','Message / rule queue','Rule failures','Process limit','EGS','Build','Age'] :
+    ['玩家席','游戏 / 入口连接','有效租约','未消费预订','剩余路由','CPU / 内存','可用内存','规则进程','消息 / 规则排队','规则失败','进程上限','EGS','构建','样本年龄']));
+  $('hostFields').innerHTML = '<tr>' + labels.map(l=>'<th>'+l+'</th>').join('') + '</tr>';
+  const online = hosts.filter(h=>h.online).length;
+  $('hostCount').textContent = (c?.truncated ? t('当前列表在线 ','Online in this list ') : t('在线 ','Online ')) + online + ' / ' + hosts.length +
+    t(' · 本机入口连接 ',' · Local router connections ') + num(routerConnections);
+  $('hosts').innerHTML = hosts.map(h => {
+    const state = h.state === 'unknown' ? missing() : !h.online ? t('心跳过期','Expired') :
+      h.draining ? t('排空中','Draining') : h.state === 'unreachable' ? t('不可达','Unreachable') :
+      h.state === 'warming' ? t('预热中','Warming') : h.pressure ? t('负载偏高','Pressure') :
+      h.free == null ? missing() : h.free ? t('可接入','Accepting') : t('暂无余量','No spare capacity');
+    const ok = h.online && h.free && !h.draining && !h.pressure;
+    const cells = [esc(h.id)+(h.local?t(' · 本机',' · Local'):''),
+      '<span class="tag '+(ok?'good':'warn')+'">'+state+'</span>',
+      ...[h.processes,h.active,h.pending,h.free].map(v=>h.online?num(v):'—')];
+    if (c) cells.push(num(h.players),num(h.connections)+' / '+num(h.routerConnections),
+      num(h.activeLeases),num(h.outstandingBookings),num(h.routeRemaining),num(h.cpu,'%')+' / '+num(h.memory,'%'),num(h.freeMiB,' MiB'),
+      num(h.ruleProcesses),num(h.queuedMessages)+' / '+num(h.rulesQueued),num(h.ruleFailures),num(h.maxNodes),
+      esc(h.version || missing()),esc(h.build?.slice(0,10) || missing()),num(h.ageMs,' ms'));
+    return '<tr><td>'+cells.join('</td><td>')+'</td></tr>';
+  }).join('');
+}
+
 function overview() {
+  showHosts(data.mesh, data.capacity.routerConnections);
   const { capacity:c, nodes, host, config, events } = data;
   const sum = key => nodes.length && nodes.every(n => Number.isFinite(n[key]))
     ? nodes.reduce((a, n) => a + n[key], 0) : null;
@@ -228,7 +295,7 @@ function render() {
     limited:[t('受限','Limited'),'warn'], unavailable:[t('不可用','Unavailable'),'bad'],
     warming:[t('预热中','Warming'),'']
   };
-  const mode = fleet() ? t('集群','Fleet') : t('单节点','Single node');
+  const mode = data.cluster ? t('服务运行','Operations') : data.mesh ? t('本机进程池','Local fleet') : fleet() ? t('集群','Fleet') : t('单节点','Single node');
   document.querySelector('.title h1').textContent = editing ? $('settings').textContent :
     mode + t('概览',' overview');
   badge('status', ...states[stale ? 'unavailable' : data.status]);
@@ -263,6 +330,7 @@ function signedIn(yes) {
   pending = data = revision = undefined;
   editing = dirty = stale = false;
   for (const id of ['config','scale','login']) $(id).reset();
+  showHosts(null);
   for (const id of ['nodes','events','resources','stats']) $(id).replaceChildren();
   const plot=$('plot');
   plot.getContext('2d').clearRect(0,0,plot.width,plot.height);
@@ -321,7 +389,7 @@ async function poll() {
 
 function lock(value) {
   posting = value;
-  for (const item of document.querySelectorAll('input,form button,#logout,#testMail,#refresh')) {
+  for (const item of document.querySelectorAll('input,form button,#logout,#testMail,#refresh,#drain')) {
     item.disabled = value;
   }
   if (data) controls();
@@ -384,10 +452,24 @@ $('testMail').onclick = () => {
   $('detail').textContent = document.querySelector('#manage article p').textContent;
   dialog.showModal();
 };
+$('drain').onclick = () => {
+  const c = data?.cluster;
+  if (posting || stale || !data?.online || !c?.canDrain) return;
+  pending = { hostId:c.hostId, revision:c.drainRevision, draining:!c.draining };
+  $('prompt').textContent = c.draining ? t('恢复本机接收新房？','Accept new rooms here?') :
+    t('暂停向本机分配新房？','Drain this host?');
+  $('detail').textContent = c.hostId + ' · ' + (c.draining ?
+    t('本机将重新参与分配，仍受资源和进程限额保护。','Resume placement within the host resource and process limits.') :
+    t('保留已有房间和重连。停机前请撤下入口流量，核对房间、租约、预订与中转连接都已清零。','Existing rooms and rejoining players stay. Remove ingress traffic and check rooms, leases, bookings and relays before shutdown.'));
+  dialog.showModal();
+};
 $('cancel').onclick = () => dialog.close();
 $('confirm').onclick = () => {
   dialog.close();
   if (!data || posting || stale) return;
+  if (pending.hostId && data.online && data.cluster?.canDrain && pending.hostId === data.cluster.hostId &&
+      pending.revision === data.cluster.drainRevision && pending.draining !== data.cluster.draining)
+    return post('host-drain', pending);
   const { mail, nodes, from, revision } = pending;
   if (mail && data.mailReady) return post('test-mail', {});
   if (!mail && manualAllowed() && from === data.capacity.desiredNodes &&

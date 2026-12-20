@@ -141,6 +141,26 @@ dialog .row { justify-content:flex-end }
 }
 #reading { display:block; height:19px; font-size:12px; color:var(--teal) }
 #plot { cursor:crosshair }
+#cluster>.row,#mesh>.row { flex-wrap:wrap }
+#cluster h2 { margin:0 }
+#drain { margin-left:auto; color:var(--teal); border-color:var(--teal) }
+#totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; margin:18px 0 }
+#totals div { border-left:3px solid #a0d9d3; padding-left:14px; overflow-wrap:anywhere }
+#totals strong { display:block; font-size:26px; font-weight:620 }
+#totals small,#clusterNote { color:var(--muted) }
+#clusterNote { border-top:1px solid var(--line); padding-top:12px; font-size:13px }
+#localTitle { margin:4px 0 0; font-size:17px }
+#mesh :is(td,th):first-child { position:sticky; left:0; box-shadow:1px 0 #e8edf2 }
+#mesh td:first-child { background:white; max-width:170px; white-space:normal; overflow-wrap:anywhere }
+#mesh th:first-child { z-index:1 }
+#mesh .scroll:focus-visible { outline:2px solid var(--teal); outline-offset:-2px }
+@media(max-width:720px) {
+  #totals { grid-template-columns:1fr 1fr; gap:12px }
+  #totals strong { font-size:22px }
+  #totals div { padding-left:9px }
+  #hostCount { max-width:100%; white-space:normal }
+}
+
 body:has(#login:not([hidden])) {
   min-height:100vh;
   background:radial-gradient(ellipse at 50% 12%,#d8efef,transparent 63%);

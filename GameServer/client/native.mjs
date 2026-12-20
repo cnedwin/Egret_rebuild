@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from './engine.mjs';
-import { isNativeGameEndpoint, createGameTicketProvider } from './GameClient.mjs';
+import { socketRoutes, createGameTicketProvider } from './GameClient.mjs';
 
 // RSDK applies the packaged origin policy to both endpoints. No browser fetch or
 // TextDecoder is required. EGS issues bounded ASCII-only admission envelopes.
@@ -21,15 +21,20 @@ export function createNativeGameTicketProvider(network, options) {
 
 // The RSDK profile and native provider remain the authority for origins and TLS.
 // GameClient still owns deadlines, admission, reconnects and command receipts.
-export async function createNativeGameTransport(network, url) {
-  if (!isNativeGameEndpoint(url)) {
-    throw new EgretError('INVALID_SERVER_URL');
-  }
+export async function createNativeGameTransport(network, url, fallbackUrls = []) {
+  const urls = socketRoutes(url, fallbackUrls, true);
   const caps = await network.capabilities();
   if (caps.webSocket !== true || caps.webSocketRedirects !== 'reject' || typeof network.connect !== 'function') {
     throw new EgretError('NATIVE_GAME_WSS_UNAVAILABLE');
   }
-  return Object.freeze({ url, createSocket: () => open(network, url) });
+  if (urls.length === 1) return Object.freeze({ url, createSocket: () => open(network, url) });
+  return Object.freeze({
+    url: urls[0], fallbackUrls: Object.freeze(urls.slice(1)),
+    createSocket(path = urls[0]) {
+      if (!urls.includes(path)) throw new EgretError('INVALID_SERVER_URL');
+      return open(network, path);
+    }
+  });
 }
 
 function open(network, url) {
@@ -46,6 +51,7 @@ function open(network, url) {
     notify?.();
   }
   const socket = {
+    url,
     onopen: null, onclose: null, onmessage: null, onerror: null,
     get bufferedAmount() { return pending; },
     send(data) {
@@ -75,7 +81,7 @@ function open(network, url) {
       if (row.done) {
         const notify = socket.onclose;
         socket.close();
-        notify?.();
+        notify?.({ code: row.code });
         return;
       }
       if (typeof row.text !== 'string') return fail();
