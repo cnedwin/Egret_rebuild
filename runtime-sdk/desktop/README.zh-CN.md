@@ -14,6 +14,7 @@
 | 图形 | [`wgpu`](https://crates.io/crates/wgpu/31.0.1) 31.0.1 | 一套 Rust 渲染器覆盖 D3D12、Vulkan、Metal 和 GL，只用 Cargo 构建。WGSL 着色器逐一移植自 iOS Metal 项目着色器。 |
 | 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、焦点和遮挡事件。 |
 | 手柄 | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows 上用 Windows.Gaming.Input，macOS 上用 IOKit，Linux 上用经 udev 找到的 evdev 设备；场景用读到的手柄响应 `navigator.getGamepads()`。见[键盘、鼠标和手柄](#键盘鼠标和手柄)。 |
+| 声音 | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2、[`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2、[`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | 混音器用 `runtime-sdk/native` 里安卓和鸿蒙共用的那一个，经 WASAPI、Core Audio 或 ALSA 在系统默认输出设备上播放；Ogg Vorbis 和 MP3 用纯 Rust 解码。见[声音](#声音)。 |
 | 文字 | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 与 `swash` | 字形塑形、在已安装系统字体中回退，以及用于填充和描边的字形轮廓。 |
 | 帧数据包与存档 | `runtime-sdk/native` 的 `desktop` 特性 | iOS 和鸿蒙宿主已在使用的解码器、纹理页存储和存档存储。 |
 | 场景脚本 | `entry.mjs` 与 `scene.mjs` | 共用的便携场景；文字使用与 iOS 相同的有界 JSON 文字段描述。 |
@@ -76,6 +77,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
 | `--key FRAME:down\|up:CODE` | 仅离屏模式：在指定帧发送一个按键，按 DOM 的 `code` 命名，例如 `ArrowRight`、`Enter` 或 `KeyD`。可重复。 |
 | `--pad FRAME:CONTROL=VALUE` | 仅离屏模式：在指定帧设置脚本手柄（标准布局）的一个控件：按钮（`a`、`b`、`x`、`y`、`l1`、`r1`、`l2`、`r2`、`select`、`start`、`l3`、`r3`、`up`、`down`、`left`、`right`、`home`）取 0 到 1，摇杆轴（`lx`、`ly`、`rx`、`ry`）取 −1 到 1。可重复。 |
+| `--audio-out mix.wav` | 仅离屏模式：把游戏的混音写成 48 kHz、16 位立体声 WAV，每帧写一个帧间隔，相同的输入得到相同的字节；最多保留二十分钟。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
 | `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录（Windows 上为 `%APPDATA%\Egret\<场景>\saves`）。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
@@ -168,9 +170,21 @@ PC 玩家用键盘和鼠标，桌面场景会把这一点告诉 Wing 会话。�
 
 2026-12-21 在开发用 Mac 上：在《雾港借火人》标题画面按住右方向键会开始第一波。按 Enter、按脚本手柄的 A 键、用鼠标点击“出航”也都会开始；提示用按键的说法，按手柄 A 键之后则改为摇杆和十字键的说法。按住 D 键 60 帧和把左摇杆向右推 60 帧，借火人移动得一样，画面逐字节相同。在《潮光显影》中，Enter 和手柄 A 键画出的画面与点击焦点按钮相同。Mac 上的窗口打开 gilrs 没有出错。目前还没有在任何系统上用实体手柄试过。记录见 [`desktop-host-keys-pads-20261221.json`](../../verification/devices/desktop-host-keys-pads-20261221.json)。
 
+2026-12-21 在一台配 RTX 5090 的 Windows 开发机上，真实按键和投递的窗口消息在 D3D12、Vulkan 和经 ANGLE 的 GL 上的《雾港借火人》窗口里效果相同。右方向键或 Enter 开始第一波，提示显示 WASD 和方向键；D、W、A 和方向键能移动借火人，松开就停。点击开始按钮也能开始，提示仍是键盘的说法。按住 A 时窗口失去焦点，借火人停下，焦点回来后也停在原地。离屏按键检查在 D3D12 上通过。当时没有连接手柄。记录见 [`desktop-host-keys-mouse-windows-20261221.json`](../../verification/devices/desktop-host-keys-mouse-windows-20261221.json)。
+
+## 声音
+
+宿主用安卓和鸿蒙播放器共用的混音器出声，它由 `runtime-sdk/native` 以 `desktop` 特性编译：24 个声部，16 位 PCM 片段按区间播放、统一到 48 kHz，带增益、声像、总音量和可选的立体声联动限幅器。共享场景像在手机上一样按区间播放 WAV 音效库，Ogg Vorbis 和 MP3 文件则整首播放。手机把这些文件交给系统的媒体播放器；这里由 lewton 和 nanomp3 解码（两者都是纯 Rust），用 Kaiser 窗 sinc 一次性重采样到 48 kHz，再和音效一起经过混音器和限幅器。两个工作线程负责载入片段，一个载入 WAV，一个解码压缩文件，所以长音乐不会耽误音效。多于两个声道的音频按 ITU-R BS.775 的系数下混为立体声。载入失败的片段此后直接拒绝，不会每帧重读。M4A 和 AAC 不解码。桌面版混音器的单个片段上限是 128 MiB（约十分钟音乐），缓存上限 256 MiB；手机仍是 16 MiB 和 24 MiB。
+
+cpal 在系统默认输出设备上播放混音：设备支持时用 48 kHz 和设备自己的采样格式，否则在回调里换算到设备的采样率，回调不分配内存。多于两个声道的设备，混音写在前两个声道。设备消失后每两秒重新打开一次。窗口被隐藏或最小化时游戏暂停，混音器让各声部停在原处、不出声。没有输出设备时游戏照常运行、没有声音，运行报告会说明原因。
+
+运行报告的 `audio` 给出输出方式（`device`、`capture` 或 `none`）、本程序能读的格式，播放、拒绝、载入、命中缓存和失败的片段数，解码耗时（毫秒），以及混音帧数和有声帧数。对设备，报告给出类型、采样率、声道数、采样格式和设备已取走的帧数，但不记设备名，因为设备名可能是人名。离屏运行时，`--audio-out mix.wav` 每帧写出一个帧间隔的混音，片段当场载入而不经工作线程，所以相同的输入得到相同的字节。
+
+2026-12-21 在开发用 Mac 上：《雾港借火人》标题画面的两首 Ogg Vorbis 音乐解码并重采样到 48 kHz 共用 105 毫秒，五秒离屏运行的 240,000 帧全部有声。窗口模式下，默认输出设备以 48 kHz、32 位浮点运行，取走了 154,624 帧，约 3.2 秒的声音。在《潮光显影》中，开始游戏的那次点击播放了 WAV 音效库里的三个音效，`verify.mjs` 现在会检查这一点。记录见 [`desktop-host-audio-20261221.json`](../../verification/devices/desktop-host-audio-20261221.json)。这里的工具听不到声音：设备取走的帧数和混音的电平只是代替收听，三个系统上的实际收听仍待人来做。
+
 ## 验证
 
-`check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入、注入按键、脚本手柄，以及一次按节奏运行以测量耗时和内存。同时给出 `--key` 和 `--pad` 时，在游戏里作用相同的按键和手柄操作（例如焦点按钮上的 Enter 和手柄 A 键）必须画出相同的画面。它的 `summary.json` 不含本机路径。
+`check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入、注入按键、脚本手柄，以及一次按节奏运行以测量耗时和内存。同时给出 `--key` 和 `--pad` 时，在游戏里作用相同的按键和手柄操作（例如焦点按钮上的 Enter 和手柄 A 键）必须画出相同的画面。触摸那次运行还会写出游戏的混音：触摸必须让一个声音载入并发声（`soundHeard`）；混音与 GPU 无关，在每个后端上必须逐字节相同（`soundMix`）。它的 `summary.json` 不含本机路径。
 
 运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 和 `--dxc-dir <目录>` 分别指定存放 ANGLE 两个库和 DXC 的目录；Windows 版宿主通过 `--library-dir` 收到它们，汇总记录每个库的大小和 SHA-256。`--dx12-compiler` 和 `--power` 把编译器和 GPU 的选择传给宿主。
 
@@ -266,7 +280,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 依赖
 
-宿主有 14 个直接依赖和 339 个传递依赖，全平台解析共 353 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `c20afbd19953e082e9b9a1e4418f2606c0b92f27f01301a77bb62387572cef85`。
+宿主有 17 个直接依赖和 353 个传递依赖，全平台解析共 370 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `e6b7a38cd80424688cc9b6671d2312d4b90e5b3cd1c9d99f5a47590e316a7661`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -277,6 +291,9 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | fontdb | 0.23.0 | MIT | [RazrFalcon/fontdb](https://github.com/RazrFalcon/fontdb) |
 | swash | 0.2.11 | Apache-2.0 OR MIT | [dfrg/swash](https://github.com/dfrg/swash) |
 | gilrs | 0.11.2 | Apache-2.0/MIT | [gilrs-project/gilrs](https://gitlab.com/gilrs-project/gilrs) |
+| cpal | 0.18.2 | Apache-2.0 | [RustAudio/cpal](https://github.com/RustAudio/cpal) |
+| lewton | 0.10.2 | MIT OR Apache-2.0 | [RustAudio/lewton](https://github.com/RustAudio/lewton) |
+| nanomp3 | 0.2.0 | MIT OR Apache-2.0 | [robbie01/nanomp3](https://github.com/robbie01/nanomp3) |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | [unicode-rs/unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) |
 | png | 0.18.1 | MIT OR Apache-2.0 | [image-rs/image-png](https://github.com/image-rs/image-png) |
 | zune-jpeg | 0.5.17 | MIT OR Apache-2.0 OR Zlib | [etemesi254/zune-image](https://github.com/etemesi254/zune-image) |
@@ -285,14 +302,15 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2，仅 Windows，原本已经经 wgpu 引入 | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 157 个、`MIT` 68 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 16 个、`Apache-2.0` 12 个、`Zlib OR Apache-2.0 OR MIT` 9 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`BSD-3-Clause` 3 个、`Apache-2.0/MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 160 个、`MIT` 69 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`BSD-3-Clause` 4 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
 
 ## 尚未完成
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
 - PC 画质档的其余部分：World3D 最高设置及多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
 - 检查 Windows 兼容档（wgpu GL 经 ANGLE）在 World3D 下的表现，以及在显卡只有 Direct3D 11 驱动的机器上的表现。
-- 按键到达 Wing 游戏之后，在 Windows 的窗口里实际按键和点击；在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
+- 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
-- 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、Steam 服务和打包。
+- 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
+- `Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、Steam 服务和打包。

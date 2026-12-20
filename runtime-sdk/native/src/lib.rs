@@ -15,7 +15,7 @@ mod texture_etc2;
 mod save_store;
 #[cfg(any(test, target_env = "ohos", feature = "desktop"))]
 mod save_ffi;
-#[cfg(any(test, target_env = "ohos", target_os = "android"))]
+#[cfg(any(test, target_env = "ohos", target_os = "android", feature = "desktop"))]
 mod audio_mixer;
 #[cfg(any(test, target_os = "android", target_os = "ios", all(target_os = "macos", feature = "metal-host-tests"), feature = "desktop", target_env = "ohos"))]
 mod frame;

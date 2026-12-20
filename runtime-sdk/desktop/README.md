@@ -14,6 +14,7 @@ This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` qua
 | Graphics | [`wgpu`](https://crates.io/crates/wgpu/31.0.1) 31.0.1 | One Rust renderer for D3D12, Vulkan, Metal and GL, built with Cargo alone. The WGSL shaders port the iOS Metal project shaders one to one. |
 | Windows and input | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | Window, mouse, keyboard, focus and occlusion events on all three systems. |
 | Gamepads | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows.Gaming.Input on Windows, IOKit on macOS and evdev found through udev on Linux; the scene answers `navigator.getGamepads()` with what it reads. See [Keyboard, mouse and gamepads](#keyboard-mouse-and-gamepads). |
+| Sound | [`cpal`](https://crates.io/crates/cpal/0.18.2) 0.18.2, [`lewton`](https://crates.io/crates/lewton/0.10.2) 0.10.2, [`nanomp3`](https://crates.io/crates/nanomp3/0.2.0) 0.2.0 | The mixer the Android and HarmonyOS players share, from `runtime-sdk/native`, played on the system's default output device through WASAPI, Core Audio or ALSA; Ogg Vorbis and MP3 are decoded in pure Rust. See [Sound](#sound). |
 | Text | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 with `swash` | Shaping, font fallback over the installed system fonts, and glyph outlines for fill and stroke. |
 | Frame packets and saves | `runtime-sdk/native` with its `desktop` feature | The decoder, page store and save store the iOS and HarmonyOS hosts already use. |
 | Scene script | `entry.mjs` and `scene.mjs` | The shared portable scene; text uses the same bounded JSON run descriptors as iOS. |
@@ -76,6 +77,7 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | `--tap FRAME:X:Y` | Headless only: press at a logical point for two frames. Repeatable. |
 | `--key FRAME:down\|up:CODE` | Headless only: send a key at a frame, named by its DOM `code`, such as `ArrowRight`, `Enter` or `KeyD`. Repeatable. |
 | `--pad FRAME:CONTROL=VALUE` | Headless only: set a control of a scripted standard pad at a frame: a button (`a`, `b`, `x`, `y`, `l1`, `r1`, `l2`, `r2`, `select`, `start`, `l3`, `r3`, `up`, `down`, `left`, `right`, `home`) from 0 to 1, or a stick axis (`lx`, `ly`, `rx`, `ry`) from −1 to 1. Repeatable. |
+| `--audio-out mix.wav` | Headless only: write the game's sound mix as 48 kHz 16-bit stereo WAV, one frame interval per frame, so the same inputs give the same bytes; at most twenty minutes are kept. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
 | `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
@@ -168,9 +170,21 @@ Gamepads come from gilrs. The host reads at most eight pads in the standard layo
 
 On the development Mac on 2026-12-21, holding the right arrow on the Fogharbor title started the first wave. Enter, a scripted pad's A and a click on the Sail button each started it too; the hint named the keys, or the stick and the D-pad after the pad's A. D held for 60 frames and the left stick held right for 60 frames moved the lamplighter alike and drew byte-identical frames. In Tidelight, Enter and the pad's A drew the frame a tap on the focused button draws. A window on the Mac opened gilrs without an error. No physical gamepad has been tried yet, on any system. The record is [`desktop-host-keys-pads-20261221.json`](../../verification/devices/desktop-host-keys-pads-20261221.json).
 
+On a Windows development machine with an RTX 5090 on 2026-12-21, real keys and posted window messages did the same in Fogharbor windows on D3D12, Vulkan and GL through ANGLE. The right arrow or Enter started the first wave, whose hint named WASD and the arrow keys; D, W, A and the arrows moved the lamplighter, and releasing them stopped it. A click on the start button started the wave too and kept the keyboard wording. With A held, the lamplighter stopped when the window lost focus and stayed put after focus came back. The offscreen key check passed on D3D12. No gamepad was connected. The record is [`desktop-host-keys-mouse-windows-20261221.json`](../../verification/devices/desktop-host-keys-mouse-windows-20261221.json).
+
+## Sound
+
+The host plays sound through the mixer the Android and HarmonyOS players share, built from `runtime-sdk/native` with the `desktop` feature: 24 voices, ranges of 16-bit PCM clips at 48 kHz, gain, pan, a master level and an optional stereo-linked limiter. The shared scene plays WAV banks by range, as on the phones, and Ogg Vorbis and MP3 files whole. The phones hand those files to the system's media player; here lewton and nanomp3 decode them, both in pure Rust, a Kaiser-windowed sinc brings them to 48 kHz once, and they go through the mixer and its limiter with the effects. Two worker threads load clips, one for WAV and one for the compressed files, so a long piece of music never holds an effect back. More than two channels are folded into stereo at the ITU-R BS.775 levels. A clip that fails to load is refused from then on, instead of being read again every frame. M4A and AAC are not decoded. The desktop mixer takes clips up to 128 MiB, about ten minutes of music, and keeps up to 256 MiB of them; the phones keep their 16 and 24 MiB.
+
+cpal plays the mix on the system's default output device: at 48 kHz in the device's own sample format when the device offers it, and otherwise stepped to the device's rate in the callback, which allocates nothing. A device with more than two channels gets the mix on its first two. A device that goes away is opened again every two seconds. While the window is hidden or minimized the game is paused, and the mixer holds its voices where they are, silent. Without an output device the game runs silent and the run report says why.
+
+The run report's `audio` names the output (`device`, `capture` or `none`), the formats this build reads, the clips played, refused, loaded, found in the cache and failed, the milliseconds spent decoding, and the mixed and audible frames. For a device it gives the kind, rate, channels and sample format and the frames the device has taken, never its name, which may be a person's. Offscreen, `--audio-out mix.wav` writes the mix one frame interval at a time, and clips load at once instead of on the workers, so the same inputs give the same bytes.
+
+On the development Mac on 2026-12-21, the Fogharbor title decoded its two Ogg Vorbis pieces and brought them to 48 kHz in 105 ms, and its music sounded in all 240,000 frames of a five-second offscreen run. In a window, the default output device ran at 48 kHz with 32-bit float samples and took 154,624 frames, about 3.2 seconds of sound. In Tidelight, the tap that starts a game started three effects from its WAV bank, and `verify.mjs` now checks that. The record is [`desktop-host-audio-20261221.json`](../../verification/devices/desktop-host-audio-20261221.json). The tools here cannot hear: the frames a device takes and the levels of the mix stand in for listening, which is still to be done by a person on all three systems.
+
 ## Verify
 
-`check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote, injected keys, a scripted pad and a paced run for timing and memory. With both `--key` and `--pad`, keys and a pad that do the same in the game, such as Enter and a pad's A on a focused button, must draw the same frame. Its `summary.json` names no local paths.
+`check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote, injected keys, a scripted pad and a paced run for timing and memory. With both `--key` and `--pad`, keys and a pad that do the same in the game, such as Enter and a pad's A on a focused button, must draw the same frame. The touched run also writes the game's sound mix: the touches must start a sound that loads and is heard (`soundHeard`), and the mix, which the GPU plays no part in, must be the same bytes on every back end (`soundMix`). Its `summary.json` names no local paths.
 
 The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` and `--dxc-dir <dir>` name folders holding ANGLE's two libraries and DXC; a Windows host gets them with `--library-dir`, and the summary records each library's size and SHA-256. `--dx12-compiler` and `--power` pass the compiler and GPU choice on.
 
@@ -266,7 +280,7 @@ On macOS the process footprint also counts about 190 MiB of graphics memory owne
 
 ## Dependencies
 
-The host has 14 direct and 339 transitive crates, 353 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `c20afbd19953e082e9b9a1e4418f2606c0b92f27f01301a77bb62387572cef85`.
+The host has 17 direct and 353 transitive crates, 370 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `e6b7a38cd80424688cc9b6671d2312d4b90e5b3cd1c9d99f5a47590e316a7661`.
 
 | Crate | Version | Declared license | Upstream |
 | --- | --- | --- | --- |
@@ -277,6 +291,9 @@ The host has 14 direct and 339 transitive crates, 353 external package IDs in it
 | fontdb | 0.23.0 | MIT | [RazrFalcon/fontdb](https://github.com/RazrFalcon/fontdb) |
 | swash | 0.2.11 | Apache-2.0 OR MIT | [dfrg/swash](https://github.com/dfrg/swash) |
 | gilrs | 0.11.2 | Apache-2.0/MIT | [gilrs-project/gilrs](https://gitlab.com/gilrs-project/gilrs) |
+| cpal | 0.18.2 | Apache-2.0 | [RustAudio/cpal](https://github.com/RustAudio/cpal) |
+| lewton | 0.10.2 | MIT OR Apache-2.0 | [RustAudio/lewton](https://github.com/RustAudio/lewton) |
+| nanomp3 | 0.2.0 | MIT OR Apache-2.0 | [robbie01/nanomp3](https://github.com/robbie01/nanomp3) |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | [unicode-rs/unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) |
 | png | 0.18.1 | MIT OR Apache-2.0 | [image-rs/image-png](https://github.com/image-rs/image-png) |
 | zune-jpeg | 0.5.17 | MIT OR Apache-2.0 OR Zlib | [etemesi254/zune-image](https://github.com/etemesi254/zune-image) |
@@ -285,14 +302,15 @@ The host has 14 direct and 339 transitive crates, 353 external package IDs in it
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2, Windows only, already reached through wgpu | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 
-Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 68, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 19, `MIT/Apache-2.0` 16, `Apache-2.0` 12, `Zlib OR Apache-2.0 OR MIT` 9, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `BSD-3-Clause` 3, `Apache-2.0/MIT` 3, `Zlib` 3, `ISC` 3, and 2 or fewer each for 12 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+Transitive license declarations: `MIT OR Apache-2.0` 160, `MIT` 69, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 19, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `BSD-3-Clause` 4, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `Unlicense OR MIT` 3, `Zlib` 3, `ISC` 3, and 2 or fewer each for 12 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. A distributed game must carry the matching notices; packaging them is part of the next milestone.
 
 ## Not yet done
 
 - Linux on a real GPU, Windows on other GPU vendors, and the browser comparison on Windows and in Edge.
 - The rest of the PC quality tier: World3D at its highest settings with multisampling, high-resolution assets, a post look for each Wing template, and text that follows the window's density when the window changes after the start. Automatic supersampling has fallen back only in a local check that forced it; a GPU that is really too slow has yet to show it in a window.
 - Checking the Windows compatibility tier, wgpu's GL through ANGLE, with World3D and on a machine whose GPU has only a Direct3D 11 driver.
-- Keys pressed and clicks in a window on Windows since keys reach Wing games, and a physical gamepad on any system; neither development machine has one. Rumble, the right and middle mouse buttons, hover and the wheel are not sent to games yet.
+- A physical gamepad on any system; neither development machine has one. Rumble, the right and middle mouse buttons, hover and the wheel are not sent to games yet.
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
-- Sound, ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, Steam services and packaging.
+- Listening to the sound on all three systems, sound on Windows and Linux devices, M4A and AAC files, and choosing an output device other than the system's default.
+- ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, Steam services and packaging.

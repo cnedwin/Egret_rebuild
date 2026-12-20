@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "9f71ff4cbf5ce0965df91a7d39b2b37bfeb094a3",
+  "scope": "Sound on the desktop host, as changed by the commit that adds this record, on the development Mac: the mixer of the Android and HarmonyOS players, Ogg Vorbis and MP3 decoded for it, the system output device and the offscreen mix.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "executableBytes": 72981552,
+    "executableSha256": "0abcb6011fc2d9313cc9cda60dc09ba0dbf315e442abf6ca457f714847b81dce",
+    "soundCrates": "cpal 0.18.2, lewton 0.10.2 and nanomp3 0.2.0 with their default features; the lockfile gained 17 packages and changed none it had"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro",
+    "displayScale": 2
+  },
+  "cause": "Before this change the desktop host took the scene's sound calls and played nothing: it counted voices for assets that existed and never mixed them.",
+  "fogharborLamplighter": {
+    "scene": "fogharbor-lamplighter exported by Wing and prepared with prepare.mjs; its title plays an Ogg Vorbis piece and a WAV voice, and the right arrow held from frame 30 to frame 90 starts the first wave, whose music is Ogg Vorbis too. Each run has its own --save-dir.",
+    "runs": [
+      {
+        "run": "fog-a",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "300",
+          "--key",
+          "30:down:ArrowRight",
+          "--key",
+          "90:up:ArrowRight",
+          "--audio-out",
+          "mix.wav"
+        ],
+        "frames": 300,
+        "failure": null,
+        "audio": {
+          "output": "capture",
+          "error": null,
+          "rate": 48000,
+          "formats": [
+            "wav",
+            "ogg",
+            "mp3"
+          ],
+          "played": 13,
+          "refused": 0,
+          "loaded": {
+            "wav": 2,
+            "vorbis": 2,
+            "mp3": 0
+          },
+          "cached": 9,
+          "failed": 0,
+          "lastFailure": null,
+          "decodeMs": 104.833,
+          "mixedFrames": 240000,
+          "audibleFrames": 240000,
+          "voices": 1,
+          "cacheBytes": 16253172,
+          "device": null,
+          "capture": {
+            "frames": 240000,
+            "audibleFrames": 240000,
+            "peak": [
+              31910,
+              31926
+            ],
+            "truncated": false
+          }
+        },
+        "mix": {
+          "bytes": 960044,
+          "sha256": "835249c25ea0365874356a3ced5d07858966fd01f14af1a900b37baa6ff146e5"
+        }
+      },
+      {
+        "run": "fog-b",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "300",
+          "--key",
+          "30:down:ArrowRight",
+          "--key",
+          "90:up:ArrowRight",
+          "--audio-out",
+          "mix.wav"
+        ],
+        "frames": 300,
+        "failure": null,
+        "audio": {
+          "output": "capture",
+          "error": null,
+          "rate": 48000,
+          "formats": [
+            "wav",
+            "ogg",
+            "mp3"
+          ],
+          "played": 13,
+          "refused": 0,
+          "loaded": {
+            "wav": 2,
+            "vorbis": 2,
+            "mp3": 0
+          },
+          "cached": 9,
+          "failed": 0,
+          "lastFailure": null,
+          "decodeMs": 103.893,
+          "mixedFrames": 240000,
+          "audibleFrames": 240000,
+          "voices": 1,
+          "cacheBytes": 16253172,
+          "device": null,
+          "capture": {
+            "frames": 240000,
+            "audibleFrames": 240000,
+            "peak": [
+              31910,
+              31926
+            ],
+            "truncated": false
+          }
+        },
+        "mix": {
+          "bytes": 960044,
+          "sha256": "835249c25ea0365874356a3ced5d07858966fd01f14af1a900b37baa6ff146e5"
+        }
+      }
+    ],
+    "sameMixBothRuns": true
+  },
+  "tidelight": {
+    "note": "The title plays nothing; the tap that starts a game starts three effects from wing-effects.wav, a WAV bank played by range.",
+    "runs": [
+      {
+        "run": "t-fresh",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "200",
+          "--audio-out",
+          "mix.wav"
+        ],
+        "frames": 200,
+        "failure": null,
+        "audio": {
+          "output": "capture",
+          "error": null,
+          "rate": 48000,
+          "formats": [
+            "wav",
+            "ogg",
+            "mp3"
+          ],
+          "played": 0,
+          "refused": 0,
+          "loaded": {
+            "wav": 0,
+            "vorbis": 0,
+            "mp3": 0
+          },
+          "cached": 0,
+          "failed": 0,
+          "lastFailure": null,
+          "decodeMs": 0.0,
+          "mixedFrames": 160000,
+          "audibleFrames": 0,
+          "voices": 0,
+          "cacheBytes": 0,
+          "device": null,
+          "capture": {
+            "frames": 160000,
+            "audibleFrames": 0,
+            "peak": [
+              0,
+              0
+            ],
+            "truncated": false
+          }
+        },
+        "mix": {
+          "bytes": 640044,
+          "sha256": "139390b6e4cc53ba68ee0478124629cee8e0ddd4f66b9d6ab4adc7cc104f8432"
+        }
+      },
+      {
+        "run": "t-tap",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "200",
+          "--tap",
+          "60:225:633",
+          "--audio-out",
+          "mix.wav"
+        ],
+        "frames": 200,
+        "failure": null,
+        "audio": {
+          "output": "capture",
+          "error": null,
+          "rate": 48000,
+          "formats": [
+            "wav",
+            "ogg",
+            "mp3"
+          ],
+          "played": 3,
+          "refused": 0,
+          "loaded": {
+            "wav": 1,
+            "vorbis": 0,
+            "mp3": 0
+          },
+          "cached": 2,
+          "failed": 0,
+          "lastFailure": null,
+          "decodeMs": 0.189,
+          "mixedFrames": 160000,
+          "audibleFrames": 44832,
+          "voices": 0,
+          "cacheBytes": 521404,
+          "device": null,
+          "capture": {
+            "frames": 160000,
+            "audibleFrames": 44832,
+            "peak": [
+              4688,
+              4688
+            ],
+            "truncated": false
+          }
+        },
+        "mix": {
+          "bytes": 640044,
+          "sha256": "187cffff24393aab18d1a846ee922d0d1fb18767afcb84e9afb27d1c9c4696c4"
+        }
+      }
+    ]
+  },
+  "verify": {
+    "command": "node runtime-sdk/desktop/verify.mjs --frames 300 --wing-game tidelight --tap 60:225:633 --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0",
+    "backend": "metal",
+    "ok": true,
+    "pixels": "passed",
+    "checks": {
+      "inputChanged": true,
+      "saveWritten": true,
+      "reloadRestored": true,
+      "soundHeard": true,
+      "keysChanged": true,
+      "padChanged": true,
+      "padMatchesKeys": true
+    },
+    "soundMix": {
+      "sha256": "187cffff24393aab18d1a846ee922d0d1fb18767afcb84e9afb27d1c9c4696c4",
+      "bytes": 640044,
+      "sameOnEveryBackend": true
+    },
+    "pacedIntervalMs": {
+      "p50": 16.46,
+      "p99": 21.53
+    },
+    "pacedResidentBytes": 149798912
+  },
+  "window": {
+    "run": "fogharbor-lamplighter in a window for 180 frames, nothing pressed",
+    "frames": 180,
+    "failure": null,
+    "audio": {
+      "output": "device",
+      "error": null,
+      "rate": 48000,
+      "formats": [
+        "wav",
+        "ogg",
+        "mp3"
+      ],
+      "played": 1,
+      "refused": 0,
+      "loaded": {
+        "wav": 0,
+        "vorbis": 1,
+        "mp3": 0
+      },
+      "cached": 0,
+      "failed": 0,
+      "lastFailure": null,
+      "decodeMs": 58.867,
+      "mixedFrames": 155648,
+      "audibleFrames": 147456,
+      "voices": 1,
+      "cacheBytes": 8777144,
+      "device": {
+        "kind": "unknown/unknown",
+        "rate": 48000,
+        "channels": 8,
+        "format": "f32",
+        "frames": 154624,
+        "opened": 1
+      },
+      "capture": null
+    },
+    "note": "The default output device took the mix as 32-bit float at 48 kHz on the first two of its eight channels. cpal reported neither the kind of device nor how it is attached. The device's name is not recorded."
+  },
+  "tests": {
+    "cargo": "cargo test --offline --locked --release --bin egret-desktop: 15 passed, among them the WAV bank played through the capture, a looping voice stopped, a clip refused after it failed, the device feed spread over four channels and stepped to 24 kHz, the windowed-sinc resampling of four rates, surround folded to stereo, and the smallest Ogg Vorbis and MP3 of the template games decoded",
+    "native": "cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml audio_mixer, without the desktop feature, as the phone workflows run it: 7 passed"
+  },
+  "unverified": [
+    "Listening: the tools here cannot hear. The frames a device took and the levels of the mix stand in for listening, which is still to be done by a person on macOS, Windows and Linux.",
+    "Sound on Windows (WASAPI) and Linux (ALSA) devices; the hosted Linux runners have no sound device and run offscreen only.",
+    "A device that goes away and is opened again, a device that will not run at 48 kHz, and devices with one channel or with 16-bit or 32-bit integer samples outside the unit test.",
+    "M4A and AAC, which are not decoded, and music longer than about ten minutes, which is refused.",
+    "A game that installs the limiter and plays Ogg Vorbis or MP3: the shared sound module reads such files as WAV once a limiter is installed, because the phones play them outside the mixer. The desktop mixer would limit them; no template does this.",
+    "Choosing an output device other than the system default, and following a new default device on every system."
+  ],
+  "notes": [
+    "Mixes and screenshots stay on the test machine.",
+    "These are measurements on one development machine, not targets."
+  ]
+}

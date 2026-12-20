@@ -3,8 +3,17 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 const RATE: u64 = 48_000;
 const MAX_VOICES: usize = 24;
+#[cfg(not(feature = "desktop"))]
 const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(not(feature = "desktop"))]
 const MAX_CACHE_BYTES: usize = 24 * 1024 * 1024;
+// The desktop host decodes Ogg Vorbis and MP3 into this mixer, so whole
+// pieces of music arrive as PCM: 128 MiB holds twelve minutes of 44.1 kHz
+// stereo. A PC has the memory; the phone limits above stay as they are.
+#[cfg(feature = "desktop")]
+const MAX_ASSET_BYTES: usize = 128 * 1024 * 1024;
+#[cfg(feature = "desktop")]
+const MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;
 
 struct Clip {
     rate: u64,
@@ -535,7 +544,7 @@ impl OutputRegistry {
     }
 }
 
-#[cfg(any(target_env = "ohos", target_os = "android"))]
+#[cfg(any(target_env = "ohos", target_os = "android", feature = "desktop"))]
 mod ffi {
     use super::*;
     use std::{slice, sync::OnceLock};

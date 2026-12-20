@@ -177,6 +177,11 @@ impl Assets {
         self.completions.pop_front()
     }
 
+    /// The file of a packaged asset and its size, for the sound worker.
+    pub fn locate(&self, path: &str) -> Option<(PathBuf, u64)> {
+        self.resolve(path)
+    }
+
     pub fn has_completions(&self) -> bool {
         !self.completions.is_empty()
     }

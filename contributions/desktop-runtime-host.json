@@ -236,6 +236,10 @@
     {
       "path": "verification/devices/desktop-host-keys-pads-20261221.json",
       "originRole": "First-party record of keys, clicks and scripted gamepads in Wing template games on the desktop host on the development Mac: hints, frame hashes, verify checks and a gilrs window run, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-audio-20261221.json",
+      "originRole": "First-party record of sound on the desktop host on the development Mac: offscreen mixes of two Wing template games with their hashes, Ogg Vorbis decoding, the verify sound checks and a window run on the default output device, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

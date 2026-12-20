@@ -26,6 +26,11 @@ libc = "0.2"
 unicode-segmentation = "1.14"
 # Gamepads on all three systems, in place of the browser Gamepad API.
 gilrs = "=0.11.2"
+# Sound: the system output device on all three systems, and Ogg Vorbis and
+# MP3 decoded for the shared mixer.
+cpal = "=0.18.2"
+lewton = "=0.10.2"
+nanomp3 = "=0.2.0"
 
 [target.'cfg(windows)'.dependencies]
 # Already built for wgpu's Vulkan and Direct3D 12 back ends with these

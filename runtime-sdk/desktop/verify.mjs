@@ -13,7 +13,10 @@
 //      [--pad FRAME:CONTROL=VALUE ...]]
 //
 // Keys and a pad that do the same in the game, as Enter and a pad's A on a
-// focused button, are checked to draw the same frame.
+// focused button, are checked to draw the same frame. The touched run also
+// writes the game's sound mix: the touches must start a sound that loads and
+// is heard, and the mix, which the GPU plays no part in, must be the same
+// bytes on every back end.
 //
 // --angle-dir names a directory holding ANGLE's libEGL and libGLESv2, for a
 // host whose GL back end goes through ANGLE, and --dxc-dir one holding
@@ -113,7 +116,7 @@ const keep = report => report && Object.fromEntries(['backend', 'adapter', 'devi
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
   'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'keys', 'gamepads', 'post',
   'supersample', 'supersampleMode', 'supersampleFallback', 'output', 'textDensity', 'stageBytes', 'inputDigest',
-  'inputBytes', 'stalls', 'swapchain', 'failure']
+  'inputBytes', 'stalls', 'swapchain', 'audio', 'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
 
 /**
@@ -215,7 +218,8 @@ for (const backend of backends) {
     const taps = values.tap.flatMap(tap => ['--tap', tap]);
     entry.game = {
       fresh: play(game, 'game-fresh', [...fixed(200), ...saves('fresh')]),
-      input: play(game, 'game-input', [...fixed(200), ...taps, ...saves('play')]),
+      input: play(game, 'game-input', [...fixed(200), ...taps, ...saves('play'),
+        '--audio-out', path.join(dir, 'game-input.wav')]),
       reload: play(game, 'game-reload', [...fixed(200), ...saves('play')]),
       ...(values.key.length && {keys: play(game, 'game-keys', [...fixed(200), ...values.key.flatMap(key => ['--key', key]),
         ...saves('keys')])}),
@@ -228,11 +232,13 @@ for (const backend of backends) {
       ? readdirSync(path.join(dir, 'saves-play'), {recursive: true}).filter(name => !String(name).endsWith('.lock') &&
         statSync(path.join(dir, 'saves-play', String(name))).isFile()).length : 0;
     const changed = name => entry.game[name].ok && sha256(shot(`game-${name}`)) !== sha256(shot('game-fresh'));
+    const sound = entry.game.input.report?.audio;
     entry.game.checks = {
       ...(values.tap.length && {
         inputChanged: changed('input'),
         saveWritten: savedFiles > 0,
-        reloadRestored: changed('reload')
+        reloadRestored: changed('reload'),
+        soundHeard: Boolean(sound && sound.played > 0 && sound.failed === 0 && sound.capture?.audibleFrames > 0)
       }),
       ...(values.key.length && {keysChanged: changed('keys')}),
       ...(values.pad.length && {padChanged: changed('pad')}),
@@ -252,6 +258,13 @@ for (const backend of backends) {
 const [first, ...rest] = backends;
 summary.crossBackend = Object.fromEntries(rest.flatMap(backend => ['fixture', ...(game ? ['game-fresh'] : [])].map(name =>
   [`${backend}/${name} vs ${first}/${name}`, compare(path.join(out, first, `${name}.png`), path.join(out, backend, `${name}.png`))])));
+// The mix comes from the game's clock and the CPU mixer alone.
+const mixes = backends.map(backend => path.join(out, backend, 'game-input.wav'));
+if (game && values.tap.length && mixes.every(file => existsSync(file))) {
+  summary.soundMix = {sha256: sha256(mixes[0]), bytes: statSync(mixes[0]).size,
+    sameOnEveryBackend: mixes.every(file => sha256(file) === sha256(mixes[0]))};
+  failed ||= !summary.soundMix.sameOnEveryBackend;
+}
 writeFileSync(path.join(out, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
 for (const [backend, entry] of Object.entries(summary.backends)) {
   const paced = entry.game?.paced?.report;

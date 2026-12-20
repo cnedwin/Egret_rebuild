@@ -73,6 +73,8 @@ struct Options {
     keys: Vec<(u32, bool, String)>,
     /// Headless: the steps of a scripted pad.
     pad_steps: Vec<pads::Step>,
+    /// Headless: write the sound mix here, one frame interval per frame.
+    audio_out: Option<PathBuf>,
     v8_flags: Option<String>,
     /// Headless only: advance the game clock exactly one frame interval per frame.
     fixed_step: bool,
@@ -96,7 +98,7 @@ fn usage() -> ! {
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
-        \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...]   (headless)\n\
+        \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
     std::process::exit(2)
@@ -107,6 +109,7 @@ fn parse_options() -> Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), keys: Vec::new(), pad_steps: Vec::new(),
+        audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None,
@@ -175,6 +178,7 @@ fn parse_options() -> Options {
                 options.keys.push(key.unwrap_or_else(|| usage()));
             }
             "--pad" => options.pad_steps.push(pads::parse_step(&value()).unwrap_or_else(|| usage())),
+            "--audio-out" => options.audio_out = Some(PathBuf::from(value())),
             _ => usage(),
         }
     }
@@ -188,6 +192,10 @@ fn parse_options() -> Options {
     });
     if options.headless && options.frames.is_none() {
         options.frames = Some(120);
+    }
+    // A window plays its sound on the output device.
+    if options.audio_out.is_some() && !options.headless {
+        usage();
     }
     options
 }
@@ -384,9 +392,12 @@ fn load_runtime(options: &Options, text_density: f64) -> Result<js::Runtime, Str
     if save.is_none() {
         eprintln!("egret: saves are unavailable in {}", save_dir.display());
     }
-    let mut state = js::HostState::new(assets, save, options.diagnostics);
+    let mut state = js::HostState::new(assets, save, options.diagnostics, options.headless);
     if options.headless && options.fixed_step {
         state.virtual_ms = Some(0.0);
+    }
+    if !options.headless {
+        state.audio.open_device();
     }
     state.text_density = text_density;
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
@@ -628,6 +639,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             fields.push(format!("\"pipelineMs\":{}", timings(&pipelines)));
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
+        fields.push(format!("\"audio\":{}", state.audio.describe()));
         fields.push(format!("\"fontLoadMs\":{}", optional(state.text.load_ms)));
     }
     let memory = memory::process_memory();
@@ -720,6 +732,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         }
     };
     measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+    if let Some(path) = options.audio_out.as_deref() {
+        runtime.state.borrow_mut().audio.capture_to(path);
+    }
     let started = Instant::now();
     let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
         Ok(opened) => opened,
@@ -805,6 +820,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.pad_updates += 1;
                 measure.pad_most = 1;
             }
+            runtime.state.borrow_mut().audio.advance(1.0 / scene_file.frame_rate);
             let frame_start = Instant::now();
             if let Some(last) = measure.last_frame.replace(frame_start) {
                 measure.interval.push((frame_start - last).as_secs_f64() * 1000.0);
@@ -831,7 +847,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 .or_else(|| resolve.as_ref().and_then(|resolve| resolve.output())).unwrap_or(&stage);
             screenshot(path, &gpu.device, &gpu.queue, shown)?;
         }
-        Ok(())
+        runtime.state.borrow_mut().audio.finish()
     })();
     if let Some(post) = post.as_ref() {
         measure.post = Some(post.describe());
@@ -1354,6 +1370,7 @@ impl ApplicationHandler for App {
                         let method = if occluded { "pause" } else { "resume" };
                         if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
                             self.paused = occluded;
+                            runtime.state.borrow().audio.set_active(!occluded);
                             self.next_frame = Instant::now();
                             // A paused game lets go of its keys; a resumed one
                             // is told of the pads again.

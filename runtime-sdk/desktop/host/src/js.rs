@@ -3,7 +3,7 @@
 //! names as the iOS JavaScriptCore bridge (GameHost.m), so the shared
 //! runtime-sdk/project scene runs unchanged.
 use crate::assets::Assets;
-use crate::audio::SilentAudio;
+use crate::audio::Audio;
 use crate::images;
 use crate::render2d::Renderer2D;
 use crate::save::SaveStore;
@@ -25,7 +25,7 @@ pub struct HostState {
     pub renderer: Option<Renderer2D>,
     pub assets: Assets,
     pub save: Option<SaveStore>,
-    pub audio: SilentAudio,
+    pub audio: Audio,
     pub text: TextRaster,
     pub diagnostics: bool,
     pub logs: Vec<String>,
@@ -38,10 +38,12 @@ pub struct HostState {
 }
 
 impl HostState {
-    pub fn new(assets: Assets, save: Option<SaveStore>, diagnostics: bool) -> Self {
+    /// `inline_audio` loads sound clips on the spot instead of on a worker
+    /// thread, as offscreen runs do so that the same inputs give the same mix.
+    pub fn new(assets: Assets, save: Option<SaveStore>, diagnostics: bool, inline_audio: bool) -> Self {
         Self {
             start: Instant::now(), timers: BinaryHeap::new(), timer_generation: HashMap::new(), timer_sequence: 0,
-            ready: None, failure: None, closed: None, renderer: None, assets, save, audio: SilentAudio::default(),
+            ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0,
         }
     }
@@ -392,33 +394,62 @@ fn bridge_save_remove(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgume
     rv.set_bool(accepted);
 }
 
+/// A voice id from the scene: a positive 32-bit integer.
+fn voice_id(scope: &mut v8::PinScope, args: &v8::FunctionCallbackArguments) -> Option<i32> {
+    integer(scope, args, 0).and_then(|id| i32::try_from(id).ok()).filter(|&id| id > 0)
+}
+/// A level in [0, 1] or a pan in [-1, 1], as the mixer takes them.
+fn unit(scope: &mut v8::PinScope, args: &v8::FunctionCallbackArguments, index: i32, low: f64) -> Option<f32> {
+    number(scope, args, index).filter(|value| (low..=1.0).contains(value)).map(|value| value as f32)
+}
+
 fn bridge_audio_play(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let path = string(scope, &args, 0);
+    let path = string(scope, &args, 0).filter(|path| (1..=512).contains(&path.len()));
+    let first = integer(scope, &args, 1).and_then(|value| u32::try_from(value).ok());
+    let count = integer(scope, &args, 2).and_then(|value| u32::try_from(value).ok());
     let looped = args.get(3).boolean_value(scope);
+    let (gain, pan) = (unit(scope, &args, 4, 0.0), unit(scope, &args, 5, -1.0));
+    let (Some(path), Some(first), Some(count), Some(gain), Some(pan)) = (path, first, count, gain, pan) else {
+        return rv.set_int32(0);
+    };
     let state = shared(scope);
     let mut state = state.borrow_mut();
-    let known = path.as_deref().is_some_and(|path| state.assets.contains(path));
-    let voice = if known { state.audio.play(looped) } else { 0 };
+    let file = state.assets.locate(&path);
+    let voice = state.audio.play(file, &path, first, count, looped, gain, pan);
     rv.set_int32(voice);
 }
 fn bridge_audio_gain(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(voice) = integer(scope, &args, 0) else { return rv.set_bool(false) };
-    let alive = shared(scope).borrow().audio.alive(voice as i32);
-    rv.set_bool(alive);
+    let (Some(voice), Some(value)) = (voice_id(scope, &args), unit(scope, &args, 1, 0.0)) else { return rv.set_bool(false) };
+    let changed = shared(scope).borrow().audio.gain(voice, value);
+    rv.set_bool(changed);
 }
 fn bridge_audio_stop(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(voice) = integer(scope, &args, 0) else { return rv.set_bool(false) };
-    let stopped = shared(scope).borrow_mut().audio.stop(voice as i32);
+    let Some(voice) = voice_id(scope, &args) else { return rv.set_bool(false) };
+    let stopped = shared(scope).borrow().audio.stop(voice);
     rv.set_bool(stopped);
 }
 fn bridge_audio_alive(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(voice) = integer(scope, &args, 0) else { return rv.set_bool(false) };
-    let alive = shared(scope).borrow().audio.alive(voice as i32);
+    let Some(voice) = voice_id(scope, &args) else { return rv.set_bool(false) };
+    let alive = shared(scope).borrow().audio.alive(voice);
     rv.set_bool(alive);
 }
 fn bridge_audio_master(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let valid = number(scope, &args, 0).is_some_and(|value| (0.0..=1.0).contains(&value));
-    rv.set_bool(valid);
+    let Some(value) = unit(scope, &args, 0, 0.0) else { return rv.set_bool(false) };
+    let changed = shared(scope).borrow().audio.master(value);
+    rv.set_bool(changed);
+}
+/// The mixer's stereo-linked limiter: on with its five settings, or off.
+fn bridge_audio_limiter(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let enabled = args.get(0).boolean_value(scope);
+    let mut settings = [0f32; 5];
+    for (index, slot) in settings.iter_mut().enumerate() {
+        let Some(value) = number(scope, &args, index as i32 + 1).filter(|value| value.is_finite()) else {
+            return rv.set_bool(false);
+        };
+        *slot = value as f32;
+    }
+    let changed = shared(scope).borrow().audio.limiter(enabled, settings);
+    rv.set_bool(changed);
 }
 
 fn bridge_request_script_group(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -562,6 +593,7 @@ impl Runtime {
                 "saveRead" => bridge_save_read, "saveWrite" => bridge_save_write, "saveRemove" => bridge_save_remove,
                 "audioPlay" => bridge_audio_play, "audioGain" => bridge_audio_gain, "audioStop" => bridge_audio_stop,
                 "audioAlive" => bridge_audio_alive, "audioMaster" => bridge_audio_master,
+                "audioLimiter" => bridge_audio_limiter,
                 "requestScriptGroup" => bridge_request_script_group,
                 "rasterizeGlyphs" => bridge_rasterize_glyphs, "measureTextRuns" => bridge_measure_runs,
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,
