@@ -41,10 +41,15 @@ pub(super) async fn rpc(
             .body(Body::from(data.unwrap_or_default()))?;
         let response = tx.send_request(request).await?;
         let status = response.status();
-        if !status.is_success() {
+        // Referee conflicts and refusals include the authoritative sequence.
+        // Other RPCs retain their original status-only failure contract.
+        if !status.is_success() && path != tables::REFEREE {
             return Ok((status, Value::Null));
         }
-        let bytes = to_bytes(Body::new(response.into_body()), 65536).await?;
+        let bytes = to_bytes(Body::new(response.into_body()), crate::wire::VIEW_LIMIT).await?;
+        if bytes.is_empty() && !status.is_success() {
+            return Ok((status, Value::Null));
+        }
         Ok((status, serde_json::from_slice(&bytes)?))
     })
     .await?
@@ -143,7 +148,17 @@ impl Node {
         if let Some(n) = opt.rule_workers {
             cmd.arg("--rule-workers").arg(n.to_string());
         }
-        if opt.mesh.is_none() && std::env::var_os("EGS_DATABASE_URL").is_some() {
+        if let Some(count) = opt.turn_tables {
+            let pin = opt
+                .stateless_rules_sha256
+                .as_deref()
+                .context("--turn-tables requires --stateless-rules-sha256")?;
+            cmd.arg("--turn-tables").arg(count.to_string());
+            if let Some(mib) = opt.turn_memory_mib {
+                cmd.arg("--turn-memory-mib").arg(mib.to_string());
+            }
+            cmd.arg("--stateless-rules-sha256").arg(pin);
+        } else if opt.mesh.is_none() && std::env::var_os("EGS_DATABASE_URL").is_some() {
             cmd.arg("--discover");
         }
         let mut child = cmd
@@ -176,6 +191,10 @@ impl Node {
             sampled: 0,
         };
         node.update().await?;
+        ensure!(
+            node.sample["turnTables"].is_object() == opt.turn_tables.is_some(),
+            "Unexpected child table profile"
+        );
         Ok(node)
     }
     pub async fn update(&mut self) -> Result<()> {

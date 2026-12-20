@@ -44,7 +44,7 @@ Four slots spent 37.260–40.843 ms waiting at p95 versus 3.085–3.252 ms excha
 
 ## Opt-in managed tables
 
-Use this profile only for small, externally adjudicated turn-based Quest games. Ordinary servers retain their existing rule isolation, simulation clock and quotas. Keep the current mode for real-time actions, spectators, PostgreSQL, Fleet or rules that rely on the simulation clock. Four required players use four sockets. An operator issues rulings over HTTP and holds no player seat.
+Use this profile only for small, externally adjudicated turn-based Quest games. Ordinary servers retain their existing rule isolation, simulation clock and quotas. Keep the current mode for real-time actions, spectators or rules that rely on the simulation clock. For PostgreSQL and Fleet use the [dedicated mesh procedure](../deploy/README.md). Four required players use four sockets. An operator issues rulings over HTTP and holds no player seat.
 
 1. Review the rule snapshot and adapter as described in [stateless rules](stateless-rules.md). Keep the approved digest outside the running project. Provision separate server and operator secrets. Set `config.playerCount` and `config.minPlayers` to 4, `config.teamCount` to 0 and `config.turnScheduleV1` to `"events"` in game.json. The initial state must expose a `refereeV1` projection. This profile rejects `turnActionV1` and model adapters.
 2. Start a new standalone memory host. Opt into measurements only as needed.

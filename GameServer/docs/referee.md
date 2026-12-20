@@ -1,5 +1,7 @@
 # Business referee for managed Quest matches
 
+This guide covers standalone hosts. For four-seat tables with PostgreSQL and Fleet, follow the [dedicated mesh procedure](../deploy/README.md). The wire ID differs from the business ID.
+
 [简体中文](referee.zh-CN.md) · [Tide Lamps rules](../examples/referee/quest.ts) · [Four-seat configuration](../examples/referee/game.json)
 
 Use a single in-memory `serve` process. Open a match explicitly and join a seat before the first referee call. The gateway looks up an existing actor by room ID and generation. Referee calls cannot create, revive or switch actors. Database hosting, fleet routing, stock Quest rules and `turnActionV1` are unsupported.

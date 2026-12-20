@@ -254,6 +254,11 @@ impl Cluster {
             // Admission from any gateway for the same room must agree before
             // its first actor exists. This lock is per room, not fleet-wide.
             lock_booking(&tx, room).await?;
+            // Rotation can race the gateway's signature and status checks.
+            // Do not charge a fresh booking after the old generation was sealed.
+            if let Some(pool)=&self.table_pool {
+                ensure!(tx.query_opt("SELECT 1 FROM public.egs_turn_generations WHERE generation=$1 AND cohort=$2 AND is_current AND reason IS NULL", &[&room,pool]).await?.is_some(),"Inactive generation");
+            }
             let route = tx
                 .query_one(
                     "SELECT

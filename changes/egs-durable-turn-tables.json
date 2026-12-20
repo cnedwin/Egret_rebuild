@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Recover four-seat tables across hosts",
+    "body": "A dedicated PostgreSQL mesh now keeps logical table IDs separate from player credentials. Takeover restores private views and committed referee receipts. The default server and its rule isolation stay unchanged."
+  },
+  "zh": {
+    "title": "EGS · 跨主机恢复四席回合桌",
+    "body": "专用 PostgreSQL 集群分开管理业务房号与玩家凭证。接管时恢复逐席私有视图和已提交的裁判回执。默认服务及规则隔离策略保持不变。"
+  }
+}

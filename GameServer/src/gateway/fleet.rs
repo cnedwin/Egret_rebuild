@@ -6,6 +6,7 @@ mod host_pressure;
 mod mesh;
 mod node;
 mod scheduler;
+mod tables;
 use super::*;
 use axum::{body::Body, http::HeaderValue};
 use credentials::Claim;
@@ -35,6 +36,16 @@ pub struct Options {
     rooms_per_node: u8,
     #[arg(long)]
     rule_workers: Option<usize>,
+    /// Authorize this exact audited build of stateless table rules.
+    #[arg(long, requires = "turn_tables")]
+    stateless_rules_sha256: Option<String>,
+    /// Use a dedicated mesh for event-driven four-seat Quest tables.
+    #[arg(long, requires_all=["mesh","rule_workers","stateless_rules_sha256"], conflicts_with="rooms_per_node")]
+    turn_tables: Option<usize>,
+    #[arg(long, requires = "turn_tables")]
+    turn_memory_mib: Option<usize>,
+    #[arg(skip)]
+    tables: Option<room::turn_tables::TurnTables>,
     /// Enable automatic local resizing within the configured upper bound.
     #[arg(long)]
     auto: bool,
@@ -52,6 +63,19 @@ pub struct Options {
     game_origin: Option<String>,
     #[arg(skip)]
     incarnation: Option<String>,
+}
+
+impl Options {
+    fn socket_limit(&self) -> usize {
+        self.tables.map_or(capacity::SOCKET_LIMIT, |p| p.sockets())
+    }
+    fn room_limit(&self) -> usize {
+        self.tables
+            .map_or(self.rooms_per_node as usize, |p| p.rooms)
+    }
+    fn fleet_sockets(&self) -> usize {
+        usize::from(self.max_nodes) * self.socket_limit()
+    }
 }
 #[derive(clap::Args)]
 pub struct Target {
@@ -170,6 +194,10 @@ impl RouterState {
         let known = {
             let pool = lock(&self.pool);
             if let Some(p) = pool.lookup(id) {
+                // Wait for durable booking confirmation before handing out a usable ticket.
+                if pool.options.tables.is_some() && !pool.routes[id].confirmed {
+                    return Err(UNAVAILABLE);
+                }
                 return Ok(p);
             }
             pool.routes
@@ -202,6 +230,22 @@ impl RouterState {
         let layout = if self.health["room"].is_object() {
             let host =
                 serde_json::from_value(self.health["room"].clone()).map_err(|_| UNAVAILABLE)?;
+            if self.health["turnTables"] == true {
+                if !verify(Some(host)) {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+                let build = self.health["buildHash"].as_str().ok_or(UNAVAILABLE)?;
+                let current = self
+                    .database
+                    .as_ref()
+                    .ok_or(UNAVAILABLE)?
+                    .table_active(build, id)
+                    .await
+                    .map_err(|_| UNAVAILABLE)?;
+                return current
+                    .then_some(Some(host))
+                    .ok_or(StatusCode::UNAUTHORIZED);
+            }
             let signed = if grant {
                 token.split_once('.').map_or("", |(_, signed)| signed)
             } else {
@@ -416,7 +460,7 @@ async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>,
         report["mesh"] = m.summary().await?;
         // A relay-only ingress can be carrying players even when all its
         // local game processes are empty. Include it in host drain checks.
-        let limit = usize::from(lock(&s.pool).options.max_nodes) * capacity::SOCKET_LIMIT;
+        let limit = lock(&s.pool).options.fleet_sockets();
         report["mesh"]["routerConnections"] =
             json!(limit.saturating_sub(s.permits.available_permits()));
     }
@@ -463,6 +507,9 @@ async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>
         "/v1/rooms"
     };
     let bytes = operator(&s, request, 1024).await?;
+    if s.health["turnTables"] == true {
+        return Err(StatusCode::CONFLICT);
+    }
     let data: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     let id = data["roomId"]
         .as_str()
@@ -490,6 +537,9 @@ async fn issue_here(
     data: &Value,
     fence: Option<i64>,
 ) -> Result<Json<Value>, StatusCode> {
+    if s.health["turnTables"] == true {
+        return Err(StatusCode::CONFLICT);
+    }
     let seats = data["room"]["playerCount"]
         .as_u64()
         .filter(|n| *n <= 32)
@@ -708,13 +758,24 @@ pub async fn run(root: PathBuf, mut options: Options) -> Result<()> {
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, options.port)).await?;
     let port = listener.local_addr()?.port();
     let desired = usize::from(options.nodes);
-    let limit = usize::from(options.max_nodes) * capacity::SOCKET_LIMIT;
+    options.tables =
+        room::turn_tables::TurnTables::configure(options.turn_tables, options.turn_memory_mib)?;
+    let turn_tables = options.tables.is_some();
+    let limit = options.fleet_sockets();
     let waiting = capacity::Waiting::new(usize::from(options.max_nodes) * capacity::WAITING_LIMIT);
     let assets = crate::project::assets(&root)?;
     // Install the schema once before any child starts, so children never race
     // each other through first-boot DDL.
     let database = match std::env::var("EGS_DATABASE_URL") {
-        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
+        Ok(url) => Some(
+            Cluster::connect_profile(
+                &url,
+                "fleet-router",
+                false,
+                turn_tables.then_some(secret.as_str()),
+            )
+            .await?,
+        ),
         Err(_) => None,
     };
     let peer = mesh::bind(&mut options, database.as_ref()).await?;
@@ -737,6 +798,9 @@ pub async fn run(root: PathBuf, mut options: Options) -> Result<()> {
     scheduler::resize(&pool, desired, false).await?;
     let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
+    if turn_tables {
+        health["turnTables"] = true.into();
+    }
     if first["room"].is_object() {
         health["room"] = first["room"].clone();
     }
@@ -768,6 +832,7 @@ pub async fn run(root: PathBuf, mut options: Options) -> Result<()> {
             "/healthz",
             get(|State(s): State<Service>| async move { Json(s.health.clone()) }),
         )
+        .route("/v1/admin/matches/{operation}", post(tables::handle))
         .route("/v1/rooms", post(issue))
         .route("/v1/grants", post(issue))
         .route("/v1/session", post(exchange))

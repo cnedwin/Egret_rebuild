@@ -36,7 +36,12 @@ pub(super) async fn bind(opt: &mut Options, db: Option<&Cluster>) -> Result<Opti
         .unwrap()
         .set_port(listener.local_addr()?.port());
     opt.incarnation = Some(format!("{:032x}", rand::random::<u128>()));
-    db.prepare_fleet().await?;
+    if opt.turn_tables.is_some() {
+        // The table installer also prepares Mesh bookings for the first host.
+        db.prepare_tables().await?;
+    } else {
+        db.prepare_fleet().await?;
+    }
     Ok(Some(listener))
 }
 
@@ -100,10 +105,17 @@ impl Mesh {
                 .clone()
                 .context("Missing fleet incarnation")?,
         };
-        // A different game build or signing secret never becomes a destination.
+        // Keep the ordinary cohort stable across upgrades. A pinned table
+        // deployment must never share placement or hop proofs with that pool,
+        // even when game, build and signing secret are otherwise identical.
+        let domain = if health["turnTables"] == true {
+            "egs-mesh-turn-tables-v1"
+        } else {
+            "egs-mesh-cohort-v1"
+        };
         let group = tag(
             secret,
-            "egs-mesh-cohort-v1",
+            domain,
             &[health["buildHash"].as_str().context("Missing build hash")?],
         );
         Ok(Some(Self {
@@ -239,9 +251,16 @@ impl Mesh {
         let client = req.headers()[header::SEC_WEBSOCKET_KEY]
             .to_str()?
             .to_owned();
+        // Only the authenticated referee reply wraps a full 64 KiB view
+        // in [status,value]. Keep player socket and other RPC limits intact.
+        let limit = if path == tables::RELAY {
+            crate::wire::VIEW_LIMIT + "[200,]".len()
+        } else {
+            crate::wire::VIEW_LIMIT
+        };
         let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
-            .max_message_size(Some(crate::wire::VIEW_LIMIT))
-            .max_frame_size(Some(crate::wire::VIEW_LIMIT));
+            .max_message_size(Some(limit))
+            .max_frame_size(Some(limit));
         let (mut socket, response) =
             tokio_tungstenite::connect_async_with_config(req, Some(config), true).await?;
         let nonce = response
@@ -265,6 +284,19 @@ impl Mesh {
         path: &'static str,
         body: Bytes,
     ) -> Result<Value, StatusCode> {
+        let (status, value) = self.call_with_status(dst, path, body).await?;
+        if status != StatusCode::OK {
+            return Err(status);
+        }
+        Ok(value)
+    }
+
+    pub(super) async fn call_with_status(
+        &self,
+        dst: &Destination,
+        path: &'static str,
+        body: Bytes,
+    ) -> Result<(StatusCode, Value), StatusCode> {
         let (status, value) = timeout(DEADLINE, async {
             let mut socket = self.open(dst, path).await?;
             socket.send(Peer::Binary(body)).await?;
@@ -276,10 +308,8 @@ impl Mesh {
         .await
         .map_err(|_| UNAVAILABLE)?
         .map_err(|_| UNAVAILABLE)?;
-        if status != 200 {
-            return Err(StatusCode::from_u16(status).unwrap_or(UNAVAILABLE));
-        }
-        Ok(value)
+        let status = StatusCode::from_u16(status).map_err(|_| UNAVAILABLE)?;
+        Ok((status, value))
     }
 }
 
@@ -314,8 +344,15 @@ pub(super) async fn drain(
     Ok(Json(json!({"draining":*state})))
 }
 
-async fn deliver(s: &Service, path: &'static str, bytes: Bytes) -> Result<Json<Value>, StatusCode> {
+async fn deliver(
+    s: &Service,
+    path: &'static str,
+    bytes: Bytes,
+) -> Result<(StatusCode, Value), StatusCode> {
     let m = s.mesh.as_ref().ok_or(UNAVAILABLE)?;
+    if path == tables::RELAY {
+        return tables::relay(s, bytes).await;
+    }
     if bytes.len() > 1024 {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
@@ -326,7 +363,8 @@ async fn deliver(s: &Service, path: &'static str, bytes: Bytes) -> Result<Json<V
         if !valid_id(id) || remote.is_some() {
             return Err(UNAVAILABLE);
         }
-        return exchange_here(s, id, grant, fence).await;
+        let Json(reply) = exchange_here(s, id, grant, fence).await?;
+        return Ok((StatusCode::OK, reply));
     }
     let data: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     let id = data["roomId"]
@@ -337,7 +375,8 @@ async fn deliver(s: &Service, path: &'static str, bytes: Bytes) -> Result<Json<V
     if remote.is_some() {
         return Err(UNAVAILABLE);
     }
-    issue_here(s, id, path, bytes, &data, fence).await
+    let Json(reply) = issue_here(s, id, path, bytes, &data, fence).await?;
+    Ok((StatusCode::OK, reply))
 }
 
 async fn accept(
@@ -352,8 +391,9 @@ async fn accept(
     let path = match uri.path() {
         "/v1/socket" => "/v1/socket",
         "/v1/mesh-ready" => "/v1/mesh-ready",
-        "/v1/rooms" => "/v1/rooms",
-        "/v1/grants" => "/v1/grants",
+        tables::RELAY if s.health["turnTables"] == true => tables::RELAY,
+        "/v1/rooms" if s.health["turnTables"] != true => "/v1/rooms",
+        "/v1/grants" if s.health["turnTables"] != true => "/v1/grants",
         "/v1/session" => "/v1/session",
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -403,7 +443,7 @@ async fn accept(
                         return;
                     };
                     let response = match deliver(&s, path, bytes).await {
-                        Ok(Json(value)) => json!([200, value]),
+                        Ok((status, value)) => json!([status.as_u16(), value]),
                         Err(status) => json!([status.as_u16(), null]),
                     };
                     let _ = send(&mut socket, response).await;
@@ -423,6 +463,7 @@ pub(super) async fn serve(listener: Option<TcpListener>, s: Service) -> std::io:
     };
     let router = Router::new()
         .route("/v1/mesh-ready", get(accept))
+        .route(tables::RELAY, get(accept))
         .route("/v1/rooms", get(accept))
         .route("/v1/grants", get(accept))
         .route("/v1/session", get(accept))

@@ -1,5 +1,7 @@
 # Sharing custom rule processes on a standalone server
 
+This guide covers standalone hosts. For four-seat tables with PostgreSQL and Fleet, follow the [dedicated mesh procedure](../deploy/README.md). The wire ID differs from the business ID.
+
 [简体中文](stateless-rules.zh-CN.md)
 
 Use this option when memory is constrained and an operator has reviewed the rules. Rust still owns room state. Creating a fresh JS context and module graph per call saves processes at the cost of more work per command. Keep a private process per room for rules that depend on persistent module state, require other Node APIs or have an uncertain trust level.

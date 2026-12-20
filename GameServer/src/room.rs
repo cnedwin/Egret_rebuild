@@ -100,6 +100,21 @@ struct Snapshot {
     receipts: BTreeMap<String, (String, u64, u64)>,
 }
 impl Snapshot {
+    async fn restore_table(
+        db: &Cluster,
+        id: &str,
+        seq: u64,
+        saved: Option<Value>,
+        settings: &Settings,
+    ) -> Result<(Self, referee::Ledger)> {
+        let state: Self = serde_json::from_value(saved.context("Missing table snapshot")?)
+            .context("Invalid table snapshot")?;
+        ensure!(state.match_id == id && seq > 0, "Invalid table generation");
+        ensure!(state.frame.is_some(), "Missing committed frame");
+        let rulings = referee::Ledger::restore(db, id, seq, settings).await?;
+        Ok((state, rulings))
+    }
+
     fn compact(&self) -> Result<Value> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
@@ -200,6 +215,20 @@ impl Actor {
 }
 
 impl Hub {
+    fn table_database(&self) -> Option<&Cluster> {
+        self.turn_tables.and(self.database.as_ref())
+    }
+
+    // Control operations must never claim a lease or resurrect a retired table.
+    pub(crate) async fn table_inbox(&self, id: &str) -> Option<Inbox> {
+        self.table_database()?;
+        let registry = self.actors.lock().await;
+        let Actor::Live(inbox) = registry.actors.get(id)? else {
+            return None;
+        };
+        (!inbox.control.is_closed() && !inbox.input.is_closed()).then(|| inbox.clone())
+    }
+
     pub fn room_limit(&self) -> usize {
         self.turn_tables.map_or(ROOM_LIMIT, |p| p.rooms)
     }
@@ -278,6 +307,16 @@ impl Hub {
         join: Message,
         generation: Option<&str>,
     ) -> Option<Inbox> {
+        // A durable table is keyed by its physical generation, never the
+        // reusable business ID. Both first admission and reconnect use it.
+        let table = self.table_database().is_some();
+        if table
+            && (id.len() != 32
+                || !id.bytes().all(|b| b.is_ascii_hexdigit())
+                || generation.is_some_and(|g| g != id))
+        {
+            return None;
+        }
         loop {
             let mut registry = self.actors.lock().await;
             let Directory {
@@ -287,8 +326,8 @@ impl Hub {
             rooms.retain(|_, actor| actor.active());
             match rooms.get(id) {
                 Some(Actor::Live(inbox)) => {
-                    // A managed generation reuses only its own inbox, never an actor found by ID.
-                    if generation.is_some() {
+                    // Standalone managed matches may reuse a business ID.
+                    if generation.is_some() && !table {
                         return None;
                     }
                     inbox.control.try_send(join).ok()?;
@@ -311,7 +350,11 @@ impl Hub {
                     let hub = self.clone();
                     let name = id.to_owned();
                     let bots = inbox.control.clone();
-                    let generation = generation.map(str::to_owned);
+                    let generation = if table {
+                        Some(name.clone())
+                    } else {
+                        generation.map(str::to_owned)
+                    };
                     tokio::spawn(async move {
                         if let Err(e) =
                             run(hub, &name, settings, bots, (rx, inputs), generation).await
@@ -809,6 +852,13 @@ impl Room<'_> {
     }
     // Returning true ends the actor. No more rules, ticks or old inbox messages can run.
     async fn dispatch(&mut self, message: Message) -> Result<bool> {
+        // The keeper is asynchronous. Check even joins and cached receipts
+        // before serving them. Writes are fenced again in their transaction.
+        if let Some(db) = self.hub.table_database()
+            && !matches!(&message, Message::Leave(_))
+        {
+            db.table_fence(self.id, self.epoch, self.seq, None).await?;
+        }
         match message {
             Message::Barrier {
                 finish,
@@ -978,14 +1028,31 @@ async fn run(
     // The node's keeper renews the lease while this actor makes progress.
     // Dropping the handle on any exit stops renewal.
     let lease = hub.database.as_ref().map(|db| db.keep(id, epoch));
-    let snapshot: Snapshot = match saved {
-        Some(value) => serde_json::from_value(value)?,
-        None => Snapshot {
-            match_id: generation.unwrap_or_else(|| format!("{:032x}", rand::random::<u128>())),
-            started_ms: milliseconds(),
-            frame: None,
-            receipts: BTreeMap::new(),
-        },
+    let table = hub.table_database();
+    let (snapshot, mut rulings) = if let Some(db) = table
+        && (seq != 0 || saved.is_some())
+    {
+        match Snapshot::restore_table(db, id, seq, saved, &settings).await {
+            Ok(state) => state,
+            Err(error) => {
+                // Claim has already committed. Stop renewal and relinquish only
+                // this epoch before another actor can replace this inbox.
+                drop(lease);
+                let _ = db.release(id, epoch).await;
+                return Err(error);
+            }
+        }
+    } else {
+        let snapshot = match saved {
+            Some(value) => serde_json::from_value(value)?,
+            None => Snapshot {
+                match_id: generation.unwrap_or_else(|| format!("{:032x}", rand::random::<u128>())),
+                started_ms: milliseconds(),
+                frame: None,
+                receipts: BTreeMap::new(),
+            },
+        };
+        (snapshot, referee::Ledger::default())
     };
     let trace = if let Some(dir) = &hub.recordings {
         Some(Trace::create(
@@ -1032,15 +1099,27 @@ async fn run(
     let mut tick = tokio::time::interval(Duration::from_millis(profile.tick_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
+    // Observe the keeper's local flag while idle, without running extra rule
+    // ticks, polling PostgreSQL per room or refreshing the actor's progress.
+    let lost = async {
+        if let Some(lease) = &lease {
+            while !lease.lost() {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    };
+    tokio::pin!(lost);
 
     let mut decisions = tokio::task::JoinSet::new();
     let mut requested = 0;
     let mut budget = 64;
     let mut last_request = None;
-    let mut rulings = referee::Ledger::default();
     // Never await inference in the room. At most one request can be outstanding.
     loop {
         if let Some(lease) = &lease {
+            if table.is_some() && lease.lost() {
+                return Ok(());
+            }
             lease.progress();
         }
         let _ = decisions.try_join_next();
@@ -1076,6 +1155,7 @@ async fn run(
             });
         }
         tokio::select! {
+            _=&mut lost, if table.is_some()=>return Ok(()),
             Some(msg)=queues.0.recv()=>match msg {
                 Message::Referee(call) => rulings.handle(&mut room, *call).await?,
                 other => if room.dispatch(other).await? {return Ok(());},
