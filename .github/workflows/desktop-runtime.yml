@@ -70,10 +70,28 @@ jobs:
         run: |
           angle=()
           if [ "$RUNNER_OS" = Windows ]; then
-            # The GL tier of a Windows build loads ANGLE; borrow the copy the
-            # runner's Edge carries. The summary records its digests.
-            egl=$(ls -d "/c/Program Files (x86)/Microsoft/Edge/Application/"*/libEGL.dll | sort -V | tail -n 1)
-            angle=(--angle-dir "$(cygpath -w "$(dirname "$egl")")")
+            # The GL tier of a Windows build loads ANGLE. Borrow an installed
+            # browser's copy: the newest folder holding both libraries with a
+            # full libGLESv2, not a stub. The summary records their digests.
+            dir=""
+            for root in "/c/Program Files (x86)/Microsoft/Edge/Application" "/c/Program Files/Microsoft/Edge/Application" \
+                "/c/Program Files (x86)/Microsoft/EdgeWebView/Application" "/c/Program Files/Google/Chrome/Application" \
+                "/c/Program Files/Mozilla Firefox"; do
+              while IFS= read -r egl; do
+                candidate=$(dirname "$egl")
+                if [ -f "$candidate/libGLESv2.dll" ] && [ "$(stat -c %s "$candidate/libGLESv2.dll")" -gt 1000000 ]; then
+                  dir=$candidate
+                fi
+              done < <(find "$root" -maxdepth 2 -iname libEGL.dll 2>/dev/null | sort -V)
+              if [ -n "$dir" ]; then break; fi
+            done
+            if [ -z "$dir" ]; then
+              echo "No ANGLE libraries found. libEGL.dll and libGLESv2.dll on this runner:"
+              find "/c/Program Files" "/c/Program Files (x86)" -maxdepth 4 \( -iname libEGL.dll -o -iname libGLESv2.dll \) -exec ls -l {} + 2>/dev/null || true
+              exit 1
+            fi
+            echo "ANGLE from $dir"
+            angle=(--angle-dir "$(cygpath -w "$dir")")
           fi
           node runtime-sdk/desktop/verify.mjs --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
             --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/desktop-verify" \
