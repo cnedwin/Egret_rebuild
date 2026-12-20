@@ -238,6 +238,8 @@ host status
 
 Windows Edge 159 验证使用 PostgreSQL、两个本机回环路由、两间房和四个玩家席。排空本机后，可分配主机从两台降至一台，原有两桌仍在。另核对了取消、恢复接收、调整进程数、中英文布局、390 CSS 像素视口和退出登录。邮件使用替身，未验证生产容量与邮件送达。
 
+接管审计在进程退出后立即读取一次 PostgreSQL 只读快照，待租约过期且尚未重连时再读一次。在途提交可能在两次读取之间可见。两份日志前缀都必须保留，之后的每条记录必须属于接管者，从第一份快照起的所有后续事件都要经过重放核对。在 Linux 配好 `psql` 和下文的临时数据库后，执行 `EGS_PG_AUDIT=1 node --test --test-name-pattern='takeover audit|20 Hz dribble' tests/cluster.test.mjs`。
+
 ### 复跑功能检查
 
 在 `GameServer` 目录下，将 `EGS_TEST_DATABASE_URL` 指向 127.0.0.1 的一次性 PostgreSQL 测试库，将 `EGS_BIN` 设为本次构建的程序绝对路径。使用 Node 26.7.0。浏览器切换测试需将 `EGS_BROWSER` 设为 Chromium 可执行文件路径，进程暂停测试仅在 Linux 执行。

@@ -238,6 +238,8 @@ For a source upgrade, use matching versions of the router, console and Linux kit
 
 The Windows Edge 159 check used PostgreSQL, two loopback Fleet routers, two rooms and four occupied seats. During a local drain the number of eligible hosts changed from two to one, with both games still present. The check also covered cancel, resume, process scaling, Chinese and English layouts, a 390 CSS pixel viewport and sign-out. Mail tests use a substitute. The run does not establish production capacity or email delivery.
 
+The takeover audit compares two read-only PostgreSQL snapshots, one immediately after process exit and one after lease expiry before reconnecting. A commit already in flight can become visible between them. Both log prefixes must survive unchanged, all subsequent records must belong to the recovered writer and every event after the first snapshot must still replay. Run `EGS_PG_AUDIT=1 node --test --test-name-pattern='takeover audit|20 Hz dribble' tests/cluster.test.mjs` on Linux with `psql` and the disposable database below.
+
 ### Reproduce the functional checks
 
 From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0. Set `EGS_BROWSER` to the Chromium executable for browser failover. The process pause test runs on Linux only.

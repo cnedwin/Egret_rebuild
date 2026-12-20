@@ -40,6 +40,7 @@ export async function readRoom(database, roomId) {
   // One statement observes the log, receipts and award at the same MVCC snapshot.
   const sql = `SELECT json_build_object(
     'seq', r.seq, 'snapshot', r.snapshot, 'winner', r.winner,
+    'epoch', r.epoch::text, 'expired', r.lease_until <= statement_timestamp(),
     'log', (SELECT json_agg(json_build_object('seq', e.seq, 'epoch', e.epoch, 'event', e.event)
               ORDER BY e.seq) FROM egs_events e WHERE e.room_id=r.room_id),
     'receipts', (SELECT coalesce(json_object_agg(a.command_key, a.receipt),'{}'::json)
@@ -91,27 +92,47 @@ export function auditReceipts(saved, receipts, winner) {
   assert.equal(saved.outbox, winner ? 1 : 0);
 }
 
+// SIGKILL is not a database barrier. A COMMIT sent before exit can become
+// visible after the first read. Fix the boundary with a second read before
+// reconnecting, never by scanning the final log for a convenient epoch.
+export function auditTakeover(cut, expired, restored, saved) {
+  assert.equal(expired.expired, true, 'Lease still live before takeover');
+  assert.equal(cut.epoch, expired.epoch, 'Writer changed before takeover');
+  assert.equal(saved.epoch, restored.epoch, 'Unexpected second takeover');
+  assert.ok(BigInt(restored.epoch) > BigInt(cut.epoch), 'Epoch did not advance');
+  assert.equal(expired.log.length, expired.seq);
+  assert.ok(expired.seq >= cut.seq && expired.seq <= Number(restored.seq), 'Recovery skipped committed state');
+  assert.ok(saved.seq > expired.seq, 'No post-recovery events');
+  check(expired.log.slice(0, cut.seq), cut.log, 'Pre-crash log prefix changed');
+  check(saved.log.slice(0, expired.seq), expired.log, 'Expired log prefix changed');
+  for (const row of expired.log.slice(cut.seq - 1)) {
+    assert.equal(String(row.epoch), cut.epoch, 'Unexpected writer before takeover');
+  }
+  for (const row of saved.log.slice(expired.seq)) {
+    assert.equal(String(row.epoch), restored.epoch, 'Old writer after takeover');
+  }
+}
+
 // Reconstruct the tail after an observed checkpoint independently of the live owner.
 // The production owner checkpoints game state separately from its append-only receipts.
-export function auditDribble(cut, saved, restored, evaluate) {
-  assert.ok(saved.seq > cut.seq, 'No post-recovery events');
-  check(saved.log.slice(0, cut.seq), cut.log, 'Pre-crash log prefix changed');
+export function auditDribble(cut, saved, restored, evaluate, expired) {
+  auditTakeover(cut, expired, restored, saved);
   let frame = cut.snapshot.frame;
   const before = cut.log.at(-1);
   assert.ok(frame.state.tick >= 8 && frame.state.phase === 'playing');
   assert.ok(BigInt(restored.epoch) > BigInt(before.epoch));
   check(digest(ordered(restored.view)), saved.log[Number(restored.seq) - 1].event.views.p1,
     'First restored view differs from its committed event');
-  for (const { event, epoch } of saved.log.slice(cut.seq)) {
-    assert.ok(epoch > before.epoch, 'Old writer after takeover');
+  for (const { event } of saved.log.slice(cut.seq)) {
     const { seq, nowMs, input } = event;
     frame = evaluate({ game: 'dribble', input, state: frame.state, ctx: { seq, nowMs, seed: 42, config: {} } });
     assert.ok(!frame.error, 'Rejected replay input');
+    if (Number(seq) === expired.seq) check(frame, expired.snapshot.frame, 'Projection mismatch at lease expiry');
     check(digest(ordered(frame.events)), event.eventsHash, 'Domain event mismatch');
     for (const [seat, view] of Object.entries(frame.views)) {
       check(digest(ordered(view)), event.views[seat], 'Projection mismatch');
     }
   }
   check(frame, saved.snapshot.frame, 'Final state differs from checkpoint plus committed tail');
-  return { checkpoint: cut.seq, tick: cut.snapshot.frame.state.tick, replayed: saved.seq - cut.seq };
+  return { checkpoint: cut.seq, atExpiry: expired.seq, tick: cut.snapshot.frame.state.tick, replayed: saved.seq - cut.seq };
 }
