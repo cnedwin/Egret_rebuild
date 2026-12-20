@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/examples/table-rotation/table.mjs",
+      "originRole": "First-party Egret Game Server table rotation implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/table-rotation/quest.mjs",
+      "originRole": "First-party Egret Game Server table rotation implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/table-rotation/demo.mjs",
+      "originRole": "First-party Egret Game Server table rotation implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/table-rotation/README.md",
+      "originRole": "First-party Egret Game Server table rotation guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/table-rotation/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server table rotation guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/table-rotation.test.mjs",
+      "originRole": "First-party Egret Game Server table rotation regression coverage. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/examples/table-rotation/README.md",
+      "zh": "GameServer/examples/table-rotation/README.zh-CN.md"
+    }
+  ]
+}

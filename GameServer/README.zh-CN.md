@@ -57,6 +57,8 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 [服务端裁判示例](docs/referee.zh-CN.md)演示保留四个玩家席位，同时处理意图并发布逐席私有视图。
 
+运行[连续开局示例](examples/table-rotation/README.zh-CN.md)，验证保留席、房主审批、临时替补、断线托管和下一局归还。
+
 ## 运行与恢复
 
 自定义规则经审计后可以[对照独占进程与可选的无状态进程池](docs/stateless-rules.zh-CN.md)，再决定进程数。

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Run three games under one table number",
+    "body": "The backend example approves a reservation, replaces the player for one match and restores the original seat. It checks old credentials, normal reconnect and takeover against a local Quest host."
+  },
+  "zh": {
+    "title": "在同一固定房号连续开三局",
+    "body": "服务端示例演示房主审批、单局替补和原成员回席，使用本地 Quest 节点核对旧凭证失效、正常重连与托管。"
+  }
+}

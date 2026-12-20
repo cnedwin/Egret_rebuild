@@ -57,6 +57,8 @@ The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps a
 
 Use the [server referee example](docs/referee.md) to keep four player seats while resolving intents and publishing private views.
 
+Run [three matches on one table](examples/table-rotation/README.md) with reservations, owner approval, a temporary substitute and reconnect after takeover.
+
 ## Run and recover
 
 For audited custom rules, compare [private processes and opt-in stateless pools](docs/stateless-rules.md) before selecting a worker count.

@@ -19,6 +19,9 @@ const data = new Set([
   'GameServer/compute/Cargo.lock', 'GameServer/compute/Cargo.toml', 'GameServer/game.json',
   'GameServer/native/network-profile.json', 'GameServer/native/project.json',
   // Admit the playable example by exact name. Recordings and local projects stay private.
+  'GameServer/examples/table-rotation/README.md', 'GameServer/examples/table-rotation/README.zh-CN.md',
+  'GameServer/examples/table-rotation/table.mjs', 'GameServer/examples/table-rotation/quest.mjs',
+  'GameServer/examples/table-rotation/demo.mjs',
   'GameServer/examples/referee/quest.ts', 'GameServer/examples/referee/game.json',
   'GameServer/examples/tiles/check-turn.mjs', 'GameServer/examples/tiles/index.html',
   'GameServer/examples/tiles/install.mjs', 'GameServer/examples/tiles/main.mjs',
