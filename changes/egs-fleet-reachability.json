@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Check peer reachability and reconnect through another ingress",
+    "body": "Verify links before admitting new rooms, restore traffic gradually and let applications configure trusted backup endpoints. Existing leases and single-entry clients retain their behavior."
+  },
+  "zh": {
+    "title": "EGS · 校验主机互通并支持备用入口重连",
+    "body": "分配新房前验证链路，恢复后逐步接纳新房。游戏可配置可信备用入口。保留原有租约和单入口行为。"
+  }
+}

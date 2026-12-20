@@ -17,5 +17,6 @@ export declare function createNativeGameTicketProvider(network: {
     Promise<{ readonly status: number; readonly bytes: Uint8Array }>;
 }, options: GameTicketOptions): GameTicketProvider;
 
-export declare function createNativeGameTransport(network: NativeGameNetwork, url: string):
-  Promise<{ readonly url: string; readonly createSocket: () => GameSocket }>;
+/** The native network policy must also allow each configured WSS ingress. */
+export declare function createNativeGameTransport(network: NativeGameNetwork, url: string, fallbackUrls?: readonly string[]):
+  Promise<{ readonly url: string; readonly fallbackUrls?: readonly string[]; readonly createSocket: (path?: string) => GameSocket }>;

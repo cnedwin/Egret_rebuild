@@ -27,6 +27,18 @@ pub struct Destination {
     pub endpoint: String,
 }
 
+#[derive(Default)]
+pub struct Eligible {
+    pub ready: Vec<String>,
+    pub warming: Vec<String>,
+}
+
+impl Destination {
+    pub fn identity(&self) -> String {
+        format!("{}@{}", self.boot, self.endpoint)
+    }
+}
+
 pub(super) async fn lock_booking(tx: &Transaction<'_>, room: &str) -> Result<()> {
     tx.query_one(
         "SELECT pg_advisory_xact_lock(1701278324,hashtext($1))",
@@ -129,12 +141,35 @@ impl Cluster {
         .await
     }
 
-    pub async fn fleet_summary(&self, cohort: &str) -> Result<Vec<Value>> {
+    pub async fn peers(&self, cohort: &str, local: &str) -> Result<Vec<Destination>> {
+        self.run(Lane::Maintenance, async |client| {
+            let rows = client
+                .query(
+                    "SELECT host,boot,endpoint FROM public.egs_fleet_hosts
+                WHERE cohort=$1 AND boot<>$2 AND expires>clock_timestamp()
+                ORDER BY host LIMIT 256",
+                    &[&cohort, &local],
+                )
+                .await?;
+            Ok(rows
+                .into_iter()
+                .map(|r| Destination {
+                    host: r.get(0),
+                    boot: r.get(1),
+                    endpoint: r.get(2),
+                    fence: None,
+                })
+                .collect())
+        })
+        .await
+    }
+
+    pub async fn fleet_summary(&self, cohort: &str, eligible: &Eligible) -> Result<Vec<Value>> {
         self.run(Lane::Admission, async |client| {
             let rows = client
                 .query(
                     "SELECT host,cardinality(children),active,pending,
-                    greatest(0,free-issued),draining,expires>clock_timestamp()
+                    greatest(0,free-issued),draining,expires>clock_timestamp(),boot||'@'||endpoint,issued
                 FROM public.egs_fleet_hosts WHERE cohort=$1 ORDER BY host LIMIT 256",
                     &[&cohort],
                 )
@@ -144,9 +179,15 @@ impl Cluster {
                 .map(|r| {
                     let fresh = r.get::<_, bool>(6);
                     let drain = r.get::<_, bool>(5);
+                    let key:String=r.get(7);
+                    let ready=eligible.ready.contains(&key);
+                    let warming=eligible.warming.contains(&key);
+                    let reachable=fresh && (ready || warming);
+                    let free = r.get::<_,i32>(4);
+                    let free = if warming { free.min((1-r.get::<_,i32>(8)).max(0)) }else{free};
                     json!({"hostId":r.get::<_,&str>(0),"processes":r.get::<_,i32>(1),
                     "activeRooms":r.get::<_,i32>(2),"reservedRooms":r.get::<_,i32>(3),
-                    "estimatedRooms":if fresh && !drain {r.get::<_,i32>(4)} else {0},
+                    "reachable":reachable,"warming":warming && fresh,"estimatedRooms":if reachable && !drain {free} else {0},
                     "draining":drain,"online":fresh})
                 })
                 .collect())
@@ -183,7 +224,13 @@ impl Cluster {
         }).await
     }
 
-    pub async fn place(&self, cohort: &str, room: &str, allocate: bool) -> Result<Destination> {
+    pub async fn place(
+        &self,
+        cohort: &str,
+        room: &str,
+        allocate: bool,
+        eligible: &Eligible,
+    ) -> Result<Destination> {
         self.run(Lane::Admission, async |client| {
             // Reconnects with a live lease require one read, no placement
             // lock and no spare capacity. Recheck ownership inside the cold path.
@@ -265,13 +312,15 @@ impl Cluster {
                         "WITH choice AS (
                     SELECT boot FROM public.egs_fleet_hosts WHERE cohort=$1
                         AND expires>clock_timestamp() AND NOT draining AND free>issued
+                        AND ((boot||'@'||endpoint)=ANY($2::text[]) OR
+                             (issued=0 AND (boot||'@'||endpoint)=ANY($3::text[])))
                     ORDER BY (active+pending+issued)::bigint*1000/greatest(1,active+pending+free)
                         +pressure,active+pending+issued,host LIMIT 1 FOR UPDATE)
                     UPDATE public.egs_fleet_hosts AS h SET issued=h.issued+1
                     FROM choice WHERE h.boot=choice.boot AND h.free>h.issued
                         AND h.expires>clock_timestamp() AND NOT h.draining
                     RETURNING h.host,h.boot,h.endpoint",
-                        &[&cohort],
+                        &[&cohort, &eligible.ready, &eligible.warming],
                     )
                     .await?
                     .context("No fleet capacity")?;
@@ -325,15 +374,18 @@ async fn mesh_reservations_survive_samples_and_renewal_but_not_child_loss() -> R
     };
     db.offer(host("a", &a)).await?;
     assert!(db.offer(host("a", &b)).await.is_err());
-    let first = db.place(&group, &id, true).await?;
+    let mut eligible = Eligible::default();
+    assert!(db.place(&group, &id, true, &eligible).await.is_err());
+    eligible.ready.push(format!("{a}@127.0.0.1:1"));
+    let first = db.place(&group, &id, true, &eligible).await?;
     assert_eq!(first.boot, a);
     db.offer(host("a", &a)).await?;
-    assert!(db.place(&group, &other, true).await.is_err());
+    assert!(db.place(&group, &other, true, &eligible).await.is_err());
     let mut outsider = host("a", &b);
     outsider.group = format!("other-{group}");
     let incompatible = outsider.group.clone();
     db.offer(outsider).await?;
-    assert!(db.place(&incompatible, &id, true).await.is_err());
+    assert!(db.place(&incompatible, &id, true, &eligible).await.is_err());
     db.confirm_booking(&id, &a, &child, first.fence).await?;
     let age = async || {
         db.run(Lane::Admission,async |c| {
@@ -362,7 +414,7 @@ async fn mesh_reservations_survive_samples_and_renewal_but_not_child_loss() -> R
     let renewed = format!("{a}-2");
     lost.children.push(renewed.clone());
     db.offer(lost).await?;
-    let retry = db.place(&group, &id, true).await?;
+    let retry = db.place(&group, &id, true, &eligible).await?;
     assert_eq!(retry.boot, a);
     assert_ne!(retry.fence, first.fence);
     assert!(
@@ -383,7 +435,11 @@ async fn mesh_reservations_survive_samples_and_renewal_but_not_child_loss() -> R
     db.offer(empty).await?;
     let replacement = format!("{:032x}", rand::random::<u128>());
     db.offer(host("c", &replacement)).await?;
-    assert_eq!(db.place(&group, &id, true).await?.boot, replacement);
+    eligible.ready.push(format!("{replacement}@127.0.0.1:1"));
+    assert_eq!(
+        db.place(&group, &id, true, &eligible).await?.boot,
+        replacement
+    );
     assert!(
         db.confirm_booking(&id, &a, &child, first.fence)
             .await
@@ -391,7 +447,7 @@ async fn mesh_reservations_survive_samples_and_renewal_but_not_child_loss() -> R
     );
     // A short game may start and finish between two samples. Its admission
     // must not consume the last slot again after the lease is released.
-    let slot = db.place(&group, &id, true).await?;
+    let slot = db.place(&group, &id, true, &eligible).await?;
     let node = format!("{replacement}-1");
     db.confirm_booking(&id, &replacement, &node, slot.fence)
         .await?;
@@ -408,6 +464,9 @@ async fn mesh_reservations_survive_samples_and_renewal_but_not_child_loss() -> R
     runner.release(&id, lease.epoch).await?;
     assert_eq!(db.vacant(probe).await?, probe);
     db.offer(host("c", &replacement)).await?;
-    assert_eq!(db.place(&group, &other, true).await?.boot, replacement);
+    assert_eq!(
+        db.place(&group, &other, true, &eligible).await?.boot,
+        replacement
+    );
     Ok(())
 }

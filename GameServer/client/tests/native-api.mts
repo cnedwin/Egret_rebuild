@@ -21,7 +21,7 @@ export async function nativeRoom(services: PlayerServices, url: string, roomId: 
 }
 
 export async function connectNative(services: PlayerServices, url: string) {
-  const transport = await createNativeGameTransport(createPlayerNetwork(services.host), url);
+  const transport = await createNativeGameTransport(createPlayerNetwork(services.host), url, ['wss://backup.invalid/v1/socket']);
   return createGameClient(transport);
 }
 

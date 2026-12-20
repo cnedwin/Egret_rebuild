@@ -2,6 +2,7 @@
 //! Optional placement between fleets over a trusted, encrypted private network.
 //! Only the loopback operator can change local policy. Peers can deliver one
 //! room request to its selected host, never relay that request a second time.
+mod health;
 use super::*;
 use crate::cluster::fleet::{Destination, Offer};
 use std::net::SocketAddrV4;
@@ -11,6 +12,7 @@ pub(super) struct Mesh {
     group: String,
     local: Destination,
     secret: String,
+    links: Mutex<health::Reachability>,
     draining: Mutex<bool>,
     handshakes: Arc<Semaphore>,
 }
@@ -109,6 +111,7 @@ impl Mesh {
             local,
             group,
             secret: secret.to_owned(),
+            links: Mutex::default(),
             draining: Mutex::new(false),
             handshakes: Arc::new(Semaphore::new(capacity::WAITING_LIMIT)),
         }))
@@ -176,7 +179,9 @@ impl Mesh {
             lock(&s.pool).clear_vacant(&holds, vacant);
         }
         let draining = self.draining.lock().await;
-        self.db.offer(self.offer(s, *draining)).await
+        let outcome = self.db.offer(self.offer(s, *draining)).await;
+        self.links.lock().await.advertised(outcome.is_ok());
+        outcome
     }
     pub(super) async fn confirm(
         &self,
@@ -190,9 +195,10 @@ impl Mesh {
             .map_err(|_| UNAVAILABLE)
     }
     pub(super) async fn summary(&self) -> Result<Value, StatusCode> {
+        let eligible = self.links.lock().await.eligible(&self.local);
         let hosts = self
             .db
-            .fleet_summary(&self.group)
+            .fleet_summary(&self.group, &eligible)
             .await
             .map_err(|_| UNAVAILABLE)?;
         Ok(json!({"hostId":self.local.host,"hosts":hosts}))
@@ -202,9 +208,10 @@ impl Mesh {
         id: &str,
         allocate: bool,
     ) -> Result<(Option<Destination>, Option<i64>), StatusCode> {
+        let eligible = self.links.lock().await.eligible(&self.local);
         let target = self
             .db
-            .place(&self.group, id, allocate)
+            .place(&self.group, id, allocate, &eligible)
             .await
             .map_err(|_| UNAVAILABLE)?;
         if target.boot == self.local.boot {
@@ -223,7 +230,12 @@ impl Mesh {
     // Confirm the peer's current incarnation before releasing a grant or
     // player ticket. The second challenge prevents reuse of a captured proof.
     pub(super) async fn open(&self, dst: &Destination, path: &str) -> Result<PeerSocket> {
-        let req = format!("ws://{}{path}", dst.endpoint).into_client_request()?;
+        let address = dst.endpoint.parse::<SocketAddrV4>()?;
+        ensure!(
+            private(address) && address.port() != 0 && valid_id(&dst.host),
+            "Invalid peer"
+        );
+        let req = format!("ws://{address}{path}").into_client_request()?;
         let client = req.headers()[header::SEC_WEBSOCKET_KEY]
             .to_str()?
             .to_owned();
@@ -339,6 +351,7 @@ async fn accept(
     };
     let path = match uri.path() {
         "/v1/socket" => "/v1/socket",
+        "/v1/mesh-ready" => "/v1/mesh-ready",
         "/v1/rooms" => "/v1/rooms",
         "/v1/grants" => "/v1/grants",
         "/v1/session" => "/v1/session",
@@ -374,7 +387,11 @@ async fn accept(
                 if !c.admin_matches(&caller, &provided) {
                     return;
                 }
-                if path == "/v1/socket" {
+                if path == "/v1/mesh-ready" {
+                    if s.mesh.as_ref().unwrap().links.lock().await.ready() {
+                        let _ = timeout(DEADLINE, socket.send(Ws::Text("ok".into()))).await;
+                    }
+                } else if path == "/v1/socket" {
                     drop(handshake);
                     let wait = s.waiting.enter();
                     if let Err(code) = route(&s, &mut socket, wait, true).await {
@@ -405,6 +422,7 @@ pub(super) async fn serve(listener: Option<TcpListener>, s: Service) -> std::io:
         return std::future::pending().await;
     };
     let router = Router::new()
+        .route("/v1/mesh-ready", get(accept))
         .route("/v1/rooms", get(accept))
         .route("/v1/grants", get(accept))
         .route("/v1/session", get(accept))
@@ -422,6 +440,7 @@ pub(super) async fn serve(listener: Option<TcpListener>, s: Service) -> std::io:
     };
     tokio::select! {
         result=axum::serve(game_listener(listener),router)=>result,
-        _=heartbeat=>Ok(())
+        _=heartbeat=>Ok(()),
+        _=s.mesh.as_ref().unwrap().probe_loop()=>Ok(())
     }
 }

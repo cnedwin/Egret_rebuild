@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/gateway/fleet/mesh/health.rs",
+      "originRole": "First-party Egret Game Server peer health and client failover. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/tests/ingress.test.mjs",
+      "originRole": "First-party Egret Game Server peer health and client failover. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -32,6 +32,69 @@ async function meshFixture(t) {
   return {start, admin};
 }
 
+async function waitLink(router,hostId,expected) {
+  for(let i=0;i<45;++i) {
+    const host=(await router.cli('capacity')).mesh.hosts.find(h=>h.hostId===hostId);
+    if(host && expected(host)) return host;
+    await wait(175);
+  }
+  assert.fail('Missing reachability transition for '+hostId);
+}
+
+test('mesh browser reconnects automatically on a configured second ingress',
+  {...meshOptions,skip:meshOptions.skip || (!process.env.EGS_BROWSER && 'requires Chromium')},async t=>{
+  const {start}=await meshFixture(t);
+  const a=await start('east');
+  const room=await a.issue();
+  const b=await start('west',{},['--game-origin',a.url]);
+  const {chromium}=await import('../../Wing/node_modules/playwright-core/index.mjs');
+  const browser=await chromium.launch({executablePath:process.env.EGS_BROWSER,headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto(a.url+'/healthz');
+  const before=await page.evaluate(async({backup,roomId,ticket})=>{
+    const {createGameClient}=await import('/client/index.mjs');
+    const client=createGameClient({url:'ws://'+location.host+'/v1/socket',
+      fallbackUrls:[backup],reconnectTimeoutMs:22000});
+    window.live=await client.joinRoom({roomId,ticket,game:'buzzer'});
+    return window.live.snapshot;
+  },{backup:b.url.replace('http','ws')+'/v1/socket',roomId:room.roomId,ticket:room.tickets.p1});
+  await a.stop();
+  await page.waitForFunction(old=>window.live.state==='ready' &&
+    BigInt(window.live.snapshot.epoch)>BigInt(old),before.epoch,{timeout:26000});
+  const after=await page.evaluate(()=>window.live.snapshot);
+  assert.equal(after.matchId,before.matchId);
+  assert.equal(after.seat,before.seat);
+  assert.ok(BigInt(after.seq)>=BigInt(before.seq));
+  assert.equal((await b.cli('capacity')).activeRooms,1);
+});
+
+test('mesh quarantines a stalled peer before registration expires and ramps recovery',
+  {...meshOptions,skip:meshOptions.skip || (process.platform!=='linux' && 'Linux process pause')},async t=>{
+  const {start,admin}=await meshFixture(t);
+  const a=await start('east');
+  const active=await a.issue();
+  const first=await connect(t,active,'p1');
+  const b=await start('west');
+  await waitLink(a,'west',h=>h.reachable && !h.warming);
+  process.kill(b.pid,'SIGSTOP');
+  try {
+    const isolated=await waitLink(a,'west',h=>!h.reachable);
+    assert.equal(isolated.online,true);
+    assert.equal(isolated.estimatedRooms,0);
+    assert.equal((await admin(a,'/v1/admin/host-drain',{draining:true})).status,200);
+    await a.issue(randomUUID(),503);
+    assert.equal((await connect(t,active,'p2')).current.matchId,first.current.matchId);
+  } finally {
+    process.kill(b.pid,'SIGCONT');
+  }
+  const warming=await waitLink(a,'west',h=>h.reachable && h.warming);
+  assert.equal(warming.estimatedRooms,1);
+  assert.equal((await connect(t,await a.issue(),'p1')).current.type,'view');
+  await waitLink(a,'west',h=>h.reachable && !h.warming);
+  assert.equal(first.ws.readyState,WebSocket.OPEN);
+});
+
 test('mesh assigns new rooms across hosts without moving players or grants',meshOptions,async t=>{
   const {start,admin}=await meshFixture(t);
   const a=await start('east');
@@ -39,6 +102,7 @@ test('mesh assigns new rooms across hosts without moving players or grants',mesh
   const p=await connect(t,current,'p1');
   assert.equal(p.current.type,'view');
   const b=await start('west');
+  await Promise.all([waitLink(a,'west',h=>h.reachable),waitLink(b,'east',h=>h.reachable)]);
   const capacity=await a.cli('capacity');
   assert.deepEqual(capacity.mesh.hosts.map(h=>h.hostId),['east','west']);
   assert.ok(!JSON.stringify(capacity.mesh).includes(current.roomId));
@@ -73,6 +137,7 @@ test('mesh assigns new rooms across hosts without moving players or grants',mesh
   const again=await connect(t,await a.issue(id),'p1');
   assert.equal(again.current.matchId,before);
   assert.ok((await again.send(request(again,'buzz'))).accepted);
+  await waitLink(b,'east',h=>h.reachable && h.estimatedRooms>0);
   const next=await connect(t,await b.issue(),'p1');
   assert.equal(next.current.type,'view');
   assert.equal((await a.cli('capacity')).activeRooms,2);
