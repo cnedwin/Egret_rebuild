@@ -190,6 +190,10 @@
       "originRole": "First-party record of the desktop host supersampling fallback, input digests and stall records on a Windows development machine with discrete and integrated GPUs, including the keyboard sample failure, with explicit limits; AI-assisted; Apache-2.0."
     },
     {
+      "path": "verification/devices/desktop-host-window-colour-windows-20261221.json",
+      "originRole": "First-party record of desktop host window colours measured from real screen captures on D3D12, Vulkan, GL through ANGLE and an integrated GPU, and of keyboard events in a window, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/post.rs",
       "originRole": "Independently authored first-party post chain of the desktop host: the half-float stage, the thresholded glow pyramid with a surround-raised threshold, the graded sRGB output and its look fields; AI-assisted; Apache-2.0."
     },
