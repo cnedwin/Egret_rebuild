@@ -76,7 +76,7 @@ struct Options {
     /// JSON fields applied over the scene's post look, for this run only.
     post_look: Option<String>,
     /// Stage pixels per output pixel in each direction, over the scene's.
-    supersample: Option<u32>,
+    supersample: Option<Supersample>,
     /// The discrete GPU by default; `--power low` asks for the integrated one.
     power: wgpu::PowerPreference,
 }
@@ -85,7 +85,7 @@ fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
-        \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2] [--power high|low]\n\
+        \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
@@ -123,7 +123,12 @@ fn parse_options() -> Options {
             "--fixed-step" => options.fixed_step = true,
             "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--post-look" => options.post_look = Some(value()),
-            "--supersample" => options.supersample = Some(match value().as_str() { "1" => 1, "2" => 2, _ => usage() }),
+            "--supersample" => options.supersample = Some(match value().as_str() {
+                "1" => Supersample::Fixed(1),
+                "2" => Supersample::Fixed(2),
+                "auto" => Supersample::Auto,
+                _ => usage(),
+            }),
             "--power" => options.power = match value().as_str() {
                 "high" => wgpu::PowerPreference::HighPerformance,
                 "low" => wgpu::PowerPreference::LowPower,
@@ -183,17 +188,45 @@ fn read_scene_file(scene: &Path) -> SceneFile {
     SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned() }
 }
 
-/// Stage pixels per output pixel in each direction: two unless the scene or
-/// `--supersample` says one.
-fn supersample(options: &Options, scene: &SceneFile) -> Result<u32, String> {
-    if let Some(factor) = options.supersample {
-        return Ok(factor);
+/// How far the stage is supersampled in each direction.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Supersample {
+    /// One or two, as the command line or the scene asks.
+    Fixed(u32),
+    /// Two, falling back to one in a window whose frames cannot keep up.
+    Auto,
+}
+
+impl Supersample {
+    /// The factor a run starts with.
+    fn factor(self) -> u32 {
+        match self {
+            Supersample::Fixed(factor) => factor,
+            Supersample::Auto => 2,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Supersample::Fixed(1) => "1",
+            Supersample::Fixed(_) => "2",
+            Supersample::Auto => "auto",
+        }
+    }
+}
+
+/// The supersampling `--supersample` or else the scene asks for; automatic
+/// when neither says.
+fn supersample(options: &Options, scene: &SceneFile) -> Result<Supersample, String> {
+    if let Some(mode) = options.supersample {
+        return Ok(mode);
     }
     match &scene.supersample {
-        None => Ok(2),
+        None => Ok(Supersample::Auto),
+        Some(value) if value.as_str() == Some("auto") => Ok(Supersample::Auto),
         Some(value) => match value.as_f64() {
-            Some(n) if n == 1.0 || n == 2.0 => Ok(n as u32),
-            _ => Err("desktop-scene.json: supersample: expected 1 or 2".into()),
+            Some(n) if n == 1.0 || n == 2.0 => Ok(Supersample::Fixed(n as u32)),
+            _ => Err("desktop-scene.json: supersample: expected 1, 2 or \"auto\"".into()),
         },
     }
 }
@@ -214,6 +247,67 @@ fn text_density(factor: u32, density: f64) -> f64 {
 fn stage_factor(requested: u32, output: (u32, u32), limit: u32) -> u32 {
     if output.0.saturating_mul(requested) <= limit && output.1.saturating_mul(requested) <= limit { requested } else { 1 }
 }
+
+/// Window frames drawn before automatic supersampling starts to sample them,
+/// past start-up uploads and the first resize, and the frames it samples.
+const ADAPT_SKIP: u32 = 60;
+const ADAPT_SAMPLES: usize = 90;
+
+/// Whether automatic supersampling should fall back to one: frames come later
+/// than the scene or the display expects while the CPU part of a frame stays
+/// small, so the GPU or presentation is what holds them back.
+fn falls_behind(intervals: &[f64], cpu: &[f64], expected_ms: f64) -> bool {
+    !intervals.is_empty() && !cpu.is_empty() && median(intervals) > expected_ms * 1.2 && median(cpu) < expected_ms * 0.5
+}
+
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted[sorted.len() / 2]
+}
+
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+/// Frame intervals and the CPU part of each frame, sampled in a window for
+/// automatic supersampling.
+#[derive(Default)]
+struct Adapt {
+    seen: u32,
+    intervals: Vec<f64>,
+    cpu: Vec<f64>,
+}
+
+/// Where a window frame's time went, in milliseconds.
+#[derive(Clone, Copy, Default)]
+struct FrameParts {
+    /// The script's frame: game logic and capture.
+    script: f64,
+    /// Decoding the packet and recording the passes.
+    record: f64,
+    /// Waiting for the window's next image.
+    acquire: f64,
+    submit: f64,
+    /// Presenting, and polling the device once.
+    present: f64,
+}
+
+impl FrameParts {
+    fn cpu(&self) -> f64 {
+        self.script + self.record
+    }
+
+    fn json(&self) -> String {
+        format!("{{\"script\":{:.2},\"record\":{:.2},\"acquire\":{:.2},\"submit\":{:.2},\"present\":{:.2}}}",
+            self.script, self.record, self.acquire, self.submit, self.present)
+    }
+}
+
+/// A window frame that starts this many milliseconds after the one before is
+/// reported with where the time went; the report keeps the first few.
+const STALL_MS: f64 = 100.0;
+const MAX_STALLS: usize = 16;
 
 /// The post look for this run, or None when the chain is off.
 fn post_look(options: &Options, scene: &SceneFile) -> Result<Option<post::Look>, String> {
@@ -339,6 +433,14 @@ struct Measure {
     /// Bytes of the stage texture and of the averaged image when the post
     /// chain is off; the chain reports its own.
     stage_bytes: Option<u64>,
+    /// How the factor was chosen: "auto", "1" or "2".
+    supersample_mode: Option<&'static str>,
+    /// The report's `supersampleFallback` value, as JSON, once automatic
+    /// supersampling in a window has fallen back to one.
+    fallback: Option<String>,
+    /// Window frames that started more than STALL_MS after the one before,
+    /// as JSON objects.
+    stalls: Vec<String>,
 }
 
 fn texel_bytes(format: wgpu::TextureFormat) -> u64 {
@@ -425,6 +527,12 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     if let Some(bytes) = measure.stage_bytes {
         fields.push(format!("\"stageBytes\":{bytes}"));
     }
+    if let Some(mode) = measure.supersample_mode {
+        fields.push(format!("\"supersampleMode\":{}", json::quote(mode)));
+    }
+    if let Some(fallback) = &measure.fallback {
+        fields.push(format!("\"supersampleFallback\":{fallback}"));
+    }
     fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
     fields.push(format!("\"frames\":{}", measure.frames));
     fields.push(format!("\"readyMs\":{}", optional(measure.ready_ms)));
@@ -435,6 +543,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"encodeMs\":{}", summary(&measure.encode)));
     fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
     fields.push(format!("\"intervalMs\":{}", summary(&measure.interval)));
+    if !options.headless {
+        fields.push(format!("\"stalls\":[{}]", measure.stalls.join(",")));
+    }
     fields.push(format!("\"fixedStep\":{}", options.headless && options.fixed_step));
     if let Some(ms) = measure.virtual_ready_ms {
         fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
@@ -453,6 +564,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             fields.push(format!("\"pageBytes\":{}", renderer.resident_bytes()));
             fields.push(format!("\"pageCount\":{}", renderer.page_count()));
             fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
+            if let Some((digest, bytes)) = renderer.input_digest() {
+                fields.push(format!("\"inputDigest\":\"{digest:016x}\",\"inputBytes\":{bytes}"));
+            }
             fields.push(format!("\"lastFrame\":{{\"draws\":{},\"passes\":{},\"vertices\":{},\"uniformBytes\":{}}}",
                 stats.draws, stats.passes, stats.vertices, stats.uniform_bytes));
             let mut pipelines = renderer.pipeline_ms.clone();
@@ -530,13 +644,17 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let scene_file = read_scene_file(&options.scene);
     let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
     let mut measure = Measure::default();
-    let (look, factor) = match post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?))) {
+    let (look, mode) = match post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?))) {
         Ok(chosen) => chosen,
         Err(error) => {
             finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
             return 1;
         }
     };
+    // Offscreen runs keep the factor they start with, so that the same
+    // inputs draw the same frames.
+    let factor = mode.factor();
+    measure.supersample_mode = Some(mode.name());
     let density = text_density(factor, options.scale);
     measure.text_density = Some(density);
     let started = Instant::now();
@@ -560,7 +678,11 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
     let (mut post, format) = open_post(look, &gpu, &mut measure);
     let started = Instant::now();
-    runtime.state.borrow_mut().renderer = Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format));
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    // The report's input digest tells a run whose inputs changed from one
+    // whose GPU drew the same inputs differently.
+    renderer.digest_inputs();
+    runtime.state.borrow_mut().renderer = Some(renderer);
     measure.phases.push(("renderer", gpu::elapsed_ms(started)));
     let mut logical = None;
     let mut stage_size = None;
@@ -665,9 +787,15 @@ struct App {
     look: Option<post::Look>,
     post: Option<post::Post>,
     stage_format: wgpu::TextureFormat,
-    /// The supersampling factor asked for, and the one the current stage has.
+    /// The supersampling factor in use, and the one the current stage has.
     factor: u32,
     stage_factor: u32,
+    /// Frames sampled until automatic supersampling decides.
+    adapt: Option<Adapt>,
+    /// Where the last frame's time went, and when it ended.
+    parts: Option<(FrameParts, Instant)>,
+    /// Milliseconds spent on script tasks since the last frame ended.
+    pump_ms: f64,
     /// Averages a supersampled stage when the post chain is off.
     resolve: Option<post::Resolve>,
     viewport: Option<gpu::Viewport>,
@@ -808,10 +936,35 @@ impl App {
         self.config = Some(config);
     }
 
+    /// Once enough frames are sampled, let automatic supersampling fall back
+    /// to one if they could not keep up. The stage is rebuilt for the next
+    /// frame; text keeps the density it started with.
+    fn adapt_supersampling(&mut self) {
+        if self.adapt.as_ref().is_none_or(|adapt| adapt.intervals.len() < ADAPT_SAMPLES) {
+            return;
+        }
+        let Some(adapt) = self.adapt.take() else { return };
+        let refresh = self.window.as_ref().and_then(|window| window.current_monitor())
+            .and_then(|monitor| monitor.refresh_rate_millihertz())
+            .filter(|_| self.options.vsync)
+            .map_or(0.0, |millihertz| 1_000_000.0 / millihertz as f64);
+        let expected = ms(self.frame_interval).max(refresh);
+        if self.stage_factor > 1 && falls_behind(&adapt.intervals, &adapt.cpu, expected) {
+            let (interval, cpu) = (median(&adapt.intervals), median(&adapt.cpu));
+            eprintln!("egret: supersampling falls back to 1: frames took {interval:.1} ms against {expected:.1} ms");
+            self.measure.fallback = Some(format!(
+                "{{\"frame\":{},\"intervalMs\":{interval:.2},\"cpuMs\":{cpu:.2},\"expectedMs\":{expected:.2}}}", self.tick));
+            self.factor = 1;
+            self.stage = None;
+            self.resolve = None;
+        }
+    }
+
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
         if !self.published || self.paused || self.closing.is_some() {
             return;
         }
+        self.adapt_supersampling();
         self.layout();
         let (Some(runtime), Some(gpu), Some(surface), Some(stage), Some(viewport), Some(logical)) =
             (self.runtime.as_mut(), self.gpu.as_ref(), self.surface.as_ref(), self.stage.as_ref(), self.viewport,
@@ -824,6 +977,7 @@ impl App {
         if let Err(error) = capture_and_encode(runtime, index, self.epoch, stage, &mut encoder, &mut self.measure) {
             return self.fail(event_loop, error);
         }
+        let script = self.measure.capture.last().copied().unwrap_or(0.0);
         self.tick += 1;
         let factor = self.stage_factor;
         if let Some(post) = self.post.as_mut() {
@@ -834,6 +988,7 @@ impl App {
         }
         let shown = self.post.as_ref().and_then(|post| post.output())
             .or_else(|| self.resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(stage);
+        let recorded = Instant::now();
         let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
@@ -842,6 +997,7 @@ impl App {
             }
             _ => None,
         };
+        let acquired = Instant::now();
         if let Some(texture) = texture.as_ref() {
             let view = texture.texture.create_view(&Default::default());
             if let Some(presenter) = self.presenter.as_mut() {
@@ -850,13 +1006,39 @@ impl App {
             }
         }
         gpu.queue.submit([encoder.finish()]);
+        let submitted = Instant::now();
         if let Some(texture) = texture {
             gpu.queue.present(texture);
         }
         let _ = gpu.device.poll(wgpu::PollType::Poll);
+        let ended = Instant::now();
+        let parts = FrameParts {
+            script,
+            record: (ms(recorded - frame_start) - script).max(0.0),
+            acquire: ms(acquired - recorded),
+            submit: ms(submitted - acquired),
+            present: ms(ended - submitted),
+        };
         if let Some(last) = self.measure.last_frame.replace(frame_start) {
-            self.measure.interval.push((frame_start - last).as_secs_f64() * 1000.0);
+            let interval = ms(frame_start - last);
+            self.measure.interval.push(interval);
+            if let Some((previous, previous_end)) = self.parts {
+                if interval > STALL_MS && self.measure.stalls.len() < MAX_STALLS {
+                    self.measure.stalls.push(format!(
+                        "{{\"frame\":{index},\"intervalMs\":{interval:.2},\"previous\":{},\"betweenMs\":{:.2},\"pumpMs\":{:.2}}}",
+                        previous.json(), ms(frame_start - previous_end), self.pump_ms));
+                }
+                if let Some(adapt) = self.adapt.as_mut() {
+                    adapt.seen += 1;
+                    if adapt.seen > ADAPT_SKIP {
+                        adapt.intervals.push(interval);
+                        adapt.cpu.push(previous.cpu());
+                    }
+                }
+            }
         }
+        self.parts = Some((parts, ended));
+        self.pump_ms = 0.0;
         self.measure.frames += 1;
         if self.measure.first_frame_ms.is_none() {
             self.measure.first_frame_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
@@ -1008,7 +1190,9 @@ impl ApplicationHandler for App {
             return;
         }
         let Some(runtime) = self.runtime.as_mut() else { return };
+        let started = Instant::now();
         runtime.pump();
+        self.pump_ms += ms(started.elapsed());
         let (failure, ready, closed) = {
             let state = runtime.state.borrow();
             (state.failure.clone(), state.ready, state.closed.clone())
@@ -1107,7 +1291,7 @@ fn main() {
         std::process::exit(run_headless(options, process_start));
     }
     let scene_file = read_scene_file(&options.scene);
-    let (look, factor) = post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?)))
+    let (look, mode) = post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?)))
         .unwrap_or_else(|error| {
             eprintln!("egret: {error}");
             std::process::exit(1)
@@ -1120,9 +1304,11 @@ fn main() {
     let mut app = App {
         options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
-        stage_format: render2d::STAGE_FORMAT, factor, stage_factor: 1, resolve: None, viewport: None,
-        logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
-        pressed: false, paused: false, modifiers: Default::default(), closing: None, measure: Measure::default(),
+        stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
+        adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
+        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
+        pressed: false, paused: false, modifiers: Default::default(), closing: None,
+        measure: Measure { supersample_mode: Some(mode.name()), ..Measure::default() },
         failure: None, exit_code: 0, ended: false,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
@@ -1132,4 +1318,43 @@ fn main() {
     let code = app.exit_code;
     drop(app);
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_supersampling_falls_back_only_when_the_gpu_holds_frames_back() {
+        let slow = vec![25.0; ADAPT_SAMPLES];
+        let steady = vec![16.7; ADAPT_SAMPLES];
+        let light = vec![3.0; ADAPT_SAMPLES];
+        let heavy = vec![12.0; ADAPT_SAMPLES];
+        assert!(falls_behind(&slow, &light, 16.667));
+        assert!(!falls_behind(&steady, &light, 16.667));
+        // Frames the script holds back gain nothing from a smaller stage.
+        assert!(!falls_behind(&slow, &heavy, 16.667));
+        // A display slower than the scene sets the pace it is measured by.
+        assert!(!falls_behind(&vec![33.3; ADAPT_SAMPLES], &light, 33.333));
+        assert!(!falls_behind(&[], &[], 16.667));
+    }
+
+    #[test]
+    fn a_few_long_frames_do_not_decide() {
+        let mut intervals = vec![16.7; ADAPT_SAMPLES];
+        for interval in intervals.iter_mut().take(ADAPT_SAMPLES / 3) {
+            *interval = 2000.0;
+        }
+        assert!(!falls_behind(&intervals, &vec![2.0; ADAPT_SAMPLES], 16.667));
+    }
+
+    #[test]
+    fn supersample_values() {
+        assert_eq!(Supersample::Auto.factor(), 2);
+        assert_eq!(Supersample::Fixed(1).factor(), 1);
+        assert_eq!(Supersample::Fixed(1).name(), "1");
+        assert_eq!(Supersample::Auto.name(), "auto");
+        assert_eq!(text_density(Supersample::Auto.factor(), 1.5), 3.0);
+        assert_eq!(text_density(1, 1.5), 2.0);
+    }
 }

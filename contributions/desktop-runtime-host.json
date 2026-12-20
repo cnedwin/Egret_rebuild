@@ -200,6 +200,10 @@
     {
       "path": "verification/devices/desktop-host-text-aa-macos-20261220.json",
       "originRole": "First-party record of supersampling and text density in the desktop host on the development Mac: frame hashes at supersampling 1 and 2, the unchanged frames at 1, costs, the decoder render-target allowance and explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-auto-supersample-macos-20261221.json",
+      "originRole": "First-party record of automatic supersampling in the desktop host on the development Mac: unchanged offscreen frames, repeatable input digests, a window that keeps supersampling and a forced local fallback, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

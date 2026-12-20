@@ -107,7 +107,8 @@ const keep = report => report && Object.fromEntries(['backend', 'adapter', 'devi
   'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
   'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'post',
-  'supersample', 'output', 'textDensity', 'failure']
+  'supersample', 'supersampleMode', 'supersampleFallback', 'output', 'textDensity', 'stageBytes', 'inputDigest',
+  'inputBytes', 'stalls', 'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
 
 /**

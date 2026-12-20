@@ -5,6 +5,7 @@
 use crate::ffi::*;
 use crate::gpu::elapsed_ms;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hasher};
 use std::time::Instant;
 
 /// Stage, plane and page format. Blending happens in linear light, exactly
@@ -149,6 +150,10 @@ pub struct Renderer2D {
     /// Milliseconds to create each pipeline, in creation order. The back end
     /// compiles shaders here; the tinted ones are made on first use.
     pub pipeline_ms: Vec<(&'static str, f64)>,
+    /// When asked for, a digest of every page upload, release and packet in
+    /// order, with the bytes it covers. Runs of one build given the same
+    /// inputs have the same digest on any GPU.
+    digest: Option<(DefaultHasher, u64)>,
 }
 
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
@@ -321,7 +326,7 @@ impl Renderer2D {
             white_lights: GrowBuffer::new("white lights", wgpu::BufferUsages::VERTEX),
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
-            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, format,
+            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, digest: None, format,
         };
         renderer.insert_solid();
         renderer
@@ -360,7 +365,30 @@ impl Renderer2D {
 
     /// Admit a straight sRGB RGBA8 page. The previous texture stays alive in
     /// earlier submissions until the GPU retires them.
+    /// Keep a digest of the inputs from here on.
+    pub fn digest_inputs(&mut self) {
+        self.digest.get_or_insert_with(|| (DefaultHasher::new(), 0));
+    }
+
+    /// The digest of the inputs so far, and the bytes it covers.
+    pub fn input_digest(&self) -> Option<(u64, u64)> {
+        self.digest.as_ref().map(|(hasher, bytes)| (hasher.finish(), *bytes))
+    }
+
+    fn fold(&mut self, kind: u8, values: &[u32], bytes: &[u8]) {
+        if let Some((hasher, count)) = self.digest.as_mut() {
+            hasher.write_u8(kind);
+            for value in values {
+                hasher.write_u32(*value);
+            }
+            hasher.write_usize(bytes.len());
+            hasher.write(bytes);
+            *count += bytes.len() as u64;
+        }
+    }
+
     pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8]) -> bool {
+        self.fold(1, &[slot, width, height], rgba);
         if slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
             || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > 16 * 1024 * 1024 {
             return false;
@@ -399,6 +427,7 @@ impl Renderer2D {
     }
 
     pub fn release(&mut self, slot: u32) -> bool {
+        self.fold(2, &[slot], &[]);
         if slot == 0 || slot > 255 {
             return false;
         }
@@ -536,6 +565,7 @@ impl Renderer2D {
     /// Decode and record one standalone 2D packet into `target`.
     pub fn encode(&mut self, packet: &[u8], target: &wgpu::TextureView, width: u32, height: u32,
         encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        self.fold(3, &[width, height], packet);
         self.stats = FrameStats::default();
         if packet.len() >= 4 && &packet[..4] == b"EGR2" {
             return self.encode_quads(packet, target, width, height, encoder);

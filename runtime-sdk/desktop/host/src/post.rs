@@ -479,10 +479,6 @@ impl Resolve {
         self.target.as_ref().map(|(_, _, _, output)| output)
     }
 
-    pub fn bytes(&self) -> u64 {
-        self.output().map_or(0, |output| output.width as u64 * output.height as u64 * 4)
-    }
-
     pub fn encode(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, stage: &Stage, factor: u32) {
         if self.target.as_ref().is_none_or(|(texture, built, _, _)| *texture != stage.texture || *built != factor) {
             self.target = None;
