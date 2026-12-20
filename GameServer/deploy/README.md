@@ -175,6 +175,56 @@ Change host ID and private address on the second machine. The example reserves u
 - Use `status` with the logical ID and generation for sequence and budgets. Prefer an exact string `expectedSeq` for `close` or `rotate`, with reason `settled` or `dissolved`. Rotation also requires a fresh request ID. Retry an ambiguous operation unchanged. A later open needs the previous closed generation in `previousGeneration`. Closing invalidates the lease and booking. Disconnected players alone do not close a match. Settlement, retention and archival are operator responsibilities. Include the generation records and event history in database backups.
 - In GameServer, point `EGS_TEST_DATABASE_URL` at disposable loopback PostgreSQL and `EGS_BIN` at the matching binary. Run `node --test tests/fleet-tables.test.mjs`. Two local routers, two tables and five simultaneous players exercised cross-entry joins, conflict handling, private views, owner loss, duplicate receipts, rotation, stale grants and return to zero active rooms. This is a functional check. Multi-machine throughput remains unmeasured.
 
+### Install a verified Linux Fleet host
+
+Build once per target architecture on a trusted Linux x64 or arm64 builder. Supply the reviewed Linux EGS binary, Node 26.7.0 binary and the output of `egs build`. The kit contains the pinned runtime and project files from the manifest. It does not fetch packages on the server. Retain applicable licenses and notices when redistributing binaries. PostgreSQL, its backups, private networking, public TLS and a reverse proxy remain separate.
+
+```sh
+node deploy/linux-kit.mjs pack --binary "$EGS" --node "$NODE" --project "$BUILD" --out ./kit
+```
+
+Send the printed inventory digest separately over an authenticated channel. Transfer the directory preserving modes into a new private path on the host. Run as the intended unprivileged service user. Before executing any bundled code, use a clean shell and trusted system tools in the kit directory. Keep it private and unchanged.
+
+```sh
+set -eu
+export PATH=/usr/bin:/bin
+test ! -L bin && test ! -L inventory.json || exit 1
+test "$(sha256sum < inventory.json | cut -d' ' -f1)" = "$digest"
+for f in bin/node linux-kit.mjs; do
+  test -f "$f" && test ! -L "$f" || exit 1
+  want=$(jq -er --arg f "$f" '.files[$f]' inventory.json)
+  test "$(sha256sum < "$f" | cut -d' ' -f1)" = "$want"
+done
+env -i PATH="$PATH" ./bin/node linux-kit.mjs verify --dir . --digest "$digest"
+```
+
+Use a new absolute directory with simple names and a trusted parent. Provide the first host's JSON on stdin from a private file outside the game and release tree. Specify `hostId`, private `meshAddress` such as `10.0.0.11:8800` and `databaseUrl`. Optional keys are `port` (loopback, 8787), `mode` (`adaptive`, `auto` or `fixed`), `maxNodes` (4 by default, at most 16) and `profile` with `gameOrigin`, `ruleWorkers`, `turnTables`, `turnMemoryMiB` and `statelessRulesSha256` as needed. Review the game manifest and pin separately. Keep rule approval fixed across a rolling upgrade. A new pin requires a fresh deployment after drain.
+
+```sh
+root=/srv/egs/east
+./bin/node linux-host.mjs init "$root" "$digest" < "$PRIVATE_CONFIG"
+host() { action="$1"; shift; "$root/current/bin/node" "$root/current/linux-host.mjs" "$action" "$root" "$@"; }
+host doctor
+mkdir -p "$HOME/.config/systemd/user"
+host unit > "$HOME/.config/systemd/user/egs.service"
+systemctl --user daemon-reload
+systemctl --user enable --now egs
+host status
+```
+
+For a foreground run use `host start` instead of systemd. Enable user services at boot through the machine administrator. Runtime administration needs Linux procfs and util-linux flock. Protect the private state directory, including `host.json` (local admin key) and `cluster.json` (shared database and signing credentials). Never serve this directory as game assets.
+
+For another trusted private host, install the **same verified kit**. Preconfigure a restricted SSH account and pinned host key for the source. Run the first line on the source and transfer the JSON privately to the joining host. Run the second there within 120 seconds. Use an owner-only temporary file and remove it after use. The invitation is single-use, even if the connection drops after redemption. The receiving host gets its own admin key and the shared cluster credentials. Only enroll servers trusted with those credentials. Expiry does not revoke an enrolled machine.
+
+```sh
+(umask 077; host invite west 10.0.0.12:8800 > "$PRIVATE_INVITE")
+./bin/node linux-host.mjs join /srv/egs/west "$digest" egs@east /srv/egs/east < "$PRIVATE_INVITE"
+```
+
+Start the new host and check both directions. For maintenance remove the public ingress, run `host drain`, wait for leases, reservations and relay sockets to clear, then stop the service. In the new verified kit run `./bin/node linux-host.mjs upgrade "$root" "$digest"`. The service lock prevents a live switch. Run `host doctor`, restart and verify before directing traffic back. Use `host resume` to cancel drain before stopping. A trusted external kit can run `rollback "$root"` in place of upgrade to select the previous tree, or reapply the same digest to repair corrupted files. Preserve quarantined copies for investigation. Rollback never restores a database.
+
+On WSL2 x64 with disposable PostgreSQL 16.16 the local host tests exercised install, start, drain, resume, refusal of a live switch, repair and rollback. Run `node --test --test-concurrency=1 tests/linux-*.test.mjs` as a non-root user with `EGS_BIN` and a disposable loopback `EGS_TEST_DATABASE_URL`. SSH transport tests use a substitute. Cross-machine enrollment, actual boot at startup and arm64 need separate verification.
+
 ### Reproduce the functional checks
 
 From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0. Set `EGS_BROWSER` to the Chromium executable for browser failover. The process pause test runs on Linux only.

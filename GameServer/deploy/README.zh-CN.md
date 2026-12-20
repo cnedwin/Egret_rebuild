@@ -175,6 +175,56 @@ egs --project GAME fleet --game quest --players 4 --min-players 4 \
 - 用业务房号和代次请求 `status` 查看序号和预算。建议 `close` 或 `rotate` 传入字符串 `expectedSeq`，原因填 `settled` 或 `dissolved`。换场还需新请求 ID。结果不明时原样重投。结案后再次开局用 `previousGeneration` 指明刚结束的代次。关闭撤销租约和预订，单纯断线保留对局。结算、保留期限和归档由运营方负责，备份应包含代次记录和事件历史。
 - 在 GameServer 目录把 `EGS_TEST_DATABASE_URL` 指向本机一次性 PostgreSQL，把 `EGS_BIN` 指向对应构建，执行 `node --test tests/fleet-tables.test.mjs`。两个本机入口、两桌、最多五名同时在线玩家覆盖跨入口加入、冲突、私有视图、承载进程故障、重复回执、换代、旧授权失效及活跃房间归零。多物理机吞吐量待测。
 
+### 安装经过校验的 Linux 集群主机
+
+针对 Linux x64 或 arm64，在同架构的可信构建机上提供已审查的 EGS 可执行文件、Node 26.7.0 和 `egs build` 产物。工具按清单打入固定运行时和工程文件，目标服务器不需要在线拉包。分发二进制时应保留所需的许可和声明。PostgreSQL、备份、私网、外部 TLS 和反向代理仍需独立准备。
+
+```sh
+node deploy/linux-kit.mjs pack --binary "$EGS" --node "$NODE" --project "$BUILD" --out ./kit
+```
+
+通过另一个可信渠道传递清单摘要。保留权限，把整个目录传到服务器的新私有位置。用最终运行服务的普通用户操作。在运行包内任何代码前，进入该目录，使用干净的终端和可信系统工具执行下列检查。校验和安装期间避免目录被其他用户修改。
+
+```sh
+set -eu
+export PATH=/usr/bin:/bin
+test ! -L bin && test ! -L inventory.json || exit 1
+test "$(sha256sum < inventory.json | cut -d' ' -f1)" = "$digest"
+for f in bin/node linux-kit.mjs; do
+  test -f "$f" && test ! -L "$f" || exit 1
+  want=$(jq -er --arg f "$f" '.files[$f]' inventory.json)
+  test "$(sha256sum < "$f" | cut -d' ' -f1)" = "$want"
+done
+env -i PATH="$PATH" ./bin/node linux-kit.mjs verify --dir . --digest "$digest"
+```
+
+选择可信父目录下的新绝对路径，目录名只用字母、数字、短横和下划线。首台主机配置从工程及交付目录以外的私有 JSON 文件经标准输入传递。必填 `hostId`、私网 `meshAddress`（例如 `10.0.0.11:8800`）和 `databaseUrl`。可配 `port`（回环端口，默认 8787）、`mode`（`adaptive`、`auto` 或 `fixed`）、`maxNodes`（默认 4，最高 16）。`profile` 按需提供 `gameOrigin`、`ruleWorkers`、`turnTables`、`turnMemoryMiB` 和 `statelessRulesSha256`。单独审查游戏清单与规则摘要。滚动更新保留原授权，变更规则摘要时排空后新建部署。
+
+```sh
+root=/srv/egs/east
+./bin/node linux-host.mjs init "$root" "$digest" < "$PRIVATE_CONFIG"
+host() { action="$1"; shift; "$root/current/bin/node" "$root/current/linux-host.mjs" "$action" "$root" "$@"; }
+host doctor
+mkdir -p "$HOME/.config/systemd/user"
+host unit > "$HOME/.config/systemd/user/egs.service"
+systemctl --user daemon-reload
+systemctl --user enable --now egs
+host status
+```
+
+前台运行可用 `host start`，无需同时启动 systemd。开机运行用户服务由主机管理员配置。管理命令需要 Linux procfs 和 util-linux 的 flock。保护私有状态目录及其中的 `host.json`（本机管理密钥）和 `cluster.json`（数据库及签名凭据），禁止从游戏静态服务访问。
+
+增加可信私网主机时，准备**相同且已校验的安装包**。预先配置受限 SSH 账号并固定源机公钥。第一行在源机运行，第二行在新机运行。通过保密通道传递临时 JSON，仅所有者可读，120 秒内使用一次，随后删除临时文件。成功兑换后即使连接中断也要重新签发。新机独立生成管理密钥，同时获得数据库及集群签名凭据。只接纳可持有这些凭据的主机。邀请过期不会撤销已接入主机。
+
+```sh
+(umask 077; host invite west 10.0.0.12:8800 > "$PRIVATE_INVITE")
+./bin/node linux-host.mjs join /srv/egs/west "$digest" egs@east /srv/egs/east < "$PRIVATE_INVITE"
+```
+
+启动新机并核对双向可达性。维护时先撤下外部入口，执行 `host drain`，等租约、预留和中转连接清零后停服。在已校验的新包内执行 `./bin/node linux-host.mjs upgrade "$root" "$digest"`，运行中持锁拒绝切换。执行 `host doctor` 并重启验证，再切回流量。停服前可用 `host resume` 取消排空。可从可信外部包将升级参数替换为 `rollback "$root"` 来切回上一版本，或用同摘要重新安装以修复损坏文件。隔离副本保留供排查。切回版本不会还原数据库。
+
+在 WSL2 x64 与临时 PostgreSQL 16.16 上验证了本机安装、启动、排空、恢复、拒绝在线切换、修复和回退。以普通用户设置 `EGS_BIN` 和本机一次性 `EGS_TEST_DATABASE_URL`，运行 `node --test --test-concurrency=1 tests/linux-*.test.mjs`。SSH 传输使用测试替身，真实跨机入群、开机自启和 arm64 尚需独立验证。
+
 ### 复跑功能检查
 
 在 `GameServer` 目录下，将 `EGS_TEST_DATABASE_URL` 指向 127.0.0.1 的一次性 PostgreSQL 测试库，将 `EGS_BIN` 设为本次构建的程序绝对路径。使用 Node 26.7.0。浏览器切换测试需将 `EGS_BROWSER` 设为 Chromium 可执行文件路径，进程暂停测试仅在 Linux 执行。
