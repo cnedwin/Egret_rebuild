@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Egret Game Server 0.8.0",
+    "body": "Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.8.0",
+    "body": "同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。"
+  }
+}

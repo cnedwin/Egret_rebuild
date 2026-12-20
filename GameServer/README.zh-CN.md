@@ -2,9 +2,11 @@
 
 [English](README.md) | 简体中文
 
-**[EGS 0.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.7.0)** · [安装 CLI 和客户端](release/README.zh-CN.md)
+**[EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0)** · [安装 CLI 和客户端](release/README.zh-CN.md)
 
-EGS 0.7.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套件使用 Wing 1.5.0 同版的白鹭 2D 模块，与 RSDK 1.1.1 配套。由 0.6.x 及更早版本 升级时，请将工程重新构建到新目录，并让已有房间在原服务上结束。
+同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 [房间代次](docs/table-generations.zh-CN.md) · [部署与恢复](deploy/README.zh-CN.md) · [容量验收](docs/density.zh-CN.md)
+
+EGS 0.8.0 的两个客户端包都固定依赖 `@egret/engine` 7.3.1。源码套件使用 Wing 1.5.0 同版的白鹭 2D 模块，与 RSDK 1.1.1 配套。由 0.7.x 及更早版本升级时，请将工程重新构建到新目录，并让已有房间在原服务上结束。
 
 试试八人棋盘游戏[《星桥》](docs/agent-workflow.zh-CN.md)。玩家轮流在 4×4 的棋盘上落子，服务端负责计分，只有当前玩家能看到合法落点。单人试玩时 Wing 可代持空席，加上 `--no-hold` 则能验证缺员时能否开局。
 
@@ -69,9 +71,9 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 - `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。业务登录后，受信业务后端调用 `POST /v1/grants` 授权一个席位。每次尝试建立 WSS 连接时，客户端先通过 HTTPS 调用 `POST /v1/session`，用该授权换取新票据。独立管理接口 `POST /v1/rooms` 一次返回玩家和观众的全部邀请，完整响应应保密。参见[会话协议](wing/README.zh-CN.md)和[白鹭与 RSDK 示例](docs/agent-workflow.zh-CN.md)。
 - 使用 PostgreSQL 和节点私网[跨主机分配房间](deploy/README.zh-CN.md#跨主机分配房间)，已有对局保留原归属。此选项需要从源码构建。
 - `egs fleet --nodes 1 --max-nodes 4 --auto` 启动本机路由和游戏进程。在可信终端上用 `egs capacity --json` 查看余量，用 `egs scale --nodes 2` 调整节点数。密钥、数据库条件和限制见[本机节点池](deploy/README.zh-CN.md#本机节点池)。
-- 首位获准加入的客户端创建房间。每局使用唯一房间 ID，再来一局时更换 ID。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
+- 默认由首位获准加入的客户端创建房间，每局使用唯一房间 ID。使用托管对局时，同一业务桌号可复用，每次开局都要使用新代次。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
 - 使用 PostgreSQL 时，每次变更在同一事务中提交快照、事件、适用的回执和结算。接管时恢复已记录的普通命令回执。普通命令的成功回执每局最多 4,096 条，运球为 65,536 条。每名玩家最多记录 1,024 条拒绝回执，达到上限后该席位无法发送新的普通命令。运球请优先使用 `room.setDirection(x, y)`，它只保留本连接最近 32 个方向回执。每个房间为每个可玩席位预留一个连接，玩家与观众合计最多 64 个连接。单节点最多 64 个房间、512 条连接，转发连接也占名额。
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 
-EGS 0.7.0 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。
+EGS 0.8.0 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。

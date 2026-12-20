@@ -2,7 +2,7 @@
 
 English | [简体中文](world.zh-CN.md) · [EGS](../README.md) · [Design decisions and measurements](world-evaluation.md)
 
-Install the [0.7.0 CLI and client](../release/README.md) or build from source. With npm, use `npx egs` in place of `"$EGS_BIN"` in the examples. EGS 0.6.0 room packages, turn-based rules and [lobby messages](live-lobby.md) keep their existing contracts. A world runs one simulation with optional PostgreSQL persistence with up to 100 occupied or reserved seats. Run one instance per logical realm. The application chooses a realm and provides account and group membership.
+Install the [0.8.0 CLI and client](../release/README.md) or build from source. With npm, use `npx egs` in place of `"$EGS_BIN"` in the examples. EGS 0.6.0 room packages, turn-based rules and [lobby messages](live-lobby.md) keep their existing contracts. A world runs one simulation with optional PostgreSQL persistence with up to 100 occupied or reserved seats. Run one instance per logical realm. The application chooses a realm and provides account and group membership.
 
 ## Start with the game
 

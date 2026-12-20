@@ -138,15 +138,15 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           **Egret Game Server $VERSION** · [Install and upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.md)
 
-          Run a shared map with up to 100 occupied or reserved seats per realm. Choose global or local updates and enable only the chat channels your game uses. Separate chat and combat processes can run on other hosts. The world client can reconnect with a fresh ticket and recover state from a snapshot. Use @egret/egs-client/world and @egret/egs-client/agora. Rebuild editable projects in a new directory and drain existing rooms on the old server.
+          Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. The four-seat turn profile is opt-in. Its limits are admission controls. Sustained capacity on dedicated hardware remains unverified.
 
-          Download the source kit or install the CLI and client archives together. Requires Node.js 26.7.0, Rust 1.100.0, Cargo and a linker for the first CLI build. The room protocol and the 0.4 room database schema are unchanged. Back up PostgreSQL before upgrading from 0.3, because a 0.3 node cannot reclaim a converted room. Check SHA256SUMS and egs-release.json for the exact source and package identities.
+          Install the matching CLI and client or download the source kit. The first server build requires Node.js 26.7.0, Rust 1.100.0, Cargo and a linker. Back up PostgreSQL, rebuild into a fresh directory and drain the old deployment. Multi-host routing needs a dedicated database and an encrypted private network. Verify SHA256SUMS and egs-release.json.
 
           **白鹭游戏服务器 $VERSION** · [安装与升级](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.zh-CN.md)
 
-          共享地图每个逻辑服最多容纳 100 个在线或断线保留席位。可按全图或附近范围同步，按游戏需要启用聊天频道。聊天和战斗进程可拆到不同主机。世界客户端支持用新票据重连，从快照恢复状态。 客户端新增 @egret/egs-client/world 和 @egret/egs-client/agora。请从可编辑工程重新构建到新目录，已有房间在原服务上结束。
+          同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 四席回合制模式需显式启用。准入上限仅用于保护服务，独立服务器上的持续容量仍待验收。
 
-          可下载源码套件，或同时安装 CLI 和客户端归档。首次编译 CLI 需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。房间通信协议和 0.4 房间数据库结构不变。从 0.3 升级前请备份 PostgreSQL，0.3 节点无法再接管已转换的房间。用 SHA256SUMS 和 egs-release.json 核对源码和归档。
+          请安装同版 CLI 和客户端，或下载源码套件。首次构建服务端需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。请备份 PostgreSQL，重新构建到新目录，等待旧服对局结束。跨主机调度需专用数据库及加密私网。用 SHA256SUMS 和 egs-release.json 核对归档。
 
           Source / 源提交 · $SOURCE_COMMIT
           SHA-256 · egs-release.json · $MANIFEST

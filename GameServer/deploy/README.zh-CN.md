@@ -68,7 +68,7 @@
 
 ## 本机节点池
 
-本节使用 EGS 0.7.0。0.4.1 CLI 和三节点 Compose 示例使用静态节点配置。`fleet` 在本机启动一个回环路由进程和若干 `serve` 进程，不会购买云主机、修改防火墙或搬迁正在进行的对局。跨主机部署仍需另行规划私网路由、机器供应和数据库恢复。
+本节使用 EGS 0.8.0。0.4.1 CLI 和三节点 Compose 示例使用静态节点配置。`fleet` 在本机启动一个回环路由进程和若干 `serve` 进程，不会购买云主机、修改防火墙或搬迁正在进行的对局。跨主机部署仍需另行规划私网路由、机器供应和数据库恢复。
 
 启动前在私密环境中设置两个不同的随机密钥。`EGS_SECRET` 至少 32 字节，`EGS_ADMIN_KEY` 使用 32–4096 个不含空格的可打印 ASCII 字符。重启时沿用游戏密钥、构建和数据库。仅在可丢弃的对局中省略 `EGS_DATABASE_URL`。需要持久化时，提供主机仅为 `127.0.0.1` 的 PostgreSQL 地址，应用账号需要初始化相关表的权限。路由进程与子节点共用宿主机网络命名空间。
 
@@ -254,7 +254,7 @@ node --test tests/console.test.mjs tests/mesh-monitor.test.mjs
 
 ## 运维控制台
 
-以下控制台和 `--adaptive` 需要本次源码。已发布的 0.7.0 没有主机采样和新增计数，原有 `--auto` 行为保持不变。缺失读数显示为未采集。本地监控无需云账号和外部服务。
+以下控制台和 `--adaptive` 需要 EGS 0.8.0。已发布的 0.7.0 没有主机采样和新增计数，原有 `--auto` 行为保持不变。缺失读数显示为未采集。本地监控无需云账号和外部服务。
 
 按上节构建后，在仓库根目录用两个独立的可信终端分别运行以下命令。第一条需要能读取 cgroup v2 的 Linux。其他系统可把 `--adaptive` 换成 `--auto`，或去掉该参数改为手动。
 
@@ -281,7 +281,7 @@ node --test --test-concurrency=1 --test-name-pattern='operator |console |sustain
 
 ## 连续两批各 100 房演练
 
-使用 0.7.0 源码套件、Node.js 26.7.0 和本地可丢弃的 PostgreSQL 测试库。私下将 `EGS_TEST_DATABASE_URL` 设为主机为 `127.0.0.1` 的 PostgreSQL 连接地址，不带查询串或片段。为所有客户端、路由进程和游戏进程预留充足的文件描述符。使用默认 Cargo 输出目录时，在仓库根目录执行下列命令，选择版本管理范围外尚不存在的报告路径。
+使用 0.8.0 源码套件、Node.js 26.7.0 和本地可丢弃的 PostgreSQL 测试库。私下将 `EGS_TEST_DATABASE_URL` 设为主机为 `127.0.0.1` 的 PostgreSQL 连接地址，不带查询串或片段。为所有客户端、路由进程和游戏进程预留充足的文件描述符。使用默认 Cargo 输出目录时，在仓库根目录执行下列命令，选择版本管理范围外尚不存在的报告路径。
 
 ```sh
 cargo build --manifest-path GameServer/Cargo.toml --locked --release --features model-http --bin egs --example lobby
