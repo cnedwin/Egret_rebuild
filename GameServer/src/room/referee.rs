@@ -30,6 +30,7 @@ pub(crate) enum Action {
         expected_seq: String,
         intent_seq: String,
         public: Value,
+        #[serde(deserialize_with = "unique_recipients")]
         private: BTreeMap<String, Value>,
     },
     Timer {
@@ -37,6 +38,45 @@ pub(crate) enum Action {
         expected_seq: String,
         timer_id: String,
     },
+}
+
+// Reject duplicate seats before map insertion can silently replace a recipient.
+fn unique_recipients<'de, D>(de: D) -> std::result::Result<BTreeMap<String, Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{Error, MapAccess, Visitor};
+    struct Recipients;
+    impl<'de> Visitor<'de> for Recipients {
+        type Value = BTreeMap<String, Value>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("one private object per player")
+        }
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut fields = BTreeMap::new();
+            while let Some((seat, data)) = map.next_entry()? {
+                if fields.insert(seat, data).is_some() {
+                    return Err(A::Error::custom("duplicate seat"));
+                }
+            }
+            Ok(fields)
+        }
+    }
+    de.deserialize_map(Recipients)
+}
+
+// Leave headroom for the protocol and replay envelopes around a publication.
+fn fits(value: &Value, remaining: usize) -> bool {
+    match value {
+        Value::Array(items) => remaining != 0 && items.iter().all(|item| fits(item, remaining - 1)),
+        Value::Object(fields) => {
+            remaining != 0 && fields.values().all(|item| fits(item, remaining - 1))
+        }
+        _ => true,
+    }
 }
 
 impl Action {
@@ -55,9 +95,12 @@ impl Action {
                     && sequence(expected_seq)
                     && sequence(intent_seq)
                     && public.is_object()
+                    && fits(public, 16)
                     && !private.is_empty()
                     && private.iter().all(|(seat, fields)| {
-                        crate::seats::PLAYERS.contains(&seat.as_str()) && fields.is_object()
+                        crate::seats::PLAYERS.contains(&seat.as_str())
+                            && fields.is_object()
+                            && fits(fields, 16)
                     })
             }
             Self::Resolve {

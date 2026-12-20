@@ -156,10 +156,14 @@ impl Slot {
         &self,
         finish: bool,
         expected: Option<u64>,
-        rotation: Option<&super::Hub>,
+        rotation: Option<&Gateway>,
     ) -> Result<Option<room::Counts>, StatusCode> {
         let permit = match rotation {
-            Some(hub) => Some(hub.rotation_permit().await.ok_or(BUSY)?),
+            Some(app) => Some(app.hub.rotation_permit().await.ok_or_else(|| {
+                // An active room can pass admission during drain, but its successor cannot.
+                app.rejected();
+                BUSY
+            })?),
             None => None,
         };
         let Some(inbox) = self.inbox.as_ref() else {
@@ -197,7 +201,7 @@ impl Slot {
         &mut self,
         reason: Reason,
         expected: Option<u64>,
-        rotation: Option<&super::Hub>,
+        rotation: Option<&Gateway>,
     ) -> Result<(), StatusCode> {
         if let Some(previous) = self.closed {
             if previous != reason
@@ -406,7 +410,7 @@ pub(super) async fn rotate(State(app): State<Shared>, request: Request) -> Reply
     timeout(
         DEADLINE,
         tokio::spawn(async move {
-            slot.finish(reason, expected, Some(&app.hub)).await?;
+            slot.finish(reason, expected, Some(&app)).await?;
             *slot = Slot::new(slot.layout, creation);
             Ok(Json(slot.description(&id)))
         }),

@@ -57,6 +57,15 @@ test('private intentions survive a controller change, without granting player au
   play(3, 'system', 'referee', ruling('5', '3', 2), 'STALE_INTENT');
 });
 
+test('a late return cannot offer an expired choice', () => {
+  const play = table();
+  const away = play(1, 'system', 'control', { seat: 'p1', bot: true });
+  const end = away.state.refereeV1.timer.dueMs;
+  const back = play(end, 'system', 'control', { seat: 'p1', bot: false });
+  assert.deepEqual(back.views.p1.actions, []);
+  play(end, 'p1', 'choose', { choice: 0 }, 'EXPIRED');
+});
+
 test('only a matching business timer can settle a due turn, with or without an intent', () => {
   const play = table(), due = config.lampMs;
   play(1, 'p1', 'choose', { choice: 2 });

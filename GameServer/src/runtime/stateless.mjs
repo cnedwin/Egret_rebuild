@@ -42,7 +42,15 @@ function setup(decode, encode, inflate) {
         throw new RangeError('Invalid decompression options');
       }
       try { return new Buffer(inflate(input, maxOutputLength)); }
-      catch { throw new Error('Invalid or oversized deflate stream'); }
+      catch (cause) {
+        // Preserve observable zlib errors for rules that branch on code or type.
+        // Never throw an object from the host into a game realm.
+        const Kind = cause.name === 'RangeError' ? RangeError : cause.name === 'TypeError' ? TypeError : Error;
+        const error = new Kind(String(cause.message));
+        if (typeof cause.code === 'string') error.code = cause.code;
+        if (typeof cause.errno === 'number') error.errno = cause.errno;
+        throw error;
+      }
     }
   };
 }

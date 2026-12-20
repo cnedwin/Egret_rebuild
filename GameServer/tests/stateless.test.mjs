@@ -116,3 +116,29 @@ test('the pooled inflater honors a smaller application budget and recovers', asy
     await play(room, 1);
   });
 });
+
+test('a caught inflater limit has identical type, code and message on both execution paths', async t => {
+  const { root } = fixture(t);
+  writeFileSync(join(root, 'rules/unpack.ts'), `
+import { inflateRawSync } from 'node:zlib';
+export function unpack(data) {
+  try { return inflateRawSync(Buffer.from(data, 'base64'), { maxOutputLength: 150000 }).toString(); }
+  catch (error) { return JSON.stringify([error instanceof RangeError, error.name, error.code, error.message]); }
+}
+`);
+  const hash = inspect(root);
+  const data = deflateRawSync(Buffer.alloc(150001, 65)).toString('base64');
+  let expected;
+  for (const [name, args] of [['private', []], ['shared', authorize(hash)]]) {
+    await t.test(name, async child => {
+      const host = await serve(child, root, args);
+      const { clients: [player] } = await openRoom(child, host, 8);
+      const receipt = await player.send(request(player, 'buzz', { data, delta: 1 }));
+      assert.equal(receipt.accepted, true);
+      const { view } = await player.until(f => f.view.round === 1);
+      assert.deepEqual(JSON.parse(view.mine).slice(0, 3), [true, 'RangeError', 'ERR_BUFFER_TOO_LARGE']);
+      expected ??= view;
+      assert.deepEqual(view, expected);
+    });
+  }
+});

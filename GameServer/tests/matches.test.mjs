@@ -147,8 +147,13 @@ test('drain blocks rotation without evicting players, seat refusal budgets are s
   assert.equal(status.commandBudget.used, 0);
   assert.deepEqual(status.refusalBudgets.p1, { used: 1, remaining: 1023, limit: 1024, warning: false });
   assert.equal(status.refusalBudgets.p2.used, 0);
+  const ready = await api('open', { ...open, roomId: 'waiting' });
+  const initial = (await api('/admin/capacity')).rejected;
   await api('/admin/drain', { draining: true });
+  await api('rotate', { roomId: 'waiting', generation: ready.generation, reason: 'settled', requestId: 'next' }, 503);
+  assert.equal((await api('/admin/capacity')).rejected, initial + 1);
   await api('rotate', { ...id, reason: 'settled', requestId: 'new' }, 503);
+  assert.equal((await api('/admin/capacity')).rejected, initial + 2);
   assert.equal((await join(id)).current.matchId, generation);
   assert.equal((await api('status', id)).state, 'active');
   await api('close', { ...id, reason: 'dissolved' });

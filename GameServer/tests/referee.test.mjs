@@ -161,6 +161,15 @@ test('managed Quest compares actual player receipts, rejects races, replays and 
         const publish = { op: 'publish', ...intent, public: { channel: 0 }, private: fields };
         assert.equal((await ref({ ...publish, private: { p1: fields.p1 } }, 422)).error, 'INVALID_RECIPIENTS');
         assert.equal((await run.post('referee', { ...match, action: { ...publish, private: { spectator: {} } } })).status, 400);
+        const duplicate = JSON.stringify({ ...match, action: publish }).replace('"private":{', '"private":{"p1":{},');
+        assert.equal((await run.post('referee', duplicate)).status, 400);
+        const nested = depth => Array.from({ length: depth }).reduce(v => [v], 0);
+        for (const depth of [16, 124]) {
+          assert.equal((await run.post('referee', { ...match, action: { ...publish, public: { channel: 0, extra: nested(depth) } } })).status, 400);
+          assert.equal((await run.post('referee', { ...match, action: { ...publish, private: { ...fields, p1: { extra: nested(depth) } } } })).status, 400);
+        }
+        // The deepest valid envelope must also survive native replay below.
+        publish.public.extra = nested(15);
         const ack = await ref(publish);
         assert.deepEqual(await ref(publish), ack);
         for (const [recipient, client] of Object.entries(clients)) {
@@ -177,6 +186,10 @@ test('managed Quest compares actual player receipts, rejects races, replays and 
     }
     const end = await read();
     assert.equal(end.views.spectator.phase, 'finished');
+    for (const view of Object.values(end.views)) {
+      assert.ok(!('channel' in view));
+      assert.equal(view.private?.token, undefined);
+    }
     assert.deepEqual(await ref(resolve), a);
     await run.admin('close', { ...match, reason: 'settled' });
     const file = join(run.records, match.generation + '.egs');
@@ -202,3 +215,58 @@ test('managed Quest compares actual player receipts, rejects races, replays and 
     assert.equal((await run.admin('status', fresh)).seq, owner.current.seq);
     await run.admin('close', { ...fresh, reason: 'dissolved' });
   });
+
+// Opt-in loopback comparison. Drive the wire directly to exclude the test helper's
+// 10 ms polling interval. Results cover different rules, not equivalent turns.
+if (process.env.EGS_REFEREE_STUDY === '1') test('referee loopback cost', { timeout: 90000 }, async t => {
+  function receive(player, predicate) {
+    return new Promise((resolve, reject) => {
+      const done = () => {
+        player.ws.removeEventListener('message', handler);
+        clearTimeout(timer);
+      };
+      const handler = event => {
+        const row = JSON.parse(event.data);
+        if (predicate(row)) { done(); resolve(row); }
+      };
+      const timer = setTimeout(() => { done(); reject(new Error('Missing frame')); }, 3000);
+      player.ws.addEventListener('message', handler);
+    });
+  }
+  function choose(player, choice) {
+    const move = request(player, 'choose', { choice });
+    const receipt = receive(player, row => row.type === 'receipt' && row.commandId === move.commandId);
+    player.ws.send(JSON.stringify(move));
+    return receipt;
+  }
+  const servers = [await service(t, true), await service(t)];
+  const times = [[], []];
+  for (let pair = 0; pair < 25; pair++) {
+    for (const i of pair % 2 ? [1, 0] : [0, 1]) {
+      const run = servers[i];
+      const { match, clients, ref, read, before } = await open(t, run, 'bench' + pair, true);
+      const { p1, p2, spectator } = clients;
+      await Promise.all(Object.values(clients).map(p => p.until(f => f.seq === before.seq)));
+      const finalView = receive(spectator, row => row.type === 'view' && BigInt(row.seq) === BigInt(before.seq) + 2n);
+      const next = i ? null : receive(p2, row => row.type === 'view' && row.view.turn === 'p2');
+      const start = performance.now();
+      const first = await choose(p1, i ? 1 : p1.current.view.choices[0].choice);
+      assert.ok(first.accepted);
+      if (i) {
+        const { seq, referee } = await read();
+        assert.ok((await ref({ op: 'resolve', expectedSeq: seq, intentSeq: referee.pending.intentSeq,
+          choice: 3, requestId: randomUUID() })).accepted);
+      } else {
+        assert.ok((await choose(p2, (await next).view.choices[0].choice)).accepted);
+      }
+      await finalView;
+      if (pair) times[i].push(performance.now() - start);
+      await run.admin('close', { ...match, reason: 'dissolved' });
+    }
+  }
+  for (const [index, rows] of times.entries()) {
+    rows.sort((a, b) => a - b);
+    const ms = q => rows[Math.ceil(rows.length * q) - 1].toFixed(3);
+    t.diagnostic(JSON.stringify({ stock: !index, n: rows.length, p50ms: ms(.5), p95ms: ms(.95) }));
+  }
+});

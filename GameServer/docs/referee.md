@@ -42,7 +42,7 @@ Send `POST /v1/admin/matches/referee` with the administrator Bearer credential. 
 
 Create a four-seat generation on the new host. Keep the player `choose` action and move the extra referee seat to a backend-only call. Adapt the rules to expose `state.refereeV1` and handle `system/referee`. Upgrading the JS client alone does not convert rules. Monitor the independent ruling receipt allowance via `rulingBudget` on `read`.
 
-For a combined public and per-seat result, replace the request's `action` with the object below. Supply exactly one object for each player and none for spectators. The server rule validates and maps the application fields. Tide Lamps shows the channel to everyone and writes each token only to its recipient's view. Custom rules may define other fields. Never forward the full envelope. Recordings contain these data and require restricted access.
+For a combined public and per-seat result, replace the request's `action` with the object below. Supply exactly one object for each player and none for spectators. The server rule validates and maps the application fields. Tide Lamps shows the channel to everyone and writes each token only to its recipient's view. Custom rules may define other fields. Never forward the full envelope. Recordings contain these data and require restricted access. Duplicate seat keys are rejected. The public object and each private object allow 16 container levels each, counting their root, leaving room for replay framing. The example clears published channels and tokens at the next ruling or timer settlement.
 
 ```json
 {"op":"publish","requestId":"r2","expectedSeq":"3","intentSeq":"3","public":{"channel":2},"private":{"p1":{"token":"a"},"p2":{"token":"b"},"p3":{"token":"c"},"p4":{"token":"d"}}}
@@ -59,3 +59,5 @@ node --test GameServer/tests/referee.test.mjs
 ```
 
 Excluding start, both measured cases advance the sequence twice. Two ordinary Quest choices consume two player success receipts. One Tide Lamps intent and an override consume one player receipt plus one separate ruling receipt. This measures player budget usage only. It gives no estimate of latency, throughput, total memory or speed for equivalent gameplay.
+
+Set `$env:EGS_REFEREE_STUDY='1'` and run the last command alone to compare loopback operations. On Windows with the release binary and Node.js 26.7.0, both hosts recorded four seats and a spectator. After one warm-up pair, 24 pairs alternated order. From the first command to both the second acknowledgement and the spectator update, two stock WebSocket choices took 1.236/1.456 ms p50/p95. One choice plus an HTTP read and ruling took 2.190/2.578 ms. The latter frees a seat at the cost of an extra read. The rules and transports differ. Measure business logic and network latency separately in deployment.

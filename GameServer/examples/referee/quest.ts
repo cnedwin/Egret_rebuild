@@ -58,7 +58,7 @@ function frame(state: State, type: string) {
   const board = { ...(state.notice && { channel: state.notice.channel }), game: "quest", phase, nowMs, bots, winner, scores, turn, round: timer ? settled.length + 1 : settled.length,
     lit: [...new Set(settled.filter(channel))], awaitingRuling: pending !== null, dueMs: timer?.dueMs ?? null };
   const views = Object.fromEntries([...seats, "spectator" as const].map(seat => {
-    const active = timer && !pending && seat === turn && !bots.includes(turn);
+    const active = timer && nowMs < timer.dueMs && !pending && seat === turn && !bots.includes(turn);
     const actions = phase === "waiting" && seat === "p1" ? ["start"] : active ? ["choose"] : [];
     const personal = seat === "spectator" ? {} : { private: {
       ...(state.notice && { token: state.notice.tokens[seats.indexOf(seat)] }),
@@ -116,6 +116,8 @@ export function evaluateQuest(previous: unknown, input: unknown, ctx: Context) {
   if (type !== "referee" || !record(payload) || !id(payload.requestId)) return { error: "INVALID_INPUT" };
   if (payload.expectedSeq !== previous.seq) return { error: "STALE_SEQ" };
   let certified: number | null;
+  // A publication belongs to one completed ruling, not to all later turns.
+  delete state.notice;
   if (payload.op === "resolve") {
     if (Object.keys(payload).length !== 5 || !channel(payload.choice)) return { error: "INVALID_INPUT" };
     if (!pending || payload.intentSeq !== pending.intentSeq) return { error: "STALE_INTENT" };
