@@ -78,9 +78,16 @@ async function play(room, round) {
 test('one slot serves two private games and recovers after exceptions and deadlines', { timeout: 30000 }, async t => {
   const { root, hash } = fixture(t);
   await t.test('live rooms', async child => {
+    // Keep the existing 30 s deadline. On a stalled runner report the last
+    // checkpoint only, without dumping a credential or a player's view.
+    let phase = 'start';
+    const watchdog = setTimeout(() => console.error('Rule recovery stalled at ' + phase), 15000);
+    t.after(() => clearTimeout(watchdog));
     const host = await serve(child, root, authorize(hash));
+    phase = 'open two rooms';
     const [a, b] = await Promise.all([1, 2].map(i => openRoom(child, host, i)));
     assert.notEqual(a.clients[0].current.matchId, b.clients[0].current.matchId);
+    phase = 'play and recover from exception';
     await Promise.all([play(a, 1), play(b, 1)]);
     const player = a.clients[0];
     const fault = request(player, 'buzz', { fault: true });
@@ -90,17 +97,35 @@ test('one slot serves two private games and recovers after exceptions and deadli
     assert.deepEqual(await player.send(fault), receipt);
     verify(a, 1);
     await Promise.all([play(a, 2), play(b, 2)]);
+    phase = 'wait for busy worker';
     const closed = once(player.ws, 'close', { signal: AbortSignal.timeout(6000) });
     player.ws.send(JSON.stringify(request(player, 'buzz', { spin: true })));
-    for (let n = 0; n < 100 && !(await capacity(host)).rulesBusy; n++) await wait(10);
-    assert.equal((await capacity(host)).rulesBusy, 1);
-    await Promise.all([closed, play(b, 3)]);
+    // Observe the slot once. A second request can land on the other
+    // side of the two-second deadline and lose the overlap under test.
+    const busy = async () => {
+      const signal = AbortSignal.timeout(4000);
+      for (let n = 0; n < 100; n++) {
+        const report = await capacity(host, signal);
+        if (report.rulesBusy === 1) return;
+        await wait(10);
+      }
+      assert.fail('No occupied stateless slot before the rule deadline');
+    };
+    const live = busy().then(async () => {
+      phase = 'serve waiting room';
+      await play(b, 3);
+      phase = 'receive timed out room close';
+    });
+    await Promise.all([closed, live]);
+    phase = 'play after worker replacement';
     await play(b, 4);
+    phase = 'verify final capacity';
     const report = await capacity(host);
     assert.equal(report.ruleFailures, 1);
     assert.equal(report.rulesBusy + report.rulesQueued, 0);
     assert.equal(report.activeRooms, 1);
     assert.ok(player.frames.every(f => f.type !== 'view' || f.view.round <= 2));
+    phase = 'shut down fixture';
   });
 });
 

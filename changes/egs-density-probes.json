@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Measure EGS turn-based rooms",
+    "body": "Monitor private and pooled rule processes, trace Quest decisions through final seat delivery queues and reproduce a four-seat workload with public test data."
+  },
+  "zh": {
+    "title": "测量 EGS 回合制房间",
+    "body": "区分独立和共享规则进程，追踪 Quest 决策到各席最终视图入队的耗时，使用公开测试数据复跑四人负载。"
+  }
+}

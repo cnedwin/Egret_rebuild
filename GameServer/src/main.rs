@@ -12,6 +12,7 @@ mod room;
 mod runtime;
 mod seats;
 mod services;
+mod timings;
 mod wire;
 
 use anyhow::{Result, ensure};

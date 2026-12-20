@@ -174,6 +174,7 @@ impl Gateway {
             "ruleCalls":load.calls,"ruleFailures":load.failures,
             "ruleLatencyUs":load.total_us.checked_div(load.calls).unwrap_or(0),"ruleMaxLatencyUs":load.max_us,
         });
+        sample["ruleProcesses"] = json!({"private":load.private_processes,"shared":load.shared_processes,"spawned":load.spawned_processes});
         sample["layoutCapacity"] = self.layout_capacity().await;
         if let (Some(routes), Some(key)) = (routes, self.admin.as_deref()) {
             let tags: Vec<_> = routes.iter().map(|id| fleet::route_tag(key, id)).collect();

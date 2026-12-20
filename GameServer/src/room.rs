@@ -74,7 +74,12 @@ pub enum Message {
     },
     // The permit is credit of the sender's seat, returned once the room has
     // answered the command.
-    Input(u128, Command, OwnedSemaphorePermit),
+    Input(
+        u128,
+        Command,
+        OwnedSemaphorePermit,
+        Option<crate::timings::Arrival>,
+    ),
     Leave(u128),
     Bot {
         epoch: u64,
@@ -335,9 +340,26 @@ impl Room<'_> {
         self.deliver(id, event, false);
     }
     fn deliver(&mut self, id: u128, event: Value, replaceable: bool) {
-        if let Some(session) = self.sessions.get_mut(&id)
-            && !session.output.send(event, replaceable)
-        {
+        let measured = crate::timings::measure().map(|at| {
+            let receipt = (event["type"] == "receipt").then(|| {
+                (
+                    event["seq"].as_str().and_then(|s| s.parse::<u64>().ok()),
+                    event["accepted"] == true,
+                )
+            });
+            (at, event["type"] == "view", receipt)
+        });
+        let sent = self
+            .sessions
+            .get_mut(&id)
+            .is_some_and(|session| session.output.send(event, replaceable));
+        if let Some((at, view, receipt)) = measured {
+            crate::timings::delivered(at, view, sent);
+            if let Some((seq, accepted)) = receipt {
+                crate::timings::answer(seq, accepted, sent);
+            }
+        }
+        if !sent {
             self.leave(id);
         }
     }
@@ -508,6 +530,7 @@ impl Room<'_> {
         // Any failed or ambiguous write terminates this actor. A new owner reloads
         // the durable snapshot before answering another command or receipt query.
         if let Some(db) = &self.hub.database {
+            let begin = crate::timings::measure();
             let delta = receipt.map(|(key, hash)| (key, json!([hash, next, self.epoch])));
             db.commit_step(
                 self.id,
@@ -521,18 +544,27 @@ impl Room<'_> {
                 ),
             )
             .await?;
+            if let Some(begin) = begin {
+                crate::timings::persisted(begin.elapsed());
+            }
         }
         if let Some(trace) = self.trace.as_mut() {
             trace.push(&record)?;
         }
         self.seq = next;
+        crate::timings::committed();
         let audience: Vec<_> = self
             .sessions
             .iter()
             .map(|(&id, s)| (id, s.seat.clone()))
             .collect();
         for (id, seat) in audience {
-            self.deliver(id, self.view(&seat, id), replaceable);
+            let at = crate::timings::measure();
+            let view = self.view(&seat, id);
+            if let Some(at) = at {
+                crate::timings::projected(at);
+            }
+            self.deliver(id, view, replaceable);
         }
         Ok(None)
     }
@@ -815,7 +847,27 @@ impl Room<'_> {
                     let _ = reply.send(view);
                 }
             }
-            Message::Input(id, input, _credit) => self.command(id, input).await?,
+            Message::Input(id, input, _credit, arrival) => {
+                if let Some(arrival) = arrival {
+                    let op = match input.r#type.as_str() {
+                        "choose" => "choose",
+                        "start" => "start",
+                        _ => "player",
+                    };
+                    // Label only the actor's authoritative match. Never use the caller's identifier.
+                    let generation = self.snapshot.match_id.clone();
+                    crate::timings::track(
+                        Some(arrival),
+                        &generation,
+                        op,
+                        None,
+                        self.command(id, input),
+                    )
+                    .await?;
+                } else {
+                    self.command(id, input).await?;
+                }
+            }
             // Only the control queue has access to the match's ruling ledger.
             Message::Referee(_) => anyhow::bail!("Referee request outside the control queue"),
             Message::Leave(id) => self.leave(id),

@@ -194,7 +194,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
             .try_acquire_owned()
             .unwrap()
     };
-    let race = |id: usize| tx.send(Message::Input(id as u128, parse(&buzz), credit()));
+    let race = |id: usize| tx.send(Message::Input(id as u128, parse(&buzz), credit(), None));
     tokio::try_join!(biased;race(first),race(other))?;
     for _ in 0..2 {
         room.dispatch(rx.recv().await.unwrap()).await?;

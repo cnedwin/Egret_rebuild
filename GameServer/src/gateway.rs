@@ -69,6 +69,9 @@ pub struct Listen {
     /// Limit shared processes for bundled pure rules. Zero isolates every room.
     #[arg(long)]
     rule_workers: Option<usize>,
+    /// Collect bounded, node-local operator measurements for Quest.
+    #[arg(long)]
+    match_timings: bool,
     /// Authorize audited pure rules by complete rulesHash (standalone serve, 1..64 workers).
     #[arg(long)]
     stateless_rules_sha256: Option<String>,
@@ -88,6 +91,7 @@ pub struct Listen {
 struct Gateway {
     managed: bool,
     rule_workers: usize,
+    timings: Option<Arc<crate::timings::Recorder>>,
     hub: Arc<Hub>,
     port: u16,
     secret: String,
@@ -155,6 +159,27 @@ fn now_seconds() -> u64 {
 }
 
 type Shared = Arc<Gateway>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cursor {
+    after: u64,
+}
+async fn timings_page(
+    State(app): State<Shared>,
+    request: Request,
+) -> Result<Json<Value>, StatusCode> {
+    if request.uri().query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let Cursor { after } = admin_body(&app, request).await?;
+    Ok(Json(
+        app.timings
+            .as_ref()
+            .ok_or(StatusCode::NOT_FOUND)?
+            .page(after),
+    ))
+}
 
 async fn health(State(app): State<Shared>) -> Json<Value> {
     let mut reply = json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node,"ruleWorkers":app.rule_workers});
@@ -407,6 +432,23 @@ async fn send(socket: &mut WebSocket, data: Value) -> Admission {
         .and_then(Result::ok)
         .ok_or("SLOW_CLIENT")
 }
+async fn send_room(app: &Gateway, ws: &mut WebSocket, value: Value) -> Admission {
+    let Some(recorder) = app.timings.as_ref() else {
+        return send(ws, value).await;
+    };
+    let start = std::time::Instant::now();
+    let payload = value.to_string();
+    let bytes = payload.len();
+    let encoded = start.elapsed();
+    let at = std::time::Instant::now();
+    let ok = matches!(
+        timeout(DEADLINE, ws.send(Ws::Text(payload.into()))).await,
+        Ok(Ok(()))
+    );
+    recorder.wire(bytes, encoded, at.elapsed(), ok);
+    if ok { Ok(()) } else { Err("SLOW_CLIENT") }
+}
+
 async fn session(
     app: &Shared,
     ws: &mut WebSocket,
@@ -530,7 +572,7 @@ async fn session(
                 message=rx.recv()=>{
                     let value=message.ok_or("ROOM_UNAVAILABLE")?;
                     let last=value["type"]=="error";
-                    send(ws,value).await?;
+                    send_room(app,ws,value).await?;
                     if last{return Ok(())}
                 }
                 reply=&mut granted, if waiting=>{
@@ -542,15 +584,16 @@ async fn session(
                 }
                 message=ws.next(), if permit.is_some()=>match message{
                     Some(Ok(Ws::Text(s)))=>{
+                        let arrival=app.timings.as_ref().map(|r|r.arrive(s.len()));
                         let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
                         let credit=permit.take().ok_or("ROOM_UNAVAILABLE")?;
-                        if inbox.input.send(Message::Input(connection,input,credit)).await.is_err(){
+                        if inbox.input.send(Message::Input(connection,input,credit,arrival.map(crate::timings::Arrival::ready))).await.is_err(){
                             // The room may already have queued MATCH_CLOSED. Drain its
                             // output before treating an unexpected EOF as unavailable.
                             return loop {
                                 let value=rx.recv().await.ok_or("ROOM_UNAVAILABLE")?;
                                 let last=value["type"]=="error";
-                                send(ws,value).await?;
+                                send_room(app,ws,value).await?;
                                 if last {break Ok(())}
                             };
                         }
@@ -715,6 +758,10 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let policy = format!(
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {ancestor}; base-uri 'none'"
     );
+    ensure!(
+        !args.match_timings || (!dev && settings.game == "quest"),
+        "--match-timings requires a Quest serve host"
+    );
     let rule_workers = if let Some(pin) = &args.stateless_rules_sha256 {
         ensure!(
             !dev && !args.discover
@@ -812,6 +859,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     }
     let app = Arc::new(Gateway {
         managed,
+        timings: args.match_timings.then(crate::timings::Recorder::new),
         rule_workers,
         hub,
         port,
@@ -860,6 +908,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     }
     let router = Router::new()
         .route("/v1/admin/capacity", get(capacity::read))
+        .route("/v1/admin/timings", post(timings_page))
         .route("/v1/admin/drain", post(capacity::drain))
         .route("/v1/admin/matches/referee", post(referee::handle))
         .route("/v1/admin/matches/open", post(matches::open))
