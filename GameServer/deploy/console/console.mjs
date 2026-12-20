@@ -60,7 +60,29 @@ const icons = [
   'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3'
 ];
 
+function showHosts(hosts, routerConnections) {
+  $('mesh').hidden = !hosts;
+  $('hosts').replaceChildren();
+  $('hostCount').textContent = '';
+  if (!hosts) return;
+  const labels = en ? ['Server','Placement','Processes','Rooms','Reserved','Estimated free'] :
+    ['服务器','新房分配','进程','活跃房间','已预留','预计可接入'];
+  $('hostFields').innerHTML = '<tr>' + labels.map(l=>'<th>'+l+'</th>').join('') + '</tr>';
+  const online = hosts.filter(h=>h.online).length;
+  $('hostCount').textContent = t('在线 ','Online ') + online + ' / ' + hosts.length +
+    t(' · 本机入口连接 ',' · Local router connections ') + num(routerConnections);
+  $('hosts').innerHTML = hosts.map(h => {
+    const state = !h.online ? t('心跳过期','Expired') : h.draining ? t('排空中','Draining') :
+      h.free ? t('可接入','Accepting') : t('暂无余量','No spare capacity');
+    const cells = [esc(h.id)+(h.local?t(' · 本机',' · Local'):''),
+      '<span class="tag '+(h.online && h.free && !h.draining?'good':'warn')+'">'+state+'</span>',
+      ...[h.processes,h.active,h.pending,h.free].map(v=>h.online?num(v):'—')];
+    return '<tr><td>'+cells.join('</td><td>')+'</td></tr>';
+  }).join('');
+}
+
 function overview() {
+  showHosts(data.mesh, data.capacity.routerConnections);
   const { capacity:c, nodes, host, config, events } = data;
   const sum = key => nodes.length && nodes.every(n => Number.isFinite(n[key]))
     ? nodes.reduce((a, n) => a + n[key], 0) : null;
@@ -228,7 +250,7 @@ function render() {
     limited:[t('受限','Limited'),'warn'], unavailable:[t('不可用','Unavailable'),'bad'],
     warming:[t('预热中','Warming'),'']
   };
-  const mode = fleet() ? t('集群','Fleet') : t('单节点','Single node');
+  const mode = data.mesh ? t('本机进程池','Local fleet') : fleet() ? t('集群','Fleet') : t('单节点','Single node');
   document.querySelector('.title h1').textContent = editing ? $('settings').textContent :
     mode + t('概览',' overview');
   badge('status', ...states[stale ? 'unavailable' : data.status]);
@@ -263,6 +285,7 @@ function signedIn(yes) {
   pending = data = revision = undefined;
   editing = dirty = stale = false;
   for (const id of ['config','scale','login']) $(id).reset();
+  showHosts(null);
   for (const id of ['nodes','events','resources','stats']) $(id).replaceChildren();
   const plot=$('plot');
   plot.getContext('2d').clearRect(0,0,plot.width,plot.height);

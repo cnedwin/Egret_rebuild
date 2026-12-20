@@ -95,6 +95,45 @@ Point the trusted lobby at port 8787. Only proxy public game routes to players. 
 
 [Wing and Agent diagnostics](../wing/README.md) read the same summary with `EGS_FLEET_PORT` and the operator-supplied admin key. The optional `includeCapacity` field of `wing_egs_inspect` is read-only. The normal project inspection makes no network requests. Keep operator credentials out of project files, model input and logs.
 
+## Place rooms across hosts
+
+This is an opt-in source build of `egs fleet`. A deployment starts with one host and adds another by starting the same project on that machine. No peer list, client update or restart of the first host is required. Each host runs its own local scheduler and console. PostgreSQL coordinates placement. Only the room owner writes the game state.
+
+### Connect the first two machines
+
+1. Use a dedicated PostgreSQL database for one deployment. Back it up and allow EGS to create its two fleet tables and indexes. Set the same `EGS_DATABASE_URL` target, strong `EGS_SECRET`, game build, seed and layout on both machines. Use separate `EGS_ADMIN_KEY` values. A Fleet router uses one additional maintenance session in mesh mode. Keep the keys in service configuration.
+2. Establish a trusted, encrypted private network between all hosts and the database. Only open the peer port to these machines. The peer listener requires a specific private IPv4 address, or loopback for tests. Peers authenticate both ends with fresh challenges before sending tickets. The transport itself does not encrypt traffic. Keep the operator API and console on loopback. Terminate HTTPS and WSS at a trusted ingress.
+3. Run one line on each Linux host, replacing the example addresses with the machine's own tunnel address. Choose a unique stable host ID and size each local process limit independently.
+
+~~~sh
+# First host
+egs fleet --game buzzer --players 12 --host-id east --mesh 10.40.0.11:8791 --adaptive --max-nodes 2
+# Additional host
+egs fleet --game buzzer --players 12 --host-id west --mesh 10.40.0.12:8791 --adaptive --max-nodes 2
+~~~
+
+Use `--auto` or fixed local process counts when host sampling is unavailable. Start each machine with the same mesh-capable build. Run `egs capacity --json` locally. Confirm both entries in `mesh.hosts` and test an actual cross-host join before directing players to the new ingress. The console separates the last advertised host totals from live local process counts. A valid heartbeat proves registration, not network reachability. A second entry point for clients is optional. Configure your own load balancer and health checks if clients must survive loss of the original ingress.
+
+### Placement and maintenance
+
+- Hosts advertise every second. After six seconds without renewal, the host stops receiving new placements. An existing lease still wins. The scheduler considers committed rooms, whole-room reservations, remaining capacity and queue pressure. The selected host checks local limits again. Different builds and secrets cannot share new placements.
+- A short database transaction serializes requests for the same room. The initial reservation lasts 12 seconds. Successful admission renews the hold to 60 seconds. A confirmed child exchanges the reservation for its normal lease atomically. A reservation generation prevents late confirmations. Reconnects route to the owner even when the host is full or draining. Each cross-host socket uses capacity at both routers. The game protocol is unchanged.
+- To stop placing new rooms, send an authorized `POST /v1/admin/host-drain` with `{"draining":true}` to that machine's loopback Fleet endpoint. The setting lasts for this run. Use `false` to reopen. Remove this ingress from new traffic and wait for active rooms, reservations, local connections and `mesh.routerConnections` to reach zero before stopping the host. A relay can still have connected players with no local rooms. Existing sessions and previously reserved rooms are allowed to continue.
+- On failure, retry with the same room and command IDs. Never open a replacement game on a timeout. An unreachable host or unavailable database can cause a temporary 503 or `ROOM_UNAVAILABLE`. Recovery requires the previous lease to expire, healthy capacity, the shared database and a reachable entry point. A surviving host restores committed state and receipts on reconnect. Live sockets cannot migrate after a crash.
+- When adopting this mode from a local fleet or changing to an incompatible build, drain the original deployment first. Keep its entry point available until rooms finish. Roll back the same way. In-memory match administration, experimental turn tables and the world service remain separate. No automatic machine provisioning, rebalancing of active games or capacity guarantee is implied.
+
+### Reproduce the functional checks
+
+From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0.
+
+~~~sh
+cargo test --locked mesh_ -- --include-ignored
+node --test --test-name-pattern='mesh |fleet routes a room as a unit' tests/fleet.test.mjs
+node --test tests/console.test.mjs
+~~~
+
+The fixture uses separate loopback listeners, distinct admin keys, real game processes and PostgreSQL. It exercises simultaneous admission, reconnect, drain, owner loss, receipt replay and incompatible hosts. It does not measure physical network failover, sustained capacity or the latency of a production database.
+
 ## Operator console
 
 The console and `--adaptive` below require this source revision. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.

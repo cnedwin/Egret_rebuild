@@ -107,7 +107,10 @@ pub(super) struct Node {
 }
 impl Node {
     pub async fn spawn(root: &Path, opt: &Options) -> Result<Self> {
-        let id = format!("egs-{:032x}", rand::random::<u128>());
+        let id = match &opt.incarnation {
+            Some(boot) => format!("{boot}-{:016x}", rand::random::<u64>()),
+            None => format!("egs-{:032x}", rand::random::<u128>()),
+        };
         let key = format!(
             "{:032x}{:032x}",
             rand::random::<u128>(),
@@ -140,12 +143,13 @@ impl Node {
         if let Some(n) = opt.rule_workers {
             cmd.arg("--rule-workers").arg(n.to_string());
         }
-        if std::env::var_os("EGS_DATABASE_URL").is_some() {
+        if opt.mesh.is_none() && std::env::var_os("EGS_DATABASE_URL").is_some() {
             cmd.arg("--discover");
         }
         let mut child = cmd
             .env("EGS_ADMIN_KEY", &key)
             .env("EGS_MANAGED_CHILD", "1")
+            .env("EGS_MESH_CHILD", if opt.mesh.is_some() { "1" } else { "0" })
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)

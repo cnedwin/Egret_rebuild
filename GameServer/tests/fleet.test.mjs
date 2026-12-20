@@ -17,6 +17,127 @@ import { binary, connect, request } from './support.mjs';
 import { serve } from '../deploy/console/serve.mjs';
 
 const invoke = promisify(execFile);
+// One room before and one after joining a second physical-host router. Both
+// run on loopback here. PostgreSQL is real and the two admin keys differ.
+const meshOptions = {timeout:60_000,skip:!process.env.EGS_TEST_DATABASE_URL && 'needs disposable PostgreSQL'};
+async function meshFixture(t) {
+  const database = process.env.EGS_TEST_DATABASE_URL;
+  assert.equal(new URL(database).hostname,'127.0.0.1');
+  const env = {EGS_DATABASE_URL:database, EGS_SECRET:randomBytes(32).toString('hex')};
+  const start = (name, extra={}, args=[]) => fixture(t, ['--mesh', name==='west'?'127.0.0.2:0':'127.0.0.1:0','--host-id',name,
+    '--rooms-per-node','4',...args], {...env,...extra});
+  const admin = (router,path,data,key=router.env.EGS_ADMIN_KEY) => fetch(router.url+path,{
+    method:'POST',headers:{authorization:'Bearer '+key},body:data && JSON.stringify(data)
+  });
+  return {start, admin};
+}
+
+test('mesh assigns new rooms across hosts without moving players or grants',meshOptions,async t=>{
+  const {start,admin}=await meshFixture(t);
+  const a=await start('east');
+  const current=await a.issue();
+  const p=await connect(t,current,'p1');
+  assert.equal(p.current.type,'view');
+  const b=await start('west');
+  const capacity=await a.cli('capacity');
+  assert.deepEqual(capacity.mesh.hosts.map(h=>h.hostId),['east','west']);
+  assert.ok(!JSON.stringify(capacity.mesh).includes(current.roomId));
+  assert.equal((await admin(a,'/v1/admin/host-drain',{draining:true},b.env.EGS_ADMIN_KEY)).status,401);
+  const id=randomUUID();
+  const [one,two]=await Promise.all([a.issue(id),b.issue(id)]);
+  assert.equal(one.port,a.port);
+  const first=await connect(t,one,'p1');
+  const second=await connect(t,two,'p2');
+  assert.equal(first.current.type,'view');
+  assert.equal(first.current.matchId,second.current.matchId);
+  assert.equal((await b.cli('capacity')).activeRooms,1);
+  assert.equal((await a.cli('capacity')).activeRooms,1);
+  assert.equal(p.ws.readyState,WebSocket.OPEN);
+  const original=await connect(t,{...current,url:b.url},'p2');
+  assert.equal(original.current.matchId,p.current.matchId);
+  assert.equal((await admin(b,'/v1/admin/host-drain',{draining:true})).status,200);
+  const res=await admin(a,'/v1/grants',{roomId:id,seat:'p3'});
+  assert.equal(res.status,200);
+  const {grant}=await res.json();
+  const exchange=key=>admin(a,'/v1/session',undefined,key);
+  assert.equal((await exchange(grant+'x')).status,401);
+  const session=await exchange(grant);
+  assert.equal(session.status,200);
+  const third=await connect(t,one,'p3',{ticket:(await session.json()).ticket});
+  assert.equal(third.current.matchId,first.current.matchId);
+  const fourth=await connect(t,two,'p4');
+  assert.equal(fourth.current.matchId,first.current.matchId);
+  assert.ok((await first.send(request(first,'start'))).accepted);
+  const before=first.current.matchId;
+  first.ws.close();
+  const again=await connect(t,await a.issue(id),'p1');
+  assert.equal(again.current.matchId,before);
+  assert.ok((await again.send(request(again,'buzz'))).accepted);
+  const next=await connect(t,await b.issue(),'p1');
+  assert.equal(next.current.type,'view');
+  assert.equal((await a.cli('capacity')).activeRooms,2);
+  assert.equal((await b.cli('capacity')).activeRooms,1);
+  assert.equal((await admin(a,'/v1/admin/host-drain',{draining:true})).status,200);
+  await a.issue(randomUUID(),503);
+  assert.equal((await connect(t,one,'p2')).current.matchId,before);
+  assert.equal((await admin(a,'/v1/admin/host-drain',{draining:false})).status,200);
+});
+
+test('mesh honors a pre-drain ticket and reports a relay-only ingress',meshOptions,async t=>{
+  const {start,admin}=await meshFixture(t);
+  const a=await start('east');
+  const held=await a.issue();
+  await wait(1200); // Include a registration round before the first actor.
+  const b=await start('west');
+  for(const host of [a,b])
+    assert.equal((await admin(host,'/v1/admin/host-drain',{draining:true})).status,200);
+  await b.issue(randomUUID(),503);
+  const p=await connect(t,{...held,url:b.url},'p1');
+  assert.equal(p.current.type,'view');
+  const summary=await b.cli('capacity');
+  assert.equal(summary.connections,0);
+  assert.equal(summary.mesh.routerConnections,1);
+  assert.equal((await a.cli('capacity')).activeRooms,1);
+  p.ws.close();
+  await once(p.ws,'close');
+  for(let i=0;i<10 && (await b.cli('capacity')).mesh.routerConnections;++i) await wait(50);
+  assert.equal((await b.cli('capacity')).mesh.routerConnections,0);
+});
+
+test('mesh excludes incompatible hosts and recovers the last committed room after owner loss',meshOptions,async t=>{
+  const {start,admin}=await meshFixture(t);
+  const a=await start('east');
+  const original=await a.issue();
+  const players=[];
+  for (const seat of ['p1','p2','p3','p4']) players.push(await connect(t,original,seat));
+  const command=request(players[0],'start');
+  const receipt=await players[0].send(command);
+  assert.ok(receipt.accepted);
+  const b=await start('west');
+  const other=await start('unrelated',{EGS_SECRET:randomBytes(32).toString('hex')});
+  assert.equal((await b.cli('capacity')).mesh.hosts.length,2);
+  await other.issue(original.roomId,503);
+  assert.equal((await other.cli('capacity')).mesh.hosts.length,1);
+  const different=await start('different',{},['--seed','92571']);
+  assert.equal((await different.cli('capacity')).mesh.hosts.length,1);
+  await different.issue(original.roomId,503);
+  // There is spare capacity elsewhere, but it cannot accept this build.
+  for(const host of [a,b])
+    assert.equal((await admin(host,'/v1/admin/host-drain',{draining:true})).status,200);
+  await b.issue(randomUUID(),503);
+  assert.equal((await admin(b,'/v1/admin/host-drain',{draining:false})).status,200);
+  await a.stop();
+  // A registration is not proof of a committed owner. Wait for both clocks.
+  await wait(6600);
+  const recovered=await connect(t,{...original,url:b.url},'p1');
+  assert.equal(recovered.current.type,'view');
+  assert.equal(recovered.current.matchId,players[0].current.matchId);
+  assert.ok(BigInt(recovered.current.epoch)>BigInt(command.epoch));
+  assert.deepEqual(await recovered.send(command),receipt);
+  assert.ok((await recovered.send(request(recovered,'buzz'))).accepted);
+  assert.equal((await b.cli('capacity')).activeRooms,1);
+});
+
 async function fixture(t, args = [], overrides={}, game = 'buzzer', players = '12') {
   const key = () => randomBytes(32).toString('hex');
   const env = { PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, EGS_SECRET:key(), EGS_ADMIN_KEY:key(),...overrides };

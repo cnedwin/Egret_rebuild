@@ -11,6 +11,7 @@ use tokio::{
 use tokio_postgres::{Client, Config, IsolationLevel, NoTls, Transaction};
 
 pub mod discovery;
+pub mod fleet;
 mod keeper;
 mod receipts;
 
@@ -79,10 +80,12 @@ pub struct Allocation {
 }
 
 // Shared with the node's lease keeper.
+#[derive(Clone)]
 pub struct Cluster(Arc<Inner>);
 
 pub struct Inner {
     node: String,
+    mesh_child: bool,
     config: Config,
     pools: [Sessions; 3],
     leases: keeper::Registry,
@@ -97,12 +100,16 @@ impl std::ops::Deref for Cluster {
 
 impl Cluster {
     pub async fn connect(url: &str, node: &str) -> Result<Self> {
+        Self::connect_child(url, node, false).await
+    }
+    pub(crate) async fn connect_child(url: &str, node: &str, mesh_child: bool) -> Result<Self> {
         ensure!(!node.is_empty(), "missing node ID");
         let mut config: Config = url.parse()?;
         config.connect_timeout(IO_LIMIT);
         install_schema(&config).await?;
         Ok(Self(Arc::new(Inner {
             node: node.into(),
+            mesh_child,
             config,
             pools: SESSIONS.map(|count| Sessions {
                 idle: Mutex::new(Vec::new()),
@@ -288,6 +295,9 @@ impl Cluster {
     pub async fn claim(&self, room: &str, build: &str) -> Result<Option<Lease>> {
         self.run(Lane::Rooms, async |client| {
             let tx = Self::admission(client).await?;
+            if self.mesh_child {
+                fleet::lock_booking(&tx,room).await?;
+            }
             tx.execute(
                 "INSERT INTO egs_rooms (room_id, build_hash, owner) VALUES ($1, $2, $3)
                  ON CONFLICT (room_id) DO NOTHING",
@@ -317,6 +327,11 @@ impl Cluster {
                 tx.rollback().await?;
                 return Ok(None);
             };
+            if self.mesh_child {
+                // Exchange the reservation for the durable lease in one
+                // transaction. Short matches must not leave a charged booking.
+                fleet::consume(&tx,room,&self.node).await?;
+            }
             let book = validate(&tx, room, true).await?;
             let mut snapshot: Option<Value> = row.get(2);
             if let Some(state) = &mut snapshot {
