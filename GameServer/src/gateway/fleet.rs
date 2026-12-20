@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A single loopback entry point for local game processes. Only operator
 //! requests allocate routes. A socket cannot choose a node or change capacity.
+mod guard;
+mod host_pressure;
 mod node;
 mod scheduler;
 use super::*;
@@ -35,6 +37,9 @@ pub struct Options {
     /// Enable automatic local resizing within the configured upper bound.
     #[arg(long)]
     auto: bool,
+    /// Start with one node. Protect the Linux host while scaling and admitting new rooms.
+    #[arg(long, conflicts_with = "auto")]
+    adaptive: bool,
 }
 #[derive(clap::Args)]
 pub struct Target {
@@ -111,6 +116,7 @@ struct Route {
     pending: bool,
 }
 struct Pool {
+    guard: Option<guard::Guard>,
     root: Arc<PathBuf>,
     options: Arc<Options>,
     starting: bool,
@@ -375,10 +381,27 @@ async fn scale(State(s): State<Service>, request: Request) -> Result<Json<Value>
         return Err(StatusCode::BAD_REQUEST);
     }
     scheduler::refresh(&s.pool).await;
-    scheduler::resize(&s.pool, nodes)
+    scheduler::resize(&s.pool, nodes, true)
         .await
         .map_err(|_| UNAVAILABLE)?;
     Ok(Json(lock(&s.pool).report()))
+}
+async fn policy(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
+    let bytes = operator(&s, request, 1024).await?;
+    let next: guard::Policy =
+        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !next.valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut pool = lock(&s.pool);
+    if pool.starting {
+        return Err(StatusCode::CONFLICT);
+    }
+    let guard = pool.guard.as_mut().ok_or(StatusCode::CONFLICT)?;
+    if !guard.configure(next) {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(Json(guard.report()))
 }
 async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     let path = if request.uri().path() == "/v1/grants" {
@@ -510,6 +533,14 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         options.nodes <= options.max_nodes,
         "--nodes exceeds --max-nodes"
     );
+    let adaptive = options.adaptive;
+    if adaptive {
+        ensure!(
+            cfg!(target_os = "linux"),
+            "--adaptive needs Linux host metrics"
+        );
+        ensure!(options.nodes == 1, "--adaptive starts one process");
+    }
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, options.port)).await?;
     let port = listener.local_addr()?.port();
     let desired = usize::from(options.nodes);
@@ -524,6 +555,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     };
     let pool = std::sync::Mutex::new(Pool {
         root: Arc::new(root),
+        guard: adaptive.then(guard::Guard::default),
         options: Arc::new(options),
         starting: false,
         rounds: 0,
@@ -537,7 +569,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         full_round_limit: None,
         fixed_roster: None,
     });
-    scheduler::resize(&pool, desired).await?;
+    scheduler::resize(&pool, desired, false).await?;
     let first = lock(&pool).nodes[0].sample.clone();
     let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
     if first["room"].is_object() {
@@ -563,6 +595,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let router = Router::new()
         .route(CAPACITY, get(read))
         .route(SCALE, post(scale))
+        .route("/v1/admin/host-policy", post(policy))
         .route(
             "/healthz",
             get(|State(s): State<Service>| async move { Json(s.health.clone()) }),
@@ -578,8 +611,24 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         .with_state(s.clone());
     println!("{}", s.health);
     let maintenance = async {
+        let mut sampler = host_pressure::HostPressure::default();
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
+            // Probe off the async reactor and outside the scheduler lock. A stalled
+            // probe expires automatically, without blocking existing room traffic.
+            if adaptive {
+                let measured_at = Instant::now();
+                let (returned, reading) = tokio::task::spawn_blocking(move || {
+                    let reading = sampler.sample();
+                    (sampler, reading)
+                })
+                .await
+                .unwrap_or_default();
+                sampler = returned;
+                if let Some(g) = lock(&s.pool).guard.as_mut() {
+                    g.record_at(measured_at, reading);
+                }
+            }
             scheduler::refresh(&s.pool).await;
             if let Err(err) = scheduler::reconcile(&s.pool).await {
                 eprintln!("Fleet resize deferred: {err}");

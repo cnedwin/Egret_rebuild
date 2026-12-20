@@ -117,12 +117,29 @@ impl Snapshot {
         })?)
     }
 }
+struct Occupancy(Arc<std::sync::atomic::AtomicUsize>);
+impl Occupancy {
+    fn enter(hub: &Hub) -> Self {
+        hub.player_seats
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self(hub.player_seats.clone())
+    }
+}
+impl Drop for Occupancy {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 struct Session {
+    // Count accepted non-spectator seats, including any game-defined referee
+    // occupying an ordinary seat. Replacement and actor exit both drop it.
+    _occupancy: Option<Occupancy>,
     seat: String,
     output: output::Output,
     directions: input::Directions,
 }
 pub struct Hub {
+    pub player_seats: Arc<std::sync::atomic::AtomicUsize>,
     pub turn_tables: Option<turn_tables::TurnTables>,
     pub bot: Option<crate::model::BotAdapter>,
     pub rules: Rules,
@@ -455,6 +472,7 @@ impl Room<'_> {
         self.sessions.insert(
             connection,
             Session {
+                _occupancy: (seat != "spectator").then(|| Occupancy::enter(self.hub)),
                 seat,
                 output,
                 directions: input::Directions::default(),
@@ -1088,6 +1106,7 @@ async fn run(
 async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor() -> Result<()> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     let hub = Arc::new(Hub {
+        player_seats: Default::default(),
         turn_tables: None,
         bot: None,
         settings: Settings::new("buzzer", 42, json!({}), &rules)?,
@@ -1160,6 +1179,7 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
 async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     let hub = Hub {
+        player_seats: Default::default(),
         turn_tables: None,
         bot: None,
         settings: Settings::new(crate::games::BUZZER.name, 42, json!({}), &rules)?,

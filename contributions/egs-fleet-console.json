@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/deploy/console/console.mjs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/console/console.css",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/console/index.html",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/console/serve.mjs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/console/mail.mjs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/console/monitor.mjs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/fleet/host_pressure.rs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/fleet/guard.rs",
+      "originRole": "First-party Egret Game Server fleet console implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/console.test.mjs",
+      "originRole": "First-party Egret Game Server fleet console regression coverage. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

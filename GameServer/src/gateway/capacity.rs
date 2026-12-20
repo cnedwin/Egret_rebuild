@@ -177,6 +177,8 @@ impl Gateway {
             "ruleCalls":load.calls,"ruleFailures":load.failures,
             "ruleLatencyUs":load.total_us.checked_div(load.calls).unwrap_or(0),"ruleMaxLatencyUs":load.max_us,
         });
+        sample["pid"] = json!(std::process::id());
+        sample["playerSeats"] = json!(self.hub.player_seats.load(Ordering::Relaxed));
         sample["ruleProcesses"] = json!({"private":load.private_processes,"shared":load.shared_processes,"spawned":load.spawned_processes});
         if let Some(profile) = tables {
             sample["turnTables"] = profile.usage(rooms);

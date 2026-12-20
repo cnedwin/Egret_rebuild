@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { binary, connect, request } from './support.mjs';
 
+import { serve } from '../deploy/console/serve.mjs';
+
 const invoke = promisify(execFile);
 async function fixture(t, args = [], overrides={}, game = 'buzzer', players = '12') {
   const key = () => randomBytes(32).toString('hex');
@@ -431,4 +433,74 @@ test('Wing projects only validated layout capacity and independent route totals'
   assert.deepEqual(saturated.routeCapacity, report.routeCapacity);
   report.routeCapacity = { ...routes, reason: privateId };
   await assert.rejects(read(), invalid);
+});
+
+test('operator console shows real seats and isolates administration from gameplay', {timeout:30000}, async t=>{
+  const {port,env,issue}=await fixture(t);
+  const room=await issue();
+  await connect(t,room,'p1');
+  const password=randomBytes(32).toString('hex');
+  const app=await serve({...env,EGS_FLEET_PORT:port,EGS_CONSOLE_PORT:0,EGS_CONSOLE_PASSWORD:password});
+  t.after(()=>app.close());
+  const post=(path,body,token='',origin=app.url)=>fetch(app.url+'/api/'+path,{
+    method:'POST',headers:{origin,'x-egs-console':'1','content-type':'application/json',
+      authorization:'Bearer '+token},body:JSON.stringify(body)
+  });
+  const read=token=>fetch(app.url+'/api/overview',{headers:{authorization:'Bearer '+token}});
+  assert.equal((await read('')).status,401);
+  assert.equal((await post('login',{password},'','https://example.invalid')).status,403);
+  assert.equal((await post('login',{password:'incorrect'})).status,401);
+  const {token}=await (await post('login',{password})).json();
+  const first=await (await read(token)).json();
+  assert.equal(first.capacity.players,1);
+  assert.equal(first.nodes.length,1);
+  assert.ok(first.nodes[0].pid>0);
+  assert.equal(first.adjustable,false);
+  for(const value of [room.roomId,env.EGS_ADMIN_KEY,env.EGS_SECRET,token,password])
+    assert.ok(!JSON.stringify(first).includes(value));
+  const revision=first.config.revision;
+  assert.equal((await post('scale',{revision,nodes:2},token)).status,200);
+  assert.equal((await post('scale',{revision,nodes:1},token)).status,409);
+  assert.equal((await (await read(token)).json()).nodes.length,2);
+  assert.equal((await post('logout',{},token)).status,200);
+  assert.equal((await read(token)).status,401);
+});
+
+// Exercise real cgroup v2 in an isolated Linux installation. Trigger the
+// reserve using configuration alone, without inducing system memory pressure.
+test('adaptive fleet protects active rooms across policy changes', {
+  timeout:30000,skip:process.platform!=='linux'||process.env.EGS_TEST_HOST_GUARD!=='1'
+},async t=>{
+  const {url,env,issue}=await fixture(t,['--adaptive']);
+  const rpc=async (action,body,status=200)=>{
+    const r=await fetch(url+'/v1/admin/'+action,{method:body?'POST':'GET',
+      headers:{authorization:'Bearer '+env.EGS_ADMIN_KEY},body:body&&JSON.stringify(body)});
+    assert.equal(r.status,status);
+    if(status===200)return r.json();
+  };
+  const ready=async()=>{
+    for(let i=0;i<25;i++){
+      const sample=await rpc('capacity');
+      if(sample.hostGuard.canGrow)return sample.hostGuard;
+      await wait(400);
+    }
+    assert.fail('No healthy Linux host sample');
+  };
+  const {policy}=await ready();
+  assert.equal((await rpc('capacity')).auto,true);
+  await rpc('scale',{nodes:2},503);
+  const room=await issue();
+  await connect(t,room,'p1');
+  const freeze={...policy,automatic:false,minFreeMiB:1048576};
+  const result=await rpc('host-policy',freeze);
+  assert.equal(result.blocked,'memory');
+  await rpc('host-policy',freeze,409);
+  await rpc('scale',{nodes:2},503);
+  await issue(randomUUID(),503);
+  await issue(room.roomId);
+  await rpc('host-policy',{...policy,revision:result.policy.revision,automatic:false});
+  await ready();
+  await rpc('scale',{nodes:3},503);
+  await rpc('scale',{nodes:2});
+  await issue();
 });

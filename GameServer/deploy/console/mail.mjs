@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// Only fixed condition codes and counters reach the mail provider. No payload,
+// player, credential, address or error text is interpolated from a live room.
+import {randomUUID} from 'node:crypto';
+
+export function mailTransport(env, send = fetch) {
+  const {EGS_MAIL_FROM:from, EGS_MAIL_TO:to, RESEND_API_KEY:key} = env;
+  if (!from && !to && !key) return null;
+  if ([env.EGS_ADMIN_KEY,env.EGS_SECRET,env.EGS_CONSOLE_PASSWORD].includes(key) || !key || ![from, to].every(v => typeof v==='string' && /^[^\s,<>@]+@[^\s,<>@]+$/.test(v)))
+    throw new Error('Set a sender, one recipient and the provider key together');
+  const advice = {
+    pressure:'Check CPU, memory and rule queues. Avoid adding processes to a saturated host.',
+    limited:'Check route and layout quotas, process ceilings and available seats. Plan another host when local capacity is exhausted.',
+    warming:'Check the Linux host sampler and cgroup visibility. Cold admissions are on hold.',
+    unavailable:'Check the Fleet service, credentials and ready node count immediately.',
+    recovered:'The local Fleet has returned to normal.',
+    test:'Delivery test from the local operator console.'
+  };
+  return async (incident, condition) => {
+    if (!Object.hasOwn(advice,condition)) throw Error('Unknown condition');
+    const response = await send('https://api.resend.com/emails', {
+      method:'POST', redirect:'error', signal:AbortSignal.timeout(6000),
+      headers:{authorization:'Bearer '+key,'content-type':'application/json','idempotency-key':incident},
+      body:JSON.stringify({from,to:[to],subject:'EGS · '+condition,
+        text:'EGS Fleet · '+condition+'\n'+advice[condition]})
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error('Delivery not accepted');
+  };
+}
+
+// One incident per sustained failure. A more severe condition has its own
+// delivery key, even if recovery of the previous incident failed.
+export function alerts(send, log) {
+  const severity = {ok:0, limited:1, pressure:2, warming:2, unavailable:3};
+  let observed, since, delivered, retry, pending=false, lastTest=-Infinity, generation=0;
+  function reset() {
+    observed=delivered=retry=undefined;
+    generation++;
+  }
+  async function notify(key, code) {
+    pending=true;
+    try {
+      await send(key,code);
+      log('info','Mail accepted · '+code);
+      return true;
+    } catch {
+      log('error','Mail delivery failed · '+code);
+      return false;
+    } finally { pending=false; }
+  }
+  async function observe(now, status) {
+    if (!send || pending) return;
+    if (observed!==status) {
+      if (retry?.code==='recovered') delivered=undefined;
+      observed=status;
+      since=now;
+      retry=undefined;
+    }
+    if (now-since<30000 || retry?.after>now) return;
+    const recovery=status==='ok';
+    if (recovery ? !delivered : severity[delivered]>=severity[status]) return;
+    const code=recovery?'recovered':status;
+    const id=retry?.id??randomUUID();
+    const start=generation;
+    const sent=await notify(id,code);
+    if(start!==generation)return;
+    if(!sent)retry={id,code,after:now+60000};
+    else {
+      retry=undefined;
+      delivered=recovery?undefined:status;
+    }
+  }
+  return {observe,reset,async test(now) {
+    if (!send || pending || now-lastTest<60000) return false;
+    lastTest=now;
+    return notify(randomUUID(),'test');
+  }};
+}

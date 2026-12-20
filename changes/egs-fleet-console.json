@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Inspect a local fleet and protect host capacity",
+    "body": "View process and seat counters, adjust local capacity and opt into email notifications. Linux fleets can gate new rooms and growth on fresh resource samples. Existing launch modes keep their defaults."
+  },
+  "zh": {
+    "title": "EGS · 查看本机进程池和保护主机余量",
+    "body": "查看游戏进程、房间和席位，按需调整本机容量并开启邮件告警。Linux 可选用实时资源采样保护新开房和扩容，保留原有启动模式的默认行为。"
+  }
+}

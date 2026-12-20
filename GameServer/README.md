@@ -61,6 +61,8 @@ Run [three matches on one table](examples/table-rotation/README.md) with reserva
 
 ## Run and recover
 
+See the [operator console](deploy/README.md#operator-console) for local process scaling, guarded Linux admission and optional email alerts.
+
 For audited custom rules, compare [private processes and opt-in stateless pools](docs/stateless-rules.md) before selecting a worker count.
 
 - `dev` binds to loopback and issues fixed invitations. Grant and session endpoints require `serve` or `fleet`. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.

@@ -23,7 +23,11 @@ pub(super) fn lock(pool: &std::sync::Mutex<Pool>) -> MutexGuard<'_, Pool> {
 struct Starting<'a>(&'a std::sync::Mutex<Pool>);
 impl Drop for Starting<'_> {
     fn drop(&mut self) {
-        lock(self.0).starting = false;
+        let mut p = lock(self.0);
+        p.starting = false;
+        if let Some(g) = p.guard.as_mut() {
+            g.after_start();
+        }
     }
 }
 
@@ -41,6 +45,12 @@ fn ratio(a: usize, b: usize) -> usize {
     a.saturating_mul(1000) / b.max(1)
 }
 impl Pool {
+    fn automatic(&self) -> bool {
+        self.options.auto || self.guard.as_ref().is_some_and(|g| g.policy.automatic)
+    }
+    fn may_grow(&self) -> bool {
+        self.guard.as_ref().is_none_or(guard::Guard::may_grow)
+    }
     fn seats(&self) -> usize {
         self.nodes
             .first()
@@ -129,6 +139,11 @@ impl Pool {
             .get(id)
             .is_some_and(|r| r.active || r.pending || r.inflight > 0)
         {
+            return Err(UNAVAILABLE);
+        }
+        // A live route above keeps its reservation during host pressure. Refuse
+        // only a cold route. Never start another process to cure host overload.
+        if self.guard.as_ref().is_some_and(|g| g.reason().is_some()) {
             return Err(UNAVAILABLE);
         }
         if self.routes.len() >= self.route_limit() && !self.routes.contains_key(id) {
@@ -405,8 +420,15 @@ impl Pool {
         }
         let desired = self.desired;
         let max = self.options.max_nodes as usize;
+        let spare = serving > 1 && load < 350 * (serving - 1) && workers == 0;
         let (suggestion, reason) = if serving < desired {
-            (desired, "unavailable")
+            // A missing process must not keep an otherwise idle fleet in a
+            // replacement loop when the host cannot afford another start.
+            if self.automatic() && !self.may_grow() && serving == self.nodes.len() && spare {
+                (serving - 1, "unavailable")
+            } else {
+                (desired, "unavailable")
+            }
         } else if estimated == 0 || load >= serving * 800 || workers >= serving * 850 {
             if desired >= max {
                 (max, "limit")
@@ -417,16 +439,29 @@ impl Pool {
             }
         } else if serving < self.nodes.len() {
             (desired, "draining")
-        } else if desired > 1 && load < 350 * (desired - 1) && workers == 0 {
+        } else if spare {
             (desired - 1, "spare")
         } else {
             (desired, "steady")
         };
-        json!({"version":1,"game":self.nodes.first().map(|n|&n.sample["game"]),"buildHash":self.build,
+        let mut report = json!({"version":1,"game":self.nodes.first().map(|n|&n.sample["game"]),"buildHash":self.build,
             "routeCapacity":capacity::quota(self.routes.len(), self.route_limit(), self.route_rejections, "route_limit"),
             "nodes":nodes,"activeRooms":rooms,"reservedRooms":reserved,"connections":connections,
             "availableRooms":free_rooms,"availableConnections":free_seats,"estimatedRooms":estimated,
-            "desiredNodes":desired,"recommendedNodes":suggestion,"maxNodes":max,"reason":reason,"auto":self.options.auto})
+            "desiredNodes":desired,"recommendedNodes":suggestion,"maxNodes":max,"reason":reason,"auto":self.automatic()});
+        if let Some(guard) = &self.guard {
+            report["hostGuard"] = guard.report();
+            if guard.reason().is_some() {
+                report["availableRooms"] = json!(0);
+                report["estimatedRooms"] = json!(0);
+            }
+            if !guard.may_grow() && suggestion > desired {
+                report["recommendedNodes"] = json!(desired);
+                // Preserve the v1 reason vocabulary used by existing clients.
+                report["reason"] = json!("steady");
+            }
+        }
+        report
     }
     // The size to resize to now, if any.
     fn target(&mut self) -> Option<usize> {
@@ -434,10 +469,11 @@ impl Pool {
             return None;
         }
         let count = self.nodes.iter().filter(|n| !n.draining()).count();
-        if count != self.desired {
+        if count != self.desired && (count > self.desired || self.may_grow()) {
             return Some(self.desired);
         }
-        if !self.options.auto {
+        // A busy host may still drain idle nodes. Only growth needs headroom.
+        if !self.automatic() {
             return None;
         }
         let report = self.report();
@@ -496,18 +532,26 @@ pub(super) async fn reserve(
         if let Some(node) = p.try_reserve(id, seats)? {
             return Ok(node);
         }
-        if !p.options.auto || p.starting || p.desired >= p.options.max_nodes as usize {
+        if !p.automatic()
+            || !p.may_grow()
+            || p.starting
+            || p.desired >= p.options.max_nodes as usize
+        {
             return Err(UNAVAILABLE);
         }
         p.desired + 1
     };
-    resize(pool, count).await.map_err(|_| UNAVAILABLE)?;
+    resize(pool, count, false).await.map_err(|_| UNAVAILABLE)?;
     lock(pool).try_reserve(id, seats)?.ok_or(UNAVAILABLE)
 }
 
 // Start all additions without the lock; at most one resize starts nodes at a
 // time. Children that started are kept even when another one fails.
-pub(super) async fn resize(pool: &std::sync::Mutex<Pool>, count: usize) -> Result<()> {
+pub(super) async fn resize(
+    pool: &std::sync::Mutex<Pool>,
+    count: usize,
+    manual: bool,
+) -> Result<()> {
     let (root, options, additions) = {
         let mut p = lock(pool);
         ensure!(
@@ -515,7 +559,24 @@ pub(super) async fn resize(pool: &std::sync::Mutex<Pool>, count: usize) -> Resul
             "Invalid fleet size"
         );
         ensure!(!p.starting, "Another node is starting");
-        let additions = count.saturating_sub(p.nodes.len());
+        if manual && let Some(g) = &p.guard {
+            ensure!(!g.policy.automatic, "Adaptive resizing is active");
+            ensure!(
+                count <= p.desired + 1 && count <= p.nodes.len() + 1,
+                "Add one node at a time"
+            );
+        }
+        // Bootstrap is exactly one node. All subsequent additions, including
+        // manual scale requests and replacement starts, need a current sample.
+        if !p.build.is_null() && (count > p.desired || count > p.nodes.len()) {
+            ensure!(p.may_grow(), "Host resource budget unavailable");
+        }
+        // Recover multiple missing children across samples. Keep the
+        // desired size so the next reconciliation can replace the rest.
+        let mut additions = count.saturating_sub(p.nodes.len());
+        if p.guard.is_some() {
+            additions = additions.min(1);
+        }
         p.starting = additions > 0;
         (p.root.clone(), p.options.clone(), additions)
     };
@@ -536,7 +597,7 @@ pub(super) async fn resize(pool: &std::sync::Mutex<Pool>, count: usize) -> Resul
 pub(super) async fn reconcile(pool: &std::sync::Mutex<Pool>) -> Result<()> {
     let target = lock(pool).target();
     match target {
-        Some(count) => resize(pool, count).await,
+        Some(count) => resize(pool, count, false).await,
         None => Ok(()),
     }
 }
@@ -589,6 +650,7 @@ mod tests {
                     build: Value::Null,
                     full_round_limit: None,
                     fixed_roster: None,
+                    guard: None,
                 },
                 a,
                 b,
@@ -641,6 +703,38 @@ mod tests {
                 .record(&self.b, round, answer("b", 0, draining))
                 .context("Node removed")?
         }
+    }
+
+    #[tokio::test]
+    async fn pressure_after_a_child_loss_still_allows_a_safe_drain() -> Result<()> {
+        let mut race = Race::new()?;
+        race.sample(false);
+        let p = &mut race.pool;
+        p.desired = 3;
+        let mut g = guard::Guard::default();
+        g.record_at(
+            Instant::now(),
+            Some(host_pressure::Reading {
+                cpu_percent: 10,
+                memory_percent: 90,
+                available_mib: 300,
+            }),
+        );
+        p.guard = Some(g);
+        assert_eq!(p.report()["reason"], "unavailable");
+        assert_eq!(p.target(), None);
+        p.spare_since = Some(Instant::now() - COOL_DOWN);
+        p.nodes[0].sample["queuedMessages"] = json!(40);
+        assert_eq!(p.target(), None);
+        assert!(p.spare_since.is_none());
+        p.nodes[0].sample["queuedMessages"] = json!(0);
+        p.spare_since = Some(Instant::now() - COOL_DOWN);
+        assert_eq!(p.target(), Some(1));
+        let (changes, failed) = p.attach(1, vec![])?;
+        assert!(failed.is_none());
+        assert_eq!(changes.len(), 1);
+        assert!(changes[0].1 && Arc::ptr_eq(&changes[0].0, &race.b));
+        Ok(())
     }
 
     #[tokio::test]

@@ -10,6 +10,7 @@ const LANES: u32 = 4;
 async fn hub(url: &str, node: &str) -> Result<Hub> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     Ok(Hub {
+        player_seats: Default::default(),
         bot: None,
         settings: Settings::new("buzzer", 42, json!({"targetScore":1}), &rules)?,
         rules,
