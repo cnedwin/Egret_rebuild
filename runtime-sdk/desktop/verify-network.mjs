@@ -336,7 +336,9 @@ export async function openGame(services) {
     droppedOnce: front.drops === 1,
     reconnectedWithFreshTicket: front.sessions >= 2 && front.upgrades.length >= 2,
     actedAfterReconnect: actedAfter(views, reconnectAt),
-    abnormalCloseSeen: (report?.network?.closeCodes?.['1006'] ?? 0) >= 1,
+    // A drop that ends without a close frame closes with 1006; one that the network
+    // resets, as Windows does to a connection destroyed with bytes unread, fails.
+    abruptEndSeen: (report?.network?.closeCodes?.['1006'] ?? 0) + (report?.network?.failures?.NETWORK_SOCKET_FAILED ?? 0) >= 1,
     noCredentialInOutput: !leaked
   };
   const summary = {
