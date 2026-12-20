@@ -33,9 +33,10 @@ lewton = "=0.10.2"
 nanomp3 = "=0.2.0"
 
 [target.'cfg(windows)'.dependencies]
-# Already built for wgpu's Vulkan and Direct3D 12 back ends with these
-# features; the host reads the process's video memory through DXGI.
-windows = { version = "0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+# Already built for wgpu's Vulkan and Direct3D 12 back ends with the first
+# three features; the host reads the process's video memory through DXGI, and
+# shows why a window run failed in a message box.
+windows = { version = "0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_WindowsAndMessaging"] }
 
 [lints.rust]
 # Set by .cargo/config.toml for Windows builds: wgpu's GL back end uses ANGLE.

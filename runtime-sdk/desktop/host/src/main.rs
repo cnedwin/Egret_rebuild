@@ -91,6 +91,9 @@ struct Options {
     /// The window's swapchain: linear, with the present shader encoding
     /// sRGB, or sRGB. `None` picks linear on the GL backend only.
     linear_swapchain: Option<bool>,
+    /// On Windows a window run that fails shows why in a dialog, unless
+    /// `--no-dialog`: scripted runs read the report instead.
+    dialog: bool,
 }
 
 fn usage() -> ! {
@@ -98,7 +101,7 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
-        \x20      [--swapchain auto|srgb|linear]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
@@ -114,7 +117,7 @@ fn parse_options() -> Options {
         audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
-        linear_swapchain: None,
+        linear_swapchain: None, dialog: true,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -133,6 +136,7 @@ fn parse_options() -> Options {
             "--save-dir" => options.save_dir = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
+            "--no-dialog" => options.dialog = false,
             "--unpaced" => options.paced = false,
             "--diagnostics" => options.diagnostics = true,
             "--check-fixtures" => options.check_fixtures = Some(PathBuf::from(value())),
@@ -996,6 +1000,9 @@ struct App {
     measure: Measure,
     failure: Option<String>,
     exit_code: i32,
+    /// When to show a window still hidden because the game has not given its
+    /// size yet.
+    reveal: Option<Instant>,
     /// Set once the report is written and the pages are released. Windows
     /// still delivers events after `exit()` is requested; they must not
     /// draw or report again.
@@ -1380,13 +1387,16 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
+        // Hidden until the game gives its size, so that the window opens once,
+        // at that size.
         let attributes = Window::default_attributes().with_title("Egret")
-            .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0));
+            .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0)).with_visible(false);
         let started = Instant::now();
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
             Err(error) => return self.fail(event_loop, format!("window: {error}")),
         };
+        self.reveal = Some(Instant::now() + Duration::from_secs(3));
         self.measure.phases.push(("window", gpu::elapsed_ms(started)));
         let started = Instant::now();
         match gpu::open(self.options.backend, self.options.software, self.options.compiler, self.options.power,
@@ -1517,6 +1527,13 @@ impl ApplicationHandler for App {
             return;
         }
         if !self.published {
+            // A game that is slow to start still shows its window.
+            if self.reveal.is_some_and(|due| Instant::now() >= due) {
+                self.reveal = None;
+                if let Some(window) = self.window.as_ref() {
+                    window.set_visible(true);
+                }
+            }
             if let (Some((width, height)), Some(_)) = (ready, self.gpu.as_ref()) {
                 self.logical = Some((width, height));
                 self.measure.ready_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
@@ -1527,6 +1544,8 @@ impl ApplicationHandler for App {
                     }).unwrap_or(1.0);
                     let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
                         (width as f64 * fit).round() as u32, (height as f64 * fit).round() as u32));
+                    window.set_visible(true);
+                    self.reveal = None;
                 }
                 self.layout();
                 let runtime = self.runtime.as_mut().unwrap();
@@ -1625,20 +1644,58 @@ fn main() {
         pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
-        failure: None, exit_code: 0, ended: false,
+        failure: None, exit_code: 0, ended: false, reveal: None,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("egret: {error}");
         app.exit_code = 1;
     }
     let code = app.exit_code;
+    let failure = app.failure.take().filter(|_| app.options.dialog);
     drop(app);
+    if let Some(failure) = failure {
+        show_failure(&failure);
+    }
     std::process::exit(code);
 }
+
+/// A player who starts the game from Steam or a shortcut has no console, so a
+/// window run that fails says why in a dialog, after its window has closed.
+/// Other systems keep the reason in standard error and the run report.
+#[cfg(windows)]
+fn show_failure(message: &str) {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    let mut text: String = message.chars().take(1500).collect();
+    if text.len() < message.len() {
+        text.push('\u{2026}');
+    }
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (text, title) = (wide(&text), wide("Egret"));
+    // SAFETY: both strings end in NUL and outlive the call.
+    unsafe {
+        let _ = MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    }
+}
+
+#[cfg(not(windows))]
+fn show_failure(_message: &str) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_that_needs_world3d_says_which_graphics_it_needs() {
+        let refused = "NotSupportedError: Shared game requires unsupported capabilities: world3d, world3d.skinning";
+        let explained = js::explain_failure(refused.to_string(), false);
+        assert!(explained.starts_with("This game draws 3D scenes"), "{explained}");
+        assert!(explained.ends_with(refused));
+        // A device that draws World3D, and any other failure, keep the message as it is.
+        assert_eq!(js::explain_failure(refused.to_string(), true), refused);
+        assert_eq!(js::explain_failure("SyntaxError: x".to_string(), false), "SyntaxError: x");
+    }
 
     #[test]
     fn automatic_supersampling_falls_back_only_when_the_gpu_holds_frames_back() {

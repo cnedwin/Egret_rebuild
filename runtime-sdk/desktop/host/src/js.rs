@@ -14,6 +14,21 @@ use std::collections::{BinaryHeap, HashMap};
 use std::rc::Rc;
 use std::time::Instant;
 
+/// Put before the engine's list of missing capabilities when a game needs
+/// World3D on a device that cannot draw it.
+const WORLD3D_NEEDED: &str = "This game draws 3D scenes with World3D, which needs Direct3D 12 or Vulkan \
+    (Metal on macOS). The graphics back end in use cannot draw them; on the GL compatibility tier only 2D games run. \
+    Updating the graphics driver may make Direct3D 12 or Vulkan available.";
+
+/// Says first what a player can do when a game needs World3D that the device
+/// in use cannot draw, then gives the engine's message unchanged.
+pub fn explain_failure(message: String, world3d: bool) -> String {
+    if world3d || !message.contains("unsupported capabilities: world3d") {
+        return message;
+    }
+    format!("{WORLD3D_NEEDED}\n\n{message}")
+}
+
 pub struct HostState {
     pub start: Instant,
     timers: BinaryHeap<Reverse<(u64, u64, i32)>>,
@@ -58,6 +73,7 @@ impl HostState {
     }
     fn fail(&mut self, message: String) {
         if self.failure.is_none() {
+            let message = explain_failure(message, self.world3d);
             eprintln!("egret: {message}");
             self.failure = Some(message);
         }

@@ -206,7 +206,8 @@ for (const backend of backends) {
     '--power', values.power]);
   entry.pixels = pixels.ok ? 'passed' : pixels.tail;
   const play = (scene, name, extra, headless = true) => {
-    const result = run(host, ['--scene', path.join(scenes, scene), '--backend', backend, ...software, ...(headless ? ['--headless'] : []),
+    const result = run(host, ['--scene', path.join(scenes, scene), '--backend', backend, ...software,
+      ...(headless ? ['--headless'] : ['--no-dialog']),
       '--screenshot', path.join(dir, `${name}.png`), '--report', path.join(dir, `${name}.json`), ...extra]);
     return {ok: result.ok, report: keep(readJson(path.join(dir, `${name}.json`))), ...(!result.ok && {error: result.tail})};
   };
