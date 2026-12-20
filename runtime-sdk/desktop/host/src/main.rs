@@ -79,6 +79,9 @@ struct Options {
     supersample: Option<Supersample>,
     /// The discrete GPU by default; `--power low` asks for the integrated one.
     power: wgpu::PowerPreference,
+    /// The window's swapchain: linear, with the present shader encoding
+    /// sRGB, or sRGB. `None` picks linear on the GL backend only.
+    linear_swapchain: Option<bool>,
 }
 
 fn usage() -> ! {
@@ -86,6 +89,7 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
+        \x20      [--swapchain auto|srgb|linear]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
@@ -98,6 +102,7 @@ fn parse_options() -> Options {
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
+        linear_swapchain: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -132,6 +137,12 @@ fn parse_options() -> Options {
             "--power" => options.power = match value().as_str() {
                 "high" => wgpu::PowerPreference::HighPerformance,
                 "low" => wgpu::PowerPreference::LowPower,
+                _ => usage(),
+            },
+            "--swapchain" => options.linear_swapchain = match value().as_str() {
+                "auto" => None,
+                "srgb" => Some(false),
+                "linear" => Some(true),
                 _ => usage(),
             },
             "--tap" => {
@@ -441,6 +452,9 @@ struct Measure {
     /// Window frames that started more than STALL_MS after the one before,
     /// as JSON objects.
     stalls: Vec<String>,
+    /// The report's `swapchain` value, as JSON: the window's format and
+    /// whether the surface or the present shader encodes sRGB.
+    swapchain: Option<String>,
 }
 
 fn texel_bytes(format: wgpu::TextureFormat) -> u64 {
@@ -532,6 +546,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     }
     if let Some(fallback) = &measure.fallback {
         fields.push(format!("\"supersampleFallback\":{fallback}"));
+    }
+    if let Some(swapchain) = &measure.swapchain {
+        fields.push(format!("\"swapchain\":{swapchain}"));
     }
     fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
     fields.push(format!("\"frames\":{}", measure.frames));
@@ -922,12 +939,18 @@ impl App {
                 config.height = size.height;
                 config
             }
-            None => match gpu::surface_config(surface, &gpu.adapter, size.width, size.height, self.options.vsync) {
-                Some(config) => config,
-                None => return,
-            },
+            None => {
+                let linear = self.options.linear_swapchain.unwrap_or(gpu.info.backend == wgpu::Backend::Gl);
+                match gpu::surface_config(surface, &gpu.adapter, size.width, size.height, self.options.vsync, linear) {
+                    Some(config) => config,
+                    None => return,
+                }
+            }
         };
         surface.configure(&gpu.device, &config);
+        self.measure.swapchain = Some(format!("{{\"format\":{},\"encode\":{}}}",
+            json::quote(&format!("{:?}", config.format)),
+            json::quote(if gpu::is_srgb(config.format) { "surface" } else { "shader" })));
         if self.presenter.as_ref().is_none_or(|presenter| presenter.encode == gpu::is_srgb(config.format)) {
             let started = Instant::now();
             self.presenter = Some(gpu::Presenter::new(&gpu.device, config.format));
@@ -1066,11 +1089,29 @@ impl App {
             other => other.to_string(),
         };
         let m = self.modifiers;
-        let sample = format!("{{\"code\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
-            json::quote(&name), m.shift_key(), m.alt_key(), m.control_key(), m.super_key(), event.repeat);
+        let sample = format!(
+            "{{\"code\":{},\"key\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
+            json::quote(&name), json::quote(&dom_key(&event.logical_key)), m.shift_key(), m.alt_key(), m.control_key(),
+            m.super_key(), event.repeat);
         let phase = if event.state == ElementState::Pressed { "down" } else { "up" };
         let _ = runtime.call_void("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)]);
     }
+}
+
+/// The DOM `key` value of a key: the text it types, or the name the web
+/// gives it. Keyboard input refuses a sample without one.
+fn dom_key(key: &winit::keyboard::Key) -> String {
+    use winit::keyboard::{Key, NamedKey};
+    let value = match key {
+        Key::Character(text) => text.to_string(),
+        Key::Named(NamedKey::Space) => " ".to_string(),
+        Key::Named(NamedKey::Super) => "Meta".to_string(),
+        Key::Named(named) => format!("{named:?}"),
+        Key::Dead(_) => "Dead".to_string(),
+        Key::Unidentified(_) => "Unidentified".to_string(),
+    };
+    let units = value.encode_utf16().count();
+    if units == 0 || units > 128 { "Unidentified".to_string() } else { value }
 }
 
 impl ApplicationHandler for App {
@@ -1346,6 +1387,39 @@ mod tests {
             *interval = 2000.0;
         }
         assert!(!falls_behind(&intervals, &vec![2.0; ADAPT_SAMPLES], 16.667));
+    }
+
+    #[test]
+    fn key_samples_carry_the_dom_key() {
+        use winit::keyboard::{Key, NamedKey, NativeKey};
+        assert_eq!(dom_key(&Key::Character("a".into())), "a");
+        assert_eq!(dom_key(&Key::Character("A".into())), "A");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Space)), " ");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Super)), "Meta");
+        assert_eq!(dom_key(&Key::Named(NamedKey::ArrowLeft)), "ArrowLeft");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Enter)), "Enter");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Escape)), "Escape");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Shift)), "Shift");
+        assert_eq!(dom_key(&Key::Named(NamedKey::PrintScreen)), "PrintScreen");
+        assert_eq!(dom_key(&Key::Named(NamedKey::F5)), "F5");
+        assert_eq!(dom_key(&Key::Dead(Some('^'))), "Dead");
+        assert_eq!(dom_key(&Key::Unidentified(NativeKey::Unidentified)), "Unidentified");
+        assert_eq!(dom_key(&Key::Character("".into())), "Unidentified");
+        assert_eq!(dom_key(&Key::Character("x".repeat(129).as_str().into())), "Unidentified");
+    }
+
+    #[test]
+    fn the_gl_swapchain_is_linear() {
+        use wgpu::TextureFormat::*;
+        // The order wgpu's GL backend lists them in when EGL has sRGB surfaces.
+        let gl = [Rgba8Unorm, Bgra8Unorm, Rgba8UnormSrgb, Bgra8UnormSrgb, Rgba16Float];
+        assert_eq!(gpu::swapchain_format(&gl, true), Some(Rgba8Unorm));
+        assert_eq!(gpu::swapchain_format(&gl, false), Some(Rgba8UnormSrgb));
+        let d3d12 = [Bgra8UnormSrgb, Bgra8Unorm, Rgba8UnormSrgb, Rgba8Unorm, Rgb10a2Unorm, Rgba16Float];
+        assert_eq!(gpu::swapchain_format(&d3d12, false), Some(Bgra8UnormSrgb));
+        assert_eq!(gpu::swapchain_format(&d3d12, true), Some(Bgra8Unorm));
+        assert_eq!(gpu::swapchain_format(&[Rgba16Float], true), Some(Rgba16Float));
+        assert_eq!(gpu::swapchain_format(&[], false), None);
     }
 
     #[test]

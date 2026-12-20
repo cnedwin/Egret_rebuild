@@ -208,6 +208,10 @@
     {
       "path": "verification/devices/desktop-host-auto-supersample-macos-20261221.json",
       "originRole": "First-party record of automatic supersampling in the desktop host on the development Mac: unchanged offscreen frames, repeatable input digests, a window that keeps supersampling and a forced local fallback, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-window-colour-20261221.json",
+      "originRole": "First-party record of desktop host window colours: a Windows window capture compared with the host's frame, the linear GL swapchain with shader encoding, the keyboard key value and the Mac checks, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

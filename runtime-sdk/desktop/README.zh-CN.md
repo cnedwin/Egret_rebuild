@@ -25,6 +25,8 @@
 
 GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 目录里构建的 Windows 版不走 WGL，而是经 ANGLE 转到 Direct3D 11：该目录的 `.cargo/config.toml` 设置了 `cfg(windows_angle)`，wgpu 在编译时读取它。这样构建的程序需要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放在可执行文件旁边，或放在用 `--library-dir` 指定的目录里；缺了它们只有 GL 这一次尝试失败，运行报告会写明原因。在 Windows 测试机上，这条路画出的全部像素用例、参考场景和《潮光显影》都与 D3D12 逐像素相同，而且跑在独立显卡上。因此 2026-12-20 定下用它作为没有 D3D12 和 Vulkan 的 Windows 机器的兼容档，取代设计方案里"经 ANGLE 的 OpenGL ES 3.0 配合现有 Rust GLES 渲染器"的做法；现有 GLES 渲染器继续只服务 Android 和鸿蒙。
 
+在窗口中，一次呈现绘制把完成的帧复制到交换链。D3D12、Vulkan 和 Metal 上交换链是 sRGB 格式，由硬件在写入时编码；GL 后端上交换链是普通的 8 位格式，由呈现着色器做 sRGB 编码。wgpu 用一次 blit 把 GL 交换链复制到窗口，并为此关闭 sRGB 转换；在 OpenGL ES 下（因而经 ANGLE 时也是如此），这只会停止写入时的编码，sRGB 来源在读取时仍被解码，窗口显示的就是线性值。2026-12-21，Windows 开发机上一张窗口截图与宿主自己的画面去掉编码后相符，平均相差 3.4 级，而与原画面相差 55.7 级：暗部几乎变黑，金色变成橙色。截图没有记下是哪个后端画的，是在那台机器运行 GL 窗口期间截取的。`--swapchain srgb` 或 `linear` 只对本次运行指定交换链，运行报告的 `swapchain` 给出它的格式，以及由 `surface`（交换链）还是 `shader`（着色器）编码。像素用例、`--screenshot` 和浏览器对比读取的都是宿主自己的纹理，只有屏幕截图能看出窗口实际显示的颜色。记录见 [`desktop-host-window-colour-20261221.json`](../../verification/devices/desktop-host-window-colour-20261221.json)。
+
 Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁边或用 `--library-dir` 指定的目录里有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。
 
 Windows 版宿主在加载任何图形库之前，先把本进程的库搜索范围限定为：自己所在的目录、用 `--library-dir` 指定的目录和 System32。它从不搜索当前目录和 PATH。第二轮 Windows 实测中，一个已安装的桌面应用放在 PATH 上的 ANGLE 顶替了缺失的那一份；放在这两处的恶意库也会被同样加载。运行报告的 `libraries`（打不开适配器时也写）写明 `libEGL.dll`、`libGLESv2.dll` 和 `dxcompiler.dll` 各自从哪里加载，取值为 `host`、`library-dir`、`system` 或 `elsewhere`，不写路径。
@@ -77,6 +79,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
+| `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
@@ -149,6 +152,8 @@ Windows 开发机配有 Intel Core Ultra 9 275HX、NVIDIA GeForce RTX 5090 Lapto
 | 《雾港借火人》第 61 帧，1920×1080 | 0.33 → 0.66 | 0.31 → 0.71 | 0.17 → 0.43 | 6.28 → 13.69 |
 
 在 Intel 显卡上，一个超采样的帧所花的时间超出了 60 Hz 显示器所允许的间隔；在 `--scale 3` 下，《雾港借火人》的 GPU 等待为 17.03 毫秒。这就是超采样改为自动的原因。1440×810 的窗口绘制 2880×1620 的舞台，文字密度为 3，帧间隔 p50 / p99 在 D3D12 上为 16.63 / 19.60 毫秒，Vulkan 上为 16.64 / 17.43 毫秒，GL 上为 16.64 / 38.20 毫秒，Intel 显卡上为 16.66 / 20.44 毫秒。还有两项发现没有结论。在 Intel 显卡上，《潮光显影》第 200 帧每次运行都不同：画面下半部分约有 10 到 110 个像素相差一级，超采样开关、关闭后期链以及改用 Vulkan 时都是如此；而同一显卡上的《雾港借火人》和 RTX 上的所有运行都保持一致。另外，九次开启超采样的 GL 窗口运行中有两次，运行中途有一帧用了 1.9 秒或 3.3 秒，之后又跑了六次没有再现。记录见 [`desktop-host-text-aa-windows-20261220.json`](../../verification/devices/desktop-host-text-aa-windows-20261220.json)。
+
+下一轮在 b72dbd24a 上查清了这两项。《潮光显影》第 200 帧在两块显卡上各跑四次，输入摘要都是 `0cfb08fd750996f9`（46,804,344 字节），说明渲染器每次收到的上传和数据包都相同；Intel 显卡仍画出两到三种画面，相差 1 到 26 个像素、每个差一级，位置每次不同，RTX 只画出一种。差异来自 Intel 显卡或其驱动。八次 GL 窗口运行没有超过 100 毫秒的帧，卡顿记录为空。没有一个窗口退回超采样：Intel 显卡在 `--scale 2` 下绘制《雾港借火人》4352×2448 的舞台，帧间隔 p50 / p99 仍为 16.6 / 19.1 毫秒；它仅有的卡顿是启动后的头一次呈现，每次 430 到 440 毫秒。这一轮还发现，在窗口里按任何键都会让游戏结束：宿主的键盘样本缺少键盘输入必需的 `key` 字段。现在宿主会传入 DOM 的 key 值，即按键输入的文字，或 `Enter`、`ArrowLeft` 这样的键名。记录见 [`desktop-host-auto-supersample-windows-20261221.json`](../../verification/devices/desktop-host-auto-supersample-windows-20261221.json)。
 
 ## 验证
 
@@ -272,7 +277,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
 - PC 画质档的其余部分：World3D 最高设置及多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
 - 检查 Windows 兼容档（wgpu GL 经 ANGLE）在 World3D 下的表现，以及在显卡只有 Direct3D 11 驱动的机器上的表现。
-- 查明《潮光显影》在 Intel 显卡上每次运行画面不同的原因，以及 GL 窗口两次卡顿数秒的原因；输入摘要和卡顿记录留给下一轮运行使用。
+- 用屏幕截图检查 Windows 各后端窗口的颜色，并在窗口里实际按键，验证 2026-12-21 的两处修改。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、游戏手柄、Steam 服务和打包。

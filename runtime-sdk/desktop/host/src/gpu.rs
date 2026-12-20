@@ -347,13 +347,28 @@ impl Presenter {
     }
 }
 
-/// Pick an sRGB swapchain format when the surface has one; otherwise the
-/// present shader encodes sRGB itself.
-pub fn surface_config(surface: &wgpu::Surface, adapter: &wgpu::Adapter, width: u32, height: u32, vsync: bool)
-    -> Option<wgpu::SurfaceConfiguration> {
+/// The swapchain format: an sRGB one, which the hardware encodes into, or a
+/// plain 8-bit one, which the present shader encodes into. The GL backend
+/// copies its swapchain into the window with a blit that turns sRGB
+/// conversion off; under OpenGL ES (ANGLE on Windows) that only stops the
+/// encoding on write, while an sRGB source is still decoded on read, and
+/// the window shows linear values: too dark and too saturated. A linear
+/// swapchain leaves that blit nothing to convert.
+pub fn swapchain_format(formats: &[wgpu::TextureFormat], linear: bool) -> Option<wgpu::TextureFormat> {
+    let wanted = |format: wgpu::TextureFormat| if linear {
+        matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm)
+    } else {
+        is_srgb(format)
+    };
+    formats.iter().copied().find(|format| wanted(*format)).or_else(|| formats.first().copied())
+}
+
+/// The window's swapchain, linear or sRGB as `swapchain_format` picks; with
+/// a linear one the present shader encodes sRGB itself.
+pub fn surface_config(surface: &wgpu::Surface, adapter: &wgpu::Adapter, width: u32, height: u32, vsync: bool,
+    linear: bool) -> Option<wgpu::SurfaceConfiguration> {
     let capabilities = surface.get_capabilities(adapter);
-    let format = capabilities.formats.iter().copied().find(|format| is_srgb(*format))
-        .or_else(|| capabilities.formats.first().copied())?;
+    let format = swapchain_format(&capabilities.formats, linear)?;
     let present_mode = if vsync {
         wgpu::PresentMode::Fifo
     } else if capabilities.present_modes.contains(&wgpu::PresentMode::Immediate) {

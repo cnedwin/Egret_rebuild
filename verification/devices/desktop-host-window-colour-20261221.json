@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "f40beccf293f72dc10f7c55bfcb55bd609d7acdf",
+  "scope": "Window colours of the desktop host: a capture of a window on the Windows development machine compared with the host's own frame of the same screen, the swapchain the GL back end now uses, and the keyboard sample. Checked on the development Mac; each Windows back end still needs a capture of its window.",
+  "capture": {
+    "source": "A screen capture of a 1440x810 window showing Fogharbor's title screen on the Windows development machine at 150 percent display scale, taken while windows of b72dbd24a ran there on the GL back end among others. The capture does not record which back end drew it.",
+    "reference": "The host's own frame of the same screen: Fogharbor, frame 20, --headless --fixed-step --unpaced --scale 1.5 on Metal, built from b72dbd24a, with the post chain and supersampling at their defaults.",
+    "alignment": "The window's client area starts 3 pixels right of and 47 pixels below the capture's corner.",
+    "region": "Frame pixels x 880-1419, y 60-639: the art to the right of the title text. The machines draw the title in different installed fonts, so the region leaves the text out.",
+    "meanAbsoluteDifference": {
+      "frameAsDrawn": 55.73,
+      "frameWithSrgbEncodingLeftOut": 3.4
+    },
+    "model": "frameWithSrgbEncodingLeftOut takes each 8-bit sRGB value of the frame, decodes it to linear light and writes the linear value as the 8-bit result, which is what a window shows when its swapchain contents are decoded and never encoded again.",
+    "samples": [
+      {
+        "at": [
+          1120,
+          700
+        ],
+        "frame": [
+          255,
+          204,
+          100
+        ],
+        "window": [
+          255,
+          154,
+          31
+        ],
+        "frameDecoded": [
+          255,
+          154,
+          32
+        ]
+      },
+      {
+        "at": [
+          800,
+          380
+        ],
+        "frame": [
+          156,
+          193,
+          190
+        ],
+        "window": [
+          86,
+          135,
+          130
+        ],
+        "frameDecoded": [
+          85,
+          136,
+          131
+        ]
+      },
+      {
+        "at": [
+          760,
+          90
+        ],
+        "frame": [
+          43,
+          127,
+          125
+        ],
+        "window": [
+          5,
+          53,
+          51
+        ],
+        "frameDecoded": [
+          6,
+          54,
+          52
+        ]
+      },
+      {
+        "at": [
+          1350,
+          60
+        ],
+        "frame": [
+          15,
+          48,
+          60
+        ],
+        "window": [
+          1,
+          7,
+          12
+        ],
+        "frameDecoded": [
+          1,
+          8,
+          12
+        ]
+      },
+      {
+        "at": [
+          1300,
+          290
+        ],
+        "frame": [
+          98,
+          121,
+          133
+        ],
+        "window": [
+          28,
+          49,
+          60
+        ],
+        "frameDecoded": [
+          31,
+          49,
+          60
+        ]
+      },
+      {
+        "at": [
+          1300,
+          600
+        ],
+        "frame": [
+          89,
+          114,
+          121
+        ],
+        "window": [
+          26,
+          41,
+          45
+        ],
+        "frameDecoded": [
+          25,
+          43,
+          49
+        ]
+      }
+    ],
+    "reading": "The window showed the right frame with its sRGB encoding missing: shadows went nearly black and the gold start button turned orange. Frame contents, the post chain and supersampling are not the cause."
+  },
+  "cause": "In wgpu-hal 31.0.1 the GL back end copies its swapchain renderbuffer into the window with glBlitFramebuffer after disabling FRAMEBUFFER_SRGB, meaning to copy without conversion. Under OpenGL ES, and so through ANGLE, disabling it only stops the encoding on write; reading an sRGB source still decodes it. With an sRGB swapchain the window therefore receives linear values. D3D12, Vulkan and Metal write the frame through an sRGB view of the swapchain image and copy nothing afterwards.",
+  "change": "The window's swapchain on the GL back end is now Rgba8Unorm or Bgra8Unorm, and the present shader encodes sRGB, so the blit has nothing to convert. Other back ends keep an sRGB swapchain. --swapchain auto|srgb|linear picks one for a run, and the run report gives swapchain: its format and whether the surface or the shader encodes. The keyboard sample now carries key, the DOM key value: the text a key types, or names such as Enter, ArrowLeft, Meta for the logo key and a space for the space bar, and Dead or Unidentified otherwise.",
+  "mac": {
+    "machine": "Apple M4 Pro, Metal",
+    "build": {
+      "bytes": 72300656,
+      "sha256": "9967f2b1ccd7109967fdaec2282170ad2d29104094e456ac2e3ee41cbb99daea"
+    },
+    "unitTests": [
+      "key_samples_carry_the_dom_key",
+      "the_gl_swapchain_is_linear",
+      "automatic_supersampling_falls_back_only_when_the_gpu_holds_frames_back",
+      "a_few_long_frames_do_not_decide",
+      "supersample_values"
+    ],
+    "unitTestResult": "5 passed",
+    "offscreen": "Fogharbor frame 20 at --scale 1.5 is byte-identical to the frame of the b72dbd24a build.",
+    "windows": [
+      {
+        "swapchain": "auto",
+        "report": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "frames": 150,
+        "failure": null
+      },
+      {
+        "swapchain": "linear",
+        "report": {
+          "format": "Bgra8Unorm",
+          "encode": "shader"
+        },
+        "frames": 150,
+        "failure": null
+      }
+    ]
+  },
+  "unverified": [
+    "A capture of a window on each Windows back end, D3D12, Vulkan and GL on the RTX and D3D12 on the Intel GPU, with this build: the GL change is reasoned from wgpu's source and the one capture, not yet seen on screen.",
+    "The colours a Mac window shows: no screen capture was taken here, and macOS asks for a permission before one.",
+    "Keys pressed in a real window: the unit test checks the sample's key value, not the engine's handling of a key typed on a keyboard.",
+    "Linux, other GPU vendors and HDR displays."
+  ]
+}
