@@ -6,6 +6,7 @@
 mod input;
 pub mod output;
 pub(crate) mod referee;
+pub mod turn_tables;
 use crate::{
     cluster::Cluster,
     replay::{Record, Trace},
@@ -122,6 +123,7 @@ struct Session {
     directions: input::Directions,
 }
 pub struct Hub {
+    pub turn_tables: Option<turn_tables::TurnTables>,
     pub bot: Option<crate::model::BotAdapter>,
     pub rules: Rules,
     pub settings: Settings,
@@ -181,6 +183,9 @@ impl Actor {
 }
 
 impl Hub {
+    pub fn room_limit(&self) -> usize {
+        self.turn_tables.map_or(ROOM_LIMIT, |p| p.rooms)
+    }
     // The drain switch and admission of the first message share the lock.
     // A previously issued ticket cannot create a new actor after drain returns.
     pub async fn capacity(
@@ -212,10 +217,10 @@ impl Hub {
 
     pub async fn admits(&self, id: &str) -> bool {
         let mut registry = self.actors.lock().await;
-        if !registry.draining && registry.actors.len() >= ROOM_LIMIT {
+        if !registry.draining && registry.actors.len() >= self.room_limit() {
             registry.actors.retain(|_, actor| actor.active());
         }
-        !registry.draining && registry.actors.len() < ROOM_LIMIT
+        !registry.draining && registry.actors.len() < self.room_limit()
             || matches!(registry.actors.get(id), Some(Actor::Live(inbox)) if !inbox.control.is_closed())
     }
 
@@ -278,7 +283,7 @@ impl Hub {
                     let _ = done.changed().await;
                 }
                 None => {
-                    if *draining || rooms.len() >= ROOM_LIMIT {
+                    if *draining || rooms.len() >= self.room_limit() {
                         return None;
                     }
                     let (control, rx) = mpsc::channel(128);
@@ -915,6 +920,11 @@ impl Room<'_> {
             self.control(&seat, true).await?;
             self.vacant.remove(&seat);
         }
+        // This profile accepts explicit referee timers. It never asks a rule
+        // process to synthesize time while all players are waiting.
+        if self.hub.turn_tables.is_some() {
+            return Ok(());
+        }
         if let Some(code) = self
             .apply(Input::new("system", "tick", json!({})), None)
             .await?
@@ -1053,8 +1063,9 @@ async fn run(
                 other => if room.dispatch(other).await? {return Ok(());},
             },
             Some(msg)=queues.1.recv()=>if room.dispatch(msg).await? {return Ok(());},
-            _=tick.tick()=>room.tick().await?,
+            _=tick.tick(), if hub.turn_tables.is_none()=>room.tick().await?,
             _=heartbeat.tick()=>{
+                if hub.turn_tables.is_some() {room.tick().await?;}
 
                 // A persisted result can be read back after releasing its idle actor.
                 // Without durable state retain the ordinary reconnect window.
@@ -1077,6 +1088,7 @@ async fn run(
 async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor() -> Result<()> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     let hub = Arc::new(Hub {
+        turn_tables: None,
         bot: None,
         settings: Settings::new("buzzer", 42, json!({}), &rules)?,
         rules,
@@ -1148,6 +1160,7 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
 async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     let hub = Hub {
+        turn_tables: None,
         bot: None,
         settings: Settings::new(crate::games::BUZZER.name, 42, json!({}), &rules)?,
         rules,

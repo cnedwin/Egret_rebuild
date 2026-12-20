@@ -161,6 +161,10 @@ impl Gateway {
         id: &str,
         request: Option<Request>,
     ) -> Result<Option<Layout>, StatusCode> {
+        if self.hub.turn_tables.is_some() {
+            // Legacy credentials carry no generation and must not enter the table pool.
+            return Err(StatusCode::CONFLICT);
+        }
         self.admit_room(id).await?;
         let Some(host) = self.layout else {
             if request.is_some() {
@@ -229,6 +233,9 @@ impl Gateway {
             && let Some(slot) = super::matches::find(self, id).await
         {
             return super::matches::verify(self, slot, check).await;
+        }
+        if self.hub.turn_tables.is_some() {
+            return Err("INVALID_TICKET");
         }
         let claimed = match credentials::claim(token) {
             Claim::Layout(layout) => Some(layout),

@@ -163,18 +163,24 @@ impl Gateway {
     async fn sample(&self, drain: Option<bool>) -> Json<Value> {
         let (draining, rooms, queued, routes) = self.hub.capacity(drain, self.managed).await;
         let free = self.capacity.available_permits();
+        let tables = self.hub.turn_tables;
+        let sockets = tables.map_or(SOCKET_LIMIT, |p| p.sockets());
+        let limit = self.hub.room_limit();
         let load = self.hub.rules.load_sample();
         let mut sample = json!({
             "version":1,"nodeId":self.node,"game":self.hub.settings.game,"buildHash":self.hub.settings.id(),"port":self.port,
-            "draining":draining,"activeRooms":rooms,"roomLimit":room::ROOM_LIMIT,
-            "availableRooms":if draining || free == 0 {0} else {room::ROOM_LIMIT - rooms},
-            "connections":SOCKET_LIMIT - free,"connectionLimit":SOCKET_LIMIT,"availableConnections":free,
+            "draining":draining,"activeRooms":rooms,"roomLimit":limit,
+            "availableRooms":if draining || free == 0 {0} else {limit.saturating_sub(rooms)},
+            "connections":sockets - free,"connectionLimit":sockets,"availableConnections":free,
             "queuedMessages":queued,"rejected":self.rejected.load(Ordering::Relaxed),
             "ruleWorkers":self.rule_workers,"rulesBusy":load.busy,"rulesQueued":load.queued,
             "ruleCalls":load.calls,"ruleFailures":load.failures,
             "ruleLatencyUs":load.total_us.checked_div(load.calls).unwrap_or(0),"ruleMaxLatencyUs":load.max_us,
         });
         sample["ruleProcesses"] = json!({"private":load.private_processes,"shared":load.shared_processes,"spawned":load.spawned_processes});
+        if let Some(profile) = tables {
+            sample["turnTables"] = profile.usage(rooms);
+        }
         sample["layoutCapacity"] = self.layout_capacity().await;
         if let (Some(routes), Some(key)) = (routes, self.admin.as_deref()) {
             let tags: Vec<_> = routes.iter().map(|id| fleet::route_tag(key, id)).collect();
