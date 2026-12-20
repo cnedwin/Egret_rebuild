@@ -100,16 +100,39 @@ fn admin() -> Result<String> {
     Ok(key)
 }
 impl Target {
+    // A 256-host summary can exceed one game view. Only this loopback CLI
+    // read has a larger bound. Keep child and peer transports unchanged.
+    async fn capacity(&self, key: &str) -> Result<(StatusCode, Value)> {
+        timeout(DEADLINE, async {
+            let io =
+                tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, self.port)).await?;
+            let (mut tx, connection) =
+                hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io)).await?;
+            tokio::spawn(connection);
+            let request = Request::builder()
+                .uri(CAPACITY)
+                .header(header::HOST, format!("127.0.0.1:{}", self.port))
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .body(Body::empty())?;
+            let response = tx.send_request(request).await?;
+            let status = response.status();
+            if !status.is_success() {
+                return Ok((status, Value::Null));
+            }
+            let bytes = to_bytes(Body::new(response.into_body()), 512 * 1024).await?;
+            Ok((status, serde_json::from_slice(&bytes)?))
+        })
+        .await?
+    }
+
     pub async fn call(&self, nodes: Option<u8>) -> Result<()> {
-        let payload = nodes.map(|n| Bytes::from(json!({"nodes":n}).to_string()));
-        let (status, result) = rpc(
-            self.port,
-            &admin()?,
-            if nodes.is_some() { SCALE } else { CAPACITY },
-            payload,
-            None,
-        )
-        .await?;
+        let key = admin()?;
+        let (status, result) = if let Some(n) = nodes {
+            let body = Bytes::from(json!({"nodes":n}).to_string());
+            rpc(self.port, &key, SCALE, Some(body), None).await?
+        } else {
+            self.capacity(&key).await?
+        };
         ensure!(
             status == StatusCode::OK && result["version"] == 1 && result["nodes"].is_array(),
             "Fleet request failed ({status})"
@@ -182,6 +205,19 @@ struct RouterState {
 }
 type Service = Arc<RouterState>;
 impl RouterState {
+    // A relay-only ingress can be carrying players with no local game rooms.
+    fn router_connections(&self, limit: usize) -> usize {
+        limit.saturating_sub(self.permits.available_permits())
+    }
+
+    async fn refresh(&self) {
+        let at = Instant::now();
+        scheduler::refresh(&self.pool).await;
+        if let Some(m) = &self.mesh {
+            m.refreshed(at);
+        }
+    }
+
     // For a warm route the host verifies the signed credential. For a cold
     // route verify it here too, before charging any capacity or starting a node.
     async fn destination(
@@ -454,17 +490,11 @@ async fn operator(s: &Service, request: Request, limit: usize) -> Result<Bytes, 
 }
 async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     operator(&s, request, 0).await?;
-    scheduler::refresh(&s.pool).await;
-    let mut report = lock(&s.pool).report();
     if let Some(m) = &s.mesh {
-        report["mesh"] = m.summary().await?;
-        // A relay-only ingress can be carrying players even when all its
-        // local game processes are empty. Include it in host drain checks.
-        let limit = lock(&s.pool).options.fleet_sockets();
-        report["mesh"]["routerConnections"] =
-            json!(limit.saturating_sub(s.permits.available_permits()));
+        return m.capacity(&s).await.map(Json);
     }
-    Ok(Json(report))
+    s.refresh().await;
+    Ok(Json(lock(&s.pool).report()))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -477,7 +507,7 @@ async fn scale(State(s): State<Service>, request: Request) -> Result<Json<Value>
     if !(1..=usize::from(lock(&s.pool).options.max_nodes)).contains(&nodes) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    scheduler::refresh(&s.pool).await;
+    s.refresh().await;
     scheduler::resize(&s.pool, nodes, true)
         .await
         .map_err(|_| UNAVAILABLE)?;
@@ -865,7 +895,7 @@ pub async fn run(root: PathBuf, mut options: Options) -> Result<()> {
                     g.record_at(measured_at, reading);
                 }
             }
-            scheduler::refresh(&s.pool).await;
+            s.refresh().await;
             if let Err(err) = scheduler::reconcile(&s.pool).await {
                 eprintln!("Fleet resize deferred: {err}");
             }

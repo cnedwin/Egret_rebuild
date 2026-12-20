@@ -4,8 +4,10 @@
 //! room request to its selected host, never relay that request a second time.
 mod health;
 use super::*;
-use crate::cluster::fleet::{Destination, Offer};
+use crate::cluster::fleet::{Destination, HostSample, Offer};
 use std::net::SocketAddrV4;
+
+type CapacityRead = (Instant, Result<Value, StatusCode>);
 
 pub(super) struct Mesh {
     db: Cluster,
@@ -13,8 +15,75 @@ pub(super) struct Mesh {
     local: Destination,
     secret: String,
     links: Mutex<health::Reachability>,
-    draining: Mutex<bool>,
+    drain: Mutex<DrainState>,
+    sampled_at: std::sync::Mutex<Instant>,
+    capacity_read: Mutex<Option<CapacityRead>>,
     handshakes: Arc<Semaphore>,
+}
+
+// A process that failed to answer still has its previous report in the pool.
+// Never include that report, or silently sum a partial set of processes.
+fn host_sample(
+    report: &Value,
+    router_connections: usize,
+    elapsed: Duration,
+    can_grow: Option<bool>,
+) -> HostSample {
+    let nodes = report["nodes"]
+        .as_array()
+        .filter(|nodes| !nodes.is_empty() && nodes.iter().all(|n| n["ready"] == true));
+    let sum = |key: &str| {
+        nodes?
+            .iter()
+            .try_fold(0u64, |a, n| a.checked_add(n[key].as_u64()?))
+    };
+    let rule_processes = nodes.and_then(|nodes| {
+        nodes.iter().try_fold(0u64, |a, n| {
+            let rules = &n["ruleProcesses"];
+            a.checked_add(rules["private"].as_u64()?)?
+                .checked_add(rules["shared"].as_u64()?)
+        })
+    });
+    let guard = &report["hostGuard"];
+    let host = &guard["host"];
+    let measured = guard.is_null() || host["ageMs"].as_u64().is_some_and(|ms| ms < 6000);
+    // Starting or replacing a process is not evidence of a permanent cap.
+    // A non-adaptive host has no guard by design. An adaptive host with no
+    // current measurement has no usable growth signal.
+    let stable = nodes.is_some_and(|nodes| {
+        report["desiredNodes"].as_u64() == Some(nodes.len() as u64)
+            && nodes.iter().all(|n| n["draining"] == false)
+            && report["reason"] != "unavailable"
+    });
+    let pressure = nodes.and_then(|nodes| {
+        let mut busy = !guard["blocked"].is_null();
+        for n in nodes {
+            busy |= n["rulesQueued"].as_u64()? > 0 || n["queuedMessages"].as_u64()? >= 32;
+        }
+        measured.then_some(busy)
+    });
+    HostSample {
+        players: sum("playerSeats"),
+        connections: sum("connections"),
+        router_connections: Some(router_connections as u64),
+        rule_processes,
+        queued_messages: sum("queuedMessages"),
+        rules_queued: sum("rulesQueued"),
+        rule_failures: sum("ruleFailures"),
+        cpu: host["cpu"].as_u64(),
+        memory: host["memory"].as_u64(),
+        free_mib: host["freeMiB"].as_u64(),
+        max_nodes: report["maxNodes"]
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok()),
+        route_remaining: report["routeCapacity"]["remaining"].as_u64(),
+        can_grow: can_grow.filter(|_| stable && measured),
+        pressure,
+        build: report["buildHash"].as_str().unwrap_or_default().to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        nodes_age_ms: nodes.map(|_| elapsed.as_millis() as u64),
+        guard_age_ms: host["ageMs"].as_u64(),
+    }
 }
 
 fn private(addr: SocketAddrV4) -> bool {
@@ -124,7 +193,13 @@ impl Mesh {
             group,
             secret: secret.to_owned(),
             links: Mutex::default(),
-            draining: Mutex::new(false),
+            drain: Mutex::new(DrainState {
+                draining: false,
+                // A confirmation from the previous process must expire on restart.
+                revision: rand::random::<u64>() & ((1 << 48) - 1),
+            }),
+            sampled_at: std::sync::Mutex::new(Instant::now()),
+            capacity_read: Mutex::default(),
             handshakes: Arc::new(Semaphore::new(capacity::WAITING_LIMIT)),
         }))
     }
@@ -137,6 +212,11 @@ impl Mesh {
         )
     }
 
+    pub(super) fn refreshed(&self, at: Instant) {
+        let mut last = self.sampled_at.lock().unwrap_or_else(|e| e.into_inner());
+        *last = (*last).max(at);
+    }
+
     fn offer(&self, s: &Service, draining: bool) -> Offer {
         let p = lock(&s.pool);
         let report = p.report();
@@ -144,12 +224,10 @@ impl Mesh {
         let mut free = count("estimatedRooms");
         // Permit one cold growth request when the local automatic mode could
         // start another child. The scheduler rechecks its own limits.
-        if free == 0
-            && p.automatic()
-            && p.may_grow()
-            && !p.starting
-            && p.desired < usize::from(p.options.max_nodes)
-        {
+        let ready_to_grow = p.may_grow() && !p.starting;
+        let below_limit = p.desired < usize::from(p.options.max_nodes);
+        let can_grow = ready_to_grow && below_limit;
+        if free == 0 && p.automatic() && can_grow {
             free = 1;
         }
         if draining || report["routeCapacity"]["remaining"] == 0 {
@@ -181,6 +259,15 @@ impl Mesh {
             free,
             pressure,
             draining,
+            sample: Some(host_sample(
+                &report,
+                s.router_connections(p.options.fleet_sockets()),
+                self.sampled_at
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .elapsed(),
+                (ready_to_grow && !draining).then_some(below_limit),
+            )),
         }
     }
     pub(super) async fn advertise(&self, s: &Service) -> Result<()> {
@@ -190,8 +277,8 @@ impl Mesh {
             let vacant = self.db.vacant(&ids).await?;
             lock(&s.pool).clear_vacant(&holds, vacant);
         }
-        let draining = self.draining.lock().await;
-        let outcome = self.db.offer(self.offer(s, *draining)).await;
+        let state = self.drain.lock().await;
+        let outcome = self.db.offer(self.offer(s, state.draining)).await;
         self.links.lock().await.advertised(outcome.is_ok());
         outcome
     }
@@ -206,15 +293,51 @@ impl Mesh {
             .await
             .map_err(|_| UNAVAILABLE)
     }
-    pub(super) async fn summary(&self) -> Result<Value, StatusCode> {
+    // Batch overlapping operator polls and cap refresh starts at four per
+    // second. Never reuse a snapshot begun before this request (in particular,
+    // never reuse a pre-drain count of outstanding bookings after a drain).
+    pub(super) async fn capacity(&self, s: &Service) -> Result<Value, StatusCode> {
+        let requested = Instant::now();
+        let mut last = self.capacity_read.lock().await;
+        if let Some((at, result)) = last.as_ref() {
+            if *at >= requested {
+                return result.clone();
+            }
+            if let Some(wait) = Duration::from_millis(250).checked_sub(at.elapsed()) {
+                tokio::time::sleep(wait).await;
+            }
+        }
+        let at = Instant::now();
+        let result = self.report(s).await;
+        *last = Some((at, result.clone()));
+        result
+    }
+
+    async fn report(&self, s: &Service) -> Result<Value, StatusCode> {
+        s.refresh().await;
+        let state = *self.drain.lock().await;
         let eligible = self.links.lock().await.eligible(&self.local);
-        let hosts = self
+        let summary = self
             .db
-            .fleet_summary(&self.group, &eligible)
+            .fleet_summary(&self.group, &self.local.boot, &eligible)
             .await
             .map_err(|_| UNAVAILABLE)?;
-        Ok(json!({"hostId":self.local.host,"hosts":hosts}))
+        let (mut report, router_connections) = {
+            let pool = lock(&s.pool);
+            (
+                pool.report(),
+                s.router_connections(pool.options.fleet_sockets()),
+            )
+        };
+        report["mesh"] = json!({
+            "hostId":self.local.host, "drainRevision":state.revision, "draining":state.draining,
+            "routerConnections":router_connections,
+            "activeLeases":summary.active_leases, "outstandingBookings":summary.outstanding_bookings,
+            "truncated":summary.truncated, "hosts":summary.hosts
+        });
+        Ok(report)
     }
+
     pub(super) async fn place(
         &self,
         id: &str,
@@ -321,27 +444,70 @@ fn proofs(key: &str, path: &str, client: &str, nonce: &str) -> (HeaderValue, Str
     )
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Drain {
+#[derive(Clone, Copy, Debug)]
+struct DrainState {
     draining: bool,
+    revision: u64,
+}
+
+// Require both guards or neither. In particular, null must never silently
+// downgrade a checked operator request to an unconditional legacy change.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Drain {
+    Checked {
+        draining: bool,
+        #[serde(rename = "hostId")]
+        host_id: String,
+        revision: u64,
+    },
+    Legacy {
+        draining: bool,
+    },
+}
+
+impl DrainState {
+    fn change(self, host: &str, request: Drain) -> Result<Self, StatusCode> {
+        let draining = match request {
+            Drain::Legacy { draining } => draining,
+            Drain::Checked {
+                host_id,
+                revision,
+                draining,
+            } => {
+                if host_id != host || revision != self.revision {
+                    return Err(StatusCode::CONFLICT);
+                }
+                draining
+            }
+        };
+        Ok(Self {
+            draining,
+            revision: self.revision.checked_add(1).ok_or(StatusCode::CONFLICT)?,
+        })
+    }
 }
 
 pub(super) async fn drain(
     State(s): State<Service>,
     request: Request,
 ) -> Result<Json<Value>, StatusCode> {
-    let bytes = operator(&s, request, 128).await?;
-    let next: Drain = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let bytes = operator(&s, request, 256).await?;
+    let change: Drain = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
     let m = s.mesh.as_ref().ok_or(StatusCode::NOT_FOUND)?;
-    // Serialize the switch with registrations so an older reading cannot
-    // reopen a host after a successful drain response.
-    let mut state = m.draining.lock().await;
+    // The same lock serializes the check, registration and local commit with
+    // every heartbeat. Neither hostId nor a revision can select a remote host.
+    // Keep a local capacity response and its revision on the same side of
+    // the change. This lock is never taken by placement or the heartbeat.
+    let mut capacity = m.capacity_read.lock().await;
+    let mut state = m.drain.lock().await;
+    let next = state.change(&m.local.host, change)?;
     m.db.offer(m.offer(&s, next.draining))
         .await
         .map_err(|_| UNAVAILABLE)?;
-    *state = next.draining;
-    Ok(Json(json!({"draining":*state})))
+    *state = next;
+    *capacity = None;
+    Ok(Json(json!({"draining":state.draining})))
 }
 
 async fn deliver(
@@ -483,5 +649,103 @@ pub(super) async fn serve(listener: Option<TcpListener>, s: Service) -> std::io:
         result=axum::serve(game_listener(listener),router)=>result,
         _=heartbeat=>Ok(()),
         _=s.mesh.as_ref().unwrap().probe_loop()=>Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aggregate_requires_fresh_complete_process_counts() {
+        let node = json!({
+            "ready":true, "draining":false, "playerSeats":2, "connections":3,
+            "ruleProcesses":{"private":2,"shared":1,"spawned":70},
+            "queuedMessages":16, "rulesQueued":0, "ruleFailures":3,
+            "nodeId":"not-exported"
+        });
+        let mut report = json!({
+            "nodes":[node,node], "desiredNodes":2, "maxNodes":4, "buildHash":"a".repeat(64),
+            "routeCapacity":{"remaining":42},
+            "hostGuard":{"host":{"ageMs":25,"cpu":31,"memory":42,"freeMiB":800}}
+        });
+        let read = |r: &Value| host_sample(r, 5, Duration::ZERO, Some(true));
+        let s = read(&report);
+        assert_eq!(
+            (s.players, s.connections, s.router_connections),
+            (Some(4), Some(6), Some(5))
+        );
+        assert_eq!((s.rule_processes, s.rule_failures), (Some(6), Some(6)));
+        assert_eq!((s.queued_messages, s.rules_queued), (Some(32), Some(0)));
+        assert_eq!(
+            (s.cpu, s.memory, s.free_mib),
+            (Some(31), Some(42), Some(800))
+        );
+        assert_eq!(s.pressure, Some(false));
+        assert_eq!(s.route_remaining, Some(42));
+        assert_eq!(s.can_grow, Some(true));
+        assert_eq!(s.nodes_age_ms, Some(0));
+        assert_eq!(s.guard_age_ms, Some(25));
+        assert_eq!(host_sample(&report, 5, Duration::ZERO, None).can_grow, None);
+        report["desiredNodes"] = json!(3);
+        assert_eq!(read(&report).can_grow, None);
+        report["desiredNodes"] = json!(2);
+        report["hostGuard"]["host"]["ageMs"] = json!(6000);
+        assert_eq!(read(&report).can_grow, None);
+        report["hostGuard"]["host"] = Value::Null;
+        assert_eq!(read(&report).can_grow, None);
+        report["hostGuard"] = Value::Null;
+        assert_eq!(read(&report).can_grow, Some(true));
+        assert_eq!(read(&report).guard_age_ms, None);
+        assert!(!serde_json::to_string(&s).unwrap().contains("not-exported"));
+        report["nodes"][0]["rulesQueued"] = json!(1);
+        report["nodes"][0]["playerSeats"] = Value::Null;
+        assert_eq!(read(&report).pressure, Some(true));
+        assert_eq!(read(&report).players, None);
+        assert_eq!(read(&report).connections, Some(6));
+        report["nodes"][0]["ready"] = json!(false);
+        assert_eq!(read(&report).connections, None);
+        assert_eq!(read(&report).rule_processes, None);
+        report["nodes"] = json!([]);
+        assert_eq!(read(&report).rules_queued, None);
+        assert_eq!(read(&report).can_grow, None);
+        assert_eq!(read(&report).nodes_age_ms, None);
+    }
+
+    #[test]
+    fn drain_requires_both_guards_and_advances_even_on_legacy_writes() {
+        let initial = DrainState {
+            draining: false,
+            revision: 1,
+        };
+        let checked = || {
+            serde_json::from_value::<Drain>(json!({
+                "draining":true,"hostId":"west","revision":1
+            }))
+            .unwrap()
+        };
+        assert_eq!(
+            initial.change("east", checked()).unwrap_err(),
+            StatusCode::CONFLICT
+        );
+        let changed = initial.change("west", checked()).unwrap();
+        assert!(changed.draining);
+        assert_eq!(changed.revision, 2);
+        assert_eq!(
+            changed.change("west", checked()).unwrap_err(),
+            StatusCode::CONFLICT
+        );
+        let legacy = serde_json::from_value(json!({"draining":false})).unwrap();
+        let reopened = changed.change("west", legacy).unwrap();
+        assert!(!reopened.draining);
+        assert_eq!(reopened.revision, 3);
+        for invalid in [
+            json!({"draining":true,"hostId":"west"}),
+            json!({"draining":true,"revision":1}),
+            json!({"draining":true,"hostId":null,"revision":null}),
+            json!({"draining":true,"hostId":"west","revision":1,"peer":true}),
+        ] {
+            assert!(serde_json::from_value::<Drain>(invalid).is_err());
+        }
     }
 }

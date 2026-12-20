@@ -92,6 +92,9 @@ test('Linux service keeps credentials local and switches a complete release or r
           try { status = JSON.parse(await cli('status')); break; } catch { await wait(200); }
         }
         assert.equal(status?.hostId, 'east');
+        assert.equal(status.leases, 0);
+        assert.equal(status.bookings, 0);
+        assert.equal(status.truncated, false);
         assert.equal(JSON.parse(await cli('drain')).draining, true);
         await cli('rollback', [], '', true);
         assert.equal(JSON.parse(await cli('resume')).draining, false);

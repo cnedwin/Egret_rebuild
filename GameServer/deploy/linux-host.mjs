@@ -211,7 +211,7 @@ async function admin(root, host, change) {
       method: change === undefined ? 'GET' : 'POST', createConnection: () => socket,
       headers:{ authorization:'Bearer ' + host.admin, connection:'close' } });
     const reply = once(req, 'response');
-    req.end(change === undefined ? undefined : JSON.stringify({ draining: change }));
+    req.end(change === undefined ? undefined : JSON.stringify(change));
     const [res] = await reply;
     check(res.statusCode === 200, 'The local operator endpoint refused the request');
     let text = '';
@@ -228,11 +228,31 @@ async function admin(root, host, change) {
 }
 
 async function capacity(root, host, change) {
-  if (change !== undefined) await admin(root, host, change);
-  const data = await admin(root, host);
-  const local = data.mesh?.hosts?.find(h => h.hostId === host.hostId);
-  check(local && data.mesh.hostId === host.hostId, 'Cannot verify the local fleet');
+  let data = await admin(root, host);
+  const here = () => {
+    const local = data.mesh?.hosts?.find(h => h.hostId === host.hostId);
+    check(local && data.mesh.hostId === host.hostId, 'Cannot verify the local fleet');
+    return local;
+  };
+  let local = here();
+  if (change !== undefined) {
+    // Only use the legacy request when the router lacks guarded operations.
+    const body = { draining: change };
+    if (Object.hasOwn(data.mesh, 'drainRevision')) {
+      const revision = data.mesh.drainRevision;
+      check(Number.isSafeInteger(revision) && revision >= 0 && local.draining === data.mesh.draining &&
+        local.online === true, 'Cannot verify the local fleet');
+      Object.assign(body, { hostId: host.hostId, revision });
+    }
+    await admin(root, host, body);
+    data = await admin(root, host);
+    local = here();
+    check(local.draining === change, 'Cannot verify the local fleet');
+  }
   return { hostId: host.hostId, draining: local.draining, active: data.activeRooms, pending: data.reservedRooms,
+    // Lease and booking counts overlap heartbeat counters. Do not add them.
+    leases: data.mesh.activeLeases ?? null, bookings: data.mesh.outstandingBookings ?? null,
+    truncated: data.mesh.truncated ?? null,
     sockets: data.connections, ingress: data.mesh.routerConnections, processes: data.nodes.length,
     peers: data.mesh.hosts.filter(h => h.reachable && h.hostId !== host.hostId).map(h => h.hostId) };
 }

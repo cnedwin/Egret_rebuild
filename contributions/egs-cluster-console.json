@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/tests/mesh-monitor.test.mjs",
+      "originRole": "First-party Egret Game Server mesh console regression tests. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
