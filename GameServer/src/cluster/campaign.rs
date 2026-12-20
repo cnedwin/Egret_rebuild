@@ -15,6 +15,7 @@ async fn hub(url: &str, node: &str) -> Result<Hub> {
         rules,
         database: Some(Cluster::connect(url, node).await?),
         recordings: None,
+        turn_tables: None,
         actors: Mutex::default(),
     })
 }

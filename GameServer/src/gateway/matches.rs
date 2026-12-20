@@ -289,6 +289,9 @@ pub(super) async fn open(State(app): State<Shared>, request: Request) -> Reply {
     }
     let host = app.layout.ok_or(BAD)?;
     let requested = room.map(|r| r.validate(host)).transpose()?;
+    if app.hub.turn_tables.is_some() && requested.is_some_and(|r| r != host) {
+        return Err(BAD);
+    }
     let creation = Creation {
         request: request_id,
         previous: previous_generation,
@@ -336,6 +339,11 @@ pub(super) async fn grant(State(app): State<Shared>, request: Request) -> Reply 
         return Err(CONFLICT);
     }
     app.admit_room(&id).await?;
+    if app.hub.turn_tables.is_some() && seat == "spectator" {
+        // Spectator streams must not consume the handover allowance.
+        // The operator can still relay an authorized public projection.
+        return Err(BAD);
+    }
     let mut reply = slot
         .credentials(&app)
         .grant(&id, &seat, now_seconds())

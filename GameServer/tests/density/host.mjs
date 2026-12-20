@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { binary } from '../support.mjs';
 
-export const config = { playerCount: 4, minPlayers: 4, teamCount: 0, fullRounds: true, turnLimit: 32, lampMs: 8000 };
+export const config = { turnScheduleV1: 'events', playerCount: 4, minPlayers: 4, teamCount: 0, fullRounds: true, turnLimit: 32, lampMs: 8000 };
 
 export async function prepare() {
   const root = await mkdtemp(join(tmpdir(), 'egs-density-'));
@@ -63,16 +63,26 @@ export async function launch({ root, rulesHash }, { workers = 0, timings = true,
     const { port } = JSON.parse(line);
     assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
     const url = 'http://127.0.0.1:' + port;
+    async function now() {
+      const response = await fetch(url + '/v1/admin/timings', {
+        method: 'POST', headers: { authorization: 'Bearer ' + admin },
+        body: JSON.stringify({ after: Number.MAX_SAFE_INTEGER }), signal: AbortSignal.timeout(5000)
+      });
+      assert.equal(response.status, 200);
+      const { nowUs } = await response.json();
+      assert.ok(Number.isSafeInteger(nowUs));
+      return nowUs;
+    }
     async function capacity() {
       const r = await fetch(url + '/v1/admin/capacity', { headers: { authorization: 'Bearer ' + admin },
         signal: AbortSignal.timeout(5000) });
       assert.equal(r.status, 200);
-      const { activeRooms, connections, ruleWorkers, ruleProcesses, ruleFailures, queuedMessages,
+      const { activeRooms, connections, ruleWorkers, ruleProcesses, ruleFailures, queuedMessages, turnTables, ruleCalls,
         rulesBusy, rulesQueued, roomLimit, connectionLimit, rejected } = await r.json();
-      return { activeRooms, connections, ruleWorkers, ruleProcesses, ruleFailures, queuedMessages,
+      return { activeRooms, connections, ruleWorkers, ruleProcesses, ruleFailures, queuedMessages, turnTables, ruleCalls,
         rulesBusy, rulesQueued, roomLimit, connectionLimit, rejected };
     }
-    return { url, admin, capacity, stop, pid: child.pid };
+    return { url, admin, now, capacity, stop, pid: child.pid };
   } catch (e) {
     await stop().catch(() => {});
     throw e;

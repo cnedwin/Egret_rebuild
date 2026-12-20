@@ -69,6 +69,12 @@ pub struct Listen {
     /// Limit shared processes for bundled pure rules. Zero isolates every room.
     #[arg(long)]
     rule_workers: Option<usize>,
+    /// Event-only four-seat managed tables with an explicitly pinned stateless rule pool.
+    #[arg(long)]
+    turn_tables: Option<usize>,
+    /// Planning budget for turn table admission, in MiB. Not an OS memory limit.
+    #[arg(long)]
+    turn_memory_mib: Option<usize>,
     /// Collect bounded, node-local operator measurements for Quest.
     #[arg(long)]
     match_timings: bool,
@@ -773,8 +779,18 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     } else {
         rules.configure_workers(args.rule_workers)?
     };
+    let tables = room::turn_tables::TurnTables::configure(args.turn_tables, args.turn_memory_mib)?;
+    if tables.is_some() {
+        ensure!(
+            args.stateless_rules_sha256.is_some()
+                && rule_workers > 0
+                && settings.game == "quest"
+                && layout.is_some_and(|l| l.player_count == 4 && l.min_players == 4),
+            "--turn-tables requires a pinned standalone Quest pool with four required seats"
+        );
+    }
     let mut worker = rules.spawn()?;
-    worker
+    let first = worker
         .step(
             &settings,
             None,
@@ -784,6 +800,14 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         )
         .await?
         .map_err(|code| anyhow::anyhow!("Invalid game: {code}"))?;
+    if tables.is_some() {
+        ensure!(
+            settings.turn_action_v1.is_none()
+                && settings.config["turnScheduleV1"] == "events"
+                && first.state["refereeV1"].is_object(),
+            "--turn-tables requires turnScheduleV1=events and a refereeV1 rule without turnActionV1"
+        );
+    }
     drop(worker);
     let secret = match std::env::var("EGS_SECRET") {
         Ok(v) => v,
@@ -836,8 +860,14 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let address = listener.local_addr()?;
     let port = address.port();
     let assets = crate::project::assets(root)?;
+    let bot = crate::model::BotAdapter::from_env()?;
+    ensure!(
+        tables.is_none() || bot.is_none(),
+        "--turn-tables uses the external referee for decisions"
+    );
     let hub = Arc::new(Hub {
-        bot: crate::model::BotAdapter::from_env()?,
+        turn_tables: tables,
+        bot,
         settings,
         rules,
         database,
@@ -867,7 +897,9 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         admin,
         node: args.node_id,
         peers,
-        capacity: Arc::new(Semaphore::new(capacity::SOCKET_LIMIT)),
+        capacity: Arc::new(Semaphore::new(
+            tables.map_or(capacity::SOCKET_LIMIT, |p| p.sockets()),
+        )),
         waiting: capacity::Waiting::new(capacity::WAITING_LIMIT),
         rejected: Default::default(),
         discovery: args.discover.then(discovery::Directory::default),

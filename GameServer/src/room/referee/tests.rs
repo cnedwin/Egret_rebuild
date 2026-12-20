@@ -24,6 +24,7 @@ fn hub(source: Option<&str>) -> Result<Hub> {
         rules,
         database: None,
         recordings: None,
+        turn_tables: None,
         actors: Mutex::default(),
     })
 }
