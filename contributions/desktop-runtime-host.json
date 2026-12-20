@@ -268,6 +268,10 @@
     {
       "path": "verification/devices/desktop-host-world3d-windows-20261221.json",
       "originRole": "First-party record of World3D on the desktop host on Windows: five Wing 3D templates offscreen on D3D12 and Vulkan against the Metal numbers, window play with keyboard input, the GL tier refusal, minimizing, the integrated GPU cost of the PC shadow, reflection and filtering boosts, and a local GL experiment; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-start-failure-windows-20261221.json",
+      "originRole": "First-party record on Windows of the start failure explanation, dialog and --no-dialog for a 3D game on the GL tier, and of the desktop host window opening at the game size, with the white area seen before the first D3D12 frame; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

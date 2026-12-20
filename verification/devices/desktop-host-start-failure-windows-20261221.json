@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T19:48:41.275Z",
+  "sourceBaseline": "94199b850327d06b21c82f2d35c7c35204d49ef2",
+  "scope": "The start failure message and dialog for a 3D game on the GL tier, and the window opening at the size of the game, in the desktop host on a Windows development machine. Dialog text was read from the dialog window and its OK button pressed by a script; screen captures were inspected by the agent and are not kept in the repository.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "3259b6148112693e475b2ab7cebed00dd66470f84ced958cdf5c2ebd0af7c342"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+    "displayScale": 1.5,
+    "angle": "libEGL and libGLESv2 from a Chromium 145 build (ANGLE 2.1.26821) through --library-dir"
+  },
+  "unitTests": {
+    "command": "cargo test --release --bin egret-desktop",
+    "result": "16 passed, 0 failed"
+  },
+  "startFailure": {
+    "template": "echoes-beneath-ice, exported as in the World3D record",
+    "expectedOpening": "This game draws 3D scenes with World3D, which needs Direct3D 12 or Vulkan (Metal on macOS). The graphics back end in use cannot draw them; on the GL compatibility tier only 2D games run. Updating the graphics driver may make Direct3D 12 or Vulkan available.",
+    "windowWithDialog": {
+      "flags": "--backend gl --library-dir <ANGLE> --frames 300 --report",
+      "dialogAfterMs": 1210,
+      "dialogTitle": "Egret",
+      "dialogClass": "#32770",
+      "button": "OK (shown in the system language)",
+      "textStartsWithExplanation": true,
+      "textAfterExplanation": "the NotSupportedError line with the 27 missing capabilities and the script stack",
+      "gameWindowShown": false,
+      "exitCodeAfterOk": 1,
+      "reportMode": "window",
+      "reportFailureStartsWithExplanation": true,
+      "framesDrawn": 0
+    },
+    "windowNoDialog": {
+      "flags": "as above with --no-dialog",
+      "dialogShown": false,
+      "exitCode": 1,
+      "elapsedMs": 1096,
+      "reportFailureStartsWithExplanation": true
+    },
+    "headless": {
+      "flags": "--backend gl --library-dir <ANGLE> --headless --fixed-step --unpaced --frames 300 --report",
+      "exitCode": 1,
+      "reportMode": "headless",
+      "reportFailureStartsWithExplanation": true
+    },
+    "standardError": "carries the same explanation first",
+    "notes": [
+      "The explanation is in English only; the dialog button follows the system language.",
+      "The dialog still carries the capability list and the script stack after the explanation."
+    ]
+  },
+  "windowOpening": {
+    "method": "A script found the host window by process and sampled its visibility and client size every 10 ms, and captured the client area at fixed times after it became visible.",
+    "runs": [
+      {
+        "template": "fogharbor-lamplighter",
+        "backend": "dx12",
+        "repeats": 3
+      },
+      {
+        "template": "kitewake",
+        "backend": "dx12",
+        "repeats": 3
+      },
+      {
+        "template": "fogharbor-lamplighter",
+        "backend": "vulkan",
+        "repeats": 1
+      },
+      {
+        "template": "kitewake",
+        "backend": "vulkan",
+        "repeats": 1
+      }
+    ],
+    "result": "In every run the window is created hidden at 1440x960, takes 1440x810 while hidden and becomes visible at 1440x810 about 1.1 to 1.3 s after launch. It never shows at another size, and none of the 48 captures failed.",
+    "firstFrame": {
+      "kitewake-dx12": {
+        "publishedMs": 1027,
+        "firstFrameMs": 1354,
+        "publishToFirstFrameMs": 326
+      },
+      "kitewake-vulkan": {
+        "publishedMs": 845,
+        "firstFrameMs": 892,
+        "publishToFirstFrameMs": 48
+      },
+      "fogharbor-lamplighter-dx12": {
+        "publishedMs": 950,
+        "firstFrameMs": 967,
+        "publishToFirstFrameMs": 17
+      },
+      "fogharbor-lamplighter-vulkan": {
+        "publishedMs": 863,
+        "firstFrameMs": 874,
+        "publishToFirstFrameMs": 11
+      }
+    },
+    "whiteBeforeFirstFrame": "kitewake on D3D12 shows a white client area from about 100 ms to at least 300 ms after the window appears (94 to 100 % white pixels in the captures at 100, 200 and 300 ms; the picture is there at 450 ms): the window is shown when the game publishes its size, and the first D3D12 frame follows 326 ms later while its pipelines are built. On Vulkan (first frame 48 ms after publish) and for fogharbor-lamplighter (11 to 17 ms) no white capture was seen. The captures at 0 and 50 ms show the system opening animation."
+  },
+  "notVerified": [
+    "A person watching the window open",
+    "The dialog under other languages and display scales",
+    "Other GPUs and drivers"
+  ]
+}
