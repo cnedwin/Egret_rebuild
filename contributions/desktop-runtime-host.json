@@ -198,6 +198,10 @@
       "originRole": "First-party record of keyboard and mouse input of Wing games in desktop host windows on Windows across D3D12, Vulkan and GL, including focus loss and the offscreen key check, with gamepads marked unverified; AI-assisted; Apache-2.0."
     },
     {
+      "path": "verification/devices/desktop-host-audio-windows-20261221.json",
+      "originRole": "First-party record of desktop host sound on Windows: unit tests, offscreen mixes against the Mac digests, verify sound checks on three back ends and window output through WASAPI, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/post.rs",
       "originRole": "Independently authored first-party post chain of the desktop host: the half-float stage, the thresholded glow pyramid with a surround-raised threshold, the graded sRGB output and its look fields; AI-assisted; Apache-2.0."
     },

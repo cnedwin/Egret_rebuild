@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T17:50:53.417Z",
+  "sourceBaseline": "d340e6c4aeb4ca68f63f9b445daef93a26699faa",
+  "scope": "Sound of Wing games in the desktop host on a Windows development machine: the host unit tests, an offscreen mix of fogharbor-lamplighter, the sound checks of verify.mjs on D3D12, Vulkan and GL through ANGLE, and window runs on the default output device through WASAPI. Nobody listened to the output.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset; cpal 0.18.2, lewton 0.10.2, nanomp3 0.2.0 and their dependencies fetched by the lockfile",
+    "executableSha256": "fbce8b38987d34022c3cfeecc7bd6c26c94653593b1f2bcbd4fe64986f7fc079"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "outputDevice": "the default output device; its name is not recorded"
+  },
+  "unitTests": {
+    "command": "cargo test --release --bin egret-desktop",
+    "result": "15 passed, 0 failed"
+  },
+  "offscreenMix": {
+    "flags": "fogharbor-lamplighter, --backend dx12 --headless --fixed-step --unpaced --frames 300 --key 30:down:ArrowRight --key 90:up:ArrowRight --audio-out",
+    "audio": {
+      "output": "capture",
+      "error": null,
+      "rate": 48000,
+      "formats": [
+        "wav",
+        "ogg",
+        "mp3"
+      ],
+      "played": 13,
+      "refused": 0,
+      "loaded": {
+        "wav": 2,
+        "vorbis": 2,
+        "mp3": 0
+      },
+      "cached": 9,
+      "failed": 0,
+      "lastFailure": null,
+      "decodeMs": 126.92,
+      "mixedFrames": 240000,
+      "audibleFrames": 240000,
+      "voices": 1,
+      "cacheBytes": 16253172,
+      "device": null,
+      "capture": {
+        "frames": 240000,
+        "audibleFrames": 240000,
+        "peak": [
+          31910,
+          31926
+        ],
+        "truncated": false
+      }
+    },
+    "wavBytes": 960044,
+    "wavSha256": "462f641791502b2c18c34747657476866a62caed001c9b3c848fa9d44acf1062",
+    "repeatIdentical": true,
+    "againstMac": "played 13, loaded wav 2 / vorbis 2 / mp3 0, failed 0, audibleFrames 240000 and peak [31910, 31926] match the Mac record; the WAV sha256 differs from the Mac one (835249c2...), so some samples differ; no Mac WAV was available here to count them"
+  },
+  "verify": {
+    "command": "verify.mjs --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633 --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0",
+    "checks": {
+      "dx12": {
+        "inputChanged": true,
+        "saveWritten": true,
+        "reloadRestored": true,
+        "soundHeard": true,
+        "keysChanged": true,
+        "padChanged": true,
+        "padMatchesKeys": true
+      },
+      "vulkan": {
+        "inputChanged": true,
+        "saveWritten": true,
+        "reloadRestored": true,
+        "soundHeard": true,
+        "keysChanged": true,
+        "padChanged": true,
+        "padMatchesKeys": true
+      },
+      "gl": {
+        "inputChanged": true,
+        "saveWritten": true,
+        "reloadRestored": true,
+        "soundHeard": true,
+        "keysChanged": true,
+        "padChanged": true,
+        "padMatchesKeys": true
+      }
+    },
+    "soundMix": {
+      "sha256": "187cffff24393aab18d1a846ee922d0d1fb18767afcb84e9afb27d1c9c4696c4",
+      "bytes": 640044,
+      "sameOnEveryBackend": true
+    },
+    "againstMac": "the tidelight mix sha256 187cffff... is identical to the Mac one"
+  },
+  "window": {
+    "plain": {
+      "flags": "fogharbor-lamplighter, D3D12, 600 frames, no keys",
+      "frames": 600,
+      "failure": null,
+      "audio": {
+        "output": "device",
+        "error": null,
+        "rate": 48000,
+        "formats": [
+          "wav",
+          "ogg",
+          "mp3"
+        ],
+        "played": 1,
+        "refused": 0,
+        "loaded": {
+          "wav": 0,
+          "vorbis": 1,
+          "mp3": 0
+        },
+        "cached": 0,
+        "failed": 0,
+        "lastFailure": null,
+        "decodeMs": 74.61,
+        "mixedFrames": 497664,
+        "audibleFrames": 483328,
+        "voices": 1,
+        "cacheBytes": 8777144,
+        "capture": null,
+        "device": {
+          "rate": 48000,
+          "channels": 2,
+          "format": "f32",
+          "frames": 497376,
+          "opened": 1
+        }
+      },
+      "intervalMs": {
+        "p50": 16.65,
+        "p99": 17.26,
+        "max": 28.62
+      }
+    },
+    "minimized": {
+      "flags": "the same, with the window minimized for 4 s from about 3.3 s (IsIconic true throughout)",
+      "frames": 600,
+      "failure": null,
+      "audio": {
+        "output": "device",
+        "error": null,
+        "rate": 48000,
+        "formats": [
+          "wav",
+          "ogg",
+          "mp3"
+        ],
+        "played": 1,
+        "refused": 0,
+        "loaded": {
+          "wav": 0,
+          "vorbis": 1,
+          "mp3": 0
+        },
+        "cached": 0,
+        "failed": 0,
+        "lastFailure": null,
+        "decodeMs": 76.221,
+        "mixedFrames": 497664,
+        "audibleFrames": 483328,
+        "voices": 1,
+        "cacheBytes": 8777144,
+        "capture": null,
+        "device": {
+          "rate": 48000,
+          "channels": 2,
+          "format": "f32",
+          "frames": 496896,
+          "opened": 1
+        }
+      },
+      "intervalMs": {
+        "p50": 16.64,
+        "p99": 17.33,
+        "max": 23.9
+      },
+      "observed": "The game was not paused while minimized: it kept drawing at a 16.7 ms median, mixedFrames and audibleFrames equal those of the plain run, and the run took as long as the plain one."
+    }
+  },
+  "notVerified": [
+    "Listening: nobody listened to the title music or the click sounds.",
+    "Pausing while minimized does not happen on this machine."
+  ],
+  "notes": [
+    "These are measurements on one development machine, not targets."
+  ]
+}
