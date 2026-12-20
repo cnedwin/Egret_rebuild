@@ -216,6 +216,22 @@
     {
       "path": "verification/devices/desktop-host-window-colour-20261221.json",
       "originRole": "First-party record of desktop host window colours: a Windows window capture compared with the host's frame, the linear GL swapchain with shader encoding, the keyboard key value and the Mac checks, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/gamepads.mjs",
+      "originRole": "First-party desktop scene bridge that answers navigator.getGamepads() with the pads the host reads, bounded and in the web Gamepad API shape; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/gamepads.test.mjs",
+      "originRole": "First-party tests of the desktop gamepad bridge: the web Gamepad API shape, bounded values, refused entries and an existing reader left in place; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/pads.rs",
+      "originRole": "First-party desktop host gamepad reader over gilrs in the standard web layout, its JSON for the scene and scripted pad steps for headless runs; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-keys-pads-20261221.json",
+      "originRole": "First-party record of keys, clicks and scripted gamepads in Wing template games on the desktop host on the development Mac: hints, frame hashes, verify checks and a gilrs window run, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

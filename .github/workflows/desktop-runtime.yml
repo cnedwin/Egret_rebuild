@@ -42,11 +42,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
-      - name: Install the Mesa software drivers and CJK fonts
+      - name: Install the Mesa software drivers, CJK fonts and the udev headers gilrs builds against
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y mesa-vulkan-drivers libegl1 libegl-mesa0 libgl1-mesa-dri fonts-noto-cjk
+          sudo apt-get install --no-install-recommends -y mesa-vulkan-drivers libegl1 libegl-mesa0 libgl1-mesa-dri fonts-noto-cjk \
+            libudev-dev pkg-config
       - name: Build the JS workspace, the bundler and Wing's dependencies
         run: |
           npm install --global pnpm@11.25.0 --ignore-scripts
@@ -55,6 +56,8 @@ jobs:
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
+      - name: Test the gamepads the desktop scene gives Play
+        run: node --test runtime-sdk/desktop/gamepads.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
@@ -66,7 +69,7 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
-      - name: Verify pixels, a Wing template, touches, saves and timing
+      - name: Verify pixels, a Wing template, touches, keys, a pad, saves and timing
         run: |
           angle=()
           if [ "$RUNNER_OS" = Windows ]; then
@@ -96,6 +99,7 @@ jobs:
           node runtime-sdk/desktop/verify.mjs --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
             --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/desktop-verify" \
             --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633 \
+            --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0 \
             "${angle[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

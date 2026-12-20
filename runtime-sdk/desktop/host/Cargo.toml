@@ -24,6 +24,8 @@ fontdb = "=0.23.0"
 swash = "=0.2.11"
 libc = "0.2"
 unicode-segmentation = "1.14"
+# Gamepads on all three systems, in place of the browser Gamepad API.
+gilrs = "=0.11.2"
 
 [target.'cfg(windows)'.dependencies]
 # Already built for wgpu's Vulkan and Direct3D 12 back ends with these

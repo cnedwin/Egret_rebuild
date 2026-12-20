@@ -21,7 +21,8 @@ import {wingVectors} from './wing-vector.mjs';
 
 // A single logical surface. Client coordinates have already been projected into
 // the design by the native player, including the platform's safe-area fit.
-function inputSurface(width, height, ports) {
+// A host's pointer is a finger unless it says the player has a mouse.
+function inputSurface(width, height, ports, pointer = 'touch') {
   const listeners = new Map(), contacts = new Map();
   let primary;
   function removeEventListener(type, callback) {
@@ -40,6 +41,7 @@ function inputSurface(width, height, ports) {
       else callback.handleEvent(event);
     }
     ports.events?.emit(type,event);
+    return event;
   }
   const surface = {
     width, height, clientWidth:width, clientHeight:height,
@@ -54,7 +56,7 @@ function inputSurface(width, height, ports) {
     },
     removeEventListener
   };
-  function input({type,id,x,y,pointerType='touch',buttons,timestamp}) {
+  function input({type,id,x,y,pointerType=pointer,buttons,timestamp}) {
     if (!Number.isSafeInteger(id) || id < 1 || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const prior = contacts.get(id);
     if (type === 'down') {
@@ -70,8 +72,19 @@ function inputSurface(width, height, ports) {
       timeStamp:timestamp ?? performance.now()
     });
   }
+  // A key as the DOM gives it, to the listeners of the surface: Play's
+  // keyboard and the game's own. True when a listener prevented its default.
+  function key(type, sample) {
+    if ((type !== 'down' && type !== 'up') || sample === null || typeof sample !== 'object') return false;
+    const {code, key, repeat = false, shiftKey = false, altKey = false, ctrlKey = false, metaKey = false} = sample;
+    if (typeof code !== 'string' || typeof key !== 'string' || !code || !key) return false;
+    return emit(type === 'down' ? 'keydown' : 'keyup', {
+      code, key, repeat:repeat === true, shiftKey:shiftKey === true, altKey:altKey === true,
+      ctrlKey:ctrlKey === true, metaKey:metaKey === true, location:0, isComposing:false, timeStamp:performance.now()
+    }).defaultPrevented;
+  }
   return {
-    surface, input,
+    surface, input, key,
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
       emit('blur');
@@ -125,7 +138,10 @@ function framePump(services, ports) {
 async function run(host, services, {width,height,mode,assets,start}, world) {
   const spatial = mode === '3d';
   const hostPorts = {host};
-  const {surface,input,pause,resume,dispose} = inputSurface(width,height,hostPorts);
+  // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
+  // mouse's, and hints start in the keyboard's words.
+  const desk = host.keyboardAndMouse === true;
+  const {surface,input,key,pause,resume,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
   const media = wingAssets(services, assets, spatial);
   const pump = framePump(services,hostPorts);
@@ -158,7 +174,7 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
     return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : density)},{
       game, surface, events:surface, storage:services.storage,
-      createLoop:pump.createLoop, mixer:hostPorts.audio,
+      createLoop:pump.createLoop, mixer:hostPorts.audio, ...(desk && {pointer:'fine'}),
       measureTextInk(lines,{family,size,weight,italic}) {
         const runs = lines.map(text=>({text,fontFamily:family,size:size*density,weight,italic}));
         return services.raster.measureTextInk(runs).map(m=>({
@@ -215,7 +231,7 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     await start({play,play3d,play3dAttached,services,egret,hostPorts});
     if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
     return {
-      input, pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
+      input, ...(desk && {key}), pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);

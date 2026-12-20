@@ -13,6 +13,7 @@
 | 脚本引擎 | [`v8`](https://crates.io/crates/v8/158.1.0) 158.1.0，V8 15.8.62.23 | 与 Android 播放器同属 V8 15.8 系列。默认把新生代上限设为 4 MiB，见[内存](#内存)。 |
 | 图形 | [`wgpu`](https://crates.io/crates/wgpu/31.0.1) 31.0.1 | 一套 Rust 渲染器覆盖 D3D12、Vulkan、Metal 和 GL，只用 Cargo 构建。WGSL 着色器逐一移植自 iOS Metal 项目着色器。 |
 | 窗口与输入 | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | 三个系统上的窗口、鼠标、键盘、焦点和遮挡事件。 |
+| 手柄 | [`gilrs`](https://crates.io/crates/gilrs/0.11.2) 0.11.2 | Windows 上用 Windows.Gaming.Input，macOS 上用 IOKit，Linux 上用经 udev 找到的 evdev 设备；场景用读到的手柄响应 `navigator.getGamepads()`。见[键盘、鼠标和手柄](#键盘鼠标和手柄)。 |
 | 文字 | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 与 `swash` | 字形塑形、在已安装系统字体中回退，以及用于填充和描边的字形轮廓。 |
 | 帧数据包与存档 | `runtime-sdk/native` 的 `desktop` 特性 | iOS 和鸿蒙宿主已在使用的解码器、纹理页存储和存档存储。 |
 | 场景脚本 | `entry.mjs` 与 `scene.mjs` | 共用的便携场景；文字使用与 iOS 相同的有界 JSON 文字段描述。 |
@@ -25,7 +26,7 @@
 
 GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 目录里构建的 Windows 版不走 WGL，而是经 ANGLE 转到 Direct3D 11：该目录的 `.cargo/config.toml` 设置了 `cfg(windows_angle)`，wgpu 在编译时读取它。这样构建的程序需要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放在可执行文件旁边，或放在用 `--library-dir` 指定的目录里；缺了它们只有 GL 这一次尝试失败，运行报告会写明原因。在 Windows 测试机上，这条路画出的全部像素用例、参考场景和《潮光显影》都与 D3D12 逐像素相同，而且跑在独立显卡上。因此 2026-12-20 定下用它作为没有 D3D12 和 Vulkan 的 Windows 机器的兼容档，取代设计方案里"经 ANGLE 的 OpenGL ES 3.0 配合现有 Rust GLES 渲染器"的做法；现有 GLES 渲染器继续只服务 Android 和鸿蒙。
 
-在窗口中，一次呈现绘制把完成的帧复制到交换链。D3D12、Vulkan 和 Metal 上交换链是 sRGB 格式，由硬件在写入时编码；GL 后端上交换链是普通的 8 位格式，由呈现着色器做 sRGB 编码。wgpu 用一次 blit 把 GL 交换链复制到窗口，并为此关闭 sRGB 转换；在 OpenGL ES 下（因而经 ANGLE 时也是如此），这只会停止写入时的编码，sRGB 来源在读取时仍被解码，窗口显示的就是线性值。2026-12-21，Windows 开发机上一张窗口截图与宿主自己的画面去掉编码后相符，平均相差 3.4 级，而与原画面相差 55.7 级：暗部几乎变黑，金色变成橙色。截图没有记下是哪个后端画的，是在那台机器运行 GL 窗口期间截取的。`--swapchain srgb` 或 `linear` 只对本次运行指定交换链，运行报告的 `swapchain` 给出它的格式，以及由 `surface`（交换链）还是 `shader`（着色器）编码。像素用例、`--screenshot` 和浏览器对比读取的都是宿主自己的纹理，只有屏幕截图能看出窗口实际显示的颜色。记录见 [`desktop-host-window-colour-20261221.json`](../../verification/devices/desktop-host-window-colour-20261221.json)。
+在窗口中，一次呈现绘制把完成的帧复制到交换链。D3D12、Vulkan 和 Metal 上交换链是 sRGB 格式，由硬件在写入时编码；GL 后端上交换链是普通的 8 位格式，由呈现着色器做 sRGB 编码。wgpu 用一次 blit 把 GL 交换链复制到窗口，并为此关闭 sRGB 转换；在 OpenGL ES 下（因而经 ANGLE 时也是如此），这只会停止写入时的编码，sRGB 来源在读取时仍被解码，窗口显示的就是线性值。2026-12-21，Windows 开发机上一张窗口截图与宿主自己的画面去掉编码后相符，平均相差 3.4 级，而与原画面相差 55.7 级：暗部几乎变黑，金色变成橙色。截图没有记下是哪个后端画的，是在那台机器运行 GL 窗口期间截取的。`--swapchain srgb` 或 `linear` 只对本次运行指定交换链，运行报告的 `swapchain` 给出它的格式，以及由 `surface`（交换链）还是 `shader`（着色器）编码。像素用例、`--screenshot` 和浏览器对比读取的都是宿主自己的纹理，只有屏幕截图能看出窗口实际显示的颜色。记录见 [`desktop-host-window-colour-20261221.json`](../../verification/devices/desktop-host-window-colour-20261221.json)。随后在那台机器上，由感知 DPI 的进程截取 1440×810 窗口中的《雾港借火人》标题画面，与宿主自己的画面相比，D3D12、Vulkan 和 GL 在两块显卡上的平均差都不超过 0.2 级；GL 加 `--swapchain srgb` 重现了原来的问题，相差 56 级。记录见 [`desktop-host-window-colour-windows-20261221.json`](../../verification/devices/desktop-host-window-colour-windows-20261221.json)。
 
 Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁边或用 `--library-dir` 指定的目录里有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。
 
@@ -73,6 +74,8 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--library-dir <目录>` | 仅 Windows：在这个目录里也查找 ANGLE 和 DXC。可重复；从不搜索 PATH。 |
 | `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，`Date` 从固定纪元起算，`Math.random()` 使用固定种子，相同输入得到逐字节相同的画面。 |
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
+| `--key FRAME:down\|up:CODE` | 仅离屏模式：在指定帧发送一个按键，按 DOM 的 `code` 命名，例如 `ArrowRight`、`Enter` 或 `KeyD`。可重复。 |
+| `--pad FRAME:CONTROL=VALUE` | 仅离屏模式：在指定帧设置脚本手柄（标准布局）的一个控件：按钮（`a`、`b`、`x`、`y`、`l1`、`r1`、`l2`、`r2`、`select`、`start`、`l3`、`r3`、`up`、`down`、`left`、`right`、`home`）取 0 到 1，摇杆轴（`lx`、`ly`、`rx`、`ry`）取 −1 到 1。可重复。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
 | `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录（Windows 上为 `%APPDATA%\Egret\<场景>\saves`）。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
@@ -155,15 +158,26 @@ Windows 开发机配有 Intel Core Ultra 9 275HX、NVIDIA GeForce RTX 5090 Lapto
 
 下一轮在 b72dbd24a 上查清了这两项。《潮光显影》第 200 帧在两块显卡上各跑四次，输入摘要都是 `0cfb08fd750996f9`（46,804,344 字节），说明渲染器每次收到的上传和数据包都相同；Intel 显卡仍画出两到三种画面，相差 1 到 26 个像素、每个差一级，位置每次不同，RTX 只画出一种。差异来自 Intel 显卡或其驱动。八次 GL 窗口运行没有超过 100 毫秒的帧，卡顿记录为空。没有一个窗口退回超采样：Intel 显卡在 `--scale 2` 下绘制《雾港借火人》4352×2448 的舞台，帧间隔 p50 / p99 仍为 16.6 / 19.1 毫秒；它仅有的卡顿是启动后的头一次呈现，每次 430 到 440 毫秒。这一轮还发现，在窗口里按任何键都会让游戏结束：宿主的键盘样本缺少键盘输入必需的 `key` 字段。现在宿主会传入 DOM 的 key 值，即按键输入的文字，或 `Enter`、`ArrowLeft` 这样的键名。记录见 [`desktop-host-auto-supersample-windows-20261221.json`](../../verification/devices/desktop-host-auto-supersample-windows-20261221.json)。
 
+## 键盘、鼠标和手柄
+
+PC 玩家用键盘和鼠标，桌面场景会把这一点告诉 Wing 会话。会话于是把指针事件报为 `mouse` 而不是 `touch`，Play 的操作提示也一开始就用键盘的说法：`fogharbor-lamplighter` 第一波显示用 WASD 和方向键走位，手机上则显示拖动左半屏。宿主把每个按键按 DOM 的写法（`code`、`key`、`repeat` 和四个修饰键）发给 Play 监听的界面。原生视图和键盘焦点目标先收到按键；自带按键处理的游戏收到它们没有接收的按键，以及所有抬起。窗口失去焦点或被遮挡时，按住的键会被松开；重新获得焦点时 winit 补发的按下会被忽略。在这次修改之前，宿主只把按键交给原生视图，所以没有一个按键能到达 Wing 模板游戏。
+
+手柄由 gilrs 读取。宿主最多读取八个手柄，按网页 Gamepad API 的标准布局（17 个按钮、四个轴，y 轴向下）交给场景，场景用它们响应 `navigator.getGamepads()`。没有已知映射的手柄以空的 `mapping` 传入，Play 不会使用它。手柄状态改变时宿主才发送；窗口没有焦点时发送静止状态。gilrs 无法打开时，游戏照常运行，只是没有手柄，运行报告会给出原因。
+
+`--key` 和 `--pad` 在离屏运行中用脚本发送按键和手柄。运行报告统计发送的按键和被监听者接收的按键（`keys`），并给出手柄的读取方式、错误、同时出现的最多手柄数和发送次数（`gamepads`）。
+
+2026-12-21 在开发用 Mac 上：在《雾港借火人》标题画面按住右方向键会开始第一波。按 Enter、按脚本手柄的 A 键、用鼠标点击“出航”也都会开始；提示用按键的说法，按手柄 A 键之后则改为摇杆和十字键的说法。按住 D 键 60 帧和把左摇杆向右推 60 帧，借火人移动得一样，画面逐字节相同。在《潮光显影》中，Enter 和手柄 A 键画出的画面与点击焦点按钮相同。Mac 上的窗口打开 gilrs 没有出错。目前还没有在任何系统上用实体手柄试过。记录见 [`desktop-host-keys-pads-20261221.json`](../../verification/devices/desktop-host-keys-pads-20261221.json)。
+
 ## 验证
 
-`check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入，以及一次按节奏运行以测量耗时和内存。它的 `summary.json` 不含本机路径。
+`check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入、注入按键、脚本手柄，以及一次按节奏运行以测量耗时和内存。同时给出 `--key` 和 `--pad` 时，在游戏里作用相同的按键和手柄操作（例如焦点按钮上的 Enter 和手柄 A 键）必须画出相同的画面。它的 `summary.json` 不含本机路径。
 
 运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 和 `--dxc-dir <目录>` 分别指定存放 ANGLE 两个库和 DXC 的目录；Windows 版宿主通过 `--library-dir` 收到它们，汇总记录每个库的大小和 SHA-256。`--dx12-compiler` 和 `--power` 把编译器和 GPU 的选择传给宿主。
 
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
-  --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
+  --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633 \
+  --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0
 ```
 
 先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
@@ -252,7 +266,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 依赖
 
-宿主有 13 个直接依赖和 330 个传递依赖，全平台解析共 343 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `822250d176c12b5c62538960e7db9396a09f7426280ffce03049b10ca2f983f7`。
+宿主有 14 个直接依赖和 339 个传递依赖，全平台解析共 353 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `c20afbd19953e082e9b9a1e4418f2606c0b92f27f01301a77bb62387572cef85`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -262,6 +276,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | cosmic-text | 0.19.0 | MIT OR Apache-2.0 | [pop-os/cosmic-text](https://github.com/pop-os/cosmic-text) |
 | fontdb | 0.23.0 | MIT | [RazrFalcon/fontdb](https://github.com/RazrFalcon/fontdb) |
 | swash | 0.2.11 | Apache-2.0 OR MIT | [dfrg/swash](https://github.com/dfrg/swash) |
+| gilrs | 0.11.2 | Apache-2.0/MIT | [gilrs-project/gilrs](https://gitlab.com/gilrs-project/gilrs) |
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | [unicode-rs/unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) |
 | png | 0.18.1 | MIT OR Apache-2.0 | [image-rs/image-png](https://github.com/image-rs/image-png) |
 | zune-jpeg | 0.5.17 | MIT OR Apache-2.0 OR Zlib | [etemesi254/zune-image](https://github.com/etemesi254/zune-image) |
@@ -270,14 +285,14 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
 | windows | 0.62.2，仅 Windows，原本已经经 wgpu 引入 | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 157 个、`MIT` 66 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 18 个、`MIT/Apache-2.0` 15 个、`Apache-2.0` 12 个、`Zlib OR Apache-2.0 OR MIT` 8 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`BSD-3-Clause` 3 个、`Zlib` 3 个，另有 13 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 157 个、`MIT` 68 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 19 个、`MIT/Apache-2.0` 16 个、`Apache-2.0` 12 个、`Zlib OR Apache-2.0 OR MIT` 9 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`BSD-3-Clause` 3 个、`Apache-2.0/MIT` 3 个、`Zlib` 3 个、`ISC` 3 个，另有 12 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
 
 ## 尚未完成
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
 - PC 画质档的其余部分：World3D 最高设置及多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
 - 检查 Windows 兼容档（wgpu GL 经 ANGLE）在 World3D 下的表现，以及在显卡只有 Direct3D 11 驱动的机器上的表现。
-- 用屏幕截图检查 Windows 各后端窗口的颜色，并在窗口里实际按键，验证 2026-12-21 的两处修改。
+- 按键到达 Wing 游戏之后，在 Windows 的窗口里实际按键和点击；在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
-- 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、游戏手柄、Steam 服务和打包。
+- 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、Steam 服务和打包。

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Verify the desktop host on this machine, one graphics back end at a time:
 // the shared 2D pixel corpora, the reference scene and, optionally, a Wing
-// template game (fresh start, injected touches, save and reload, then a paced
-// run for timing and memory). Everything lands in one new directory with a
+// template game (fresh start, injected touches, save and reload, injected keys
+// and a scripted pad, then a paced run for timing and memory). Everything lands in one new directory with a
 // summary.json that names no local paths.
 //
 //   node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
 //     [--backends dx12,vulkan,gl] [--allow-software] [--frames 600] [--window]
 //     [--dx12-compiler auto|dxc|fxc] [--angle-dir <dir with libEGL and libGLESv2>] [--dxc-dir <dir with dxcompiler.dll>]
 //     [--power high|low]
-//     [--wing-game <id> [--wing <Wing dir>] [--tap FRAME:X:Y ...]]
+//     [--wing-game <id> [--wing <Wing dir>] [--tap FRAME:X:Y ...] [--key FRAME:down|up:CODE ...]
+//      [--pad FRAME:CONTROL=VALUE ...]]
+//
+// Keys and a pad that do the same in the game, as Enter and a pad's A on a
+// focused button, are checked to draw the same frame.
 //
 // --angle-dir names a directory holding ANGLE's libEGL and libGLESv2, for a
 // host whose GL back end goes through ANGLE, and --dxc-dir one holding
@@ -35,6 +39,7 @@ const {values} = parseArgs({options: {
   frames: {type: 'string', default: '600'}, window: {type: 'boolean', default: false},
   'dx12-compiler': {type: 'string', default: 'auto'}, 'angle-dir': {type: 'string'}, 'dxc-dir': {type: 'string'},
   'wing-game': {type: 'string'}, wing: {type: 'string'}, tap: {type: 'string', multiple: true, default: []},
+  key: {type: 'string', multiple: true, default: []}, pad: {type: 'string', multiple: true, default: []},
   power: {type: 'string', default: 'high'}
 }});
 if (!values.host || !values.esbuild || !values.out) throw new Error('--host, --esbuild and --out are required');
@@ -106,7 +111,7 @@ const keep = report => report && Object.fromEntries(['backend', 'adapter', 'devi
   'attempts', 'dx12Compiler', 'glPath', 'libraries', 'frames', 'logical', 'stage', 'readyMs', 'publishedMs', 'firstFrameMs', 'startupMs',
   'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
-  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'post',
+  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'keys', 'gamepads', 'post',
   'supersample', 'supersampleMode', 'supersampleFallback', 'output', 'textDensity', 'stageBytes', 'inputDigest',
   'inputBytes', 'stalls', 'swapchain', 'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
@@ -176,6 +181,7 @@ const summary = {schemaVersion: 1, generatedAt: new Date().toISOString(),
     cpuCount: os.cpus().length, memoryBytes: os.totalmem()},
   host: {file: path.basename(host), bytes: statSync(host).size, sha256: sha256(host)},
   options: {backends, allowSoftware: values['allow-software'], frames, window: values.window, game: game ?? null, taps: values.tap,
+    keys: values.key, pads: values.pad,
     dx12Compiler: values['dx12-compiler'], dxcBesideHost: existsSync(path.join(path.dirname(host), 'dxcompiler.dll')),
     libraryDirs: libraryDirs.length, power: values.power},
   angle,
@@ -211,17 +217,29 @@ for (const backend of backends) {
       fresh: play(game, 'game-fresh', [...fixed(200), ...saves('fresh')]),
       input: play(game, 'game-input', [...fixed(200), ...taps, ...saves('play')]),
       reload: play(game, 'game-reload', [...fixed(200), ...saves('play')]),
+      ...(values.key.length && {keys: play(game, 'game-keys', [...fixed(200), ...values.key.flatMap(key => ['--key', key]),
+        ...saves('keys')])}),
+      ...(values.pad.length && {pad: play(game, 'game-pad', [...fixed(200), ...values.pad.flatMap(pad => ['--pad', pad]),
+        ...saves('pad')])}),
       paced: play(game, 'game-paced', ['--frames', String(frames), ...saves('paced')])
     };
     const shot = name => path.join(dir, `${name}.png`);
     const savedFiles = existsSync(path.join(dir, 'saves-play'))
       ? readdirSync(path.join(dir, 'saves-play'), {recursive: true}).filter(name => !String(name).endsWith('.lock') &&
         statSync(path.join(dir, 'saves-play', String(name))).isFile()).length : 0;
-    entry.game.checks = values.tap.length ? {
-      inputChanged: entry.game.input.ok && sha256(shot('game-input')) !== sha256(shot('game-fresh')),
-      saveWritten: savedFiles > 0,
-      reloadRestored: entry.game.reload.ok && sha256(shot('game-reload')) !== sha256(shot('game-fresh'))
-    } : {};
+    const changed = name => entry.game[name].ok && sha256(shot(`game-${name}`)) !== sha256(shot('game-fresh'));
+    entry.game.checks = {
+      ...(values.tap.length && {
+        inputChanged: changed('input'),
+        saveWritten: savedFiles > 0,
+        reloadRestored: changed('reload')
+      }),
+      ...(values.key.length && {keysChanged: changed('keys')}),
+      ...(values.pad.length && {padChanged: changed('pad')}),
+      ...(values.key.length && values.pad.length && {
+        padMatchesKeys: entry.game.keys.ok && entry.game.pad.ok && sha256(shot('game-pad')) === sha256(shot('game-keys'))
+      })
+    };
     if (values.window) entry.game.window = play(game, 'game-window', ['--frames', String(frames), ...saves('window')], false);
     ok &&= Object.values(entry.game).every(result => result.ok !== false) && Object.values(entry.game.checks).every(Boolean);
   }

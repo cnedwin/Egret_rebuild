@@ -67,7 +67,7 @@ function missingCapabilities(missing) {
 
 function validateInstance(game, world) {
   if (!game || typeof game !== 'object' ||
-      ['update','input','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
+      ['update','input','key','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
     throw new TypeError('Invalid shared game instance');
   if (world !== (typeof game.world3D === 'function') || (!world && game.worldPages !== undefined))
     throw new TypeError('Shared game World3D declaration and factory must agree');
@@ -380,7 +380,14 @@ export async function openSharedGame(definition, host, {
       capture,
       ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),
       input(event) {if (!closing) project.input(event);},
-      ...(nativeUi&&{dispatchKey(type,sample){if(closing)return false;return nativeUi.dispatchKey(type,sample);}}),
+      // Keys go to the native views and keyboard targets first. A game that
+      // takes keys has the rest, and every release, so that none it saw go
+      // down stays held.
+      ...((nativeUi||typeof instance?.key==='function')&&{dispatchKey(type,sample){
+        if(closing)return false;
+        const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
+        return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;
+      }}),
       pause() {if (!closing) project.pause();},
       resume() {if (!closing) project.resume();},
       close() {

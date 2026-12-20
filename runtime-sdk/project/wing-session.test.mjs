@@ -536,3 +536,46 @@ test('closing the native host retires pending Play text together with its atlas'
     assert.equal(await settled,'AbortError');
   } finally {await game.close();}
 });
+
+test('a host with a keyboard and a mouse sends keys and clicks to Play and starts its hints in the keyboard words',async()=>{
+  const run = async desk => {
+    let active;
+    const seen=[],events=[];
+    const {open,host,elapse} = fixture('2d',async({play,hostPorts})=>{
+      hostPorts.events = {emit(type,event){if(type!=='tick')events.push(type+':'+(event.code ?? event.pointerType ?? ''));}};
+      active = await play({...design,update(){seen.push([active.keys.down('right'),active.keys.axis().x,active.device]);}});
+    });
+    if (desk) host.keyboardAndMouse = true;
+    const game = await open();
+    try {
+      const first = active.device;
+      game.capture(0);
+      // Play keeps arrows from the page: the scene hears that a listener took them.
+      const taken = game.dispatchKey?.('down',{code:'ArrowRight',key:'ArrowRight'});
+      elapse(50);game.capture(1);
+      const held = seen.at(-1);
+      game.dispatchKey?.('down',{code:'ArrowRight',key:'ArrowRight',repeat:true});
+      game.dispatchKey?.('up',{code:'ArrowRight',key:'ArrowRight'});
+      elapse(50);game.capture(2);
+      const released = seen.at(-1);
+      game.input({type:'down',id:3,x:20,y:20,dx:0,dy:0});
+      game.input({type:'up',id:3,x:20,y:20,dx:0,dy:0});
+      elapse(50);game.capture(3);
+      return {first,taken,held,released,pointed:seen.at(-1)[2],events};
+    } finally {await game.close();}
+  };
+  const desk = await run(true);
+  assert.equal(desk.first,'keyboard');
+  assert.equal(desk.taken,true);
+  assert.deepEqual(desk.held,[true,1,'keyboard']);
+  assert.deepEqual(desk.released,[false,0,'keyboard']);
+  assert.equal(desk.pointed,'mouse');
+  assert.deepEqual(desk.events,['keydown:ArrowRight','keydown:ArrowRight','keyup:ArrowRight','pointerdown:mouse','pointerup:mouse']);
+  // Other native hosts keep their fingers and send no keys to Play.
+  const phone = await run(false);
+  assert.equal(phone.first,'touch');
+  assert.notEqual(phone.taken,true);
+  assert.deepEqual(phone.held,[false,0,'touch']);
+  assert.equal(phone.pointed,'touch');
+  assert.deepEqual(phone.events,['pointerdown:touch','pointerup:touch']);
+});

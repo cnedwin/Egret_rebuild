@@ -15,6 +15,7 @@ mod js;
 mod json;
 mod libraries;
 mod memory;
+mod pads;
 mod post;
 mod render2d;
 mod save;
@@ -68,6 +69,10 @@ struct Options {
     check_fixtures: Option<PathBuf>,
     /// Headless taps: frame index and logical point, pressed for two frames.
     taps: Vec<(u32, f64, f64)>,
+    /// Headless keys: frame index, pressed or released, and the key's code.
+    keys: Vec<(u32, bool, String)>,
+    /// Headless: the steps of a scripted pad.
+    pad_steps: Vec<pads::Step>,
     v8_flags: Option<String>,
     /// Headless only: advance the game clock exactly one frame interval per frame.
     fixed_step: bool,
@@ -91,6 +96,7 @@ fn usage() -> ! {
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
+        \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
         \x20      [--allow-software]");
     std::process::exit(2)
@@ -100,7 +106,8 @@ fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
         software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
-        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
+        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), keys: Vec::new(), pad_steps: Vec::new(),
+        v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None,
     };
@@ -152,6 +159,22 @@ fn parse_options() -> Options {
                     .flatten().filter(|(_, x, y): &(u32, f64, f64)| x.is_finite() && y.is_finite());
                 options.taps.push(tap.unwrap_or_else(|| usage()));
             }
+            "--key" => {
+                let value = value();
+                let mut parts = value.splitn(3, ':');
+                let key = (|| {
+                    let frame = parts.next()?.parse().ok()?;
+                    let down = match parts.next()? {
+                        "down" => true,
+                        "up" => false,
+                        _ => return None,
+                    };
+                    let code = parts.next().filter(|code| (1..=64).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric()))?;
+                    Some((frame, down, code.to_string()))
+                })();
+                options.keys.push(key.unwrap_or_else(|| usage()));
+            }
+            "--pad" => options.pad_steps.push(pads::parse_step(&value()).unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -429,6 +452,16 @@ struct Measure {
     /// Injected headless touches the scene accepted, of those sent.
     taps_accepted: u32,
     taps_sent: u32,
+    /// Keys sent to the scene, and those a listener took: Play takes the
+    /// arrows, Space, Tab and the keys a game claims.
+    keys_sent: u32,
+    keys_taken: u32,
+    /// How pads were read, why gilrs did not start, the most connected at
+    /// once and the updates the scene was given.
+    pad_reader: Option<&'static str>,
+    pad_error: Option<String>,
+    pad_most: usize,
+    pad_updates: u32,
     /// Start-up steps in the order they ran, in milliseconds each.
     phases: Vec<(&'static str, f64)>,
     present_pipeline_ms: Option<f64>,
@@ -568,6 +601,10 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
     }
     fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
+    fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
+    fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
+        measure.pad_reader.map_or("null".to_string(), json::quote),
+        measure.pad_error.as_deref().map_or("null".to_string(), json::quote), measure.pad_most, measure.pad_updates));
     if let Some(runtime) = runtime {
         let heap = runtime.heap();
         fields.push(format!("\"v8HeapUsedBytes\":{}", heap[0]));
@@ -722,6 +759,10 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         measure.phases.push(("publish", gpu::elapsed_ms(started)));
         measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         let frames = options.frames.unwrap_or(120);
+        let mut pad = None;
+        if !options.pad_steps.is_empty() {
+            measure.pad_reader = Some("script");
+        }
         let mut next = Instant::now();
         for index in 0..frames {
             if options.paced {
@@ -747,6 +788,22 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 eprintln!("egret: tap {phase} at frame {index} ({x}, {y}) accepted={accepted}");
                 measure.taps_sent += 1;
                 measure.taps_accepted += accepted as u32;
+            }
+            for (at, down, code) in &options.keys {
+                if *at != index {
+                    continue;
+                }
+                let phase = if *down { "down" } else { "up" };
+                let sample = key_sample(code, &key_of_code(code), Default::default(), false);
+                let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])?;
+                eprintln!("egret: key {phase} {code} at frame {index} taken={taken}");
+                measure.keys_sent += 1;
+                measure.keys_taken += u32::from(taken);
+            }
+            if pads::script(&mut pad, &options.pad_steps, index) {
+                runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;
+                measure.pad_updates += 1;
+                measure.pad_most = 1;
             }
             let frame_start = Instant::now();
             if let Some(last) = measure.last_frame.replace(frame_start) {
@@ -823,6 +880,10 @@ struct App {
     next_frame: Instant,
     pointer: Option<(f64, f64)>,
     pressed: bool,
+    /// The codes of the keys the scene was told went down and not up.
+    keys_down: Vec<String>,
+    focused: bool,
+    pads: pads::Pads,
     paused: bool,
     modifiers: winit::keyboard::ModifiersState,
     closing: Option<Instant>,
@@ -1077,25 +1138,97 @@ impl App {
         }
     }
 
-    fn key(&mut self, event: &winit::event::KeyEvent) {
-        let Some(runtime) = self.runtime.as_mut() else { return };
-        if !self.published || self.paused {
+    fn key(&mut self, event: &winit::event::KeyEvent, synthetic: bool) {
+        let winit::keyboard::PhysicalKey::Code(code) = event.physical_key else { return };
+        let code = dom_code(code);
+        let down = event.state == ElementState::Pressed;
+        let held = self.keys_down.iter().position(|held| *held == code);
+        // On focus winit presses the keys already held, which the game never
+        // saw go down. Only a key the scene holds is released.
+        if (down && synthetic) || (!down && held.is_none()) || !self.published || self.paused {
             return;
         }
-        let winit::keyboard::PhysicalKey::Code(code) = event.physical_key else { return };
-        let name = match format!("{code:?}").as_str() {
-            "SuperLeft" => "MetaLeft".to_string(),
-            "SuperRight" => "MetaRight".to_string(),
-            other => other.to_string(),
-        };
-        let m = self.modifiers;
-        let sample = format!(
-            "{{\"code\":{},\"key\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
-            json::quote(&name), json::quote(&dom_key(&event.logical_key)), m.shift_key(), m.alt_key(), m.control_key(),
-            m.super_key(), event.repeat);
-        let phase = if event.state == ElementState::Pressed { "down" } else { "up" };
-        let _ = runtime.call_void("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)]);
+        match (down, held) {
+            (true, None) => self.keys_down.push(code.clone()),
+            (false, Some(at)) => {
+                self.keys_down.swap_remove(at);
+            }
+            _ => {}
+        }
+        self.send_key(&code, &dom_key(&event.logical_key), down, event.repeat);
     }
+
+    fn send_key(&mut self, code: &str, key: &str, down: bool, repeat: bool) {
+        let Some(runtime) = self.runtime.as_mut() else { return };
+        let phase = if down { "down" } else { "up" };
+        let sample = key_sample(code, key, self.modifiers, repeat);
+        let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])
+            .unwrap_or(false);
+        self.measure.keys_sent += 1;
+        self.measure.keys_taken += u32::from(taken);
+    }
+
+    /// A window that loses focus never hears the releases of the keys held:
+    /// let go of every key the scene holds.
+    fn release_keys(&mut self) {
+        for code in std::mem::take(&mut self.keys_down) {
+            self.send_key(&code, &key_of_code(&code), false, false);
+        }
+    }
+
+    /// Gives the scene the pads as they are now, at rest without focus, as a
+    /// browser gives a page in the background none of their presses.
+    fn send_pads(&mut self) {
+        self.pads.changed = false;
+        if !self.pads.reading() {
+            return;
+        }
+        let pads = self.pads.read();
+        self.measure.pad_most = self.pads.most;
+        let json = pads::to_json(&pads, !self.focused);
+        let Some(runtime) = self.runtime.as_mut() else { return };
+        if runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(json)]).is_ok() {
+            self.measure.pad_updates += 1;
+        }
+    }
+}
+
+/// The DOM `code` of a key: winit names its key codes as the web does, but
+/// for the logo keys.
+fn dom_code(code: winit::keyboard::KeyCode) -> String {
+    match format!("{code:?}").as_str() {
+        "SuperLeft" => "MetaLeft".to_string(),
+        "SuperRight" => "MetaRight".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// A key as the scene's `keyEvent` takes it.
+fn key_sample(code: &str, key: &str, modifiers: winit::keyboard::ModifiersState, repeat: bool) -> String {
+    format!("{{\"code\":{},\"key\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
+        json::quote(code), json::quote(key), modifiers.shift_key(), modifiers.alt_key(), modifiers.control_key(),
+        modifiers.super_key(), repeat)
+}
+
+/// The DOM `key` of a scripted key and of a release on losing focus: the
+/// unshifted text of a letter, a digit or Space, a modifier's name, or else
+/// the code itself, as for the arrows, Enter and Escape.
+fn key_of_code(code: &str) -> String {
+    if let Some(letter) = code.strip_prefix("Key").filter(|rest| rest.len() == 1) {
+        return letter.to_ascii_lowercase();
+    }
+    if let Some(digit) = code.strip_prefix("Digit").filter(|rest| rest.len() == 1) {
+        return digit.to_string();
+    }
+    match code {
+        "Space" => " ",
+        "ShiftLeft" | "ShiftRight" => "Shift",
+        "ControlLeft" | "ControlRight" => "Control",
+        "AltLeft" | "AltRight" => "Alt",
+        "MetaLeft" | "MetaRight" => "Meta",
+        other => other,
+    }
+    .to_string()
 }
 
 /// The DOM `key` value of a key: the text it types, or the name the web
@@ -1204,12 +1337,17 @@ impl ApplicationHandler for App {
                 ElementState::Released if self.pressed => self.touch("up"),
                 _ => {}
             },
-            WindowEvent::Focused(false) => {
-                if self.pressed {
-                    self.touch("cancel");
+            WindowEvent::Focused(focused) => {
+                self.focused = focused;
+                self.pads.changed = true;
+                if !focused {
+                    if self.pressed {
+                        self.touch("cancel");
+                    }
+                    self.release_keys();
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => self.key(&event),
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
             WindowEvent::Occluded(occluded) => {
                 if let Some(runtime) = self.runtime.as_mut() {
                     if self.published && occluded != self.paused {
@@ -1217,6 +1355,10 @@ impl ApplicationHandler for App {
                         if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
                             self.paused = occluded;
                             self.next_frame = Instant::now();
+                            // A paused game lets go of its keys; a resumed one
+                            // is told of the pads again.
+                            self.keys_down.clear();
+                            self.pads.changed = true;
                         }
                     }
                 }
@@ -1271,6 +1413,10 @@ impl ApplicationHandler for App {
                 self.measure.published_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
                 self.next_frame = Instant::now();
             }
+        }
+        self.pads.poll();
+        if self.published && !self.paused && self.pads.changed {
+            self.send_pads();
         }
         let now = Instant::now();
         if self.published && !self.paused && now >= self.next_frame {
@@ -1342,14 +1488,16 @@ fn main() {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
     });
+    let pads = pads::Pads::open();
+    let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
     let mut app = App {
         options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
         viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
-        pressed: false, paused: false, modifiers: Default::default(), closing: None,
-        measure: Measure { supersample_mode: Some(mode.name()), ..Measure::default() },
+        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, modifiers: Default::default(),
+        closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
@@ -1406,6 +1554,22 @@ mod tests {
         assert_eq!(dom_key(&Key::Unidentified(NativeKey::Unidentified)), "Unidentified");
         assert_eq!(dom_key(&Key::Character("".into())), "Unidentified");
         assert_eq!(dom_key(&Key::Character("x".repeat(129).as_str().into())), "Unidentified");
+    }
+
+    #[test]
+    fn scripted_keys_and_releases_carry_a_dom_key() {
+        assert_eq!(dom_code(winit::keyboard::KeyCode::SuperLeft), "MetaLeft");
+        assert_eq!(dom_code(winit::keyboard::KeyCode::KeyW), "KeyW");
+        assert_eq!(dom_code(winit::keyboard::KeyCode::ArrowRight), "ArrowRight");
+        assert_eq!(key_of_code("KeyW"), "w");
+        assert_eq!(key_of_code("Digit7"), "7");
+        assert_eq!(key_of_code("Space"), " ");
+        assert_eq!(key_of_code("ShiftRight"), "Shift");
+        assert_eq!(key_of_code("ArrowRight"), "ArrowRight");
+        assert_eq!(key_of_code("KeyAB"), "KeyAB");
+        let shift = winit::keyboard::ModifiersState::SHIFT;
+        assert_eq!(key_sample("KeyD", "D", shift, true),
+            "{\"code\":\"KeyD\",\"key\":\"D\",\"shiftKey\":true,\"altKey\":false,\"ctrlKey\":false,\"metaKey\":false,\"repeat\":true}");
     }
 
     #[test]
