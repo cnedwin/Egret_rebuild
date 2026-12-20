@@ -178,6 +178,10 @@
       "originRole": "First-party record of the fixed-step comparison of the desktop host on D3D12 with Edge on WebGPU and WebGL2 on a Windows development machine: adapters, channel statistics, the CJK face check and explicit limits; AI-assisted; Apache-2.0."
     },
     {
+      "path": "verification/devices/desktop-host-post-windows-20261220.json",
+      "originRole": "First-party record of the desktop host PC post chain on a Windows development machine: pixel corpora on three back ends, post on and off at scale 2, determinism, identity with the previous build and a window run, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/src/post.rs",
       "originRole": "Independently authored first-party post chain of the desktop host: the half-float stage, the thresholded glow pyramid with a surround-raised threshold, the graded sRGB output and its look fields; AI-assisted; Apache-2.0."
     },
