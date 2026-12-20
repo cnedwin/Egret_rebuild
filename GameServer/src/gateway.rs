@@ -774,12 +774,15 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         !args.match_timings || (!dev && settings.game == "quest"),
         "--match-timings requires a Quest serve host"
     );
+    let mesh_child = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1")
+        && std::env::var("EGS_MESH_CHILD").as_deref() == Ok("1");
     let rule_workers = if let Some(pin) = &args.stateless_rules_sha256 {
         ensure!(
             !dev && !args.discover
                 && args.peer.is_empty()
-                && std::env::var_os("EGS_DATABASE_URL").is_none(),
-            "--stateless-rules-sha256 requires standalone serve"
+                && (std::env::var_os("EGS_DATABASE_URL").is_none()
+                    || (mesh_child && args.turn_tables.is_some())),
+            "--stateless-rules-sha256 requires standalone serve or a managed mesh table"
         );
         rules.configure_stateless_workers(args.rule_workers, pin)?
     } else {
@@ -841,10 +844,11 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let managed = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1");
     let database = match std::env::var("EGS_DATABASE_URL") {
         Ok(url) => Some(
-            Cluster::connect_child(
+            Cluster::connect_profile(
                 &url,
                 &format!("{}@{:032x}", args.node_id, rand::random::<u128>()),
-                managed && std::env::var("EGS_MESH_CHILD").as_deref() == Ok("1"),
+                mesh_child,
+                tables.map(|_| secret.as_str()),
             )
             .await?,
         ),

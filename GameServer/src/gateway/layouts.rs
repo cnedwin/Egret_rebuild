@@ -162,6 +162,26 @@ impl Gateway {
         request: Option<Request>,
     ) -> Result<Option<Layout>, StatusCode> {
         if self.hub.turn_tables.is_some() {
+            // The mesh uses a server-minted generation as the only wire room ID.
+            // No client-defined layouts or reusable business IDs are admitted.
+            if self.managed
+                && let Some(db) = &self.hub.database
+            {
+                let host = self.layout.ok_or(StatusCode::CONFLICT)?;
+                if request
+                    .map(|r| r.validate(host))
+                    .transpose()?
+                    .is_some_and(|l| l != host)
+                    || !db
+                        .table_active(&self.hub.settings.id(), id)
+                        .await
+                        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                {
+                    return Err(StatusCode::CONFLICT);
+                }
+                self.admit_room(id).await?;
+                return Ok(Some(host));
+            }
             // Legacy credentials carry no generation and must not enter the table pool.
             return Err(StatusCode::CONFLICT);
         }
@@ -235,6 +255,25 @@ impl Gateway {
             return super::matches::verify(self, slot, check).await;
         }
         if self.hub.turn_tables.is_some() {
+            if self.managed
+                && let Some(db) = &self.hub.database
+            {
+                let value = check(&self.credentials(Some(host))).ok_or("INVALID_TICKET")?;
+                if db
+                    .table_active(&self.hub.settings.id(), id)
+                    .await
+                    .map_err(|_| "ROOM_UNAVAILABLE")?
+                {
+                    return Ok((
+                        value,
+                        Admission {
+                            layout: Some(host),
+                            available: true,
+                            generation: None,
+                        },
+                    ));
+                }
+            }
             return Err("INVALID_TICKET");
         }
         let claimed = match credentials::claim(token) {

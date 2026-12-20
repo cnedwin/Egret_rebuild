@@ -120,7 +120,7 @@ Use `--auto` or fixed local process counts when host sampling is unavailable. St
 - A short database transaction serializes requests for the same room. The initial reservation lasts 12 seconds. Successful admission renews the hold to 60 seconds. A confirmed child exchanges the reservation for its normal lease atomically. A reservation generation prevents late confirmations. Reconnects route to the owner even when the host is full or draining. Each cross-host socket uses capacity at both routers. The game protocol is unchanged.
 - To stop placing new rooms, send an authorized `POST /v1/admin/host-drain` with `{"draining":true}` to that machine's loopback Fleet endpoint. The setting lasts for this run. Use `false` to reopen. Remove this ingress from new traffic and wait for active rooms, reservations, local connections and `mesh.routerConnections` to reach zero before stopping the host. A relay can still have connected players with no local rooms. Existing sessions and previously reserved rooms are allowed to continue.
 - On failure, retry with the same room and command IDs. Never open a replacement game on a timeout. An unreachable host or unavailable database can cause a temporary 503 or `ROOM_UNAVAILABLE`. Recovery requires the previous lease to expire, healthy capacity, the shared database and a reachable entry point. A surviving host restores committed state and receipts on reconnect. Live sockets cannot migrate after a crash.
-- When adopting this mode from a local fleet or changing to an incompatible build, drain the original deployment first. Keep its entry point available until rooms finish. Roll back the same way. In-memory match administration, experimental turn tables and the world service remain separate. No automatic machine provisioning, rebalancing of active games or capacity guarantee is implied.
+- When adopting this mode from a local fleet or changing to an incompatible build, drain the original deployment first. Keep its entry point available until rooms finish. Roll back the same way. In-memory match administration and the world service remain separate. For dedicated turn tables see below. No automatic machine provisioning, rebalancing of active games or capacity guarantee is implied.
 
 ### Detect unreachable peers
 
@@ -157,6 +157,23 @@ const room = await client.joinRoom({ roomId, game, getTicket });
 - With backups, a missing command receipt triggers reconnection even if the socket stays open. Keep the error's `commandId`. Once the same room object returns to `ready`, explicitly call `room.retryCommand(commandId)` if the action is still needed. It resends the original bytes. Recovery never submits a second action automatically. Without backups, receipt expiry leaves the socket open. Use `room.pause()` and `room.resume()` for backgrounding, and `client.dispose()` when finished.
 
 For RSDK, pass WSS backups as the third argument of `createNativeGameTransport(network, url, fallbackUrls)`. Set HTTPS backups on `createNativeGameTicketProvider` and allow all configured origins in the packaged network policy.
+
+### Four-seat turn tables on a private mesh
+
+Use a dedicated database, signing secret and encrypted network. Keep the operator key unique per host. Start with a reviewed [event-driven rule](../docs/density.md), the same build, four required players and an approved stateless rules hash on every host. For example, on one host run
+
+```sh
+egs --project GAME fleet --game quest --players 4 --min-players 4 \
+  --mesh 10.0.0.11:8800 --host-id east --rule-workers 2 \
+  --stateless-rules-sha256 "$APPROVED_RULES_HASH" --turn-tables 8 --turn-memory-mib 16
+```
+
+Change host ID and private address on the second machine. The example reserves up to four tables per process, with four players each and 64 overlapping socket slots. The 4 MiB per table is a planning credit. It does not cap RSS. Do not mix this pool with ordinary Fleet, another build or a memory-only table server. Drain old games first. Changing the build does not migrate active tables.
+
+- Authenticate every request to the local router with its own operator key. POST `/v1/admin/matches/open` with a logical `roomId` and unique `requestId`. Keep the returned `generation`. This creates a durable record only. It does not reserve capacity. Ask for `grant` with the logical ID, generation and seat p1–p4. Supply **the returned wire roomId** (the generation or `playRoomId`), grant and seat to the player. Do not use the logical ID on the socket. No spectator grant or legacy allocation endpoint is available here.
+- Exchange the grant at `/v1/session`. Retry temporary unavailability with the same generation. Use the [referee actions](../docs/referee.md) at `/v1/admin/matches/referee` with logical ID and generation. The router can forward once to the active owner. Restore a lost actor by reconnecting a seat before retrying the identical ruling. A read never starts a game. Private projections and committed ruling receipts survive takeover.
+- Use `status` with the logical ID and generation for sequence and budgets. Prefer an exact string `expectedSeq` for `close` or `rotate`, with reason `settled` or `dissolved`. Rotation also requires a fresh request ID. Retry an ambiguous operation unchanged. A later open needs the previous closed generation in `previousGeneration`. Closing invalidates the lease and booking. Disconnected players alone do not close a match. Settlement, retention and archival are operator responsibilities. Include the generation records and event history in database backups.
+- In GameServer, point `EGS_TEST_DATABASE_URL` at disposable loopback PostgreSQL and `EGS_BIN` at the matching binary. Run `node --test tests/fleet-tables.test.mjs`. Two local routers, two tables and five simultaneous players exercised cross-entry joins, conflict handling, private views, owner loss, duplicate receipts, rotation, stale grants and return to zero active rooms. This is a functional check. Multi-machine throughput remains unmeasured.
 
 ### Reproduce the functional checks
 
