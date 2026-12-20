@@ -272,6 +272,10 @@
     {
       "path": "verification/devices/desktop-host-start-failure-windows-20261221.json",
       "originRole": "First-party record on Windows of the start failure explanation, dialog and --no-dialog for a 3D game on the GL tier, and of the desktop host window opening at the game size, with the white area seen before the first D3D12 frame; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-window-first-frame-windows-20261221.json",
+      "originRole": "First-party record on Windows of the desktop host window shown with its first frame and the start failure dialog in Chinese without the script stack; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
