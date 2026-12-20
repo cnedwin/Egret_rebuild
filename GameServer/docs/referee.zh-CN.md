@@ -24,7 +24,7 @@
 {"roomId":"lamps","generation":"0123456789abcdef0123456789abcdef","action":{"op":"timer","requestId":"t2","expectedSeq":"4","timerId":"bell_4"}}
 ```
 
-- `read` 不提交，返回 `roomId,generation,seq,serverNowMs,referee,views`。只有规则显式提供的 `state.refereeV1` 会用作裁判投影，内含 `pending`（空或 `{seat,intentSeq,choice}`）和 `timer`（空或 `{timerId,dueMs}`）。`views` 是同一帧五份投影。整体上限 64 KiB。只在可信后端使用，不能向客户端转发整个响应。
+- `read` 不提交，返回 `roomId,generation,seq,serverNowMs,referee,views`。只有规则显式提供的 `state.refereeV1` 会用作裁判投影，内含 `pending`（空或 `{seat,intentSeq,choice}`）和 `timer`（空或 `{timerId,dueMs}`）。`views` 是同一帧五份投影。可指定 `timer.expiresAction`，在 `serverNowMs >= dueMs` 时从输出视图移除该操作，覆盖托管前重连。保持连接的客户端也应按截止时间禁用按钮。规则仍须独立拒绝超时输入。整体上限 64 KiB。只在可信后端使用，不能向客户端转发整个响应。
 - 写入在控制队列中串行执行。先核对 `generation == snapshot.match_id`，再检查成功回执和当前 `expectedSeq`。序号为无前导零的正十进制字符串，ID 为 1 至 64 位 ASCII 字母、数字、下划线或连字符。确认须匹配未决意图，定时事件须匹配当前定时器且已到期。收到过期冲突后重读，重新判断业务条件。
 - 成功响应包含 `roomId,generation,requestId,accepted:true,seq`。同代同 ID 同内容重试返回原成功回执，即使房间已推进。改内容重用成功 ID 会冲突。每代上限 4096 条成功裁决，不淘汰。失败不占额度，过早的定时请求可到期后重试。若响应丢失，先原样重试。关闭或进程退出后无回执恢复。
 - 写入由 `Room.apply(input, None)` 提交，输入是 `system/referee`，载荷为 action。沿用规则校验、各座广播和重放，录像含意图与裁决，需私有保存。录像不能恢复在线房间或重试表。

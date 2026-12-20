@@ -143,12 +143,24 @@ test('managed Quest compares actual player receipts, rejects races, replays and 
     const timer = { op: 'timer', expectedSeq: seq, requestId: randomUUID(), timerId: referee.timer.timerId };
     assert.equal((await ref(timer, 422)).error, 'TOO_EARLY');
     await wait(Math.max(0, referee.timer.dueMs - serverNowMs) + 50);
-    assert.equal((await read()).seq, seq, 'no automatic timer or extra player');
+    const expired = await read();
+    assert.equal(expired.seq, seq, 'no automatic timer or extra player');
+    assert.deepEqual(expired.views.p2.actions, []);
+    // Socket replacement does not trigger a bot change or advance the clock in the cached frame.
+    const renewal = await run.admin('grant', { ...match, seat: 'p2' });
+    const exchanged = await fetch(run.url + '/v1/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + renewal.grant }
+    });
+    assert.equal(exchanged.status, 200);
+    clients.p2 = await connect(t, { ...run, roomId: match.roomId, tickets: { p2: (await exchanged.json()).ticket } }, 'p2');
+    assert.equal(clients.p2.current.seq, seq);
+    assert.deepEqual(clients.p2.current.view, expired.views.p2);
+    assert.notEqual(clients.p2.ws, p2.ws);
     const fired = await ref(timer);
     assert.deepEqual(await ref(timer), fired);
     assert.deepEqual(await ref(resolve), a);
     assert.equal((await status()).commandBudget.used, observed.commandBudget.used);
-    assert.equal((await p2.until(m => m.seq === fired.seq)).view.scores.p2, 0);
+    assert.equal((await clients.p2.until(m => m.seq === fired.seq)).view.scores.p2, 0);
     for (const seat of ['p3', 'p4']) {
       const player = clients[seat];
       await player.until(m => m.view.turn === seat);

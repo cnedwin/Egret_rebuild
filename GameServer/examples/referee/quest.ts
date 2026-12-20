@@ -6,7 +6,7 @@ type Seat = typeof seats[number];
 type Fields = Readonly<Record<string, unknown>>;
 type Context = { nowMs: number; seq: string; seed: number; config: Fields };
 type Intent = { seat: Seat; intentSeq: string; choice: number };
-type Timer = { timerId: string; dueMs: number };
+type Timer = { timerId: string; dueMs: number; expiresAction: "choose" };
 type State = {
   nowMs: number; seq: string; bots: Seat[]; tones: number[];
   settled: (number | null)[];
@@ -38,7 +38,7 @@ function valid(s: unknown, ctx: Context): s is State {
       !record(s.refereeV1)) return false;
   const { pending, timer } = s.refereeV1;
   if (timer === null) return pending === null && (s.settled.length === 0 || s.settled.length === 4);
-  return s.settled.length < 4 && record(timer) && id(timer.timerId) &&
+  return s.settled.length < 4 && record(timer) && id(timer.timerId) && timer.expiresAction === "choose" &&
     typeof timer.dueMs === "number" && Number.isSafeInteger(timer.dueMs) && timer.dueMs >= 0 &&
     (pending === null || (record(pending) && pending.seat === seats[s.settled.length] &&
       channel(pending.choice) && sequence(pending.intentSeq) && BigInt(pending.intentSeq) <= BigInt(s.seq)));
@@ -90,7 +90,7 @@ export function evaluateQuest(previous: unknown, input: unknown, ctx: Context) {
   if (!valid(previous, ctx)) return { error: "INVALID_STATE" };
   const { bots, settled, refereeV1: { pending, timer } } = previous;
   const state = { ...previous, nowMs, seq };
-  const nextTurn = () => ({ pending: null, timer: { timerId: "bell_" + seq, dueMs: nowMs + lampMs } });
+  const nextTurn = () => ({ pending: null, timer: { timerId: "bell_" + seq, dueMs: nowMs + lampMs, expiresAction: "choose" as const } });
   if (type === "tick") return { error: "IDLE" };
   if (type === "control") {
     if (!record(payload) || Object.keys(payload).length !== 2 || !member(payload.seat) ||

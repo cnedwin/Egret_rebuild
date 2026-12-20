@@ -371,7 +371,14 @@ impl Room<'_> {
         message.server_now_ms = self.now_ms();
         message.epoch = self.epoch.to_string();
         message.seq = self.seq.to_string();
-        serde_json::to_value(message).expect("JSON projection")
+        let now = message.server_now_ms;
+        let mut wire = serde_json::to_value(message).expect("JSON projection");
+        if self.settings.game == "quest"
+            && let Some(projection) = frame.state.get("refereeV1")
+        {
+            referee::expire_action(projection, now, &mut wire["view"]);
+        }
+        wire
     }
     fn view_fits(&self, seat: &str) -> Result<bool> {
         let committed = &self.snapshot.frame.as_ref().unwrap().views[seat];

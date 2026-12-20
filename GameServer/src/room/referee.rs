@@ -8,6 +8,20 @@ mod tests;
 
 const MAX_RULINGS: usize = 4096;
 
+// A fresh connection may reuse a committed frame before the referee has
+// advanced the turn. Filter only the declared action in the outgoing copy.
+// The rules still enforce the deadline and replay retains the original frame.
+pub(super) fn expire_action(projection: &Value, now: u64, view: &mut Value) {
+    if let Some(timer) = projection.get("timer")
+        && let Some(due) = timer.get("dueMs").and_then(Value::as_u64)
+        && now >= due
+        && let Some(expired) = timer.get("expiresAction").and_then(Value::as_str)
+        && let Some(actions) = view.get_mut("actions").and_then(Value::as_array_mut)
+    {
+        actions.retain(|item| item.as_str() != Some(expired));
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(
     tag = "op",
@@ -175,9 +189,15 @@ impl Ledger {
                     return Ok(Reply::Conflict(failure("REFEREE_UNAVAILABLE")));
                 }
                 // Only explicit projections, never the rest of the private rule state.
-                let data = json!({"roomId":room.id,"generation":call.generation,"seq":seq,
-                    "serverNowMs":room.now_ms(),"referee":projection,"views":frame.views,
+                let now = room.now_ms();
+                let mut data = json!({"roomId":room.id,"generation":call.generation,"seq":seq,
+                    "serverNowMs":now,"referee":projection,"views":frame.views,
                     "rulingBudget":{"limit":MAX_RULINGS,"remaining":MAX_RULINGS-self.accepted.len()}});
+                if let Some(views) = data["views"].as_object_mut() {
+                    for view in views.values_mut() {
+                        expire_action(projection, now, view);
+                    }
+                }
                 if serde_json::to_vec(&data)?.len() > crate::wire::VIEW_LIMIT {
                     return Ok(Reply::Refused(failure("VIEW_TOO_LARGE")));
                 }
