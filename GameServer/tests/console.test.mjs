@@ -17,6 +17,14 @@ function sample() {
 
 test('console distinguishes missing counters, unavailable services, quotas and host pressure',()=>{
   const raw=sample(), value=snapshot(raw);
+  assert.equal(value.mesh,null);
+  raw.mesh={hostId:'east',routerConnections:5,hosts:[{hostId:'east',processes:1,activeRooms:2,
+    reservedRooms:1,estimatedRooms:3,online:true,endpoint:'sensitive',boot:'sensitive'}]};
+  const cluster=snapshot(raw);
+  assert.equal(cluster.capacity.routerConnections,5);
+  assert.deepEqual(cluster.mesh,[{id:'east',local:true,online:true,draining:false,
+    processes:1,active:2,pending:1,free:3}]);
+  assert.ok(!JSON.stringify(cluster).includes('sensitive'));
   assert.equal(value.status,'ok');
   assert.equal(value.nodes[0].ruleProcesses,3);
   assert.equal(value.capacity.availableRooms,4);

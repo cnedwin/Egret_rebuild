@@ -45,10 +45,10 @@ fn ratio(a: usize, b: usize) -> usize {
     a.saturating_mul(1000) / b.max(1)
 }
 impl Pool {
-    fn automatic(&self) -> bool {
+    pub(super) fn automatic(&self) -> bool {
         self.options.auto || self.guard.as_ref().is_some_and(|g| g.policy.automatic)
     }
-    fn may_grow(&self) -> bool {
+    pub(super) fn may_grow(&self) -> bool {
         self.guard.as_ref().is_none_or(guard::Guard::may_grow)
     }
     fn seats(&self) -> usize {
@@ -199,8 +199,12 @@ impl Pool {
             if route.inflight == 0 && !success {
                 if !route.confirmed {
                     self.routes.remove(id);
-                } else if route.touched.elapsed() > HOLD {
-                    route.pending = false;
+                } else {
+                    // A rejected renewal cannot extend a previous hold.
+                    route.reserved_at = route.touched;
+                    if route.touched.elapsed() > HOLD {
+                        route.pending = false;
+                    }
                 }
             }
         }
@@ -703,6 +707,58 @@ mod tests {
                 .record(&self.b, round, answer("b", 0, draining))
                 .context("Node removed")?
         }
+    }
+
+    #[tokio::test]
+    async fn mesh_short_match_releases_last_slot_without_erasing_a_renewal() -> Result<()> {
+        let mut race = Race::new()?;
+        race.sample(false);
+        let pool = &mut race.pool;
+        Arc::get_mut(&mut pool.options)
+            .context("owned options")?
+            .rooms_per_node = 1;
+        let node = pool
+            .try_reserve("short", Some(3))
+            .expect("reserve")
+            .context("slot")?;
+        pool.settle("short", &node, true, None);
+        let old = pool.unsettled_holds();
+        assert!(pool.choose(3).is_none());
+        pool.try_reserve("short", None)
+            .expect("renew")
+            .context("slot")?;
+        pool.clear_vacant(&old, vec!["short".into()]);
+        assert!(pool.choose(3).is_none());
+        pool.settle("short", &node, true, None);
+        pool.routes.get_mut("short").unwrap().touched += Duration::from_micros(1);
+        pool.clear_vacant(&old, vec!["short".into()]);
+        assert!(pool.choose(3).is_none());
+        let current = pool.unsettled_holds();
+        pool.clear_vacant(&current, vec!["short".into()]);
+        assert_eq!(pool.choose(3).context("released")?.id, node.id);
+        assert!(pool.routes["short"].confirmed);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn mesh_rejected_renewal_keeps_only_the_original_hold() -> Result<()> {
+        let mut race = Race::new()?;
+        race.sample(false);
+        let pool = &mut race.pool;
+        let node = pool
+            .try_reserve("renew", Some(3))
+            .expect("initial admission")
+            .context("reserve")?;
+        pool.settle("renew", &node, true, None);
+        let original = Instant::now() - Duration::from_secs(58);
+        pool.routes.get_mut("renew").unwrap().touched = original;
+        pool.try_reserve("renew", None)
+            .expect("renewal")
+            .context("renew")?;
+        pool.settle("renew", &node, false, None);
+        assert_eq!(pool.routes["renew"].reserved_at, original);
+        assert!(pool.routes["renew"].pending);
+        Ok(())
     }
 
     #[tokio::test]

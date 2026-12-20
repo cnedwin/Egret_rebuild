@@ -20,12 +20,20 @@ function nodeRow(n) {
 export function snapshot(raw) {
   if(raw?.version!==1 || count(raw.activeRooms)===null || count(raw.connections)===null)
     throw new Error('Invalid report');
+  // Forward only public counters to the operator page. Peer addresses,
+  // internal placement records and the database incarnation stay private.
+  const mesh=Array.isArray(raw.mesh?.hosts) ? raw.mesh.hosts.slice(0,256).map(row=>({
+    id:String(row.hostId).slice(0,64),local:row.hostId===raw.mesh.hostId,
+    online:row.online===true,draining:row.draining===true,processes:count(row.processes),
+    active:count(row.activeRooms),pending:count(row.reservedRooms),free:count(row.estimatedRooms)
+  })) : null;
   const fleet=Array.isArray(raw.nodes);
   const nodes=(fleet?raw.nodes:[raw]).map(nodeRow);
   const guard=raw.hostGuard, host=guard?.host;
   const fresh=host && count(host.ageMs)!==null && host.ageMs<=6000;
   const capacity={
     activeRooms:raw.activeRooms,connections:raw.connections,
+    routerConnections:count(raw.mesh?.routerConnections),
     players:nodes.length && nodes.every(n=>n.ready && n.players!==null)
       ? nodes.reduce((s,n)=>s+n.players,0) : null,
     availableRooms:count(raw.estimatedRooms??raw.availableRooms),availableConnections:count(raw.availableConnections),
@@ -49,7 +57,7 @@ export function snapshot(raw) {
   } else if(nodes.some(n=>n.queuedMessages>=32 || n.rulesQueued>0 || !n.ready)) {
     status='pressure'; reason='Check node health and queues · 请检查节点健康和队列';
   }
-  return {status,reason,capacity,nodes,mode:fleet?'fleet':'single',measured:!!fresh,
+  return {status,reason,capacity,nodes,mesh,mode:fleet?'fleet':'single',measured:!!fresh,
     host:fresh?{cpu:count(host.cpu),memory:count(host.memory),freeMiB:count(host.freeMiB)}:null};
 }
 const fallback={revision:0,automatic:false,cpu:80,memory:85,minFreeMiB:512};
@@ -76,6 +84,15 @@ export function monitor(rpc, send, now = Date.now, enabled = false) {
       for(const n of nodes) {
         const old=previous?.nodes.find(o=>o.id===n.id);
         if(old && old.ruleFailures<n.ruleFailures) log('warn','Rule failures · 规则异常 +'+(n.ruleFailures-old.ruleFailures));
+      }
+      if (next.mesh && previous?.mesh) {
+        for (const h of next.mesh) {
+          const old=previous.mesh.find(v=>v.id===h.id);
+          if (h.online!==old?.online || h.draining!==old?.draining) {
+            const label=!h.online?'Expired · 心跳过期':h.draining?'Draining · 排空中':'Online · 已接入';
+            log(h.online?'info':'warn',label+' · '+h.id);
+          }
+        }
       }
       previous=next;
     }

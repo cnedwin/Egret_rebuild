@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Place new rooms across hosts",
+    "body": "PostgreSQL-backed fleets can discover new hosts on a private network, reserve room capacity and drain hosts. Existing room leases take priority on reconnect. The operator console shows each host’s last reported capacity."
+  },
+  "zh": {
+    "title": "EGS · 跨主机分配新房间",
+    "body": "使用 PostgreSQL 的进程池可在私网自动发现新主机，预留房间容量，也可暂停单台主机接收新房。重连优先返回原房间，运维控制台显示各主机最近上报的容量。"
+  }
+}

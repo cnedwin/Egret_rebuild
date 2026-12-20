@@ -3,6 +3,7 @@
 //! requests allocate routes. A socket cannot choose a node or change capacity.
 mod guard;
 mod host_pressure;
+mod mesh;
 mod node;
 mod scheduler;
 use super::*;
@@ -40,6 +41,14 @@ pub struct Options {
     /// Start with one node. Protect the Linux host while scaling and admitting new rooms.
     #[arg(long, conflicts_with = "auto")]
     adaptive: bool,
+    /// Dedicated peer-only address on an encrypted private network.
+    #[arg(long, requires = "host_id")]
+    mesh: Option<std::net::SocketAddrV4>,
+    /// Stable name of this machine within a mesh.
+    #[arg(long, requires = "mesh")]
+    host_id: Option<String>,
+    #[arg(skip)]
+    incarnation: Option<String>,
 }
 #[derive(clap::Args)]
 pub struct Target {
@@ -132,6 +141,7 @@ struct Pool {
     fixed_roster: Option<Layout>,
 }
 struct RouterState {
+    mesh: Option<mesh::Mesh>,
     database: Option<Cluster>,
     // Plain state. Never held across a child RPC or a node start.
     pool: std::sync::Mutex<Pool>,
@@ -152,6 +162,7 @@ impl RouterState {
         id: &str,
         token: &str,
         grant: bool,
+        fence: Option<i64>,
     ) -> Result<Arc<Process>, StatusCode> {
         let known = {
             let pool = lock(&self.pool);
@@ -163,6 +174,16 @@ impl RouterState {
                 .filter(|r| r.confirmed)
                 .map(|r| r.layout)
         };
+        let layout = self.verify_token(id, token, grant, known).await?;
+        self.activate(id, layout, fence).await
+    }
+    async fn verify_token(
+        &self,
+        id: &str,
+        token: &str,
+        grant: bool,
+        known: Option<Option<Layout>>,
+    ) -> Result<Option<Layout>, StatusCode> {
         let verify = |layout| {
             let credentials = Credentials {
                 secret: &self.secret,
@@ -189,6 +210,14 @@ impl RouterState {
         } else {
             return Err(StatusCode::UNAUTHORIZED);
         };
+        Ok(layout)
+    }
+    async fn activate(
+        &self,
+        id: &str,
+        layout: Option<Layout>,
+        fence: Option<i64>,
+    ) -> Result<Arc<Process>, StatusCode> {
         let mut data = json!({"roomId":id});
         if let Some(l) = layout {
             data["room"] = json!(l);
@@ -199,6 +228,7 @@ impl RouterState {
                 layout.map(|l| usize::from(l.player_count) + 1),
                 "/v1/rooms",
                 Bytes::from(data.to_string()),
+                fence,
             )
             .await
             .map_err(|_| UNAVAILABLE)?;
@@ -320,6 +350,7 @@ impl RouterState {
         seats: Option<usize>,
         path: &'static str,
         bytes: Bytes,
+        fence: Option<i64>,
     ) -> Result<(Arc<Process>, Value), StatusCode> {
         let bytes = self.prepare_layout(id, path, bytes).await?;
         let node = scheduler::reserve(&self.pool, id, seats).await?;
@@ -335,9 +366,19 @@ impl RouterState {
             object.remove("managedLayout");
         }
         let valid = code == StatusCode::OK && layout.is_some() == self.health["room"].is_object();
-        lock(&self.pool).settle(id, &node, valid, layout);
+        // Confirm this exact booking before making the local reservation
+        // durable. An old response must not occupy a replacement child's slot.
+        let confirmed = if valid && let Some(mesh) = &self.mesh {
+            mesh.confirm(id, &node, fence).await.is_ok()
+        } else {
+            valid
+        };
+        lock(&self.pool).settle(id, &node, confirmed, layout);
         if !valid {
             return Err(if code.is_success() { UNAVAILABLE } else { code });
+        }
+        if !confirmed {
+            return Err(UNAVAILABLE);
         }
         Ok((node, value))
     }
@@ -367,7 +408,16 @@ async fn operator(s: &Service, request: Request, limit: usize) -> Result<Bytes, 
 async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
     operator(&s, request, 0).await?;
     scheduler::refresh(&s.pool).await;
-    Ok(Json(lock(&s.pool).report()))
+    let mut report = lock(&s.pool).report();
+    if let Some(m) = &s.mesh {
+        report["mesh"] = m.summary().await?;
+        // A relay-only ingress can be carrying players even when all its
+        // local game processes are empty. Include it in host drain checks.
+        let limit = usize::from(lock(&s.pool).options.max_nodes) * capacity::SOCKET_LIMIT;
+        report["mesh"]["routerConnections"] =
+            json!(limit.saturating_sub(s.permits.available_permits()));
+    }
+    Ok(Json(report))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -415,11 +465,33 @@ async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>
         .as_str()
         .filter(|id| valid_id(id))
         .ok_or(StatusCode::BAD_REQUEST)?;
+    let mut fence = None;
+    if let Some(m) = &s.mesh {
+        let (peer, version) = m.place(id, true).await?;
+        fence = version;
+        if let Some(peer) = peer {
+            let mut value = m.call(&peer, path, bytes).await?;
+            if path == "/v1/rooms" {
+                value["port"] = json!(s.port);
+            }
+            return Ok(Json(value));
+        }
+    }
+    issue_here(&s, id, path, bytes, &data, fence).await
+}
+async fn issue_here(
+    s: &Service,
+    id: &str,
+    path: &'static str,
+    bytes: Bytes,
+    data: &Value,
+    fence: Option<i64>,
+) -> Result<Json<Value>, StatusCode> {
     let seats = data["room"]["playerCount"]
         .as_u64()
         .filter(|n| *n <= 32)
         .map(|n| n as usize + 1);
-    let (_, mut value) = s.assign(id, seats, path, bytes).await?;
+    let (_, mut value) = s.assign(id, seats, path, bytes, fence).await?;
     if path == "/v1/rooms" {
         value["port"] = json!(s.port);
     }
@@ -439,7 +511,31 @@ async fn exchange(State(s): State<Service>, request: Request) -> Result<Json<Val
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    let node = s.destination(id, grant, true).await?;
+    let mut fence = None;
+    if let Some(m) = &s.mesh {
+        s.verify_token(id, grant, true, None).await?;
+        let (peer, version) = m.place(id, true).await?;
+        fence = version;
+        if let Some(peer) = peer {
+            return Ok(Json(
+                m.call(
+                    &peer,
+                    "/v1/session",
+                    Bytes::copy_from_slice(grant.as_bytes()),
+                )
+                .await?,
+            ));
+        }
+    }
+    exchange_here(&s, id, grant, fence).await
+}
+async fn exchange_here(
+    s: &Service,
+    id: &str,
+    grant: &str,
+    fence: Option<i64>,
+) -> Result<Json<Value>, StatusCode> {
+    let node = s.destination(id, grant, true, fence).await?;
     let (code, result) = rpc(
         node.port,
         grant,
@@ -454,7 +550,12 @@ async fn exchange(State(s): State<Service>, request: Request) -> Result<Json<Val
     }
     Ok(Json(result))
 }
-async fn route(s: &Service, ws: &mut WebSocket, mut wait: capacity::Wait) -> Admission {
+async fn route(
+    s: &Service,
+    ws: &mut WebSocket,
+    mut wait: capacity::Wait,
+    forwarded: bool,
+) -> Admission {
     let text = wait.join(ws).await?;
     let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
     if !valid_id(&join.room_id)
@@ -464,8 +565,47 @@ async fn route(s: &Service, ws: &mut WebSocket, mut wait: capacity::Wait) -> Adm
     {
         return Err("INVALID_JOIN");
     }
+    let mut fence = None;
+    if let Some(m) = &s.mesh {
+        // Check the credential before reserving a shared route or selecting a peer.
+        wait.verify(async {
+            s.verify_token(&join.room_id, &join.ticket, false, None)
+                .await
+                .map_err(|code| {
+                    if code == UNAVAILABLE {
+                        "ROOM_UNAVAILABLE"
+                    } else {
+                        "INVALID_TICKET"
+                    }
+                })
+        })
+        .await?;
+        let (peer, version) = m
+            .place(&join.room_id, !forwarded)
+            .await
+            .map_err(|_| "ROOM_UNAVAILABLE")?;
+        fence = version;
+        if let Some(peer) = peer {
+            if forwarded {
+                return Err("ROOM_UNAVAILABLE");
+            }
+            let _permit = s
+                .permits
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| "ROOM_UNAVAILABLE")?;
+            drop(wait);
+            let stream = timeout(DEADLINE, m.open(&peer, "/v1/socket"))
+                .await
+                .map_err(|_| "ROOM_UNAVAILABLE")?
+                .map_err(|_| "ROOM_UNAVAILABLE")?;
+            return relay_stream(ws, stream, text.to_string())
+                .await
+                .map_err(|_| "ROOM_UNAVAILABLE");
+        }
+    }
     let node = s
-        .destination(&join.room_id, &join.ticket, false)
+        .destination(&join.room_id, &join.ticket, false, fence)
         .await
         .map_err(|status| {
             if status == UNAVAILABLE {
@@ -504,7 +644,7 @@ async fn socket(State(s): State<Service>, headers: HeaderMap, ws: WebSocketUpgra
         .max_message_size(CAP)
         .on_upgrade(move |mut socket| async move {
             let wait = s.waiting.enter();
-            if let Err(code) = route(&s, &mut socket, wait).await {
+            if let Err(code) = route(&s, &mut socket, wait, false).await {
                 let _ = send(&mut socket, error(code)).await;
             }
             let _ = timeout(DEADLINE, socket.close()).await;
@@ -522,7 +662,7 @@ async fn stop_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-pub async fn run(root: PathBuf, options: Options) -> Result<()> {
+pub async fn run(root: PathBuf, mut options: Options) -> Result<()> {
     let admin = admin()?;
     let secret = std::env::var("EGS_SECRET")?;
     ensure!(
@@ -553,6 +693,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
         Err(_) => None,
     };
+    let peer = mesh::bind(&mut options, database.as_ref()).await?;
     let pool = std::sync::Mutex::new(Pool {
         root: Arc::new(root),
         guard: adaptive.then(guard::Guard::default),
@@ -581,7 +722,9 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     if let Some(limit) = lock(&pool).full_round_limit {
         health["fullRoundLimit"] = limit.into();
     }
+    let mesh = mesh::Mesh::new(&lock(&pool), &health, &secret, database.as_ref())?;
     let s = Arc::new(RouterState {
+        mesh,
         database,
         pool,
         port,
@@ -595,6 +738,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     let router = Router::new()
         .route(CAPACITY, get(read))
         .route(SCALE, post(scale))
+        .route("/v1/admin/host-drain", post(mesh::drain))
         .route("/v1/admin/host-policy", post(policy))
         .route(
             "/healthz",
@@ -609,6 +753,9 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
         }))
         .layer(axum::middleware::map_response(no_store))
         .with_state(s.clone());
+    if let Some(mesh) = &s.mesh {
+        mesh.advertise(&s).await?;
+    }
     println!("{}", s.health);
     let maintenance = async {
         let mut sampler = host_pressure::HostPressure::default();
@@ -637,6 +784,7 @@ pub async fn run(root: PathBuf, options: Options) -> Result<()> {
     };
     let result = tokio::select! {
         result=axum::serve(game_listener(listener),router)=>result,
+        result=mesh::serve(peer,s.clone())=>result,
         _=maintenance=>Ok(()),
         _=stop_signal()=>Ok(()),
     };
