@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {inflateSync} from 'node:zlib';
+import {decodePng} from './png.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -83,34 +83,6 @@ function run(command, args, timeout = 10 * 60 * 1000) {
 }
 const sha256 = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const readJson = file => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-
-/** Decode the host's own screenshots: 8-bit RGBA, not interlaced. */
-function decodePng(file) {
-  const bytes = readFileSync(file);
-  let width = 0, height = 0;
-  const data = [];
-  for (let at = 8; at < bytes.length;) {
-    const length = bytes.readUInt32BE(at), type = bytes.toString('latin1', at + 4, at + 8);
-    const body = bytes.subarray(at + 8, at + 8 + length);
-    if (type === 'IHDR') {
-      width = body.readUInt32BE(0); height = body.readUInt32BE(4);
-      if (body[8] !== 8 || body[9] !== 6 || body[12] !== 0) throw new Error('Expected 8-bit RGBA PNG');
-    } else if (type === 'IDAT') data.push(body);
-    at += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(data)), stride = width * 4, pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)], row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
-    for (let x = 0; x < stride; x++) {
-      const a = x >= 4 ? pixels[y * stride + x - 4] : 0, b = y ? pixels[(y - 1) * stride + x] : 0;
-      const c = x >= 4 && y ? pixels[(y - 1) * stride + x - 4] : 0;
-      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-      const predictor = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
-      pixels[y * stride + x] = (row[x] + predictor) & 255;
-    }
-  }
-  return {width, height, pixels};
-}
 
 /** Largest channel difference and the share of pixels differing by more than 8. */
 function compare(fileA, fileB) {

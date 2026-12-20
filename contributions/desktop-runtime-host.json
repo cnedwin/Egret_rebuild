@@ -18,8 +18,20 @@
       "originRole": "First-party driver that draws the shared 2D project pixel corpora with the desktop wgpu renderer; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/desktop/compare-browser.mjs",
+      "originRole": "Independently authored first-party tool that runs one portable game in the desktop host and in a browser on the same fixed clock and compares their frames channel by channel; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/compare-page.mjs",
+      "originRole": "Independently authored first-party browser page for the desktop comparison: steps the game on a virtual clock, holds reads and decodes until the host would deliver them and returns raw frames; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/entry.mjs",
       "originRole": "First-party desktop host scene entry that installs the portable game bridge in V8; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/fixed-step.js",
+      "originRole": "Independently authored first-party script that gives a fixed-step run and its browser replay the same Date epoch and the same seeded Math.random(); AI-assisted; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/.cargo/config.toml",
@@ -118,6 +130,10 @@
       "originRole": "First-party desktop host text shaping, measurement, stroke and fill rasterization and grapheme ends; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/desktop/png.mjs",
+      "originRole": "Independently authored first-party PNG reader and writer for the desktop verification tools, on Node zlib only; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/prepare.mjs",
       "originRole": "First-party desktop scene bundler for the reference game and prepared projects; independently authored with AI assistance; Apache-2.0."
     },
@@ -128,6 +144,14 @@
     {
       "path": "runtime-sdk/desktop/verify.mjs",
       "originRole": "First-party desktop verification runner for pixels, a Wing template, injected taps, saves, reloads, timing, memory, the ANGLE and DXC libraries given and where the host loaded them from, the Direct3D 12 compiler choice and the discrete-GPU exports per graphics back end; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/shared-game/browser-bundle.mjs",
+      "originRole": "Independently authored first-party bundling step shared by the browser example and the desktop comparison page, mapping the native project modules to their portable files; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-p0-browser-macos-20261220.json",
+      "originRole": "First-party record of the fixed-step comparison of the desktop host with the same games in a browser on the development Mac: alignment of saves, randomness and asset timing, the CJK fallback fault and its repair, and explicit limits; AI-assisted; Apache-2.0."
     },
     {
       "path": "verification/devices/desktop-host-p0-macos-20261220.json",

@@ -128,10 +128,51 @@ fn embolden_strength(size: f32) -> f32 {
     size * (1.0 / 24.0 + (1.0 / 32.0 - 1.0 / 24.0) * t) * 0.5
 }
 
+/// Installed CJK families in the order browsers fall back to them: macOS,
+/// Windows, then the common Linux packages.
+const CJK_SANS: [&str; 15] = ["PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Microsoft YaHei",
+    "Microsoft YaHei UI", "DengXian", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Source Han Sans CN",
+    "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "SimHei", "Droid Sans Fallback"];
+const CJK_SERIF: [&str; 8] = ["Songti SC", "STSong", "SimSun", "NSimSun", "Noto Serif CJK SC", "Noto Serif SC",
+    "Source Han Serif SC", "Source Han Serif CN"];
+
+/// Han, kana, bopomofo, CJK punctuation and full-width forms.
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x2E80..=0x2FDF | 0x2FF0..=0x30FF | 0x3100..=0x312F | 0x3190..=0x33FF | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+}
+
+/// The CSS font-weight matching rule over the weights a family has.
+fn nearest_weight(available: &[u16], want: u16) -> u16 {
+    if available.is_empty() || available.contains(&want) {
+        return want;
+    }
+    let below = available.iter().copied().filter(|&w| w < want).max();
+    let above = available.iter().copied().filter(|&w| w > want).min();
+    if (400..=500).contains(&want) {
+        let up_to_500 = available.iter().copied().filter(|&w| w > want && w <= 500).min();
+        return up_to_500.or(below).or(above).unwrap_or(want);
+    }
+    if want < 400 { below.or(above) } else { above.or(below) }.unwrap_or(want)
+}
+
+#[derive(Clone, Copy)]
+struct FaceChoice {
+    id: cosmic_text::fontdb::ID,
+    weight: u16,
+    italic: bool,
+}
+
 pub struct TextRaster {
     fonts: Option<FontSystem>,
     /// Lower-case installed family name to its exact spelling.
     families: HashMap<String, String>,
+    /// The faces of each family looked up so far, by lower-case name.
+    faces: HashMap<String, Vec<FaceChoice>>,
+    /// Weight axes of the variable faces looked up so far.
+    axes: HashMap<cosmic_text::fontdb::ID, Option<(f32, f32)>>,
+    cjk_sans: Option<String>,
+    cjk_serif: Option<String>,
     scale: ScaleContext,
     /// Font load time of the first request, reported once.
     pub load_ms: Option<f64>,
@@ -139,7 +180,8 @@ pub struct TextRaster {
 
 impl TextRaster {
     pub fn new() -> Self {
-        Self { fonts: None, families: HashMap::new(), scale: ScaleContext::new(), load_ms: None }
+        Self { fonts: None, families: HashMap::new(), faces: HashMap::new(), axes: HashMap::new(), cjk_sans: None,
+            cjk_serif: None, scale: ScaleContext::new(), load_ms: None }
     }
 
     /// Scan the installed fonts on first use, not at start.
@@ -169,6 +211,9 @@ impl TextRaster {
             if let Some(name) = mono {
                 db.set_monospace_family(self.families[&name.to_lowercase()].clone());
             }
+            let installed = |names: &[&str]| names.iter().find_map(|name| self.families.get(&name.to_lowercase()).cloned());
+            self.cjk_sans = installed(&CJK_SANS);
+            self.cjk_serif = installed(&CJK_SERIF).or_else(|| self.cjk_sans.clone());
             self.load_ms = Some(started.elapsed().as_secs_f64() * 1000.0);
             self.fonts = Some(system);
         }
@@ -201,6 +246,95 @@ impl TextRaster {
         Family::SansSerif
     }
 
+    /// The faces of one family, by any of its names.
+    fn faces_of(&mut self, name: &str) -> Vec<FaceChoice> {
+        let key = name.to_lowercase();
+        if let Some(found) = self.faces.get(&key) {
+            return found.clone();
+        }
+        let found: Vec<FaceChoice> = self.fonts.as_ref().map(|fonts| fonts.db().faces()
+            .filter(|face| face.families.iter().any(|(family, _)| family.to_lowercase() == key))
+            .map(|face| FaceChoice { id: face.id, weight: face.weight.0, italic: face.style != Style::Normal })
+            .collect()).unwrap_or_default();
+        self.faces.insert(key, found.clone());
+        found
+    }
+
+    fn weight_axis(&mut self, face: &FaceChoice) -> Option<(f32, f32)> {
+        if let Some(axis) = self.axes.get(&face.id) {
+            return *axis;
+        }
+        let axis = self.fonts.as_mut().and_then(|fonts| fonts.get_font(face.id, Weight(face.weight))).and_then(|font| {
+            font.as_swash().variations().find_by_tag(swash::Tag::from_be_bytes(*b"wght"))
+                .map(|axis| (axis.min_value(), axis.max_value()))
+        });
+        self.axes.insert(face.id, axis);
+        axis
+    }
+
+    /// The faces of the requested style, or every face when the family has none.
+    fn styled(&mut self, name: &str, italic: bool) -> Vec<FaceChoice> {
+        let faces = self.faces_of(name);
+        let styled: Vec<FaceChoice> = faces.iter().copied().filter(|face| face.italic == italic).collect();
+        if styled.is_empty() { faces } else { styled }
+    }
+
+    /// The weight a family can draw nearest to the request, as browsers pick
+    /// a face: a missing bold stays in its family instead of moving to another.
+    fn resolve_weight(&mut self, name: &str, want: u16, italic: bool) -> u16 {
+        let faces = self.styled(name, italic);
+        if faces.iter().any(|face| face.weight == want) {
+            return want;
+        }
+        for face in &faces {
+            if self.weight_axis(face).is_some_and(|(low, high)| (low..=high).contains(&f32::from(want))) {
+                return want;
+            }
+        }
+        nearest_weight(&faces.iter().map(|face| face.weight).collect::<Vec<_>>(), want)
+    }
+
+    /// Whether a family draws every CJK character of the text.
+    fn covers(&mut self, name: &str, weight: u16, italic: bool, text: &str) -> bool {
+        let faces = self.styled(name, italic);
+        let Some(face) = faces.iter().min_by_key(|face| face.weight.abs_diff(weight)) else { return false };
+        let Some(font) = self.fonts.as_mut().and_then(|fonts| fonts.get_font(face.id, Weight(face.weight))) else { return false };
+        let map = font.as_swash().charmap();
+        text.chars().filter(|c| is_cjk(*c)).all(|c| map.map(c) != 0)
+    }
+
+    /// One run in spans: CJK text the run's family lacks goes to the installed
+    /// CJK family, and each span takes the nearest weight its family has.
+    fn spans(&mut self, text: &str, family: &FamilyOwned, weight: u16, italic: bool) -> Vec<(std::ops::Range<usize>, String, u16)> {
+        let base = match family {
+            FamilyOwned::Name(name) => name.clone(),
+            generic => match self.fonts.as_ref() {
+                Some(fonts) => fonts.db().family_name(&generic.as_family()).to_string(),
+                None => return Vec::new(),
+            },
+        };
+        let cjk_family = if matches!(family, FamilyOwned::Serif) { self.cjk_serif.clone() } else { self.cjk_sans.clone() };
+        // Spaces join the span before them.
+        let mut parts: Vec<(std::ops::Range<usize>, bool)> = Vec::new();
+        for (at, c) in text.char_indices() {
+            let cjk = if c.is_whitespace() { parts.last().is_some_and(|part| part.1) } else { is_cjk(c) };
+            match parts.last_mut() {
+                Some(last) if last.1 == cjk => last.0.end = at + c.len_utf8(),
+                _ => parts.push((at..at + c.len_utf8(), cjk)),
+            }
+        }
+        let mut spans = Vec::with_capacity(parts.len());
+        for (range, cjk) in parts {
+            let name = match &cjk_family {
+                Some(cjk_name) if cjk && !self.covers(&base, weight, italic, &text[range.clone()]) => cjk_name.clone(),
+                _ => base.clone(),
+            };
+            let resolved = self.resolve_weight(&name, weight, italic);
+            spans.push((range, name, resolved));
+        }
+        spans
+    }
+
     /// Shape one run as a single unwrapped line.
     fn line(&mut self, text: &str, family: &str, size: f32, weight: u16, italic: bool) -> Option<Line> {
         self.fonts();
@@ -213,15 +347,18 @@ impl TextRaster {
             Family::Fantasy => FamilyOwned::Fantasy,
             Family::SansSerif => FamilyOwned::SansSerif,
         };
-        let fonts = self.fonts.as_mut()?;
         // A run is one line: line breaks do not start another line here.
         let single: String = text.chars().filter(|c| !matches!(c, '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{85}' | '\u{2028}' | '\u{2029}')).collect();
-        let attrs = Attrs::new().family(family.as_family()).weight(Weight(weight))
-            .style(if italic { Style::Italic } else { Style::Normal });
+        let spans = self.spans(&single, &family, weight, italic);
+        let style = if italic { Style::Italic } else { Style::Normal };
+        let fonts = self.fonts.as_mut()?;
+        let attrs = Attrs::new().family(family.as_family()).weight(Weight(weight)).style(style);
         let mut buffer = Buffer::new(fonts, Metrics::new(size, size * 1.2));
         buffer.set_wrap(Wrap::None);
         buffer.set_size(None, None);
-        buffer.set_text(&single, &attrs, Shaping::Advanced, None);
+        buffer.set_rich_text(spans.iter().map(|(range, name, resolved)|
+            (&single[range.clone()], Attrs::new().family(Family::Name(name)).weight(Weight(*resolved)).style(style))),
+            &attrs, Shaping::Advanced, None);
         let layout = buffer.line_layout(fonts, 0)?;
         let first = layout.first()?;
         let mut line = Line { width: first.w, ascent: first.max_ascent, descent: first.max_descent, glyphs: first.glyphs.clone() };

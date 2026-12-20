@@ -27,6 +27,9 @@ use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
+/// A fixed-step run's own Date and Math.random(), shared with the browser
+/// comparison page.
+const FIXED_STEP: &str = include_str!("../../fixed-step.js");
 const PRELUDE: &str = "(() => {\n  const log = (...values) => globalThis.EgretDesktop.log(...values.map(String));\n  globalThis.console = Object.freeze({log, info: log, warn: log, error: log, debug: log});\n})();\n";
 
 /// Read by the NVIDIA Optimus and AMD switchable-graphics drivers of hybrid
@@ -172,6 +175,9 @@ fn load_runtime(options: &Options) -> Result<js::Runtime, String> {
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
     let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
     runtime.run_script("prelude.js", PRELUDE)?;
+    if options.headless && options.fixed_step {
+        runtime.run_script("fixed-step.js", FIXED_STEP)?;
+    }
     runtime.run_script("bootstrap.js", &read("bootstrap.js")?)?;
     runtime.run_script("scene.js", &read("scene.js")?)?;
     Ok(runtime)
@@ -232,6 +238,9 @@ struct Measure {
     /// Start-up steps in the order they ran, in milliseconds each.
     phases: Vec<(&'static str, f64)>,
     present_pipeline_ms: Option<f64>,
+    /// The fixed-step clock when the scene became ready, for runs that
+    /// replay the same frames elsewhere.
+    virtual_ready_ms: Option<f64>,
 }
 
 /// A JSON object of named milliseconds, in the given order.
@@ -310,6 +319,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
     fields.push(format!("\"intervalMs\":{}", summary(&measure.interval)));
     fields.push(format!("\"fixedStep\":{}", options.headless && options.fixed_step));
+    if let Some(ms) = measure.virtual_ready_ms {
+        fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
+    }
     fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
     if let Some(runtime) = runtime {
         let heap = runtime.heap();
@@ -431,6 +443,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
         logical = Some((width, height));
         measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
+        measure.virtual_ready_ms = runtime.state.borrow().virtual_ms;
         let stage = gpu::Stage::new(&gpu.device, ((width as f64) * options.scale).round() as u32,
             ((height as f64) * options.scale).round() as u32);
         stage_size = Some((stage.width, stage.height));

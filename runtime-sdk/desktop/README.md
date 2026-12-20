@@ -69,12 +69,14 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | `--backend auto\|dx12\|vulkan\|metal\|gl`, `--allow-software` | Choose the graphics back end, and admit a software adapter. |
 | `--dx12-compiler auto\|dxc\|fxc` | The Direct3D 12 shader compiler; `auto` takes DXC from beside the executable or a `--library-dir`, or else FXC. |
 | `--library-dir <dir>` | Windows only: also search this directory for ANGLE and DXC. Repeatable; PATH is never searched. |
-| `--headless --frames N` | Draw offscreen without a window; `--fixed-step` advances the game clock exactly one frame interval per frame, so the same inputs give byte-identical frames. |
+| `--headless --frames N` | Draw offscreen without a window; `--fixed-step` advances the game clock exactly one frame interval per frame, starts `Date` at a fixed epoch and seeds `Math.random()`, so the same inputs give byte-identical frames. |
 | `--tap FRAME:X:Y` | Headless only: press at a logical point for two frames. Repeatable. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
 | `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
-| `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Stage scale, presentation and pacing, extra V8 flags. |
+| `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
 | `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
+
+In a window the stage always has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. Offscreen, `--scale 2` gives the same: shapes, images and text are rasterized at the stage size, not enlarged from the logical size.
 
 ## Verify
 
@@ -88,6 +90,30 @@ node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desk
 ```
 
 Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of a browser installed on the runner, Vulkan on lavapipe and Linux GL on llvmpipe.
+
+## Compare with a browser
+
+`compare-browser.mjs` runs one portable game in the host and in a browser and compares their frames channel by channel. It finds rendering faults; the PC build is meant to look better than the browser build, not the same.
+
+The host runs `--headless --fixed-step --unpaced`. The browser page steps the same frames on a virtual clock: it fires due timers first, holds each asset read until the host would deliver it and decodes images at once, as the host does, and retires one-shot sounds at the next frame like the silent P0 mixer. `fixed-step.js` gives both sides the same `Date` epoch and the same seeded `Math.random()`, and every run starts from an empty save. `--snapshot F` also compares frame F; the host runs once more for each snapshot.
+
+```sh
+node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
+  --out ./work/desktop-compare --wing-game tidelight --frames 200 --tap 60:225:633 --snapshot 30 --snapshot 120
+```
+
+With `--playwright <dir>` the tool opens the page itself, and `--channel msedge` or `chrome` picks an installed browser; without it, the tool prints one address per back end to open by hand. The summary records the browser's adapter and whether it is a fallback adapter, the share of identical channels, within 2 and over 8 levels, and the largest regions over 8. It names no local paths.
+
+On 20 December 2026 on the development Mac, the host on Metal was compared with the built-in Chromium 156 panel of a desktop application, which has hardware WebGPU and WebGL2 through ANGLE on Metal, at each game's logical size:
+
+| Wing template, last frame | Host and WebGPU: identical / over 8 | Host and WebGL2: identical / over 8 | WebGPU and WebGL2: identical / over 8 |
+| --- | --- | --- | --- |
+| `tidelight`, 450×800, frame 200 | 95.65% / 1.77% | 92.81% / 2.45% | 93.00% / 1.13% |
+| `fogharbor-lamplighter`, 960×540, frame 480 | 30.56% / 3.28% | 30.26% / 4.28% | 92.23% / 1.29% |
+
+The first runs found three faults in the comparison and one in the host. The two back ends shared one save; camera shake used an unseeded `Math.random()`; and the browser delivered reads in real time, so the battle of `fogharbor-lamplighter` started frames later than in the host. In the host, bold Chinese text fell back to a Korean face, and characters that face lacks to a serif face, because cosmic-text's fallback admits only faces of the exact weight and PingFang SC has no bold. The host now draws CJK runs with an installed CJK family, in browser order (PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans CJK SC and others), and every run takes the nearest weight of its own family by the CSS rule.
+
+What remains over 8 is text, which the two sides rasterize differently. The scaled translucent fog of `fogharbor-lamplighter` differs by one or two levels over most of the frame: the native recipe, ported from the iOS Metal shaders, interpolates texels in linear light, and the browser renderers interpolate encoded values. Windows, Edge and World3D games are not compared yet. The record is [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json).
 
 ## Measurements on the development Mac
 
@@ -139,6 +165,8 @@ The figures answer the first round's question. D3D12 starts slower because choos
 
 A third round on the same day, with the host of commit 941a267d2 and no library beside it, checked the library search. With ANGLE given through `--library-dir`, D3D12 with FXC, Vulkan and GL again passed every check with pixel-identical frames, and the reports named both ANGLE libraries `library-dir`. With the desktop application's directory still on PATH and no ANGLE given, the GL tier failed instead of loading that copy. D3D12 took DXC 1.9.2602.17 from the Windows SDK through `--dxc-dir`, and its renderer step took 69–99 ms against 130–168 ms with FXC. The record is [`desktop-host-p0c-windows-20261220.json`](../../verification/devices/desktop-host-p0c-windows-20261220.json).
 
+A fourth round on the same day ran D3D12 with DXC v1.10.2611, the current release of the DirectXShaderCompiler project, given through `--library-dir`. The release archive is 32,522,444 bytes and matched the SHA-256 the release lists; it carries three licence files, MIT, LLVM (Apache-2.0 with LLVM exception) and Microsoft's. The host loaded both `dxcompiler.dll` and `dxil.dll` 1.10.2611.19 from that directory. Tidelight passed headless and in a window with pixel-identical frames: the first frame took 470 ms in the fixture run, 636 ms offscreen and 793 ms in a window; the window frame interval was 16.64 / 19.29 ms at p50 / p99, where the other window runs stayed between 17.17 and 17.30 ms at p99, not repeated; resident memory was 378 MiB offscreen and 277 MiB in a window. DXC 1.10 and 1.9 built the pipelines in about the same time. The record is [`desktop-host-p0d-windows-20261220.json`](../../verification/devices/desktop-host-p0d-windows-20261220.json).
+
 ## Memory
 
 V8's default young generation let the committed heap grow to 120 MiB over 1,800 frames of Tidelight while the game used 48 MiB. With `--max-semi-space-size=4` the committed heap stayed near 50 MiB at the same frame times, so the host uses it by default; `--v8-flags` adds to or overrides it. Resident memory stayed flat from 3,000 to 9,000 frames.
@@ -169,7 +197,8 @@ Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 66, `Unicode-3.0
 
 ## Not yet done
 
-- Linux on a real GPU, Windows on other GPU vendors, and a side-by-side comparison with the same game in a browser.
+- Linux on a real GPU, Windows on other GPU vendors, and the browser comparison on Windows and in Edge.
+- A PC quality tier above the browser build: post effects in 16-bit float (bloom, tone mapping, colour grading), multisampling or supersampling, World3D at its highest settings and high-resolution assets.
 - Checking the Windows compatibility tier, wgpu's GL through ANGLE, with World3D and on a machine whose GPU has only a Direct3D 11 driver.
 - Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.

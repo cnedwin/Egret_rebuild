@@ -69,12 +69,14 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--backend auto\|dx12\|vulkan\|metal\|gl`、`--allow-software` | 选择图形后端，以及允许软件适配器。 |
 | `--dx12-compiler auto\|dxc\|fxc` | Direct3D 12 的着色器编译器；`auto` 用可执行文件旁或 `--library-dir` 里的 DXC，没有时用 FXC。 |
 | `--library-dir <目录>` | 仅 Windows：在这个目录里也查找 ANGLE 和 DXC。可重复；从不搜索 PATH。 |
-| `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，相同输入得到逐字节相同的画面。 |
+| `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，`Date` 从固定纪元起算，`Math.random()` 使用固定种子，相同输入得到逐字节相同的画面。 |
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
 | `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录（Windows 上为 `%APPDATA%\Egret\<场景>\saves`）。 |
-| `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 舞台缩放、呈现与节奏、额外的 V8 参数。 |
+| `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
+
+在窗口中，舞台始终按窗口的物理像素绘制：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。离屏时用 `--scale 2` 得到同样的效果：图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大。
 
 ## 验证
 
@@ -88,6 +90,30 @@ node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desk
 ```
 
 先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
+
+## 与浏览器对比
+
+`compare-browser.mjs` 让同一个可移植游戏分别在宿主和浏览器中运行，并逐通道比较画面。它用来发现渲染缺陷；PC 版的目标是画面比浏览器版更好，而不是与之相同。
+
+宿主以 `--headless --fixed-step --unpaced` 运行。浏览器页面在虚拟时钟上推进相同的帧：先触发到期的定时器，每次资源读取都扣留到宿主会投递的时刻，图片像宿主一样立即解码，一次性声音像 P0 的静音混音器一样在下一帧结束。`fixed-step.js` 让两边使用相同的 `Date` 纪元和相同种子的 `Math.random()`，每次运行都从空存档开始。`--snapshot F` 另外比较第 F 帧；每个快照都让宿主多运行一次。
+
+```sh
+node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
+  --out ./work/desktop-compare --wing-game tidelight --frames 200 --tap 60:225:633 --snapshot 30 --snapshot 120
+```
+
+给出 `--playwright <dir>` 时，工具自己打开页面，`--channel msedge` 或 `chrome` 选择已安装的浏览器；不给时，工具为每个后端打印一个地址，由人手动打开。汇总记录浏览器的适配器及其是否为回退适配器、完全相同的通道比例、相差不超过 2 级和超过 8 级的比例，以及超过 8 级的最大区域，不含任何本地路径。
+
+2026 年 12 月 20 日，在开发用 Mac 上，以各游戏的逻辑尺寸，把 Metal 上的宿主与一个桌面应用内置的 Chromium 156 面板对比；该面板有硬件 WebGPU，WebGL2 经 ANGLE 走 Metal：
+
+| Wing 模板，最后一帧 | 宿主与 WebGPU：相同 / 超过 8 | 宿主与 WebGL2：相同 / 超过 8 | WebGPU 与 WebGL2：相同 / 超过 8 |
+| --- | --- | --- | --- |
+| `tidelight`，450×800，第 200 帧 | 95.65% / 1.77% | 92.81% / 2.45% | 93.00% / 1.13% |
+| `fogharbor-lamplighter`，960×540，第 480 帧 | 30.56% / 3.28% | 30.26% / 4.28% | 92.23% / 1.29% |
+
+最初几次运行发现了对比工具的三个缺陷和宿主的一个缺陷。两个后端共用同一份存档；镜头抖动用了未设种子的 `Math.random()`；浏览器按真实时间投递读取结果，使 `fogharbor-lamplighter` 的战斗比宿主晚几帧开始。宿主中，粗体中文回退到一款韩文字体，该字体缺少的字又回退到宋体，原因是 cosmic-text 的回退只接受字重完全相同的字体，而苹方没有粗体。现在宿主用已安装的中日韩字族绘制中日韩文字段，按浏览器的顺序选择（苹方、冬青黑体简体中文、微软雅黑、Noto Sans CJK SC 等），每段按 CSS 规则取本字族中最接近的字重。
+
+剩下超过 8 级的差异在文字上，两边的文字光栅化方式不同。`fogharbor-lamplighter` 缩放后的半透明雾层在画面大部分区域相差一到两级：原生配方移植自 iOS Metal 着色器，在线性光空间中插值纹素，浏览器渲染器则在编码值空间中插值。Windows、Edge 和 World3D 游戏尚未对比。记录见 [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json)。
 
 ## 开发用 Mac 上的测量
 
@@ -139,6 +165,8 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 同一天的第三轮用提交 941a267d2 的宿主，旁边不放任何库，检查了库的加载范围。用 `--library-dir` 给出 ANGLE 时，D3D12（FXC）、Vulkan 和 GL 再次通过全部检查，画面逐像素相同，报告里两个 ANGLE 库都标为 `library-dir`。那个桌面应用的目录仍在 PATH 上、又不给 ANGLE 时，GL 档如期失败，不再加载那一份。D3D12 经 `--dxc-dir` 用了 Windows SDK 自带的 DXC 1.9.2602.17，创建渲染器的步骤为 69–99 ms，FXC 下为 130–168 ms。记录见 [`desktop-host-p0c-windows-20261220.json`](../../verification/devices/desktop-host-p0c-windows-20261220.json)。
 
+同一天的第四轮用 D3D12 搭配 DXC v1.10.2611，即 DirectXShaderCompiler 项目的当前版本，经 `--library-dir` 给出。发布包为 32,522,444 字节，SHA-256 与发布页列出的一致；包内有三个许可文件：MIT、LLVM（Apache-2.0 附 LLVM 例外）和微软的许可。宿主从该目录加载了 1.10.2611.19 版的 `dxcompiler.dll` 和 `dxil.dll`。Tidelight 在离屏和窗口中都通过，画面逐像素相同：首帧在 fixture 运行中为 470 ms，离屏 636 ms，窗口 793 ms；窗口帧间隔 p50 / p99 为 16.64 / 19.29 ms，其他窗口运行的 p99 都在 17.17 到 17.30 ms 之间，这次未重跑；常驻内存离屏 378 MiB，窗口 277 MiB。DXC 1.10 与 1.9 创建管线的耗时大致相同。记录见 [`desktop-host-p0d-windows-20261220.json`](../../verification/devices/desktop-host-p0d-windows-20261220.json)。
+
 ## 内存
 
 在 V8 默认新生代设置下，《潮光显影》运行 1,800 帧后提交堆增长到 120 MiB，而游戏只使用 48 MiB。使用 `--max-semi-space-size=4` 时，提交堆保持在 50 MiB 左右，帧耗时不变，因此宿主默认采用它；`--v8-flags` 可以追加或覆盖。从 3,000 帧到 9,000 帧，常驻内存保持平稳。
@@ -169,7 +197,8 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 ## 尚未完成
 
-- 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，并与浏览器中的同一游戏逐一对比画面。
+- 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
+- 高于浏览器版的 PC 画质档：16 位浮点的后期效果（泛光、色调映射、调色）、多重采样或超采样、World3D 最高设置以及高分辨率素材。
 - 检查 Windows 兼容档（wgpu GL 经 ANGLE）在 World3D 下的表现，以及在显卡只有 Direct3D 11 驱动的机器上的表现。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。

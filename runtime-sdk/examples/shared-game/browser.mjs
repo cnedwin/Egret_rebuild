@@ -97,6 +97,7 @@ async function launch() {
       request=requestAnimationFrame(draw);
       if(document.hidden||run.hud.getStatus().pendingFrames!==0)return;
       try {
+        run.adapter.tick();
         const captured=run.game.capture(frameId++);
         let worldAccepted=true;
         if(run.renderer) {
