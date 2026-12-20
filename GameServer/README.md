@@ -57,6 +57,8 @@ The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps a
 
 ## Run and recover
 
+For audited custom rules, compare [private processes and opt-in stateless pools](docs/stateless-rules.md) before selecting a worker count.
+
 - `dev` binds to loopback and issues fixed invitations. Grant and session endpoints require `serve` or `fleet`. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.
 - `serve` requires distinct `EGS_SECRET` and `EGS_ADMIN_KEY` values of at least 32 bytes. Generate random keys and keep them outside the project. After application login, the trusted backend calls `POST /v1/grants` to authorize one seat. The client exchanges that grant over HTTPS at `POST /v1/session` for a new ticket on each WSS connection attempt. The separate admin call `POST /v1/rooms` returns all player and spectator invitations. Keep that response private. See the [session protocol](wing/README.md) and [Egret and RSDK examples](docs/agent-workflow.md).
 - `egs fleet --nodes 1 --max-nodes 4 --auto` starts a loopback router and game processes. Use `egs capacity --json` and `egs scale --nodes 2` from a trusted terminal. See [local capacity and scaling](deploy/README.md#local-fleet) for secrets, database requirements and limits.

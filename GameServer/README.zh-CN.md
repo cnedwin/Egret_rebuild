@@ -57,6 +57,8 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 运行与恢复
 
+自定义规则经审计后可以[对照独占进程与可选的无状态进程池](docs/stateless-rules.zh-CN.md)，再决定进程数。
+
 - `dev` 只监听回环地址，签发固定邀请。授权与换票接口需要 `serve` 或 `fleet` 模式。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。
 - `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。业务登录后，受信业务后端调用 `POST /v1/grants` 授权一个席位。每次尝试建立 WSS 连接时，客户端先通过 HTTPS 调用 `POST /v1/session`，用该授权换取新票据。独立管理接口 `POST /v1/rooms` 一次返回玩家和观众的全部邀请，完整响应应保密。参见[会话协议](wing/README.zh-CN.md)和[白鹭与 RSDK 示例](docs/agent-workflow.zh-CN.md)。
 - `egs fleet --nodes 1 --max-nodes 4 --auto` 启动本机路由和游戏进程。在可信终端上用 `egs capacity --json` 查看余量，用 `egs scale --nodes 2` 调整节点数。密钥、数据库条件和限制见[本机节点池](deploy/README.zh-CN.md#本机节点池)。

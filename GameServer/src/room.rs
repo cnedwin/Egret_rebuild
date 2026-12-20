@@ -212,8 +212,11 @@ impl Hub {
             || matches!(registry.actors.get(id), Some(Actor::Live(inbox)) if !inbox.control.is_closed())
     }
 
-    pub async fn draining(&self) -> bool {
-        self.actors.lock().await.draining
+    // Hold the same lock used by drain until the rotation barrier is queued.
+    // Never await the actor while holding this guard.
+    pub async fn rotation_permit(&self) -> Option<tokio::sync::MutexGuard<'_, Directory>> {
+        let dir = self.actors.lock().await;
+        if dir.draining { None } else { Some(dir) }
     }
 
     // Reconnect and retirement must choose a winner under the same lock. A
@@ -1061,6 +1064,12 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
     drop(guard);
     let next = admission.await.unwrap();
     assert!(!next.control.same_channel(&old));
+    assert!(hub.admits("idle").await);
+    hub.capacity(Some(true), false).await;
+    // A live room can still accept a reconnect, but a rotation paused after
+    // its first availability check must be denied at the final barrier.
+    assert!(hub.admits("idle").await);
+    assert!(hub.rotation_permit().await.is_none());
     assert_eq!(reader.recv().await.unwrap()["type"], "view");
     Ok(())
 }

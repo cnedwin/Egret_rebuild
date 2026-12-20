@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Optional stateless worker pool for reviewed rules",
+    "body": "An operator can pin a complete rules snapshot and bound its process count. Custom rules still default to a private worker per room. The guide measures memory and throughput separately."
+  },
+  "zh": {
+    "title": "可选的无状态规则进程池",
+    "body": "运维人员可以固定经审计的整套规则摘要并限制进程数。自定义规则默认仍按房间独占工作进程。指南分别记录内存和吞吐量。"
+  }
+}

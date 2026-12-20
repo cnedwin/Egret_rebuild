@@ -68,6 +68,9 @@ pub struct Listen {
     /// Limit shared processes for bundled pure rules. Zero isolates every room.
     #[arg(long)]
     rule_workers: Option<usize>,
+    /// Authorize audited pure rules by complete rulesHash (standalone serve, 1..64 workers).
+    #[arg(long)]
+    stateless_rules_sha256: Option<String>,
     #[arg(long)]
     record_dir: Option<PathBuf>,
     /// Permit one local Wing stage to embed the playtest.
@@ -540,7 +543,16 @@ async fn session(
                     Some(Ok(Ws::Text(s)))=>{
                         let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
                         let credit=permit.take().ok_or("ROOM_UNAVAILABLE")?;
-                        inbox.input.send(Message::Input(connection,input,credit)).await.map_err(|_|"ROOM_UNAVAILABLE")?;
+                        if inbox.input.send(Message::Input(connection,input,credit)).await.is_err(){
+                            // The room may already have queued MATCH_CLOSED. Drain its
+                            // output before treating an unexpected EOF as unavailable.
+                            return loop {
+                                let value=rx.recv().await.ok_or("ROOM_UNAVAILABLE")?;
+                                let last=value["type"]=="error";
+                                send(ws,value).await?;
+                                if last {break Ok(())}
+                            };
+                        }
                     },
                     Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
                     Some(Ok(Ws::Binary(_)))=>return Err("INVALID_COMMAND"),
@@ -702,7 +714,17 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let policy = format!(
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {ancestor}; base-uri 'none'"
     );
-    let rule_workers = rules.configure_workers(args.rule_workers)?;
+    let rule_workers = if let Some(pin) = &args.stateless_rules_sha256 {
+        ensure!(
+            !dev && !args.discover
+                && args.peer.is_empty()
+                && std::env::var_os("EGS_DATABASE_URL").is_none(),
+            "--stateless-rules-sha256 requires standalone serve"
+        );
+        rules.configure_stateless_workers(args.rule_workers, pin)?
+    } else {
+        rules.configure_workers(args.rule_workers)?
+    };
     let mut worker = rules.spawn()?;
     worker
         .step(

@@ -74,7 +74,14 @@ impl Wait {
             biased;
             _=&mut self.evicted=>Err("ROOM_UNAVAILABLE"),
             _=tokio::time::sleep_until(self.deadline)=>Err("ROOM_UNAVAILABLE"),
-            answer=check=>answer,
+            answer=check=>{
+                let value=answer?;
+                let mut queue=self.waiting.queue.lock().unwrap_or_else(PoisonError::into_inner);
+                if tokio::time::Instant::now()>=self.deadline{return Err("ROOM_UNAVAILABLE")}
+                let i=queue.1.iter().position(|(s,_)|*s==self.serial).ok_or("ROOM_UNAVAILABLE")?;
+                queue.1.remove(i);
+                Ok(value)
+            },
         }
     }
     /// The join frame, read within the join window unless a newer socket
@@ -206,6 +213,14 @@ async fn verification_cannot_outlive_an_evicted_join() {
     let waiting = Waiting::new(1);
     let mut first = waiting.enter();
     let _next = waiting.enter();
+    let mut during = waiting.enter();
+    let result = during
+        .verify(async {
+            let _replacement = waiting.enter();
+            Ok(())
+        })
+        .await;
+    assert_eq!(result, Err("ROOM_UNAVAILABLE"));
     assert_eq!(
         first.verify(async { Ok(()) }).await,
         Err("ROOM_UNAVAILABLE")

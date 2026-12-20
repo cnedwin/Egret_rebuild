@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/runtime/stateless.mjs",
+      "originRole": "First-party Egret Game Server stateless workers implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/stateless.test.mjs",
+      "originRole": "First-party Egret Game Server stateless workers regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/stateless-bench.mjs",
+      "originRole": "First-party Egret Game Server stateless workers regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/stateless-fixture.mjs",
+      "originRole": "First-party Egret Game Server stateless workers regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/stateless-rules.md",
+      "originRole": "First-party Egret Game Server stateless workers guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/stateless-rules.zh-CN.md",
+      "originRole": "First-party Egret Game Server stateless workers guide. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/stateless-rules.md",
+      "zh": "GameServer/docs/stateless-rules.zh-CN.md"
+    }
+  ]
+}

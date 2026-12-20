@@ -23,6 +23,9 @@ const STOCK: &str = "4bf4e9bf621f1a207f7d362bcda5427603cef1abd069d13f23a58c1f70f
 // recovery as in 0.4 instead of refusing the command with RULES_FAILED.
 const STOCK_04: &str = "6f9f6591678cf5875a8fba34e68704eab049a0fc42f3f5ba473324bd5ea91a3a";
 
+// Pin separately so a valid project hash cannot authorize a modified IPC adapter.
+const CURRENT_WORKER: &str = "630b39c2e5bc5eb02234339f61eaea7b2f0230e995638e1f131eb12dd56928cb";
+
 impl Rules {
     /// Only a running server opts into pooling. Simulations and replay each
     /// start a private process even when using the built-in source snapshot.
@@ -41,6 +44,35 @@ impl Rules {
         Ok(count)
     }
 
+    /// Standalone serve only. Authorize the captured bytes, never reopen the project.
+    pub fn configure_stateless_workers(
+        &mut self,
+        count: Option<usize>,
+        pin: &str,
+    ) -> Result<usize> {
+        let count = count.context("--stateless-rules-sha256 requires explicit --rule-workers")?;
+        ensure!(
+            (1..=64).contains(&count),
+            "Expected 1 to 64 stateless rule workers"
+        );
+        ensure!(
+            pin == self.hash,
+            "--stateless-rules-sha256 must match the complete rulesHash"
+        );
+        let worker = std::fs::read(self.directory().join("worker.mjs"))?;
+        ensure!(
+            super::digest(worker) == CURRENT_WORKER,
+            "Stateless pooling requires the current official worker.mjs"
+        );
+        if self.hash == STOCK {
+            return self.configure_workers(Some(count));
+        }
+        let mut pool = Pool::new(self.dir.clone(), count);
+        pool.runner = Runner::Stateless;
+        self.pool = Some(Arc::new(pool));
+        Ok(count)
+    }
+
     pub fn load_sample(&self) -> Load {
         *self.load.0.lock().unwrap()
     }
@@ -49,18 +81,24 @@ impl Rules {
         if let Some(pool) = &self.pool {
             return Ok(Worker(pool.clone(), self.load.clone()));
         }
-        // This executor belongs to exactly one caller. A custom module can
-        // never be reached from the server pool or from another room.
+        // Without explicit authorization a custom module stays private.
         let mut private = Pool::new(self.dir.clone(), 1);
         private
             .idle
             .get_mut()
-            .push(Process::spawn(self.directory())?);
+            .push(Process::spawn(self.directory(), Runner::Project)?);
         Ok(Worker(Arc::new(private), self.load.clone()))
     }
 }
 
+#[derive(Clone, Copy)]
+enum Runner {
+    Project,
+    Stateless,
+}
+
 pub(super) struct Pool {
+    runner: Runner,
     idle: Mutex<Vec<Process>>,
     slots: Semaphore,
     dir: Arc<TempDir>,
@@ -69,6 +107,7 @@ pub(super) struct Pool {
 impl Pool {
     fn new(dir: Arc<TempDir>, count: usize) -> Self {
         Self {
+            runner: Runner::Project,
             idle: Mutex::new(Vec::with_capacity(count)),
             slots: Semaphore::new(count),
             dir,
@@ -161,7 +200,7 @@ impl Pool {
         let mut process = loop {
             let candidate = self.idle.lock().await.pop();
             let Some(mut candidate) = candidate else {
-                break Process::spawn(self.dir.path())?;
+                break Process::spawn(self.dir.path(), self.runner)?;
             };
             if candidate.child.try_wait()?.is_none() {
                 break candidate;
@@ -185,7 +224,7 @@ struct Process {
 }
 
 impl Process {
-    fn spawn(dir: &Path) -> Result<Self> {
+    fn spawn(dir: &Path, runner: Runner) -> Result<Self> {
         let mut command = Command::new("node");
         command.env_clear();
         for key in ["PATH", "SystemRoot", "WINDIR"] {
@@ -193,7 +232,7 @@ impl Process {
                 command.env(key, value);
             }
         }
-        let mut child = command
+        command
             .current_dir(dir)
             .args([
                 "--permission",
@@ -202,8 +241,23 @@ impl Process {
             ])
             // Node resolves this against the child's private rules directory.
             // Windows verbatim paths from canonicalize() fail Node's permission check.
-            .arg("--allow-fs-read=.")
-            .arg("worker.mjs")
+            .arg("--allow-fs-read=.");
+        match runner {
+            Runner::Project => command.arg("worker.mjs"),
+            // The launcher is part of EGS. Never load a project-provided launcher
+            // or add generated sources to the pinned project or its replay hash.
+            Runner::Stateless => command.args([
+                "--experimental-vm-modules",
+                // Node 26.7's compilation cache retains SourceTextModule contexts
+                // past GC. Cache only pre-evaluation bytecode in the launcher.
+                "--no-compilation-cache",
+                "--disable-warning=ExperimentalWarning",
+                "--input-type=module",
+                "--eval",
+                include_str!("stateless.mjs"),
+            ]),
+        };
+        let mut child = command
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -265,7 +319,9 @@ mod tests {
             });
         "#,
         )?;
-        let reply = Process::spawn(&dir)?.request(b"{}".to_vec()).await?;
+        let reply = Process::spawn(&dir, Runner::Project)?
+            .request(b"{}".to_vec())
+            .await?;
         ensure!(
             reply == json!([7, "ERR_ACCESS_DENIED"]),
             "Unexpected rule read scope"
@@ -306,7 +362,7 @@ mod tests {
     }
 
     // Only the unit fixture constructs a pool around a synthetic worker.
-    // The product accepts the pinned complete rule set exclusively.
+    // The product never shares a synthetic worker.
     fn fixture() -> Result<Rules> {
         let root = tempfile::tempdir()?;
         std::fs::create_dir(root.path().join("rules"))?;
@@ -352,6 +408,87 @@ for await (const line of createInterface({input: process.stdin})) {
         ensure!(one.exchange(json!({})).await?["count"] == 1);
         ensure!(one.exchange(json!({})).await?["count"] == 2);
         ensure!(two.exchange(json!({})).await?["count"] == 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn stateless_shares_the_child_but_never_the_realm_or_an_interrupted_pipe() -> Result<()> {
+        let snapshot = stock()?;
+        std::fs::write(
+            snapshot.directory().join("rules/probe.ts"),
+            "let last: string | undefined; export function set(tag: string) { const prev = last; last = tag; return prev; }",
+        )?;
+        std::fs::write(
+            snapshot.directory().join("rules/index.ts"),
+            r#"
+import { set } from './probe.ts';
+import { inflateRawSync } from 'node:zlib';
+export function evaluate({ tag }: { tag: string }) {
+  const output = inflateRawSync(Buffer.from('K8jPz9F9snfB06V7AQ==', 'base64'));
+  const seen = [set(tag), globalThis.last, Object.prototype.last,
+    inflateRawSync.last, Buffer.prototype.last, output.constructor.last];
+  globalThis.last = Object.prototype.last = inflateRawSync.last = Buffer.prototype.last = tag;
+  output.constructor.last = tag;
+  if (tag === 'throw') throw new Error(tag);
+  if (tag === 'spin') for (;;) {}
+  if (tag === 'clock') return Date.now();
+  if (tag === 'random') return Math.random();
+  return { tag, seen, text: output.toString('utf8'), host: typeof process };
+}
+"#,
+        )?;
+        let mut rules = Rules::load(snapshot.directory())?;
+        rules.configure_stateless_workers(Some(1), &rules.hash.clone())?;
+        let mut a = rules.spawn()?;
+        let mut b = rules.spawn()?;
+        ensure!(Arc::ptr_eq(&a.0, &b.0));
+        let clean = |tag: &str| {
+            json!({
+                "tag": tag, "seen": [null, null, null, null, null, null],
+                "text": "pool-你好", "host": "undefined"
+            })
+        };
+        ensure!(a.exchange(json!({"tag":"alice"})).await? == clean("alice"));
+        let pid = a.0.idle.lock().await[0].child.id();
+        // Enough iterations to exhaust the 64 MiB heap if the VM compilation
+        // cache accidentally retains every realm. Do not hide leaks by respawning.
+        for _ in 0..512 {
+            ensure!(b.exchange(json!({"tag":"bob"})).await? == clean("bob"));
+        }
+        ensure!(b.0.idle.lock().await[0].child.id() == pid);
+        for tag in ["throw", "clock", "random"] {
+            ensure!(crate::runtime::faulted(
+                &a.exchange(json!({"tag":tag})).await?
+            ));
+            ensure!(a.0.idle.lock().await.is_empty());
+            ensure!(b.exchange(json!({"tag":"next"})).await? == clean("next"));
+        }
+
+        // Cancel both a queued request and the busy owner, then reuse the slot.
+        let mut active = Box::pin(a.exchange(json!({"tag":"spin"})));
+        tokio::select! {
+            biased;
+            _ = &mut active => anyhow::bail!("Spin must be pending"),
+            _ = tokio::task::yield_now() => {}
+        }
+        ensure!(
+            timeout(Duration::from_millis(50), b.exchange(json!({"tag":"lost"})))
+                .await
+                .is_err()
+        );
+        ensure!(rules.load_sample().busy == 1 && rules.load_sample().queued == 0);
+        drop(active);
+        ensure!(a.0.idle.lock().await.is_empty());
+        ensure!(b.exchange(json!({"tag":"next"})).await? == clean("next"));
+        let (deadline, next) = tokio::join!(biased;
+            a.exchange(json!({"tag":"spin"})),
+            b.exchange(json!({"tag":"queued"})),
+        );
+        ensure!(deadline.unwrap_err().to_string() == "Rule deadline");
+        ensure!(next? == clean("queued"));
+        let load = rules.load_sample();
+        ensure!(load.busy == 0 && load.queued == 0 && load.failures == 3);
+        ensure!(a.0.slots.available_permits() == 1 && a.0.idle.lock().await.len() == 1);
         Ok(())
     }
 
@@ -454,6 +591,11 @@ for await (const line of input) {
         ensure!(
             rules.hash == STOCK_04,
             "Expected the 0.4 worker byte for byte"
+        );
+        ensure!(
+            rules
+                .configure_stateless_workers(Some(2), STOCK_04)
+                .is_err()
         );
         ensure!(
             rules.configure_workers(Some(2))? == 2,

@@ -156,7 +156,12 @@ impl Slot {
         &self,
         finish: bool,
         expected: Option<u64>,
+        rotation: Option<&super::Hub>,
     ) -> Result<Option<room::Counts>, StatusCode> {
+        let permit = match rotation {
+            Some(hub) => Some(hub.rotation_permit().await.ok_or(BUSY)?),
+            None => None,
+        };
         let Some(inbox) = self.inbox.as_ref() else {
             if expected.is_some() && expected != self.final_counts.map(|x| x.seq) {
                 return Err(CONFLICT);
@@ -179,6 +184,7 @@ impl Slot {
                 reply,
             })
             .map_err(|_| BUSY)?;
+        drop(permit);
         // A closing barrier must not be abandoned on HTTP cancellation. Its owner
         // keeps this table locked until the old actor has dropped both receivers.
         let counts = rx.await.map_err(|_| BUSY)?.ok_or(CONFLICT)?;
@@ -187,7 +193,12 @@ impl Slot {
         }
         Ok(Some(counts))
     }
-    async fn finish(&mut self, reason: Reason, expected: Option<u64>) -> Result<(), StatusCode> {
+    async fn finish(
+        &mut self,
+        reason: Reason,
+        expected: Option<u64>,
+        rotation: Option<&super::Hub>,
+    ) -> Result<(), StatusCode> {
         if let Some(previous) = self.closed {
             if previous != reason
                 || expected.is_some_and(|s| self.final_counts.map(|c| c.seq) != Some(s))
@@ -196,7 +207,7 @@ impl Slot {
             }
             return Ok(());
         }
-        let counts = self.counts(true, expected).await?;
+        let counts = self.counts(true, expected, rotation).await?;
         if counts.is_none() && reason == Reason::Settled {
             return Err(CONFLICT);
         }
@@ -325,7 +336,7 @@ pub(super) async fn status(State(app): State<Shared>, request: Request) -> Reply
         generation,
     } = read(&app, request).await?;
     let slot = current(&app, &id, &generation).await?;
-    let counts = timeout(DEADLINE, slot.counts(false, None))
+    let counts = timeout(DEADLINE, slot.counts(false, None, None))
         .await
         .map_err(|_| BUSY)??;
     slot.report(&app, &id, counts)
@@ -345,7 +356,7 @@ pub(super) async fn close(State(app): State<Shared>, request: Request) -> Reply 
     timeout(
         DEADLINE,
         tokio::spawn(async move {
-            slot.finish(reason, expected).await?;
+            slot.finish(reason, expected, None).await?;
             slot.report(&app, &id, slot.final_counts)
         }),
     )
@@ -381,14 +392,11 @@ pub(super) async fn rotate(State(app): State<Shared>, request: Request) -> Reply
     if slot.generation != generation || slot.closed.is_some() {
         return Err(CONFLICT);
     }
-    if app.hub.draining().await {
-        return Err(BUSY);
-    }
     app.admit_room(&id).await?;
     timeout(
         DEADLINE,
         tokio::spawn(async move {
-            slot.finish(reason, expected).await?;
+            slot.finish(reason, expected, Some(&app.hub)).await?;
             *slot = Slot::new(slot.layout, creation);
             Ok(Json(slot.description(&id)))
         }),
