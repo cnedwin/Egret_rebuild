@@ -1,0 +1,31 @@
+[package]
+name = "egret-desktop-host"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Native Windows, Linux and macOS host for Egret 7 runtime-sdk games."
+
+[[bin]]
+name = "egret-desktop"
+path = "src/main.rs"
+
+[dependencies]
+egret-runtime-native = { path = "../../native", features = ["desktop"] }
+v8 = "=158.1.0"
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "wgsl", "dx12", "vulkan", "metal", "gles"] }
+winit = "=0.30.13"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+zune-jpeg = "0.5"
+cosmic-text = "=0.19.0"
+fontdb = "=0.23.0"
+swash = "=0.2.11"
+libc = "0.2"
+unicode-segmentation = "1.14"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

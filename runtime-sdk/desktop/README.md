@@ -1,0 +1,130 @@
+# Desktop Runtime SDK host (prototype)
+
+[简体中文](README.zh-CN.md)
+
+`egret-desktop` is a native Windows, Linux and macOS host for games built on the Runtime SDK portable contract. It is a Rust program, not a web page in a wrapper: V8 runs the game script, the shared Rust decoder reads the 2D frame packets, and a wgpu renderer draws them with Direct3D 12, Vulkan, Metal or OpenGL. The same prepared scene runs on every back end.
+
+This is the P0 prototype of the PC and Steam plan. It draws 2D games: `EGR2` quads and the advanced 2D project frames with alpha masks, affine clips, Spine two-colour tint and the blur and glow effect groups. It shapes and draws text, decodes PNG and JPEG images, reads packaged assets and keeps saves. Sound is silent, and World3D, cached static layers, the network bridge, the native text editor and Steam services are not implemented yet.
+
+## How it is put together
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Script engine | [`v8`](https://crates.io/crates/v8/158.1.0) 158.1.0, V8 15.8.62.23 | The same V8 15.8 line the Android player runs. A 4 MiB young-generation limit is the default; see [Memory](#memory). |
+| Graphics | [`wgpu`](https://crates.io/crates/wgpu/31.0.1) 31.0.1 | One Rust renderer for D3D12, Vulkan, Metal and GL, built with Cargo alone. The WGSL shaders port the iOS Metal project shaders one to one. |
+| Windows and input | [`winit`](https://crates.io/crates/winit/0.30.13) 0.30.13 | Window, mouse, keyboard, focus and occlusion events on all three systems. |
+| Text | [`cosmic-text`](https://crates.io/crates/cosmic-text/0.19.0) 0.19.0 with `swash` | Shaping, font fallback over the installed system fonts, and glyph outlines for fill and stroke. |
+| Frame packets and saves | `runtime-sdk/native` with its `desktop` feature | The decoder, page store and save store the iOS and HarmonyOS hosts already use. |
+| Scene script | `entry.mjs` and `scene.mjs` | The shared portable scene; text uses the same bounded JSON run descriptors as iOS. |
+
+The game sees the same bridge as on iOS: timers, assets read whole or in chunks, saves, texture pages, glyph atlases and whole-run text. Frames are captured in JavaScript, decoded in Rust and recorded into one command buffer, as on the other native hosts.
+
+## Back ends and fallback
+
+`--backend auto` tries D3D12, then Vulkan, then GL on Windows; Metal on macOS; Vulkan, then GL on Linux. A software adapter (WARP, lavapipe, llvmpipe) is refused unless `--allow-software` is given; then the same back ends are tried again for a software adapter after every hardware attempt has failed. On macOS wgpu compiles GL only together with ANGLE, so `--backend gl` reports that no adapter is available there; macOS always has Metal. The run report lists every attempt.
+
+The GL back end here is wgpu's own, through WGL on Windows and EGL on Linux. It shows that the same packets and shaders draw on GL. The planned compatibility tier for Windows machines without D3D12 or Vulkan is OpenGL ES 3.0 through ANGLE on Direct3D 11 with the existing Rust GLES renderer, and it is not in this prototype yet.
+
+## Build
+
+Install Node 26.7.0, pnpm 11.25.0 and Rust 1.100.0. Windows also needs the Visual Studio C++ build tools. The `v8` crate links a prebuilt static library; download the one for your target from its [v158.1.0 release](https://github.com/denoland/rusty_v8/releases/tag/v158.1.0), check its SHA-256 and name it in `RUSTY_V8_ARCHIVE`:
+
+| Target | File | SHA-256 |
+| --- | --- | --- |
+| Windows x64 | `rusty_v8_release_x86_64-pc-windows-msvc.lib.gz` | `6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745` |
+| Linux x64 | `librusty_v8_release_x86_64-unknown-linux-gnu.a.gz` | `c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894` |
+| macOS arm64 | `librusty_v8_release_aarch64-apple-darwin.a.gz` | `f122dc10a7007ed2f7473c3f99abef18d728f78b12bbc110ebf3254bd5d21985` |
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix ./work/desktop-bundler --no-save --ignore-scripts esbuild@0.28.2
+export RUSTY_V8_ARCHIVE=<downloaded archive>
+cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml
+```
+
+The first build fetches the [locked crates](host/Cargo.lock).
+
+## Prepare and run a scene
+
+`prepare.mjs` bundles a scene directory: the default reference game, or a prepared project such as the native project Wing writes for a template.
+
+```sh
+node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modules/esbuild --out ./work/desktop-scene
+<target dir>/release/egret-desktop --scene ./work/desktop-scene
+```
+
+Add `--project <dir>` to bundle a prepared project. A shipped game keeps its scene in a `scene` folder beside the executable and needs no argument.
+
+| Option | Effect |
+| --- | --- |
+| `--backend auto\|dx12\|vulkan\|metal\|gl`, `--allow-software` | Choose the graphics back end, and admit a software adapter. |
+| `--headless --frames N` | Draw offscreen without a window; `--fixed-step` advances the game clock exactly one frame interval per frame, so the same inputs give byte-identical frames. |
+| `--tap FRAME:X:Y` | Headless only: press at a logical point for two frames. Repeatable. |
+| `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
+| `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
+| `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Stage scale, presentation and pacing, extra V8 flags. |
+| `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
+
+## Verify
+
+`check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote and a paced run for timing and memory. Its `summary.json` names no local paths.
+
+```sh
+node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
+  --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
+```
+
+Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Vulkan on lavapipe and GL on llvmpipe.
+
+## Measurements on the development Mac
+
+On 20 December 2026, on an Apple M4 Pro with macOS 27.2.1 and the release build, Metal passed all 4,762 probes of the pixel corpora: 22 project frames with 4,196 probes, 4 mask frames with 24, 7 affine clip frames with 510 and 8 Spine tint frames with 32. The three cases that mix World3D were skipped. Changing one expected value in a project frame or a mask frame failed the check, as it should.
+
+The Wing template Tidelight (450 × 800, 20 texture pages, 6.5 MiB) ran with text, effects, touches and saves. One injected tap, a press at frame 60 and its release two frames later, turned the mirror and solved the level; a second run with the same save directory opened on the solved level.
+
+| Measure | Result |
+| --- | --- |
+| First frame, warm start, headless | 116–131 ms; the first run after a build took 487 ms |
+| First frame in a window, 900 × 1600 stage | 245 ms |
+| Script capture per frame, unpaced, 9,000 frames | p50 0.71 ms, p99 0.96 ms |
+| Command recording per frame | p50 0.08 ms |
+| GPU wait per frame | p50 0.47 ms |
+| Frame interval in a window with vsync, 300 frames | p50 16.67 ms, p99 18.47 ms |
+| Resident memory after 9,000 frames | 158 MiB, peak 161 MiB; V8 heap 36 MiB used, 52 MiB committed |
+
+The largest capture time is the first frame, which draws the interface text and uploads its pages. These are measurements on one development machine, not targets or Windows results.
+
+## Memory
+
+V8's default young generation let the committed heap grow to 120 MiB over 1,800 frames of Tidelight while the game used 48 MiB. With `--max-semi-space-size=4` the committed heap stayed near 50 MiB at the same frame times, so the host uses it by default; `--v8-flags` adds to or overrides it. Resident memory stayed flat from 3,000 to 9,000 frames.
+
+On macOS the process footprint also counts about 190 MiB of graphics memory owned by the Metal driver: about 136 MiB once the device and pipelines exist and 192 MiB after the first submission, unchanged afterwards. D3D12 and Vulkan figures need their own measurement.
+
+## Dependencies
+
+The host has 12 direct and 331 transitive crates, 343 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `34e34a4f9f5b4cc72f110e1e10221c104bcaab24f5ed94998dbbbdfc101bace8`.
+
+| Crate | Version | Declared license | Upstream |
+| --- | --- | --- | --- |
+| v8 | 158.1.0 | MIT | [denoland/rusty_v8](https://github.com/denoland/rusty_v8) |
+| wgpu | 31.0.1 | MIT OR Apache-2.0 | [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu) |
+| winit | 0.30.13 | Apache-2.0 | [rust-windowing/winit](https://github.com/rust-windowing/winit) |
+| cosmic-text | 0.19.0 | MIT OR Apache-2.0 | [pop-os/cosmic-text](https://github.com/pop-os/cosmic-text) |
+| fontdb | 0.23.0 | MIT | [RazrFalcon/fontdb](https://github.com/RazrFalcon/fontdb) |
+| swash | 0.2.11 | Apache-2.0 OR MIT | [dfrg/swash](https://github.com/dfrg/swash) |
+| unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 | [unicode-rs/unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) |
+| png | 0.18.1 | MIT OR Apache-2.0 | [image-rs/image-png](https://github.com/image-rs/image-png) |
+| zune-jpeg | 0.5.17 | MIT OR Apache-2.0 OR Zlib | [etemesi254/zune-image](https://github.com/etemesi254/zune-image) |
+| bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | [Lokathor/bytemuck](https://github.com/Lokathor/bytemuck) |
+| pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
+| libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
+
+Transitive license declarations: `MIT OR Apache-2.0` 158, `MIT` 66, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 18, `MIT/Apache-2.0` 15, `Apache-2.0` 12, `Zlib OR Apache-2.0 OR MIT` 8, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `BSD-3-Clause` 3, `Zlib` 3, and 2 or fewer each for 13 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+
+## Not yet done
+
+- Windows and Linux runs on real GPUs, and a side-by-side comparison with the same game in a browser.
+- The compatibility tier through ANGLE on Direct3D 11 with the existing Rust GLES renderer.
+- A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
+- Sound, ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, a game controller, Steam services and packaging.

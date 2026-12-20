@@ -1,0 +1,902 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The 2D renderer: a wgpu port of runtime-sdk/ios/app/MetalProject2D.m and the
+//! EGR2 quad path in MetalFrame.m. The shared Rust decoder validates every packet
+//! and owns the page table; this module only uploads, binds and draws.
+use crate::ffi::*;
+use std::collections::HashMap;
+
+/// Stage, plane and page format. Blending happens in linear light, exactly
+/// like the Metal host's BGRA8Unorm_sRGB drawable.
+pub const STAGE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const DRAW_RECORD: u64 = 256;
+const CLIP_RECORD: u64 = 512;
+const MAX_CLIPS: usize = 8;
+const TEXTURE_BUDGET: u64 = 1024 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Blend {
+    Normal,
+    Add,
+    Multiply,
+    Screen,
+    Replace,
+}
+
+fn blend_state(blend: Blend) -> Option<wgpu::BlendState> {
+    use wgpu::{BlendComponent, BlendFactor as F, BlendOperation as Op};
+    let component = |src, dst| BlendComponent { src_factor: src, dst_factor: dst, operation: Op::Add };
+    let alpha = |add: bool| component(F::One, if add { F::One } else { F::OneMinusSrcAlpha });
+    match blend {
+        Blend::Replace => None,
+        Blend::Normal => Some(wgpu::BlendState { color: component(F::One, F::OneMinusSrcAlpha), alpha: alpha(false) }),
+        Blend::Add => Some(wgpu::BlendState { color: component(F::One, F::One), alpha: alpha(true) }),
+        Blend::Multiply => Some(wgpu::BlendState { color: component(F::Dst, F::OneMinusSrcAlpha), alpha: alpha(false) }),
+        Blend::Screen => Some(wgpu::BlendState { color: component(F::One, F::OneMinusSrc), alpha: alpha(false) }),
+    }
+}
+
+fn linear(code: u8) -> f64 {
+    let c = code as f64 / 255.0;
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+struct Page {
+    _texture: wgpu::Texture,
+    bind: wgpu::BindGroup,
+    view: wgpu::TextureView,
+    bytes: u64,
+}
+
+/// A device buffer that only grows. Contents are rewritten every frame.
+struct GrowBuffer {
+    buffer: Option<wgpu::Buffer>,
+    capacity: u64,
+    usage: wgpu::BufferUsages,
+    label: &'static str,
+}
+
+impl GrowBuffer {
+    fn new(label: &'static str, usage: wgpu::BufferUsages) -> Self {
+        Self { buffer: None, capacity: 0, usage: usage | wgpu::BufferUsages::COPY_DST, label }
+    }
+    /// Returns true when a new (zero-filled) buffer replaced the old one.
+    fn ensure(&mut self, device: &wgpu::Device, size: u64) -> bool {
+        let size = size.max(4);
+        if self.buffer.is_some() && self.capacity >= size {
+            return false;
+        }
+        let capacity = size.next_power_of_two().max(64 * 1024);
+        self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(self.label), size: capacity, usage: self.usage, mapped_at_creation: false,
+        }));
+        self.capacity = capacity;
+        true
+    }
+    fn get(&self) -> &wgpu::Buffer {
+        self.buffer.as_ref().expect("buffer allocated before use")
+    }
+}
+
+struct Plane {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+/// Plan of one isolated effect group exit, made before any pass is recorded.
+struct ExitPlan {
+    empty: bool,
+    blur: bool,
+    glow: bool,
+    blur_h: u32,
+    blur_v: u32,
+    spread_h: u32,
+    composite: u32,
+    clips: u32,
+    mask: Option<u32>,
+    scissor: [u32; 4],
+}
+
+enum Step {
+    Skip,
+    Enter,
+    Exit(ExitPlan),
+    Draw { draw: u32, clips: u32 },
+}
+
+/// Counters of the most recent frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameStats {
+    pub draws: u32,
+    pub passes: u32,
+    pub vertices: u32,
+    pub uniform_bytes: u64,
+}
+
+pub struct Renderer2D {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    decoder: *mut EgretFrame2D,
+    pages: HashMap<u32, Page>,
+    resident_bytes: u64,
+    codes_bind: wgpu::BindGroup,
+    uniform_layout: wgpu::BindGroupLayout,
+    page_layout: wgpu::BindGroupLayout,
+    filter_layout: wgpu::BindGroupLayout,
+    project_pipeline_layout: wgpu::PipelineLayout,
+    project_module: wgpu::ShaderModule,
+    draw_pipelines: [Option<wgpu::RenderPipeline>; 4],
+    tint_pipelines: [Option<wgpu::RenderPipeline>; 4],
+    quad_pipeline: wgpu::RenderPipeline,
+    filter_pipeline: wgpu::RenderPipeline,
+    composite_pipeline: wgpu::RenderPipeline,
+    arena: Vec<u8>,
+    arena_buffer: GrowBuffer,
+    arena_bind: Option<wgpu::BindGroup>,
+    vertices: GrowBuffer,
+    indices: GrowBuffer,
+    lights: GrowBuffer,
+    darks: GrowBuffer,
+    white_lights: GrowBuffer,
+    white_count: u64,
+    zero_darks: GrowBuffer,
+    planes: Vec<Plane>,
+    plane_size: (u32, u32),
+    uniform_alignment: u64,
+    pub stats: FrameStats,
+}
+
+const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
+const LIGHT_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x4];
+const DARK_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![4 => Float32x3];
+
+fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &VERTEX_ATTRIBUTES }
+}
+fn light_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout { array_stride: 16, step_mode: wgpu::VertexStepMode::Vertex, attributes: &LIGHT_ATTRIBUTES }
+}
+fn dark_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &DARK_ATTRIBUTES }
+}
+
+fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn uniform_entry(binding: u32, size: u64) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: true,
+            min_binding_size: wgpu::BufferSize::new(size),
+        },
+        count: None,
+    }
+}
+
+pub fn shader_source(name: &str) -> String {
+    let common = include_str!("shaders/common.wgsl");
+    let body = match name {
+        "project" => include_str!("shaders/project.wgsl"),
+        "quad" => include_str!("shaders/quad.wgsl"),
+        "filter" => include_str!("shaders/filter.wgsl"),
+        "present" => include_str!("shaders/present.wgsl"),
+        _ => unreachable!(),
+    };
+    format!("{common}\n{body}")
+}
+
+fn create_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule,
+    vertex: &str, fragment: &str, buffers: &[Option<wgpu::VertexBufferLayout>], blend: Blend,
+    format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(fragment),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module, entry_point: Some(vertex), compilation_options: Default::default(), buffers,
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        fragment: Some(wgpu::FragmentState {
+            module, entry_point: Some(fragment), compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format, blend: blend_state(blend), write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn put<T: Copy>(arena: &mut [u8], at: usize, value: T) {
+    let size = std::mem::size_of::<T>();
+    let bytes = unsafe { std::slice::from_raw_parts(&value as *const T as *const u8, size) };
+    arena[at..at + size].copy_from_slice(bytes);
+}
+
+impl Renderer2D {
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let decoder = unsafe { egret_frame2d_create() };
+        assert!(!decoder.is_null(), "decoder allocation");
+        let codes_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("premultiplied codes"), entries: &[texture_entry(0)],
+        });
+        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("frame uniforms"), entries: &[uniform_entry(0, DRAW_RECORD), uniform_entry(1, CLIP_RECORD)],
+        });
+        let page_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("page"), entries: &[texture_entry(0)],
+        });
+        let filter_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("effect inputs"), entries: &[texture_entry(0), texture_entry(1), texture_entry(2)],
+        });
+        // The process-lifetime 256 x 256 table: column = straight code, row = alpha.
+        let codes = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("premultiplied codes"),
+            size: wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let table = unsafe { std::slice::from_raw_parts(egret_frame2d_premultiplied_codes(), 256 * 256) };
+        queue.write_texture(codes.as_image_copy(), table,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(256) },
+            wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 });
+        let codes_view = codes.create_view(&Default::default());
+        let codes_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("premultiplied codes"), layout: &codes_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&codes_view) }],
+        });
+        let project_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("project"), bind_group_layouts: &[Some(&codes_layout), Some(&uniform_layout), Some(&page_layout)],
+            immediate_size: 0,
+        });
+        let filter_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("filter"), bind_group_layouts: &[Some(&codes_layout), Some(&uniform_layout), Some(&filter_layout)],
+            immediate_size: 0,
+        });
+        let module = |name: &str| device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some(name), source: wgpu::ShaderSource::Wgsl(shader_source(name).into()),
+        });
+        let project_module = module("project");
+        let quad_module = module("quad");
+        let filter_module = module("filter");
+        let geometry = [Some(vertex_layout()), Some(light_layout())];
+        let normal = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
+            "project_fragment", &geometry, Blend::Normal, STAGE_FORMAT);
+        let add = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
+            "project_fragment", &geometry, Blend::Add, STAGE_FORMAT);
+        let multiply = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
+            "project_fragment", &geometry, Blend::Multiply, STAGE_FORMAT);
+        let quad_pipeline = create_pipeline(&device, &project_pipeline_layout, &quad_module, "quad_vertex",
+            "quad_fragment", &[Some(vertex_layout())], Blend::Normal, STAGE_FORMAT);
+        let filter_pipeline = create_pipeline(&device, &filter_pipeline_layout, &filter_module, "filter_vertex",
+            "filter_fragment", &[], Blend::Replace, STAGE_FORMAT);
+        let composite_pipeline = create_pipeline(&device, &filter_pipeline_layout, &filter_module, "filter_vertex",
+            "filter_fragment", &[], Blend::Normal, STAGE_FORMAT);
+        let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
+        let mut renderer = Self {
+            device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
+            page_layout, filter_layout, project_pipeline_layout, project_module,
+            draw_pipelines: [Some(normal), Some(add), Some(multiply), None],
+            tint_pipelines: [None, None, None, None],
+            quad_pipeline, filter_pipeline, composite_pipeline,
+            arena: Vec::new(),
+            arena_buffer: GrowBuffer::new("frame uniforms", wgpu::BufferUsages::UNIFORM),
+            arena_bind: None,
+            vertices: GrowBuffer::new("vertices", wgpu::BufferUsages::VERTEX),
+            indices: GrowBuffer::new("indices", wgpu::BufferUsages::INDEX),
+            lights: GrowBuffer::new("lights", wgpu::BufferUsages::VERTEX),
+            darks: GrowBuffer::new("darks", wgpu::BufferUsages::VERTEX),
+            white_lights: GrowBuffer::new("white lights", wgpu::BufferUsages::VERTEX),
+            white_count: 0,
+            zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
+            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(),
+        };
+        renderer.insert_solid();
+        renderer
+    }
+
+    /// Slot 0 is the opaque white page untextured draws sample, as in the
+    /// Metal host. It is host-owned and never registered with the decoder.
+    fn insert_solid(&mut self) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("solid page"),
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.queue.write_texture(texture.as_image_copy(), &[255, 255, 255, 255],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
+            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
+        let view = texture.create_view(&Default::default());
+        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("solid page"), layout: &self.page_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
+        });
+        self.pages.insert(0, Page { _texture: texture, bind, view, bytes: 0 });
+    }
+
+    pub fn device(&self) -> &wgpu::Device { &self.device }
+    pub fn queue(&self) -> &wgpu::Queue { &self.queue }
+    pub fn resident_bytes(&self) -> u64 { self.resident_bytes }
+    pub fn page_count(&self) -> usize { self.pages.len().saturating_sub(1) }
+    pub fn plane_bytes(&self) -> u64 { self.planes.len() as u64 * self.plane_size.0 as u64 * self.plane_size.1 as u64 * 4 }
+
+    /// Admit a straight sRGB RGBA8 page. The previous texture stays alive in
+    /// earlier submissions until the GPU retires them.
+    pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8]) -> bool {
+        if slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
+            || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > 16 * 1024 * 1024 {
+            return false;
+        }
+        let limit = self.device.limits().max_texture_dimension_2d;
+        if width > limit || height > limit {
+            return false;
+        }
+        let bytes = rgba.len() as u64;
+        let previous = self.pages.get(&slot).map_or(0, |page| page.bytes);
+        if self.resident_bytes - previous + bytes > TEXTURE_BUDGET {
+            return false;
+        }
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("page"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.queue.write_texture(texture.as_image_copy(), rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) },
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 });
+        if unsafe { egret_frame2d_page(self.decoder, slot, width, height) } != 0 {
+            return false;
+        }
+        let view = texture.create_view(&Default::default());
+        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("page"), layout: &self.page_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
+        });
+        self.resident_bytes = self.resident_bytes - previous + bytes;
+        self.pages.insert(slot, Page { _texture: texture, bind, view, bytes });
+        true
+    }
+
+    pub fn release(&mut self, slot: u32) -> bool {
+        if slot == 0 || slot > 255 {
+            return false;
+        }
+        let Some(bytes) = self.pages.get(&slot).map(|page| page.bytes) else { return true };
+        if unsafe { egret_frame2d_page(self.decoder, slot, 0, 0) } != 0 {
+            return false;
+        }
+        self.pages.remove(&slot);
+        self.resident_bytes -= bytes;
+        true
+    }
+
+    pub fn release_all(&mut self) {
+        let slots: Vec<u32> = self.pages.keys().copied().filter(|slot| *slot != 0).collect();
+        for slot in slots {
+            self.release(slot);
+        }
+        self.planes.clear();
+    }
+
+    fn reserve(&mut self, size: u64) -> u32 {
+        let at = (self.arena.len() as u64).div_ceil(self.uniform_alignment) * self.uniform_alignment;
+        self.arena.resize((at + size) as usize, 0);
+        at as u32
+    }
+
+    fn clip_record(&mut self, clips: &[AffineClip2D], logical: [f32; 2], width: u32, height: u32) -> Result<u32, String> {
+        if clips.len() > MAX_CLIPS {
+            return Err("too many affine clips".into());
+        }
+        let at = self.reserve(CLIP_RECORD) as usize;
+        put(&mut self.arena, at, clips.len() as u32);
+        if !clips.is_empty() {
+            put(&mut self.arena, at + 8, [logical[0] / width as f32, logical[1] / height as f32]);
+        }
+        for (index, clip) in clips.iter().enumerate() {
+            let row = at + 16 + index * 48;
+            let i = clip.inverse;
+            let r = clip.rect;
+            put(&mut self.arena, row, [i[0], i[1], i[2], i[3]]);
+            put(&mut self.arena, row + 16, [i[4], i[5], r[0], r[1]]);
+            put(&mut self.arena, row + 32, [r[2], r[3], 0.0f32, 0.0f32]);
+        }
+        Ok(at as u32)
+    }
+
+    fn filter_record(&mut self, base: &[u8; 192], operation: i32, radius: i32) -> u32 {
+        let at = self.reserve(DRAW_RECORD) as usize;
+        self.arena[at..at + 192].copy_from_slice(base);
+        put(&mut self.arena, at, operation);
+        put(&mut self.arena, at + 4, radius);
+        at as u32
+    }
+
+    fn prepare_planes(&mut self, count: usize, width: u32, height: u32) {
+        if self.plane_size != (width, height) {
+            self.planes.clear();
+            self.plane_size = (width, height);
+        }
+        self.planes.truncate(count);
+        while self.planes.len() < count {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("effect plane"),
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: STAGE_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            let view = texture.create_view(&Default::default());
+            self.planes.push(Plane { texture, view });
+        }
+    }
+
+    fn upload_arena(&mut self) {
+        let replaced = self.arena_buffer.ensure(&self.device, self.arena.len() as u64 + CLIP_RECORD);
+        if replaced || self.arena_bind.is_none() {
+            let buffer = self.arena_buffer.get();
+            self.arena_bind = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("frame uniforms"), layout: &self.uniform_layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer, offset: 0, size: wgpu::BufferSize::new(DRAW_RECORD) }) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer, offset: 0, size: wgpu::BufferSize::new(CLIP_RECORD) }) },
+                ],
+            }));
+        }
+        let padded = (self.arena.len() + 3) & !3;
+        self.arena.resize(padded, 0);
+        self.queue.write_buffer(self.arena_buffer.get(), 0, &self.arena);
+        self.stats.uniform_bytes = self.arena.len() as u64;
+    }
+
+    fn write_lane(device: &wgpu::Device, queue: &wgpu::Queue, lane: &mut GrowBuffer, bytes: &[u8]) {
+        lane.ensure(device, bytes.len() as u64);
+        if !bytes.is_empty() {
+            queue.write_buffer(lane.get(), 0, bytes);
+        }
+    }
+
+    fn white_lights(&mut self, count: u64) {
+        let replaced = self.white_lights.ensure(&self.device, count.max(1) * 16);
+        if replaced {
+            self.white_count = 0;
+        }
+        if self.white_count < count {
+            let total = self.white_lights.capacity / 16;
+            let white: Vec<f32> = vec![1.0; (total * 4) as usize];
+            self.queue.write_buffer(self.white_lights.get(), 0, as_bytes(&white));
+            self.white_count = total;
+        }
+    }
+
+    fn pipeline(&mut self, two_color: bool, blend: Blend) -> &wgpu::RenderPipeline {
+        let index = blend as usize;
+        let (vertex, fragment) = if two_color { ("tint_vertex", "tint_fragment") } else { ("project_vertex", "project_fragment") };
+        let missing = if two_color { self.tint_pipelines[index].is_none() } else { self.draw_pipelines[index].is_none() };
+        if missing {
+            let buffers: Vec<Option<wgpu::VertexBufferLayout>> = if two_color {
+                vec![Some(vertex_layout()), Some(light_layout()), Some(dark_layout())]
+            } else {
+                vec![Some(vertex_layout()), Some(light_layout())]
+            };
+            let created = create_pipeline(&self.device, &self.project_pipeline_layout, &self.project_module, vertex,
+                fragment, &buffers, blend, STAGE_FORMAT);
+            if two_color { self.tint_pipelines[index] = Some(created) } else { self.draw_pipelines[index] = Some(created) }
+        }
+        if two_color { self.tint_pipelines[index].as_ref().unwrap() } else { self.draw_pipelines[index].as_ref().unwrap() }
+    }
+
+    /// Decode and record one standalone 2D packet into `target`.
+    pub fn encode(&mut self, packet: &[u8], target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        self.stats = FrameStats::default();
+        if packet.len() >= 4 && &packet[..4] == b"EGR2" {
+            return self.encode_quads(packet, target, width, height, encoder);
+        }
+        if packet.len() >= 3 && &packet[..3] == b"E3D" {
+            return Err("World3D packets are not admitted by the desktop host yet".into());
+        }
+        if packet.len() >= 4 && (&packet[..4] == b"CBR1" || &packet[..4] == b"LFR1") {
+            return Err("coded or retained-layer UI is not admitted by the desktop host yet".into());
+        }
+        self.encode_project(packet, target, width, height, encoder)
+    }
+
+    fn begin<'a>(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>)
+        -> wgpu::RenderPass<'static> {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view, depth_slice: None, resolve_target: None,
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        }).forget_lifetime()
+    }
+
+    fn encode_quads(&mut self, packet: &[u8], target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        let mut scene = Decoded2D::default();
+        let status = unsafe { egret_frame2d_decode(self.decoder, packet.as_ptr(), packet.len(), width, height, &mut scene) };
+        if status != 0 {
+            return Err(format!("EGR2 decode refused the packet (status {status})"));
+        }
+        let vertices = unsafe { slice(scene.vertices, scene.vertex_count) };
+        let draws = unsafe { slice(scene.draws, scene.draw_count) };
+        self.arena.clear();
+        let zero_clips = self.clip_record(&[], scene.logical_size, width, height)?;
+        let mut records = Vec::with_capacity(draws.len());
+        for draw in draws {
+            let at = self.reserve(DRAW_RECORD) as usize;
+            put(&mut self.arena, at, draw.region);
+            put(&mut self.arena, at + 16, scene.logical_size);
+            put(&mut self.arena, at + 24, draw.opacity);
+            records.push(at as u32);
+        }
+        self.upload_arena();
+        Self::write_lane(&self.device, &self.queue, &mut self.vertices, as_bytes(vertices));
+        let clear = wgpu::Color { r: linear(scene.clear_rgba[0]), g: linear(scene.clear_rgba[1]),
+            b: linear(scene.clear_rgba[2]), a: 1.0 };
+        let mut pass = Self::begin(encoder, target, wgpu::LoadOp::Clear(clear));
+        self.stats.passes = 1;
+        self.stats.vertices = vertices.len() as u32;
+        pass.set_pipeline(&self.quad_pipeline);
+        pass.set_bind_group(0, &self.codes_bind, &[]);
+        pass.set_vertex_buffer(0, self.vertices.get().slice(..));
+        let arena = self.arena_bind.as_ref().unwrap();
+        for (draw, record) in draws.iter().zip(records) {
+            let Some(rect) = scissor(draw.scissor, width, height) else { continue };
+            let page = self.pages.get(&draw.page).ok_or("missing EGR2 page")?;
+            pass.set_bind_group(1, arena, &[record, zero_clips]);
+            pass.set_bind_group(2, &page.bind, &[]);
+            pass.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
+            pass.draw(draw.first..draw.first + draw.count, 0..1);
+            self.stats.draws += 1;
+        }
+        Ok(())
+    }
+
+    fn encode_project(&mut self, packet: &[u8], target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+        let mut scene = ProjectFrame2D::default();
+        let status = unsafe {
+            egret_frame2d_decode_project(self.decoder, packet.as_ptr(), packet.len(), width, height, &mut scene)
+        };
+        if status != 0 {
+            return Err(format!("project decode refused the packet (status {status})"));
+        }
+        let vertices = unsafe { slice(scene.vertices, scene.vertex_count) };
+        let indices = unsafe { slice(scene.indices, scene.index_count) };
+        let lights = unsafe { slice(scene.lights, if scene.lights.is_null() { 0 } else { scene.vertex_count }) };
+        let commands = unsafe { slice(scene.commands, scene.command_count) };
+        let effects = unsafe { slice(scene.effects, scene.effect_count) };
+        let mut dark_count = 0usize;
+        let dark_source = unsafe { egret_frame2d_get_vertex_darks(self.decoder, &mut dark_count) };
+        if !dark_source.is_null() && dark_count != scene.vertex_count {
+            return Err("invalid decoded vertex dark lane".into());
+        }
+        let darks = unsafe { slice(dark_source, dark_count) };
+        let tint_modes = unsafe { egret_frame2d_project_tint_modes(self.decoder) };
+        let two_color = tint_modes & 2 != 0;
+        self.prepare_planes(scene.auxiliary_count as usize, width, height);
+
+        // Plan every uniform record first, then upload once and record passes.
+        self.arena.clear();
+        let zero_clips = self.clip_record(&[], scene.logical_size, width, height)?;
+        let mut steps = Vec::with_capacity(commands.len());
+        let mut last_clips: (*const AffineClip2D, usize, u32) = (std::ptr::null(), usize::MAX, zero_clips);
+        for (index, command) in commands.iter().enumerate() {
+            match command.kind {
+                KIND_ENTER => steps.push(Step::Enter),
+                KIND_EXIT => {
+                    let effect_index = command.first as usize;
+                    let effect = effects.get(effect_index).ok_or("invalid effect index")?;
+                    let mask = unsafe { egret_frame2d_get_effect_mask(self.decoder, effect_index).as_ref() };
+                    let mut count = 0usize;
+                    let source = unsafe { egret_frame2d_get_effect_clips(self.decoder, effect_index, &mut count) };
+                    let effect_clips = unsafe { slice(source, count) };
+                    let clips = self.clip_record(effect_clips, scene.logical_size, width, height)?;
+                    let mut base = [0u8; 192];
+                    put(&mut base, 8, effect.shift);
+                    put(&mut base, 16, [effect.has_matrix, effect.has_glow, effect.inner, effect.knockout,
+                        effect.outline, effect.glow_rgb]);
+                    put(&mut base, 40, [effect.strength, effect.alpha]);
+                    put(&mut base, 48, effect.matrix);
+                    if let Some(mask) = mask {
+                        if !self.pages.contains_key(&mask.page) {
+                            return Err("missing resident effect mask page".into());
+                        }
+                        put(&mut base, 128, 1u32);
+                        put(&mut base, 136, [scene.logical_size[0] / width as f32, scene.logical_size[1] / height as f32]);
+                        let i = mask.inverse;
+                        put(&mut base, 144, [i[0], i[1], i[2], i[3]]);
+                        put(&mut base, 160, [i[4], i[5], 0.0, 0.0]);
+                        put(&mut base, 176, mask.rect);
+                    }
+                    let empty = effect.scissor[2] == 0 || effect.scissor[3] == 0;
+                    let blur_h = self.filter_record(&base, 0, effect.blur_radius[0]);
+                    let blur_v = self.filter_record(&base, 1, effect.blur_radius[1]);
+                    let spread_h = self.filter_record(&base, 2, effect.spread_radius[0]);
+                    let composite = self.filter_record(&base, 3, effect.spread_radius[1]);
+                    steps.push(Step::Exit(ExitPlan {
+                        empty, blur: effect.blur_radius[0] != 0 || effect.blur_radius[1] != 0,
+                        glow: effect.has_glow != 0, blur_h, blur_v, spread_h, composite, clips,
+                        mask: mask.map(|mask| mask.page), scissor: effect.scissor,
+                    }));
+                    last_clips = (std::ptr::null(), usize::MAX, zero_clips);
+                }
+                _ => {
+                    if command.scissor[2] == 0 || command.scissor[3] == 0 {
+                        steps.push(Step::Skip);
+                        continue;
+                    }
+                    let mut count = 0usize;
+                    let clip_set = unsafe { egret_frame2d_get_command_clips(self.decoder, index, &mut count) };
+                    let clips = if clip_set == last_clips.0 && count == last_clips.1 {
+                        last_clips.2
+                    } else {
+                        let record = self.clip_record(unsafe { slice(clip_set, count) }, scene.logical_size, width, height)?;
+                        last_clips = (clip_set, count, record);
+                        record
+                    };
+                    let at = self.reserve(DRAW_RECORD) as usize;
+                    put(&mut self.arena, at, command.region);
+                    put(&mut self.arena, at + 16, command.logical_trim);
+                    let tint = unsafe { egret_frame2d_get_command_tint(self.decoder, index).as_ref() };
+                    let (light, dark) = tint.map_or(([1.0f32; 4], [0.0f32; 3]), |tint| (tint.light, tint.dark));
+                    put(&mut self.arena, at + 32, light);
+                    put(&mut self.arena, at + 48, dark);
+                    put(&mut self.arena, at + 64, scene.logical_size);
+                    put(&mut self.arena, at + 72, command.opacity);
+                    put(&mut self.arena, at + 76, command.turn);
+                    put(&mut self.arena, at + 80, command.policy & POLICY_LINEAR);
+                    steps.push(Step::Draw { draw: at as u32, clips });
+                }
+            }
+        }
+        self.upload_arena();
+
+        Self::write_lane(&self.device, &self.queue, &mut self.vertices, as_bytes(vertices));
+        Self::write_lane(&self.device, &self.queue, &mut self.indices, as_bytes(indices));
+        let lit = !lights.is_empty();
+        if lit {
+            Self::write_lane(&self.device, &self.queue, &mut self.lights, as_bytes(lights));
+        } else {
+            self.white_lights(vertices.len() as u64);
+        }
+        if two_color {
+            if darks.is_empty() {
+                self.zero_darks.ensure(&self.device, vertices.len().max(1) as u64 * 12);
+            } else {
+                Self::write_lane(&self.device, &self.queue, &mut self.darks, as_bytes(darks));
+            }
+        }
+        // Compile every blend used by this frame before any pass is recorded.
+        for command in commands {
+            if command.kind == KIND_ARRAYS || command.kind == KIND_INDEXED {
+                self.pipeline(two_color, blend_of(command.policy));
+            }
+        }
+        self.stats.vertices = vertices.len() as u32;
+
+        let alpha = scene.clear_rgba[3] as f64 / 255.0;
+        let clear = wgpu::Color { r: linear(scene.clear_rgba[0]) * alpha, g: linear(scene.clear_rgba[1]) * alpha,
+            b: linear(scene.clear_rgba[2]) * alpha, a: alpha };
+        let mut pass = Some(Self::begin(encoder, target, wgpu::LoadOp::Clear(clear)));
+        self.stats.passes = 1;
+        let mut bind = true;
+        let mut depth = 0usize;
+        for (index, step) in steps.iter().enumerate() {
+            match step {
+                Step::Skip => {}
+                Step::Enter => {
+                    pass = None;
+                    let plane = self.planes.get(depth).ok_or("missing isolated effect plane")?;
+                    pass = Some(Self::begin(encoder, &plane.view, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)));
+                    self.stats.passes += 1;
+                    depth += 1;
+                    bind = true;
+                }
+                Step::Exit(plan) => {
+                    pass = None;
+                    depth = depth.checked_sub(1).ok_or("unbalanced effect exit")?;
+                    pass = Some(self.exit_group(plan, depth, target, width, height, encoder)?);
+                    bind = true;
+                }
+                Step::Draw { draw, clips } => {
+                    let command = &commands[index];
+                    let Some(rect) = scissor(command.scissor, width, height) else { continue };
+                    let page = self.pages.get(&command.page).ok_or("missing project page")?;
+                    let pipeline = if two_color { &self.tint_pipelines } else { &self.draw_pipelines }
+                        [blend_of(command.policy) as usize].as_ref().ok_or("pipeline")?;
+                    let current = pass.as_mut().ok_or("no render pass")?;
+                    if bind {
+                        current.set_bind_group(0, &self.codes_bind, &[]);
+                        current.set_vertex_buffer(0, self.vertices.get().slice(..));
+                        let light_lane = if lit { self.lights.get() } else { self.white_lights.get() };
+                        current.set_vertex_buffer(1, light_lane.slice(..));
+                        if two_color {
+                            let dark_lane = if darks.is_empty() { self.zero_darks.get() } else { self.darks.get() };
+                            current.set_vertex_buffer(2, dark_lane.slice(..));
+                        }
+                        if !indices.is_empty() {
+                            current.set_index_buffer(self.indices.get().slice(..), wgpu::IndexFormat::Uint32);
+                        }
+                        bind = false;
+                    }
+                    current.set_pipeline(pipeline);
+                    current.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[*draw, *clips]);
+                    current.set_bind_group(2, &page.bind, &[]);
+                    current.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
+                    if command.kind == KIND_INDEXED {
+                        current.draw_indexed(command.first..command.first + command.count, 0, 0..1);
+                    } else {
+                        current.draw(command.first..command.first + command.count, 0..1);
+                    }
+                    self.stats.draws += 1;
+                }
+            }
+        }
+        drop(pass);
+        if depth != 0 {
+            return Err("unbalanced effect groups".into());
+        }
+        Ok(())
+    }
+
+    fn filter_bind(&self, content: &wgpu::TextureView, spread: &wgpu::TextureView, mask: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("effect inputs"), layout: &self.filter_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(content) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(spread) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask) },
+            ],
+        })
+    }
+
+    fn apply(&mut self, record: u32, zero_clips: u32, from: usize, to: usize, encoder: &mut wgpu::CommandEncoder) {
+        let source = &self.planes[from].view;
+        let bind = self.filter_bind(source, source, source);
+        let mut pass = Self::begin(encoder, &self.planes[to].view, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
+        pass.set_pipeline(&self.filter_pipeline);
+        pass.set_bind_group(0, &self.codes_bind, &[]);
+        pass.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[record, zero_clips]);
+        pass.set_bind_group(2, &bind, &[]);
+        pass.draw(0..3, 0..1);
+        self.stats.passes += 1;
+        self.stats.draws += 1;
+    }
+
+    fn exit_group(&mut self, plan: &ExitPlan, depth: usize, target: &wgpu::TextureView, width: u32, height: u32,
+        encoder: &mut wgpu::CommandEncoder) -> Result<wgpu::RenderPass<'static>, String> {
+        let zero_clips = 0;
+        if plan.empty {
+            let parent = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
+            self.stats.passes += 1;
+            return Ok(Self::begin(encoder, &parent, wgpu::LoadOp::Load));
+        }
+        if depth + 1 >= self.planes.len() && (plan.blur || plan.glow) {
+            return Err("missing effect scratch plane".into());
+        }
+        if plan.blur {
+            self.apply(plan.blur_h, zero_clips, depth, depth + 1, encoder);
+            self.apply(plan.blur_v, zero_clips, depth + 1, depth, encoder);
+        }
+        let mut spread = depth;
+        if plan.glow {
+            spread = depth + 1;
+            self.apply(plan.spread_h, zero_clips, depth, spread, encoder);
+        }
+        let mask_view = match plan.mask {
+            Some(slot) => self.pages.get(&slot).ok_or("missing resident effect mask page")?.view.clone(),
+            None => self.planes[depth].view.clone(),
+        };
+        let bind = self.filter_bind(&self.planes[depth].view, &self.planes[spread].view, &mask_view);
+        let parent = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
+        let mut pass = Self::begin(encoder, &parent, wgpu::LoadOp::Load);
+        self.stats.passes += 1;
+        if let Some(rect) = scissor(plan.scissor, width, height) {
+            pass.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
+            pass.set_pipeline(&self.composite_pipeline);
+            pass.set_bind_group(0, &self.codes_bind, &[]);
+            pass.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[plan.composite, plan.clips]);
+            pass.set_bind_group(2, &bind, &[]);
+            pass.draw(0..3, 0..1);
+            self.stats.draws += 1;
+        }
+        Ok(pass)
+    }
+}
+
+impl Drop for Renderer2D {
+    fn drop(&mut self) {
+        unsafe { egret_frame2d_destroy(self.decoder) };
+    }
+}
+
+fn blend_of(policy: u32) -> Blend {
+    if policy & POLICY_SCREEN != 0 {
+        Blend::Screen
+    } else if policy & POLICY_MULTIPLY != 0 {
+        Blend::Multiply
+    } else if policy & POLICY_ADD != 0 {
+        Blend::Add
+    } else {
+        Blend::Normal
+    }
+}
+
+/// Clamp a decoded physical scissor to the attachment; None when empty.
+fn scissor(rect: [u32; 4], width: u32, height: u32) -> Option<[u32; 4]> {
+    let x = rect[0].min(width);
+    let y = rect[1].min(height);
+    let w = rect[2].min(width - x);
+    let h = rect[3].min(height - y);
+    if w == 0 || h == 0 { None } else { Some([x, y, w, h]) }
+}
+
+pub fn as_bytes<T: Copy>(values: &[T]) -> &[u8] {
+    unsafe { std::slice::from_raw_parts(values.as_ptr() as *const u8, std::mem::size_of_val(values)) }
+}
+
+/// Copy a finished RGBA8 texture back to the CPU, row by row.
+pub fn read_texture(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
+    let width = texture.width();
+    let height = texture.height();
+    let row = (width * 4).div_ceil(256) * 256;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("readback"), size: row as u64 * height as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(texture.as_image_copy(), wgpu::TexelCopyBufferInfo {
+        buffer: &buffer,
+        layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(height) },
+    }, wgpu::Extent3d { width, height, depth_or_array_layers: 1 });
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    let data = slice.get_mapped_range().expect("mapped readback");
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height as usize {
+        let start = y * row as usize;
+        pixels.extend_from_slice(&data[start..start + width as usize * 4]);
+    }
+    drop(data);
+    buffer.unmap();
+    pixels
+}
+
+#[allow(dead_code)]
+pub fn plane_texture(plane: &wgpu::Texture) -> &wgpu::Texture { plane }
+
+#[allow(dead_code)]
+fn _unused(planes: &[Plane]) -> usize { planes.iter().map(|plane| plane.texture.width() as usize).sum() }

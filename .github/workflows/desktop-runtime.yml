@@ -1,0 +1,80 @@
+name: Desktop Runtime SDK
+on:
+  pull_request:
+    paths: ['runtime-sdk/desktop/**', 'runtime-sdk/native/**', 'runtime-sdk/project/**', 'runtime-sdk/ios/check-metal-project.mjs', '.github/workflows/desktop-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Desktop host on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Hosted runners have no GPU. D3D12 runs on the WARP software
+          # adapter, Vulkan on Mesa lavapipe and GL on Mesa llvmpipe; real
+          # hardware is verified separately with the same script.
+          - name: Windows D3D12 (WARP)
+            os: windows-latest
+            backends: dx12
+            v8: rusty_v8_release_x86_64-pc-windows-msvc.lib.gz
+            v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
+            exe: egret-desktop.exe
+          - name: Linux Vulkan (lavapipe) and GL (llvmpipe)
+            os: ubuntu-24.04
+            backends: vulkan,gl
+            v8: librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
+            v8sha256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
+            exe: egret-desktop
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Install the Mesa software drivers and CJK fonts
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y mesa-vulkan-drivers libegl1 libegl-mesa0 libgl1-mesa-dri fonts-noto-cjk
+      - name: Build the JS workspace, the bundler and Wing's dependencies
+        run: |
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          node tools/build.mjs
+          esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
+          npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
+      - name: Fetch and check the pinned V8 static library
+        run: |
+          curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
+          node -e "const [file, want] = process.argv.slice(1); const got = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(file)).digest('hex'); if (got !== want) { console.error('V8 archive digest ' + got); process.exit(1); }" "$RUNNER_TEMP/${{ matrix.v8 }}" "${{ matrix.v8sha256 }}"
+          echo "RUSTY_V8_ARCHIVE=$RUNNER_TEMP/${{ matrix.v8 }}" >> "$GITHUB_ENV"
+      - name: Build the desktop host
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: Verify pixels, a Wing template, touches, saves and timing
+        run: |
+          node runtime-sdk/desktop/verify.mjs --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
+            --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/desktop-verify" \
+            --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: desktop-verify-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/desktop-verify/summary.json
+            ${{ runner.temp }}/desktop-verify/*/*.json
+            ${{ runner.temp }}/desktop-verify/*/*.png
+          if-no-files-found: warn
+          retention-days: 14
