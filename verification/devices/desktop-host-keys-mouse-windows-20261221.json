@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T17:18:56.644Z",
+  "sourceBaseline": "e29e96e2571809bc9729276102d561b8c7236bd8",
+  "scope": "Keyboard and mouse input of Wing games in desktop host windows on a Windows development machine with an RTX 5090: the fogharbor-lamplighter title and first wave on D3D12, Vulkan and GL through ANGLE, and the offscreen key check. Gamepads were not verified: no gamepad was connected.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset; gilrs 0.11.2 and its dependencies fetched by the lockfile",
+    "executableSha256": "832b558bdd497da07e1a226a218a93a359c4222db815f46756d38f492dd530fd"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "displayScale": 1.5
+  },
+  "scene": "fogharbor-lamplighter exported again from Wing and prepared with this change, window 1440 x 810",
+  "methods": {
+    "realKeys": "keybd_event, sent only while the test window was the foreground window; Win, PrintScreen and Alt+Tab were not sent",
+    "postedMessages": "WM_KEYDOWN, WM_KEYUP and mouse messages posted to the test window only",
+    "focusLoss": "a window of the test tool was brought to the foreground while a key was held; the key was released while that window had focus; the game window was then brought back"
+  },
+  "results": {
+    "rightArrowOnTitle": {
+      "d3d12": "entered the first wave",
+      "vulkan": "entered the first wave",
+      "gl": "entered the first wave",
+      "posted": "entered the first wave"
+    },
+    "enterOnTitle": "entered the first wave on D3D12; the first wave hint read \"WASD / 方向键 走位\", not the touch wording",
+    "movement": "held D, W, A and the arrow keys moved the player on D3D12, Vulkan and GL, and the player stopped when the key was released",
+    "mouseStart": "a click on the start button entered the first wave; the hint kept the keyboard wording",
+    "focusLoss": "while A was held the player moved left; when the game lost focus the player stopped and did not move on after focus returned (three later frames at the same position)",
+    "reports": {
+      "dx12-A": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "frames": 1800,
+        "failure": null,
+        "keys": {
+          "sent": 12,
+          "taken": 3
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 3
+        }
+      },
+      "dx12-B": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "frames": 1200,
+        "failure": null,
+        "keys": {
+          "sent": 4,
+          "taken": 0
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 3
+        }
+      },
+      "dx12-C": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "frames": 600,
+        "failure": null,
+        "keys": {
+          "sent": 0,
+          "taken": 0
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 1
+        }
+      },
+      "vulkan": {
+        "backend": "Vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "frames": 900,
+        "failure": null,
+        "keys": {
+          "sent": 6,
+          "taken": 1
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 1
+        }
+      },
+      "gl": {
+        "backend": "Gl",
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "frames": 900,
+        "failure": null,
+        "keys": {
+          "sent": 6,
+          "taken": 1
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 1
+        }
+      },
+      "dx12-posted": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "frames": 600,
+        "failure": null,
+        "keys": {
+          "sent": 17,
+          "taken": 14
+        },
+        "gamepads": {
+          "reader": "gilrs",
+          "error": null,
+          "most": 0,
+          "updates": 1
+        }
+      }
+    },
+    "offscreenKeyCheck": {
+      "command": "verify.mjs --backends dx12 --wing-game tidelight --tap 60:225:633 --key 60:down:Enter --key 62:up:Enter",
+      "result": "passed",
+      "checks": {
+        "inputChanged": true,
+        "saveWritten": true,
+        "reloadRestored": true,
+        "keysChanged": true
+      }
+    }
+  },
+  "notVerified": [
+    "Gamepads: no gamepad was connected; gilrs reported no error and no pads.",
+    "Win, PrintScreen and Alt+Tab as real keys."
+  ],
+  "notes": [
+    "Screenshots stay on the test machine."
+  ]
+}
