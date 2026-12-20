@@ -144,6 +144,10 @@
     {
       "path": "verification/devices/desktop-host-p0c-windows-20261220.json",
       "originRole": "First-party record of the third Windows round of the desktop host prototype: where ANGLE and DXC were loaded from, the PATH negative control and DXC by directory, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-p0d-windows-20261220.json",
+      "originRole": "First-party record of the fourth Windows round of the desktop host prototype: D3D12 with DXC v1.10.2611 against the Windows SDK DXC, the release archive identity and licence files, and library origins in a failure report; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
