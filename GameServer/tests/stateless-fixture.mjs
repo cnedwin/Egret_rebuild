@@ -64,8 +64,9 @@ export function serve(t, root, args = []) {
   return startService(t, 'buzzer', undefined, { TMP: root, TEMP: root, TMPDIR: root },
     ['--project', root, ...args]);
 }
-export async function capacity(host) {
+export async function capacity(host, signal = AbortSignal.timeout(4000)) {
   const response = await fetch(host.url + '/v1/admin/capacity', {
+    signal,
     headers: { authorization: 'Bearer ' + host.admin }
   });
   assert.equal(response.status, 200);
