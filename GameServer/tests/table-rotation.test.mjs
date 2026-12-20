@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { binary } from './support.mjs';
 import { Table } from '../examples/table-rotation/table.mjs';
 import { rotate, withHost } from '../examples/table-rotation/demo.mjs';
 
@@ -203,5 +204,5 @@ test('an old local handle remains stale past the recent generation window', asyn
 });
 
 test('three generations share a table with a substitute and a reconnect', { timeout: 45000 }, async () => {
-  await withHost(rotate);
+  await withHost(rotate, binary);
 });

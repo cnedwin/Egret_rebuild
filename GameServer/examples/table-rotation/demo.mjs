@@ -11,9 +11,9 @@ import { Table } from './table.mjs';
 const key = () => randomBytes(32).toString('hex');
 const project = process.env.EGS_PROJECT || fileURLToPath(new URL('../../', import.meta.url));
 
-export async function withHost(run) {
+export async function withHost(run, executable = process.env.EGS_BIN || 'egs') {
   const adminKey = key();
-  const child = spawn(process.env.EGS_BIN || 'egs', [
+  const child = spawn(executable, [
     '--project', project, 'serve', '--port', '0', '--game', 'quest', '--players', '2', '--min-players', '2'
   ], { stdio: ['pipe', 'pipe', 'inherit'], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_MANAGED_CHILD: '1',
