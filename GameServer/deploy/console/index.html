@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>EGS · 运维控制台</title>
+  <link rel="stylesheet" href="./console.css">
+  <script type="module" src="./console.mjs"></script>
+</head>
+<body>
+  <header><div class="wrap row">
+    <div class="brand row">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#54e5cc" d="M1 8l22 10-7 9z"/>
+        <path fill="#fff" d="M6 3l22 10-7 11zM21 24l9-18h8l-6 3z"/>
+        <path fill="#60adf0" d="M16 27l6-5 9 15z"/>
+      </svg>EGS
+    </div>
+    <nav class="row" hidden>
+      <button id="home" data-en="Overview" aria-current="page">运行概览</button>
+      <button id="settings" data-en="Scaling & alerts">扩容与告警</button>
+    </nav>
+    <button id="lang">English</button>
+    <button id="logout" data-en="Sign out" hidden>退出</button>
+  </div></header>
+
+  <main class="wrap">
+    <form id="login" class="panel" hidden>
+      <b class="eyebrow">EGRET GAME SERVER</b>
+      <h1 data-en="Operations console">运维控制台</h1>
+      <label><span data-en="Operator password">运维口令</span>
+        <input id="password" type="password" required autocomplete="off">
+      </label>
+      <button class="primary" data-en="Sign in">登录</button>
+    </form>
+    <div id="notice" role="status" hidden></div>
+    <div id="dashboard" hidden>
+      <div class="row title">
+        <h1></h1><span id="status" class="tag"></span>
+        <span id="fresh"></span>
+        <button id="refresh" data-en="Refresh">刷新</button>
+      </div>
+      <div id="reason" hidden></div>
+      <section id="overview">
+        <div id="stats" class="grid"></div>
+        <div class="grid split">
+          <article class="panel chart">
+            <div class="row"><h2 data-en="Activity">运行趋势</h2>
+              <div id="series" class="row"></div>
+            </div>
+            <canvas id="plot" role="img"></canvas>
+            <small id="reading"></small>
+          </article>
+          <article class="panel" id="resources"></article>
+        </div>
+        <article class="panel table">
+          <div class="row"><h2 data-en="Nodes">节点明细</h2><span id="count"></span></div>
+          <div class="scroll"><table><thead id="columns"></thead><tbody id="nodes"></tbody></table></div>
+        </article>
+        <article class="panel">
+          <h2 data-en="Recent events">最近事件</h2>
+          <div id="events"></div>
+        </article>
+      </section>
+
+      <section id="manage" class="grid" hidden>
+        <form id="config" class="panel">
+          <div class="row"><h2 data-en="Resource policy">资源策略</h2><small id="revision"></small></div>
+          <label><input type="checkbox" id="automatic"><strong data-en="Managed process scaling">托管进程扩容</strong></label>
+          <p id="policy"></p>
+          <div id="limits" class="grid"></div>
+          <label><input type="checkbox" id="mail"><strong data-en="Email alerts">邮件告警</strong></label>
+          <p id="conflict" hidden></p>
+          <div class="row actions">
+            <button class="primary" id="save" data-en="Save settings">保存设置</button>
+            <button type="button" id="discard" data-en="Discard edits">撤销编辑</button>
+          </div>
+        </form>
+        <div>
+          <form id="scale" class="panel">
+            <h2 data-en="Node allocation">节点规模</h2>
+            <p id="fleet"></p>
+            <label><span data-en="Target nodes">目标节点数</span>
+              <input id="target" type="number" required min="1" step="1">
+            </label>
+            <p id="gate"></p>
+            <button id="adjust" data-en="Review change">调整节点</button>
+          </form>
+          <article class="panel">
+            <div class="row"><h2 data-en="Mail delivery">邮件通道</h2><span id="mailStatus" class="tag"></span></div>
+            <p data-en="Sends a real message to the configured recipients.">将向已配置的收件人发送一封真实测试邮件。</p>
+            <button id="testMail" data-en="Send test email">发送测试邮件</button>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog aria-labelledby="prompt">
+    <h2 id="prompt"></h2><p id="detail"></p>
+    <div class="row"><button id="cancel" data-en="Cancel" autofocus>取消</button>
+      <button id="confirm" class="primary" data-en="Confirm">确认</button>
+    </div>
+  </dialog>
+</body>
+</html>

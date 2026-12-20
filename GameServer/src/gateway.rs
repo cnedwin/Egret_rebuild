@@ -866,6 +866,7 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         "--turn-tables uses the external referee for decisions"
     );
     let hub = Arc::new(Hub {
+        player_seats: Default::default(),
         turn_tables: tables,
         bot,
         settings,

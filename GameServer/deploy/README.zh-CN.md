@@ -95,6 +95,33 @@ cargo build --manifest-path GameServer/Cargo.toml --locked --release --bin egs
 
 [Wing 与 Agent 诊断](../wing/README.zh-CN.md)使用 `EGS_FLEET_PORT` 和运维方提供的管理密钥，读取同一份摘要。`wing_egs_inspect` 的可选参数 `includeCapacity` 只读。常规项目检查不会因此联网。请勿将管理凭据写入工程、模型输入或日志。
 
+## 运维控制台
+
+以下控制台和 `--adaptive` 需要本次源码。已发布的 0.7.0 没有主机采样和新增计数，原有 `--auto` 行为保持不变。缺失读数显示为未采集。本地监控无需云账号和外部服务。
+
+按上节构建后，在仓库根目录用两个独立的可信终端分别运行以下命令。第一条需要能读取 cgroup v2 的 Linux。其他系统可把 `--adaptive` 换成 `--auto`，或去掉该参数改为手动。
+
+~~~sh
+./work/cargo-target/release/egs fleet --port 8787 --game buzzer --nodes 1 --max-nodes 4 --adaptive
+node GameServer/deploy/console/serve.mjs
+~~~
+
+为路由进程提供前述两个密钥。仅向控制台提供相同的 `EGS_ADMIN_KEY`、独立随机的 `EGS_CONSOLE_PASSWORD`（24–256 个字符），以及可选的 `EGS_FLEET_PORT`（8787）或 `EGS_CONSOLE_PORT`（8790）。用服务专用的私有环境配置文件保存。在本机访问 `http://127.0.0.1:8790`，远程可用 SSH 隧道转发到本机同一回环端口。禁止向游戏客户端开放此端口、会话令牌、路由管理接口或凭据。当前为单一运维角色，内存中至多保留 8 个会话，每个有效一小时。重启会使该进程的会话、运行时配置、历史和告警状态复位。
+
+- **运行概览**　独立控制台每 3 秒读取一次容量，在内存保留最近 120 次采样和 100 条运维事件。缺测时趋势线断开。每行对应本机一个游戏进程，展示房间占用、连接、排队、规则进程数和规则累计平均耗时（微秒）。玩家席不含旁观者，包含占席的裁判，不能当作去重账号数。可接入房间数按配置席位估算，还受预留、路由和布局 ID 额度限制。事件记录不包含游戏原始日志、消息、房号或暗牌。
+- **扩缩容**　为整桌玩家和已有会话留出余量。房间、连接和规则执行压力决定需求，仅 CPU 空闲不会触发扩容。自适应模式从一个进程起步，每次新增进程都要重新检查主机资源。手动增加进程前须关闭自动调节、确认目标，每次加一个并等待新采样。空闲进程沿用 90 秒冷却与排空机制，不迁移正在进行的对局。进程上限乘房间数不能推算可承诺的在线人数。Fleet 沿用每进程 1–64 房的标准配置，实验性的回合制模式另行验收。
+- **主机保护**　Rust 调度器读取 Linux CPU、内存和可见的 [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) 限额。默认 CPU 连续三次达到 80%、内存达到 85% 或可用内存低于 512 MiB 时暂停新开房。单次 CPU 超线先暂停扩进程。采样缺失或超过 6 秒同样暂停新增，原有预留与活跃路由继续使用。过载后连续五次 CPU 和内存分别低于阈值至少 5 和 3 个百分点，且可用内存高出最低预留至少 10%，才恢复开房。估算不覆盖 CPU 亲和性、隐藏的上级配额和可回收缓存，部署前需核对实际资源限制。
+- **修改配置**　控制台提交后读回状态，冲突时须刷新核对。经授权的 `POST /v1/admin/host-policy` 接收容量报告中完整的 `hostGuard.policy`，包含当前 `revision`、布尔值 `automatic`、百分比 `cpu` 和 `memory`（50–95）以及 `minFreeMiB`（128–1048576）。版本过期或进程正在启动时返回 409。进程上限仍由启动参数决定。超时后可能只完成部分操作，重试前先核对实际进程。主机持续繁忙时要准备另一台机器，规划分配和持久化路由，同机增加进程无法增加物理资源。
+- **邮件告警**　可选。只向控制台注入 `RESEND_API_KEY`、`EGS_MAIL_FROM`（已验证发件人）和 `EGS_MAIL_TO`（一个收件人）。在界面开启，或启动控制台时设置 `EGS_MAIL_ENABLED=1`。发送测试邮件需要确认，会实际发信。[Resend](https://resend.com/docs/api-reference/emails/send-email) 仅接收收发地址、固定状态和建议。异常持续 30 秒才通知，更高等级可升级，提交失败 60 秒后以相同标识重试，连续正常 30 秒后发送恢复通知。服务商接收不代表已进入收件箱。整机离线需要外部独立监控。
+
+设计参考 [Agones](https://agones.dev/site/docs/reference/fleetautoscaler/) 和 [GameLift Servers](https://docs.aws.amazon.com/gameliftservers/latest/developerguide/fleets-autoscaling-target.html) 的空余容量目标及 [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/) 的告警分组原则，运行无需安装这些系统。
+
+短时功能复核使用 Node 26.7.0，设置 `EGS_BIN` 为新二进制文件的绝对路径，在 `GameServer` 内运行。仅在可用内存高于 564 MiB、低于 1 TiB 的空闲 Linux v2 主机上设置 `EGS_TEST_HOST_GUARD=1`。测试通过调高最低预留触发保护，不消耗大量内存。
+
+~~~sh
+node --test --test-concurrency=1 --test-name-pattern='operator |console |sustained alerts|mail uses|adaptive fleet' tests/console.test.mjs tests/fleet.test.mjs
+~~~
+
 ## 连续两批各 100 房演练
 
 使用 0.7.0 源码套件、Node.js 26.7.0 和本地可丢弃的 PostgreSQL 测试库。私下将 `EGS_TEST_DATABASE_URL` 设为主机为 `127.0.0.1` 的 PostgreSQL 连接地址，不带查询串或片段。为所有客户端、路由进程和游戏进程预留充足的文件描述符。使用默认 Cargo 输出目录时，在仓库根目录执行下列命令，选择版本管理范围外尚不存在的报告路径。

@@ -95,6 +95,33 @@ Point the trusted lobby at port 8787. Only proxy public game routes to players. 
 
 [Wing and Agent diagnostics](../wing/README.md) read the same summary with `EGS_FLEET_PORT` and the operator-supplied admin key. The optional `includeCapacity` field of `wing_egs_inspect` is read-only. The normal project inspection makes no network requests. Keep operator credentials out of project files, model input and logs.
 
+## Operator console
+
+The console and `--adaptive` below require this source revision. The published 0.7.0 host lacks host sampling and the new counters. Its existing `--auto` mode is unchanged. Missing data is displayed as unknown. No cloud account or external service is needed for local monitoring.
+
+Build as above and run the two commands in separate trusted terminals at the repository root. Use Linux with visible cgroup v2 for the first command. Replace `--adaptive` with `--auto` or omit it for a manual fleet on other systems.
+
+~~~sh
+./work/cargo-target/release/egs fleet --port 8787 --game buzzer --nodes 1 --max-nodes 4 --adaptive
+node GameServer/deploy/console/serve.mjs
+~~~
+
+Give the router its two secrets. Give the console only the matching `EGS_ADMIN_KEY`, an independent random `EGS_CONSOLE_PASSWORD` (24–256 characters) and optionally `EGS_FLEET_PORT` (8787) or `EGS_CONSOLE_PORT` (8790). Use private service environment files. Open `http://127.0.0.1:8790` locally or use a private SSH tunnel forwarding that port to the same loopback port. Never publish this listener, its token, the router admin APIs or credentials to a game client. Single operator role, eight in-memory sessions at most, one hour each. A restart invalidates sessions and resets that process's settings, history and alert state.
+
+- **Overview.** Every three seconds the separate console process reads capacity. It keeps 120 samples and 100 operational events in memory. A gap is unknown. Each row shows one local game process, room usage, connections, queues, rule processes and cumulative mean rule time in µs. Occupied player seats exclude spectators and include any seated referee. They are not distinct accounts. Available rooms are an estimate for the configured roster, subject to reservations and separate route and layout ID budgets. The event feed excludes game logs, messages, room IDs and private hands.
+- **Scaling.** Keep headroom for full groups and existing sessions. Room, connection and worker pressure drive demand. A quiet CPU alone never starts a child. An adaptive fleet starts one child and checks host resources before each further start. Manual growth requires turning automatic scaling off, confirming the target and waiting for a new sample between additions. Idle processes drain using the existing 90 second policy. Draining never moves a live room. Never multiply the process ceiling by a room limit to promise concurrent users. Fleet still uses the standard 1–64 rooms per process. The experimental turn table profile has separate gates.
+- **Host policy.** The Rust supervisor samples Linux memory and CPU plus visible [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) limits. CPU at 80% for three consecutive samples, memory at 85% or less than 512 MiB available pauses cold admission. A single hot CPU sample defers growth. Missing or older than six second readings also stop new admissions. Existing reservations and live routes stay usable. After overload, five consecutive readings at least 5 CPU points and 3 memory points below the thresholds with at least 10% extra free reserve reopen admission. CPU affinity, hidden cgroup ancestors and reclaimable cache are outside this estimate. Check the effective deployment limits before relying on the signal.
+- **Changes.** The console reads back the result. Conflicting edits require a refresh. The authenticated `POST /v1/admin/host-policy` accepts the full `hostGuard.policy` from capacity with its current `revision`, `automatic` boolean, `cpu` and `memory` percentages (50–95) and `minFreeMiB` (128–1048576). Stale revisions and changes during startup return 409. Upper process limits remain a launch setting. A timeout can leave a partial change. Check the current nodes before retrying. If the host stays busy, plan a second machine with explicit placement and persistent routing. More children on the same host cannot supply more physical resources.
+- **Email.** Optional. Only the console receives `RESEND_API_KEY`, `EGS_MAIL_FROM` (verified sender) and `EGS_MAIL_TO` (one address). Enable in the console or start it with `EGS_MAIL_ENABLED=1`. The test action sends a real email after confirmation. [Resend](https://resend.com/docs/api-reference/emails/send-email) receives addresses, a fixed condition and advice. A condition must persist for 30 seconds. A higher severity can escalate, failed submissions reuse the same key after 60 seconds, and 30 seconds of normal samples trigger a recovery message. Acceptance by the provider does not establish inbox delivery. Run an independent uptime check for loss of the whole machine.
+
+The design draws on spare-capacity targets in [Agones](https://agones.dev/site/docs/reference/fleetautoscaler/) and [GameLift Servers](https://docs.aws.amazon.com/gameliftservers/latest/developerguide/fleets-autoscaling-target.html), and grouping in [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/). These systems are not runtime dependencies.
+
+For a short functional check use Node 26.7.0, set `EGS_BIN` to the absolute path of the new binary, then run from `GameServer`. Set `EGS_TEST_HOST_GUARD=1` only on a quiet Linux v2 host with over 564 MiB available and less than 1 TiB free. The check raises a reserve threshold instead of consuming memory.
+
+~~~sh
+node --test --test-concurrency=1 --test-name-pattern='operator |console |sustained alerts|mail uses|adaptive fleet' tests/console.test.mjs tests/fleet.test.mjs
+~~~
+
 ## Rehearse two waves of 100 rooms
 
 Use the 0.7.0 source kit, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.

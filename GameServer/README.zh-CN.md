@@ -61,6 +61,8 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 运行与恢复
 
+使用[运维控制台](deploy/README.zh-CN.md#运维控制台)查看本机进程、调整规模、设置 Linux 开房保护和可选邮件告警。
+
 自定义规则经审计后可以[对照独占进程与可选的无状态进程池](docs/stateless-rules.zh-CN.md)，再决定进程数。
 
 - `dev` 只监听回环地址，签发固定邀请。授权与换票接口需要 `serve` 或 `fleet` 模式。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。

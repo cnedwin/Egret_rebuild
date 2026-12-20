@@ -13,6 +13,7 @@ fn hub(source: Option<&str>) -> Result<Hub> {
         rules = Rules::load(rules.directory())?;
     }
     Ok(Hub {
+        player_seats: Default::default(),
         bot: None,
         settings: Settings::new(
             "quest",
