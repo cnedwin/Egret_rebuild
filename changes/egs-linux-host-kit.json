@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "EGS · Install an offline Linux Fleet kit",
+    "body": "Package a verified game with EGS and Node, enroll a trusted peer over SSH with a single-use invitation, then drain and change versions under a service lock."
+  },
+  "zh": {
+    "title": "EGS · 安装离线 Linux 集群服务",
+    "body": "将已验证游戏、EGS 和 Node 一起打包，通过 SSH 和一次性邀请接纳可信主机，排空后在服务锁保护下切换版本。"
+  }
+}
