@@ -112,7 +112,7 @@ egs fleet --game buzzer --players 12 --host-id east --mesh 10.40.0.11:8791 --ada
 egs fleet --game buzzer --players 12 --host-id west --mesh 10.40.0.12:8791 --adaptive --max-nodes 2
 ~~~
 
-不能采集主机资源时可用 `--auto` 或固定本机进程数。各机使用相同的支持跨机调度的版本。在本机执行 `egs capacity --json`，核对 `mesh.hosts` 两条记录，再让玩家从一台入口实际加入另一台的房间，通过后再接入流量。后台分开展示主机上次上报值和本机进程实时读数。心跳只能证明登记成功，还需验证节点间网络互通。新机可以只承接游戏，也可以作为客户端入口。要让原入口故障时客户端仍能进入，需另配负载均衡与健康检查。
+不能采集主机资源时可用 `--auto` 或固定本机进程数。各机使用相同的支持跨机调度的版本。在本机执行 `egs capacity --json`，核对 `mesh.hosts` 两条记录，再让玩家从一台入口实际加入另一台的房间，通过后再接入流量。后台分开展示主机上次上报值和本机进程实时读数。心跳只能证明登记成功，还需验证节点间网络互通。新机可以只承接游戏，也可以作为客户端入口。原入口故障时，可使用下文的客户端备用入口，也可以配置带健康检查的负载均衡。
 
 ### 调度和维护
 
@@ -122,9 +122,45 @@ egs fleet --game buzzer --players 12 --host-id west --mesh 10.40.0.12:8791 --ada
 - 故障时以同一房号和命令 ID 重试，超时不要另开一局。目标不可达或数据库不可用时可能暂时返回 503 或 `ROOM_UNAVAILABLE`。故障恢复需要旧租约到期、有可用余量、共享数据库可用、客户端能到达健康入口。重连后从已提交的状态和回执恢复。主机崩溃后无法保留原有连接。
 - 从单机模式切换或升级到不兼容的构建时，先停止原部署接新房，保留原入口直至已有对局结束。回退同理。内存模式的对局管理、实验性高密度桌和世界服务仍按原方式运行。此功能不购买服务器、不迁移进行中的对局，也不承诺稳定容量。
 
+### 检测不可达主机
+
+每个入口都先验证对端监听服务的身份，再决定是否分配新房。单有数据库心跳还不够。`mesh.hosts[].reachable` 表示当前入口看到的连通性。单次探测失败或四秒没有新结果时，暂停向该主机分配新房。对端只有近期成功向 PostgreSQL 上报才能应答。连续成功两次后进入 `warming` 状态，恢复中的链路每个上报周期最多分配一间新房。连续成功五次后恢复正常调度。本机房间额度、进程上限与负载保护仍然生效。
+
+有效租约或预留优先于连通性判断。若原主机暂不可达，请等待链路恢复或租约到期，期间可能返回暂时不可用。数据库中断不能授权其他节点另开一局或并发写入。未收到回执的命令应按原命令 ID 重试。维护时在两个入口分别核对连通性，排空期间保留已有连接。旧路由器无法应答新探测，滚动升级时先更新空闲主机，确认余量再排空下一台。
+
+浏览器跨入口重连时，给每个备用入口配置游戏网页的准确来源，例如 `--game-origin https://play.example.com`。这一选项只允许游戏 WebSocket。HTTP 仅限本机回环调试。同步配置游戏页面的连接策略和 HTTPS 换票代理的来源白名单。管理接口不能开放跨域。
+
+### 通过备用入口自动重连
+
+由应用配置指向同一节点池、共享房间归属和授权的可信入口。完成登录后，业务后端通过 `login` 下发单个席位的授权。省略两处 `fallbackUrls` 即沿用单入口重连。
+
+```js
+import { createGameClient, createGameTicketProvider } from '@egret/egs-client';
+
+const client = createGameClient({
+  url: 'wss://a.example.com/v1/socket',
+  fallbackUrls: ['wss://b.example.com/v1/socket'],
+  reconnectTimeoutMs: 10000,
+  commandTimeoutMs: 5000
+});
+const { roomId, game, seat, grant } = login;
+const getTicket = createGameTicketProvider({
+  roomId, game, seat, grant,
+  url: 'https://a.example.com/v1/session',
+  fallbackUrls: ['https://b.example.com/v1/session']
+});
+const room = await client.joinRoom({ roomId, game, getTicket });
+```
+
+- 换票和连接地址独立配置，每组最多添加 7 个互不重复的备用地址，按顺序尝试。只有配置的 HTTPS 入口接收授权，只有配置的 WSS 入口接收席位票据。主机名使用小写，路径与示例一致，不带凭据、查询参数或片段。本机网页测试也可将整组套接字地址设为回环 `ws://` 地址。不要根据房间消息添加入口。内置换票请求拒绝重定向，自定义传输也应禁用重定向。
+- 将取票器直接传给 `joinRoom`。每个房间分别记住上次可用的入口。连接失败或收到 `ROOM_UNAVAILABLE` 时切换套接字入口，换票暂时失败时切换 HTTPS 入口。自定义取票器可用错误码 `SESSION_UNAVAILABLE` 表示可重试。取票和握手分段计时，共用一次重连总期限。只有一个取票器时，可用完剩余时间。内置取票器会核对首帧席位。凭据失效、房间或对局不符、席位变化、重连快照过旧都会停止重试。
+- 启用备用入口后，即使连接未关闭，命令回执超时也会触发重连。保留错误中的 `commandId`，等原房间对象恢复到 `ready` 后，如仍需确认这一操作，显式调用 `room.retryCommand(commandId)` 重发原始字节。客户端不会自动重新提交操作。未配置备用入口时，回执超时仍保留连接。应用进入后台时用 `room.pause()`，回到前台用 `room.resume()`，结束时用 `client.dispose()` 释放资源。
+
+RSDK 使用 `createNativeGameTransport(network, url, fallbackUrls)` 的第三个参数配置 WSS 备用地址，在 `createNativeGameTicketProvider` 中配置 HTTPS 备用地址。打包时需在网络策略中放行所有配置的来源。
+
 ### 复跑功能检查
 
-在 `GameServer` 目录下，将 `EGS_TEST_DATABASE_URL` 指向 127.0.0.1 的一次性 PostgreSQL 测试库，将 `EGS_BIN` 设为本次构建的程序绝对路径。使用 Node 26.7.0。
+在 `GameServer` 目录下，将 `EGS_TEST_DATABASE_URL` 指向 127.0.0.1 的一次性 PostgreSQL 测试库，将 `EGS_BIN` 设为本次构建的程序绝对路径。使用 Node 26.7.0。浏览器切换测试需将 `EGS_BROWSER` 设为 Chromium 可执行文件路径，进程暂停测试仅在 Linux 执行。
 
 ~~~sh
 cargo test --locked mesh_ -- --include-ignored

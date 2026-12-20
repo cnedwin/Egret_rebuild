@@ -47,6 +47,9 @@ pub struct Options {
     /// Stable name of this machine within a mesh.
     #[arg(long, requires = "mesh")]
     host_id: Option<String>,
+    /// Exact additional browser game origin for WebSocket failover. No wildcards.
+    #[arg(long,value_parser=browser_origin)]
+    game_origin: Option<String>,
     #[arg(skip)]
     incarnation: Option<String>,
 }
@@ -631,8 +634,29 @@ async fn route(
     .await
     .map_err(|_| "ROOM_UNAVAILABLE")
 }
+fn browser_origin(value: &str) -> Result<String, String> {
+    let invalid = || "Expected an HTTPS origin or loopback development origin".to_owned();
+    let uri: Uri = value.parse().map_err(|_| invalid())?;
+    let host = uri.host().ok_or_else(invalid)?;
+    let scheme = uri.scheme_str().ok_or_else(invalid)?;
+    let authority = uri.authority().ok_or_else(invalid)?;
+    if (scheme != "https"
+        && !(scheme == "http" && matches!(host, "localhost" | "127.0.0.1" | "[::1]")))
+        || authority.as_str().contains(['@', '*'])
+        || value != format!("{scheme}://{authority}")
+    {
+        return Err(invalid());
+    }
+    Ok(value.to_owned())
+}
+
 async fn socket(State(s): State<Service>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
-    if !same_origin(&headers) {
+    let allowed = lock(&s.pool)
+        .options
+        .game_origin
+        .as_deref()
+        .is_some_and(|origin| headers.get(header::ORIGIN).is_some_and(|v| v == origin));
+    if headers.get_all(header::ORIGIN).iter().count() > 1 || (!same_origin(&headers) && !allowed) {
         return StatusCode::FORBIDDEN.into_response();
     }
     // As on a node, a socket waits outside the fleet's connections until it

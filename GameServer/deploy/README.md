@@ -112,7 +112,7 @@ egs fleet --game buzzer --players 12 --host-id east --mesh 10.40.0.11:8791 --ada
 egs fleet --game buzzer --players 12 --host-id west --mesh 10.40.0.12:8791 --adaptive --max-nodes 2
 ~~~
 
-Use `--auto` or fixed local process counts when host sampling is unavailable. Start each machine with the same mesh-capable build. Run `egs capacity --json` locally. Confirm both entries in `mesh.hosts` and test an actual cross-host join before directing players to the new ingress. The console separates the last advertised host totals from live local process counts. A valid heartbeat proves registration, not network reachability. A second entry point for clients is optional. Configure your own load balancer and health checks if clients must survive loss of the original ingress.
+Use `--auto` or fixed local process counts when host sampling is unavailable. Start each machine with the same mesh-capable build. Run `egs capacity --json` locally. Confirm both entries in `mesh.hosts` and test an actual cross-host join before directing players to the new ingress. The console separates the last advertised host totals from live local process counts. A valid heartbeat proves registration, not network reachability. A second entry point for clients is optional. For ingress failover, configure client backup endpoints as described below or use a load balancer with health checks.
 
 ### Placement and maintenance
 
@@ -122,9 +122,45 @@ Use `--auto` or fixed local process counts when host sampling is unavailable. St
 - On failure, retry with the same room and command IDs. Never open a replacement game on a timeout. An unreachable host or unavailable database can cause a temporary 503 or `ROOM_UNAVAILABLE`. Recovery requires the previous lease to expire, healthy capacity, the shared database and a reachable entry point. A surviving host restores committed state and receipts on reconnect. Live sockets cannot migrate after a crash.
 - When adopting this mode from a local fleet or changing to an incompatible build, drain the original deployment first. Keep its entry point available until rooms finish. Roll back the same way. In-memory match administration, experimental turn tables and the world service remain separate. No automatic machine provisioning, rebalancing of active games or capacity guarantee is implied.
 
+### Detect unreachable peers
+
+Each ingress authenticates the peer listener before admitting new rooms. An advertisement alone does not qualify a remote host. `mesh.hosts[].reachable` is local to the reporting ingress. An unsuccessful probe or four seconds without a fresh result removes a peer from new placements. A host must report successfully to PostgreSQL to acknowledge the probe. After two consecutive successes, `warming` allows at most one new placement from warming paths per registration interval. After five, normal scheduling resumes. Local room, process and pressure limits still apply.
+
+A live lease or a valid reservation takes priority even when a peer is unreachable. Expect a temporary refusal until the owner can be reached or its lease expires. A database interruption cannot authorize an independent replacement or a second writer. Clients must treat an unanswered command as unresolved and reuse the command ID. For maintenance, verify both directions from the two consoles and keep existing connections open while draining. During a rolling upgrade, older routers cannot answer these probes. Upgrade idle hosts first and check capacity before draining another one.
+
+For browser WebSocket failover pass the exact game page origin to each remote Fleet router, for example `--game-origin https://play.example.com`. This opt-in applies only to game WebSockets. HTTP is permitted only on loopback for local development. Keep the game page's connection policy and the HTTPS session proxy's origin allowlist in sync. Never enable cross-origin access to the administrator endpoints.
+
+### Reconnect through a backup ingress
+
+Use endpoints configured by your application for the same fleet and room authority. The authenticated backend supplies `login` for one seat. Omit both `fallbackUrls` lists to keep single-endpoint recovery.
+
+```js
+import { createGameClient, createGameTicketProvider } from '@egret/egs-client';
+
+const client = createGameClient({
+  url: 'wss://a.example.com/v1/socket',
+  fallbackUrls: ['wss://b.example.com/v1/socket'],
+  reconnectTimeoutMs: 10000,
+  commandTimeoutMs: 5000
+});
+const { roomId, game, seat, grant } = login;
+const getTicket = createGameTicketProvider({
+  roomId, game, seat, grant,
+  url: 'https://a.example.com/v1/session',
+  fallbackUrls: ['https://b.example.com/v1/session']
+});
+const room = await client.joinRoom({ roomId, game, getTicket });
+```
+
+- Configure the two lists independently. Each accepts up to seven distinct backups, in order. Only the configured HTTPS endpoints receive the grant. Only the configured WSS endpoints receive the seat ticket. Use lowercase hosts and the exact paths above, without credentials, queries or fragments. For local web tests, a socket list can instead consist entirely of loopback `ws://` URLs. Never populate either list from a room message. The built-in fetch exchange rejects redirects. Custom transports must disable redirects too.
+- Pass the provider directly to `joinRoom`. Each room remembers the last working endpoint for each stage. Transport failures and `ROOM_UNAVAILABLE` rotate sockets. A transient exchange failure rotates session endpoints. Custom providers can reject with code `SESSION_UNAVAILABLE` for a transient failure. Ticket requests and handshakes have separate timers under one overall deadline. A sole ticket provider can use the remaining budget. The built-in provider checks the assigned seat on the first view. Invalid credentials, unexpected room or match identity, seat changes and stale recovery views stop retries.
+- With backups, a missing command receipt triggers reconnection even if the socket stays open. Keep the error's `commandId`. Once the same room object returns to `ready`, explicitly call `room.retryCommand(commandId)` if the action is still needed. It resends the original bytes. Recovery never submits a second action automatically. Without backups, receipt expiry leaves the socket open. Use `room.pause()` and `room.resume()` for backgrounding, and `client.dispose()` when finished.
+
+For RSDK, pass WSS backups as the third argument of `createNativeGameTransport(network, url, fallbackUrls)`. Set HTTPS backups on `createNativeGameTicketProvider` and allow all configured origins in the packaged network policy.
+
 ### Reproduce the functional checks
 
-From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0.
+From `GameServer`, set `EGS_TEST_DATABASE_URL` to a disposable PostgreSQL database on 127.0.0.1 and `EGS_BIN` to the absolute path of the current executable. Use Node 26.7.0. Set `EGS_BROWSER` to the Chromium executable for browser failover. The process pause test runs on Linux only.
 
 ~~~sh
 cargo test --locked mesh_ -- --include-ignored
