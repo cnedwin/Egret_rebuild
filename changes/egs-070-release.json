@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-20",
+  "en": {
+    "title": "Egret Game Server 0.7.0",
+    "body": "Run a shared map with up to 100 occupied or reserved seats per realm. Choose global or local updates and enable only the chat channels your game uses. Separate chat and combat processes can run on other hosts. The world client can reconnect with a fresh ticket and recover state from a snapshot."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.7.0",
+    "body": "共享地图每个逻辑服最多容纳 100 个在线或断线保留席位。可按全图或附近范围同步，按游戏需要启用聊天频道。聊天和战斗进程可拆到不同主机。世界客户端支持用新票据重连，从快照恢复状态。"
+  }
+}

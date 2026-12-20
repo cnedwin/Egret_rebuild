@@ -4,7 +4,7 @@
 
 这三个第一方 TypeScript 示例覆盖[设计稿第 9 节](../docs/design.zh-CN.md)的接入场景。每个示例都在内存中独立运行，不增加依赖，不改动 EGS 通信协议和浏览器发布文件。
 
-[多人地图与聊天客户端](../docs/world.zh-CN.md)的源码入口为 `worldClient.mjs`。可选声网适配由后端的 `agoraIssuer.mjs` 签发令牌，浏览器中的 `agoraClient.mjs` 负责采集和播放。后端通过 `worldRelay.mjs` 投递已提交的战果。
+[多人地图与聊天客户端](../docs/world.zh-CN.md)从 `@egret/egs-client/world` 导入，媒体适配器从 `@egret/egs-client/agora` 导入。可选声网适配由后端的 `agoraIssuer.mjs` 签发令牌，浏览器中的 `agoraClient.mjs` 负责采集和播放。后端通过 `worldRelay.mjs` 投递已提交的战果。
 
 ## 运行示例
 

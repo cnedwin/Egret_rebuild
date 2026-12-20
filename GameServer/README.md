@@ -2,9 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**[EGS 0.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.6.0)** · [Install the CLI and client](release/README.md)
+**[EGS 0.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.7.0)** · [Install the CLI and client](release/README.md)
 
-Both EGS 0.6.0 client packages pin `@egret/engine` 7.3.1. The source kit uses the same Egret 2D module as Wing 1.4.1 and pairs with RSDK 1.1.1. When upgrading from 0.5.x, rebuild into a new directory and let active rooms finish on the original server.
+Both EGS 0.7.0 client packages pin `@egret/engine` 7.3.1. The source kit uses the same Egret 2D module as Wing 1.5.0 and pairs with RSDK 1.1.1. When upgrading from 0.6.x or earlier, rebuild into a new directory and let active rooms finish on the original server.
 
 Try [Starspan](docs/agent-workflow.md), a four-by-four board for eight players. The active player places one piece. The server scores each move and keeps the legal choices private. Wing can fill unoccupied seats for a solo preview or leave them open with `--no-hold` to test a real shortage.
 
@@ -14,7 +14,7 @@ Try [Starspan](docs/agent-workflow.md), a four-by-four board for eight players. 
 
 [Source kit and upgrades](release/README.md) · [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Multiplayer rooms](docs/multiplayer.md) · [Player services](docs/player-services.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
-The [shared world preview](docs/world.md) is available from source. Configure map dimensions, player visibility and chat channels per game. Run dedicated chat and arena processes, configure disconnect behavior and opt into PostgreSQL recovery. See the [load and failure tests](docs/world-evaluation.md) before planning a deployment.
+Start a [shared world](docs/world.md) with `egs world`. Configure map dimensions, player visibility and chat channels per game. Run dedicated chat and arena processes, configure disconnect behavior and opt into PostgreSQL recovery. See the [load and failure tests](docs/world-evaluation.md) before planning a deployment.
 
 ## Play the first match
 
@@ -63,4 +63,4 @@ The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps a
 - Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
 - The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.
 
-EGS 0.6.0 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.
+EGS 0.7.0 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.

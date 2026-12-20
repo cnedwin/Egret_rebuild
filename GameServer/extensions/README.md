@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 These three first-party TypeScript examples cover [section 9 of the design](../docs/design.md). Each runs in memory, adds no packages and leaves the EGS wire protocol and published browser files unchanged.
 
-For the source-only [world and chat clients](../docs/world.md), see `worldClient.mjs`. The optional Agora integration separates backend token issuance in `agoraIssuer.mjs` from capture and playback in `agoraClient.mjs`. Use `worldRelay.mjs` on the backend to forward committed encounter results.
+Import the [world and chat clients](../docs/world.md) from `@egret/egs-client/world` and the media adapter from `@egret/egs-client/agora`. The optional Agora integration separates backend token issuance in `agoraIssuer.mjs` from capture and playback in `agoraClient.mjs`. Use `worldRelay.mjs` on the backend to forward committed encounter results.
 
 ## Run the examples
 
