@@ -1263,6 +1263,11 @@ impl App {
             self.measure.first_frame_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
             self.measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
         }
+        if self.reveal.take().is_some() {
+            if let Some(window) = self.window.as_ref() {
+                window.set_visible(true);
+            }
+        }
         if self.options.frames.is_some_and(|frames| self.measure.frames >= frames) {
             if let Some(path) = self.options.screenshot.clone() {
                 if let Err(error) = screenshot(&path, &gpu.device, &gpu.queue, shown) {
@@ -1526,14 +1531,14 @@ impl ApplicationHandler for App {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(5)));
             return;
         }
-        if !self.published {
-            // A game that is slow to start still shows its window.
-            if self.reveal.is_some_and(|due| Instant::now() >= due) {
-                self.reveal = None;
-                if let Some(window) = self.window.as_ref() {
-                    window.set_visible(true);
-                }
+        // A game slow to start or to draw its first frame still shows its window.
+        if self.reveal.is_some_and(|due| Instant::now() >= due) {
+            self.reveal = None;
+            if let Some(window) = self.window.as_ref() {
+                window.set_visible(true);
             }
+        }
+        if !self.published {
             if let (Some((width, height)), Some(_)) = (ready, self.gpu.as_ref()) {
                 self.logical = Some((width, height));
                 self.measure.ready_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
@@ -1544,8 +1549,12 @@ impl ApplicationHandler for App {
                     }).unwrap_or(1.0);
                     let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
                         (width as f64 * fit).round() as u32, (height as f64 * fit).round() as u32));
-                    window.set_visible(true);
-                    self.reveal = None;
+                    // Shown once its first frame is presented: building the
+                    // pipelines can take a third of a second, during which
+                    // a shown window would be white.
+                    if self.reveal.is_some() {
+                        self.reveal = Some(Instant::now() + Duration::from_millis(1500));
+                    }
                 }
                 self.layout();
                 let runtime = self.runtime.as_mut().unwrap();
@@ -1580,6 +1589,9 @@ impl ApplicationHandler for App {
         let mut wake = if self.published && !self.paused { Some(self.next_frame) } else { None };
         if let Some(due) = state.next_timer() {
             let at = state.start + Duration::from_millis(due);
+            wake = Some(wake.map_or(at, |w| w.min(at)));
+        }
+        if let Some(at) = self.reveal {
             wake = Some(wake.map_or(at, |w| w.min(at)));
         }
         event_loop.set_control_flow(match wake {
@@ -1666,10 +1678,10 @@ fn main() {
 fn show_failure(message: &str) {
     use windows::core::PCWSTR;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
-    let mut text: String = message.chars().take(1500).collect();
-    if text.len() < message.len() {
-        text.push('\u{2026}');
-    }
+    use windows::Win32::Globalization::GetUserDefaultUILanguage;
+    // SAFETY: no arguments; reads the user's display language.
+    let chinese = unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x04;
+    let text = dialog_text(message, chinese);
     let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (text, title) = (wide(&text), wide("Egret"));
     // SAFETY: both strings end in NUL and outlive the call.
@@ -1682,9 +1694,42 @@ fn show_failure(message: &str) {
 #[cfg(not(windows))]
 fn show_failure(_message: &str) {}
 
+/// What a failure dialog says: the explanation in Chinese for a player whose
+/// system is in Chinese, then the error without the script's stack, which
+/// stays in standard error and the report.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn dialog_text(message: &str, chinese: bool) -> String {
+    let message = match message.strip_prefix(js::WORLD3D_NEEDED) {
+        Some(rest) if chinese => format!("{}{rest}", js::WORLD3D_NEEDED_ZH),
+        _ => message.to_string(),
+    };
+    let lines: Vec<&str> = message.lines().filter(|line| !line.trim_start().starts_with("at ")).collect();
+    let text = lines.join("\n");
+    let mut short: String = text.trim_end().chars().take(1200).collect();
+    if short.len() < text.trim_end().len() {
+        short.push('\u{2026}');
+    }
+    short
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_dialog_leaves_the_stack_out_and_speaks_the_player_s_language() {
+        let failure = js::explain_failure(
+            "NotSupportedError: Shared game requires unsupported capabilities: world3d\n    at start (game.js:1:2)\n    at run (game.js:3:4)".into(),
+            false);
+        let english = dialog_text(&failure, false);
+        assert!(english.starts_with(js::WORLD3D_NEEDED));
+        assert!(english.ends_with("unsupported capabilities: world3d"), "{english}");
+        let chinese = dialog_text(&failure, true);
+        assert!(chinese.starts_with(js::WORLD3D_NEEDED_ZH));
+        assert!(!chinese.contains("game.js"));
+        // Other failures keep their words, in either language.
+        assert_eq!(dialog_text("window: no display", true), "window: no display");
+    }
 
     #[test]
     fn a_game_that_needs_world3d_says_which_graphics_it_needs() {

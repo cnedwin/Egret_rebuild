@@ -87,7 +87,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
-在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸（最多等三秒）再显示，所以窗口只按那个尺寸打开一次。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
+在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
 
 ## PC 后期链
 
@@ -188,7 +188,7 @@ cpal 在系统默认输出设备上播放混音：设备支持时用 48 kHz 和�
 
 宿主像 iOS 宿主一样绘制可组合的 World3D 数据包（`E3DB`）。共用的 Rust 解码器把数据包和流式几何批次读成同样的常驻网格、实例行和描述，`world3d.rs` 用 wgpu 录制它们：阴影图集、镜面 pass、在水面和薄玻璃读取场景处分开的主 pass、天空，以及含环境光遮蔽、泛光、调色和 FXAA 的 World3D 后期链。`shaders/world.wgsl` 和 `shaders/world_post.wgsl` 逐项移植 Metal 着色器。场景声明的 World3D 能力与 iOS 相同，可组合版本到 20（薄透射）。解码器无法应用的增量帧，用场景恢复出的完整帧代替；命令提交后该帧才算确认，与 iOS 相同。游戏的 HUD 在同一组 pass 里画在世界之上；编码 HUD 和保留图层 HUD 暂不接受。
 
-World3D 在顶点着色器里从存储缓冲读取顶点、实例行和蒙皮调色板。Direct3D 12、Vulkan 和 Metal 支持这一点。GL 兼容档只画 2D：在 Windows 测试机上，ANGLE 的 GL 完全不向 wgpu 提供存储缓冲，所以即使宿主声明 World3D，3D 游戏也无法在那里运行。这类游戏会在启动时停止，报错先说明游戏需要 Direct3D 12 或 Vulkan、更新显卡驱动也许能提供，再列出引擎缺少的能力。在 Windows 上，窗口模式启动失败时，窗口关闭后会弹出对话框显示这段报错；`--no-dialog` 供脚本运行时关掉对话框，`verify.mjs` 会传这个选项。World3D 采样的纹理页保留全部 mip 级（上传时生成），颜色用 sRGB 视图，法线、金属度粗糙度和遮蔽贴图用一份线性副本；两者都计入 1 GiB 的纹理页预算。
+World3D 在顶点着色器里从存储缓冲读取顶点、实例行和蒙皮调色板。Direct3D 12、Vulkan 和 Metal 支持这一点。GL 兼容档只画 2D：在 Windows 测试机上，ANGLE 的 GL 完全不向 wgpu 提供存储缓冲，所以即使宿主声明 World3D，3D 游戏也无法在那里运行。这类游戏会在启动时停止，报错先说明游戏需要 Direct3D 12 或 Vulkan、更新显卡驱动也许能提供，再列出引擎缺少的能力。在 Windows 上，窗口模式启动失败时，窗口关闭后会弹出对话框显示这段报错，不含脚本堆栈；系统显示语言为中文时说明也用中文。`--no-dialog` 供脚本运行时关掉对话框，`verify.mjs` 会传这个选项。World3D 采样的纹理页保留全部 mip 级（上传时生成），颜色用 sRGB 视图，法线、金属度粗糙度和遮蔽贴图用一份线性副本；两者都计入 1 GiB 的纹理页预算。
 
 在 PC 上，渲染器做得比游戏要求的更多：
 
@@ -201,7 +201,7 @@ Wing 原生游戏看到的页面环境由 `Wing/server/native-ports.mjs` 描述�
 
 2026-12-21 在开发用 Mac 上：五个 Wing 3D 模板在 Metal 上离屏运行 480 帧，第 120 帧点击标题画面的开始按钮，全部没有失败：`cloudlight-watch`、`last-fogbell`、`echoes-beneath-ice`、`inkfeather-seven` 和 `kitewake`。`--scale 1` 时舞台为 1920×1080。游戏中，`kitewake` 每帧 294 个 World3D 绘制、216 个阴影绘制进 4096 的图集，镜面图像 1536×1536，不限速运行时帧间隔 p50 为 5.8 毫秒；`echoes-beneath-ice` 有三个 pass、十二个后期 pass，帧间隔 6.9 毫秒，最后一帧流式传入 615 KiB 几何数据。这几次运行中没有模板用到天空盒、基于图像的光照或薄玻璃：这些部分已经移植，但还没有在画面上见过。在报告触摸屏的页面下，`inkfeather-seven` 的湖面反射只有 128×128，也没有阴影，在水面上显成柔和的方块；现在游戏要求 512×512，宿主绘制 1536×1536，竹子有了投影，地面用 Standard 材质。进入游戏的第一帧要创建管线并为纹理页生成 mip，最长用了 546 毫秒。2D 像素语料和参考场景在 Metal 上仍通过 `verify.mjs`。记录见 [`desktop-host-world3d-macos-20261221.json`](../../verification/devices/desktop-host-world3d-macos-20261221.json)。
 
-2026-12-21 在 Windows 开发机上，用 bc59c44ca 构建的宿主：五个模板在 RTX 5090 Laptop GPU 的 D3D12 和 Vulkan 上离屏运行，没有失败，World3D 绘制数、阴影绘制数、后期 pass、阴影图集和镜面图像尺寸都与 Metal 相同；`echoes-beneath-ice` 在 `--scale 2` 下两个后端的镜面图像都是 2048×2048。同一后端重复运行，像素完全相同。D3D12 与 Vulkan 之间有零散像素差一两级：`echoes-beneath-ice` 有 19.7% 的像素不同，其中只有 8 个相差超过 16 级；`cloudlight-watch` 只有 43 个像素不同；没有缺失或错位。不限速时，`kitewake` 的帧间隔 p50 为 4.8 和 4.1 毫秒，`echoes-beneath-ice` 为 6.2 和 5.8 毫秒。在 1440×810 的窗口中，`kitewake`、`echoes-beneath-ice` 和 `inkfeather-seven` 在两个后端上都能用 WASD、J 和 Shift 玩，每帧 16.6 毫秒，p99 约 17.4 毫秒，阴影边缘干净，湖面、冰面和池塘的倒影清楚。长帧出现在第一帧创建管线时（FXC 下 278 到 657 毫秒）和开始游戏加载场景时。在 Intel 核显上（`--power low`），每个窗口都在第 151 帧退回按输出尺寸绘制舞台。为对比而构建的离屏变体显示，在两倍于输出的舞台上，加倍的阴影图集每帧约多 3 毫秒，放大的镜面图像和各向异性过滤都在噪声范围内，所以 PC 设置不是那块显卡退回的原因。《雾港借火人》最小化四秒期间没有出帧，混音停止，恢复后游戏显示自己的暂停菜单。经 ANGLE 时，3D 游戏在启动时停止，窗口 1.3 秒后关闭，原因只写在标准错误里；上面所说的说明和对话框就是为此加的。记录见 [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json)。
+2026-12-21 在 Windows 开发机上，用 bc59c44ca 构建的宿主：五个模板在 RTX 5090 Laptop GPU 的 D3D12 和 Vulkan 上离屏运行，没有失败，World3D 绘制数、阴影绘制数、后期 pass、阴影图集和镜面图像尺寸都与 Metal 相同；`echoes-beneath-ice` 在 `--scale 2` 下两个后端的镜面图像都是 2048×2048。同一后端重复运行，像素完全相同。D3D12 与 Vulkan 之间有零散像素差一两级：`echoes-beneath-ice` 有 19.7% 的像素不同，其中只有 8 个相差超过 16 级；`cloudlight-watch` 只有 43 个像素不同；没有缺失或错位。不限速时，`kitewake` 的帧间隔 p50 为 4.8 和 4.1 毫秒，`echoes-beneath-ice` 为 6.2 和 5.8 毫秒。在 1440×810 的窗口中，`kitewake`、`echoes-beneath-ice` 和 `inkfeather-seven` 在两个后端上都能用 WASD、J 和 Shift 玩，每帧 16.6 毫秒，p99 约 17.4 毫秒，阴影边缘干净，湖面、冰面和池塘的倒影清楚。长帧出现在第一帧创建管线时（FXC 下 278 到 657 毫秒）和开始游戏加载场景时。在 Intel 核显上（`--power low`），每个窗口都在第 151 帧退回按输出尺寸绘制舞台。为对比而构建的离屏变体显示，在两倍于输出的舞台上，加倍的阴影图集每帧约多 3 毫秒，放大的镜面图像和各向异性过滤都在噪声范围内，所以 PC 设置不是那块显卡退回的原因。《雾港借火人》最小化四秒期间没有出帧，混音停止，恢复后游戏显示自己的暂停菜单。经 ANGLE 时，3D 游戏在启动时停止，窗口 1.3 秒后关闭，原因只写在标准错误里；上面所说的说明和对话框就是为此加的。记录见 [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json)。下一轮复测中，经 ANGLE 运行 `echoes-beneath-ice` 时窗口始终没有显示：启动约 1.2 秒后弹出带那段说明的对话框，关闭后退出码为 1，加 `--no-dialog` 则不弹框。《雾港借火人》和 `kitewake` 在 D3D12 和 Vulkan 上共跑八次，窗口都只以 1440×810 打开一次，48 次截屏没有失败；但 `kitewake` 在 D3D12 上窗口有约 300 毫秒是白的，直到给出尺寸 326 毫秒后才出第一帧，所以现在窗口要等这一帧画好再显示。记录见 [`desktop-host-start-failure-windows-20261221.json`](../../verification/devices/desktop-host-start-failure-windows-20261221.json)。
 
 ## 验证
 

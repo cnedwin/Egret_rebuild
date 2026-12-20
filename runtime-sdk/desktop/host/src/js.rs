@@ -16,9 +16,12 @@ use std::time::Instant;
 
 /// Put before the engine's list of missing capabilities when a game needs
 /// World3D on a device that cannot draw it.
-const WORLD3D_NEEDED: &str = "This game draws 3D scenes with World3D, which needs Direct3D 12 or Vulkan \
+pub const WORLD3D_NEEDED: &str = "This game draws 3D scenes with World3D, which needs Direct3D 12 or Vulkan \
     (Metal on macOS). The graphics back end in use cannot draw them; on the GL compatibility tier only 2D games run. \
     Updating the graphics driver may make Direct3D 12 or Vulkan available.";
+/// The same, for the dialog of a player whose system is in Chinese.
+pub const WORLD3D_NEEDED_ZH: &str = "这个游戏用 World3D 绘制 3D 场景，需要 Direct3D 12 或 Vulkan（macOS 上为 Metal）。\
+    当前使用的图形接口画不了这些场景；GL 兼容档只能运行 2D 游戏。更新显卡驱动后也许就能使用 Direct3D 12 或 Vulkan。";
 
 /// Says first what a player can do when a game needs World3D that the device
 /// in use cannot draw, then gives the engine's message unchanged.
