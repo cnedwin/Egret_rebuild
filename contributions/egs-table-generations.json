@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/gateway/matches.rs",
+      "originRole": "First-party Egret Game Server table generations implementation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/matches.test.mjs",
+      "originRole": "First-party Egret Game Server table generations regression coverage. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/table-generations.md",
+      "originRole": "First-party Egret Game Server table generations guide. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/table-generations.zh-CN.md",
+      "originRole": "First-party Egret Game Server table generations guide. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/table-generations.md",
+      "zh": "GameServer/docs/table-generations.zh-CN.md"
+    }
+  ]
+}

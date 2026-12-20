@@ -16,6 +16,7 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub(super) struct MemoryLayouts<const LIMIT: usize = 4096> {
     entries: HashMap<String, Layout>,
+    pub(super) matches: HashMap<String, super::matches::SharedSlot>,
     rejected: u64,
 }
 
@@ -26,6 +27,9 @@ impl<const LIMIT: usize> MemoryLayouts<LIMIT> {
         host: Layout,
         requested: Option<Layout>,
     ) -> Result<Layout, StatusCode> {
+        if self.matches.contains_key(id) {
+            return Err(StatusCode::CONFLICT);
+        }
         if let Some(&stored) = self.entries.get(id) {
             return confirm(host, requested, stored);
         }
@@ -36,6 +40,21 @@ impl<const LIMIT: usize> MemoryLayouts<LIMIT> {
         let desired = requested.unwrap_or(host);
         self.entries.insert(id.into(), desired);
         Ok(desired)
+    }
+
+    // A legacy layout and a managed table must never share the same ID.
+    pub(super) fn insert_match(
+        &mut self,
+        id: &str,
+        layout: Layout,
+        slot: super::matches::SharedSlot,
+    ) -> Result<(), StatusCode> {
+        if self.entries.contains_key(id) {
+            return Err(StatusCode::CONFLICT);
+        }
+        self.reserve(id, layout, None)?;
+        self.matches.insert(id.to_owned(), slot);
+        Ok(())
     }
 
     fn report(&self) -> Value {
@@ -67,6 +86,7 @@ impl Request {
 pub(super) struct Admission {
     pub layout: Option<Layout>,
     pub available: bool,
+    pub generation: Option<String>,
 }
 
 pub(super) fn budget_conflict(layout: Layout, limit: Option<u64>) -> bool {
@@ -205,6 +225,11 @@ impl Gateway {
             let value = check(&self.credentials(None)).ok_or("INVALID_TICKET")?;
             return Ok((value, self.allocated(id, false).await?));
         };
+        if self.hub.database.is_none()
+            && let Some(slot) = super::matches::find(self, id).await
+        {
+            return super::matches::verify(self, slot, check).await;
+        }
         let claimed = match credentials::claim(token) {
             Claim::Layout(layout) => Some(layout),
             Claim::Absent => None,
@@ -231,6 +256,7 @@ impl Gateway {
             return Ok(Admission {
                 layout: None,
                 available: true,
+                generation: None,
             });
         };
         let (layout, available) = if let Some(db) = &self.hub.database {
@@ -243,19 +269,17 @@ impl Gateway {
             .ok_or("INVALID_TICKET")?;
             (row.layout, self.can_serve(&row))
         } else {
-            let layout = self
-                .layout_table
-                .lock()
-                .await
-                .entries
-                .get(id)
-                .copied()
-                .ok_or("INVALID_TICKET")?;
+            let table = self.layout_table.lock().await;
+            if table.matches.contains_key(id) {
+                return Err("INVALID_TICKET");
+            }
+            let layout = table.entries.get(id).copied().ok_or("INVALID_TICKET")?;
             (layout, true)
         };
         Ok(Admission {
             layout: Some(layout),
             available,
+            generation: None,
         })
     }
 }

@@ -49,6 +49,13 @@ pub struct Command {
     r#type: String,
     payload: Value,
 }
+pub const REFUSAL_LIMIT: usize = 1024;
+#[derive(Clone, Copy, Default)]
+pub struct Counts {
+    pub seq: u64,
+    pub used: usize,
+    pub refusals: [usize; crate::seats::PLAYERS.len()],
+}
 pub enum Message {
     Join {
         connection: u128,
@@ -57,6 +64,12 @@ pub enum Message {
         grant: oneshot::Sender<Grant>,
     },
     Observe(oneshot::Sender<Value>),
+    // Ordered on the input queue, behind commands that already hold credit.
+    Barrier {
+        finish: bool,
+        expected: Option<u64>,
+        reply: oneshot::Sender<Option<Counts>>,
+    },
     // The permit is credit of the sender's seat, returned once the room has
     // answered the command.
     Input(u128, Command, OwnedSemaphorePermit),
@@ -111,6 +124,14 @@ pub struct Hub {
 }
 
 pub const ROOM_LIMIT: usize = 64;
+
+pub fn command_limit(kind: crate::games::Kind) -> usize {
+    if kind == crate::games::Kind::Dribble {
+        65_536
+    } else {
+        4096
+    }
+}
 // Commands in flight per player seat, shared by a seat's current and
 // replaced sessions so that reconnecting cannot multiply them.
 const PLAYER_CREDIT: usize = 8;
@@ -191,11 +212,39 @@ impl Hub {
             || matches!(registry.actors.get(id), Some(Actor::Live(inbox)) if !inbox.control.is_closed())
     }
 
+    pub async fn draining(&self) -> bool {
+        self.actors.lock().await.draining
+    }
+
+    // Reconnect and retirement must choose a winner under the same lock. A
+    // cached inbox by itself does not establish that this actor is still live.
+    pub async fn rejoin(&self, id: &str, inbox: &Inbox, join: Message) -> Option<Inbox> {
+        let registry = self.actors.lock().await;
+        let Actor::Live(live) = registry.actors.get(id)? else {
+            return None;
+        };
+        if !live.control.same_channel(&inbox.control) {
+            return None;
+        }
+        live.control.try_send(join).ok()?;
+        Some(live.clone())
+    }
+
     pub async fn enter(
         self: &Arc<Self>,
         id: &str,
         settings: Settings,
         join: Message,
+    ) -> Option<Inbox> {
+        self.enter_generation(id, settings, join, None).await
+    }
+
+    pub async fn enter_generation(
+        self: &Arc<Self>,
+        id: &str,
+        settings: Settings,
+        join: Message,
+        generation: Option<&str>,
     ) -> Option<Inbox> {
         loop {
             let mut registry = self.actors.lock().await;
@@ -206,6 +255,10 @@ impl Hub {
             rooms.retain(|_, actor| actor.active());
             match rooms.get(id) {
                 Some(Actor::Live(inbox)) => {
+                    // A managed generation reuses only its own inbox, never an actor found by ID.
+                    if generation.is_some() {
+                        return None;
+                    }
                     inbox.control.try_send(join).ok()?;
                     return Some(inbox.clone());
                 }
@@ -226,8 +279,11 @@ impl Hub {
                     let hub = self.clone();
                     let name = id.to_owned();
                     let bots = inbox.control.clone();
+                    let generation = generation.map(str::to_owned);
                     tokio::spawn(async move {
-                        if let Err(e) = run(hub, &name, settings, bots, (rx, inputs)).await {
+                        if let Err(e) =
+                            run(hub, &name, settings, bots, (rx, inputs), generation).await
+                        {
                             eprintln!("Room {name} suspended: {e}");
                         }
                     });
@@ -265,6 +321,7 @@ struct Room<'a> {
     sessions: HashMap<u128, Session>,
     vacant: HashMap<String, Instant>,
     refusals: BTreeMap<String, (String, Value)>,
+    idle_since: Instant,
     credits: HashMap<String, Arc<Semaphore>>,
 }
 type Queues = (mpsc::Receiver<Message>, mpsc::Receiver<Message>);
@@ -280,10 +337,14 @@ impl Room<'_> {
         }
     }
     fn leave(&mut self, id: u128) {
-        if let Some(s) = self.sessions.remove(&id)
-            && s.seat != "spectator"
-        {
-            self.vacant.insert(s.seat, Instant::now());
+        if let Some(s) = self.sessions.remove(&id) {
+            let now = Instant::now();
+            if s.seat != "spectator" {
+                self.vacant.insert(s.seat, now);
+            }
+            if self.sessions.is_empty() {
+                self.idle_since = now;
+            }
         }
     }
     fn now_ms(&self) -> u64 {
@@ -493,11 +554,7 @@ impl Room<'_> {
         if self.epoch.to_string() != c.epoch {
             return Some("STALE_EPOCH");
         }
-        let capacity = if self.profile.kind == crate::games::Kind::Dribble {
-            65_536
-        } else {
-            4096
-        };
+        let capacity = command_limit(self.profile.kind);
         if !direction && self.snapshot.receipts.len() >= capacity {
             return Some("COMMAND_LIMIT");
         }
@@ -609,7 +666,7 @@ impl Room<'_> {
             .range(format!("{seat}:")..)
             .take_while(|(k, _)| k.starts_with(&seat))
             .count()
-            >= 1024
+            >= REFUSAL_LIMIT
         {
             Some("COMMAND_LIMIT".into())
         } else if let Some(code) = self.check(&seat, &c, false) {
@@ -683,8 +740,37 @@ impl Room<'_> {
             && !view["actions"].as_array()?.is_empty())
         .then_some(view)
     }
-    async fn dispatch(&mut self, message: Message) -> Result<()> {
+    // Returning true ends the actor. No more rules, ticks or old inbox messages can run.
+    async fn dispatch(&mut self, message: Message) -> Result<bool> {
         match message {
+            Message::Barrier {
+                finish,
+                expected,
+                reply,
+            } => {
+                let matches = expected.is_none_or(|seq| seq == self.seq);
+                let _ = reply.send(matches.then(|| {
+                    let mut counts = Counts {
+                        seq: self.seq,
+                        used: self.snapshot.receipts.len(),
+                        ..Counts::default()
+                    };
+                    for key in self.refusals.keys() {
+                        if let Some((seat, _)) = key.split_once(':')
+                            && let Some(i) = crate::seats::PLAYERS.iter().position(|s| *s == seat)
+                        {
+                            counts.refusals[i] += 1;
+                        }
+                    }
+                    counts
+                }));
+                if finish && matches {
+                    for session in self.sessions.values_mut() {
+                        session.output.send(error("MATCH_CLOSED"), false);
+                    }
+                }
+                return Ok(finish && matches);
+            }
             Message::Join {
                 connection,
                 seat,
@@ -731,7 +817,7 @@ impl Room<'_> {
                 }
             }
         }
-        Ok(())
+        Ok(false)
     }
     async fn tick(&mut self) -> Result<()> {
         for id in self
@@ -779,6 +865,7 @@ async fn run(
     settings: Settings,
     inbox: mpsc::Sender<Message>,
     mut queues: Queues,
+    generation: Option<String>,
 ) -> Result<()> {
     let (epoch, seq, saved, refusals) = if let Some(db) = &hub.database {
         let lease = db
@@ -800,7 +887,7 @@ async fn run(
     let snapshot: Snapshot = match saved {
         Some(value) => serde_json::from_value(value)?,
         None => Snapshot {
-            match_id: format!("{:032x}", rand::random::<u128>()),
+            match_id: generation.unwrap_or_else(|| format!("{:032x}", rand::random::<u128>())),
             started_ms: milliseconds(),
             frame: None,
             receipts: BTreeMap::new(),
@@ -828,6 +915,7 @@ async fn run(
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals,
+        idle_since: Instant::now(),
         credits: HashMap::new(),
     };
     if seq == 0 {
@@ -850,7 +938,7 @@ async fn run(
     let mut tick = tokio::time::interval(Duration::from_millis(profile.tick_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
-    let mut active = Instant::now();
+
     let mut decisions = tokio::task::JoinSet::new();
     let mut requested = 0;
     let mut budget = 64;
@@ -893,16 +981,16 @@ async fn run(
             });
         }
         tokio::select! {
-            Some(msg)=queues.0.recv()=>room.dispatch(msg).await?,
-            Some(msg)=queues.1.recv()=>room.dispatch(msg).await?,
+            Some(msg)=queues.0.recv()=>if room.dispatch(msg).await? {return Ok(());},
+            Some(msg)=queues.1.recv()=>if room.dispatch(msg).await? {return Ok(());},
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{
-                if !room.sessions.is_empty(){active=Instant::now();}
+
                 // A persisted result can be read back after releasing its idle actor.
                 // Without durable state retain the ordinary reconnect window.
                 let completed=hub.database.is_some() && room.sessions.is_empty()
                     && room.snapshot.frame.as_ref().is_some_and(|f|f.views["spectator"]["phase"]=="finished");
-                if (completed || active.elapsed()>Duration::from_secs(120))
+                if (completed || (room.sessions.is_empty() && room.idle_since.elapsed()>Duration::from_secs(120)))
                     && let Some(guard)=hub.retire(id,&queues).await {
                     if let Some(db)=&hub.database {db.release(id,epoch).await?;}
                     drop(guard);
@@ -954,7 +1042,18 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
         .unwrap();
     assert!(hub.retire("idle", &queues).await.is_none());
     assert!(matches!(queues.0.try_recv(), Ok(Message::Join { .. })));
+    let managed = Inbox {
+        control: old.clone(),
+        input: match &hub.actors.lock().await.actors["idle"] {
+            Actor::Live(i) => i.input.clone(),
+            _ => unreachable!(),
+        },
+    };
+    assert!(hub.rejoin("idle", &managed, join().0).await.is_some());
+    assert!(hub.retire("idle", &queues).await.is_none());
+    assert!(matches!(queues.0.try_recv(), Ok(Message::Join { .. })));
     let guard = hub.retire("idle", &queues).await.unwrap();
+    assert!(hub.rejoin("idle", &managed, join().0).await.is_none());
     let (message, mut reader) = join();
     let mut admission = Box::pin(hub.enter("idle", hub.settings.clone(), message));
     assert!(futures_util::poll!(&mut admission).is_pending());
@@ -998,6 +1097,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
         sessions: HashMap::new(),
         vacant: HashMap::new(),
         refusals: BTreeMap::new(),
+        idle_since: Instant::now(),
         credits: HashMap::new(),
     };
     for (seat, action) in [("system", "init"), ("p1", "start")] {
@@ -1015,7 +1115,10 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     let (output, _reader) = output::channel();
     room.join(1, "p2".into(), output).await?;
     assert!(room.bot_view("p2").is_none());
+    room.idle_since = Instant::now() - Duration::from_secs(121);
+    let reconnected = Instant::now();
     room.leave(1);
+    assert!(room.idle_since >= reconnected);
     room.control("p2", true).await?;
     let current = room.seq;
     assert_eq!(current, first + 2);

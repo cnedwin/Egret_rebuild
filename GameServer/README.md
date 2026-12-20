@@ -51,6 +51,8 @@ The build writes only to a new directory. It copies eight explicit browser files
 
 ## Connect a game service
 
+For numbered memory rooms, [reuse a table across matches](docs/table-generations.md), check the receipt budget and release completed matches without waiting for reconnect expiry.
+
 The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a configurable queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. A primary login can [link and revoke devices](examples/lobby/README.md#link-another-device). [Player services](docs/player-services.md) add one-time login through a trusted backend, whole-party matching, friends, guilds, messages, an inbox, leaderboards and tournaments. PostgreSQL persists saves, device registrations, social data and season records. See [shared lobbies and live updates](docs/live-lobby.md) for opt-in cross-process sessions, GitHub sign-in and WebSocket subscriptions. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
 
 ## Run and recover

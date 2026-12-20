@@ -5,6 +5,7 @@ mod credentials;
 mod discovery;
 pub mod fleet;
 mod layouts;
+mod matches;
 pub mod world;
 use crate::layout::{LEGACY, Layout};
 
@@ -418,10 +419,17 @@ async fn session(
     {
         return Err("INVALID_JOIN");
     }
-    let (seat, layouts::Admission { layout, available }) = app
-        .verified(id, &join.ticket, |c| {
+    let (
+        seat,
+        layouts::Admission {
+            layout,
+            available,
+            generation,
+        },
+    ) = wait
+        .verify(app.verified(id, &join.ticket, |c| {
             c.admit(id, &join.ticket, now_seconds())
-        })
+        }))
         .await?;
     let _permit = app
         .capacity
@@ -473,10 +481,15 @@ async fn session(
         // Keep the node socket limit, owner check and bounded room inbox.
         // A single committed view never creates a live spectator session.
         let (tx, rx) = tokio::sync::oneshot::channel();
-        app.hub
-            .enter(id, settings, Message::Observe(tx))
-            .await
-            .ok_or("ROOM_UNAVAILABLE")?;
+        matches::enter(
+            app,
+            id,
+            settings,
+            Message::Observe(tx),
+            generation.as_deref(),
+        )
+        .await
+        .ok_or("ROOM_UNAVAILABLE")?;
         let view = timeout(DEADLINE, rx)
             .await
             .ok()
@@ -487,20 +500,20 @@ async fn session(
     let (output, mut rx) = room::output::channel();
     let connection = rand::random();
     let (grant, mut granted) = tokio::sync::oneshot::channel::<room::Grant>();
-    let inbox = app
-        .hub
-        .enter(
-            id,
-            settings,
-            Message::Join {
-                connection,
-                seat,
-                output,
-                grant,
-            },
-        )
-        .await
-        .ok_or("ROOM_UNAVAILABLE")?;
+    let inbox = matches::enter(
+        app,
+        id,
+        settings,
+        Message::Join {
+            connection,
+            seat,
+            output,
+            grant,
+        },
+        generation.as_deref(),
+    )
+    .await
+    .ok_or("ROOM_UNAVAILABLE")?;
     // Read commands only after the room accepted the join, and only while
     // holding credit of this seat. Without credit the socket is not read, so
     // TCP holds the sender back while views and receipts keep flowing.
@@ -825,6 +838,11 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
     let router = Router::new()
         .route("/v1/admin/capacity", get(capacity::read))
         .route("/v1/admin/drain", post(capacity::drain))
+        .route("/v1/admin/matches/open", post(matches::open))
+        .route("/v1/admin/matches/grant", post(matches::grant))
+        .route("/v1/admin/matches/status", post(matches::status))
+        .route("/v1/admin/matches/close", post(matches::close))
+        .route("/v1/admin/matches/rotate", post(matches::rotate))
         .route("/v1/rooms", post(create))
         .route("/v1/grants", post(grant))
         .route("/v1/session", post(exchange))

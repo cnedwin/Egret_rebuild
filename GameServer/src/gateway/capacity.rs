@@ -35,6 +35,7 @@ pub(super) struct Wait {
     waiting: Arc<Waiting>,
     serial: u64,
     evicted: oneshot::Receiver<()>,
+    deadline: tokio::time::Instant,
 }
 impl Waiting {
     pub(super) fn new(limit: usize) -> Arc<Self> {
@@ -58,15 +59,29 @@ impl Waiting {
             waiting: self.clone(),
             serial,
             evicted,
+            deadline: tokio::time::Instant::now() + JOIN_WINDOW,
         }
     }
 }
 impl Wait {
+    // Verification may wait for a table transition or a database allocation.
+    // It shares the socket's original deadline and eviction signal.
+    pub(super) async fn verify<T>(
+        &mut self,
+        check: impl Future<Output = Result<T, &'static str>>,
+    ) -> Result<T, &'static str> {
+        tokio::select! {
+            biased;
+            _=&mut self.evicted=>Err("ROOM_UNAVAILABLE"),
+            _=tokio::time::sleep_until(self.deadline)=>Err("ROOM_UNAVAILABLE"),
+            answer=check=>answer,
+        }
+    }
     /// The join frame, read within the join window unless a newer socket
     /// needs this place first. A socket that gave way may try again.
     pub(super) async fn join(&mut self, ws: &mut WebSocket) -> Result<Utf8Bytes, &'static str> {
         tokio::select! {
-            frame = timeout(JOIN_WINDOW, ws.next()) => match frame {
+            frame = tokio::time::timeout_at(self.deadline, ws.next()) => match frame {
                 Ok(Some(Ok(Ws::Text(text)))) => Ok(text),
                 _ => Err("INVALID_JOIN"),
             },
@@ -183,4 +198,16 @@ mod tests {
         drop(first);
         assert_eq!(waiting.queue.lock().unwrap().1.len(), 2);
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn verification_cannot_outlive_an_evicted_join() {
+    let waiting = Waiting::new(1);
+    let mut first = waiting.enter();
+    let _next = waiting.enter();
+    assert_eq!(
+        first.verify(async { Ok(()) }).await,
+        Err("ROOM_UNAVAILABLE")
+    );
 }
