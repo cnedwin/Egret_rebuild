@@ -23,7 +23,11 @@ The game sees the same bridge as on iOS: timers, assets read whole or in chunks,
 
 `--backend auto` tries D3D12, then Vulkan, then GL on Windows; Metal on macOS; Vulkan, then GL on Linux. A software adapter (WARP, lavapipe, llvmpipe) is refused unless `--allow-software` is given; then the same back ends are tried again for a software adapter after every hardware attempt has failed. On macOS wgpu compiles GL only together with ANGLE, so `--backend gl` reports that no adapter is available there; macOS always has Metal. The run report lists every attempt.
 
-The GL back end here is wgpu's own, through WGL on Windows and EGL on Linux. It shows that the same packets and shaders draw on GL. The planned compatibility tier for Windows machines without D3D12 or Vulkan is OpenGL ES 3.0 through ANGLE on Direct3D 11 with the existing Rust GLES renderer, and it is not in this prototype yet.
+The GL back end is wgpu's own; on Linux it goes through EGL. Windows builds made in `runtime-sdk/desktop/host` take it through ANGLE on Direct3D 11 instead of WGL: the directory's `.cargo/config.toml` sets `cfg(windows_angle)`, which wgpu reads when it is compiled. Such a build needs ANGLE's `libEGL.dll` and `libGLESv2.dll` beside the executable or on the library search path; without them only the GL attempt fails, and the run report gives the reason. This path is a candidate for the compatibility tier for Windows machines without D3D12 or Vulkan. The design names OpenGL ES 3.0 through ANGLE with the existing Rust GLES renderer; the choice between the two waits for measurements on Windows hardware.
+
+Direct3D 12 compiles the HLSL that wgpu writes with DXC when `dxcompiler.dll` from DirectXShaderCompiler v1.8.2502 or later sits beside the executable, and with FXC otherwise. Every Windows installation has FXC, which wgpu describes as old, slow and unmaintained. `--dx12-compiler dxc` or `fxc` forces one, and the run report names the one used. Unless `dxc` is forced, the host takes DXC only from beside the executable, never from elsewhere on the search path.
+
+On Windows the executable also exports `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance` with the value 1. The switchable-graphics drivers of hybrid laptops read them and run the program on the discrete GPU, also where the driver rather than wgpu picks the GPU, as for GL. `verify.mjs` checks both exports.
 
 ## Build
 
@@ -40,10 +44,12 @@ pnpm install --frozen-lockfile --ignore-scripts
 node tools/build.mjs
 npm install --prefix ./work/desktop-bundler --no-save --ignore-scripts esbuild@0.28.2
 export RUSTY_V8_ARCHIVE=<downloaded archive>
-cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml
+(cd runtime-sdk/desktop/host && cargo build --locked --release)
 ```
 
-The first build fetches the [locked crates](host/Cargo.lock).
+Build in `runtime-sdk/desktop/host`: Cargo reads the directory's `.cargo/config.toml`, which a Windows build needs for ANGLE, only when it runs there, and a `RUSTFLAGS` variable in the environment replaces it. The first build fetches the [locked crates](host/Cargo.lock).
+
+For the GL tier on Windows, put `libEGL.dll` and `libGLESv2.dll` from an ANGLE build beside the executable, and `dxcompiler.dll` for DXC. A test machine can borrow the two ANGLE libraries from the version folder of an installed Microsoft Edge, as the workflow does. Which builds a game ships, and their notices, are not decided yet.
 
 ## Prepare and run a scene
 
@@ -59,6 +65,7 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 | Option | Effect |
 | --- | --- |
 | `--backend auto\|dx12\|vulkan\|metal\|gl`, `--allow-software` | Choose the graphics back end, and admit a software adapter. |
+| `--dx12-compiler auto\|dxc\|fxc` | The Direct3D 12 shader compiler; `auto` takes DXC from beside the executable, or else FXC. |
 | `--headless --frames N` | Draw offscreen without a window; `--fixed-step` advances the game clock exactly one frame interval per frame, so the same inputs give byte-identical frames. |
 | `--tap FRAME:X:Y` | Headless only: press at a logical point for two frames. Repeatable. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
@@ -70,12 +77,14 @@ Add `--project <dir>` to bundle a prepared project. A shipped game keeps its sce
 
 `check-wgpu-project.mjs` draws the same 2D packets, pages and independent probes the iOS Metal check uses and fails on the first probe outside its tolerance. `verify.mjs` runs that check on each back end, then the reference scene and, with `--wing-game`, a Wing template: a fresh start, injected touches, a reload from the save they wrote and a paced run for timing and memory. Its `summary.json` names no local paths.
 
+The run report breaks the start into its steps (`startupMs`), times opening the device (`gpuOpenMs`) and creating each pipeline (`pipelineMs`), and on Windows lists the video memory the process holds on each adapter (`videoMemory`), whichever graphics API allocated it. `verify.mjs --angle-dir <dir>` puts a folder with ANGLE's two libraries first on the library search path of every run and records their SHA-256; `--dx12-compiler` passes the compiler choice on.
+
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
   --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
 ```
 
-Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Vulkan on lavapipe and GL on llvmpipe.
+Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of the runner's Edge, Vulkan on lavapipe and Linux GL on llvmpipe.
 
 ## Measurements on the development Mac
 
@@ -107,17 +116,17 @@ On 20 December 2026, on an Intel Core Ultra 9 275HX with an NVIDIA GeForce RTX 5
 | Frame interval in a window with vsync, 600 frames, p50 / p99 | 16.61 / 17.32 ms | 16.63 / 17.16 ms | 16.59 / 17.39 ms |
 | Resident memory after 600 paced frames | 373 MiB | 227 MiB | 158 MiB |
 
-D3D12 starts slower and holds more memory than Vulkan and GL on this machine; the cause was not investigated, and the process figures include memory the drivers own. These are measurements on one machine, not targets. The record is [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json).
+D3D12 starts slower and holds more memory than Vulkan and GL on this machine; the cause was not investigated, and the process figures include memory the drivers own. Two causes are suspected and not confirmed: without DXC beside it, wgpu compiled the D3D12 shaders with FXC, and its D3D12 allocator reserved 256 MiB of device memory up front for about 1 MiB in use. The start-up steps, pipeline times and per-adapter video memory in the report are there to settle it. These are measurements on one machine, not targets. The record is [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json).
 
 ## Memory
 
 V8's default young generation let the committed heap grow to 120 MiB over 1,800 frames of Tidelight while the game used 48 MiB. With `--max-semi-space-size=4` the committed heap stayed near 50 MiB at the same frame times, so the host uses it by default; `--v8-flags` adds to or overrides it. Resident memory stayed flat from 3,000 to 9,000 frames.
 
-On macOS the process footprint also counts about 190 MiB of graphics memory owned by the Metal driver: about 136 MiB once the device and pipelines exist and 192 MiB after the first submission, unchanged afterwards. D3D12 and Vulkan figures need their own measurement.
+On macOS the process footprint also counts about 190 MiB of graphics memory owned by the Metal driver: about 136 MiB once the device and pipelines exist and 192 MiB after the first submission, unchanged afterwards. D3D12 and Vulkan figures need their own measurement; on Windows the report's `videoMemory` counts them per adapter.
 
 ## Dependencies
 
-The host has 12 direct and 331 transitive crates, 343 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `34e34a4f9f5b4cc72f110e1e10221c104bcaab24f5ed94998dbbbdfc101bace8`.
+The host has 13 direct and 330 transitive crates, 343 external package IDs in its all-platform resolution, all from crates.io. The lockfile SHA-256 is `822250d176c12b5c62538960e7db9396a09f7426280ffce03049b10ca2f983f7`.
 
 | Crate | Version | Declared license | Upstream |
 | --- | --- | --- | --- |
@@ -133,12 +142,13 @@ The host has 12 direct and 331 transitive crates, 343 external package IDs in it
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | [Lokathor/bytemuck](https://github.com/Lokathor/bytemuck) |
 | pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
+| windows | 0.62.2, Windows only, already reached through wgpu | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 
-Transitive license declarations: `MIT OR Apache-2.0` 158, `MIT` 66, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 18, `MIT/Apache-2.0` 15, `Apache-2.0` 12, `Zlib OR Apache-2.0 OR MIT` 8, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `BSD-3-Clause` 3, `Zlib` 3, and 2 or fewer each for 13 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+Transitive license declarations: `MIT OR Apache-2.0` 157, `MIT` 66, `Unicode-3.0` 20, `Apache-2.0 OR MIT` 18, `MIT/Apache-2.0` 15, `Apache-2.0` 12, `Zlib OR Apache-2.0 OR MIT` 8, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4, `BSD-3-Clause` 3, `Zlib` 3, and 2 or fewer each for 13 other expressions. Each of those offers a permissive choice; two also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. A distributed game must carry the matching notices; packaging them is part of the next milestone.
 
 ## Not yet done
 
 - Linux on a real GPU, Windows on other GPU vendors, and a side-by-side comparison with the same game in a browser.
-- The compatibility tier through ANGLE on Direct3D 11 with the existing Rust GLES renderer.
+- Choosing the Windows compatibility tier between wgpu's GL through ANGLE, built now, and the existing Rust GLES renderer on ANGLE; and choosing the ANGLE and DXC builds a game ships, with their notices.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Sound, ICU data for `Intl`, World3D, static layers, the network bridge and Egret Game Server sessions, the native text editor, a game controller, Steam services and packaging.

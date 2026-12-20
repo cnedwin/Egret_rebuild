@@ -23,7 +23,11 @@
 
 `--backend auto` 在 Windows 上依次尝试 D3D12、Vulkan、GL；macOS 上用 Metal；Linux 上依次尝试 Vulkan、GL。软件适配器（WARP、lavapipe、llvmpipe）默认拒绝；加上 `--allow-software` 后，所有硬件尝试都失败时，再按同样的后端顺序尝试软件适配器。macOS 上 wgpu 只在同时启用 ANGLE 时才编译 GL，所以 `--backend gl` 在 macOS 上会报告没有可用适配器；macOS 始终有 Metal。运行报告会列出每一次尝试。
 
-这里的 GL 后端是 wgpu 自带的，Windows 上走 WGL，Linux 上走 EGL。它说明同一套数据包和着色器在 GL 上也能绘制。为没有 D3D12 和 Vulkan 的 Windows 机器规划的兼容档，是经 ANGLE 转到 Direct3D 11 的 OpenGL ES 3.0，配合现有的 Rust GLES 渲染器，本原型尚未包含。
+GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 目录里构建的 Windows 版不走 WGL，而是经 ANGLE 转到 Direct3D 11：该目录的 `.cargo/config.toml` 设置了 `cfg(windows_angle)`，wgpu 在编译时读取它。这样构建的程序需要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放在可执行文件旁边或库搜索路径上；缺了它们只有 GL 这一次尝试失败，运行报告会写明原因。这条路是为没有 D3D12 和 Vulkan 的 Windows 机器准备的兼容档候选。设计方案写的是经 ANGLE 的 OpenGL ES 3.0 配合现有的 Rust GLES 渲染器；两者选哪个，要等 Windows 真机的测量结果。
+
+Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。除非强制指定 `dxc`，宿主只用可执行文件旁的 DXC，不会去搜索路径上的其他位置找。
+
+Windows 版的可执行文件还导出了 `NvOptimusEnablement` 和 `AmdPowerXpressRequestHighPerformance`，值都是 1。双显卡笔记本的显卡切换驱动读取这两个符号，让程序在独立显卡上运行；GL 这类由驱动而不是 wgpu 选择显卡的情况也包括在内。`verify.mjs` 会检查这两个导出。
 
 ## 构建
 
@@ -40,10 +44,12 @@ pnpm install --frozen-lockfile --ignore-scripts
 node tools/build.mjs
 npm install --prefix ./work/desktop-bundler --no-save --ignore-scripts esbuild@0.28.2
 export RUSTY_V8_ARCHIVE=<下载的静态库文件>
-cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml
+(cd runtime-sdk/desktop/host && cargo build --locked --release)
 ```
 
-首次构建会拉取[锁定的 crate](host/Cargo.lock)。
+要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。
+
+在 Windows 上使用 GL 档，要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放到可执行文件旁边；使用 DXC 则放 `dxcompiler.dll`。测试机可以借用已安装的 Microsoft Edge 版本目录里的这两个 ANGLE 库，工作流就是这样做的。游戏随包附带哪个版本、以及相应的许可声明，尚未确定。
 
 ## 准备并运行场景
 
@@ -59,6 +65,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | 选项 | 作用 |
 | --- | --- |
 | `--backend auto\|dx12\|vulkan\|metal\|gl`、`--allow-software` | 选择图形后端，以及允许软件适配器。 |
+| `--dx12-compiler auto\|dxc\|fxc` | Direct3D 12 的着色器编译器；`auto` 用可执行文件旁的 DXC，没有时用 FXC。 |
 | `--headless --frames N` | 不开窗口离屏绘制；`--fixed-step` 让游戏时钟每帧恰好前进一个帧间隔，相同输入得到逐字节相同的画面。 |
 | `--tap FRAME:X:Y` | 仅离屏模式：在逻辑坐标按下两帧，可重复。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
@@ -70,12 +77,14 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 
 `check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入，以及一次按节奏运行以测量耗时和内存。它的 `summary.json` 不含本机路径。
 
+运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 把含 ANGLE 两个库的目录放到每次运行的库搜索路径最前面，并记录它们的 SHA-256；`--dx12-compiler` 把编译器选择传给宿主。
+
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
   --out ./work/desktop-verify --backends dx12,vulkan,gl --wing-game tidelight --tap 60:225:633
 ```
 
-先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Vulkan 用 lavapipe，GL 用 llvmpipe。
+先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器里 Edge 自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
 
 ## 开发用 Mac 上的测量
 
@@ -107,17 +116,17 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | 开垂直同步的窗口中帧间隔，600 帧，p50 / p99 | 16.61 / 17.32 ms | 16.63 / 17.16 ms | 16.59 / 17.39 ms |
 | 限速 600 帧后的常驻内存 | 373 MiB | 227 MiB | 158 MiB |
 
-在这台机器上，D3D12 比 Vulkan 和 GL 启动更慢、占用内存更多；原因尚未调查，进程内存也计入了驱动持有的内存。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json)。
+在这台机器上，D3D12 比 Vulkan 和 GL 启动更慢、占用内存更多；原因尚未调查，进程内存也计入了驱动持有的内存。目前怀疑两个原因，都还没有证实：可执行文件旁没有 DXC，wgpu 用 FXC 编译了 D3D12 着色器；它的 D3D12 分配器预先保留了 256 MiB 显存，实际只用了约 1 MiB。报告里新增的启动步骤、管线耗时和按显卡统计的显存，就是用来查清这一点的。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0-windows-20261220.json`](../../verification/devices/desktop-host-p0-windows-20261220.json)。
 
 ## 内存
 
 在 V8 默认新生代设置下，《潮光显影》运行 1,800 帧后提交堆增长到 120 MiB，而游戏只使用 48 MiB。使用 `--max-semi-space-size=4` 时，提交堆保持在 50 MiB 左右，帧耗时不变，因此宿主默认采用它；`--v8-flags` 可以追加或覆盖。从 3,000 帧到 9,000 帧，常驻内存保持平稳。
 
-在 macOS 上，进程内存占用还计入约 190 MiB 由 Metal 驱动持有的图形内存：设备和管线建好后约 136 MiB，第一次提交后约 192 MiB，此后不变。D3D12 和 Vulkan 的数字需要另行测量。
+在 macOS 上，进程内存占用还计入约 190 MiB 由 Metal 驱动持有的图形内存：设备和管线建好后约 136 MiB，第一次提交后约 192 MiB，此后不变。D3D12 和 Vulkan 的数字需要另行测量；在 Windows 上，报告中的 `videoMemory` 按显卡统计这部分内存。
 
 ## 依赖
 
-宿主有 12 个直接依赖和 331 个传递依赖，全平台解析共 343 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `34e34a4f9f5b4cc72f110e1e10221c104bcaab24f5ed94998dbbbdfc101bace8`。
+宿主有 13 个直接依赖和 330 个传递依赖，全平台解析共 343 个外部包，全部来自 crates.io。锁文件 SHA-256 为 `822250d176c12b5c62538960e7db9396a09f7426280ffce03049b10ca2f983f7`。
 
 | Crate | 版本 | 声明的许可证 | 上游 |
 | --- | --- | --- | --- |
@@ -133,12 +142,13 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | [Lokathor/bytemuck](https://github.com/Lokathor/bytemuck) |
 | pollster | 0.4.0 | Apache-2.0/MIT | [zesterer/pollster](https://github.com/zesterer/pollster) |
 | libc | 0.2.192 | MIT OR Apache-2.0 | [rust-lang/libc](https://github.com/rust-lang/libc) |
+| windows | 0.62.2，仅 Windows，原本已经经 wgpu 引入 | MIT OR Apache-2.0 | [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 158 个、`MIT` 66 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 18 个、`MIT/Apache-2.0` 15 个、`Apache-2.0` 12 个、`Zlib OR Apache-2.0 OR MIT` 8 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`BSD-3-Clause` 3 个、`Zlib` 3 个，另有 13 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 157 个、`MIT` 66 个、`Unicode-3.0` 20 个、`Apache-2.0 OR MIT` 18 个、`MIT/Apache-2.0` 15 个、`Apache-2.0` 12 个、`Zlib OR Apache-2.0 OR MIT` 8 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 4 个、`BSD-3-Clause` 3 个、`Zlib` 3 个，另有 13 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中两种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
 
 ## 尚未完成
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，并与浏览器中的同一游戏逐一对比画面。
-- 经 ANGLE 转到 Direct3D 11、配合现有 Rust GLES 渲染器的兼容档。
+- 在两种 Windows 兼容档之间做选择：已经做好的 wgpu GL 经 ANGLE，或现有 Rust GLES 渲染器经 ANGLE；以及确定游戏随包附带的 ANGLE 和 DXC 版本和它们的许可声明。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 声音、`Intl` 所需的 ICU 数据、World3D、静态图层、网络桥接与 Egret Game Server 会话、原生文本编辑、游戏手柄、Steam 服务和打包。

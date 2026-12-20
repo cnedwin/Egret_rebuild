@@ -3,7 +3,7 @@
   "files": [
     {
       "path": ".github/workflows/desktop-runtime.yml",
-      "originRole": "First-party CI build and verification of the native desktop host on D3D12 (WARP), Vulkan (lavapipe) and GL (llvmpipe); independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party CI build and verification of the native desktop host on D3D12 (WARP), Windows GL through ANGLE, Vulkan (lavapipe) and Linux GL (llvmpipe); independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/README.md",
@@ -22,6 +22,10 @@
       "originRole": "First-party desktop host scene entry that installs the portable game bridge in V8; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "runtime-sdk/desktop/host/.cargo/config.toml",
+      "originRole": "First-party Cargo configuration that builds the desktop host's Windows GL back end on ANGLE over Direct3D 11; independently prepared with AI assistance; Apache-2.0."
+    },
+    {
       "path": "runtime-sdk/desktop/host/.gitignore",
       "originRole": "First-party local Rust build-output exclusion for the desktop host; independently prepared with AI assistance; Apache-2.0."
     },
@@ -32,6 +36,10 @@
     {
       "path": "runtime-sdk/desktop/host/Cargo.toml",
       "originRole": "First-party Cargo manifest of the native desktop host with exactly pinned V8, wgpu, winit and text crates; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/build.rs",
+      "originRole": "First-party build script that exports the desktop host's discrete-GPU request symbols on Windows; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/assets.rs",
@@ -51,7 +59,7 @@
     },
     {
       "path": "runtime-sdk/desktop/host/src/gpu.rs",
-      "originRole": "First-party desktop host graphics back-end selection, software fallback, surfaces and presentation; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host graphics back-end selection, software fallback, Direct3D 12 shader compiler choice, device-opening times, surfaces and presentation; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/images.rs",
@@ -67,15 +75,15 @@
     },
     {
       "path": "runtime-sdk/desktop/host/src/main.rs",
-      "originRole": "First-party desktop host command line, window and headless frame loops, input, pacing and run reports; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host command line, window and headless frame loops, input, pacing, start-up step timings, discrete-GPU exports and run reports; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/memory.rs",
-      "originRole": "First-party desktop host process resident, peak and private memory on Windows, macOS and Linux; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host process resident, peak and private memory on Windows, macOS and Linux, and per-adapter video memory on Windows; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/render2d.rs",
-      "originRole": "First-party desktop host wgpu 2D frame-packet renderer ported from the iOS Metal project renderer; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop host wgpu 2D frame-packet renderer ported from the iOS Metal project renderer, with pipeline creation times; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/desktop/host/src/save.rs",
@@ -115,7 +123,7 @@
     },
     {
       "path": "runtime-sdk/desktop/verify.mjs",
-      "originRole": "First-party desktop verification runner for pixels, a Wing template, injected taps, saves, reloads, timing and memory per graphics back end; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party desktop verification runner for pixels, a Wing template, injected taps, saves, reloads, timing, memory, the ANGLE libraries used, the Direct3D 12 compiler choice and the discrete-GPU exports per graphics back end; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "verification/devices/desktop-host-p0-macos-20261220.json",

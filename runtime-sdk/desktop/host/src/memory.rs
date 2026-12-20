@@ -10,6 +10,61 @@ pub struct ProcessMemory {
     pub private: Option<u64>,
 }
 
+/// The process's video memory on one hardware adapter.
+pub struct AdapterMemory {
+    pub name: String,
+    pub vendor: u32,
+    pub device: u32,
+    /// Bytes in the adapter's local segments: dedicated memory on a discrete
+    /// GPU, the shared carve-out on an integrated one.
+    pub local: u64,
+    pub local_budget: u64,
+    /// Bytes of system memory the adapter reaches over the bus.
+    pub non_local: u64,
+}
+
+/// What the Windows video memory manager counts for this process on each
+/// hardware adapter, whichever graphics API made the allocations.
+#[cfg(windows)]
+pub fn video_memory() -> Vec<AdapterMemory> {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, IDXGIAdapter3, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+        DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
+    };
+    let mut adapters = Vec::new();
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return adapters };
+    for index in 0.. {
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else { break };
+        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else { continue };
+        if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+            continue;
+        }
+        let Ok(adapter) = adapter.cast::<IDXGIAdapter3>() else { continue };
+        let mut local = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        let mut non_local = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        if unsafe { adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut local) }.is_err() {
+            continue;
+        }
+        let _ = unsafe { adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut non_local) };
+        let length = desc.Description.iter().position(|&unit| unit == 0).unwrap_or(desc.Description.len());
+        adapters.push(AdapterMemory {
+            name: String::from_utf16_lossy(&desc.Description[..length]),
+            vendor: desc.VendorId,
+            device: desc.DeviceId,
+            local: local.CurrentUsage,
+            local_budget: local.Budget,
+            non_local: non_local.CurrentUsage,
+        });
+    }
+    adapters
+}
+
+#[cfg(not(windows))]
+pub fn video_memory() -> Vec<AdapterMemory> {
+    Vec::new()
+}
+
 #[cfg(target_os = "macos")]
 pub fn process_memory() -> ProcessMemory {
     let mut info: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };

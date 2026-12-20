@@ -25,6 +25,15 @@ swash = "=0.2.11"
 libc = "0.2"
 unicode-segmentation = "1.14"
 
+[target.'cfg(windows)'.dependencies]
+# Already built for wgpu's Vulkan and Direct3D 12 back ends with these
+# features; the host reads the process's video memory through DXGI.
+windows = { version = "0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+
+[lints.rust]
+# Set by .cargo/config.toml for Windows builds: wgpu's GL back end uses ANGLE.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(windows_angle)"] }
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

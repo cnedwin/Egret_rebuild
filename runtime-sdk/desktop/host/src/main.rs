@@ -28,9 +28,25 @@ use winit::window::{Window, WindowId};
 
 const PRELUDE: &str = "(() => {\n  const log = (...values) => globalThis.EgretDesktop.log(...values.map(String));\n  globalThis.console = Object.freeze({log, info: log, warn: log, error: log, debug: log});\n})();\n";
 
+/// Read by the NVIDIA Optimus and AMD switchable-graphics drivers of hybrid
+/// laptops: a nonzero value asks them to run this program, including its GL
+/// and Vulkan contexts, on the discrete GPU. `build.rs` exports both names
+/// from the executable.
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static NvOptimusEnablement: u32 = 1;
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
+
 struct Options {
     scene: PathBuf,
     backend: gpu::BackendChoice,
+    compiler: gpu::ShaderCompiler,
     software: bool,
     headless: bool,
     frames: Option<u32>,
@@ -51,18 +67,18 @@ struct Options {
 
 fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
-        \x20      [--headless] [--frames N] [--screenshot out.png] [--report out.json]\n\
+        \x20      [--dx12-compiler auto|dxc|fxc] [--headless] [--frames N] [--screenshot out.png] [--report out.json]\n\
         \x20      [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced] [--diagnostics]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
-        \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--allow-software]");
+        \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--allow-software]");
     std::process::exit(2)
 }
 
 fn parse_options() -> Options {
     let mut options = Options {
-        scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, software: false, headless: false, frames: None,
-        screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true, paced: true, diagnostics: false,
-        check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
+        scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, software: false,
+        headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), v8_flags: None, fixed_step: false,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -71,6 +87,7 @@ fn parse_options() -> Options {
         match arg.as_str() {
             "--scene" => scene = Some(PathBuf::from(value())),
             "--backend" => options.backend = gpu::BackendChoice::parse(&value()).unwrap_or_else(|| usage()),
+            "--dx12-compiler" => options.compiler = gpu::ShaderCompiler::parse(&value()).unwrap_or_else(|| usage()),
             "--allow-software" => options.software = true,
             "--headless" => options.headless = true,
             "--frames" => options.frames = Some(value().parse().unwrap_or_else(|_| usage())),
@@ -205,6 +222,15 @@ struct Measure {
     /// Injected headless touches the scene accepted, of those sent.
     taps_accepted: u32,
     taps_sent: u32,
+    /// Start-up steps in the order they ran, in milliseconds each.
+    phases: Vec<(&'static str, f64)>,
+    present_pipeline_ms: Option<f64>,
+}
+
+/// A JSON object of named milliseconds, in the given order.
+fn timings(entries: &[(&str, f64)]) -> String {
+    let fields: Vec<String> = entries.iter().map(|(name, ms)| format!("{}:{ms:.3}", json::quote(name))).collect();
+    format!("{{{}}}", fields.join(","))
 }
 
 fn summary(values: &[f64]) -> String {
@@ -241,6 +267,15 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         fields.push(format!("\"software\":{}", gpu.software));
         let attempts: Vec<String> = gpu.attempts.iter().map(|a| json::quote(a)).collect();
         fields.push(format!("\"attempts\":[{}]", attempts.join(",")));
+        if let Some(compiler) = gpu.dx12_compiler {
+            fields.push(format!("\"dx12Compiler\":{}", json::quote(compiler)));
+        }
+        if info.backend == wgpu::Backend::Gl {
+            fields.push(format!("\"glPath\":{}", json::quote(gpu::GL_PATH)));
+        }
+        let times = gpu.times;
+        fields.push(format!("\"gpuOpenMs\":{}", timings(&[("instance", times.instance), ("surface", times.surface),
+            ("adapter", times.adapter), ("device", times.device), ("allTiers", times.total)])));
         if let Some(allocator) = gpu.device.generate_allocator_report() {
             fields.push(format!("\"gpuAllocatedBytes\":{}", allocator.total_allocated_bytes));
             fields.push(format!("\"gpuReservedBytes\":{}", allocator.total_reserved_bytes));
@@ -256,6 +291,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"readyMs\":{}", optional(measure.ready_ms)));
     fields.push(format!("\"publishedMs\":{}", optional(measure.published_ms)));
     fields.push(format!("\"firstFrameMs\":{}", optional(measure.first_frame_ms)));
+    fields.push(format!("\"startupMs\":{}", timings(&measure.phases)));
     fields.push(format!("\"captureMs\":{}", summary(&measure.capture)));
     fields.push(format!("\"encodeMs\":{}", summary(&measure.encode)));
     fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
@@ -277,6 +313,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
             fields.push(format!("\"lastFrame\":{{\"draws\":{},\"passes\":{},\"vertices\":{},\"uniformBytes\":{}}}",
                 stats.draws, stats.passes, stats.vertices, stats.uniform_bytes));
+            let mut pipelines = renderer.pipeline_ms.clone();
+            pipelines.extend(measure.present_pipeline_ms.map(|ms| ("present", ms)));
+            fields.push(format!("\"pipelineMs\":{}", timings(&pipelines)));
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
         fields.push(format!("\"fontLoadMs\":{}", optional(state.text.load_ms)));
@@ -286,6 +325,13 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"processResidentBytes\":{}", bytes(memory.resident)));
     fields.push(format!("\"processPeakResidentBytes\":{}", bytes(memory.peak_resident)));
     fields.push(format!("\"processPrivateBytes\":{}", bytes(memory.private)));
+    // The video memory manager's count for this process on each adapter,
+    // whichever graphics API allocated it; Windows only.
+    let video: Vec<String> = memory::video_memory().iter().map(|adapter| format!(
+        "{{\"adapter\":{},\"vendorId\":{},\"deviceId\":{},\"localBytes\":{},\"localBudgetBytes\":{},\"nonLocalBytes\":{}}}",
+        json::quote(&adapter.name), adapter.vendor, adapter.device, adapter.local, adapter.local_budget, adapter.non_local))
+        .collect();
+    fields.push(format!("\"videoMemory\":{}", if cfg!(windows) { format!("[{}]", video.join(",")) } else { "null".into() }));
     fields.push(format!("\"failure\":{}", failure.map_or("null".into(), json::quote)));
     format!("{{{}}}\n", fields.join(","))
 }
@@ -342,6 +388,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     let scene_file = read_scene_file(&options.scene);
     let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
     let mut measure = Measure::default();
+    let started = Instant::now();
     let mut runtime = match load_runtime(&options) {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -349,25 +396,34 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             return 1;
         }
     };
-    let (gpu, _) = match gpu::open(options.backend, options.software, None) {
+    measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+    let started = Instant::now();
+    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, None) {
         Ok(opened) => opened,
         Err(error) => {
             finish(&options, report(&options, None, Some(&mut runtime), &measure, None, None, Some(&error)));
             return 1;
         }
     };
+    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let started = Instant::now();
     runtime.state.borrow_mut().renderer = Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone()));
+    measure.phases.push(("renderer", gpu::elapsed_ms(started)));
     let mut logical = None;
     let mut stage_size = None;
     let outcome = (|| -> Result<(), String> {
+        let started = Instant::now();
         let (width, height) = wait_ready(&mut runtime, Duration::from_secs(30))?;
+        measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
         logical = Some((width, height));
         measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         let stage = gpu::Stage::new(&gpu.device, ((width as f64) * options.scale).round() as u32,
             ((height as f64) * options.scale).round() as u32);
         stage_size = Some((stage.width, stage.height));
+        let started = Instant::now();
         publish(&mut runtime, true)?;
+        measure.phases.push(("publish", gpu::elapsed_ms(started)));
         measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
         let frames = options.frames.unwrap_or(120);
         let mut next = Instant::now();
@@ -409,6 +465,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             measure.frames += 1;
             if measure.first_frame_ms.is_none() {
                 measure.first_frame_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
+                measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
             }
         }
         if let Some(path) = &options.screenshot {
@@ -556,7 +613,9 @@ impl App {
         };
         surface.configure(&gpu.device, &config);
         if self.presenter.as_ref().is_none_or(|presenter| presenter.encode == gpu::is_srgb(config.format)) {
+            let started = Instant::now();
             self.presenter = Some(gpu::Presenter::new(&gpu.device, config.format));
+            self.measure.present_pipeline_ms.get_or_insert(gpu::elapsed_ms(started));
         }
         self.config = Some(config);
     }
@@ -603,6 +662,7 @@ impl App {
         self.measure.frames += 1;
         if self.measure.first_frame_ms.is_none() {
             self.measure.first_frame_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
+            self.measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
         }
         if self.options.frames.is_some_and(|frames| self.measure.frames >= frames) {
             if let Some(path) = self.options.screenshot.clone() {
@@ -640,16 +700,22 @@ impl ApplicationHandler for App {
         }
         let attributes = Window::default_attributes().with_title("Egret")
             .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0));
+        let started = Instant::now();
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
             Err(error) => return self.fail(event_loop, format!("window: {error}")),
         };
-        match gpu::open(self.options.backend, self.options.software, Some(&window)) {
+        self.measure.phases.push(("window", gpu::elapsed_ms(started)));
+        let started = Instant::now();
+        match gpu::open(self.options.backend, self.options.software, self.options.compiler, Some(&window)) {
             Ok((gpu, surface)) => {
+                self.measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
                 eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
                 if let Some(runtime) = self.runtime.as_mut() {
+                    let started = Instant::now();
                     runtime.state.borrow_mut().renderer =
                         Some(render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone()));
+                    self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
                 }
                 self.gpu = Some(gpu);
                 self.surface = surface;
@@ -660,7 +726,9 @@ impl ApplicationHandler for App {
             }
         }
         self.window = Some(window);
+        let started = Instant::now();
         self.configure();
+        self.measure.phases.push(("surface", gpu::elapsed_ms(started)));
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -754,9 +822,11 @@ impl ApplicationHandler for App {
                 }
                 self.layout();
                 let runtime = self.runtime.as_mut().unwrap();
+                let started = Instant::now();
                 if let Err(error) = publish(runtime, true) {
                     return self.fail(event_loop, error);
                 }
+                self.measure.phases.push(("publish", gpu::elapsed_ms(started)));
                 self.published = true;
                 self.measure.published_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
                 self.next_frame = Instant::now();
@@ -792,7 +862,7 @@ fn main() {
     let process_start = Instant::now();
     let options = parse_options();
     if let Some(dir) = options.check_fixtures.as_ref() {
-        let code = match gpu::open(options.backend, options.software, None) {
+        let code = match gpu::open(options.backend, options.software, options.compiler, None) {
             Ok((gpu, _)) => {
                 println!("{:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
                 match fixtures::run(dir, &gpu.device, &gpu.queue) {
@@ -817,6 +887,7 @@ fn main() {
         std::process::exit(run_headless(options, process_start));
     }
     let frame_rate = read_scene_file(&options.scene).frame_rate;
+    let started = Instant::now();
     let runtime = match load_runtime(&options) {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -824,6 +895,7 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let runtime_ms = gpu::elapsed_ms(started);
     let event_loop = EventLoop::new().unwrap_or_else(|error| {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
@@ -835,6 +907,7 @@ fn main() {
         pressed: false, paused: false, modifiers: Default::default(), closing: None, measure: Measure::default(),
         failure: None, exit_code: 0, ended: false,
     };
+    app.measure.phases.push(("runtime", runtime_ms));
     if let Err(error) = event_loop.run_app(&mut app) {
         eprintln!("egret: {error}");
         app.exit_code = 1;

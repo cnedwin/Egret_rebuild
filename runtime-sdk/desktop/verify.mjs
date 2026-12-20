@@ -7,7 +7,12 @@
 //
 //   node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
 //     [--backends dx12,vulkan,gl] [--allow-software] [--frames 600] [--window]
+//     [--dx12-compiler auto|dxc|fxc] [--angle-dir <dir with libEGL and libGLESv2>]
 //     [--wing-game <id> [--wing <Wing dir>] [--tap FRAME:X:Y ...]]
+//
+// --angle-dir puts a directory holding ANGLE's libEGL and libGLESv2 first on
+// the library search path of every run, for a host whose GL back end goes
+// through ANGLE. The summary records the two libraries' digests, not the path.
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -24,6 +29,7 @@ const {values} = parseArgs({options: {
   host: {type: 'string'}, esbuild: {type: 'string'}, out: {type: 'string'},
   backends: {type: 'string', default: defaults}, 'allow-software': {type: 'boolean', default: false},
   frames: {type: 'string', default: '600'}, window: {type: 'boolean', default: false},
+  'dx12-compiler': {type: 'string', default: 'auto'}, 'angle-dir': {type: 'string'},
   'wing-game': {type: 'string'}, wing: {type: 'string'}, tap: {type: 'string', multiple: true, default: []}
 }});
 if (!values.host || !values.esbuild || !values.out) throw new Error('--host, --esbuild and --out are required');
@@ -33,7 +39,19 @@ if (existsSync(out)) throw new Error('--out must name a new directory');
 const backends = values.backends.split(',').map(name => name.trim()).filter(Boolean);
 const frames = Number.parseInt(values.frames, 10);
 if (!Number.isInteger(frames) || frames < 1) throw new Error('--frames must be a positive integer');
-const software = values['allow-software'] ? ['--allow-software'] : [];
+if (!['auto', 'dxc', 'fxc'].includes(values['dx12-compiler'])) throw new Error('--dx12-compiler is auto, dxc or fxc');
+// Every host run takes these; the default `auto` is the host's own default.
+const software = [...(values['allow-software'] ? ['--allow-software'] : []), '--dx12-compiler', values['dx12-compiler']];
+let angle = null;
+if (values['angle-dir']) {
+  const dir = path.resolve(values['angle-dir']);
+  const libraries = readdirSync(dir).filter(name => /^lib(EGL|GLESv2)\.(dll|dylib|so)$/.test(name)).sort();
+  if (libraries.length !== 2) throw new Error('--angle-dir must hold libEGL and libGLESv2');
+  angle = Object.fromEntries(libraries.map(name => [name, createHash('sha256').update(readFileSync(path.join(dir, name))).digest('hex')]));
+  // Children inherit the environment; Windows looks up a DLL on PATH.
+  const key = {win32: 'PATH', darwin: 'DYLD_LIBRARY_PATH'}[process.platform] ?? 'LD_LIBRARY_PATH';
+  process.env[key] = [dir, process.env[key]].filter(Boolean).join(path.delimiter);
+}
 mkdirSync(out, {recursive: true});
 
 function run(command, args, timeout = 10 * 60 * 1000) {
@@ -88,10 +106,46 @@ function compare(fileA, fileB) {
 }
 
 const keep = report => report && Object.fromEntries(['backend', 'adapter', 'deviceType', 'driver', 'driverInfo', 'software',
-  'frames', 'logical', 'stage', 'readyMs', 'firstFrameMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
+  'attempts', 'dx12Compiler', 'glPath', 'frames', 'logical', 'stage', 'readyMs', 'publishedMs', 'firstFrameMs', 'startupMs',
+  'gpuOpenMs', 'pipelineMs', 'fontLoadMs', 'captureMs', 'encodeMs', 'gpuWaitMs', 'intervalMs',
   'v8HeapUsedBytes', 'v8HeapCommittedBytes', 'pageBytes', 'pageCount', 'gpuAllocatedBytes', 'gpuReservedBytes',
-  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'lastFrame', 'taps', 'failure']
+  'processResidentBytes', 'processPeakResidentBytes', 'processPrivateBytes', 'videoMemory', 'lastFrame', 'taps', 'failure']
   .filter(key => key in report).map(key => [key, report[key]]));
+
+/**
+ * The 32-bit values of named data symbols a Windows executable exports, or
+ * null for a name it does not export. Hybrid-graphics drivers read two such
+ * symbols to put the program on the discrete GPU.
+ */
+function peDataExports(file, names) {
+  const b = readFileSync(file);
+  const found = Object.fromEntries(names.map(name => [name, null]));
+  if (b.length < 0x40 || b.toString('latin1', 0, 2) !== 'MZ') return found;
+  const pe = b.readUInt32LE(0x3c);
+  if (b.toString('latin1', pe, pe + 4) !== 'PE\0\0') return found;
+  const sections = b.readUInt16LE(pe + 6), optionalSize = b.readUInt16LE(pe + 20), optional = pe + 24;
+  const directories = optional + (b.readUInt16LE(optional) === 0x20b ? 112 : 96);
+  const exportRva = b.readUInt32LE(directories), table = optional + optionalSize;
+  const offset = rva => {
+    for (let i = 0; i < sections; i++) {
+      const at = table + i * 40, va = b.readUInt32LE(at + 12), size = Math.max(b.readUInt32LE(at + 8), b.readUInt32LE(at + 16));
+      if (rva >= va && rva < va + size) return rva - va + b.readUInt32LE(at + 20);
+    }
+    return null;
+  };
+  const dir = exportRva ? offset(exportRva) : null;
+  if (dir === null) return found;
+  const count = b.readUInt32LE(dir + 24), functions = offset(b.readUInt32LE(dir + 28));
+  const nameTable = offset(b.readUInt32LE(dir + 32)), ordinals = offset(b.readUInt32LE(dir + 36));
+  for (let i = 0; i < count; i++) {
+    const nameAt = offset(b.readUInt32LE(nameTable + i * 4));
+    const name = b.toString('latin1', nameAt, b.indexOf(0, nameAt));
+    if (!(name in found)) continue;
+    const valueAt = offset(b.readUInt32LE(functions + b.readUInt16LE(ordinals + i * 2) * 4));
+    found[name] = valueAt === null ? null : b.readUInt32LE(valueAt);
+  }
+  return found;
+}
 
 // Scenes are built once and shared by every back end.
 const scenes = path.join(out, 'scenes');
@@ -122,16 +176,23 @@ const summary = {schemaVersion: 1, generatedAt: new Date().toISOString(),
   machine: {platform: process.platform, release: os.release(), arch: process.arch, cpu: os.cpus()[0]?.model ?? null,
     cpuCount: os.cpus().length, memoryBytes: os.totalmem()},
   host: {file: path.basename(host), bytes: statSync(host).size, sha256: sha256(host)},
-  options: {backends, allowSoftware: values['allow-software'], frames, window: values.window, game: game ?? null, taps: values.tap},
+  options: {backends, allowSoftware: values['allow-software'], frames, window: values.window, game: game ?? null, taps: values.tap,
+    dx12Compiler: values['dx12-compiler'], dxcBesideHost: existsSync(path.join(path.dirname(host), 'dxcompiler.dll'))},
+  angle,
   scenes: Object.fromEntries(Object.entries(built).map(([name, result]) => [name, result.ok ? 'built' : result.tail])),
   backends: {}};
 let failed = Object.values(built).some(result => !result.ok);
+if (process.platform === 'win32') {
+  summary.host.discreteGpuExports = peDataExports(host, ['NvOptimusEnablement', 'AmdPowerXpressRequestHighPerformance']);
+  failed ||= !Object.values(summary.host.discreteGpuExports).every(value => value === 1);
+}
 
 for (const backend of backends) {
   const dir = path.join(out, backend);
   mkdirSync(dir);
   const entry = summary.backends[backend] = {};
-  const pixels = run(process.execPath, [path.join(here, 'check-wgpu-project.mjs'), '--host', host, '--backend', backend, ...software]);
+  const pixels = run(process.execPath, [path.join(here, 'check-wgpu-project.mjs'), '--host', host, '--backend', backend,
+    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : [])]);
   entry.pixels = pixels.ok ? 'passed' : pixels.tail;
   const play = (scene, name, extra, headless = true) => {
     const result = run(host, ['--scene', path.join(scenes, scene), '--backend', backend, ...software, ...(headless ? ['--headless'] : []),

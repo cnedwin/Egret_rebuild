@@ -13,11 +13,12 @@ jobs:
       matrix:
         include:
           # Hosted runners have no GPU. D3D12 runs on the WARP software
-          # adapter, Vulkan on Mesa lavapipe and GL on Mesa llvmpipe; real
+          # adapter, Windows GL through ANGLE on the Basic Render Driver,
+          # Vulkan on Mesa lavapipe and Linux GL on Mesa llvmpipe; real
           # hardware is verified separately with the same script.
-          - name: Windows D3D12 (WARP)
+          - name: Windows D3D12 (WARP) and GL through ANGLE
             os: windows-latest
-            backends: dx12
+            backends: dx12,gl
             v8: rusty_v8_release_x86_64-pc-windows-msvc.lib.gz
             v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
             exe: egret-desktop.exe
@@ -60,14 +61,24 @@ jobs:
           node -e "const [file, want] = process.argv.slice(1); const got = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(file)).digest('hex'); if (got !== want) { console.error('V8 archive digest ' + got); process.exit(1); }" "$RUNNER_TEMP/${{ matrix.v8 }}" "${{ matrix.v8sha256 }}"
           echo "RUSTY_V8_ARCHIVE=$RUNNER_TEMP/${{ matrix.v8 }}" >> "$GITHUB_ENV"
       - name: Build the desktop host
+        # From the host directory, so that Cargo reads its .cargo/config.toml.
+        working-directory: runtime-sdk/desktop/host
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml --target-dir "$RUNNER_TEMP/desktop-target"
+          cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
       - name: Verify pixels, a Wing template, touches, saves and timing
         run: |
+          angle=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The GL tier of a Windows build loads ANGLE; borrow the copy the
+            # runner's Edge carries. The summary records its digests.
+            egl=$(ls -d "/c/Program Files (x86)/Microsoft/Edge/Application/"*/libEGL.dll | sort -V | tail -n 1)
+            angle=(--angle-dir "$(cygpath -w "$(dirname "$egl")")")
+          fi
           node runtime-sdk/desktop/verify.mjs --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
             --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/desktop-verify" \
-            --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633
+            --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633 \
+            "${angle[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

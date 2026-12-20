@@ -3,7 +3,9 @@
 //! EGR2 quad path in MetalFrame.m. The shared Rust decoder validates every packet
 //! and owns the page table; this module only uploads, binds and draws.
 use crate::ffi::*;
+use crate::gpu::elapsed_ms;
 use std::collections::HashMap;
+use std::time::Instant;
 
 /// Stage, plane and page format. Blending happens in linear light, exactly
 /// like the Metal host's BGRA8Unorm_sRGB drawable.
@@ -143,6 +145,9 @@ pub struct Renderer2D {
     plane_size: (u32, u32),
     uniform_alignment: u64,
     pub stats: FrameStats,
+    /// Milliseconds to create each pipeline, in creation order. The back end
+    /// compiles shaders here; the tinted ones are made on first use.
+    pub pipeline_ms: Vec<(&'static str, f64)>,
 }
 
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
@@ -270,22 +275,31 @@ impl Renderer2D {
         let module = |name: &str| device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(name), source: wgpu::ShaderSource::Wgsl(shader_source(name).into()),
         });
+        let mut pipeline_ms = Vec::new();
+        let started = Instant::now();
         let project_module = module("project");
         let quad_module = module("quad");
         let filter_module = module("filter");
+        pipeline_ms.push(("modules", elapsed_ms(started)));
         let geometry = [Some(vertex_layout()), Some(light_layout())];
-        let normal = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
-            "project_fragment", &geometry, Blend::Normal, STAGE_FORMAT);
-        let add = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
-            "project_fragment", &geometry, Blend::Add, STAGE_FORMAT);
-        let multiply = create_pipeline(&device, &project_pipeline_layout, &project_module, "project_vertex",
-            "project_fragment", &geometry, Blend::Multiply, STAGE_FORMAT);
-        let quad_pipeline = create_pipeline(&device, &project_pipeline_layout, &quad_module, "quad_vertex",
-            "quad_fragment", &[Some(vertex_layout())], Blend::Normal, STAGE_FORMAT);
-        let filter_pipeline = create_pipeline(&device, &filter_pipeline_layout, &filter_module, "filter_vertex",
-            "filter_fragment", &[], Blend::Replace, STAGE_FORMAT);
-        let composite_pipeline = create_pipeline(&device, &filter_pipeline_layout, &filter_module, "filter_vertex",
-            "filter_fragment", &[], Blend::Normal, STAGE_FORMAT);
+        let mut timed = |name: &'static str, create: &dyn Fn() -> wgpu::RenderPipeline| {
+            let started = Instant::now();
+            let pipeline = create();
+            pipeline_ms.push((name, elapsed_ms(started)));
+            pipeline
+        };
+        let normal = timed("normal", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
+            "project_vertex", "project_fragment", &geometry, Blend::Normal, STAGE_FORMAT));
+        let add = timed("add", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
+            "project_vertex", "project_fragment", &geometry, Blend::Add, STAGE_FORMAT));
+        let multiply = timed("multiply", &|| create_pipeline(&device, &project_pipeline_layout, &project_module,
+            "project_vertex", "project_fragment", &geometry, Blend::Multiply, STAGE_FORMAT));
+        let quad_pipeline = timed("quad", &|| create_pipeline(&device, &project_pipeline_layout, &quad_module,
+            "quad_vertex", "quad_fragment", &[Some(vertex_layout())], Blend::Normal, STAGE_FORMAT));
+        let filter_pipeline = timed("filter", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
+            "filter_vertex", "filter_fragment", &[], Blend::Replace, STAGE_FORMAT));
+        let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
+            "filter_vertex", "filter_fragment", &[], Blend::Normal, STAGE_FORMAT));
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
@@ -303,7 +317,7 @@ impl Renderer2D {
             white_lights: GrowBuffer::new("white lights", wgpu::BufferUsages::VERTEX),
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
-            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(),
+            planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms,
         };
         renderer.insert_solid();
         renderer
@@ -502,8 +516,11 @@ impl Renderer2D {
             } else {
                 vec![Some(vertex_layout()), Some(light_layout())]
             };
+            let started = Instant::now();
             let created = create_pipeline(&self.device, &self.project_pipeline_layout, &self.project_module, vertex,
                 fragment, &buffers, blend, STAGE_FORMAT);
+            let names = if two_color { ["tint", "tintAdd", "tintMultiply", "tintScreen"] } else { ["normal", "add", "multiply", "screen"] };
+            self.pipeline_ms.push((names[index], elapsed_ms(started)));
             if two_color { self.tint_pipelines[index] = Some(created) } else { self.draw_pipelines[index] = Some(created) }
         }
         if two_color { self.tint_pipelines[index].as_ref().unwrap() } else { self.draw_pipelines[index].as_ref().unwrap() }

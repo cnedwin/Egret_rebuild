@@ -3,6 +3,24 @@
 //! present pass that letterboxes the stage into the window.
 use crate::render2d::{shader_source, STAGE_FORMAT};
 use std::sync::Arc;
+use std::time::Instant;
+
+pub fn elapsed_ms(since: Instant) -> f64 {
+    since.elapsed().as_secs_f64() * 1000.0
+}
+
+/// How this build's GL back end reaches the driver. Windows builds made from
+/// `runtime-sdk/desktop/host` set `cfg(windows_angle)` in `.cargo/config.toml`,
+/// which replaces WGL with ANGLE over Direct3D 11.
+pub const GL_PATH: &str = if cfg!(all(windows, windows_angle)) {
+    "ANGLE (Direct3D 11)"
+} else if cfg!(windows) {
+    "WGL"
+} else if cfg!(target_vendor = "apple") {
+    "ANGLE"
+} else {
+    "EGL"
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackendChoice {
@@ -41,9 +59,58 @@ impl BackendChoice {
     }
 }
 
+/// Which compiler turns the HLSL that wgpu writes into Direct3D 12 bytecode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShaderCompiler {
+    /// DXC when `dxcompiler.dll` sits beside the executable, as it does in a
+    /// Steam build; FXC otherwise. Unlike wgpu's own choice, this never picks
+    /// up whichever DXC happens to be on the search path.
+    Auto,
+    /// DXC from beside the executable, or else from the search path.
+    Dxc,
+    /// FXC, which every Windows installation has and which is much slower.
+    Fxc,
+}
+
+impl ShaderCompiler {
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "auto" => Self::Auto,
+            "dxc" => Self::Dxc,
+            "fxc" => Self::Fxc,
+            _ => return None,
+        })
+    }
+
+    /// The setting for wgpu, and its name for the run report.
+    fn resolve(self) -> (wgpu::Dx12Compiler, &'static str) {
+        let beside = std::env::current_exe().ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("dxcompiler.dll")))
+            .filter(|path| path.is_file());
+        match (self, beside) {
+            (Self::Fxc, _) | (Self::Auto, None) => (wgpu::Dx12Compiler::Fxc, "fxc"),
+            (_, Some(path)) => (wgpu::Dx12Compiler::DynamicDxc { dxc_path: path.to_string_lossy().into_owned() }, "dxc"),
+            (Self::Dxc, None) => (wgpu::Dx12Compiler::default_dynamic_dxc(), "dxc"),
+        }
+    }
+}
+
 /// Whether the hardware encodes sRGB when this format is written.
 pub fn is_srgb(format: wgpu::TextureFormat) -> bool {
     format.remove_srgb_suffix() != format
+}
+
+/// Milliseconds spent opening the graphics device, for the run report.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OpenTimes {
+    /// The instance of the chosen tier, which loads its libraries and, for
+    /// Direct3D 12, the shader compiler.
+    pub instance: f64,
+    pub surface: f64,
+    pub adapter: f64,
+    pub device: f64,
+    /// Every tier tried, the failed ones included.
+    pub total: f64,
 }
 
 pub struct Gpu {
@@ -54,6 +121,9 @@ pub struct Gpu {
     pub info: wgpu::AdapterInfo,
     pub software: bool,
     pub attempts: Vec<String>,
+    pub times: OpenTimes,
+    /// "dxc" or "fxc" on Direct3D 12.
+    pub dx12_compiler: Option<&'static str>,
 }
 
 fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
@@ -65,61 +135,69 @@ fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     limits
 }
 
-fn try_tier(backends: wgpu::Backends, software: bool, window: Option<&Arc<winit::window::Window>>)
-    -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler,
+    window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+    let mut times = OpenTimes::default();
+    let started = Instant::now();
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = backends;
     descriptor.flags = wgpu::InstanceFlags::from_build_config().with_env();
     descriptor.backend_options = wgpu::BackendOptions::from_env_or_default();
+    let (shader_compiler, compiler_name) = compiler.resolve();
+    descriptor.backend_options.dx12.shader_compiler = shader_compiler;
     let instance = wgpu::Instance::new(descriptor);
+    times.instance = elapsed_ms(started);
+    let started = Instant::now();
     let surface = match window {
         Some(window) => Some(instance.create_surface(window.clone()).map_err(|error| format!("surface: {error}"))?),
         None => None,
     };
+    times.surface = elapsed_ms(started);
+    let started = Instant::now();
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         force_fallback_adapter: software,
         compatible_surface: surface.as_ref(),
         apply_limit_buckets: false,
     })).map_err(|error| format!("adapter: {error}"))?;
+    times.adapter = elapsed_ms(started);
     let info = adapter.get_info();
     let is_software = info.device_type == wgpu::DeviceType::Cpu;
     if is_software && !software {
         return Err(format!("adapter {} is a software rasterizer", info.name));
     }
+    let started = Instant::now();
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("egret desktop"),
         required_features: wgpu::Features::empty(),
         required_limits: device_limits(&adapter),
         ..Default::default()
     })).map_err(|error| format!("device: {error}"))?;
-    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new() }, surface))
+    times.device = elapsed_ms(started);
+    let dx12_compiler = (info.backend == wgpu::Backend::Dx12).then_some(compiler_name);
+    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new(), times, dx12_compiler },
+        surface))
 }
 
-/// Open the first working hardware tier; fall back to a software adapter only
-/// when `allow_software` is set.
-pub fn open(choice: BackendChoice, allow_software: bool, window: Option<&Arc<winit::window::Window>>)
-    -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+/// Open the first working hardware tier; fall back to a software adapter,
+/// in the same order, only when `allow_software` is set.
+pub fn open(choice: BackendChoice, allow_software: bool, compiler: ShaderCompiler,
+    window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+    let started = Instant::now();
     let mut attempts = Vec::new();
-    for (backends, name) in choice.order() {
-        match try_tier(backends, false, window) {
-            Ok((mut gpu, surface)) => {
-                attempts.push(format!("{name}: ok"));
-                gpu.attempts = attempts;
-                return Ok((gpu, surface));
-            }
-            Err(error) => attempts.push(format!("{name}: {error}")),
-        }
-    }
-    if allow_software {
-        for (backends, name) in choice.order() {
-            match try_tier(backends, true, window) {
+    let tiers = choice.order();
+    let passes: &[bool] = if allow_software { &[false, true] } else { &[false] };
+    for &software in passes {
+        for &(backends, name) in &tiers {
+            let label = if software { format!("{name} software") } else { name.to_string() };
+            match try_tier(backends, software, compiler, window) {
                 Ok((mut gpu, surface)) => {
-                    attempts.push(format!("{name} software: ok"));
+                    attempts.push(format!("{label}: ok"));
                     gpu.attempts = attempts;
+                    gpu.times.total = elapsed_ms(started);
                     return Ok((gpu, surface));
                 }
-                Err(error) => attempts.push(format!("{name} software: {error}")),
+                Err(error) => attempts.push(format!("{label}: {error}")),
             }
         }
     }

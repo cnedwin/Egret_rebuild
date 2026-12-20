@@ -3,7 +3,8 @@
 // independent probes the iOS Metal check uses) with the desktop host's wgpu
 // renderer on one chosen backend.
 //
-//   node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]
+//   node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop> [--backend auto|dx12|vulkan|metal|gl]
+//     [--dx12-compiler auto|dxc|fxc] [--allow-software]
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -17,6 +18,7 @@ import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
 const {values} = parseArgs({options: {
   host: {type: 'string'},
   backend: {type: 'string', default: 'auto'},
+  'dx12-compiler': {type: 'string', default: 'auto'},
   'allow-software': {type: 'boolean', default: false}
 }});
 if (!values.host) throw new Error('--host <egret-desktop executable> is required');
@@ -29,7 +31,7 @@ try {
   mkdirSync(tint);
   await writeSpineTintFixtures(tint);
   execFileSync(resolve(values.host), ['--check-fixtures', dir, '--backend', values.backend,
-    ...(values['allow-software'] ? ['--allow-software'] : [])], {stdio: 'inherit'});
+    '--dx12-compiler', values['dx12-compiler'], ...(values['allow-software'] ? ['--allow-software'] : [])], {stdio: 'inherit'});
 } finally {
   rmSync(dir, {recursive: true, force: true});
 }
