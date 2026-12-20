@@ -280,11 +280,6 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         if info.backend == wgpu::Backend::Gl {
             fields.push(format!("\"glPath\":{}", json::quote(gpu::GL_PATH)));
         }
-        // Where the shipped libraries came from, by kind of place; Windows only.
-        let origins: Vec<String> = libraries::SHIPPED.iter()
-            .map(|name| format!("{}:{}", json::quote(name), libraries::origin(name).map_or("null".into(), json::quote)))
-            .collect();
-        fields.push(format!("\"libraries\":{}", if cfg!(windows) { format!("{{{}}}", origins.join(",")) } else { "null".into() }));
         let times = gpu.times;
         fields.push(format!("\"gpuOpenMs\":{}", timings(&[("instance", times.instance), ("surface", times.surface),
             ("adapter", times.adapter), ("device", times.device), ("allTiers", times.total)])));
@@ -293,6 +288,12 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             fields.push(format!("\"gpuReservedBytes\":{}", allocator.total_reserved_bytes));
         }
     }
+    // Where the shipped libraries came from, by kind of place, also when no
+    // adapter opened; Windows only.
+    let origins: Vec<String> = libraries::SHIPPED.iter()
+        .map(|name| format!("{}:{}", json::quote(name), libraries::origin(name).map_or("null".into(), json::quote)))
+        .collect();
+    fields.push(format!("\"libraries\":{}", if cfg!(windows) { format!("{{{}}}", origins.join(",")) } else { "null".into() }));
     if let Some((w, h)) = logical {
         fields.push(format!("\"logical\":[{w},{h}]"));
     }

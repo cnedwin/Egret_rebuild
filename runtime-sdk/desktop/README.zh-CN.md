@@ -27,7 +27,7 @@ GL 后端是 wgpu 自带的，Linux 上走 EGL。在 `runtime-sdk/desktop/host` 
 
 Direct3D 12 编译 wgpu 生成的 HLSL 时，如果可执行文件旁边或用 `--library-dir` 指定的目录里有 DirectXShaderCompiler v1.8.2502 或更新版本的 `dxcompiler.dll`，就用 DXC，否则用 FXC。每个 Windows 安装都带 FXC，但 wgpu 说明它老旧、缓慢且已不再维护。`--dx12-compiler dxc` 或 `fxc` 可以强制指定，运行报告会写明实际用了哪个。
 
-Windows 版宿主在加载任何图形库之前，先把本进程的库搜索范围限定为：自己所在的目录、用 `--library-dir` 指定的目录和 System32。它从不搜索当前目录和 PATH。第二轮 Windows 实测中，一个已安装的桌面应用放在 PATH 上的 ANGLE 顶替了缺失的那一份；放在这两处的恶意库也会被同样加载。运行报告的 `libraries` 写明 `libEGL.dll`、`libGLESv2.dll` 和 `dxcompiler.dll` 各自从哪里加载，取值为 `host`、`library-dir`、`system` 或 `elsewhere`，不写路径。
+Windows 版宿主在加载任何图形库之前，先把本进程的库搜索范围限定为：自己所在的目录、用 `--library-dir` 指定的目录和 System32。它从不搜索当前目录和 PATH。第二轮 Windows 实测中，一个已安装的桌面应用放在 PATH 上的 ANGLE 顶替了缺失的那一份；放在这两处的恶意库也会被同样加载。运行报告的 `libraries`（打不开适配器时也写）写明 `libEGL.dll`、`libGLESv2.dll` 和 `dxcompiler.dll` 各自从哪里加载，取值为 `host`、`library-dir`、`system` 或 `elsewhere`，不写路径。
 
 Windows 版的可执行文件还导出了 `NvOptimusEnablement` 和 `AmdPowerXpressRequestHighPerformance`，值都是 1。双显卡笔记本的显卡切换驱动读取这两个符号，让程序在独立显卡上运行；GL 这类由驱动而不是 wgpu 选择显卡的情况也包括在内。`verify.mjs` 会检查这两个导出。
 
@@ -136,6 +136,8 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | RTX 5090 上的显存，本地 / 非本地 | 175 / 157 MiB | 175 / 157 MiB | 150 / 80 MiB | 21 / 16 MiB |
 
 这些数字回答了第一轮的问题。D3D12 启动慢，是因为选择适配器要花约 300 ms，而且 FXC 创建 normal 和 filter 两条管线分别用了 74 和 64 ms；DXC 只用 32 和 27 ms。DXC 并非处处更快：窗口的呈现管线用 DXC 要 28 ms，用 FXC 只要 5 ms。多占的内存与编译器无关：D3D12 下进程占用的非本地显存（即共享的系统内存）约为 Vulkan 下的两倍。经 ANGLE 的 GL 内存最少，但六条管线每条要 65–90 ms。每次运行中，核显都没有可测的显存占用。以上是一台机器上的测量，不是目标值。记录见 [`desktop-host-p0b-windows-20261220.json`](../../verification/devices/desktop-host-p0b-windows-20261220.json)。
+
+同一天的第三轮用提交 941a267d2 的宿主，旁边不放任何库，检查了库的加载范围。用 `--library-dir` 给出 ANGLE 时，D3D12（FXC）、Vulkan 和 GL 再次通过全部检查，画面逐像素相同，报告里两个 ANGLE 库都标为 `library-dir`。那个桌面应用的目录仍在 PATH 上、又不给 ANGLE 时，GL 档如期失败，不再加载那一份。D3D12 经 `--dxc-dir` 用了 Windows SDK 自带的 DXC 1.9.2602.17，创建渲染器的步骤为 69–99 ms，FXC 下为 130–168 ms。记录见 [`desktop-host-p0c-windows-20261220.json`](../../verification/devices/desktop-host-p0c-windows-20261220.json)。
 
 ## 内存
 
