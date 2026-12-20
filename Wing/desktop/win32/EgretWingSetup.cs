@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Setup")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing 安装向导")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
-[assembly: AssemblyInformationalVersion("1.5.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
+[assembly: AssemblyInformationalVersion("1.5.1")]
 
 namespace EgretWingInstaller
 {

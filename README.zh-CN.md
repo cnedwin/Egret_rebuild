@@ -84,7 +84,7 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | World3D 的 19 个变换手柄不再投射或接收阴影，选中物体时场景中不再出现控件的影子。 |
-| [Egret Wing 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.5.0) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.1。 |
+| [Egret Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.5.1) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.1，Windows 完整安装包随附 EGS 0.7.0。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.1) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
 | [白鹭游戏服务器（EGS）0.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.7.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.7.0) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.7.0) | 按游戏选择地图同步范围和聊天频道，支持战场分进程部署及断线重连。客户端使用引擎 7.3.1。[安装与升级](GameServer/release/README.zh-CN.md) |
