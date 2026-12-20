@@ -1,0 +1,1980 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T19:35:04.705Z",
+  "sourceBaseline": "d9b1eec3cac7b362354d88dbb2a75eeb11f49923",
+  "scope": "World3D in the desktop host on a Windows development machine: unit tests, the five Wing 3D templates offscreen on D3D12 and Vulkan on the discrete GPU, window play of three of them with keyboard input, the GL tier refusal and 2D check, minimizing fogharbor-lamplighter, the integrated GPU, and an experiment that removes the GL condition locally. Screenshots were looked at by the agent and are not kept in the repository; nobody played the games or listened to the output.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "5bed5653012c37d37c460415137f2c3141556fdf2d53c585eb38c16e8588cb96"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ],
+    "displayScale": 1.5,
+    "angle": "libEGL and libGLESv2 from a Chromium 145 build (ANGLE 2.1.26821) through --library-dir"
+  },
+  "unitTests": {
+    "command": "cargo test --release --bin egret-desktop",
+    "result": "15 passed, 0 failed"
+  },
+  "export": "Each template exported through Wing/server/native-project.mjs for the android target and staged with runtime-sdk/desktop/prepare.mjs, from this source baseline, so the desktop presentation of Wing/server/native-ports.mjs applies.",
+  "offscreen": {
+    "flags": "--backend dx12|vulkan --headless --fixed-step --unpaced --frames 480 --tap 120:X:Y (start button) --save-dir <fresh> --report --screenshot; echoes-beneath-ice also with --scale 2",
+    "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU (default high power)",
+    "runs": [
+      {
+        "template": "cloudlight-watch",
+        "backend": "dx12",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 45,
+        "shadowDraws": 37,
+        "passes": 1,
+        "postPasses": 1,
+        "shadowSize": 2048,
+        "reflectionSize": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 1.68,
+          "p99": 2.82
+        },
+        "gpuWaitMs": {
+          "p50": 0.46,
+          "p99": 0.65
+        },
+        "processPeakResidentBytes": 381022208,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "c8fc8da545e9b62d"
+      },
+      {
+        "template": "cloudlight-watch",
+        "backend": "vulkan",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 45,
+        "shadowDraws": 37,
+        "passes": 1,
+        "postPasses": 1,
+        "shadowSize": 2048,
+        "reflectionSize": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 1.5,
+          "p99": 2.77
+        },
+        "gpuWaitMs": {
+          "p50": 0.43,
+          "p99": 0.61
+        },
+        "processPeakResidentBytes": 304312320,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "c8fc8da545e9b62d"
+      },
+      {
+        "template": "last-fogbell",
+        "backend": "dx12",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 90,
+        "shadowDraws": 64,
+        "passes": 1,
+        "postPasses": 8,
+        "shadowSize": 2048,
+        "reflectionSize": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 4.4,
+          "p99": 11.83
+        },
+        "gpuWaitMs": {
+          "p50": 1.55,
+          "p99": 1.76
+        },
+        "processPeakResidentBytes": 447074304,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "5e8f421caba20a35"
+      },
+      {
+        "template": "last-fogbell",
+        "backend": "vulkan",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 90,
+        "shadowDraws": 64,
+        "passes": 1,
+        "postPasses": 8,
+        "shadowSize": 2048,
+        "reflectionSize": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 4.09,
+          "p99": 11.77
+        },
+        "gpuWaitMs": {
+          "p50": 1.53,
+          "p99": 1.75
+        },
+        "processPeakResidentBytes": 365236224,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "5e8f421caba20a35"
+      },
+      {
+        "template": "echoes-beneath-ice",
+        "backend": "dx12",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 207,
+        "shadowDraws": 174,
+        "passes": 3,
+        "postPasses": 12,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 6.19,
+          "p99": 17.54
+        },
+        "gpuWaitMs": {
+          "p50": 1.58,
+          "p99": 6.66
+        },
+        "processPeakResidentBytes": 547811328,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "3e7665253feedfaa"
+      },
+      {
+        "template": "echoes-beneath-ice",
+        "backend": "vulkan",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 207,
+        "shadowDraws": 174,
+        "passes": 3,
+        "postPasses": 12,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 5.75,
+          "p99": 16.6
+        },
+        "gpuWaitMs": {
+          "p50": 1.42,
+          "p99": 5.7
+        },
+        "processPeakResidentBytes": 491900928,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "3e7665253feedfaa"
+      },
+      {
+        "template": "inkfeather-seven",
+        "backend": "dx12",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 66,
+        "shadowDraws": 23,
+        "passes": 2,
+        "postPasses": 8,
+        "shadowSize": 2048,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 2.77,
+          "p99": 7.55
+        },
+        "gpuWaitMs": {
+          "p50": 0.81,
+          "p99": 1.05
+        },
+        "processPeakResidentBytes": 462843904,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "de973690533abca6"
+      },
+      {
+        "template": "inkfeather-seven",
+        "backend": "vulkan",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 66,
+        "shadowDraws": 23,
+        "passes": 2,
+        "postPasses": 8,
+        "shadowSize": 2048,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 2.39,
+          "p99": 6.64
+        },
+        "gpuWaitMs": {
+          "p50": 0.76,
+          "p99": 0.99
+        },
+        "processPeakResidentBytes": 346361856,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "de973690533abca6"
+      },
+      {
+        "template": "kitewake",
+        "backend": "dx12",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 294,
+        "shadowDraws": 216,
+        "passes": 2,
+        "postPasses": 1,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 4.76,
+          "p99": 10.72
+        },
+        "gpuWaitMs": {
+          "p50": 0.95,
+          "p99": 1.17
+        },
+        "processPeakResidentBytes": 500547584,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "d55d3cb356b0a6bb"
+      },
+      {
+        "template": "kitewake",
+        "backend": "vulkan",
+        "scale": 1,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 294,
+        "shadowDraws": 216,
+        "passes": 2,
+        "postPasses": 1,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          1536,
+          1536
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 4.14,
+          "p99": 9.87
+        },
+        "gpuWaitMs": {
+          "p50": 0.88,
+          "p99": 1.07
+        },
+        "processPeakResidentBytes": 387940352,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "d55d3cb356b0a6bb"
+      },
+      {
+        "template": "echoes-beneath-ice",
+        "backend": "dx12",
+        "scale": 2,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 207,
+        "shadowDraws": 174,
+        "passes": 3,
+        "postPasses": 12,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          2048,
+          2048
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 9.59,
+          "p99": 27.84
+        },
+        "gpuWaitMs": {
+          "p50": 4.59,
+          "p99": 5.8
+        },
+        "processPeakResidentBytes": 483917824,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "e6297c74501837b5"
+      },
+      {
+        "template": "echoes-beneath-ice",
+        "backend": "vulkan",
+        "scale": 2,
+        "failure": null,
+        "world3dSupported": true,
+        "draws": 207,
+        "shadowDraws": 174,
+        "passes": 3,
+        "postPasses": 12,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          2048,
+          2048
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "supersample": 2,
+        "intervalMs": {
+          "p50": 8.82,
+          "p99": 19.85
+        },
+        "gpuWaitMs": {
+          "p50": 4.32,
+          "p99": 4.82
+        },
+        "processPeakResidentBytes": 384995328,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "inputDigest": "e6297c74501837b5"
+      }
+    ],
+    "againstMetal": {
+      "kitewake": "Metal draws 294, shadowDraws 216, shadowSize 4096, reflectionSize [1536,1536]; D3D12 and Vulkan give the same numbers",
+      "echoes-beneath-ice": "Metal draws 207, postPasses 12, shadowSize 4096; D3D12 and Vulkan give the same numbers",
+      "inkfeather-seven": "Metal draws 66, postPasses 8, shadowSize 2048, reflectionSize [1536,1536]; D3D12 and Vulkan give the same numbers",
+      "last-fogbell": "Metal draws 90; D3D12 and Vulkan give the same numbers",
+      "cloudlight-watch": "Metal draws 45; D3D12 and Vulkan give the same numbers"
+    },
+    "echoesScale2": "reflectionSize [2048,2048] on both back ends, as on the Mac",
+    "sameBackendRepeat": "echoes-beneath-ice and inkfeather-seven run twice on each back end give identical screenshots",
+    "dx12AgainstVulkan": {
+      "cloudlight-watch": {
+        "width": 960,
+        "height": 540,
+        "pixelsDiffering": 43,
+        "fraction": 0.00008,
+        "maxChannel": 41,
+        "meanAbs": 0.0001
+      },
+      "last-fogbell": {
+        "width": 960,
+        "height": 540,
+        "pixelsDiffering": 37287,
+        "fraction": 0.07193,
+        "maxChannel": 11,
+        "meanAbs": 0.0552
+      },
+      "echoes-beneath-ice": {
+        "width": 960,
+        "height": 540,
+        "pixelsDiffering": 102313,
+        "fraction": 0.19736,
+        "maxChannel": 83,
+        "meanAbs": 0.1401
+      },
+      "inkfeather-seven": {
+        "width": 960,
+        "height": 540,
+        "pixelsDiffering": 104888,
+        "fraction": 0.20233,
+        "maxChannel": 24,
+        "meanAbs": 0.1317
+      },
+      "kitewake": {
+        "width": 960,
+        "height": 540,
+        "pixelsDiffering": 676,
+        "fraction": 0.0013,
+        "maxChannel": 79,
+        "meanAbs": 0.0017
+      },
+      "echoes-beneath-ice-s2": {
+        "width": 1920,
+        "height": 1080,
+        "pixelsDiffering": 367132,
+        "fraction": 0.17705,
+        "maxChannel": 49,
+        "meanAbs": 0.1048
+      }
+    },
+    "dx12AgainstVulkanNote": "Differences are spread thinly over lit and textured surfaces: in echoes-beneath-ice 96942 of the 102313 differing pixels differ by 1 or 2 levels, 592 by 6 to 16 and 8 by more than 16; inkfeather-seven 102643 by 1 or 2, 121 by 6 to 16, 1 above 16; kitewake 627 by 1 or 2 and 22 above 16. No region is missing, shifted or black. Shader compilers (FXC against SPIR-V) and filtering differ per back end; not traced further.",
+    "inputDigestsMatch": "every template has the same inputDigest on D3D12 and Vulkan"
+  },
+  "windows": {
+    "flags": "--backend dx12|vulkan --frames 1500 (kitewake dx12 1800) --report; window 1440x810 physical (960x540 logical at 150 %), stage 2880x1620 by automatic supersampling",
+    "input": "Start clicked with posted mouse messages; W, A, S, D, J and Shift posted as key messages to the window",
+    "runs": [
+      {
+        "run": "kitewake-dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Dx12",
+        "frames": 1800,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.64,
+          "p95": 17.11,
+          "p99": 17.44,
+          "max": 318.12,
+          "maxAt": 0
+        },
+        "stalls": [
+          {
+            "frame": 1,
+            "intervalMs": 318.12,
+            "recordMs": 277.55,
+            "pumpMs": 0
+          },
+          {
+            "frame": 65,
+            "intervalMs": 204.13,
+            "recordMs": 0.33,
+            "pumpMs": 11.22
+          }
+        ],
+        "world3dAtExit": {
+          "draws": 231,
+          "shadowSize": 4096,
+          "reflectionSize": [
+            2304,
+            2304
+          ]
+        },
+        "keysSent": 207,
+        "processPeakResidentBytes": 417935360
+      },
+      {
+        "run": "kitewake-vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Vulkan",
+        "frames": 1500,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.63,
+          "p95": 17.09,
+          "p99": 17.35,
+          "max": 190.35,
+          "maxAt": 89
+        },
+        "stalls": [
+          {
+            "frame": 90,
+            "intervalMs": 190.35,
+            "recordMs": 0.19,
+            "pumpMs": 11.4
+          }
+        ],
+        "world3dAtExit": {
+          "draws": 82,
+          "shadowSize": 4096,
+          "reflectionSize": [
+            2304,
+            2304
+          ]
+        },
+        "keysSent": 207,
+        "processPeakResidentBytes": 429645824
+      },
+      {
+        "run": "echoes-beneath-ice-dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Dx12",
+        "frames": 1500,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.63,
+          "p95": 17.12,
+          "p99": 17.53,
+          "max": 724.77,
+          "maxAt": 0
+        },
+        "stalls": [
+          {
+            "frame": 1,
+            "intervalMs": 724.77,
+            "recordMs": 657.27,
+            "pumpMs": 0
+          }
+        ],
+        "world3dAtExit": {
+          "draws": 0,
+          "shadowSize": 0,
+          "reflectionSize": null
+        },
+        "keysSent": 116,
+        "processPeakResidentBytes": 502837248
+      },
+      {
+        "run": "echoes-beneath-ice-vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Vulkan",
+        "frames": 1500,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.64,
+          "p95": 17.09,
+          "p99": 17.44,
+          "max": 90.56,
+          "maxAt": 0
+        },
+        "stalls": [],
+        "world3dAtExit": {
+          "draws": 0,
+          "shadowSize": 0,
+          "reflectionSize": null
+        },
+        "keysSent": 116,
+        "processPeakResidentBytes": 456646656
+      },
+      {
+        "run": "inkfeather-seven-dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Dx12",
+        "frames": 1500,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.64,
+          "p95": 17.11,
+          "p99": 17.41,
+          "max": 469.75,
+          "maxAt": 105
+        },
+        "stalls": [
+          {
+            "frame": 1,
+            "intervalMs": 290.12,
+            "recordMs": 264.53,
+            "pumpMs": 0
+          },
+          {
+            "frame": 105,
+            "intervalMs": 397.11,
+            "recordMs": 0.21,
+            "pumpMs": 191.43
+          },
+          {
+            "frame": 106,
+            "intervalMs": 469.75,
+            "recordMs": 392.81,
+            "pumpMs": 0.43
+          }
+        ],
+        "world3dAtExit": {
+          "draws": 106,
+          "shadowSize": 2048,
+          "reflectionSize": [
+            2048,
+            2048
+          ]
+        },
+        "keysSent": 126,
+        "processPeakResidentBytes": 406159360
+      },
+      {
+        "run": "inkfeather-seven-vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "backend": "Vulkan",
+        "frames": 1500,
+        "failure": null,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "supersampleFallback": null,
+        "intervalMs": {
+          "p50": 16.64,
+          "p95": 17.05,
+          "p99": 17.3,
+          "max": 406.91,
+          "maxAt": 109
+        },
+        "stalls": [
+          {
+            "frame": 110,
+            "intervalMs": 406.91,
+            "recordMs": 0.12,
+            "pumpMs": 191.04
+          }
+        ],
+        "world3dAtExit": {
+          "draws": 59,
+          "shadowSize": 2048,
+          "reflectionSize": [
+            2048,
+            2048
+          ]
+        },
+        "keysSent": 126,
+        "processPeakResidentBytes": 393404416
+      }
+    ],
+    "observations": [
+      "kitewake: the kart starts and drives on W, steers on A and D; shadows under the kart and the stands are clean at the edges; the lake on the left shows the pavilions mirrored and sharp; speed 33 km/h shown after the first throttle. The HUD shows desktop hints (Q/R look around, the E key on the item slot, W to start); no touch controls.",
+      "echoes-beneath-ice: the fight starts and the player moves on WASD and attacks on J; the ice shows soft reflections of the lanterns and the pavilion; no flicker or black blocks in the captures. The game still draws its own round joystick at the bottom left and the four skill buttons on the right; after the first key press the buttons show their keys (K, L, J, Space) and the hint reads WASD. The offscreen D3D12 capture also shows the joystick.",
+      "inkfeather-seven: the run starts and the crane moves on WASD; the pond on the right reflects the bamboo; the hint shows Shift or right button. On D3D12 the level-up choice came up during the run.",
+      "world3dAtExit draws 0 on echoes-beneath-ice means the last frame was a 2D screen of the game when the run ended; the fight had been drawn with 3D in the captures.",
+      "Long frames are the first frame (pipeline building in record: D3D12 278 to 657 ms with FXC) and the frames that load the game after Start (pump about 190 ms, and on inkfeather-seven D3D12 a further 393 ms in record); Vulkan builds faster. During play the interval stays at 16.6 ms p50 and about 17.4 ms p99 on both back ends.",
+      "The window opens at 1440x960 and changes to 1440x810 a moment later; a screen capture taken in that moment failed twice (inkfeather-seven D3D12 on the discrete GPU, echoes-beneath-ice D3D12 on the integrated GPU) and was repeated."
+    ]
+  },
+  "glTier": {
+    "flags": "--backend gl --library-dir <ANGLE>",
+    "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+    "world3dTemplate": {
+      "template": "kitewake",
+      "failure": "NotSupportedError: Shared game requires unsupported capabilities: world3d, world3d.skinning, world3d.residentGeometry, world3d.streamGeometry, world3d.instancing, world3d.composable, world3d.composableLighting, world3d.composableShadows, world3d.composablePbrMaps, world3d.composableParticles, world3d.composableReflection, world3d.composablePost, world3d.composableSamplers, world3d.composableAdvancedTransparency, world3d.composableTiledLights, world3d.composableSsao, world3d.composableLargeInstances, world3d.composableHdrInstances, world3d.segmentedGeometry, world3d.composableIbl, world3d.composableAdvancedShadows, world3d.composableUvTransform, world3d.composableBillboards, world3d.composableLinearFog, world3d.composableSkyCube, world3d.composableWater, world3d.composableThinTransmission",
+      "world3d": {
+        "supported": false,
+        "confirmedFrame": -1,
+        "lastFrame": null
+      },
+      "framesDrawn": 0
+    },
+    "windowRun": "echoes-beneath-ice in a window exits with status 1 after 1.3 s; the window shows no message and the explanation is only on standard error.",
+    "clarity": "The message names NotSupportedError and lists 27 missing capabilities starting with world3d, followed by a script stack. It says what is missing but not that D3D12 or Vulkan would run the game.",
+    "twoD": {
+      "template": "fogharbor-lamplighter",
+      "failure": null,
+      "frames": 300,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    }
+  },
+  "minimize": {
+    "method": "fogharbor-lamplighter in a window on the default output device; minimized with ShowWindow for 4 s, then restored",
+    "runs": [
+      {
+        "run": "play-dx12",
+        "screen": "in play",
+        "backend": "Dx12",
+        "failure": null,
+        "frames": 1000,
+        "gapFrame": 306,
+        "gapMs": 4381.7,
+        "intervalP50Ms": 16.65,
+        "audio": {
+          "output": "device",
+          "rate": 48000,
+          "deviceFrames": 1042176,
+          "mixedFrames": 835584,
+          "audibleFrames": 268842,
+          "unmixedDeviceSeconds": 4.3
+        }
+      },
+      {
+        "run": "play-vulkan",
+        "screen": "in play",
+        "backend": "Vulkan",
+        "failure": null,
+        "frames": 1000,
+        "gapFrame": 296,
+        "gapMs": 4377.25,
+        "intervalP50Ms": 16.63,
+        "audio": {
+          "output": "device",
+          "rate": 48000,
+          "deviceFrames": 1045536,
+          "mixedFrames": 839680,
+          "audibleFrames": 260647,
+          "unmixedDeviceSeconds": 4.29
+        }
+      },
+      {
+        "run": "dx12",
+        "screen": "title screen",
+        "backend": "Dx12",
+        "failure": null,
+        "frames": 900,
+        "gapFrame": 244,
+        "gapMs": 4319.46,
+        "intervalP50Ms": 16.65,
+        "audio": {
+          "output": "device",
+          "rate": 48000,
+          "deviceFrames": 946656,
+          "mixedFrames": 741376,
+          "audibleFrames": 200704,
+          "unmixedDeviceSeconds": 4.28
+        }
+      },
+      {
+        "run": "vulkan",
+        "screen": "title screen",
+        "backend": "Vulkan",
+        "failure": null,
+        "frames": 900,
+        "gapFrame": 262,
+        "gapMs": 4345.18,
+        "intervalP50Ms": 16.64,
+        "audio": {
+          "output": "device",
+          "rate": 48000,
+          "deviceFrames": 950016,
+          "mixedFrames": 743424,
+          "audibleFrames": 215040,
+          "unmixedDeviceSeconds": 4.3
+        }
+      }
+    ],
+    "observations": "No frame is drawn while minimized: one interval of about 4.3 s at the minimize. The device keeps playing for the whole run but the mixer stops: device frames exceed mixed frames by the time minimized, so sound stops; audible frames stay below mixed frames. After restore the game shows its own pause menu with the timer where it stopped (09:58) and the host draws at 16.6 ms again."
+  },
+  "integratedGpu": {
+    "windows": {
+      "flags": "--power low, window as above, --frames 1200",
+      "runs": [
+        {
+          "run": "kitewake-dx12",
+          "adapter": "Intel(R) Graphics",
+          "backend": "Dx12",
+          "frames": 1200,
+          "failure": null,
+          "output": [
+            1440,
+            810
+          ],
+          "stage": [
+            1440,
+            810
+          ],
+          "supersample": 1,
+          "supersampleFallback": {
+            "frame": 151,
+            "intervalMs": 27.53,
+            "cpuMs": 5.54,
+            "expectedMs": 16.67
+          },
+          "intervalMs": {
+            "p50": 16.68,
+            "p95": 27.88,
+            "p99": 28.88,
+            "max": 2045.51,
+            "maxAt": 0
+          },
+          "stalls": [
+            {
+              "frame": 1,
+              "intervalMs": 2045.51,
+              "recordMs": 1166.41,
+              "pumpMs": 12.25
+            },
+            {
+              "frame": 2,
+              "intervalMs": 178.38,
+              "recordMs": 78.96,
+              "pumpMs": 0
+            }
+          ],
+          "world3dAtExit": {
+            "draws": 108,
+            "shadowSize": 4096,
+            "reflectionSize": [
+              768,
+              768
+            ]
+          },
+          "keysSent": 220,
+          "processPeakResidentBytes": 1091559424
+        },
+        {
+          "run": "kitewake-vulkan",
+          "adapter": "Intel(R) Graphics",
+          "backend": "Vulkan",
+          "frames": 1200,
+          "failure": null,
+          "output": [
+            1440,
+            810
+          ],
+          "stage": [
+            1440,
+            810
+          ],
+          "supersample": 1,
+          "supersampleFallback": {
+            "frame": 151,
+            "intervalMs": 26.31,
+            "cpuMs": 5.03,
+            "expectedMs": 16.67
+          },
+          "intervalMs": {
+            "p50": 16.7,
+            "p95": 26.3,
+            "p99": 26.68,
+            "max": 543.52,
+            "maxAt": 0
+          },
+          "stalls": [
+            {
+              "frame": 1,
+              "intervalMs": 543.52,
+              "recordMs": 211.19,
+              "pumpMs": 0
+            },
+            {
+              "frame": 44,
+              "intervalMs": 211.29,
+              "recordMs": 0.23,
+              "pumpMs": 11.06
+            },
+            {
+              "frame": 45,
+              "intervalMs": 207.68,
+              "recordMs": 161.91,
+              "pumpMs": 0
+            }
+          ],
+          "world3dAtExit": {
+            "draws": 274,
+            "shadowSize": 4096,
+            "reflectionSize": [
+              768,
+              768
+            ]
+          },
+          "keysSent": 220,
+          "processPeakResidentBytes": 1001750528
+        },
+        {
+          "run": "echoes-beneath-ice-dx12",
+          "adapter": "Intel(R) Graphics",
+          "backend": "Dx12",
+          "frames": 1200,
+          "failure": null,
+          "output": [
+            1440,
+            810
+          ],
+          "stage": [
+            1440,
+            810
+          ],
+          "supersample": 1,
+          "supersampleFallback": {
+            "frame": 151,
+            "intervalMs": 40.92,
+            "cpuMs": 5.14,
+            "expectedMs": 16.67
+          },
+          "intervalMs": {
+            "p50": 16.69,
+            "p95": 41.72,
+            "p99": 45.48,
+            "max": 1601.23,
+            "maxAt": 0
+          },
+          "stalls": [
+            {
+              "frame": 1,
+              "intervalMs": 1601.23,
+              "recordMs": 703.94,
+              "pumpMs": 2.07
+            },
+            {
+              "frame": 2,
+              "intervalMs": 486.92,
+              "recordMs": 10.12,
+              "pumpMs": 0
+            }
+          ],
+          "world3dAtExit": {
+            "draws": 0,
+            "shadowSize": 0,
+            "reflectionSize": null
+          },
+          "keysSent": 116,
+          "processPeakResidentBytes": 1350541312
+        },
+        {
+          "run": "echoes-beneath-ice-vulkan",
+          "adapter": "Intel(R) Graphics",
+          "backend": "Vulkan",
+          "frames": 1200,
+          "failure": null,
+          "output": [
+            1440,
+            810
+          ],
+          "stage": [
+            1440,
+            810
+          ],
+          "supersample": 1,
+          "supersampleFallback": {
+            "frame": 151,
+            "intervalMs": 125.87,
+            "cpuMs": 5.59,
+            "expectedMs": 16.67
+          },
+          "intervalMs": {
+            "p50": 16.71,
+            "p95": 131.71,
+            "p99": 158.09,
+            "max": 847.86,
+            "maxAt": 0
+          },
+          "stalls": [
+            {
+              "frame": 1,
+              "intervalMs": 847.86,
+              "recordMs": 175.41,
+              "pumpMs": 2.35
+            },
+            {
+              "frame": 7,
+              "intervalMs": 130.1,
+              "recordMs": 1.32,
+              "pumpMs": 0
+            },
+            {
+              "frame": 8,
+              "intervalMs": 200.98,
+              "recordMs": 1.01,
+              "pumpMs": 0
+            },
+            {
+              "frame": 10,
+              "intervalMs": 187.55,
+              "recordMs": 0.99,
+              "pumpMs": 0
+            },
+            {
+              "frame": 11,
+              "intervalMs": 151.61,
+              "recordMs": 1.04,
+              "pumpMs": 0
+            },
+            {
+              "frame": 12,
+              "intervalMs": 131.71,
+              "recordMs": 1.79,
+              "pumpMs": 0
+            },
+            {
+              "frame": 14,
+              "intervalMs": 187.12,
+              "recordMs": 0.86,
+              "pumpMs": 0
+            },
+            {
+              "frame": 15,
+              "intervalMs": 151.16,
+              "recordMs": 1.65,
+              "pumpMs": 0
+            },
+            {
+              "frame": 16,
+              "intervalMs": 128.12,
+              "recordMs": 1.13,
+              "pumpMs": 0
+            },
+            {
+              "frame": 17,
+              "intervalMs": 136.43,
+              "recordMs": 0.74,
+              "pumpMs": 0
+            },
+            {
+              "frame": 18,
+              "intervalMs": 144.17,
+              "recordMs": 1.08,
+              "pumpMs": 0
+            },
+            {
+              "frame": 20,
+              "intervalMs": 135.85,
+              "recordMs": 1.41,
+              "pumpMs": 0
+            },
+            {
+              "frame": 22,
+              "intervalMs": 180.45,
+              "recordMs": 0.96,
+              "pumpMs": 0
+            },
+            {
+              "frame": 23,
+              "intervalMs": 130.35,
+              "recordMs": 0.93,
+              "pumpMs": 0
+            },
+            {
+              "frame": 25,
+              "intervalMs": 139.32,
+              "recordMs": 1.09,
+              "pumpMs": 0
+            },
+            {
+              "frame": 27,
+              "intervalMs": 181.38,
+              "recordMs": 1.14,
+              "pumpMs": 0
+            }
+          ],
+          "world3dAtExit": {
+            "draws": 0,
+            "shadowSize": 0,
+            "reflectionSize": null
+          },
+          "keysSent": 116,
+          "processPeakResidentBytes": 1310146560
+        }
+      ],
+      "observations": "Automatic supersampling falls back to 1 at frame 151 in all four runs. kitewake then holds about 60 fps with a p95 of 26 to 28 ms; echoes-beneath-ice has a p95 of 42 ms on D3D12 and 132 ms on Vulkan, whose menu frames 7 to 27 each took 128 to 201 ms before the fallback."
+    },
+    "offscreen": {
+      "flags": "--power low --headless --fixed-step --unpaced --frames 600 --tap 120:X:Y --supersample 1|2",
+      "runs": [
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 11.81,
+            "p95": 12.6
+          },
+          "intervalMs": {
+            "p50": 15.99,
+            "p95": 18.03
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 14.99,
+            "p95": 16.36
+          },
+          "intervalMs": {
+            "p50": 19.63,
+            "p95": 21.89
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 13.14,
+            "p95": 14.53
+          },
+          "intervalMs": {
+            "p50": 17.74,
+            "p95": 19.96
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 11.88,
+            "p95": 12.63
+          },
+          "intervalMs": {
+            "p50": 15.96,
+            "p95": 17.94
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 14.92,
+            "p95": 16.3
+          },
+          "intervalMs": {
+            "p50": 19.55,
+            "p95": 21.71
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 13.98,
+            "p95": 14.92
+          },
+          "intervalMs": {
+            "p50": 17.95,
+            "p95": 20.32
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 11.44,
+            "p95": 12.31
+          },
+          "intervalMs": {
+            "p50": 15.57,
+            "p95": 17.66
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 12.79,
+            "p95": 14.02
+          },
+          "intervalMs": {
+            "p50": 17.1,
+            "p95": 19.63
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 17.03,
+            "p95": 18.47
+          },
+          "intervalMs": {
+            "p50": 21.65,
+            "p95": 24.27
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 10.97,
+            "p95": 11.64
+          },
+          "intervalMs": {
+            "p50": 15.08,
+            "p95": 17.05
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 15.72,
+            "p95": 18.13
+          },
+          "intervalMs": {
+            "p50": 21.16,
+            "p95": 23.89
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 14.57,
+            "p95": 16.81
+          },
+          "intervalMs": {
+            "p50": 20.18,
+            "p95": 22.75
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 15.7,
+            "p95": 18.5
+          },
+          "intervalMs": {
+            "p50": 21.15,
+            "p95": 24.34
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 13.04,
+            "p95": 13.88
+          },
+          "intervalMs": {
+            "p50": 17.99,
+            "p95": 19.86
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 15.9,
+            "p95": 18.16
+          },
+          "intervalMs": {
+            "p50": 21.6,
+            "p95": 24.46
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 15.61,
+            "p95": 17.35
+          },
+          "intervalMs": {
+            "p50": 20.77,
+            "p95": 23.26
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 12.78,
+            "p95": 18.97
+          },
+          "intervalMs": {
+            "p50": 18.01,
+            "p95": 21.69
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 14.74,
+            "p95": 22.49
+          },
+          "intervalMs": {
+            "p50": 19.8,
+            "p95": 25.47
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 16.26,
+            "p95": 18.45
+          },
+          "intervalMs": {
+            "p50": 21.28,
+            "p95": 23.5
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "kitewake",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 13.52,
+            "p95": 17.29
+          },
+          "intervalMs": {
+            "p50": 18.95,
+            "p95": 22.85
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            768,
+            768
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 14.64,
+            "p95": 17.54
+          },
+          "intervalMs": {
+            "p50": 20.04,
+            "p95": 23.2
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 16.58,
+            "p95": 16.9
+          },
+          "intervalMs": {
+            "p50": 21.37,
+            "p95": 23.72
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 17.41,
+            "p95": 17.79
+          },
+          "intervalMs": {
+            "p50": 22.07,
+            "p95": 25.23
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 18.47,
+            "p95": 18.83
+          },
+          "intervalMs": {
+            "p50": 23.25,
+            "p95": 25.75
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 1,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 16.51,
+            "p95": 16.85
+          },
+          "intervalMs": {
+            "p50": 21.2,
+            "p95": 23.74
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 20.71,
+            "p95": 21.12
+          },
+          "intervalMs": {
+            "p50": 25.85,
+            "p95": 28.41
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 17.88,
+            "p95": 27.09
+          },
+          "intervalMs": {
+            "p50": 23,
+            "p95": 31.92
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 19.41,
+            "p95": 25.37
+          },
+          "intervalMs": {
+            "p50": 24.58,
+            "p95": 30.5
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 20.63,
+            "p95": 21.22
+          },
+          "intervalMs": {
+            "p50": 25.71,
+            "p95": 29.01
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "vulkan",
+          "supersample": 2,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 17.46,
+            "p95": 19.04
+          },
+          "intervalMs": {
+            "p50": 22.52,
+            "p95": 26.11
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 17.61,
+            "p95": 19.37
+          },
+          "intervalMs": {
+            "p50": 23.72,
+            "p95": 26.66
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 17.44,
+            "p95": 19.19
+          },
+          "intervalMs": {
+            "p50": 23.24,
+            "p95": 25.95
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 16.93,
+            "p95": 18.31
+          },
+          "intervalMs": {
+            "p50": 22.64,
+            "p95": 25.57
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 16.53,
+            "p95": 19.23
+          },
+          "intervalMs": {
+            "p50": 22.93,
+            "p95": 26.13
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 1,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 17.43,
+            "p95": 19.01
+          },
+          "intervalMs": {
+            "p50": 23.37,
+            "p95": 26.05
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "base",
+          "gpuWaitMs": {
+            "p50": 22.19,
+            "p95": 22.73
+          },
+          "intervalMs": {
+            "p50": 28.29,
+            "p95": 30.54
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "noshadow",
+          "gpuWaitMs": {
+            "p50": 18.63,
+            "p95": 19.08
+          },
+          "intervalMs": {
+            "p50": 24.33,
+            "p95": 26.51
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "norefl",
+          "gpuWaitMs": {
+            "p50": 21.17,
+            "p95": 21.67
+          },
+          "intervalMs": {
+            "p50": 27.19,
+            "p95": 30.09
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "noaniso",
+          "gpuWaitMs": {
+            "p50": 22.09,
+            "p95": 22.61
+          },
+          "intervalMs": {
+            "p50": 28.18,
+            "p95": 31
+          },
+          "shadowSize": 4096,
+          "reflectionSize": [
+            1536,
+            1536
+          ]
+        },
+        {
+          "template": "echoes-beneath-ice",
+          "backend": "dx12",
+          "supersample": 2,
+          "variant": "alloff",
+          "gpuWaitMs": {
+            "p50": 17.68,
+            "p95": 18.76
+          },
+          "intervalMs": {
+            "p50": 23.79,
+            "p95": 26.32
+          },
+          "shadowSize": 2048,
+          "reflectionSize": [
+            512,
+            512
+          ]
+        }
+      ],
+      "variants": {
+        "base": "the source baseline",
+        "noshadow": "PC_SHADOW_BOOST 1 (game shadow size, 3x3 taps)",
+        "norefl": "PC_REFLECTION_BOOST 1",
+        "noaniso": "PC_ANISOTROPY 1",
+        "alloff": "all three"
+      },
+      "variantNote": "The variants are local builds of world3d.rs with one constant changed; the source was restored with git checkout and they are not committed. Each row is one run; the integrated GPU varies by about 2 ms between runs, so differences below that are noise.",
+      "observations": [
+        "At supersample 1, the level automatic supersampling falls back to, the variants differ by no more than the run-to-run noise: the GPU needs 12 to 18 ms a frame and the frame interval is 16 to 24 ms.",
+        "At supersample 2 the larger shadow atlas costs about 3 ms (echoes-beneath-ice D3D12 22.2 to 18.6 ms, Vulkan 20.7 to 17.9 ms; kitewake D3D12 15.6 to 12.8 ms, Vulkan 14.0 to 11.4 ms GPU p50); the larger reflection and the anisotropy are within noise.",
+        "At supersample 1 the boosted reflection is no larger than the game asks for (768 on kitewake, 512 on echoes-beneath-ice) because the stage is 960x540."
+      ]
+    },
+    "judgement": "The 5x5 shadow and the larger reflection are not what keeps the integrated GPU below 60 fps in these scenes: after the fallback they cost little, and echoes-beneath-ice misses 60 fps on the integrated GPU with them removed. Before the fallback, at supersample 2, the shadow boost is the larger of the two at about 3 ms."
+  },
+  "glWorld3dExperiment": {
+    "change": "Local only, not committed: the backend != Gl condition of world3d_capable in gpu.rs replaced by true, then a second local build that also prints the adapter values; gpu.rs restored with git checkout.",
+    "result": {
+      "template": "kitewake and echoes-beneath-ice",
+      "world3dSupported": false,
+      "failure": "NotSupportedError: Shared game requires unsupported capabilities: world3d, world3d.skinning, world3d.residentGeometry, w ..."
+    },
+    "adapterValues": {
+      "gl": "VERTEX_STORAGE false; max storage buffers per stage 0, in vertex stage 0, in fragment stage 0",
+      "dx12": "VERTEX_STORAGE true; 262144 per stage",
+      "vulkan": "VERTEX_STORAGE true; 524288 per stage"
+    },
+    "conclusion": "Through wgpu on this ANGLE build the GL adapter offers no storage buffers at all, so World3D stays undeclared on the GL tier even without the backend condition."
+  },
+  "notVerified": [
+    "A person playing or judging the picture; captures were inspected by the agent only",
+    "Sound heard from the speakers",
+    "Gamepads (no gamepad on this machine)",
+    "Other GPUs, drivers and display scales",
+    "last-fogbell and cloudlight-watch in a window"
+  ]
+}

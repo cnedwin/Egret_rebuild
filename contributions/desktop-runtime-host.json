@@ -264,6 +264,10 @@
     {
       "path": "verification/devices/desktop-host-world3d-macos-20261221.json",
       "originRole": "First-party record of World3D on the desktop host on the development Mac: five Wing 3D templates offscreen on Metal, the PC shadow and reflection sizes, the desktop presentation of Wing native games and the 2D regression check; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-world3d-windows-20261221.json",
+      "originRole": "First-party record of World3D on the desktop host on Windows: five Wing 3D templates offscreen on D3D12 and Vulkan against the Metal numbers, window play with keyboard input, the GL tier refusal, minimizing, the integrated GPU cost of the PC shadow, reflection and filtering boosts, and a local GL experiment; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
