@@ -23,8 +23,7 @@
     },
     {
       "path": "GameServer/examples/referee/game.json",
-      "originRole": "First-party Egret Game Server referee implementation. Independently authored with AI assistance. Apache-2.0.",
-      "criticalComment": true
+      "originRole": "First-party Egret Game Server referee example configuration. Authored with AI assistance. Apache-2.0."
     },
     {
       "path": "GameServer/tests/referee-rules.test.mjs",
