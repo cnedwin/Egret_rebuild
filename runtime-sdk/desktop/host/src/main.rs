@@ -18,6 +18,7 @@ mod memory;
 mod mips;
 mod net;
 mod pads;
+mod pipelines;
 mod post;
 mod render2d;
 mod save;
@@ -98,6 +99,10 @@ struct Options {
     /// Development only: certificate authorities in PEM that loopback
     /// origins, and they alone, are checked against.
     test_ca: Option<PathBuf>,
+    /// Build every World3D pipeline on background threads from the start;
+    /// `--warm-pipelines off` builds each on the render thread when a frame
+    /// first needs it.
+    warm_pipelines: bool,
 }
 
 fn usage() -> ! {
@@ -105,7 +110,7 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
-        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
         \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
@@ -121,7 +126,7 @@ fn parse_options() -> Options {
         audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
-        linear_swapchain: None, dialog: true, test_ca: None,
+        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -148,6 +153,7 @@ fn parse_options() -> Options {
             "--v8-flags" => options.v8_flags = Some(value()),
             "--fixed-step" => options.fixed_step = true,
             "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--warm-pipelines" => options.warm_pipelines = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--post-look" => options.post_look = Some(value()),
             "--supersample" => options.supersample = Some(match value().as_str() {
                 "1" => Supersample::Fixed(1),
@@ -357,7 +363,7 @@ impl FrameParts {
     }
 }
 
-/// A window frame that starts this many milliseconds after the one before is
+/// A frame that starts this many milliseconds after the one before is
 /// reported with where the time went; the report keeps the first few.
 const STALL_MS: f64 = 100.0;
 const MAX_STALLS: usize = 16;
@@ -394,6 +400,20 @@ fn open_post(look: Option<post::Look>, gpu: &gpu::Gpu, measure: &mut Measure) ->
             (None, render2d::STAGE_FORMAT)
         }
     }
+}
+
+/// The World3D pipeline library when the GPU draws World3D. With `ahead` its
+/// background threads start building every pipeline at once, while the
+/// script loads.
+fn open_pipelines(gpu: &gpu::Gpu, format: wgpu::TextureFormat, ahead: bool, measure: &mut Measure)
+    -> Option<Arc<pipelines::Library>> {
+    if !gpu.world3d {
+        return None;
+    }
+    let started = Instant::now();
+    let library = pipelines::Library::open(&gpu.device, format, ahead);
+    measure.phases.push(("pipelines", gpu::elapsed_ms(started)));
+    Some(library)
 }
 
 /// `world3d` says the GPU draws World3D; the scene then declares it.
@@ -514,8 +534,8 @@ struct Measure {
     /// The report's `supersampleFallback` value, as JSON, once automatic
     /// supersampling in a window has fallen back to one.
     fallback: Option<String>,
-    /// Window frames that started more than STALL_MS after the one before,
-    /// as JSON objects.
+    /// Frames that started more than STALL_MS after the one before, as JSON
+    /// objects.
     stalls: Vec<String>,
     /// The report's `swapchain` value, as JSON: the window's format and
     /// whether the surface or the present shader encodes sRGB.
@@ -625,9 +645,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"encodeMs\":{}", summary(&measure.encode)));
     fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
     fields.push(format!("\"intervalMs\":{}", summary(&measure.interval)));
-    if !options.headless {
-        fields.push(format!("\"stalls\":[{}]", measure.stalls.join(",")));
-    }
+    fields.push(format!("\"stalls\":[{}]", measure.stalls.join(",")));
     fields.push(format!("\"fixedStep\":{}", options.headless && options.fixed_step));
     if let Some(ms) = measure.virtual_ready_ms {
         fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
@@ -660,6 +678,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             let mut pipelines = renderer.pipeline_ms.clone();
             pipelines.extend(measure.present_pipeline_ms.map(|ms| ("present", ms)));
             fields.push(format!("\"pipelineMs\":{}", timings(&pipelines)));
+            if let Some(world_pipelines) = renderer.pipeline_report() {
+                fields.push(format!("\"worldPipelines\":{world_pipelines}"));
+            }
         }
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
         fields.push(format!("\"audio\":{}", state.audio.describe()));
@@ -834,6 +855,8 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     };
     measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let (mut post, format) = open_post(look, &gpu, &mut measure);
+    let library = open_pipelines(&gpu, format, options.warm_pipelines, &mut measure);
     let started = Instant::now();
     let mut runtime = match load_runtime(&options, density, gpu.world3d) {
         Ok(runtime) => runtime,
@@ -846,11 +869,10 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
     if let Some(path) = options.audio_out.as_deref() {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
-    let (mut post, format) = open_post(look, &gpu, &mut measure);
     let started = Instant::now();
     let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
-    if gpu.world3d {
-        renderer.enable_world();
+    if let Some(library) = library {
+        renderer.enable_world(library);
     }
     // The report's input digest tells a run whose inputs changed from one
     // whose GPU drew the same inputs differently.
@@ -883,6 +905,8 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             measure.pad_reader = Some("script");
         }
         let mut next = Instant::now();
+        // Where the frame before spent its time, for a stall's record.
+        let mut previous: Option<String> = None;
         for index in 0..frames {
             if options.paced {
                 let now = Instant::now();
@@ -891,6 +915,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 }
                 next += interval;
             }
+            let pump_start = Instant::now();
             let virtual_ms = runtime.state.borrow().virtual_ms;
             if let Some(now) = virtual_ms {
                 runtime.state.borrow_mut().virtual_ms = Some(now + 1000.0 / scene_file.frame_rate);
@@ -899,6 +924,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             if let Some(failure) = runtime.state.borrow().failure.clone() {
                 return Err(failure);
             }
+            let pumped = Instant::now();
             for &(at, x, y) in &options.taps {
                 let phase = if index == at { "down" } else if index == at + 2 { "up" } else { continue };
                 let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x * options.scale),
@@ -927,20 +953,33 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
             runtime.state.borrow_mut().audio.advance(1.0 / scene_file.frame_rate);
             let frame_start = Instant::now();
             if let Some(last) = measure.last_frame.replace(frame_start) {
-                measure.interval.push((frame_start - last).as_secs_f64() * 1000.0);
+                let interval = ms(frame_start - last);
+                measure.interval.push(interval);
+                if let (true, Some(previous)) = (interval > STALL_MS && measure.stalls.len() < MAX_STALLS, previous.as_ref()) {
+                    // Timers and asset results run in the pump; the input
+                    // handlers run after it.
+                    measure.stalls.push(format!(
+                        "{{\"frame\":{index},\"intervalMs\":{interval:.2},\"previous\":{previous},\"pumpMs\":{:.2},\"inputMs\":{:.2}}}",
+                        ms(pumped - pump_start), ms(frame_start - pumped)));
+                }
             }
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
+            let encoded = Instant::now();
             if let Some(post) = post.as_mut() {
                 post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale * factor as f64, factor);
             } else if let Some(resolve) = resolve.as_mut() {
                 resolve.encode(&gpu.device, &mut encoder, &stage, factor);
             }
+            let recorded = Instant::now();
             gpu.queue.submit([encoder.finish()]);
             with_renderer(&runtime, |renderer| renderer.finish_frame(true))?;
             let waited = Instant::now();
             let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
             measure.gpu.push(waited.elapsed().as_secs_f64() * 1000.0);
+            previous = Some(format!("{{\"script\":{:.2},\"record\":{:.2},\"post\":{:.2},\"submit\":{:.2},\"gpuWait\":{:.2}}}",
+                measure.capture.last().copied().unwrap_or(0.0), measure.encode.last().copied().unwrap_or(0.0),
+                ms(recorded - encoded), ms(waited - recorded), measure.gpu.last().copied().unwrap_or(0.0)));
             measure.frames += 1;
             if measure.first_frame_ms.is_none() {
                 measure.first_frame_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
@@ -1430,6 +1469,7 @@ impl ApplicationHandler for App {
                 let (post, format) = open_post(self.look, &gpu, &mut self.measure);
                 self.post = post;
                 self.stage_format = format;
+                let library = open_pipelines(&gpu, format, self.options.warm_pipelines, &mut self.measure);
                 // The game's text is drawn at the density the stage will
                 // first have, so the script starts once the window knows its
                 // monitor's scale.
@@ -1452,8 +1492,8 @@ impl ApplicationHandler for App {
                 }
                 let started = Instant::now();
                 let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
-                if gpu.world3d {
-                    renderer.enable_world();
+                if let Some(library) = library {
+                    renderer.enable_world(library);
                 }
                 runtime.state.borrow_mut().renderer = Some(renderer);
                 self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));

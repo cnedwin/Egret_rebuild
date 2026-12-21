@@ -288,6 +288,14 @@
     {
       "path": "verification/devices/desktop-host-network-egs-macos-20261221.json",
       "originRole": "First-party record of the desktop host's TLS layer on the development Mac: the EGS native quiz over TLS against egs serve with a reconnect after a dropped connection, a public fetch through the system's trust, and the unit tests, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/pipelines.rs",
+      "originRole": "First-party desktop host World3D pipeline library: the layouts and render pipelines of World3D and its page mipmaps, built on background threads before play in order of likelihood, shared with the render thread, which waits for or builds one that is missing, and kept beyond the World3D renderer; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-pipelines-macos-20261221.json",
+      "originRole": "First-party record of World3D pipelines built ahead of play on the development Mac: the five Wing 3D templates offscreen on Metal with the library on and off, unpaced and at 60 Hz, the stall left in the templates' start handlers, and the unit tests, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

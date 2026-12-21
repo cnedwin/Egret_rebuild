@@ -11,28 +11,18 @@
 //! per-draw uniform records at dynamic offsets, and group 2 the mesh, the
 //! instance rows, the material pages and their samplers. A frame is planned
 //! first, its records are uploaded once, and then its passes are recorded.
+//! The layouts and pipelines come from the pipeline library, which builds
+//! them ahead of play and keeps them when this renderer is let go.
 use crate::ffi::*;
 use crate::mips::{full_chain, Mips};
+use crate::pipelines::{ColorKey, Key, Library, PostKind, Variant, AO_SIZE, COMPOSE_SIZE, DEPTH_FORMAT, DOWN_SIZE,
+    EXTRA_SIZE, HDR_FORMAT, LDR_FORMAT, LIGHTING_SIZE, MIRROR_FORMAT, PARAMS_SIZE, SHADOW_SIZE, SKY_SIZE};
 use crate::render2d::Page;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
-/// The linear scene a World3D post chain reads, and its bloom pyramid.
-const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Planar reflections and their scene copies, as on iOS.
-const MIRROR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
-/// The display-encoded intermediate FXAA reads, and the occlusion target.
-const LDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const PARAMS_SIZE: u64 = 480;
-const EXTRA_SIZE: u64 = 224;
-const LIGHTING_SIZE: u64 = 352;
-const SHADOW_SIZE: u64 = 448;
-const SKY_SIZE: u64 = 80;
-const DOWN_SIZE: u64 = 32;
-const AO_SIZE: u64 = 96;
-const COMPOSE_SIZE: u64 = 48;
 const MAX_JOINTS: usize = 56;
 const MAX_SAMPLERS: usize = 65;
 /// Trilinear material samplers filter with at least this anisotropy on the
@@ -298,33 +288,6 @@ struct PostTargets {
     pyramid: Vec<Target>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Variant {
-    Base,
-    Water,
-    Thin,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-struct ColorKey {
-    variant: Variant,
-    format: wgpu::TextureFormat,
-    /// 0 opaque, 1 alpha, 2 additive.
-    blend: u8,
-    depth_write: bool,
-    cull: bool,
-    clockwise: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum PostKind {
-    Ao,
-    Down,
-    Up,
-    Compose,
-    Fxaa,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct ResourceKey {
     mesh: u64,
@@ -474,94 +437,22 @@ fn sampler_for(device: &wgpu::Device, code: u32) -> wgpu::Sampler {
     })
 }
 
-fn texture_entry(binding: u32, dimension: wgpu::TextureViewDimension) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding, visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: dimension, multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn depth_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding, visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn sampler_entry(binding: u32, kind: wgpu::SamplerBindingType) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(kind), count: None }
-}
-
-fn uniform_entry(binding: u32, size: u64, dynamic: bool, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding, visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: wgpu::BufferSize::new(size),
-        },
-        count: None,
-    }
-}
-
-fn storage_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding, visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
 fn uniform_at(buffer: &wgpu::Buffer, offset: u32, size: u64) -> wgpu::BindingResource<'_> {
     wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer, offset: offset as u64, size: wgpu::BufferSize::new(size) })
-}
-
-/// Variant lines between `//#if NAME` and `//#endif` stay only in that family.
-fn variant_source(source: &str, variant: Variant) -> String {
-    let defined = match variant {
-        Variant::Base => "",
-        Variant::Water => "WATER",
-        Variant::Thin => "THIN",
-    };
-    let mut out = String::with_capacity(source.len());
-    let mut keep: Vec<bool> = Vec::new();
-    for line in source.lines() {
-        let trimmed = line.trim_start();
-        if let Some(name) = trimmed.strip_prefix("//#if ") {
-            keep.push(name.trim() == defined);
-        } else if trimmed.starts_with("//#endif") {
-            keep.pop();
-        } else if keep.iter().all(|on| *on) {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    out
 }
 
 pub struct World3D {
     device: wgpu::Device,
     queue: wgpu::Queue,
     alignment: u64,
-    modules: HashMap<Variant, wgpu::ShaderModule>,
-    post_module: wgpu::ShaderModule,
+    library: Arc<Library>,
     pass_layout: wgpu::BindGroupLayout,
     draw_layout: wgpu::BindGroupLayout,
     resource_layout: wgpu::BindGroupLayout,
-    world_layout: wgpu::PipelineLayout,
     sky_layout: wgpu::BindGroupLayout,
-    sky_pipeline_layout: wgpu::PipelineLayout,
-    post_layouts: HashMap<PostKind, (wgpu::BindGroupLayout, wgpu::PipelineLayout)>,
-    pipelines: HashMap<ColorKey, wgpu::RenderPipeline>,
-    shadow_pipeline: Option<wgpu::RenderPipeline>,
-    sky_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
-    post_pipelines: HashMap<(PostKind, wgpu::TextureFormat), wgpu::RenderPipeline>,
+    post_layouts: HashMap<PostKind, wgpu::BindGroupLayout>,
+    /// The library's pipelines this renderer has drawn with.
+    pipelines: HashMap<Key, wgpu::RenderPipeline>,
     samplers: HashMap<u32, wgpu::Sampler>,
     compare: wgpu::Sampler,
     linear_clamp: wgpu::Sampler,
@@ -627,75 +518,12 @@ fn palette(decoder: *const EgretWorld3D, draw: usize, mesh: &Mesh, bones: &mut V
 }
 
 impl World3D {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        use wgpu::ShaderStages as Stage;
-        use wgpu::TextureViewDimension as Dim;
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, library: Arc<Library>) -> Self {
         let alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
-        let filtering = wgpu::SamplerBindingType::Filtering;
-        let pass_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world pass"),
-            entries: &[
-                uniform_entry(0, LIGHTING_SIZE, false, Stage::FRAGMENT),
-                uniform_entry(1, SHADOW_SIZE, false, Stage::FRAGMENT),
-                storage_entry(2, Stage::FRAGMENT),
-                storage_entry(3, Stage::VERTEX),
-                depth_entry(4),
-                sampler_entry(5, wgpu::SamplerBindingType::Comparison),
-                texture_entry(6, Dim::D2),
-                texture_entry(7, Dim::Cube),
-                sampler_entry(8, filtering),
-                sampler_entry(9, filtering),
-                texture_entry(10, Dim::D2),
-                depth_entry(11),
-            ],
-        });
-        let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world draw records"),
-            entries: &[uniform_entry(0, PARAMS_SIZE, true, Stage::VERTEX_FRAGMENT),
-                uniform_entry(1, EXTRA_SIZE, true, Stage::VERTEX_FRAGMENT)],
-        });
-        let resource_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world draw resources"),
-            entries: &[
-                storage_entry(0, Stage::VERTEX), storage_entry(1, Stage::VERTEX), storage_entry(2, Stage::VERTEX),
-                texture_entry(3, Dim::D2), texture_entry(4, Dim::D2), texture_entry(5, Dim::D2), texture_entry(6, Dim::D2),
-                texture_entry(7, Dim::D2),
-                sampler_entry(8, filtering), sampler_entry(9, filtering), sampler_entry(10, filtering),
-                sampler_entry(11, filtering), sampler_entry(12, filtering),
-            ],
-        });
-        let world_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("world"), bind_group_layouts: &[Some(&pass_layout), Some(&draw_layout), Some(&resource_layout)],
-            immediate_size: 0,
-        });
-        let sky_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world sky"),
-            entries: &[uniform_entry(0, SKY_SIZE, false, Stage::VERTEX_FRAGMENT), texture_entry(1, Dim::Cube),
-                sampler_entry(2, filtering)],
-        });
-        let sky_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("world sky"), bind_group_layouts: &[Some(&sky_layout)], immediate_size: 0,
-        });
-        let mut post_layouts = HashMap::new();
-        let post_entries: [(PostKind, Vec<wgpu::BindGroupLayoutEntry>); 5] = [
-            (PostKind::Ao, vec![depth_entry(9), uniform_entry(10, AO_SIZE, false, Stage::FRAGMENT)]),
-            (PostKind::Down, vec![texture_entry(3, Dim::D2), sampler_entry(4, filtering),
-                uniform_entry(5, DOWN_SIZE, false, Stage::FRAGMENT)]),
-            (PostKind::Up, vec![texture_entry(3, Dim::D2), sampler_entry(4, filtering)]),
-            (PostKind::Compose, vec![texture_entry(3, Dim::D2), sampler_entry(4, filtering), texture_entry(6, Dim::D2),
-                texture_entry(7, Dim::D2), uniform_entry(8, COMPOSE_SIZE, false, Stage::FRAGMENT)]),
-            (PostKind::Fxaa, vec![texture_entry(3, Dim::D2), sampler_entry(4, filtering)]),
-        ];
-        for (kind, entries) in post_entries {
-            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("world post"), entries: &entries });
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("world post"), bind_group_layouts: &[Some(&layout)], immediate_size: 0,
-            });
-            post_layouts.insert(kind, (layout, pipeline_layout));
-        }
-        let post_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("world post"), source: wgpu::ShaderSource::Wgsl(include_str!("shaders/world_post.wgsl").into()),
-        });
+        let layouts = &library.layouts;
+        let (pass_layout, draw_layout, resource_layout, sky_layout) =
+            (layouts.pass.clone(), layouts.draw.clone(), layouts.resource.clone(), layouts.sky.clone());
+        let post_layouts = layouts.post.clone();
         let clamp = wgpu::AddressMode::ClampToEdge;
         let compare = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("world shadow compare"), address_mode_u: clamp, address_mode_v: clamp, address_mode_w: clamp,
@@ -732,10 +560,9 @@ impl World3D {
             label: Some("world empty environment"), address_mode_u: clamp, address_mode_v: clamp, address_mode_w: clamp,
             ..Default::default()
         });
-        let mut world = Self {
-            device: device.clone(), queue: queue.clone(), alignment, modules: HashMap::new(), post_module, pass_layout,
-            draw_layout, resource_layout, world_layout, sky_layout, sky_pipeline_layout, post_layouts,
-            pipelines: HashMap::new(), shadow_pipeline: None, sky_pipelines: HashMap::new(), post_pipelines: HashMap::new(),
+        Self {
+            device: device.clone(), queue: queue.clone(), alignment, library, pass_layout, draw_layout, resource_layout,
+            sky_layout, post_layouts, pipelines: HashMap::new(),
             samplers: HashMap::new(), compare, linear_clamp, identity, white, empty_shadow, empty_environment,
             empty_environment_sampler,
             arena_lane: Lane::new("world records", wgpu::BufferUsages::UNIFORM),
@@ -746,143 +573,16 @@ impl World3D {
             meshes: HashMap::new(), pending_meshes: None, staged: HashMap::new(), staged_upload: 0,
             instances: HashMap::new(), pending_instances: None, resources: HashMap::new(), serial: 0,
             pending_stats: WorldStats::default(), stats: WorldStats::default(),
-        };
-        // The base surface family compiles up front, like the Metal host's.
-        world.ensure_color(ColorKey { variant: Variant::Base, format: HDR_FORMAT, blend: 0, depth_write: true, cull: true,
-            clockwise: false });
-        world
+        }
     }
 
-    fn module(&mut self, variant: Variant) -> wgpu::ShaderModule {
-        if let Some(module) = self.modules.get(&variant) {
-            return module.clone();
+    /// Take the pipeline of `key` from the library, waiting for it or
+    /// building it there when it is not ready, before a frame records.
+    fn ensure(&mut self, key: Key) {
+        if !self.pipelines.contains_key(&key) {
+            let pipeline = self.library.get(key);
+            self.pipelines.insert(key, pipeline);
         }
-        let source = variant_source(include_str!("shaders/world.wgsl"), variant);
-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("world"), source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
-        self.modules.insert(variant, module.clone());
-        module
-    }
-
-    fn ensure_color(&mut self, key: ColorKey) {
-        if self.pipelines.contains_key(&key) {
-            return;
-        }
-        use wgpu::{BlendComponent, BlendFactor as F, BlendOperation as Op};
-        let component = |src, dst| BlendComponent { src_factor: src, dst_factor: dst, operation: Op::Add };
-        let blend = match key.blend {
-            0 => None,
-            1 => Some(wgpu::BlendState { color: component(F::SrcAlpha, F::OneMinusSrcAlpha), alpha: component(F::One, F::OneMinusSrcAlpha) }),
-            _ => Some(wgpu::BlendState { color: component(F::SrcAlpha, F::One), alpha: component(F::Zero, F::One) }),
-        };
-        let module = self.module(key.variant);
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("world surface"),
-            layout: Some(&self.world_layout),
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("worldVertex"), compilation_options: Default::default(), buffers: &[] },
-            primitive: wgpu::PrimitiveState {
-                front_face: if key.clockwise { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
-                cull_mode: key.cull.then_some(wgpu::Face::Back),
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT, depth_write_enabled: Some(key.depth_write),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module, entry_point: Some("worldFragment"), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format: key.format, blend, write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        self.pipelines.insert(key, pipeline);
-    }
-
-    fn ensure_shadow(&mut self) {
-        if self.shadow_pipeline.is_some() {
-            return;
-        }
-        let module = self.module(Variant::Base);
-        self.shadow_pipeline = Some(self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("world shadow"),
-            layout: Some(&self.world_layout),
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("worldVertex"), compilation_options: Default::default(), buffers: &[] },
-            primitive: wgpu::PrimitiveState::default(),
-            // Float depth takes a small constant offset plus slope scaling;
-            // receivers apply the authored normal and constant biases.
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: wgpu::DepthBiasState { constant: 4, slope_scale: 1.5, clamp: 0.0 },
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module, entry_point: Some("worldShadowFragment"), compilation_options: Default::default(), targets: &[],
-            }),
-            multiview_mask: None,
-            cache: None,
-        }));
-    }
-
-    fn ensure_sky(&mut self, format: wgpu::TextureFormat) {
-        if self.sky_pipelines.contains_key(&format) {
-            return;
-        }
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("world sky"),
-            layout: Some(&self.sky_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &self.post_module, entry_point: Some("worldSkyVertex"), compilation_options: Default::default(), buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: Default::default(), bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &self.post_module, entry_point: Some("worldSkyFragment"), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        self.sky_pipelines.insert(format, pipeline);
-    }
-
-    fn ensure_post(&mut self, kind: PostKind, format: wgpu::TextureFormat) {
-        if self.post_pipelines.contains_key(&(kind, format)) {
-            return;
-        }
-        let fragment = match kind {
-            PostKind::Ao => "worldPostAo",
-            PostKind::Down => "worldPostDown",
-            PostKind::Up => "worldPostUp",
-            PostKind::Compose => "worldPostCompose",
-            PostKind::Fxaa => "worldPostFxaa",
-        };
-        let one = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
-        let blend = (kind == PostKind::Up).then_some(wgpu::BlendState { color: one, alpha: one });
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(fragment),
-            layout: Some(&self.post_layouts[&kind].1),
-            vertex: wgpu::VertexState {
-                module: &self.post_module, entry_point: Some("worldPostVertex"), compilation_options: Default::default(), buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &self.post_module, entry_point: Some(fragment), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        self.post_pipelines.insert((kind, format), pipeline);
     }
 
     fn mesh_for(&mut self, geometry: &Geometry3D, uploaded: &mut u64) -> Result<Rc<Mesh>, String> {
@@ -1012,7 +712,7 @@ impl World3D {
         }
     }
 
-    fn prepare_environment(&mut self, ibl: Option<&Ibl3D>, pages: &HashMap<u32, Page>, mips: &mut Mips,
+    fn prepare_environment(&mut self, ibl: Option<&Ibl3D>, pages: &HashMap<u32, Page>, mips: &Mips,
         encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
         let Some(ibl) = ibl else {
             self.pending_environment_removal = true;
@@ -1121,7 +821,7 @@ impl World3D {
             \"environment\":{},\"reflection\":{},\"post\":{},\"pipelines\":{},\"shadowSize\":{},\"reflectionSize\":{}}}",
             s.draws, s.shadow_draws, s.shadow_tiles, s.sky_draws, s.instanced_draws, s.passes, s.post_passes, s.meshes,
             s.instance_groups, s.uploaded_geometry_bytes, s.uploaded_instance_bytes, self.environment.is_some(),
-            self.reflection.is_some(), self.post.is_some(), self.pipelines.len() + self.sky_pipelines.len() + self.post_pipelines.len(),
+            self.reflection.is_some(), self.post.is_some(), self.pipelines.keys().filter(|key| **key != Key::Shadow).count(),
             self.shadow_depth.as_ref().map_or(0, |t| t.width),
             self.reflection.as_ref().map_or("null".into(), |r| format!("[{},{}]", r.color.width, r.color.height)))
     }
@@ -1149,7 +849,7 @@ impl World3D {
     }
 
     fn post_group(&self, kind: PostKind, entries: &[wgpu::BindGroupEntry]) -> wgpu::BindGroup {
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("world post"), layout: &self.post_layouts[&kind].0, entries })
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("world post"), layout: &self.post_layouts[&kind], entries })
     }
 
     fn post_pass(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: bool, kind: PostKind,
@@ -1165,7 +865,7 @@ impl World3D {
             })],
             depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None,
         });
-        pass.set_pipeline(&self.post_pipelines[&(kind, format)]);
+        pass.set_pipeline(&self.pipelines[&Key::Post(kind, format)]);
         pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -1175,7 +875,7 @@ impl World3D {
     /// opaque boundary when water or thin glass reads the scene), the sky and
     /// the World3D post chain. What the frame makes is kept only when `finish`
     /// reports it accepted.
-    pub fn encode(&mut self, frame: &Frame, mips: &mut Mips, encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+    pub fn encode(&mut self, frame: &Frame, mips: &Mips, encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
         let device = self.device.clone();
         let queue = self.queue.clone();
         let d = frame.decoder as *const EgretWorld3D;
@@ -1816,27 +1516,27 @@ impl World3D {
         // Every pipeline before any pass is recorded.
         let keys: std::collections::HashSet<ColorKey> = plans.iter().flat_map(|plan| plan.draws.iter().map(|step| step.key)).collect();
         for key in keys {
-            self.ensure_color(key);
+            self.ensure(Key::Color(key));
         }
         if !shadow_tiles.is_empty() {
-            self.ensure_shadow();
+            self.ensure(Key::Shadow);
         }
         if sky_mode != 0 {
             for plan in &plans {
-                self.ensure_sky(plan.format);
+                self.ensure(Key::Sky(plan.format));
             }
         }
         if let Some((ao, _, _, ldr, levels)) = &post_records {
             if ao.is_some() {
-                self.ensure_post(PostKind::Ao, LDR_FORMAT);
+                self.ensure(Key::Post(PostKind::Ao, LDR_FORMAT));
             }
             if *levels > 0 {
-                self.ensure_post(PostKind::Down, HDR_FORMAT);
-                self.ensure_post(PostKind::Up, HDR_FORMAT);
+                self.ensure(Key::Post(PostKind::Down, HDR_FORMAT));
+                self.ensure(Key::Post(PostKind::Up, HDR_FORMAT));
             }
-            self.ensure_post(PostKind::Compose, if *ldr { LDR_FORMAT } else { frame.format });
+            self.ensure(Key::Post(PostKind::Compose, if *ldr { LDR_FORMAT } else { frame.format }));
             if *ldr {
-                self.ensure_post(PostKind::Fxaa, frame.format);
+                self.ensure(Key::Post(PostKind::Fxaa, frame.format));
             }
         }
 
@@ -1882,7 +1582,7 @@ impl World3D {
 
         if !shadow_tiles.is_empty() {
             let atlas = self.shadow_depth.as_ref().ok_or_else(|| failure("missing shadow atlas"))?;
-            let pipeline = self.shadow_pipeline.as_ref().ok_or_else(|| failure("missing shadow pipeline"))?;
+            let pipeline = self.pipelines.get(&Key::Shadow).ok_or_else(|| failure("missing shadow pipeline"))?;
             // The atlas is the attachment here, so the pass binds the empty map.
             let group = pass_group(0, 0, None, empty, page0, page0, empty);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1961,7 +1661,7 @@ impl World3D {
                 });
                 let draw_sky = |pass: &mut wgpu::RenderPass<'_>| {
                     if let Some(sky_group) = &sky_group {
-                        pass.set_pipeline(&self.sky_pipelines[&plan.format]);
+                        pass.set_pipeline(&self.pipelines[&Key::Sky(plan.format)]);
                         pass.set_bind_group(0, sky_group, &[]);
                         pass.draw(0..3, 0..1);
                         pass.set_bind_group(0, &group, &[]);
@@ -1975,7 +1675,7 @@ impl World3D {
                         current = None;
                     }
                     if current != Some(step.key) {
-                        pass.set_pipeline(&self.pipelines[&step.key]);
+                        pass.set_pipeline(&self.pipelines[&Key::Color(step.key)]);
                         current = Some(step.key);
                     }
                     pass.set_bind_group(1, &records, &[step.params, step.extra]);

@@ -84,6 +84,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--test-ca <ca.pem>` | 仅供开发：回环源按这个 PEM 文件里的证书机构校验，其他源不受影响。见[网络](#网络)。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
+| `--warm-pipelines on\|off` | 从启动起就在后台线程建好所有 World3D 管线（默认），或在某帧第一次需要时由渲染线程创建。见 [World3D](#world3d)。 |
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
@@ -134,7 +135,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 
 `desktop-scene.json` 里的 `"supersample"` 可以是 `"auto"`（默认）、`1` 或 `2`；`--supersample` 只对本次运行设置它。自动超采样从 2 开始。在窗口中，它先放过 60 帧，跳过启动时的上传和第一次改变窗口大小，再采样 90 帧。如果帧间隔的中位数超过场景帧率或显示器刷新率所允许间隔的 1.2 倍，而脚本和命令录制所花的时间不到该间隔的一半，说明拖慢帧的是 GPU 或呈现：宿主在本次运行余下的时间里退回 1，并在下一帧之前重建舞台；文字沿用开始时的密度。被脚本拖慢的帧保留原来的舞台，因为缩小舞台帮不了它们。离屏运行保持开始时的倍数，所以相同输入仍然得到相同画面。舞台会超过设备最大纹理时，退回 1。运行报告给出 `supersampleMode`、`supersample`、`output`、`textDensity` 和 `stageBytes`（舞台与缩小图像的字节数），在窗口中退回后还给出 `supersampleFallback`；后期链另行报告自己的字节数。在桌面宿主里，共用的帧解码器每帧最多接纳 1 GiB 的渲染目标，而不是手机平台的 64 MiB，因为超采样的舞台及其效果平面都大了四倍；渲染器仍只分配一帧实际用到的平面。按原来的上限，《雾港借火人》在 `--scale 3` 下 5760×3240 的舞台会被拒绝。
 
-另有两个报告字段用于排查画面问题。在窗口中，`stalls` 列出前 16 个比上一帧晚开始 100 毫秒以上的帧，并给出上一帧在脚本、录制、等待窗口图像、提交和呈现上各花了多少毫秒，两帧之间相隔多久，以及其中用在脚本任务上的时间。离屏运行时，`inputDigest` 和 `inputBytes` 按顺序对渲染器收到的每次页上传、页释放和帧数据包做摘要。同一构建的两次运行摘要相同，说明输入相同；如果画面仍然不同，就是 GPU 把相同的输入画得不同。摘要在不同构建之间会变。自动超采样和这两个字段在 Mac 上的检查记录见 [`desktop-host-auto-supersample-macos-20261221.json`](../../verification/devices/desktop-host-auto-supersample-macos-20261221.json)。
+另有两个报告字段用于排查画面问题。在窗口中，`stalls` 列出前 16 个比上一帧晚开始 100 毫秒以上的帧，并给出上一帧在脚本、录制、等待窗口图像、提交和呈现上各花了多少毫秒，两帧之间相隔多久，以及其中用在脚本任务上的时间。离屏运行也列出这些帧，给出上一帧在脚本、解码、后期链、提交和等待 GPU 上各花了多少毫秒，以及间隔中用在定时器和资源回调（`pumpMs`）和输入处理（`inputMs`）上的时间。离屏运行时，`inputDigest` 和 `inputBytes` 按顺序对渲染器收到的每次页上传、页释放和帧数据包做摘要。同一构建的两次运行摘要相同，说明输入相同；如果画面仍然不同，就是 GPU 把相同的输入画得不同。摘要在不同构建之间会变。自动超采样和这两个字段在 Mac 上的检查记录见 [`desktop-host-auto-supersample-macos-20261221.json`](../../verification/devices/desktop-host-auto-supersample-macos-20261221.json)。
 
 在开发用 Mac 上，超采样从 1 改为 2：
 
@@ -205,6 +206,8 @@ Wing 原生游戏看到的页面环境由 `Wing/server/native-ports.mjs` 描述�
 
 2026-12-21 在 Windows 开发机上，用 bc59c44ca 构建的宿主：五个模板在 RTX 5090 Laptop GPU 的 D3D12 和 Vulkan 上离屏运行，没有失败，World3D 绘制数、阴影绘制数、后期 pass、阴影图集和镜面图像尺寸都与 Metal 相同；`echoes-beneath-ice` 在 `--scale 2` 下两个后端的镜面图像都是 2048×2048。同一后端重复运行，像素完全相同。D3D12 与 Vulkan 之间有零散像素差一两级：`echoes-beneath-ice` 有 19.7% 的像素不同，其中只有 8 个相差超过 16 级；`cloudlight-watch` 只有 43 个像素不同；没有缺失或错位。不限速时，`kitewake` 的帧间隔 p50 为 4.8 和 4.1 毫秒，`echoes-beneath-ice` 为 6.2 和 5.8 毫秒。在 1440×810 的窗口中，`kitewake`、`echoes-beneath-ice` 和 `inkfeather-seven` 在两个后端上都能用 WASD、J 和 Shift 玩，每帧 16.6 毫秒，p99 约 17.4 毫秒，阴影边缘干净，湖面、冰面和池塘的倒影清楚。长帧出现在第一帧创建管线时（FXC 下 278 到 657 毫秒）和开始游戏加载场景时。在 Intel 核显上（`--power low`），每个窗口都在第 151 帧退回按输出尺寸绘制舞台。为对比而构建的离屏变体显示，在两倍于输出的舞台上，加倍的阴影图集每帧约多 3 毫秒，放大的镜面图像和各向异性过滤都在噪声范围内，所以 PC 设置不是那块显卡退回的原因。《雾港借火人》最小化四秒期间没有出帧，混音停止，恢复后游戏显示自己的暂停菜单。经 ANGLE 时，3D 游戏在启动时停止，窗口 1.3 秒后关闭，原因只写在标准错误里；上面所说的说明和对话框就是为此加的。记录见 [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json)。下一轮复测中，经 ANGLE 运行 `echoes-beneath-ice` 时窗口始终没有显示：启动约 1.2 秒后弹出带那段说明的对话框，关闭后退出码为 1，加 `--no-dialog` 则不弹框。《雾港借火人》和 `kitewake` 在 D3D12 和 Vulkan 上共跑八次，窗口都只以 1440×810 打开一次，48 次截屏没有失败；但 `kitewake` 在 D3D12 上窗口有约 300 毫秒是白的，直到给出尺寸 326 毫秒后才出第一帧，所以现在窗口要等这一帧画好再显示。记录见 [`desktop-host-start-failure-windows-20261221.json`](../../verification/devices/desktop-host-start-failure-windows-20261221.json)。
 
+宿主在进入游戏之前就建好 World3D 管线。一旦知道舞台格式（在脚本加载之前），宿主就打开管线库 `src/pipelines.rs`。后台线程（硬件线程数的四分之一，一到四个）建好 World3D 一帧可能用到的每条管线，后期链开启时共 83 条：先是主 pass 的受光表面、阴影、mip、后期链和天空，然后是水面、薄玻璃和镜面 pass，最后是镜像绕序和少用的深度写入组合。一帧要用的管线已经建好就直接取用，有线程正在建就等它，还没有线程开始就自己建。管线库比 World3D 渲染器活得久：某一帧不画 3D 世界时渲染器会被释放，但游戏回到 2D 菜单再进入游戏时不必重新编译管线。`--warm-pipelines off` 按原来的方式，在某帧第一次需要时由渲染线程创建；报告的 `worldPipelines` 统计预先建成和现场建成的管线数、等待次数和创建耗时。GL 后端不绘制 World3D，不打开管线库。2026-12-21 在开发用 Mac 上，五个模板离屏运行，不限速和按 60 Hz 各一组，第 120 帧点击开始。打开管线库时，83 条管线全部预先建成，没有一帧需要现场创建或等待；Metal 着色器缓存里已有着色器时，后台线程在管线库打开后 17–22 毫秒内建完；缓存未命中的那次运行在 243 毫秒时建完，共用了 729 毫秒，单条最长 221 毫秒。不用管线库时，渲染线程从缓存建 9 到 17 条，用 6–12 毫秒。缓存为冷时——玩家第一次运行、驱动更新之后，以及在 D3D12 上（DXC 每次运行都要重新编译着色器）——之前的构建录制 `cloudlight-watch`、`echoes-beneath-ice` 和 `last-fogbell` 的第一帧用了 205–260 毫秒，上文进入游戏的第一帧最长 546 毫秒，其中录制占 355 毫秒。截图的 SHA-256 与之前的记录相同，峰值常驻内存在两种模式之间相差 −32 到 +27 MiB，没有一致的方向。点击开始时剩下的是游戏自己的工作：模板在开始按钮的处理函数里搭建关卡，这几次运行中用了 102–229 毫秒，有一次 453 毫秒；`inkfeather-seven` 在下一帧的定时器里还要 140–149 毫秒。V8 的 `--no-lazy-feedback-allocation` 没有让它变短。记录见 [`desktop-host-pipelines-macos-20261221.json`](../../verification/devices/desktop-host-pipelines-macos-20261221.json)。
+
 ## 网络
 
 用 `--network <network-profile.json>` 准备的场景会得到安卓、鸿蒙和 iOS 播放器提供给游戏的 RSDK 播放器网络：游戏从 `@egret/native-player-network` 调用 `createPlayerNetwork`，Egret Game Server 的客户端也经由它连接。配置文件与 iOS 和安卓导出读取的相同：schemaVersion 为 2，列出 1 到 32 个规范的 `https://` 和 `wss://` 源，并且 `webSocketRedirects` 为 `"reject"`。`prepare.mjs` 把它复制进场景。项目的 `nativeCapabilities.required` 列出了 `network` 却没有配置文件时，打包在这一步停止；没有配置文件的场景和以前一样没有网络。
@@ -232,7 +235,7 @@ node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> \
 
 `check-wgpu-project.mjs` 绘制与 iOS Metal 检查相同的 2D 数据包、纹理页和独立探针，第一个超出容差的探针即判失败。`verify.mjs` 在每个后端上运行这项检查，再运行参考场景；加上 `--wing-game` 时还运行一个 Wing 模板：新开局、注入触摸、从触摸写出的存档重新载入、注入按键、脚本手柄，以及一次按节奏运行以测量耗时和内存。同时给出 `--key` 和 `--pad` 时，在游戏里作用相同的按键和手柄操作（例如焦点按钮上的 Enter 和手柄 A 键）必须画出相同的画面。触摸那次运行还会写出游戏的混音：触摸必须让一个声音载入并发声（`soundHeard`）；混音与 GPU 无关，在每个后端上必须逐字节相同（`soundMix`）。它的 `summary.json` 不含本机路径。
 
-运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 和 `--dxc-dir <目录>` 分别指定存放 ANGLE 两个库和 DXC 的目录；Windows 版宿主通过 `--library-dir` 收到它们，汇总记录每个库的大小和 SHA-256。`--dx12-compiler` 和 `--power` 把编译器和 GPU 的选择传给宿主。
+运行报告把启动过程拆成各个步骤（`startupMs`），记录打开设备（`gpuOpenMs`）和创建每条管线（`pipelineMs`）的耗时，统计 World3D 管线是怎么建成的（`worldPipelines`）；在 Windows 上还按显卡列出本进程占用的显存（`videoMemory`），不论是哪个图形接口分配的。`verify.mjs --angle-dir <目录>` 和 `--dxc-dir <目录>` 分别指定存放 ANGLE 两个库和 DXC 的目录；Windows 版宿主通过 `--library-dir` 收到它们，汇总记录每个库的大小和 SHA-256。`--dx12-compiler` 和 `--power` 把编译器和 GPU 的选择传给宿主。
 
 ```sh
 node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desktop-bundler/node_modules/esbuild \
@@ -365,7 +368,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
 - PC 画质档的其余部分：World3D 内部的多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
-- World3D 在 Linux 上运行，`cloudlight-watch` 和 `last-fogbell` 的窗口测试，与浏览器对比（对比页面目前拒绝 World3D 游戏），以及在进入游戏的第一帧之前预先创建 World3D 管线。
+- World3D 在 Linux 上运行，`cloudlight-watch` 和 `last-fogbell` 的窗口测试，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在 Windows 上测量（D3D12 每次运行都要编译着色器），也没有在窗口中测量；模板仍在点击开始的那一帧搭建关卡。
 - Windows 兼容档在显卡只有 Direct3D 11 驱动的机器上的表现，以及 macOS 和 Linux 上启动失败时的对话框；编码 HUD 和保留图层 HUD。
 - 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。

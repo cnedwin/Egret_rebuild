@@ -2,10 +2,12 @@
 //! Mipmaps for World3D pages and the environment cube, where the Metal host
 //! uses its blit encoder. Each level is drawn from the one above with one
 //! bilinear tap at the shared corner of four texels, which for even sizes is
-//! their average; an sRGB view averages in linear light.
-use std::collections::HashMap;
+//! their average; an sRGB view averages in linear light. The pipelines come
+//! from the World3D pipeline library, which builds them before the first page.
+use crate::pipelines::{Key, Library};
+use std::sync::Arc;
 
-const SHADER: &str = r#"
+pub const SHADER: &str = r#"
 struct Varyings {
     @builtin(position) position: vec4<f32>,
     @location(0) at: vec2<f32>,
@@ -35,38 +37,12 @@ fn mipFragment(in: Varyings) -> @location(0) vec4<f32> {
 "#;
 
 pub struct Mips {
-    layout: wgpu::BindGroupLayout,
-    pipeline_layout: wgpu::PipelineLayout,
-    module: wgpu::ShaderModule,
+    library: Arc<Library>,
     sampler: wgpu::Sampler,
-    pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
 }
 
 impl Mips {
-    pub fn new(device: &wgpu::Device) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("mip source"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0, visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2, multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1, visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None,
-                },
-            ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("mips"), bind_group_layouts: &[Some(&layout)], immediate_size: 0,
-        });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("mips"), source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
+    pub fn new(device: &wgpu::Device, library: Arc<Library>) -> Self {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("mips"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -77,32 +53,13 @@ impl Mips {
             mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
-        Self { layout, pipeline_layout, module, sampler, pipelines: HashMap::new() }
-    }
-
-    fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
-        self.pipelines.entry(format).or_insert_with(|| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("mip level"),
-            layout: Some(&self.pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &self.module, entry_point: Some("mipVertex"), compilation_options: Default::default(), buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &self.module, entry_point: Some("mipFragment"), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        })).clone()
+        Self { library, sampler }
     }
 
     /// Record every level below the first of one array layer of `texture`.
     /// The texture needs TEXTURE_BINDING and RENDER_ATTACHMENT.
-    pub fn generate(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, layer: u32) {
-        let pipeline = self.pipeline(device, texture.format());
+    pub fn generate(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, layer: u32) {
+        let pipeline = self.library.get(Key::Mip(texture.format()));
         let level = |mip: u32| texture.create_view(&wgpu::TextureViewDescriptor {
             label: Some("mip level"),
             dimension: Some(wgpu::TextureViewDimension::D2),
@@ -114,7 +71,7 @@ impl Mips {
             let source = level(mip - 1);
             let destination = level(mip);
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("mip source"), layout: &self.layout,
+                label: Some("mip source"), layout: &self.library.layouts.mip,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&source) },
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },

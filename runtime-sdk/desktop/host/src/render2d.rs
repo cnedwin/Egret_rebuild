@@ -5,9 +5,11 @@
 use crate::ffi::*;
 use crate::gpu::elapsed_ms;
 use crate::mips::{full_chain, Mips};
+use crate::pipelines::Library;
 use crate::world3d::{self, World3D};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hasher};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Stage, plane and page format. Blending happens in linear light, exactly
@@ -187,7 +189,10 @@ pub struct Renderer2D {
     /// order, with the bytes it covers. Runs of one build given the same
     /// inputs have the same digest on any GPU.
     digest: Option<(DefaultHasher, u64)>,
-    mips: Mips,
+    /// Mipmaps of World3D pages, once World3D is enabled.
+    mips: Option<Mips>,
+    /// The World3D pipelines, built ahead of play; they outlive the renderer.
+    library: Option<Arc<Library>>,
     /// The World3D renderer and its shared decoder, made with the first
     /// World3D packet or geometry batch.
     world: Option<World3D>,
@@ -356,7 +361,6 @@ impl Renderer2D {
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
-        let mips = Mips::new(&device);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
             page_layout, filter_layout, project_pipeline_layout, project_module,
@@ -374,7 +378,7 @@ impl Renderer2D {
             white_count: 0,
             zero_darks: GrowBuffer::new("zero darks", wgpu::BufferUsages::VERTEX),
             planes: Vec::new(), plane_size: (0, 0), uniform_alignment, stats: FrameStats::default(), pipeline_ms, digest: None, format,
-            mips, world: None, world_decoder: std::ptr::null_mut(), world_supported: false, serial: 0, world_frame: None,
+            mips: None, library: None, world: None, world_decoder: std::ptr::null_mut(), world_supported: false, serial: 0, world_frame: None,
             confirmed_frame: -1, world_status: 0,
         };
         renderer.insert_solid();
@@ -419,9 +423,17 @@ impl Renderer2D {
         self.pages.insert(0, Page { texture, bind, view, bytes: 0, world_color, world_data: Some((data, data_view)), serial: 0 });
     }
 
-    /// Admit World3D packets: the adapter runs storage buffers in vertex shaders.
-    pub fn enable_world(&mut self) {
+    /// Admit World3D packets: the adapter runs storage buffers in vertex
+    /// shaders. The library may already be building their pipelines.
+    pub fn enable_world(&mut self, library: Arc<Library>) {
         self.world_supported = true;
+        self.mips = Some(Mips::new(&self.device, library.clone()));
+        self.library = Some(library);
+    }
+
+    /// How the World3D pipelines were built, as JSON, once World3D is enabled.
+    pub fn pipeline_report(&self) -> Option<String> {
+        self.library.as_ref().map(|library| library.describe())
     }
 
     pub fn world_supported(&self) -> bool { self.world_supported }
@@ -510,14 +522,16 @@ impl Renderer2D {
             self.queue.write_texture(data.as_image_copy(), rgba, layout, size);
             data
         });
-        if levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1) {
+        // World3D pages are admitted only with World3D, which brings mipmaps.
+        let leveled = levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1);
+        if let (true, Some(mips)) = (leveled, self.mips.as_ref()) {
             // The levels are drawn now, before any frame can sample them.
             let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("page levels") });
             if levels > 1 {
-                self.mips.generate(&self.device, &mut encoder, &texture, 0);
+                mips.generate(&self.device, &mut encoder, &texture, 0);
             }
             if let Some(data) = data.as_ref().filter(|data| data.mip_level_count() > 1) {
-                self.mips.generate(&self.device, &mut encoder, data, 0);
+                mips.generate(&self.device, &mut encoder, data, 0);
             }
             self.queue.submit([encoder.finish()]);
         }
@@ -1038,7 +1052,8 @@ impl Renderer2D {
             }
         }
         if self.world.is_none() {
-            self.world = Some(World3D::new(&self.device, &self.queue));
+            let library = self.library.clone().ok_or("World3D was enabled without its pipelines")?;
+            self.world = Some(World3D::new(&self.device, &self.queue, library));
         }
         Ok(())
     }
@@ -1096,8 +1111,9 @@ impl Renderer2D {
             decoder: self.world_decoder, world: &decoded, delta: flags & 1 == 0, streamed: true, retain_hidden: flags & 2 != 0,
             target, format: self.format, width, height, clear, pages: &self.pages,
         };
+        let mips = self.mips.as_ref().ok_or("missing World3D mipmaps")?;
         let world = self.world.as_mut().ok_or("missing World3D renderer")?;
-        world.encode(&frame, &mut self.mips, encoder)?;
+        world.encode(&frame, mips, encoder)?;
         // The world and every HUD effect share this submission: the HUD
         // loads, not clears, what the world drew.
         match unsafe { egret_world3d_get_project_hud(d).as_ref() } {
@@ -1183,6 +1199,9 @@ impl Renderer2D {
 
 impl Drop for Renderer2D {
     fn drop(&mut self) {
+        if let Some(library) = self.library.as_ref() {
+            library.stop();
+        }
         self.world = None;
         if !self.world_decoder.is_null() {
             unsafe { egret_world3d_destroy(self.world_decoder) };
