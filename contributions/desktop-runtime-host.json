@@ -384,6 +384,30 @@
     {
       "path": "verification/releases/desktop-host-v0.1.0-20261221.json",
       "originRole": "First-party record of the first publication of prebuilt desktop hosts, desktop-host-v0.1.0, checked against the files its build jobs staged, and of a Wing PC build on the development Mac that took the macOS host from that release; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-prebuilt-windows-20261221.json",
+      "originRole": "First-party record of a Wing PC build on Windows that took the prebuilt windows-x64 host of desktop-host-v0.1.0 from GitHub without Rust, checked against the release digests, and of the tidelight and kitewake packages running on D3D12, Vulkan and GL; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-pipelines-windows-20261221.json",
+      "originRole": "First-party record of the World3D pipeline library on and off on Windows: the five Wing 3D templates offscreen on D3D12 with FXC and DXC and on Vulkan, and three in a window; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-package-windows-20261221.json",
+      "originRole": "First-party record of the folder a Wing PC build writes on Windows with the prebuilt host, its single notices file with and without a DXC component, and an ANGLE component refused without license files; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-icon-windows-20261221.json",
+      "originRole": "First-party record of the icons and subsystem of Windows executables packaged by Wing: the shell icon, the window's small and big icons at 150 percent display scale, and a start with no console; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-source-digest-windows-20261221.json",
+      "originRole": "First-party record of the desktop host source digest printed by release.mjs source on a Windows checkout, equal to the one the development Mac and desktop-host-v0.1.0 recorded; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-steam-build-windows-20261221.json",
+      "originRole": "First-party record of a Steam build staged on Windows from a Wing PC package with placeholder IDs, its preview and beta variants and the refusals, with no upload and no steamcmd; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
