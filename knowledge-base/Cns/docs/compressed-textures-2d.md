@@ -16,6 +16,7 @@
 import { play } from '@egret/engine/play';
 
 await play({
+  width: 960, height: 540,
   ktx2: {
     transcoderUrl: new URL('vendor/basis/basis_transcoder.js', import.meta.url).href,
     wasmUrl: new URL('vendor/basis/basis_transcoder.wasm', import.meta.url).href
@@ -38,6 +39,8 @@ await play({
 `play` 和 `createBrowserGame` 在解码每张图的那一刻读取自己 Host 列出的 `compressedPageFormats`，按 ASTC 4x4、BC7、ETC2 RGBA8 的顺序取第一个：上下文或设备丢失期间解码的图片是 RGBA8，已经解码的图片保持原格式。其他加载器接受 `Ktx2TextureOptions2D`，即 `{ transcoder, formats }`，转码器是借来的，加载器从不关闭它：kit 的 `decodeBrowserImage(bytes, { ktx2 })` 和 `createBrowserImageTextureProvider({ readBytes, ktx2 })`，以及 `createManifestContentLoader(engine, manifest, options)`，它的 `ManifestContentLoaderOptions` 在字节源选项之外加了 `ktx2`。`formats` 可以是列表，在每张图解码时读取；也可以是函数，在那时调用。自己用 `createSharedWebGL2Host` 或 `createSharedWebGPUHost` 创建 Host 的游戏，传 `() => host.compressedPageFormats ?? []`。形状不对的选项在加载器接收时以 `KTX2_INVALID` 拒绝。
 
 内容构建为 KTX2 图片生成的清单条目是 `image` 条目，导入器为 `egret.ktx2-uastc` 1.0.0，产物格式为 `ktx2-uastc/1`，媒体类型为 `image/ktx2`；图集和序列帧依赖它的方式与依赖 PNG 条目相同。含有这种条目的清单，创建加载器时必须给出 `ktx2` 选项，否则在任何内容加载之前就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。KTX2 条目与 PNG 条目一样检查长度和 SHA-256，并与它们共用两个解码许可和截止时间；`getStatus().ktx2` 统计它们的任务和字节。关闭加载器会取消这些任务，并等待已经开始的转码结束。
+
+内置加载器始终提供这组计数，没有 KTX2 图片时各项均为零。旧版自定义加载器可以省略该字段。要兼容两种实现，可用 `loader.getStatus().ktx2?.current.jobs ?? 0` 读取任务数。
 
 Worker 运行的是引擎以 `blob:` 地址生成的脚本。设置了内容安全策略的页面要允许 `worker-src blob:`，在 `script-src` 和 `connect-src` 中允许转码器的地址，浏览器要求时还要允许 `'wasm-unsafe-eval'`。
 

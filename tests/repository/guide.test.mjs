@@ -466,6 +466,15 @@ const QUERIES = [
   ['kart racing game with rivals', 'genre-driving'],
   ['a detective game with evidence and a verdict', 'genre-deduction'],
   // What a release changed, and the cards its lines send to, asked by name and in words.
+  ['7.3.2', 'changed-in-7-3'],
+  ['what changed in 7.3.2', 'changed-in-7-3'],
+  ['7.3.2 新增了哪些 API', 'changed-in-7-3'],
+  ['KTX2 清单', 'ktx2-loaders'],
+  ['ManifestContentLoader.getStatus', 'ktx2-loaders'],
+  ['压缩纹理', 'ktx2-pictures'],
+  ['@egret/engine/web/ktx2', 'compressed-pages'],
+  ['inspectKtx2Image2D', 'compressed-pages'],
+  ['SharedPage2D.compressedSource', 'compressed-pages'],
   ['what changed', 'changed-in-7-3'],
   ['upgrade to 7.3', 'changed-in-7-3'],
   ['new in 7.3', 'changed-in-7-3'],
@@ -589,7 +598,10 @@ test('GD11 llms.txt routes new 2D and 3D work, existing games and errors before 
     'action-body-feedback',
     'choose-entry',
     'read-engine-errors',
-    'geometry-budget-2d'
+    'geometry-budget-2d',
+    'ktx2-pictures',
+    'ktx2-loaders',
+    'compressed-pages'
   ]) {
     const card = cards.find(item => item.id === id);
     assert.ok(card, id);
