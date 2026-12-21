@@ -73,6 +73,8 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
+下列套件适用于引擎 7.3.2。Wing 1.5.1 内置的引擎 7.3.1 请配套使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+
 **下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-android-1.2.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-ios-1.2.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-harmonyos-1.2.0.zip)
 
 已有游戏可以通过[可移植游戏入口](knowledge-base/Cns/docs/native-portable-project.md)复用玩法逻辑和资源。请对照[渲染能力与设备实测记录](knowledge-base/Cns/docs/rsdk-native-full-runtime.md)核对用到的效果，按目标平台适配依赖浏览器的接口。

@@ -73,6 +73,8 @@ The browser can export a project ZIP without signing credentials. Wing Desktop c
 
 Start with the **Wind Pennant** example in the [build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md). Each kit includes the game and platform source. Use the target toolchain and your signing credentials to build an [Android APK or AAB](knowledge-base/en/docs/android-project-player.md), an [iOS app](runtime-sdk/ios/README.md) or a [HarmonyOS HAP](runtime-sdk/harmonyos/README.md).
 
+Use the kits below with Engine 7.3.2. For Engine 7.3.1 bundled with Wing 1.5.1, use [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1).
+
 **Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-android-1.2.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-ios-1.2.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-harmonyos-1.2.0.zip)
 
 For an existing game, move shared rules and assets into a [portable game entry](knowledge-base/en/docs/native-portable-project.md). Check [rendering support and device results](knowledge-base/en/docs/rsdk-native-full-runtime.md) for the effects you use, and adapt browser-specific APIs to the target host.
