@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "The folder a Wing PC build writes on Windows with the prebuilt host and the new notices layout: one notices file under licenses/, the host's notices first and each Windows component with its license texts after them; and a component given without license files.",
+  "command": "node Wing/bin/egret-wing.mjs mobile build pc Wing/games/tidelight --format folder --out <new folder>, with EGRET_DESKTOP_DXC_DIR or EGRET_DESKTOP_ANGLE_DIR for the components.",
+  "layout": {
+    "top": [
+      "Tidelight/",
+      "wing-build.json"
+    ],
+    "package": [
+      "Tidelight.exe",
+      "egret-package.json",
+      "licenses/egret-desktop-third-party.txt",
+      "scene/ (114 files)"
+    ],
+    "withDxc": [
+      "Tidelight.exe",
+      "dxcompiler.dll",
+      "dxil.dll",
+      "egret-package.json",
+      "licenses/egret-desktop-third-party.txt",
+      "scene/ (114 files)"
+    ]
+  },
+  "plain": {
+    "mode": "2d",
+    "logical": [
+      450,
+      800
+    ],
+    "executable": "Tidelight.exe",
+    "hostSource": "release",
+    "hostRelease": {
+      "version": "0.1.0",
+      "target": "windows-x64",
+      "tag": "desktop-host-v0.1.0",
+      "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+      "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+    },
+    "hostReleaseSkipped": null,
+    "packageHost": {
+      "bytes": 55696384,
+      "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+    },
+    "executableFile": {
+      "bytes": 55945728,
+      "sha256": "8e52e014cb5844d79e01a18569f67762b3745ee80b0aa59fa14a678c875811c6",
+      "subsystem": "windows"
+    },
+    "icon": {
+      "edge": 512,
+      "sha256": "9b67522cd473c449eab7b8569ded46c933b7b2bfbb0a54d5a82a5684ef982859",
+      "executable": [
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+        64,
+        256
+      ]
+    },
+    "scene": {
+      "files": 114,
+      "bytes": 10049647,
+      "sha256": "d4fbff5c75431a9d42233e7ac748c64156008313bb01e3b6cfcb0777e9b2b3b7"
+    },
+    "components": [],
+    "notices": {
+      "file": "licenses/egret-desktop-third-party.txt",
+      "complete": true,
+      "status": "complete"
+    },
+    "signature": "unsigned",
+    "noticesBytes": 796730,
+    "noticesSha256": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8",
+    "noticesAsReleased": "The notices file is byte for byte the egret-desktop-third-party-windows-x64.txt of the release."
+  },
+  "withDxc": {
+    "mode": "2d",
+    "logical": [
+      450,
+      800
+    ],
+    "executable": "Tidelight.exe",
+    "hostSource": "release",
+    "hostRelease": {
+      "version": "0.1.0",
+      "target": "windows-x64",
+      "tag": "desktop-host-v0.1.0",
+      "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+      "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+    },
+    "hostReleaseSkipped": null,
+    "packageHost": {
+      "bytes": 55696384,
+      "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+    },
+    "executableFile": {
+      "bytes": 55945728,
+      "sha256": "8e52e014cb5844d79e01a18569f67762b3745ee80b0aa59fa14a678c875811c6",
+      "subsystem": "windows"
+    },
+    "icon": {
+      "edge": 512,
+      "sha256": "9b67522cd473c449eab7b8569ded46c933b7b2bfbb0a54d5a82a5684ef982859",
+      "executable": [
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+        64,
+        256
+      ]
+    },
+    "scene": {
+      "files": 114,
+      "bytes": 10049647,
+      "sha256": "d4fbff5c75431a9d42233e7ac748c64156008313bb01e3b6cfcb0777e9b2b3b7"
+    },
+    "components": [
+      {
+        "name": "dxc",
+        "files": [
+          {
+            "name": "dxcompiler.dll",
+            "bytes": 22462304,
+            "sha256": "518cca724267f5d89e1ab5610b70cdcb29311ed65bb9f20ce956f451e7245238"
+          },
+          {
+            "name": "dxil.dll",
+            "bytes": 2070824,
+            "sha256": "5f85c590a2580c261c8969d1667b8ffeb9bd4bb4e983e067ec880ae4e7039b85"
+          }
+        ],
+        "licenses": [
+          "LICENCE-MIT.txt",
+          "LICENSE-LLVM.txt",
+          "LICENSE-MS.txt"
+        ]
+      }
+    ],
+    "notices": {
+      "file": "licenses/egret-desktop-third-party.txt",
+      "complete": true,
+      "status": "complete"
+    },
+    "signature": "unsigned",
+    "componentFolder": "dxcompiler.dll and dxil.dll from bin/x64 of the DirectXShaderCompiler v1.10.2611 release archive, with its LICENCE-MIT.txt, LICENSE-LLVM.txt and LICENSE-MS.txt",
+    "noticesBytes": 813188,
+    "noticesSha256": "d03739008378e2bdb078e99e8f7201311e0dd6828ae667b7685fec5d55e360cd",
+    "noticesLines": 15572,
+    "noticesLayout": "The first 796,730 bytes are the release notices unchanged; a section \"Libraries shipped beside the host\" follows, naming dxc, its files and its three license files, and then each text under \"--- dxc: <file> ---\". No other license file is written into the package.",
+    "run": {
+      "mode": "headless",
+      "backend": "Dx12",
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "host"
+      },
+      "frames": 120,
+      "failure": null,
+      "firstFrameMs": 1004.6,
+      "output": [
+        450,
+        800
+      ],
+      "stage": [
+        900,
+        1600
+      ],
+      "supersample": 2,
+      "taps": {
+        "sent": 0,
+        "accepted": 0
+      },
+      "intervalMs": {
+        "p50": 16.54,
+        "p99": 17.16,
+        "max": 183.5,
+        "maxAt": 1
+      },
+      "worldPipelines": {
+        "builtAhead": 83,
+        "builtOnDemand": 0,
+        "waits": 0
+      },
+      "processPeakResidentMiB": 388,
+      "note": "The packaged executable, --headless --backend dx12 --frames 120: DXC was taken from beside the executable."
+    }
+  },
+  "angleWithoutLicenses": {
+    "given": "libEGL.dll and libGLESv2.dll of a Chromium 145 build, in a folder with no license file",
+    "result": "refused",
+    "message": "ANGLE for the GL compatibility tier cannot ship without its license files in its folder",
+    "outputWritten": false
+  },
+  "unverified": [
+    "A package with ANGLE and its license files: no ANGLE build with its license texts was at hand on this machine.",
+    "Which ANGLE and DXC builds a game ships remains open (README, Not yet done)."
+  ]
+}

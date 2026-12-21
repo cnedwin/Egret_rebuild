@@ -1,0 +1,512 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "A Wing PC build on Windows that takes the prebuilt windows-x64 host of desktop-host-v0.1.0 from GitHub, with no EGRET_DESKTOP_HOST and no Rust toolchain reachable, and the packages it writes for tidelight and kitewake run on the RTX 5090 Laptop GPU.",
+  "release": {
+    "tag": "desktop-host-v0.1.0",
+    "version": "0.1.0",
+    "target": "windows-x64",
+    "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495",
+    "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+    "host": {
+      "bytes": 55696384,
+      "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+    },
+    "notices": {
+      "bytes": 796730,
+      "sha256": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8"
+    }
+  },
+  "setup": [
+    "A new, empty Wing home folder (EGRET_WING_HOME) and EGRET_RSDK_ESBUILD naming esbuild 0.28.2; EGRET_DESKTOP_HOST unset.",
+    "cargo and rustc were on neither PATH nor the user profile Wing also searches: the profile folder was pointed at an empty folder for the builds, so a build that fell back to Cargo would have failed.",
+    "The kit is this repository at the baseline; release.mjs source gives the digest the release names, 13c308b7…, over 107 files.",
+    "Command: node Wing/bin/egret-wing.mjs mobile build pc Wing/games/<game> --format folder --out <new folder>."
+  ],
+  "download": {
+    "kept": [
+      "egret-desktop.exe",
+      "egret-desktop-third-party.txt",
+      "host.json"
+    ],
+    "keptRecord": {
+      "version": "0.1.0",
+      "target": "windows-x64",
+      "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+      "tag": "desktop-host-v0.1.0",
+      "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495",
+      "files": [
+        {
+          "role": "host",
+          "name": "egret-desktop-windows-x64.exe",
+          "kept": "egret-desktop.exe",
+          "bytes": 55696384,
+          "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+        },
+        {
+          "role": "notices",
+          "name": "egret-desktop-third-party-windows-x64.txt",
+          "kept": "egret-desktop-third-party.txt",
+          "bytes": 796730,
+          "sha256": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8"
+        }
+      ],
+      "verified": true
+    },
+    "sha256OfKeptFiles": {
+      "host": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3",
+      "notices": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8"
+    },
+    "githubAssetDigests": {
+      "egret-desktop-windows-x64.exe": "sha256:53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3",
+      "egret-desktop-third-party-windows-x64.txt": "sha256:d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8",
+      "desktop-host.json": "sha256:b9584c7a9728b6b5be7680a2a3cd3932149e879cdfbec62a06ceccdd6bc51bca"
+    },
+    "matches": "Each kept file has the size and SHA-256 that desktop-host.json records and that GitHub gives for its asset."
+  },
+  "builds": [
+    {
+      "game": "tidelight",
+      "mode": "2d",
+      "logical": [
+        450,
+        800
+      ],
+      "executable": "Tidelight.exe",
+      "hostSource": "release",
+      "hostRelease": {
+        "version": "0.1.0",
+        "target": "windows-x64",
+        "tag": "desktop-host-v0.1.0",
+        "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+        "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+      },
+      "hostReleaseSkipped": null,
+      "packageHost": {
+        "bytes": 55696384,
+        "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+      },
+      "executableFile": {
+        "bytes": 55945728,
+        "sha256": "8e52e014cb5844d79e01a18569f67762b3745ee80b0aa59fa14a678c875811c6",
+        "subsystem": "windows"
+      },
+      "icon": {
+        "edge": 512,
+        "sha256": "9b67522cd473c449eab7b8569ded46c933b7b2bfbb0a54d5a82a5684ef982859",
+        "executable": [
+          16,
+          20,
+          24,
+          32,
+          40,
+          48,
+          64,
+          256
+        ]
+      },
+      "scene": {
+        "files": 114,
+        "bytes": 10049647,
+        "sha256": "d4fbff5c75431a9d42233e7ac748c64156008313bb01e3b6cfcb0777e9b2b3b7"
+      },
+      "components": [],
+      "notices": {
+        "file": "licenses/egret-desktop-third-party.txt",
+        "complete": true,
+        "status": "complete"
+      },
+      "signature": "unsigned",
+      "order": 1,
+      "wallSeconds": 14.6,
+      "note": "Started with an empty Wing home: the host was downloaded, checked and kept."
+    },
+    {
+      "game": "kitewake",
+      "mode": "3d",
+      "logical": [
+        960,
+        540
+      ],
+      "executable": "Kitewake.exe",
+      "hostSource": "release",
+      "hostRelease": {
+        "version": "0.1.0",
+        "target": "windows-x64",
+        "tag": "desktop-host-v0.1.0",
+        "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+        "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+      },
+      "hostReleaseSkipped": null,
+      "packageHost": {
+        "bytes": 55696384,
+        "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+      },
+      "executableFile": {
+        "bytes": 55849984,
+        "sha256": "331c81df13645ce9511d88f18cbd885d0dd6798430b7da80fc09d50590cfc516",
+        "subsystem": "windows"
+      },
+      "icon": {
+        "edge": 192,
+        "sha256": "fb63a48ca8a29ddeb652a98c1e3e80ff40a19106aa53487bd3903e4fd3cb2ba7",
+        "executable": [
+          16,
+          20,
+          24,
+          32,
+          40,
+          48,
+          64,
+          256
+        ]
+      },
+      "scene": {
+        "files": 76,
+        "bytes": 14178669,
+        "sha256": "536bfd4cddcb59451c8e704a8eb4348c4ed1c8f713ce3993d0fac37238667e6c"
+      },
+      "components": [],
+      "notices": {
+        "file": "licenses/egret-desktop-third-party.txt",
+        "complete": true,
+        "status": "complete"
+      },
+      "signature": "unsigned",
+      "order": 2,
+      "wallSeconds": 6.2,
+      "note": "The kept host was used; nothing new was written under desktop-hosts."
+    },
+    {
+      "game": "tidelight",
+      "order": 3,
+      "offline": true,
+      "hostSource": "release",
+      "hostReleaseSkipped": null,
+      "executableFile": {
+        "bytes": 55945728,
+        "sha256": "8e52e014cb5844d79e01a18569f67762b3745ee80b0aa59fa14a678c875811c6",
+        "subsystem": "windows"
+      },
+      "note": "With EGRET_WING_ENGINE_OFFLINE=1 the kept host was used, and the packaged executable is byte for byte the one of the first build."
+    }
+  ],
+  "runs": {
+    "headless": "The packaged executable, --headless --backend <b> --frames 240 --tap 120:225:633 --save-dir <scratch>; not fixed-step, so frames are not compared between back ends.",
+    "results": [
+      {
+        "game": "tidelight",
+        "mode": "headless",
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "dx12Compiler": "fxc",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 240,
+        "failure": null,
+        "firstFrameMs": 1450.6,
+        "output": [
+          450,
+          800
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "supersample": 2,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 21.68,
+          "max": 187.3,
+          "maxAt": 1
+        },
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 426,
+        "screenshotSha256": "0998838d9f9a8065d158a125b9a29a50d4e0588d3a68a0fc19131456dcd25c72"
+      },
+      {
+        "game": "tidelight",
+        "mode": "headless",
+        "backend": "Vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 240,
+        "failure": null,
+        "firstFrameMs": 1088.2,
+        "output": [
+          450,
+          800
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "supersample": 2,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "intervalMs": {
+          "p50": 16.6,
+          "p99": 23.59,
+          "max": 168.2,
+          "maxAt": 1
+        },
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 338,
+        "screenshotSha256": "8c888cb40f835924e6b03edb4272fcecdc35b8b4a74f57b36d95fafc39615042"
+      },
+      {
+        "game": "tidelight",
+        "mode": "headless",
+        "backend": "Gl",
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "libraries": {
+          "libEGL.dll": "library-dir",
+          "libGLESv2.dll": "library-dir",
+          "dxcompiler.dll": null
+        },
+        "frames": 240,
+        "failure": null,
+        "firstFrameMs": 1000.2,
+        "output": [
+          450,
+          800
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "supersample": 2,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "intervalMs": {
+          "p50": 16.6,
+          "p99": 26.58,
+          "max": 160.6,
+          "maxAt": 1
+        },
+        "worldPipelines": null,
+        "processPeakResidentMiB": 165,
+        "screenshotSha256": "44da37c4af7930488633fb60b6b4b5eeb4bd8f257110f45a2237501536997018",
+        "note": "GL through ANGLE 2.1 from a Chromium 145 build, given with --library-dir."
+      },
+      {
+        "game": "kitewake",
+        "mode": "headless",
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "dx12Compiler": "fxc",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 240,
+        "failure": null,
+        "firstFrameMs": 1642,
+        "output": [
+          960,
+          540
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "taps": {
+          "sent": 2,
+          "accepted": 0
+        },
+        "intervalMs": {
+          "p50": 16.55,
+          "p99": 17.17,
+          "max": 77.7,
+          "maxAt": 0
+        },
+        "worldPipelines": {
+          "builtAhead": 81,
+          "builtOnDemand": 2,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 461,
+        "screenshotSha256": "6a5cb53c9f34d4b5a5c8ae6fdb533bc9aca6a0dddb00ff63bee1f34373ab3b28"
+      },
+      {
+        "game": "kitewake",
+        "mode": "headless",
+        "backend": "Vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 240,
+        "failure": null,
+        "firstFrameMs": 1151.1,
+        "output": [
+          960,
+          540
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "taps": {
+          "sent": 2,
+          "accepted": 0
+        },
+        "intervalMs": {
+          "p50": 16.57,
+          "p99": 17.29,
+          "max": 60,
+          "maxAt": 0
+        },
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 364,
+        "screenshotSha256": "c578b9b47f7a71e13dd977e4f966b66a0b4e837584f8721cb800c90e576d668b"
+      },
+      {
+        "game": "tidelight",
+        "mode": "window",
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "dx12Compiler": "fxc",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 300,
+        "failure": null,
+        "firstFrameMs": 1195,
+        "output": [
+          675,
+          1200
+        ],
+        "stage": [
+          1350,
+          2400
+        ],
+        "supersample": 2,
+        "swapchain": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "taps": {
+          "sent": 0,
+          "accepted": 0
+        },
+        "intervalMs": {
+          "p50": 16.6,
+          "p99": 20.76,
+          "max": 151.6,
+          "maxAt": 1
+        },
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 348,
+        "note": "A window, --frames 300, backend auto."
+      },
+      {
+        "game": "kitewake",
+        "mode": "window",
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "dx12Compiler": "fxc",
+        "libraries": {
+          "libEGL.dll": null,
+          "libGLESv2.dll": null,
+          "dxcompiler.dll": null
+        },
+        "frames": 300,
+        "failure": null,
+        "firstFrameMs": 1403.2,
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "swapchain": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "taps": {
+          "sent": 0,
+          "accepted": 0
+        },
+        "intervalMs": {
+          "p50": 16.59,
+          "p99": 17.35,
+          "max": 101.8,
+          "maxAt": 0
+        },
+        "worldPipelines": {
+          "builtAhead": 81,
+          "builtOnDemand": 2,
+          "waits": 0
+        },
+        "processPeakResidentMiB": 366,
+        "note": "A window, --frames 300, backend auto."
+      }
+    ]
+  },
+  "tests": [
+    "node --test Wing/tests/pc-host.test.mjs: 5 of 5 passed."
+  ],
+  "unverified": [
+    "A machine that never had Rust installed; here the toolchain was installed but kept out of reach.",
+    "A download interrupted half way or a changed asset on GitHub; Wing/tests/pc-host.test.mjs covers them with a local release."
+  ]
+}
