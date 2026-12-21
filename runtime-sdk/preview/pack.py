@@ -11,7 +11,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "1.1.1"
+VERSION = "1.2.0"
+# Mobile kits can target a newer engine than the one bundled with a released Wing.
+ENGINE_VERSION = "7.3.2"
 README = f"""# Egret Runtime SDK build toolkit {VERSION}
 
 [Build and run the shared game](knowledge-base/en/docs/rsdk-developer-preview.md) · [构建并运行共用示例](knowledge-base/Cns/docs/rsdk-developer-preview.md)
@@ -54,9 +56,7 @@ def write_zip(output, target, files, blobs, commit):
     members = [{"path": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
                for name, (_, raw) in sorted(payload.items())]
     content = "".join(f"{item['sha256']}  {item['path']}\n" for item in members).encode("utf-8")
-    # Pin the engine at the selected Git revision without shipping any vendor payload.
-    engine = json.loads(git("cat-file", "blob", f"{commit}:Wing/vendor/studio-engine.json"))["version"]
-    manifest = {"schemaVersion": 1, "version": VERSION, "platform": target, "engineVersion": engine,
+    manifest = {"schemaVersion": 1, "version": VERSION, "platform": target, "engineVersion": ENGINE_VERSION,
                 "sourceCommit": commit, "contentSha256": hashlib.sha256(content).hexdigest(), "files": members}
     payload["kit.json"] = (0o100644, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     filename = f"egret-rsdk-{target}-{VERSION}.zip"

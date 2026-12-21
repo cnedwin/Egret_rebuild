@@ -44,6 +44,12 @@ jobs:
             test "$GITHUB_REF_NAME" = "rsdk-v$version"
             test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
             git merge-base --is-ancestor "$commit" origin/main
+            # Check the engine packaged by RSDK independently of Wing's bundled version.
+            engine=$(python3 -c "import runpy; print(runpy.run_path('runtime-sdk/preview/pack.py')['ENGINE_VERSION'])")
+            [[ "$engine" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            git diff --exit-code --name-only "refs/tags/v$engine" "$commit" -- \
+              packages/{contracts,runtime,engine,project,spine} pnpm-lock.yaml pnpm-workspace.yaml \
+              package.json tsconfig.json tsconfig.base.json tools/build.mjs tools/generate-project-format.mjs
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
           node --test tests/publication/rsdk-release.test.mjs
