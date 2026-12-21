@@ -6,14 +6,18 @@
 // linker wrote moves; the resources the executable already has are carried
 // into that section, apart from icons, which the new icon replaces. These
 // functions run on any system, so a package for Windows can be made anywhere.
+// Staging a build for Steam reads the libraries the executable imports and
+// whether it was signed after packaging.
 
 /** The subsystems a package gives its executable. */
 export const SUBSYSTEMS = Object.freeze({windows: 2, console: 3});
 
 const RT_ICON = 3;
 const RT_GROUP_ICON = 14;
+const IMPORT_DIRECTORY = 1;
 const RESOURCE_DIRECTORY = 2;
 const CERTIFICATE_DIRECTORY = 4;
+const DELAY_IMPORT_DIRECTORY = 13;
 /** Initialized, readable data. */
 const RESOURCE_SECTION = 0x40000040;
 
@@ -75,10 +79,55 @@ export function setSubsystem(bytes, name) {
   bytes.writeUInt16LE(SUBSYSTEMS[name], peLayout(bytes).optional + 68);
 }
 
+/** Whether the executable carries a signature: its certificate table is not empty. */
+export function isSigned(bytes) {
+  return directory(bytes, peLayout(bytes), CERTIFICATE_DIRECTORY) !== null;
+}
+
 /** Refuse a signed executable, whose signature any change would break. */
 export function refuseSigned(bytes) {
-  if (directory(bytes, peLayout(bytes), CERTIFICATE_DIRECTORY))
+  if (isSigned(bytes))
     throw Error('The host is signed, and packaging would break its signature: sign the executable of the package instead');
+}
+
+/**
+ * The libraries the executable imports, as its import directory names them,
+ * then those it loads on first use. Windows must find each of them when the
+ * program starts or first calls into it.
+ */
+export function importsOf(bytes) {
+  const layout = peLayout(bytes), names = [];
+  const fileAt = address => {
+    try {
+      return offsetOf(layout, address);
+    } catch {
+      throw RangeError('address');
+    }
+  };
+  const name = address => {
+    const at = fileAt(address), end = bytes.indexOf(0, at);
+    if (end < 0 || end - at > 260) throw RangeError('name');
+    return bytes.toString('latin1', at, end);
+  };
+  // Each import descriptor is 20 bytes, with the library's name at 12; a delay-load descriptor is 32 bytes, with
+  // the name at 4, given as a relative address when the lowest bit of its attributes is set. A zero entry ends each.
+  const read = (index, size, nameAt, usable) => {
+    const where = directory(bytes, layout, index);
+    if (!where) return;
+    for (let at = fileAt(where.address); ; at += size) {
+      if (at + size > bytes.length) throw RangeError('directory');
+      if (bytes.subarray(at, at + size).every(byte => byte === 0)) return;
+      if (usable(at)) names.push(name(bytes.readUInt32LE(at + nameAt)));
+    }
+  };
+  try {
+    read(IMPORT_DIRECTORY, 20, 12, () => true);
+    read(DELAY_IMPORT_DIRECTORY, 32, 4, at => (bytes.readUInt32LE(at) & 1) === 1);
+    return names;
+  } catch (error) {
+    if (error instanceof RangeError) throw Error('The imports of the executable cannot be read');
+    throw error;
+  }
 }
 
 /**

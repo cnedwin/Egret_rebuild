@@ -125,6 +125,26 @@ Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然
 
 2026-12-21 在开发用 Mac 上，Wing 用本次改动的宿主把 `tidelight` 连同它 512 像素的图标打了包。plutil 认可 `Info.plist`，iconutil 读出了 `AppIcon.icns` 的每个条目，其中 16 和 32 像素的 ARGB 条目与 iconutil 为同样两张图写出的 782 和 3,115 字节逐字节相同；包里的可执行文件在 Metal 上离屏运行了 60 帧。Wing 的十二个模板图标（192 到 512 像素，九个带透明通道、三个不带）都能读取并通过检查。资源段在合成的 32 位和 64 位可执行文件上做了检查，Xcode 的 `llvm-objdump` 也读出了它的文件头、段表和资源目录项。CI 在 Windows 上打包 `tidelight`，并把系统外壳给可执行文件的图标与 32 像素的手绘图标比对。Windows 桌面上的标题栏、任务栏和资源管理器、100% 以外的显示缩放，以及 X11 下的窗口图标，还没有亲眼看过。记录见 [`desktop-host-icon-macos-20261221.json`](../../verification/devices/desktop-host-icon-macos-20261221.json)。
 
+## Steam 构建
+
+`steam.mjs` 把一个游戏的各平台包暂存为一次 Steam 构建：新建一个文件夹，按 Steamworks SDK 的 ContentBuilder 布局，里面有 steamcmd 运行的应用构建脚本。
+
+```sh
+node runtime-sdk/desktop/steam.mjs --app <App ID> --depot <Windows depot ID>=./work/Kite-windows \
+  --depot <macOS depot ID>=./work/Kite-macos --depot <Linux depot ID>=./work/Kite-linux --out ./work/kite-steam
+steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_<App ID>.vdf" +quit
+```
+
+- 每个 `--depot` 给出 Steamworks 里的 depot ID 和 `package.mjs` 打出的包，也可以给 Wing 写出的文件夹，脚本按其中的 `wing-build.json` 找到包。一次构建每个系统最多一个包，而且必须是同一个游戏的同一版本。`content/<depot>/` 放每个包的副本，`scripts/app_build_<app>.vdf` 把每个 depot 的文件夹映射到安装目录的根目录，`output/` 放 steamcmd 的日志、清单和缓存。脚本里的路径分隔符取暂存时所在的系统，Windows 上是 `\`，与 SDK 的示例一致。
+- 包必须自打包以来没有改动（打包后给可执行文件加的签名除外：Windows 上是证书表，macOS 应用包里是 `_CodeSignature`），带有完整的许可声明，并且有标识（它决定存档目录），否则拒绝。符号链接等特殊文件会被拒绝；`.DS_Store` 之类文件管理器留下的文件不复制。
+- `--preview` 生成只让 steamcmd 列出文件、不上传的构建。`--branch <名称>` 让构建在一个 beta 分支上线；Steamworks 只允许在它自己的页面上把构建设到默认分支，所以 `default` 和 `public` 会被拒绝。`--desc` 替换构建说明，默认是名称、版本和各系统。
+- `steam-build.json` 为每个 depot 记录系统、处理器架构、启动选项、文件数、字节数和内容摘要，以及 Steamworks 需要知道的信息：Windows 可执行文件导入的库（需要 Visual C++ 运行库时会列出），Linux 可执行文件需要的最高 glibc 版本和各个库，以及 macOS 应用包是否签过名。命令会把这些作为提示打印出来，连同下面的设置。
+- 在 Steamworks 里，给每个 depot 选好操作系统，并把它加进出售或赠送这个游戏的 Package；不在任何 Package 里的 macOS 或 Linux depot 不会被安装。启动选项：Windows 填 `Kite.exe`；macOS 填 `Kite.app`，Steam 推荐用应用包；Linux 填 `Kite`。Windows 可执行文件导入 Visual C++ 运行库时，要在应用设置里选上 Visual C++ 2015-2022 可再发行组件。macOS 宿主只为 Apple 芯片构建，要在商店页的 macOS 配置要求里写明。
+- Steam 自动云不需要在游戏里写代码就能同步存档：根目录 `WinAppDataRoaming`，子目录 `Egret/<标识>/saves`，模式 `*`，递归，系统 `[Cross-Platform]`；再加两条根目录覆盖，macOS 上改为 `MacAppSupport`，Linux 上改为 `LinuxXdgDataHome`。存档库在这个目录下放着锁文件、日志和每个键一个的子目录，所以必须勾选递归。存档属于系统用户，不属于 Steam 账号：在同一个系统用户下玩的两个 Steam 账号共用存档。
+- `--upload --login <账号>` 在暂存后运行 steamcmd。密码和 Steam Guard 验证码由 steamcmd 在终端里询问，脚本从不接收密码；建议用只有“编辑应用元数据”和“发布应用更改”权限的构建账号。steamcmd 把构建错误写进 `output/` 里的日志，不显示在控制台上。macOS 和 Linux 的 depot 要在 macOS 或 Linux 上暂存和上传，因为在 Windows 上复制会丢失可执行权限。
+
+2026-12-21 在开发用 Mac 上，用占位 ID 暂存了 Wing 为 `tidelight` 写出的文件夹：119 个文件、84.1 MB，跳过了 `.DS_Store`，保留了可执行权限，复制出的游戏在 Metal 上离屏运行了 60 帧。它的可执行文件只有链接器加的临时签名（ad hoc），所以应用包记为未签名。CI 在 Windows 和 Linux 上暂存它打出的包，并打印导入的库和 glibc 版本。目前还没有 App ID，steamcmd 也还没有运行过。记录见 [`desktop-host-steam-build-macos-20261221.json`](../../verification/devices/desktop-host-steam-build-macos-20261221.json)。
+
 ## PC 后期链
 
 后期链默认开启。开启时游戏画到 16 位浮点的舞台（`Rgba16Float`）上，而不是 8 位 sRGB 舞台。混合仍在线性光空间进行，所以一帧与 8 位舞台的结果只差舍入；例外是叠加绘制重叠的地方：那里的光可以超过 1 而不被截断，超出的部分进入光晕。每帧画完后，宿主：
@@ -276,7 +296,7 @@ node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desk
   --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0
 ```
 
-先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。它还运行打包测试，并通过 Wing 打包一个 Wing 模板，见[打包给玩家](#打包给玩家)。
+先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。它还运行打包和 Steam 构建的测试，通过 Wing 打包一个 Wing 模板，并把包暂存为 Steam 构建，见[打包给玩家](#打包给玩家)和 [Steam 构建](#steam-构建)。
 
 ## 与浏览器对比
 
@@ -407,5 +427,5 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- 代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- 代码签名与公证、在一个系统上为另一个系统打包、用 steamcmd 真正上传（需要 Steamworks 给的 App ID），以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
 - `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

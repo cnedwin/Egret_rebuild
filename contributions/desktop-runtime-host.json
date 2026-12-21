@@ -344,6 +344,18 @@
     {
       "path": "verification/devices/desktop-host-icon-macos-20261221.json",
       "originRole": "First-party record of the icons of desktop packages checked on the development Mac: the template icons, the ICO and ICNS files against the system's tools, the resource section of synthetic Windows executables and a Wing package of tidelight, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/steam.mjs",
+      "originRole": "First-party module that stages the packages of a game as a Steam build: depot content, the app build script steamcmd runs, a record of what each depot needs and the Auto-Cloud settings of the saves, with an optional upload through steamcmd that takes no password; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/steam.test.mjs",
+      "originRole": "First-party tests of Steam builds staged from packages with stand-in executables of the three systems, of the packages they refuse and of the arguments given to steamcmd; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-steam-build-macos-20261221.json",
+      "originRole": "First-party record of a Wing package of a template staged as a Steam build on the development Mac, with the tests run and what remains unverified; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

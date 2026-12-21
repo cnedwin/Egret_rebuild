@@ -59,8 +59,8 @@ jobs:
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
-      - name: Test the gamepads the desktop scene gives Play, and what a player's package holds
-        run: node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs
+      - name: Test the gamepads the desktop scene gives Play, what a player's package holds and a Steam build of it
+        run: node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
@@ -169,6 +169,17 @@ jobs:
               })().catch(error => { console.error(error); process.exit(1); });
             " "$RUNNER_TEMP/pc-package"
           fi
+      - name: Stage the package as a Steam build
+        # The app and depot IDs are placeholders, and nothing is uploaded. The
+        # record gives the libraries the executable imports on Windows and the
+        # glibc version and libraries it needs on Linux.
+        run: |
+          node runtime-sdk/desktop/steam.mjs --app 1000 --depot "1001=$RUNNER_TEMP/pc-package" --out "$RUNNER_TEMP/steam-build"
+          node -e "
+            const record = require(require('node:path').join(process.argv[1], 'steam-build.json'));
+            for (const {depot, platform, architectures, launch, files, bytes, imports, visualCppRuntime, glibc, libraries, notes} of record.depots)
+              console.log(JSON.stringify({depot, platform, architectures, launch, files, bytes, imports, visualCppRuntime, glibc, libraries, notes}));
+          " "$RUNNER_TEMP/steam-build"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -181,5 +192,7 @@ jobs:
             ${{ runner.temp }}/pc-package/run.json
             ${{ runner.temp }}/pc-package/run.png
             ${{ runner.temp }}/pc-package/shell-icon.png
+            ${{ runner.temp }}/steam-build/steam-build.json
+            ${{ runner.temp }}/steam-build/scripts/*.vdf
           if-no-files-found: warn
           retention-days: 14

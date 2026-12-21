@@ -49,7 +49,7 @@ To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. U
 
 ## PC packages (prototype)
 
-**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; the published RSDK kits do not include the desktop host yet. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. Steam can upload the folder as it is. The CLI does the same:
+**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; the published RSDK kits do not include the desktop host yet. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, as a build that Steam's steamcmd uploads, and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
 
 ```sh
 egret-wing mobile doctor pc --format folder
