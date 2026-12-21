@@ -6,11 +6,11 @@ RSDK **1.2.0** is a separately versioned SDK and build toolkit, distributed as t
 
 ## What is included in 1.2.0
 
-The three kits use [Engine 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) sources. Check for `"engineVersion": "7.3.2"` in `kit.json`. Its `sourceCommit` identifies the RSDK build commit. Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects on Engine 7.3.1, the default in Wing 1.5.1.
+The three kits use [Engine 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) sources. Check for `"engineVersion": "7.3.2"` in `kit.json`. Its `sourceCommit` identifies the RSDK build commit. Wing 1.6.0 includes Engine 7.3.2. Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects on Engine 7.3.1, the default in Wing 1.5.1.
 
 The shared game entry adapts to keyboard and mouse support and the text density reported by the host. All three kits include `browser-bundle.mjs` to prepare a reference browser page from the same game entry. The engine’s 2D KTX2 entry targets browsers. Check native texture support on each target host.
 
-[Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) ships separately as an unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.5.1 does not include PC export.
+[Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) ships separately as an unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.6.0 can build a local PC package with a full engine checkout.
 
 ### Features carried over from 1.1.0
 

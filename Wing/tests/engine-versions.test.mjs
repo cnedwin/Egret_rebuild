@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.3.1');
+  assert.equal(version, '7.3.2');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -86,6 +86,17 @@ test('the official games, offline previews, exports and types use the same Studi
     const meta = JSON.parse(fs.readFileSync(path.join(wingDir, 'games', id, 'wing.project.json'), 'utf8'));
     assert.equal(meta.engineVersion, version, id);
     assert.equal(meta.engine, 'builtin', id);
+  }
+});
+
+test('both Studio bundles expose the Engine 7.3.2 compressed image API', async () => {
+  for (const base of ['egret2d', 'egret3d']) {
+    const engine = await import(pathToFileURL(path.join(wingDir, 'vendor', base, base + '.mjs')).href);
+    const blocks = new Uint8Array(16).fill(42);
+    const image = engine.createCompressedImageData2D({ width: 4, height: 4, format: 'bc7', blocks });
+    assert.ok(engine.isCompressedImageData2D(image), base);
+    blocks.fill(0);
+    assert.deepEqual(engine.copyCompressedImageData2DBlocks(image), new Uint8Array(16).fill(42), base);
   }
 });
 

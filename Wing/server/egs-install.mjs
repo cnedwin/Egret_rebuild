@@ -13,17 +13,18 @@ const windows = process.platform === 'win32';
 const executable = windows ? 'egs.exe' : 'egs';
 const checkout = fileURLToPath(new URL('../../GameServer/', import.meta.url));
 export const bundledEgs = Object.freeze({
-  version: '0.7.0',
-  integrity: 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ=='
+  version: '0.8.0',
+  integrity: 'sha512-ar4YvvdxKgOn4c2QR1P66cJhVO8dSSt9XrmCWHzinNiAOzvr3HGPsSAKYxc/HfyaQsGDOLCbPOS66iWfwB2JcQ=='
 });
-// An in-app update keeps the original Windows runtime, including Wing 1.5.0's offline host.
+// An in-app update keeps the original Windows runtime, including the offline hosts from Wing 1.5.x.
 const knownIntegrity = new Map([
   [bundledEgs.version, bundledEgs.integrity],
+  ['0.7.0', 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ=='],
   ['0.6.0', 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==']
 ]);
 
 export function compatible(version) {
-  return isRelease(version) && (version.startsWith('0.6.') || version.startsWith('0.7.'));
+  return isRelease(version) && /^0\.[678]\./.test(version);
 }
 
 // Use the same checks for registry metadata, confirmed updates and local installer archives.
@@ -123,7 +124,7 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
     if (!path.isAbsolute(project) || !fs.existsSync(path.join(project, 'game.json')))
       throw new Error('请设置 EGS_PROJECT 指向与 EGS_BIN 匹配的可信工程目录');
     if (!compatible(version))
-      throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x 或 0.7.x 正式版');
+      throw new Error('指定的 EGS ' + version + ' 与此 Wing 不匹配，请使用 0.6.x、0.7.x 或 0.8.x 正式版');
     return { binary: env.EGS_BIN, project, version, source: 'custom' };
   }
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });

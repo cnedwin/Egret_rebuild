@@ -1,16 +1,18 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.3.1 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.3.2 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
-**New in 1.5.1.** The full Windows installer includes EGS 0.7.0 for offline playtests. Wing can also install it from npm. Existing EGS 0.6.x hosts still work. Open **More → Multiplayer service** to try the two-player quiz, then set public endpoints in **Publish and Test** before exporting.
+**New in 1.6.0.** All 12 templates use Engine 7.3.2, the default target for new conversions in the separate Migrate 1.4.0 release. Use RSDK 1.2.0 for native mobile exports. The full Windows installer includes EGS 0.8.0. Open **More → Multiplayer service** to play the two-player quiz offline.
 
 **Try the twelve templates.** Start a fresh copy. In Echoes Beneath Ice, parry the oar and check the copper marks before you strike back. In Kitewake, follow the shore into a turn and watch the ribbons as you release a drift. At the night market, serve the dishes on the marked saucers. The first three orders light up the boat, pagoda and bridge. Your existing projects and saves stay in place.
 
 [Try a gameplay gene](docs/GAMEPLAY-GENES.md) to compare one rule change on a copy, or save a pattern from your game for another project.
 
 [Build mobile games](../knowledge-base/en/docs/wing-mobile-builds.md) from the publish panel or an IDE task. Android, iOS and HarmonyOS use a matching native RSDK kit by default. Select **H5 快速打包** for offline games that require browser APIs. Keep signing material outside the project.
+
+**PC export prototype.** Use **发布与测试 → PC 版** in the desktop app or the CLI to build an unsigned game for the current system. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop`. Mobile kits omit the desktop tools. Steam staging and upload are separate steps.
 
 ## Edit a game directly in Retro
 
@@ -351,15 +353,15 @@ References for the independently implemented exporter include the [Douyin guide]
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
 - **Windows installer.** `npm run build:desktop` uses Rust 1.100.0 to compile the mobile build worker. The x64 installer includes Node.js and the worker for Wing and H5 packaging. Native RSDK builds also require Rust and the target standard libraries. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
-- **Desktop updates.** Moving from 1.0.3? Install 1.5.1 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. A desktop update leaves the installed CLI and Windows build worker unchanged. For the 1.5.1 Git and mobile commands, install 1.5.1 with npm or the full Windows installer. Use the full installer if the Node.js major version changes.
+- **Desktop updates.** Moving from 1.0.3? Install 1.6.0 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. A desktop update leaves the installed CLI and Windows build worker unchanged. For the 1.6.0 Git and mobile commands, install 1.6.0 with npm or the full Windows installer. Use the full installer if the Node.js major version changes.
 
 ---
 
 ## Quick Start
 
-Wing 1.5.1 bundles Egret Engine 7.3.1 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. Native mobile exports require a target RSDK kit matching the project engine exactly. For the bundled engine, check that `engineVersion` in `kit.json` is `7.3.1` and set `EGRET_RSDK_ROOT` to the absolute path of the extracted kit root.
+Wing 1.6.0 bundles Egret Engine 7.3.2 and its declarations for all 12 offline templates. Projects pinned to an engine version keep that selection. Native mobile exports require a target RSDK kit matching the project engine exactly. For the bundled engine, check that `engineVersion` in `kit.json` is `7.3.2` and set `EGRET_RSDK_ROOT` to the absolute path of the extracted kit root.
 
-With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.5.1` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.5.1`. After either installation, run `npx --no-install egret-wing` to start Wing.
+With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.6.0` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.6.0`. After either installation, run `npx --no-install egret-wing` to start Wing.
 
 **3D preview during editing.** The default main 3D view holds its image while paused or behind a dialog. Input recording continues while taking notes. Captures, replays and playtests draw at the game's configured quality. A slow view may also yield briefly while you point to an editor control, edit or save a template. Active game input takes priority. For custom offscreen passes such as water reflections, skip the extra draw while `game.app.view?.paused` is true and keep the simulation running. Existing projects keep their code. Explicit frame callbacks, history, drafts and exported games keep their own rendering policy.
 
@@ -367,7 +369,7 @@ With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.5.1` in a l
 
 Install Git on your computer and configure your commit name and email to use this feature. Use trusted repositories. Git uses their local hooks and your signing configuration. If a file has partially staged edits, resolve them in Git first. From a terminal, use `npx --no-install egret-wing git save --project ./my-game` or `npx --no-install egret-wing git history --project ./my-game`. Substitute the path to your personal game. The command line reads files on disk, so save any editor drafts first.
 
-On Windows x64, download `EgretWing-Setup-1.5.1-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.5.1 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.0)
+On Windows x64, download `EgretWing-Setup-1.6.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.6.0 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
@@ -409,18 +411,18 @@ The desktop shell reports creation and export events to egret.com with a persist
 
 1. In **New**, describe an online game or tick **联机游戏 · EGS**. Clear the checkbox for local pass-and-play. Direct and guided creation remember the choice. Wing prepares the local service alongside creation. Single-player projects do not request an installation.
 2. Open **More → Multiplayer service**. Wing checks the loopback EGS endpoint on port 8787, or the port in `EGS_LOCAL_PORT`. It tests both `/healthz` and a WebSocket handshake at `/v1/socket`. It leaves external rooms running. A health reply identifies protocol 1, not the server release or a player's seat. Use **检查更新** to compare identified hosts with the stable npm release. Confirm a managed update only after play ends.
-3. The full Wing 1.5.1 Windows installer includes EGS 0.7.0. An in-app update keeps the original runtime, so you can still use the 0.6.0 host that came with Wing 1.5.0. To upgrade a host managed by Wing, finish your game, check for updates and confirm the update.
+3. The full Wing 1.6.0 Windows installer includes EGS 0.8.0. An in-app update keeps the original runtime, so you can still use the EGS 0.6.0 or 0.7.0 host that came with Wing 1.5.x. To upgrade a host managed by Wing, finish your game, check for updates and confirm the update.
 
-   If no host is available, Wing downloads a stable `@egret/egs` CLI from npm. It accepts 0.6.x and 0.7.x and falls back to 0.7.0 if the latest stable release is outside those lines. Wing verifies the archive against npm’s SHA-512 digest and also checks the pinned values for 0.6.0 and 0.7.0. It reuses a local CLI build from the same source commit when available. Building from source requires Rust 1.100.0, Cargo, a linker and access to the locked dependencies.
+   If no host is available, Wing downloads a stable `@egret/egs` CLI from npm. It accepts 0.6.x, 0.7.x and 0.8.x and falls back to 0.8.0 if the latest stable release is outside those lines. Wing verifies the archive against npm’s SHA-512 digest and also checks the pinned values for 0.6.0, 0.7.0 and 0.8.0. It reuses a local CLI build from the same source commit when available. Building from source requires Rust 1.100.0, Cargo, a linker and access to the locked dependencies.
 
-   To use your own rules, set `EGS_BIN` and `EGS_PROJECT` to the absolute paths of a trusted binary and its matching project before starting Wing. When building the Windows installer, you can set `WING_EGS_ARCHIVE` to the official `@egret/egs@0.7.0` CLI tarball. The build checks the same pinned digest and compiles the host from that archive.
+   To use your own rules, set `EGS_BIN` and `EGS_PROJECT` to the absolute paths of a trusted binary and its matching project before starting Wing. When building the Windows installer, you can set `WING_EGS_ARCHIVE` to the official `@egret/egs@0.8.0` CLI tarball. The build checks the same pinned digest and compiles the host from that archive.
 
 4. Choose **双人试玩** and open the player and spectator tabs. Player one starts the round. The bundled quiz checks connections and synchronized scoring. Your own game still needs its rules, seat authentication and drawing code. Keep private invitations out of chat and source control. Stop the room from the panel. Closing the panel leaves it running until Wing exits.
 5. In **发布与测试**, follow **设置联机服务**. Older projects can enable EGS in the store information drawer. Set the public HTTPS game origin and lobby URL. Review the default session and socket paths `/v1/session` and `/v1/socket`. Use a same-origin game gateway for browser WebSockets. The release editor checks syntax, not deployment, TLS or platform allowlists. HTML, source and mini-game exports require these settings. Wing stops native RSDK and offline app exports for EGS projects because these targets do not yet carry the connection settings. Keep secrets on the server.
 
 Read `wing.egs.lobbyUrl`, `wing.egs.sessionUrl` and `wing.egs.socketUrl` in the released game. Follow the [client and seat guide](../GameServer/docs/agent-workflow.md) and [lobby example](../GameServer/examples/lobby/README.md). Local authoring has no production connection by default. Publishing the client does not deploy a lobby or a server.
 
-To configure a shared world, use the [EGS 0.7 command line and client APIs](../GameServer/docs/world.md). Wing’s local playtest opens a quiz room. Run world services separately.
+To configure a shared world, use the [EGS command line and client APIs](../GameServer/docs/world.md). Wing’s local playtest opens a quiz room. Run world services separately.
 
 For the ten [EGS agent tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from the full source checkout with `EGS_BIN` and `EGS_WORKSPACE` set to the absolute physical paths of a trusted EGS executable and an existing private workspace. This optional stdio integration is independent of the desktop panel.
 

@@ -126,7 +126,9 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
       version: running.version,
       protocol: running.protocol,
       canPlay: Boolean(running.links),
-      update: Boolean(available && running.version && compareVersions(available.version, running.version) > 0)
+      update: Boolean(
+        compatible(available?.version) && running.version && compareVersions(available.version, running.version) > 0
+      )
     })
   });
   async function check(force = true) {
@@ -175,10 +177,7 @@ export function createEgsService({ root, env = process.env, lookup = latestHost,
       }
     }
     signal.throwIfAborted();
-    if (update) {
-      if (running?.source !== 'managed' || !available || !compatible(available.version) || !status().update)
-        throw new Error('当前服务无法由 Wing 自动升级');
-    }
+    if (update && (running?.source !== 'managed' || !status().update)) throw new Error('当前服务无法由 Wing 自动升级');
     const host = await install({
       root,
       env,

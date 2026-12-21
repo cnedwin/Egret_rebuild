@@ -8,7 +8,7 @@
 
 同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 [连续开局示例](../examples/table-rotation/README.zh-CN.md) · [部署与恢复](../deploy/README.zh-CN.md) · [共享地图](../docs/world.zh-CN.md)
 
-Wing 1.5.1 的托管安装和自定义 EGS_BIN 均仅接受 0.6.x 和 0.7.x。请在独立终端运行 0.8.0 CLI。安装任一渠道的客户端时，需能从公共 npm 获取 `@egret/engine@7.3.1`。
+Wing 1.6.0 的托管安装和自定义 `EGS_BIN` 路径均支持 EGS 0.8.0。使用 Wing 1.5.1 时，请在独立终端运行 0.8.0 CLI。安装任一渠道的客户端时，需能从公共 npm 获取 `@egret/engine@7.3.1`。
 
 请参阅 [0.8.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0)，从同一渠道安装 CLI 和客户端。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
