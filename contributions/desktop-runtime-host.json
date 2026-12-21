@@ -380,6 +380,10 @@
     {
       "path": "verification/devices/desktop-host-release-macos-20261221.json",
       "originRole": "First-party record of a release of the macOS host staged and served locally and taken by a Wing PC build without Cargo on the development Mac; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/releases/desktop-host-v0.1.0-20261221.json",
+      "originRole": "First-party record of the first publication of prebuilt desktop hosts, desktop-host-v0.1.0, checked against the files its build jobs staged, and of a Wing PC build on the development Mac that took the macOS host from that release; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

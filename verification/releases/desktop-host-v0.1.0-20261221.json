@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "scope": "The first publication of prebuilt desktop hosts, desktop-host-v0.1.0, by .github/workflows/desktop-host-release.yml, and a Wing PC build on the development Mac that took the macOS host from the published release.",
+  "release": {
+    "tag": "desktop-host-v0.1.0",
+    "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495",
+    "url": "https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0",
+    "publishedAt": "2026-12-21T05:32:19Z",
+    "prerelease": true,
+    "draft": false,
+    "source": {
+      "digest": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+      "files": 107
+    },
+    "rust": "1.100.0",
+    "assets": [
+      {
+        "name": "SHA256SUMS",
+        "bytes": 684,
+        "digest": "sha256:c7601fe05a3785e267bac9e1f9e421c950ba9a5622440118bba72a297f2d5695"
+      },
+      {
+        "name": "desktop-host.json",
+        "bytes": 2056,
+        "digest": "sha256:b9584c7a9728b6b5be7680a2a3cd3932149e879cdfbec62a06ceccdd6bc51bca"
+      },
+      {
+        "name": "egret-desktop-linux-x64",
+        "bytes": 82978280,
+        "digest": "sha256:249e555a04ee7a8e9354a7ee05c1c900403b5c03cf96c6887314cb82368ef27d"
+      },
+      {
+        "name": "egret-desktop-macos-arm64",
+        "bytes": 69613760,
+        "digest": "sha256:7f69e65507564225529e28aef822aaae57bdc5d0d5dc1c4cb2895173a3461319"
+      },
+      {
+        "name": "egret-desktop-third-party-linux-x64.txt",
+        "bytes": 831878,
+        "digest": "sha256:0b25efdf599db4a3e5a9edade2d4c0c7e07a8aa80aa36db29c51a937c06f6caa"
+      },
+      {
+        "name": "egret-desktop-third-party-macos-arm64.txt",
+        "bytes": 786572,
+        "digest": "sha256:6d316045c987804894f163658b446ec37d40f5659e0dad4ee0a272c6b2ab152e"
+      },
+      {
+        "name": "egret-desktop-third-party-windows-x64.txt",
+        "bytes": 796730,
+        "digest": "sha256:d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8"
+      },
+      {
+        "name": "egret-desktop-windows-x64.exe",
+        "bytes": 55696384,
+        "digest": "sha256:53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+      }
+    ]
+  },
+  "runs": {
+    "pullRequest": {
+      "run": 50733360525,
+      "event": "pull_request",
+      "commit": "809cfb9101b31107879bf83e0e158d3870ed7933",
+      "note": "The merge of 080927fa7e35cd1d055afb54fc91ac0046c6b495 into main that GitHub builds for a pull request; it only builds.",
+      "jobs": {
+        "windows-x64": 156552128429,
+        "macos-arm64": 156552128827,
+        "linux-x64": 156552128873
+      },
+      "conclusion": "success"
+    },
+    "tag": {
+      "run": 50735005903,
+      "event": "push of the annotated tag desktop-host-v0.1.0",
+      "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495",
+      "jobs": {
+        "linux-x64": 156557241260,
+        "macos-arm64": 156557241648,
+        "windows-x64": 156557241708,
+        "publish": 156560067826
+      },
+      "conclusion": "success",
+      "startedAt": "2026-12-21T05:24:45Z",
+      "publishCompletedAt": "2026-12-21T05:32:22Z"
+    }
+  },
+  "targets": [
+    {
+      "target": "linux-x64",
+      "platform": "linux",
+      "arch": "x64",
+      "files": [
+        {
+          "role": "host",
+          "name": "egret-desktop-linux-x64",
+          "bytes": 82978280,
+          "sha256": "249e555a04ee7a8e9354a7ee05c1c900403b5c03cf96c6887314cb82368ef27d"
+        },
+        {
+          "role": "notices",
+          "name": "egret-desktop-third-party-linux-x64.txt",
+          "bytes": 831878,
+          "sha256": "0b25efdf599db4a3e5a9edade2d4c0c7e07a8aa80aa36db29c51a937c06f6caa",
+          "status": "complete"
+        }
+      ],
+      "sameBytesAsPullRequestBuild": true,
+      "libraries": [
+        "libudev.so.1",
+        "libasound.so.2",
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "glibc": "2.35"
+    },
+    {
+      "target": "macos-arm64",
+      "platform": "macos",
+      "arch": "arm64",
+      "files": [
+        {
+          "role": "host",
+          "name": "egret-desktop-macos-arm64",
+          "bytes": 69613760,
+          "sha256": "7f69e65507564225529e28aef822aaae57bdc5d0d5dc1c4cb2895173a3461319"
+        },
+        {
+          "role": "notices",
+          "name": "egret-desktop-third-party-macos-arm64.txt",
+          "bytes": 786572,
+          "sha256": "6d316045c987804894f163658b446ec37d40f5659e0dad4ee0a272c6b2ab152e",
+          "status": "complete"
+        }
+      ],
+      "sameBytesAsPullRequestBuild": true
+    },
+    {
+      "target": "windows-x64",
+      "platform": "windows",
+      "arch": "x64",
+      "files": [
+        {
+          "role": "host",
+          "name": "egret-desktop-windows-x64.exe",
+          "bytes": 55696384,
+          "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+        },
+        {
+          "role": "notices",
+          "name": "egret-desktop-third-party-windows-x64.txt",
+          "bytes": 796730,
+          "sha256": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8",
+          "status": "complete"
+        }
+      ],
+      "sameBytesAsPullRequestBuild": false,
+      "imports": [
+        "KERNEL32.dll",
+        "bcryptprimitives.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "ws2_32.dll",
+        "bcrypt.dll",
+        "ntdll.dll",
+        "crypt32.dll",
+        "oleaut32.dll",
+        "kernel32.dll",
+        "ole32.dll",
+        "combase.dll",
+        "mmdevapi.dll",
+        "user32.dll",
+        "dxgi.dll",
+        "setupapi.dll",
+        "shell32.dll",
+        "gdi32.dll",
+        "winmm.dll",
+        "dbghelp.dll",
+        "api-ms-win-core-winrt-l1-1-0.dll",
+        "api-ms-win-core-winrt-error-l1-1-0.dll",
+        "ADVAPI32.dll",
+        "imm32.dll",
+        "dwmapi.dll",
+        "uxtheme.dll",
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-multibyte-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll"
+      ],
+      "note": "The executable differs from the one the pull request built, 0aa060cd4fc6b4a9a13c3b7c2f07070fb3dac0b07223297206e2e961fdfe5251, while the notices are the same. Executables linked by MSVC carry the time of linking unless /Brepro is given, which is the likely cause; the two executables were not compared.",
+      "visualCppRuntime": [
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll"
+      ]
+    }
+  ],
+  "checks": {
+    "publishJob": "Merged the three staged targets, checked SHA256SUMS with sha256sum --strict, created the release with --verify-tag, --prerelease and --latest=false, and checked that the release holds exactly the merged files, each with the SHA-256 of the file it uploaded.",
+    "againstStagedRecords": "Every asset of the release, as the GitHub API lists it, has the size and SHA-256 that its build job printed when it staged the file (no differences).",
+    "otherWorkflows": "Only desktop-host-release.yml matches tags of the form desktop-host-v*; Wing lists engine versions only from tags of the form v<major>.<minor>.<patch>, and the release is not marked latest."
+  },
+  "wingDownload": {
+    "machine": {
+      "cpu": "Apple M4 Pro",
+      "os": "macOS 27.2.1",
+      "arch": "arm64",
+      "node": "26.7.0",
+      "esbuild": "0.28.2"
+    },
+    "environment": "A cleared environment: HOME, TMPDIR and EGRET_WING_HOME in new temporary folders, PATH /usr/bin:/bin with no Cargo or rustc, the npm registry set to a closed local port, EGRET_WING_ENGINE_RELEASES left at its default of the GitHub API, and no EGRET_DESKTOP_HOST.",
+    "command": "egret-wing mobile build pc Wing/games/tidelight --format folder --out <new folder>, once online and once with EGRET_WING_ENGINE_OFFLINE=1",
+    "online": {
+      "exit": 0,
+      "seconds": 38,
+      "hostSource": "release",
+      "hostRelease": {
+        "version": "0.1.0",
+        "target": "macos-arm64",
+        "tag": "desktop-host-v0.1.0",
+        "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+        "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+      },
+      "hostReleaseSkipped": null
+    },
+    "offline": {
+      "exit": 0,
+      "seconds": 1,
+      "hostSource": "release",
+      "hostRelease": {
+        "version": "0.1.0",
+        "target": "macos-arm64",
+        "tag": "desktop-host-v0.1.0",
+        "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+        "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+      },
+      "hostReleaseSkipped": null
+    },
+    "kept": {
+      "folder": "<Wing home>/desktop-hosts/0.1.0/macos-arm64",
+      "entries": [
+        "egret-desktop",
+        "egret-desktop-third-party.txt",
+        "host.json"
+      ],
+      "otherTargetsKept": [],
+      "record": {
+        "version": "0.1.0",
+        "target": "macos-arm64",
+        "tag": "desktop-host-v0.1.0",
+        "source": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+        "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495",
+        "release": "https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0",
+        "verified": true
+      },
+      "files": [
+        {
+          "role": "host",
+          "name": "egret-desktop-macos-arm64",
+          "kept": "egret-desktop",
+          "bytes": 69613760,
+          "sha256": "7f69e65507564225529e28aef822aaae57bdc5d0d5dc1c4cb2895173a3461319"
+        },
+        {
+          "role": "notices",
+          "name": "egret-desktop-third-party-macos-arm64.txt",
+          "kept": "egret-desktop-third-party.txt",
+          "bytes": 786572,
+          "sha256": "6d316045c987804894f163658b446ec37d40f5659e0dad4ee0a272c6b2ab152e"
+        }
+      ],
+      "hostMode": "755",
+      "extendedAttributes": [
+        "com.apple.provenance"
+      ],
+      "quarantined": false,
+      "signature": "ad hoc and linker-signed, as codesign -dv reports: Format=Mach-O thin (arm64); CodeDirectory v=20400 size=539752 flags=0x20002(adhoc,linker-signed) hashes=16864+0 location=embedded; Signature=adhoc"
+    },
+    "matches": {
+      "keptHostIsReleaseAsset": true,
+      "keptNoticesIsReleaseAsset": true,
+      "packagedHostIsReleaseAsset": true
+    },
+    "package": {
+      "hostSha256": "7f69e65507564225529e28aef822aaae57bdc5d0d5dc1c4cb2895173a3461319",
+      "executableSha256": "7f69e65507564225529e28aef822aaae57bdc5d0d5dc1c4cb2895173a3461319",
+      "notices": "complete",
+      "iconSkipped": null
+    },
+    "run": "The packaged game ran 60 offscreen frames on Metal and exited with status 0; its report gave backend Metal, frames 60 and no failure."
+  },
+  "unverified": [
+    "Wing taking the published host on Windows and Linux; the Windows and Linux hosts of this release have not been run outside CI.",
+    "The hosts are not signed; macOS Gatekeeper on a game downloaded by a player, and Windows SmartScreen, were not exercised.",
+    "A Linux host built in the SDK of the Steam Runtime, and the Steam Runtime container running this one.",
+    "Hosts for x64 Macs and for Windows and Linux on ARM."
+  ]
+}
