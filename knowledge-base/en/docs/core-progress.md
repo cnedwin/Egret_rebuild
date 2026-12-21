@@ -13,7 +13,7 @@ These are stable releases. Preview results and device coverage are listed separa
 | [RSDK 1.1.1](rsdk-developer-preview.md) | Pairs with Engine 7.3.1. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
 | [Egret Game Server (EGS) 0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.md) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client uses Engine 7.3.1. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) | Size a character from its idle pose so a large attack effect does not shrink the body. |
-| [Egret Migrate 1.3.1](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.md) | New conversions target Egret 7.3.1. Each supported DragonBones 5.x set uses Bones 7.1.1 or keeps compatibility playback with a recorded reason. Slot flashes and tints follow the Egret 5 transform, and easing curves play every segment. |
+| [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.md) | New Web conversions target Egret 7.3.2 and include the Basis transcoder only for supported standalone KTX2 images declared in RES. Each supported DragonBones 5.x set uses Bones 7.1.1 or keeps compatibility playback with a recorded reason. |
 
 When selecting target devices, check the limits of the available evidence.
 

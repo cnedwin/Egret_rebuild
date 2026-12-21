@@ -42,11 +42,11 @@ async function checkConversion(dir, bin, esbuild) {
   write('src/Main.ts', 'class Main extends egret.Sprite {}');
   write('resource/default.res.json', { groups: [], resources: [] });
   const old = '/*! Egret engine 7.2.5 */\nexport {};';
-  const current = '/*! Egret engine 7.3.1 */\nthrow new Error("must not run");';
+  const current = '/*! Egret engine 7.3.2 */\n/* KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */\nthrow new Error("must not run");';
   write('egret2d.mjs', old);
   write('node_modules/@egret/2d/package.json', {
     name: '@egret/2d',
-    version: '7.3.1',
+    version: '7.3.2',
     exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
   });
   write('node_modules/@egret/2d/egret2d.mjs', current);
@@ -64,12 +64,12 @@ async function checkConversion(dir, bin, esbuild) {
   const report = convert(out);
   const read = name => JSON.parse(fs.readFileSync(path.join(out, name), 'utf8'));
   assert.deepEqual(read('conversion.json'), report);
-  assert.deepEqual(report.target, { version: '7.3.1', sha256: sha(current) });
+  assert.deepEqual(report.target, { version: '7.3.2', sha256: sha(current) });
   assert.equal(report.receipt.source.toolVersion, MIGRATE_VERSION);
   const history = read('history.json');
-  assert.equal(history.baseline.versions.engineVersion, '7.3.1');
+  assert.equal(history.baseline.versions.engineVersion, '7.3.2');
   assert.equal(history.transactions[0].source.toolVersion, MIGRATE_VERSION);
-  assert.equal(read('web/project.json').versions.engineVersion, '7.3.1');
+  assert.equal(read('web/project.json').versions.engineVersion, '7.3.2');
   const web = path.join(out, 'web');
   assert.equal(fs.readFileSync(path.join(web, 'egret2d.mjs'), 'utf8'), current);
   assert.ok(report.browserFiles.includes('compat/versions.mjs'));
@@ -77,13 +77,32 @@ async function checkConversion(dir, bin, esbuild) {
   const adapter = await import(pathToFileURL(path.join(web, 'legacy-web.mjs')).href);
   assert.equal(typeof adapter.launchLegacyWeb, 'function');
   const host = await import(pathToFileURL(path.join(web, 'compat/host-environment.mjs')).href);
-  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.3.1');
+  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.3.2');
   env.EGRET_MIGRATE_ENGINE = path.join(source, 'egret2d.mjs');
   const pinned = convert(path.join(dir, 'explicit'));
   assert.deepEqual(pinned.target, { version: '7.2.5', sha256: sha(old) });
   assert.ok(!report.bones7 && !report.browserFiles.some(f => f.startsWith('bones7/')));
   // Exercise the bundled importer outside the checkout, with no Wing installation.
   delete env.EGRET_MIGRATE_ENGINE;
+  // Verify the installed inspector, worker and notices without a source checkout next to the consumer.
+  assert.ok(!report.ktx2 && !fs.existsSync(path.join(web, 'basis')));
+  const { encodeKtx2Page } = await import('../../tools/content/ktx2.mjs');
+  const page = await encodeKtx2Page({ width: 4, height: 4, pixels: new Uint8Array(64).fill(255) });
+  write('resource/default.res.json', { groups: [], resources: [{ name: 'tile', type: 'image', url: 'tile.ktx2' }] });
+  fs.writeFileSync(path.join(source, 'resource/tile.ktx2'), page.bytes);
+  const compressed = path.join(dir, 'compressed');
+  const ktx2 = convert(compressed).ktx2;
+  assert.equal(ktx2.images[0].sha256, sha(page.bytes));
+  assert.deepEqual(ktx2.files.map(f => f.path), [
+    'basis/basis_transcoder.js', 'basis/basis_transcoder.wasm', 'basis/LICENSE.txt', 'basis/NOTICE.txt'
+  ]);
+  for (const file of ktx2.files) {
+    const original = path.basename(file.path, '.txt');
+    assert.equal(sha(fs.readFileSync(path.join(root, 'third-party/basis-universal-2.50', original))), file.sha256);
+    assert.equal(sha(fs.readFileSync(path.join(compressed, 'web', file.path))), file.sha256);
+  }
+  assert.ok(!fs.existsSync(path.join(path.dirname(bin), 'basis/basis_encoder.wasm')));
+
   const guardian = path.join(dir, 'guardian');
   const args = [
     '--source',
@@ -170,9 +189,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.3.1');
+    assert.equal(manifest.version, '1.4.0');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.3.1.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.4.0.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -240,7 +259,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       );
       assert.equal(lookup.status, 0, lookup.stderr);
       const { target, entries } = JSON.parse(lookup.stdout);
-      assert.equal(target, '7.3.1');
+      assert.equal(target, '7.3.2');
       assert.deepEqual(entries[0].requires, ['theme', 'textInput']);
       for (const edition of ['README.md', 'README.zh-CN.md']) {
         const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
@@ -248,7 +267,8 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.match(guide, /--typescript/);
         assert.ok(guide.includes('Migrate ' + manifest.version));
         assert.ok(guide.includes('compatibilityOnly'));
-        assert.ok(guide.includes('--engine-version 7.3.1'));
+        assert.ok(guide.includes('KTX2') && guide.includes('Basis Universal 2.50'));
+        assert.ok(guide.includes('--engine-version 7.3.2'));
       }
 
       await checkConversion(fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)), bin, esbuild);
@@ -260,8 +280,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         const instructions = fs.readFileSync(path.join(skillsOut, 'egret-migrate', edition), 'utf8');
         assert.ok(instructions.includes('Migrate ' + manifest.version));
         assert.ok(instructions.includes('original.bones[].playback'));
-        assert.ok(instructions.includes('--engine-version 7.3.1'));
+        assert.ok(instructions.includes('--engine-version 7.3.2'));
         assert.ok(instructions.includes('caBX'));
+        assert.ok(instructions.includes('KTX2') && instructions.includes('Basis Universal 2.50'));
       }
 
       // Refuses overwriting an existing skill directory.

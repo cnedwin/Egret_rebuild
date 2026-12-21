@@ -11,6 +11,7 @@ import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { loadTypeScript } from './semantic-usage.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
+import { basisFiles, inspectLegacyKtx2, ktx2Record } from './ktx2.mjs';
 import { bonesPlayerFiles, bonesResourcePaths, playerVersion } from './bones7.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
@@ -281,7 +282,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
   return { store, layoutAsset, receipt: importResult.receipt, repair: edited.receipt };
 }
 
-export function buildGameModuleSource(sources, entry, theme, network, withBones7 = false) {
+export function buildGameModuleSource(sources, entry, theme, network, withBones7 = false, withKtx2 = false) {
   const registrations = (theme?.customComponents ?? [])
     .map(name => {
       if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(name))
@@ -329,6 +330,9 @@ export function buildGameModuleSource(sources, entry, theme, network, withBones7
     ? 'const skins = Object.freeze(Object.assign(Object.create(null),' + JSON.stringify(aliases) + '));\n'
     : '';
   const bonesImport = withBones7 ? "import {createBonesRig as compileBones7} from './bones7/egret-bones.mjs';\n" : '';
+  const ktx2 = withKtx2
+    ? "ktx2: { transcoderUrl: './basis/basis_transcoder.js', wasmUrl: './basis/basis_transcoder.wasm' }, "
+    : '';
   const prefix = `import * as sdk from './egret2d.mjs';
 import { launchLegacyWeb } from './legacy-web.mjs';
 ${bonesImport}${lobbyImport}${tableImport}const response = await fetch('./project.json');
@@ -345,7 +349,7 @@ if (client.layoutFile) {
 }
 ${socketSetup}${skinBindings}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
   canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId, engineVersion: project.versions.engineVersion,
-  theme, sheets, moviePages, nativeBones: bones !== undefined, ${withBones7 ? 'bones7: {compile: compileBones7, bindings:bones}, ' : ''}particles: particles === true, upgrade,
+  ${ktx2}theme, sheets, moviePages, nativeBones: bones !== undefined, ${withBones7 ? 'bones7: {compile: compileBones7, bindings:bones}, ' : ''}particles: particles === true, upgrade,
   resources: {
     configUrl: manifest,
     ...(admittedConfigs ? { admittedConfigs } : {}),
@@ -396,7 +400,7 @@ function changedInputs(before, after) {
 }
 
 // A version alone does not identify which optional browser ports the builder included.
-function reviewEngine(selection, apiReview, bytes) {
+function reviewEngine(selection, apiReview, bytes, withKtx2) {
   const uses = new Set(apiReview.supportedApisUsed);
   function visit(node) {
     uses.add('eui.' + node.type);
@@ -407,6 +411,7 @@ function reviewEngine(selection, apiReview, bytes) {
   for (const skin of selection.theme?.exmls ?? []) visit(skin.root);
   const needed = new Set([...uses].map(requiredFeature).filter(Boolean));
   if (selection.resources.resources.some(item => item.type === 'font')) needed.add('bitmapfont');
+  if (withKtx2) needed.add('ktx2');
   const required = [...needed].sort();
   const features = engineFeatures(bytes);
   const missing = required.filter(key => !features[key]);
@@ -470,14 +475,25 @@ export async function convertProject(options) {
   });
   if (options.strictApi && apiReview.status === 'review-required')
     refuse('MIGRATE_API_REVIEW', 'Resolve the selected API warnings before strict conversion.', apiReview);
-  const engineReview = reviewEngine(selection, apiReview, engine);
+  const uses = collectAssetUses(selection.resources, new Map(), selection.manifest, selection.sheets);
+  const images = [];
+  for (const use of uses.values()) {
+    const info = inspectLegacyKtx2(read(use.file.sourcePath), use, options.engineVersion);
+    if (info) images.push(info);
+  }
+  const engineReview = reviewEngine(selection, apiReview, engine, images.length > 0);
+  if (engineReview.missing.includes('ktx2'))
+    refuse('MIGRATE_ENGINE_FEATURES', 'KTX2 images need a browser bundle with a transcoder port.', {
+      ...engineReview,
+      suggestedAction: 'Use @egret/2d@7.3.2 or restore the original PNG images.'
+    });
+  const basis = images.length ? basisFiles() : [];
   if (options.strictApi && engineReview.missing.length)
     refuse('MIGRATE_ENGINE_FEATURES', 'The chosen browser bundle lacks required features.', engineReview);
   const sources = selection.sources.map(file => ({ key: file.path, bytes: read(file.path) }));
   const bones = selection.bones ?? [];
   const replaced = new Set(bones.flatMap(b => [b.skeletonPath, b.atlasPath]));
   const resourceTransforms = [];
-  const uses = collectAssetUses(selection.resources);
   function normalizeImage(bytes, key, { imageFile, binaryFile } = {}) {
     return normalizeLegacyPng(bytes, key, {
       imageFile,
@@ -525,6 +541,8 @@ export async function convertProject(options) {
     }
   }
   assets.push(...movie.assets, ...boneAssets);
+  if (basis.length && assets.some(({ key }) => /^basis(?:\/|$)/i.test(key)))
+    refuse('MIGRATE_RES_UNSUPPORTED', 'Reserve the basis directory for the Web transcoder.');
   const assetFiles = assets.map(({ key, bytes, png }, index) => {
     const extension = path.posix.extname(key).toLowerCase();
     const declared = extraAssetMimes[extension] ?? browserBuildTypes[extension]?.split(';')[0];
@@ -581,7 +599,7 @@ export async function convertProject(options) {
     prefixLines,
     namespaceScript,
     wrap
-  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network, playerFiles.length > 0);
+  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network, playerFiles.length > 0, basis.length > 0);
   let bundled;
   let diagnosticOffset = prefixLines;
   try {
@@ -641,6 +659,7 @@ export async function convertProject(options) {
           }
         }
       : {}),
+    ...(basis.length ? { ktx2: ktx2Record(images, basis) } : {}),
     original: selection,
     apiReview,
     engineReview,
@@ -672,6 +691,7 @@ export async function convertProject(options) {
       'game.mjs',
       ...browserModules,
       ...playerFiles.map(file => file.key),
+      ...basis.map(file => file.key),
       'egret2d.mjs',
       ...(network ? lobbyFiles : []),
       ...(network?.table ? ['table-session.mjs', 'EraserSanGuoSha-LICENSE.txt'] : []),
@@ -712,7 +732,7 @@ export async function convertProject(options) {
   }
   write(out, 'web/index.html', network ? lobbyHtml(network.vendorSha256) : entryHtml);
   write(out, 'web/game.mjs', bundled.code);
-  for (const { key, bytes } of playerFiles) write(out, 'web/' + key, bytes);
+  for (const { key, bytes } of [...playerFiles, ...basis]) write(out, 'web/' + key, bytes);
   for (const name of browserModules) write(out, 'web/' + name, fs.readFileSync(new URL(name, import.meta.url)));
   write(out, 'web/egret2d.mjs', engine);
   write(out, 'web/project.json', snapshot);

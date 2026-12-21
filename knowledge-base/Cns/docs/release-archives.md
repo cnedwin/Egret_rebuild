@@ -4,7 +4,7 @@
 
 白鹭引擎 [7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) 支持在 WebGPU 和 WebGL2 上加载 2D KTX2 压缩纹理。
 
-下表固定到 7.3.2 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.5.1/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.3.2 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.5.1/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 使用龙骨的 GitHub 镜像时，仅为 `@cnedwin` 配置 `@cnedwin:registry=https://npm.pkg.github.com`。让 `@egret/engine` 继续使用公共 npm 源。仅需独立播放器时，可直接从公共 npm 安装 `@egret/bones`。
 
@@ -29,11 +29,13 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **自定义宿主和加载器。** 先检查 `SharedPage2D.compressedSource`。读取压缩页的 `source` 或 `sourceRepresentation` 会抛出 `TEXTURE_IMAGE_COMPRESSED`。旧加载器仍可只返回 `source` 和 `provider`。内置加载器额外提供 `getStatus().ktx2` 计数。
 - **桌面操作提示。** 原生宿主报告精细指针时，Play 首次显示键盘操作提示。普通网页沿用原来的设备判断方式。
 
+Migrate 1.4.0 的新 Web 工程默认使用 7.3.2，原样保留 RES 中声明的、符合要求的独立 KTX2 图片。重建时沿用原工程记录的引擎。迁移步骤请参阅 Migrate 1.4.0 随附的技能指南。引擎 7.3.2 发布时的指南介绍的是 Migrate 1.3.1。
+
 ## 7.3.1 更新内容
 
 本版基于 [bf18c6c9b](https://github.com/cnedwin/Egret_rebuild/commit/bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8) 构建。移动、旋转和缩放控件的 19 个手柄均不投射或接收阴影，选中物体时地面不会再出现控件的影子。[发布安装检查](https://github.com/cnedwin/Egret_rebuild/pull/897)会等 npm 的每个归档都可以下载，再验证空工程安装。
 
-Wing 1.5.1、RSDK 1.1.1 和 EGS 0.8.0 示例客户端配套 7.3.1。Migrate 1.3.1 的新转换默认使用 7.3.1，重建旧工程时沿用原转换记录中的引擎。迁移操作请以 Migrate 1.3.1 随附的技能指南为准。此前发布的引擎 7.3.1 指南介绍的是 Migrate 1.3.0。
+Wing 1.5.1、RSDK 1.1.1 和 EGS 0.8.0 示例客户端配套 7.3.1。Migrate 1.3.1 的新转换默认使用 7.3.1，重建旧工程时沿用原转换记录中的引擎。引擎 7.3.1 发布时的指南介绍的是 Migrate 1.3.0。
 
 ## 7.3.0 更新内容
 

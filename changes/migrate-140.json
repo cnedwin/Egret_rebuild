@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "en": {
+    "title": "Egret Migrate 1.4.0 targets Engine 7.3.2",
+    "body": "Web conversions now preserve supported standalone KTX2 images declared in RES and include the Basis Universal 2.50 transcoder only when needed. Migrate does not convert PNGs to KTX2. Rebuilds keep the original engine. Use `upgrade` in a fresh directory to change engines."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.4.0 默认使用引擎 7.3.2",
+    "body": "Web 迁移会原样保留 RES 中声明的、符合要求的独立 KTX2 图片，仅在需要时附带 Basis Universal 2.50 转码器。Migrate 不会自动把 PNG 转成 KTX2。重建时沿用原引擎，换用新引擎请用 `upgrade` 输出到新目录。"
+  }
+}
