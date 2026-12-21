@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-732.json",
+      "originRole": "First-party bilingual release notes for the 7.3.2 versioning exception and manifest loader compatibility. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

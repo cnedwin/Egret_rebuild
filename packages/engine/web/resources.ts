@@ -57,11 +57,12 @@ export function createManifestTextureProvider(
 /** A content loader for a manifest in the browser: its status, and a call that closes it. */
 export interface ManifestContentLoader extends ContentLoader {
   close(): Promise<void>;
-  /** The byte source, the PNG images and the KTX2 images: all zero for a manifest without KTX2 images. */
+  /** The byte source and image providers. Older loader implementations may omit KTX2 counters. */
   getStatus(): Readonly<{
     source: ManifestByteSourceStatus;
     provider: ManifestTextureProviderStatus;
-    ktx2: ManifestTextureProviderStatus;
+    /** The built-in loader reports zero counters when the manifest has no KTX2 images. */
+    ktx2?: ManifestTextureProviderStatus;
   }>;
 }
 /** Where a manifest's files are, as for its byte source, and how its KTX2 images are transcoded. */

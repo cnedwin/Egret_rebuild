@@ -8,7 +8,7 @@
 
 | 指南 | 从哪里开始 |
 | --- | --- |
-| [白鹭引擎 7.3.1](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
+| [白鹭引擎 7.3.2](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
 | [Egret Wing 1.5.1](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.3.1。默认导出的原生工程需要配套的 RSDK 1.1.1 工具包。依赖浏览器接口的离线游戏可选 H5。 |
 | [RSDK 1.1.1](rsdk-developer-preview.md) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。 |
