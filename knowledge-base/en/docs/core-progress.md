@@ -8,7 +8,7 @@ These are stable releases. Preview results and device coverage are listed separa
 
 | Guide | Where to start |
 | --- | --- |
-| [Egret Engine 7.3.1](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
+| [Egret Engine 7.3.2](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
 | [Egret Wing 1.5.1](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.1. Use the matching RSDK 1.1.1 kit for native exports or select offline H5 for games that need browser APIs. |
 | [RSDK 1.2.0](rsdk-developer-preview.md) | For Engine 7.3.2. Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects on Engine 7.3.1. |
 | [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Wing 1.5.1 does not include PC export. |

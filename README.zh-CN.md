@@ -20,7 +20,7 @@
 使用 Node.js 26.7.0，创建一个能直接玩的打砖块游戏。
 
 ```sh
-npm create egret@7.3.1 my-game
+npm create egret@7.3.2 my-game
 cd my-game
 npm install
 npm start
@@ -28,11 +28,11 @@ npm start
 
 打开[本地游戏](http://127.0.0.1:8000)，用左右方向键移动挡板。在 `main.mjs` 中把挡板速度从 `300` 改成 `450`，保存后刷新，试试手感。
 
-- **想做 3D** · 将第一条命令换成 `npm create egret@7.3.1 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
+- **想做 3D** · 将第一条命令换成 `npm create egret@7.3.2 my-game -- --3d`，用方向键或 WASD 移动小球，按空格跳上高台，收集四颗星。
 - **用 Agent 开发** · 在编码助手中打开工程目录。两个起始工程都带有 `AGENTS.md`、`CLAUDE.md` 和离线指南。
-- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
+- **下载示例** · 解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.2/egret-first-game.zip)，运行 `npm install` 和 `npm start`，点击金色方块即可体验最小交互。
 
-已有项目可以运行 `npm install --save-exact @egret/engine@7.3.1` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-browser.zip)。
+已有项目可以运行 `npm install --save-exact @egret/engine@7.3.2` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.2/egret-browser.zip)。
 
 ### 用 Egret Wing 试玩并改造模板
 
@@ -54,7 +54,7 @@ npx --no-install egret-wing --no-open
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 搭建可操作的场景，再用 [World3D](knowledge-base/Cns/docs/world3d.md) 加载 glTF 模型、设置灯光和阴影。 |
 | 制作角色动画 | 在 [Wing 中调整角色动作](Wing/README.zh-CN.md#调整角色动作并用于场景)，将导出的动画交给 [龙骨播放器](Bones/README.zh-CN.md)，通过白鹭 Mesh2D 绘制。 |
 | 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
-| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
+| 与 AI 编码助手协作 | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) 新建游戏，或给已有工程添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2)。参见[离线指南](knowledge-base/Cns/docs/agent-guide.md#不使用-wing-的离线项目)、[llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
@@ -85,7 +85,7 @@ npx --no-install egret-wing --no-open
 
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
-| [白鹭引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | World3D 的 19 个变换手柄不再投射或接收阴影，选中物体时场景中不再出现控件的影子。 |
+| [白鹭引擎 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.2) | 可按需加载 [KTX2 压缩纹理](knowledge-base/Cns/docs/compressed-textures-2d.md)。本次修订版破例新增公开 API，详见[发行说明](knowledge-base/Cns/docs/release-archives.md)。 |
 | [Egret Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.5.1) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.1，Windows 完整安装包随附 EGS 0.7.0。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.0) | 适用于引擎 7.3.2。使用引擎 7.3.1 的项目请保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |

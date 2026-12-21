@@ -87,3 +87,10 @@ const legacyGameHost: LegacyCompatible<BrowserGame['host']> = true;
 const legacyGLHost: LegacyCompatible<import('@egret/engine/webgl2').SharedWebGL2Host> = true;
 const legacyGPUHost: LegacyCompatible<import('@egret/engine/webgpu').SharedWebGPUHost> = true;
 void legacyGameHost; void legacyGLHost; void legacyGPUHost;
+
+// A 7.3.1 loader implementation can still return just the byte source and PNG provider.
+type LoaderStatus = ReturnType<import('@egret/engine/web/resources').ManifestContentLoader['getStatus']>;
+declare const previousStatus: Pick<LoaderStatus, 'source' | 'provider'>;
+const loaderStatus: LoaderStatus = previousStatus;
+const ktx2Jobs: number | undefined = loaderStatus.ktx2?.current.jobs;
+void ktx2Jobs;

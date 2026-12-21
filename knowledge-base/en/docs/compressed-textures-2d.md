@@ -16,6 +16,7 @@ The engine does not bundle the transcoder. The game serves the official `basis_t
 import { play } from '@egret/engine/play';
 
 await play({
+  width: 960, height: 540,
   ktx2: {
     transcoderUrl: new URL('vendor/basis/basis_transcoder.js', import.meta.url).href,
     wasmUrl: new URL('vendor/basis/basis_transcoder.wasm', import.meta.url).href
@@ -38,6 +39,8 @@ The file is told by its first 12 bytes, not by its name. With `transcoderUrl` an
 `play` and `createBrowserGame` transcode each picture for the `compressedPageFormats` their Host lists as it is decoded, the first of ASTC 4x4, BC7 and ETC2 RGBA8: a picture decoded while the context or device is lost is RGBA8, and one already decoded keeps its format. The other loaders take a `Ktx2TextureOptions2D`, `{ transcoder, formats }`, whose transcoder they borrow and never close: the kit's `decodeBrowserImage(bytes, { ktx2 })` and `createBrowserImageTextureProvider({ readBytes, ktx2 })`, and `createManifestContentLoader(engine, manifest, options)`, whose `ManifestContentLoaderOptions` add `ktx2` to those of its byte source. `formats` is a list, read as each picture is decoded, or a function called then; a game that makes its Host with `createSharedWebGL2Host` or `createSharedWebGPUHost` gives `() => host.compressedPageFormats ?? []`. An option of another shape is refused with `KTX2_INVALID` when the loader takes it.
 
 A manifest entry that the content build makes for a KTX2 picture is an `image` entry with importer `egret.ktx2-uastc` 1.0.0, artifact format `ktx2-uastc/1` and media type `image/ktx2`; atlases and sequences depend on it as on a PNG entry. A manifest with such an entry needs the `ktx2` option when its loader is made, or the loader is refused with `CONTENT_KTX2_TRANSCODER_REQUIRED` before anything loads. Its KTX2 entries are checked for length and SHA-256 as its PNG entries are, and share their two decode permits and their deadline; `getStatus().ktx2` counts their jobs and bytes. Closing the loader cancels them and waits for transcodes already started.
+
+The built-in loader always provides these counters and reports zeros for a manifest without KTX2 images. Older custom loaders can omit this field. Use `loader.getStatus().ktx2?.current.jobs ?? 0` to read the job count with either implementation.
 
 The workers run from a script the engine makes as a `blob:` address. A page with a content security policy allows `worker-src blob:`, the transcoder's address in `script-src` and `connect-src`, and, where the browser asks for it, `'wasm-unsafe-eval'`.
 
