@@ -815,7 +815,8 @@ test('opening a project plays nothing; the stage check asked for leaves no save;
 });
 
 test('multiplayer creation starts EGS and refuses public delivery until the endpoints are saved', {
-  skip: skip || (!process.env.WING_TEST_EGS_BIN && 'Set WING_TEST_EGS_BIN to a trusted EGS 0.6.x, 0.7.x or 0.8.x binary')
+  skip:
+    skip || (!process.env.WING_TEST_EGS_BIN && 'Set WING_TEST_EGS_BIN to a trusted EGS 0.6.x, 0.7.x or 0.8.x binary')
 }, async t => {
   const { page, app } = await openWing(t, {
     egs: {
