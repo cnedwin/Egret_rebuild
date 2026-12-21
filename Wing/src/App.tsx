@@ -21,6 +21,7 @@ import { TableEditor } from './TableEditor';
 import { materialize, mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
 import { MobileExport } from './MobileExport';
+import { PcExport } from './PcExport';
 import { WechatTestPanel } from './WechatTestPanel';
 import { EgsPanel, suggestsOnline, useEgs } from './EgsPanel';
 import { ReleasePanel } from './ReleasePanel';
@@ -7977,6 +7978,12 @@ export default function App() {
             )}
             <MobileExport
               key={'mobile-' + activeId}
+              revision={releaseSaved}
+              project={activeId}
+              desktop={desktopStatus?.isDesktopShell === true}
+            />
+            <PcExport
+              key={'pc-' + activeId}
               revision={releaseSaved}
               project={activeId}
               desktop={desktopStatus?.isDesktopShell === true}

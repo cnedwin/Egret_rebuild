@@ -1,7 +1,8 @@
 name: Desktop Runtime SDK
 on:
   pull_request:
-    paths: ['runtime-sdk/desktop/**', 'runtime-sdk/native/**', 'runtime-sdk/project/**', 'runtime-sdk/ios/check-metal-project.mjs', '.github/workflows/desktop-runtime.yml']
+    paths: ['runtime-sdk/desktop/**', 'runtime-sdk/native/**', 'runtime-sdk/project/**', 'runtime-sdk/ios/check-metal-project.mjs',
+      'Wing/server/pc-build.mjs', '.github/workflows/desktop-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,12 +23,14 @@ jobs:
             v8: rusty_v8_release_x86_64-pc-windows-msvc.lib.gz
             v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
             exe: egret-desktop.exe
+            package-backend: dx12
           - name: Linux Vulkan (lavapipe) and GL (llvmpipe)
             os: ubuntu-24.04
             backends: vulkan,gl
             v8: librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
             v8sha256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
             exe: egret-desktop
+            package-backend: vulkan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -56,8 +59,8 @@ jobs:
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
-      - name: Test the gamepads the desktop scene gives Play
-        run: node --test runtime-sdk/desktop/gamepads.test.mjs
+      - name: Test the gamepads the desktop scene gives Play, and what a player's package holds
+        run: node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
@@ -104,6 +107,30 @@ jobs:
             --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633 \
             --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0 \
             "${angle[@]}"
+      - name: Build a Wing template for PC players through Wing and run the package
+        # Wing builds the host with Cargo in the target folder of the step
+        # above, where it is already built, then lists its notices, packages
+        # it and the template into one folder, and the executable in it runs.
+        env:
+          EGRET_WING_HOME: ${{ runner.temp }}/wing-home
+          EGRET_WING_ENGINE_OFFLINE: '1'
+          EGRET_RSDK_ESBUILD: ${{ runner.temp }}/bundler/node_modules/esbuild
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: |
+          node Wing/bin/egret-wing.mjs mobile build pc Wing/games/tidelight --format folder --out "$RUNNER_TEMP/pc-package" > /dev/null
+          node -e "
+            const {spawnSync} = require('node:child_process');
+            const path = require('node:path');
+            const [dir, backend] = process.argv.slice(1);
+            const info = require(path.join(dir, 'wing-build.json'));
+            const exe = path.join(dir, info.executable);
+            const run = spawnSync(exe, ['--headless', '--allow-software', '--backend', backend, '--frames', '120',
+              '--report', path.join(dir, 'run.json'), '--screenshot', path.join(dir, 'run.png'),
+              '--save-dir', path.join(dir, 'saves')], {stdio: 'inherit'});
+            const report = run.status === 0 && require(path.join(dir, 'run.json'));
+            if (!report || report.failure) { console.error('The packaged game did not run', run.status, report && report.failure); process.exit(1); }
+            console.log(info.executable, info.platform, report.backend, report.frames, 'frames;', 'notices', info.package.notices.status);
+          " "$RUNNER_TEMP/pc-package" "${{ matrix.package-backend }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -112,5 +139,8 @@ jobs:
             ${{ runner.temp }}/desktop-verify/summary.json
             ${{ runner.temp }}/desktop-verify/*/*.json
             ${{ runner.temp }}/desktop-verify/*/*.png
+            ${{ runner.temp }}/pc-package/wing-build.json
+            ${{ runner.temp }}/pc-package/run.json
+            ${{ runner.temp }}/pc-package/run.png
           if-no-files-found: warn
           retention-days: 14

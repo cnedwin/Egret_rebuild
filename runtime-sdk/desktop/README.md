@@ -67,7 +67,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 <target dir>/release/egret-desktop --scene ./work/desktop-scene
 ```
 
-Add `--project <dir>` to bundle a prepared project, and `--network <network-profile.json>` to let it reach the origins the profile lists; see [Network](#network). A shipped game keeps its scene in a `scene` folder beside the executable and needs no argument.
+Add `--project <dir>` to bundle a prepared project, and `--network <network-profile.json>` to let it reach the origins the profile lists; see [Network](#network). A shipped game keeps its scene in a `scene` folder beside the executable, or in `Contents/Resources/scene` of a macOS bundle, and needs no argument. `--id` and `--title` give the scene the game's identifier and name; see [Package for players](#package-for-players).
 
 | Option | Effect |
 | --- | --- |
@@ -80,7 +80,7 @@ Add `--project <dir>` to bundle a prepared project, and `--network <network-prof
 | `--pad FRAME:CONTROL=VALUE` | Headless only: set a control of a scripted standard pad at a frame: a button (`a`, `b`, `x`, `y`, `l1`, `r1`, `l2`, `r2`, `select`, `start`, `l3`, `r3`, `up`, `down`, `left`, `right`, `home`) from 0 to 1, or a stick axis (`lx`, `ly`, `rx`, `ry`) from −1 to 1. Repeatable. |
 | `--audio-out mix.wav` | Headless only: write the game's sound mix as 48 kHz 16-bit stereo WAV, one frame interval per frame, so the same inputs give the same bytes; at most twenty minutes are kept. |
 | `--screenshot out.png`, `--report out.json` | Read back the last frame; write timings, memory, adapter and failure. |
-| `--save-dir <dir>` | Keep saves here instead of the per-user data folder (`%APPDATA%\Egret\<scene>\saves` on Windows). |
+| `--save-dir <dir>` | Keep saves here instead of the per-user data folder: `%APPDATA%\Egret\<id>\saves` on Windows, named by the identifier the scene was prepared with, or by the scene folder without one. A relative folder is taken from the working directory. |
 | `--test-ca <ca.pem>` | Development only: check loopback origins against the certificate authorities in this PEM file, and no other origin. See [Network](#network). |
 | `--scale S`, `--no-vsync`, `--unpaced`, `--v8-flags "..."` | Offscreen stage scale, presentation and pacing, extra V8 flags. |
 | `--post on\|off`, `--post-look JSON` | The PC post chain, on by default; `--post-look` sets look fields for one run. See [PC post chain](#pc-post-chain). |
@@ -91,6 +91,34 @@ Add `--project <dir>` to bundle a prepared project, and `--network <network-prof
 | `--check-fixtures <dir>` | Draw the shared pixel corpora written by `check-wgpu-project.mjs`. |
 
 In a window the output has the window's physical pixels: a 960×540 game opens at 1920×1080 pixels on a display at twice the density, and a larger window draws more. The window stays hidden until the game gives its size and its first frame has been presented at that size, so it opens once, with its picture. A game slow to start still shows its window after three seconds, and one slow to draw a second and a half after giving its size. Offscreen, `--scale 2` gives the same output. Shapes, images and text are rasterized at the stage size, which supersampling makes twice the output's in each direction, not enlarged from the logical size.
+
+## Package for players
+
+`package.mjs` puts a prepared scene and a built host into one new folder, which players run and a Steam depot can take as it is:
+
+```sh
+node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modules/esbuild --project <prepared project> \
+  --out ./work/kite-scene --id com.example.kite --title Kite
+node runtime-sdk/desktop/notices.mjs --out ./work/kite-notices.txt
+node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target dir>/release/egret-desktop \
+  --out ./work/Kite --name Kite --notices ./work/kite-notices.txt
+```
+
+- The host goes in under the game's file name: `Kite.exe` beside `scene/` on Windows and `Kite` beside `scene/` on Linux. On macOS it is a `Kite.app` bundle whose `Info.plist` carries the identifier, the name and the version, with the scene in `Contents/Resources/scene`. The platform is read from the executable's first bytes, and a package is made for the system whose host it holds.
+- The identifier names the folder the saves go in (`%APPDATA%\Egret\<id>\saves`, `~/Library/Application Support/Egret/<id>/saves` or `$XDG_DATA_HOME/Egret/<id>/saves`), so that two games never share one; the title names the window and the failure dialog. A scene prepared without them falls back to its folder's name and `Egret`.
+- `--dxc-dir` and `--angle-dir` add DXC (`dxcompiler.dll`, and `dxil.dll` when there is one) and ANGLE (`libEGL.dll` and `libGLESv2.dll`) to a Windows package, each from a folder of its own that holds its license files. A component without license files is refused, and only a Windows package takes one.
+- `notices.mjs` lists every crate the host links for a target (`--target`, the local one by default), read from `cargo metadata`, with its license expression and license files; a text shared by several crates is printed once. A crate that ships no license file is given the repository's Apache-2.0 text when it offers Apache-2.0, and the MIT text under its authors when it offers MIT. The v8 crate ships no license texts for V8 or for the projects its static library is built from, such as ICU, Abseil and libc++. `--v8-notices <file>` adds them; until then the notices begin with `Status: incomplete` and name what is missing.
+- `egret-package.json` records the platform, identifier, name and version, the size and SHA-256 of the host and of each component, a digest of the scene's files and the status of the notices.
+
+Wing makes the same package in the publish dialog of the desktop workbench (PC, local build) and on the command line:
+
+```sh
+egret-wing mobile build pc <game directory> --format folder --out <new folder>
+```
+
+Wing freezes the project and writes the portable project it writes for the native mobile targets. It prepares the scene with the application identifier and name of the release settings, and builds the host with Cargo from the matching RSDK, in `<Wing home>/cache/desktop-host` or `CARGO_TARGET_DIR`. It then lists the notices and packages the game under the release's English name. `EGRET_DESKTOP_HOST` names a host that is already built, with its notices beside it as `egret-desktop-third-party.txt`; `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR` name the Windows components. A first Cargo build downloads the crates and the V8 static library and takes several minutes. A project that uses EGS online services is refused, as for the native mobile targets, because Wing's native boot has no EGS transport yet.
+
+On the development Mac, Wing packaged `kitewake` and `tidelight` as bundles. The packaged `kitewake` drew the same frame as the host given the scene directly, and its first frame took 1.3 s at the first start, against 0.33 s afterwards, while Metal filled the cache of the new executable. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) packages `tidelight` through Wing on Windows and Linux and runs the executable in the package. See the [record](../../verification/devices/desktop-host-package-macos-20261221.json).
 
 ## PC post chain
 
@@ -243,7 +271,7 @@ node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desk
   --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0
 ```
 
-Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of a browser installed on the runner, Vulkan on lavapipe and Linux GL on llvmpipe.
+Install Wing's own dependencies first with `npm ci --prefix Wing --ignore-scripts`. On a Windows machine with a GPU, run it as written; add `--window` to time presentation in a real window. The [Desktop Runtime SDK workflow](../../.github/workflows/desktop-runtime.yml) runs the same script on hosted runners with software adapters: D3D12 on WARP, Windows GL through the ANGLE of a browser installed on the runner, Vulkan on lavapipe and Linux GL on llvmpipe. It also runs the package tests and packages a Wing template through Wing; see [Package for players](#package-for-players).
 
 ## Compare with a browser
 
@@ -362,7 +390,7 @@ The host has 28 direct and 393 transitive crates, 421 external package IDs in it
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-Transitive license declarations: `MIT OR Apache-2.0` 183, `MIT` 75, `Apache-2.0 OR MIT` 20, `Unicode-3.0` 20, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7, `BSD-3-Clause` 5, `ISC` 5, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `Unlicense OR MIT` 3, `Zlib` 3, and 2 or fewer each for 15 other expressions. Each of those offers a permissive choice; three also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. TLS adds `ring` (`Apache-2.0 AND ISC`), whose three license files cover its own code and the code it takes from BoringSSL, `rustls-webpki` and `untrusted` (ISC), and `subtle` (BSD-3-Clause); on Android only, the platform verifier would use `webpki-root-certs`, Mozilla's list of root certificates under CDLA-Permissive-2.0. A distributed game must carry the matching notices; packaging them is part of the next milestone.
+Transitive license declarations: `MIT OR Apache-2.0` 183, `MIT` 75, `Apache-2.0 OR MIT` 20, `Unicode-3.0` 20, `MIT/Apache-2.0` 17, `Zlib OR Apache-2.0 OR MIT` 14, `Apache-2.0` 12, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7, `BSD-3-Clause` 5, `ISC` 5, `MIT OR Apache-2.0 OR Zlib` 5, `Apache-2.0/MIT` 4, `Unlicense OR MIT` 3, `Zlib` 3, and 2 or fewer each for 15 other expressions. Each of those offers a permissive choice; three also offer GPL-2.0-only or LGPL-2.1-or-later as alternatives. The V8 static library adds V8 (BSD-3-Clause) and the code it links. Sound adds `ogg` (BSD-3-Clause), which lewton reads Ogg pages with; on Linux, cpal links the system's ALSA library through `alsa-sys`, so building there needs `libasound2-dev`. TLS adds `ring` (`Apache-2.0 AND ISC`), whose three license files cover its own code and the code it takes from BoringSSL, `rustls-webpki` and `untrusted` (ISC), and `subtle` (BSD-3-Clause); on Android only, the platform verifier would use `webpki-root-certs`, Mozilla's list of root certificates under CDLA-Permissive-2.0. A distributed game must carry the matching notices: `notices.mjs` lists them and `package.mjs` puts them in the package, which still lacks the texts of V8's static library; see [Package for players](#package-for-players).
 
 ## Not yet done
 
@@ -371,7 +399,8 @@ Transitive license declarations: `MIT OR Apache-2.0` 183, `MIT` 75, `Apache-2.0 
 - World3D on Linux, windows of `cloudlight-watch` and `last-fogbell`, and a comparison with a browser, whose comparison page refuses World3D games. The pipeline library has not been measured on Windows, where D3D12 compiles the shaders in every run, nor in a window; the templates still build their level in the frame the start is tapped.
 - The Windows compatibility tier on a machine whose GPU has only a Direct3D 11 driver, and a dialog for a failed start on macOS and Linux; coded and retained-layer World3D HUDs.
 - A physical gamepad on any system; neither development machine has one. Rumble, the right and middle mouse buttons, hover and the wheel are not sent to games yet.
-- Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them: the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
+- Choosing the ANGLE and DXC builds a game ships and their notices, and how Wing provides them. A package takes them today from the folders named on the command line or in `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR`; the plan is to download them, like the host itself, when a project first needs them and share them between projects. A newer version is kept beside the older ones instead of replacing them: each project pins the versions it uses and moves to a newer one only when its developer agrees, so a patch to a released game is built with the same components. Exporting copies the pinned versions into the game.
 - A measured comparison with Dawn and with a host that exposes the WebGPU API to the engine; this prototype chose wgpu and the frame-packet route and records why above.
 - Listening to the sound on all three systems, sound on Windows and Linux devices, M4A and AAC files, and choosing an output device other than the system's default.
-- ICU data for `Intl`, static layers, the native text editor, Steam services and packaging. The network has met a game server only on macOS, and its key exchange is not yet post-quantum.
+- The license texts of V8's static library, an icon for the executable and the window, code signing and notarization, packages made on another system than the one they are for, Steam depot scripts, and Wing's PC build on a real Windows or Linux machine; CI has run it only on hosted runners.
+- ICU data for `Intl`, static layers, the native text editor and Steam services. The network has met a game server only on macOS, and its key exchange is not yet post-quantum.

@@ -67,7 +67,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 <target 目录>/release/egret-desktop --scene ./work/desktop-scene
 ```
 
-加 `--project <目录>` 可打包准备好的工程，加 `--network <network-profile.json>` 可让它访问配置文件列出的源，见[网络](#网络)。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，不需要参数。
+加 `--project <目录>` 可打包准备好的工程，加 `--network <network-profile.json>` 可让它访问配置文件列出的源，见[网络](#网络)。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，macOS 应用包则放在 `Contents/Resources/scene`，不需要参数。`--id` 和 `--title` 给场景写上游戏的标识和名称，见[打包给玩家](#打包给玩家)。
 
 | 选项 | 作用 |
 | --- | --- |
@@ -80,7 +80,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--pad FRAME:CONTROL=VALUE` | 仅离屏模式：在指定帧设置脚本手柄（标准布局）的一个控件：按钮（`a`、`b`、`x`、`y`、`l1`、`r1`、`l2`、`r2`、`select`、`start`、`l3`、`r3`、`up`、`down`、`left`、`right`、`home`）取 0 到 1，摇杆轴（`lx`、`ly`、`rx`、`ry`）取 −1 到 1。可重复。 |
 | `--audio-out mix.wav` | 仅离屏模式：把游戏的混音写成 48 kHz、16 位立体声 WAV，每帧写一个帧间隔，相同的输入得到相同的字节；最多保留二十分钟。 |
 | `--screenshot out.png`、`--report out.json` | 回读最后一帧；写出耗时、内存、适配器和失败信息。 |
-| `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录（Windows 上为 `%APPDATA%\Egret\<场景>\saves`）。 |
+| `--save-dir <目录>` | 把存档放在这里，而不是按用户的数据目录：Windows 上为 `%APPDATA%\Egret\<标识>\saves`，以准备场景时给的标识命名，没有标识时用场景目录名。相对路径按当前工作目录解析。 |
 | `--test-ca <ca.pem>` | 仅供开发：回环源按这个 PEM 文件里的证书机构校验，其他源不受影响。见[网络](#网络)。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
@@ -91,6 +91,34 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
+
+## 打包给玩家
+
+`package.mjs` 把准备好的场景和构建好的宿主放进一个新文件夹，玩家可以直接运行，Steam 的 depot 也可以原样上传：
+
+```sh
+node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modules/esbuild --project <准备好的工程> \
+  --out ./work/kite-scene --id com.example.kite --title Kite
+node runtime-sdk/desktop/notices.mjs --out ./work/kite-notices.txt
+node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target 目录>/release/egret-desktop \
+  --out ./work/Kite --name Kite --notices ./work/kite-notices.txt
+```
+
+- 宿主以游戏的文件名放入：Windows 上是 `Kite.exe`，Linux 上是 `Kite`，旁边都是 `scene/`。macOS 上是 `Kite.app` 应用包，它的 `Info.plist` 写有标识、名称和版本，场景在 `Contents/Resources/scene`。平台从可执行文件的开头字节读出；包里放的是哪个系统的宿主，打出的就是哪个系统的包。
+- 标识决定存档目录（`%APPDATA%\Egret\<标识>\saves`、`~/Library/Application Support/Egret/<标识>/saves` 或 `$XDG_DATA_HOME/Egret/<标识>/saves`），两个游戏不会共用存档；名称用作窗口标题和启动失败对话框的标题。准备场景时没有给出这两项，就退回到场景目录名和 `Egret`。
+- `--dxc-dir` 和 `--angle-dir` 把 DXC（`dxcompiler.dll`，有 `dxil.dll` 时一并带上）和 ANGLE（`libEGL.dll` 与 `libGLESv2.dll`）放进 Windows 包，每个组件来自自己的目录，目录里要有它的许可文件。没有许可文件的组件会被拒绝，也只有 Windows 包接受组件。
+- `notices.mjs` 从 `cargo metadata` 读出宿主为某个目标（`--target`，默认本机）链接的每个包，列出它的许可证表达式和许可文件，几个包共用的文本只印一次。没带许可文件的包，若可选 Apache-2.0，附上本仓库的 Apache-2.0 文本；若可选 MIT，附上 MIT 文本并写明其作者。v8 包没有带 V8 及其静态库各组成项目（如 ICU、Abseil、libc++）的许可文本，可用 `--v8-notices <文件>` 补上；在补上之前，声明以 `Status: incomplete` 开头，并写明缺了什么。
+- `egret-package.json` 记录平台、标识、名称、版本，宿主和每个组件的大小与 SHA-256，场景文件的摘要，以及许可声明的状态。
+
+Wing 在桌面工作台的发布弹窗（PC 版，本机构建）和命令行里生成同样的包：
+
+```sh
+egret-wing mobile build pc <游戏目录> --format folder --out <新文件夹>
+```
+
+Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然后用上架信息里的应用标识和名称准备场景，用配套 RSDK 里的源码通过 Cargo 构建宿主，构建目录是 `<Wing 目录>/cache/desktop-host` 或 `CARGO_TARGET_DIR`。最后汇总许可声明，以上架信息的英文名打包。`EGRET_DESKTOP_HOST` 可指定已构建的宿主，其许可声明以 `egret-desktop-third-party.txt` 放在它旁边；`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 指定 Windows 组件。第一次 Cargo 构建要下载依赖包和 V8 静态库，需要几分钟。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝，因为 Wing 的原生启动还没有 EGS 传输。
+
+在开发用 Mac 上，Wing 把 `kitewake` 和 `tidelight` 打成了应用包。打包后的 `kitewake` 与直接给宿主场景时画出同一帧；它第一次启动的首帧用了 1.3 秒，之后是 0.33 秒，这是 Metal 在为新的可执行文件建缓存。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在 Windows 和 Linux 上通过 Wing 打包 `tidelight`，并运行包里的可执行文件。见[记录](../../verification/devices/desktop-host-package-macos-20261221.json)。
 
 ## PC 后期链
 
@@ -243,7 +271,7 @@ node runtime-sdk/desktop/verify.mjs --host <egret-desktop> --esbuild ./work/desk
   --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0
 ```
 
-先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。
+先用 `npm ci --prefix Wing --ignore-scripts` 安装 Wing 自己的依赖。在有独立显卡的 Windows 机器上按原样运行即可；加 `--window` 会在真实窗口中测量呈现耗时。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在托管运行器上用软件适配器运行同一脚本：D3D12 用 WARP，Windows 上的 GL 经运行器上已安装浏览器自带的 ANGLE，Vulkan 用 lavapipe，Linux 上的 GL 用 llvmpipe。它还运行打包测试，并通过 Wing 打包一个 Wing 模板，见[打包给玩家](#打包给玩家)。
 
 ## 与浏览器对比
 
@@ -362,7 +390,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明；打包这些声明属于下一阶段。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明：`notices.mjs` 汇总它们，`package.mjs` 把它们放进包里，目前还缺 V8 静态库的许可文本，见[打包给玩家](#打包给玩家)。
 
 ## 尚未完成
 
@@ -371,7 +399,8 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - World3D 在 Linux 上运行，`cloudlight-watch` 和 `last-fogbell` 的窗口测试，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在 Windows 上测量（D3D12 每次运行都要编译着色器），也没有在窗口中测量；模板仍在点击开始的那一帧搭建关卡。
 - Windows 兼容档在显卡只有 Direct3D 11 驱动的机器上的表现，以及 macOS 和 Linux 上启动失败时的对话框；编码 HUD 和保留图层 HUD。
 - 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
-- 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们：计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
+- 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- `Intl` 所需的 ICU 数据、静态图层、原生文本编辑、Steam 服务和打包。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。
+- V8 静态库的许可文本、可执行文件和窗口的图标、代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

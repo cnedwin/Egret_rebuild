@@ -142,7 +142,8 @@ fn parse_options() -> Options {
             "--frames" => options.frames = Some(value().parse().unwrap_or_else(|_| usage())),
             "--screenshot" => options.screenshot = Some(PathBuf::from(value())),
             "--report" => options.report = Some(PathBuf::from(value())),
-            "--save-dir" => options.save_dir = Some(PathBuf::from(value())),
+            // The shared save store takes an absolute folder.
+            "--save-dir" => options.save_dir = Some(std::path::absolute(value()).unwrap_or_else(|_| usage())),
             "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
@@ -204,8 +205,8 @@ fn parse_options() -> Options {
         return options;
     }
     options.scene = scene.unwrap_or_else(|| {
-        // A shipped game keeps its scene beside the executable.
-        std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("scene"))).unwrap_or_else(|| usage())
+        let dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_else(|| usage());
+        shipped_scene(&dir)
     });
     if options.headless && options.frames.is_none() {
         options.frames = Some(120);
@@ -217,10 +218,27 @@ fn parse_options() -> Options {
     options
 }
 
+/// The folder a game's saves go in: named by the identifier the scene was
+/// prepared with, as a shipped game's is, so that two games never share
+/// one; otherwise by the scene's directory.
+/// Where a shipped game keeps its scene: beside the executable, or in the
+/// Resources folder of the macOS bundle whose MacOS folder holds it.
+fn shipped_scene(exe_dir: &Path) -> PathBuf {
+    let beside = exe_dir.join("scene");
+    let bundled = exe_dir.parent().map(|contents| contents.join("Resources").join("scene"));
+    match bundled {
+        Some(bundled) if cfg!(target_os = "macos") && !beside.is_dir() && bundled.is_dir()
+            && exe_dir.file_name().is_some_and(|name| name == "MacOS") => bundled,
+        _ => beside,
+    }
+}
+
 fn default_save_dir(scene: &Path) -> PathBuf {
-    let canonical = scene.canonicalize().unwrap_or_else(|_| scene.to_path_buf());
-    let name: String = canonical.file_name().and_then(|n| n.to_str()).unwrap_or("game").chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect();
+    let name = read_scene_file(scene).id.unwrap_or_else(|| {
+        let canonical = scene.canonicalize().unwrap_or_else(|_| scene.to_path_buf());
+        canonical.file_name().and_then(|n| n.to_str()).unwrap_or("game").chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect()
+    });
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
@@ -238,13 +256,28 @@ struct SceneFile {
     post: Option<json::Value>,
     /// The scene's `supersample` value.
     supersample: Option<json::Value>,
+    /// The game's identifier, such as `com.example.kite`, which names its
+    /// save folder.
+    id: Option<String>,
+    /// The game's name, for its window and its failure dialog.
+    title: Option<String>,
+}
+
+/// An identifier the save folder can be named by on every system.
+fn valid_id(id: &str) -> bool {
+    (1..=128).contains(&id.len()) && !id.starts_with('.') && !id.contains("..")
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 fn read_scene_file(scene: &Path) -> SceneFile {
     let text = std::fs::read_to_string(scene.join("desktop-scene.json")).unwrap_or_default();
     let value = json::parse(&text).unwrap_or(json::Value::Null);
     let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r)).unwrap_or(60.0);
-    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned() }
+    let id = value.get("id").and_then(|v| v.as_str()).filter(|id| valid_id(id)).map(str::to_string);
+    let title = value.get("title").and_then(|v| v.as_str()).map(str::trim)
+        .filter(|title| (1..=128).contains(&title.chars().count()) && !title.chars().any(char::is_control))
+        .map(str::to_string);
+    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title }
 }
 
 /// How far the stage is supersampled in each direction.
@@ -1008,6 +1041,8 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
 
 struct App {
     options: Options,
+    /// The window's title: the game's name, or Egret.
+    title: String,
     process_start: Instant,
     frame_interval: Duration,
     runtime: Option<js::Runtime>,
@@ -1451,7 +1486,7 @@ impl ApplicationHandler for App {
         }
         // Hidden until the game gives its size, so that the window opens once,
         // at that size.
-        let attributes = Window::default_attributes().with_title("Egret")
+        let attributes = Window::default_attributes().with_title(self.title.as_str())
             .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0)).with_visible(false);
         let started = Instant::now();
         let window = match event_loop.create_window(attributes) {
@@ -1705,6 +1740,7 @@ fn main() {
             std::process::exit(1)
         });
     let frame_rate = scene_file.frame_rate;
+    let title = scene_file.title.clone().unwrap_or_else(|| "Egret".to_string());
     let event_loop = EventLoop::new().unwrap_or_else(|error| {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
@@ -1712,7 +1748,7 @@ fn main() {
     let pads = pads::Pads::open();
     let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
     let mut app = App {
-        options, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
+        options, title, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
@@ -1728,9 +1764,10 @@ fn main() {
     }
     let code = app.exit_code;
     let failure = app.failure.take().filter(|_| app.options.dialog);
+    let title = std::mem::take(&mut app.title);
     drop(app);
     if let Some(failure) = failure {
-        show_failure(&failure);
+        show_failure(&failure, &title);
     }
     std::process::exit(code);
 }
@@ -1739,7 +1776,7 @@ fn main() {
 /// window run that fails says why in a dialog, after its window has closed.
 /// Other systems keep the reason in standard error and the run report.
 #[cfg(windows)]
-fn show_failure(message: &str) {
+fn show_failure(message: &str, title: &str) {
     use windows::core::PCWSTR;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
     use windows::Win32::Globalization::GetUserDefaultUILanguage;
@@ -1747,7 +1784,7 @@ fn show_failure(message: &str) {
     let chinese = unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x04;
     let text = dialog_text(message, chinese);
     let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-    let (text, title) = (wide(&text), wide("Egret"));
+    let (text, title) = (wide(&text), wide(title));
     // SAFETY: both strings end in NUL and outlive the call.
     unsafe {
         let _ = MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(title.as_ptr()),
@@ -1756,7 +1793,7 @@ fn show_failure(message: &str) {
 }
 
 #[cfg(not(windows))]
-fn show_failure(_message: &str) {}
+fn show_failure(_message: &str, _title: &str) {}
 
 /// What a failure dialog says: the explanation in Chinese for a player whose
 /// system is in Chinese, then the error without the script's stack, which
@@ -1779,6 +1816,56 @@ fn dialog_text(message: &str, chinese: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shipped_game_finds_its_scene_beside_it_or_in_its_bundle() {
+        let dir = std::env::temp_dir().join(format!("egret-shipped-scene-{}", std::process::id()));
+        let macos = dir.join("Kite.app").join("Contents").join("MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        // Nothing found: the folder beside the executable is named.
+        assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        let resources = dir.join("Kite.app").join("Contents").join("Resources").join("scene");
+        std::fs::create_dir_all(&resources).unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(shipped_scene(&macos), resources);
+        } else {
+            assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        }
+        // A scene beside the executable comes first.
+        std::fs::create_dir_all(macos.join("scene")).unwrap();
+        assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        // Only a folder named MacOS is taken for a bundle's.
+        let plain = dir.join("Game");
+        std::fs::create_dir_all(dir.join("Resources").join("scene")).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(shipped_scene(&plain), plain.join("scene"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_shipped_game_names_its_save_folder_and_window_from_its_scene() {
+        let dir = std::env::temp_dir().join(format!("egret-scene-identity-{}", std::process::id()));
+        let scene = dir.join("scene");
+        std::fs::create_dir_all(&scene).unwrap();
+        let write = |text: &str| std::fs::write(scene.join("desktop-scene.json"), text).unwrap();
+        write(r#"{"schemaVersion":1,"id":"com.example.kite","title":"  Kitewake 风筝  "}"#);
+        let file = read_scene_file(&scene);
+        assert_eq!(file.id.as_deref(), Some("com.example.kite"));
+        assert_eq!(file.title.as_deref(), Some("Kitewake 风筝"));
+        assert!(default_save_dir(&scene).ends_with(Path::new("Egret").join("com.example.kite").join("saves")));
+        // An identifier a folder cannot safely carry, or a title with control
+        // characters, is left out: the scene's directory names the folder.
+        for bad in [r#"{"id":"../up"}"#, r#"{"id":".hidden"}"#, r#"{"id":"a b"}"#, r#"{"id":""}"#] {
+            write(bad);
+            assert_eq!(read_scene_file(&scene).id, None, "{bad}");
+            assert!(default_save_dir(&scene).ends_with(Path::new("Egret").join("scene").join("saves")));
+        }
+        write(r#"{"title":"two\nlines"}"#);
+        assert_eq!(read_scene_file(&scene).title, None);
+        write(&format!(r#"{{"id":"{}"}}"#, "a".repeat(129)));
+        assert_eq!(read_scene_file(&scene).id, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_failure_dialog_leaves_the_stack_out_and_speaks_the_player_s_language() {

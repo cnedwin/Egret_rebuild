@@ -20,7 +20,7 @@ function command(env, name) {
     .find(file);
 }
 
-function bundler(env, root) {
+export function bundler(env, root) {
   const home = env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const locations = env.EGRET_RSDK_ESBUILD
     ? [env.EGRET_RSDK_ESBUILD]

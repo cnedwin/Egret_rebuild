@@ -296,6 +296,34 @@
     {
       "path": "verification/devices/desktop-host-pipelines-macos-20261221.json",
       "originRole": "First-party record of World3D pipelines built ahead of play on the development Mac: the five Wing 3D templates offscreen on Metal with the library on and off, unpaced and at 60 Hz, the stall left in the templates' start handlers, and the unit tests, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/package.mjs",
+      "originRole": "First-party desktop package step that puts a prepared scene, the host under the game name, the Windows DXC and ANGLE components with their license files and the host notices into one folder or macOS bundle, with a record of sizes and digests; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/notices.mjs",
+      "originRole": "First-party listing of the third-party notices of a desktop host build from cargo metadata: each linked crate with its license expression and files, shared texts once, stated substitutions and what is still missing; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/package.test.mjs",
+      "originRole": "First-party tests of the desktop package and notices steps on synthetic hosts, scenes and crates: platforms, file names, bundles, refused inputs, Windows components and license choices; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/pc-build.mjs",
+      "originRole": "First-party Wing PC build: its prerequisite check, the frozen portable project, the prepared scene with the release identity, the host built with Cargo or given, the notices and the package folder; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/PcExport.tsx",
+      "originRole": "First-party PC section of the Wing publish dialog: prerequisites, the local build and its stages, the last package and its notices status; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/pc-build.test.mjs",
+      "originRole": "First-party tests of the Wing PC build: its prerequisite check, the CLI and desktop routes that reach it, and a package made from a fixture game with a stand-in host; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-package-macos-20261221.json",
+      "originRole": "First-party record of packaging games for players on the development Mac: the scene identity, the bundle scene lookup, the absolute save folder, the notices for two targets, and Wing PC builds of two templates run offscreen on Metal against the unpackaged host, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

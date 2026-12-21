@@ -178,7 +178,7 @@ function launchModule(source, settings, tuningSpec, bootFiles) {
 }
 
 export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVersion, rsdkRoot, tuningSpec }, target) {
-  if (!['ios', 'android', 'harmonyos'].includes(target)) throw new Error('未知移动平台');
+  if (!['ios', 'android', 'harmonyos', 'pc'].includes(target)) throw new Error('未知移动平台');
   const dir = fs.realpathSync.native(projectDir);
   const runtime = path.join(rsdkRoot ?? path.resolve(import.meta.dirname, '../..'), 'runtime-sdk/project');
   const modules = [

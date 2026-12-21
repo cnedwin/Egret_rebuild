@@ -12,6 +12,7 @@ import { publishIosEvidence } from './mobile/ios-evidence.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
 import { iosTools, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
+import { buildPc, pcDoctor } from './pc-build.mjs';
 
 const platforms = new Map([
   ['android', { formats: ['apk', 'release-apk', 'aab'], probe: androidTools, build: buildAndroid }],
@@ -98,7 +99,8 @@ export function desktopMobile(options) {
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
       const out = path.join(folder, target + '-' + Date.now());
       const job = (last = { project, target, format, runtime, state: 'running' });
-      buildMobile(input, { target, format, runtime, out, env, confirm: confirmMobile }).then(
+      const onStage = stage => (job.stage = stage);
+      buildMobile(input, { target, format, runtime, out, env, confirm: confirmMobile, onStage }).then(
         result => {
           Object.assign(job, { state: 'complete', result });
           try {
@@ -136,6 +138,8 @@ function backend(target, format, runtime) {
   return platform;
 }
 export function mobileDoctor(target, format, env = process.env, runtime = 'native') {
+  // The PC package is built with the desktop host's own tools, not the mobile ones.
+  if (target === 'pc') return pcDoctor(format, env);
   if (typeof format !== 'string') throw new Error('请指定构建格式');
   const { probe } = backend(target, format, runtime);
   const { worker, rustc } = compiler(env);
@@ -233,6 +237,7 @@ function syncGame(dir, { receipt, entries }) {
 }
 
 export async function exportMobile(options, settings) {
+  if (settings.target === 'pc') throw new Error('PC 版只能本机构建，生成可直接运行的文件夹。');
   return withFrozenProject(
     options,
     async (stable, evidence) => ({
@@ -258,6 +263,7 @@ async function exportFrozen(options, { action, target, out, runtime = 'native', 
 }
 
 export async function buildMobile(options, settings) {
+  if (settings.target === 'pc') return buildPc(options, { ...settings, env: buildEnvironment(settings.env || process.env) });
   return withFrozenProject(options, (stable, evidence) => buildFrozen(stable, evidence, settings), settings.signal);
 }
 
@@ -349,27 +355,44 @@ async function buildFrozen(
   }
 }
 
-// Always ask outside the renderer. Only fixed local tools can be invoked, and no user string is executable text.
-export async function confirmMobile(receipt, format, packs) {
-  const message =
-    'Wing · ' +
-    (receipt.runtime === 'native' ? 'RSDK' : 'H5') +
-    ' · ' +
-    format +
-    '  ' +
+function pcConfirmText(receipt) {
+  return (
+    'Wing · PC · ' +
     receipt.appId +
     '\n' +
     receipt.name +
     '  ' +
     receipt.version +
-    ' (' +
-    receipt.versionCode +
-    ')\nSHA-256 ' +
+    '\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
-    (packs ? '\n资源分包 · ' + packs.packCount + ' 个 · 未上传\n' + packs.baseURL : '') +
-    (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
-    '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
+    '\n仅为你信任的游戏继续。将用本机 Node 和 Rust 工具准备场景、构建 PC 宿主并打包。'
+  );
+}
+
+// Always ask outside the renderer. Only fixed local tools can be invoked, and no user string is executable text.
+export async function confirmMobile(receipt, format, packs) {
+  const message =
+    receipt.target === 'pc'
+      ? pcConfirmText(receipt)
+      : 'Wing · ' +
+        (receipt.runtime === 'native' ? 'RSDK' : 'H5') +
+        ' · ' +
+        format +
+        '  ' +
+        receipt.appId +
+        '\n' +
+        receipt.name +
+        '  ' +
+        receipt.version +
+        ' (' +
+        receipt.versionCode +
+        ')\nSHA-256 ' +
+        receipt.sha256.slice(0, 16) +
+        (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
+        (packs ? '\n资源分包 · ' + packs.packCount + ' 个 · 未上传\n' + packs.baseURL : '') +
+        (format === 'app-store' ? '\n将导出发行 IPA，私有符号留在本机。不会上传至 Apple。' : '') +
+        '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
   const env = { ...process.env, WING_CONFIRM_BUILD: message };
   try {
     if (process.platform === 'darwin') {

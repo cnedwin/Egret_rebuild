@@ -11,10 +11,17 @@ import {readNetworkProfile} from '../project/network-profile.mjs';
 
 const {values} = parseArgs({options: {
   esbuild: {type: 'string'}, out: {type: 'string'}, entry: {type: 'string'}, project: {type: 'string'},
-  network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}
+  network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}, id: {type: 'string'}, title: {type: 'string'}
 }});
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
+// A shipped game names its save folder by its identifier and its window by
+// its title; the host reads both from desktop-scene.json.
+if (values.id !== undefined && !/^(?!\.)(?!.*\.\.)[A-Za-z0-9._-]{1,128}$/.test(values.id))
+  throw Error('--id takes 1 to 128 letters, digits, dots, hyphens and underscores, not starting with a dot or holding two');
+const title = values.title?.trim();
+if (values.title !== undefined && (!title || [...title].length > 128 || /\p{Cc}/u.test(title)))
+  throw Error('--title takes 1 to 128 characters without control characters');
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
 const projectRoot = values.project ? await realpath(path.resolve(values.project)) : undefined;
@@ -79,6 +86,7 @@ try {
   if (network) await writeFile(path.join(stage, 'network-profile.json'),
     JSON.stringify({schemaVersion: 2, origins: network.origins, webSocketRedirects: 'reject'}) + '\n');
   await writeFile(path.join(stage, 'desktop-scene.json'), JSON.stringify({schemaVersion: 1,
+    ...(values.id && {id: values.id}), ...(title && {title}),
     ...(project?.orientation && {orientation: project.orientation}),
     ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate})}, null, 2) + '\n');
   await rename(stage, target);
