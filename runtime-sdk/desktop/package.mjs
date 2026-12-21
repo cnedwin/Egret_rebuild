@@ -113,6 +113,27 @@ export function noticesStatus(text) {
  * its folder; a component goes in with all of its required files and every
  * license file of its folder, or the package is refused.
  */
+const RENAME_ATTEMPTS = 10;
+const RENAME_PAUSE_MS = 20;
+
+const pauseFor = ms => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Moves the finished folder to its destination. On Windows a scanner that holds a file just written fails the
+ * rename with EPERM, EACCES or EBUSY for a moment; there it is tried again, for about a second in all, as
+ * tools/lib/owned-files.mjs does, before the failure is given. `rename`, `platform` and `pause` are for tests.
+ */
+export function moveFolder(from, to, {rename = renameSync, platform = process.platform, pause = pauseFor} = {}) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return rename(from, to);
+    } catch (error) {
+      if (platform !== 'win32' || attempt >= RENAME_ATTEMPTS || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code))
+        throw error;
+      pause(RENAME_PAUSE_MS * attempt);
+    }
+}
+
 export function packageGame({scene, host, out, name, notices = null, components = {}, version = '1.0.0', platform = null}) {
   checkName(name);
   if (!/^\d{1,5}(\.\d{1,5}){0,3}$/.test(version)) throw Error(`The version must be one to four numbers joined by dots: ${version}`);
@@ -179,10 +200,10 @@ export function packageGame({scene, host, out, name, notices = null, components 
       notices: noticesRecord
     };
     writeFileSync(path.join(stage, 'egret-package.json'), JSON.stringify(record, null, 2) + '\n');
-    renameSync(stage, out);
+    moveFolder(stage, out);
     return record;
   } catch (error) {
-    rmSync(stage, {recursive: true, force: true});
+    rmSync(stage, {recursive: true, force: true, maxRetries: 3});
     throw error;
   }
 }

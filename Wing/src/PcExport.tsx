@@ -42,7 +42,9 @@ const stages = {
 
 function noticesText(notices: Notices) {
   if (!notices) return '未附第三方许可声明，正式发布前请补齐。';
-  return notices.complete ? '第三方许可声明齐全。' : '第三方许可声明不完整（' + notices.status + '），正式发布前请补齐。';
+  return notices.complete
+    ? '第三方许可声明齐全。'
+    : '第三方许可声明不完整（' + notices.status + '），正式发布前请补齐。';
 }
 
 /** The PC package: a folder players run, built on this machine for its own system. */

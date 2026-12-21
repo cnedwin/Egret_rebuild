@@ -119,49 +119,47 @@ test('only the desktop workbench reports or starts a PC build', async t => {
 
 const esbuild = bundler(process.env, kit);
 const built = fs.existsSync(path.join(kit, 'packages/engine/dist/index.js'));
-test(
-  'a PC build packages the game with the host it is given',
-  { skip: !(esbuild && built && pcPlatform()) && 'needs esbuild 0.28.2 and the built workspace' },
-  async t => {
-    const projectDir = game(t);
-    const hostDir = fs.mkdtempSync(path.join(home, 'host-'));
-    t.after(() => fs.rmSync(hostDir, { recursive: true, force: true }));
-    const host = path.join(hostDir, process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop');
-    fs.writeFileSync(host, Buffer.concat([MAGIC[pcPlatform()], Buffer.alloc(64)]));
-    fs.writeFileSync(path.join(hostDir, 'egret-desktop-third-party.txt'), 'Notices\n\nTarget: t\nStatus: complete\n');
-    const out = path.join(home, 'pc-package');
-    t.after(() => fs.rmSync(out, { recursive: true, force: true }));
-    const stages = [];
-    const env = { EGRET_RSDK_ROOT: kit, EGRET_RSDK_ESBUILD: esbuild, EGRET_DESKTOP_HOST: host, PATH: '' };
-    const result = await buildMobile(options(projectDir), {
-      target: 'pc',
-      format: 'folder',
-      out,
-      env,
-      onStage: stage => stages.push(stage)
-    });
-    assert.deepEqual(stages, ['scene', 'package']);
-    assert.equal(result.target, 'pc');
-    assert.equal(result.platform, pcPlatform());
-    assert.equal(result.hostSource, 'prebuilt');
-    assert.deepEqual(result.package.notices, {
-      file: 'licenses/egret-desktop-third-party.txt',
-      complete: true,
-      status: 'complete'
-    });
-    const { out: _out, ...info } = result;
-    assert.deepEqual(
-      JSON.parse(fs.readFileSync(path.join(out, 'wing-build.json'), 'utf8')),
-      JSON.parse(JSON.stringify(info))
-    );
-    const root = path.join(out, result.file);
-    assert.ok(fs.existsSync(path.join(out, result.executable)));
-    const data = pcPlatform() === 'macos' ? path.join(root, result.file + '.app', 'Contents', 'Resources') : root;
-    const scene = JSON.parse(fs.readFileSync(path.join(data, 'scene', 'desktop-scene.json'), 'utf8'));
-    assert.equal(scene.id, result.appId);
-    assert.equal(scene.title, result.name);
-    assert.ok(fs.statSync(path.join(data, 'scene', 'scene.js')).size > 1000);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'egret-package.json'), 'utf8')), result.package);
-    await assert.rejects(buildMobile(options(projectDir), { target: 'pc', format: 'folder', out, env }), /已存在/);
-  }
-);
+test('a PC build packages the game with the host it is given', {
+  skip: !(esbuild && built && pcPlatform()) && 'needs esbuild 0.28.2 and the built workspace'
+}, async t => {
+  const projectDir = game(t);
+  const hostDir = fs.mkdtempSync(path.join(home, 'host-'));
+  t.after(() => fs.rmSync(hostDir, { recursive: true, force: true }));
+  const host = path.join(hostDir, process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop');
+  fs.writeFileSync(host, Buffer.concat([MAGIC[pcPlatform()], Buffer.alloc(64)]));
+  fs.writeFileSync(path.join(hostDir, 'egret-desktop-third-party.txt'), 'Notices\n\nTarget: t\nStatus: complete\n');
+  const out = path.join(home, 'pc-package');
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const stages = [];
+  const env = { EGRET_RSDK_ROOT: kit, EGRET_RSDK_ESBUILD: esbuild, EGRET_DESKTOP_HOST: host, PATH: '' };
+  const result = await buildMobile(options(projectDir), {
+    target: 'pc',
+    format: 'folder',
+    out,
+    env,
+    onStage: stage => stages.push(stage)
+  });
+  assert.deepEqual(stages, ['scene', 'package']);
+  assert.equal(result.target, 'pc');
+  assert.equal(result.platform, pcPlatform());
+  assert.equal(result.hostSource, 'prebuilt');
+  assert.deepEqual(result.package.notices, {
+    file: 'licenses/egret-desktop-third-party.txt',
+    complete: true,
+    status: 'complete'
+  });
+  const { out: _out, ...info } = result;
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(out, 'wing-build.json'), 'utf8')),
+    JSON.parse(JSON.stringify(info))
+  );
+  const root = path.join(out, result.file);
+  assert.ok(fs.existsSync(path.join(out, result.executable)));
+  const data = pcPlatform() === 'macos' ? path.join(root, result.file + '.app', 'Contents', 'Resources') : root;
+  const scene = JSON.parse(fs.readFileSync(path.join(data, 'scene', 'desktop-scene.json'), 'utf8'));
+  assert.equal(scene.id, result.appId);
+  assert.equal(scene.title, result.name);
+  assert.ok(fs.statSync(path.join(data, 'scene', 'scene.js')).size > 1000);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'egret-package.json'), 'utf8')), result.package);
+  await assert.rejects(buildMobile(options(projectDir), { target: 'pc', format: 'folder', out, env }), /已存在/);
+});

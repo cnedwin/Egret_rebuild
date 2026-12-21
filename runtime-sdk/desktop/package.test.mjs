@@ -6,7 +6,7 @@ import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {checkName, infoPlist, noticesStatus, packageGame, platformOf} from './package.mjs';
+import {checkName, infoPlist, moveFolder, noticesStatus, packageGame, platformOf} from './package.mjs';
 import {linkedPackages, MIT_TEXT, offers, renderNotices} from './notices.mjs';
 
 const MAGIC = {
@@ -56,7 +56,8 @@ test('a Linux or Windows package puts the host under the game name beside its sc
   assert.equal(record.title, 'Kite 风筝');
   assert.deepEqual(record.notices, {file: 'licenses/egret-desktop-third-party.txt', complete: true, status: 'complete'});
   assert.equal(record.scene.files, 3);
-  assert.equal(statSync(path.join(out, 'Kite')).mode & 0o111, 0o111);
+  // Windows keeps no execute bits; the host of a Linux package is executable elsewhere.
+  if (process.platform !== 'win32') assert.equal(statSync(path.join(out, 'Kite')).mode & 0o111, 0o111);
   assert.equal(readFileSync(path.join(out, 'scene', 'scene.js'), 'utf8'), 'globalThis.started = true;\n');
   assert.deepEqual(JSON.parse(readFileSync(path.join(out, 'egret-package.json'), 'utf8')), record);
   // The destination is never reused, and nothing is left beside it.
@@ -100,6 +101,31 @@ test('a scene, a host and a version must be what a package needs', t => {
   assert.throws(() => packageGame({scene: linux.scene, host: linux.host, out: path.join(linux.dir, 'a'), name: 'Kite',
     version: '1.x'}), /version/);
   assert.equal(existsSync(path.join(linux.dir, 'a')), false);
+});
+
+test('a folder a scanner holds on Windows is moved once it is let go, and other failures are given at once', () => {
+  const failure = code => Object.assign(new Error(code), {code});
+  let calls = 0;
+  const pauses = [];
+  const held = () => {
+    if (++calls < 3) throw failure('EPERM');
+  };
+  moveFolder('a', 'b', {rename: held, platform: 'win32', pause: ms => pauses.push(ms)});
+  assert.equal(calls, 3);
+  assert.deepEqual(pauses, [20, 40]);
+  calls = 0;
+  assert.throws(() => moveFolder('a', 'b', {rename: held, platform: 'linux', pause: () => assert.fail('paused')}), /EPERM/);
+  const missing = () => {
+    throw failure('ENOENT');
+  };
+  assert.throws(() => moveFolder('a', 'b', {rename: missing, platform: 'win32', pause: () => assert.fail('paused')}), /ENOENT/);
+  let attempts = 0;
+  const stuck = () => {
+    attempts++;
+    throw failure('EBUSY');
+  };
+  assert.throws(() => moveFolder('a', 'b', {rename: stuck, platform: 'win32', pause() {}}), /EBUSY/);
+  assert.equal(attempts, 10);
 });
 
 test('a Windows component ships whole, with the license files of its folder', t => {

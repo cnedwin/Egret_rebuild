@@ -263,7 +263,8 @@ async function exportFrozen(options, { action, target, out, runtime = 'native', 
 }
 
 export async function buildMobile(options, settings) {
-  if (settings.target === 'pc') return buildPc(options, { ...settings, env: buildEnvironment(settings.env || process.env) });
+  if (settings.target === 'pc')
+    return buildPc(options, { ...settings, env: buildEnvironment(settings.env || process.env) });
   return withFrozenProject(options, (stable, evidence) => buildFrozen(stable, evidence, settings), settings.signal);
 }
 

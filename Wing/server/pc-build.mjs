@@ -30,7 +30,10 @@ const isDir = dir => !!dir && path.isAbsolute(dir) && !!fs.statSync(dir, { throw
 function rustTool(env, name) {
   const exe = process.platform === 'win32' ? name + '.exe' : name;
   const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), path.join(os.homedir(), '.cargo', 'bin')];
-  return dirs.filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, exe)).find(isFile);
+  return dirs
+    .filter(dir => path.isAbsolute(dir))
+    .map(dir => path.join(dir, exe))
+    .find(isFile);
 }
 
 /** The system the packages are for: the one Wing runs on. */
@@ -58,7 +61,9 @@ export function pcDoctor(format, env = process.env) {
     host = 'prebuilt';
     if (!isFile(env.EGRET_DESKTOP_HOST)) missing.push('EGRET_DESKTOP_HOST 须为已构建的 egret-desktop 程序的绝对路径。');
   } else if (!rustTool(env, 'cargo') || !rustTool(env, 'rustc'))
-    missing.push('构建 PC 宿主需要 Rust 1.100.0 的 cargo 和 rustc，请加入 PATH；也可用 EGRET_DESKTOP_HOST 指定已构建的宿主。');
+    missing.push(
+      '构建 PC 宿主需要 Rust 1.100.0 的 cargo 和 rustc，请加入 PATH；也可用 EGRET_DESKTOP_HOST 指定已构建的宿主。'
+    );
   for (const [key, label] of [
     ['EGRET_DESKTOP_DXC_DIR', 'DXC'],
     ['EGRET_DESKTOP_ANGLE_DIR', 'ANGLE']
@@ -216,7 +221,9 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         notices = null;
       }
     }
-    const { checkName, packageGame } = await import(pathToFileURL(path.join(kit, 'runtime-sdk/desktop/package.mjs')).href);
+    const { checkName, packageGame } = await import(
+      pathToFileURL(path.join(kit, 'runtime-sdk/desktop/package.mjs')).href
+    );
     const name = fileName(checkName, options.projectDir, receipt);
     fs.mkdirSync(out, { recursive: true, mode: 0o700 });
     try {
