@@ -67,7 +67,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 <target 目录>/release/egret-desktop --scene ./work/desktop-scene
 ```
 
-加 `--project <目录>` 可打包准备好的工程，加 `--network <network-profile.json>` 可让它访问配置文件列出的源，见[网络](#网络)。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，macOS 应用包则放在 `Contents/Resources/scene`，不需要参数。`--id` 和 `--title` 给场景写上游戏的标识和名称，见[打包给玩家](#打包给玩家)。
+加 `--project <目录>` 可打包准备好的工程，加 `--network <network-profile.json>` 可让它访问配置文件列出的源，见[网络](#网络)。发布的游戏把场景放在可执行文件旁的 `scene` 文件夹里，macOS 应用包则放在 `Contents/Resources/scene`，不需要参数。`--id` 和 `--title` 给场景写上游戏的标识和名称，`--icon` 给它图标，见[打包给玩家](#打包给玩家)。
 
 | 选项 | 作用 |
 | --- | --- |
@@ -98,7 +98,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 
 ```sh
 node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modules/esbuild --project <准备好的工程> \
-  --out ./work/kite-scene --id com.example.kite --title Kite
+  --out ./work/kite-scene --id com.example.kite --title Kite --icon ./art/kite-icon.png
 node runtime-sdk/desktop/notices.mjs --out ./work/kite-notices.txt
 node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target 目录>/release/egret-desktop \
   --out ./work/Kite --name Kite --notices ./work/kite-notices.txt
@@ -106,10 +106,12 @@ node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target �
 
 - 宿主以游戏的文件名放入：Windows 上是 `Kite.exe`，Linux 上是 `Kite`，旁边都是 `scene/`。macOS 上是 `Kite.app` 应用包，它的 `Info.plist` 写有标识、名称和版本，场景在 `Contents/Resources/scene`。平台从可执行文件的开头字节读出；包里放的是哪个系统的宿主，打出的就是哪个系统的包。
 - 标识决定存档目录（`%APPDATA%\Egret\<标识>\saves`、`~/Library/Application Support/Egret/<标识>/saves` 或 `$XDG_DATA_HOME/Egret/<标识>/saves`），两个游戏不会共用存档；名称用作窗口标题和启动失败对话框的标题。准备场景时没有给出这两项，就退回到场景目录名和 `Egret`。
+- `--icon` 给游戏图标：至少 64 像素宽的正方形 PNG，任何标准格式都可以，场景把它存为 `desktop-icon.png`，最宽 1024 像素。`package.mjs` 把它作为第 1 组图标写进 Windows 可执行文件，含 16、20、24、32、40、48、64 和 256 像素各一张，放在它在最后一段之后新加的资源段里，所以链接器写下的字节一个都不移动，宿主原有的其他资源也都保留。macOS 上它是应用包里的 `AppIcon.icns`，由 `CFBundleIconFile` 指明，条目与 iconutil 写出的一致；其中 16 和 32 像素两张是游程压缩的 ARGB 通道，因为 iconutil 会把 `icp4`、`icp5` 条目里的 PNG 数据读成杂色。窗口在 Windows 上按显示缩放取可执行文件里标题栏和任务栏尺寸的图标，在 X11 下用场景里的 PNG；macOS 和 Wayland 不从窗口取图标。没有图标的包沿用系统默认图标。
+- Windows 可执行文件改为 windows 子系统的程序，游戏旁边不再弹出控制台窗口。启动失败用对话框说明；脚本、CI 等传入标准输出和标准错误的父进程照样收得到。`--console` 保留控制台。打包会写入可执行文件的校验和；宿主若已签名就拒绝打包，因为改动会破坏签名，应在打包后给包里的可执行文件签名。这些步骤用 JavaScript 直接改文件，不需要 Windows 工具。
 - `--dxc-dir` 和 `--angle-dir` 把 DXC（`dxcompiler.dll`，有 `dxil.dll` 时一并带上）和 ANGLE（`libEGL.dll` 与 `libGLESv2.dll`）放进 Windows 包，每个组件来自自己的目录，目录里要有它的许可文件。这些文件的文本以组件名为标题写进包的许可声明。没有许可文件的组件会被拒绝，也只有 Windows 包接受组件。
 - `notices.mjs` 从 `cargo metadata` 读出宿主为某个目标（`--target`，默认本机）链接的每个包，列出它的许可证表达式和许可文件，几个包共用的文本只印一次。没带许可文件的包，若可选 Apache-2.0，附上本仓库的 Apache-2.0 文本；若可选 MIT，附上 MIT 文本并写明其作者。v8 包没有带它自己、V8 以及静态库里各组成项目（如 ICU、Abseil、libc++）的许可文本。仓库把这些文本保存在 [`third-party/rusty-v8-158.1.0.NOTICES`](../../third-party/rusty-v8-158.1.0.NOTICES)：共 23 段，每段照原样抄录，前面写着它的来源地址，每个地址都锁定在 rusty_v8 158.1.0 构建所用的提交上。这些文本只适用于这个版本的 v8 包；换了版本或缺少这个文件，声明会以 `Status: incomplete` 开头，并写明缺了什么。`--check-v8-library <压缩包>` 用 `llvm-nm` 或 `nm` 读取 V8 静态库的符号，库里若有许可声明没有列出的项目就报错；CI 检查 Windows 和 Linux 的静态库，macOS 的已在开发用 Mac 上检查过。见[记录](../../verification/devices/desktop-host-v8-notices-20261221.json)。
 - 包里所有的许可声明都在一个文件 `licenses/egret-desktop-third-party.txt` 中：先是宿主的许可声明，然后是每个 Windows 组件及其许可文件的文本。文本保持原来的各行，只统一换行符、去掉字节顺序标记；UTF-16 编码的许可文件按 UTF-16 读取。
-- `egret-package.json` 记录平台、标识、名称、版本，宿主和每个组件的大小与 SHA-256 以及组件许可文件的名称，场景文件的摘要，以及许可声明的状态。
+- `egret-package.json` 记录平台、标识、名称、版本，宿主、打包后的可执行文件（Windows 上连同其子系统）和每个组件的大小与 SHA-256 以及组件许可文件的名称，图标的尺寸、摘要和写入位置，场景文件的摘要，以及许可声明的状态。
 
 Wing 在桌面工作台的发布弹窗（PC 版，本机构建）和命令行里生成同样的包：
 
@@ -117,9 +119,11 @@ Wing 在桌面工作台的发布弹窗（PC 版，本机构建）和命令行里
 egret-wing mobile build pc <游戏目录> --format folder --out <新文件夹>
 ```
 
-Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然后用上架信息里的应用标识和名称准备场景，用配套 RSDK 里的源码通过 Cargo 构建宿主，构建目录是 `<Wing 目录>/cache/desktop-host` 或 `CARGO_TARGET_DIR`。最后汇总许可声明，以上架信息的英文名打包。`EGRET_DESKTOP_HOST` 可指定已构建的宿主，其许可声明以 `egret-desktop-third-party.txt` 放在它旁边；`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 指定 Windows 组件。第一次 Cargo 构建要下载依赖包和 V8 静态库，需要几分钟。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝，因为 Wing 的原生启动还没有 EGS 传输。
+Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然后用上架信息里的应用标识和名称准备场景，用配套 RSDK 里的源码通过 Cargo 构建宿主，构建目录是 `<Wing 目录>/cache/desktop-host` 或 `CARGO_TARGET_DIR`。最后汇总许可声明，以上架信息的英文名打包。`EGRET_DESKTOP_HOST` 可指定已构建的宿主，其许可声明以 `egret-desktop-third-party.txt` 放在它旁边；`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 指定 Windows 组件。第一次 Cargo 构建要下载依赖包和 V8 静态库，需要几分钟。游戏手绘的图标若是打包能接受的 PNG，就成为包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝，因为 Wing 的原生启动还没有 EGS 传输。
 
 在开发用 Mac 上，Wing 把 `kitewake` 和 `tidelight` 打成了应用包。打包后的 `kitewake` 与直接给宿主场景时画出同一帧；它第一次启动的首帧用了 1.3 秒，之后是 0.33 秒，这是 Metal 在为新的可执行文件建缓存。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在 Windows 和 Linux 上通过 Wing 打包 `tidelight`，并运行包里的可执行文件。见[记录](../../verification/devices/desktop-host-package-macos-20261221.json)。
+
+2026-12-21 在开发用 Mac 上，Wing 用本次改动的宿主把 `tidelight` 连同它 512 像素的图标打了包。plutil 认可 `Info.plist`，iconutil 读出了 `AppIcon.icns` 的每个条目，其中 16 和 32 像素的 ARGB 条目与 iconutil 为同样两张图写出的 782 和 3,115 字节逐字节相同；包里的可执行文件在 Metal 上离屏运行了 60 帧。Wing 的十二个模板图标（192 到 512 像素，九个带透明通道、三个不带）都能读取并通过检查。资源段在合成的 32 位和 64 位可执行文件上做了检查，Xcode 的 `llvm-objdump` 也读出了它的文件头、段表和资源目录项。CI 在 Windows 上打包 `tidelight`，并把系统外壳给可执行文件的图标与 32 像素的手绘图标比对。Windows 桌面上的标题栏、任务栏和资源管理器、100% 以外的显示缩放，以及 X11 下的窗口图标，还没有亲眼看过。记录见 [`desktop-host-icon-macos-20261221.json`](../../verification/devices/desktop-host-icon-macos-20261221.json)。
 
 ## PC 后期链
 
@@ -403,5 +407,5 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- 可执行文件和窗口的图标、代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- 代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
 - `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

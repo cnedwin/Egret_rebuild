@@ -10,6 +10,7 @@ mod audio;
 mod ffi;
 mod fixtures;
 mod gpu;
+mod icon;
 mod images;
 mod js;
 mod json;
@@ -261,6 +262,14 @@ struct SceneFile {
     id: Option<String>,
     /// The game's name, for its window and its failure dialog.
     title: Option<String>,
+    /// The scene's icon, a PNG the window shows where the executable has none.
+    icon: Option<PathBuf>,
+}
+
+/// A file name of the scene's folder that its icon may have.
+fn valid_icon_name(name: &str) -> bool {
+    (5..=64).contains(&name.len()) && name.ends_with(".png") && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 /// An identifier the save folder can be named by on every system.
@@ -277,7 +286,8 @@ fn read_scene_file(scene: &Path) -> SceneFile {
     let title = value.get("title").and_then(|v| v.as_str()).map(str::trim)
         .filter(|title| (1..=128).contains(&title.chars().count()) && !title.chars().any(char::is_control))
         .map(str::to_string);
-    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title }
+    let icon = value.get("icon").and_then(|v| v.as_str()).filter(|name| valid_icon_name(name)).map(|name| scene.join(name));
+    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon }
 }
 
 /// How far the stage is supersampled in each direction.
@@ -1043,6 +1053,8 @@ struct App {
     options: Options,
     /// The window's title: the game's name, or Egret.
     title: String,
+    /// The scene's icon.
+    icon: Option<PathBuf>,
     process_start: Instant,
     frame_interval: Duration,
     runtime: Option<js::Runtime>,
@@ -1493,6 +1505,7 @@ impl ApplicationHandler for App {
             Ok(window) => Arc::new(window),
             Err(error) => return self.fail(event_loop, format!("window: {error}")),
         };
+        icon::show_on(&window, self.icon.as_deref());
         self.reveal = Some(Instant::now() + Duration::from_secs(3));
         self.measure.phases.push(("window", gpu::elapsed_ms(started)));
         let started = Instant::now();
@@ -1741,6 +1754,7 @@ fn main() {
         });
     let frame_rate = scene_file.frame_rate;
     let title = scene_file.title.clone().unwrap_or_else(|| "Egret".to_string());
+    let icon = scene_file.icon.clone();
     let event_loop = EventLoop::new().unwrap_or_else(|error| {
         eprintln!("egret: event loop: {error}");
         std::process::exit(1)
@@ -1748,7 +1762,7 @@ fn main() {
     let pads = pads::Pads::open();
     let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
     let mut app = App {
-        options, title, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
+        options, title, icon, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
@@ -1864,6 +1878,14 @@ mod tests {
         assert_eq!(read_scene_file(&scene).title, None);
         write(&format!(r#"{{"id":"{}"}}"#, "a".repeat(129)));
         assert_eq!(read_scene_file(&scene).id, None);
+        // The icon is a PNG file of the scene's own folder, named plainly.
+        write(r#"{"icon":"desktop-icon.png"}"#);
+        assert_eq!(read_scene_file(&scene).icon, Some(scene.join("desktop-icon.png")));
+        for bad in [r#"{"icon":"../icon.png"}"#, r#"{"icon":"sub/icon.png"}"#, r#"{"icon":".png"}"#, r#"{"icon":"icon.jpg"}"#,
+            r#"{"icon":"C:icon.png"}"#, r#"{"icon":7}"#] {
+            write(bad);
+            assert_eq!(read_scene_file(&scene).icon, None, "{bad}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

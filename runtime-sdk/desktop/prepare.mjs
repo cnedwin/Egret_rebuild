@@ -8,10 +8,12 @@ import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from '../ios/packaged-assets.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
+import {readIcon, SCENE_ICON, sceneIconBytes} from './icons.mjs';
 
 const {values} = parseArgs({options: {
   esbuild: {type: 'string'}, out: {type: 'string'}, entry: {type: 'string'}, project: {type: 'string'},
-  network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}, id: {type: 'string'}, title: {type: 'string'}
+  network: {type: 'string'}, sourcemap: {type: 'boolean', default: false}, id: {type: 'string'}, title: {type: 'string'},
+  icon: {type: 'string'}
 }});
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -22,6 +24,9 @@ if (values.id !== undefined && !/^(?!\.)(?!.*\.\.)[A-Za-z0-9._-]{1,128}$/.test(v
 const title = values.title?.trim();
 if (values.title !== undefined && (!title || [...title].length > 128 || /\p{Cc}/u.test(title)))
   throw Error('--title takes 1 to 128 characters without control characters');
+// The game's icon, a square PNG: the host shows it on its window, and
+// package.mjs gives it to the Windows executable or the macOS bundle.
+const icon = values.icon === undefined ? null : readIcon(await readFile(path.resolve(values.icon)), '--icon');
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
 const projectRoot = values.project ? await realpath(path.resolve(values.project)) : undefined;
@@ -85,8 +90,9 @@ try {
   else await stageAssets(stage, project?.assets);
   if (network) await writeFile(path.join(stage, 'network-profile.json'),
     JSON.stringify({schemaVersion: 2, origins: network.origins, webSocketRedirects: 'reject'}) + '\n');
+  if (icon) await writeFile(path.join(stage, SCENE_ICON), sceneIconBytes(icon), {flag: 'wx'});
   await writeFile(path.join(stage, 'desktop-scene.json'), JSON.stringify({schemaVersion: 1,
-    ...(values.id && {id: values.id}), ...(title && {title}),
+    ...(values.id && {id: values.id}), ...(title && {title}), ...(icon && {icon: SCENE_ICON}),
     ...(project?.orientation && {orientation: project.orientation}),
     ...(project?.nativeFrameRate && {frameRate: project.nativeFrameRate})}, null, 2) + '\n');
   await rename(stage, target);

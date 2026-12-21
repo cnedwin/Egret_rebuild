@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "45267c0fc5f026dc5cdacf7d728096624d6a571f",
+  "scope": "The icons of desktop packages, as changed by the commit that adds this record: prepare.mjs --icon, the ICO, ICNS and scene forms icons.mjs makes, the resource section, subsystem and checksum pe.mjs writes into a Windows executable, the window icon of the host, and the icon Wing's PC build takes from a game.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "executableBytes": 75210256,
+    "executableSha256": "5d8f2beb477b22a2091e6dc76b03e6d40f4940f77e205eaaab0b89d4a770152f",
+    "dependencies": "none added; the lockfile and the features of every crate are unchanged"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "tools": [
+      "iconutil and sips of the system",
+      "plutil of the system",
+      "llvm-objdump of Xcode (Apple LLVM 21.0.0)"
+    ]
+  },
+  "change": [
+    "prepare.mjs --icon reads a square PNG of at least 64 pixels, of any standard kind, and keeps it in the scene as desktop-icon.png, 8-bit RGBA and at most 1024 pixels wide; desktop-scene.json names it.",
+    "package.mjs gives a Windows package's executable icon group 1 at 16, 20, 24, 32, 40, 48, 64 and 256 pixels in a resource section added after the last section, makes it a program of the windows subsystem unless --console is given, writes its checksum and refuses a signed host. A macOS bundle gets AppIcon.icns, named by CFBundleIconFile. egret-package.json records the icon and the executable as packaged.",
+    "The host shows the executable's icon group on its window on Windows, at the sizes of the title bar and taskbar for the window's scale, and the scene's PNG under X11.",
+    "Wing's PC build passes the game's drawn PNG icon to prepare.mjs when the kit's icons.mjs takes it, and otherwise writes the reason in iconSkipped."
+  ],
+  "templateIcons": {
+    "read": "Every Wing template's assets/icon.png read with readPng and passed readIcon. The nine 8-bit RGBA files read to the same pixels as decodePng, the reader of the host's screenshots.",
+    "icons": [
+      {
+        "game": "cloudlight-watch",
+        "edge": 512,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "edge": 512,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "five-lanterns",
+        "edge": 512,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "fogharbor-lamplighter",
+        "edge": 512,
+        "colourType": "RGB"
+      },
+      {
+        "game": "inkfeather-seven",
+        "edge": 384,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "kitewake",
+        "edge": 192,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "lamplit-verse",
+        "edge": 512,
+        "colourType": "RGB"
+      },
+      {
+        "game": "lantern-bay-market",
+        "edge": 512,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "last-fogbell",
+        "edge": 512,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "stitch-of-light",
+        "edge": 256,
+        "colourType": "RGBA"
+      },
+      {
+        "game": "thousand-doors",
+        "edge": 420,
+        "colourType": "RGB"
+      },
+      {
+        "game": "tidelight",
+        "edge": 512,
+        "colourType": "RGBA"
+      }
+    ]
+  },
+  "ico": {
+    "source": "tidelight's icon, 512 pixels",
+    "pictures": [
+      {
+        "edge": 16,
+        "bytes": 1128
+      },
+      {
+        "edge": 20,
+        "bytes": 1720
+      },
+      {
+        "edge": 24,
+        "bytes": 2440
+      },
+      {
+        "edge": 32,
+        "bytes": 4264
+      },
+      {
+        "edge": 40,
+        "bytes": 6760
+      },
+      {
+        "edge": 48,
+        "bytes": 9640
+      },
+      {
+        "edge": 64,
+        "bytes": 16936
+      },
+      {
+        "edge": 256,
+        "bytes": 205770
+      }
+    ],
+    "systemRead": "sips read the ICO file as 256 × 256 pixels and converted it to a PNG.",
+    "bitmaps": "The seven bitmaps, read back from their rows bottom up in BGRA, showed the icon at each size, and their masks marked exactly the fully transparent pixels: 0 mismatches."
+  },
+  "icns": {
+    "entries": [
+      "ic04",
+      "ic05",
+      "ic11",
+      "ic12",
+      "ic07",
+      "ic13",
+      "ic08",
+      "ic14",
+      "ic09"
+    ],
+    "bytes": 2110915,
+    "iconutil": "iconutil -c iconset read all nine entries into icon_16x16 to icon_512x512. The PNG entries extracted to exactly the pictures written (maximum channel difference 0).",
+    "argb": "The ic04 and ic05 entries were byte for byte the 782 and 3,115 bytes that iconutil -c icns writes for the same two pictures.",
+    "findings": [
+      "A first version wrote the 16 and 32 pixel pictures as PNG data in icp4 and icp5 entries. iconutil extracted those two as noise, while the same PNG bytes in ic11 extracted correctly. iconutil itself writes ic04 and ic05, ARGB channels compressed by runs, for those sizes, and the packaging now does the same.",
+      "iconutil's extraction of an ARGB entry returned the last blue sample of the picture as 0, for its own file as for ours: one sample of 4,096 in the 32 pixel picture. The entries themselves hold the sample, as decoding them showed."
+    ]
+  },
+  "windowsExecutable": {
+    "synthetic": "Stand-in 64-bit (PE32+) and 32-bit (PE32) executables with and without a resource section took the icon; the resources they had, a version resource with code page 1200 and a resource named by a string among them, kept their bytes, and earlier icons were replaced. Every byte of the earlier sections stayed in place.",
+    "llvmObjdump": {
+      "file": "A stand-in executable with one code section and a version resource, given tidelight's icon, the windows subsystem and its checksum.",
+      "magic": "PE32+",
+      "subsystem": "Windows GUI",
+      "sizeOfImage": "0x40000",
+      "resourceDirectory": "entry 2 at 0x3000, 0x3ce10 bytes, in the added .rsrc section",
+      "resources": "icons 1 to 8, icon group 1 and the version resource"
+    },
+    "realHost": "Not checked on this machine, which has no Windows executable of the host. CI packages tidelight with the Windows host, runs it and compares the icon the shell gives the executable with the drawn icon at 32 pixels."
+  },
+  "wingPackage": {
+    "command": "egret-wing mobile build pc Wing/games/tidelight --format folder --out <new folder>",
+    "environment": "An empty Wing home and temporary folders, the engine offline, esbuild 0.28.2 named by EGRET_RSDK_ESBUILD and the host of this build named by EGRET_DESKTOP_HOST.",
+    "result": "Tidelight/Tidelight.app/Contents/MacOS/Tidelight",
+    "icon": {
+      "file": "scene/desktop-icon.png",
+      "edge": 512,
+      "sha256": "9b67522cd473c449eab7b8569ded46c933b7b2bfbb0a54d5a82a5684ef982859",
+      "bundle": "Contents/Resources/AppIcon.icns"
+    },
+    "infoPlist": "plutil -lint: OK; CFBundleIconFile is AppIcon.",
+    "run": "The packaged executable ran --headless --frames 60 with --save-dir in a new folder: Metal, 60 frames, no failure."
+  },
+  "tests": {
+    "package": "node --test runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/gamepads.test.mjs: 23 passed, eight of them new, for PNG kinds, icon sizes, ICO, ICNS, the resource section, the checksum and packages with icons; the Windows case of an existing test now checks the subsystem and --console.",
+    "wing": "node --test tests/pc-build.test.mjs tests/durable-writes.test.mjs in Wing, in a temporary home with no browser and esbuild present: all passed; the package test now gives the game a 128 pixel icon with transparent corners.",
+    "cargo": "cargo test --release --bin egret-desktop: 46 passed, with the area average of the window icon and the icon name of desktop-scene.json."
+  },
+  "unverified": [
+    "The icon in a Windows title bar, taskbar and Explorer, at 100 % and at other display scales, and the absence of a console when a player starts the game; CI checks only what the shell returns.",
+    "Windows loading a real host executable with the added section outside CI, and a code-signing tool signing it afterwards.",
+    "The window icon under X11 on a Linux desktop; Wayland takes none.",
+    "The Dock and the Finder showing the bundle's icon on macOS; no screen was captured."
+  ],
+  "notes": [
+    "The Wing home, temporary folders and packages of these runs were removed afterwards.",
+    "No file was downloaded for this change."
+  ]
+}

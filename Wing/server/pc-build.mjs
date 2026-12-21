@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readRelease } from './release-kit.mjs';
+import { iconFile, readRelease } from './release-kit.mjs';
 import { bundler } from './rsdk-build.mjs';
 import { installedKit, releaseProject } from './rsdk-project.mjs';
 import { withFrozenProject } from './workspace/freeze.mjs';
@@ -133,6 +133,26 @@ export async function buildPc(options, settings) {
   return withFrozenProject(options, (stable, evidence) => buildFrozen(stable, evidence, settings), settings.signal);
 }
 
+/**
+ * The game's drawn icon when it is a PNG the kit's desktop packaging takes,
+ * else why the package goes without one. A game with no drawn icon keeps the
+ * system's, and a kit from before desktop icons takes none.
+ */
+async function packageIcon(dir, kit) {
+  const file = iconFile(dir);
+  if (!file) return {};
+  if (path.extname(file).toLowerCase() !== '.png') return { iconSkipped: 'PC 包的图标需要 PNG 图片。' };
+  const icons = path.join(kit, 'runtime-sdk/desktop/icons.mjs');
+  if (!isFile(icons)) return { iconSkipped: '所用 RSDK 的 PC 打包还不支持图标。' };
+  const { readIcon } = await import(pathToFileURL(icons).href);
+  try {
+    readIcon(fs.readFileSync(file));
+    return { icon: file };
+  } catch (error) {
+    return { iconSkipped: `图标未用于 PC 包：${error.message}` };
+  }
+}
+
 async function buildFrozen(options, evidence, { format = 'folder', out, env = process.env, confirm, onStage, signal }) {
   const status = pcDoctor(format, env);
   if (status.missing.length) throw new Error(status.missing.join(' '));
@@ -152,6 +172,7 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
     }
     const network = entries['network.json'] && path.join(temp, 'network.json');
     if (network) fs.writeFileSync(network, entries['network.json'], { flag: 'wx' });
+    const { icon, iconSkipped } = await packageIcon(options.projectDir, kit);
     onStage?.('scene');
     const scene = path.join(temp, 'scene');
     await run(
@@ -168,7 +189,8 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         receipt.appId,
         '--title',
         receipt.name,
-        ...(network ? ['--network', network] : [])
+        ...(network ? ['--network', network] : []),
+        ...(icon ? ['--icon', icon] : [])
       ],
       { cwd: kit, env: node, timeout: STEP_MS, signal, label: '准备 PC 场景' }
     );
@@ -246,6 +268,7 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         executable: name + '/' + record.executable,
         hostSource: env.EGRET_DESKTOP_HOST ? 'prebuilt' : 'cargo',
         package: record,
+        ...(iconSkipped && { iconSkipped }),
         signature: 'unsigned'
       };
       fs.writeFileSync(path.join(out, 'wing-build.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' });

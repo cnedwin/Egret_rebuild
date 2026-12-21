@@ -328,6 +328,22 @@
     {
       "path": "verification/devices/desktop-host-v8-notices-20261221.json",
       "originRole": "First-party record of the license texts of the V8 static library that the desktop host links through rusty_v8 158.1.0: the pinned sources of the kept bundle, cross-checks, the symbols of the macOS library and the complete notices for macOS and Windows, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/icons.mjs",
+      "originRole": "First-party module that makes a game's icon in the forms the desktop systems take: the scene's PNG, an ICO file and an ICNS file with the entries iconutil writes, every size averaged from the one picture; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/pe.mjs",
+      "originRole": "First-party module that gives a Windows executable of the desktop host its icon in a resource section of its own, its subsystem and its checksum, on any system; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/icon.rs",
+      "originRole": "First-party desktop host module that gives the game's window its icon from the executable's resources on Windows and from the scene's PNG under X11; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-icon-macos-20261221.json",
+      "originRole": "First-party record of the icons of desktop packages checked on the development Mac: the template icons, the ICO and ICNS files against the system's tools, the resource section of synthetic Windows executables and a Wing package of tidelight, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

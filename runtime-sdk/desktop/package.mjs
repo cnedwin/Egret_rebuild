@@ -3,8 +3,10 @@
 // game's name, its prepared scene, the native libraries a Windows build may
 // ship, and one file of third-party notices that holds the host's notices and
 // the license files of those libraries. On macOS the folder holds an
-// application bundle. egret-package.json records what went in, with sizes and
-// SHA-256 digests.
+// application bundle. A scene prepared with an icon gives it to the Windows
+// executable or the bundle, and a Windows executable is made a program of the
+// windows subsystem, so that no console opens beside the game.
+// egret-package.json records what went in, with sizes and SHA-256 digests.
 import {createHash} from 'node:crypto';
 import {
   chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
@@ -13,6 +15,8 @@ import {
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {icnsFile, icoFile, readIcon} from './icons.mjs';
+import {iconGroupOf, refuseSigned, setChecksum, setSubsystem, subsystemOf, withIcon} from './pe.mjs';
 
 export const PLATFORMS = Object.freeze(['windows', 'macos', 'linux']);
 
@@ -27,6 +31,9 @@ export const WINDOWS_COMPONENTS = Object.freeze({
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|third[-_ ]?party|credits)/i;
 const NOTICES_FILE = 'licenses/egret-desktop-third-party.txt';
+/** The file of a bundle's icon in Contents/Resources, which Info.plist names without its extension. */
+const BUNDLE_ICON = 'AppIcon';
+const ICON_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,59}\.png$/;
 
 /**
  * A license file as text: UTF-8, with or without a byte order mark, or
@@ -127,9 +134,10 @@ function plistString(text) {
 }
 
 /** The Info.plist of a macOS bundle. */
-export function infoPlist({name, title, bundleId, version}) {
+export function infoPlist({name, title, bundleId, version, icon = null}) {
   const entries = [
     ['CFBundleDevelopmentRegion', 'en'], ['CFBundleDisplayName', title], ['CFBundleExecutable', name],
+    ...(icon ? [['CFBundleIconFile', icon]] : []),
     ['CFBundleIdentifier', bundleId], ['CFBundleInfoDictionaryVersion', '6.0'], ['CFBundleName', name],
     ['CFBundlePackageType', 'APPL'], ['CFBundleShortVersionString', version], ['CFBundleVersion', version],
     ['LSApplicationCategoryType', 'public.app-category.games'], ['LSMinimumSystemVersion', '11.0']
@@ -173,7 +181,8 @@ export function moveFolder(from, to, {rename = renameSync, platform = process.pl
     }
 }
 
-export function packageGame({scene, host, out, name, notices = null, components = {}, version = '1.0.0', platform = null}) {
+export function packageGame({scene, host, out, name, notices = null, components = {}, version = '1.0.0', platform = null,
+  console: keepConsole = false}) {
   checkName(name);
   if (!/^\d{1,5}(\.\d{1,5}){0,3}$/.test(version)) throw Error(`The version must be one to four numbers joined by dots: ${version}`);
   const sceneFile = JSON.parse(readFileSync(path.join(scene, 'desktop-scene.json'), 'utf8'));
@@ -185,6 +194,11 @@ export function packageGame({scene, host, out, name, notices = null, components 
   const title = sceneFile.title ?? name;
   const id = sceneFile.id ?? null;
   if (platform === 'macos' && !id) throw Error('A macOS bundle needs the scene to be prepared with --id');
+  const iconName = sceneFile.icon ?? null;
+  if (iconName !== null && (typeof iconName !== 'string' || !ICON_NAME.test(iconName)))
+    throw Error(`The scene names its icon by a file name the host does not take: ${JSON.stringify(iconName)}`);
+  const iconBytes = iconName && readFileSync(path.join(scene, iconName));
+  const icon = iconName && readIcon(iconBytes, `The scene's icon ${iconName}`);
   for (const [component, dir] of Object.entries(components)) {
     if (!dir) continue;
     if (!WINDOWS_COMPONENTS[component]) throw Error(`Unknown component: ${component}`);
@@ -200,8 +214,25 @@ export function packageGame({scene, host, out, name, notices = null, components 
     mkdirSync(binDir, {recursive: true});
     mkdirSync(dataDir, {recursive: true});
     const executable = platform === 'windows' ? `${name}.exe` : name;
-    copyFileSync(host, path.join(binDir, executable));
-    if (platform !== 'windows') chmodSync(path.join(binDir, executable), 0o755);
+    const program = path.join(binDir, executable);
+    const iconRecord = icon
+      ? {file: `scene/${iconName}`, edge: icon.width, sha256: createHash('sha256').update(iconBytes).digest('hex')}
+      : null;
+    if (platform === 'windows' && (icon || !keepConsole)) {
+      // The package's copy of the host takes the icon and the subsystem.
+      let bytes = readFileSync(host);
+      refuseSigned(bytes);
+      if (icon) bytes = withIcon(bytes, icoFile(icon));
+      if (!keepConsole) setSubsystem(bytes, 'windows');
+      setChecksum(bytes);
+      writeFileSync(program, bytes);
+      if (icon) iconRecord.executable = iconGroupOf(bytes);
+    } else copyFileSync(host, program);
+    if (platform !== 'windows') chmodSync(program, 0o755);
+    if (bundle && icon) {
+      writeFileSync(path.join(dataDir, `${BUNDLE_ICON}.icns`), icnsFile(icon));
+      iconRecord.bundle = `Contents/Resources/${BUNDLE_ICON}.icns`;
+    }
     cpSync(scene, path.join(dataDir, 'scene'), {recursive: true, errorOnExist: true, force: false});
     const shipped = [];
     for (const [component, dir] of Object.entries(components)) {
@@ -234,11 +265,18 @@ export function packageGame({scene, host, out, name, notices = null, components 
       mkdirSync(path.join(dataDir, 'licenses'));
       writeFileSync(path.join(dataDir, NOTICES_FILE), parts.join('\n\n\n') + '\n');
     }
-    if (bundle) writeFileSync(path.join(bundle, 'Info.plist'), infoPlist({name, title, bundleId: id, version}));
+    if (bundle)
+      writeFileSync(path.join(bundle, 'Info.plist'),
+        infoPlist({name, title, bundleId: id, version, icon: icon ? BUNDLE_ICON : null}));
+    const programBytes = readFileSync(program);
     const record = {
       schemaVersion: 1, platform, name, title, id, version,
       executable: bundle ? `${name}.app/Contents/MacOS/${name}` : executable,
       host: {bytes: statSync(host).size, sha256: sha256(host)},
+      // The executable as it is in the package: with its icon, and on Windows with its subsystem.
+      executableFile: {bytes: programBytes.length, sha256: createHash('sha256').update(programBytes).digest('hex'),
+        ...(platform === 'windows' && {subsystem: subsystemOf(programBytes)})},
+      icon: iconRecord,
       scene: sceneDigest(scene),
       components: shipped.map(({texts, ...item}) => item),
       notices: noticesRecord
@@ -256,14 +294,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const {values} = parseArgs({options: {
     scene: {type: 'string'}, host: {type: 'string'}, out: {type: 'string'}, name: {type: 'string'},
     notices: {type: 'string'}, 'dxc-dir': {type: 'string'}, 'angle-dir': {type: 'string'}, version: {type: 'string'},
-    platform: {type: 'string'}
+    platform: {type: 'string'}, console: {type: 'boolean', default: false}
   }});
   if (!values.scene || !values.host || !values.out || !values.name)
     throw Error('Supply --scene <prepared scene> --host <egret-desktop> --out <new folder> --name <file name> ' +
-      '[--notices <file>] [--dxc-dir <dir>] [--angle-dir <dir>] [--version 1.0.0] [--platform windows|macos|linux]');
+      '[--notices <file>] [--dxc-dir <dir>] [--angle-dir <dir>] [--version 1.0.0] [--platform windows|macos|linux] ' +
+      '[--console]');
   if (values.platform && !PLATFORMS.includes(values.platform)) throw Error(`Unknown platform: ${values.platform}`);
   const record = packageGame({scene: values.scene, host: values.host, out: values.out, name: values.name,
     notices: values.notices ?? null, components: {dxc: values['dxc-dir'], angle: values['angle-dir']},
-    version: values.version ?? '1.0.0', platform: values.platform ?? null});
+    version: values.version ?? '1.0.0', platform: values.platform ?? null, console: values.console});
   console.log(JSON.stringify(record));
 }

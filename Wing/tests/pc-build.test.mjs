@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The PC build: what it checks before building, the routes and commands that
 // reach it, and, where esbuild 0.28.2 and the built workspace are present, a
-// package made with a stand-in host that is never run.
+// package made with a stand-in host that is never run, with the game's icon.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import test, { after } from 'node:test';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 import { buildMobile, exportMobile, mobileDoctor } from '../server/mobile-build.mjs';
 import { mobileCli } from '../server/mobile-cli.mjs';
+import { encodePng } from '../server/motionforge/lib/png.mjs';
 import { needPcKit, pcDoctor, pcPlatform } from '../server/pc-build.mjs';
 import { bundler } from '../server/rsdk-build.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -27,6 +28,36 @@ const MAGIC = {
   linux: Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
   macos: Buffer.from([0xcf, 0xfa, 0xed, 0xfe])
 };
+
+/**
+ * A stand-in Windows host: the headers of a 64-bit program of the console
+ * subsystem with one section, which packaging gives an icon and the windows
+ * subsystem.
+ */
+function windowsHost() {
+  const bytes = Buffer.alloc(0x600);
+  bytes.write('MZ\x90\x00', 0, 'latin1');
+  bytes.writeUInt32LE(0x80, 0x3c);
+  bytes.write('PE\0\0', 0x80, 'latin1');
+  bytes.writeUInt16LE(0x8664, 0x84);
+  bytes.writeUInt16LE(1, 0x86);
+  bytes.writeUInt16LE(240, 0x94);
+  const optional = 0x98;
+  bytes.writeUInt16LE(0x20b, optional);
+  bytes.writeUInt32LE(0x1000, optional + 32);
+  bytes.writeUInt32LE(0x200, optional + 36);
+  bytes.writeUInt32LE(0x2000, optional + 56);
+  bytes.writeUInt32LE(0x400, optional + 60);
+  bytes.writeUInt16LE(3, optional + 68);
+  bytes.writeUInt32LE(16, optional + 108);
+  const section = optional + 240;
+  bytes.write('.text', section, 'latin1');
+  bytes.writeUInt32LE(0x200, section + 8);
+  bytes.writeUInt32LE(0x1000, section + 12);
+  bytes.writeUInt32LE(0x200, section + 16);
+  bytes.writeUInt32LE(0x400, section + 20);
+  return bytes;
+}
 
 function game(t) {
   const dir = fs.mkdtempSync(path.join(home, 'game-'));
@@ -123,10 +154,21 @@ test('a PC build packages the game with the host it is given', {
   skip: !(esbuild && built && pcPlatform()) && 'needs esbuild 0.28.2 and the built workspace'
 }, async t => {
   const projectDir = game(t);
+  // A drawn icon of 128 pixels, a disc with transparent corners.
+  const disc = new Uint8Array(128 * 128 * 4);
+  for (let at = 0; at < disc.length; at += 4) {
+    const x = (at / 4) % 128;
+    const y = Math.floor(at / 4 / 128);
+    disc.set([240, 200, 60, (x - 63.5) ** 2 + (y - 63.5) ** 2 < 64 ** 2 ? 255 : 0], at);
+  }
+  fs.writeFileSync(path.join(projectDir, 'assets', 'icon.png'), encodePng({ width: 128, height: 128, data: disc }));
   const hostDir = fs.mkdtempSync(path.join(home, 'host-'));
   t.after(() => fs.rmSync(hostDir, { recursive: true, force: true }));
   const host = path.join(hostDir, process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop');
-  fs.writeFileSync(host, Buffer.concat([MAGIC[pcPlatform()], Buffer.alloc(64)]));
+  fs.writeFileSync(
+    host,
+    pcPlatform() === 'windows' ? windowsHost() : Buffer.concat([MAGIC[pcPlatform()], Buffer.alloc(64)])
+  );
   fs.writeFileSync(path.join(hostDir, 'egret-desktop-third-party.txt'), 'Notices\n\nTarget: t\nStatus: complete\n');
   const out = path.join(home, 'pc-package');
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
@@ -160,6 +202,16 @@ test('a PC build packages the game with the host it is given', {
   assert.equal(scene.id, result.appId);
   assert.equal(scene.title, result.name);
   assert.ok(fs.statSync(path.join(data, 'scene', 'scene.js')).size > 1000);
+  // The drawn icon is the package's: the window's on every system, and the bundle's or the executable's.
+  assert.equal(scene.icon, 'desktop-icon.png');
+  assert.equal(result.package.icon.edge, 128);
+  assert.equal(result.iconSkipped, undefined);
+  if (pcPlatform() === 'macos')
+    assert.ok(fs.existsSync(path.join(root, result.file + '.app', 'Contents', 'Resources', 'AppIcon.icns')));
+  if (pcPlatform() === 'windows') {
+    assert.deepEqual(result.package.icon.executable, [16, 20, 24, 32, 40, 48, 64, 256]);
+    assert.equal(result.package.executableFile.subsystem, 'windows');
+  }
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'egret-package.json'), 'utf8')), result.package);
   await assert.rejects(buildMobile(options(projectDir), { target: 'pc', format: 'folder', out, env }), /已存在/);
 });
