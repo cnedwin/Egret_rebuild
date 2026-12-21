@@ -39,6 +39,8 @@ The file is told by its first 12 bytes, not by its name. With `transcoderUrl` an
 
 A manifest entry that the content build makes for a KTX2 picture is an `image` entry with importer `egret.ktx2-uastc` 1.0.0, artifact format `ktx2-uastc/1` and media type `image/ktx2`; atlases and sequences depend on it as on a PNG entry. A manifest with such an entry needs the `ktx2` option when its loader is made, or the loader is refused with `CONTENT_KTX2_TRANSCODER_REQUIRED` before anything loads. Its KTX2 entries are checked for length and SHA-256 as its PNG entries are, and share their two decode permits and their deadline; `getStatus().ktx2` counts their jobs and bytes. Closing the loader cancels them and waits for transcodes already started.
 
+The built-in loader always provides these counters and reports zeros for a manifest without KTX2 images. Older custom loaders can omit this field. Use `loader.getStatus().ktx2?.current.jobs ?? 0` to read the job count with either implementation.
+
 The workers run from a script the engine makes as a `blob:` address. A page with a content security policy allows `worker-src blob:`, the transcoder's address in `script-src` and `connect-src`, and, where the browser asks for it, `'wasm-unsafe-eval'`.
 
 ## The files a 2D page takes

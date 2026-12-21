@@ -20,7 +20,7 @@ Try placing the first house in a [riverside village](https://cnedwin.github.io/P
 With Node.js 26.7.0, create a playable brick breaker.
 
 ```sh
-npm create egret@7.3.1 my-game
+npm create egret@7.3.2 my-game
 cd my-game
 npm install
 npm start
@@ -28,11 +28,11 @@ npm start
 
 Open [the game](http://127.0.0.1:8000) and move the paddle with the arrow keys. In `main.mjs`, change the paddle speed from `300` to `450`, save and reload.
 
-- **3D** · Start with `npm create egret@7.3.1 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
+- **3D** · Start with `npm create egret@7.3.2 my-game -- --3d` instead of the first command. Move with the arrow keys or WASD and press Space to jump onto the platform. Collect all four stars.
 - **Coding agents** · Both starters include `AGENTS.md`, `CLAUDE.md` and an offline guide. Open the project folder in your agent.
-- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
+- **Download** · The [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.2/egret-first-game.zip) is a smaller example. Unzip it, run `npm install` and `npm start`, then click the gold square.
 
-Already have a project? Run `npm install --save-exact @egret/engine@7.3.1` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.1/egret-browser.zip).
+Already have a project? Run `npm install --save-exact @egret/engine@7.3.2` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.2/egret-browser.zip).
 
 ### Play a template in Egret Wing
 
@@ -54,7 +54,7 @@ Pick one of 12 games and play offline. You only need a coding agent for assisted
 | Combine 3D and UI | Use [`play3d`](knowledge-base/en/docs/play3d.md) for a playable scene. Explore [World3D](knowledge-base/en/docs/world3d.md) for glTF models, lighting and shadows. |
 | Animate a character | [Pose a character in Wing](Wing/README.md#pose-a-character-and-use-it-in-a-scene), then [play the exported animation](Bones/README.md) with `@egret/bones` and Egret Mesh2D. |
 | Refine a 3D asset | [Preview and edit a model in Wing](Wing/README.md#shape-and-check-a-3d-model). For eligible static GLB files, [prepare a second level of detail](knowledge-base/en/docs/world3d-offline-lod.md) for distant views. |
-| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.1) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.1) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
+| Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |
 | Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
 | Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
 | Build a mobile app | [Choose Wing or RSDK](#mobile-apps) for Android, iOS or HarmonyOS. |
@@ -83,7 +83,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 
 | Release | npm | Highlights |
 | --- | --- | --- |
-| [Egret Engine 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.1) | All 19 World3D transform handles stay out of shadow passes. Selecting an object no longer casts a gizmo shadow on the scene. |
+| [Egret Engine 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.2) | Load [compressed KTX2 textures](knowledge-base/en/docs/compressed-textures-2d.md) on demand. This patch adds public APIs as a [one-time exception](knowledge-base/en/docs/release-archives.md). |
 | [Egret Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.5.1) | Set up EGS locally, try a two-player quiz and configure public endpoints before export. Includes Engine 7.3.1 and, in the full Windows installer, EGS 0.7.0. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | Size a character from its idle pose so a large attack effect does not shrink the body. |
 | [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.1.1) | Pairs with Engine 7.3.1. Instanced World3D meshes draw and light as in the browsers, and a count above capacity draws the capacity instead of stopping the frame. |
