@@ -130,14 +130,22 @@ export async function verifyMigration(options) {
   let checkedKtx2;
   if (compressed.length || proof.ktx2 || proof.browserFiles.includes('basis/basis_transcoder.wasm')) {
     const invalid = () => refuse('MIGRATE_VERIFY_KTX2', 'Rebuild to restore the KTX2 pages and Basis Universal files.');
-    if (!compressed.length || proof.target.version !== '7.3.2' ||
-        !isDeepStrictEqual(client?.resources, proof.original?.resources)) invalid();
+    if (
+      !compressed.length ||
+      proof.target.version !== '7.3.2' ||
+      !isDeepStrictEqual(client?.resources, proof.original?.resources)
+    )
+      invalid();
     const runtime = basisFiles();
     const images = [];
     try {
       for (const file of compressed) {
         const bytes = readProjectFile(root, 'web/' + file.path).bytes;
-        const info = inspectLegacyKtx2(bytes, { file: { destinationPath: file.path }, imageFile: true }, proof.target.version);
+        const info = inspectLegacyKtx2(
+          bytes,
+          { file: { destinationPath: file.path }, imageFile: true },
+          proof.target.version
+        );
         if (!info || info.sha256 !== file.sha256) invalid();
         images.push(info);
       }

@@ -811,8 +811,10 @@ test('standalone KTX2 RES pages preserve UASTC bytes and bind the checked Web tr
   manifest(image, { name: 'sheet', type: 'sheet', url: 'card.json' });
   write('resource/card.json', { file: 'card.ktx2', frames: { face: { x: 0, y: 0, w: 1, h: 1 } } });
   assert.match(issues()[0].message, /sheet/i);
-  await assert.rejects(convertProject({ source: folder, out: path.join(dir, 'sheet'), engine, engineVersion: '7.3.2', esbuild }),
-    { code: 'MIGRATE_RES_UNSUPPORTED' });
+  await assert.rejects(
+    convertProject({ source: folder, out: path.join(dir, 'sheet'), engine, engineVersion: '7.3.2', esbuild }),
+    { code: 'MIGRATE_RES_UNSUPPORTED' }
+  );
   const alias = { name: 'data', type: 'bin', url: 'card.dat' };
   fs.writeFileSync(path.join(folder, 'resource/card.dat'), bytes);
   manifest(alias, { ...image, url: 'card.dat' });

@@ -47,19 +47,30 @@ export function inspectLegacyKtx2(bytes, { file, imageFile, nonImageFile, sheetP
     });
   }
   if (/\.ktx2$/i.test(path) && (!imageFile || nonImageFile))
-    unsupported('KTX2 requires a dedicated RES image.', 'Declare the .ktx2 file only as an image and separate other data.');
+    unsupported(
+      'KTX2 requires a dedicated RES image.',
+      'Declare the .ktx2 file only as an image and separate other data.'
+    );
   if (!path.endsWith('.ktx2'))
     unsupported('KTX2 image bytes require a matching RES path.', 'Use a .ktx2 filename and update the RES image URL.');
   if (sheetPage)
-    unsupported('A classic sprite sheet can require CPU pixels.', 'Keep this sheet page as PNG and update its descriptor.');
+    unsupported(
+      'A classic sprite sheet can require CPU pixels.',
+      'Keep this sheet page as PNG and update its descriptor.'
+    );
   if (engineVersion !== '7.3.2')
-    unsupported('This engine target has no verified KTX2 bridge.', 'Use the 7.3.2 Web bundle or keep a PNG for the pinned target.');
+    unsupported(
+      'This engine target has no verified KTX2 bridge.',
+      'Use the 7.3.2 Web bundle or keep a PNG for the pinned target.'
+    );
   let info;
   try {
     info = inspectKtx2Image2D(bytes);
   } catch (error) {
-    unsupported('Invalid 2D KTX2 image: ' + (error.cause?.message ?? error.message),
-      'Use one sRGB UASTC 4x4 level with premultiplied alpha, or restore the original PNG.');
+    unsupported(
+      'Invalid 2D KTX2 image: ' + (error.cause?.message ?? error.message),
+      'Use one sRGB UASTC 4x4 level with premultiplied alpha, or restore the original PNG.'
+    );
   }
   return { path, ...info, sha256: digest(bytes) };
 }

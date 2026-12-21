@@ -42,7 +42,8 @@ async function checkConversion(dir, bin, esbuild) {
   write('src/Main.ts', 'class Main extends egret.Sprite {}');
   write('resource/default.res.json', { groups: [], resources: [] });
   const old = '/*! Egret engine 7.2.5 */\nexport {};';
-  const current = '/*! Egret engine 7.3.2 */\n/* KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */\nthrow new Error("must not run");';
+  const current =
+    '/*! Egret engine 7.3.2 */\n/* KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */\nthrow new Error("must not run");';
   write('egret2d.mjs', old);
   write('node_modules/@egret/2d/package.json', {
     name: '@egret/2d',
@@ -93,9 +94,10 @@ async function checkConversion(dir, bin, esbuild) {
   const compressed = path.join(dir, 'compressed');
   const ktx2 = convert(compressed).ktx2;
   assert.equal(ktx2.images[0].sha256, sha(page.bytes));
-  assert.deepEqual(ktx2.files.map(f => f.path), [
-    'basis/basis_transcoder.js', 'basis/basis_transcoder.wasm', 'basis/LICENSE.txt', 'basis/NOTICE.txt'
-  ]);
+  assert.deepEqual(
+    ktx2.files.map(f => f.path),
+    ['basis/basis_transcoder.js', 'basis/basis_transcoder.wasm', 'basis/LICENSE.txt', 'basis/NOTICE.txt']
+  );
   for (const file of ktx2.files) {
     const original = path.basename(file.path, '.txt');
     assert.equal(sha(fs.readFileSync(path.join(root, 'third-party/basis-universal-2.50', original))), file.sha256);

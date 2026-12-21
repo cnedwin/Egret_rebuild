@@ -599,7 +599,14 @@ export async function convertProject(options) {
     prefixLines,
     namespaceScript,
     wrap
-  } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network, playerFiles.length > 0, basis.length > 0);
+  } = buildGameModuleSource(
+    sources,
+    selection.stage.entry,
+    selection.theme,
+    network,
+    playerFiles.length > 0,
+    basis.length > 0
+  );
   let bundled;
   let diagnosticOffset = prefixLines;
   try {
