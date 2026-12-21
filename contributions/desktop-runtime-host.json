@@ -408,6 +408,10 @@
     {
       "path": "verification/devices/desktop-host-steam-build-windows-20261221.json",
       "originRole": "First-party record of a Steam build staged on Windows from a Wing PC package with placeholder IDs, its preview and beta variants and the refusals, with no upload and no steamcmd; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-network-egs-windows-20261221.json",
+      "originRole": "First-party record of the Egret Game Server native quiz played in the prebuilt Windows desktop host over TLS against a local egs serve on D3D12, Vulkan and GL through ANGLE, with a public fetch through the Windows certificate store; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

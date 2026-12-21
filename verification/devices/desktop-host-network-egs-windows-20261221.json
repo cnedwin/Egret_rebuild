@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "The Egret Game Server native quiz played in the prebuilt Windows desktop host over TLS against egs serve on the same machine, with runtime-sdk/desktop/verify-network.mjs, on D3D12, Vulkan and GL through ANGLE, each with a fetch of a public page through the Windows certificate store.",
+  "host": {
+    "release": "desktop-host-v0.1.0",
+    "target": "windows-x64",
+    "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3",
+    "note": "The host Wing downloaded and kept; its sources are those of the baseline (source digest 13c308b7…)."
+  },
+  "server": {
+    "egs": "0.8.0",
+    "build": "release, from GameServer in this tree with cargo build --release --locked; the locked crates were downloaded from crates.io, with the user's agreement",
+    "executableBytes": 10436608,
+    "executableSha256": "a8154af2e5f5af55d56375c11358672866d4d57155c1d223f10a9128ae380880",
+    "rust": "1.100.0",
+    "game": "buzzer, the default room: p1 the host, p2 a second player connected straight to EGS, p3 and p4 bots"
+  },
+  "command": "node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> --esbuild <esbuild 0.28.2> --out <new directory> --backend <dx12|vulkan|gl> [--library-dir <ANGLE>] --public https://example.com",
+  "runs": [
+    {
+      "requested": "dx12",
+      "host": {
+        "backend": "Dx12",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "frames": 720,
+        "readyMs": 1030.575,
+        "network": {
+          "origins": 2,
+          "tls": "system+test-ca",
+          "tlsReason": null,
+          "httpRequests": 3,
+          "httpResponses": 3,
+          "socketsOpened": 2,
+          "packetsReceived": 28,
+          "packetsSent": 15,
+          "closeCodes": {
+            "1006": 1
+          },
+          "failures": {}
+        },
+        "failure": null
+      },
+      "hostExit": 0,
+      "front": {
+        "tlsHandshakes": 5,
+        "negotiated": [
+          "TLSv1.3 TLS_AES_256_GCM_SHA384"
+        ],
+        "logins": 1,
+        "sessionExchanges": 2,
+        "upgrades": 2,
+        "drops": 1,
+        "reconnectMs": 281
+      },
+      "secondPlayer": {
+        "views": 14,
+        "lastPhase": "playing",
+        "lastRound": 2,
+        "lastScores": {
+          "p1": 1,
+          "p2": 0,
+          "p3": 0,
+          "p4": 0
+        }
+      },
+      "taps": 13,
+      "checks": {
+        "hostExited": true,
+        "testAuthorityForLoopback": true,
+        "loggedInOnce": true,
+        "started": true,
+        "tookBuzzerBeforeDrop": true,
+        "scoredBeforeDrop": true,
+        "droppedOnce": true,
+        "reconnectedWithFreshTicket": true,
+        "actedAfterReconnect": true,
+        "abruptEndSeen": true,
+        "noCredentialInOutput": true
+      },
+      "passed": true,
+      "publicFetch": {
+        "origin": "https://example.com",
+        "hostExit": 0,
+        "status": 200,
+        "network": {
+          "origins": 1,
+          "tls": "system",
+          "tlsReason": null,
+          "httpRequests": 1,
+          "httpResponses": 1,
+          "socketsOpened": 0,
+          "packetsReceived": 0,
+          "packetsSent": 0,
+          "closeCodes": {},
+          "failures": {}
+        },
+        "passed": true
+      },
+      "frameSha256": "13bf66576c30db69d80c46d0b0b132110c01af25e8fd2dd2c48b9ca0aadf6cf6"
+    },
+    {
+      "requested": "vulkan",
+      "host": {
+        "backend": "Vulkan",
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "frames": 720,
+        "readyMs": 306.254,
+        "network": {
+          "origins": 2,
+          "tls": "system+test-ca",
+          "tlsReason": null,
+          "httpRequests": 3,
+          "httpResponses": 3,
+          "socketsOpened": 2,
+          "packetsReceived": 28,
+          "packetsSent": 15,
+          "closeCodes": {
+            "1006": 1
+          },
+          "failures": {}
+        },
+        "failure": null
+      },
+      "hostExit": 0,
+      "front": {
+        "tlsHandshakes": 5,
+        "negotiated": [
+          "TLSv1.3 TLS_AES_256_GCM_SHA384"
+        ],
+        "logins": 1,
+        "sessionExchanges": 2,
+        "upgrades": 2,
+        "drops": 1,
+        "reconnectMs": 235
+      },
+      "secondPlayer": {
+        "views": 14,
+        "lastPhase": "playing",
+        "lastRound": 2,
+        "lastScores": {
+          "p1": 1,
+          "p2": 0,
+          "p3": 0,
+          "p4": 0
+        }
+      },
+      "taps": 13,
+      "checks": {
+        "hostExited": true,
+        "testAuthorityForLoopback": true,
+        "loggedInOnce": true,
+        "started": true,
+        "tookBuzzerBeforeDrop": true,
+        "scoredBeforeDrop": true,
+        "droppedOnce": true,
+        "reconnectedWithFreshTicket": true,
+        "actedAfterReconnect": true,
+        "abruptEndSeen": true,
+        "noCredentialInOutput": true
+      },
+      "passed": true,
+      "publicFetch": {
+        "origin": "https://example.com",
+        "hostExit": 0,
+        "status": 200,
+        "network": {
+          "origins": 1,
+          "tls": "system",
+          "tlsReason": null,
+          "httpRequests": 1,
+          "httpResponses": 1,
+          "socketsOpened": 0,
+          "packetsReceived": 0,
+          "packetsSent": 0,
+          "closeCodes": {},
+          "failures": {}
+        },
+        "passed": true
+      },
+      "frameSha256": "13bf66576c30db69d80c46d0b0b132110c01af25e8fd2dd2c48b9ca0aadf6cf6"
+    },
+    {
+      "requested": "gl",
+      "libraryDir": "ANGLE 2.1 from a Chromium 145 build",
+      "host": {
+        "backend": "Gl",
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "deviceType": "Other",
+        "frames": 720,
+        "readyMs": 778.534,
+        "network": {
+          "origins": 2,
+          "tls": "system+test-ca",
+          "tlsReason": null,
+          "httpRequests": 3,
+          "httpResponses": 3,
+          "socketsOpened": 2,
+          "packetsReceived": 28,
+          "packetsSent": 15,
+          "closeCodes": {
+            "1006": 1
+          },
+          "failures": {}
+        },
+        "failure": null
+      },
+      "hostExit": 0,
+      "front": {
+        "tlsHandshakes": 5,
+        "negotiated": [
+          "TLSv1.3 TLS_AES_256_GCM_SHA384"
+        ],
+        "logins": 1,
+        "sessionExchanges": 2,
+        "upgrades": 2,
+        "drops": 1,
+        "reconnectMs": 235
+      },
+      "secondPlayer": {
+        "views": 14,
+        "lastPhase": "playing",
+        "lastRound": 2,
+        "lastScores": {
+          "p1": 1,
+          "p2": 0,
+          "p3": 0,
+          "p4": 0
+        }
+      },
+      "taps": 13,
+      "checks": {
+        "hostExited": true,
+        "testAuthorityForLoopback": true,
+        "loggedInOnce": true,
+        "started": true,
+        "tookBuzzerBeforeDrop": true,
+        "scoredBeforeDrop": true,
+        "droppedOnce": true,
+        "reconnectedWithFreshTicket": true,
+        "actedAfterReconnect": true,
+        "abruptEndSeen": true,
+        "noCredentialInOutput": true
+      },
+      "passed": true,
+      "publicFetch": {
+        "origin": "https://example.com",
+        "hostExit": 0,
+        "status": 200,
+        "network": {
+          "origins": 1,
+          "tls": "system",
+          "tlsReason": null,
+          "httpRequests": 1,
+          "httpResponses": 1,
+          "socketsOpened": 0,
+          "packetsReceived": 0,
+          "packetsSent": 0,
+          "closeCodes": {},
+          "failures": {}
+        },
+        "passed": true
+      },
+      "frameSha256": "13bf66576c30db69d80c46d0b0b132110c01af25e8fd2dd2c48b9ca0aadf6cf6"
+    }
+  ],
+  "findings": [
+    "All three runs passed every check: one login, the match started, the host took the buzzer and scored before the drop, the front dropped the connection once, the quiz reconnected with a fresh ticket and acted on the new connection, and no credential reached the output.",
+    "Each run negotiated TLS 1.3 (TLS_AES_256_GCM_SHA384) five times through the front, with the test authority admitted for loopback only (tls system+test-ca). The host counted three exchanges, two sockets, 28 packets in and 15 out and one close with code 1006, the same counts as on the Mac.",
+    "The quiz reconnected 281, 235 and 235 ms after the drop, against 245 ms on the Mac.",
+    "The fetch of https://example.com through the Windows certificate store answered 200 on every back end (tls system).",
+    "Every run finished on its own without waiting on a dialog; the servers listen on 127.0.0.1 only, and nothing was added to the system trust. The screen was not watched."
+  ],
+  "unverified": [
+    "A game server on another machine or across the internet.",
+    "A network that resets the connection (NETWORK_SOCKET_FAILED) rather than ending it without a close frame; the script accepts either and saw 1006 here."
+  ]
+}
