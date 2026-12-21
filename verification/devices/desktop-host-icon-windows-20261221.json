@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "The icon and subsystem of the Windows executables Wing packages with the prebuilt host: the icon the shell gives the file, the title bar and taskbar icons of the running window at 150 percent display scale, and starting with no console.",
+  "packages": [
+    {
+      "game": "tidelight",
+      "drawnIconEdge": 512,
+      "iconSha256": "9b67522cd473c449eab7b8569ded46c933b7b2bfbb0a54d5a82a5684ef982859",
+      "iconSizesInExecutable": [
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+        64,
+        256
+      ],
+      "subsystem": "windows"
+    },
+    {
+      "game": "kitewake",
+      "drawnIconEdge": 192,
+      "iconSha256": "fb63a48ca8a29ddeb652a98c1e3e80ff40a19106aa53487bd3903e4fd3cb2ba7",
+      "iconSizesInExecutable": [
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+        64,
+        256
+      ],
+      "subsystem": "windows"
+    }
+  ],
+  "hostSubsystem": {
+    "released": "console (3)",
+    "packaged": "windows (2)",
+    "note": "Read from the optional header of each PE file."
+  },
+  "shellIcon": {
+    "method": "System.Drawing.Icon.ExtractAssociatedIcon on the packaged executable, as the CI step does, compared with the drawn icon resized by icons.mjs",
+    "results": [
+      {
+        "game": "tidelight",
+        "edge": 32,
+        "meanDifference": 0,
+        "maxDifference": 0,
+        "sha256": "76ae8ed59a585cb68b6064aa260c9e4986779a2888576364bc8cda26596a4625"
+      },
+      {
+        "game": "kitewake",
+        "edge": 32,
+        "meanDifference": 0,
+        "maxDifference": 0,
+        "sha256": "65393154e099827b56a06e22284109431efde7dc3ac016b67a68eeea0619e292"
+      }
+    ]
+  },
+  "window": {
+    "method": "A per-monitor-DPI-aware PowerShell script started each executable through ShellExecute (Start-Process), as Explorer does, waited for its main window, read WM_GETICON ICON_SMALL and ICON_BIG, listed the child processes and tried AttachConsole on the game, and closed it with WM_CLOSE.",
+    "dpi": 144,
+    "systemIconSizes": {
+      "small": 24,
+      "big": 48
+    },
+    "results": [
+      {
+        "game": "tidelight",
+        "titleCharacters": 4,
+        "icons": [
+          {
+            "kind": "small",
+            "source": "WM_GETICON",
+            "edge": 24,
+            "meanDifference": 0,
+            "maxDifference": 0,
+            "sha256": "fb9f93ed4cfe2e70e5948b5bdc42e30e7ed00b1afb15c44f1ca8a920405791fe"
+          },
+          {
+            "kind": "big",
+            "source": "WM_GETICON",
+            "edge": 48,
+            "meanDifference": 0,
+            "maxDifference": 0,
+            "sha256": "a950b103e819b67c33a20132e123324d2fa0648aba3029c74eff7c6fcd43f702"
+          }
+        ],
+        "childProcesses": [],
+        "consoleAttached": false,
+        "exitCodeAfterClose": 0
+      },
+      {
+        "game": "kitewake",
+        "titleCharacters": 4,
+        "icons": [
+          {
+            "kind": "small",
+            "source": "WM_GETICON",
+            "edge": 24,
+            "meanDifference": 0,
+            "maxDifference": 0,
+            "sha256": "72b8587a356866187284dbc3a1f6323b0ae215d3e738bd443a75a162a00d1747"
+          },
+          {
+            "kind": "big",
+            "source": "WM_GETICON",
+            "edge": 48,
+            "meanDifference": 0,
+            "maxDifference": 0,
+            "sha256": "9198bebe4ef5003422503dceb665617198c311523ce112e98f550554256829aa"
+          }
+        ],
+        "childProcesses": [],
+        "consoleAttached": false,
+        "exitCodeAfterClose": 0
+      }
+    ]
+  },
+  "consoleAndErrors": [
+    "No conhost.exe or other child process ran beside either game, and AttachConsole on the game process failed: it has no console.",
+    "Run from Git Bash with standard error redirected, the packaged executable with an unknown --backend wrote its usage to standard error (823 bytes) and exited with 2; a headless run with --frames 5 exited with 0.",
+    "The first window handle the process gave, before its first frame, was a different, untitled window; the main window had the icons. Read two seconds after start, the main window handle named the titled window."
+  ],
+  "screenshots": "The icons were read from the window as bitmaps and are kept only as SHA-256; no screen capture was taken.",
+  "unverified": [
+    "The icons were read from the window, not looked at on the title bar, the taskbar and in Explorer by a person.",
+    "Display scales other than 150 percent, and a package without an icon."
+  ]
+}

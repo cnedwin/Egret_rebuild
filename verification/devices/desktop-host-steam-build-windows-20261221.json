@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "A Steam build staged on Windows by runtime-sdk/desktop/steam.mjs from the folder Wing wrote for tidelight with the prebuilt host, with placeholder IDs; nothing was uploaded and steamcmd was neither installed nor run.",
+  "command": "node runtime-sdk/desktop/steam.mjs --app 1000 --depot 1001=<the folder Wing wrote> --out <new folder>",
+  "staged": {
+    "layout": [
+      "content/1001/ (the package)",
+      "output/",
+      "scripts/app_build_1000.vdf",
+      "steam-build.json"
+    ],
+    "script": {
+      "pathSeparator": "\\",
+      "contentRoot": "..\\content\\",
+      "buildOutput": "..\\output\\",
+      "fileMapping": {
+        "LocalPath": "1001\\*",
+        "DepotPath": ".",
+        "Recursive": "1"
+      },
+      "desc": "Tidelight 1.0.0 (windows)"
+    },
+    "depot": {
+      "depot": "1001",
+      "platform": "windows",
+      "launch": "Tidelight.exe",
+      "files": 117,
+      "bytes": 66793121,
+      "sha256": "8531a2ce59d8138e8292b532f943ced8c07e8e821a0311ba9ef4ff6334ecca67",
+      "package": {
+        "name": "Tidelight",
+        "title": "潮光显影",
+        "version": "1.0.0",
+        "executable": "Tidelight.exe",
+        "signedAfterPackaging": false,
+        "notices": "complete"
+      },
+      "architectures": [
+        "x64"
+      ],
+      "subsystem": "windows",
+      "imports": [
+        "KERNEL32.dll",
+        "bcryptprimitives.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "ws2_32.dll",
+        "bcrypt.dll",
+        "ntdll.dll",
+        "crypt32.dll",
+        "oleaut32.dll",
+        "kernel32.dll",
+        "ole32.dll",
+        "combase.dll",
+        "mmdevapi.dll",
+        "user32.dll",
+        "dxgi.dll",
+        "setupapi.dll",
+        "shell32.dll",
+        "gdi32.dll",
+        "winmm.dll",
+        "dbghelp.dll",
+        "api-ms-win-core-winrt-l1-1-0.dll",
+        "api-ms-win-core-winrt-error-l1-1-0.dll",
+        "ADVAPI32.dll",
+        "imm32.dll",
+        "dwmapi.dll",
+        "uxtheme.dll",
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-multibyte-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll"
+      ],
+      "visualCppRuntime": [
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll"
+      ],
+      "notes": [
+        "The executable needs the Visual C++ runtime (VCRUNTIME140.dll, VCRUNTIME140_1.dll), which Windows does not include: select the Visual C++ 2015-2022 redistributable for the app in Steamworks"
+      ]
+    },
+    "notes": [
+      "The executable needs the Visual C++ runtime (VCRUNTIME140.dll, VCRUNTIME140_1.dll): select the Visual C++ 2015-2022 redistributable in Steamworks.",
+      "Auto-Cloud: root WinAppDataRoaming, subdirectory Egret/<id>/saves, pattern *, recursive, with root overrides MacAppSupport and LinuxXdgDataHome."
+    ],
+    "copy": "content/1001 is file for file the same as the package Wing wrote.",
+    "copiedGameRan": {
+      "mode": "headless",
+      "backend": "Dx12",
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "fxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": null
+      },
+      "frames": 120,
+      "failure": null,
+      "firstFrameMs": 868.1,
+      "output": [
+        450,
+        800
+      ],
+      "stage": [
+        900,
+        1600
+      ],
+      "supersample": 2,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      },
+      "intervalMs": {
+        "p50": 16.63,
+        "p99": 26.26,
+        "max": 130.8,
+        "maxAt": 1
+      },
+      "worldPipelines": {
+        "builtAhead": 83,
+        "builtOnDemand": 0,
+        "waits": 0
+      },
+      "processPeakResidentMiB": 427
+    }
+  },
+  "variants": [
+    {
+      "args": "--preview",
+      "result": "staged; the script carries \"Preview\" \"1\""
+    },
+    {
+      "args": "--branch beta",
+      "result": "staged; the script carries \"SetLive\" \"beta\""
+    },
+    {
+      "args": "--branch default",
+      "result": "refused before anything was written: only Steamworks sets a build live on the default branch"
+    },
+    {
+      "args": "--preview --branch beta",
+      "result": "refused before anything was written: a preview build uploads nothing, so it cannot go live on a branch"
+    },
+    {
+      "args": "a copy of the package with one scene file changed",
+      "result": "refused before anything was written: the scene changed after packaging"
+    }
+  ],
+  "notDone": [
+    "--upload and steamcmd: not run, by instruction; no Steam account was used.",
+    "A package signed after packaging."
+  ]
+}
