@@ -8,7 +8,7 @@ The 0.8.0 source kit contains the Rust CLI, editable games, the pinned Egret 2D 
 
 Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. [Successive matches](../examples/table-rotation/README.md) · [Deployment and recovery](../deploy/README.md) · [Shared worlds](../docs/world.md)
 
-Wing 1.6.0 supports EGS 0.8.0 for managed installation and custom `EGS_BIN` paths. With Wing 1.5.1, run the 0.8.0 CLI in a separate terminal. Client installs from all channels need access to `@egret/engine@7.3.1` on public npm.
+Wing 1.6.0 supports EGS 0.8.0 for managed installation and custom `EGS_BIN` paths. With Wing 1.5.1, run the 0.8.0 CLI in a separate terminal. The published EGS 0.8.0 client still depends on `@egret/engine` 7.3.1. Client packages rebuilt from this checkout use `@egret/engine@7.3.2`, matching the 2D module in Wing 1.6.0. Both versions require access to public npm.
 
 See the [0.8.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0). Install the CLI and client from the same channel. The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
 
