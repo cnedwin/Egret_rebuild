@@ -47,6 +47,17 @@ Set tool locations and signing settings in the local environment **before** star
 
 To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. Use DevEco JDK 17 or later and keep `app.p12`, `app.cer` and `app.p7b` in an external `WING_HARMONY_SIGN_DIR`. Supply `WING_HARMONY_KEY_ALIAS`, `WING_HARMONY_KEY_PASSWORD` and `WING_HARMONY_STORE_PASSWORD` from your local secret provider. Use SHA256withECDSA and a release profile for the exact bundle. Test credentials cannot be used for store publication.
 
+## PC packages (prototype)
+
+**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; the published RSDK kits do not include the desktop host yet. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. Steam can upload the folder as it is. The CLI does the same:
+
+```sh
+egret-wing mobile doctor pc --format folder
+egret-wing mobile build pc "./game" --format folder --out "./pc-42"
+```
+
+The executable takes the English name from the release settings, saves go in a folder named by the application ID, and the window title shows the game's name. Wing builds the host from `runtime-sdk/desktop/host` with Rust; the first build downloads the crates and the V8 static library and takes several minutes. Set `EGRET_DESKTOP_HOST` to the absolute path of a built host to skip it. On Windows, `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR` add DXC and ANGLE from folders that hold their license files. The package is unsigned, and its notices still lack the texts of V8's static library. As for the native mobile targets, a project that uses EGS online services is refused. See `runtime-sdk/desktop/README.md` for the layout and the checks.
+
 ## Invoke Wing from an IDE
 
 In the desktop panel, open **签名准备与命令行** and copy the command for the selected format. Run it from the game directory in PowerShell on Windows or Terminal on macOS. The command uses the installed Node and Wing paths when available. Keep it local. With a project-local npm installation, run `npx --no-install egret-wing` from the directory containing that installation and supply the game path.
