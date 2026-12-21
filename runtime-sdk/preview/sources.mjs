@@ -46,7 +46,7 @@ for (const file of ['game.mjs','main.mjs','project.json','index.html','assets/ic
   common.add('runtime-sdk/examples/native-market-views/' + file);
 // Deliver the compact browser reference adapter and its preparation instructions with
 // every native kit; the pinned original game and its assets remain caller inputs.
-for (const file of ['prepare-browser.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
+for (const file of ['prepare-browser.mjs', 'browser-bundle.mjs', 'browser.mjs', 'browser-host.mjs', 'browser-assets.mjs'])
   common.add('runtime-sdk/examples/shared-game/' + file);
 for (const language of ['en', 'Cns']) for (const file of ['rsdk-native-instancing.md', 'rsdk-native-mixed-materials.md', 'rsdk-native-full-runtime.md','rsdk-native-composable-lighting.md','rsdk-native-composable-ibl.md','rsdk-native-shadow-atlas-contract.md','rsdk-native-uv-billboard-contract.md','rsdk-native-fog-sky.md','rsdk-native-composable-particles.md','rsdk-native-composable-reflection.md','rsdk-native-composable-samplers.md','rsdk-native-advanced-transparency.md','rsdk-native-glsl-hooks.md','rsdk-native-metal-hooks.md','rsdk-native-composable-tiled-lights.md','rsdk-native-depth-post.md','rsdk-native-large-instances.md','rsdk-native-compressed-etc2.md','rsdk-native-segmented-geometry.md','rsdk-native-ui-host.md','rsdk-native-declarative-views.md','rsdk-native-performance-baseline.md','runtime-sdk-android-portable-audio.md','rsdk-native-alpha-mask.md','rsdk-native-affine-clip.md','rsdk-native-spine-tint.md','rsdk-shared-game-entry.md',
   'world3d-offline-lod.md', 'rsdk-native-adaptive-rendering.md',
