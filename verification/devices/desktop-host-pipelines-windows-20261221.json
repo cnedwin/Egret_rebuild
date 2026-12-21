@@ -1,0 +1,1401 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "The World3D pipeline library (--warm-pipelines on, the default) against building each pipeline on the render thread (off), on Windows with the prebuilt host of desktop-host-v0.1.0, whose sources are those of the baseline: the five Wing 3D templates offscreen on D3D12 with FXC, D3D12 with DXC and Vulkan, and three of them in a window on D3D12 with FXC.",
+  "host": {
+    "release": "desktop-host-v0.1.0",
+    "sha256": "53a76d6250dc4f5998ac5f6a8769b462a70a8364587547c3fbc20b812d9bd0b3"
+  },
+  "dxc": {
+    "version": "1.10.2611",
+    "archiveBytes": 32522444,
+    "archiveSha256": "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113",
+    "given": "--library-dir with bin/x64 of the release archive"
+  },
+  "runs": {
+    "scene": "Each template packaged for PC by Wing from this tree with the prebuilt host and run as packaged. Offscreen: --headless --fixed-step --unpaced --frames 480 --tap 120:<x>:<y> on the title start button (the coordinates of the Mac record), a new --save-dir for each run, --no-dialog. Window: --frames 300 with no input, a new --save-dir.",
+    "order": "For each template and back end, on and then off, one run each, in the order listed. The shader caches were warm from the runs of the same day; D3D12 compiles the HLSL again in every process.",
+    "unpaced": [
+      {
+        "game": "cloudlight-watch",
+        "backend": "dx12-fxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 82,
+            "builtOnDemand": 1,
+            "onDemandMs": 1.314,
+            "waits": 0,
+            "buildMs": 5437.81,
+            "maxBuildMs": 739.75,
+            "doneMs": 1370.835
+          },
+          "startupMs": {
+            "gpuOpen": 670.234,
+            "pipelines": 1.174,
+            "runtime": 196.716,
+            "renderer": 322.991,
+            "sceneReady": 366.524,
+            "publish": 12.053,
+            "firstFrame": 50.682
+          },
+          "firstIntervalMs": null,
+          "stalls": [],
+          "intervalMs": {
+            "p50": 2.33,
+            "p99": 5.02,
+            "max": 50.7,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 437
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 394.628,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 455.749,
+            "pipelines": 1.106,
+            "runtime": 72.492,
+            "renderer": 176.635,
+            "sceneReady": 290.441,
+            "publish": 13.988,
+            "firstFrame": 433.241
+          },
+          "stalls": [
+            [
+              1,
+              433.2
+            ]
+          ],
+          "intervalMs": {
+            "p50": 2.31,
+            "p99": 4.98,
+            "max": 433.2,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 337
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "e78732aaa30662eb54b0c8fe1ce77f5da287f642ec9c5cf930fed2de80f581af"
+      },
+      {
+        "game": "cloudlight-watch",
+        "backend": "dx12-dxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 2359.612,
+            "maxBuildMs": 256.531,
+            "doneMs": 624.243
+          },
+          "startupMs": {
+            "gpuOpen": 585.737,
+            "pipelines": 0.921,
+            "runtime": 73.716,
+            "renderer": 221.262,
+            "sceneReady": 275.795,
+            "publish": 7.425,
+            "firstFrame": 38.415
+          },
+          "firstIntervalMs": null,
+          "stalls": [],
+          "intervalMs": {
+            "p50": 2.08,
+            "p99": 3.92,
+            "max": 38.4,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 465
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 116.163,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 422.077,
+            "pipelines": 0.666,
+            "runtime": 64.391,
+            "renderer": 85.581,
+            "sceneReady": 265.203,
+            "publish": 15.04,
+            "firstFrame": 147.322
+          },
+          "stalls": [
+            [
+              1,
+              147.3
+            ]
+          ],
+          "intervalMs": {
+            "p50": 2.05,
+            "p99": 3.76,
+            "max": 147.3,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 344
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "255c071c86f26303d2b47476be640961e7a76e0f24e43b558f9773ce75a75131"
+      },
+      {
+        "game": "cloudlight-watch",
+        "backend": "vulkan",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 3694.423,
+            "maxBuildMs": 171.514,
+            "doneMs": 925.801
+          },
+          "startupMs": {
+            "gpuOpen": 247.839,
+            "pipelines": 6.361,
+            "runtime": 67.222,
+            "renderer": 154.702,
+            "sceneReady": 240.684,
+            "publish": 3.662,
+            "firstFrame": 33.848
+          },
+          "firstIntervalMs": null,
+          "stalls": [],
+          "intervalMs": {
+            "p50": 1.83,
+            "p99": 3.43,
+            "max": 33.8,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 341
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 10.165,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 246.912,
+            "pipelines": 0.759,
+            "runtime": 64.934,
+            "renderer": 5.837,
+            "sceneReady": 266.665,
+            "publish": 4.319,
+            "firstFrame": 45.162
+          },
+          "stalls": [],
+          "intervalMs": {
+            "p50": 1.82,
+            "p99": 3.94,
+            "max": 45.2,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 234
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "f974a0b07f59c9148a5b3dc789c4ca1aa5710c7137c38fef5e357c36aedfcd5a"
+      },
+      {
+        "game": "last-fogbell",
+        "backend": "dx12-fxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 82,
+            "builtOnDemand": 1,
+            "onDemandMs": 1.102,
+            "waits": 0,
+            "buildMs": 4424.762,
+            "maxBuildMs": 593.743,
+            "doneMs": 1113.698
+          },
+          "startupMs": {
+            "gpuOpen": 547.654,
+            "pipelines": 0.875,
+            "runtime": 167.195,
+            "renderer": 312.858,
+            "sceneReady": 307.356,
+            "publish": 11.875,
+            "firstFrame": 56.612
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              102.3
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.71,
+            "p99": 15.66,
+            "max": 102.3,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 490
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 13,
+            "onDemandMs": 382.688,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 429.82,
+            "pipelines": 0.684,
+            "runtime": 65.011,
+            "renderer": 163.418,
+            "sceneReady": 284.375,
+            "publish": 14.02,
+            "firstFrame": 429.204
+          },
+          "stalls": [
+            [
+              1,
+              429.2
+            ],
+            [
+              122,
+              114.2
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.07,
+            "p99": 14.76,
+            "max": 429.2,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 393
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "a66b9be80c135f3779c173b358d4ac2b7486edbff249c50986b781cf2ae803a6"
+      },
+      {
+        "game": "last-fogbell",
+        "backend": "dx12-dxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 2166.52,
+            "maxBuildMs": 265.917,
+            "doneMs": 558.073
+          },
+          "startupMs": {
+            "gpuOpen": 413.599,
+            "pipelines": 0.766,
+            "runtime": 68.849,
+            "renderer": 185.297,
+            "sceneReady": 292.88,
+            "publish": 10.666,
+            "firstFrame": 52.15
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              114.5
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.75,
+            "p99": 14.57,
+            "max": 114.5,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 511
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 13,
+            "onDemandMs": 149.802,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 425.974,
+            "pipelines": 0.791,
+            "runtime": 64.498,
+            "renderer": 84.151,
+            "sceneReady": 275.497,
+            "publish": 18.747,
+            "firstFrame": 194.956
+          },
+          "stalls": [
+            [
+              1,
+              195
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.4,
+            "p99": 14.02,
+            "max": 195,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 401
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "2256080535be779d4c8a6bece0451d8fbb1691073fd7d0572c4cc7a8eef68172"
+      },
+      {
+        "game": "last-fogbell",
+        "backend": "vulkan",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 3520.398,
+            "maxBuildMs": 164.82,
+            "doneMs": 882.663
+          },
+          "startupMs": {
+            "gpuOpen": 277.041,
+            "pipelines": 6.869,
+            "runtime": 62.706,
+            "renderer": 164.4,
+            "sceneReady": 272.706,
+            "publish": 4.719,
+            "firstFrame": 47.828
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              112.7
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.72,
+            "p99": 14.04,
+            "max": 112.7,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 391
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 13,
+            "onDemandMs": 11.092,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 296.832,
+            "pipelines": 0.816,
+            "runtime": 78.651,
+            "renderer": 6.904,
+            "sceneReady": 291.668,
+            "publish": 6.541,
+            "firstFrame": 56.534
+          },
+          "stalls": [
+            [
+              122,
+              116.5
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.97,
+            "p99": 15.2,
+            "max": 116.5,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 335
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "998e8a880e37e15a11bec1a7445629c85daf3362c5851e15fca226df4360b301"
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "backend": "dx12-fxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 4249.294,
+            "maxBuildMs": 592.743,
+            "doneMs": 1069.616
+          },
+          "startupMs": {
+            "gpuOpen": 458.106,
+            "pipelines": 0.689,
+            "runtime": 162.311,
+            "renderer": 319.18,
+            "sceneReady": 1008.386,
+            "publish": 21.079,
+            "firstFrame": 117.142
+          },
+          "firstIntervalMs": 117.1,
+          "stalls": [
+            [
+              1,
+              117.1
+            ]
+          ],
+          "intervalMs": {
+            "p50": 8.02,
+            "p99": 20.73,
+            "max": 117.1,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 574
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 736.893,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 456.05,
+            "pipelines": 0.655,
+            "runtime": 70.646,
+            "renderer": 171.298,
+            "sceneReady": 980.877,
+            "publish": 24.302,
+            "firstFrame": 833.525
+          },
+          "stalls": [
+            [
+              1,
+              833.5
+            ]
+          ],
+          "intervalMs": {
+            "p50": 7.08,
+            "p99": 21.32,
+            "max": 833.5,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 480
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "1b6de4b33b11dbb3b3d9dafc2ab80bc86ab6b051792337b7580af2828159c736"
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "backend": "dx12-dxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 2189.182,
+            "maxBuildMs": 249.094,
+            "doneMs": 579.383
+          },
+          "startupMs": {
+            "gpuOpen": 426.697,
+            "pipelines": 0.693,
+            "runtime": 75.292,
+            "renderer": 200.24,
+            "sceneReady": 915.785,
+            "publish": 19.043,
+            "firstFrame": 101.678
+          },
+          "firstIntervalMs": 101.7,
+          "stalls": [
+            [
+              1,
+              101.7
+            ]
+          ],
+          "intervalMs": {
+            "p50": 7.28,
+            "p99": 23.38,
+            "max": 101.7,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 583
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 246.428,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 397.173,
+            "pipelines": 0.629,
+            "runtime": 68.155,
+            "renderer": 84.254,
+            "sceneReady": 973.067,
+            "publish": 26.413,
+            "firstFrame": 352.129
+          },
+          "stalls": [
+            [
+              1,
+              352.1
+            ],
+            [
+              122,
+              103.9
+            ]
+          ],
+          "intervalMs": {
+            "p50": 8.74,
+            "p99": 24.41,
+            "max": 352.1,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 485
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "2d7996853385525b15d31ba6bf534ff476d542f783854058c801075cb16b8789"
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "backend": "vulkan",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 4419.878,
+            "maxBuildMs": 263.2,
+            "doneMs": 1117.866
+          },
+          "startupMs": {
+            "gpuOpen": 594.229,
+            "pipelines": 7.244,
+            "runtime": 73.823,
+            "renderer": 301.466,
+            "sceneReady": 1074.221,
+            "publish": 12.253,
+            "firstFrame": 112.621
+          },
+          "firstIntervalMs": 112.6,
+          "stalls": [
+            [
+              1,
+              112.6
+            ],
+            [
+              122,
+              111.8
+            ]
+          ],
+          "intervalMs": {
+            "p50": 7.81,
+            "p99": 19.26,
+            "max": 112.6,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 505
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 16.348,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 261.271,
+            "pipelines": 0.69,
+            "runtime": 69.47,
+            "renderer": 6.26,
+            "sceneReady": 941.631,
+            "publish": 15.492,
+            "firstFrame": 148.49
+          },
+          "stalls": [
+            [
+              1,
+              148.5
+            ]
+          ],
+          "intervalMs": {
+            "p50": 6.28,
+            "p99": 18.73,
+            "max": 148.5,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 402
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "929347f2456c09ae3bca738c1459ad0e33148a266b7ebe064c24ee96d80fae70"
+      },
+      {
+        "game": "inkfeather-seven",
+        "backend": "dx12-fxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 4219.901,
+            "maxBuildMs": 539.596,
+            "doneMs": 1096.569
+          },
+          "startupMs": {
+            "gpuOpen": 552.562,
+            "pipelines": 0.878,
+            "runtime": 141.528,
+            "renderer": 274.559,
+            "sceneReady": 376.081,
+            "publish": 3.773,
+            "firstFrame": 21.001
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              324.7
+            ],
+            [
+              123,
+              365.2
+            ]
+          ],
+          "intervalMs": {
+            "p50": 3.12,
+            "p99": 13.59,
+            "max": 365.2,
+            "maxAt": 122
+          },
+          "processPeakResidentMiB": 534
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 779.333,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 419.364,
+            "pipelines": 0.679,
+            "runtime": 69.829,
+            "renderer": 153.398,
+            "sceneReady": 318.175,
+            "publish": 4.319,
+            "firstFrame": 29.756
+          },
+          "stalls": [
+            [
+              122,
+              260.7
+            ],
+            [
+              123,
+              1065.3
+            ]
+          ],
+          "intervalMs": {
+            "p50": 4.07,
+            "p99": 12.08,
+            "max": 1065.3,
+            "maxAt": 122
+          },
+          "processPeakResidentMiB": 442
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "a7e88caa556a50da6781a2664cbc5933d2a8546f944e3f8c81578c0e950d88e9"
+      },
+      {
+        "game": "inkfeather-seven",
+        "backend": "dx12-dxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 3085.28,
+            "maxBuildMs": 338.605,
+            "doneMs": 818.898
+          },
+          "startupMs": {
+            "gpuOpen": 443.021,
+            "pipelines": 1.514,
+            "runtime": 113.805,
+            "renderer": 223.804,
+            "sceneReady": 373.395,
+            "publish": 5.564,
+            "firstFrame": 27.851
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              244.3
+            ],
+            [
+              123,
+              319
+            ]
+          ],
+          "intervalMs": {
+            "p50": 3.56,
+            "p99": 11.99,
+            "max": 319,
+            "maxAt": 122
+          },
+          "processPeakResidentMiB": 507
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 258.297,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 402.468,
+            "pipelines": 0.68,
+            "runtime": 63.504,
+            "renderer": 75.574,
+            "sceneReady": 339.234,
+            "publish": 4.212,
+            "firstFrame": 40.474
+          },
+          "stalls": [
+            [
+              122,
+              311.7
+            ],
+            [
+              123,
+              553.5
+            ]
+          ],
+          "intervalMs": {
+            "p50": 3.54,
+            "p99": 10.31,
+            "max": 553.5,
+            "maxAt": 122
+          },
+          "processPeakResidentMiB": 448
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "f32f31ec19d36abced70a904d633a8d8d23e7b2d9c6189e3d2bc069abef2f4f0"
+      },
+      {
+        "game": "inkfeather-seven",
+        "backend": "vulkan",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 3553.017,
+            "maxBuildMs": 153.024,
+            "doneMs": 890.675
+          },
+          "startupMs": {
+            "gpuOpen": 299.887,
+            "pipelines": 5.686,
+            "runtime": 60.229,
+            "renderer": 174.132,
+            "sceneReady": 280.637,
+            "publish": 4.794,
+            "firstFrame": 14.715
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              283.2
+            ],
+            [
+              123,
+              279.2
+            ]
+          ],
+          "intervalMs": {
+            "p50": 3.02,
+            "p99": 8.81,
+            "max": 283.2,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 429
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 17,
+            "onDemandMs": 16.162,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 254.288,
+            "pipelines": 0.803,
+            "runtime": 62.27,
+            "renderer": 6.182,
+            "sceneReady": 317.067,
+            "publish": 3.596,
+            "firstFrame": 18.445
+          },
+          "stalls": [
+            [
+              122,
+              287.4
+            ],
+            [
+              123,
+              300.9
+            ]
+          ],
+          "intervalMs": {
+            "p50": 3.68,
+            "p99": 8.24,
+            "max": 301,
+            "maxAt": 122
+          },
+          "processPeakResidentMiB": 329
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "2d14c339183e281c19c27464cc06b1781ea61b3041b0ed44a267bc745e54a0fb"
+      },
+      {
+        "game": "kitewake",
+        "backend": "dx12-fxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 81,
+            "builtOnDemand": 2,
+            "onDemandMs": 2.681,
+            "waits": 0,
+            "buildMs": 3806.213,
+            "maxBuildMs": 466.221,
+            "doneMs": 1101.332
+          },
+          "startupMs": {
+            "gpuOpen": 409.7,
+            "pipelines": 1.133,
+            "runtime": 73.747,
+            "renderer": 161.655,
+            "sceneReady": 349.933,
+            "publish": 4.161,
+            "firstFrame": 59.588
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              259.3
+            ],
+            [
+              123,
+              135.1
+            ]
+          ],
+          "intervalMs": {
+            "p50": 7.52,
+            "p99": 17.01,
+            "max": 259.3,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 468
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 326.516,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 446.045,
+            "pipelines": 0.616,
+            "runtime": 63.864,
+            "renderer": 172.953,
+            "sceneReady": 353.721,
+            "publish": 3.798,
+            "firstFrame": 379.875
+          },
+          "stalls": [
+            [
+              1,
+              379.9
+            ],
+            [
+              122,
+              225.2
+            ],
+            [
+              123,
+              100.8
+            ]
+          ],
+          "intervalMs": {
+            "p50": 7.67,
+            "p99": 13.49,
+            "max": 379.9,
+            "maxAt": 0
+          },
+          "processPeakResidentMiB": 464
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "58bc50ff3cb4f6f0168a2040f09caa328ed69ab3c29cebdb1ce8917bcaaf5589"
+      },
+      {
+        "game": "kitewake",
+        "backend": "dx12-dxc",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 2571.526,
+            "maxBuildMs": 299.721,
+            "doneMs": 675.552
+          },
+          "startupMs": {
+            "gpuOpen": 462.986,
+            "pipelines": 0.732,
+            "runtime": 84.023,
+            "renderer": 220.384,
+            "sceneReady": 401.661,
+            "publish": 4.413,
+            "firstFrame": 57.1
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              235.8
+            ]
+          ],
+          "intervalMs": {
+            "p50": 6.77,
+            "p99": 15.58,
+            "max": 235.8,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 582
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 102.133,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 421.889,
+            "pipelines": 0.71,
+            "runtime": 73.477,
+            "renderer": 83.617,
+            "sceneReady": 349.787,
+            "publish": 3.274,
+            "firstFrame": 152.555
+          },
+          "stalls": [
+            [
+              1,
+              152.6
+            ],
+            [
+              122,
+              219.4
+            ]
+          ],
+          "intervalMs": {
+            "p50": 5.84,
+            "p99": 15.85,
+            "max": 219.4,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 441
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "d51804aef2e5229ef2cef2610175c7b006a90233881eb8ff3bc5376268168d0c"
+      },
+      {
+        "game": "kitewake",
+        "backend": "vulkan",
+        "on": {
+          "worldPipelines": {
+            "threads": 4,
+            "planned": 83,
+            "builtAhead": 83,
+            "builtOnDemand": 0,
+            "onDemandMs": 0,
+            "waits": 0,
+            "buildMs": 88.976,
+            "maxBuildMs": 4.177,
+            "doneMs": 23.457
+          },
+          "startupMs": {
+            "gpuOpen": 272.834,
+            "pipelines": 0.866,
+            "runtime": 66.548,
+            "renderer": 5.27,
+            "sceneReady": 281.057,
+            "publish": 3.958,
+            "firstFrame": 44.374
+          },
+          "firstIntervalMs": null,
+          "stalls": [
+            [
+              122,
+              245.1
+            ]
+          ],
+          "intervalMs": {
+            "p50": 4.76,
+            "p99": 11.65,
+            "max": 245.1,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 373
+        },
+        "off": {
+          "worldPipelines": {
+            "builtOnDemand": 9,
+            "onDemandMs": 8.867,
+            "waits": 0
+          },
+          "startupMs": {
+            "gpuOpen": 233.167,
+            "pipelines": 0.717,
+            "runtime": 66.752,
+            "renderer": 5.886,
+            "sceneReady": 336.209,
+            "publish": 3.907,
+            "firstFrame": 50.875
+          },
+          "stalls": [
+            [
+              122,
+              214.7
+            ]
+          ],
+          "intervalMs": {
+            "p50": 4.45,
+            "p99": 11.53,
+            "max": 214.7,
+            "maxAt": 121
+          },
+          "processPeakResidentMiB": 369
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "sameScreenshot": true,
+        "sameInputDigest": true,
+        "screenshotSha256": "91a70d4e3af787daad7da1005f0885416c8c584d00f1e10ebfde8adc036f69b6"
+      }
+    ],
+    "window": [
+      {
+        "game": "kitewake",
+        "warm": "on",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 1130.7,
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0,
+          "waits": 0
+        },
+        "stalls": [],
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 17.51,
+          "max": 85.2,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      },
+      {
+        "game": "kitewake",
+        "warm": "off",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 1390.4,
+        "worldPipelines": {
+          "builtAhead": 0,
+          "builtOnDemand": 6,
+          "onDemandMs": 300.98,
+          "waits": 0
+        },
+        "stalls": [
+          [
+            1,
+            394.6
+          ]
+        ],
+        "intervalMs": {
+          "p50": 16.6,
+          "p99": 17.95,
+          "max": 394.6,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "warm": "on",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 1765.4,
+        "worldPipelines": {
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0,
+          "waits": 0
+        },
+        "stalls": [
+          [
+            1,
+            113.7
+          ]
+        ],
+        "intervalMs": {
+          "p50": 16.6,
+          "p99": 21.58,
+          "max": 113.7,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "warm": "off",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 2447,
+        "worldPipelines": {
+          "builtAhead": 0,
+          "builtOnDemand": 17,
+          "onDemandMs": 791.679,
+          "waits": 0
+        },
+        "stalls": [
+          [
+            1,
+            920.3
+          ]
+        ],
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 19.52,
+          "max": 920.3,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      },
+      {
+        "game": "cloudlight-watch",
+        "warm": "on",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 1158.8,
+        "worldPipelines": {
+          "builtAhead": 82,
+          "builtOnDemand": 1,
+          "onDemandMs": 1.018,
+          "waits": 0
+        },
+        "stalls": [],
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 17.11,
+          "max": 98.1,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      },
+      {
+        "game": "cloudlight-watch",
+        "warm": "off",
+        "backend": "Dx12",
+        "dx12Compiler": "fxc",
+        "failure": null,
+        "firstFrameMs": 1232,
+        "worldPipelines": {
+          "builtAhead": 0,
+          "builtOnDemand": 9,
+          "onDemandMs": 299.981,
+          "waits": 0
+        },
+        "stalls": [
+          [
+            1,
+            374.2
+          ]
+        ],
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 17.44,
+          "max": 374.2,
+          "maxAt": 0
+        },
+        "output": [
+          1440,
+          810
+        ],
+        "drewWorld": true
+      }
+    ]
+  },
+  "findings": [
+    "With the library on, all 83 pipelines were built ahead on every template and back end, except one or two built on demand in 1.1–2.7 ms on D3D12 with FXC (cloudlight-watch, last-fogbell, kitewake). No frame waited for a building thread.",
+    "With it off, D3D12 built 9 to 17 pipelines on the render thread in the first frames: 327–779 ms with FXC and 102–258 ms with DXC; Vulkan took 9–16 ms. Offscreen with FXC the first frame itself (startupMs.firstFrame) took 380–834 ms off and 51–117 ms on for the four templates that draw a world on their title; inkfeather-seven draws none before the tap, and its frame after the tap went from 1,065 to 365 ms.",
+    "Offscreen, the pipeline threads also slowed the steps before the first frame: on D3D12 with FXC, in four of the five templates, the runtime step went from 65–72 to 142–197 ms and the renderer step from 153–177 to 275–323 ms; on Vulkan, in four of the five, the renderer step went from 6–7 to 155–301 ms, while the 2D renderer built its own pipelines beside them. In the fifth, kitewake, whose library finished 23 ms after opening on Vulkan, neither step grew. From process start to the first frame, the library was faster in 4 of the 15 offscreen pairs and slower in 11, by up to 813 ms (echoes-beneath-ice on Vulkan); the per-step figures are in runs.unpaced.",
+    "In a window on D3D12 with FXC, which is how a player starts the game, the first frame itself took 336–868 ms with it off and 53–76 ms with it on, and the first frame came 73–682 ms sooner from process start in all three templates; the runtime and renderer steps there differed by at most 83 ms.",
+    "The frames after the start tap still stall for 100–365 ms with the library on: that is the templates building their level in the start handler, as on the Mac.",
+    "Screenshots and input digests were identical between on and off for every template and back end.",
+    "Unlike on the Mac, peak resident memory was higher with the library on: by 4 to 141 MiB (median about 100 MiB) on D3D12 and Vulkan, since every pipeline exists whether a frame uses it or not."
+  ],
+  "unverified": [
+    "A cold driver shader cache on Vulkan, and the Intel GPU.",
+    "GL draws no World3D and opens no library; not run here."
+  ]
+}

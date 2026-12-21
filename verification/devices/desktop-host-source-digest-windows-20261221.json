@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "7bc359b2c39494f0502812be2d802ad7bba309d4",
+  "machine": {
+    "cpu": "Intel Core Ultra 9 275HX",
+    "gpus": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel Graphics, driver 32.0.101.8826"
+    ],
+    "memoryGiB": 63,
+    "os": "Windows 11 Home 10.0.26300",
+    "arch": "x64",
+    "displayScale": "150 percent (144 dpi)"
+  },
+  "tools": {
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "rustOnPath": false
+  },
+  "scope": "The digest of the desktop host sources that release.mjs source prints on a Windows checkout, against the digest the development Mac recorded and that desktop-host-v0.1.0 names.",
+  "command": "node runtime-sdk/desktop/release.mjs source",
+  "checkout": {
+    "gitCoreAutocrlf": true,
+    "gitattributes": "* -text: Git writes every file as committed, so line ends are not converted on Windows."
+  },
+  "windows": {
+    "version": "0.1.0",
+    "digest": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+    "files": 107
+  },
+  "mac": {
+    "digest": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+    "records": [
+      "verification/devices/desktop-host-release-macos-20261221.json",
+      "verification/releases/desktop-host-v0.1.0-20261221.json"
+    ]
+  },
+  "release": {
+    "tag": "desktop-host-v0.1.0",
+    "manifestDigest": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+    "files": 107,
+    "commit": "080927fa7e35cd1d055afb54fc91ac0046c6b495"
+  },
+  "result": "equal",
+  "meaning": "The baseline holds the host sources desktop-host-v0.1.0 was built from, so a Wing PC build on this kit may take that release; the prebuilt-host record of the same day shows it did.",
+  "tests": [
+    "node --test runtime-sdk/desktop/release.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs runtime-sdk/desktop/gamepads.test.mjs: 36 of 36 passed."
+  ]
+}
