@@ -36,11 +36,11 @@ npm start
 
 ### 用 Egret Wing 试玩并改造模板
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/EgretWing-Setup-1.3.2-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.3.2/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.6.0/EgretWing-Setup-1.6.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.6.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.3.2
+npm install --ignore-scripts --save-exact @egret/wing@1.6.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -73,7 +73,7 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
-下列套件适用于引擎 7.3.2。Wing 1.5.1 内置的引擎 7.3.1 请配套使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+下列套件适用于 Wing 1.6.0 内置的引擎 7.3.2。锁定引擎 7.3.1 的项目请继续使用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
 
 **下载平台源码套件** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-android-1.2.0.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-ios-1.2.0.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.0/egret-rsdk-harmonyos-1.2.0.zip)
 
@@ -86,10 +86,10 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.3.2) | 可按需加载 [KTX2 压缩纹理](knowledge-base/Cns/docs/compressed-textures-2d.md)。本次修订版破例新增公开 API，详见[发行说明](knowledge-base/Cns/docs/release-archives.md)。 |
-| [Egret Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.5.1) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.1，Windows 完整安装包随附 EGS 0.7.0。 |
+| [Egret Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.6.0) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.2，Windows 完整安装包随附 EGS 0.8.0。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.1) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.1) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.0) | 适用于引擎 7.3.2。使用引擎 7.3.1 的项目请保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
-| [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.5.1 尚无 PC 导出入口。 |
+| [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.0) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.0) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.0) | 新工程默认使用引擎 7.3.2。Web 迁移会原样保留 RES 中声明的、符合要求的独立 KTX2 图片。重建沿用已锁定的引擎。 |
 

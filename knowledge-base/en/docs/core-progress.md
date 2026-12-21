@@ -9,9 +9,9 @@ These are stable releases. Preview results and device coverage are listed separa
 | Guide | Where to start |
 | --- | --- |
 | [Egret Engine 7.3.2](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
-| [Egret Wing 1.5.1](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.1. Use the matching RSDK 1.1.1 kit for native exports or select offline H5 for games that need browser APIs. |
+| [Egret Wing 1.6.0](wing-mobile-builds.md) | The 12 offline templates use Engine 7.3.2. Use the matching RSDK 1.2.0 kit for native exports or select offline H5 for games that need browser APIs. |
 | [RSDK 1.2.0](rsdk-developer-preview.md) | For Engine 7.3.2. Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects on Engine 7.3.1. |
-| [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Wing 1.5.1 does not include PC export. |
+| [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Wing 1.6.0 can build a local PC package with a full engine checkout. |
 | [Egret Game Server (EGS) 0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.md) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client uses Engine 7.3.1. |
 | [Egret Bones 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.md) | Size a character from its idle pose so a large attack effect does not shrink the body. |
 | [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.md) | New Web conversions target Egret 7.3.2 and include the Basis transcoder only for supported standalone KTX2 images declared in RES. Each supported DragonBones 5.x set uses Bones 7.1.1 or keeps compatibility playback with a recorded reason. |

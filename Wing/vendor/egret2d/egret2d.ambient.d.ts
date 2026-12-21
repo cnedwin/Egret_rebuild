@@ -183,6 +183,12 @@ export interface PlayOptions {
     /** Under what name `game.save` keeps its values in the page's storage. The page's path unless given. */
     readonly saveKey?: string;
     /**
+     * What `game.image` and `game.browser.loadTexture` transcode KTX2 pictures with, as the `ktx2` option of the browser
+     * game: `{ transcoder }`, lent and not closed, or `{ transcoderUrl, wasmUrl, workers }`, of which the game makes a
+     * transcoder when it loads its first KTX2 picture and which it closes when it ends.
+     */
+    readonly ktx2?: BrowserGameOptions['ktx2'];
+    /**
      * Less motion for a player who asks for it: shakes are left out and flashes are faint. The system's
      * `prefers-reduced-motion` unless given, followed as the player changes it; `game.reducedMotion` changes it later.
      */
@@ -578,8 +584,10 @@ export interface PlayGame {
     /**
      * A picture from an address (a PNG beside the page, say), its middle at `x`, `y`, scaled to `width` and `height`.
      * Given one of the two, it keeps its shape; given neither, its own size. It is smooth, and drawn from its smaller
-     * copies when small, unless `smooth: false`, which keeps every texel sharp, for pixel art. It goes on the world
-     * layer unless given another, and is a sprite to move, turn, fade and remove.
+     * copies when small, unless `smooth: false`, which keeps every texel sharp, for pixel art. A KTX2 picture, which
+     * needs the `ktx2` option of `play`, is transcoded to blocks the GPU samples where it can: those have no smaller
+     * copies, and are drawn smooth from their one level. It goes on the world layer unless given another, and is a
+     * sprite to move, turn, fade and remove.
      */
     image(url: string, options?: PlayImageOptions): Promise<Sprite>;
     /** A bar of health, time or power, on the ui layer unless given another; set its `value` and it slides there. */
@@ -680,6 +688,11 @@ interface PlaySessionHost {
     readonly storage: PlaySaveStorage;
     readonly mixer?: Parameters<typeof createPlayAudio>[0]['mixer'];
     readonly measureTextInk?: Parameters<typeof createPlayTexts>[0]['measureTextInk'];
+    /**
+     * The host's main pointer, as the CSS `pointer` media feature names it: `'fine'` for a mouse, so that hints start
+     * in the keyboard's words. Coarse, a finger, when not given.
+     */
+    readonly pointer?: 'coarse' | 'fine';
 }
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
 export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame>;
@@ -714,6 +727,8 @@ export type { Timer, Delayed } from '__egret_types_egret2d__/packages/engine/dis
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 export type { ImageData2DInput, ImageData2D, TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+export { createCompressedImageData2D, isCompressedImageData2D, copyCompressedImageData2DBlocks, premultiplyImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+export type { CompressedImageFormat2D, CompressedImageData2DInput, CompressedImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 export { createTexturedGeometry2D, isTexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 export type { TexturedFloatArray2D, TexturedIndexArray2D, TexturedGeometry2DInput, TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 export { createSharedMaterial2D, createSharedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
@@ -924,6 +939,9 @@ export type { Point2D } from '__egret_types_egret2d__/packages/contracts/dist/Po
 export type { Matrix2D, Rectangle2D, ClipRectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/RenderFrame2D.d.ts';
 export { IMAGE_LIMITS_2D, createImageData2D, isImageData2D, copyImageData2DPixels } from '__egret_types_egret2d__/packages/contracts/dist/ImageData2D.d.ts';
 export type { ImageData2DInput, ImageData2D, TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/ImageData2D.d.ts';
+export { createCompressedImageData2D, isCompressedImageData2D, copyCompressedImageData2DBlocks } from '__egret_types_egret2d__/packages/contracts/dist/CompressedImageData2D.d.ts';
+export type { CompressedImageFormat2D, CompressedImageData2DInput, CompressedImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/CompressedImageData2D.d.ts';
+export { premultiplyImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/sharedPagePixels2D.d.ts';
 export { createTexturedGeometry2D, isTexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/TexturedGeometry2D.d.ts';
 export type { TexturedFloatArray2D, TexturedIndexArray2D, TexturedGeometry2DInput, TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/TexturedGeometry2D.d.ts';
 export { createSharedMaterial2D, isSharedMaterial2D } from '__egret_types_egret2d__/packages/contracts/dist/SharedMaterial2D.d.ts';
@@ -1072,6 +1090,53 @@ export function isImageData2D(value: unknown): value is ImageData2D;
 export function copyImageData2DPixels(image: ImageData2D): Uint8Array<ArrayBuffer>;
 export {};
 }
+declare module '__egret_types_egret2d__/packages/contracts/dist/CompressedImageData2D.d.ts' {
+const compressedImageData2DBrand: unique symbol;
+/** The block formats a compressed 2D image can hold. Each block covers 4 x 4 pixels in 16 bytes. */
+export type CompressedImageFormat2D = 'astc-4x4' | 'bc7' | 'etc2-rgba8';
+/** The size, format and blocks of a compressed image to copy: rows of blocks from the top, blocks from the left. */
+export interface CompressedImageData2DInput {
+    /** Width in pixels, a multiple of 4. */
+    readonly width: number;
+    /** Height in pixels, a multiple of 4. */
+    readonly height: number;
+    readonly format: CompressedImageFormat2D;
+    /** Exactly `(width / 4) * (height / 4) * 16` bytes. */
+    readonly blocks: Uint8Array<ArrayBuffer>;
+    readonly colorSpace?: 'srgb';
+    readonly alphaMode?: 'premultiplied';
+    readonly origin?: 'top-left';
+}
+/** An immutable compressed image. The brand conveys no asset or GPU authority. */
+export interface CompressedImageData2D {
+    readonly [compressedImageData2DBrand]: true;
+    readonly width: number;
+    readonly height: number;
+    readonly format: CompressedImageFormat2D;
+    /** Bytes of one row of blocks: 16 for every 4 pixels of width. */
+    readonly bytesPerBlockRow: number;
+    readonly byteLength: number;
+    readonly colorSpace: 'srgb';
+    readonly alphaMode: 'premultiplied';
+    readonly origin: 'top-left';
+}
+/** Copies the blocks into an image this module owns; a wrong size, format or byte count is refused. */
+export function createCompressedImageData2D(input: CompressedImageData2DInput): CompressedImageData2D;
+/** Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. */
+export function isCompressedImageData2D(value: unknown): value is CompressedImageData2D;
+/** A fresh copy of a compressed image's blocks, which the caller owns. */
+export function copyCompressedImageData2DBlocks(image: CompressedImageData2D): Uint8Array<ArrayBuffer>;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/contracts/dist/sharedPagePixels2D.d.ts' {
+import type { ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/ImageData2D.d.ts';
+/**
+ * The bytes a 2D page holds for an image: RGBA, eight bits a channel, rows from the top, colour premultiplied as
+ * `egret.alpha8-capped-srgb-pma8/1` says. With `output`, its first `image.byteLength` bytes are written and it is
+ * returned; it must hold at least that many bytes. Without it, a new array of exactly that length is returned.
+ */
+export function premultiplyImageData2D(image: ImageData2D, output?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>;
+}
 declare module '__egret_types_egret2d__/packages/contracts/dist/TexturedGeometry2D.d.ts' {
 const texturedGeometry2DBrand: unique symbol;
 /** A float array of a textured geometry, in single or double precision. */
@@ -1213,6 +1278,7 @@ export interface TextureViewRegion2D {
 declare module '__egret_types_egret2d__/packages/contracts/dist/SharedRenderFrame2D.d.ts' {
 import type { HostAdapter } from '__egret_types_egret2d__/packages/contracts/dist/HostAdapter.d.ts';
 import type { ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/ImageData2D.d.ts';
+import type { CompressedImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/CompressedImageData2D.d.ts';
 import type { Matrix2D, Rectangle2D, ClipRectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/RenderFrame2D.d.ts';
 import type { TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/TexturedGeometry2D.d.ts';
 import type { SharedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/SharedGeometry2D.d.ts';
@@ -1238,10 +1304,16 @@ export interface SharedFrameOptions2D {
     readonly clearAlpha?: number;
     readonly outputAlpha?: SharedOutputAlpha2D;
 }
-/** One image that a frame's commands sample from, with how its pixels are represented. */
+/**
+ * One image that a frame's commands sample from, with how its pixels are represented. A page made from an
+ * `ImageData2D` holds straight sRGB pixels (`egret.srgb-straight-rgba8/1`) that the Host converts; a page made from a
+ * `CompressedImageData2D` exposes its GPU-ready blocks on `compressedSource`. Hosts that accept compressed
+ * images read that field first. On a compressed page the two RGBA-only accessors throw TEXTURE_IMAGE_COMPRESSED.
+ */
 export interface SharedPage2D {
     /** Present only for the capture-owned opaque white texel used to fill vector paths. */
     readonly builtin?: 'solid-white';
+    readonly compressedSource?: CompressedImageData2D;
     readonly source: ImageData2D;
     readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
     readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';
@@ -1684,12 +1756,17 @@ export function readAssetLeaseValue(value: unknown): unknown;
 export {};
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/Texture.d.ts' {
-import type { ImageData2D, TextureRegion2D, TextureViewRegionInput2D, TextureViewRegion2D } from "__egret_types_egret2d__/packages/contracts/dist/index.d.ts";
+import type { CompressedImageData2D, ImageData2D, TextureRegion2D, TextureViewRegionInput2D, TextureViewRegion2D } from "__egret_types_egret2d__/packages/contracts/dist/index.d.ts";
+/** The image a texture shows: straight sRGB pixels, or compressed blocks a 2D page samples as they are. */
+export type TextureImage2D = ImageData2D | CompressedImageData2D;
 /** An immutable CPU image view with a separate, terminal wrapper lifetime. */
 export class Texture {
     private readonly textureBrand;
     private constructor();
+    /** The pixels of the image. A texture of a compressed image has none: read `compressedImageData` instead. */
     get imageData(): ImageData2D;
+    /** The compressed image this texture shows, or null when it shows pixels. */
+    get compressedImageData(): CompressedImageData2D | null;
     get sourceRect(): TextureRegion2D;
     get viewRegion(): TextureViewRegion2D | null;
     get width(): number;
@@ -1698,19 +1775,25 @@ export class Texture {
     /** Drop only the wrapper reference; saved image values keep their own pixels. */
     dispose(): void;
 }
-/** A texture of a whole image or of a rectangle of it. */
-export function createTexture(image: ImageData2D, sourceRect?: TextureRegion2D): Texture;
-/** Create an explicit logical view over an authentic straight CPU image. */
-export function createTextureView(image: ImageData2D, region: TextureViewRegionInput2D): Texture;
+/** A texture of a whole image or of a rectangle of it. The image is pixels or a compressed image. */
+export function createTexture(image: ImageData2D | CompressedImageData2D, sourceRect?: TextureRegion2D): Texture;
+/** Create an explicit logical view over an authentic CPU image, pixels or compressed. */
+export function createTextureView(image: ImageData2D | CompressedImageData2D, region: TextureViewRegionInput2D): Texture;
 /** Brand-only: disposal does not change the identity of a Texture. */
 export function isTexture(value: unknown): value is Texture;
 export interface TextureSnapshot2D {
-    readonly image: ImageData2D;
+    readonly image: TextureImage2D;
     readonly sourceRect: TextureRegion2D;
     readonly viewRegion: TextureViewRegion2D | null;
 }
+/**
+ * Whether a texture shows the whole of its picture: its whole image, or the crop of the picture's own size at the top
+ * left of compressed blocks that cover it and less than one block more on each side, as a KTX2 picture whose sides are
+ * not multiples of 4 is decoded. A sprite sheet and a sequence read their frames within the picture.
+ */
+export function showsWholePicture(snapshot: TextureSnapshot2D): boolean;
 /** The image alone, under the checks of `readTextureSnapshot` and without a record of its own. */
-export function readTextureImage(texture: Texture): ImageData2D;
+export function readTextureImage(texture: Texture): TextureImage2D;
 /** Runtime-private authority; never consult subclass-overridable getters. */
 export function readTextureSnapshot(texture: Texture): TextureSnapshot2D;
 }
@@ -2129,16 +2212,15 @@ export function readBitmapState(node: DisplayObject): BitmapCaptureState | undef
 export function writeBitmapState(node: DisplayObject, value: BitmapCaptureState | undefined): void;
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/bitmapImage.d.ts' {
-import type { ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { AssetLease } from '__egret_types_egret2d__/packages/runtime/dist/AssetLease.d.ts';
-import type { Texture, TextureSnapshot2D } from '__egret_types_egret2d__/packages/runtime/dist/Texture.d.ts';
+import type { Texture, TextureImage2D, TextureSnapshot2D } from '__egret_types_egret2d__/packages/runtime/dist/Texture.d.ts';
 /** Exact entitlement precedes value/live checks; public value getters are not authority. */
 export function readBitmapImage(lease: AssetLease<Texture>): TextureSnapshot2D;
 /**
  * The image of a lease that `readBitmapImage` has admitted before: the same entitlement, value and live
  * checks with the same refusals, and no record made. A lease stays a lease, so that one check is not repeated.
  */
-export function readBitmapSource(lease: AssetLease<Texture>): ImageData2D;
+export function readBitmapSource(lease: AssetLease<Texture>): TextureImage2D;
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/Stage.d.ts' {
 import { DisplayObjectContainer } from "__egret_types_egret2d__/packages/runtime/dist/DisplayObjectContainer.d.ts";
@@ -3196,7 +3278,7 @@ export interface SpriteSheet extends Disposable {
     createBitmap(name: string): Bitmap;
     dispose(): void;
 }
-/** Build one exact-name table from a genuine full-image lease without acquiring another resource. */
+/** Build one exact-name table from a genuine lease of a whole picture without acquiring another resource. */
 export function createSpriteSheet(atlasLease: AssetLease<Texture>, frames: readonly SpriteSheetFrameInput[], profile?: "trim-rotation-v1"): SpriteSheet;
 export {};
 }
@@ -4956,9 +5038,10 @@ export { createBrowserStatsPanel } from '__egret_types_egret2d__/packages/engine
 export type { BrowserStatsPanel, BrowserStatsPanelOptions, BrowserStatsSample, BrowserStatsSnapshot } from '__egret_types_egret2d__/packages/engine/dist/web/game/BrowserStatsPanel.d.ts';
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game/BrowserGame.d.ts' {
-import type { AssetLease, DisplayObject, DiagnosticHandler, Engine, Scope, Stage, SharedFrameOptions2D, SharedRenderFrame2D, Texture } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { AssetLease, CompressedImageFormat2D, DisplayObject, DiagnosticHandler, Engine, Scope, Stage, SharedFrameOptions2D, SharedRenderFrame2D, Texture } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { CanvasWorkSchedule } from '__egret_types_egret2d__/packages/engine/dist/web/text/browserTextWork.d.ts';
 import type { BrowserGameStaticLayers } from '__egret_types_egret2d__/packages/engine/dist/web/shared/browserStaticLayers.d.ts';
+import type { BrowserKtx2Options } from '__egret_types_egret2d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameFrameUsage.d.ts';
 import type { StaticGraphicsTextureOptions } from '__egret_types_egret2d__/packages/engine/dist/web/shared/staticGraphicsTexture.d.ts';
 import type { TextRasterCache } from '__egret_types_egret2d__/packages/engine/dist/text.d.ts';
@@ -5107,6 +5190,14 @@ export interface BrowserGameOptions {
     readonly uiScale?: ScreenUiScale;
     /** The loop starts at once unless false is given; then `game.loop.start()` starts it. */
     readonly autoStart?: boolean;
+    /**
+     * What `loadTexture` transcodes KTX2 pictures with, which it knows by their first bytes: `{ transcoder }` of
+     * `@egret/engine/web/ktx2`, which the game uses and does not close, or `{ transcoderUrl, wasmUrl, workers }`, the
+     * addresses of the official `basis_transcoder.js` and `basis_transcoder.wasm` the page hosts, of which the game makes
+     * `createBasisWorkerTranscoder2D` when it loads its first KTX2 picture and which it closes when it ends. Without it a
+     * KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED`.
+     */
+    readonly ktx2?: BrowserKtx2Options;
 }
 /** A game in a canvas: its Engine, host and stage, its frame loop and input, and calls that load textures and make labels. */
 export interface BrowserGame {
@@ -5115,12 +5206,16 @@ export interface BrowserGame {
     getStartupTiming(): BrowserGameStartupTiming;
     readonly backend: BrowserGameBackend;
     readonly engine: Engine;
-    /** The Host that draws: its status says what it holds and what last went wrong. It ends with the game. */
+    /**
+     * The Host that draws: its status says what it holds and what last went wrong, and `compressedPageFormats` the block
+     * formats its context or device samples now, none while it is lost. It ends with the game.
+     */
     readonly host: {
         getStatus(): {
             readonly pendingFrames: number;
         };
         whenIdle(): Promise<void>;
+        readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
     };
     /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
     readonly staticLayers?: BrowserGameStaticLayers;
@@ -5153,8 +5248,11 @@ export interface BrowserGame {
     readonly hover: BrowserGameHoverInput | undefined;
     readonly stats: BrowserStatsPanel | undefined;
     /**
-     * Loads a PNG, JPEG, WebP, GIF or AVIF image and gives the lease of its texture, for `new Bitmap(lease)` or
+     * Loads a PNG, JPEG, WebP, GIF, AVIF or KTX2 image and gives the lease of its texture, for `new Bitmap(lease)` or
      * `graphics.beginBitmapFill(lease)`. The lease belongs to the game's scope. The same address loaded twice is one texture.
+     * The format is read from the first bytes, not the address. A KTX2 picture is transcoded with the `ktx2` option for
+     * the formats the Host samples as it is decoded, to compressed blocks, or to RGBA pixels when the Host lists none; a
+     * texture of blocks has no pixels to read, and its size is the picture's even where its blocks cover a little more.
      */
     loadTexture(url: string): Promise<AssetLease<Texture>>;
     /**
@@ -5323,6 +5421,226 @@ export function createBrowserStaticLayers(host: StaticLayerHost): {
     readonly adapter: SharedRenderHostAdapter;
 };
 export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts' {
+import type { CancellationSignal, CompressedImageFormat2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { BasisModule, Ktx2TranscodeRequest, Ktx2TranscodeResult, Ktx2TranscodeTarget, Ktx2Transcoder } from '__egret_types_egret2d__/packages/engine/dist/rendering/ktx2Basis.d.ts';
+import type { Ktx2Image2D, Ktx2ImageInfo2D, Ktx2ImageOptions2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/ktx2Image2D.d.ts';
+/**
+ * The parts of an initialized Basis Universal transcoder module, `await BASIS()` of the official
+ * `basis_transcoder.js`, that are called: `initializeBasis` and the methods of its `KTX2File`.
+ */
+export type BasisModule2D = BasisModule;
+/**
+ * Transcodes KTX 2.0 files without blocking its caller. A request whose signal is aborted before it starts is
+ * withdrawn; one already started finishes, and its result is dropped. `close` ends the transcoder: what it has not
+ * finished is refused with `KTX2_TRANSCODER_CLOSED`, and so is every later request.
+ */
+export type Ktx2Transcoder2D = Ktx2Transcoder;
+/** What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` for `levelCount` levels. */
+export type Ktx2TranscodeRequest2D = Ktx2TranscodeRequest;
+/** A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. */
+export type Ktx2TranscodeResult2D = Ktx2TranscodeResult;
+/** The formats a Basis Universal payload is transcoded to: 4 x 4 blocks of a GPU format, or RGBA, 8 bits a channel. */
+export type Ktx2TranscodeTarget2D = Ktx2TranscodeTarget;
+/** Where the workers of `createBasisWorkerTranscoder2D` find the transcoder, and how many there may be. */
+export interface BasisWorkerTranscoderOptions2D {
+    /**
+     * The address of the official `basis_transcoder.js` the application hosts; a relative one is read against the
+     * page.
+     */
+    readonly transcoderUrl: string;
+    /** The address of its `basis_transcoder.wasm`; a relative one is read against the page. */
+    readonly wasmUrl: string;
+    /** How many workers may transcode at once, 1 to 4; 1 when left out. */
+    readonly workers?: number;
+}
+/**
+ * The `ktx2` option of `createBrowserGame` and `play`, which a game needs to load KTX2 pictures. `{ transcoder }` lends
+ * the game a transcoder the application made and keeps: the game does not close it. `{ transcoderUrl, wasmUrl,
+ * workers }` names the official transcoder the application hosts: the game makes `createBasisWorkerTranscoder2D` of
+ * it when it loads its first KTX2 picture, and closes it when the game ends.
+ */
+export type BrowserKtx2Options = {
+    readonly transcoder: Ktx2Transcoder2D;
+} | BasisWorkerTranscoderOptions2D;
+/**
+ * The `ktx2` option of a loader of textures: `decodeBrowserImage`, `createBrowserImageTextureProvider` and
+ * `createManifestContentLoader`. The loader borrows the transcoder and never closes it.
+ */
+export interface Ktx2TextureOptions2D {
+    readonly transcoder: Ktx2Transcoder2D;
+    /**
+     * The block formats of the Host that draws the textures, as its `compressedPageFormats` lists them, or a function
+     * that gives them: `() => host.compressedPageFormats ?? []`. A function is called once for each picture, as it is decoded,
+     * so pictures follow the Host through a lost and restored context or device. A picture is transcoded to the first
+     * of ASTC 4x4, BC7 and ETC2 RGBA8 listed, or to RGBA when none is.
+     */
+    readonly formats: readonly CompressedImageFormat2D[] | (() => readonly CompressedImageFormat2D[]);
+}
+/**
+ * A transcoder that runs an initialized Basis Universal module, `await BASIS()` of the official
+ * `basis_transcoder.js`, on the page's thread: the page waits while the module works, which for a large picture is
+ * long enough to miss frames; `createBasisWorkerTranscoder2D` keeps that work off the page. The module is initialized
+ * on the first request; `close` refuses later requests and leaves the module to its owner.
+ */
+export function createBasisTranscoder2D(basis: BasisModule2D): Ktx2Transcoder2D;
+/**
+ * A transcoder that runs the official Basis Universal transcoder in workers, so the page does not wait for it. The
+ * workers start when requests need them, at most `workers` of them, each loading the script and the WebAssembly
+ * from the two addresses, which are read against the page first. Requests wait in order for a worker; one withdrawn
+ * by its signal before a worker has it never reaches one, and one a worker already has finishes there and its
+ * result is dropped. A worker that cannot be started or cannot load the transcoder refuses what waits with
+ * `KTX2_TRANSCODE_FAILED`, the cause attached; the next request starts a new one. `close` ends every worker and
+ * refuses what is unfinished with `KTX2_TRANSCODER_CLOSED`. The workers run from a script the engine makes as a
+ * `blob:` address, which a page's content security policy must allow as a worker source.
+ */
+export function createBasisWorkerTranscoder2D(options: BasisWorkerTranscoderOptions2D): Ktx2Transcoder2D;
+/**
+ * Decodes a KTX2 picture of the Egret content build for a 2D page: to blocks of the first format of
+ * `options.formats` in the order ASTC 4x4, BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none.
+ * `width` and `height` are the picture's own; blocks cover it rounded up to multiples of 4, and a page shows the
+ * picture as the region of that size at the top left. A file that is not such a picture is refused with
+ * `KTX2_INVALID`, a transcoder that fails with `KTX2_TRANSCODE_FAILED`, and an aborted signal rejects with its reason.
+ */
+export function decodeKtx2Image2D(bytes: Uint8Array, options: Ktx2ImageOptions2D, signal?: CancellationSignal): Promise<Ktx2Image2D>;
+/**
+ * Checks a KTX2 picture of the Egret content build without transcoding it: its size, the picture's own, and whether
+ * it stores alpha. A file that is not such a picture is refused with `KTX2_INVALID`, its cause naming the check.
+ */
+export function inspectKtx2Image2D(bytes: Uint8Array): Ktx2ImageInfo2D;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/ktx2Basis.d.ts' {
+import type { CancellationSignal } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+/** The formats a Basis Universal payload is transcoded to: 4 x 4 blocks of a GPU format, or RGBA, 8 bits a channel. */
+export type Ktx2TranscodeTarget = 'astc-4x4' | 'bc7' | 'etc2-rgba8' | 'etc2-rgb8' | 'bc3' | 'bc1' | 'rgba8';
+/** The transcoder's number for each target (its `transcoder_texture_format`), which its public interface fixes. */
+export const BASIS_TARGETS: Readonly<Record<Ktx2TranscodeTarget, number>>;
+/**
+ * What to transcode: a whole KTX 2.0 file, the target, and the levels from `firstLevel` (0 when left out) for
+ * `levelCount` levels (every level from it when left out).
+ */
+export interface Ktx2TranscodeRequest {
+    readonly file: Uint8Array;
+    readonly target: Ktx2TranscodeTarget;
+    readonly firstLevel?: number;
+    readonly levelCount?: number;
+}
+/** A transcoded file: the size of its first transcoded level, whether it stores alpha, and the bytes of each level. */
+export interface Ktx2TranscodeResult {
+    readonly width: number;
+    readonly height: number;
+    readonly hasAlpha: boolean;
+    /** Block-compressed levels hold whole 4 x 4 blocks; an RGBA level holds exactly its pixels, rows from the top. */
+    readonly levels: readonly Uint8Array<ArrayBuffer>[];
+}
+/**
+ * Transcodes KTX 2.0 files without blocking its caller. A request whose signal is aborted before it starts is
+ * withdrawn; one already started finishes, and its result is dropped. `close` ends the transcoder: what it has not
+ * finished is refused, and so is every later request.
+ */
+export interface Ktx2Transcoder {
+    transcode(request: Ktx2TranscodeRequest, signal?: CancellationSignal): Promise<Ktx2TranscodeResult>;
+    close(): void;
+}
+/** The parts of an initialized Basis Universal transcoder module (`await BASIS()`) that are called here. */
+export interface BasisModule {
+    initializeBasis(): void;
+    readonly KTX2File: new (data: Uint8Array) => Record<string, unknown>;
+}
+/**
+ * Why a transcode failed, for the caller to turn into its own error: what was given is `invalid`, the transcoder
+ * `rejected` the file, could not `start`, or could not transcode a `level`; the `module` lacks a method or failed;
+ * what came back is not the `output` asked for; a worker could not `load` or failed while it worked (`worker`); or
+ * the transcoder was `closed`.
+ */
+export type Ktx2TranscodeReason = 'invalid' | 'rejected' | 'start' | 'level' | 'module' | 'output' | 'load' | 'worker' | 'closed';
+/** A refused or failed transcode: `reason` names the step and the message says what it found. */
+export class Ktx2TranscodeError extends Error {
+    readonly reason: Ktx2TranscodeReason;
+    constructor(reason: Ktx2TranscodeReason, message: string, options?: {
+        readonly cause?: unknown;
+    });
+}
+type BasisFile = Record<string, unknown>;
+/** Calls a method of an object the module made, refusing a method it lacks. */
+export function callBasis(object: BasisFile, name: string, ...args: unknown[]): unknown;
+/** A flag of the file: builds of the transcoder answer true or 1. */
+export function basisFlag(file: BasisFile, name: string): boolean;
+/** Transcodes levels `first` to `end - 1` of a file whose transcoding has started, each into an array of its own. */
+export function transcodeBasisLevels(file: BasisFile, target: number, first: number, end: number): Uint8Array<ArrayBuffer>[];
+/** A request read once and checked against the file's header. */
+export interface Ktx2CheckedTranscode {
+    readonly file: Uint8Array;
+    readonly target: Ktx2TranscodeTarget;
+    /** The transcoder's number for the target. */
+    readonly format: number;
+    readonly firstLevel: number;
+    readonly levelCount: number;
+    /** The size of the first transcoded level. */
+    readonly width: number;
+    readonly height: number;
+}
+/** Reads a request's fields once, in order, and checks them against the header of its file. */
+export function checkKtx2TranscodeRequest(request: unknown): Ktx2CheckedTranscode;
+/** Reads the abort state of a signal: undefined while it runs on, or the reason it was aborted with. */
+export function abortedReason(signal: CancellationSignal | undefined): {
+    readonly reason: unknown;
+} | undefined;
+/** Transcodes a checked request with a module that is initialized. */
+export function transcodeWithBasis(basis: BasisModule, request: Ktx2CheckedTranscode): Ktx2TranscodeResult;
+/**
+ * A transcoder that runs an initialized Basis Universal module on the caller's thread: each request is transcoded
+ * at once, so the caller waits as long as the module works. The module is initialized on the first request.
+ */
+export function createBasisTranscoder(basis: BasisModule): Ktx2Transcoder;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/ktx2Image2D.d.ts' {
+import type { CancellationSignal, CompressedImageData2D, CompressedImageFormat2D, ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { Ktx2Transcoder } from '__egret_types_egret2d__/packages/engine/dist/rendering/ktx2Basis.d.ts';
+/** How a KTX2 picture is decoded: the transcoder, and the block formats the Host samples. */
+export interface Ktx2ImageOptions2D {
+    readonly transcoder: Ktx2Transcoder;
+    /**
+     * The block formats the Host samples, in any order. ASTC 4x4 is chosen first, then BC7, then ETC2 RGBA8; with none
+     * of them the picture is decoded to RGBA.
+     */
+    readonly formats: readonly CompressedImageFormat2D[];
+}
+/** A decoded KTX2 picture. */
+export interface Ktx2Image2D {
+    /**
+     * Blocks covering the picture with its sides rounded up to multiples of 4, as the file stores them, or the RGBA
+     * pixels of the picture itself.
+     */
+    readonly image: CompressedImageData2D | ImageData2D;
+    /** The size of the picture, which the image covers from its top-left corner. */
+    readonly width: number;
+    readonly height: number;
+}
+/** What a KTX2 picture is: its size and whether it stores alpha. */
+export interface Ktx2ImageInfo2D {
+    readonly width: number;
+    readonly height: number;
+    readonly hasAlpha: boolean;
+}
+/** Checks a file as a 2D picture of the Egret content build and tells its size; it transcodes nothing. */
+export function readKtx2ImageInfo2D(bytes: Uint8Array): Ktx2ImageInfo2D;
+/**
+ * Decodes a KTX2 picture for a 2D page: to blocks of the first format of `options.formats` in the order ASTC 4x4,
+ * BC7, ETC2 RGBA8, or to RGBA with straight alpha when it lists none. Blocks cover the picture rounded up to whole
+ * blocks; `width` and `height` are the picture's own. A signal aborted before the picture is decoded rejects with its
+ * reason.
+ */
+export function transcodeKtx2Image2D(bytes: Uint8Array, options: Ktx2ImageOptions2D, signal?: CancellationSignal): Promise<Ktx2Image2D>;
+/**
+ * Restores RGBA page bytes, `egret.alpha8-capped-srgb-pma8/1`, to straight sRGB colour in place, and returns them:
+ * each colour is decoded to linear light, divided by alpha there and encoded back to sRGB, a light above alpha giving
+ * full colour, and a transparent pixel is zero. A colour of the page rule premultiplies back to itself, so a page made
+ * of the restored pixels holds the bytes it was decoded from.
+ */
+export function restoreStraightAlpha2D<T extends Uint8Array>(pixels: T): T;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameFrameUsage.d.ts' {
 import type { SharedRenderFrame2D } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
@@ -6816,7 +7134,7 @@ export function admitSharedWebGL2Options(input: SharedWebGL2HostOptions): {
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts' {
 import type { PreparedEffects2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/sharedEffects2D.d.ts';
-import type { SharedRenderFrame2D, SharedRenderCommand2D, SharedMaterial2D, SharedRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { CompressedImageData2D, CompressedImageFormat2D, ImageData2D, SharedPage2D, SharedRenderFrame2D, SharedRenderCommand2D, SharedMaterial2D, SharedRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import { TexturedPreparationBudget2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts';
 import type { TexturedPreparationLimits2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts';
 import type { RetainedSharedDraw2D, SharedPreparationRetention2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/sharedPreparationRetention2D.d.ts';
@@ -6909,6 +7227,7 @@ export interface SharedUVDomain2D {
     readonly height: number;
     readonly limit: number;
 }
+export function sharedPageImage(page: SharedPage2D): ImageData2D | CompressedImageData2D;
 /** Undefined for a draw without a page, whose corners are not qualified. */
 export function sharedUVDomain(draw: Pick<PreparedSharedDraw2D, 'region' | 'material' | 'pageIndex'>, frame: SharedRenderFrame2D): SharedUVDomain2D | undefined;
 /** Check one corner using the resolved draw domain and f32 preparation without clamping or wrapping authored UVs. */
@@ -6931,8 +7250,11 @@ export function sharedBackingExtent2D(frame: {
     readonly width: number;
     readonly height: number;
 } | undefined;
-/** The browser Host consumes these private representations synchronously during submission. */
-export function prepareSharedDrawsForSubmission2D(frame: SharedRenderFrame2D, width: number, height: number, options: SharedPreparationOptions2D, retention?: SharedPreparationRetention2D): PreparedSharedFrame2D;
+/**
+ * The browser Host consumes these private representations synchronously during submission. `compressedPageFormats`
+ * are the compressed formats the Host samples now: a compressed page of another format is refused.
+ */
+export function prepareSharedDrawsForSubmission2D(frame: SharedRenderFrame2D, width: number, height: number, options: SharedPreparationOptions2D, retention?: SharedPreparationRetention2D, compressedPageFormats?: readonly CompressedImageFormat2D[]): PreparedSharedFrame2D;
 export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/rendering/sharedEffects2D.d.ts' {
@@ -7125,7 +7447,7 @@ export function clipPolygon2D<P extends PreparedPoint2D>(preparation: Preparatio
 export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/rendering/sharedPreparationRetention2D.d.ts' {
-import type { ImageData2D, SharedGeometry2D, SharedMaterial2D, SharedRegion2D, TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { CompressedImageData2D, ImageData2D, SharedGeometry2D, SharedMaterial2D, SharedRegion2D, TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { PreparedStageCost2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/prepareRectangles2D.d.ts';
 import type { PreparedSharedDraw2D, SharedDrawCommand2D, SharedPoint2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts';
 import type { PackedSharedDraw2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/packSharedDraws2D.d.ts';
@@ -7151,7 +7473,7 @@ export interface RetainedSharedDraw2D {
     command: SharedDrawCommand2D;
     material: SharedMaterial2D;
     region: SharedRegion2D | undefined;
-    page: ImageData2D | undefined;
+    page: ImageData2D | CompressedImageData2D | undefined;
     geometry: Geometry | undefined;
     polygons: readonly (readonly SharedPoint2D[])[] | undefined;
     vertexReservation: number;
@@ -7219,7 +7541,7 @@ export class SharedPreparationRetention2D {
      * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
      * A kept draw answers one draw of a frame.
      */
-    find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | undefined, geometry: Geometry | undefined): RetainedSharedDraw2D | undefined;
+    find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined): RetainedSharedDraw2D | undefined;
     /**
      * The record the last frame was given for a kept draw, to be given again: while the command is the same
      * object and the draw's page has the same place among the frame's pages. Then the draw has rested.
@@ -7236,7 +7558,7 @@ export class SharedPreparationRetention2D {
      * draw twice running is kept without its geometry until it is found the same once; a record without
      * geometry that stood at its place is written over, so a draw that changes in every frame allocates nothing here.
      */
-    keep(ordinal: number, found: RetainedSharedDraw2D | undefined, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | undefined, geometry: Geometry | undefined, prepared: PreparedSharedDraw2D, preparedVertices: number, predicates: number, tupleComparisons: number): RetainedSharedDraw2D | undefined;
+    keep(ordinal: number, found: RetainedSharedDraw2D | undefined, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | CompressedImageData2D | undefined, geometry: Geometry | undefined, prepared: PreparedSharedDraw2D, preparedVertices: number, predicates: number, tupleComparisons: number): RetainedSharedDraw2D | undefined;
     /** The geometry of the frame is complete: what it kept replaces what was kept before. */
     commit(): void;
     /** A frame that did not complete its geometry leaves what was kept before as it was. */
@@ -7425,7 +7747,7 @@ export function materializeSharedPages2D(storage: SharedSubmissionStorage2D, col
 export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/rendering/sharedColor2D.d.ts' {
-import type { ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { CompressedImageData2D, ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 /** Selected sRGB transfer. Alpha and tint coefficients are never gamma converted. */
 export function decodeSharedSRGB(value: number): number;
 /** The linear-light value of an sRGB byte, from the written table: the same number in every JavaScript engine. */
@@ -7485,14 +7807,17 @@ export interface SharedPageCopyDiagnostics2D {
     highTemporaryBytes: number;
     saturated: boolean;
 }
-/** One actual source copy and one tight canonical output; callers reserve that peak first. */
-export function copySharedPagePixels(image: ImageData2D, diagnostics?: SharedPageCopyDiagnostics2D, levels?: number): Uint8Array<ArrayBuffer>;
+/**
+ * One actual source copy and one tight canonical output; callers reserve that peak first. A compressed page is
+ * already in the page's colours: its blocks are copied as they are, and it has one level.
+ */
+export function copySharedPagePixels(image: ImageData2D | CompressedImageData2D, diagnostics?: SharedPageCopyDiagnostics2D, levels?: number): Uint8Array<ArrayBuffer>;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/shared/imageProjections2D.d.ts' {
-import type { ImageData2D, TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { CompressedImageData2D, ImageData2D, TextureRegion2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 /** One uploaded crop of one source image, as the shared WebGPU Host plans its uploads. */
 export interface ProjectionView2D {
-    readonly image: ImageData2D;
+    readonly image: ImageData2D | CompressedImageData2D;
     readonly region: TextureRegion2D;
     readonly byteLength: number;
     /** Levels uploaded: 1, or the page and each smaller copy of it. `byteLength` counts them all. Absent is 1. */
@@ -7506,7 +7831,7 @@ export interface ProjectionPlan2D {
 }
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/webgl2/webgl2Types.d.ts' {
-import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedFrameUpload.d.ts';
 /** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
@@ -7663,6 +7988,13 @@ export interface SharedWebGL2StartupTiming {
 export interface SharedWebGL2Host extends SharedRenderHostAdapter {
     getStartupTiming(): SharedWebGL2StartupTiming | undefined;
     readonly surface: HTMLCanvasElement;
+    /**
+     * The compressed page formats the host samples now, of `astc-4x4`, `bc7` and `etc2-rgba8` in that order: those
+     * whose WebGL extension its current context has (ASTC with the LDR profile), asked again of each restored context.
+     * A frame with a compressed page of another format is refused with `WEBGL2_FRAME_PROFILE_UNSUPPORTED`. Frozen;
+     * empty while the host is not active, and after it closes.
+     */
+    readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
     start(): Promise<void>;
     stop(): void;
     close(): Promise<void>;
@@ -13996,6 +14328,7 @@ export type { BrowserTextFile, BrowserTextFileOptions, BrowserTextDownloadOption
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts' {
 import type { AssetLoadContext, AssetProvider, AssetRef, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Ktx2TextureOptions2D } from '__egret_types_egret2d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts';
 /** What `textureFromCanvas` and `decodeBrowserImage` can read pixels from. */
 export type BrowserImageSource = HTMLCanvasElement | OffscreenCanvas | HTMLImageElement | ImageBitmap | {
     readonly width: number;
@@ -14033,7 +14366,7 @@ export interface BrowserDecodedImage {
     /** Frees what decoding held; called once the pixels are read. */
     readonly release?: () => void;
 }
-/** How images are decoded: the largest size accepted, and the ports used. */
+/** How images are decoded: the largest size accepted, the ports used, and how KTX2 pictures are transcoded. */
 export interface BrowserImageOptions {
     /** Largest area kept, in pixels; larger pictures are scaled down. At most the 2D image limit. */
     readonly maxPixels?: number;
@@ -14041,6 +14374,12 @@ export interface BrowserImageOptions {
     readonly maxEdge?: number;
     /** Replaces the browser operations, for tests or other hosts. */
     readonly ports?: BrowserImagePorts;
+    /**
+     * The transcoder for KTX2 pictures, which are known by their first 12 bytes, and the block formats of the Host that
+     * draws them. A KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED` without it. A KTX2 picture is not scaled:
+     * `maxPixels` and `maxEdge` do not apply to it, and its texture has the picture's own size.
+     */
+    readonly ktx2?: Ktx2TextureOptions2D;
 }
 /** Where an image texture provider reads the bytes of each image from. */
 export interface BrowserImageTextureProviderOptions extends BrowserImageOptions {
@@ -14059,11 +14398,14 @@ export function fitBrowserImageSize(width: number, height: number, options?: Pic
  * the limits. The source is not changed.
  */
 export function textureFromCanvas(source: BrowserImageSource, options?: BrowserImageOptions): Texture;
-/** Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. */
+/**
+ * Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. KTX2 bytes are transcoded
+ * with the `ktx2` option instead, and refused with `KTX2_TRANSCODER_REQUIRED` without it.
+ */
 export function decodeBrowserImage(bytes: Uint8Array<ArrayBuffer>, options?: BrowserImageOptions): Promise<Texture>;
 /**
- * An asset provider that reads bytes with `readBytes` and decodes them with the browser. Register it for a
- * texture asset type; disposing a texture releases it.
+ * An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the
+ * `ktx2` option, which is checked here. Register it for a texture asset type; disposing a texture releases it.
  */
 export function createBrowserImageTextureProvider(options: BrowserImageTextureProviderOptions): AssetProvider<Texture>;
 }
@@ -14381,6 +14723,7 @@ import type { ContentLoader } from '__egret_types_egret2d__/packages/engine/dist
 import type { AdmittedResourceManifest } from '__egret_types_egret2d__/packages/contracts/dist/resources/index.d.ts';
 import type { ManifestByteSourceOptions, ManifestByteSourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
 import type { ManifestTextureProviderStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
+import type { Ktx2TextureOptions2D } from '__egret_types_egret2d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts';
 export { createManifestByteSource } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
 export type { ManifestByteSource, ManifestByteSourceOptions, ManifestByteSourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestByteSource.d.ts';
 export type { ManifestTextureProvider, ManifestTextureProviderStatus } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserTextureProvider.d.ts';
@@ -14393,13 +14736,29 @@ export function createManifestTextureProvider(source: ManifestByteSource, option
 /** A content loader for a manifest in the browser: its status, and a call that closes it. */
 export interface ManifestContentLoader extends ContentLoader {
     close(): Promise<void>;
+    /** The byte source and image providers. Older loader implementations may omit KTX2 counters. */
     getStatus(): Readonly<{
         source: ManifestByteSourceStatus;
         provider: ManifestTextureProviderStatus;
+        /** The built-in loader reports zero counters when the manifest has no KTX2 images. */
+        ktx2?: ManifestTextureProviderStatus;
     }>;
 }
-/** Integrity-checked PNG/UTF-8 transport plus the DOM-free content assembly. */
-export function createManifestContentLoader(engine: Engine, manifest: AdmittedResourceManifest, options: ManifestByteSourceOptions): ManifestContentLoader;
+/** Where a manifest's files are, as for its byte source, and how its KTX2 images are transcoded. */
+export interface ManifestContentLoaderOptions extends ManifestByteSourceOptions {
+    /**
+     * The transcoder of the manifest's KTX2 images, which the loader borrows and never closes, and the block formats of
+     * the Host that draws them, best given as `() => host.compressedPageFormats ?? []`: a function is called as each image is
+     * decoded, a list read then. A manifest with KTX2 images is refused without it when the loader is made, with
+     * `CONTENT_KTX2_TRANSCODER_REQUIRED`.
+     */
+    readonly ktx2?: Ktx2TextureOptions2D;
+}
+/**
+ * Integrity-checked PNG, KTX2 and UTF-8 transport plus the DOM-free content assembly. KTX2 images, those of the
+ * `egret.ktx2-uastc` importer, are transcoded with `options.ktx2`.
+ */
+export function createManifestContentLoader(engine: Engine, manifest: AdmittedResourceManifest, options: ManifestContentLoaderOptions): ManifestContentLoader;
 export { createManifestFontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts';
 export type { ManifestFontContentLoader } from '__egret_types_egret2d__/packages/engine/dist/web/resources/ManifestFontContentLoader.d.ts';
 }

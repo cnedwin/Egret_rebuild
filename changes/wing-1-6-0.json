@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "en": {
+    "title": "Use Engine 7.3.2 and test multiplayer locally in Wing 1.6.0",
+    "body": "All 12 templates use the new engine. Choose RSDK 1.2.0 for native mobile exports or keep the matching kit for a pinned project. The full Windows installer includes EGS 0.8.0. Wing checks the CLI archive before building and still recognizes EGS 0.6.x and 0.7.x. The PC export prototype requires a full engine checkout and produces an unsigned package for the current system."
+  },
+  "zh": {
+    "title": "Wing 1.6.0 内置引擎 7.3.2，支持用 EGS 0.8.0 本机联调",
+    "body": "12 款模板使用新引擎。导出原生移动工程时请选用 RSDK 1.2.0，已锁定引擎的项目继续使用配套工具包。Windows 完整安装包内置 EGS 0.8.0。Wing 构建前校验 CLI 归档，仍能识别 EGS 0.6.x 和 0.7.x。PC 导出原型需要完整引擎源码，生成适用于当前系统的未签名包。"
+  }
+}

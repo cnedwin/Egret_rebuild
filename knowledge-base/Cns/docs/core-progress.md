@@ -9,9 +9,9 @@
 | 指南 | 从哪里开始 |
 | --- | --- |
 | [白鹭引擎 7.3.2](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
-| [Egret Wing 1.5.1](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.3.1。默认导出的原生工程需要配套的 RSDK 1.1.1 工具包。依赖浏览器接口的离线游戏可选 H5。 |
+| [Egret Wing 1.6.0](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.3.2。默认导出的原生工程需要配套的 RSDK 1.2.0 工具包。依赖浏览器接口的离线游戏可选 H5。 |
 | [RSDK 1.2.0](rsdk-developer-preview.md) | 适用于引擎 7.3.2。使用引擎 7.3.1 的项目请保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
-| [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.5.1 尚无 PC 导出入口。 |
+| [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
 | [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.zh-CN.md) | 新 Web 工程默认使用白鹭 7.3.2。仅当 RES 声明了受支持的独立 KTX2 图片时，才附带 Basis 转码器。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.1 或保留兼容播放，并记录原因。 |

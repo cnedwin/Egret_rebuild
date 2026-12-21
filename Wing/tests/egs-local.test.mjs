@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { createEgsService, probeEgs } from '../server/egs-local.mjs';
 import { bundledEgs, compatible, hostEnvironment, latestHost, resolveHost } from '../server/egs-install.mjs';
@@ -31,16 +31,19 @@ test('only an explicit creation choice opts the agent in and preserves offline p
   assert.ok(env.PATH.endsWith('test-path'));
 });
 
-test('EGS accepts stable 0.6 and 0.7 releases only', () => {
-  assert.equal(bundledEgs.version, '0.7.0');
-  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10']) assert.equal(compatible(v), true, v);
+test('EGS accepts stable 0.6, 0.7 and 0.8 releases only', () => {
+  assert.equal(bundledEgs.version, '0.8.0');
+  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10', '0.8.0', '0.8.10']) assert.equal(compatible(v), true, v);
   for (const v of [
     '0.5.1',
     '0.6.0-rc.1',
     '0.7.0-beta.1',
     '0.7.0+build',
     '0.7.01',
-    '0.8.0',
+    '0.8.0-rc.1',
+    '0.8.0+build',
+    '0.8.01',
+    '0.9.0',
     '1.0.0',
     '0.6.5/bin',
     '0.7.0/..',
@@ -51,8 +54,9 @@ test('EGS accepts stable 0.6 and 0.7 releases only', () => {
     assert.equal(compatible(v), false, v);
 });
 
-test('the registry must match both pinned CLI releases and provide SHA-512 for later patches', async t => {
-  const previous = 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==';
+test('the registry must match all pinned CLI releases and provide SHA-512 for later patches', async t => {
+  const legacy = 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==';
+  const previous = 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ==';
   const other = 'sha512-' + Buffer.alloc(64, 7).toString('base64');
   let published;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -64,11 +68,15 @@ test('the registry must match both pinned CLI releases and provide SHA-512 for l
     published = { name, version, dist: { integrity } };
     return latestHost(AbortSignal.timeout(3000));
   };
-  for (const { version, integrity } of [{ version: '0.6.0', integrity: previous }, bundledEgs]) {
+  for (const { version, integrity } of [
+    { version: '0.6.0', integrity: legacy },
+    { version: '0.7.0', integrity: previous },
+    bundledEgs
+  ]) {
     await assert.rejects(lookup(version, other), /SHA-512/);
     assert.deepEqual(await lookup(version, integrity), { version, integrity });
   }
-  for (const version of ['0.6.1', '0.7.1']) {
+  for (const version of ['0.6.1', '0.7.1', '0.8.1']) {
     assert.deepEqual(await lookup(version, other), { version, integrity: other });
     for (const invalid of [undefined, [other], 'sha1-AAAA', 'sha512-short'])
       await assert.rejects(lookup(version, invalid), /SHA-512/);
@@ -121,14 +129,20 @@ test('an offline Wing update finds the original Windows host and checks the vers
   assert.deepEqual(await resolveHost(options), legacy);
   prepare(runtime, '0.7.0', '0.6.0');
   assert.deepEqual(await resolveHost(options), legacy);
-  const current = prepare(runtime, '0.7.0');
+  const previous = prepare(runtime, '0.7.0');
+  assert.deepEqual(await resolveHost(options), previous);
+  prepare(runtime, '0.8.0', '0.7.0');
+  assert.deepEqual(await resolveHost(options), previous);
+  const current = prepare(runtime, '0.8.0');
   assert.deepEqual(await resolveHost(options), current);
   const managed = prepare(options.root, '0.6.12');
   assert.deepEqual(await resolveHost({ ...options, env: {} }), managed);
   assert.deepEqual(await resolveHost(options), current);
   assert.deepEqual(await resolveHost({ ...options, update: bundledEgs }), current);
-  prepare(options.root, '0.7.1', 'broken');
+  prepare(options.root, '0.8.1', 'broken');
   assert.deepEqual(await resolveHost(options), current);
+  prepare(runtime, '0.8.0', 'invalid');
+  assert.deepEqual(await resolveHost(options), previous);
   const broken = prepare(runtime, '0.7.0', 'invalid');
   assert.deepEqual(await resolveHost(options), managed);
   await assert.rejects(resolveHost({ ...options, env: { EGS_BIN: broken.binary } }), /EGS/);
@@ -137,7 +151,7 @@ test('an offline Wing update finds the original Windows host and checks the vers
 
 test('automatic installation and updates check the CLI archive before extracting anything', async t => {
   const options = installOptions(t);
-  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.7.0.tgz';
+  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.8.0.tgz';
   const requests = [];
   t.mock.method(globalThis, 'fetch', async address => {
     requests.push(address);
@@ -146,9 +160,9 @@ test('automatic installation and updates check the CLI archive before extracting
   const mismatch = { code: 'ENGINE_INTEGRITY' };
   await assert.rejects(resolveHost({ ...options, lookup: async () => bundledEgs }), mismatch);
   await assert.rejects(resolveHost({ ...options, update: bundledEgs }), mismatch);
-  const future = { version: '0.8.0', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') };
+  const future = { version: '0.9.0', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') };
   await assert.rejects(resolveHost({ ...options, lookup: async () => future }), mismatch);
-  for (const version of ['0.6.0', '0.7.0'])
+  for (const version of ['0.6.0', '0.7.0', '0.8.0'])
     await assert.rejects(resolveHost({ ...options, update: { ...future, version } }), /SHA-512/);
   assert.deepEqual(requests, [url, url, url]);
   assert.deepEqual(fs.readdirSync(options.root), []);
@@ -156,7 +170,7 @@ test('automatic installation and updates check the CLI archive before extracting
 
 test('installer staging ignores a custom binary and refuses a changed local archive or a reused directory', async t => {
   const options = installOptions(t);
-  const archive = path.join(path.dirname(options.root), 'egret-egs-0.7.0.tgz');
+  const archive = path.join(path.dirname(options.root), 'egret-egs-0.8.0.tgz');
   fs.writeFileSync(archive, 'wrong CLI bytes');
   const env = { EGS_BIN: 'ignore-this', WING_EGS_ARCHIVE: archive };
   const stage = () => resolveHost({ ...options, staging: true, env });
@@ -252,26 +266,73 @@ test('an interrupted connection returns to idle and leaks no invitations', async
   assert(!JSON.stringify(s.status()).includes('ticket'));
 });
 
-test('real binary, optional update, invitations and process disposal', {
+// Exercise the same ticket fragments as the workbench without logging them.
+async function join(t, invitation, seat) {
+  const url = new URL(invitation);
+  const signal = AbortSignal.timeout(5000);
+  const socket = new WebSocket('ws://' + url.host + '/v1/socket', { origin: url.origin });
+  t.after(() => socket.terminate());
+  await once(socket, 'open', { signal });
+  const message = once(socket, 'message', { signal });
+  socket.send(
+    JSON.stringify({
+      type: 'join',
+      version: 1,
+      roomId: url.searchParams.get('roomId'),
+      game: url.searchParams.get('game'),
+      ticket: new URLSearchParams(url.hash.slice(1)).get('ticket')
+    })
+  );
+  const [bytes] = await message;
+  const frame = JSON.parse(bytes);
+  assert.equal(frame.type, 'view');
+  assert.equal(frame.version, 1);
+  assert.equal(frame.seat, seat);
+  assert.equal(frame.roomId, url.searchParams.get('roomId'));
+  assert.ok(frame.matchId);
+  return { socket, frame };
+}
+
+test('real binary, version discovery, local seats, reconnection and process disposal', {
   skip: !process.env.WING_TEST_EGS_BIN
 }, async t => {
+  let latest = bundledEgs;
   const s = createEgsService({
     env: { ...process.env, EGS_LOCAL_PORT: '', EGS_BIN: process.env.WING_TEST_EGS_BIN },
-    lookup: async () => ({ version: '0.7.0' })
+    lookup: async () => latest
   });
   t.after(() => s.stop());
   await s.start();
   const first = await s.check();
-  assert.equal(first.phase, 'ready');
+  assert.equal(first.phase, 'ready', first.error);
+  assert.equal(first.protocol, 1);
   assert.equal(first.source, 'custom');
-  assert.match(first.version, /^0\.(?:6|7)\.\d+$/);
-  assert.equal(first.latest, '0.7.0');
-  assert.equal(first.update, first.version.startsWith('0.6.'));
+  assert.ok(compatible(first.version));
+  assert.equal(first.latest, '0.8.0');
+  assert.equal(first.update, /^0\.[67]\./.test(first.version));
   assert.equal(first.warning, '');
   await s.start();
   assert.equal(first.port, s.status().port);
-  assert.deepEqual(Object.keys(await s.invitations()), ['p1', 'p2', 'spectator']);
+  const links = await s.invitations();
+  assert.deepEqual(Object.keys(links), ['p1', 'p2', 'spectator']);
+  const p1 = await join(t, links.p1, 'p1');
+  const p2 = await join(t, links.p2, 'p2');
+  const spectator = await join(t, links.spectator, 'spectator');
+  assert.equal(p1.frame.matchId, p2.frame.matchId);
+  assert.equal(p1.frame.matchId, spectator.frame.matchId);
+  const closed = once(p2.socket, 'close', { signal: AbortSignal.timeout(3000) });
+  p2.socket.terminate();
+  await closed;
+  const resumed = await join(t, (await s.invitations()).p2, 'p2');
+  assert.equal(resumed.frame.matchId, p2.frame.matchId);
+
+  latest = { version: '0.9.0' };
+  const future = await s.check();
+  assert.equal(future.latest, '0.9.0');
+  assert.equal(future.update, false);
+  assert.match(future.warning, /兼容/);
   assert(!JSON.stringify(first).includes('ticket'));
   await s.stop();
+  assert.equal(await s.invitations(), undefined);
   await assert.rejects(probeEgs(first.port, AbortSignal.timeout(1000)));
 });
