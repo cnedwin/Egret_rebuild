@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/migrate-140.json",
+      "originRole": "First-party bilingual release notes for Egret Migrate 1.4.0. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/ktx2.mjs",
+      "originRole": "First-party Web migration checks using the public Egret 7.3.2 KTX2 inspector. Packages the previously reviewed Basis Universal 2.50 transcoder and notices verbatim from third-party/basis-universal-2.50. Authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

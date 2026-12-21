@@ -3221,6 +3221,7 @@ export async function launchLegacyWeb(sdk, options) {
   const clearAlpha = backdrop ? 0 : options.clearAlpha;
   const game = await sdk.createBrowserGame({
     canvas: options.canvas,
+    ...(options.ktx2 ? { ktx2: options.ktx2 } : {}),
     width: options.width,
     height: options.height,
     fit: options.fit ?? 'contain',

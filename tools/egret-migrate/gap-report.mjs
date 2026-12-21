@@ -5,6 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logicalPath } from '../lib/file-identity.mjs';
+import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
+import { inspectLegacyKtx2 } from './ktx2.mjs';
 import { compileExml } from './exml.mjs';
 import {
   planMigratedResources,
@@ -331,7 +333,8 @@ export function generateGapReport(folder, options = {}) {
   }
 
   const uses = new Map();
-  function checkAsset({ file: f, manifest: resPath, imageFile, binaryFile }) {
+  function checkAsset(use) {
+    const { file: f, manifest: resPath, imageFile, binaryFile } = use;
     let asset;
     try {
       asset = read(f.sourcePath).bytes;
@@ -345,8 +348,9 @@ export function generateGapReport(folder, options = {}) {
       });
       return;
     }
-    if (imageFile || /\.png$/i.test(f.sourcePath)) {
+    if (imageFile || /\.(?:png|ktx2)$/i.test(f.sourcePath)) {
       try {
+        inspectLegacyKtx2(asset, use, TARGET_ENGINE_VERSION);
         normalizeLegacyPng(asset, f.destinationPath, {
           imageFile,
           binaryFile,
@@ -374,7 +378,7 @@ export function generateGapReport(folder, options = {}) {
 
   // Explicit manifests and extra asset directories need not be part of the RES discovery scan.
   if (selection?.resources)
-    collectAssetUses(selection.resources, uses, options.resources ?? 'resource/default.res.json');
+    collectAssetUses(selection.resources, uses, options.resources ?? 'resource/default.res.json', selection.sheets);
   // A skeleton listed by several manifests reports its findings once.
   const reportedSkeletons = new Set();
   for (const resPath of resManifests) {
@@ -382,7 +386,7 @@ export function generateGapReport(folder, options = {}) {
       const root = path.posix.dirname(resPath);
       const text = read(resPath).bytes.toString('utf8');
       const planned = planMigratedResources(text, root, read);
-      collectAssetUses(planned.plan, uses, resPath);
+      collectAssetUses(planned.plan, uses, resPath, planned.sheets);
       // Also check DragonBones candidates inside this manifest
       if (modules.some(m => m?.name === 'dragonBones')) {
         const jsons = planned.plan.resources.filter(r => r.type === 'json');

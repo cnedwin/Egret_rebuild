@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { basisFiles, inspectLegacyKtx2, ktx2Record } from './ktx2.mjs';
 import { bonesResourcePaths, bonesRuntimePaths } from './bones7.mjs';
 import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
@@ -115,6 +116,7 @@ export async function verifyMigration(options) {
     !/^7\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(proof.target?.version ?? '') ||
     (declared && declared !== proof.target.version) ||
     project.projectId !== proof.projectId ||
+    !Array.isArray(project.files) ||
     !Array.isArray(proof.browserFiles) ||
     !proof.browserFiles.includes('egret2d.mjs') ||
     engine.identity.sha256 !== proof.target.sha256
@@ -122,6 +124,41 @@ export async function verifyMigration(options) {
     refuse('MIGRATE_VERIFY_TARGET', 'Restore the converted project and its pinned engine before verification.');
   }
   const client = project.entities?.find(entity => entity.id === 'e_client')?.data;
+  // Check the actual RES pages and the trusted Web worker before play, then
+  // compare the staged bytes again in case a baseline run edited the build.
+  const compressed = project.files.filter(file => file.mediaType === 'image/ktx2');
+  let checkedKtx2;
+  if (compressed.length || proof.ktx2 || proof.browserFiles.includes('basis/basis_transcoder.wasm')) {
+    const invalid = () => refuse('MIGRATE_VERIFY_KTX2', 'Rebuild to restore the KTX2 pages and Basis Universal files.');
+    if (
+      !compressed.length ||
+      proof.target.version !== '7.3.2' ||
+      !isDeepStrictEqual(client?.resources, proof.original?.resources)
+    )
+      invalid();
+    const runtime = basisFiles();
+    const images = [];
+    try {
+      for (const file of compressed) {
+        const bytes = readProjectFile(root, 'web/' + file.path).bytes;
+        const info = inspectLegacyKtx2(
+          bytes,
+          { file: { destinationPath: file.path }, imageFile: true },
+          proof.target.version
+        );
+        if (!info || info.sha256 !== file.sha256) invalid();
+        images.push(info);
+      }
+      for (const file of runtime)
+        if (readProjectFile(root, 'web/' + file.key).identity.sha256 !== file.sha256) invalid();
+    } catch {
+      invalid();
+    }
+    const expected = ktx2Record(images, runtime);
+    checkedKtx2 = [...expected.files, ...images];
+    const listed = new Set(proof.browserFiles);
+    if (!isDeepStrictEqual(proof.ktx2, expected) || checkedKtx2.some(file => !listed.has(file.path))) invalid();
+  }
   const bindings = proof.original?.bones?.map(({ descriptor: _descriptor, ...binding }) => binding) ?? [];
   const plans = bindings.filter(b => b.playback?.mode === 'bones7');
   if (plans.length || proof.bones7 || client?.bones?.some(b => b.playback?.mode === 'bones7')) {
@@ -210,6 +247,11 @@ export async function verifyMigration(options) {
     if (proof.bones7.files.some(f => staged.get(f.path) !== f.sha256) || staged.get('project.json') !== projectHash)
       refuse('MIGRATE_VERIFY_BONES', 'The staged Bones files or bindings changed before playtesting.');
   }
+  if (checkedKtx2) {
+    const staged = new Map(next.artifact.files.map(f => [f.path, f.sha256]));
+    if (checkedKtx2.some(f => staged.get(f.path) !== f.sha256) || staged.get('project.json') !== projectHash)
+      refuse('MIGRATE_VERIFY_KTX2', 'The staged KTX2 files or bindings changed before playtesting.');
+  }
   const matchingEngine = next.artifact.files.some(
     file => file.path === 'egret2d.mjs' && file.sha256 === proof.target.sha256
   );
@@ -217,6 +259,7 @@ export async function verifyMigration(options) {
     schemaVersion: 1,
     target: proof.target,
     ...(plans.length ? { bones7: { version: proof.bones7.version, verifiedFiles: proof.bones7.files.length } } : {}),
+    ...(checkedKtx2 ? { ktx2: { images: compressed.length, verifiedFiles: checkedKtx2.length } } : {}),
     ...(visual ? { visual } : {}),
     mode: options.old ? 'side-by-side' : 'converted-only',
     status: oldPassed && matchingEngine && next.status === 'passed' && visual?.passed !== false ? 'passed' : 'failed',

@@ -137,6 +137,7 @@ export function inspectEngineBundle(enginePath) {
 export function engineFeatures(bytes) {
   const text = bytes.toString('utf8');
   return {
+    ktx2: /\bKTX2_TRANSCODER_REQUIRED\b/.test(text) && /\btranscoderUrl\b/.test(text) && /\bwasmUrl\b/.test(text),
     bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),

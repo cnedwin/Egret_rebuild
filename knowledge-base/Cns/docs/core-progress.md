@@ -13,7 +13,7 @@
 | [RSDK 1.1.1](rsdk-developer-preview.md) | 配套白鹭引擎 7.3.1。实例化 World3D 网格的绘制和光照与浏览器一致，数量超过容量时按容量绘制，不再中断这一帧。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。 |
 | [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
-| [Egret Migrate 1.3.1](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.3.1/tools/egret-migrate/README.zh-CN.md) | 新工程默认使用白鹭 7.3.1。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.1 或保留兼容播放，并记录原因。插槽闪白和着色按白鹭 5 的变换换算，缓动曲线播放每一段。 |
+| [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.zh-CN.md) | 新 Web 工程默认使用白鹭 7.3.2。仅当 RES 声明了受支持的独立 KTX2 图片时，才附带 Basis 转码器。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.1 或保留兼容播放，并记录原因。 |
 
 选择目标平台时，以下三项仍需留意。
 

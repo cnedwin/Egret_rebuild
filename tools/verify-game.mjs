@@ -68,6 +68,9 @@ export const browserBuildTypes = Object.freeze({
   ...TYPES,
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.ktx2': 'image/ktx2',
+  '.wasm': 'application/wasm',
+  '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
   '.bin': 'application/octet-stream'
 });

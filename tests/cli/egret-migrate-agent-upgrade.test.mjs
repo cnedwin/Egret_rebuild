@@ -355,7 +355,7 @@ test('runtime parity: multi-filter chains, blend modes, graphics bitmap fill, al
       const main = new egret.Sprite();
       // Capabilities additions
       assert.equal(egret.Capabilities.language, 'zh-CN');
-      assert.equal(egret.Capabilities.engineVersion, '7.3.1');
+      assert.equal(egret.Capabilities.engineVersion, '7.3.2');
       assert.equal(egret.Capabilities.boundingClientWidth, 960);
       assert.equal(egret.Capabilities.boundingClientHeight, 640);
 
@@ -1028,6 +1028,7 @@ test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones conve
   const bundleInfo = inspectEngineBundle(engineStub);
   assert.equal(bundleInfo.version, '7.0.6');
   assert.deepEqual(bundleInfo.features, {
+    ktx2: false,
     bitmapfont: true,
     textInput: true,
     particles: true,
