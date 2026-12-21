@@ -40,6 +40,10 @@ test('CL02 a malformed entry is refused with its file and reason', () => {
     'heading.json': [{ ...entry('2026-11-20', 'T'), en: { title: 'T', body: '## Inside\n\nB' } }, /no heading/],
     'two-lines.json': [{ ...entry('2026-11-20', 'T'), en: { title: 'T\nU', body: 'B' } }, /one line/],
     'extra.json': [{ ...entry('2026-11-20', 'T'), pr: 1 }, /exactly date, en and zh/],
+    'reserved.json': [
+      { ...entry('2026-12-21', 'T'), en: { title: 'T', body: '  ### Agent guidance\n\nTest' } },
+      /headings are generated/
+    ],
     'broken.json': ['{', /not JSON/]
   };
   for (const [name, [value, reason]] of Object.entries(cases)) {
@@ -203,4 +207,33 @@ test('CL08 folding carries the Deprecated / Removed part into both changelogs', 
     chinese,
     /\n### 弃用 \/ 移除\n\n- 自 7\.2\.0 起弃用：[^\n]*\n[^\n]*\n- 已移除：[^\n]*\n\n## Old — 2026-01-01\n/
   );
+});
+
+test('CL09 mechanism topics and internal reasons are explicit and survive folding', t => {
+  const item = entry('2026-12-21', 'Images');
+  const internal = 'Only the private queue changed.';
+  const dir = sandbox({
+    'pictures.json': { ...item, guide: ['images'] },
+    'queue.json': { ...item, guide: { internal, files: ['packages/engine/src/queue.ts'] } }
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  foldChanges(dir);
+  for (const file of Object.values(CHANGELOGS)) {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    assert.ok(text.includes('`images`') && text.includes(internal));
+  }
+  for (const guide of [
+    [],
+    ['bad id'],
+    ['a', 'a'],
+    null,
+    { internal },
+    { internal, files: ['packages/../x.ts'] },
+    { internal: '' },
+    { internal: 'one\ntwo' },
+    { unrelated: 'yes' }
+  ]) {
+    fs.writeFileSync(path.join(dir, 'changes/bad.json'), JSON.stringify({ ...item, guide }));
+    assert.throws(() => readChanges(dir), /guide/);
+  }
 });

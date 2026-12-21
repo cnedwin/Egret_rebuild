@@ -17,7 +17,7 @@
 // the entry's section. tools/check-api-compatibility.mjs requires these lists for what a change deprecates or removes.
 //
 // An entry that changes the default of a public name lists it in a third optional list, which a fold prints as a
-// Changed defaults part, and which tools/check-agent-names.mjs requires a card or llms.txt to name:
+// Changed defaults part, and which tools/check-agent-names.mjs requires a linked topic card to name:
 //   "changed":    [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +34,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const API_ENTRY = /^@egret\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 /** A version of a release, as a deprecation names it. */
 export const API_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+export const apiName = item => (item.member === null ? item.name : item.name + '.' + item.member);
 const API_NAME = /^[^\s`][^`\r\n]*$/;
 const API_LISTS = Object.freeze({
   deprecated: ['entry', 'name', 'since', 'replacement'],
@@ -69,9 +70,41 @@ function checkEntry(file, entry) {
   const keys = Object.keys(entry);
   if (
     ['date', 'en', 'zh'].some(key => !keys.includes(key)) ||
-    keys.some(key => !['date', 'en', 'zh', ...Object.keys(API_LISTS)].includes(key))
+    keys.some(key => !['date', 'en', 'zh', 'guide', ...Object.keys(API_LISTS)].includes(key))
   )
-    fail('an entry has exactly date, en and zh, and may add deprecated and removed, and changed');
+    fail('an entry has exactly date, en and zh, and may add deprecated and removed, and changed or guide');
+  if ('guide' in entry) {
+    const guide = entry.guide;
+    if (Array.isArray(guide)) {
+      if (
+        !guide.length ||
+        new Set(guide).size !== guide.length ||
+        guide.some(id => typeof id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
+      )
+        fail('guide lists one or more distinct topic card ids');
+    } else if (
+      !exactly(guide, ['internal', 'files']) ||
+      !Array.isArray(guide.files) ||
+      !guide.files.length ||
+      new Set(guide.files).size !== guide.files.length ||
+      guide.files.some(
+        file =>
+          typeof file !== 'string' ||
+          !/^packages\/(?:[\w.-]+\/)+[\w.-]+\.[cm]?[jt]sx?$/.test(file) ||
+          file.split('/').some(part => part === '.' || part === '..')
+      ) ||
+      typeof guide.internal !== 'string' ||
+      !guide.internal ||
+      guide.internal !== guide.internal.trim() ||
+      /[\r\n]/.test(guide.internal) ||
+      guide.internal.length > 200 ||
+      'changed' in entry
+    ) {
+      fail(
+        'guide.files lists distinct package source files. guide.internal needs a one-line reason of up to 200 characters and cannot excuse a changed default'
+      );
+    }
+  }
   if (typeof entry.date !== 'string' || !DATE.test(entry.date) || Number.isNaN(Date.parse(entry.date)))
     fail('date is a day written YYYY-MM-DD');
   for (const language of ['en', 'zh']) {
@@ -83,6 +116,8 @@ function checkEntry(file, entry) {
     if (/^\s*#/.test(part.title)) fail(`${language}.title is written without a heading mark`);
     if (typeof part.body !== 'string' || part.body.trim() === '') fail(`${language}.body is words`);
     if (/^#{1,2} /m.test(part.body)) fail(`${language}.body has no heading of its own level or above`);
+    if (/^### (?:Agent guidance|Changed defaults)\s*$/m.test(part.body.trim()))
+      fail('guide and changed headings are generated');
     if (/\r/.test(part.body)) fail(`${language}.body has Unix line ends`);
   }
   for (const [list, fields] of Object.entries(API_LISTS)) if (list in entry) checkApis(fail, list, entry[list], fields);
@@ -150,10 +185,22 @@ function apiPart(entry, language) {
     (changed.length === 0 ? '' : `\n${part.changedHeading}\n\n${changed.join('\n')}\n`)
   );
 }
+// Keep the same visible records through a fold so a release can compare them with its previous tag.
+export function guidePart({ guide }, language) {
+  if (!guide) return '';
+  const en = language === 'en';
+  const lines = Array.isArray(guide)
+    ? guide.map(id => (en ? '- Agent guide card ' : '- 智能体指南卡片 ') + '`' + id + '`')
+    : guide.files.map(file => (en ? '- Internal change to ' : '- 内部调整 ') + '`' + file + '` · ' + guide.internal);
+  return (en ? '\n### Agent guidance\n\n' : '\n### 智能体指南\n\n') + lines.join('\n') + '\n';
+}
+
 /** The section an entry becomes in one language's changelog. */
 export function section(entry, language) {
   const { title, body } = entry[language];
-  return `## ${title.trim()} — ${entry.date}\n\n${body.trim()}\n` + apiPart(entry, language);
+  return (
+    `## ${title.trim()} — ${entry.date}\n\n${body.trim()}\n` + apiPart(entry, language) + guidePart(entry, language)
+  );
 }
 /**
  * The changelog with the entries put first, after its opening lines and before its first entry. Each section is

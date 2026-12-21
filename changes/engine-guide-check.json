@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "en": {
+    "title": "Check the offline guide before shipping engine changes",
+    "body": "New engine APIs and behaviour need instructions in a topic card and a link from llms.txt. The release build checks the version summary against the last stable engine tag and verifies the guide installed with the packages."
+  },
+  "zh": {
+    "title": "引擎发布前自动检查离线指南",
+    "body": "引擎新增 API 和机制时，需要同步更新主题卡片正文和 llms.txt 中的链接。发行构建会对照上一正式引擎标签检查版本摘要，并验证随包安装的指南。"
+  }
+}
