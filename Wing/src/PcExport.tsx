@@ -14,7 +14,7 @@ type Job = {
     version: string;
     executable: string;
     platform: Platform;
-    hostSource: 'cargo' | 'prebuilt';
+    hostSource: 'cargo' | 'prebuilt' | 'release';
     package: { notices: Notices; components: { name: string }[] };
   };
 };
@@ -24,7 +24,7 @@ type Status = {
   missing: string[];
   busy: boolean;
   platform: Platform | null;
-  host: 'cargo' | 'prebuilt';
+  host: 'cargo' | 'prebuilt' | 'release';
   job?: Job;
 };
 
@@ -36,7 +36,7 @@ const graphics: Record<Platform, string> = {
 };
 const stages = {
   scene: '正在准备场景…',
-  host: '正在构建 PC 宿主。首次构建要下载并编译依赖，可能需要十几分钟，之后会快很多。',
+  host: '正在取得 PC 宿主：先下载与本套件源码一致的预构建宿主；下载不到时用本机 Rust 编译，首次编译可能需要十几分钟。',
   package: '正在打包…'
 };
 
@@ -118,7 +118,11 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
             ? '请在 Wing 桌面版中本机构建。每台电脑只构建自己系统的版本。'
             : status
               ? '生成可直接运行的文件夹，内含游戏、宿主和许可声明。' +
-                (status.host === 'prebuilt' ? '使用 EGRET_DESKTOP_HOST 指定的宿主。' : '宿主由本机 Rust 工具构建。')
+                (status.host === 'prebuilt'
+                  ? '使用 EGRET_DESKTOP_HOST 指定的宿主。'
+                  : status.host === 'release'
+                    ? '宿主取自与本套件源码一致的预构建版本，逐个文件核对 SHA-256；取不到时用本机 Rust 构建。'
+                    : '宿主由本机 Rust 工具构建。')
               : problem
                 ? '暂时无法读取 PC 构建状态'
                 : '检测本机工具…'}
@@ -139,7 +143,13 @@ export function PcExport({ project, desktop, revision }: { project: string; desk
       </div>
       {desktop && (
         <div role="status" className="mobile-detail">
-          {running && job?.stage ? stages[job.stage] : status?.busy ? '正在执行另一项构建，请稍候。' : null}
+          {running
+            ? job?.stage
+              ? stages[job.stage]
+              : '正在准备…'
+            : status?.busy
+              ? '正在执行另一项构建，请稍候。'
+              : null}
           {!running && !!missing.length && (
             <div className="mobile-prereq">
               <span>{missing[0]}</span>

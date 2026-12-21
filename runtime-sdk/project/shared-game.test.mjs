@@ -703,3 +703,21 @@ test('retained project pages coexist with the opt-in view partition and capabili
     game.input({type:'down',id:1,x:20,y:20,dx:0,dy:0});game.input({type:'up',id:1,x:20,y:20,dx:0,dy:0});assert.equal(received,1);
   }finally{await game.close();}
 });
+
+test('a game takes keys only on a host with a keyboard and a mouse, and may keep its own member named key', async () => {
+  const pressed = [];
+  const open = (extras, member) => openSharedGame(defineSharedGame({width:8,height:8,requires:['ui'], create() {
+    return {update(){}, ...member};
+  }}), host(new AbortController(), extras), {capabilities:['ui']});
+  const plain = await open({}, {key:'save-slot-1'});
+  assert.equal(plain.dispatchKey, undefined);
+  await plain.close();
+  const phone = await open({}, {key(type, sample) { pressed.push(['phone',type,sample.code]); return true; }});
+  assert.equal(phone.dispatchKey, undefined);
+  await phone.close();
+  const desk = await open({keyboardAndMouse:true}, {key(type, sample) { pressed.push(['desk',type,sample.code]); return true; }});
+  assert.equal(desk.dispatchKey('down',{code:'KeyA',key:'a'}), true);
+  assert.equal(desk.dispatchKey('up',{code:'KeyA',key:'a'}), true);
+  await desk.close();
+  assert.deepEqual(pressed, [['desk','down','KeyA'],['desk','up','KeyA']]);
+});

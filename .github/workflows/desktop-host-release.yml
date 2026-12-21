@@ -127,7 +127,6 @@ jobs:
       contents: write
     env:
       TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash
@@ -144,6 +143,8 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/host-release
       - name: Join the hosts and attach exactly those files
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="${TAG#desktop-host-v}"

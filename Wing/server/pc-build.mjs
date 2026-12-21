@@ -267,7 +267,10 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
       pathToFileURL(path.join(kit, 'runtime-sdk/desktop/package.mjs')).href
     );
     const name = fileName(checkName, options.projectDir, receipt);
-    fs.mkdirSync(out, { recursive: true, mode: 0o700 });
+    // Made here and only here, so that a failed package removes this build's
+    // folder and never one that another build made meanwhile.
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.mkdirSync(out, { mode: 0o700 });
     try {
       const record = packageGame({
         scene,

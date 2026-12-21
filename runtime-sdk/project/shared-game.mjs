@@ -67,7 +67,7 @@ function missingCapabilities(missing) {
 
 function validateInstance(game, world) {
   if (!game || typeof game !== 'object' ||
-      ['update','input','key','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
+      ['update','input','pause','resume','close','closedSnapshot','world3D','worldPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function'))
     throw new TypeError('Invalid shared game instance');
   if (world !== (typeof game.world3D === 'function') || (!world && game.worldPages !== undefined))
     throw new TypeError('Shared game World3D declaration and factory must agree');
@@ -102,6 +102,8 @@ export async function openSharedGame(definition, host, {
   if (!host?.signal || typeof host.signal.throwIfAborted !== 'function')
     throw new TypeError('Expected a shared game host lifetime');
   host.signal.throwIfAborted();
+  // Only a host with a keyboard and a mouse, the desktop host, hands keys to the game.
+  const keys = host.keyboardAndMouse === true;
   if (present !== undefined && typeof present !== 'function') throw new TypeError('Expected a presentation adapter');
   const hasWorld = gameDefinition.requires.includes('world3d');
   if (hasWorld !== (world3D !== undefined) || (hasWorld &&
@@ -380,11 +382,12 @@ export async function openSharedGame(definition, host, {
       capture,
       ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),
       input(event) {if (!closing) project.input(event);},
-      // Keys go to the native views and keyboard targets first. A game that
-      // takes keys has the rest, and every release, so that none it saw go
-      // down stays held.
-      ...((nativeUi||typeof instance?.key==='function')&&{dispatchKey(type,sample){
+      // Keys go to the native views and keyboard targets first. On a host
+      // with a keyboard, a game that takes keys has the rest, and every
+      // release, so that none it saw go down stays held.
+      ...((nativeUi||keys&&typeof instance?.key==='function')&&{dispatchKey(type,sample){
         if(closing)return false;
+        if(!keys)return nativeUi.dispatchKey(type,sample);
         const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
         return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;
       }}),

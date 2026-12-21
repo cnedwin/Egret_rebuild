@@ -96,13 +96,16 @@ const byteSize=pages=>pages.reduce((total,page)=>total+page.width*page.height*4,
  */
 export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampling,firstSlot=224,lastSlot=255,
   maxPages=16,pageEdge=1024,maxLabels=512,maxLabelBytes=16*1024*1024,maxPageBytes=24*1024*1024}={}) {
+  // Labels drawn above density two take more pixels: the limits grow with the
+  // square of the density and stay as they were at two and below.
+  const area=Number.isFinite(pixelRatio)?Math.max(1,(pixelRatio/2)**2):1;
   if(!engine?.assets||!scope?.signal||!Number.isFinite(pixelRatio)||pixelRatio<=0||pixelRatio>4||
     !Number.isInteger(firstSlot)||!Number.isInteger(lastSlot)||firstSlot<1||lastSlot>255||
     !Number.isInteger(maxPages)||maxPages<1||2*maxPages>lastSlot-firstSlot+1||
     !Number.isInteger(pageEdge)||pageEdge<64||pageEdge>1024||
     !Number.isInteger(maxLabels)||maxLabels<1||maxLabels>2048||
-    !Number.isSafeInteger(maxLabelBytes)||maxLabelBytes<4||maxLabelBytes>64*1024*1024||
-    !Number.isSafeInteger(maxPageBytes)||maxPageBytes<4||maxPageBytes>96*1024*1024)
+    !Number.isSafeInteger(maxLabelBytes)||maxLabelBytes<4||maxLabelBytes>32*1024*1024*area||
+    !Number.isSafeInteger(maxPageBytes)||maxPageBytes<4||maxPageBytes>48*1024*1024*area)
     throw TypeError('Invalid native text atlas options');
   if(sampling!==undefined&&sampling!=='nearest'&&sampling!=='linear')throw TypeError('Invalid native atlas label sampling');
   cancel(scope.signal);

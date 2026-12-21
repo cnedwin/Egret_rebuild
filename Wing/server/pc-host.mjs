@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { writeJsonDurable } from './durable-file.mjs';
+import { renameRetrying, writeJsonDurable } from './durable-file.mjs';
 import { engineSourcesFromEnvironment } from './engine-versions.mjs';
 
 const HOST_NAME = process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop';
@@ -237,9 +237,18 @@ export async function downloadHost({ home, wanted, releases, fetchImpl = globalT
     const ready = keptHost(home, wanted);
     if (ready) return { ...ready, from: 'kept' };
     const final = hostDir(home, version, target);
-    fs.rmSync(final, { recursive: true, force: true, maxRetries: 3 });
-    fs.mkdirSync(path.dirname(final), { recursive: true });
-    fs.renameSync(work, final);
+    try {
+      fs.rmSync(final, { recursive: true, force: true, maxRetries: 3 });
+      fs.mkdirSync(path.dirname(final), { recursive: true });
+      renameRetrying(work, final);
+    } catch (error) {
+      // On Windows a scanner may hold the new executable a while longer, and a
+      // host that another Wing kept and may be running cannot be removed: a
+      // kept host that checks out serves as well as this one.
+      const other = keptHost(home, wanted);
+      if (other) return { ...other, from: 'kept' };
+      throw error;
+    }
     const host = keptHost(home, wanted);
     if (!host) throw new Error('下载的宿主保存后核对不上');
     return { ...host, from: 'download' };

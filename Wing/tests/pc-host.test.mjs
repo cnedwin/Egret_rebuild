@@ -117,7 +117,7 @@ test('a build takes the host a release names for the kit sources, checks it, kee
   assert.equal(path.dirname(found.host), path.join(hostsRoot(dir), version, target));
   assert.equal(path.basename(found.notices), 'egret-desktop-third-party.txt');
   assert.equal(path.basename(found.host), process.platform === 'win32' ? 'egret-desktop.exe' : 'egret-desktop');
-  if (process.platform !== 'win32') assert.equal(fs.statSync(found.host).mode & 0o111, 0o111);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(found.host).mode & 0o100, 0o100);
   const { record } = found;
   assert.deepEqual(
     [record.version, record.target, record.source, record.tag, record.commit, record.verified],

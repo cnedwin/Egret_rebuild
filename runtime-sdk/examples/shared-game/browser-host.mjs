@@ -162,9 +162,14 @@ async function createAudio(assets,files,signal) {
   async function close() {
     if(closed)return;
     closed=true;
-    try{notify('closed');}finally{listeners.clear();ticks.clear();}
+    // Every observer hears of it and the sound stops even if one throws; the
+    // first error is raised once all is closed.
+    let failure;
+    for(const listener of [...listeners])try{listener('closed');}catch(error){failure??={error};}
+    listeners.clear();ticks.clear();
     for(const voice of voices.values()){try{voice.source.stop();}catch{}}
     voices.clear();clips.clear();await ctx.close();
+    if(failure)throw failure.error;
   }
   try {
     await ctx.resume();

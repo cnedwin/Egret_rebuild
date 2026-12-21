@@ -367,7 +367,7 @@ function pcConfirmText(receipt) {
     '\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
     (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
-    '\n仅为你信任的游戏继续。将用本机 Node 和 Rust 工具准备场景、构建 PC 宿主并打包。'
+    '\n仅为你信任的游戏继续。将用本机 Node 准备场景并打包。PC 宿主优先使用与本套件源码一致、逐个文件核对 SHA-256 的预构建版本，没有时用本机 Rust 构建。'
   );
 }
 
