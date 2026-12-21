@@ -100,6 +100,7 @@ export function selectionFixture() {
   const f = fixture();
   withRunner(f);
   for (const [file, text] of [
+    ['tests/repository/agent-names.test.mjs', 'export {};\n'],
     ['tests/repository/changelog.test.mjs', 'export {};\n'],
     ['tests/cli/wing-import.test.mjs', "import '../../Wing/server/tool.mjs';\n"],
     ['tests/cli/via-tool.test.mjs', "import { kit } from '../../tools/bridge.mjs';\nexport { kit };\n"],

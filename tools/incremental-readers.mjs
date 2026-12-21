@@ -14,7 +14,7 @@ export const PRODUCTS = Object.freeze(['Bones', 'GameServer', 'Wing', 'runtime-s
  * the changelog test reads every waiting entry. No root test reads the declarations: the publication check plans them.
  */
 export const ENTRY_READERS = Object.freeze({
-  changes: Object.freeze(['tests/repository/changelog.test.mjs']),
+  changes: Object.freeze(['tests/repository/agent-names.test.mjs', 'tests/repository/changelog.test.mjs']),
   contributions: Object.freeze([])
 });
 

@@ -19,7 +19,7 @@
 
 仓库贡献通过 Issue 与 PR 进行。方案经审阅后再更新其登记状态，草稿或构建成功不等于完整产品能力交付。技术讨论围绕问题、证据和取舍展开。
 
-需要让读者知道的改动，把更新日志条目写成文件 `changes/<名称>.json`，而不是直接修改两个更新日志：`{ "date": "YYYY-MM-DD", "en": { "title", "body" }, "zh": { "title", "body" } }`。这样两个 PR 永远不会改到同一行。弃用或移除公共 API 的条目还要在 `deprecated` 或 `removed` 中列出它们，改变公共名称默认值的条目在 `changed` 中列出它，见[版本与弃用](knowledge-base/Cns/docs/version-and-deprecation-policy.md)。改动新增的公共名称要由指南卡片或 `llms.txt` 写到，或附理由列入 `guide/api-name-waivers.json`；`node tools/check-agent-names.mjs` 检查这一点，测试中也会运行它。`node tools/changelog.mjs` 检查待合入的条目，测试中也会运行；`node tools/changelog.mjs --fold` 在一个单独的改动里把它们按日期从新到旧移入两个更新日志。
+需要让读者知道的改动，把更新日志条目写成文件 `changes/<名称>.json`，而不是直接修改两个更新日志：`{ "date": "YYYY-MM-DD", "en": { "title", "body" }, "zh": { "title", "body" } }`。这样两个 PR 永远不会改到同一行。弃用或移除公共 API 的条目还要在 `deprecated` 或 `removed` 中列出它们，改变公共名称默认值的条目在 `changed` 中列出它，见[版本与弃用](knowledge-base/Cns/docs/version-and-deprecation-policy.md)。新增引擎 API 或机制时，在主题卡片正文中说明用法，并更新 `llms.txt` 中指向该卡片的链接。没有新增名称的机制在 `changes/*.json` 的 `guide` 中列出主题卡片 ID。构建后运行 `node tools/check-agent-names.mjs`。引擎打标签前加上 `--release vX.Y.Z`，对照上一正式版本检查版本摘要。详见[指南检查](knowledge-base/Cns/docs/version-and-deprecation-policy.md#智能体能学到的名称)。`node tools/changelog.mjs` 检查待合入的条目，测试中也会运行；`node tools/changelog.mjs --fold` 在一个单独的改动里把它们按日期从新到旧移入两个更新日志。
 
 ## 复现现有核心检查
 

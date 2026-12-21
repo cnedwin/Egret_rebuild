@@ -19,9 +19,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { API, SymbolFlags, TypeFlags } from 'typescript/unstable/sync';
 import { SyntaxKind } from 'typescript/unstable/ast';
-import { readChanges } from './changelog.mjs';
+import { apiName, readChanges } from './changelog.mjs';
 import { isolatedGitEnvironment } from './contribution-metadata.mjs';
 import { samePhysicalPath } from './lib/file-identity.mjs';
+import { checkUpdates, reportUpdates } from './lib/agent-guidance.mjs';
 import { RELEASE_PACKAGES } from './pack-release.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
@@ -93,9 +94,9 @@ export function packagesChanged(root, commit) {
   return untracked.stdout !== '';
 }
 
-/** Writes the base's packages/ and tsconfig.base.json, byte for byte, into an empty directory. */
-export function materializeTree(root, commit, target) {
-  const listing = git(root, ['ls-tree', '-r', '-z', commit, '--', 'packages', 'tsconfig.base.json']);
+/** Stream regular Git blobs in a single batch. Neither the package build nor the guide check runs base code. */
+function* baseFiles(root, commit, scope) {
+  const listing = git(root, ['ls-tree', '-r', '-z', commit, '--', ...scope]);
   if (listing.status !== 0) throw new Error('Cannot list the base: ' + listing.stderr);
   const blobs = [];
   for (const record of listing.stdout.split('\0').filter(Boolean)) {
@@ -104,10 +105,7 @@ export function materializeTree(root, commit, target) {
       file = record.slice(tab + 1);
     // Links and submodules are not sources of a package; the compiler is given what is committed as files.
     if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) continue;
-    const destination = path.resolve(target, file);
-    if (!destination.startsWith(path.resolve(target) + path.sep))
-      throw new Error('A base path leaves its tree: ' + file);
-    blobs.push({ object, destination });
+    blobs.push({ object, file });
   }
   const batch = git(root, ['cat-file', '--batch'], blobs.map(blob => blob.object).join('\n') + '\n');
   if (batch.status !== 0) throw new Error('Cannot read the base: ' + batch.stderr.toString('utf8'));
@@ -117,11 +115,40 @@ export function materializeTree(root, commit, target) {
       header = batch.stdout.subarray(at, end).toString('utf8').split(' ');
     if (end < 0 || header[0] !== blob.object || header[1] !== 'blob') throw new Error('Cannot read ' + blob.object);
     const size = Number(header[2]);
-    fs.mkdirSync(path.dirname(blob.destination), { recursive: true });
-    fs.writeFileSync(blob.destination, batch.stdout.subarray(end + 1, end + 1 + size));
+    yield [blob.file, batch.stdout.subarray(end + 1, end + 1 + size)];
     at = end + 1 + size + 1;
   }
-  return blobs.length;
+}
+
+/** Writes the base's packages/ and tsconfig.base.json, byte for byte, into an empty directory. */
+export function materializeTree(root, commit, target) {
+  let count = 0;
+  for (const [file, bytes] of baseFiles(root, commit, ['packages', 'tsconfig.base.json'])) {
+    const destination = path.resolve(target, file);
+    if (!destination.startsWith(path.resolve(target) + path.sep))
+      throw new Error('A base path leaves its tree: ' + file);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, bytes);
+    count++;
+  }
+  return count;
+}
+
+/** Read the same base for declarations, topic bodies, entry links and pending or folded change notes. */
+export function guideInputs(root, commit) {
+  const scope = ['llms.txt', 'guide/cards', 'changes', 'knowledge-base/en/CHANGELOG.md'];
+  const before = new Map();
+  for (const [file, bytes] of baseFiles(root, commit, scope)) before.set(file, bytes.toString('utf8'));
+  const paths = args => {
+    const result = git(root, [...args, '--', 'packages']);
+    if (result.status !== 0) throw new Error('Cannot list package changes: ' + result.stderr);
+    return result.stdout.split('\0').filter(Boolean);
+  };
+  const sources = [
+    ...paths(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', commit]),
+    ...paths(['ls-files', '--others', '--exclude-standard', '-z'])
+  ].filter(file => /\.[cm]?[jt]sx?$/.test(file) && !/\/(?:tests?|__tests__|fixtures?)\/|\.(?:test|spec)\./.test(file));
+  return { before, sources };
 }
 
 /**
@@ -210,7 +237,7 @@ export function namesReplacement(text) {
 }
 
 /** The name an announcement gives: the export's name, or `Name.member`. */
-export const apiName = item => (item.member === null ? item.name : item.name + '.' + item.member);
+export { apiName };
 
 function memberName(name) {
   if (name.startsWith('#') || /^__#\d+@#/.test(name)) return null;
@@ -266,7 +293,7 @@ export function readEntries(root, packages) {
 export function readSurface(root, packages = RELEASE_PACKAGES) {
   const entries = readEntries(root, packages);
   const items = new Map();
-  if (entries.length === 0) return { entries: 0, exports: 0, members: 0, items };
+  if (entries.length === 0) return { entries: 0, paths: [], exports: 0, members: 0, items };
   const config = path.join(root, '.egret-api-surface.tsconfig.json');
   const text = JSON.stringify({
     compilerOptions: {
@@ -378,7 +405,7 @@ export function readSurface(root, packages = RELEASE_PACKAGES) {
       api.close();
     }
   }
-  return { entries: entries.length, exports, members, items };
+  return { entries: entries.length, paths: entries.map(row => row.entry), exports, members, items };
 }
 
 const byPlace = (a, b) =>
@@ -503,6 +530,7 @@ export function checkApiCompatibility({ root = repository, base, packages = RELE
   return {
     base: resolved,
     unchanged: false,
+    addedEntries: after.paths.filter(entry => !before.paths.includes(entry)),
     before: count(before),
     current: count(after),
     comparison,
@@ -514,7 +542,8 @@ if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLTo
   const args = process.argv.slice(2);
   if (!(args.length === 0 || (args.length === 2 && args[0] === '--base' && args[1])))
     throw new TypeError('Usage: node tools/check-api-compatibility.mjs [--base <commit>]');
-  const result = checkApiCompatibility({ base: args[1] });
+  const changes = readChanges(repository);
+  const result = checkApiCompatibility({ base: args[1], changes });
   const against = result.base.commit.slice(0, 12) + ' (' + result.base.named + ')';
   if (result.unchanged) {
     console.log('API compatibility PASS: packages/ is as ' + against + ' has it; nothing to compare.');
@@ -560,4 +589,7 @@ if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLTo
     }
     console.log('API compatibility PASS.');
   }
+  // Reuse the comparison in push, incremental feedback and the required merge gate.
+  const guide = checkUpdates(repository, result, changes, guideInputs(repository, result.base.commit));
+  if (!reportUpdates(guide)) process.exitCode = 1;
 }

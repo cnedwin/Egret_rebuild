@@ -81,7 +81,7 @@ A change that deprecates or removes public API lists it in its changelog entry, 
 
 Searching either changelog for that heading lists every deprecation and removal with its date.
 
-A change that changes the default of a public name, so that code which leaves it out behaves otherwise, lists the name in a third optional list, `changed`, with the version that changes it: `"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`. A fold prints it under the heading Changed defaults, 默认值变更 in the Chinese changelog. A behaviour that changes without a name of its own is told in the body alone.
+A change that changes the default of a public name, so that code which leaves it out behaves otherwise, lists the name in a third optional list, `changed`, with the version that changes it: `"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`. A fold prints it under the heading Changed defaults, 默认值变更 in the Chinese changelog. For a mechanism without a new name, describe the behaviour and list the guide topics below.
 
 ## The check
 
@@ -104,11 +104,11 @@ When nothing under `packages/` and no `tsconfig.base.json` differs from the base
 | `deprecation-unannounced` | A new deprecation is not listed under `deprecated` in a waiting changelog entry |
 | `deprecation-version` | The `since` of that announcement differs from the version in the tag |
 
-Additions always pass. Because the base is the change's own base, a name cannot be deprecated and removed in one change.
+The API compatibility check accepts additions. The same command also runs the guide check below. Because the base is the change's own base, a name cannot be deprecated and removed in one change.
 
 The check runs in `tools/verify.mjs`, and so in `node tools/prepush.mjs` and in the Windows merge job of CI; in the pre-push hook's `tools/check-push.mjs`, after it builds; and in `tools/check-incremental.mjs` after the build of every route that compiles. A change to documentation only does not run it.
 
-It records nothing and compares no bytes, so it is not part of the [evidence lane](evidence-lane.md). A change that rewrites a declaration file and keeps its names and members passes.
+It records nothing and compares no bytes, so it is not part of the [evidence lane](evidence-lane.md). Rewriting a declaration without changing its names and members passes the name comparison.
 
 ### What it does not check
 
@@ -118,18 +118,14 @@ It records nothing and compares no bytes, so it is not part of the [evidence lan
 
 ## Names an agent can learn
 
-Coding agents learn the engine from what it ships for them: the guide's cards and `llms.txt`. A name they are not told of is one they never use, or use from memory of an older release. `tools/check-agent-names.mjs` therefore fails a change that adds a public name, or lists a changed default under `changed`, that no card and no `llms.txt` names:
+After building, run `node tools/check-agent-names.mjs`. The push and merge checks use the same API comparison as the compatibility check. A PR distribution rehearsal compares against the target branch commit, the first parent of GitHub’s test merge. To reproduce a comparison locally, pass `--base <commit>`.
 
-```text
-node tools/check-agent-names.mjs [--base <commit>]
-```
+1. Explain each added entry, exported name, new member of an existing export and changed default in **new text in a topic card**. Spell a member as `Name.member`. For example, `scope.forget(value)` covers `Scope.forget`. A new export covers its own members. Mention the full import path of a new entry. Triggers and evidence alone do not count.
+2. Write or revise a line in **`llms.txt`** with a short description and a direct Markdown link to the topic that explains the change. For example, use `guide/cards/assets/ktx2-pictures.txt` as the link target for loading KTX2 pictures. One route can cover several related names. Keep the index short.
+3. For a mechanism without a new public name, list its topic ids in the change entry, for example `"guide": ["ktx2-pictures", "ktx2-loaders"]`. Each listed topic needs both updates. Use `changed` for changed defaults. The check compares pending entries and folded notes together, so folding alone creates no new obligation.
+4. Changes to package implementation files also trigger the check when the declaration names stay the same. For internal work with no effect on game code, give the files and a reviewable reason in the change entry, for example `"guide": {"files": ["packages/runtime/src/Texture.ts"], "internal": "Reuse a private buffer. 复用私有缓冲区。"}`. Both public changelogs print the reason as written. Include both languages and omit private details. This covers only those files. It cannot excuse a new API or a changed default. The existing `guide/api-name-waivers.json` accepts individual names with a one-line reason. A waiver for a name already mentioned is refused.
 
-- The added names are those of the compatibility check, against the same base. A member of an export that the change adds goes with its export.
-- A card names a name in its triggers or its body, written whole: an export as it is spelled, a member as `Name.member` with the first part in any case, so `scope.forget(value)` names `Scope.forget`.
-- A name that agents need not be told of goes in `guide/api-name-waivers.json`, `{ "schemaVersion": 1, "waivers": [{ "name", "reason" }] }`, with a reason of one line. Review reads every waiver. A waiver of a name that a card or `llms.txt` names is refused as needless.
-- The release card of the `changes` area lists the release's changed defaults and new names, each with the card to read. A new name usually goes there and in the card that explains it.
-
-`tests/repository/agent-names.test.mjs` runs the check with the other tests, without network. Like the compatibility check it needs the built working tree and a base, and it records nothing. It checks that a name is written, not that the card explains it well: review covers that.
+Before tagging, run `node tools/check-agent-names.mjs --release vX.Y.Z` with the actual version. The comparison uses the highest lower stable engine tag reachable from the checkout. With public changes, update the version in `llms.txt` and the `changes` card for that major and minor. Include the exact version in its triggers and new body text, and direct readers to the relevant topic ids. For example, searching for `7.3.2` finds `changed-in-7-3`. The tag workflow runs the same check before packing. Review checks that every mechanism is declared, the topics match the behaviour and the examples work.
 
 ## Release review
 
