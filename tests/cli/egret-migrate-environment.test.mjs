@@ -75,8 +75,8 @@ test('capabilities use the active backend and device, including iPad desktop use
 });
 
 test('legacy hosts report the target version, including an explicitly selected older browser or player', () => {
-  assert.equal(browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.3.1');
-  assert.equal(androidEnvironment().engineVersion, '7.3.1');
+  assert.equal(browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.3.2');
+  assert.equal(androidEnvironment().engineVersion, '7.3.2');
   assert.equal(browserEnvironment({}, 'webgl2', 'contain', '7.2.3').engineVersion, '7.2.3');
   assert.equal(androidEnvironment(undefined, '7.1.0-beta.1').engineVersion, '7.1.0-beta.1');
 });

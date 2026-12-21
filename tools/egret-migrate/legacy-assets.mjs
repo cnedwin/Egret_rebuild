@@ -10,7 +10,7 @@ import { planLegacyResourceManifestConversion } from '../../packages/project/dis
 import { logicalPath } from '../lib/file-identity.mjs';
 
 // Rebuilding a pinned project must use the capabilities of its original Web texture loader.
-const caBXLoaders = ['7.2.6', '7.2.7', '7.3.0', '7.3.1'];
+const caBXLoaders = ['7.2.6', '7.2.7', '7.3.0', '7.3.1', '7.3.2'];
 
 // The classic player interpolates one texel across the trim edge. Prove this safe on
 // the normalized PNG at conversion time, without copying a texture in the browser.
@@ -236,13 +236,16 @@ const colorMetadata = new Set(['sRGB', 'gAMA', 'cHRM', 'iCCP']);
 
 // A file may be both an image and raw data. Resolve each manifest's local indices before
 // combining declarations by the complete source path, regardless of discovery order.
-export function collectAssetUses(plan, uses = new Map(), manifest) {
+export function collectAssetUses(plan, uses = new Map(), manifest, sheets = []) {
+  const sheetPages = new Set(sheets.map(sheet => sheet.page));
   for (const file of plan.files) {
     if (!uses.has(file.sourcePath)) uses.set(file.sourcePath, { file, manifest, imageFile: false, binaryFile: false });
   }
   for (const item of plan.resources) {
     const use = uses.get(plan.files[item.fileIndex].sourcePath);
     if (item.type === 'image') use.imageFile = true;
+    else use.nonImageFile = true;
+    if (sheetPages.has(item.name)) use.sheetPage = true;
     if (item.type === 'bin') use.binaryFile = true;
   }
   return uses;
@@ -488,6 +491,7 @@ export function discoverExtraResourceItems(owner, resourceRoot, extraDirs, exist
     ['.jpg', 'image'],
     ['.jpeg', 'image'],
     ['.webp', 'image'],
+    ['.ktx2', 'image'],
     ['.json', 'json'],
     ['.xml', 'xml'],
     ['.txt', 'text'],

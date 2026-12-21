@@ -277,7 +277,7 @@ test('compatibility query separates version eligibility, conditional bindings an
   ]) {
     const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
     assert.equal(report.source.family, family);
-    assert.equal(report.target, '7.3.1');
+    assert.equal(report.target, '7.3.2');
     assert.equal(report.entries.length, 1);
     assert.equal(report.entries[0].status, 'binding');
   }
@@ -746,6 +746,88 @@ function oldProject(t) {
   return { folder, write };
 }
 
+test('standalone KTX2 RES pages preserve UASTC bytes and bind the checked Web transcoder', async t => {
+  const { folder, write } = oldProject(t);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-ktx2-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { encodeKtx2Page } = await import('../../tools/content/ktx2.mjs');
+  const { bytes } = await encodeKtx2Page({ width: 5, height: 3, pixels: new Uint8Array(5 * 3 * 4).fill(128) });
+  const asset = 'resource/card.ktx2';
+  const image = { name: 'card', type: 'image', url: 'card.ktx2?v=3' };
+  const manifest = (...resources) => write('resource/default.res.json', { groups: [], resources });
+  const issues = () => runGapReport({ source: folder }).issues.assets;
+  const engine = path.join(folder, 'engine.mjs');
+  const out = path.join(dir, 'converted');
+  const esbuild = { transform: async code => ({ code }) };
+  const convert = (engineVersion = '7.3.2') => convertProject({ source: folder, out, engine, engineVersion, esbuild });
+  const read = key => fs.readFileSync(path.join(out, 'web', key));
+  const markers = '/* createBrowserGame KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */';
+  write('engine.mjs', markers);
+  manifest(image);
+  fs.writeFileSync(path.join(folder, asset), bytes.subarray(0, 100));
+  assert.match(issues()[0].suggestedAction, /PNG/);
+  await assert.rejects(convert(), { code: 'MIGRATE_RES_UNSUPPORTED' });
+  fs.writeFileSync(path.join(folder, asset), bytes);
+  const jsonAlias = { name: 'config', type: 'json', url: 'card.ktx2' };
+  for (const rows of [[jsonAlias], [image, jsonAlias]]) {
+    manifest(...rows);
+    assert.match(issues()[0].message, /dedicated RES image/);
+    await assert.rejects(convert(), { code: 'MIGRATE_RES_UNSUPPORTED' });
+  }
+  manifest(image);
+  assert.deepEqual(issues(), []);
+  for (const version of ['7.3.1', '7.3.2-beta.1'])
+    await assert.rejects(convert(version), { code: 'MIGRATE_RES_UNSUPPORTED' });
+  write('engine.mjs', 'export {};');
+  await assert.rejects(convert(), { code: 'MIGRATE_ENGINE_FEATURES' });
+  assert.ok(!fs.existsSync(out));
+  write('engine.mjs', markers);
+  const report = await convert();
+  assert.deepEqual(report.engineReview.required, ['ktx2']);
+  assert.equal(report.engineReview.features.ktx2, true);
+  assert.deepEqual(read(asset), Buffer.from(bytes));
+  const sha = data => createHash('sha256').update(data).digest('hex');
+  assert.deepEqual(report.ktx2.images, [{ path: asset, width: 5, height: 3, hasAlpha: true, sha256: sha(bytes) }]);
+  assert.ok(JSON.parse(read('project.json')).files.some(f => f.path === asset && f.mediaType === 'image/ktx2'));
+  assert.equal(report.ktx2.files.length, 4);
+  for (const file of report.ktx2.files) {
+    assert.ok(report.browserFiles.includes(file.path));
+    assert.equal(sha(read(file.path)), file.sha256);
+  }
+  assert.match(read('game.mjs').toString(), /basis_transcoder\.wasm/);
+  const { rebuildProject } = await import('../../tools/egret-migrate/rebuild.mjs');
+  const rebuilt = await rebuildProject({ source: out, out: path.join(dir, 'rebuilt'), esbuild });
+  assert.deepEqual(rebuilt.ktx2, report.ktx2);
+  assert.deepEqual(rebuilt.target, report.target);
+  const verify = () => runCli(['verify', '--converted', out, '--scenario', engine, '--out', path.join(dir, 'verify')]);
+  for (const key of [asset, 'basis/basis_transcoder.js', 'basis/basis_transcoder.wasm']) {
+    const original = read(key);
+    const file = path.join(out, 'web', key);
+    fs.appendFileSync(file, 'changed');
+    await assert.rejects(verify(), { code: 'MIGRATE_VERIFY_KTX2' });
+    fs.writeFileSync(file, original);
+  }
+
+  manifest(image, { name: 'sheet', type: 'sheet', url: 'card.json' });
+  write('resource/card.json', { file: 'card.ktx2', frames: { face: { x: 0, y: 0, w: 1, h: 1 } } });
+  assert.match(issues()[0].message, /sheet/i);
+  await assert.rejects(
+    convertProject({ source: folder, out: path.join(dir, 'sheet'), engine, engineVersion: '7.3.2', esbuild }),
+    { code: 'MIGRATE_RES_UNSUPPORTED' }
+  );
+  const alias = { name: 'data', type: 'bin', url: 'card.dat' };
+  fs.writeFileSync(path.join(folder, 'resource/card.dat'), bytes);
+  manifest(alias, { ...image, url: 'card.dat' });
+  assert.match(issues()[0].suggestedAction, /\.ktx2/);
+  manifest(alias);
+  assert.deepEqual(issues(), []);
+  const binary = path.join(dir, 'binary');
+  const kept = await convertProject({ source: folder, out: binary, engine, engineVersion: '7.3.1', esbuild });
+  assert.equal(kept.ktx2, undefined);
+  assert.ok(!fs.existsSync(path.join(binary, 'web/basis')));
+  assert.deepEqual(fs.readFileSync(path.join(binary, 'web/resource/card.dat')), Buffer.from(bytes));
+});
+
 function taggedCard(count) {
   const src = PNG.sync.write({ width: 1, height: 1, data: Buffer.from([23, 45, 67, 255]) });
   const credential = Buffer.alloc(13);
@@ -756,7 +838,7 @@ function taggedCard(count) {
   return Buffer.concat([src.subarray(0, 33), ...Array(count).fill(credential), src.subarray(33)]);
 }
 
-test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit 7.3.1 upgrade', async t => {
+test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit 7.3.2 upgrade', async t => {
   const { folder, write } = oldProject(t);
   const key = 'resource/card.png';
   const bytes = taggedCard(1);
@@ -782,12 +864,12 @@ test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit
   const rebuilt = await rebuildProject({ source: out, out: copy, esbuild });
   assert.deepEqual(rebuilt.target, report.target);
   const { upgradeConvertedProject } = await import('../../tools/egret-migrate/upgrade.mjs');
-  write('engine.mjs', '/*! Egret engine 7.3.1 */\nexport {};');
+  write('engine.mjs', '/*! Egret engine 7.3.2 */\nexport {};');
   const next = path.join(dir, 'upgraded');
   const upgraded = await upgradeConvertedProject({ source: copy, out: next, engine, esbuild });
   assert.deepEqual(upgraded.previousTarget, report.target);
-  assert.equal(upgraded.target.version, '7.3.1');
-  assert.equal(upgraded.receipt.source.toolVersion, '1.3.1');
+  assert.equal(upgraded.target.version, '7.3.2');
+  assert.equal(upgraded.receipt.source.toolVersion, '1.4.0');
   assert.equal(upgraded.projectId, report.projectId);
   assert.equal(upgraded.resourceTransforms, undefined);
   for (const root of [folder, ...[out, copy, next].flatMap(dir => [dir, path.join(dir, 'web')])])
@@ -800,7 +882,7 @@ test('RES image declarations check PNG content across filenames and leave binary
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   write('engine.mjs', 'export {};');
   let id = 0;
-  const convert = (engineVersion = '7.3.1') =>
+  const convert = (engineVersion = '7.3.2') =>
     convertProject({
       source: folder,
       out: path.join(dir, String(++id)),
@@ -829,12 +911,12 @@ test('RES image declarations check PNG content across filenames and leave binary
       issues().map(item => item.assetPath),
       ['resource/' + url]
     );
-    await rejected(url, '7.3.1');
+    await rejected(url, '7.3.2');
   }
   const bin = { name: 'data', type: 'bin', url: 'card.dat' };
   manifest(bin, image('card.dat'));
   assert.equal(issues().length, 1);
-  await rejected('card.dat', '7.3.1');
+  await rejected('card.dat', '7.3.2');
   manifest(bin);
   assert.deepEqual(issues(), []);
   await convert('7.2.5');
@@ -893,7 +975,7 @@ test('RES refuses PNG re-encoding through a shared bin alias in either order and
       out,
       mergeManifests,
       engine: path.join(folder, 'engine.mjs'),
-      engineVersion: '7.3.1',
+      engineVersion: '7.3.2',
       esbuild: { transform: async code => ({ code }) }
     });
   put('card.dat', original);
