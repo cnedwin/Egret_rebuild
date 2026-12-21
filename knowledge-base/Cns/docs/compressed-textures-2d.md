@@ -16,6 +16,7 @@
 import { play } from '@egret/engine/play';
 
 await play({
+  width: 960, height: 540,
   ktx2: {
     transcoderUrl: new URL('vendor/basis/basis_transcoder.js', import.meta.url).href,
     wasmUrl: new URL('vendor/basis/basis_transcoder.wasm', import.meta.url).href

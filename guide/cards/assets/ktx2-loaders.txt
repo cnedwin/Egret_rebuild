@@ -2,12 +2,14 @@
 id: ktx2-loaders
 title: Give KTX2 pictures to the kit and to manifest loaders
 applies: [web]
-triggers: ["KTX2 manifest", "KTX2 kit", "Ktx2TextureOptions2D", "ManifestContentLoaderOptions", "compressedPageFormats", "CONTENT_KTX2_TRANSCODER_REQUIRED", "KTX2_TRANSCODER_REQUIRED", "清单加载 KTX2", "资源清单 KTX2"]
+triggers: ["KTX2 manifest", "KTX2 清单", "ManifestContentLoader.getStatus", "KTX2 kit", "Ktx2TextureOptions2D", "ManifestContentLoaderOptions", "compressedPageFormats", "CONTENT_KTX2_TRANSCODER_REQUIRED", "KTX2_TRANSCODER_REQUIRED", "清单加载 KTX2", "资源清单 KTX2"]
 local: []
+baseline: 7.3.2
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 38, commit: 007200009493eed630cbeebd5ed94f88f7c28bc9, pin: 007200009493eed630cbeebd5ed94f88f7c28bc9 }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 40, commit: 007200009493eed630cbeebd5ed94f88f7c28bc9, pin: 007200009493eed630cbeebd5ed94f88f7c28bc9 }
-engine: 007200009493eed630cbeebd5ed94f88f7c28bc9
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 38, commit: d100bd479c42240f87ead3571440dc48e1c44ee0, pin: d100bd479c42240f87ead3571440dc48e1c44ee0 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 40, commit: d100bd479c42240f87ead3571440dc48e1c44ee0, pin: d100bd479c42240f87ead3571440dc48e1c44ee0 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/compressed-textures-2d.md, line: 42, commit: d100bd479c42240f87ead3571440dc48e1c44ee0, pin: d100bd479c42240f87ead3571440dc48e1c44ee0 }
+engine: d100bd479c42240f87ead3571440dc48e1c44ee0
 ---
 
 # Give KTX2 pictures to the kit and to manifest loaders
@@ -32,6 +34,8 @@ transcoder.close();
 
 `CONTENT_KTX2_TRANSCODER_REQUIRED`: the manifest has KTX2 pictures and the loader no `ktx2`; it is refused when made, before any request. `KTX2_TRANSCODER_REQUIRED`: KTX2 bytes reached a decoder without `ktx2`. `KTX2_INVALID`: an option of another shape, or a file the content build did not make.
 
+In 7.3.2 the built-in loader counts KTX2 jobs even when there are none. Older loaders may omit the field. Read `loader.getStatus().ktx2?.current.jobs ?? 0`.
+
 **Replay.** Load a built manifest with one KTX2 picture without `ktx2`, then with `formats: []`, then with `['astc-4x4']`: the first is refused at once, the second gives a texture whose `compressedImageData` is null, the third gives blocks.
 
-不经过 `play` 或 `createBrowserGame` 时，加载器借用转码器，并通过 `Ktx2TextureOptions2D`（`{ transcoder, formats }`）得知 Host 能采样的块格式；`formats` 最好传函数 `() => host.compressedPageFormats ?? []`，每次解码时调用。kit 的 `BrowserImageOptions.ktx2`、`BrowserImageTextureProviderOptions.ktx2` 和资源清单的 `ManifestContentLoaderOptions` 都接受它。清单里有 KTX2 图片却没给 `ktx2`，创建加载器时就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。加载器不会关闭借来的转码器，要在它们之后自己关闭。
+不经过 `play` 或 `createBrowserGame` 时，加载器借用转码器，并通过 `Ktx2TextureOptions2D`（`{ transcoder, formats }`）得知 Host 能采样的块格式；`formats` 最好传函数 `() => host.compressedPageFormats ?? []`，每次解码时调用。kit 的 `BrowserImageOptions.ktx2`、`BrowserImageTextureProviderOptions.ktx2` 和资源清单的 `ManifestContentLoaderOptions` 都接受它。清单里有 KTX2 图片却没给 `ktx2`，创建加载器时就以 `CONTENT_KTX2_TRANSCODER_REQUIRED` 拒绝。旧加载器可以没有 KTX2 计数。加载器不会关闭借来的转码器，要在它们之后自己关闭。
