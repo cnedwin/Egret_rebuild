@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "en": {
+    "title": "RSDK 1.2.0 for Engine 7.3.2 and desktop host 0.1.0",
+    "body": "Android, iOS and HarmonyOS kits include the shared browser bundler and use Engine 7.3.2 sources. Keep RSDK 1.1.1 for projects on Engine 7.3.1, including the default in Wing 1.5.1. The unsigned desktop hosts for Windows x64, Linux x64 and Apple silicon Macs ship separately."
+  },
+  "zh": {
+    "title": "配套引擎 7.3.2 的 RSDK 1.2.0 与桌面宿主 0.1.0",
+    "body": "Android、iOS 和 HarmonyOS 套件包含共用游戏入口的浏览器打包模块，采用引擎 7.3.2 源码。使用引擎 7.3.1 的项目（包括 Wing 1.5.1 默认项目）请继续使用 RSDK 1.1.1。Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面宿主单独发行。"
+  }
+}

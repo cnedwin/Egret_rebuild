@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.pack.outputs.version }}
+      engine: ${{ steps.pack.outputs.engine }}
       commit: ${{ steps.pack.outputs.commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -44,6 +45,13 @@ jobs:
             test "$GITHUB_REF_NAME" = "rsdk-v$version"
             test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
             git merge-base --is-ancestor "$commit" origin/main
+            # Check the engine packaged by RSDK independently of Wing's bundled version.
+            engine=$(python3 -c "import runpy; print(runpy.run_path('runtime-sdk/preview/pack.py')['ENGINE_VERSION'])")
+            [[ "$engine" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            printf 'engine=%s\n' "$engine" >> "$GITHUB_OUTPUT"
+            git diff --exit-code --name-only "refs/tags/v$engine" "$commit" -- \
+              packages/{contracts,runtime,engine,project,spine} pnpm-lock.yaml pnpm-workspace.yaml \
+              package.json tsconfig.json tsconfig.base.json tools/build.mjs tools/generate-project-format.mjs
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
           node --test tests/publication/rsdk-release.test.mjs
@@ -82,6 +90,7 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.pack.outputs.version }}
+      ENGINE: ${{ needs.pack.outputs.engine }}
       SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -99,11 +108,11 @@ jobs:
           (cd "$release" && jq -r '(.kits[],.packages[]) | "\(.sha256)  \(.file)"' rsdk-release.json | sha256sum -c --strict &&
             sha256sum -c SHA256SUMS && echo "$(jq -r .manifestSha256 rsdk-release.json)  rsdk-manifest.json" | sha256sum -c -)
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          **Egret Runtime SDK $VERSION** · independent of the Egret Engine npm version.
+          **Egret Runtime SDK $VERSION** · for [Engine $ENGINE](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$ENGINE). Match the engine selected in your project to the version in the platform kit.
 
           Three source kits and their build tools for Android, iOS and HarmonyOS; download a platform ZIP or the exact npm archives. Kit and package source: \`$SOURCE_COMMIT\`. Toolchains, signing certificates and store deployment are not included. [Build guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/knowledge-base/en/docs/rsdk-developer-preview.md).
 
-          **白鹭 Runtime SDK $VERSION** · 版本独立于白鹭引擎 JavaScript 包。
+          **白鹭 Runtime SDK $VERSION** · 配套[引擎 $ENGINE](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$ENGINE)。请核对项目选用的引擎版本与平台套件一致。
 
           Android、iOS 与 HarmonyOS 三套原生源码构建包及构建工具，提供准确源码与 SHA-256 清单，不包含专有工具链、签名密钥或上架授权。[中文构建说明](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/knowledge-base/Cns/docs/rsdk-developer-preview.md)。
           EOF
@@ -208,7 +217,21 @@ jobs:
           for platform in android ios harmonyos; do node node_modules/.bin/egret-rsdk verify "$platform"; done
           node node_modules/.bin/egret-rsdk extract ios extracted
           node extracted/runtime-sdk/preview/verify.mjs
+          # An exact installation can succeed even when the default tag points to an older kit.
+          fresh=$(mktemp -d)
+          cd "$fresh"
+          printf '%s\n' '{"name":"rsdk-default-consumer","private":true}' > package.json
+          for attempt in {1..8}; do
+            if [[ "$(npm view @cnedwin/egret-rsdk dist-tags.latest --registry="$REGISTRY" --prefer-online --fetch-retries=0)" == "$VERSION" &&
+                  "$(npm view @cnedwin/egret-rsdk-build-tools dist-tags.latest --registry="$REGISTRY" --prefer-online --fetch-retries=0)" == "$VERSION" ]]; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 4
+          done
+          npm install --registry="$REGISTRY" --cache="$fresh/cache" --save-exact --ignore-scripts --no-audit --no-fund @cnedwin/egret-rsdk @cnedwin/egret-rsdk-build-tools
           for package in egret-rsdk egret-rsdk-build-tools; do
+            cmp "$consumer/node_modules/@cnedwin/$package/rsdk-manifest.json" "node_modules/@cnedwin/$package/rsdk-manifest.json"
+            jq -e --arg name "node_modules/@cnedwin/$package" --slurpfile exact "$consumer/package-lock.json" \
+              '.packages[$name] as $p | $exact[0].packages[$name] as $q | $p.version==$q.version and $p.integrity==$q.integrity and $p.integrity!=null' package-lock.json
             for attempt in {1..8}; do
               if gh api "users/cnedwin/packages/npm/$package" > metadata.json && jq -e --arg r "$GITHUB_REPOSITORY" '.repository.full_name==$r' metadata.json; then break; fi
               if [[ "$attempt" == 8 ]]; then exit 1; fi

@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -118,7 +118,7 @@ class PreviewKitTest(unittest.TestCase):
                     for file in ("game.mjs", "main.mjs", "project.json", "index.html"):
                         self.assertIn("runtime-sdk/examples/additive-particles/" + file, members)
                         self.assertIn("runtime-sdk/examples/alpha-mask-ui/" + file, members)
-                    for file in ("prepare-browser.mjs", "browser.mjs", "browser-host.mjs", "browser-assets.mjs"):
+                    for file in ("prepare-browser.mjs", "browser-bundle.mjs", "browser.mjs", "browser-host.mjs", "browser-assets.mjs"):
                         self.assertIn("runtime-sdk/examples/shared-game/" + file, members)
                     for file in ("DecodeTexture.java", "decode-game-texture.mjs"):
                         self.assertIn("runtime-sdk/examples/snowtemple/" + file, members)
@@ -133,7 +133,9 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/lantern-shadows/portable.mjs", members)
                     self.assertIn("runtime-sdk/examples/shanhai/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/shanhai/materials.mjs", members)
+                    self.assertIn("packages/engine/web/ktx2.ts", members)
                     self.assertNotIn("Wing/vendor/studio-engine.json", members)
+                    self.assertFalse(any(name.startswith("runtime-sdk/desktop/") for name in members))
                     self.assertIn("runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs", members)
                     self.assertIn("runtime-sdk/examples/snowtemple/check-full-project.mjs", members)
                     self.assertFalse(any(name.endswith(".egret-model") for name in members))
@@ -169,8 +171,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                studio = ENTRY.parents[2] / "Wing/vendor/studio-engine.json"
-                self.assertEqual(manifest["engineVersion"], json.loads(studio.read_bytes())["version"])
+                self.assertEqual(manifest["engineVersion"], "7.3.2")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 for language in ("en", "Cns"):
@@ -186,7 +187,8 @@ class PreviewKitTest(unittest.TestCase):
                 subprocess.run(verify, cwd=kit, check=True)
                 # A valid digest cannot detect a missing import in the producer's inventory.
                 subprocess.run(["node", "--input-type=module", "--eval",
-                                "await import('./runtime-sdk/examples/shanhai/prepare.mjs')"], cwd=kit, check=True)
+                                "await import('./runtime-sdk/examples/shanhai/prepare.mjs');"
+                                "await import('./runtime-sdk/examples/shared-game/browser-bundle.mjs')"], cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
                 for field in ("sourceCommit", "engineVersion"):

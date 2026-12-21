@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/wing-mobile-builds.md)
 
-This guide covers [Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1). For the bundled Engine 7.3.1, install the [RSDK 1.1.1 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for your platform. Existing projects keep their pinned engine. Check `engineVersion` in `kit.json` against that selection before building.
+This guide covers [Wing 1.5.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.5.1). For the bundled Engine 7.3.1, install the [RSDK 1.1.1 kit](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for your platform. Existing projects keep their pinned engine. Check `engineVersion` in `kit.json` against that selection before building. If you select Engine 7.3.2, use [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0). When several kits are installed, set `EGRET_RSDK_ROOT` to the extracted 1.2.0 platform directory containing `kit.json` so it takes precedence over an older checkout.
 
 Use **发布与测试 → 移动应用** with a saved game you trust. **原生发行** is the default in the panel and CLI. Wing bundles the selected entry, modules, layout, assets, tuning and tables into a portable RSDK game. iOS uses JavaScriptCore and Metal, Android uses V8 and OpenGL ES, and HarmonyOS uses JSVM and OpenGL ES. A failed native build stops with an error. It never switches to a web view automatically.
 
@@ -49,7 +49,7 @@ To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. U
 
 ## PC packages (prototype)
 
-**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; the published RSDK kits do not include the desktop host yet. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, as a build that Steam's steamcmd uploads, and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
+**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) is a separate download from the mobile kits. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, as a build that Steam's steamcmd uploads, and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
 
 ```sh
 egret-wing mobile doctor pc --format folder

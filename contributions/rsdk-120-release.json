@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-120-release.json",
+      "originRole": "First-party bilingual release notes for the RSDK 1.2.0 kits and desktop host 0.1.0. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
