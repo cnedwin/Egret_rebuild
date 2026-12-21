@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // The PC build: the portable project Wing writes for native targets, bundled
 // for the Rust desktop host of the matching RSDK and packaged with it into a
-// folder that players run. Only the desktop session and the CLI start it, on
-// a frozen copy of the project; it runs fixed local tools (Node, Cargo) and no
-// text from the project as a command.
+// folder that players run. The host is the prebuilt one a release names for
+// the kit's host sources (pc-host.mjs), or else built with Cargo. Only the
+// desktop session and the CLI start it, on a frozen copy of the project; it
+// runs fixed local tools (Node, Cargo) and no text from the project as a
+// command.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { prebuiltHost, prebuiltPossible } from './pc-host.mjs';
 import { iconFile, readRelease } from './release-kit.mjs';
 import { bundler } from './rsdk-build.mjs';
 import { installedKit, releaseProject } from './rsdk-project.mjs';
@@ -60,7 +63,8 @@ export function pcDoctor(format, env = process.env) {
   if (env.EGRET_DESKTOP_HOST) {
     host = 'prebuilt';
     if (!isFile(env.EGRET_DESKTOP_HOST)) missing.push('EGRET_DESKTOP_HOST 须为已构建的 egret-desktop 程序的绝对路径。');
-  } else if (!rustTool(env, 'cargo') || !rustTool(env, 'rustc'))
+  } else if (prebuiltPossible(rsdkRoot, env, wingHome(env))) host = 'release';
+  else if (!rustTool(env, 'cargo') || !rustTool(env, 'rustc'))
     missing.push(
       '构建 PC 宿主需要 Rust 1.100.0 的 cargo 和 rustc，请加入 PATH；也可用 EGRET_DESKTOP_HOST 指定已构建的宿主。'
     );
@@ -195,9 +199,25 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
       { cwd: kit, env: node, timeout: STEP_MS, signal, label: '准备 PC 场景' }
     );
     let host = env.EGRET_DESKTOP_HOST;
+    let hostSource = host ? 'prebuilt' : 'cargo';
+    let hostRelease;
+    let hostReleaseSkipped;
     if (!host) {
       onStage?.('host');
+      const found = await prebuiltHost({ kit, env, home: wingHome(env), signal });
+      if (found.host) {
+        host = found.host;
+        hostSource = 'release';
+        const { version, target, tag, source, commit } = found.record;
+        hostRelease = { version, target, tag, source, commit };
+      } else hostReleaseSkipped = found.reason;
+    }
+    if (!host) {
       const cargo = rustTool(env, 'cargo');
+      if (!cargo)
+        throw new Error(
+          `没有可用的预构建宿主（${hostReleaseSkipped}），本机也没有 cargo。请联网后重试，或安装 Rust 1.100.0。`
+        );
       const target =
         env.CARGO_TARGET_DIR && path.isAbsolute(env.CARGO_TARGET_DIR)
           ? env.CARGO_TARGET_DIR
@@ -216,7 +236,7 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
     // from the packages Cargo just compiled.
     onStage?.('package');
     let notices = path.join(path.dirname(host), NOTICES_NAME);
-    if (!env.EGRET_DESKTOP_HOST || !isFile(notices)) {
+    if (hostSource === 'cargo' || !isFile(notices)) {
       notices = path.join(temp, NOTICES_NAME);
       const cargo = rustTool(env, 'cargo');
       try {
@@ -266,7 +286,9 @@ async function buildFrozen(options, evidence, { format = 'folder', out, env = pr
         file: name,
         platform: record.platform,
         executable: name + '/' + record.executable,
-        hostSource: env.EGRET_DESKTOP_HOST ? 'prebuilt' : 'cargo',
+        hostSource,
+        ...(hostRelease && { hostRelease }),
+        ...(hostReleaseSkipped && { hostReleaseSkipped }),
         package: record,
         ...(iconSkipped && { iconSkipped }),
         signature: 'unsigned'

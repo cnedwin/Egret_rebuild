@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "067c863fad10f52fc1ab63b0635f67f47b44a98a",
+  "scope": "Prebuilt desktop hosts, as added by the commit that adds this record: release.mjs, which names the digest of the host sources and stages and joins built hosts for a release, the desktop-host-release workflow, and Wing's pc-host.mjs, which downloads, checks and keeps the host a release names for a PC build.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "executableBytes": 75210256,
+    "executableSha256": "5d8f2beb477b22a2091e6dc76b03e6d40f4940f77e205eaaab0b89d4a770152f",
+    "hostSources": "unchanged since 00e33d2f722492984206fa0701f1b7b794b58580, from whose sources the executable was built",
+    "dependencies": "none added; release.mjs and pc-host.mjs use Node's own modules only"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "tools": [
+      "shasum of the system"
+    ]
+  },
+  "change": [
+    "release.mjs source gives the host version from its Cargo.toml and a digest of the Cargo files, sources and headers of runtime-sdk/desktop/host and runtime-sdk/native, by path and SHA-256.",
+    "release.mjs stage puts a built host and its notices under the names of the release with a record of the target, and refuses a host of another system or processor and notices that are not complete; release.mjs merge joins the targets into desktop-host.json and SHA256SUMS and refuses another version or other sources.",
+    "desktop-host-release.yml builds the hosts for windows-x64, linux-x64 on Ubuntu 22.04 and macos-arm64, and for a desktop-host-v tag that names the host version publishes them as a prerelease that is not marked latest, then checks every asset against its digest. Pull requests that change it build without publishing.",
+    "A Wing PC build given no host takes the host of its system from the release of the kit's host version only when the release's source digest is the kit's, checks the manifest and every file against SHA-256, keeps it under <Wing home>/desktop-hosts/<version>/<target>/ and reuses it; otherwise it builds with Cargo and writes the reason in hostReleaseSkipped. The doctor needs Cargo only when no prebuilt host can be had."
+  ],
+  "localRelease": {
+    "version": "0.1.0",
+    "target": "macos-arm64",
+    "sourceDigest": "13c308b7f5e87a9e66f65d956f1252b406c3b220124a442e3fc71cc175f6031b",
+    "sourceFiles": 107,
+    "files": [
+      {
+        "name": "egret-desktop-macos-arm64",
+        "bytes": 75210256,
+        "sha256": "5d8f2beb477b22a2091e6dc76b03e6d40f4940f77e205eaaab0b89d4a770152f"
+      },
+      {
+        "name": "egret-desktop-third-party-macos-arm64.txt",
+        "bytes": 786572,
+        "sha256": "6d316045c987804894f163658b446ec37d40f5659e0dad4ee0a272c6b2ab152e",
+        "status": "complete"
+      }
+    ],
+    "sha256sums": "shasum -a 256 -c SHA256SUMS: desktop-host.json, the host and the notices OK",
+    "served": "From 127.0.0.1, listing the release of desktop-host-v0.1.0 and its assets with SHA-256 digests as the GitHub API lists them."
+  },
+  "wingBuilds": {
+    "command": "egret-wing mobile build pc Wing/games/tidelight --format folder --out <new folder>, twice",
+    "environment": "A cleared environment: HOME, TMPDIR and EGRET_WING_HOME in new temporary folders, PATH /usr/bin:/bin with no Cargo or rustc, EGRET_WING_ENGINE_RELEASES and EGRET_WING_NPM_REGISTRY at 127.0.0.1, and no EGRET_DESKTOP_HOST.",
+    "requests": [
+      "GET /releases/tags/desktop-host-v0.1.0",
+      "GET /download/desktop-host.json",
+      "GET /download/egret-desktop-macos-arm64",
+      "GET /download/egret-desktop-third-party-macos-arm64.txt"
+    ],
+    "first": "Exit 0 after the four requests above; hostSource release, with hostRelease naming version 0.1.0, macos-arm64, the tag, the source digest above and the commit of the staging.",
+    "second": "Exit 0 with no further request; hostSource release, from the kept host.",
+    "kept": "egret-desktop with mode 755, egret-desktop-third-party.txt and host.json under desktop-hosts/0.1.0/macos-arm64, and no unfinished work folder.",
+    "package": "The host and the executable as packaged both had SHA-256 5d8f2beb477b22a2091e6dc76b03e6d40f4940f77e205eaaab0b89d4a770152f, and the notices were complete.",
+    "run": "The packaged game ran 60 offscreen frames on Metal and exited with status 0."
+  },
+  "tests": {
+    "release": "node --test runtime-sdk/desktop/release.test.mjs: 5 passed, for the source digest, targets and names, staging, joining and what Wing takes from a manifest.",
+    "wing": "node --test tests/pc-host.test.mjs tests/pc-build.test.mjs tests/durable-writes.test.mjs in Wing, in a temporary home with no browser and esbuild present: 11 passed, five of them new, one a PC build from a local release without Cargo."
+  },
+  "unverified": [
+    "A published release: no desktop-host-v tag has been pushed, and the publish job has not run.",
+    "The build job on hosted runners, the first macOS build in CI among them; it runs for the pull request that adds it.",
+    "That checkouts on Windows, Linux and macOS give the source digest the development Mac gives.",
+    "Downloads from github.com, its redirects and its asset digests; only the local server was used.",
+    "Wing on Windows and Linux taking a released host, and hosts for x64 Macs and for Windows and Linux on ARM."
+  ]
+}

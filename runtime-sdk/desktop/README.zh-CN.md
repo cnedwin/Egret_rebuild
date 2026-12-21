@@ -119,7 +119,7 @@ Wing 在桌面工作台的发布弹窗（PC 版，本机构建）和命令行里
 egret-wing mobile build pc <游戏目录> --format folder --out <新文件夹>
 ```
 
-Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然后用上架信息里的应用标识和名称准备场景，用配套 RSDK 里的源码通过 Cargo 构建宿主，构建目录是 `<Wing 目录>/cache/desktop-host` 或 `CARGO_TARGET_DIR`。最后汇总许可声明，以上架信息的英文名打包。`EGRET_DESKTOP_HOST` 可指定已构建的宿主，其许可声明以 `egret-desktop-third-party.txt` 放在它旁边；`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 指定 Windows 组件。第一次 Cargo 构建要下载依赖包和 V8 静态库，需要几分钟。游戏手绘的图标若是打包能接受的 PNG，就成为包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝，因为 Wing 的原生启动还没有 EGS 传输。
+Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然后用上架信息里的应用标识和名称准备场景，取用与套件源码相符的预构建宿主（见[预构建宿主](#预构建宿主)），没有时用配套 RSDK 里的源码通过 Cargo 构建宿主，构建目录是 `<Wing 目录>/cache/desktop-host` 或 `CARGO_TARGET_DIR`。最后为本机构建的宿主汇总许可声明，以上架信息的英文名打包。`EGRET_DESKTOP_HOST` 可指定已构建的宿主，其许可声明以 `egret-desktop-third-party.txt` 放在它旁边；`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 指定 Windows 组件。第一次 Cargo 构建要下载依赖包和 V8 静态库，需要几分钟。游戏手绘的图标若是打包能接受的 PNG，就成为包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝，因为 Wing 的原生启动还没有 EGS 传输。
 
 在开发用 Mac 上，Wing 把 `kitewake` 和 `tidelight` 打成了应用包。打包后的 `kitewake` 与直接给宿主场景时画出同一帧；它第一次启动的首帧用了 1.3 秒，之后是 0.33 秒，这是 Metal 在为新的可执行文件建缓存。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在 Windows 和 Linux 上通过 Wing 打包 `tidelight`，并运行包里的可执行文件。见[记录](../../verification/devices/desktop-host-package-macos-20261221.json)。
 
@@ -144,6 +144,19 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 - `--upload --login <账号>` 在暂存后运行 steamcmd。密码和 Steam Guard 验证码由 steamcmd 在终端里询问，脚本从不接收密码；建议用只有“编辑应用元数据”和“发布应用更改”权限的构建账号。steamcmd 把构建错误写进 `output/` 里的日志，不显示在控制台上。macOS 和 Linux 的 depot 要在 macOS 或 Linux 上暂存和上传，因为在 Windows 上复制会丢失可执行权限。
 
 2026-12-21 在开发用 Mac 上，用占位 ID 暂存了 Wing 为 `tidelight` 写出的文件夹：119 个文件、84.1 MB，跳过了 `.DS_Store`，保留了可执行权限，复制出的游戏在 Metal 上离屏运行了 60 帧。它的可执行文件只有链接器加的临时签名（ad hoc），所以应用包记为未签名。CI 在 Windows 和 Linux 上暂存它打出的包，并打印导入的库和 glibc 版本。目前还没有 App ID，steamcmd 也还没有运行过。记录见 [`desktop-host-steam-build-macos-20261221.json`](../../verification/devices/desktop-host-steam-build-macos-20261221.json)。
+
+## 预构建宿主
+
+玩家的包需要为其系统构建的宿主，而构建宿主需要 Rust，第一次还要几分钟。[`desktop-host-release.yml`](../../.github/workflows/desktop-host-release.yml) 为 Windows x64、Linux x64 和 Apple 芯片的 macOS 构建宿主。遇到标签 `desktop-host-v<版本>`（版本即宿主 `Cargo.toml` 里的版本）时，它把这些宿主发布到该标签的 GitHub 发布页：
+
+- `egret-desktop-<目标>`（Windows 上带 `.exe`）和 `egret-desktop-third-party-<目标>.txt`，即宿主和它完整的许可声明；
+- `desktop-host.json`，写明版本、提交、构建宿主所用源码的摘要以及每个文件的大小和 SHA-256；还有 `SHA256SUMS`。
+
+`release.mjs source` 打印版本和源码摘要，摘要按路径和 SHA-256 计算 `runtime-sdk/desktop/host` 与 `runtime-sdk/native` 的 Cargo 文件、源码和头文件。`release.mjs stage` 把构建好的宿主和许可声明按发布时的文件名放好，系统或处理器不符的宿主以及不完整的许可声明会被拒绝。`release.mjs merge` 把各目标合成 `desktop-host.json` 和 `SHA256SUMS`，版本不同或源码不同的目标会被拒绝。修改这个工作流的拉取请求只构建宿主、不发布；桌面 Runtime SDK 工作流也用同样的方式暂存它构建的宿主。Linux 宿主在托管运行器里最旧的 Ubuntu 22.04 上构建，这样对玩家系统 glibc 的要求最低。
+
+没有指定宿主时，Wing 的 PC 构建会从套件宿主版本对应的发布页取本系统的宿主，但只在发布记录里的源码摘要与套件自己的源码一致时才取，这样宿主永远不会去运行由其他源码准备的场景。Wing 按 `desktop-host.json` 记录的、以及 GitHub 给出的 SHA-256 逐个核对文件，并把宿主保存在 `<Wing 目录>/desktop-hosts/<版本>/<目标>/`，之后同一版本套件上的构建不联网也能找到它；各版本并存。离线（`EGRET_WING_ENGINE_OFFLINE=1`）、没有对应的发布，或套件早于预构建宿主时，Wing 照旧用 Cargo 构建宿主，`wing-build.json` 的 `hostReleaseSkipped` 写明原因。用了发布宿主的构建，在 `hostRelease` 里记录其版本、目标、标签、源码摘要和提交。`EGRET_WING_ENGINE_RELEASES` 可指定其他发布地址，与引擎相同。
+
+2026-12-21 在开发用 Mac 上，把本分支的宿主作为 0.1.0 版暂存并合成发布文件，在 127.0.0.1 上按 GitHub 接口列出发布的格式提供。Wing 在 PATH 里没有 Cargo、使用全新 Wing 目录的情况下，第一次发出 4 个请求、用下载的宿主打包了 `tidelight`，第二次用已保存的宿主打包，没有发出请求；打出的游戏在 Metal 上离屏运行了 60 帧。目前还没有真正发布过。记录见 [`desktop-host-release-macos-20261221.json`](../../verification/devices/desktop-host-release-macos-20261221.json)。
 
 ## PC 后期链
 
@@ -428,4 +441,5 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
 - 代码签名与公证、在一个系统上为另一个系统打包、用 steamcmd 真正上传（需要 Steamworks 给的 App ID），以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- 预构建宿主的正式发布：发布工作流还没有发布过。还没有 Intel 芯片 Mac 以及 ARM 版 Windows 和 Linux 的宿主；Linux 宿主在 Ubuntu 22.04 上构建，而不是在 Steam Runtime 的 SDK 里，所以可能需要 Ubuntu 22.04 的 glibc 2.35。
 - `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

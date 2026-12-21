@@ -2,7 +2,7 @@ name: Desktop Runtime SDK
 on:
   pull_request:
     paths: ['runtime-sdk/desktop/**', 'runtime-sdk/native/**', 'runtime-sdk/project/**', 'runtime-sdk/ios/check-metal-project.mjs',
-      'Wing/server/pc-build.mjs', '.github/workflows/desktop-runtime.yml']
+      'Wing/server/pc-build.mjs', 'Wing/server/pc-host.mjs', '.github/workflows/desktop-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,7 @@ jobs:
             v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
             exe: egret-desktop.exe
             package-backend: dx12
+            target: windows-x64
           - name: Linux Vulkan (lavapipe) and GL (llvmpipe)
             os: ubuntu-24.04
             backends: vulkan,gl
@@ -31,6 +32,7 @@ jobs:
             v8sha256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
             exe: egret-desktop
             package-backend: vulkan
+            target: linux-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -59,8 +61,10 @@ jobs:
           esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
-      - name: Test the gamepads the desktop scene gives Play, what a player's package holds and a Steam build of it
-        run: node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs
+      - name: Test the gamepads the desktop scene gives Play, what a player's package holds, a Steam build of it and a host release
+        run: |
+          node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs \
+            runtime-sdk/desktop/release.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
@@ -78,6 +82,13 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: Stage the built host as a release of prebuilt hosts would
+        # Nothing is published: desktop-host-release.yml does that for a tag.
+        run: |
+          node runtime-sdk/desktop/notices.mjs --offline --out "$RUNNER_TEMP/host-notices.txt"
+          node runtime-sdk/desktop/release.mjs stage --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
+            --notices "$RUNNER_TEMP/host-notices.txt" --target ${{ matrix.target }} --out "$RUNNER_TEMP/host-release" \
+            --commit "$GITHUB_SHA" --rust "$RUSTUP_TOOLCHAIN"
       - name: Test the host's network rules over loopback, its sound, pads and failure messages
         working-directory: runtime-sdk/desktop/host
         run: cargo test --locked --release --bin egret-desktop --target-dir "$RUNNER_TEMP/desktop-target"

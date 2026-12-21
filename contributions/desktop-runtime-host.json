@@ -356,6 +356,30 @@
     {
       "path": "verification/devices/desktop-host-steam-build-macos-20261221.json",
       "originRole": "First-party record of a Wing package of a template staged as a Steam build on the development Mac, with the tests run and what remains unverified; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/release.mjs",
+      "originRole": "First-party module that names the version and the digest of the sources of the desktop host, stages built hosts with their notices for a release and joins them into desktop-host.json and SHA256SUMS; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/release.test.mjs",
+      "originRole": "First-party tests of the source digest of the host, of staged and joined hosts with stand-in executables, and of what Wing takes from a release manifest; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": ".github/workflows/desktop-host-release.yml",
+      "originRole": "First-party workflow that builds the desktop host for Windows x64, Linux x64 and macOS arm64 and publishes the hosts, their notices and manifest on the release of a desktop-host-v tag; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/pc-host.mjs",
+      "originRole": "First-party Wing module that downloads the prebuilt host a release names for the kit sources, checks it against SHA-256 and keeps each version for later PC builds; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/pc-host.test.mjs",
+      "originRole": "First-party Wing tests of prebuilt hosts served from a local release: downloaded, kept, reused, refused when changed or of other sources, and packaged without Cargo; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-release-macos-20261221.json",
+      "originRole": "First-party record of a release of the macOS host staged and served locally and taken by a Wing PC build without Cargo on the development Mac; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
