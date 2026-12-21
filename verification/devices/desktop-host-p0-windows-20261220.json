@@ -1,0 +1,629 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T11:53:56.729Z",
+  "sourceBaseline": "088abf819ee108cc0ee675546d175d8d62af20a8",
+  "scope": "P0 prototype of the native desktop Runtime SDK host on one Windows development machine with a discrete NVIDIA GPU: the shared 2D pixel corpora and negative controls on D3D12, Vulkan and GL, the reference scene and one Wing template headless and in a real window, fixed-step determinism, timing and memory. Not Linux, not other GPU vendors, not software adapters, not a browser comparison, not sound, World3D, networking, Steam or packaging.",
+  "build": {
+    "profile": "release (thin LTO, one codegen unit, panic=abort)",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, Visual Studio 2022 Build Tools",
+    "v8Crate": "158.1.0",
+    "v8": "15.8.62.23",
+    "v8StaticLibrarySha256": "6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745",
+    "wgpu": "31.0.1",
+    "executableBytes": 52592128,
+    "executableSha256": "4c1c8deb70daff9171f6be32f2c9f282fc9aaecd04fcfd191ef3265736e7ea4e",
+    "source": "source baseline plus the shutdown and verify.mjs repairs in the same change as this record"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "cpuCount": 24,
+    "memoryBytes": 68050067456,
+    "os": "Windows 11 10.0.26300",
+    "arch": "x64",
+    "displayScale": 1.5
+  },
+  "pixelCorpora": {
+    "result": "passed on dx12, vulkan and gl",
+    "projectFrames": 22,
+    "projectProbes": 4196,
+    "maskFrames": 4,
+    "maskProbes": 24,
+    "affineClipFrames": 7,
+    "affineClipProbes": 510,
+    "spineTintFrames": 8,
+    "spineTintProbes": 32,
+    "totalProbes": 4762,
+    "skipped": "3 cases that mix World3D",
+    "negativeControls": [
+      {
+        "mutation": "first project probe red +60",
+        "backends": [
+          "dx12",
+          "vulkan",
+          "gl"
+        ],
+        "result": "failed as expected on each",
+        "message": "baseline: (0,0) expected [60, 0, 0] ±0, read RGBA [0, 0, 0, 255]"
+      },
+      {
+        "mutation": "first mask probe green +60",
+        "backends": [
+          "dx12",
+          "vulkan",
+          "gl"
+        ],
+        "result": "failed as expected on each",
+        "message": "effect-mask-basic: (0,0) expected [0, 60, 0] ±2, read RGBA [0, 0, 0, 255]"
+      }
+    ]
+  },
+  "crossBackend": {
+    "vulkan/fixture vs dx12/fixture": {
+      "sameSize": true,
+      "maxChannelDelta": 0,
+      "pixelsOver8": 0
+    },
+    "vulkan/game-fresh vs dx12/game-fresh": {
+      "sameSize": true,
+      "maxChannelDelta": 0,
+      "pixelsOver8": 0
+    },
+    "gl/fixture vs dx12/fixture": {
+      "sameSize": true,
+      "maxChannelDelta": 0,
+      "pixelsOver8": 0
+    },
+    "gl/game-fresh vs dx12/game-fresh": {
+      "sameSize": true,
+      "maxChannelDelta": 0,
+      "pixelsOver8": 0
+    }
+  },
+  "determinism": {
+    "scene": "tidelight",
+    "frames": 240,
+    "fixedStep": true,
+    "taps": [
+      "60:225:633"
+    ],
+    "result": "two runs on each of dx12, vulkan, gl and auto wrote byte-identical screenshots, and all eight were identical to each other",
+    "screenshotSha256": "68e62406e1cfea9aab924986eceadf7a531123a91b08d7f0a8f8adfa5842c481",
+    "autoSelected": "Dx12"
+  },
+  "backends": {
+    "dx12": {
+      "result": "passed",
+      "pixels": "passed",
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "deviceType": "DiscreteGpu",
+      "driver": "32.0.16.2147",
+      "driverInfo": null,
+      "software": false,
+      "referenceScene": {
+        "stage": [
+          320,
+          192
+        ],
+        "readyMs": 694.896,
+        "firstFrameMs": 701.904,
+        "captureMs": {
+          "p50": 0.1084,
+          "p99": 1.101
+        },
+        "encodeMs": {
+          "p50": 0.039,
+          "p99": 0.1617
+        },
+        "gpuWaitMs": {
+          "p50": 0.0648,
+          "p99": 0.2858
+        },
+        "intervalMs": {
+          "p50": 0.3148,
+          "p99": 1.6778
+        },
+        "processResidentBytes": 327303168,
+        "processPeakResidentBytes": 327303168,
+        "processPrivateBytes": 499654656,
+        "v8HeapUsedBytes": 6940856,
+        "v8HeapCommittedBytes": 10063872,
+        "gpuAllocatedBytes": 1048576,
+        "gpuReservedBytes": 268435456,
+        "pageCount": 1,
+        "pageBytes": 1024,
+        "lastFrame": {
+          "draws": 41,
+          "passes": 1,
+          "vertices": 252,
+          "uniformBytes": 11008
+        }
+      },
+      "wingTemplate": {
+        "checks": {
+          "inputChanged": true,
+          "saveWritten": true,
+          "reloadRestored": true
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "freshFixedStep200": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 785.973,
+          "firstFrameMs": 792.504,
+          "captureMs": {
+            "p50": 1.6567,
+            "p99": 4.7407
+          },
+          "encodeMs": {
+            "p50": 0.1314,
+            "p99": 0.2361
+          },
+          "gpuWaitMs": {
+            "p50": 0.1453,
+            "p99": 0.3236
+          },
+          "intervalMs": {
+            "p50": 2.16,
+            "p99": 6.1422
+          },
+          "processResidentBytes": 381079552,
+          "processPeakResidentBytes": 383037440,
+          "processPrivateBytes": 548544512,
+          "v8HeapUsedBytes": 29405328,
+          "v8HeapCommittedBytes": 36724736,
+          "gpuAllocatedBytes": 11075584,
+          "gpuReservedBytes": 268435456,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "pacedHeadless600": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 798.198,
+          "firstFrameMs": 805.548,
+          "captureMs": {
+            "p50": 2.1831,
+            "p99": 4.0578
+          },
+          "encodeMs": {
+            "p50": 0.2368,
+            "p99": 0.3686
+          },
+          "gpuWaitMs": {
+            "p50": 0.3341,
+            "p99": 6.0696
+          },
+          "intervalMs": {
+            "p50": 16.6414,
+            "p99": 17.1605
+          },
+          "processResidentBytes": 390676480,
+          "processPeakResidentBytes": 392630272,
+          "processPrivateBytes": 557617152,
+          "v8HeapUsedBytes": 39025320,
+          "v8HeapCommittedBytes": 46673920,
+          "gpuAllocatedBytes": 11075584,
+          "gpuReservedBytes": 268435456,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "window600": {
+          "stage": [
+            675,
+            1200
+          ],
+          "readyMs": 719.136,
+          "firstFrameMs": 730.685,
+          "captureMs": {
+            "p50": 1.6936,
+            "p99": 3.5219
+          },
+          "encodeMs": {
+            "p50": 0.2124,
+            "p99": 0.3846
+          },
+          "gpuWaitMs": null,
+          "intervalMs": {
+            "p50": 16.6062,
+            "p99": 17.324
+          },
+          "processResidentBytes": 326893568,
+          "processPeakResidentBytes": 331169792,
+          "processPrivateBytes": 488112128,
+          "v8HeapUsedBytes": 26316128,
+          "v8HeapCommittedBytes": 44314624,
+          "gpuAllocatedBytes": 16515072,
+          "gpuReservedBytes": 268435456,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4423,
+            "uniformBytes": 23808
+          }
+        }
+      }
+    },
+    "vulkan": {
+      "result": "passed",
+      "pixels": "passed",
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "deviceType": "DiscreteGpu",
+      "driver": "NVIDIA",
+      "driverInfo": "621.47",
+      "software": false,
+      "referenceScene": {
+        "stage": [
+          320,
+          192
+        ],
+        "readyMs": 243.633,
+        "firstFrameMs": 247.161,
+        "captureMs": {
+          "p50": 0.0875,
+          "p99": 0.8914
+        },
+        "encodeMs": {
+          "p50": 0.0113,
+          "p99": 0.0604
+        },
+        "gpuWaitMs": {
+          "p50": 0.061,
+          "p99": 0.4366
+        },
+        "intervalMs": {
+          "p50": 0.2003,
+          "p99": 1.1958
+        },
+        "processResidentBytes": 175902720,
+        "processPeakResidentBytes": 175902720,
+        "processPrivateBytes": 322957312,
+        "v8HeapUsedBytes": 6960584,
+        "v8HeapCommittedBytes": 10588160,
+        "gpuAllocatedBytes": 723472,
+        "gpuReservedBytes": 218103808,
+        "pageCount": 1,
+        "pageBytes": 1024,
+        "lastFrame": {
+          "draws": 41,
+          "passes": 1,
+          "vertices": 252,
+          "uniformBytes": 11008
+        }
+      },
+      "wingTemplate": {
+        "checks": {
+          "inputChanged": true,
+          "saveWritten": true,
+          "reloadRestored": true
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "freshFixedStep200": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 419.268,
+          "firstFrameMs": 424.561,
+          "captureMs": {
+            "p50": 1.2705,
+            "p99": 4.0432
+          },
+          "encodeMs": {
+            "p50": 0.0761,
+            "p99": 0.1849
+          },
+          "gpuWaitMs": {
+            "p50": 0.1602,
+            "p99": 0.3648
+          },
+          "intervalMs": {
+            "p50": 1.6234,
+            "p99": 4.9795
+          },
+          "processResidentBytes": 227983360,
+          "processPeakResidentBytes": 229961728,
+          "processPrivateBytes": 369844224,
+          "v8HeapUsedBytes": 30883496,
+          "v8HeapCommittedBytes": 36859904,
+          "gpuAllocatedBytes": 11315712,
+          "gpuReservedBytes": 218103808,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "pacedHeadless600": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 422.32,
+          "firstFrameMs": 426.542,
+          "captureMs": {
+            "p50": 2.2359,
+            "p99": 3.95
+          },
+          "encodeMs": {
+            "p50": 0.1651,
+            "p99": 0.357
+          },
+          "gpuWaitMs": {
+            "p50": 0.3334,
+            "p99": 2.9674
+          },
+          "intervalMs": {
+            "p50": 16.6165,
+            "p99": 17.2015
+          },
+          "processResidentBytes": 237694976,
+          "processPeakResidentBytes": 239677440,
+          "processPrivateBytes": 380174336,
+          "v8HeapUsedBytes": 27353584,
+          "v8HeapCommittedBytes": 44052480,
+          "gpuAllocatedBytes": 11315712,
+          "gpuReservedBytes": 218103808,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "window600": {
+          "stage": [
+            675,
+            1200
+          ],
+          "readyMs": 626.931,
+          "firstFrameMs": 633.858,
+          "captureMs": {
+            "p50": 1.6265,
+            "p99": 3.1476
+          },
+          "encodeMs": {
+            "p50": 0.1474,
+            "p99": 0.3019
+          },
+          "gpuWaitMs": null,
+          "intervalMs": {
+            "p50": 16.6279,
+            "p99": 17.1627
+          },
+          "processResidentBytes": 308744192,
+          "processPeakResidentBytes": 313008128,
+          "processPrivateBytes": 476418048,
+          "v8HeapUsedBytes": 25998736,
+          "v8HeapCommittedBytes": 44314624,
+          "gpuAllocatedBytes": 16699392,
+          "gpuReservedBytes": 218103808,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4423,
+            "uniformBytes": 23808
+          }
+        }
+      }
+    },
+    "gl": {
+      "result": "passed",
+      "pixels": "passed",
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU/PCIe/SSE2",
+      "deviceType": "Other",
+      "driver": null,
+      "driverInfo": "4.6.0 NVIDIA 621.47",
+      "software": false,
+      "referenceScene": {
+        "stage": [
+          320,
+          192
+        ],
+        "readyMs": 187.009,
+        "firstFrameMs": 192.249,
+        "captureMs": {
+          "p50": 0.0958,
+          "p99": 0.9499
+        },
+        "encodeMs": {
+          "p50": 0.2936,
+          "p99": 1.0727
+        },
+        "gpuWaitMs": {
+          "p50": 0.0318,
+          "p99": 0.4042
+        },
+        "intervalMs": {
+          "p50": 0.782,
+          "p99": 2.4671
+        },
+        "processResidentBytes": 94277632,
+        "processPeakResidentBytes": 94920704,
+        "processPrivateBytes": 87719936,
+        "v8HeapUsedBytes": 6760832,
+        "v8HeapCommittedBytes": 10326016,
+        "gpuAllocatedBytes": null,
+        "gpuReservedBytes": null,
+        "pageCount": 1,
+        "pageBytes": 1024,
+        "lastFrame": {
+          "draws": 41,
+          "passes": 1,
+          "vertices": 252,
+          "uniformBytes": 11008
+        }
+      },
+      "wingTemplate": {
+        "checks": {
+          "inputChanged": true,
+          "saveWritten": true,
+          "reloadRestored": true
+        },
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "freshFixedStep200": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 315.686,
+          "firstFrameMs": 323.093,
+          "captureMs": {
+            "p50": 1.2852,
+            "p99": 3.5679
+          },
+          "encodeMs": {
+            "p50": 0.6864,
+            "p99": 2.5392
+          },
+          "gpuWaitMs": {
+            "p50": 0.2111,
+            "p99": 1.4558
+          },
+          "intervalMs": {
+            "p50": 2.5761,
+            "p99": 6.3662
+          },
+          "processResidentBytes": 155627520,
+          "processPeakResidentBytes": 157597696,
+          "processPrivateBytes": 172826624,
+          "v8HeapUsedBytes": 30294632,
+          "v8HeapCommittedBytes": 37511168,
+          "gpuAllocatedBytes": null,
+          "gpuReservedBytes": null,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "pacedHeadless600": {
+          "stage": [
+            450,
+            800
+          ],
+          "readyMs": 311.432,
+          "firstFrameMs": 318.69,
+          "captureMs": {
+            "p50": 1.6188,
+            "p99": 2.3876
+          },
+          "encodeMs": {
+            "p50": 0.9954,
+            "p99": 3.008
+          },
+          "gpuWaitMs": {
+            "p50": 0.2851,
+            "p99": 2.836
+          },
+          "intervalMs": {
+            "p50": 16.6276,
+            "p99": 17.1859
+          },
+          "processResidentBytes": 165675008,
+          "processPeakResidentBytes": 167636992,
+          "processPrivateBytes": 176218112,
+          "v8HeapUsedBytes": 38364016,
+          "v8HeapCommittedBytes": 46673920,
+          "gpuAllocatedBytes": null,
+          "gpuReservedBytes": null,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4399,
+            "uniformBytes": 23808
+          }
+        },
+        "window600": {
+          "stage": [
+            675,
+            1200
+          ],
+          "readyMs": 377.115,
+          "firstFrameMs": 394.588,
+          "captureMs": {
+            "p50": 1.7199,
+            "p99": 3.3451
+          },
+          "encodeMs": {
+            "p50": 1.0351,
+            "p99": 2.3672
+          },
+          "gpuWaitMs": null,
+          "intervalMs": {
+            "p50": 16.5916,
+            "p99": 17.3904
+          },
+          "processResidentBytes": 171515904,
+          "processPeakResidentBytes": 175788032,
+          "processPrivateBytes": 215179264,
+          "v8HeapUsedBytes": 25785424,
+          "v8HeapCommittedBytes": 44052480,
+          "gpuAllocatedBytes": null,
+          "gpuReservedBytes": null,
+          "pageCount": 20,
+          "pageBytes": 6933176,
+          "lastFrame": {
+            "draws": 75,
+            "passes": 5,
+            "vertices": 4423,
+            "uniformBytes": 23808
+          }
+        }
+      }
+    }
+  },
+  "repairs": [
+    {
+      "found": "In a real window, every back end reported \"decode refused the packet (status 2)\" (missing page) and verify.mjs still printed PASS.",
+      "cause": "After the last frame, end() wrote the report, released every page and asked the event loop to exit. On Windows winit still delivered about_to_wait, which drew one more frame without pages; that failure called end() again and overwrote the report with it and exit code 1. All requested frames had been drawn correctly. verify.mjs ran the window case after it had computed the backend result, so the failure did not count.",
+      "repair": "end() runs once and later events, draws and failures are ignored; verify.mjs counts the window run and prints its interval.",
+      "observed": "Before: 6 of 6 window runs of the reference scene failed this way. After: 3 of 3 passed, and the full verify passed with the window case on all three back ends."
+    }
+  ],
+  "notes": [
+    "D3D12 starts slower and holds more memory than Vulkan and GL on this machine: first frame of the template about 800 ms against 430 ms (Vulkan) and 320 ms (GL), resident 373 MiB against 227 and 158 MiB. The difference was not investigated; the process figures include driver-owned memory.",
+    "The GL back end reports deviceType Other and no driver version through WGL; its adapter is the same NVIDIA GPU.",
+    "The window stage is 675 x 1200 because the display runs at 150 percent scale.",
+    "These are measurements on one development machine, not targets."
+  ]
+}

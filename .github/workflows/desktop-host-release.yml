@@ -1,0 +1,180 @@
+name: Desktop host release
+# Builds the desktop host of each target and, for a tag desktop-host-v<version>
+# whose version is the one in the host's Cargo.toml, publishes the hosts with
+# their notices, desktop-host.json and SHA256SUMS on a GitHub release of that
+# tag. desktop-host.json names the digest of the sources the hosts were built
+# from; Wing downloads a host only when that digest is the one of its own kit.
+# A pull request that changes this workflow or release.mjs, and a run started
+# by hand, build the hosts and keep them as artifacts without publishing.
+on:
+  push:
+    tags: ['desktop-host-v*']
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-host-release.yml'
+      - 'runtime-sdk/desktop/release.mjs'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: desktop-host-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Host for ${{ matrix.target }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: windows-x64
+            platform: windows
+            os: windows-latest
+            v8: rusty_v8_release_x86_64-pc-windows-msvc.lib.gz
+            v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
+            exe: egret-desktop.exe
+          # The oldest hosted Ubuntu, so that the host asks the least of the
+          # player's glibc; the record of each run names the version it needs.
+          - target: linux-x64
+            platform: linux
+            os: ubuntu-22.04
+            v8: librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
+            v8sha256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
+            exe: egret-desktop
+          - target: macos-arm64
+            platform: macos
+            os: macos-15
+            v8: librusty_v8_release_aarch64-apple-darwin.a.gz
+            v8sha256: f122dc10a7007ed2f7473c3f99abef18d728f78b12bbc110ebf3254bd5d21985
+            exe: egret-desktop
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Check that the tag names the host's version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node --input-type=module -e "import {hostVersion} from './runtime-sdk/desktop/release.mjs'; console.log(hostVersion())")
+          if [ "$GITHUB_REF_NAME" != "desktop-host-v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not name the host's version $version"
+            exit 1
+          fi
+      - name: Install the udev and ALSA headers the host builds against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libudev-dev libasound2-dev pkg-config
+      - name: Fetch and check the pinned V8 static library
+        run: |
+          curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
+          node -e "const [file, want] = process.argv.slice(1); const got = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(file)).digest('hex'); if (got !== want) { console.error('V8 archive digest ' + got); process.exit(1); }" "$RUNNER_TEMP/${{ matrix.v8 }}" "${{ matrix.v8sha256 }}"
+          echo "RUSTY_V8_ARCHIVE=$RUNNER_TEMP/${{ matrix.v8 }}" >> "$GITHUB_ENV"
+      - name: Check that the notices name every project the V8 static library holds
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          node runtime-sdk/desktop/notices.mjs --check-v8-library "$RUSTY_V8_ARCHIVE"
+      - name: Build the host
+        # From the host directory, so that Cargo reads its .cargo/config.toml.
+        working-directory: runtime-sdk/desktop/host
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: List the host's notices and stage it for the release
+        run: |
+          node runtime-sdk/desktop/notices.mjs --offline --out "$RUNNER_TEMP/egret-desktop-third-party.txt"
+          node runtime-sdk/desktop/release.mjs stage --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
+            --notices "$RUNNER_TEMP/egret-desktop-third-party.txt" --target ${{ matrix.target }} \
+            --out "$RUNNER_TEMP/host-release" --commit "$GITHUB_SHA" --rust "$RUSTUP_TOOLCHAIN"
+      - name: Record what the executable needs from the player's system
+        # The libraries a Windows host imports, and the glibc version and
+        # libraries a Linux host needs, as a Steam build of it reports them.
+        run: |
+          node --input-type=module -e "
+            import {readFileSync} from 'node:fs';
+            import {architecturesOf, elfNeeds} from './runtime-sdk/desktop/steam.mjs';
+            import {importsOf} from './runtime-sdk/desktop/pe.mjs';
+            const [file, platform] = process.argv.slice(1);
+            const bytes = readFileSync(file);
+            const needs = platform === 'windows' ? {imports: importsOf(bytes)} : platform === 'linux' ? elfNeeds(bytes) : {};
+            console.log(JSON.stringify({architectures: architecturesOf(platform, bytes), ...needs}));
+          " "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-host-${{ matrix.target }}
+          path: ${{ runner.temp }}/host-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the hosts on the release of the tag
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: desktop-host-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/host-release
+      - name: Join the hosts and attach exactly those files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${TAG#desktop-host-v}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          node runtime-sdk/desktop/release.mjs merge --dir "$RUNNER_TEMP/host-release" --version "$version" > "$RUNNER_TEMP/files.txt"
+          mapfile -t files < "$RUNNER_TEMP/files.txt"
+          cd "$RUNNER_TEMP/host-release"
+          sha256sum -c --strict SHA256SUMS
+          jq -e --arg v "$version" --arg c "$GITHUB_SHA" '.version==$v and .commit==$c and (.targets | length)==3' desktop-host.json
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Egret desktop host $version** · [Prebuilt hosts](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/runtime-sdk/desktop/README.md#prebuilt-hosts)
+
+          Native hosts for players' PC packages: Windows x64, Linux x64 and macOS on Apple silicon, each with its third-party notices. Wing downloads the host of its own system when the source digest in desktop-host.json is the one of its kit, checks every file against SHA-256, and otherwise builds the host with Cargo. The hosts are a prototype and are not signed. Verify SHA256SUMS and desktop-host.json.
+
+          **白鹭桌面宿主 $version** · [预构建宿主](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/runtime-sdk/desktop/README.zh-CN.md#预构建宿主)
+
+          为玩家 PC 包预先构建的原生宿主：Windows x64、Linux x64 和 Apple 芯片的 macOS，各自附带第三方许可声明。Wing 只在 desktop-host.json 里的源码摘要与它自己的套件一致时，才下载本系统的宿主，并逐个文件核对 SHA-256；否则用 Cargo 自行构建。这些宿主仍是原型，没有签名。请用 SHA256SUMS 和 desktop-host.json 核对文件。
+
+          Source / 源提交 · $GITHUB_SHA
+          EOF
+          meta="$RUNNER_TEMP/release-api.json"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta" 2> "$RUNNER_TEMP/release-error"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release-error"
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+              --title "Egret desktop host $version" --notes-file "$RUNNER_TEMP/notes.md"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta"
+          fi
+          jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==true' "$meta"
+          diff <(printf '%s\n' "${files[@]}" | sort) <(jq -r '.assets[].name' "$meta" | sort)
+          for file in "${files[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg n "$file" --arg d "$digest" '.assets | any(.name==$n and .digest==$d)' "$meta"
+          done

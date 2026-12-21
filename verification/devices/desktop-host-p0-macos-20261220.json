@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T11:30:00Z",
+  "sourceBaseline": "fd7a850c22e638ef35dd8b61974ff3d02cb15d93",
+  "scope": "P0 prototype of the native desktop Runtime SDK host on the development Mac only: the shared 2D pixel corpora on Metal, the reference scene and one Wing template with injected touches, saves, timing and memory. Not Windows or Linux hardware, not a browser comparison, not sound, World3D, networking, Steam or packaging.",
+  "build": {
+    "profile": "release (thin LTO, one codegen unit, panic=abort)",
+    "rust": "1.100.0",
+    "v8Crate": "158.1.0",
+    "v8": "15.8.62.23",
+    "v8StaticLibrarySha256": "f122dc10a7007ed2f7473c3f99abef18d728f78b12bbc110ebf3254bd5d21985",
+    "wgpu": "31.0.1",
+    "executableBytes": 72191632,
+    "executableSha256": "f691a03be12d5ffbca43a441d5ebf5832d80fa5fa7dbbc3c4a7a76235cf75f92",
+    "source": "working tree of this change on the source baseline"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "adapter": "Apple M4 Pro",
+    "deviceType": "IntegratedGpu",
+    "backend": "Metal"
+  },
+  "pixelCorpora": {
+    "result": "passed",
+    "projectFrames": 22,
+    "projectProbes": 4196,
+    "maskFrames": 4,
+    "maskProbes": 24,
+    "affineClipFrames": 7,
+    "affineClipProbes": 510,
+    "spineTintFrames": 8,
+    "spineTintProbes": 32,
+    "totalProbes": 4762,
+    "skipped": "3 cases that mix World3D",
+    "negativeControls": [
+      {
+        "mutation": "first project probe red +60",
+        "result": "failed as expected",
+        "message": "baseline: (0,0) expected [60, 0, 0] ±0, read RGBA [0, 0, 0, 255]"
+      },
+      {
+        "mutation": "first mask probe green +60",
+        "result": "failed as expected",
+        "message": "effect-mask-basic: (0,0) expected [0, 60, 0] ±2, read RGBA [0, 0, 0, 255]"
+      }
+    ]
+  },
+  "glOnMacos": "not available: wgpu compiles GL on macOS only together with ANGLE, which this build does not enable",
+  "referenceScene": {
+    "logical": [
+      320,
+      192
+    ],
+    "stage": [
+      320,
+      192
+    ],
+    "readyMs": 47.411,
+    "firstFrameMs": 55.927,
+    "processResidentBytes": 58294272,
+    "processPeakResidentBytes": 58294272,
+    "processPrivateBytes": 254741336,
+    "v8HeapUsedBytes": 6475040,
+    "v8HeapCommittedBytes": 9814016,
+    "pageBytes": 1024,
+    "pageCount": 1
+  },
+  "wingTemplate": {
+    "game": "tidelight",
+    "engineVersion": "7.3.1",
+    "logical": [
+      450,
+      800
+    ],
+    "requiredCapabilities": [
+      "assets",
+      "input.touch",
+      "ui",
+      "ui.text",
+      "ui.views",
+      "images",
+      "storage",
+      "audio"
+    ],
+    "taps": [
+      "60:225:633"
+    ],
+    "checks": {
+      "inputChanged": true,
+      "saveWritten": true,
+      "reloadRestored": true,
+      "deterministic": "two fixed-step runs with the same inputs wrote byte-identical screenshots"
+    },
+    "fresh": {
+      "readyMs": 121.788,
+      "firstFrameMs": 131.248,
+      "fontLoadMs": 19.424,
+      "lastFrame": {
+        "draws": 75,
+        "passes": 5,
+        "vertices": 4399,
+        "uniformBytes": 23808
+      },
+      "processResidentBytes": 143687680,
+      "processPeakResidentBytes": 143687680,
+      "processPrivateBytes": 352705136,
+      "v8HeapUsedBytes": 28991136,
+      "v8HeapCommittedBytes": 36225024,
+      "pageBytes": 6854088,
+      "pageCount": 20
+    },
+    "input": {
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      },
+      "lastFrame": {
+        "draws": 48,
+        "passes": 1,
+        "vertices": 3304,
+        "uniformBytes": 13312
+      }
+    },
+    "pacedHeadless600": {
+      "readyMs": 110.724,
+      "firstFrameMs": 121.219,
+      "captureMs": {
+        "count": 600,
+        "mean": 3.0468,
+        "p50": 2.84,
+        "p95": 4.0847,
+        "p99": 5.0787,
+        "max": 76.8037,
+        "maxAt": 1
+      },
+      "encodeMs": {
+        "count": 600,
+        "mean": 0.5392,
+        "p50": 0.6749,
+        "p95": 0.8277,
+        "p99": 0.9123,
+        "max": 1.4024,
+        "maxAt": 410
+      },
+      "gpuWaitMs": {
+        "count": 600,
+        "mean": 1.6219,
+        "p50": 1.5495,
+        "p95": 1.8539,
+        "p99": 1.9162,
+        "max": 7.594,
+        "maxAt": 0
+      },
+      "intervalMs": {
+        "count": 599,
+        "mean": 16.6737,
+        "p50": 16.6366,
+        "p95": 19.3558,
+        "p99": 22.0094,
+        "max": 83.62,
+        "maxAt": 1
+      },
+      "processResidentBytes": 156598272,
+      "processPeakResidentBytes": 156598272,
+      "processPrivateBytes": 366010696,
+      "v8HeapUsedBytes": 38587840,
+      "v8HeapCommittedBytes": 46186496,
+      "pageBytes": 6854088,
+      "pageCount": 20
+    },
+    "unpacedHeadless9000": {
+      "stage": [
+        450,
+        800
+      ],
+      "readyMs": 103.471,
+      "firstFrameMs": 113.444,
+      "captureMs": {
+        "count": 9000,
+        "mean": 0.7393,
+        "p50": 0.7076,
+        "p95": 0.8307,
+        "p99": 0.9638,
+        "max": 78.5352
+      },
+      "encodeMs": {
+        "count": 9000,
+        "mean": 0.0773,
+        "p50": 0.077,
+        "p95": 0.0867,
+        "p99": 0.0985,
+        "max": 0.4178
+      },
+      "gpuWaitMs": {
+        "count": 9000,
+        "mean": 0.4883,
+        "p50": 0.4655,
+        "p95": 0.6095,
+        "p99": 0.954,
+        "max": 7.0917
+      },
+      "intervalMs": {
+        "count": 8999,
+        "mean": 1.3721,
+        "p50": 1.3337,
+        "p95": 1.5335,
+        "p99": 1.879,
+        "max": 85.1863
+      },
+      "processResidentBytes": 165527552,
+      "processPeakResidentBytes": 168935424,
+      "processPrivateBytes": 376153976,
+      "v8HeapUsedBytes": 38041880,
+      "v8HeapCommittedBytes": 54575104,
+      "pageBytes": 6854088,
+      "pageCount": 20
+    },
+    "window300": {
+      "stage": [
+        900,
+        1600
+      ],
+      "readyMs": 239.303,
+      "firstFrameMs": 245.055,
+      "captureMs": {
+        "count": 300,
+        "mean": 3.1137,
+        "p50": 2.721,
+        "p95": 4.2609,
+        "p99": 4.8887,
+        "max": 76.8638
+      },
+      "encodeMs": {
+        "count": 300,
+        "mean": 0.4047,
+        "p50": 0.2678,
+        "p95": 0.7615,
+        "p99": 0.8189,
+        "max": 0.9735
+      },
+      "gpuWaitMs": null,
+      "intervalMs": {
+        "count": 299,
+        "mean": 16.6737,
+        "p50": 16.6677,
+        "p95": 18.1901,
+        "p99": 18.4646,
+        "max": 84.0609
+      },
+      "processResidentBytes": 222347264,
+      "processPeakResidentBytes": 228343808,
+      "processPrivateBytes": 400416616,
+      "v8HeapUsedBytes": 32190464,
+      "v8HeapCommittedBytes": 41467904,
+      "pageBytes": 6854088,
+      "pageCount": 20
+    },
+    "tapNote": "One tap: a press at frame 60 and its release at frame 62, in logical stage coordinates; taps.sent counts the press and the release."
+  },
+  "notes": [
+    "The largest capture time is the first frame (maxAt 1), which draws the interface text and uploads its pages.",
+    "Paced headless intervals depend on thread sleep; the window run with vsync is the presentation measure."
+  ],
+  "v8YoungGenerationComparison": {
+    "frames": 1800,
+    "mode": "unpaced headless",
+    "runs": {
+      "v8Default": {
+        "processResidentBytes": 241549312,
+        "processPrivateBytes": 459690600,
+        "v8HeapUsedBytes": 50533936,
+        "v8HeapCommittedBytes": 125616128,
+        "v8ExternalBytes": 14818879,
+        "captureMs": {
+          "count": 1800,
+          "mean": 0.804,
+          "p50": 0.7233,
+          "p95": 0.9512,
+          "p99": 1.1217,
+          "max": 74.6807
+        }
+      },
+      "maxSemiSpace4MiB": {
+        "processResidentBytes": 160808960,
+        "processPrivateBytes": 371009040,
+        "v8HeapUsedBytes": 33274248,
+        "v8HeapCommittedBytes": 51167232,
+        "v8ExternalBytes": 12017021,
+        "captureMs": {
+          "count": 1800,
+          "mean": 0.8106,
+          "p50": 0.7358,
+          "p95": 0.9106,
+          "p99": 1.1365,
+          "max": 76.1116
+        }
+      },
+      "maxSemiSpace2MiB": {
+        "processResidentBytes": 156352512,
+        "processPrivateBytes": 365765008,
+        "v8HeapUsedBytes": 40927488,
+        "v8HeapCommittedBytes": 47235072,
+        "v8ExternalBytes": 12521699,
+        "captureMs": {
+          "count": 1800,
+          "mean": 0.8251,
+          "p50": 0.7613,
+          "p95": 0.9175,
+          "p99": 1.1869,
+          "max": 76.859
+        }
+      }
+    },
+    "decision": "--max-semi-space-size=4 is the host default"
+  },
+  "metalGraphicsBaseline": {
+    "scene": "reference",
+    "runs": {
+      "frames0": {
+        "processResidentBytes": 39534592,
+        "processPrivateBytes": 182503176
+      },
+      "frames1": {
+        "processResidentBytes": 42188800,
+        "processPrivateBytes": 243746616
+      },
+      "frames2": {
+        "processResidentBytes": 43122688,
+        "processPrivateBytes": 244434816
+      }
+    },
+    "reading": "footprint minus resident is about 136 MiB after device and pipeline creation and 192 MiB after the first submission, unchanged afterwards; footprint categories show it as graphics memory owned by the Metal driver"
+  },
+  "unverified": [
+    "Windows D3D12, Vulkan and GL on real hardware",
+    "Linux hardware",
+    "browser side-by-side of the same game",
+    "Dawn and WebGPU-interface host comparisons",
+    "sound",
+    "ICU data for Intl",
+    "World3D",
+    "static layers",
+    "network and EGS",
+    "native text editor",
+    "game controller",
+    "Steam services",
+    "packaging and notices"
+  ]
+}

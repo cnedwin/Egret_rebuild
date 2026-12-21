@@ -1,0 +1,572 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "715f8f0c271eed2e06f9bb232423cdba134e0f55",
+  "scope": "World3D on the desktop host, as changed by the commit that adds this record, on the development Mac: the five Wing 3D templates offscreen on Metal, the PC quality settings of the renderer, the desktop presentation Wing native games now choose, and the 2D regression check.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "executableBytes": 73350128,
+    "executableSha256": "9eaadead27a44927dd4f9dbf3b2fb50c5a998ca11284dacf859a57cf5b9e10b2",
+    "dependencies": "none added; the lockfile is unchanged"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro"
+  },
+  "cause": [
+    "Before this change the desktop host refused World3D packets, and the scene declared no World3D capability, so every Wing 3D template stopped at start with 27 unsupported capabilities, from world3d to world3d.composableThinTransmission.",
+    "Wing native games are given a browser-like page by Wing/server/native-ports.mjs. It reported one touch point and answered (pointer: coarse) and (hover: none) as true on every native target, so on the desktop host the engine chose the low World3D quality with the mobile adaptation, and games chose their phone presentation: inkfeather-seven drew its lake reflection at 128 by 128 with no shadows and Lambert ground, and the 3D games showed touch sticks."
+  ],
+  "runs": {
+    "scene": "Each template exported by Wing through the Android portable target and prepared with prepare.mjs; a tap on the title's start button at frame 120, then 360 frames of play. Each run has its own --save-dir. Offscreen at --scale 1 the stage is 1920x1080, supersampled twice over the 960x540 output.",
+    "games": [
+      {
+        "game": "cloudlight-watch",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:760:397"
+        ],
+        "frames": 480,
+        "failure": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          960,
+          540
+        ],
+        "supersample": 2,
+        "world3d": {
+          "supported": true,
+          "confirmedFrame": 479,
+          "lastFrame": {
+            "draws": 45,
+            "shadowDraws": 37,
+            "shadowTiles": 1,
+            "skyDraws": 0,
+            "instancedDraws": 14,
+            "passes": 1,
+            "postPasses": 1,
+            "meshes": 30,
+            "instanceGroups": 7,
+            "uploadedGeometryBytes": 0,
+            "uploadedInstanceBytes": 0,
+            "environment": false,
+            "reflection": false,
+            "post": true,
+            "pipelines": 7,
+            "shadowSize": 2048,
+            "reflectionSize": null
+          }
+        },
+        "captureMs": {
+          "p50": 0.4604,
+          "p95": 0.7581,
+          "p99": 1.214,
+          "max": 17.5252,
+          "maxAt": 0
+        },
+        "encodeMs": {
+          "p50": 0.117,
+          "p95": 0.1409,
+          "p99": 0.169,
+          "max": 6.6896,
+          "maxAt": 0
+        },
+        "gpuWaitMs": {
+          "p50": 1.0785,
+          "p95": 1.1971,
+          "p99": 1.6512,
+          "max": 6.1601,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "p50": 1.8786,
+          "p95": 2.3425,
+          "p99": 3.3218,
+          "max": 31.991,
+          "maxAt": 0
+        },
+        "readyMs": 213.731,
+        "firstFrameMs": 249.329,
+        "pageBytes": 7285532,
+        "pageCount": 4,
+        "v8HeapUsedBytes": 26529608,
+        "processPeakResidentBytes": 156483584,
+        "screenshotSha256": "ac2cb2c6cdf79276d49cd30c45ab8a5d672c1e414d9ee8f35f7903805933fcb3",
+        "beforeDesktopPresentation": {
+          "draws": 45,
+          "shadowDraws": 37,
+          "instancedDraws": 14,
+          "passes": 1,
+          "postPasses": 1,
+          "reflection": false
+        }
+      },
+      {
+        "game": "last-fogbell",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:462"
+        ],
+        "frames": 480,
+        "failure": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          960,
+          540
+        ],
+        "supersample": 2,
+        "world3d": {
+          "supported": true,
+          "confirmedFrame": 479,
+          "lastFrame": {
+            "draws": 90,
+            "shadowDraws": 64,
+            "shadowTiles": 1,
+            "skyDraws": 0,
+            "instancedDraws": 11,
+            "passes": 1,
+            "postPasses": 8,
+            "meshes": 70,
+            "instanceGroups": 11,
+            "uploadedGeometryBytes": 32772,
+            "uploadedInstanceBytes": 0,
+            "environment": false,
+            "reflection": false,
+            "post": true,
+            "pipelines": 11,
+            "shadowSize": 2048,
+            "reflectionSize": null
+          }
+        },
+        "captureMs": {
+          "p50": 1.415,
+          "p95": 2.4709,
+          "p99": 5.0035,
+          "max": 35.0978,
+          "maxAt": 422
+        },
+        "encodeMs": {
+          "p50": 0.1791,
+          "p95": 0.2857,
+          "p99": 0.3493,
+          "max": 7.9237,
+          "maxAt": 0
+        },
+        "gpuWaitMs": {
+          "p50": 3.0225,
+          "p95": 3.1643,
+          "p99": 4.6817,
+          "max": 13.302,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "p50": 5.1039,
+          "p95": 5.9657,
+          "p99": 12.7034,
+          "max": 113.9161,
+          "maxAt": 121
+        },
+        "readyMs": 212.575,
+        "firstFrameMs": 265.29,
+        "pageBytes": 2946964,
+        "pageCount": 14,
+        "v8HeapUsedBytes": 31792704,
+        "processPeakResidentBytes": 220020736,
+        "screenshotSha256": "1a196711497b5dc519ea896cf9aef289c59dc14d8668cb464cab0ddfbbc1fe65",
+        "beforeDesktopPresentation": {
+          "draws": 90,
+          "shadowDraws": 64,
+          "instancedDraws": 11,
+          "passes": 1,
+          "postPasses": 8,
+          "reflection": false
+        }
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:790:460"
+        ],
+        "frames": 480,
+        "failure": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          960,
+          540
+        ],
+        "supersample": 2,
+        "world3d": {
+          "supported": true,
+          "confirmedFrame": 479,
+          "lastFrame": {
+            "draws": 207,
+            "shadowDraws": 174,
+            "shadowTiles": 2,
+            "skyDraws": 0,
+            "instancedDraws": 2,
+            "passes": 3,
+            "postPasses": 12,
+            "meshes": 120,
+            "instanceGroups": 1,
+            "uploadedGeometryBytes": 629856,
+            "uploadedInstanceBytes": 0,
+            "environment": false,
+            "reflection": true,
+            "post": true,
+            "pipelines": 14,
+            "shadowSize": 4096,
+            "reflectionSize": [
+              1536,
+              1536
+            ]
+          }
+        },
+        "captureMs": {
+          "p50": 2.1592,
+          "p95": 2.937,
+          "p99": 6.381,
+          "max": 57.5065,
+          "maxAt": 0
+        },
+        "encodeMs": {
+          "p50": 0.5739,
+          "p95": 0.6724,
+          "p99": 0.7818,
+          "max": 14.1805,
+          "maxAt": 0
+        },
+        "gpuWaitMs": {
+          "p50": 3.43,
+          "p95": 3.5653,
+          "p99": 4.5091,
+          "max": 18.2331,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "p50": 6.8598,
+          "p95": 8.0145,
+          "p99": 13.5267,
+          "max": 112.0169,
+          "maxAt": 121
+        },
+        "readyMs": 693.304,
+        "firstFrameMs": 799.34,
+        "pageBytes": 19593816,
+        "pageCount": 22,
+        "v8HeapUsedBytes": 43990040,
+        "processPeakResidentBytes": 471662592,
+        "screenshotSha256": "83cf810f57abea647301e75afc849cbe24709d819e191e53734f9b4ac9b2b7b7",
+        "beforeDesktopPresentation": {
+          "draws": 207,
+          "shadowDraws": 174,
+          "instancedDraws": 2,
+          "passes": 3,
+          "postPasses": 12,
+          "reflection": true
+        }
+      },
+      {
+        "game": "inkfeather-seven",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:480"
+        ],
+        "frames": 480,
+        "failure": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          960,
+          540
+        ],
+        "supersample": 2,
+        "world3d": {
+          "supported": true,
+          "confirmedFrame": 479,
+          "lastFrame": {
+            "draws": 66,
+            "shadowDraws": 23,
+            "shadowTiles": 1,
+            "skyDraws": 0,
+            "instancedDraws": 20,
+            "passes": 2,
+            "postPasses": 8,
+            "meshes": 61,
+            "instanceGroups": 21,
+            "uploadedGeometryBytes": 0,
+            "uploadedInstanceBytes": 3536,
+            "environment": false,
+            "reflection": true,
+            "post": true,
+            "pipelines": 15,
+            "shadowSize": 2048,
+            "reflectionSize": [
+              1536,
+              1536
+            ]
+          }
+        },
+        "captureMs": {
+          "p50": 0.7839,
+          "p95": 1.4934,
+          "p99": 2.8715,
+          "max": 38.2056,
+          "maxAt": 122
+        },
+        "encodeMs": {
+          "p50": 0.1741,
+          "p95": 0.2408,
+          "p99": 0.3027,
+          "max": 355.1057,
+          "maxAt": 122
+        },
+        "gpuWaitMs": {
+          "p50": 2.448,
+          "p95": 3.0164,
+          "p99": 3.0998,
+          "max": 12.5327,
+          "maxAt": 122
+        },
+        "intervalMs": {
+          "p50": 3.821,
+          "p95": 5.1445,
+          "p99": 11.111,
+          "max": 546.2156,
+          "maxAt": 122
+        },
+        "readyMs": 284.258,
+        "firstFrameMs": 504.602,
+        "pageBytes": 44102524,
+        "pageCount": 51,
+        "v8HeapUsedBytes": 34228024,
+        "processPeakResidentBytes": 338739200,
+        "screenshotSha256": "0cfb95391938708f41d1fb40c94cf428d71c3edea987836f52c7c42c1e7f913d",
+        "beforeDesktopPresentation": {
+          "draws": 42,
+          "shadowDraws": 0,
+          "instancedDraws": 12,
+          "passes": 1,
+          "postPasses": 1,
+          "reflection": true
+        }
+      },
+      {
+        "game": "kitewake",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:825:430"
+        ],
+        "frames": 480,
+        "failure": null,
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          960,
+          540
+        ],
+        "supersample": 2,
+        "world3d": {
+          "supported": true,
+          "confirmedFrame": 479,
+          "lastFrame": {
+            "draws": 294,
+            "shadowDraws": 216,
+            "shadowTiles": 2,
+            "skyDraws": 0,
+            "instancedDraws": 48,
+            "passes": 2,
+            "postPasses": 1,
+            "meshes": 124,
+            "instanceGroups": 31,
+            "uploadedGeometryBytes": 29376,
+            "uploadedInstanceBytes": 14592,
+            "environment": false,
+            "reflection": true,
+            "post": true,
+            "pipelines": 8,
+            "shadowSize": 4096,
+            "reflectionSize": [
+              1536,
+              1536
+            ]
+          }
+        },
+        "captureMs": {
+          "p50": 1.8653,
+          "p95": 2.7264,
+          "p99": 4.3036,
+          "max": 41.8505,
+          "maxAt": 122
+        },
+        "encodeMs": {
+          "p50": 0.3678,
+          "p95": 0.4429,
+          "p99": 0.4816,
+          "max": 7.3909,
+          "maxAt": 0
+        },
+        "gpuWaitMs": {
+          "p50": 3.045,
+          "p95": 3.1747,
+          "p99": 6.5997,
+          "max": 15.981,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "p50": 5.7931,
+          "p95": 7.0228,
+          "p99": 11.8707,
+          "max": 191.4321,
+          "maxAt": 121
+        },
+        "readyMs": 270.591,
+        "firstFrameMs": 320.145,
+        "pageBytes": 6019280,
+        "pageCount": 26,
+        "v8HeapUsedBytes": 58020032,
+        "processPeakResidentBytes": 295174144,
+        "screenshotSha256": "6de4faae99b19c5fe34bd4e5f4278d95a2ce342764afbe394f93cb4637b5e986",
+        "beforeDesktopPresentation": {
+          "draws": 196,
+          "shadowDraws": 233,
+          "instancedDraws": 33,
+          "passes": 2,
+          "postPasses": 1,
+          "reflection": true
+        }
+      }
+    ]
+  },
+  "scaleTwo": {
+    "game": "echoes-beneath-ice",
+    "args": [
+      "--headless",
+      "--fixed-step",
+      "--unpaced",
+      "--frames",
+      "480",
+      "--tap",
+      "120:790:460",
+      "--scale",
+      "2"
+    ],
+    "stage": [
+      3840,
+      2160
+    ],
+    "output": [
+      1920,
+      1080
+    ],
+    "failure": null,
+    "world3d": {
+      "supported": true,
+      "confirmedFrame": 479,
+      "lastFrame": {
+        "draws": 207,
+        "shadowDraws": 174,
+        "shadowTiles": 2,
+        "skyDraws": 0,
+        "instancedDraws": 2,
+        "passes": 3,
+        "postPasses": 12,
+        "meshes": 120,
+        "instanceGroups": 1,
+        "uploadedGeometryBytes": 629856,
+        "uploadedInstanceBytes": 0,
+        "environment": false,
+        "reflection": true,
+        "post": true,
+        "pipelines": 14,
+        "shadowSize": 4096,
+        "reflectionSize": [
+          2048,
+          2048
+        ]
+      }
+    },
+    "screenshotSha256": "02cd18bf7b9d1e8f6e5d2b6e56ab13be7545106f573bd5b6f1f7de42a9875e95",
+    "observed": "The pavilion, its lanterns and the far shore are reflected in the ice with the ripple distortion; the 2048 by 2048 mirror image shows no stepping at the 1920x1080 output."
+  },
+  "lakeReflection": {
+    "game": "inkfeather-seven",
+    "beforeDesktopPresentation": "The mirror image was 128 by 128, the size the game asks for on low quality or a phone. Stretched over the lake it showed as soft blocks about 15 output pixels wide, which looked like a sampling fault; the sampler codes match the iOS host.",
+    "after": "The game asks for 512 by 512 at high quality and the PC host draws 1536 by 1536 at --scale 1 and 2048 by 2048 at --scale 2; the bamboo on the shore is recognisable in the lake. The ground uses the Standard material, the bamboo casts shadows into a 2048 atlas (1024 asked), and the post chain of the game runs 8 passes instead of 1."
+  },
+  "verify": {
+    "command": "verify.mjs --backends metal",
+    "hostSha256": "9eaadead27a44927dd4f9dbf3b2fb50c5a998ca11284dacf859a57cf5b9e10b2",
+    "metal": {
+      "pixels": "passed",
+      "fixtureOk": true
+    },
+    "meaning": "The shared 2D pixel corpora and the reference scene drew within their tolerances with this build."
+  },
+  "tests": {
+    "cargo": "cargo test --release --bin egret-desktop: 15 passed",
+    "wing": "Wing tests/bones-delivery.test.mjs, which bundles native-ports.mjs: 11 passed, 2 skipped for want of a browser",
+    "selection": "The incremental selection named 537 engine tests and 180 Wing tests for this change; they run in CI, not here."
+  },
+  "unverified": [
+    "Windows on D3D12 and Vulkan, and Linux; World3D has run on Metal only.",
+    "A window with World3D on any system; every run here was offscreen.",
+    "The GL compatibility tier draws 2D only: the host declares no World3D on wgpu's GL back end, so 3D games stop at start there. Whether GL through ANGLE could carry World3D has not been tried.",
+    "A comparison with a browser: compare-page.mjs refuses World3D games.",
+    "Multisampling inside World3D; the PC host supersamples the stage instead.",
+    "No template drew a sky cube, image-based light or thin glass in these runs (skyDraws 0, environment false); those parts are ported but not yet seen on screen.",
+    "Coded and retained-layer World3D HUDs are refused.",
+    "The first frame of play builds the World3D pipelines and mipmaps the pages: up to 546 ms in inkfeather-seven at frame 122.",
+    "Nobody has played the games with this build; the screenshots were looked at, and the counters above are what the runs report."
+  ],
+  "notes": [
+    "The PC host draws shadow atlases at twice the size a game asks for, up to 8192, and its filter takes (2k+1)x(2k+1) taps over the same reach, where k is that factor; at the asked size it is the 3x3 filter of the iOS host.",
+    "It draws the mirror image up to four times the asked size, as far as the stage is larger, and cuts its tiled lights at the boosted size.",
+    "Trilinear material samplers use 16x anisotropic filtering where a game asks for less, and World3D pages keep every mip level, generated on upload.",
+    "A desktop host sets keyboardAndMouse; native-ports.mjs then reports no touch points, (pointer: fine) and (hover: hover). Phones are unchanged."
+  ]
+}

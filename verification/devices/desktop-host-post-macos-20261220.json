@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T15:15:00Z",
+  "sourceBaseline": "77766a50cefceac94ccec30941fbb4b8abc0f937",
+  "scope": "The PC post chain of the desktop host on the development Mac: a half-float stage, a thresholded glow pyramid, a graded sRGB output; its defaults, how they were chosen on two Wing templates, and that the 8-bit path is unchanged.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "aarch64-apple-darwin, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableBytes": 72265056,
+    "executableSha256": "c4ccf40994b4969771cd28a66c8ef09d7f9be859d32be2f7a02ad3b2dc9d80a8",
+    "note": "built from the change that adds this record"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro"
+  },
+  "procedure": [
+    "egret-desktop --scene <exported template> --headless --fixed-step --unpaced --frames N --scale 2 [--tap F:X:Y] --post on|off [--post-look JSON] --save-dir <new dir> --screenshot <png> --report <json>",
+    "The scenes were the Wing templates exported for the browser comparison recorded in desktop-host-p0-browser-macos-20261220.json.",
+    "Mean channel change and mean luma (Rec. 709 weights on code values) were computed over every pixel of the two screenshots.",
+    "node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop> --backend metal",
+    "One window run of fogharbor-lamplighter for 150 frames, paced, on the built-in display."
+  ],
+  "defaults": {
+    "threshold": 0.35,
+    "knee": 0.2,
+    "surround": 1,
+    "bloom": 1.2,
+    "scatter": 0.55,
+    "levels": 3,
+    "footprint": 4,
+    "exposure": 1,
+    "contrast": 1.06,
+    "saturation": 1.08,
+    "warmth": 0.6,
+    "vignette": 0.3,
+    "grain": 0
+  },
+  "frames": {
+    "fogharbor-lamplighter title": {
+      "name": "雾港借火人",
+      "frame": 40,
+      "taps": [],
+      "stage": [
+        1920,
+        1080
+      ],
+      "offSha256": "338fecee0d30bfb9774a55ae4a92c4004dd505748f19a10dd2d9d6022255764b",
+      "onSha256": "c388fbd706ca95c8987f1fc23a57c3c48edbab47815d3b7b6ed96040f366bfea",
+      "meanChannelDelta": 9.68,
+      "maxChannelDelta": 134,
+      "meanLuma": {
+        "off": 91.3,
+        "on": 96.8
+      },
+      "postBytes": 14160960
+    },
+    "fogharbor-lamplighter battle": {
+      "name": "雾港借火人",
+      "frame": 61,
+      "taps": [
+        "30:798:470"
+      ],
+      "stage": [
+        1920,
+        1080
+      ],
+      "offSha256": "4e114abad0672e0d0bb0cc85032467c629b1b4699696b8c640b2185db47f8d45",
+      "onSha256": "1cbfd63aea5f02f831423e7f5560bcae1ff0915c276526a0551423f876a1815a",
+      "meanChannelDelta": 6.37,
+      "maxChannelDelta": 96,
+      "meanLuma": {
+        "off": 75.4,
+        "on": 72.3
+      },
+      "postBytes": 14160960,
+      "levels": [
+        [
+          960,
+          540
+        ],
+        [
+          480,
+          270
+        ],
+        [
+          240,
+          135
+        ],
+        [
+          120,
+          67
+        ],
+        [
+          60,
+          33
+        ],
+        [
+          30,
+          16
+        ]
+      ],
+      "thresholdLevel": 3,
+      "gpuWaitMs": {
+        "off": {
+          "p50": 1.0115,
+          "p99": 2.6068
+        },
+        "on": {
+          "p50": 1.0525,
+          "p99": 3.2352
+        }
+      }
+    },
+    "tidelight": {
+      "name": "潮光显影",
+      "frame": 200,
+      "taps": [
+        "60:225:633"
+      ],
+      "stage": [
+        900,
+        1600
+      ],
+      "offSha256": "f39effc83bc3179ff176f8f12f42360d061a838feeb9193383aeed8431bcbf3c",
+      "onSha256": "49582f56edc6ef6b9eaa6fed3f1c55a0e77e635455395f905339cefcfc749d3a",
+      "meanChannelDelta": 9.31,
+      "maxChannelDelta": 121,
+      "meanLuma": {
+        "off": 103.0,
+        "on": 107.5
+      },
+      "postBytes": 9833200,
+      "levels": [
+        [
+          450,
+          800
+        ],
+        [
+          225,
+          400
+        ],
+        [
+          112,
+          200
+        ],
+        [
+          56,
+          100
+        ],
+        [
+          28,
+          50
+        ],
+        [
+          14,
+          25
+        ]
+      ],
+      "thresholdLevel": 3,
+      "gpuWaitMs": {
+        "off": {
+          "p50": 0.584,
+          "p99": 3.231
+        },
+        "on": {
+          "p50": 0.9312,
+          "p99": 3.6714
+        }
+      }
+    }
+  },
+  "checks": {
+    "postOffUnchanged": "both battle frames with --post off were byte-identical to the --scale 2 captures made with the host of commit bc9b44101 before the change",
+    "postOnRepeatable": "two runs with the chain on gave byte-identical frames for both games",
+    "fixtureProbes": "4762 probes passed, including 510 affine-clip and 32 Spine two-colour probes",
+    "window": {
+      "stage": [
+        1920,
+        1080
+      ],
+      "frames": 150,
+      "postOn": true,
+      "intervalMs": {
+        "p50": 16.6673,
+        "p99": 18.483
+      },
+      "failure": null
+    }
+  },
+  "tuning": [
+    {
+      "look": "threshold 0.35, knee 0.2, bloom 1.2, scatter 0.75, five levels below the threshold level, fixed threshold",
+      "tidelightMeanLuma": 122.3,
+      "observation": "the pale moon washed the night sky lavender across the picture; fogharbor-lamplighter changed about as much as an offline prototype of the same look"
+    },
+    {
+      "look": "threshold 0.5 to 0.7, scatter 0.6, three or four levels, fixed threshold",
+      "tidelightMeanLuma": "104.0 to 107.8",
+      "observation": "tidelight kept its sky, but the fogharbor-lamplighter lights glowed less"
+    },
+    {
+      "look": "surround 0.85, scatter 0.65, four levels",
+      "tidelightMeanLuma": 111.5,
+      "observation": "less haze, but the sky beside the moon still turned grey-lavender"
+    },
+    {
+      "look": "surround 1, scatter 0.55, three levels (chosen)",
+      "tidelightMeanLuma": 107.5,
+      "observation": "the sky stayed deep blue with a thin glow along the moon's edge; the fogharbor-lamplighter lantern and player light kept their glow and its interface text gained none"
+    }
+  ],
+  "findings": [
+    {
+      "id": "screen-not-add",
+      "kind": "design",
+      "detail": "The glow is screened over the stage instead of added and tone-mapped, so authored white stays at code 255 and colours where nothing glows are unchanged."
+    },
+    {
+      "id": "filter-alpha",
+      "kind": "design",
+      "detail": "Effect-group planes take the stage format; their alpha is read clamped to one, as the 8-bit plane saturates it, so overlapping additive draws inside a filter do not darken the composite."
+    },
+    {
+      "id": "interface-graded",
+      "kind": "limitation",
+      "detail": "The chain grades the whole frame, the interface included, because the frame packet does not mark interface draws."
+    }
+  ],
+  "unverified": [
+    "Windows with D3D12, Vulkan and GL through ANGLE",
+    "integrated and other discrete GPUs",
+    "frames at 4K, where text atlases are still drawn at twice the logical size",
+    "a post look chosen for each Wing template"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "ac35f218eeba3ce3f34461f0aacaffddd3fed72c",
+  "scope": "Packaging a game for players with the desktop host, as changed by the commit that adds this record, on the development Mac: the scene identity and title, the shipped-scene lookup of a macOS bundle, the absolute save folder, the third-party notices, the package folder, and Wing's PC build from the command line on two Wing templates, with the packaged games run offscreen on Metal.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "executableBytes": 75210208,
+    "executableSha256": "11394d2ef1e2341724fa0db566a199713dad06ebdb037f0f99bceb796bfb4f8a",
+    "dependencies": "none added; the lockfile is unchanged"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro"
+  },
+  "change": [
+    "desktop-scene.json carries the game's identifier and title when prepare.mjs is given --id and --title. The host names the save folder by the identifier, so two packaged games no longer share Egret/scene/saves, and names the window and the Windows failure dialog by the title.",
+    "Without --scene the host looks for scene beside the executable and, in a macOS bundle, in Contents/Resources/scene.",
+    "--save-dir is made absolute. Before, a relative folder was refused by the shared save store and the run went on without saves.",
+    "notices.mjs lists the crates the host links for a target from cargo metadata; package.mjs assembles the folder; Wing's PC build runs both."
+  ],
+  "wingBuild": {
+    "command": "egret-wing mobile build pc Wing/games/kitewake --format folder --out <new folder>",
+    "environment": "An empty Wing home, the engine offline, esbuild 0.28.2 named by EGRET_RSDK_ESBUILD, and CARGO_TARGET_DIR at the target folder that already held the host, so Cargo built nothing and downloaded nothing.",
+    "seconds": 1,
+    "receipt": {
+      "target": "pc",
+      "engine": "7.3.1",
+      "mode": "3d",
+      "appId": "org.example.gamed3133fa61fdf",
+      "name": "霞渡放鸢",
+      "version": "1.0.0",
+      "file": "Kitewake",
+      "executable": "Kitewake/Kitewake.app/Contents/MacOS/Kitewake",
+      "hostSource": "cargo",
+      "signature": "unsigned",
+      "projectSha256": "b8ddc354aed785ee01a06bad92bf04232c813265ced1c031abd53c4cbbc6fe86"
+    },
+    "package": {
+      "platform": "macos",
+      "id": "org.example.gamed3133fa61fdf",
+      "title": "霞渡放鸢",
+      "hostSha256": "11394d2ef1e2341724fa0db566a199713dad06ebdb037f0f99bceb796bfb4f8a",
+      "scene": {"files": 75, "bytes": 14109940, "sha256": "85d6db29e141dafab707b111f974efc305b9f1fc6e178f6714593e1a2694625e"},
+      "components": [],
+      "notices": "incomplete: missing the license texts of the projects in V8's static library"
+    },
+    "sceneComparison": "Every file of the packaged scene equals the one prepare.mjs wrote for the same template outside Wing, except desktop-scene.json, which differs only in the identifier and title.",
+    "tidelight": "The workflow's new step, run here as written with Metal in place of the software back end, packaged tidelight as Tidelight.app and ran 120 frames on Metal with no failure."
+  },
+  "runs": {
+    "arguments": "--headless --fixed-step --frames 240 --tap 120:825:430 with --save-dir in a new folder, relative for the packaged first start and absolute for the others",
+    "packagedFirstStart": {"firstFrameMs": 1281.347, "startupMs": {"gpuOpen": 181.636, "runtime": 50.274, "renderer": 387.343, "sceneReady": 225.147, "firstFrame": 75.945}, "frameSha256": "fe97f19c1dbb678534696be095de165321313d353adb38a7487903720efbf797"},
+    "hostOnSceneDirectory": {"firstFrameMs": 347.771, "startupMs": {"gpuOpen": 28.247, "runtime": 55.15, "renderer": 3.224, "sceneReady": 209.091, "firstFrame": 46.859}, "frameSha256": "fe97f19c1dbb678534696be095de165321313d353adb38a7487903720efbf797"},
+    "earlierPackage": {
+      "firstStart": {"firstFrameMs": 1300.551, "startupMs": {"gpuOpen": 187.836, "renderer": 389.479}},
+      "secondStart": {"firstFrameMs": 325.372, "startupMs": {"gpuOpen": 18.223, "renderer": 2.824}, "frameSha256": "fe97f19c1dbb678534696be095de165321313d353adb38a7487903720efbf797"}
+    },
+    "reading": "The packaged game draws the same frame as the host given the scene directory. At its first start, opening the device and building the 2D renderer take about 540 ms more and the first frame comes about 0.93 s later in all, while Metal fills the cache of an executable at a new path; the next start is as fast as the host's."
+  },
+  "relativeSaveFolder": "Before the change, runs given a relative --save-dir printed that saves were unavailable and drew ea6d3b33c2cee366912228905ae1ff1b0eda6f8cfd12b32f192aa59559e00d50 at frame 240, packaged and unpackaged alike. With saves available the template draws fe97f19c1dbb678534696be095de165321313d353adb38a7487903720efbf797, and a relative folder now gives the same as an absolute one.",
+  "notices": {
+    "aarch64-apple-darwin": {"packages": 244, "texts": 174, "status": "incomplete: missing the license texts of the projects in V8's static library"},
+    "x86_64-pc-windows-msvc": {"packages": 221, "texts": 168, "status": "incomplete: missing the license texts of the projects in V8's static library"},
+    "reading": "The listing ran offline from the local Cargo registry. Six crates for Windows (dasp_sample, gilrs, gilrs-core, harfrust, profiling and spirv) ship no license file and offer Apache-2.0 or MIT, so they are given the repository's Apache-2.0 text or the MIT text under their authors. The v8 crate ships no license file at all, so the texts of V8 and the projects its static library is built from are still missing."
+  },
+  "tests": {
+    "cargo": "cargo test --release --bin egret-desktop: 45 passed, two of them new: a shipped game finds its scene beside the executable or in its bundle, and names its save folder and window from its scene, refusing identifiers a folder cannot carry and titles with control characters.",
+    "package": "node --test runtime-sdk/desktop/package.test.mjs: 9 passed.",
+    "wing": "node --test tests/pc-build.test.mjs in Wing, in a temporary home with no browser: 4 passed, including the packaging of a fixture game with a stand-in host because esbuild 0.28.2 was named.",
+    "typecheck": "tsc --noEmit in Wing passed with the new PC section of the publish dialog."
+  },
+  "unverified": [
+    "Windows and Linux on real machines, including the window title, the Windows failure dialog title and DXC or ANGLE in a package; the workflow runs the Wing build on hosted runners only.",
+    "A window on any system; every run here was offscreen.",
+    "The PC section of the publish dialog in a running desktop workbench, and its confirmation dialog; the route and the build were exercised without them.",
+    "A first Cargo build in an empty target folder, which downloads the crates and the V8 static library.",
+    "The license texts of V8's static library, an icon, code signing, notarization and an upload to Steam."
+  ],
+  "notes": [
+    "The Wing home, temporary folders and packages of these runs were removed afterwards; the user's own Wing home was not used.",
+    "The two first starts measured are the first runs of executables at new paths; the system's shared Metal cache was not cleared."
+  ]
+}

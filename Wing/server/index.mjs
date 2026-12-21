@@ -2973,7 +2973,7 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      const nativeBuild = /^\/api\/desktop\/mobile\/([^/]+)\/(android|ios|harmonyos)\/([a-z-]+)$/.exec(pathname);
+      const nativeBuild = /^\/api\/desktop\/mobile\/([^/]+)\/(android|ios|harmonyos|pc)\/([a-z-]+)$/.exec(pathname);
       if (nativeBuild) {
         if (!mobileDesktop) {
           sendJson(res, 403, { error: '仅 Wing 桌面会话可以使用本机构建' });

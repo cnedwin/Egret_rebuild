@@ -3,6 +3,7 @@
 import {createImageData2D} from '@egret/engine';
 import {RenderTarget3D,Scene3D,createScreenLayer3D,createOrthographicCamera3D} from '@egret/engine/world3d';
 import {createPlayerStorage} from '../../project/player-storage.mjs';
+import {createPortableImages} from '../../project/portable-images.mjs';
 import {createBrowserProjectAssets} from './browser-assets.mjs';
 
 /** The portable encoder and the reference presenter use the same logical buffer aspect. */
@@ -122,17 +123,53 @@ function createRaster(assets,signal) {
     }
   });
 }
+// Engine images for games that declare the `images` capability, such as Wing
+// templates. Pages and region updates are the native hosts' own; decoding
+// goes through the browser's decoder and a 2D canvas like the other images here.
+function createImages(signal) {
+  const portable=createPortableImages({decodeImage(){return null;}},signal,'Browser');
+  return Object.freeze({...portable,
+    async decode(bytes,request=signal) {
+      if(signal.aborted)throw signal.reason;
+      if(request?.aborted)throw request.reason;
+      if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>16*1024*1024)throw new RangeError('Invalid encoded image size');
+      const image=await createImageBitmap(new Blob([bytes]),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+      try {
+        if(signal.aborted)throw signal.reason;
+        if(request?.aborted)throw request.reason;
+        if(image.width>4096||image.height>4096)throw new RangeError('Image exceeds 4096 pixels');
+        const ctx=canvasContext(image.width,image.height);ctx.drawImage(image,0,0);
+        return pixels(ctx);
+      } finally {image.close();}
+    }
+  });
+}
 // The reference games use PCM WAVs. Convert original sample indices to seconds
 // before Web Audio resampling; this is not a general platform audio codec API.
 async function createAudio(assets,files,signal) {
   if(!files.length)return undefined;
   const ctx=new AudioContext(),master=ctx.createGain(),clips=new Map(),voices=new Map();
-  master.connect(ctx.destination);let serial=0,closed=false;
+  master.connect(ctx.destination);let serial=0,closed=false,paused=false;
+  // The lifecycle and frame observers the native mixer (@egret/native-audio)
+  // asks of a host, as the native scenes provide them.
+  const listeners=new Set(),ticks=new Set();
+  const observe=(set,listener)=>{
+    if(typeof listener!=='function')throw new TypeError('Expected an audio observer');
+    if(closed)throw Error('Reference audio closed');
+    set.add(listener);return()=>set.delete(listener);
+  };
+  const notify=state=>{for(const listener of [...listeners])listener(state);};
   async function close() {
     if(closed)return;
     closed=true;
+    // Every observer hears of it and the sound stops even if one throws; the
+    // first error is raised once all is closed.
+    let failure;
+    for(const listener of [...listeners])try{listener('closed');}catch(error){failure??={error};}
+    listeners.clear();ticks.clear();
     for(const voice of voices.values()){try{voice.source.stop();}catch{}}
     voices.clear();clips.clear();await ctx.close();
+    if(failure)throw failure.error;
   }
   try {
     await ctx.resume();
@@ -148,6 +185,9 @@ async function createAudio(assets,files,signal) {
     signal.throwIfAborted();
   } catch(error) {await close();throw error;}
   const audio=Object.freeze({
+    get state(){return closed||signal.aborted?'closed':paused?'suspended':'running';},
+    subscribe:listener=>observe(listeners,listener),
+    onTick:listener=>observe(ticks,listener),
     play(name,{first=0,count=0,loop=false,gain=1,pan=0}={}) {
       const clip=clips.get(name);if(closed||!clip||voices.size>=32)return 0;
       if(!Number.isFinite(gain)||!Number.isFinite(pan)||!Number.isInteger(first)||!Number.isInteger(count)||first<0||count<0)return 0;
@@ -169,20 +209,25 @@ async function createAudio(assets,files,signal) {
     alive:id=>voices.has(id),
     master(value){if(closed||!Number.isFinite(value))return false;master.gain.value=Math.min(1,Math.max(0,value));return true;}
   });
-  return {audio,pause:()=>ctx.suspend(),resume:()=>ctx.resume(),close};
+  return {audio,close,
+    pause(){paused=true;notify('suspended');return ctx.suspend();},
+    async resume(){await ctx.resume();paused=false;notify('running');},
+    // Once a frame, before the frame is captured.
+    tick(){for(const listener of [...ticks])listener();}};
 }
 
 export async function createReferenceBrowserHost(project,signal,base,backend) {
   const names=[...(project.assets??[]),...(project.pages??[]).map(page=>page.src)];
   const assets=createBrowserProjectAssets(base,[...new Set(names)],signal);
   const audio=await createAudio(assets,names.filter(name=>name.endsWith('.wav')),signal);
+  const images=project.nativeCapabilities?.required?.includes('images')?createImages(signal):undefined;
   const prefix='egret-shared-example:'+encodeURIComponent(base.pathname)+':'+encodeURIComponent(project.name??'game')+':';
   const storage=createPlayerStorage({
     saveRead:key=>JSON.stringify({value:localStorage.getItem(prefix+key)}),
     saveWrite:(key,value)=>{localStorage.setItem(prefix+key,value);return true;},
     saveRemove:key=>{localStorage.removeItem(prefix+key);return true;}
   },signal,'Browser');
-  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.views','ui.confirm','ui.dragAndDrop','ui.alphaMask','ui.affineClip','ui.spineTintScreen','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao','world3d.composableIbl','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater','world3d.composableThinTransmission',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[])];
+  const capabilities=['assets','input.touch','storage','ui','ui.text','ui.views','ui.confirm','ui.dragAndDrop','ui.alphaMask','ui.affineClip','ui.spineTintScreen','world3d','world3d.skinning','world3d.instancing','world3d.mixedMaterials','world3d.composable','world3d.composableLighting','world3d.composableShadows','world3d.composablePbrMaps','world3d.composableParticles','world3d.composableReflection','world3d.composablePost','world3d.composableSamplers','world3d.composableAdvancedTransparency','world3d.composableTiledLights','world3d.composableLargeInstances','world3d.composableHdrInstances','world3d.segmentedGeometry','world3d.composableSsao','world3d.composableIbl','world3d.composableLinearFog','world3d.composableSkyCube','world3d.composableWater','world3d.composableThinTransmission',...(backend==='webgl2'?['world3d.composableGlslHooks','world3d.composableCustomPost']:[]),...(audio?['audio']:[]),...(images?['images']:[])];
   // AssetManager passes the DOM-free CancellationSignal contract, not necessarily AbortSignal.
   const checkViewImage=request=>{
     if(signal.aborted)throw signal.reason??new DOMException('Canceled','AbortError');
@@ -202,9 +247,9 @@ export async function createReferenceBrowserHost(project,signal,base,backend) {
     }finally{image.close();}
   }
   const host=Object.freeze({assets,storage,signal,raster:createRaster(assets,signal),decodeViewImage,
-    capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),
+    capabilities:Object.freeze(capabilities),...(audio&&{audio:audio.audio}),...(images&&{images}),
     host:Object.freeze({async call(){throw Object.assign(Error('This reference browser adapter has no host provider'),{name:'NotSupportedError'});}}),
     surface:{},close:async()=>{},setTimeout(callback,delay){const id=setTimeout(callback,delay);return()=>clearTimeout(id);}
   });
-  return {host,pause:()=>audio?.pause(),resume:()=>audio?.resume(),close:()=>audio?.close()};
+  return {host,pause:()=>audio?.pause(),resume:()=>audio?.resume(),tick:()=>audio?.tick(),close:()=>audio?.close()};
 }

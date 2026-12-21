@@ -900,6 +900,11 @@ interface PlaySessionHost {
   readonly storage: PlaySaveStorage;
   readonly mixer?: Parameters<typeof createPlayAudio>[0]['mixer'];
   readonly measureTextInk?: Parameters<typeof createPlayTexts>[0]['measureTextInk'];
+  /**
+   * The host's main pointer, as the CSS `pointer` media feature names it: `'fine'` for a mouse, so that hints start
+   * in the keyboard's words. Coarse, a finger, when not given.
+   */
+  readonly pointer?: 'coarse' | 'fine';
 }
 
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
@@ -1240,7 +1245,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   // What the player used last, for hints in the player's own words.
   let device: PlayGame['device'] = (() => {
     try {
-      if (driver) return 'touch';
+      if (driver) return driver.pointer === 'fine' ? 'keyboard' : 'touch';
       return win.matchMedia?.('(pointer: coarse)').matches === true ? 'touch' : 'keyboard';
     } catch {
       return 'keyboard';

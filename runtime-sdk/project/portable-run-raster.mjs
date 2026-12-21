@@ -37,10 +37,13 @@ function decodeBase64(value) {
 }
 
 /** A bounded, owned whole-run raster adapter. Only platform font shaping,
- * drawing and grapheme segmentation are native; the game still owns layout. */
-export function createPortableRunRaster(native,host,images,platform,graphemeEnds) {
+ * drawing and grapheme segmentation are native; the game still owns layout.
+ * `maxRunSize` is the largest run size in raster pixels, a font size times the
+ * density it is drawn at: 256 unless a host that draws text denser asks for up to 1,024. */
+export function createPortableRunRaster(native,host,images,platform,graphemeEnds,{maxRunSize=256}={}) {
   if(!images||!['measureText','measureTextInk','drawText'].every(method=>typeof native?.[method]==='function')||
     typeof graphemeEnds!=='function')return undefined;
+  if(!Number.isInteger(maxRunSize)||maxRunSize<256||maxRunSize>1024)throw RangeError('Invalid '+platform+' run size limit');
   const invalid=message=>{throw new RangeError(message);};
   const check=signal=>{
     if(host.signal.aborted)throw host.signal.reason;
@@ -63,7 +66,7 @@ export function createPortableRunRaster(native,host,images,platform,graphemeEnds
         typeof fontFamily!=='string'||!fontFamily||fontFamily.length>256||fontFamily.includes('\0')||!wellFormed(fontFamily)||
         !Number.isInteger(weight)||typeof italic!=='boolean')throw TypeError('Invalid '+platform+' text run');
       if((units+=text.length+fontFamily.length)>43690)invalid(platform+' text run budget exceeded');
-      const result={text,fontFamily,italic,size:number(size,1,256),weight:number(weight,1,1000)};
+      const result={text,fontFamily,italic,size:number(size,1,maxRunSize),weight:number(weight,1,1000)};
       return painted?{...result,x:number(run.x,-4096,4096),y:number(run.y,-4096,4096),
         maxWidth:number(run.maxWidth,0,4096),color:rgb(run.color),strokeWidth:number(run.strokeWidth??0,0,512),
         strokeColor:rgb(run.strokeColor??'#000000')}:result;

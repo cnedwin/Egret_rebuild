@@ -2,7 +2,14 @@
 //! Admission uses physical attachment bytes before any GLES allocation or draw.
 use crate::frame::{Batch, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT};
 
+/// Render-target bytes one frame may hold at once. Phone hosts keep 64 MiB.
+/// The desktop host, whose stage may be supersampled to several times the
+/// window, admits up to 1 GiB; its renderer still allocates only the planes a
+/// frame needs.
+#[cfg(not(feature = "desktop"))]
 const WORKING_SET_BYTES: u64 = 64 * 1024 * 1024;
+#[cfg(feature = "desktop")]
+const WORKING_SET_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Try the requested resolution first, then find the largest admitted uniform
 /// scale in 1/64 steps. The existing byte checks remain the sole authority.

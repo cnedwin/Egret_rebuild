@@ -248,3 +248,18 @@ test('a new native atlas page survives a sibling being hidden during the same co
     assert.equal(a.display.getChildAt(0).textureLease,b.display.getChildAt(0).textureLease);
   } finally {atlas.dispose();scope.dispose();await engine.dispose();}
 });
+
+test('the byte limits grow with the square of a density above two and stay as they were at two and below',async()=>{
+  const MiB=1024*1024;
+  const admitted=async options=>{
+    const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+    try {createNativeAtlasLabels({engine,scope,raster:raster(),...options}).dispose();return true;}
+    catch(error){if(error instanceof TypeError)return false;throw error;}
+    finally {scope.dispose();await engine.dispose();}
+  };
+  assert.equal(await admitted({pixelRatio:2,maxLabelBytes:32*MiB,maxPageBytes:48*MiB}),true);
+  assert.equal(await admitted({pixelRatio:2,maxLabelBytes:32*MiB+1}),false);
+  assert.equal(await admitted({pixelRatio:1,maxPageBytes:48*MiB+1}),false);
+  assert.equal(await admitted({pixelRatio:4,maxLabelBytes:64*MiB,maxPageBytes:96*MiB}),true);
+  assert.equal(await admitted({pixelRatio:4,maxLabelBytes:128*MiB+1}),false);
+});

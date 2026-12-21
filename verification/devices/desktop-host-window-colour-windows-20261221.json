@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T16:51:14.559Z",
+  "sourceBaseline": "b1674ddebf350f87c4f3c9c1546dad4fec30b405",
+  "scope": "Window colours of the desktop host measured from real screen captures on a Windows development machine, and keyboard events in a window. Not other GPU vendors, sound or World3D.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "8fb62778e4e4e54d1a0bb58b82f20463d9f7ba04651fec166dfdbb6477012403"
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ],
+    "displayScale": 1.5
+  },
+  "windowColour": {
+    "scene": "fogharbor-lamplighter title screen in a 1440 x 810 window, captured from the screen by a DPI-aware process (CopyFromScreen of the client area) about 2.5 s and 4.5 s after the window opened",
+    "reference": "the same build offscreen: --headless --fixed-step --unpaced --frames 20 --scale 1.5 --screenshot, 1440 x 810",
+    "method": "mean absolute difference over RGB code values in x 880-1419, y 60-639; versusDecodedReference compares with the reference decoded from sRGB to linear and multiplied by 255",
+    "configs": {
+      "dx12": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "swapchain": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "frames": 400,
+        "failure": null
+      },
+      "vulkan": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "swapchain": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "frames": 500,
+        "failure": null
+      },
+      "gl": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "swapchain": {
+          "format": "Rgba8Unorm",
+          "encode": "shader"
+        },
+        "frames": 400,
+        "failure": null
+      },
+      "intel-dx12": {
+        "adapter": "Intel(R) Graphics",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "swapchain": {
+          "format": "Bgra8UnormSrgb",
+          "encode": "surface"
+        },
+        "frames": 400,
+        "failure": null
+      },
+      "gl-swapchain-srgb": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "swapchain": {
+          "format": "Rgba8UnormSrgb",
+          "encode": "surface"
+        },
+        "frames": 400,
+        "failure": null
+      }
+    },
+    "differences": {
+      "dx12/a": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.08,
+        "versusDecodedReference": 55.9
+      },
+      "dx12/b": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.06,
+        "versusDecodedReference": 55.91
+      },
+      "vulkan/a": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0,
+        "versusDecodedReference": 55.94
+      },
+      "vulkan/b": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.08,
+        "versusDecodedReference": 55.9
+      },
+      "gl/a": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.05,
+        "versusDecodedReference": 55.91
+      },
+      "gl/b": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.08,
+        "versusDecodedReference": 55.9
+      },
+      "intel-dx12/a": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.18,
+        "versusDecodedReference": 55.83
+      },
+      "intel-dx12/b": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 0.15,
+        "versusDecodedReference": 55.87
+      },
+      "gl-srgb/a": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 55.98,
+        "versusDecodedReference": 0.32
+      },
+      "gl-srgb/b": {
+        "size": [
+          1440,
+          810
+        ],
+        "versusReference": 55.99,
+        "versusDecodedReference": 0.33
+      }
+    },
+    "result": "With --swapchain auto every configuration matched the reference within 0.18 levels on average; GL with --swapchain srgb matched the decoded reference within 0.33 levels and the reference only within 56 levels, the colour fault the change repairs."
+  },
+  "keyboard": {
+    "postedMessages": {
+      "method": "WM_KEYDOWN, WM_KEYUP and WM_SYSKEYDOWN posted to the window only: letters, arrows, Space, Enter, Esc, Shift, Win, PrintScreen and Alt+Tab, then a posted click on the start button and held W, A, S, D and arrows",
+      "frames": 1500,
+      "failure": null,
+      "note": "the click entered the field; the posted keys moved nothing, so they may not have become keyboard events in the host"
+    },
+    "realKeys": {
+      "method": "keybd_event sent only while the test window was the foreground window: letters, Shift, Space, the right arrow held 0.7 s on the title, D, S, the left and up arrows held 0.9 s, Enter and Esc; Win, PrintScreen and Alt+Tab were not sent as real keys because they act on the desktop",
+      "frames": 1500,
+      "failure": null,
+      "observed": "No key ended the game. The title screen did not respond: the held right arrow, which the template browser check uses to leave the title, did not leave it, and no focus highlight changed."
+    }
+  },
+  "notes": [
+    "Screenshots stay on the test machine.",
+    "These are measurements on one development machine, not targets."
+  ]
+}

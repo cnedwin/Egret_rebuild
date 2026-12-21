@@ -1,0 +1,651 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T15:20:57.514Z",
+  "sourceBaseline": "125aa1fefeff696592808f7092d9f1ecac37f20c",
+  "scope": "The PC post chain of the desktop host on a Windows development machine: the 8-bit pixel corpora on D3D12, Vulkan and GL through ANGLE, two Wing templates offscreen at --scale 2 with the chain off and on, determinism, frames against the previous build, and a 150-frame window run. Not the integrated GPU, other GPU vendors, sound, World3D or a look per template.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "93c4ddcc14c9fd57d2ab7ff4d49a0bca8544a1f7ece946dd341d9b4a2ce04eb2",
+    "libraries": {
+      "dx12": "DXC 1.10.2611.19 by --library-dir",
+      "gl": "ANGLE 2.1.26821 of a local Chromium 145 build by --library-dir"
+    }
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ],
+    "displayScale": 1.5
+  },
+  "pixelCorpora": {
+    "path": "8-bit (check-fixtures)",
+    "dx12": "4762 of 4762 passed",
+    "vulkan": "4762 of 4762 passed",
+    "gl": "4762 of 4762 passed"
+  },
+  "defaultLook": {
+    "threshold": 0.35,
+    "knee": 0.2,
+    "surround": 1,
+    "bloom": 1.2,
+    "scatter": 0.55,
+    "levels": 3,
+    "footprint": 4,
+    "exposure": 1,
+    "contrast": 1.06,
+    "saturation": 1.08,
+    "warmth": 0.6,
+    "vignette": 0.3,
+    "grain": 0
+  },
+  "offscreen": {
+    "flags": "--headless --fixed-step --unpaced --scale 2",
+    "lumaMethod": "mean of 0.2126 R + 0.7152 G + 0.0722 B over code values; mean channel change over RGB code values",
+    "frames": {
+      "tidelight-200": {
+        "stage": [
+          900,
+          1600
+        ],
+        "backends": {
+          "dx12": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  450,
+                  800
+                ],
+                [
+                  225,
+                  400
+                ],
+                [
+                  112,
+                  200
+                ],
+                [
+                  56,
+                  100
+                ],
+                [
+                  28,
+                  50
+                ],
+                [
+                  14,
+                  25
+                ]
+              ],
+              "bytes": 9833200,
+              "pipelineMs": 118.004
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "c9b26302b7ce40f7d51568a719c5944131e9bd8bde9afb001f256817bafa2548",
+            "onSha256": "2f71eca8499c160ba6e0e09f7b5438c76f910f217003860faa61145b4b04c9e2",
+            "meanChannelChange": 9.36,
+            "meanLuma": {
+              "off": 103.77,
+              "on": 108.39
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.21,
+                "p99": 0.36
+              },
+              "on": {
+                "p50": 0.28,
+                "p99": 0.41
+              }
+            }
+          },
+          "vulkan": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  450,
+                  800
+                ],
+                [
+                  225,
+                  400
+                ],
+                [
+                  112,
+                  200
+                ],
+                [
+                  56,
+                  100
+                ],
+                [
+                  28,
+                  50
+                ],
+                [
+                  14,
+                  25
+                ]
+              ],
+              "bytes": 9833200,
+              "pipelineMs": 89.353
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "c9b26302b7ce40f7d51568a719c5944131e9bd8bde9afb001f256817bafa2548",
+            "onSha256": "e502a1e5fff51f5570370aae302233892950fb88598818c410db163e57e50dfd",
+            "meanChannelChange": 9.36,
+            "meanLuma": {
+              "off": 103.77,
+              "on": 108.39
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.16,
+                "p99": 0.35
+              },
+              "on": {
+                "p50": 0.25,
+                "p99": 0.48
+              }
+            }
+          },
+          "gl": {
+            "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  450,
+                  800
+                ],
+                [
+                  225,
+                  400
+                ],
+                [
+                  112,
+                  200
+                ],
+                [
+                  56,
+                  100
+                ],
+                [
+                  28,
+                  50
+                ],
+                [
+                  14,
+                  25
+                ]
+              ],
+              "bytes": 9833200,
+              "pipelineMs": 56.662
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "c9b26302b7ce40f7d51568a719c5944131e9bd8bde9afb001f256817bafa2548",
+            "onSha256": "b708b4adb92c9231d83519fe2a294181915a099073e737dea8f898cf177b9d9f",
+            "meanChannelChange": 9.36,
+            "meanLuma": {
+              "off": 103.77,
+              "on": 108.39
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.11,
+                "p99": 0.4
+              },
+              "on": {
+                "p50": 0.19,
+                "p99": 0.58
+              }
+            }
+          }
+        }
+      },
+      "fogharbor-61": {
+        "stage": [
+          1920,
+          1080
+        ],
+        "backends": {
+          "dx12": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 38.906
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "08824d18ff4e3a660cebdd21401b31878a8e0513d373e51a179336a60bd8bd17",
+            "onSha256": "3483786efe9a28c4d7191bf7079ebae138553a1a4e7b2d56b3676173aac80543",
+            "meanChannelChange": 6.37,
+            "meanLuma": {
+              "off": 75.46,
+              "on": 72.38
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.17,
+                "p99": 0.41
+              },
+              "on": {
+                "p50": 0.26,
+                "p99": 0.64
+              }
+            }
+          },
+          "vulkan": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 2.526
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "079f033f02399da1ec5b7c758e8da82e0d813fc5c2c2ed389d2a27f2268e3335",
+            "onSha256": "7f04f58d4b37dd773cff19698cdae94d233cbd6b9a1e27c8ef9bd7d82c4fc91b",
+            "meanChannelChange": 6.37,
+            "meanLuma": {
+              "off": 75.46,
+              "on": 72.38
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.17,
+                "p99": 0.52
+              },
+              "on": {
+                "p50": 0.24,
+                "p99": 0.58
+              }
+            }
+          },
+          "gl": {
+            "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 62.902
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "0f3185ab6c19d45ffaf5034f776f723de1db8a059c4b9f1fc7142979f32610de",
+            "onSha256": "ebf7129485c3e1945d22445ae8baedf7b050c10638fc6f238b634717ba1ddccc",
+            "meanChannelChange": 6.37,
+            "meanLuma": {
+              "off": 75.46,
+              "on": 72.38
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.09,
+                "p99": 1.62
+              },
+              "on": {
+                "p50": 0.17,
+                "p99": 2.32
+              }
+            }
+          }
+        }
+      },
+      "fogharbor-title-40": {
+        "stage": [
+          1920,
+          1080
+        ],
+        "backends": {
+          "dx12": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 31.932
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "ddcbd8ab5047848f4cb1aa7e559f426b1aadfc2e9bf4a6125ad2bf36dc49a8fe",
+            "onSha256": "f6a6bb277679d13a8b16905fe2a9cfb6c13e1208b444419e4893a83e31b7a227",
+            "meanChannelChange": 9.19,
+            "meanLuma": {
+              "off": 89.75,
+              "on": 94.7
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.12,
+                "p99": 0.77
+              },
+              "on": {
+                "p50": 0.21,
+                "p99": 0.99
+              }
+            }
+          },
+          "vulkan": {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 2.67
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "a90e21ca97ae83508432174e22149cae32cc04b73684d0b02cd3e2bde2308696",
+            "onSha256": "57a61a478de9beba557ed9a7537200dfd58d4268e993cea6e2f0e38dd7649a7c",
+            "meanChannelChange": 9.19,
+            "meanLuma": {
+              "off": 89.75,
+              "on": 94.7
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.11,
+                "p99": 2.12
+              },
+              "on": {
+                "p50": 0.19,
+                "p99": 2.3
+              }
+            }
+          },
+          "gl": {
+            "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+            "postOff": {
+              "on": false,
+              "reason": "off"
+            },
+            "postOn": {
+              "on": true,
+              "thresholdLevel": 3,
+              "levels": [
+                [
+                  960,
+                  540
+                ],
+                [
+                  480,
+                  270
+                ],
+                [
+                  240,
+                  135
+                ],
+                [
+                  120,
+                  67
+                ],
+                [
+                  60,
+                  33
+                ],
+                [
+                  30,
+                  16
+                ]
+              ],
+              "bytes": 14160960,
+              "pipelineMs": 62.032
+            },
+            "onRepeatIdentical": true,
+            "offSha256": "a90e21ca97ae83508432174e22149cae32cc04b73684d0b02cd3e2bde2308696",
+            "onSha256": "f148fd42db13fb3faeb9de5b28827534c20fbeca65c8793006bd8276e172ef4c",
+            "meanChannelChange": 9.19,
+            "meanLuma": {
+              "off": 89.75,
+              "on": 94.7
+            },
+            "gpuWaitMs": {
+              "off": {
+                "p50": 0.07,
+                "p99": 0.98
+              },
+              "on": {
+                "p50": 0.13,
+                "p99": 2.43
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "crossBackend": {
+    "off": "tidelight frame 200 byte-identical on all three; fogharbor frames 61 and 40 within 2 and 1 levels of D3D12, none over 8",
+    "on": "every frame within 1 level of D3D12 on Vulkan and GL, none over 8"
+  },
+  "previousBuild": {
+    "result": "with --post off, the D3D12 frames of the 77766a50-round browser comparison (tidelight frame 200 and fogharbor-lamplighter frame 480 at the logical size) were byte-identical",
+    "tidelight200Sha256Prefix": "23213d6ec7d7b251",
+    "fogharbor480Sha256Prefix": "0797affd54c20816"
+  },
+  "window": {
+    "game": "fogharbor-lamplighter",
+    "frames": 150,
+    "note": "the window opens at 1440 x 810 physical pixels on this display at 150 percent",
+    "backends": {
+      "dx12": {
+        "stage": [
+          1440,
+          810
+        ],
+        "postOn": true,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.65,
+          "p99": 17.38
+        },
+        "failure": null
+      },
+      "vulkan": {
+        "stage": [
+          1440,
+          810
+        ],
+        "postOn": true,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.64,
+          "p99": 17.61
+        },
+        "failure": null
+      },
+      "gl": {
+        "stage": [
+          1440,
+          810
+        ],
+        "postOn": true,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.66,
+          "p99": 18.15
+        },
+        "failure": null
+      }
+    }
+  },
+  "notDone": [
+    "Integrated GPU: the host has no adapter switch and always asks for high performance; running on the Intel GPU would mean changing the Windows per-application GPU preference, which was not done."
+  ],
+  "notes": [
+    "GL through ANGLE supports Rgba16Float rendering, blending and filtering here; no run reported reason unsupported.",
+    "These are measurements on one development machine, not targets."
+  ]
+}

@@ -31,7 +31,8 @@ export function installedKit(target, env) {
   const builder = {
     android: 'android/player/build-aar.mjs',
     ios: 'ios/package-game.py',
-    harmonyos: 'harmonyos/prepare.mjs'
+    harmonyos: 'harmonyos/prepare.mjs',
+    pc: 'desktop/package.mjs'
   }[target];
   if (typeof builder !== 'string') return;
   return choices.find(dir => {
@@ -323,7 +324,7 @@ export async function releaseProject(options, target, runtime, env = process.env
     '# Wing · RSDK\n\nThe game/ folder contains a portable RSDK project. Run this command from the extracted folder with a matching kit. Select the distribution format and signing team before shipping.\n\n在解压目录中使用配套 RSDK 构建。正式发布前请核对签名和构建格式。\n\n    egret-wing mobile build ' +
       target +
       ' . --runtime native --format ' +
-      { ios: 'simulator', android: 'apk', harmonyos: 'hap' }[target] +
+      { ios: 'simulator', android: 'apk', harmonyos: 'hap', pc: 'folder' }[target] +
       ' --out ../output\n'
   );
   return { entries, receipt };

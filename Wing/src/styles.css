@@ -2257,6 +2257,7 @@ input[type="range"] {
 }
 .mobile-row,.mobile-result,.mobile-prereq{justify-content:space-between}
 .mobile-export strong {font-size:15px}
+.pc-export [role='alert']{white-space:pre-wrap}
 .mobile-export button,.mobile-actions select,.publish-more a{
  min-height:34px;
  font-size:12.5px;

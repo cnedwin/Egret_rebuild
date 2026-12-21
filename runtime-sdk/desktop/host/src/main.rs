@@ -1,0 +1,2000 @@
+// SPDX-License-Identifier: Apache-2.0
+//! egret-desktop: the native Windows, Linux and macOS host for Egret 7
+//! runtime-sdk games. The game's JavaScript runs in V8, the shared Rust
+//! decoder validates each frame packet, and wgpu draws it with Direct3D 12,
+//! Vulkan, Metal or OpenGL.
+extern crate egret_runtime_native;
+
+mod assets;
+mod audio;
+mod ffi;
+mod fixtures;
+mod gpu;
+mod icon;
+mod images;
+mod js;
+mod json;
+mod libraries;
+mod memory;
+mod mips;
+mod net;
+mod pads;
+mod pipelines;
+mod post;
+mod render2d;
+mod save;
+mod text;
+mod world3d;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::window::{Window, WindowId};
+
+/// A fixed-step run's own Date and Math.random(), shared with the browser
+/// comparison page.
+const FIXED_STEP: &str = include_str!("../../fixed-step.js");
+const PRELUDE: &str = "(() => {\n  const log = (...values) => globalThis.EgretDesktop.log(...values.map(String));\n  globalThis.console = Object.freeze({log, info: log, warn: log, error: log, debug: log});\n})();\n";
+
+/// Read by the NVIDIA Optimus and AMD switchable-graphics drivers of hybrid
+/// laptops: a nonzero value asks them to run this program, including its GL
+/// and Vulkan contexts, on the discrete GPU. `build.rs` exports both names
+/// from the executable.
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static NvOptimusEnablement: u32 = 1;
+#[cfg(windows)]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
+
+struct Options {
+    scene: PathBuf,
+    backend: gpu::BackendChoice,
+    compiler: gpu::ShaderCompiler,
+    /// Windows: directories searched for the shipped libraries after the
+    /// host's own, in place of PATH.
+    library_dirs: Vec<PathBuf>,
+    software: bool,
+    headless: bool,
+    frames: Option<u32>,
+    screenshot: Option<PathBuf>,
+    report: Option<PathBuf>,
+    save_dir: Option<PathBuf>,
+    scale: f64,
+    vsync: bool,
+    paced: bool,
+    diagnostics: bool,
+    check_fixtures: Option<PathBuf>,
+    /// Headless taps: frame index and logical point, pressed for two frames.
+    taps: Vec<(u32, f64, f64)>,
+    /// Headless keys: frame index, pressed or released, and the key's code.
+    keys: Vec<(u32, bool, String)>,
+    /// Headless: the steps of a scripted pad.
+    pad_steps: Vec<pads::Step>,
+    /// Headless: write the sound mix here, one frame interval per frame.
+    audio_out: Option<PathBuf>,
+    v8_flags: Option<String>,
+    /// Headless only: advance the game clock exactly one frame interval per frame.
+    fixed_step: bool,
+    /// The PC post chain; on unless `--post off` or the scene turns it off.
+    post: bool,
+    /// JSON fields applied over the scene's post look, for this run only.
+    post_look: Option<String>,
+    /// Stage pixels per output pixel in each direction, over the scene's.
+    supersample: Option<Supersample>,
+    /// The discrete GPU by default; `--power low` asks for the integrated one.
+    power: wgpu::PowerPreference,
+    /// The window's swapchain: linear, with the present shader encoding
+    /// sRGB, or sRGB. `None` picks linear on the GL backend only.
+    linear_swapchain: Option<bool>,
+    /// On Windows a window run that fails shows why in a dialog, unless
+    /// `--no-dialog`: scripted runs read the report instead.
+    dialog: bool,
+    /// Development only: certificate authorities in PEM that loopback
+    /// origins, and they alone, are checked against.
+    test_ca: Option<PathBuf>,
+    /// Build every World3D pipeline on background threads from the start;
+    /// `--warm-pipelines off` builds each on the render thread when a frame
+    /// first needs it.
+    warm_pipelines: bool,
+}
+
+fn usage() -> ! {
+    eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
+        \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
+        \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
+        \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
+        \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
+        \x20      [--key FRAME:down|up:CODE ...] [--pad FRAME:CONTROL=VALUE ...] [--audio-out mix.wav]   (headless)\n\
+        \x20      egret-desktop --check-fixtures <dir> [--backend ...] [--dx12-compiler ...] [--library-dir <dir> ...]\n\
+        \x20      [--allow-software]");
+    std::process::exit(2)
+}
+
+fn parse_options() -> Options {
+    let mut options = Options {
+        scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
+        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), keys: Vec::new(), pad_steps: Vec::new(),
+        audio_out: None,
+        v8_flags: None, fixed_step: false,
+        post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
+        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
+    };
+    let mut args = std::env::args().skip(1);
+    let mut scene = None;
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().unwrap_or_else(|| usage());
+        match arg.as_str() {
+            "--scene" => scene = Some(PathBuf::from(value())),
+            "--backend" => options.backend = gpu::BackendChoice::parse(&value()).unwrap_or_else(|| usage()),
+            "--dx12-compiler" => options.compiler = gpu::ShaderCompiler::parse(&value()).unwrap_or_else(|| usage()),
+            "--library-dir" => options.library_dirs.push(PathBuf::from(value())),
+            "--allow-software" => options.software = true,
+            "--headless" => options.headless = true,
+            "--frames" => options.frames = Some(value().parse().unwrap_or_else(|_| usage())),
+            "--screenshot" => options.screenshot = Some(PathBuf::from(value())),
+            "--report" => options.report = Some(PathBuf::from(value())),
+            // The shared save store takes an absolute folder.
+            "--save-dir" => options.save_dir = Some(std::path::absolute(value()).unwrap_or_else(|_| usage())),
+            "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
+            "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
+            "--no-vsync" => options.vsync = false,
+            "--no-dialog" => options.dialog = false,
+            "--unpaced" => options.paced = false,
+            "--diagnostics" => options.diagnostics = true,
+            "--check-fixtures" => options.check_fixtures = Some(PathBuf::from(value())),
+            "--v8-flags" => options.v8_flags = Some(value()),
+            "--fixed-step" => options.fixed_step = true,
+            "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--warm-pipelines" => options.warm_pipelines = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--post-look" => options.post_look = Some(value()),
+            "--supersample" => options.supersample = Some(match value().as_str() {
+                "1" => Supersample::Fixed(1),
+                "2" => Supersample::Fixed(2),
+                "auto" => Supersample::Auto,
+                _ => usage(),
+            }),
+            "--power" => options.power = match value().as_str() {
+                "high" => wgpu::PowerPreference::HighPerformance,
+                "low" => wgpu::PowerPreference::LowPower,
+                _ => usage(),
+            },
+            "--swapchain" => options.linear_swapchain = match value().as_str() {
+                "auto" => None,
+                "srgb" => Some(false),
+                "linear" => Some(true),
+                _ => usage(),
+            },
+            "--tap" => {
+                let value = value();
+                let parts: Vec<&str> = value.split(':').collect();
+                let tap = (parts.len() == 3).then(|| Some((parts[0].parse().ok()?, parts[1].parse().ok()?, parts[2].parse().ok()?)))
+                    .flatten().filter(|(_, x, y): &(u32, f64, f64)| x.is_finite() && y.is_finite());
+                options.taps.push(tap.unwrap_or_else(|| usage()));
+            }
+            "--key" => {
+                let value = value();
+                let mut parts = value.splitn(3, ':');
+                let key = (|| {
+                    let frame = parts.next()?.parse().ok()?;
+                    let down = match parts.next()? {
+                        "down" => true,
+                        "up" => false,
+                        _ => return None,
+                    };
+                    let code = parts.next().filter(|code| (1..=64).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric()))?;
+                    Some((frame, down, code.to_string()))
+                })();
+                options.keys.push(key.unwrap_or_else(|| usage()));
+            }
+            "--pad" => options.pad_steps.push(pads::parse_step(&value()).unwrap_or_else(|| usage())),
+            "--audio-out" => options.audio_out = Some(PathBuf::from(value())),
+            _ => usage(),
+        }
+    }
+    if options.check_fixtures.is_some() {
+        options.headless = true;
+        return options;
+    }
+    options.scene = scene.unwrap_or_else(|| {
+        let dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_else(|| usage());
+        shipped_scene(&dir)
+    });
+    if options.headless && options.frames.is_none() {
+        options.frames = Some(120);
+    }
+    // A window plays its sound on the output device.
+    if options.audio_out.is_some() && !options.headless {
+        usage();
+    }
+    options
+}
+
+/// The folder a game's saves go in: named by the identifier the scene was
+/// prepared with, as a shipped game's is, so that two games never share
+/// one; otherwise by the scene's directory.
+/// Where a shipped game keeps its scene: beside the executable, or in the
+/// Resources folder of the macOS bundle whose MacOS folder holds it.
+fn shipped_scene(exe_dir: &Path) -> PathBuf {
+    let beside = exe_dir.join("scene");
+    let bundled = exe_dir.parent().map(|contents| contents.join("Resources").join("scene"));
+    match bundled {
+        Some(bundled) if cfg!(target_os = "macos") && !beside.is_dir() && bundled.is_dir()
+            && exe_dir.file_name().is_some_and(|name| name == "MacOS") => bundled,
+        _ => beside,
+    }
+}
+
+fn default_save_dir(scene: &Path) -> PathBuf {
+    let name = read_scene_file(scene).id.unwrap_or_else(|| {
+        let canonical = scene.canonicalize().unwrap_or_else(|_| scene.to_path_buf());
+        canonical.file_name().and_then(|n| n.to_str()).unwrap_or("game").chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect()
+    });
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+    } else if cfg!(target_os = "macos") {
+        home.join("Library").join("Application Support")
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local").join("share"))
+    };
+    base.join("Egret").join(name).join("saves")
+}
+
+struct SceneFile {
+    frame_rate: f64,
+    /// The scene's `post` value: false, or an object of look fields.
+    post: Option<json::Value>,
+    /// The scene's `supersample` value.
+    supersample: Option<json::Value>,
+    /// The game's identifier, such as `com.example.kite`, which names its
+    /// save folder.
+    id: Option<String>,
+    /// The game's name, for its window and its failure dialog.
+    title: Option<String>,
+    /// The scene's icon, a PNG the window shows where the executable has none.
+    icon: Option<PathBuf>,
+}
+
+/// A file name of the scene's folder that its icon may have.
+fn valid_icon_name(name: &str) -> bool {
+    (5..=64).contains(&name.len()) && name.ends_with(".png") && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// An identifier the save folder can be named by on every system.
+fn valid_id(id: &str) -> bool {
+    (1..=128).contains(&id.len()) && !id.starts_with('.') && !id.contains("..")
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+fn read_scene_file(scene: &Path) -> SceneFile {
+    let text = std::fs::read_to_string(scene.join("desktop-scene.json")).unwrap_or_default();
+    let value = json::parse(&text).unwrap_or(json::Value::Null);
+    let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r)).unwrap_or(60.0);
+    let id = value.get("id").and_then(|v| v.as_str()).filter(|id| valid_id(id)).map(str::to_string);
+    let title = value.get("title").and_then(|v| v.as_str()).map(str::trim)
+        .filter(|title| (1..=128).contains(&title.chars().count()) && !title.chars().any(char::is_control))
+        .map(str::to_string);
+    let icon = value.get("icon").and_then(|v| v.as_str()).filter(|name| valid_icon_name(name)).map(|name| scene.join(name));
+    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon }
+}
+
+/// How far the stage is supersampled in each direction.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Supersample {
+    /// One or two, as the command line or the scene asks.
+    Fixed(u32),
+    /// Two, falling back to one in a window whose frames cannot keep up.
+    Auto,
+}
+
+impl Supersample {
+    /// The factor a run starts with.
+    fn factor(self) -> u32 {
+        match self {
+            Supersample::Fixed(factor) => factor,
+            Supersample::Auto => 2,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Supersample::Fixed(1) => "1",
+            Supersample::Fixed(_) => "2",
+            Supersample::Auto => "auto",
+        }
+    }
+}
+
+/// The supersampling `--supersample` or else the scene asks for; automatic
+/// when neither says.
+fn supersample(options: &Options, scene: &SceneFile) -> Result<Supersample, String> {
+    if let Some(mode) = options.supersample {
+        return Ok(mode);
+    }
+    match &scene.supersample {
+        None => Ok(Supersample::Auto),
+        Some(value) if value.as_str() == Some("auto") => Ok(Supersample::Auto),
+        Some(value) => match value.as_f64() {
+            Some(n) if n == 1.0 || n == 2.0 => Ok(Supersample::Fixed(n as u32)),
+            _ => Err("desktop-scene.json: supersample: expected 1, 2 or \"auto\"".into()),
+        },
+    }
+}
+
+/// Raster pixels per logical pixel for game text, fixed before the game
+/// starts from the stage density it will first have. Without supersampling
+/// text keeps the density two of the other native hosts; with it, text
+/// follows the stage up to three, in quarter steps.
+fn text_density(factor: u32, density: f64) -> f64 {
+    if factor < 2 {
+        return 2.0;
+    }
+    ((factor as f64 * density * 4.0).round() / 4.0).clamp(2.0, 3.0)
+}
+
+/// The supersampling factor the device can hold for an output size: the
+/// requested one unless the stage would pass the largest texture.
+fn stage_factor(requested: u32, output: (u32, u32), limit: u32) -> u32 {
+    if output.0.saturating_mul(requested) <= limit && output.1.saturating_mul(requested) <= limit { requested } else { 1 }
+}
+
+/// Window frames drawn before automatic supersampling starts to sample them,
+/// past start-up uploads and the first resize, and the frames it samples.
+const ADAPT_SKIP: u32 = 60;
+const ADAPT_SAMPLES: usize = 90;
+
+/// Whether automatic supersampling should fall back to one: frames come later
+/// than the scene or the display expects while the CPU part of a frame stays
+/// small, so the GPU or presentation is what holds them back.
+fn falls_behind(intervals: &[f64], cpu: &[f64], expected_ms: f64) -> bool {
+    !intervals.is_empty() && !cpu.is_empty() && median(intervals) > expected_ms * 1.2 && median(cpu) < expected_ms * 0.5
+}
+
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted[sorted.len() / 2]
+}
+
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+/// Frame intervals and the CPU part of each frame, sampled in a window for
+/// automatic supersampling.
+#[derive(Default)]
+struct Adapt {
+    seen: u32,
+    intervals: Vec<f64>,
+    cpu: Vec<f64>,
+}
+
+/// Where a window frame's time went, in milliseconds.
+#[derive(Clone, Copy, Default)]
+struct FrameParts {
+    /// The script's frame: game logic and capture.
+    script: f64,
+    /// Decoding the packet and recording the passes.
+    record: f64,
+    /// Waiting for the window's next image.
+    acquire: f64,
+    submit: f64,
+    /// Presenting, and polling the device once.
+    present: f64,
+}
+
+impl FrameParts {
+    fn cpu(&self) -> f64 {
+        self.script + self.record
+    }
+
+    fn json(&self) -> String {
+        format!("{{\"script\":{:.2},\"record\":{:.2},\"acquire\":{:.2},\"submit\":{:.2},\"present\":{:.2}}}",
+            self.script, self.record, self.acquire, self.submit, self.present)
+    }
+}
+
+/// A frame that starts this many milliseconds after the one before is
+/// reported with where the time went; the report keeps the first few.
+const STALL_MS: f64 = 100.0;
+const MAX_STALLS: usize = 16;
+
+/// The post look for this run, or None when the chain is off.
+fn post_look(options: &Options, scene: &SceneFile) -> Result<Option<post::Look>, String> {
+    if !options.post || matches!(scene.post, Some(json::Value::Bool(false))) {
+        return Ok(None);
+    }
+    let mut look = post::Look::default();
+    match &scene.post {
+        None | Some(json::Value::Bool(true)) => {}
+        Some(value) => look.merge(value).map_err(|error| format!("desktop-scene.json: {error}"))?,
+    }
+    if let Some(text) = &options.post_look {
+        let value = json::parse(text).map_err(|error| format!("--post-look: {error}"))?;
+        look.merge(&value).map_err(|error| format!("--post-look: {error}"))?;
+    }
+    Ok(Some(look))
+}
+
+/// Build the post chain when the look asks for it and the adapter can render
+/// the half-float stage. The returned format is the stage's.
+fn open_post(look: Option<post::Look>, gpu: &gpu::Gpu, measure: &mut Measure) -> (Option<post::Post>, wgpu::TextureFormat) {
+    match look {
+        Some(look) if post::supported(&gpu.adapter) => (Some(post::Post::new(&gpu.device, look)), post::HDR_FORMAT),
+        Some(_) => {
+            eprintln!("egret: post chain off: the adapter cannot render, blend and filter {:?}", post::HDR_FORMAT);
+            measure.post = Some("{\"on\":false,\"reason\":\"unsupported\"}".into());
+            (None, render2d::STAGE_FORMAT)
+        }
+        None => {
+            measure.post = Some("{\"on\":false,\"reason\":\"off\"}".into());
+            (None, render2d::STAGE_FORMAT)
+        }
+    }
+}
+
+/// The World3D pipeline library when the GPU draws World3D. With `ahead` its
+/// background threads start building every pipeline at once, while the
+/// script loads.
+fn open_pipelines(gpu: &gpu::Gpu, format: wgpu::TextureFormat, ahead: bool, measure: &mut Measure)
+    -> Option<Arc<pipelines::Library>> {
+    if !gpu.world3d {
+        return None;
+    }
+    let started = Instant::now();
+    let library = pipelines::Library::open(&gpu.device, format, ahead);
+    measure.phases.push(("pipelines", gpu::elapsed_ms(started)));
+    Some(library)
+}
+
+/// `world3d` says the GPU draws World3D; the scene then declares it.
+fn load_runtime(options: &Options, text_density: f64, world3d: bool) -> Result<js::Runtime, String> {
+    let assets = assets::Assets::open(&options.scene)?;
+    let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
+    let save = save::SaveStore::open(&save_dir);
+    if save.is_none() {
+        eprintln!("egret: saves are unavailable in {}", save_dir.display());
+    }
+    let mut state = js::HostState::new(assets, save, options.diagnostics, options.headless);
+    if options.headless && options.fixed_step {
+        state.virtual_ms = Some(0.0);
+    }
+    if !options.headless {
+        state.audio.open_device();
+    }
+    state.text_density = text_density;
+    state.world3d = world3d;
+    if let Some(profile) = net::Profile::read(&options.scene)? {
+        state.network = Some(net::Network::start(profile, net::Tls::new(options.test_ca.as_deref())?)?);
+    }
+    let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
+    let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
+    runtime.run_script("prelude.js", PRELUDE)?;
+    if options.headless && options.fixed_step {
+        runtime.run_script("fixed-step.js", FIXED_STEP)?;
+    }
+    runtime.run_script("bootstrap.js", &read("bootstrap.js")?)?;
+    runtime.run_script("scene.js", &read("scene.js")?)?;
+    Ok(runtime)
+}
+
+/// Pump timers and asset completions until the scene reports its stage size.
+fn wait_ready(runtime: &mut js::Runtime, timeout: Duration) -> Result<(u32, u32), String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let ran = runtime.pump();
+        {
+            let state = runtime.state.borrow();
+            if let Some(failure) = &state.failure {
+                return Err(failure.clone());
+            }
+            if let Some(size) = state.ready {
+                return Ok(size);
+            }
+        }
+        if Instant::now() > deadline {
+            return Err("the scene did not become ready".into());
+        }
+        if !ran && !runtime.state.borrow().assets.has_completions() {
+            let mut state = runtime.state.borrow_mut();
+            // A fixed-step clock does not move by itself: jump to the next
+            // timer, unless a network reply is due, which comes in wall time.
+            let waiting = state.network.as_ref().is_some_and(|network| network.busy());
+            match state.virtual_ms {
+                Some(now) if !waiting => {
+                    state.virtual_ms = Some(state.next_timer().map_or(now + 1.0, |due| (due as f64).max(now + 1.0)));
+                }
+                _ => {
+                    drop(state);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
+}
+
+fn publish(runtime: &mut js::Runtime, fresh: bool) -> Result<(), String> {
+    if runtime.call_bool("EgretDesktopScene", "publish", &[js::Arg::Bool(fresh)])? {
+        Ok(())
+    } else {
+        Err("could not publish the scene atlas".into())
+    }
+}
+
+#[derive(Default)]
+struct Measure {
+    ready_ms: Option<f64>,
+    published_ms: Option<f64>,
+    first_frame_ms: Option<f64>,
+    capture: Vec<f64>,
+    encode: Vec<f64>,
+    gpu: Vec<f64>,
+    interval: Vec<f64>,
+    last_frame: Option<Instant>,
+    frames: u32,
+    /// Injected headless touches the scene accepted, of those sent.
+    taps_accepted: u32,
+    taps_sent: u32,
+    /// Keys sent to the scene, and those a listener took: Play takes the
+    /// arrows, Space, Tab and the keys a game claims.
+    keys_sent: u32,
+    keys_taken: u32,
+    /// How pads were read, why gilrs did not start, the most connected at
+    /// once and the updates the scene was given.
+    pad_reader: Option<&'static str>,
+    pad_error: Option<String>,
+    pad_most: usize,
+    pad_updates: u32,
+    /// Start-up steps in the order they ran, in milliseconds each.
+    phases: Vec<(&'static str, f64)>,
+    present_pipeline_ms: Option<f64>,
+    /// The fixed-step clock when the scene became ready, for runs that
+    /// replay the same frames elsewhere.
+    virtual_ready_ms: Option<f64>,
+    /// The report's `post` value, as JSON.
+    post: Option<String>,
+    /// The supersampling factor of the stage last built, and the size of the
+    /// image it is averaged down to.
+    supersample: Option<(u32, (u32, u32))>,
+    text_density: Option<f64>,
+    /// Bytes of the stage texture and of the averaged image when the post
+    /// chain is off; the chain reports its own.
+    stage_bytes: Option<u64>,
+    /// How the factor was chosen: "auto", "1" or "2".
+    supersample_mode: Option<&'static str>,
+    /// The report's `supersampleFallback` value, as JSON, once automatic
+    /// supersampling in a window has fallen back to one.
+    fallback: Option<String>,
+    /// Frames that started more than STALL_MS after the one before, as JSON
+    /// objects.
+    stalls: Vec<String>,
+    /// The report's `swapchain` value, as JSON: the window's format and
+    /// whether the surface or the present shader encodes sRGB.
+    swapchain: Option<String>,
+}
+
+fn texel_bytes(format: wgpu::TextureFormat) -> u64 {
+    if format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 }
+}
+
+fn stage_bytes(stage: &gpu::Stage, format: wgpu::TextureFormat, output: (u32, u32), resolved: bool) -> u64 {
+    stage.width as u64 * stage.height as u64 * texel_bytes(format)
+        + if resolved { output.0 as u64 * output.1 as u64 * 4 } else { 0 }
+}
+
+/// A JSON object of named milliseconds, in the given order.
+fn timings(entries: &[(&str, f64)]) -> String {
+    let fields: Vec<String> = entries.iter().map(|(name, ms)| format!("{}:{ms:.3}", json::quote(name))).collect();
+    format!("{{{}}}", fields.join(","))
+}
+
+fn summary(values: &[f64]) -> String {
+    if values.is_empty() {
+        return "null".into();
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let at = |p: f64| sorted[((sorted.len() - 1) as f64 * p).round() as usize];
+    let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
+    // The sample index of the maximum tells a start-up stall from a later hitch.
+    let max_at = values.iter().enumerate().fold(0, |best, (index, value)| if *value > values[best] { index } else { best });
+    format!("{{\"count\":{},\"mean\":{:.4},\"p50\":{:.4},\"p95\":{:.4},\"p99\":{:.4},\"max\":{:.4},\"maxAt\":{}}}",
+        sorted.len(), mean, at(0.5), at(0.95), at(0.99), sorted[sorted.len() - 1], max_at)
+}
+
+fn optional(value: Option<f64>) -> String {
+    value.map_or("null".into(), |v| format!("{v:.3}"))
+}
+
+fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Runtime>, measure: &Measure,
+    logical: Option<(u32, u32)>, stage: Option<(u32, u32)>, failure: Option<&str>) -> String {
+    let mut fields = vec![
+        format!("\"host\":{}", json::quote(concat!("egret-desktop ", env!("CARGO_PKG_VERSION")))),
+        format!("\"mode\":{}", json::quote(if options.headless { "headless" } else { "window" })),
+    ];
+    if let Some(gpu) = gpu {
+        let info = &gpu.info;
+        fields.push(format!("\"backend\":{}", json::quote(&format!("{:?}", info.backend))));
+        fields.push(format!("\"adapter\":{}", json::quote(&info.name)));
+        fields.push(format!("\"deviceType\":{}", json::quote(&format!("{:?}", info.device_type))));
+        fields.push(format!("\"driver\":{}", json::quote(&info.driver)));
+        fields.push(format!("\"driverInfo\":{}", json::quote(&info.driver_info)));
+        fields.push(format!("\"software\":{}", gpu.software));
+        let attempts: Vec<String> = gpu.attempts.iter().map(|a| json::quote(a)).collect();
+        fields.push(format!("\"attempts\":[{}]", attempts.join(",")));
+        if let Some(compiler) = gpu.dx12_compiler {
+            fields.push(format!("\"dx12Compiler\":{}", json::quote(compiler)));
+        }
+        if info.backend == wgpu::Backend::Gl {
+            fields.push(format!("\"glPath\":{}", json::quote(gpu::GL_PATH)));
+        }
+        let times = gpu.times;
+        fields.push(format!("\"gpuOpenMs\":{}", timings(&[("instance", times.instance), ("surface", times.surface),
+            ("adapter", times.adapter), ("device", times.device), ("allTiers", times.total)])));
+        if let Some(allocator) = gpu.device.generate_allocator_report() {
+            fields.push(format!("\"gpuAllocatedBytes\":{}", allocator.total_allocated_bytes));
+            fields.push(format!("\"gpuReservedBytes\":{}", allocator.total_reserved_bytes));
+        }
+    }
+    // Where the shipped libraries came from, by kind of place, also when no
+    // adapter opened; Windows only.
+    let origins: Vec<String> = libraries::SHIPPED.iter()
+        .map(|name| format!("{}:{}", json::quote(name), libraries::origin(name).map_or("null".into(), json::quote)))
+        .collect();
+    fields.push(format!("\"libraries\":{}", if cfg!(windows) { format!("{{{}}}", origins.join(",")) } else { "null".into() }));
+    if let Some((w, h)) = logical {
+        fields.push(format!("\"logical\":[{w},{h}]"));
+    }
+    if let Some((w, h)) = stage {
+        fields.push(format!("\"stage\":[{w},{h}]"));
+    }
+    if let Some((factor, (w, h))) = measure.supersample {
+        fields.push(format!("\"supersample\":{factor},\"output\":[{w},{h}]"));
+    }
+    if let Some(density) = measure.text_density {
+        fields.push(format!("\"textDensity\":{density}"));
+    }
+    if let Some(bytes) = measure.stage_bytes {
+        fields.push(format!("\"stageBytes\":{bytes}"));
+    }
+    if let Some(mode) = measure.supersample_mode {
+        fields.push(format!("\"supersampleMode\":{}", json::quote(mode)));
+    }
+    if let Some(fallback) = &measure.fallback {
+        fields.push(format!("\"supersampleFallback\":{fallback}"));
+    }
+    if let Some(swapchain) = &measure.swapchain {
+        fields.push(format!("\"swapchain\":{swapchain}"));
+    }
+    fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
+    fields.push(format!("\"frames\":{}", measure.frames));
+    fields.push(format!("\"readyMs\":{}", optional(measure.ready_ms)));
+    fields.push(format!("\"publishedMs\":{}", optional(measure.published_ms)));
+    fields.push(format!("\"firstFrameMs\":{}", optional(measure.first_frame_ms)));
+    fields.push(format!("\"startupMs\":{}", timings(&measure.phases)));
+    fields.push(format!("\"captureMs\":{}", summary(&measure.capture)));
+    fields.push(format!("\"encodeMs\":{}", summary(&measure.encode)));
+    fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
+    fields.push(format!("\"intervalMs\":{}", summary(&measure.interval)));
+    fields.push(format!("\"stalls\":[{}]", measure.stalls.join(",")));
+    fields.push(format!("\"fixedStep\":{}", options.headless && options.fixed_step));
+    if let Some(ms) = measure.virtual_ready_ms {
+        fields.push(format!("\"virtualReadyMs\":{ms:.3}"));
+    }
+    fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
+    fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
+    fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
+        measure.pad_reader.map_or("null".to_string(), json::quote),
+        measure.pad_error.as_deref().map_or("null".to_string(), json::quote), measure.pad_most, measure.pad_updates));
+    if let Some(runtime) = runtime {
+        let heap = runtime.heap();
+        fields.push(format!("\"v8HeapUsedBytes\":{}", heap[0]));
+        fields.push(format!("\"v8HeapCommittedBytes\":{}", heap[1]));
+        fields.push(format!("\"v8HeapPhysicalBytes\":{}", heap[2]));
+        fields.push(format!("\"v8MallocedBytes\":{}", heap[3]));
+        fields.push(format!("\"v8ExternalBytes\":{}", heap[4]));
+        let state = runtime.state.borrow();
+        if let Some(renderer) = state.renderer.as_ref() {
+            let stats = renderer.stats;
+            fields.push(format!("\"pageBytes\":{}", renderer.resident_bytes()));
+            fields.push(format!("\"pageCount\":{}", renderer.page_count()));
+            fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
+            if let Some((digest, bytes)) = renderer.input_digest() {
+                fields.push(format!("\"inputDigest\":\"{digest:016x}\",\"inputBytes\":{bytes}"));
+            }
+            fields.push(format!("\"world3d\":{{\"supported\":{},\"confirmedFrame\":{},\"lastFrame\":{}}}",
+                renderer.world_supported(), renderer.confirmed_frame(), renderer.world_report().as_deref().unwrap_or("null")));
+            fields.push(format!("\"lastFrame\":{{\"draws\":{},\"passes\":{},\"vertices\":{},\"uniformBytes\":{}}}",
+                stats.draws, stats.passes, stats.vertices, stats.uniform_bytes));
+            let mut pipelines = renderer.pipeline_ms.clone();
+            pipelines.extend(measure.present_pipeline_ms.map(|ms| ("present", ms)));
+            fields.push(format!("\"pipelineMs\":{}", timings(&pipelines)));
+            if let Some(world_pipelines) = renderer.pipeline_report() {
+                fields.push(format!("\"worldPipelines\":{world_pipelines}"));
+            }
+        }
+        fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
+        fields.push(format!("\"audio\":{}", state.audio.describe()));
+        if let Some(network) = state.network.as_ref() {
+            fields.push(format!("\"network\":{}", network.report()));
+        }
+        fields.push(format!("\"fontLoadMs\":{}", optional(state.text.load_ms)));
+    }
+    let memory = memory::process_memory();
+    let bytes = |value: Option<u64>| value.map_or("null".to_string(), |value| value.to_string());
+    fields.push(format!("\"processResidentBytes\":{}", bytes(memory.resident)));
+    fields.push(format!("\"processPeakResidentBytes\":{}", bytes(memory.peak_resident)));
+    fields.push(format!("\"processPrivateBytes\":{}", bytes(memory.private)));
+    // The video memory manager's count for this process on each adapter,
+    // whichever graphics API allocated it; Windows only.
+    let video: Vec<String> = memory::video_memory().iter().map(|adapter| format!(
+        "{{\"adapter\":{},\"vendorId\":{},\"deviceId\":{},\"localBytes\":{},\"localBudgetBytes\":{},\"nonLocalBytes\":{}}}",
+        json::quote(&adapter.name), adapter.vendor, adapter.device, adapter.local, adapter.local_budget, adapter.non_local))
+        .collect();
+    fields.push(format!("\"videoMemory\":{}", if cfg!(windows) { format!("[{}]", video.join(",")) } else { "null".into() }));
+    fields.push(format!("\"failure\":{}", failure.map_or("null".into(), json::quote)));
+    format!("{{{}}}\n", fields.join(","))
+}
+
+fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let mut writer = encoder.write_header().map_err(|error| error.to_string())?;
+    writer.write_image_data(rgba).map_err(|error| error.to_string())
+}
+
+/// The header length of a streamed World3D packet, or 0, as GameHost.m reads it.
+fn stream_header(packet: &[u8]) -> usize {
+    if packet.len() < 4 || &packet[..3] != b"E3D" {
+        return 0;
+    }
+    match packet[3] {
+        b'7' => 176,
+        b'9' | b'A' | b'B' => 184,
+        _ => 0,
+    }
+}
+
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+fn with_renderer<R>(runtime: &js::Runtime, f: impl FnOnce(&mut render2d::Renderer2D) -> R) -> Result<R, String> {
+    let mut state = runtime.state.borrow_mut();
+    Ok(f(state.renderer.as_mut().ok_or("renderer unavailable")?))
+}
+
+/// Stage the geometry batches a streamed World3D packet names, then decode
+/// and record the packet. A refused packet is dropped at once.
+fn deliver(runtime: &mut js::Runtime, epoch: u32, packet: &[u8], stage: &gpu::Stage,
+    encoder: &mut wgpu::CommandEncoder) -> Result<(), String> {
+    let header = stream_header(packet);
+    if header != 0 {
+        let segmented = packet.len() >= 172 && packet[3] == b'B' && word(packet, 160) & 4 != 0;
+        if packet.len() < header || word(packet, 160) > if segmented { 7 } else { 3 }
+            || word(packet, 168) > if segmented { 128 } else { 64 } {
+            with_renderer(runtime, |renderer| renderer.discard_world_batches())?;
+            return Err("Invalid World3D stream envelope".into());
+        }
+        let (frame, count) = (word(packet, 4), word(packet, 168));
+        let magic: &[u8; 4] = if segmented { b"E3G2" } else { b"E3G1" };
+        for ordinal in 0..count {
+            let staged = runtime.scene_bytes("worldGeometryBatch",
+                &[js::Arg::Number(epoch as f64), js::Arg::Number(frame as f64), js::Arg::Number(ordinal as f64)], 2 * 1024 * 1024)
+                .and_then(|batch| {
+                    if batch.len() < if segmented { 36 } else { 24 } || &batch[..4] != magic || word(&batch, 4) != frame
+                        || word(&batch, 8) != ordinal || word(&batch, 12) != count {
+                        return Err("Invalid World3D geometry batch".into());
+                    }
+                    with_renderer(runtime, |renderer| renderer.stage_world_batch(&batch))?
+                });
+            if let Err(error) = staged {
+                with_renderer(runtime, |renderer| renderer.discard_world_batches())?;
+                return Err(error);
+            }
+        }
+    }
+    let result = with_renderer(runtime, |renderer| {
+        let result = renderer.encode(packet, &stage.view, stage.width, stage.height, encoder);
+        if result.is_err() {
+            renderer.finish_frame(false);
+        }
+        result
+    })?;
+    result
+}
+
+/// Capture one packet, decode it and record the stage pass into `encoder`.
+/// A World3D delta the decoder cannot apply is replaced by the full frame
+/// the scene recovers, as on iOS.
+fn capture_and_encode(runtime: &mut js::Runtime, index: u32, epoch: u32, stage: &gpu::Stage,
+    encoder: &mut wgpu::CommandEncoder, measure: &mut Measure) -> Result<(), String> {
+    let started = Instant::now();
+    let confirmed = with_renderer(runtime, |renderer| renderer.confirmed_frame())?;
+    runtime.frame(index, epoch, confirmed)?;
+    let captured = Instant::now();
+    let packet = std::mem::take(&mut runtime.packet);
+    let mut result = deliver(runtime, epoch, &packet, stage, encoder);
+    if result.is_err() && packet.len() >= 8 && with_renderer(runtime, |renderer| renderer.world_status())? == 4 {
+        let frame = word(&packet, 4);
+        result = runtime.scene_bytes("recoverWorldFrame", &[js::Arg::Number(epoch as f64), js::Arg::Number(frame as f64)],
+            2 * 1024 * 1024).and_then(|full| {
+            let header = stream_header(&packet);
+            let same = full.len() >= 8 && full[..4] == packet[..4] && word(&full, 4) == frame;
+            let envelope = header == 0 || (full.len() >= header && packet.len() >= header
+                && word(&full, 160) == (1 | word(&packet, 160)) && word(&full, 164) == 0);
+            if !same || !envelope {
+                return Err("Recovery returned the wrong World3D frame".into());
+            }
+            deliver(runtime, epoch, &full, stage, encoder)
+        });
+    }
+    runtime.packet = packet;
+    if let Err(error) = result {
+        runtime.state.borrow_mut().failure.get_or_insert(error.clone());
+        return Err(error);
+    }
+    measure.capture.push((captured - started).as_secs_f64() * 1000.0);
+    measure.encode.push(captured.elapsed().as_secs_f64() * 1000.0);
+    Ok(())
+}
+
+fn screenshot(path: &Path, device: &wgpu::Device, queue: &wgpu::Queue, stage: &gpu::Stage) -> Result<(), String> {
+    let pixels = render2d::read_texture(device, queue, &stage.texture);
+    write_png(path, stage.width, stage.height, &pixels)
+}
+
+fn finish(options: &Options, text: String) {
+    match &options.report {
+        Some(path) => {
+            if let Err(error) = std::fs::write(path, &text) {
+                eprintln!("egret: cannot write {}: {error}", path.display());
+            }
+        }
+        None => print!("{text}"),
+    }
+}
+
+fn run_headless(options: Options, process_start: Instant) -> i32 {
+    let scene_file = read_scene_file(&options.scene);
+    let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
+    let mut measure = Measure::default();
+    let (look, mode) = match post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?))) {
+        Ok(chosen) => chosen,
+        Err(error) => {
+            finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    // Offscreen runs keep the factor they start with, so that the same
+    // inputs draw the same frames.
+    let factor = mode.factor();
+    measure.supersample_mode = Some(mode.name());
+    let density = text_density(factor, options.scale);
+    measure.text_density = Some(density);
+    // The GPU opens first: the scene declares World3D only when it draws.
+    let started = Instant::now();
+    let (gpu, _) = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
+        Ok(opened) => opened,
+        Err(error) => {
+            finish(&options, report(&options, None, None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+    eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let (mut post, format) = open_post(look, &gpu, &mut measure);
+    let library = open_pipelines(&gpu, format, options.warm_pipelines, &mut measure);
+    let started = Instant::now();
+    let mut runtime = match load_runtime(&options, density, gpu.world3d) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            finish(&options, report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+    if let Some(path) = options.audio_out.as_deref() {
+        runtime.state.borrow_mut().audio.capture_to(path);
+    }
+    let started = Instant::now();
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    if let Some(library) = library {
+        renderer.enable_world(library);
+    }
+    // The report's input digest tells a run whose inputs changed from one
+    // whose GPU drew the same inputs differently.
+    renderer.digest_inputs();
+    runtime.state.borrow_mut().renderer = Some(renderer);
+    measure.phases.push(("renderer", gpu::elapsed_ms(started)));
+    let mut logical = None;
+    let mut stage_size = None;
+    let outcome = (|| -> Result<(), String> {
+        let started = Instant::now();
+        let (width, height) = wait_ready(&mut runtime, Duration::from_secs(30))?;
+        measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
+        logical = Some((width, height));
+        measure.ready_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
+        measure.virtual_ready_ms = runtime.state.borrow().virtual_ms;
+        let output = (((width as f64) * options.scale).round() as u32, ((height as f64) * options.scale).round() as u32);
+        let factor = stage_factor(factor, output, gpu.device.limits().max_texture_dimension_2d);
+        let stage = gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, format);
+        stage_size = Some((stage.width, stage.height));
+        measure.supersample = Some((factor, output));
+        let mut resolve = (post.is_none() && factor > 1).then(|| post::Resolve::new(&gpu.device));
+        measure.stage_bytes = Some(stage_bytes(&stage, format, output, resolve.is_some()));
+        let started = Instant::now();
+        publish(&mut runtime, true)?;
+        measure.phases.push(("publish", gpu::elapsed_ms(started)));
+        measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
+        let frames = options.frames.unwrap_or(120);
+        let mut pad = None;
+        if !options.pad_steps.is_empty() {
+            measure.pad_reader = Some("script");
+        }
+        let mut next = Instant::now();
+        // Where the frame before spent its time, for a stall's record.
+        let mut previous: Option<String> = None;
+        for index in 0..frames {
+            if options.paced {
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                }
+                next += interval;
+            }
+            let pump_start = Instant::now();
+            let virtual_ms = runtime.state.borrow().virtual_ms;
+            if let Some(now) = virtual_ms {
+                runtime.state.borrow_mut().virtual_ms = Some(now + 1000.0 / scene_file.frame_rate);
+            }
+            runtime.pump();
+            if let Some(failure) = runtime.state.borrow().failure.clone() {
+                return Err(failure);
+            }
+            let pumped = Instant::now();
+            for &(at, x, y) in &options.taps {
+                let phase = if index == at { "down" } else if index == at + 2 { "up" } else { continue };
+                let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x * options.scale),
+                    js::Arg::Number(y * options.scale), js::Arg::Number(output.0 as f64), js::Arg::Number(output.1 as f64)];
+                let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args)?;
+                eprintln!("egret: tap {phase} at frame {index} ({x}, {y}) accepted={accepted}");
+                measure.taps_sent += 1;
+                measure.taps_accepted += accepted as u32;
+            }
+            for (at, down, code) in &options.keys {
+                if *at != index {
+                    continue;
+                }
+                let phase = if *down { "down" } else { "up" };
+                let sample = key_sample(code, &key_of_code(code), Default::default(), false);
+                let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])?;
+                eprintln!("egret: key {phase} {code} at frame {index} taken={taken}");
+                measure.keys_sent += 1;
+                measure.keys_taken += u32::from(taken);
+            }
+            if pads::script(&mut pad, &options.pad_steps, index) {
+                runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;
+                measure.pad_updates += 1;
+                measure.pad_most = 1;
+            }
+            runtime.state.borrow_mut().audio.advance(1.0 / scene_file.frame_rate);
+            let frame_start = Instant::now();
+            if let Some(last) = measure.last_frame.replace(frame_start) {
+                let interval = ms(frame_start - last);
+                measure.interval.push(interval);
+                if let (true, Some(previous)) = (interval > STALL_MS && measure.stalls.len() < MAX_STALLS, previous.as_ref()) {
+                    // Timers and asset results run in the pump; the input
+                    // handlers run after it.
+                    measure.stalls.push(format!(
+                        "{{\"frame\":{index},\"intervalMs\":{interval:.2},\"previous\":{previous},\"pumpMs\":{:.2},\"inputMs\":{:.2}}}",
+                        ms(pumped - pump_start), ms(frame_start - pumped)));
+                }
+            }
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            capture_and_encode(&mut runtime, index, 1, &stage, &mut encoder, &mut measure)?;
+            let encoded = Instant::now();
+            if let Some(post) = post.as_mut() {
+                post.encode(&gpu.device, &gpu.queue, &mut encoder, &stage, options.scale * factor as f64, factor);
+            } else if let Some(resolve) = resolve.as_mut() {
+                resolve.encode(&gpu.device, &mut encoder, &stage, factor);
+            }
+            let recorded = Instant::now();
+            gpu.queue.submit([encoder.finish()]);
+            with_renderer(&runtime, |renderer| renderer.finish_frame(true))?;
+            let waited = Instant::now();
+            let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+            measure.gpu.push(waited.elapsed().as_secs_f64() * 1000.0);
+            previous = Some(format!("{{\"script\":{:.2},\"record\":{:.2},\"post\":{:.2},\"submit\":{:.2},\"gpuWait\":{:.2}}}",
+                measure.capture.last().copied().unwrap_or(0.0), measure.encode.last().copied().unwrap_or(0.0),
+                ms(recorded - encoded), ms(waited - recorded), measure.gpu.last().copied().unwrap_or(0.0)));
+            measure.frames += 1;
+            if measure.first_frame_ms.is_none() {
+                measure.first_frame_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
+                measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
+            }
+        }
+        if let Some(path) = &options.screenshot {
+            let shown = post.as_ref().and_then(|post| post.output())
+                .or_else(|| resolve.as_ref().and_then(|resolve| resolve.output())).unwrap_or(&stage);
+            screenshot(path, &gpu.device, &gpu.queue, shown)?;
+        }
+        runtime.state.borrow_mut().audio.finish()
+    })();
+    if let Some(post) = post.as_ref() {
+        measure.post = Some(post.describe());
+    }
+    let failure = outcome.err();
+    let text = report(&options, Some(&gpu), Some(&mut runtime), &measure, logical, stage_size, failure.as_deref());
+    finish(&options, text);
+    // Release pages while the decoder and device are still alive.
+    if let Some(renderer) = runtime.state.borrow_mut().renderer.as_mut() {
+        renderer.release_all();
+    }
+    if failure.is_some() { 1 } else { 0 }
+}
+
+struct App {
+    options: Options,
+    /// The window's title: the game's name, or Egret.
+    title: String,
+    /// The scene's icon.
+    icon: Option<PathBuf>,
+    process_start: Instant,
+    frame_interval: Duration,
+    runtime: Option<js::Runtime>,
+    window: Option<Arc<Window>>,
+    gpu: Option<gpu::Gpu>,
+    surface: Option<wgpu::Surface<'static>>,
+    config: Option<wgpu::SurfaceConfiguration>,
+    presenter: Option<gpu::Presenter>,
+    stage: Option<gpu::Stage>,
+    /// The look for the post chain, or None when it is off.
+    look: Option<post::Look>,
+    post: Option<post::Post>,
+    stage_format: wgpu::TextureFormat,
+    /// The supersampling factor in use, and the one the current stage has.
+    factor: u32,
+    stage_factor: u32,
+    /// Frames sampled until automatic supersampling decides.
+    adapt: Option<Adapt>,
+    /// Where the last frame's time went, and when it ended.
+    parts: Option<(FrameParts, Instant)>,
+    /// Milliseconds spent on script tasks since the last frame ended.
+    pump_ms: f64,
+    /// Averages a supersampled stage when the post chain is off.
+    resolve: Option<post::Resolve>,
+    viewport: Option<gpu::Viewport>,
+    logical: Option<(u32, u32)>,
+    published: bool,
+    epoch: u32,
+    tick: u32,
+    next_frame: Instant,
+    pointer: Option<(f64, f64)>,
+    pressed: bool,
+    /// The codes of the keys the scene was told went down and not up.
+    keys_down: Vec<String>,
+    focused: bool,
+    pads: pads::Pads,
+    paused: bool,
+    /// Hidden behind other windows, as the platform reports it.
+    occluded: bool,
+    /// Minimised. Windows reports this only as a zero-sized resize and
+    /// sends no occlusion event.
+    minimized: bool,
+    modifiers: winit::keyboard::ModifiersState,
+    closing: Option<Instant>,
+    measure: Measure,
+    failure: Option<String>,
+    exit_code: i32,
+    /// When to show a window still hidden because the game has not given its
+    /// size yet.
+    reveal: Option<Instant>,
+    /// Wakes the loop when a network event arrives while it waits.
+    proxy: EventLoopProxy<()>,
+    /// Set once the report is written and the pages are released. Windows
+    /// still delivers events after `exit()` is requested; they must not
+    /// draw or report again.
+    ended: bool,
+}
+
+impl App {
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: String) {
+        if self.ended {
+            return;
+        }
+        eprintln!("egret: {error}");
+        if self.failure.is_none() {
+            self.failure = Some(error);
+        }
+        self.exit_code = 1;
+        self.end(event_loop);
+    }
+
+    fn end(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ended {
+            return event_loop.exit();
+        }
+        self.ended = true;
+        if let Some(post) = self.post.as_ref() {
+            self.measure.post = Some(post.describe());
+        }
+        let text = report(&self.options, self.gpu.as_ref(), self.runtime.as_mut(), &self.measure, self.logical,
+            self.stage.as_ref().map(|s| (s.width, s.height)), self.failure.as_deref());
+        finish(&self.options, text);
+        if let Some(runtime) = self.runtime.as_mut() {
+            if let Some(renderer) = runtime.state.borrow_mut().renderer.as_mut() {
+                renderer.release_all();
+            }
+        }
+        event_loop.exit();
+    }
+
+    fn touch(&mut self, phase: &str) {
+        let (Some(runtime), Some(viewport), Some((x, y))) = (self.runtime.as_mut(), self.viewport, self.pointer) else { return };
+        if !self.published || self.paused {
+            return;
+        }
+        let args = [
+            js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x - viewport.x as f64),
+            js::Arg::Number(y - viewport.y as f64), js::Arg::Number(viewport.width as f64),
+            js::Arg::Number(viewport.height as f64),
+        ];
+        let accepted = runtime.call_bool("EgretDesktopScene", "touch", &args).unwrap_or(false);
+        if phase == "down" {
+            self.pressed = accepted;
+        } else if phase == "up" || phase == "cancel" {
+            self.pressed = false;
+        }
+    }
+
+    fn cancel_touches(&mut self) {
+        self.pressed = false;
+        if let Some(runtime) = self.runtime.as_mut() {
+            if self.published {
+                let _ = runtime.call_void("EgretDesktopScene", "cancelTouches", &[]);
+            }
+        }
+    }
+
+    /// Recompute the letterbox; a new viewport retires contacts and the stage.
+    fn layout(&mut self) {
+        let (Some(window), Some(logical)) = (self.window.as_ref(), self.logical) else { return };
+        // Lay out in the configured surface, not the requested window size:
+        // after a resize request the window may report its new size before
+        // the surface has been reconfigured for it.
+        let size = self.config.as_ref().map(|config| (config.width, config.height)).unwrap_or_else(|| {
+            let size = window.inner_size();
+            (size.width, size.height)
+        });
+        let viewport = gpu::fit(logical, size);
+        if viewport != self.viewport {
+            self.viewport = viewport;
+            self.cancel_touches();
+            self.stage = None;
+        }
+        let (Some(gpu), Some(viewport)) = (self.gpu.as_ref(), self.viewport) else { return };
+        if self.stage.is_none() {
+            let output = (viewport.width, viewport.height);
+            let factor = stage_factor(self.factor, output, gpu.device.limits().max_texture_dimension_2d);
+            self.stage = Some(gpu::Stage::new(&gpu.device, output.0 * factor, output.1 * factor, self.stage_format));
+            self.stage_factor = factor;
+            self.measure.supersample = Some((factor, output));
+            if self.post.is_none() && factor > 1 && self.resolve.is_none() {
+                self.resolve = Some(post::Resolve::new(&gpu.device));
+            }
+            let resolved = self.post.is_none() && factor > 1;
+            self.measure.stage_bytes = self.stage.as_ref().map(|stage| stage_bytes(stage, self.stage_format, output, resolved));
+        }
+    }
+
+    /// Pause the game while its window cannot be seen, and resume it after.
+    fn update_hidden(&mut self) {
+        let hidden = self.occluded || self.minimized;
+        if let Some(runtime) = self.runtime.as_mut() {
+            if self.published && hidden != self.paused {
+                let method = if hidden { "pause" } else { "resume" };
+                if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
+                    self.paused = hidden;
+                    runtime.state.borrow().audio.set_active(!hidden);
+                    self.next_frame = Instant::now();
+                    // A paused game lets go of its keys; a resumed one
+                    // is told of the pads again.
+                    self.keys_down.clear();
+                    self.pads.changed = true;
+                }
+            }
+        }
+    }
+
+    fn configure(&mut self) {
+        let (Some(window), Some(gpu), Some(surface)) = (self.window.as_ref(), self.gpu.as_ref(), self.surface.as_ref()) else {
+            return;
+        };
+        let size = window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        let config = match self.config.take() {
+            Some(mut config) => {
+                config.width = size.width;
+                config.height = size.height;
+                config
+            }
+            None => {
+                let linear = self.options.linear_swapchain.unwrap_or(gpu.info.backend == wgpu::Backend::Gl);
+                match gpu::surface_config(surface, &gpu.adapter, size.width, size.height, self.options.vsync, linear) {
+                    Some(config) => config,
+                    None => return,
+                }
+            }
+        };
+        surface.configure(&gpu.device, &config);
+        self.measure.swapchain = Some(format!("{{\"format\":{},\"encode\":{}}}",
+            json::quote(&format!("{:?}", config.format)),
+            json::quote(if gpu::is_srgb(config.format) { "surface" } else { "shader" })));
+        if self.presenter.as_ref().is_none_or(|presenter| presenter.encode == gpu::is_srgb(config.format)) {
+            let started = Instant::now();
+            self.presenter = Some(gpu::Presenter::new(&gpu.device, config.format));
+            self.measure.present_pipeline_ms.get_or_insert(gpu::elapsed_ms(started));
+        }
+        self.config = Some(config);
+    }
+
+    /// Once enough frames are sampled, let automatic supersampling fall back
+    /// to one if they could not keep up. The stage is rebuilt for the next
+    /// frame; text keeps the density it started with.
+    fn adapt_supersampling(&mut self) {
+        if self.adapt.as_ref().is_none_or(|adapt| adapt.intervals.len() < ADAPT_SAMPLES) {
+            return;
+        }
+        let Some(adapt) = self.adapt.take() else { return };
+        let refresh = self.window.as_ref().and_then(|window| window.current_monitor())
+            .and_then(|monitor| monitor.refresh_rate_millihertz())
+            .filter(|_| self.options.vsync)
+            .map_or(0.0, |millihertz| 1_000_000.0 / millihertz as f64);
+        let expected = ms(self.frame_interval).max(refresh);
+        if self.stage_factor > 1 && falls_behind(&adapt.intervals, &adapt.cpu, expected) {
+            let (interval, cpu) = (median(&adapt.intervals), median(&adapt.cpu));
+            eprintln!("egret: supersampling falls back to 1: frames took {interval:.1} ms against {expected:.1} ms");
+            self.measure.fallback = Some(format!(
+                "{{\"frame\":{},\"intervalMs\":{interval:.2},\"cpuMs\":{cpu:.2},\"expectedMs\":{expected:.2}}}", self.tick));
+            self.factor = 1;
+            self.stage = None;
+            self.resolve = None;
+        }
+    }
+
+    fn draw(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.published || self.paused || self.closing.is_some() {
+            return;
+        }
+        self.adapt_supersampling();
+        self.layout();
+        let (Some(runtime), Some(gpu), Some(surface), Some(stage), Some(viewport), Some(logical)) =
+            (self.runtime.as_mut(), self.gpu.as_ref(), self.surface.as_ref(), self.stage.as_ref(), self.viewport,
+            self.logical) else {
+            return;
+        };
+        let frame_start = Instant::now();
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let index = self.tick;
+        if let Err(error) = capture_and_encode(runtime, index, self.epoch, stage, &mut encoder, &mut self.measure) {
+            return self.fail(event_loop, error);
+        }
+        let script = self.measure.capture.last().copied().unwrap_or(0.0);
+        self.tick += 1;
+        let factor = self.stage_factor;
+        if let Some(post) = self.post.as_mut() {
+            let density = (viewport.height * factor) as f64 / logical.1.max(1) as f64;
+            post.encode(&gpu.device, &gpu.queue, &mut encoder, stage, density, factor);
+        } else if let (Some(resolve), true) = (self.resolve.as_mut(), factor > 1) {
+            resolve.encode(&gpu.device, &mut encoder, stage, factor);
+        }
+        let shown = self.post.as_ref().and_then(|post| post.output())
+            .or_else(|| self.resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(stage);
+        let recorded = Instant::now();
+        let texture = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.config.as_ref().map(|config| surface.configure(&gpu.device, config));
+                None
+            }
+            _ => None,
+        };
+        let acquired = Instant::now();
+        if let Some(texture) = texture.as_ref() {
+            let view = texture.texture.create_view(&Default::default());
+            if let Some(presenter) = self.presenter.as_mut() {
+                let target = (texture.texture.width(), texture.texture.height());
+                presenter.record(&gpu.device, &gpu.queue, &mut encoder, shown, &view, target, viewport);
+            }
+        }
+        gpu.queue.submit([encoder.finish()]);
+        if let Some(renderer) = runtime.state.borrow_mut().renderer.as_mut() {
+            renderer.finish_frame(true);
+        }
+        let submitted = Instant::now();
+        if let Some(texture) = texture {
+            gpu.queue.present(texture);
+        }
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        let ended = Instant::now();
+        let parts = FrameParts {
+            script,
+            record: (ms(recorded - frame_start) - script).max(0.0),
+            acquire: ms(acquired - recorded),
+            submit: ms(submitted - acquired),
+            present: ms(ended - submitted),
+        };
+        if let Some(last) = self.measure.last_frame.replace(frame_start) {
+            let interval = ms(frame_start - last);
+            self.measure.interval.push(interval);
+            if let Some((previous, previous_end)) = self.parts {
+                if interval > STALL_MS && self.measure.stalls.len() < MAX_STALLS {
+                    self.measure.stalls.push(format!(
+                        "{{\"frame\":{index},\"intervalMs\":{interval:.2},\"previous\":{},\"betweenMs\":{:.2},\"pumpMs\":{:.2}}}",
+                        previous.json(), ms(frame_start - previous_end), self.pump_ms));
+                }
+                if let Some(adapt) = self.adapt.as_mut() {
+                    adapt.seen += 1;
+                    if adapt.seen > ADAPT_SKIP {
+                        adapt.intervals.push(interval);
+                        adapt.cpu.push(previous.cpu());
+                    }
+                }
+            }
+        }
+        self.parts = Some((parts, ended));
+        self.pump_ms = 0.0;
+        self.measure.frames += 1;
+        if self.measure.first_frame_ms.is_none() {
+            self.measure.first_frame_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
+            self.measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
+        }
+        if self.reveal.take().is_some() {
+            if let Some(window) = self.window.as_ref() {
+                window.set_visible(true);
+            }
+        }
+        if self.options.frames.is_some_and(|frames| self.measure.frames >= frames) {
+            if let Some(path) = self.options.screenshot.clone() {
+                if let Err(error) = screenshot(&path, &gpu.device, &gpu.queue, shown) {
+                    return self.fail(event_loop, error);
+                }
+            }
+            self.end(event_loop);
+        }
+    }
+
+    fn key(&mut self, event: &winit::event::KeyEvent, synthetic: bool) {
+        let winit::keyboard::PhysicalKey::Code(code) = event.physical_key else { return };
+        let code = dom_code(code);
+        let down = event.state == ElementState::Pressed;
+        let held = self.keys_down.iter().position(|held| *held == code);
+        // On focus winit presses the keys already held, which the game never
+        // saw go down. Only a key the scene holds is released.
+        if (down && synthetic) || (!down && held.is_none()) || !self.published || self.paused {
+            return;
+        }
+        match (down, held) {
+            (true, None) => self.keys_down.push(code.clone()),
+            (false, Some(at)) => {
+                self.keys_down.swap_remove(at);
+            }
+            _ => {}
+        }
+        self.send_key(&code, &dom_key(&event.logical_key), down, event.repeat);
+    }
+
+    fn send_key(&mut self, code: &str, key: &str, down: bool, repeat: bool) {
+        let Some(runtime) = self.runtime.as_mut() else { return };
+        let phase = if down { "down" } else { "up" };
+        let sample = key_sample(code, key, self.modifiers, repeat);
+        let taken = runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])
+            .unwrap_or(false);
+        self.measure.keys_sent += 1;
+        self.measure.keys_taken += u32::from(taken);
+    }
+
+    /// A window that loses focus never hears the releases of the keys held:
+    /// let go of every key the scene holds.
+    fn release_keys(&mut self) {
+        for code in std::mem::take(&mut self.keys_down) {
+            self.send_key(&code, &key_of_code(&code), false, false);
+        }
+    }
+
+    /// Gives the scene the pads as they are now, at rest without focus, as a
+    /// browser gives a page in the background none of their presses.
+    fn send_pads(&mut self) {
+        self.pads.changed = false;
+        if !self.pads.reading() {
+            return;
+        }
+        let pads = self.pads.read();
+        self.measure.pad_most = self.pads.most;
+        let json = pads::to_json(&pads, !self.focused);
+        let Some(runtime) = self.runtime.as_mut() else { return };
+        if runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(json)]).is_ok() {
+            self.measure.pad_updates += 1;
+        }
+    }
+}
+
+/// The DOM `code` of a key: winit names its key codes as the web does, but
+/// for the logo keys.
+fn dom_code(code: winit::keyboard::KeyCode) -> String {
+    match format!("{code:?}").as_str() {
+        "SuperLeft" => "MetaLeft".to_string(),
+        "SuperRight" => "MetaRight".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// A key as the scene's `keyEvent` takes it.
+fn key_sample(code: &str, key: &str, modifiers: winit::keyboard::ModifiersState, repeat: bool) -> String {
+    format!("{{\"code\":{},\"key\":{},\"shiftKey\":{},\"altKey\":{},\"ctrlKey\":{},\"metaKey\":{},\"repeat\":{}}}",
+        json::quote(code), json::quote(key), modifiers.shift_key(), modifiers.alt_key(), modifiers.control_key(),
+        modifiers.super_key(), repeat)
+}
+
+/// The DOM `key` of a scripted key and of a release on losing focus: the
+/// unshifted text of a letter, a digit or Space, a modifier's name, or else
+/// the code itself, as for the arrows, Enter and Escape.
+fn key_of_code(code: &str) -> String {
+    if let Some(letter) = code.strip_prefix("Key").filter(|rest| rest.len() == 1) {
+        return letter.to_ascii_lowercase();
+    }
+    if let Some(digit) = code.strip_prefix("Digit").filter(|rest| rest.len() == 1) {
+        return digit.to_string();
+    }
+    match code {
+        "Space" => " ",
+        "ShiftLeft" | "ShiftRight" => "Shift",
+        "ControlLeft" | "ControlRight" => "Control",
+        "AltLeft" | "AltRight" => "Alt",
+        "MetaLeft" | "MetaRight" => "Meta",
+        other => other,
+    }
+    .to_string()
+}
+
+/// The DOM `key` value of a key: the text it types, or the name the web
+/// gives it. Keyboard input refuses a sample without one.
+fn dom_key(key: &winit::keyboard::Key) -> String {
+    use winit::keyboard::{Key, NamedKey};
+    let value = match key {
+        Key::Character(text) => text.to_string(),
+        Key::Named(NamedKey::Space) => " ".to_string(),
+        Key::Named(NamedKey::Super) => "Meta".to_string(),
+        Key::Named(named) => format!("{named:?}"),
+        Key::Dead(_) => "Dead".to_string(),
+        Key::Unidentified(_) => "Unidentified".to_string(),
+    };
+    let units = value.encode_utf16().count();
+    if units == 0 || units > 128 { "Unidentified".to_string() } else { value }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        // Hidden until the game gives its size, so that the window opens once,
+        // at that size.
+        let attributes = Window::default_attributes().with_title(self.title.as_str())
+            .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0)).with_visible(false);
+        let started = Instant::now();
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Arc::new(window),
+            Err(error) => return self.fail(event_loop, format!("window: {error}")),
+        };
+        icon::show_on(&window, self.icon.as_deref());
+        self.reveal = Some(Instant::now() + Duration::from_secs(3));
+        self.measure.phases.push(("window", gpu::elapsed_ms(started)));
+        let started = Instant::now();
+        match gpu::open(self.options.backend, self.options.software, self.options.compiler, self.options.power,
+            Some(&window)) {
+            Ok((gpu, surface)) => {
+                self.measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+                eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+                let (post, format) = open_post(self.look, &gpu, &mut self.measure);
+                self.post = post;
+                self.stage_format = format;
+                let library = open_pipelines(&gpu, format, self.options.warm_pipelines, &mut self.measure);
+                // The game's text is drawn at the density the stage will
+                // first have, so the script starts once the window knows its
+                // monitor's scale.
+                let density = text_density(self.factor, self.options.scale.max(1.0) * window.scale_factor());
+                self.measure.text_density = Some(density);
+                let started = Instant::now();
+                let runtime = match load_runtime(&self.options, density, gpu.world3d) {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        self.window = Some(window);
+                        return self.fail(event_loop, error);
+                    }
+                };
+                self.measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+                if let Some(network) = runtime.state.borrow().network.as_ref() {
+                    let proxy = self.proxy.clone();
+                    network.set_waker(Box::new(move || {
+                        let _ = proxy.send_event(());
+                    }));
+                }
+                let started = Instant::now();
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+                if let Some(library) = library {
+                    renderer.enable_world(library);
+                }
+                runtime.state.borrow_mut().renderer = Some(renderer);
+                self.measure.phases.push(("renderer", gpu::elapsed_ms(started)));
+                self.runtime = Some(runtime);
+                self.gpu = Some(gpu);
+                self.surface = surface;
+            }
+            Err(error) => {
+                self.window = Some(window);
+                return self.fail(event_loop, error);
+            }
+        }
+        self.window = Some(window);
+        let started = Instant::now();
+        self.configure();
+        self.measure.phases.push(("surface", gpu::elapsed_ms(started)));
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if self.ended {
+            return;
+        }
+        match event {
+            WindowEvent::CloseRequested => {
+                if self.closing.is_none() {
+                    self.closing = Some(Instant::now());
+                    self.cancel_touches();
+                    if let Some(runtime) = self.runtime.as_mut() {
+                        let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
+                        if runtime.run_script("close.js", script).is_err() {
+                            self.end(event_loop);
+                        }
+                    } else {
+                        self.end(event_loop);
+                    }
+                }
+            }
+            WindowEvent::Resized(size) => {
+                self.minimized = size.width == 0 || size.height == 0;
+                self.configure();
+                self.layout();
+                self.update_hidden();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                self.configure();
+                self.layout();
+            }
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.pointer = Some((position.x, position.y));
+                if self.pressed {
+                    self.touch("move");
+                }
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
+                ElementState::Pressed if !self.pressed => self.touch("down"),
+                ElementState::Released if self.pressed => self.touch("up"),
+                _ => {}
+            },
+            WindowEvent::Focused(focused) => {
+                self.focused = focused;
+                self.pads.changed = true;
+                if !focused {
+                    if self.pressed {
+                        self.touch("cancel");
+                    }
+                    self.release_keys();
+                }
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
+            WindowEvent::Occluded(occluded) => {
+                self.occluded = occluded;
+                self.update_hidden();
+            }
+            WindowEvent::RedrawRequested => {}
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ended {
+            return;
+        }
+        let Some(runtime) = self.runtime.as_mut() else { return };
+        let started = Instant::now();
+        runtime.pump();
+        self.pump_ms += ms(started.elapsed());
+        let (failure, ready, closed) = {
+            let state = runtime.state.borrow();
+            (state.failure.clone(), state.ready, state.closed.clone())
+        };
+        if let Some(failure) = failure {
+            return self.fail(event_loop, failure);
+        }
+        if let Some(started) = self.closing {
+            if closed.is_some() || started.elapsed() > Duration::from_secs(3) {
+                return self.end(event_loop);
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(5)));
+            return;
+        }
+        // A game slow to start or to draw its first frame still shows its window.
+        if self.reveal.is_some_and(|due| Instant::now() >= due) {
+            self.reveal = None;
+            if let Some(window) = self.window.as_ref() {
+                window.set_visible(true);
+            }
+        }
+        if !self.published {
+            if let (Some((width, height)), Some(_)) = (ready, self.gpu.as_ref()) {
+                self.logical = Some((width, height));
+                self.measure.ready_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
+                if let Some(window) = self.window.as_ref() {
+                    // Open at the game's own size, scaled down to fit the monitor.
+                    let fit = window.current_monitor().map(|m| m.size()).map(|s| {
+                        (0.85 * s.width as f64 / width as f64).min(0.85 * s.height as f64 / height as f64).min(self.options.scale.max(1.0) * window.scale_factor())
+                    }).unwrap_or(1.0);
+                    let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
+                        (width as f64 * fit).round() as u32, (height as f64 * fit).round() as u32));
+                    // Shown once its first frame is presented: building the
+                    // pipelines can take a third of a second, during which
+                    // a shown window would be white.
+                    if self.reveal.is_some() {
+                        self.reveal = Some(Instant::now() + Duration::from_millis(1500));
+                    }
+                }
+                self.layout();
+                let runtime = self.runtime.as_mut().unwrap();
+                let started = Instant::now();
+                if let Err(error) = publish(runtime, true) {
+                    return self.fail(event_loop, error);
+                }
+                self.measure.phases.push(("publish", gpu::elapsed_ms(started)));
+                self.published = true;
+                self.measure.published_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
+                self.next_frame = Instant::now();
+            }
+        }
+        self.pads.poll();
+        if self.published && !self.paused && self.pads.changed {
+            self.send_pads();
+        }
+        let now = Instant::now();
+        if self.published && !self.paused && now >= self.next_frame {
+            self.next_frame += self.frame_interval;
+            if now > self.next_frame + self.frame_interval * 4 {
+                self.next_frame = now + self.frame_interval;
+            }
+            self.draw(event_loop);
+        }
+        let Some(runtime) = self.runtime.as_ref() else { return };
+        let state = runtime.state.borrow();
+        if state.assets.has_completions() {
+            event_loop.set_control_flow(ControlFlow::Poll);
+            return;
+        }
+        let mut wake = if self.published && !self.paused { Some(self.next_frame) } else { None };
+        if let Some(due) = state.next_timer() {
+            let at = state.start + Duration::from_millis(due);
+            wake = Some(wake.map_or(at, |w| w.min(at)));
+        }
+        if let Some(at) = self.reveal {
+            wake = Some(wake.map_or(at, |w| w.min(at)));
+        }
+        event_loop.set_control_flow(match wake {
+            Some(at) => ControlFlow::WaitUntil(at),
+            None => ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(50)),
+        });
+    }
+}
+
+fn main() {
+    let process_start = Instant::now();
+    let options = parse_options();
+    // Before any graphics library loads.
+    if let Err(error) = libraries::configure(options.library_dirs.clone()) {
+        eprintln!("egret: library search: {error}");
+        std::process::exit(2);
+    }
+    if let Some(dir) = options.check_fixtures.as_ref() {
+        let code = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
+            Ok((gpu, _)) => {
+                println!("{:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+                match fixtures::run(dir, &gpu.device, &gpu.queue) {
+                    Ok(summary) => {
+                        println!("{summary}");
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("egret: fixture check failed: {error}");
+                        1
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("egret: {error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+    if options.headless {
+        std::process::exit(run_headless(options, process_start));
+    }
+    let scene_file = read_scene_file(&options.scene);
+    let (look, mode) = post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?)))
+        .unwrap_or_else(|error| {
+            eprintln!("egret: {error}");
+            std::process::exit(1)
+        });
+    let frame_rate = scene_file.frame_rate;
+    let title = scene_file.title.clone().unwrap_or_else(|| "Egret".to_string());
+    let icon = scene_file.icon.clone();
+    let event_loop = EventLoop::new().unwrap_or_else(|error| {
+        eprintln!("egret: event loop: {error}");
+        std::process::exit(1)
+    });
+    let pads = pads::Pads::open();
+    let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
+    let mut app = App {
+        options, title, icon, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
+        window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
+        stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
+        adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
+        viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(), pointer: None,
+        pressed: false, keys_down: Vec::new(), focused: true, pads, paused: false, occluded: false, minimized: false,
+        modifiers: Default::default(),
+        closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
+        failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),
+    };
+    if let Err(error) = event_loop.run_app(&mut app) {
+        eprintln!("egret: {error}");
+        app.exit_code = 1;
+    }
+    let code = app.exit_code;
+    let failure = app.failure.take().filter(|_| app.options.dialog);
+    let title = std::mem::take(&mut app.title);
+    drop(app);
+    if let Some(failure) = failure {
+        show_failure(&failure, &title);
+    }
+    std::process::exit(code);
+}
+
+/// A player who starts the game from Steam or a shortcut has no console, so a
+/// window run that fails says why in a dialog, after its window has closed.
+/// Other systems keep the reason in standard error and the run report.
+#[cfg(windows)]
+fn show_failure(message: &str, title: &str) {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    use windows::Win32::Globalization::GetUserDefaultUILanguage;
+    // SAFETY: no arguments; reads the user's display language.
+    let chinese = unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x04;
+    let text = dialog_text(message, chinese);
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (text, title) = (wide(&text), wide(title));
+    // SAFETY: both strings end in NUL and outlive the call.
+    unsafe {
+        let _ = MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    }
+}
+
+#[cfg(not(windows))]
+fn show_failure(_message: &str, _title: &str) {}
+
+/// What a failure dialog says: the explanation in Chinese for a player whose
+/// system is in Chinese, then the error without the script's stack, which
+/// stays in standard error and the report.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn dialog_text(message: &str, chinese: bool) -> String {
+    let message = match message.strip_prefix(js::WORLD3D_NEEDED) {
+        Some(rest) if chinese => format!("{}{rest}", js::WORLD3D_NEEDED_ZH),
+        _ => message.to_string(),
+    };
+    let lines: Vec<&str> = message.lines().filter(|line| !line.trim_start().starts_with("at ")).collect();
+    let text = lines.join("\n");
+    let mut short: String = text.trim_end().chars().take(1200).collect();
+    if short.len() < text.trim_end().len() {
+        short.push('\u{2026}');
+    }
+    short
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shipped_game_finds_its_scene_beside_it_or_in_its_bundle() {
+        let dir = std::env::temp_dir().join(format!("egret-shipped-scene-{}", std::process::id()));
+        let macos = dir.join("Kite.app").join("Contents").join("MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        // Nothing found: the folder beside the executable is named.
+        assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        let resources = dir.join("Kite.app").join("Contents").join("Resources").join("scene");
+        std::fs::create_dir_all(&resources).unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(shipped_scene(&macos), resources);
+        } else {
+            assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        }
+        // A scene beside the executable comes first.
+        std::fs::create_dir_all(macos.join("scene")).unwrap();
+        assert_eq!(shipped_scene(&macos), macos.join("scene"));
+        // Only a folder named MacOS is taken for a bundle's.
+        let plain = dir.join("Game");
+        std::fs::create_dir_all(dir.join("Resources").join("scene")).unwrap();
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(shipped_scene(&plain), plain.join("scene"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_shipped_game_names_its_save_folder_and_window_from_its_scene() {
+        let dir = std::env::temp_dir().join(format!("egret-scene-identity-{}", std::process::id()));
+        let scene = dir.join("scene");
+        std::fs::create_dir_all(&scene).unwrap();
+        let write = |text: &str| std::fs::write(scene.join("desktop-scene.json"), text).unwrap();
+        write(r#"{"schemaVersion":1,"id":"com.example.kite","title":"  Kitewake 风筝  "}"#);
+        let file = read_scene_file(&scene);
+        assert_eq!(file.id.as_deref(), Some("com.example.kite"));
+        assert_eq!(file.title.as_deref(), Some("Kitewake 风筝"));
+        assert!(default_save_dir(&scene).ends_with(Path::new("Egret").join("com.example.kite").join("saves")));
+        // An identifier a folder cannot safely carry, or a title with control
+        // characters, is left out: the scene's directory names the folder.
+        for bad in [r#"{"id":"../up"}"#, r#"{"id":".hidden"}"#, r#"{"id":"a b"}"#, r#"{"id":""}"#] {
+            write(bad);
+            assert_eq!(read_scene_file(&scene).id, None, "{bad}");
+            assert!(default_save_dir(&scene).ends_with(Path::new("Egret").join("scene").join("saves")));
+        }
+        write(r#"{"title":"two\nlines"}"#);
+        assert_eq!(read_scene_file(&scene).title, None);
+        write(&format!(r#"{{"id":"{}"}}"#, "a".repeat(129)));
+        assert_eq!(read_scene_file(&scene).id, None);
+        // The icon is a PNG file of the scene's own folder, named plainly.
+        write(r#"{"icon":"desktop-icon.png"}"#);
+        assert_eq!(read_scene_file(&scene).icon, Some(scene.join("desktop-icon.png")));
+        for bad in [r#"{"icon":"../icon.png"}"#, r#"{"icon":"sub/icon.png"}"#, r#"{"icon":".png"}"#, r#"{"icon":"icon.jpg"}"#,
+            r#"{"icon":"C:icon.png"}"#, r#"{"icon":7}"#] {
+            write(bad);
+            assert_eq!(read_scene_file(&scene).icon, None, "{bad}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failure_dialog_leaves_the_stack_out_and_speaks_the_player_s_language() {
+        let failure = js::explain_failure(
+            "NotSupportedError: Shared game requires unsupported capabilities: world3d\n    at start (game.js:1:2)\n    at run (game.js:3:4)".into(),
+            false);
+        let english = dialog_text(&failure, false);
+        assert!(english.starts_with(js::WORLD3D_NEEDED));
+        assert!(english.ends_with("unsupported capabilities: world3d"), "{english}");
+        let chinese = dialog_text(&failure, true);
+        assert!(chinese.starts_with(js::WORLD3D_NEEDED_ZH));
+        assert!(!chinese.contains("game.js"));
+        // Other failures keep their words, in either language.
+        assert_eq!(dialog_text("window: no display", true), "window: no display");
+    }
+
+    #[test]
+    fn a_game_that_needs_world3d_says_which_graphics_it_needs() {
+        let refused = "NotSupportedError: Shared game requires unsupported capabilities: world3d, world3d.skinning";
+        let explained = js::explain_failure(refused.to_string(), false);
+        assert!(explained.starts_with("This game draws 3D scenes"), "{explained}");
+        assert!(explained.ends_with(refused));
+        // A device that draws World3D, and any other failure, keep the message as it is.
+        assert_eq!(js::explain_failure(refused.to_string(), true), refused);
+        assert_eq!(js::explain_failure("SyntaxError: x".to_string(), false), "SyntaxError: x");
+    }
+
+    #[test]
+    fn automatic_supersampling_falls_back_only_when_the_gpu_holds_frames_back() {
+        let slow = vec![25.0; ADAPT_SAMPLES];
+        let steady = vec![16.7; ADAPT_SAMPLES];
+        let light = vec![3.0; ADAPT_SAMPLES];
+        let heavy = vec![12.0; ADAPT_SAMPLES];
+        assert!(falls_behind(&slow, &light, 16.667));
+        assert!(!falls_behind(&steady, &light, 16.667));
+        // Frames the script holds back gain nothing from a smaller stage.
+        assert!(!falls_behind(&slow, &heavy, 16.667));
+        // A display slower than the scene sets the pace it is measured by.
+        assert!(!falls_behind(&vec![33.3; ADAPT_SAMPLES], &light, 33.333));
+        assert!(!falls_behind(&[], &[], 16.667));
+    }
+
+    #[test]
+    fn a_few_long_frames_do_not_decide() {
+        let mut intervals = vec![16.7; ADAPT_SAMPLES];
+        for interval in intervals.iter_mut().take(ADAPT_SAMPLES / 3) {
+            *interval = 2000.0;
+        }
+        assert!(!falls_behind(&intervals, &vec![2.0; ADAPT_SAMPLES], 16.667));
+    }
+
+    #[test]
+    fn key_samples_carry_the_dom_key() {
+        use winit::keyboard::{Key, NamedKey, NativeKey};
+        assert_eq!(dom_key(&Key::Character("a".into())), "a");
+        assert_eq!(dom_key(&Key::Character("A".into())), "A");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Space)), " ");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Super)), "Meta");
+        assert_eq!(dom_key(&Key::Named(NamedKey::ArrowLeft)), "ArrowLeft");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Enter)), "Enter");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Escape)), "Escape");
+        assert_eq!(dom_key(&Key::Named(NamedKey::Shift)), "Shift");
+        assert_eq!(dom_key(&Key::Named(NamedKey::PrintScreen)), "PrintScreen");
+        assert_eq!(dom_key(&Key::Named(NamedKey::F5)), "F5");
+        assert_eq!(dom_key(&Key::Dead(Some('^'))), "Dead");
+        assert_eq!(dom_key(&Key::Unidentified(NativeKey::Unidentified)), "Unidentified");
+        assert_eq!(dom_key(&Key::Character("".into())), "Unidentified");
+        assert_eq!(dom_key(&Key::Character("x".repeat(129).as_str().into())), "Unidentified");
+    }
+
+    #[test]
+    fn scripted_keys_and_releases_carry_a_dom_key() {
+        assert_eq!(dom_code(winit::keyboard::KeyCode::SuperLeft), "MetaLeft");
+        assert_eq!(dom_code(winit::keyboard::KeyCode::KeyW), "KeyW");
+        assert_eq!(dom_code(winit::keyboard::KeyCode::ArrowRight), "ArrowRight");
+        assert_eq!(key_of_code("KeyW"), "w");
+        assert_eq!(key_of_code("Digit7"), "7");
+        assert_eq!(key_of_code("Space"), " ");
+        assert_eq!(key_of_code("ShiftRight"), "Shift");
+        assert_eq!(key_of_code("ArrowRight"), "ArrowRight");
+        assert_eq!(key_of_code("KeyAB"), "KeyAB");
+        let shift = winit::keyboard::ModifiersState::SHIFT;
+        assert_eq!(key_sample("KeyD", "D", shift, true),
+            "{\"code\":\"KeyD\",\"key\":\"D\",\"shiftKey\":true,\"altKey\":false,\"ctrlKey\":false,\"metaKey\":false,\"repeat\":true}");
+    }
+
+    #[test]
+    fn the_gl_swapchain_is_linear() {
+        use wgpu::TextureFormat::*;
+        // The order wgpu's GL backend lists them in when EGL has sRGB surfaces.
+        let gl = [Rgba8Unorm, Bgra8Unorm, Rgba8UnormSrgb, Bgra8UnormSrgb, Rgba16Float];
+        assert_eq!(gpu::swapchain_format(&gl, true), Some(Rgba8Unorm));
+        assert_eq!(gpu::swapchain_format(&gl, false), Some(Rgba8UnormSrgb));
+        let d3d12 = [Bgra8UnormSrgb, Bgra8Unorm, Rgba8UnormSrgb, Rgba8Unorm, Rgb10a2Unorm, Rgba16Float];
+        assert_eq!(gpu::swapchain_format(&d3d12, false), Some(Bgra8UnormSrgb));
+        assert_eq!(gpu::swapchain_format(&d3d12, true), Some(Bgra8Unorm));
+        assert_eq!(gpu::swapchain_format(&[Rgba16Float], true), Some(Rgba16Float));
+        assert_eq!(gpu::swapchain_format(&[], false), None);
+    }
+
+    #[test]
+    fn supersample_values() {
+        assert_eq!(Supersample::Auto.factor(), 2);
+        assert_eq!(Supersample::Fixed(1).factor(), 1);
+        assert_eq!(Supersample::Fixed(1).name(), "1");
+        assert_eq!(Supersample::Auto.name(), "auto");
+        assert_eq!(text_density(Supersample::Auto.factor(), 1.5), 3.0);
+        assert_eq!(text_density(1, 1.5), 2.0);
+    }
+}

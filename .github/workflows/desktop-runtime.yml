@@ -1,0 +1,209 @@
+name: Desktop Runtime SDK
+on:
+  pull_request:
+    paths: ['runtime-sdk/desktop/**', 'runtime-sdk/native/**', 'runtime-sdk/project/**', 'runtime-sdk/ios/check-metal-project.mjs',
+      'Wing/server/pc-build.mjs', 'Wing/server/pc-host.mjs', '.github/workflows/desktop-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Desktop host on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Hosted runners have no GPU. D3D12 runs on the WARP software
+          # adapter, Windows GL through ANGLE on the Basic Render Driver,
+          # Vulkan on Mesa lavapipe and Linux GL on Mesa llvmpipe; real
+          # hardware is verified separately with the same script.
+          - name: Windows D3D12 (WARP) and GL through ANGLE
+            os: windows-latest
+            backends: dx12,gl
+            v8: rusty_v8_release_x86_64-pc-windows-msvc.lib.gz
+            v8sha256: 6eda664328789d105601de0388a136ab603c291a1ae2b77e6be99faae0b71745
+            exe: egret-desktop.exe
+            package-backend: dx12
+            target: windows-x64
+          - name: Linux Vulkan (lavapipe) and GL (llvmpipe)
+            os: ubuntu-24.04
+            backends: vulkan,gl
+            v8: librusty_v8_release_x86_64-unknown-linux-gnu.a.gz
+            v8sha256: c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894
+            exe: egret-desktop
+            package-backend: vulkan
+            target: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Install the Mesa software drivers, CJK fonts and the udev headers gilrs builds against
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y mesa-vulkan-drivers libegl1 libegl-mesa0 libgl1-mesa-dri fonts-noto-cjk \
+            libudev-dev libasound2-dev pkg-config
+      - name: Build the JS workspace, the bundler and Wing's dependencies
+        run: |
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          node tools/build.mjs
+          esbuild=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
+          npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
+          npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
+      - name: Test the gamepads the desktop scene gives Play, what a player's package holds, a Steam build of it and a host release
+        run: |
+          node --test runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/steam.test.mjs \
+            runtime-sdk/desktop/release.test.mjs
+      - name: Fetch and check the pinned V8 static library
+        run: |
+          curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
+          node -e "const [file, want] = process.argv.slice(1); const got = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(file)).digest('hex'); if (got !== want) { console.error('V8 archive digest ' + got); process.exit(1); }" "$RUNNER_TEMP/${{ matrix.v8 }}" "${{ matrix.v8sha256 }}"
+          echo "RUSTY_V8_ARCHIVE=$RUNNER_TEMP/${{ matrix.v8 }}" >> "$GITHUB_ENV"
+      - name: Check that the notices name every project the V8 static library holds
+        # Reads the library's symbols with llvm-nm, or nm, and refuses a
+        # project whose license texts the kept notices of the crate leave out.
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          node runtime-sdk/desktop/notices.mjs --check-v8-library "$RUSTY_V8_ARCHIVE"
+      - name: Build the desktop host
+        # From the host directory, so that Cargo reads its .cargo/config.toml.
+        working-directory: runtime-sdk/desktop/host
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked --release --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: Stage the built host as a release of prebuilt hosts would
+        # Nothing is published: desktop-host-release.yml does that for a tag.
+        run: |
+          node runtime-sdk/desktop/notices.mjs --offline --out "$RUNNER_TEMP/host-notices.txt"
+          node runtime-sdk/desktop/release.mjs stage --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
+            --notices "$RUNNER_TEMP/host-notices.txt" --target ${{ matrix.target }} --out "$RUNNER_TEMP/host-release" \
+            --commit "$GITHUB_SHA" --rust "$RUSTUP_TOOLCHAIN"
+      - name: Test the host's network rules over loopback, its sound, pads and failure messages
+        working-directory: runtime-sdk/desktop/host
+        run: cargo test --locked --release --bin egret-desktop --target-dir "$RUNNER_TEMP/desktop-target"
+      - name: Verify pixels, a Wing template, touches, keys, a pad, saves and timing
+        run: |
+          angle=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The GL tier of a Windows build loads ANGLE. Borrow an installed
+            # browser's copy: the newest folder holding both libraries with a
+            # full libGLESv2, not a stub. The summary records their digests.
+            dir=""
+            for root in "/c/Program Files (x86)/Microsoft/Edge/Application" "/c/Program Files/Microsoft/Edge/Application" \
+                "/c/Program Files (x86)/Microsoft/EdgeWebView/Application" "/c/Program Files/Google/Chrome/Application" \
+                "/c/Program Files/Mozilla Firefox"; do
+              while IFS= read -r egl; do
+                candidate=$(dirname "$egl")
+                if [ -f "$candidate/libGLESv2.dll" ] && [ "$(stat -c %s "$candidate/libGLESv2.dll")" -gt 1000000 ]; then
+                  dir=$candidate
+                fi
+              done < <(find "$root" -maxdepth 2 -iname libEGL.dll 2>/dev/null | sort -V)
+              if [ -n "$dir" ]; then break; fi
+            done
+            if [ -z "$dir" ]; then
+              echo "No ANGLE libraries found. libEGL.dll and libGLESv2.dll on this runner:"
+              find "/c/Program Files" "/c/Program Files (x86)" -maxdepth 4 \( -iname libEGL.dll -o -iname libGLESv2.dll \) -exec ls -l {} + 2>/dev/null || true
+              exit 1
+            fi
+            echo "ANGLE from $dir"
+            angle=(--angle-dir "$(cygpath -w "$dir")")
+          fi
+          node runtime-sdk/desktop/verify.mjs --host "$RUNNER_TEMP/desktop-target/release/${{ matrix.exe }}" \
+            --esbuild "$RUNNER_TEMP/bundler/node_modules/esbuild" --out "$RUNNER_TEMP/desktop-verify" \
+            --backends "${{ matrix.backends }}" --allow-software --frames 300 --wing-game tidelight --tap 60:225:633 \
+            --key 60:down:Enter --key 62:up:Enter --pad 60:a=1 --pad 62:a=0 \
+            "${angle[@]}"
+      - name: Build a Wing template for PC players through Wing and run the package
+        # Wing builds the host with Cargo in the target folder of the step
+        # above, where it is already built, then lists its notices, packages
+        # it and the template into one folder, and the executable in it runs.
+        # The template's drawn icon goes into the package; on Windows the shell
+        # reads it from the executable, as Explorer and the taskbar do, and
+        # gives it at 32 pixels as the icon drawn at that size.
+        env:
+          EGRET_WING_HOME: ${{ runner.temp }}/wing-home
+          EGRET_WING_ENGINE_OFFLINE: '1'
+          EGRET_RSDK_ESBUILD: ${{ runner.temp }}/bundler/node_modules/esbuild
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+        run: |
+          node Wing/bin/egret-wing.mjs mobile build pc Wing/games/tidelight --format folder --out "$RUNNER_TEMP/pc-package" > /dev/null
+          node -e "
+            const {spawnSync} = require('node:child_process');
+            const path = require('node:path');
+            const [dir, backend] = process.argv.slice(1);
+            const info = require(path.join(dir, 'wing-build.json'));
+            const exe = path.join(dir, info.executable);
+            const run = spawnSync(exe, ['--headless', '--allow-software', '--backend', backend, '--frames', '120',
+              '--report', path.join(dir, 'run.json'), '--screenshot', path.join(dir, 'run.png'),
+              '--save-dir', path.join(dir, 'saves')], {stdio: 'inherit'});
+            const report = run.status === 0 && require(path.join(dir, 'run.json'));
+            if (!report || report.failure) { console.error('The packaged game did not run', run.status, report && report.failure); process.exit(1); }
+            const {icon, executableFile} = info.package;
+            if (!icon) { console.error('The package has no icon', info.iconSkipped || ''); process.exit(1); }
+            console.log(info.executable, info.platform, report.backend, report.frames, 'frames;', 'notices', info.package.notices.status + ';',
+              'icon', icon.edge, icon.executable ? 'in the executable at ' + icon.executable.join(', ') : '', executableFile.subsystem || '');
+          " "$RUNNER_TEMP/pc-package" "${{ matrix.package-backend }}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -Command '
+              Add-Type -AssemblyName System.Drawing
+              $dir = Join-Path $env:RUNNER_TEMP "pc-package"
+              $info = Get-Content (Join-Path $dir "wing-build.json") -Raw | ConvertFrom-Json
+              $bitmap = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $dir $info.executable)).ToBitmap()
+              $bitmap.Save((Join-Path $dir "shell-icon.png"), [System.Drawing.Imaging.ImageFormat]::Png)'
+            node -e "
+              const path = require('node:path');
+              const {readFileSync} = require('node:fs');
+              const {pathToFileURL} = require('node:url');
+              (async () => {
+                const dir = process.argv[1];
+                const {readPng} = await import(pathToFileURL(path.resolve('runtime-sdk/desktop/png.mjs')));
+                const {readIcon, resizeIcon} = await import(pathToFileURL(path.resolve('runtime-sdk/desktop/icons.mjs')));
+                const info = require(path.join(dir, 'wing-build.json'));
+                const shell = readPng(readFileSync(path.join(dir, 'shell-icon.png')));
+                const drawn = resizeIcon(readIcon(readFileSync(path.join(dir, info.file, info.package.icon.file))), shell.width);
+                let sum = 0;
+                for (let index = 0; index < shell.pixels.length; index++) sum += Math.abs(shell.pixels[index] - drawn.pixels[index]);
+                const mean = sum / shell.pixels.length;
+                console.log('The shell gives the executable a', shell.width, 'pixel icon, on average', mean.toFixed(2), 'from the drawn icon');
+                if (shell.width !== shell.height || mean > 12) process.exit(1);
+              })().catch(error => { console.error(error); process.exit(1); });
+            " "$RUNNER_TEMP/pc-package"
+          fi
+      - name: Stage the package as a Steam build
+        # The app and depot IDs are placeholders, and nothing is uploaded. The
+        # record gives the libraries the executable imports on Windows and the
+        # glibc version and libraries it needs on Linux.
+        run: |
+          node runtime-sdk/desktop/steam.mjs --app 1000 --depot "1001=$RUNNER_TEMP/pc-package" --out "$RUNNER_TEMP/steam-build"
+          node -e "
+            const record = require(require('node:path').join(process.argv[1], 'steam-build.json'));
+            for (const {depot, platform, architectures, launch, files, bytes, imports, visualCppRuntime, glibc, libraries, notes} of record.depots)
+              console.log(JSON.stringify({depot, platform, architectures, launch, files, bytes, imports, visualCppRuntime, glibc, libraries, notes}));
+          " "$RUNNER_TEMP/steam-build"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: desktop-verify-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/desktop-verify/summary.json
+            ${{ runner.temp }}/desktop-verify/*/*.json
+            ${{ runner.temp }}/desktop-verify/*/*.png
+            ${{ runner.temp }}/pc-package/wing-build.json
+            ${{ runner.temp }}/pc-package/run.json
+            ${{ runner.temp }}/pc-package/run.png
+            ${{ runner.temp }}/pc-package/shell-icon.png
+            ${{ runner.temp }}/steam-build/steam-build.json
+            ${{ runner.temp }}/steam-build/scripts/*.vdf
+          if-no-files-found: warn
+          retention-days: 14

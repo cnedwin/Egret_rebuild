@@ -47,6 +47,17 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 若要使用独立本机签名，显式设置 `WING_HARMONY_SIGN_MODE=local`。使用 DevEco JDK 17 或更高版本，将 `app.p12`、`app.cer` 和 `app.p7b` 放入外置的 `WING_HARMONY_SIGN_DIR`。通过本机秘密管理工具提供 `WING_HARMONY_KEY_ALIAS`、`WING_HARMONY_KEY_PASSWORD` 和 `WING_HARMONY_STORE_PASSWORD`。使用 SHA256withECDSA 和严格匹配包名的发布描述文件。测试凭据不能用于商店发布。
 
+## PC 包（原型）
+
+**发布与测试** 里移动应用下方的 **PC 版** 是原型功能，Wing 1.5.1 不含此功能。它需要含有 `runtime-sdk/desktop` 的完整引擎源码，已发布的 RSDK 套件还不带桌面宿主。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存为一次由 Steam 的 steamcmd 上传的构建，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
+
+```sh
+egret-wing mobile doctor pc --format folder
+egret-wing mobile build pc "./game" --format folder --out "./pc-42"
+```
+
+可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。游戏手绘的图标（至少 64 像素宽的正方形 PNG）会成为可执行文件、窗口和 macOS 应用包的图标；用不了时 `wing-build.json` 的 `iconSkipped` 写明原因，没有手绘图标的游戏沿用系统默认图标。Windows 上游戏启动时不再弹出控制台窗口。如果引擎 GitHub 发布页 `desktop-host-v<版本>` 里的宿主由套件自己的宿主源码构建，Wing 就下载本系统的宿主，按 SHA-256 核对后保存在 `<Wing 目录>/desktop-hosts/`，供之后的构建使用。离线或没有这样的发布时，Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，并在 `wing-build.json` 的 `hostReleaseSkipped` 写明原因；这样的第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径，两者都可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
+
 ## 从开发工具调用 Wing
 
 在桌面版展开 **签名准备与命令行**，复制当前格式的命令。在游戏根目录运行，Windows 使用 PowerShell，macOS 使用终端。命令会优先填入已安装的 Node 与 Wing 路径，请在本机使用。通过 npm 在项目内安装时，可在安装目录执行 `npx --no-install egret-wing`，并指定游戏路径。

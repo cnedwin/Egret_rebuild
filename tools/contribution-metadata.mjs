@@ -35,6 +35,13 @@ const ANDROID_V8_LEGAL = new Map([
     { bytes: 82707, sha256: 'f567fb3f5c2481a6bd042fdbc04c4d3918d522dff06d7eddf58a92d1d5eabb85' }
   ]
 ]);
+// Reviewed notices of the V8 static library that the desktop host links through rusty_v8 158.1.0.
+const DESKTOP_V8_LEGAL = new Map([
+  [
+    'third-party/rusty-v8-158.1.0.NOTICES',
+    { bytes: 167615, sha256: 'b8d9e34753ca236be0998495439ee93dee3f8d5a11a89751a02254187095ab02' }
+  ]
+]);
 // The reviewed Basis Universal 2.50 release that encodes and reads KTX2 pages: its licence, its notice and its four
 // WebAssembly build files, each unchanged from upstream tag v2_50.
 const BASIS_UNIVERSAL = new Map([
@@ -501,6 +508,7 @@ export function planMetadata(root, { base } = {}) {
           row.path === SPINE_LEGAL.path ||
           PARAGRAPH_LEGAL.has(row.path) ||
           ANDROID_V8_LEGAL.has(row.path) ||
+          DESKTOP_V8_LEGAL.has(row.path) ||
           BASIS_UNIVERSAL.has(row.path)
         )
       )
@@ -510,7 +518,10 @@ export function planMetadata(root, { base } = {}) {
       const legal =
         row.path === SPINE_LEGAL.path
           ? SPINE_LEGAL
-          : (PARAGRAPH_LEGAL.get(row.path) ?? ANDROID_V8_LEGAL.get(row.path) ?? BASIS_UNIVERSAL.get(row.path));
+          : (PARAGRAPH_LEGAL.get(row.path) ??
+            ANDROID_V8_LEGAL.get(row.path) ??
+            DESKTOP_V8_LEGAL.get(row.path) ??
+            BASIS_UNIVERSAL.get(row.path));
       if (legal && (row.bytes !== legal.bytes || row.sha256 !== legal.sha256))
         throw Error('Reviewed paragraph legal identity differs');
       logicalPath(row.path);

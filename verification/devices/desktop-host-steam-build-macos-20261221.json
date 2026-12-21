@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "00e33d2f722492984206fa0701f1b7b794b58580",
+  "scope": "Steam builds staged by runtime-sdk/desktop/steam.mjs, as added by the commit that adds this record: the depot content, the app build script for steamcmd, steam-build.json, the checks that refuse a package, the imports and processors pe.mjs and steam.mjs read from executables, and the arguments given to steamcmd.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "node": "26.7.0",
+    "esbuild": "0.28.2",
+    "executableBytes": 75210256,
+    "executableSha256": "5d8f2beb477b22a2091e6dc76b03e6d40f4940f77e205eaaab0b89d4a770152f",
+    "dependencies": "none added; steam.mjs uses Node's own modules only"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "tools": [
+      "codesign of the system"
+    ]
+  },
+  "sources": [
+    "https://partner.steamgames.com/doc/sdk/uploading",
+    "https://partner.steamgames.com/doc/store/application/branches",
+    "https://partner.steamgames.com/doc/store/application/platforms/linux",
+    "https://partner.steamgames.com/doc/features/cloud"
+  ],
+  "change": [
+    "steam.mjs stages the packages of one game, one for each system, in a new folder: content/<depot>/ with a copy of each package, scripts/app_build_<app>.vdf mapping each depot folder to the root of the install folder, output/ for steamcmd and steam-build.json.",
+    "A package is refused when its scene, its components or its executable changed after packaging, unless the executable change is a signature (a certificate table on Windows, _CodeSignature in a macOS bundle); when its notices are not complete; when it has no identifier; and when it holds a link or another special file. IDs, branches, descriptions and Steam account names that Steamworks or steamcmd would not take are refused before anything is written.",
+    "steam-build.json records each depot's system, processors, launch option, files, bytes and content digest, the libraries a Windows executable imports with the Visual C++ runtime among them, the newest glibc version and the libraries a Linux executable needs, whether a macOS bundle is signed, and the Auto-Cloud root, subdirectory and root overrides of the saves.",
+    "--upload runs steamcmd with +login <account> +run_app_build <script> +quit; steamcmd asks for the password and the Steam Guard code itself.",
+    "pe.mjs reads the import and delay-load directories of a Windows executable and whether it carries a certificate table.",
+    "The Desktop Runtime SDK workflow runs the new tests and stages the package it makes on Windows and Linux with placeholder IDs, printing the imports and the glibc version."
+  ],
+  "wingPackage": {
+    "game": "tidelight",
+    "command": "egret-wing mobile build pc Wing/games/tidelight --format folder --out <new folder>, in a temporary home with EGRET_DESKTOP_HOST naming the release host above and its notices",
+    "result": "A Tidelight.app bundle and egret-package.json, with complete notices."
+  },
+  "steamBuild": {
+    "command": "node runtime-sdk/desktop/steam.mjs --app 1000 --depot 1002=<the folder Wing wrote> --out <new folder>, with placeholder IDs",
+    "followedWingBuild": true,
+    "depot": {
+      "platform": "macos",
+      "architectures": [
+        "arm64"
+      ],
+      "launch": "Tidelight.app",
+      "files": 119,
+      "bytes": 88159188,
+      "contentSha256": "c8cbc7792bc36646ff0c9b09d0e27dc96f5ac01a03ab4110724d91f95c4ea417",
+      "bundleSigned": false,
+      "signedAfterPackaging": false,
+      "extraFiles": [],
+      "skippedFiles": [
+        ".DS_Store"
+      ]
+    },
+    "observations": [
+      "A .DS_Store file put into the package before staging was left out of the depot.",
+      "The copied executable kept mode 755, and a second staging of the same package with --json gave identical content.",
+      "The app build script used forward slashes, as staged on macOS, and named depot 1002 with LocalPath 1002/*, DepotPath . and Recursive 1.",
+      "The copied game ran 60 offscreen frames on Metal and exited with status 0.",
+      "codesign reported the executable as a thin arm64 Mach-O with the linker's ad hoc signature only; the bundle has no _CodeSignature and is recorded as unsigned."
+    ]
+  },
+  "tests": {
+    "steam": "node --test runtime-sdk/desktop/steam.test.mjs: 8 passed, staging three packages with stand-in PE, Mach-O and ELF executables, the build script on Windows and POSIX, signatures added after packaging, refusals, the folder Wing writes, imports, glibc versions, processors, the steamcmd arguments and the command line.",
+    "package": "node --test runtime-sdk/desktop/package.test.mjs runtime-sdk/desktop/gamepads.test.mjs: 23 passed, with the changed pe.mjs."
+  },
+  "unverified": [
+    "An upload: no app ID or depot exists, and steamcmd has not run.",
+    "Steam installing and launching the depots, and Auto-Cloud finding the saves; testappcloudpaths has not run.",
+    "The imports of a real Windows host and the glibc version of a real Linux host; CI prints them.",
+    "Staging on Windows and Linux outside CI, and packages signed by signtool or codesign; the tests add a certificate table and a _CodeSignature file themselves."
+  ],
+  "notes": [
+    "The saves of a game belong to the system's user, so two Steam accounts under one user share them; the Auto-Cloud path uses no Steam ID.",
+    "The macOS host is built for Apple silicon only."
+  ]
+}

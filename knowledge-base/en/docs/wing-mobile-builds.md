@@ -47,6 +47,17 @@ Set tool locations and signing settings in the local environment **before** star
 
 To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. Use DevEco JDK 17 or later and keep `app.p12`, `app.cer` and `app.p7b` in an external `WING_HARMONY_SIGN_DIR`. Supply `WING_HARMONY_KEY_ALIAS`, `WING_HARMONY_KEY_PASSWORD` and `WING_HARMONY_STORE_PASSWORD` from your local secret provider. Use SHA256withECDSA and a release profile for the exact bundle. Test credentials cannot be used for store publication.
 
+## PC packages (prototype)
+
+**PC 版** in **发布与测试**, below the mobile section, is a prototype and is not part of Wing 1.5.1. It needs a full engine checkout that contains `runtime-sdk/desktop`; the published RSDK kits do not include the desktop host yet. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, as a build that Steam's steamcmd uploads, and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
+
+```sh
+egret-wing mobile doctor pc --format folder
+egret-wing mobile build pc "./game" --format folder --out "./pc-42"
+```
+
+The executable takes the English name from the release settings, saves go in a folder named by the application ID, and the window title shows the game's name. The game's drawn icon, a square PNG at least 64 pixels wide, becomes the icon of the executable, its window and the macOS bundle; when it cannot be used, `wing-build.json` says why in `iconSkipped`, and a game without one keeps the system's icon. On Windows the game opens without a console window. Wing downloads the prebuilt host of its system from the engine's GitHub release `desktop-host-v<version>` when that release was built from the kit's own host sources, checks it against SHA-256 and keeps it under `<Wing home>/desktop-hosts/` for later builds. Offline, or without such a release, Wing builds the host from `runtime-sdk/desktop/host` with Rust, and `wing-build.json` says why in `hostReleaseSkipped`; that first build downloads the crates and the V8 static library and takes several minutes. Set `EGRET_DESKTOP_HOST` to the absolute path of a built host to skip both. On Windows, `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR` add DXC and ANGLE from folders that hold their license files. The package is unsigned. All of its third-party notices, those of V8's static library and of DXC and ANGLE included, are in one file, `licenses/egret-desktop-third-party.txt`. As for the native mobile targets, a project that uses EGS online services is refused. See `runtime-sdk/desktop/README.md` for the layout and the checks.
+
 ## Invoke Wing from an IDE
 
 In the desktop panel, open **签名准备与命令行** and copy the command for the selected format. Run it from the game directory in PowerShell on Windows or Terminal on macOS. The command uses the installed Node and Wing paths when available. Keep it local. With a project-local npm installation, run `npx --no-install egret-wing` from the directory containing that installation and supply the game path.

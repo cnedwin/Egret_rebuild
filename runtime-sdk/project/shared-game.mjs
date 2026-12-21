@@ -84,6 +84,17 @@ function requireWorldView(game) {
  * Browser presentation is supplied by its caller; native presentation uses
  * the existing PortableGame contract, including native page ownership.
  */
+/**
+ * Label atlas options for a host that draws game text at a density other than
+ * two. Its labels take more pixels, so the byte budgets grow with the square
+ * of the density and hold as many labels as the defaults hold at two.
+ */
+function labelOptions(density) {
+  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {};
+  const growth = Math.max(1, (density / 2) ** 2);
+  return {pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
+}
+
 export async function openSharedGame(definition, host, {
   capabilities, raster = host?.raster, clock, state, subtreeEffects = false, world3D, present
 } = {}) {
@@ -91,6 +102,8 @@ export async function openSharedGame(definition, host, {
   if (!host?.signal || typeof host.signal.throwIfAborted !== 'function')
     throw new TypeError('Expected a shared game host lifetime');
   host.signal.throwIfAborted();
+  // Only a host with a keyboard and a mouse, the desktop host, hands keys to the game.
+  const keys = host.keyboardAndMouse === true;
   if (present !== undefined && typeof present !== 'function') throw new TypeError('Expected a presentation adapter');
   const hasWorld = gameDefinition.requires.includes('world3d');
   if (hasWorld !== (world3D !== undefined) || (hasWorld &&
@@ -156,7 +169,8 @@ export async function openSharedGame(definition, host, {
         if(gameDefinition.requires.includes('ui.views')){
           const {width,height}=gameDefinition;
           nativeUi=createNativeUiHost({engine:services.engine,host:{...host,raster},
-            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop')});
+            screen:{width,height,scale:1,safe:{x:0,y:0,width,height}},allowConfirm:gameDefinition.requires.includes('ui.confirm')&&available.includes('ui.confirm'),allowDragAndDrop:gameDefinition.requires.includes('ui.dragAndDrop')&&available.includes('ui.dragAndDrop'),
+            labelOptions:labelOptions(host.textDensity)});
         }
         let candidate;
         try {
@@ -368,7 +382,15 @@ export async function openSharedGame(definition, host, {
       capture,
       ...(present && {present(tick) {return present(capture(tick),currentWorld3D(),tick);}}),
       input(event) {if (!closing) project.input(event);},
-      ...(nativeUi&&{dispatchKey(type,sample){if(closing)return false;return nativeUi.dispatchKey(type,sample);}}),
+      // Keys go to the native views and keyboard targets first. On a host
+      // with a keyboard, a game that takes keys has the rest, and every
+      // release, so that none it saw go down stays held.
+      ...((nativeUi||keys&&typeof instance?.key==='function')&&{dispatchKey(type,sample){
+        if(closing)return false;
+        if(!keys)return nativeUi.dispatchKey(type,sample);
+        const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
+        return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;
+      }}),
       pause() {if (!closing) project.pause();},
       resume() {if (!closing) project.resume();},
       close() {

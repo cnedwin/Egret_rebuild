@@ -1,0 +1,760 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T15:57:57.361Z",
+  "sourceBaseline": "dbc9208b87c90b6ec517b0a32fe70baaa1e0733c",
+  "scope": "Supersampling, text density and the --power switch of the desktop host on a Windows development machine with an RTX 5090 and an Intel integrated GPU: pixel corpora, invariance with supersampling off, cost and determinism with it on, cross-backend agreement and window runs. Not other GPU vendors, sound or World3D.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "629041d44f7b750d2196e749d486ab67bc6cc3db0cfb2a340c10803e5b721968",
+    "libraries": {
+      "dx12": "DXC 1.10.2611.19 by --library-dir",
+      "gl": "ANGLE 2.1.26821 of a local Chromium 145 build by --library-dir"
+    }
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ],
+    "displayScale": 1.5
+  },
+  "pixelCorpora": {
+    "dx12": "4762 of 4762 on the RTX 5090",
+    "vulkan": "4762 of 4762 on the RTX 5090",
+    "gl": "4762 of 4762 through ANGLE on the RTX 5090",
+    "dx12PowerLow": "4762 of 4762 on Intel(R) Graphics (IntegratedGpu)"
+  },
+  "invariance": {
+    "flags": "--headless --fixed-step --unpaced --scale 2 --supersample 1, with the post chain on and off",
+    "result": "all 12 frames byte-identical to the desktop-host-post-windows-20261220.json record",
+    "frames": {
+      "tidelight-200/dx12/post-off": {
+        "identical": true,
+        "sha256Prefix": "c9b26302b7ce40f7"
+      },
+      "tidelight-200/dx12/post-on": {
+        "identical": true,
+        "sha256Prefix": "2f71eca8499c160b"
+      },
+      "tidelight-200/vulkan/post-off": {
+        "identical": true,
+        "sha256Prefix": "c9b26302b7ce40f7"
+      },
+      "tidelight-200/vulkan/post-on": {
+        "identical": true,
+        "sha256Prefix": "e502a1e5fff51f55"
+      },
+      "tidelight-200/gl/post-off": {
+        "identical": true,
+        "sha256Prefix": "c9b26302b7ce40f7"
+      },
+      "tidelight-200/gl/post-on": {
+        "identical": true,
+        "sha256Prefix": "b708b4adb92c9231"
+      },
+      "fogharbor-61/dx12/post-off": {
+        "identical": true,
+        "sha256Prefix": "08824d18ff4e3a66"
+      },
+      "fogharbor-61/dx12/post-on": {
+        "identical": true,
+        "sha256Prefix": "3483786efe9a28c4"
+      },
+      "fogharbor-61/vulkan/post-off": {
+        "identical": true,
+        "sha256Prefix": "079f033f02399da1"
+      },
+      "fogharbor-61/vulkan/post-on": {
+        "identical": true,
+        "sha256Prefix": "7f04f58d4b37dd77"
+      },
+      "fogharbor-61/gl/post-off": {
+        "identical": true,
+        "sha256Prefix": "0f3185ab6c19d45f"
+      },
+      "fogharbor-61/gl/post-on": {
+        "identical": true,
+        "sha256Prefix": "ebf7129485c3e194"
+      }
+    }
+  },
+  "cost": {
+    "flags": "--headless --fixed-step --unpaced --scale 2, post chain on",
+    "runs": {
+      "tidelight-200/dx12/ss1": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 1,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "textDensity": 2,
+        "stageBytes": 11520000,
+        "postBytes": 9833200,
+        "pageBytes": 7124472,
+        "gpuWaitMs": {
+          "p50": 0.43,
+          "p95": 1.34
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 174.61,
+            "nonLocalMiB": 162.52
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "tidelight-200/dx12/ss2": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 2,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          1800,
+          3200
+        ],
+        "textDensity": 3,
+        "stageBytes": 46080000,
+        "postBytes": 21353200,
+        "pageBytes": 9119428,
+        "gpuWaitMs": {
+          "p50": 0.94,
+          "p95": 1.83
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 174.61,
+            "nonLocalMiB": 163.52
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "tidelight-200/vulkan/ss1": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 1,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "textDensity": 2,
+        "stageBytes": 11520000,
+        "postBytes": 9833200,
+        "pageBytes": 7124472,
+        "gpuWaitMs": {
+          "p50": 0.38,
+          "p95": 1.6
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 149.86,
+            "nonLocalMiB": 76.89
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0.07,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "tidelight-200/vulkan/ss2": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 2,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          1800,
+          3200
+        ],
+        "textDensity": 3,
+        "stageBytes": 46080000,
+        "postBytes": 21353200,
+        "pageBytes": 9119428,
+        "gpuWaitMs": {
+          "p50": 0.59,
+          "p95": 2.26
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 149.86,
+            "nonLocalMiB": 76.89
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0.07,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "tidelight-200/gl/ss1": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "deviceType": "Other",
+        "supersample": 1,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "textDensity": 2,
+        "stageBytes": 11520000,
+        "postBytes": 9833200,
+        "pageBytes": 7124472,
+        "gpuWaitMs": {
+          "p50": 0.44,
+          "p95": 1.39
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 72.26,
+            "nonLocalMiB": 25.05
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "tidelight-200/gl/ss2": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "deviceType": "Other",
+        "supersample": 2,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          1800,
+          3200
+        ],
+        "textDensity": 3,
+        "stageBytes": 46080000,
+        "postBytes": 21353200,
+        "pageBytes": 9119428,
+        "gpuWaitMs": {
+          "p50": 0.49,
+          "p95": 1.45
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 194.76,
+            "nonLocalMiB": 27.14
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "tidelight-200/dx12-low/ss1": {
+        "adapter": "Intel(R) Graphics",
+        "deviceType": "IntegratedGpu",
+        "supersample": 1,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          900,
+          1600
+        ],
+        "textDensity": 2,
+        "stageBytes": 11520000,
+        "postBytes": 9833200,
+        "pageBytes": 7124472,
+        "gpuWaitMs": {
+          "p50": 6.92,
+          "p95": 7.76
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 329.73,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "tidelight-200/dx12-low/ss2": {
+        "adapter": "Intel(R) Graphics",
+        "deviceType": "IntegratedGpu",
+        "supersample": 2,
+        "output": [
+          900,
+          1600
+        ],
+        "stage": [
+          1800,
+          3200
+        ],
+        "textDensity": 3,
+        "stageBytes": 46080000,
+        "postBytes": 21353200,
+        "pageBytes": 9119428,
+        "gpuWaitMs": {
+          "p50": 17.32,
+          "p95": 19.41
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 588.36,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": false
+      },
+      "fogharbor-61/dx12/ss1": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 1,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "textDensity": 2,
+        "stageBytes": 16588800,
+        "postBytes": 14160960,
+        "pageBytes": 27351064,
+        "gpuWaitMs": {
+          "p50": 0.33,
+          "p95": 1.72
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 174.61,
+            "nonLocalMiB": 160.52
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "fogharbor-61/dx12/ss2": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 2,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "textDensity": 3,
+        "stageBytes": 66355200,
+        "postBytes": 30749760,
+        "pageBytes": 27749596,
+        "gpuWaitMs": {
+          "p50": 0.66,
+          "p95": 1.64
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 430.61,
+            "nonLocalMiB": 161.52
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "fogharbor-61/vulkan/ss1": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 1,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "textDensity": 2,
+        "stageBytes": 16588800,
+        "postBytes": 14160960,
+        "pageBytes": 27351064,
+        "gpuWaitMs": {
+          "p50": 0.31,
+          "p95": 1.49
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 165.86,
+            "nonLocalMiB": 76.89
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0.07,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "fogharbor-61/vulkan/ss2": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "deviceType": "DiscreteGpu",
+        "supersample": 2,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "textDensity": 3,
+        "stageBytes": 66355200,
+        "postBytes": 30749760,
+        "pageBytes": 27749596,
+        "gpuWaitMs": {
+          "p50": 0.71,
+          "p95": 2.31
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 421.86,
+            "nonLocalMiB": 76.89
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0.07,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "fogharbor-61/gl/ss1": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "deviceType": "Other",
+        "supersample": 1,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "textDensity": 2,
+        "stageBytes": 16588800,
+        "postBytes": 14160960,
+        "pageBytes": 27351064,
+        "gpuWaitMs": {
+          "p50": 0.17,
+          "p95": 0.33
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 101.75,
+            "nonLocalMiB": 42.1
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "fogharbor-61/gl/ss2": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "deviceType": "Other",
+        "supersample": 2,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "textDensity": 3,
+        "stageBytes": 66355200,
+        "postBytes": 30749760,
+        "pageBytes": 27749596,
+        "gpuWaitMs": {
+          "p50": 0.43,
+          "p95": 0.74
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 231.85,
+            "nonLocalMiB": 44.72
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      },
+      "fogharbor-61/dx12-low/ss1": {
+        "adapter": "Intel(R) Graphics",
+        "deviceType": "IntegratedGpu",
+        "supersample": 1,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          1920,
+          1080
+        ],
+        "textDensity": 2,
+        "stageBytes": 16588800,
+        "postBytes": 14160960,
+        "pageBytes": 27351064,
+        "gpuWaitMs": {
+          "p50": 6.28,
+          "p95": 8.5
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 329.36,
+            "nonLocalMiB": 0
+          }
+        ]
+      },
+      "fogharbor-61/dx12-low/ss2": {
+        "adapter": "Intel(R) Graphics",
+        "deviceType": "IntegratedGpu",
+        "supersample": 2,
+        "output": [
+          1920,
+          1080
+        ],
+        "stage": [
+          3840,
+          2160
+        ],
+        "textDensity": 3,
+        "stageBytes": 66355200,
+        "postBytes": 30749760,
+        "pageBytes": 27749596,
+        "gpuWaitMs": {
+          "p50": 13.69,
+          "p95": 16.37
+        },
+        "videoMemory": [
+          {
+            "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+            "localMiB": 0,
+            "nonLocalMiB": 0
+          },
+          {
+            "adapter": "Intel(R) Graphics",
+            "localMiB": 329.75,
+            "nonLocalMiB": 0
+          }
+        ],
+        "repeatIdentical": true
+      }
+    },
+    "crossBackendMaxDeltaAgainstRtxDx12": {
+      "tidelight-200/ss1": {
+        "vulkan": 1,
+        "gl": 1,
+        "dx12-low": 1
+      },
+      "tidelight-200/ss2": {
+        "vulkan": 1,
+        "gl": 1,
+        "dx12-low": 1
+      },
+      "fogharbor-61/ss1": {
+        "vulkan": 1,
+        "gl": 1,
+        "dx12-low": 120
+      },
+      "fogharbor-61/ss2": {
+        "vulkan": 29,
+        "gl": 29,
+        "dx12-low": 51
+      }
+    }
+  },
+  "determinism": {
+    "rtx": "supersample 2 gave byte-identical frames in repeated runs on D3D12, Vulkan and GL for both frames; three further D3D12 runs of tidelight agreed",
+    "intel": "fogharbor-lamplighter frame 61 was byte-identical in four runs each with supersampling off and on. tidelight frame 200 was not: four runs gave four different frames with supersampling off and with it on, also with the post chain off and on Vulkan. About 10 to 110 pixels in the lower half of the frame differed by one level between runs."
+  },
+  "crossBackendNotes": [
+    "With supersampling on, fogharbor frame 61 on Vulkan and GL differs from D3D12 by up to 29 levels in 2 pixels of one column; 0.025 percent of pixels differ at all.",
+    "The Intel GPU agrees with the RTX 5090 within one level for tidelight; for fogharbor about 36 percent of pixels differ, by one level except for 12 to 15 pixels."
+  ],
+  "window": {
+    "game": "fogharbor-lamplighter",
+    "frames": 150,
+    "backends": {
+      "dx12": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "postOn": true,
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 19.6,
+          "max": 23.36
+        }
+      },
+      "vulkan": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "postOn": true,
+        "intervalMs": {
+          "p50": 16.64,
+          "p99": 17.43,
+          "max": 24.8
+        }
+      },
+      "gl": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "postOn": true,
+        "intervalMs": {
+          "p50": 16.64,
+          "p99": 38.2,
+          "max": 3256.86
+        }
+      },
+      "dx12-low": {
+        "adapter": "Intel(R) Graphics",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "postOn": true,
+        "intervalMs": {
+          "p50": 16.66,
+          "p99": 20.44,
+          "max": 548.13
+        }
+      }
+    },
+    "glStalls": "Two of nine GL window runs with supersampling on had one frame that took 1.9 s or 3.3 s in the middle of the run (frames 116 and 93); six further GL runs, three with supersampling off and three on, stayed under 39 ms. The cause was not found."
+  },
+  "intelLargeStage": {
+    "flags": "--power low --headless --fixed-step --unpaced --scale 3, supersample on, fogharbor frame 61",
+    "output": [
+      2880,
+      1620
+    ],
+    "stage": [
+      5760,
+      3240
+    ],
+    "stageBytes": 149299200,
+    "gpuWaitMs": {
+      "p50": 17.03,
+      "p95": 18.95
+    },
+    "note": "the GPU wait alone exceeds a 60 Hz frame at this size"
+  },
+  "notes": [
+    "Mean GPU wait on the Intel GPU at --scale 2 rose from about 6-7 ms to 14-17 ms with supersampling on.",
+    "These are measurements on one development machine, not targets."
+  ]
+}

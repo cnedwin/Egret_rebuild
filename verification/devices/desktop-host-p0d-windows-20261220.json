@@ -1,0 +1,431 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T13:40:41.772Z",
+  "sourceBaseline": "ef814c534b07351666127bc31305ff486ae8a18c",
+  "scope": "Fourth Windows round of the P0 desktop host on the same development machine: D3D12 with DXC v1.10.2611 given by --dxc-dir, compared with the Windows SDK DXC 1.9.2602.17 of the third round, and the library origins in a failure report. Not other GPUs, sound, World3D, networking, Steam or packaging.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableBytes": 52623360,
+    "executableSha256": "5e028e2ed015e00acb9c081516d0b71736cabce4f53697341dd99c77cd62831d",
+    "discreteGpuExports": {
+      "NvOptimusEnablement": 1,
+      "AmdPowerXpressRequestHighPerformance": 1
+    }
+  },
+  "dxcRelease": {
+    "tag": "v1.10.2611",
+    "archive": "dxc_2026_11_26.zip",
+    "archiveBytes": 32522444,
+    "archiveSha256": "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113",
+    "archiveSha256Matched": true,
+    "source": "https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611",
+    "licenseFiles": [
+      "LICENCE-MIT.txt",
+      "LICENSE-LLVM.txt",
+      "LICENSE-MS.txt"
+    ],
+    "binX64": [
+      {
+        "file": "dxc.exe",
+        "bytes": 1366336
+      },
+      {
+        "file": "dxcompiler.dll",
+        "bytes": 22462304
+      },
+      {
+        "file": "dxil.dll",
+        "bytes": 2070824
+      },
+      {
+        "file": "dxv.exe",
+        "bytes": 451392
+      }
+    ],
+    "fileVersion": "1.10.2611.19",
+    "loaded": {
+      "dxcompiler.dll": {
+        "bytes": 22462304,
+        "sha256": "518cca724267f5d89e1ab5610b70cdcb29311ed65bb9f20ce956f451e7245238"
+      },
+      "dxil.dll": {
+        "bytes": 2070824,
+        "sha256": "5f85c590a2580c261c8969d1667b8ffeb9bd4bb4e983e067ec880ae4e7039b85"
+      }
+    },
+    "storage": "downloaded with the user's confirmation to a new directory outside the repository; no archive or library was committed"
+  },
+  "dxc110": {
+    "command": "verify.mjs --backends dx12 --wing-game tidelight --tap 60:225:633 --window --dx12-compiler auto --dxc-dir <dxc v1.10.2611 bin x64>",
+    "result": "passed",
+    "pixels": "passed",
+    "checks": {
+      "inputChanged": true,
+      "saveWritten": true,
+      "reloadRestored": true
+    },
+    "fixture": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 19.24,
+        "gpuOpen": 372.1,
+        "renderer": 70.94,
+        "sceneReady": 0.01,
+        "publish": 0.56,
+        "firstFrame": 6.42
+      },
+      "gpuOpenMs": {
+        "instance": 11.1,
+        "surface": 0,
+        "adapter": 302.93,
+        "device": 58.06,
+        "allTiers": 372.1
+      },
+      "pipelineMs": {
+        "modules": 1.36,
+        "normal": 30.45,
+        "add": 0.36,
+        "multiply": 0.3,
+        "quad": 8.08,
+        "filter": 28.72,
+        "composite": 0.68
+      },
+      "readyMs": 462.63,
+      "firstFrameMs": 469.7,
+      "intervalMs": {
+        "p50": 0.31,
+        "p99": 1.75
+      },
+      "processResidentBytes": 333172736,
+      "processPrivateBytes": 498761728,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 183091200,
+          "nonLocalBytes": 161890304
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    },
+    "offscreenPaced600": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 63.25,
+        "gpuOpen": 388.62,
+        "renderer": 77.84,
+        "sceneReady": 99.53,
+        "publish": 0.23,
+        "firstFrame": 6.29
+      },
+      "gpuOpenMs": {
+        "instance": 11.37,
+        "surface": 0,
+        "adapter": 317.93,
+        "device": 59.31,
+        "allTiers": 388.61
+      },
+      "pipelineMs": {
+        "modules": 1.31,
+        "normal": 39.05,
+        "add": 0.43,
+        "multiply": 0.27,
+        "quad": 9.44,
+        "filter": 26.03,
+        "composite": 0.39
+      },
+      "readyMs": 629.52,
+      "firstFrameMs": 636.18,
+      "intervalMs": {
+        "p50": 16.61,
+        "p99": 17.24
+      },
+      "processResidentBytes": 396677120,
+      "processPrivateBytes": 557539328,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 183091200,
+          "nonLocalBytes": 164118528
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    },
+    "window600": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 71.95,
+        "window": 75.6,
+        "gpuOpen": 417.87,
+        "renderer": 71.76,
+        "surface": 35.84,
+        "publish": 0.46,
+        "firstFrame": 9.1
+      },
+      "gpuOpenMs": {
+        "instance": 11.08,
+        "surface": 0.03,
+        "adapter": 326.02,
+        "device": 80.73,
+        "allTiers": 417.87
+      },
+      "pipelineMs": {
+        "modules": 1.44,
+        "normal": 32.85,
+        "add": 0.37,
+        "multiply": 0.24,
+        "quad": 9.09,
+        "filter": 26.36,
+        "composite": 0.41,
+        "present": 31.26
+      },
+      "readyMs": 778.79,
+      "firstFrameMs": 793.36,
+      "intervalMs": {
+        "p50": 16.64,
+        "p99": 19.29
+      },
+      "processResidentBytes": 290750464,
+      "processPrivateBytes": 429043712,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 193716224,
+          "nonLocalBytes": 102649856
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    }
+  },
+  "dxc19ThirdRound": {
+    "fileVersion": "1.9.2602.17",
+    "loaded": {
+      "dxcompiler.dll": {
+        "bytes": 14261232,
+        "sha256": "495033935c058fc6d318ac257afdfa910795bf41b7e5ba905a0e7191dc8bd4fa"
+      },
+      "dxil.dll": {
+        "bytes": 1503656,
+        "sha256": "db108ffef7bcecb984bdccf2b4725719d65b2ce7f1ebc40019dbe6c5a7016e09"
+      }
+    },
+    "result": "passed",
+    "pixels": "passed",
+    "checks": {
+      "inputChanged": true,
+      "saveWritten": true,
+      "reloadRestored": true
+    },
+    "fixture": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 18.64,
+        "gpuOpen": 363.76,
+        "renderer": 76.98,
+        "sceneReady": 0,
+        "publish": 0.35,
+        "firstFrame": 5.27
+      },
+      "gpuOpenMs": {
+        "instance": 13.7,
+        "surface": 0,
+        "adapter": 290.8,
+        "device": 59.26,
+        "allTiers": 363.76
+      },
+      "pipelineMs": {
+        "modules": 1.31,
+        "normal": 32.11,
+        "add": 0.33,
+        "multiply": 0.23,
+        "quad": 8.23,
+        "filter": 33.47,
+        "composite": 0.37
+      },
+      "readyMs": 459.8,
+      "firstFrameMs": 465.49,
+      "intervalMs": {
+        "p50": 0.23,
+        "p99": 1.44
+      },
+      "processResidentBytes": 331665408,
+      "processPrivateBytes": 498786304,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 183091200,
+          "nonLocalBytes": 161890304
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    },
+    "offscreenPaced600": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 63.02,
+        "gpuOpen": 426.13,
+        "renderer": 99.26,
+        "sceneReady": 106.64,
+        "publish": 0.3,
+        "firstFrame": 7.11
+      },
+      "gpuOpenMs": {
+        "instance": 12.14,
+        "surface": 0,
+        "adapter": 344.51,
+        "device": 69.47,
+        "allTiers": 426.13
+      },
+      "pipelineMs": {
+        "modules": 1.64,
+        "normal": 46.51,
+        "add": 0.79,
+        "multiply": 0.49,
+        "quad": 12.24,
+        "filter": 35.78,
+        "composite": 0.46
+      },
+      "readyMs": 695.38,
+      "firstFrameMs": 702.96,
+      "intervalMs": {
+        "p50": 16.64,
+        "p99": 17.17
+      },
+      "processResidentBytes": 393641984,
+      "processPrivateBytes": 556875776,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 183091200,
+          "nonLocalBytes": 164118528
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    },
+    "window600": {
+      "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "dx12Compiler": "dxc",
+      "libraries": {
+        "libEGL.dll": null,
+        "libGLESv2.dll": null,
+        "dxcompiler.dll": "library-dir"
+      },
+      "startupMs": {
+        "runtime": 64.52,
+        "window": 43,
+        "gpuOpen": 351.16,
+        "renderer": 69.33,
+        "surface": 11.83,
+        "publish": 0.28,
+        "firstFrame": 7.47
+      },
+      "gpuOpenMs": {
+        "instance": 8.54,
+        "surface": 0.02,
+        "adapter": 288.43,
+        "device": 54.16,
+        "allTiers": 351.16
+      },
+      "pipelineMs": {
+        "modules": 1.28,
+        "normal": 31.86,
+        "add": 0.36,
+        "multiply": 0.24,
+        "quad": 8.29,
+        "filter": 26.04,
+        "composite": 0.33,
+        "present": 7.77
+      },
+      "readyMs": 626.06,
+      "firstFrameMs": 636.43,
+      "intervalMs": {
+        "p50": 16.64,
+        "p99": 17.3
+      },
+      "processResidentBytes": 331141120,
+      "processPrivateBytes": 486649856,
+      "videoMemory": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "localBytes": 193716224,
+          "nonLocalBytes": 169758720
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "localBytes": 0,
+          "nonLocalBytes": 0
+        }
+      ]
+    }
+  },
+  "failureReport": {
+    "command": "verify.mjs --backends gl, without --angle-dir",
+    "result": "failed as expected without a crash",
+    "failure": "no usable graphics adapter (gl: adapter: No suitable graphics adapter found; noop not requested, vulkan not requested, metal not requested, dx12 not requested, gl drivers/libraries could not be loaded, webgpu not requested)",
+    "libraries": {
+      "libEGL.dll": null,
+      "libGLESv2.dll": null,
+      "dxcompiler.dll": null
+    }
+  },
+  "findings": [
+    "DXC 1.10.2611 and 1.9.2602.17 built the D3D12 pipelines in about the same time: the renderer step took 71-78 ms against 69-99 ms, and the normal and filter pipelines about 30-39 ms and 26-29 ms each.",
+    "Both libraries of each DXC were loaded from the library directory; nothing was placed beside the executable.",
+    "A report whose adapter could not be opened now carries the libraries field.",
+    "One window run with DXC 1.10 had a frame interval p99 of 19.29 ms; the other runs stayed between 17.17 and 17.30 ms. It was not repeated."
+  ],
+  "notes": [
+    "These are measurements on one development machine, not targets."
+  ]
+}

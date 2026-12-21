@@ -1,0 +1,6 @@
+# Windows builds take wgpu's GL back end through ANGLE (libEGL.dll and
+# libGLESv2.dll beside the executable) to Direct3D 11 instead of WGL: the
+# compatibility tier for machines without Direct3D 12 or Vulkan. Cargo reads
+# this file only when it runs in this directory, so build from here.
+[target.'cfg(windows)']
+rustflags = ["--cfg", "windows_angle"]

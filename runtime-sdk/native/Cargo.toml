@@ -8,6 +8,8 @@ publish = false
 [features]
 # Expose the iOS decoder ABI to an opt-in macOS Metal verification executable.
 metal-host-tests = []
+# Expose the shared project decoder and save store to the Rust desktop host.
+desktop = []
 
 [lib]
 crate-type = ["staticlib", "rlib"]

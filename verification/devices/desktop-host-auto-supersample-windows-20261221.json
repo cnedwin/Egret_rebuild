@@ -1,0 +1,398 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T16:22:38.890Z",
+  "sourceBaseline": "b72dbd24a279db26af8f8891c205dd5be16c4968",
+  "scope": "Automatic supersampling fallback, input digests and stall records of the desktop host on a Windows development machine with an RTX 5090 and an Intel integrated GPU. Not other GPU vendors, sound or World3D.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "x86_64-pc-windows-msvc, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableSha256": "66c771b10d1ada1bb16068f7e4f216c84a8ebb6108811bb74fd815bbe0fdcd02",
+    "libraries": {
+      "dx12": "DXC 1.10.2611.19 by --library-dir",
+      "gl": "ANGLE 2.1.26821 of a local Chromium 145 build by --library-dir"
+    }
+  },
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "os": "Windows 11 10.0.26300",
+    "adapters": [
+      "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+      "Intel(R) Graphics, driver 32.0.101.8826"
+    ],
+    "displayScale": 1.5
+  },
+  "integratedNondeterminism": {
+    "flags": "tidelight frame 200, --headless --fixed-step --unpaced --scale 2 --tap 60:225:633, D3D12 with DXC",
+    "supersample2": {
+      "intel": [
+        {
+          "adapter": "Intel(R) Graphics",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "Intel(R) Graphics",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        }
+      ],
+      "rtx": [
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        },
+        {
+          "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+          "inputDigest": "0cfb08fd750996f9",
+          "inputBytes": 46804344
+        }
+      ],
+      "intelScreenshots": "two distinct frames in four runs (edd6d3d1, 904a152f), differing in one pixel at 176,791 by one level",
+      "rtxScreenshots": "one frame in four runs (417ad662)"
+    },
+    "supersample1": {
+      "intelScreenshots": "three distinct frames in six runs; against the common frame one run differed in 1 pixel (450,496) and another in 26 pixels within 181,623-546,885, every pixel by one level; no pixel differed in both"
+    },
+    "conclusion": "Every run on both GPUs gave the same input digest 0cfb08fd750996f9... over 46,804,344 bytes, so the renderer received the same input; the variation is on the Intel GPU side. Which pixels change differs from run to run."
+  },
+  "autoSupersample": {
+    "intelLargeWindow": {
+      "fogharbor": {
+        "adapter": "Intel(R) Graphics",
+        "output": [
+          2176,
+          1224
+        ],
+        "stage": [
+          4352,
+          2448
+        ],
+        "supersampleMode": "auto",
+        "supersample": 2,
+        "supersampleFallback": null,
+        "textDensity": 3,
+        "frames": 300,
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 19.11,
+          "max": 698.61,
+          "maxAt": 0
+        },
+        "stalls": [
+          {
+            "frame": 1,
+            "intervalMs": 698.61,
+            "previous": {
+              "script": 6.59,
+              "record": 79.39,
+              "acquire": 0.01,
+              "submit": 2.54,
+              "present": 437.93
+            },
+            "betweenMs": 172.14,
+            "pumpMs": 0
+          }
+        ],
+        "failure": null
+      },
+      "tidelight": {
+        "adapter": "Intel(R) Graphics",
+        "output": [
+          765,
+          1360
+        ],
+        "stage": [
+          1530,
+          2720
+        ],
+        "supersampleMode": "auto",
+        "supersample": 2,
+        "supersampleFallback": null,
+        "textDensity": 3,
+        "frames": 300,
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 17.44,
+          "max": 610.74,
+          "maxAt": 1
+        },
+        "stalls": [
+          {
+            "frame": 1,
+            "intervalMs": 167.1,
+            "previous": {
+              "script": 3.67,
+              "record": 0.91,
+              "acquire": 0.01,
+              "submit": 3.27,
+              "present": 5.08
+            },
+            "betweenMs": 154.16,
+            "pumpMs": 0
+          },
+          {
+            "frame": 2,
+            "intervalMs": 610.74,
+            "previous": {
+              "script": 106.97,
+              "record": 55.89,
+              "acquire": 0.01,
+              "submit": 2.3,
+              "present": 429.7
+            },
+            "betweenMs": 15.88,
+            "pumpMs": 12.54
+          }
+        ],
+        "failure": null
+      }
+    },
+    "intelDefaultWindow": {
+      "adapter": "Intel(R) Graphics",
+      "output": [
+        1440,
+        810
+      ],
+      "stage": [
+        2880,
+        1620
+      ],
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "supersampleFallback": null,
+      "textDensity": 3,
+      "frames": 300,
+      "intervalMs": {
+        "p50": 16.59,
+        "p99": 17.76,
+        "max": 649.96,
+        "maxAt": 0
+      },
+      "stalls": [
+        {
+          "frame": 1,
+          "intervalMs": 649.96,
+          "previous": {
+            "script": 6.68,
+            "record": 50.87,
+            "acquire": 0.02,
+            "submit": 3.44,
+            "present": 439.35
+          },
+          "betweenMs": 149.61,
+          "pumpMs": 0
+        }
+      ],
+      "failure": null
+    },
+    "rtx": {
+      "dx12": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersampleMode": "auto",
+        "supersample": 2,
+        "supersampleFallback": null,
+        "textDensity": 3,
+        "frames": 300,
+        "intervalMs": {
+          "p50": 16.61,
+          "p99": 17.64,
+          "max": 22.84,
+          "maxAt": 0
+        },
+        "stalls": [],
+        "failure": null
+      },
+      "vulkan": {
+        "adapter": "NVIDIA GeForce RTX 5090 Laptop GPU",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersampleMode": "auto",
+        "supersample": 2,
+        "supersampleFallback": null,
+        "textDensity": 3,
+        "frames": 300,
+        "intervalMs": {
+          "p50": 16.59,
+          "p99": 17.34,
+          "max": 19.03,
+          "maxAt": 0
+        },
+        "stalls": [],
+        "failure": null
+      },
+      "gl": {
+        "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2147)",
+        "output": [
+          1440,
+          810
+        ],
+        "stage": [
+          2880,
+          1620
+        ],
+        "supersampleMode": "auto",
+        "supersample": 2,
+        "supersampleFallback": null,
+        "textDensity": 3,
+        "frames": 300,
+        "intervalMs": {
+          "p50": 16.64,
+          "p99": 17.68,
+          "max": 31.04,
+          "maxAt": 0
+        },
+        "stalls": [],
+        "failure": null
+      }
+    },
+    "result": "No run fell back. The Intel GPU held a 16.6 ms median even with a 4352 x 2448 stage, so the fallback condition was never met; the RTX runs did not fall back either.",
+    "intelStalls": "Each Intel window run recorded a stall at frame 1 or 2 only: the first present took 430-440 ms and recording 50-80 ms. None occurred later."
+  },
+  "glWindow": {
+    "runs": [
+      {
+        "run": 1,
+        "frames": 149,
+        "intervalMs": {
+          "p50": 16.66,
+          "p99": 20.28,
+          "max": 32.29
+        },
+        "stalls": [],
+        "failure": "EgretDesktopScene.keyEvent: EgretError: KEYBOARD_INPUT_SAMPLE_INVALID: The sample given to keyboard input is not valid."
+      },
+      {
+        "run": 2,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 17.95,
+          "max": 36.26
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 3,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 24.87,
+          "max": 34.34
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 4,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 18.92,
+          "max": 42.42
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 5,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.63,
+          "p99": 19.06,
+          "max": 39.7
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 6,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.66,
+          "p99": 21.97,
+          "max": 32.19
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 7,
+        "frames": 1,
+        "intervalMs": null,
+        "stalls": [],
+        "failure": "EgretDesktopScene.keyEvent: EgretError: KEYBOARD_INPUT_SAMPLE_INVALID: The sample given to keyboard input is not valid."
+      },
+      {
+        "run": 8,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.62,
+          "p99": 19.87,
+          "max": 30.67
+        },
+        "stalls": [],
+        "failure": null
+      },
+      {
+        "run": 9,
+        "frames": 1,
+        "intervalMs": null,
+        "stalls": [],
+        "failure": "EgretDesktopScene.keyEvent: EgretError: KEYBOARD_INPUT_SAMPLE_INVALID: The sample given to keyboard input is not valid."
+      },
+      {
+        "run": 10,
+        "frames": 150,
+        "intervalMs": {
+          "p50": 16.65,
+          "p99": 17.5,
+          "max": 36.67
+        },
+        "stalls": [],
+        "failure": null
+      }
+    ],
+    "stalls": "No stall over 100 ms in the eight runs that completed; the longest frame was 42 ms.",
+    "keyboardFailure": "Runs 7 and 9 ended after one frame with \"EgretDesktopScene.keyEvent: EgretError: KEYBOARD_INPUT_SAMPLE_INVALID\". A key was pressed while the window had focus. The host sends a keyboard sample with code and modifiers but no key field, which the engine keyboard input requires, so any key press in a desktop window ends the game."
+  },
+  "notes": [
+    "These are measurements on one development machine, not targets."
+  ]
+}

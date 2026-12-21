@@ -56,7 +56,7 @@ const enter = (boundaryId,effect={}) => ({kind:'barrier',reason:'effect-enter',b
 const exit = boundaryId => ({kind:'barrier',reason:'effect-exit',boundaryId});
 const glow = {kind:'glow',color:0xff0000,alpha:1,strength:1,spread:1,offsetX:0,offsetY:0,inner:false,knockout:false};
 
-async function writeFixtures(dir) {
+export async function writeFixtures(dir) {
   const cases = [];
   const base = {profile:'egret.shared-frame2d/1', colorRecipe:'egret.linear-srgb-pma/1',
     targetRepresentation:'egret.srgb-pma8-target/1',outputAlpha:'opaque',width:8,height:8,clearColor:0,

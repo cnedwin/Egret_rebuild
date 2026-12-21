@@ -182,7 +182,8 @@ function sameBytes(expected, actual) {
   return Buffer.from(expected).equals(actual);
 }
 
-function renameRetrying(from, to) {
+/** Renames `from` to `to`, trying again for a moment while Windows reports the target held. */
+export function renameRetrying(from, to) {
   for (let attempt = 1; ; attempt++) {
     try {
       fs.renameSync(from, to);

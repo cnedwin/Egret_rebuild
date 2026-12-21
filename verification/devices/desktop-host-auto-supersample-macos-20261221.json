@@ -1,0 +1,290 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "2665e8ac3c65cdd241d3cb1a4a68fb6261291d8e",
+  "scope": "Automatic supersampling, the window stall records and the offscreen input digest of the desktop host, as changed by the commit that adds this record, on the development Mac.",
+  "build": {
+    "profile": "release",
+    "executableBytes": 72284000,
+    "executableSha256": "3987c95ebe7156d5645491dca568a356b0b3594fbc530a9237abc760e01bde33"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro",
+    "displayScale": 2
+  },
+  "procedure": [
+    "cargo test --release --bin egret-desktop: the fallback decision and the supersample values, three unit tests.",
+    "Offscreen, --headless --fixed-step --unpaced --scale 2 with the post chain on and no --supersample: Tidelight to frame 200 with a tap at frame 60 (225, 633), twice, and once with --supersample 1; Fogharbor to frame 61 with a tap at frame 30 (798, 470), three times. Frames are compared with desktop-host-text-aa-macos-20261220.json.",
+    "In a window, Fogharbor for 300 frames with no --supersample, on the built-in display at twice the density.",
+    "A local build that is not shipped, with the 1.2 factor of the fallback decision replaced by zero so that it always falls back, in a window for 300 frames with the post chain on and off."
+  ],
+  "offscreen": [
+    {
+      "run": "tide-auto1",
+      "game": "tidelight",
+      "frame": 200,
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "output": [
+        900,
+        1600
+      ],
+      "stage": [
+        1800,
+        3200
+      ],
+      "textDensity": 3,
+      "stageBytes": 46080000,
+      "sha256": "010365e84b64f388c39807402cb3c00b277e9579fcba12c4417eb3e2a0d2cb67",
+      "inputDigest": "536ed6f623f7af9d",
+      "inputBytes": 46743412,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    },
+    {
+      "run": "tide-auto2",
+      "game": "tidelight",
+      "frame": 200,
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "output": [
+        900,
+        1600
+      ],
+      "stage": [
+        1800,
+        3200
+      ],
+      "textDensity": 3,
+      "stageBytes": 46080000,
+      "sha256": "010365e84b64f388c39807402cb3c00b277e9579fcba12c4417eb3e2a0d2cb67",
+      "inputDigest": "536ed6f623f7af9d",
+      "inputBytes": 46743412,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    },
+    {
+      "run": "tide-ss1",
+      "game": "tidelight",
+      "frame": 200,
+      "supersampleMode": "1",
+      "supersample": 1,
+      "output": [
+        900,
+        1600
+      ],
+      "stage": [
+        900,
+        1600
+      ],
+      "textDensity": 2,
+      "stageBytes": 11520000,
+      "sha256": "49582f56edc6ef6b9eaa6fed3f1c55a0e77e635455395f905339cefcfc749d3a",
+      "inputDigest": "39e01bd4670744c6",
+      "inputBytes": 44706488,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    },
+    {
+      "run": "fog-auto1",
+      "game": "fogharbor-lamplighter",
+      "frame": 61,
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "output": [
+        1920,
+        1080
+      ],
+      "stage": [
+        3840,
+        2160
+      ],
+      "textDensity": 3,
+      "stageBytes": 66355200,
+      "sha256": "4914e848c27945c1ae27cb494ad011919f4cc781e9248d4df427ff1a7aa35107",
+      "inputDigest": "2b3260f65fe36552",
+      "inputBytes": 36384596,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    },
+    {
+      "run": "fog-auto2",
+      "game": "fogharbor-lamplighter",
+      "frame": 61,
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "output": [
+        1920,
+        1080
+      ],
+      "stage": [
+        3840,
+        2160
+      ],
+      "textDensity": 3,
+      "stageBytes": 66355200,
+      "sha256": "4914e848c27945c1ae27cb494ad011919f4cc781e9248d4df427ff1a7aa35107",
+      "inputDigest": "2b3260f65fe36552",
+      "inputBytes": 36384596,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    },
+    {
+      "run": "fog-auto3",
+      "game": "fogharbor-lamplighter",
+      "frame": 61,
+      "supersampleMode": "auto",
+      "supersample": 2,
+      "output": [
+        1920,
+        1080
+      ],
+      "stage": [
+        3840,
+        2160
+      ],
+      "textDensity": 3,
+      "stageBytes": 66355200,
+      "sha256": "4914e848c27945c1ae27cb494ad011919f4cc781e9248d4df427ff1a7aa35107",
+      "inputDigest": "2b3260f65fe36552",
+      "inputBytes": 36384596,
+      "taps": {
+        "sent": 2,
+        "accepted": 2
+      }
+    }
+  ],
+  "checks": {
+    "autoStartsAtTwo": "Offscreen runs without --supersample report supersampleMode auto and supersample 2.",
+    "framesUnchanged": "Tidelight frame 200 and Fogharbor frame 61 at auto, and Tidelight frame 200 at --supersample 1, are byte-identical to the supersample 2 and supersample 1 frames of desktop-host-text-aa-macos-20261220.json.",
+    "inputDigestRepeatable": "Runs with the same inputs gave the same inputDigest and inputBytes; Tidelight at supersampling 1 has another digest, since its text density and stage differ.",
+    "unitTests": "3 passed"
+  },
+  "window": {
+    "game": "fogharbor-lamplighter",
+    "frames": 300,
+    "supersampleMode": "auto",
+    "supersample": 2,
+    "output": [
+      1920,
+      1080
+    ],
+    "stage": [
+      3840,
+      2160
+    ],
+    "textDensity": 3,
+    "stageBytes": 66355200,
+    "supersampleFallback": null,
+    "stalls": 0,
+    "intervalMs": {
+      "p50": 16.67,
+      "p95": 18.11,
+      "p99": 18.51,
+      "max": 25.11
+    }
+  },
+  "forcedFallback": {
+    "build": "local only: the fallback decision always holds; not committed or shipped",
+    "postOn": {
+      "supersampleMode": "auto",
+      "supersample": 1,
+      "output": [
+        1920,
+        1080
+      ],
+      "stage": [
+        1920,
+        1080
+      ],
+      "textDensity": 3,
+      "stageBytes": 16588800,
+      "supersampleFallback": {
+        "frame": 151,
+        "intervalMs": 16.67,
+        "cpuMs": 2.44,
+        "expectedMs": 16.67
+      },
+      "frames": 300,
+      "screenshot": [
+        1920,
+        1080
+      ],
+      "stalls": 0,
+      "intervalMs": {
+        "p50": 16.66,
+        "p95": 18.19,
+        "p99": 18.6,
+        "max": 28.25
+      },
+      "failure": null
+    },
+    "postOff": {
+      "supersampleMode": "auto",
+      "supersample": 1,
+      "output": [
+        1920,
+        1080
+      ],
+      "stage": [
+        1920,
+        1080
+      ],
+      "textDensity": 3,
+      "stageBytes": 8294400,
+      "supersampleFallback": {
+        "frame": 151,
+        "intervalMs": 16.66,
+        "cpuMs": 2.98,
+        "expectedMs": 16.67
+      },
+      "frames": 300,
+      "screenshot": [
+        1920,
+        1080
+      ],
+      "stalls": 0,
+      "intervalMs": {
+        "p50": 16.67,
+        "p95": 18.13,
+        "p99": 18.61,
+        "max": 19.69
+      },
+      "failure": null
+    },
+    "result": "Both fell back at frame 151, rebuilt the stage at the output size before the next frame, drew all 300 frames and wrote a correct 1920x1080 screenshot; the frame of the rebuild took at most 28.25 ms."
+  },
+  "findings": [
+    {
+      "id": "intel-frame-budget",
+      "status": "addressed",
+      "note": "desktop-host-text-aa-windows-20261220.json measured 13.7 to 17.3 ms of GPU wait for a supersampled frame on an Intel integrated GPU; automatic supersampling falls back to one in a window when frames come late while the CPU part stays small."
+    },
+    {
+      "id": "apple-reported-integrated",
+      "status": "design-input",
+      "note": "wgpu reports the Apple M4 Pro as IntegratedGpu, so the adapter type cannot tell a slow integrated GPU from this one; the decision measures frames instead."
+    }
+  ],
+  "unverified": [
+    "A fallback on a GPU that is really too slow, in a window: the Windows machine's Intel GPU is the next check.",
+    "The stall records and the input digest on Windows, including the Intel run-to-run differences and the GL window stalls they are meant to locate.",
+    "Displays slower or faster than 60 Hz, and windows resized during sampling."
+  ]
+}

@@ -79,6 +79,14 @@ const ALLOWED = {
     18,
     "Generated pictures, sounds and models under new names in a game's assets; the key file goes through the helper."
   ],
+  'pc-build.mjs': [
+    3,
+    'The frozen copy of the portable project and its network profile, created exclusively in a temporary folder, and the receipt of a PC build, created exclusively in its new output folder.'
+  ],
+  'pc-host.mjs': [
+    1,
+    'Downloaded host files, created exclusively in a `.work-` folder that is renamed into place once checked; the record goes through the helper.'
+  ],
   'play-preview.mjs': [1, "The preview's address record, an exclusive flushed temporary file renamed into place."],
   'playtest.mjs': [5, 'Pictures a playtest takes, under new names.'],
   'project/commit.mjs': [

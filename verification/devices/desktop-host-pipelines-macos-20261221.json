@@ -1,0 +1,1378 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "1ac21bfe33c08379c1cc053b9959735b58d2339d",
+  "scope": "Building the World3D pipelines ahead of play in the desktop host, as changed by the commit that adds this record, on the development Mac: the five Wing 3D templates offscreen on Metal with the pipeline library on and off, unpaced and at 60 Hz.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "executableBytes": 75209568,
+    "executableSha256": "fc5343aea266b5b3266fc2c3ab8da0c01880824b779efeebcd5781edd8ee0cc1",
+    "dependencies": "none added; the lockfile is unchanged"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro"
+  },
+  "change": [
+    "src/pipelines.rs holds the bind group and pipeline layouts of World3D and of the page mipmaps and builds their render pipelines.",
+    "The host opens it once it knows the stage format, before the script loads. With --warm-pipelines on, the default, background threads named egret-pipelines-N, a quarter of the hardware threads and one to four, build every pipeline a frame can ask for: 83 on an Rgba16Float stage, the main pass's lit surfaces, shadow, mipmaps, post chain and sky first, then water, thin glass and the mirror pass, then mirrored windings and seldom-used depth writes.",
+    "The render thread takes a ready pipeline, waits for one a thread is building, and builds one no thread has started. A build that panics gives its key back, so the next asker builds it.",
+    "The library outlives the World3D renderer, which the host lets go when a frame draws no world, so returning to a 2D screen and playing again does not compile the pipelines again.",
+    "With --warm-pipelines off the render thread builds each pipeline when a frame first needs it, as before this change.",
+    "The report's worldPipelines gives ahead, threads, planned, built, builtAhead, builtOnDemand, onDemandMs, waits, waitMs, buildMs, maxBuildMs and doneMs, the last counted from the library's opening.",
+    "Offscreen runs now report stalls too: the frame, the interval, the previous frame's script, decode, post, submit and gpuWait milliseconds, and the gap's pumpMs (timers and asset results) and inputMs (input handlers).",
+    "The GL back end draws no World3D and opens no library."
+  ],
+  "runs": {
+    "scene": "Each template exported by Wing through the Android portable target from this tree and prepared with prepare.mjs; offscreen, --fixed-step, 480 frames, a tap on the title's start button at frame 120, --save-dir in a scratch folder.",
+    "order": "Unpaced with the library on, then off, five templates each; then at 60 Hz, on then off, for the three templates whose start stalled longest. Metal's shader cache held every pipeline in these runs; the first round below holds the run where it did not.",
+    "unpaced": [
+      {
+        "game": "cloudlight-watch",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:760:397",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 27.324,
+          "pipelines": 0.186,
+          "runtime": 55.294,
+          "renderer": 3.088,
+          "sceneReady": 163.514,
+          "publish": 3.678,
+          "firstFrame": 28.094
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 64.59,
+          "maxBuildMs": 2.998,
+          "doneMs": 21.835
+        },
+        "stalls": [],
+        "intervalMs": {
+          "count": 479,
+          "mean": 2.0901,
+          "p50": 1.8755,
+          "p95": 2.7127,
+          "p99": 5.9947,
+          "max": 28.0956,
+          "maxAt": 0
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.1252,
+          "p50": 0.1168,
+          "p95": 0.1444,
+          "p99": 0.1872,
+          "max": 2.1437,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 7,
+        "processPeakResidentBytes": 160104448,
+        "screenshotSha256": "ac2cb2c6cdf79276d49cd30c45ab8a5d672c1e414d9ee8f35f7903805933fcb3",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "last-fogbell",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:462",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.301,
+          "pipelines": 0.063,
+          "runtime": 44.274,
+          "renderer": 3.003,
+          "sceneReady": 157.544,
+          "publish": 4.531,
+          "firstFrame": 42.667
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 55.001,
+          "maxBuildMs": 2.412,
+          "doneMs": 18.529
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 117.3,
+            "previous": {
+              "script": 1.25,
+              "record": 0.22,
+              "post": 0.01,
+              "submit": 0.38,
+              "gpuWait": 2.99
+            },
+            "pumpMs": 0.0,
+            "inputMs": 112.45
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 5.7579,
+          "p50": 5.2144,
+          "p95": 6.0888,
+          "p99": 14.3062,
+          "max": 117.2974,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.2074,
+          "p50": 0.1848,
+          "p95": 0.2876,
+          "p99": 0.3212,
+          "max": 2.7941,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 11,
+        "processPeakResidentBytes": 237322240,
+        "screenshotSha256": "1a196711497b5dc519ea896cf9aef289c59dc14d8668cb464cab0ddfbbc1fe65",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:790:460",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.504,
+          "pipelines": 0.066,
+          "runtime": 43.856,
+          "renderer": 3.068,
+          "sceneReady": 636.79,
+          "publish": 13.425,
+          "firstFrame": 80.508
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 55.518,
+          "maxBuildMs": 2.461,
+          "doneMs": 18.689
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 112.78,
+            "previous": {
+              "script": 2.3,
+              "record": 0.55,
+              "post": 0.01,
+              "submit": 0.72,
+              "gpuWait": 3.39
+            },
+            "pumpMs": 0.0,
+            "inputMs": 105.81
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 7.6349,
+          "p50": 7.012,
+          "p95": 8.3104,
+          "p99": 13.4546,
+          "max": 112.7798,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.605,
+          "p50": 0.5856,
+          "p95": 0.6791,
+          "p99": 0.782,
+          "max": 5.4401,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 14,
+        "processPeakResidentBytes": 438042624,
+        "screenshotSha256": "83cf810f57abea647301e75afc849cbe24709d819e191e53734f9b4ac9b2b7b7",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "inkfeather-seven",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:480",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.643,
+          "pipelines": 0.061,
+          "runtime": 43.646,
+          "renderer": 3.032,
+          "sceneReady": 178.405,
+          "publish": 2.913,
+          "firstFrame": 17.564
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 53.963,
+          "maxBuildMs": 2.396,
+          "doneMs": 18.219
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 187.09,
+            "previous": {
+              "script": 0.38,
+              "record": 0.09,
+              "post": 0.01,
+              "submit": 0.22,
+              "gpuWait": 0.66
+            },
+            "pumpMs": 0.0,
+            "inputMs": 185.73
+          },
+          {
+            "frame": 123,
+            "intervalMs": 197.25,
+            "previous": {
+              "script": 40.05,
+              "record": 3.37,
+              "post": 0.01,
+              "submit": 1.31,
+              "gpuWait": 11.8
+            },
+            "pumpMs": 140.7,
+            "inputMs": 0.0
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 4.4236,
+          "p50": 3.8408,
+          "p95": 5.2625,
+          "p99": 9.2502,
+          "max": 197.2453,
+          "maxAt": 122
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.1746,
+          "p50": 0.1781,
+          "p95": 0.2637,
+          "p99": 0.3415,
+          "max": 3.3708,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 15,
+        "processPeakResidentBytes": 359579648,
+        "screenshotSha256": "0cfb95391938708f41d1fb40c94cf428d71c3edea987836f52c7c42c1e7f913d",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "kitewake",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:825:430",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 15.954,
+          "pipelines": 0.076,
+          "runtime": 45.956,
+          "renderer": 3.073,
+          "sceneReady": 209.054,
+          "publish": 2.619,
+          "firstFrame": 49.586
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 55.061,
+          "maxBuildMs": 2.403,
+          "doneMs": 18.504
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 192.3,
+            "previous": {
+              "script": 0.52,
+              "record": 0.13,
+              "post": 0.01,
+              "submit": 0.28,
+              "gpuWait": 1.54
+            },
+            "pumpMs": 0.0,
+            "inputMs": 189.84
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 6.0216,
+          "p50": 5.9618,
+          "p95": 7.0738,
+          "p99": 11.7022,
+          "max": 192.3016,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.3626,
+          "p50": 0.4,
+          "p95": 0.4797,
+          "p99": 0.5295,
+          "max": 5.9795,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 8,
+        "processPeakResidentBytes": 299859968,
+        "screenshotSha256": "6de4faae99b19c5fe34bd4e5f4278d95a2ce342764afbe394f93cb4637b5e986",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "cloudlight-watch",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:760:397",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.746,
+          "pipelines": 0.021,
+          "runtime": 43.207,
+          "renderer": 3.202,
+          "sceneReady": 155.993,
+          "publish": 3.88,
+          "firstFrame": 33.222
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 9,
+          "builtAhead": 0,
+          "builtOnDemand": 9,
+          "onDemandMs": 5.611,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 5.611,
+          "maxBuildMs": 1.867,
+          "doneMs": null
+        },
+        "stalls": [],
+        "intervalMs": {
+          "count": 479,
+          "mean": 2.0799,
+          "p50": 1.9058,
+          "p95": 2.3323,
+          "p99": 5.5292,
+          "max": 33.2238,
+          "maxAt": 0
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.1393,
+          "p50": 0.1198,
+          "p95": 0.151,
+          "p99": 0.1842,
+          "max": 7.3718,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 7,
+        "processPeakResidentBytes": 159514624,
+        "screenshotSha256": "ac2cb2c6cdf79276d49cd30c45ab8a5d672c1e414d9ee8f35f7903805933fcb3",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "last-fogbell",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:462",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 15.847,
+          "pipelines": 0.021,
+          "runtime": 43.51,
+          "renderer": 3.224,
+          "sceneReady": 156.876,
+          "publish": 4.971,
+          "firstFrame": 48.242
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 13,
+          "builtAhead": 0,
+          "builtOnDemand": 13,
+          "onDemandMs": 6.477,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 6.477,
+          "maxBuildMs": 1.872,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 112.77,
+            "previous": {
+              "script": 1.23,
+              "record": 0.37,
+              "post": 0.01,
+              "submit": 0.38,
+              "gpuWait": 2.99
+            },
+            "pumpMs": 0.0,
+            "inputMs": 107.8
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 5.7387,
+          "p50": 5.1825,
+          "p95": 6.0887,
+          "p99": 13.3034,
+          "max": 112.7733,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.2193,
+          "p50": 0.183,
+          "p95": 0.2939,
+          "p99": 0.3702,
+          "max": 8.152,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 11,
+        "processPeakResidentBytes": 227393536,
+        "screenshotSha256": "1a196711497b5dc519ea896cf9aef289c59dc14d8668cb464cab0ddfbbc1fe65",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:790:460",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.701,
+          "pipelines": 0.02,
+          "runtime": 42.464,
+          "renderer": 3.202,
+          "sceneReady": 635.052,
+          "publish": 13.737,
+          "firstFrame": 88.658
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 17,
+          "builtAhead": 0,
+          "builtOnDemand": 17,
+          "onDemandMs": 9.358,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 9.358,
+          "maxBuildMs": 2.068,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 112.74,
+            "previous": {
+              "script": 2.18,
+              "record": 0.52,
+              "post": 0.01,
+              "submit": 0.68,
+              "gpuWait": 3.49
+            },
+            "pumpMs": 0.0,
+            "inputMs": 105.86
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 7.7269,
+          "p50": 7.0725,
+          "p95": 8.2752,
+          "p99": 16.739,
+          "max": 112.7414,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.6401,
+          "p50": 0.6027,
+          "p95": 0.7024,
+          "p99": 0.7617,
+          "max": 14.1729,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 14,
+        "processPeakResidentBytes": 471089152,
+        "screenshotSha256": "83cf810f57abea647301e75afc849cbe24709d819e191e53734f9b4ac9b2b7b7",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "inkfeather-seven",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:480",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.944,
+          "pipelines": 0.021,
+          "runtime": 44.633,
+          "renderer": 3.168,
+          "sceneReady": 178.582,
+          "publish": 2.901,
+          "firstFrame": 18.603
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 17,
+          "builtAhead": 0,
+          "builtOnDemand": 17,
+          "onDemandMs": 9.733,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 9.733,
+          "maxBuildMs": 2.035,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 182.2,
+            "previous": {
+              "script": 0.34,
+              "record": 0.08,
+              "post": 0.01,
+              "submit": 0.18,
+              "gpuWait": 0.76
+            },
+            "pumpMs": 0.0,
+            "inputMs": 180.84
+          },
+          {
+            "frame": 123,
+            "intervalMs": 200.58,
+            "previous": {
+              "script": 35.22,
+              "record": 11.54,
+              "post": 0.01,
+              "submit": 1.14,
+              "gpuWait": 11.84
+            },
+            "pumpMs": 140.83,
+            "inputMs": 0.0
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 4.4227,
+          "p50": 3.8515,
+          "p95": 5.1253,
+          "p99": 9.2167,
+          "max": 200.5773,
+          "maxAt": 122
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.1889,
+          "p50": 0.1745,
+          "p95": 0.2395,
+          "p99": 0.3118,
+          "max": 11.5403,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 15,
+        "processPeakResidentBytes": 331186176,
+        "screenshotSha256": "0cfb95391938708f41d1fb40c94cf428d71c3edea987836f52c7c42c1e7f913d",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "kitewake",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--unpaced",
+          "--frames",
+          "480",
+          "--tap",
+          "120:825:430",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.269,
+          "pipelines": 0.02,
+          "runtime": 43.295,
+          "renderer": 3.217,
+          "sceneReady": 212.131,
+          "publish": 2.535,
+          "firstFrame": 54.197
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 9,
+          "builtAhead": 0,
+          "builtOnDemand": 9,
+          "onDemandMs": 6.51,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 6.51,
+          "maxBuildMs": 1.904,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 194.36,
+            "previous": {
+              "script": 0.52,
+              "record": 0.12,
+              "post": 0.01,
+              "submit": 0.28,
+              "gpuWait": 1.53
+            },
+            "pumpMs": 0.0,
+            "inputMs": 191.89
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 6.038,
+          "p50": 5.9556,
+          "p95": 7.3621,
+          "p99": 11.7228,
+          "max": 194.359,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.3716,
+          "p50": 0.3934,
+          "p95": 0.4622,
+          "p99": 0.528,
+          "max": 7.5873,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 8,
+        "processPeakResidentBytes": 309198848,
+        "screenshotSha256": "6de4faae99b19c5fe34bd4e5f4278d95a2ce342764afbe394f93cb4637b5e986",
+        "screenshotAsEarlierRecord": true
+      }
+    ],
+    "paced": [
+      {
+        "game": "echoes-beneath-ice",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:790:460",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.754,
+          "pipelines": 0.06,
+          "runtime": 45.545,
+          "renderer": 3.059,
+          "sceneReady": 627.854,
+          "publish": 13.153,
+          "firstFrame": 81.996
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 54.259,
+          "maxBuildMs": 2.388,
+          "doneMs": 18.269
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 135.13,
+            "previous": {
+              "script": 3.18,
+              "record": 0.76,
+              "post": 0.01,
+              "submit": 0.99,
+              "gpuWait": 10.64
+            },
+            "pumpMs": 0.0,
+            "inputMs": 119.55
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6678,
+          "p50": 16.5815,
+          "p95": 18.4442,
+          "p99": 20.3317,
+          "max": 135.1253,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.7799,
+          "p50": 0.7692,
+          "p95": 0.8618,
+          "p99": 0.9387,
+          "max": 5.6246,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 14,
+        "processPeakResidentBytes": 402309120,
+        "screenshotSha256": "83cf810f57abea647301e75afc849cbe24709d819e191e53734f9b4ac9b2b7b7",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "inkfeather-seven",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:480",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.879,
+          "pipelines": 0.057,
+          "runtime": 43.449,
+          "renderer": 3.024,
+          "sceneReady": 181.388,
+          "publish": 2.907,
+          "firstFrame": 17.878
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 54.667,
+          "maxBuildMs": 2.414,
+          "doneMs": 18.424
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 235.35,
+            "previous": {
+              "script": 0.87,
+              "record": 0.2,
+              "post": 0.01,
+              "submit": 0.47,
+              "gpuWait": 2.21
+            },
+            "pumpMs": 0.0,
+            "inputMs": 213.38
+          },
+          {
+            "frame": 123,
+            "intervalMs": 196.34,
+            "previous": {
+              "script": 38.96,
+              "record": 3.39,
+              "post": 0.01,
+              "submit": 1.33,
+              "gpuWait": 11.6
+            },
+            "pumpMs": 141.06,
+            "inputMs": 0.0
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6682,
+          "p50": 16.4232,
+          "p95": 18.9472,
+          "p99": 21.9695,
+          "max": 235.3544,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.4479,
+          "p50": 0.4012,
+          "p95": 0.8469,
+          "p99": 1.1485,
+          "max": 3.3911,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 15,
+        "processPeakResidentBytes": 358400000,
+        "screenshotSha256": "0cfb95391938708f41d1fb40c94cf428d71c3edea987836f52c7c42c1e7f913d",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "kitewake",
+        "pipelines": "ahead",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:825:430",
+          "--warm-pipelines",
+          "on"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.67,
+          "pipelines": 0.062,
+          "runtime": 44.456,
+          "renderer": 3.017,
+          "sceneReady": 213.178,
+          "publish": 2.678,
+          "firstFrame": 48.425
+        },
+        "worldPipelines": {
+          "ahead": true,
+          "threads": 3,
+          "planned": 83,
+          "built": 83,
+          "builtAhead": 83,
+          "builtOnDemand": 0,
+          "onDemandMs": 0.0,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 51.596,
+          "maxBuildMs": 2.389,
+          "doneMs": 17.389
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 233.59,
+            "previous": {
+              "script": 1.38,
+              "record": 0.32,
+              "post": 0.01,
+              "submit": 0.69,
+              "gpuWait": 6.86
+            },
+            "pumpMs": 0.0,
+            "inputMs": 217.6
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6696,
+          "p50": 16.589,
+          "p95": 19.0976,
+          "p99": 21.5858,
+          "max": 233.5915,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.5571,
+          "p50": 0.5636,
+          "p95": 0.7894,
+          "p99": 1.1018,
+          "max": 6.2419,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 8,
+        "processPeakResidentBytes": 304644096,
+        "screenshotSha256": "6de4faae99b19c5fe34bd4e5f4278d95a2ce342764afbe394f93cb4637b5e986",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "echoes-beneath-ice",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:790:460",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.499,
+          "pipelines": 0.021,
+          "runtime": 44.152,
+          "renderer": 3.192,
+          "sceneReady": 635.845,
+          "publish": 13.917,
+          "firstFrame": 90.797
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 17,
+          "builtAhead": 0,
+          "builtOnDemand": 17,
+          "onDemandMs": 9.397,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 9.397,
+          "maxBuildMs": 2.128,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 133.58,
+            "previous": {
+              "script": 2.93,
+              "record": 0.68,
+              "post": 0.01,
+              "submit": 0.87,
+              "gpuWait": 11.17
+            },
+            "pumpMs": 0.0,
+            "inputMs": 117.91
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6678,
+          "p50": 16.558,
+          "p95": 18.6851,
+          "p99": 20.0088,
+          "max": 133.5786,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.7983,
+          "p50": 0.7727,
+          "p95": 0.8674,
+          "p99": 0.9181,
+          "max": 14.4564,
+          "maxAt": 0
+        },
+        "worldPipelinesInLastFrame": 14,
+        "processPeakResidentBytes": 421462016,
+        "screenshotSha256": "83cf810f57abea647301e75afc849cbe24709d819e191e53734f9b4ac9b2b7b7",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "inkfeather-seven",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:795:480",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.309,
+          "pipelines": 0.02,
+          "runtime": 43.642,
+          "renderer": 3.189,
+          "sceneReady": 178.451,
+          "publish": 2.949,
+          "firstFrame": 18.565
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 17,
+          "builtAhead": 0,
+          "builtOnDemand": 17,
+          "onDemandMs": 9.758,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 9.758,
+          "maxBuildMs": 2.054,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 236.23,
+            "previous": {
+              "script": 0.81,
+              "record": 0.19,
+              "post": 0.02,
+              "submit": 0.46,
+              "gpuWait": 2.28
+            },
+            "pumpMs": 0.0,
+            "inputMs": 214.87
+          },
+          {
+            "frame": 123,
+            "intervalMs": 204.56,
+            "previous": {
+              "script": 40.21,
+              "record": 11.29,
+              "post": 0.01,
+              "submit": 1.2,
+              "gpuWait": 11.82
+            },
+            "pumpMs": 140.02,
+            "inputMs": 0.0
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6684,
+          "p50": 16.5244,
+          "p95": 19.0859,
+          "p99": 22.0272,
+          "max": 236.227,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.4644,
+          "p50": 0.4061,
+          "p95": 0.8573,
+          "p99": 1.2899,
+          "max": 11.2861,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 15,
+        "processPeakResidentBytes": 342507520,
+        "screenshotSha256": "0cfb95391938708f41d1fb40c94cf428d71c3edea987836f52c7c42c1e7f913d",
+        "screenshotAsEarlierRecord": true
+      },
+      {
+        "game": "kitewake",
+        "pipelines": "onDemand",
+        "args": [
+          "--headless",
+          "--fixed-step",
+          "--frames",
+          "480",
+          "--tap",
+          "120:825:430",
+          "--warm-pipelines",
+          "off"
+        ],
+        "failure": null,
+        "startupMs": {
+          "gpuOpen": 16.289,
+          "pipelines": 0.023,
+          "runtime": 43.266,
+          "renderer": 3.213,
+          "sceneReady": 211.596,
+          "publish": 2.488,
+          "firstFrame": 53.087
+        },
+        "worldPipelines": {
+          "ahead": false,
+          "threads": 0,
+          "planned": 0,
+          "built": 9,
+          "builtAhead": 0,
+          "builtOnDemand": 9,
+          "onDemandMs": 6.862,
+          "waits": 0,
+          "waitMs": 0.0,
+          "buildMs": 6.862,
+          "maxBuildMs": 1.897,
+          "doneMs": null
+        },
+        "stalls": [
+          {
+            "frame": 122,
+            "intervalMs": 242.75,
+            "previous": {
+              "script": 1.26,
+              "record": 0.31,
+              "post": 0.01,
+              "submit": 0.66,
+              "gpuWait": 6.84
+            },
+            "pumpMs": 0.0,
+            "inputMs": 223.3
+          }
+        ],
+        "intervalMs": {
+          "count": 479,
+          "mean": 16.6695,
+          "p50": 16.6007,
+          "p95": 19.2594,
+          "p99": 21.2914,
+          "max": 242.7481,
+          "maxAt": 121
+        },
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.5705,
+          "p50": 0.573,
+          "p95": 0.7106,
+          "p99": 1.1547,
+          "max": 7.6256,
+          "maxAt": 122
+        },
+        "worldPipelinesInLastFrame": 8,
+        "processPeakResidentBytes": 302481408,
+        "screenshotSha256": "6de4faae99b19c5fe34bd4e5f4278d95a2ce342764afbe394f93cb4637b5e986",
+        "screenshotAsEarlierRecord": true
+      }
+    ]
+  },
+  "coldCache": {
+    "build": "A build of 196f9bfc8, before this change, in its first runs, when Metal's shader cache did not hold its pipelines; the render thread built them in the first frame.",
+    "games": {
+      "cloudlight-watch": {
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.6543,
+          "p50": 0.1076,
+          "p95": 0.1396,
+          "p99": 0.196,
+          "max": 260.1272,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "count": 479,
+          "mean": 2.5285,
+          "p50": 1.8333,
+          "p95": 2.3264,
+          "p99": 3.7702,
+          "max": 286.1812,
+          "maxAt": 0
+        }
+      },
+      "echoes-beneath-ice": {
+        "encodeMs": {
+          "count": 480,
+          "mean": 1.0023,
+          "p50": 0.5489,
+          "p95": 0.6503,
+          "p99": 0.7567,
+          "max": 213.2009,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "count": 479,
+          "mean": 7.88,
+          "p50": 6.753,
+          "p95": 8.1164,
+          "p99": 15.5459,
+          "max": 288.0158,
+          "maxAt": 0
+        }
+      },
+      "last-fogbell": {
+        "encodeMs": {
+          "count": 480,
+          "mean": 0.6123,
+          "p50": 0.1687,
+          "p95": 0.2759,
+          "p99": 0.3147,
+          "max": 204.5512,
+          "maxAt": 0
+        },
+        "intervalMs": {
+          "count": 479,
+          "mean": 5.9939,
+          "p50": 5.043,
+          "p95": 5.8798,
+          "p99": 12.0357,
+          "max": 243.3192,
+          "maxAt": 0
+        }
+      }
+    },
+    "earlierRecord": "desktop-host-world3d-macos-20261221.json: inkfeather-seven took 546.2 ms at frame 122, the first frame of play, 355.1 ms of it recording the frame.",
+    "withTheLibrary": "In the first round below, the first run of that build, cloudlight-watch with the library on, was the first to build the whole plan on this machine: 3 threads spent 728.954 ms building the 83 pipelines, against about 55 ms once Metal's cache held them, up to 221.497 ms for one, and finished 243.165 ms after the library opened; the render thread built none and waited for none, and its largest recording took 1.9622 ms, at frame 0."
+  },
+  "firstRound": {
+    "build": "The same change before the offscreen stall record named the recording time record rather than decode; the pipeline code was the same, and its executable was not kept.",
+    "runs": "The same sixteen runs and the same V8 flag runs, in the same order.",
+    "results": "Every run passed with the screenshots of the earlier record. With the library on, all 83 pipelines were built ahead and no frame built or waited for one; off, the render thread built 9 to 17 in 5.5 to 12.0 ms. The start handler took 101.76 to 228.83 ms, once 452.86 (kitewake, library off), and inkfeather-seven spent 140.75 to 148.95 ms in the timers of the next frame. Peak resident memory differed between the modes by -6.7 to +25.0 MiB."
+  },
+  "startHandler": {
+    "what": "The stall left at the tap is the template's start handler. A V8 profile of the earlier build showed it running the level's procedural geometry (pushTri, quad, limb, addMesh, groupCasters).",
+    "inputMs": "From 105.81 to 223.30 ms in the runs above; inkfeather-seven also spends 140.02 to 141.06 ms in the timers of the next frame.",
+    "v8FlagsWithLibraryOn": {
+      "--max-semi-space-size=4": {
+        "inkfeather-seven": 182.82,
+        "kitewake": 188.39,
+        "last-fogbell": 108.9
+      },
+      "--max-semi-space-size=4 --no-lazy-feedback-allocation": {
+        "inkfeather-seven": 178.05,
+        "kitewake": 191.34,
+        "last-fogbell": 110.15
+      }
+    },
+    "earlierFlags": "Earlier on this day, with the build of 196f9bfc8, --max-semi-space-size 16 and 64 did not change it, --no-lazy shortened it by about 10 ms and --always-sparkplug not at all."
+  },
+  "tests": {
+    "cargo": "cargo test --release --bin egret-desktop: 43 passed. The five new ones in pipelines.rs check that the plan holds every reachable pipeline once with the lit surface first, the thread count, a value built once, the render thread waiting for a value another thread builds, and a panicking build giving its key back."
+  },
+  "unverified": [
+    "Windows on D3D12, where DXC compiles every shader again in each run and an earlier round saw 278 to 657 ms first frames with FXC, and on Vulkan; Linux.",
+    "A window on any system; every run here was offscreen.",
+    "A machine with few cores, where the one background thread competes with the script while it loads.",
+    "A cold cache other than the first run of a new build; the shared Metal cache of the system was not cleared.",
+    "Returning from a 2D screen to World3D within a run: no template here does it; the library's survival rests on the code and its unit tests."
+  ],
+  "notes": [
+    "Single runs in each round: sceneReady differed between the two modes by -8 to +8 ms here, and by -21 to +52 ms in the first round.",
+    "Peak resident memory differed between the two modes by -32 to +27 MiB here, in no consistent direction.",
+    "A template could build its level in slices while its title shows; that is game code, outside the host."
+  ]
+}

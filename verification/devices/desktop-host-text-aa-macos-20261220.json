@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-20T15:48:46.659Z",
+  "sourceBaseline": "70a3f3c1dc11976a7c26546280ce29b0a551e800",
+  "scope": "Supersampling and text density in the desktop host on the development Mac: a stage at twice the output in each direction averaged down in linear light, game text rasterized for that stage, the desktop render-target allowance of the shared decoder, and that --supersample 1 leaves every frame unchanged.",
+  "build": {
+    "profile": "release",
+    "rust": "1.100.0",
+    "toolchain": "aarch64-apple-darwin, built in runtime-sdk/desktop/host, RUSTFLAGS unset",
+    "executableBytes": 72282672,
+    "executableSha256": "b1f3064e9bd247a6cafe9470f3cbe45b696748bfc051717afb0ab22aa27e1226",
+    "note": "built from the change that adds this record"
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "hostBackend": "Metal",
+    "adapter": "Apple M4 Pro",
+    "displayScale": 2
+  },
+  "procedure": [
+    "egret-desktop --scene <exported template> --headless --fixed-step --unpaced --frames N --scale 2|3 --tap F:X:Y [--post off] [--supersample 1] --save-dir <new dir> --screenshot <png> --report <json>",
+    "The scenes were the two Wing templates exported from this change and prepared with runtime-sdk/desktop/prepare.mjs; exporting copies the changed wing-session.mjs into the project.",
+    "Change from 1 to 2 is the mean and largest RGB code-value difference over every pixel of the two screenshots.",
+    "node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop> --backend metal, once with the default GPU choice and once with --power low",
+    "Two window runs of fogharbor-lamplighter for 150 frames, paced, on the built-in display, with supersampling 2 and 1.",
+    "node --test runtime-sdk/project/wing-session.test.mjs runtime-sdk/project/native-atlas-labels.test.mjs runtime-sdk/project/game-capabilities.test.mjs"
+  ],
+  "frames": {
+    "fogharbor-lamplighter postOn scale 2": {
+      "wingTemplate": "fogharbor-lamplighter",
+      "name": "雾港借火人",
+      "frame": 61,
+      "taps": [
+        "30:798:470"
+      ],
+      "scale": 2,
+      "post": true,
+      "supersample1": {
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "1cbfd63aea5f02f831423e7f5560bcae1ff0915c276526a0551423f876a1815a",
+        "stageBytes": 16588800,
+        "postBytes": 14160960,
+        "pageBytes": 27379160,
+        "gpuWaitMs": {
+          "p50": 1.2135,
+          "p95": 2.7078
+        },
+        "processResidentBytes": 222773248,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          3840,
+          2160
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "4914e848c27945c1ae27cb494ad011919f4cc781e9248d4df427ff1a7aa35107",
+        "stageBytes": 66355200,
+        "postBytes": 30749760,
+        "pageBytes": 27830628,
+        "gpuWaitMs": {
+          "p50": 1.7762,
+          "p95": 3.8939
+        },
+        "processResidentBytes": 219234304,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 1.36,
+        "max": 191,
+        "unit": "RGB code values over every pixel"
+      },
+      "supersample2Repeat": {
+        "sha256": "4914e848c27945c1ae27cb494ad011919f4cc781e9248d4df427ff1a7aa35107",
+        "identical": true
+      }
+    },
+    "fogharbor-lamplighter postOff scale 2": {
+      "wingTemplate": "fogharbor-lamplighter",
+      "name": "雾港借火人",
+      "frame": 61,
+      "taps": [
+        "30:798:470"
+      ],
+      "scale": 2,
+      "post": false,
+      "supersample1": {
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "4e114abad0672e0d0bb0cc85032467c629b1b4699696b8c640b2185db47f8d45",
+        "stageBytes": 8294400,
+        "postBytes": null,
+        "pageBytes": 27379160,
+        "gpuWaitMs": {
+          "p50": 0.6435,
+          "p95": 2.0395
+        },
+        "processResidentBytes": 200671232,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          3840,
+          2160
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "bc29e84b03f7bf795c2cb127a04d9ccafcf5af471026fe01502276aeee2dacfd",
+        "stageBytes": 41472000,
+        "postBytes": null,
+        "pageBytes": 27830628,
+        "gpuWaitMs": {
+          "p50": 1.7143,
+          "p95": 5.7225
+        },
+        "processResidentBytes": 212992000,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 1.4,
+        "max": 201,
+        "unit": "RGB code values over every pixel"
+      },
+      "supersample2Repeat": {
+        "sha256": "bc29e84b03f7bf795c2cb127a04d9ccafcf5af471026fe01502276aeee2dacfd",
+        "identical": true
+      }
+    },
+    "fogharbor-lamplighter postOn scale 3": {
+      "wingTemplate": "fogharbor-lamplighter",
+      "name": "雾港借火人",
+      "frame": 61,
+      "taps": [
+        "30:798:470"
+      ],
+      "scale": 3,
+      "post": true,
+      "supersample1": {
+        "stage": [
+          2880,
+          1620
+        ],
+        "output": [
+          2880,
+          1620
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "5cf35d4f8dd25eb441e3c4842c41f04fc2386be91cdc628ce260981144363b6a",
+        "stageBytes": 37324800,
+        "postBytes": 31291152,
+        "pageBytes": 27379160,
+        "gpuWaitMs": {
+          "p50": 1.2118,
+          "p95": 5.1848
+        },
+        "processResidentBytes": 230604800,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          5760,
+          3240
+        ],
+        "output": [
+          2880,
+          1620
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "1323910dac1e9897c0f0e0da8fc2c548a8f31f51c2e164d1697bbac0fed81811",
+        "stageBytes": 149299200,
+        "postBytes": 68615952,
+        "pageBytes": 27830628,
+        "gpuWaitMs": {
+          "p50": 3.6984,
+          "p95": 9.5815
+        },
+        "processResidentBytes": 234897408,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 1.24,
+        "max": 239,
+        "unit": "RGB code values over every pixel"
+      }
+    },
+    "tidelight postOn scale 2": {
+      "wingTemplate": "tidelight",
+      "name": "潮光显影",
+      "frame": 200,
+      "taps": [
+        "60:225:633"
+      ],
+      "scale": 2,
+      "post": true,
+      "supersample1": {
+        "stage": [
+          900,
+          1600
+        ],
+        "output": [
+          900,
+          1600
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "49582f56edc6ef6b9eaa6fed3f1c55a0e77e635455395f905339cefcfc749d3a",
+        "stageBytes": 11520000,
+        "postBytes": 9833200,
+        "pageBytes": 7073044,
+        "gpuWaitMs": {
+          "p50": 0.9211,
+          "p95": 1.688
+        },
+        "processResidentBytes": 147308544,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          1800,
+          3200
+        ],
+        "output": [
+          900,
+          1600
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "010365e84b64f388c39807402cb3c00b277e9579fcba12c4417eb3e2a0d2cb67",
+        "stageBytes": 46080000,
+        "postBytes": 21353200,
+        "pageBytes": 9063152,
+        "gpuWaitMs": {
+          "p50": 1.9062,
+          "p95": 3.2296
+        },
+        "processResidentBytes": 153026560,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 0.83,
+        "max": 163,
+        "unit": "RGB code values over every pixel"
+      },
+      "supersample2Repeat": {
+        "sha256": "010365e84b64f388c39807402cb3c00b277e9579fcba12c4417eb3e2a0d2cb67",
+        "identical": true
+      }
+    },
+    "tidelight postOff scale 2": {
+      "wingTemplate": "tidelight",
+      "name": "潮光显影",
+      "frame": 200,
+      "taps": [
+        "60:225:633"
+      ],
+      "scale": 2,
+      "post": false,
+      "supersample1": {
+        "stage": [
+          900,
+          1600
+        ],
+        "output": [
+          900,
+          1600
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "f39effc83bc3179ff176f8f12f42360d061a838feeb9193383aeed8431bcbf3c",
+        "stageBytes": 5760000,
+        "postBytes": null,
+        "pageBytes": 7073044,
+        "gpuWaitMs": {
+          "p50": 0.5961,
+          "p95": 1.7388
+        },
+        "processResidentBytes": 137068544,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          1800,
+          3200
+        ],
+        "output": [
+          900,
+          1600
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "f3622a3b7490c0d0dca99bea754e46647e7dd42ea1ae9f39e1d1e31975e7476f",
+        "stageBytes": 28800000,
+        "postBytes": null,
+        "pageBytes": 9063152,
+        "gpuWaitMs": {
+          "p50": 1.715,
+          "p95": 3.7908
+        },
+        "processResidentBytes": 148865024,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 0.83,
+        "max": 207,
+        "unit": "RGB code values over every pixel"
+      },
+      "supersample2Repeat": {
+        "sha256": "f3622a3b7490c0d0dca99bea754e46647e7dd42ea1ae9f39e1d1e31975e7476f",
+        "identical": true
+      }
+    },
+    "tidelight postOn scale 3": {
+      "wingTemplate": "tidelight",
+      "name": "潮光显影",
+      "frame": 200,
+      "taps": [
+        "60:225:633"
+      ],
+      "scale": 3,
+      "post": true,
+      "supersample1": {
+        "stage": [
+          1350,
+          2400
+        ],
+        "output": [
+          1350,
+          2400
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "sha256": "c9f41088a75b7bea170f1fdfc0f3a1f002c30defbf7262b9dd9079b27fd3b810",
+        "stageBytes": 25920000,
+        "postBytes": 21726672,
+        "pageBytes": 7073044,
+        "gpuWaitMs": {
+          "p50": 1.2368,
+          "p95": 2.0978
+        },
+        "processResidentBytes": 155631616,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "supersample2": {
+        "stage": [
+          2700,
+          4800
+        ],
+        "output": [
+          1350,
+          2400
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "sha256": "1f10e7c696685594d45a2b9e4456e2a9c1efb4ca2e027de176f8c3459fa819cc",
+        "stageBytes": 103680000,
+        "postBytes": 47646672,
+        "pageBytes": 9063152,
+        "gpuWaitMs": {
+          "p50": 3.9376,
+          "p95": 5.9519
+        },
+        "processResidentBytes": 163561472,
+        "taps": {
+          "sent": 2,
+          "accepted": 2
+        },
+        "failure": null
+      },
+      "changeFrom1To2": {
+        "mean": 0.69,
+        "max": 216,
+        "unit": "RGB code values over every pixel"
+      }
+    }
+  },
+  "checks": {
+    "supersample1Unchanged": "with --supersample 1 the battle frames of both games at --scale 2, with the post chain on and off, were byte-identical to the captures of desktop-host-post-macos-20261220.json made before this change",
+    "supersample2Repeatable": "two runs with supersampling gave byte-identical frames for both games with the post chain on and off",
+    "tapsMapped": "every run accepted both tap events, and the frames after the taps show the same game state at either supersampling",
+    "fixtureProbes": "4762 probes passed, with the default GPU choice and with --power low",
+    "scriptTests": "40 tests, 36 passed and 4 skipped for want of the pinned esbuild; the new wing-session case checks that a host text density of 3 measures and draws Play text at 60 raster pixels for a size of 20 and keeps its logical width within one pixel of density 2",
+    "window": {
+      "supersample2": {
+        "stage": [
+          3840,
+          2160
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 2,
+        "textDensity": 3,
+        "frames": 150,
+        "postOn": true,
+        "stageBytes": 66355200,
+        "intervalMs": {
+          "p50": 16.6674,
+          "p99": 18.6487
+        },
+        "startupMs": {
+          "window": 23.989,
+          "gpuOpen": 11.399,
+          "runtime": 41.561,
+          "renderer": 2.963,
+          "surface": 0.287,
+          "publish": 4.157,
+          "firstFrame": 8.295
+        },
+        "failure": null
+      },
+      "supersample1": {
+        "stage": [
+          1920,
+          1080
+        ],
+        "output": [
+          1920,
+          1080
+        ],
+        "supersample": 1,
+        "textDensity": 2,
+        "frames": 150,
+        "postOn": true,
+        "stageBytes": 16588800,
+        "intervalMs": {
+          "p50": 16.6637,
+          "p99": 18.55
+        },
+        "startupMs": {
+          "window": 25.24,
+          "gpuOpen": 11.215,
+          "runtime": 43.437,
+          "renderer": 2.94,
+          "surface": 0.3,
+          "publish": 4.69,
+          "firstFrame": 7.976
+        },
+        "failure": null
+      }
+    }
+  },
+  "findings": [
+    {
+      "id": "resolve-by-bilinear",
+      "kind": "design",
+      "detail": "With the post chain on, the composite already reads the stage with one bilinear tap at each output pixel centre; for a stage twice the output that tap is the two-by-two box average in linear light, so no shader of the 2D renderer or the composite changes. With the chain off a resolve pass does the same into the 8-bit output."
+    },
+    {
+      "id": "text-density-three",
+      "kind": "design",
+      "detail": "Text density is the stage density at the start, in quarter steps, kept between two and three; the label atlas budgets grow with the square of the density, so the atlas holds as many labels as at density two. Density two is kept without supersampling, as on the other native hosts."
+    },
+    {
+      "id": "decoder-working-set",
+      "kind": "defect-found",
+      "detail": "The shared frame decoder admitted 64 MiB of render targets a frame. A 5760x3240 stage at --scale 3 was refused (project decode status 1), and a 3840x2160 stage left room for one effect plane. With the desktop feature only, the allowance is 1 GiB; phone builds keep 64 MiB and the renderer still allocates only the planes a frame uses."
+    },
+    {
+      "id": "runtime-after-window",
+      "kind": "design",
+      "detail": "In a window the game script now starts after the window opens and the GPU starts, so the text density follows the display; the window and GPU start took 23 and 11 ms and the script 40 ms, as before."
+    },
+    {
+      "id": "density-fixed-at-start",
+      "kind": "limitation",
+      "detail": "A window that grows after the start keeps its text density; paragraphs of the interface kit keep the density of their style."
+    }
+  ],
+  "unverified": [
+    "Windows with D3D12, Vulkan and GL through ANGLE",
+    "integrated GPUs, where the cost of a four-times stage matters most",
+    "4K windows and full screen",
+    "geometry drawn without smoothing in a Wing template"
+  ]
+}

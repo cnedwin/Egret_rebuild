@@ -1,0 +1,68 @@
+[package]
+name = "egret-desktop-host"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Native Windows, Linux and macOS host for Egret 7 runtime-sdk games."
+
+[[bin]]
+name = "egret-desktop"
+path = "src/main.rs"
+
+[dependencies]
+egret-runtime-native = { path = "../../native", features = ["desktop"] }
+v8 = "=158.1.0"
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "wgsl", "dx12", "vulkan", "metal", "gles"] }
+winit = "=0.30.13"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+zune-jpeg = "0.5"
+cosmic-text = "=0.19.0"
+fontdb = "=0.23.0"
+swash = "=0.2.11"
+libc = "0.2"
+unicode-segmentation = "1.14"
+# Gamepads on all three systems, in place of the browser Gamepad API.
+gilrs = "=0.11.2"
+# Sound: the system output device on all three systems, and Ogg Vorbis and
+# MP3 decoded for the shared mixer.
+cpal = "=0.18.2"
+lewton = "=0.10.2"
+nanomp3 = "=0.2.0"
+# The RSDK player network: HTTPS and WSS to the origins a prepared scene
+# names, on one background thread. The same WebSocket library as the game
+# server; HTTP/1.1 through hyper; base64 for the bridge's bodies.
+tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "time", "sync", "macros", "io-util"] }
+tokio-tungstenite = { version = "=0.29.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+http-body-util = "=0.1.5"
+bytes = "1.12"
+data-encoding = "2.11"
+# TLS for the player network: rustls on ring, with each server checked
+# against the system's trust by the platform verifier.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "=0.26.6", default-features = false }
+rustls-platform-verifier = "=0.7.1"
+
+[target.'cfg(windows)'.dependencies]
+# Already built for wgpu's Vulkan and Direct3D 12 back ends with the first
+# three features; the host reads the process's video memory through DXGI, and
+# shows why a window run failed in a message box, in the player's language.
+windows = { version = "0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_WindowsAndMessaging"] }
+
+[lints.rust]
+# Set by .cargo/config.toml for Windows builds: wgpu's GL back end uses ANGLE.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(windows_angle)"] }
+
+[dev-dependencies]
+# Tests sign a certificate authority and a server certificate of their own.
+ring = "=0.17.14"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
