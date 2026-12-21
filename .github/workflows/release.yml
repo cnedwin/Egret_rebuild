@@ -7,6 +7,16 @@ on:
       - '.github/workflows/release.yml'
       - '.github/workflows/publish-github-browser.yml'
       - 'llms.txt'
+      - 'packages/**'
+      - 'tsconfig.base.json'
+      - 'changes/**'
+      - 'knowledge-base/en/CHANGELOG.md'
+      - 'tools/changelog.mjs'
+      - 'tools/check-agent-names.mjs'
+      - 'tools/check-api-compatibility.mjs'
+      - 'tools/lib/agent-guidance.mjs'
+      - 'tests/repository/agent-names.test.mjs'
+      - 'tests/repository/changelog.test.mjs'
       - 'guide/**'
       - 'tools/egret-guide.mjs'
       - 'tools/agent-kit/**'
@@ -49,9 +59,20 @@ jobs:
       - run: npm install --global pnpm@11.25.0 --ignore-scripts
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
+      - name: Check updated topics and llms.txt before packing
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            node tools/check-agent-names.mjs --release "$TAG"
+          else
+            # Check against the actual first parent even if main advanced after the PR was opened.
+            git rev-parse --verify 'HEAD^2^{commit}' > /dev/null
+            node tools/check-agent-names.mjs --base 'HEAD^1'
+          fi
       - name: Check the guide against the built public API and game requests
         run: >-
           node --test tests/repository/llms.test.mjs tests/repository/guide.test.mjs
+          tests/repository/agent-names.test.mjs tests/repository/changelog.test.mjs
           tests/repository/guide-context.test.mjs tests/repository/guide-polish.test.mjs
           tests/repository/api-reference.test.mjs tests/repository/guide-kit.test.mjs
           tests/repository/check-npm-next.test.mjs tests/repository/pack-release.test.mjs

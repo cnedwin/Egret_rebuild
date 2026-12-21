@@ -81,7 +81,7 @@ export function oldName(): void;
 
 在任一更新日志中搜索这个标题，就能列出每一次弃用和移除及其日期。
 
-改变某个公共名称默认值的改动（省略它的代码因此表现不同），在第三个可选列表 `changed` 中列出该名称和改变它的版本：`"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`。折叠时它打印在“默认值变更”标题下，英文更新日志中为 Changed defaults。没有对应名称的行为变化只在正文中说明。
+改变某个公共名称默认值的改动（省略它的代码因此表现不同），在第三个可选列表 `changed` 中列出该名称和改变它的版本：`"changed": [{ "entry": "@egret/engine/ui", "name": "UiScreenStackOptions.calls", "since": "7.3.0" }]`。折叠时它打印在“默认值变更”标题下，英文更新日志中为 Changed defaults。没有新名称的机制要在正文中说明行为，并按下文列出指南主题。
 
 ## 检查
 
@@ -104,11 +104,11 @@ node tools/check-api-compatibility.mjs [--base <commit>]
 | `deprecation-unannounced` | 新的弃用没有列在待合入的更新日志条目的 `deprecated` 中 |
 | `deprecation-version` | 该条公布的 `since` 与标记中的版本号不同 |
 
-新增总是通过。因为基准就是改动自己的基准，同一个名字不能在一次改动里既弃用又移除。
+API 兼容性检查允许新增。同一条命令还会执行下文的指南检查。因为基准就是改动自己的基准，同一个名字不能在一次改动里既弃用又移除。
 
 检查在 `tools/verify.mjs` 中运行，因此也在 `node tools/prepush.mjs` 和 CI 的 Windows 合并作业中运行；在推送钩子的 `tools/check-push.mjs` 中，于其构建之后运行；在 `tools/check-incremental.mjs` 中，于每条需要编译的路线构建之后运行。只改文档的改动不运行它。
 
-它不记录任何东西，也不比较字节，所以不属于[证据通道](evidence-lane.md)。改写了声明文件、但名字和成员不变的改动可以通过。
+它不记录任何东西，也不比较字节，所以不属于[证据通道](evidence-lane.md)。改写声明文件时保留名称和成员即可通过名称比较。
 
 ### 它不检查什么
 
@@ -118,18 +118,14 @@ node tools/check-api-compatibility.mjs [--base <commit>]
 
 ## 智能体能学到的名称
 
-编程智能体从引擎为它们提供的内容学习引擎：指南卡片和 `llms.txt`。没有告诉它们的名称，它们要么从不使用，要么凭对旧版本的记忆使用。因此，如果改动新增了公共名称，或在 `changed` 中列出了默认值变更，而没有任何卡片或 `llms.txt` 写到它，`tools/check-agent-names.mjs` 就判定失败：
+构建后运行 `node tools/check-agent-names.mjs`。推送与合并检查复用兼容性检查的 API 比较结果。PR 发行预演以本次合并所用的目标分支提交为基准。本地复现可传入 `--base <commit>`。
 
-```text
-node tools/check-agent-names.mjs [--base <commit>]
-```
+1. 在**主题卡片新增或改写的正文**中说明新增入口、导出名称、已有导出的新成员以及变化的默认值。成员写成 `Name.member`，例如 `scope.forget(value)` 能匹配 `Scope.forget`。新导出的成员随导出一起说明。新入口要写全导入路径。只改触发词或证据不算。
+2. 在 **`llms.txt`** 新增或改写一行，用一句话说明用途并直接链接到讲解该改动的主题卡片，例如 `[加载 KTX2 图片](guide/cards/assets/ktx2-pictures.txt)`。同一入口可以指引读者了解多个相关名称，保持索引简短。
+3. 对没有新公开名称的机制，在变更条目中列出主题卡片 ID，例如 `"guide": ["ktx2-pictures", "ktx2-loaders"]`。每张列出的卡片都要同步更新正文和链接。默认值变化用 `changed` 声明。检查会合并比较等待折叠和已经折叠的记录，单纯折叠不会要求再次改写指南。
+4. 包实现文件的变动也会触发检查，即使声明中的名称没有变化。纯内部调整若不影响游戏代码，可在变更条目中写明文件及供复审的理由，例如 `"guide": {"files": ["packages/runtime/src/Texture.ts"], "internal": "Reuse a private buffer. 复用私有缓冲区。"}`。理由会原样写入两份公开更新日志，请用双语简述并排除私有信息。该说明只覆盖列出的文件，不能豁免新增 API 或默认值变化。原有的 `guide/api-name-waivers.json` 仍接受附单行理由的单个名称豁免，已写明的名称再列豁免会被拒绝。
 
-- 新增名称取自兼容性检查，基准相同。改动新增的导出，其成员随导出一并计算。
-- 卡片在触发词或正文中完整写出名称即算写到：导出按原样拼写，成员写作 `Name.member`，第一部分不区分大小写，因此 `scope.forget(value)` 算写到了 `Scope.forget`。
-- 不需要告诉智能体的名称写入 `guide/api-name-waivers.json`：`{ "schemaVersion": 1, "waivers": [{ "name", "reason" }] }`，理由只写一行。评审会逐条阅读。已有卡片或 `llms.txt` 写到的名称再列豁免，会被视为多余而拒绝。
-- `changes` 区域中的版本卡片列出该版本改变的默认值和新增名称，每行写明要读的卡片。新名称通常写在那里，以及解释它的卡片中。
-
-`tests/repository/agent-names.test.mjs` 与其他测试一同运行这项检查，不访问网络。它和兼容性检查一样需要已构建的工作树和基准，并且不记录任何东西。它只检查名称是否被写到，不检查卡片是否讲清楚；后者由评审负责。
+打标签前，将实际版本代入 `node tools/check-agent-names.mjs --release vX.Y.Z`。基准取当前提交可达且低于目标版本的最高正式引擎标签。如果有公开变动，更新 `llms.txt` 中的版本和 `changes` 区对应主、次版本的版本卡。触发词和本次改写的正文都要包含完整版本号，正文还要指明相关主题卡片 ID。例如查询 `7.3.2` 应命中 `changed-in-7-3`。标签工作流在打包前执行同一检查。复审时仍需确认机制申报完整、主题与行为对应、示例可用。
 
 ## 发布评审
 

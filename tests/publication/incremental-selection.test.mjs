@@ -466,21 +466,27 @@ test('waiting entries and declarations select only the root tests that read them
     f.put('contributions/faster-checks.json', '{}\n');
     let p = selectChecks(f.root, { base: f.base });
     assert.equal(p.profile, 'selected');
-    assert.deepEqual(p.scopedTests, { 'changes/': ['tests/repository/changelog.test.mjs'], 'contributions/': [] });
-    assert.deepEqual(p.selectedTests, ['tests/repository/changelog.test.mjs']);
-    assert.deepEqual([p.testCount, p.omittedTestCount], [7, 6]);
+    assert.deepEqual(p.scopedTests, {
+      'changes/': ['tests/repository/agent-names.test.mjs', 'tests/repository/changelog.test.mjs'],
+      'contributions/': []
+    });
+    assert.deepEqual(p.selectedTests, ['tests/repository/agent-names.test.mjs', 'tests/repository/changelog.test.mjs']);
+    assert.deepEqual([p.testCount, p.omittedTestCount], [8, 6]);
     // An existing reading edit beside them adds no test; the publication checks of the profile read it.
     f.put('README.md', '# Updated\n');
     f.git('add', '.');
     commit(f, 'entry');
     p = selectChecks(f.root, { base: f.base });
     assert.equal(p.profile, 'selected');
-    assert.deepEqual(p.selectedTests, ['tests/repository/changelog.test.mjs']);
+    assert.deepEqual(p.selectedTests, ['tests/repository/agent-names.test.mjs', 'tests/repository/changelog.test.mjs']);
     // A waiting entry folded away still selects its reader, and a declaration alone runs no root test.
     f.git('rm', '-q', 'changes/faster-checks.json');
     commit(f, 'folded');
     p = selectChecks(f.root, { base: f.git('rev-parse', 'HEAD~1') });
-    assert.deepEqual([p.profile, p.selectedTests], ['selected', ['tests/repository/changelog.test.mjs']]);
+    assert.deepEqual(
+      [p.profile, p.selectedTests],
+      ['selected', ['tests/repository/agent-names.test.mjs', 'tests/repository/changelog.test.mjs']]
+    );
     fs.unlinkSync(path.join(f.root, 'contributions/faster-checks.json'));
     p = selectChecks(f.root, { base: f.git('rev-parse', 'HEAD') });
     assert.deepEqual([p.profile, p.selectedTests, p.scopedTests], ['selected', [], { 'contributions/': [] }]);
@@ -514,7 +520,7 @@ test('a product change selects only the root tests that read the product', () =>
     });
     for (const file of ['tests/display/plain.test.mjs', 'tests/display/decoy.test.mjs'])
       assert.ok(!p.selectedTests.includes(file), file);
-    assert.equal(p.omittedTestCount, 3);
+    assert.equal(p.omittedTestCount, 4);
     // A change to the tool that names a product selects the tests that reach the tool.
     f.put('tools/bridge.mjs', "export const kit = 'runtime-sdk/kit';\n");
     p = selectChecks(f.root, { base: f.base });

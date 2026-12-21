@@ -8,6 +8,7 @@
 // dependencies.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { singleFileGuide } from './pack-single-file.mjs';
 import { loadCards, caseGuide } from './egret-guide.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -104,10 +105,19 @@ function installAndLoad(consumer, wanted, version, npm) {
 }
 
 /** Compare the installed copy with every reviewed card. Never execute a game's project files. */
-function verifyAgentTools(consumer, version) {
+function verifyAgentTools(consumer, version, commit) {
   const tools = path.join(consumer, 'node_modules');
   const guide = path.join(tools, '@egret/guide');
   const entry = digest(path.join(guide, 'llms.txt'));
+  const installed = fs.readFileSync(path.join(guide, 'llms.txt'), 'utf8');
+  assert.equal(installed, singleFileGuide(undefined, commit).bytes.toString('utf8'));
+  const source = fs.readFileSync(new URL('../llms.txt', import.meta.url), 'utf8');
+  for (const [, target] of source.matchAll(/\]\((guide\/cards\/[^)\n]+)\)/g))
+    assert.ok(
+      installed.includes('](https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/' + target + ')'),
+      target
+    );
+  assert.deepEqual(loadCards(path.join(tools, 'create-egret/guide')), loadCards());
   for (const name of [...RELEASE_PACKAGES.map(dir => '@egret/' + dir), 'create-egret'])
     assert.equal(digest(path.join(tools, name, 'llms.txt')), entry, name);
   const check = (cwd, script, ...args) => {
@@ -127,6 +137,7 @@ function verifyAgentTools(consumer, version) {
     const game = path.join(consumer, kind);
     const local = '.egret/tools/guide-cli.mjs';
     assert.equal(digest(path.join(game, 'llms.txt')), entry);
+    assert.equal(digest(path.join(game, '.egret/llms.txt')), entry);
     assert.deepEqual(loadCards(path.join(game, '.egret/guide')), loadCards());
     assert.match(check(game, local, 'game.touchButton'), /play-touch-button/);
     assert.match(check(game, local, '首次操作'), /first-playable-world/);
@@ -201,7 +212,7 @@ export function verifyRelease({ version, archives, sourceCommit, npm = 'npm' }) 
       version,
       npm
     );
-    verifyAgentTools(path.join(work, 'registry-consumer'), version);
+    verifyAgentTools(path.join(work, 'registry-consumer'), version, record.guideCommit);
     return { version, packages: [...record.packages, ...record.agentTools].map(item => item.name), loaded };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-guide-check.json",
+      "originRole": "First-party bilingual change note for engine guide checks, authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/lib/agent-guidance.mjs",
+      "originRole": "First-party engine guide checks shared by API comparison and release verification, adapted from tools/check-agent-names.mjs with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -69,3 +69,29 @@ test('ER04 tags pushed together are published one at a time', () => {
   assert.ok(publish.indexOf(concurrency) < publish.indexOf('\n    steps:\n'));
   assert.equal(workflow.split('concurrency:').length, 2, 'the one group is the publish job');
 });
+
+test('ER05 guide checks use the PR base or previous stable engine tag before packing', () => {
+  for (const file of [
+    'packages/**',
+    'guide/**',
+    'llms.txt',
+    'changes/**',
+    'knowledge-base/en/CHANGELOG.md',
+    'tools/lib/agent-guidance.mjs'
+  ])
+    assert.ok(workflow.includes("      - '" + file + "'"), file);
+  const pack = job('pack');
+  const build = pack.indexOf('run: pnpm build');
+  const guard = pack.indexOf('- name: Check updated topics and llms.txt');
+  const archive = pack.indexOf('node tools/pack-release.mjs');
+  assert.ok(build >= 0 && build < guard && guard < archive);
+  const check = pack.slice(guard, archive);
+  assert.match(
+    check,
+    /if \[\[ "\$GITHUB_EVENT_NAME" == push \]\]; then\s+node tools\/check-agent-names\.mjs --release "\$TAG"\s+else/
+  );
+  assert.ok(check.includes("git rev-parse --verify 'HEAD^2^{commit}'"));
+  assert.ok(check.includes("node tools/check-agent-names.mjs --base 'HEAD^1'"));
+  assert.doesNotMatch(pack.slice(build, archive), /continue-on-error|^ +if:/m);
+  assert.ok(check.includes('tests/repository/agent-names.test.mjs'));
+});

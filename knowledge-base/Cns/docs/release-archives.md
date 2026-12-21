@@ -263,6 +263,8 @@ npm install --save-exact @cnedwin/egret-browser@7.3.1
 
 ## 制作一个发行版
 
+引擎打标签前，取回完整历史和标签，运行 `pnpm build`，再将计划发布的标签代入 `node tools/check-agent-names.mjs --release vX.Y.Z`。工作流会在打包前重跑[指南检查](version-and-deprecation-policy.md#智能体能学到的名称)，发布前还会核对安装后的指南、`llms.txt` 中固定到源码提交的链接以及新建 2D 和 3D 项目中的卡片。
+
 发布引擎时，在已合入 `main` 的提交上创建并推送 `v<版本>` 标签，发行工作流拒绝其他提交上的标签。`wing-vX.Y.Z` 标签使用 [Wing 正式版的 npm 发布流程](#将-wing-正式版发布到-npm)。发行工作流从该标签取号，编译这一提交，用同一编号生成浏览器单文件、npm 归档和入门工程，再把全部文件附到同一份 GitHub Release。带预发行标识的版本在 GitHub 上标为候选版；正式版只有在版本号是引擎最高的正式版时，才标为最新发行版（Latest）。
 
 GitHub Release 发布后，把 `release.json` 和发行清单中 `registry` 列出的五个模块归档下载到一个新目录，用有权向 `@egret` 发布的 npm 账号运行 `node tools/publish-registry.mjs --release <目录>`。它逐个核对归档与 `release.json` 的记录，按依赖顺序发布：候选版用 `next` 标签，不带预发行标识的版本用 `latest`。发布后再从注册表读回每个包的完整性校验值并比对。工具会跳过注册表中已有且字节相同的包。如果 npm 已接受上传，随后流程中断或报 `REGISTRY_READBACK`，请等待 `npm view <包名>@<版本> dist.integrity` 和公开压缩包均可读取。对每个已接受的包，核对其完整性校验值与原始归档的 SHA-512 一致后再继续。若读取时返回 404，请继续查询，暂勿再次发布。校验值不一致时应停止。加 `--dry-run` 只显示 npm 将要上传的内容。`7.0.1-rc.3` 发布后，维护者单独将 `latest` 标签移到了该版本。
