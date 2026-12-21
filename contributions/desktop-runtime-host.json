@@ -324,12 +324,24 @@
     {
       "path": "verification/devices/desktop-host-package-macos-20261221.json",
       "originRole": "First-party record of packaging games for players on the development Mac: the scene identity, the bundle scene lookup, the absolute save folder, the notices for two targets, and Wing PC builds of two templates run offscreen on Metal against the unpackaged host, with explicit limits; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/desktop-host-v8-notices-20261221.json",
+      "originRole": "First-party record of the license texts of the V8 static library that the desktop host links through rusty_v8 158.1.0: the pinned sources of the kept bundle, cross-checks, the symbols of the macOS library and the complete notices for macOS and Windows, with explicit limits; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [
     {
       "en": "runtime-sdk/desktop/README.md",
       "zh": "runtime-sdk/desktop/README.zh-CN.md"
+    }
+  ],
+  "frozenInputs": [
+    {
+      "path": "third-party/rusty-v8-158.1.0.NOTICES",
+      "originRole": "Redistribution bundle of the upstream license texts for rusty_v8 158.1.0 (the v8 crate), the V8 15.8.62.23 it builds and the projects its static library links: V8 with its fdlibm, Strongtalk, inspector_protocol, rapidhash, HalfSipHash, UTF-8 decoder, TimSort, Float16 and valgrind.h texts from denoland/v8 at 297f7771e10071f09a77a53b3d1955957e4ceca5; rusty_v8 at f7258fb721d8c52a96ea366a94f67c17c846fbfe; ICU, Abseil, simdutf, libc++, libc++abi, libunwind and LLVM libc from chromium.googlesource.com and Highway, fast_float, Dragonbox and FP16 from GitHub, each at the commit rusty_v8 pins. Each verbatim source follows its immutable URL; two LF bytes separate records.",
+      "bytes": 167615,
+      "sha256": "b8d9e34753ca236be0998495439ee93dee3f8d5a11a89751a02254187095ab02"
     }
   ]
 }

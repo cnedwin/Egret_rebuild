@@ -56,7 +56,7 @@ egret-wing mobile doctor pc --format folder
 egret-wing mobile build pc "./game" --format folder --out "./pc-42"
 ```
 
-The executable takes the English name from the release settings, saves go in a folder named by the application ID, and the window title shows the game's name. Wing builds the host from `runtime-sdk/desktop/host` with Rust; the first build downloads the crates and the V8 static library and takes several minutes. Set `EGRET_DESKTOP_HOST` to the absolute path of a built host to skip it. On Windows, `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR` add DXC and ANGLE from folders that hold their license files. The package is unsigned, and its notices still lack the texts of V8's static library. As for the native mobile targets, a project that uses EGS online services is refused. See `runtime-sdk/desktop/README.md` for the layout and the checks.
+The executable takes the English name from the release settings, saves go in a folder named by the application ID, and the window title shows the game's name. Wing builds the host from `runtime-sdk/desktop/host` with Rust; the first build downloads the crates and the V8 static library and takes several minutes. Set `EGRET_DESKTOP_HOST` to the absolute path of a built host to skip it. On Windows, `EGRET_DESKTOP_DXC_DIR` and `EGRET_DESKTOP_ANGLE_DIR` add DXC and ANGLE from folders that hold their license files. The package is unsigned. All of its third-party notices, those of V8's static library and of DXC and ANGLE included, are in one file, `licenses/egret-desktop-third-party.txt`. As for the native mobile targets, a project that uses EGS online services is refused. See `runtime-sdk/desktop/README.md` for the layout and the checks.
 
 ## Invoke Wing from an IDE
 

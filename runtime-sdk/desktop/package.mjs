@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Assemble a game for players in one new folder: the desktop host under the
 // game's name, its prepared scene, the native libraries a Windows build may
-// ship with their licenses, and the host's third-party notices. On macOS the
-// folder holds an application bundle. egret-package.json records what went
-// in, with sizes and SHA-256 digests.
+// ship, and one file of third-party notices that holds the host's notices and
+// the license files of those libraries. On macOS the folder holds an
+// application bundle. egret-package.json records what went in, with sizes and
+// SHA-256 digests.
 import {createHash} from 'node:crypto';
 import {
   chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
@@ -25,7 +26,44 @@ export const WINDOWS_COMPONENTS = Object.freeze({
 });
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|third[-_ ]?party|credits)/i;
-const NOTICES_NAME = 'egret-desktop-third-party.txt';
+const NOTICES_FILE = 'licenses/egret-desktop-third-party.txt';
+
+/**
+ * A license file as text: UTF-8, with or without a byte order mark, or
+ * UTF-16 with one. Line ends become LF; nothing else changes.
+ */
+export function licenseText(bytes, name) {
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  if (utf16 && bytes.length % 2) throw Error(`${name} is neither UTF-8 nor UTF-16 text`);
+  let text;
+  if (utf16 && bytes[0] === 0xff) text = bytes.subarray(2).toString('utf16le');
+  else if (utf16) text = Buffer.from(bytes.subarray(2)).swap16().toString('utf16le');
+  else
+    try {
+      text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+    } catch {
+      throw Error(`${name} is neither UTF-8 nor UTF-16 text`);
+    }
+  return text.replace(/\r\n?/g, '\n');
+}
+
+/**
+ * The part of the notices file that gives the libraries a package carries
+ * beside the host: each with its files and the license files of the folder it
+ * came from, whose texts follow it as they came.
+ */
+export function componentNotices(shipped) {
+  const lines = ['Libraries shipped beside the host', '',
+    'The package carries these libraries beside the host. Each is listed with its files, and the license files of the',
+    'folder it came from follow it, each under its name.', ''];
+  for (const item of shipped) {
+    lines.push(`${item.name}: ${item.role}`, `  Files: ${item.files.map(file => file.name).join(', ')}`,
+      `  License files: ${item.licenses.join(', ')}`, '');
+    for (const {name, text} of item.texts)
+      lines.push(`--- ${item.name}: ${name} ---`, text.replace(/^(?:[ \t]*\n)+/, '').trimEnd(), '');
+  }
+  return lines.join('\n');
+}
 
 /** The platform an executable was built for, read from its first bytes, or null. */
 export function platformOf(bytes) {
@@ -110,8 +148,9 @@ export function noticesStatus(text) {
 
 /**
  * Assemble the package. `components` maps a name of WINDOWS_COMPONENTS to
- * its folder; a component goes in with all of its required files and every
- * license file of its folder, or the package is refused.
+ * its folder; a component goes in with all of its required files, and the
+ * texts of every license file of its folder go into the notices file, or the
+ * package is refused.
  */
 const RENAME_ATTEMPTS = 10;
 const RENAME_PAUSE_MS = 20;
@@ -164,14 +203,6 @@ export function packageGame({scene, host, out, name, notices = null, components 
     copyFileSync(host, path.join(binDir, executable));
     if (platform !== 'windows') chmodSync(path.join(binDir, executable), 0o755);
     cpSync(scene, path.join(dataDir, 'scene'), {recursive: true, errorOnExist: true, force: false});
-    const licenses = path.join(dataDir, 'licenses');
-    mkdirSync(licenses);
-    let noticesRecord = null;
-    if (notices) {
-      const status = noticesStatus(readFileSync(notices, 'utf8'));
-      copyFileSync(notices, path.join(licenses, NOTICES_NAME));
-      noticesRecord = {file: `licenses/${NOTICES_NAME}`, complete: status === 'complete', status};
-    }
     const shipped = [];
     for (const [component, dir] of Object.entries(components)) {
       if (!dir) continue;
@@ -179,16 +210,29 @@ export function packageGame({scene, host, out, name, notices = null, components 
       const present = readdirSync(dir).filter(file => statSync(path.join(dir, file)).isFile());
       const lacking = required.filter(file => !present.includes(file));
       if (lacking.length) throw Error(`${role} needs ${lacking.join(' and ')} in its folder`);
-      const licenseFiles = present.filter(file => LICENSE_FILE.test(file));
+      const licenseFiles = present.filter(file => LICENSE_FILE.test(file)).sort();
       if (!licenseFiles.length) throw Error(`${role} cannot ship without its license files in its folder`);
-      mkdirSync(path.join(licenses, component));
-      for (const file of licenseFiles) copyFileSync(path.join(dir, file), path.join(licenses, component, file));
       shipped.push({name: component, role,
         files: [...required, ...optional.filter(file => present.includes(file))].map(file => {
           copyFileSync(path.join(dir, file), path.join(binDir, file));
           return {name: file, bytes: statSync(path.join(dir, file)).size, sha256: sha256(path.join(dir, file))};
         }),
-        licenses: licenseFiles.map(file => `licenses/${component}/${file}`)});
+        licenses: licenseFiles,
+        texts: licenseFiles.map(file => ({name: file, text: licenseText(readFileSync(path.join(dir, file)), file)}))});
+    }
+    // One notices file holds the host's notices and the license files of the libraries beside it.
+    const parts = [];
+    let noticesRecord = null;
+    if (notices) {
+      const text = readFileSync(notices, 'utf8');
+      const status = noticesStatus(text);
+      parts.push(text.trimEnd());
+      noticesRecord = {file: NOTICES_FILE, complete: status === 'complete', status};
+    }
+    if (shipped.length) parts.push(componentNotices(shipped).trimEnd());
+    if (parts.length) {
+      mkdirSync(path.join(dataDir, 'licenses'));
+      writeFileSync(path.join(dataDir, NOTICES_FILE), parts.join('\n\n\n') + '\n');
     }
     if (bundle) writeFileSync(path.join(bundle, 'Info.plist'), infoPlist({name, title, bundleId: id, version}));
     const record = {
@@ -196,7 +240,7 @@ export function packageGame({scene, host, out, name, notices = null, components 
       executable: bundle ? `${name}.app/Contents/MacOS/${name}` : executable,
       host: {bytes: statSync(host).size, sha256: sha256(host)},
       scene: sceneDigest(scene),
-      components: shipped,
+      components: shipped.map(({texts, ...item}) => item),
       notices: noticesRecord
     };
     writeFileSync(path.join(stage, 'egret-package.json'), JSON.stringify(record, null, 2) + '\n');

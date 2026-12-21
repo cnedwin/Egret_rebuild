@@ -6,8 +6,9 @@ import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {checkName, infoPlist, moveFolder, noticesStatus, packageGame, platformOf} from './package.mjs';
-import {linkedPackages, MIT_TEXT, offers, renderNotices} from './notices.mjs';
+import {fileURLToPath} from 'node:url';
+import {checkName, infoPlist, licenseText, moveFolder, noticesStatus, packageGame, platformOf} from './package.mjs';
+import {linkedPackages, MIT_TEXT, offers, readV8Notices, renderNotices, V8_NOTICES, v8LibraryReport} from './notices.mjs';
 
 const MAGIC = {
   windows: Buffer.from('MZ\x90\x00', 'latin1'),
@@ -55,6 +56,8 @@ test('a Linux or Windows package puts the host under the game name beside its sc
   assert.equal(record.id, 'com.example.kite');
   assert.equal(record.title, 'Kite 风筝');
   assert.deepEqual(record.notices, {file: 'licenses/egret-desktop-third-party.txt', complete: true, status: 'complete'});
+  assert.equal(readFileSync(path.join(out, 'licenses', 'egret-desktop-third-party.txt'), 'utf8'),
+    'Third-party notices\n\nTarget: x\nStatus: complete\n');
   assert.equal(record.scene.files, 3);
   // Windows keeps no execute bits; the host of a Linux package is executable elsewhere.
   if (process.platform !== 'win32') assert.equal(statSync(path.join(out, 'Kite')).mode & 0o111, 0o111);
@@ -69,6 +72,8 @@ test('a Linux or Windows package puts the host under the game name beside its sc
   assert.equal(windows.executable, 'Kite.exe');
   assert.equal(windows.notices, null);
   assert.ok(existsSync(path.join(exe.dir, 'Kite', 'Kite.exe')));
+  // With nothing to say, a package has no licenses folder.
+  assert.equal(existsSync(path.join(exe.dir, 'Kite', 'licenses')), false);
 });
 
 test('a macOS package is a bundle named by the scene identifier', t => {
@@ -128,6 +133,14 @@ test('a folder a scanner holds on Windows is moved once it is let go, and other 
   assert.equal(attempts, 10);
 });
 
+test('a license file is read as UTF-8 or UTF-16 text, and anything else is refused', () => {
+  assert.equal(licenseText(Buffer.from('\ufeffa\r\nb\rc'), 'x'), 'a\nb\nc');
+  assert.equal(licenseText(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('é\r\n', 'utf16le')]), 'x'), 'é\n');
+  assert.equal(licenseText(Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('é', 'utf16le').swap16()]), 'x'), 'é');
+  assert.throws(() => licenseText(Buffer.from([0xc3, 0x28]), 'bad.txt'), /bad\.txt is neither/);
+  assert.throws(() => licenseText(Buffer.from([0xff, 0xfe, 0x41]), 'odd.txt'), /odd\.txt is neither/);
+});
+
 test('a Windows component ships whole, with the license files of its folder', t => {
   const {dir, scene, host} = fixture(t, {platform: 'windows'});
   const dxc = path.join(dir, 'dxc');
@@ -140,19 +153,33 @@ test('a Windows component ships whole, with the license files of its folder', t 
   // Without a license file the component is refused.
   assert.throws(() => packageGame({scene, host, out: path.join(dir, 'a'), name: 'Kite', components: {dxc}}),
     /license files/);
-  writeFileSync(path.join(dxc, 'LICENSE-MS.txt'), 'ms');
-  writeFileSync(path.join(dxc, 'LICENSE-LLVM.txt'), 'llvm');
-  writeFileSync(path.join(angle, 'LICENSE'), 'bsd');
+  // A UTF-16 file with CRLF line ends, a UTF-8 one with a byte order mark and one that starts indented.
+  writeFileSync(path.join(dxc, 'LICENSE-MS.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('ms\r\nterms\r\n', 'utf16le')]));
+  writeFileSync(path.join(dxc, 'LICENSE-LLVM.txt'), '\ufeffllvm\r\n');
+  writeFileSync(path.join(angle, 'LICENSE'), '\n   bsd\n');
   assert.throws(() => packageGame({scene, host, out: path.join(dir, 'a'), name: 'Kite', components: {dxc, angle}}),
     /libGLESv2\.dll/);
   writeFileSync(path.join(angle, 'libGLESv2.dll'), 'gles');
-  const record = packageGame({scene, host, out: path.join(dir, 'Kite'), name: 'Kite', components: {dxc, angle}});
+  const notices = path.join(dir, 'notices.txt');
+  writeFileSync(notices, 'Third-party notices for the Egret desktop host\n\nTarget: t\nStatus: complete\n');
+  const record = packageGame({scene, host, out: path.join(dir, 'Kite'), name: 'Kite', notices, components: {dxc, angle}});
   assert.deepEqual(record.components.map(item => [item.name, item.files.map(file => file.name), item.licenses]), [
-    ['dxc', ['dxcompiler.dll', 'dxil.dll'], ['licenses/dxc/LICENSE-LLVM.txt', 'licenses/dxc/LICENSE-MS.txt']],
-    ['angle', ['libEGL.dll', 'libGLESv2.dll'], ['licenses/angle/LICENSE']]
+    ['dxc', ['dxcompiler.dll', 'dxil.dll'], ['LICENSE-LLVM.txt', 'LICENSE-MS.txt']],
+    ['angle', ['libEGL.dll', 'libGLESv2.dll'], ['LICENSE']]
   ]);
-  for (const file of ['dxcompiler.dll', 'dxil.dll', 'libEGL.dll', 'libGLESv2.dll', 'licenses/angle/LICENSE'])
+  for (const file of ['dxcompiler.dll', 'dxil.dll', 'libEGL.dll', 'libGLESv2.dll'])
     assert.ok(existsSync(path.join(dir, 'Kite', file)), file);
+  // One file holds the host's notices and the license texts of the components, each under its name.
+  assert.deepEqual(readdirSync(path.join(dir, 'Kite', 'licenses')), ['egret-desktop-third-party.txt']);
+  const text = readFileSync(path.join(dir, 'Kite', 'licenses', 'egret-desktop-third-party.txt'), 'utf8');
+  assert.ok(text.startsWith('Third-party notices for the Egret desktop host\n\nTarget: t\nStatus: complete\n\n\n' +
+    'Libraries shipped beside the host\n'));
+  assert.match(text, /^dxc: The DirectX Shader Compiler for Direct3D 12\n {2}Files: dxcompiler\.dll, dxil\.dll\n {2}License files: LICENSE-LLVM\.txt, LICENSE-MS\.txt$/m);
+  assert.match(text, /^--- dxc: LICENSE-LLVM\.txt ---\nllvm\n$/m);
+  assert.match(text, /^--- dxc: LICENSE-MS\.txt ---\nms\nterms\n$/m);
+  assert.match(text, /^--- angle: LICENSE ---\n {3}bsd\n$/m);
+  assert.ok(!text.includes('\r') && !text.includes('\ufeff') && text.endsWith('bsd\n'));
+  assert.equal(record.notices.status, 'complete');
   const linux = fixture(t);
   assert.throws(() => packageGame({scene: linux.scene, host: linux.host, out: path.join(linux.dir, 'a'), name: 'Kite',
     components: {dxc}}), /Only a Windows package/);
@@ -177,13 +204,57 @@ test('notices list each text once and say what is missing', () => {
   assert.match(partial.text, /gamma 1\.0\.0\n {2}License: Apache-2\.0\/MIT\n {2}The package publishes no license file\. It is used under Apache-2\.0: text \d+/);
   assert.match(partial.text, /Copyright \(c\) Ann <ann@example\.invalid>/);
   assert.ok(partial.text.includes(MIT_TEXT));
-  const v8 = [pkg('v8', 'MIT', {authors: ['the Deno authors']})];
+  const v8 = [pkg('v8', 'MIT', {version: '158.1.0', authors: ['the Deno authors']})];
   const without = renderNotices({target: 't', packages: v8, filesOf, apacheText: 'A'});
-  assert.deepEqual(without.missing, ["the license texts of the projects in V8's static library"]);
-  const withTexts = renderNotices({target: 't', packages: v8, filesOf, apacheText: 'A', v8Notices: 'V8 BSD text'});
+  assert.deepEqual(without.missing, ['the license texts of the projects in the static library of v8 158.1.0']);
+  const kept = {crate: '158.1.0', v8: '15.8.62.23', text: 'Upstream: https://example.invalid/LICENSE\n\nV8 BSD text\n\n'};
+  const withTexts = renderNotices({target: 't', packages: v8, filesOf, apacheText: 'A', v8Notices: kept});
   assert.equal(withTexts.complete, true);
   assert.equal(noticesStatus(withTexts.text), 'complete');
-  assert.match(withTexts.text, /- ICU: Unicode-3\.0/);
+  assert.match(withTexts.text, /holds V8 15\.8\.62\.23 and code from these projects/);
+  assert.match(withTexts.text, /- ICU 78: Unicode-3\.0/);
+  // The crate's own LICENSE is a record of the kept texts, which are printed once.
+  assert.match(withTexts.text,
+    /Its LICENSE is the rusty_v8 record of text (\d+)\n[\s\S]*Their license texts, each as it came after the address it was copied from: text \1\n/);
+  assert.equal(withTexts.texts, 1);
+  // The kept texts serve only the version of the crate they were kept for.
+  const other = renderNotices({target: 't', packages: [pkg('v8', 'MIT', {version: '159.0.0'})], filesOf, v8Notices: kept});
+  assert.deepEqual(other.missing, ['the license texts of the projects in the static library of v8 159.0.0']);
+  assert.match(other.text, /keeps the license texts of the static library of v8 158\.1\.0, not of 159\.0\.0\./);
+  // A text keeps its lines, the indent of its first one too; blank lines around it go.
+  const indented = renderNotices({target: 't', packages: [pkg('alpha', 'MIT')],
+    filesOf: () => [{name: 'LICENSE', text: '\r\n\n      Apache License\r\n  Version 2.0\n\n'}]});
+  assert.match(indented.text, /--- text 1 ---\n {6}Apache License\n {2}Version 2\.0\n$/);
+});
+
+test('the kept V8 texts are of the v8 crate the host locks, each record after the pinned address it came from', () => {
+  const kept = readV8Notices(fileURLToPath(new URL('../../', import.meta.url)));
+  assert.ok(kept, `${V8_NOTICES.file} is missing`);
+  const lock = readFileSync(new URL('./host/Cargo.lock', import.meta.url), 'utf8');
+  assert.match(lock, new RegExp(`\\[\\[package\\]\\]\\nname = "v8"\\nversion = "${V8_NOTICES.crate.replaceAll('.', '\\.')}"\\n`));
+  const records = kept.text.split(/^Upstream: /m);
+  assert.equal(records.shift(), '');
+  assert.equal(records.length, 23);
+  for (const record of records) assert.match(record, /^https:\/\/\S+\/[0-9a-f]{40}\/\S+\n\n[\s\S]*\S[\s\S]*\n\n$/);
+});
+
+test("a V8 static library is read for the projects its symbols name, and one the notices leave out is found", () => {
+  const symbols = ['v8::internal::Heap::CollectGarbage()', 'icu_78::UnicodeString::length() const',
+    '?length@UnicodeString@icu_78@@QEBAHXZ', 'absl::Mutex::Lock()', 'std::__Cr::basic_string<char>::size() const',
+    'std::__Cr::__partition_with_equals_on_left<>()', '___cxa_throw', '__cxa_throw', '__Unwind_Resume',
+    'jkj::dragonbox::cache_holder<>::cache', 'v8::internal::JSRawJson::Create()', 'FLAGDEFAULT_vtune_prof_annotate_wasm'];
+  const report = v8LibraryReport(symbols);
+  assert.equal(report.symbols, symbols.length);
+  assert.equal(report.listed['ICU 78'], 2);
+  assert.equal(report.listed.Abseil, 1);
+  assert.equal(report.listed['libc++'], 2);
+  assert.equal(report.listed['libc++abi'], 2);
+  assert.equal(report.listed.libunwind, 1);
+  assert.equal(report.listed.Dragonbox, 1);
+  // Names that only look like those of an unlisted project are not counted as its own.
+  assert.deepEqual(report.extra, []);
+  const holding = v8LibraryReport([...symbols, 'partition_alloc::PartitionRoot::Alloc()', '?Init@re2@@YAXXZ', 'Cr_z_deflate']);
+  assert.deepEqual(holding.extra, ['PartitionAlloc', 'zlib', 're2']);
 });
 
 test('a license choice is read from the expression, never from a combined one', () => {

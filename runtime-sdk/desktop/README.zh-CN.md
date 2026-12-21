@@ -106,9 +106,10 @@ node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target �
 
 - 宿主以游戏的文件名放入：Windows 上是 `Kite.exe`，Linux 上是 `Kite`，旁边都是 `scene/`。macOS 上是 `Kite.app` 应用包，它的 `Info.plist` 写有标识、名称和版本，场景在 `Contents/Resources/scene`。平台从可执行文件的开头字节读出；包里放的是哪个系统的宿主，打出的就是哪个系统的包。
 - 标识决定存档目录（`%APPDATA%\Egret\<标识>\saves`、`~/Library/Application Support/Egret/<标识>/saves` 或 `$XDG_DATA_HOME/Egret/<标识>/saves`），两个游戏不会共用存档；名称用作窗口标题和启动失败对话框的标题。准备场景时没有给出这两项，就退回到场景目录名和 `Egret`。
-- `--dxc-dir` 和 `--angle-dir` 把 DXC（`dxcompiler.dll`，有 `dxil.dll` 时一并带上）和 ANGLE（`libEGL.dll` 与 `libGLESv2.dll`）放进 Windows 包，每个组件来自自己的目录，目录里要有它的许可文件。没有许可文件的组件会被拒绝，也只有 Windows 包接受组件。
-- `notices.mjs` 从 `cargo metadata` 读出宿主为某个目标（`--target`，默认本机）链接的每个包，列出它的许可证表达式和许可文件，几个包共用的文本只印一次。没带许可文件的包，若可选 Apache-2.0，附上本仓库的 Apache-2.0 文本；若可选 MIT，附上 MIT 文本并写明其作者。v8 包没有带 V8 及其静态库各组成项目（如 ICU、Abseil、libc++）的许可文本，可用 `--v8-notices <文件>` 补上；在补上之前，声明以 `Status: incomplete` 开头，并写明缺了什么。
-- `egret-package.json` 记录平台、标识、名称、版本，宿主和每个组件的大小与 SHA-256，场景文件的摘要，以及许可声明的状态。
+- `--dxc-dir` 和 `--angle-dir` 把 DXC（`dxcompiler.dll`，有 `dxil.dll` 时一并带上）和 ANGLE（`libEGL.dll` 与 `libGLESv2.dll`）放进 Windows 包，每个组件来自自己的目录，目录里要有它的许可文件。这些文件的文本以组件名为标题写进包的许可声明。没有许可文件的组件会被拒绝，也只有 Windows 包接受组件。
+- `notices.mjs` 从 `cargo metadata` 读出宿主为某个目标（`--target`，默认本机）链接的每个包，列出它的许可证表达式和许可文件，几个包共用的文本只印一次。没带许可文件的包，若可选 Apache-2.0，附上本仓库的 Apache-2.0 文本；若可选 MIT，附上 MIT 文本并写明其作者。v8 包没有带它自己、V8 以及静态库里各组成项目（如 ICU、Abseil、libc++）的许可文本。仓库把这些文本保存在 [`third-party/rusty-v8-158.1.0.NOTICES`](../../third-party/rusty-v8-158.1.0.NOTICES)：共 23 段，每段照原样抄录，前面写着它的来源地址，每个地址都锁定在 rusty_v8 158.1.0 构建所用的提交上。这些文本只适用于这个版本的 v8 包；换了版本或缺少这个文件，声明会以 `Status: incomplete` 开头，并写明缺了什么。`--check-v8-library <压缩包>` 用 `llvm-nm` 或 `nm` 读取 V8 静态库的符号，库里若有许可声明没有列出的项目就报错；CI 检查 Windows 和 Linux 的静态库，macOS 的已在开发用 Mac 上检查过。见[记录](../../verification/devices/desktop-host-v8-notices-20261221.json)。
+- 包里所有的许可声明都在一个文件 `licenses/egret-desktop-third-party.txt` 中：先是宿主的许可声明，然后是每个 Windows 组件及其许可文件的文本。文本保持原来的各行，只统一换行符、去掉字节顺序标记；UTF-16 编码的许可文件按 UTF-16 读取。
+- `egret-package.json` 记录平台、标识、名称、版本，宿主和每个组件的大小与 SHA-256 以及组件许可文件的名称，场景文件的摘要，以及许可声明的状态。
 
 Wing 在桌面工作台的发布弹窗（PC 版，本机构建）和命令行里生成同样的包：
 
@@ -390,7 +391,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [rustls/tokio-rustls](https://github.com/rustls/tokio-rustls) |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | [rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) |
 
-传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）及其链接的代码。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明：`notices.mjs` 汇总它们，`package.mjs` 把它们放进包里，目前还缺 V8 静态库的许可文本，见[打包给玩家](#打包给玩家)。
+传递依赖声明的许可证：`MIT OR Apache-2.0` 183 个、`MIT` 75 个、`Apache-2.0 OR MIT` 20 个、`Unicode-3.0` 20 个、`MIT/Apache-2.0` 17 个、`Zlib OR Apache-2.0 OR MIT` 14 个、`Apache-2.0` 12 个、`Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` 7 个、`BSD-3-Clause` 5 个、`ISC` 5 个、`MIT OR Apache-2.0 OR Zlib` 5 个、`Apache-2.0/MIT` 4 个、`Unlicense OR MIT` 3 个、`Zlib` 3 个，另有 15 种表达式各不超过 2 个。每一种都提供宽松许可的选项；其中三种另可选 GPL-2.0-only 或 LGPL-2.1-or-later。V8 静态库还带入 V8（BSD-3-Clause）以及另外 17 个项目的代码，其中有 ICU、Abseil 和 libc++。声音另外带入 lewton 读取 Ogg 页所用的 `ogg`（BSD-3-Clause）；在 Linux 上，cpal 经 `alsa-sys` 链接系统的 ALSA 库，所以在 Linux 上构建需要 `libasound2-dev`。TLS 带入 `ring`（`Apache-2.0 AND ISC`，它的三个许可文件分别涵盖自身代码和取自 BoringSSL 的代码）、`rustls-webpki` 和 `untrusted`（ISC）以及 `subtle`（BSD-3-Clause）；只在安卓上，平台校验器才会用到 `webpki-root-certs`，即以 CDLA-Permissive-2.0 许可的 Mozilla 根证书列表。分发游戏时必须附上对应的许可声明：`notices.mjs` 汇总它们，连同 V8 静态库的许可文本，`package.mjs` 把它们放进包里，见[打包给玩家](#打包给玩家)。
 
 ## 尚未完成
 
@@ -402,5 +403,5 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- V8 静态库的许可文本、可执行文件和窗口的图标、代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- 可执行文件和窗口的图标、代码签名与公证、在一个系统上为另一个系统打包、Steam depot 脚本，以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
 - `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。

@@ -56,7 +56,7 @@ egret-wing mobile doctor pc --format folder
 egret-wing mobile build pc "./game" --format folder --out "./pc-42"
 ```
 
-可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径即可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名，许可声明还缺 V8 静态库的许可文本。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
+可执行文件取上架信息里的英文名，存档放在以应用标识命名的目录里，窗口标题显示游戏名称。Wing 用 Rust 从 `runtime-sdk/desktop/host` 构建宿主，第一次构建要下载依赖包和 V8 静态库，需要几分钟。把 `EGRET_DESKTOP_HOST` 设为已构建宿主的绝对路径即可跳过。在 Windows 上，`EGRET_DESKTOP_DXC_DIR` 和 `EGRET_DESKTOP_ANGLE_DIR` 从附有许可文件的目录加入 DXC 和 ANGLE。包没有签名。所有第三方许可声明，包括 V8 静态库以及 DXC、ANGLE 的许可文本，都在同一个文件 `licenses/egret-desktop-third-party.txt` 里。和原生手机目标一样，使用 EGS 联机服务的工程会被拒绝。包的结构和检查见 `runtime-sdk/desktop/README.zh-CN.md`。
 
 ## 从开发工具调用 Wing
 

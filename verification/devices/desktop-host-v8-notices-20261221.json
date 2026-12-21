@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-21",
+  "sourceBaseline": "913eba7a763b87df895c9bafaf2b2ecf42dc3d5c",
+  "scope": "The license texts of the V8 static library that the desktop host links through the v8 crate 158.1.0, kept in the repository as one bundle, and the single notices file of a player package, as changed by the commit that adds this record, checked on the development Mac. An engineering inventory of what the library holds and which texts it needs; not a legal review.",
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "os": "macOS 27.2",
+    "arch": "arm64",
+    "node": "26.7.0"
+  },
+  "crate": {
+    "name": "v8",
+    "version": "158.1.0",
+    "repository": "https://github.com/denoland/rusty_v8",
+    "commit": "f7258fb721d8c52a96ea366a94f67c17c846fbfe",
+    "v8": "15.8.62.23",
+    "v8Source": "https://github.com/denoland/v8 at 297f7771e10071f09a77a53b3d1955957e4ceca5",
+    "how": "The rusty_v8 commit is the one the crate records in .cargo_vcs_info.json. The V8 commit and the commit of every other project are the submodule pins of that rusty_v8 commit. Seven of those commits are hosted only on chromium.googlesource.com, so those texts were taken from there."
+  },
+  "bundle": {
+    "path": "third-party/rusty-v8-158.1.0.NOTICES",
+    "bytes": 167615,
+    "sha256": "b8d9e34753ca236be0998495439ee93dee3f8d5a11a89751a02254187095ab02",
+    "records": 23,
+    "format": "Each record is \"Upstream: <address>\", a blank line and the bytes of the file at that address, followed by two LF bytes, as in third-party/v8-15.8.62.52.NOTICES. A GitHub address is the raw file at the pinned commit; a chromium.googlesource.com address is the file page at the pinned commit. Every text is UTF-8 with LF line ends and no byte order mark.",
+    "textsWithoutFinalNewline": [
+      "https://raw.githubusercontent.com/google/highway/2607d3b5b0113992fe84d3848859eae13b3b52c1/LICENSE",
+      "https://raw.githubusercontent.com/fastfloat/fast_float/42f254836ee416ffcf2f4e6576260003ac33d48c/LICENSE-BOOST"
+    ],
+    "texts": [
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/LICENSE",
+        "bytes": 3093,
+        "sha256": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509",
+        "license": "BSD-3-Clause; names the code from other projects that V8 holds"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/LICENSE.v8",
+        "bytes": 1527,
+        "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+        "license": "BSD-3-Clause, the earlier V8 copyright"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/LICENSE.fdlibm",
+        "bytes": 250,
+        "sha256": "e7115e18444dae09d17f361ddc365fb1d342640fe500796209c63f7c80dfae10",
+        "license": "the fdlibm notice of Sun Microsystems, for the math functions of src/base/ieee754"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/LICENSE.strongtalk",
+        "bytes": 1482,
+        "sha256": "6a585a9f466654abc8fc0829d56b1bc987e3a073d31faa03bba37d33640a23cd",
+        "license": "BSD-3-Clause of Sun Microsystems, for the assembler code that came from Strongtalk"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/inspector_protocol/LICENSE",
+        "bytes": 1537,
+        "sha256": "450ebb9e9e50c2809d9ca581931fc8946d8d5aa0c8c35aae9ac471342fe4a88e",
+        "license": "BSD-3-Clause, inspector_protocol (crdtp)"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/rapidhash-v8/LICENSE",
+        "bytes": 1705,
+        "sha256": "db672df7faf793fbe28b8074fdd10822363e1525816b45c9627754885de842b0",
+        "license": "BSD-2-Clause, rapidhash"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/siphash/LICENSE",
+        "bytes": 6555,
+        "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673",
+        "license": "CC0-1.0, HalfSipHash"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/utf8-decoder/LICENSE",
+        "bytes": 1087,
+        "sha256": "3f712e5fbdfdbd5ee7d9b8c8152580220df55de47f4eba2f26c95c4de19ad096",
+        "license": "MIT, the UTF-8 decoder of Bjoern Hoehrmann"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/v8/builtins/LICENSE",
+        "bytes": 12763,
+        "sha256": "b9a6d9320b8f2693e8d41e496ce56caadacaddcca9be2a64a61749278f425cf2",
+        "license": "PSF-2.0 with the history of CPython, for TimSort in Array.prototype.sort"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/v8/codegen/LICENSE",
+        "bytes": 1157,
+        "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+        "license": "MIT, the FP16 text, for fp16-inl.h"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/v8/297f7771e10071f09a77a53b3d1955957e4ceca5/third_party/valgrind/LICENSE",
+        "bytes": 2439,
+        "sha256": "ebf25b8ce59c9e8883acd1ca75b6fc121937ca034f666c4077d2be739d2e1622",
+        "license": "the BSD-style license of valgrind.h"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/denoland/rusty_v8/f7258fb721d8c52a96ea366a94f67c17c846fbfe/LICENSE",
+        "bytes": 1078,
+        "sha256": "1c6356fb751d45f0c53093ebf8a7f5e580e802f51999178e19d60f3ec39e147d",
+        "license": "MIT, the rusty_v8 binding"
+      },
+      {
+        "url": "https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/LICENSE",
+        "bytes": 27718,
+        "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af",
+        "license": "Unicode-3.0 and the other notices ICU collects"
+      },
+      {
+        "url": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+/9a0a43cbad88a77703bd73093011a62bbe0a6740/LICENSE",
+        "bytes": 11361,
+        "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
+        "license": "Apache-2.0, Abseil"
+      },
+      {
+        "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx/+/9ba7713d3a0f1e179904c984bb626748b15e57d6/LICENSE.TXT",
+        "bytes": 16703,
+        "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+        "license": "Apache-2.0 WITH LLVM-exception with the legacy UIUC and MIT terms, libc++"
+      },
+      {
+        "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi/+/440f88852530ac197479edb1463dda1916692cce/LICENSE.TXT",
+        "bytes": 16706,
+        "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+        "license": "Apache-2.0 WITH LLVM-exception with the legacy UIUC and MIT terms, libc++abi"
+      },
+      {
+        "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libunwind/+/9e44ea2ff4f53a60c2a3d2b6f511d7bab9ab12f0/LICENSE.TXT",
+        "bytes": 16706,
+        "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+        "license": "Apache-2.0 WITH LLVM-exception with the legacy UIUC and MIT terms, libunwind"
+      },
+      {
+        "url": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libc/+/631cc29c6dde5bafcf4b22674af6ecad67147977/LICENSE.TXT",
+        "bytes": 15140,
+        "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+        "license": "Apache-2.0 WITH LLVM-exception with the legacy UIUC terms, LLVM libc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/google/highway/2607d3b5b0113992fe84d3848859eae13b3b52c1/LICENSE",
+        "bytes": 20785,
+        "sha256": "e340270d4f64384569a91d546acb5b094d69ce47f0c015db77abb74dc6f815af",
+        "license": "Apache-2.0 OR BSD-3-Clause, with CC0-1.0 for one file, Highway"
+      },
+      {
+        "url": "https://chromium.googlesource.com/chromium/src/third_party/simdutf/+/f7356eed293f8208c40b3c1b344a50bd70971983/LICENSE",
+        "bytes": 1059,
+        "sha256": "fc8dbc04e03ad4efc08a647ffe7f995b811a95bc04c0e85a56d5277c6593fa5f",
+        "license": "MIT, simdutf as Chromium carries it"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/fastfloat/fast_float/42f254836ee416ffcf2f4e6576260003ac33d48c/LICENSE-BOOST",
+        "bytes": 1337,
+        "sha256": "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b",
+        "license": "BSL-1.0, chosen from Apache-2.0 OR BSL-1.0 OR MIT, fast_float"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/jk-jeon/dragonbox/beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44/LICENSE-Boost",
+        "bytes": 1338,
+        "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "license": "BSL-1.0, chosen from Apache-2.0 WITH LLVM-exception OR BSL-1.0, Dragonbox"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/Maratyszcza/FP16/782eea126dc5c755827be751a099eb01826175cf/LICENSE",
+        "bytes": 1157,
+        "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+        "license": "MIT, FP16"
+      }
+    ]
+  },
+  "crossChecks": [
+    "The Abseil record equals, byte for byte, the record of third-party/v8-15.8.62.52.NOTICES, which was copied from the same address.",
+    "The simdutf record equals, byte for byte, the record of third-party/v8-15.8.62.52.NOTICES, which was copied from the same address.",
+    "The ICU record equals third-party/icu-19dfb44.LICENSE byte for byte (SHA-256 e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af).",
+    "V8 third_party/v8/codegen/LICENSE and the FP16 LICENSE are the same text; the bundle keeps both records, each after its own address.",
+    "The libc++abi and libunwind texts differ from the libc++ one only in the line that names the library. The LLVM libc text keeps the legacy UIUC terms under its own copyright line and has neither the paragraph on dual licensing nor the MIT terms. Each is kept as it came."
+  ],
+  "library": {
+    "file": "the static library the v8 crate build placed at gn_out/obj/librusty_v8.a for aarch64-apple-darwin",
+    "bytes": 158309696,
+    "sha256": "70498bf00752fde03bf91c3f310770bd2aca108bf950ec13071b88a244430934",
+    "command": "node runtime-sdk/desktop/notices.mjs --check-v8-library <library>",
+    "tool": "nm of the Apple LLVM 21.0.0 command line tools, compatible with GNU nm",
+    "definedSymbols": 212077,
+    "listed": {
+      "TimSort of Array.prototype.sort, ported from CPython": 1,
+      "inspector_protocol": 883,
+      "rapidhash": 1,
+      "HalfSipHash": 1,
+      "UTF-8 decoder of Bjoern Hoehrmann": 13,
+      "ICU 78": 13601,
+      "Abseil": 5021,
+      "libc++": 20594,
+      "libc++abi": 156,
+      "libunwind": 0,
+      "LLVM libc": 133,
+      "Highway": 73,
+      "simdutf": 401,
+      "fast_float": 26,
+      "Dragonbox": 2
+    },
+    "unlisted": {
+      "PartitionAlloc": 0,
+      "zlib": 0,
+      "re2": 0,
+      "jsoncpp": 0,
+      "fadec": 0,
+      "disarm": 0,
+      "the Wasm C API": 0,
+      "VTune": 0,
+      "googletest": 0
+    },
+    "extra": [],
+    "result": "pass",
+    "fromSources": [
+      "V8 itself, with fdlibm in src/base/ieee754 and the Strongtalk assembler code, is the bulk of the library; the check counts no symbol for it.",
+      "TimSort: third_party/v8/builtins/array-sort.tq is in the Torque sources of BUILD.gn; the snapshot generator makes Array.prototype.sort from it, and the library holds that builtin as Builtins_ArrayPrototypeSort.",
+      "FP16: fp16.h is included by V8 sources such as src/base/float16.h, src/objects/elements.cc and src/codegen/external-reference.cc. Its functions are inline and leave no name of their own.",
+      "fp16-inl.h of V8 third_party/v8/codegen is included only by src/codegen/code-stub-assembler.cc, which generates builtins when the snapshot is made; the library holds no CodeStubAssembler symbol, but holds the generated builtins.",
+      "valgrind.h is included only by src/codegen/x64/cpu-x64.cc and src/codegen/ia32/cpu-ia32.cc, so not by this arm64 library; the Windows and Linux libraries are x64.",
+      "PartitionAlloc is a submodule of rusty_v8 but has no symbol in the library. The earlier list named it; it is now left out, and the check refuses a library that holds it."
+    ]
+  },
+  "notices": {
+    "aarch64-apple-darwin": {
+      "packages": 244,
+      "texts": 176,
+      "bytes": 786572,
+      "sha256": "6d316045c987804894f163658b446ec37d40f5659e0dad4ee0a272c6b2ab152e",
+      "status": "complete"
+    },
+    "x86_64-pc-windows-msvc": {
+      "packages": 221,
+      "texts": 170,
+      "bytes": 796730,
+      "sha256": "d455a129e32dced78cad2546a7a68617da0c5db8644b07bbf9a964c038ae8bf8",
+      "status": "complete"
+    }
+  },
+  "noticesBefore": "In the record of the macOS package round, both targets were incomplete, missing the texts of V8's static library, with 174 and 168 texts.",
+  "package": "A Windows package with DXC and ANGLE now has one licenses file, licenses/egret-desktop-third-party.txt: the host's notices, then each component with its files and the texts of its license files. egret-package.json lists the names of each component's license files. A license file in UTF-16 with a byte order mark is read as such; line ends become LF.",
+  "tests": {
+    "runtime-sdk/desktop/package.test.mjs and gamepads.test.mjs": "15 tests, 15 passed, 0 failed",
+    "Wing/tests/pc-build.test.mjs": "4 tests, 4 passed, 0 failed, with EGRET_RSDK_ESBUILD naming esbuild 0.28.2 and an empty Wing home that was removed afterwards"
+  },
+  "unverified": [
+    "The Windows and Linux static libraries were not read here; the Desktop Runtime SDK workflow reads both with --check-v8-library before it builds the host.",
+    "Notices for x86_64-unknown-linux-gnu were not made here: cargo metadata --offline lacks the Linux-only crates in the local cache. The workflow makes them in its Linux job.",
+    "A package with DXC or ANGLE was made only from synthetic folders in the tests; the license files of a real DXC release and of an ANGLE build were not read here.",
+    "No legal review was made of the inventory or of the texts."
+  ],
+  "notes": [
+    "The user approved downloading these license texts. They went into a new empty folder outside the repository and were copied into the bundle unchanged; nothing else was downloaded.",
+    "Prepared with AI assistance and checked against the downloaded bytes, the crate sources and the library symbols named above."
+  ]
+}

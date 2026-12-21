@@ -66,6 +66,12 @@ jobs:
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"
           node -e "const [file, want] = process.argv.slice(1); const got = require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(file)).digest('hex'); if (got !== want) { console.error('V8 archive digest ' + got); process.exit(1); }" "$RUNNER_TEMP/${{ matrix.v8 }}" "${{ matrix.v8sha256 }}"
           echo "RUSTY_V8_ARCHIVE=$RUNNER_TEMP/${{ matrix.v8 }}" >> "$GITHUB_ENV"
+      - name: Check that the notices name every project the V8 static library holds
+        # Reads the library's symbols with llvm-nm, or nm, and refuses a
+        # project whose license texts the kept notices of the crate leave out.
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          node runtime-sdk/desktop/notices.mjs --check-v8-library "$RUSTY_V8_ARCHIVE"
       - name: Build the desktop host
         # From the host directory, so that Cargo reads its .cargo/config.toml.
         working-directory: runtime-sdk/desktop/host
