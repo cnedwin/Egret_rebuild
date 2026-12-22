@@ -126,6 +126,7 @@ async function polish(t, turns, { dir = folder(t), critic = reviewer(), rounds =
   const before = filesOf(dir);
   const asked = [];
   const said = [];
+  let aside = '';
   const heroes = await polishHeroes({
     dir,
     slots: [HERO],
@@ -134,11 +135,12 @@ async function polish(t, turns, { dir = folder(t), critic = reviewer(), rounds =
     review: critic.review,
     build: async (prompt, options) => {
       const turn = turns[asked.length];
-      asked.push({ prompt, ...options });
+      asked.push({ prompt: `${aside}\n\n${prompt}`, ...options });
       if (typeof turn === 'function') return turn(dir) ?? { ok: true, text: '改好了' };
       reshape(dir, turn);
       return { ok: true, text: '改好了' };
     },
+    tell: text => (aside = text),
     report: (phase, detail) => said.push(detail),
     until: Date.now() + 60_000,
     changed: () => true,
@@ -256,7 +258,7 @@ test('a worse version goes, with all it changed, and the next round knows why', 
   assert.match(done.asked[1].prompt, /1\. The hand is a ball\./);
   assert.match(
     done.asked[1].prompt,
-    /was not kept: someone shown both.*"its hand has fingers"\. The files are as they/
+    /was not kept: someone shown both.*"its hand has fingers"\. Its files are as they/
   );
 });
 
@@ -476,6 +478,10 @@ test('AI Center says how many rounds, before each of them, and none begins once 
   );
   const off = await polish(t, [], { rounds: () => 0 });
   assert.deepEqual([off.heroes, off.said, off.critic.asked.length], [null, '', 0]);
+  // Turned off before a model had its first round, there is nothing to tell of it.
+  let asked = 0;
+  const early = await polish(t, [], { rounds: () => (asked++ < 2 ? 2 : 0) });
+  assert.deepEqual([early.heroes, early.critic.asked.length], [null, 0]);
   let allowed = 2;
   const cut = () => {
     allowed = 0;
@@ -648,8 +654,8 @@ async function studio(t, { dir = folder(t), seen, rounds = 0, edits, look = look
     dir,
     task: 'task',
     kind: 'claude',
-    run: async (prompt, { phase, images }) => {
-      steps.push({ step: prompt.split(/[\s:]/)[0], phase, prompt, images });
+    run: async (prompt, { phase, images, label }) => {
+      steps.push({ step: prompt.split(/[\s:]/)[0], phase, prompt, images, label });
       if (steps.length === 1) (edits ?? (() => fs.appendFileSync(path.join(dir, 'src/main.ts'), '// made\n')))(dir);
       if (prompt.startsWith('MODEL')) reshape(dir, 'quality 2, triangles 9000');
       return { ok: true, text: 'DONE', session: 's' };
@@ -689,6 +695,40 @@ test('the studio improves the heroes after the game is built and before it is ch
   // A game Wing has no bench for, or no reviewer, has none.
   for (const without of [{ heroBench: null }, { review: null }])
     assert.equal((await studio(t, without)).outcome.heroes, undefined);
+});
+
+test('the last round of a hero is told to its builder as well, with the request that comes next', async t => {
+  const steps = [];
+  const run = async (prompt, { label }) => {
+    steps.push({ prompt, label });
+    const dir = fs.readFileSync(path.join(game, 'src/models.ts'), 'utf8');
+    if (steps.length === 1) fs.appendFileSync(path.join(game, 'src/main.ts'), '// made\n');
+    else if (prompt.startsWith('MODEL')) reshape(game, 'quality 0, triangles 9000');
+    else write(game, { 'src/more.ts': dir });
+    return { ok: true, text: 'DONE', session: 's' };
+  };
+  const game = folder(t);
+  let checks = 0;
+  const checkEngine = async () => ({ problems: checks++ ? [] : ['x'], checked: true, prompt: 'PROBLEMS' });
+  await studio(t, { dir: game, run, checkEngine });
+  assert.deepEqual(
+    steps.map(({ prompt }) => prompt.split(/[\s:]/)[0]),
+    ['task', 'MODEL', 'Your', 'Wing']
+  );
+  assert.match(
+    steps[2].prompt,
+    /^Your last change to the model of `hero` was not kept: someone shown both.*\n\nPROBLEMS$/
+  );
+  // The creator reads what this turn is for as long as it runs, which may be an hour.
+  assert.equal(steps[1].label, '🛠️ 评审列出 1 处毛病，正在请 AI 改「hero」的模型（第 1 轮）…');
+});
+
+test('each kind of agent is told its own way to look at the model', async t => {
+  const way = async agent =>
+    /preview bench, (.*), and go on/.exec((await polish(t, [''], { agent })).asked[0].prompt)[1];
+  assert.equal(await way('codex'), '`node .wing/studio/look.mjs src/models.ts --name heroModel`');
+  assert.equal(await way('claude'), 'your tool `look_at_model` with `{"model":"src/models.ts","name":"heroModel"}`');
+  assert.equal(await way('model'), '`{"action":"look","model":"src/models.ts","name":"heroModel"}`');
 });
 
 test('an edit improves the heroes it built with a milestone, and leaves the others', async t => {

@@ -26,7 +26,7 @@ import { transform } from 'sucrase';
 import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
 import { firstShotBrief } from './game-design.mjs';
 import { jsonAnswer } from './game-review.mjs';
-import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
+import { ADVICE, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 import { LOOK_TOOL } from './model-look-mcp.mjs';
 import { slotCalls, slotReached, slotStageUrl } from './play-preview.mjs';
@@ -362,6 +362,13 @@ Answer ONLY with a JSON code block; "better" is "A", "B", or "same" when neither
 { "better": "A", "why": "one sentence on what decides it" }
 \`\`\``;
 
+/** How each agent looks at a model while it works on it, as in the art section of its task (`game-studio.mjs`). */
+const LOOK = {
+  codex: ({ model, name }) => `\`node ${LOOK_SCRIPT} ${model} --name ${name}\``,
+  claude: ({ model, name }) => `your tool \`${LOOK_TOOL}\` with \`${JSON.stringify({ model, name })}\``,
+  model: ({ model, name }) => `\`${JSON.stringify({ action: 'look', model, name })}\``
+};
+
 const buildPrompt = ({
   dir,
   slot,
@@ -370,7 +377,7 @@ const buildPrompt = ({
   best,
   files,
   budget,
-  since
+  agent
 }) => `MODEL: improve one model of the game, the one the slot \`${slot.id}\` shows.
 
 ${theModel(slot)}
@@ -379,8 +386,8 @@ ${theModel(slot)}
 ${defects.map((text, index) => `${index + 1}. ${text}`).join('\n')}
 
 The pictures they saw: ${[best.lit, best.clay].map(file => `\`${path.relative(dir, file).split(path.sep).join('/')}\``).join(' and ')}, from ${SIDES}.
-${since ? `\n${since}\n` : ''}
-Repair each of these in the shape and the materials of the model. Look at it while you work with Wing's preview bench (the tool \`${LOOK_TOOL}\`, or \`node ${LOOK_SCRIPT} ${made.model} --name ${made.name}\`), and go on until the pictures show each of them gone.
+
+Repair each of these in the shape and the materials of the model. Look at it while you work with Wing's preview bench, ${(LOOK[agent] ?? LOOK.codex)(made)}, and go on until the pictures show each of them gone.
 
 - Change only this model: ${[...files].map(file => `\`${file}\``).join(', ')}, and new modules that only it imports. Wing puts every other change back. Leave other models in the same module as they are.
 - Keep what the game uses of it: the names the module exports, the names of its parts and clips, its size, where it stands and the way it faces.
@@ -472,14 +479,14 @@ async function photograph(look, { model, name }, file) {
 }
 
 /** One hero's rounds, put on `told` for the creator; null for a model this build did not change (`changed`). */
-async function polishHero({ dir, slot, told, style, bench, review, build, report, until, changed }) {
+async function polishHero({ dir, slot, told, style, bench, agent, review, build, tell, report, until, changed }) {
   const { label } = told;
   const say = text => report('milestone', text);
   const end = why => {
     say(`🧍 「${label}」的模型：${why}`);
     return { ...told, end: why };
   };
-  const budget = slotBudgets([slot])[slot.id] ?? MODEL_ROLE_BUDGETS.hero;
+  const budget = slotBudgets([slot])[slot.id];
   const folder = path.join(dir, FOLDER);
   fs.mkdirSync(folder, { recursive: true });
   const pictured = (version, made) =>
@@ -501,8 +508,9 @@ async function polishHero({ dir, slot, told, style, bench, review, build, report
   };
   if (!(await find())) return end('没有找到能单独拍照的模型代码，没有打磨');
 
+  const lost = why =>
+    `Your last change to the model of \`${slot.id}\` was not kept: ${why}. Its files are as they were before.`;
   let defects = [];
-  let since = '';
   for (let round = 1; round <= bench.rounds(); round++) {
     while (!defects.length) {
       if (Date.now() > until) return end('打磨的时间用完了');
@@ -524,18 +532,19 @@ async function polishHero({ dir, slot, told, style, bench, review, build, report
         .map(text => text.trim().slice(0, 300));
       if (!defects.length) return end(answer.defects.length ? '评审没有给出可读的清单' : '评审看过，没有要改的地方');
     }
-    say(`🛠️ 评审列出 ${defects.length} 处毛病，正在请 AI 改「${label}」的模型（第 ${round} 轮）…`);
     const before = readModules(dir);
     const files = modelFiles(before, made.model);
     told.module = made.model;
     openRound(dir);
-    const answer = await build(buildPrompt({ dir, slot, made, defects, best, files, budget, since }), {
+    const answer = await build(buildPrompt({ dir, slot, made, defects, best, files, budget, agent }), {
       images: [best.lit, best.clay],
+      label: `🛠️ 评审列出 ${defects.length} 处毛病，正在请 AI 改「${label}」的模型（第 ${round} 轮）…`,
       step: `model of ${slot.id}, round ${round}`
     });
     if (!answer.ok) {
       putBack(dir);
       closeRound(dir);
+      tell(lost('the turn did not finish'));
       return end(`AI 没有改完，模型保持原样（${answer.error}）`);
     }
     const added = [...ownModules(readModules(dir), made.model)].filter(file => !before.has(file));
@@ -562,20 +571,21 @@ async function polishHero({ dir, slot, told, style, bench, review, build, report
     closeRound(dir);
     told.rounds.push({ defects, kept, why, ...(strays.length ? { putBack: strays } : {}) });
     say(kept ? `✅ 「${label}」换上了第 ${round} 轮的模型：${why}` : `↩️ 「${label}」退回改之前的模型：${why}`);
-    since = [
-      kept
-        ? ''
-        : `Your last change to it was not kept: ${verdict.told}. The files are as they were before that change.`,
-      strays.length ? `Wing put back what your last turn changed elsewhere: ${strays.join(', ')}.` : ''
-    ]
-      .filter(Boolean)
-      .join(' ');
+    tell(
+      [
+        kept ? '' : lost(verdict.told),
+        strays.length ? `Wing put back what your last turn changed elsewhere: ${strays.join(', ')}.` : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
+    );
     if (kept) {
       best = next;
       defects = [];
     }
   }
-  return told;
+  // Turned off in AI Center before its first round, a model has nothing to tell.
+  return told.rounds.length ? told : null;
 }
 
 /** Ends a round that `error` broke off, with the game as it was before it, and says in a line why. */
@@ -594,10 +604,11 @@ function giveUp(dir, error) {
 /**
  * Improves the heroes of the game in `dir`, one after the other. `bench` is what a 3D game's build has for it:
  * `look(request)` as `lookAtModel` answers, `rounds()` as AI Center has them now, and `missing`, why models cannot be
- * shown here. `review(prompt, { folder, images, label })` asks a reviewer in `folder`, `build(prompt, { images, step })`
- * the builder; no round begins after `until`. `changed(files)` says whether this build changed a hero's modules: an
- * edit leaves the heroes of earlier builds alone. Resolves with `{ models }`, with `{ skipped }`, or with null when
- * there is nothing to do.
+ * shown here. `review(prompt, { folder, images, label })` asks a reviewer in `folder`,
+ * `build(prompt, { images, step, label })` the builder, an `agent` of the kind `codex`, `claude` or `model`, and
+ * `tell(text)` goes with the next request it gets, whichever that is. No round begins after `until`. `changed(files)`
+ * says whether this build changed a hero's modules: an edit leaves the heroes of earlier builds alone. Resolves with
+ * `{ models }`, with `{ skipped }`, or with null when there is nothing to do.
  */
 export async function polishHeroes({ dir, slots, bench, ...turns }) {
   const heroes = bench.rounds() ? chooseHeroes(slots, firstShotBrief(dir)) : [];
@@ -608,7 +619,7 @@ export async function polishHeroes({ dir, slots, bench, ...turns }) {
   }
   turns.report(
     'milestone',
-    `🧍 接下来单独打磨主角的模型：${heroes.map(slot => slot.label || slot.id).join('、')}，每个最多 ${bench.rounds()} 轮。不想等，可以在 AI 中心把「主角模型打磨」关掉，手上这一轮结束就继续往下做`
+    `🧍 接下来单独打磨主角的模型：${heroes.map(slot => slot.label || slot.id).join('、')}，每个最多 ${bench.rounds()} 轮。不想等，可以在 AI 模型中心把「主角模型打磨」关掉，手上这一轮结束就继续往下做`
   );
   const models = [];
   for (const slot of heroes) {
