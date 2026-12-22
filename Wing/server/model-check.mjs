@@ -135,6 +135,32 @@ function sameCorners(a, b, slack) {
   return allOn(a, grid(b)) && allOn(b, grid(a));
 }
 
+/**
+ * Whether two parts with corners in the same places face against each other, as the front and the back of a card made
+ * of two sheets: the sum of what their triangles cover along each axis, and of how far they face out from the middle
+ * of the part, then has the other sign. A closed shape covers as much one way as the other, and a card has no inside.
+ */
+function facesAgainst(a, b) {
+  const facing = ({ positions, box }) => {
+    const middle = [0, 1, 2].map(k => (box.min[k] + box.max[k]) / 2);
+    const sum = [0, 0, 0, 0];
+    if (positions.length % 9) return sum;
+    for (let i = 0; i < positions.length; i += 9) {
+      const [p, q, r] = [0, 3, 6].map(at => sub(positions.slice(i + at, i + at + 3), middle));
+      const [u, v] = [sub(q, p), sub(r, p)];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const out = dot(p, n);
+      if (!Number.isFinite(out)) continue;
+      for (let k = 0; k < 3; k++) sum[k] += n[k];
+      sum[3] += out;
+    }
+    return sum;
+  };
+  const [one, other] = [facing(a), facing(b)];
+  const size = Math.max(1e-6, Math.hypot(...sub(a.box.max, a.box.min)));
+  return dot(one, other) + (one[3] * other[3]) / (size * size) < 0;
+}
+
 function boundsOf(points) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -455,8 +481,9 @@ function meetingOf(model, parts, box, report) {
         };
   });
 
-  // Two parts whose corners all fall on each other are drawn twice in one place. A part within another's outline may
-  // lie in its hollow, where a side shows it: it is only suspected here, and looked at in the page (`seenParts`).
+  // Two parts whose corners all fall on each other are drawn twice in one place, unless they face against each other:
+  // each then shows on its own side. A part within another's outline may lie in its hollow, where a side shows it: it
+  // is only suspected here, and looked at in the page (`seenParts`).
   const suspects = [];
   const doubled = new Set();
   for (const [i, inner] of parts.entries()) {
@@ -469,7 +496,8 @@ function meetingOf(model, parts, box, report) {
         !inner.clear &&
         inner.side === outer.side &&
         within(outer.box, inner.box, touch) &&
-        sameCorners(inner.points, outer.points, size * 1e-4)
+        sameCorners(inner.points, outer.points, size * 1e-4) &&
+        !(inner.side !== 'double' && facesAgainst(inner, outer))
       ) {
         suspect = null;
         if (doubled.has(j)) break;

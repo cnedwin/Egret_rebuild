@@ -184,6 +184,25 @@ test('a part is called drawn twice only where its corners fall on the other ones
   const sheet = [0, 0, 0, 1, 0, 0, 0, 1, 0];
   const lined = { front: sheet, back: { positions: [...sheet], side: 'back' } };
   assert.deepEqual(codes(checkModel(model(lined))), []);
+  // So are the two sheets of a card, or the two walls of a tube, each turned to its own side: neither is one too many.
+  const turnedOver = points =>
+    points.map((_, i) => points[Math.floor(i / 9) * 9 + [0, 6, 3][Math.floor((i % 9) / 3)] + (i % 3)]);
+  const tube = turned([
+    [0.5, 1],
+    [0.5, 0]
+  ]);
+  for (const [name, one] of [
+    ['card', [...sheet, 1, 0, 0, 1, 1, 0, 0, 1, 0]],
+    ['tube', tube],
+    ['bowl', bowl(1)]
+  ]) {
+    const seen = { 0: 900, 1: 900 };
+    assert.deepEqual(codes(checkModel(model({ out: one, back: turnedOver(one) }), { seen })), [], name);
+    assert.deepEqual(codes(checkModel(model({ out: one, twin: [...one] }), { seen })), [['HIDDEN', 'out']], name);
+    // Where the material shows both sides of each, one of them is enough.
+    const both = { out: { positions: one, side: 'double' }, back: { positions: turnedOver(one), side: 'double' } };
+    assert.deepEqual(codes(checkModel(model(both), { seen })), [['HIDDEN', 'out']], name);
+  }
 });
 
 test('a part in a hollow is called hidden once no side has shown it, and is otherwise a note', () => {
