@@ -250,7 +250,9 @@ test('HTTP refinement changes only the named material and leaves drafts intact u
  * the next of `answers`, a text, a value sent as JSON, or a function of the request. `modules` makes models from code.
  */
 function planning(t, answers, modules = null) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-plan-'));
+  // The editor resolves the physical owner before saving. Use the same path for the injected I/O
+  // failures even when Windows spells TEMP with a short name or different casing.
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-plan-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   const dir = path.join(root, 'island');
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
@@ -544,6 +546,7 @@ test('a lost save acknowledgement cannot delete a model that the slot already us
   const rename = fs.renameSync;
   const read = fs.readFileSync;
   let committed = false;
+  let busy = false;
   const renameMock = t.mock.method(fs, 'renameSync', (from, to) => {
     rename(from, to);
     if (to === file) {
@@ -552,12 +555,16 @@ test('a lost save acknowledgement cannot delete a model that the slot already us
     }
   });
   const readMock = t.mock.method(fs, 'readFileSync', (name, ...options) => {
-    if (committed && name === file) throw new Error('busy');
+    if (committed && name === file) {
+      busy = true;
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    }
     return read(name, ...options);
   });
   await assert.rejects(run('apply', { token }), { status: 409 });
   renameMock.mock.restore();
   readMock.mock.restore();
+  assert.ok(committed && busy, 'the rename completed and the read-back was blocked');
   const [slot] = JSON.parse(manifest()).slots;
   assert.ok(fs.existsSync(path.join(dir, slot.file)));
   assert.equal((await run('open')).route, 'code');
@@ -572,7 +579,7 @@ test('a failed slot save keeps a preview available and leaves neither mesh nor p
     if (to === path.join(dir, 'slots.json')) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
     return rename(from, to);
   });
-  await assert.rejects(run('apply', { token }));
+  await assert.rejects(run('apply', { token }), { code: 'ENOSPC' });
   failure.mock.restore();
   assert.equal(manifest(), before);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'assets')), []);
