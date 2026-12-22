@@ -460,7 +460,7 @@ test('AI Center has a 3D service make models unasked only once the creator says 
   const automatic = page.getByTestId('auto-fill-3d-models');
   const hint = page.getByTestId('auto-fill-3d-models-hint');
   // The key alone promises nothing unasked, in the art panel or in AI Center.
-  assert.match(await panel(), /Tripo 3D 会按描述做一个模型.*不点就不会生成.*「还原默认」换回代码里建的模型。$/);
+  assert.match(await panel(), /Tripo 3D 会按描述做一个模型.*不点就不会生成.*「还原默认」换回游戏自带的模型。$/);
   await open();
   assert.equal(await automatic.isChecked(), false);
   assert.match(await hint.innerText(), /默认关闭/);
@@ -472,7 +472,7 @@ test('AI Center has a 3D service make models unasked only once the creator says 
   assert.equal(saved().autoFill3dModels, true);
   assert.match(await panel(), /已打开自动生成/);
   // A slot put back is a slot without a model file, which the next round makes and pays for again.
-  assert.match(await panel(), /「还原默认」换回代码里建的模型，但下次改完游戏会再生成一次、再用点数/);
+  assert.match(await panel(), /「还原默认」换回游戏自带的模型，但下次改完游戏会再生成一次、再用点数/);
   await open();
   assert.equal(await automatic.isChecked(), true);
   // A route that makes nothing by itself has no such choice.
