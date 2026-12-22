@@ -204,6 +204,10 @@ test('the report says when the briefs are too few, sums the findings and keeps i
   assert.match(text, /src\/model\.ts:1:1: No such name \|/);
   assert.match(text, /- fox, one, run 2: the tail \| is flat/);
 
+  const large = ran('fox', 'one', '3', { unchecked: 'it has more triangles than Wing reads' });
+  assert.match(reportText([large], []), /\| one \| [^\n]* \| 1 not checked \|/);
+  assert.match(reportText([...runs, large], []), /\| one \| [^\n]* \| HIDDEN 3, 1 not checked \|/);
+
   // Six briefs won out of six are the fewest that tell two arms apart, and not of three arms.
   const many = arms =>
     ['a', 'b', 'c', 'd', 'e', 'f'].flatMap(brief => arms.map((arm, i) => rated(brief, arm, '1', 9 - i)));

@@ -150,6 +150,7 @@ export function reportText(runs, ratings) {
     const found = {};
     for (const { findings } of made)
       for (const [code, times] of Object.entries(findings)) found[code] = (found[code] ?? 0) + times;
+    const unread = made.filter(({ unchecked }) => unchecked).length;
     const middle = key => median(own.map(run => run[key]));
     return [
       arm,
@@ -160,7 +161,9 @@ export function reportText(runs, ratings) {
       whole(middle('triangles')),
       whole(middle('draws')),
       whole(middle('buildMs')),
-      codes(found) || (made.length ? 'none' : '-')
+      [codes(found) || (made.length > unread ? 'none' : ''), unread ? `${unread} not checked` : '']
+        .filter(Boolean)
+        .join(', ') || '-'
     ];
   });
   const sections = [
