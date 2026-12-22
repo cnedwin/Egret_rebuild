@@ -69,6 +69,7 @@ import { consistencyLine } from './game-quality.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
+import { slotBudgets } from './model-check.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
 import { playtestGame } from './playtest.mjs';
@@ -329,14 +330,25 @@ function studioSlots(dir, studioId, projectId) {
   );
 }
 
+/** The slots the file `name` of the game in `dir` holds; null when it holds none to read. */
+function slotsIn(dir, name) {
+  try {
+    const { slots } = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    return Array.isArray(slots) ? slots : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The 3D slots of the game in `dir` that are figures (`wantsRig`): a playtest draws their poses for their sheets. */
 function figureSlots(dir) {
-  for (const name of ['slots.json', 'wing.game.json'])
-    try {
-      const slots = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).slots;
-      if (Array.isArray(slots)) return slots.filter(wantsRig).map(slot => slot.id);
-    } catch {}
-  return [];
+  const slots = slotsIn(dir, 'slots.json') ?? slotsIn(dir, 'wing.game.json') ?? [];
+  return slots.filter(wantsRig).map(slot => slot.id);
+}
+
+/** The triangles the 3D slots of the game in `dir` may have: as its agent wrote them, or as Wing kept them. */
+export function modelBudgets(dir) {
+  return { ...slotBudgets(slotsIn(dir, 'slots.json')), ...slotBudgets(slotsIn(dir, 'wing.game.json')) };
 }
 
 /**
@@ -1128,6 +1140,7 @@ export class AgentOrchestrator {
             style: stylePicture(dir),
             // Its figures, whose poses are drawn for the model sheets drawn of them.
             figures: figureSlots(dir),
+            budgets: modelBudgets(dir),
             clip: clip ? { file: clip.file, poster: clip.poster, seconds: clip.seconds } : null
           });
         } finally {
