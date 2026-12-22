@@ -748,6 +748,23 @@ test('the last round of a hero is told to its builder as well, with the request 
   assert.equal(steps[1].label, '🛠️ 评审列出 1 处毛病，正在请 AI 改「hero」的模型（第 1 轮）…');
 });
 
+test('a hero that the game paints from its model sheet is judged by its shape', async t => {
+  const plain = await polish(t, ['quality 2, triangles 9000'], { rounds: () => 1 });
+  const slots = [HERO, { id: 'hero-sheet', kind: 'sprite2d', file: 'assets/hero-sheet.png' }];
+  const painted = await polish(t, ['quality 2, triangles 9000'], { slots, rounds: () => 1 });
+  const says = ({ critic, asked }) =>
+    [...critic.asked, ...asked].map(({ prompt }) => prompt.includes('so its colours and surfaces do not count'));
+  assert.deepEqual(
+    [says(plain), says(painted)],
+    [
+      [false, false, false],
+      [true, true, true]
+    ]
+  );
+  assert.match(painted.asked[0].prompt, /paints it from the slot `hero-sheet`: keep its outline to that drawing/);
+  assert.doesNotMatch(plain.asked[0].prompt, /paints it/);
+});
+
 test('each kind of agent is told its own way to look at the model', async t => {
   const way = async agent =>
     /preview bench, (.*), and go on/.exec((await polish(t, [''], { agent })).asked[0].prompt)[1];
