@@ -25,6 +25,7 @@ import { parse } from 'acorn';
 import { transform } from 'sucrase';
 import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
 import { firstShotBrief } from './game-design.mjs';
+import { jsonAnswer } from './game-review.mjs';
 import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 import { LOOK_TOOL } from './model-look-mcp.mjs';
@@ -348,29 +349,24 @@ Repair each of these in the shape and the materials of the model. Look at it whi
 
 Reply in Chinese with one line that says what you changed.`;
 
-/** The JSON object in a reviewer's answer; null without one. */
-function readAnswer(text) {
-  try {
-    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Asks the reviewer about `pictures`, files by the names it is to know them by, in a folder of its own that holds only
- * them: it reads no code, and no name tells it which version is newer. Resolves with its answer, or null without one.
+ * them: it reads no code, and neither a name nor a date tells it which version is newer. Resolves with its answer, or
+ * null without one.
  */
 async function ask(review, prompt, pictures, label) {
   const folder = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-hero-'));
   try {
-    const images = Object.entries(pictures).map(([name, file]) => {
-      fs.copyFileSync(file, path.join(folder, name));
-      return path.join(folder, name);
+    const images = Object.entries(pictures).map(([name, from]) => {
+      const file = path.join(folder, name);
+      fs.copyFileSync(from, file);
+      // On Windows a copy has the date of the original.
+      fs.utimesSync(file, 0, 0);
+      return file;
     });
     const answer = await review(prompt, { folder, images, label });
     throwIfStopped();
-    return answer?.ok ? readAnswer(String(answer.text)) : null;
+    return answer?.ok ? jsonAnswer(answer.text, () => true) : null;
   } finally {
     try {
       fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -400,7 +396,13 @@ async function judge({ best, next, budget, compare }) {
   for (const file of [best, next].flatMap(({ lit, clay }) => [lit, clay])) digest.update(fs.readFileSync(file));
   const newerIsA = digest.digest()[0] % 2 === 0;
   const answer = await compare(newerIsA ? next : best, newerIsA ? best : next);
-  const better = String(answer?.better).toUpperCase();
+  // "Version B" and "B." name one of them; "A or B" names none.
+  const named = new Set(
+    String(answer?.better)
+      .toUpperCase()
+      .match(/\b[AB]\b/g)
+  );
+  const better = named.size === 1 ? [...named][0] : '';
   if (better === (newerIsA ? 'B' : 'A'))
     return {
       kept: false,
@@ -473,7 +475,7 @@ async function polishHero({ dir, slot, told, style, bench, review, build, report
         .filter(text => typeof text === 'string' && text.trim())
         .slice(0, DEFECTS)
         .map(text => text.trim().slice(0, 300));
-      if (!defects.length) return end('评审看过，没有要改的地方');
+      if (!defects.length) return end(answer.defects.length ? '评审没有给出可读的清单' : '评审看过，没有要改的地方');
     }
     say(`🛠️ 评审列出 ${defects.length} 处毛病，正在请 AI 改「${label}」的模型（第 ${round} 轮）…`);
     const before = readModules(dir);

@@ -206,6 +206,36 @@ test('which of the two is shown first follows from the pictures, and both orders
   assert.equal(await first(2), orders[0]);
 });
 
+test('no date tells the reviewer which version is newer', async t => {
+  const dates = [];
+  const compare = (prompt, { images }) => {
+    dates.push(...images.map(file => fs.statSync(file).mtimeMs));
+    return { ok: true, text: '{"better":"same"}' };
+  };
+  await polish(t, ['quality 2, triangles 9000'], { critic: reviewer({ compare }), rounds: () => 1 });
+  assert.deepEqual([dates.length, new Set(dates).size], [4, 1]);
+});
+
+test('the version a reviewer names stays, however it says so, and an answer that names none is no preference', async t => {
+  const kept = async say => {
+    const compare = (prompt, { folder: own }) => {
+      const older = /quality 1\b/.test(fs.readFileSync(path.join(own, 'a-lit.jpg'), 'utf8')) ? 'A' : 'B';
+      return { ok: true, text: say(older) };
+    };
+    const done = await polish(t, ['quality 2, triangles 9000'], { critic: reviewer({ compare }), rounds: () => 1 });
+    return [done.model.rounds[0].kept, done.model.rounds[0].why];
+  };
+  for (const say of [
+    older => JSON.stringify({ better: `Version ${older}` }),
+    older => JSON.stringify({ better: ` ${older.toLowerCase()}.` }),
+    older => `The {silhouette} decides.\n\`\`\`json\n{"better":"${older}"}\n\`\`\``
+  ])
+    assert.deepEqual(await kept(say), [false, '评审认为原来的更好'], say('X'));
+  for (const say of [() => '{"better":"A or B"}', () => '{"better":"neither"}', () => '{"better":null}'])
+    assert.deepEqual(await kept(say), [true, '评审没有分出高下，用新版本'], say());
+  assert.deepEqual(await kept(() => 'null'), [true, '评审没有给出比较，用新版本']);
+});
+
 test('a worse version goes, with all it changed, and the next round knows why', async t => {
   const worse = dir => {
     reshape(dir, 'quality 0, triangles 9000');
@@ -280,6 +310,9 @@ test('a reviewer that finds nothing wrong, or no list that can be read, ends it 
   assert.equal(content.model.end, '评审看过，没有要改的地方');
   const mute = await polish(t, [], { critic: { review: async () => ({ ok: true, text: 'Looks fine to me.' }) } });
   assert.equal(mute.model.end, '评审没有给出可读的清单');
+  // Defects in another form than asked for are not "nothing to change".
+  const shaped = await polish(t, [], { critic: reviewer({ defects: [{ where: 'left hand', what: 'a ball' }] }) });
+  assert.equal(shaped.model.end, '评审没有给出可读的清单');
   const many = reviewer({ defects: Array.from({ length: 12 }, (_, index) => `Defect ${index}.`) });
   const long = await polish(t, ['quality 2, triangles 9000'], { critic: many, rounds: () => 1 });
   assert.equal(long.model.rounds[0].defects.length, 8);
