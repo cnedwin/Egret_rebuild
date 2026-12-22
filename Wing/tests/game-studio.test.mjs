@@ -584,6 +584,10 @@ test('a 3D slot shows the .glb its agent exported, and keeps its role, budget an
   assert.deepEqual(slot.exported, { file: 'assets/boat.glb', source: digest });
   assert.deepEqual(modelBudgets(dir), { boat: 12000 });
   assert.deepEqual(slotProblems(dir), []);
+  // Some agents call the kind of a slot its `type`.
+  exportedBoat(dir, { kind: undefined, type: 'model3d', role: 'hero' });
+  assert.equal((await settleStudioArt(dir, { previewId: 'studio-boat' }))[0].url, slot.url);
+  assert.deepEqual(modelBudgets(dir), { boat: 18000 });
 
   // Only a 3D slot shows a model, and a model the creator chose stands before the agent's file.
   exportedBoat(dir, { kind: 'sprite2d' });
