@@ -123,7 +123,9 @@ Wing 先冻结工程，生成与原生手机目标相同的可移植工程。然
 
 在开发用 Mac 上，Wing 把 `kitewake` 和 `tidelight` 打成了应用包。打包后的 `kitewake` 与直接给宿主场景时画出同一帧；它第一次启动的首帧用了 1.3 秒，之后是 0.33 秒，这是 Metal 在为新的可执行文件建缓存。[桌面 Runtime SDK 工作流](../../.github/workflows/desktop-runtime.yml)在 Windows 和 Linux 上通过 Wing 打包 `tidelight`，并运行包里的可执行文件。见[记录](../../verification/devices/desktop-host-package-macos-20261221.json)。
 
-2026-12-21 在开发用 Mac 上，Wing 用本次改动的宿主把 `tidelight` 连同它 512 像素的图标打了包。plutil 认可 `Info.plist`，iconutil 读出了 `AppIcon.icns` 的每个条目，其中 16 和 32 像素的 ARGB 条目与 iconutil 为同样两张图写出的 782 和 3,115 字节逐字节相同；包里的可执行文件在 Metal 上离屏运行了 60 帧。Wing 的十二个模板图标（192 到 512 像素，九个带透明通道、三个不带）都能读取并通过检查。资源段在合成的 32 位和 64 位可执行文件上做了检查，Xcode 的 `llvm-objdump` 也读出了它的文件头、段表和资源目录项。CI 在 Windows 上打包 `tidelight`，并把系统外壳给可执行文件的图标与 32 像素的手绘图标比对。Windows 桌面上的标题栏、任务栏和资源管理器、100% 以外的显示缩放，以及 X11 下的窗口图标，还没有亲眼看过。记录见 [`desktop-host-icon-macos-20261221.json`](../../verification/devices/desktop-host-icon-macos-20261221.json)。
+2026-12-21 在开发用 Mac 上，Wing 用本次改动的宿主把 `tidelight` 连同它 512 像素的图标打了包。plutil 认可 `Info.plist`，iconutil 读出了 `AppIcon.icns` 的每个条目，其中 16 和 32 像素的 ARGB 条目与 iconutil 为同样两张图写出的 782 和 3,115 字节逐字节相同；包里的可执行文件在 Metal 上离屏运行了 60 帧。Wing 的十二个模板图标（192 到 512 像素，九个带透明通道、三个不带）都能读取并通过检查。资源段在合成的 32 位和 64 位可执行文件上做了检查，Xcode 的 `llvm-objdump` 也读出了它的文件头、段表和资源目录项。CI 在 Windows 上打包 `tidelight`，并把系统外壳给可执行文件的图标与 32 像素的手绘图标比对。X11 下的窗口图标还没有亲眼看过。记录见 [`desktop-host-icon-macos-20261221.json`](../../verification/devices/desktop-host-icon-macos-20261221.json)。
+2026-12-21 在 Windows 开发机上，在找不到 Rust 的情况下，Wing 用预构建宿主（见[预构建宿主](#预构建宿主)）打包了 `tidelight` 和 `kitewake`。发布的宿主是控制台程序；打包后的每个可执行文件都是 windows 子系统程序，带 16 到 256 像素的图标。系统外壳给可执行文件的 32 像素图标，以及 150% 显示缩放（144 dpi）下窗口的 24 和 48 像素图标，都与手绘图标逐像素一致。像资源管理器那样启动时，两个游戏旁边都没有控制台或 conhost 进程；父进程重定向标准错误时仍能收到输出；关闭窗口后游戏以退出码 0 结束。在第一帧让游戏窗口显示出来之前，脚本按进程找到的第一个窗口是 winit 为处理事件而保留的无标题透明窗口，所以脚本要找游戏窗口时应按标题查找。包里 `licenses/` 下唯一的许可声明文件与发布版的声明逐字节相同；加上 DXC 1.10.2611 时，后面接着 DXC 一节和它的三份许可文本，游戏从可执行文件旁边取用 `dxcompiler.dll`。不带许可文件给出的 ANGLE 在写出任何文件之前就被拒绝。带 ANGLE 及其许可文本的包、由人亲眼查看标题栏、任务栏和资源管理器，以及其他显示缩放，还没有做。记录见 [`desktop-host-package-windows-20261221.json`](../../verification/devices/desktop-host-package-windows-20261221.json) 和 [`desktop-host-icon-windows-20261221.json`](../../verification/devices/desktop-host-icon-windows-20261221.json)。
+
 
 ## Steam 构建
 
@@ -144,6 +146,8 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 - `--upload --login <账号>` 在暂存后运行 steamcmd。密码和 Steam Guard 验证码由 steamcmd 在终端里询问，脚本从不接收密码；建议用只有“编辑应用元数据”和“发布应用更改”权限的构建账号。steamcmd 把构建错误写进 `output/` 里的日志，不显示在控制台上。macOS 和 Linux 的 depot 要在 macOS 或 Linux 上暂存和上传，因为在 Windows 上复制会丢失可执行权限。
 
 2026-12-21 在开发用 Mac 上，用占位 ID 暂存了 Wing 为 `tidelight` 写出的文件夹：119 个文件、84.1 MB，跳过了 `.DS_Store`，保留了可执行权限，复制出的游戏在 Metal 上离屏运行了 60 帧。它的可执行文件只有链接器加的临时签名（ad hoc），所以应用包记为未签名。CI 在 Windows 和 Linux 上暂存它打出的包，并打印导入的库和 glibc 版本。目前还没有 App ID，steamcmd 也还没有运行过。记录见 [`desktop-host-steam-build-macos-20261221.json`](../../verification/devices/desktop-host-steam-build-macos-20261221.json)。
+2026-12-21 在 Windows 开发机上，用占位 ID 1000 和 1001 暂存了 Wing 用预构建宿主为 `tidelight` 写出的文件夹：117 个文件、66.8 MB，与包逐个文件相同，复制出的游戏在 D3D12 上离屏运行了 120 帧。`steam-build.json` 写明了可执行文件导入的 VC++ 运行库，并给出 Auto-Cloud 设置。`--preview` 和 `--branch beta` 也都暂存成功；`--branch default`、带分支的 `--preview`，以及打包后改过一个场景文件的包，都在写出任何文件之前被拒绝。没有上传任何内容，也没有安装或运行 steamcmd。记录见 [`desktop-host-steam-build-windows-20261221.json`](../../verification/devices/desktop-host-steam-build-windows-20261221.json)。
+
 
 ## 预构建宿主
 
@@ -157,6 +161,8 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 没有指定宿主时，Wing 的 PC 构建会从套件宿主版本对应的发布页取本系统的宿主，但只在发布记录里的源码摘要与套件自己的源码一致时才取，这样宿主永远不会去运行由其他源码准备的场景。Wing 按 `desktop-host.json` 记录的、以及 GitHub 给出的 SHA-256 逐个核对文件，并把宿主保存在 `<Wing 目录>/desktop-hosts/<版本>/<目标>/`，之后同一版本套件上的构建不联网也能找到它；各版本并存。离线（`EGRET_WING_ENGINE_OFFLINE=1`）、没有对应的发布，或套件早于预构建宿主时，Wing 照旧用 Cargo 构建宿主，`wing-build.json` 的 `hostReleaseSkipped` 写明原因。用了发布宿主的构建，在 `hostRelease` 里记录其版本、目标、标签、源码摘要和提交。`EGRET_WING_ENGINE_RELEASES` 可指定其他发布地址，与引擎相同。
 
 2026-12-21 在开发用 Mac 上，把本分支的宿主作为 0.1.0 版暂存并合成发布文件，在 127.0.0.1 上按 GitHub 接口列出发布的格式提供。Wing 在 PATH 里没有 Cargo、使用全新 Wing 目录的情况下，第一次发出 4 个请求、用下载的宿主打包了 `tidelight`，第二次用已保存的宿主打包，没有发出请求；打出的游戏在 Metal 上离屏运行了 60 帧。随后，在 PR 上的三项构建都通过后，0.1.0 版从提交 080927fa7 发布为预发布版；为标签重新构建时，Linux 和 macOS 宿主与 PR 上构建出的逐字节相同，Windows 可执行文件则不同。发布的 Windows 宿主导入 VC++ 运行库（`VCRUNTIME140.dll` 和 `VCRUNTIME140_1.dll`），所以它的 Steam depot 需要 VC++ 可再发行组件；Linux 宿主需要 glibc 2.35 或更新版本。之后在开发用 Mac 上，Wing 在 PATH 里没有 Cargo 的情况下从 GitHub 取得 macOS 宿主并按发布记录的摘要核对，第二次离线时用已保存的宿主再次打包 `tidelight`，打出的游戏在 Metal 上离屏运行了 60 帧。记录见 [`desktop-host-release-macos-20261221.json`](../../verification/devices/desktop-host-release-macos-20261221.json) 和 [`desktop-host-v0.1.0-20261221.json`](../../verification/releases/desktop-host-v0.1.0-20261221.json)。
+2026-12-21 在 Windows 开发机上，在没有设置 `EGRET_DESKTOP_HOST`、PATH 和 Wing 也会查找的用户目录里都没有 Cargo 和 rustc 的情况下，Wing 从 GitHub 把 `desktop-host-v0.1.0` 的 windows-x64 宿主取到一个新的 Wing 目录。保存的每个文件，大小和 SHA-256 都与 `desktop-host.json` 的记录和 GitHub 给出的资源摘要一致，`wing-build.json` 在 `hostRelease` 里记下了这个发布。接着打包 `kitewake`、再离线打包 `tidelight` 时都用了已保存的宿主，离线打出的可执行文件与第一次逐字节相同。打包后的 `tidelight` 在 D3D12、Vulkan 和经 ANGLE 的 GL 上离屏运行，`kitewake` 在 D3D12 和 Vulkan 上离屏运行，两者也都在 D3D12 的窗口中运行，都没有失败。在这份检出上，`release.mjs source` 算出的摘要与 Mac 和发布版的相同：`13c308b7…`，共 107 个文件。记录见 [`desktop-host-prebuilt-windows-20261221.json`](../../verification/devices/desktop-host-prebuilt-windows-20261221.json) 和 [`desktop-host-source-digest-windows-20261221.json`](../../verification/devices/desktop-host-source-digest-windows-20261221.json)。
+
 
 ## PC 后期链
 
@@ -273,6 +279,10 @@ Wing 原生游戏看到的页面环境由 `Wing/server/native-ports.mjs` 描述�
 2026-12-21 在 Windows 开发机上，用 bc59c44ca 构建的宿主：五个模板在 RTX 5090 Laptop GPU 的 D3D12 和 Vulkan 上离屏运行，没有失败，World3D 绘制数、阴影绘制数、后期 pass、阴影图集和镜面图像尺寸都与 Metal 相同；`echoes-beneath-ice` 在 `--scale 2` 下两个后端的镜面图像都是 2048×2048。同一后端重复运行，像素完全相同。D3D12 与 Vulkan 之间有零散像素差一两级：`echoes-beneath-ice` 有 19.7% 的像素不同，其中只有 8 个相差超过 16 级；`cloudlight-watch` 只有 43 个像素不同；没有缺失或错位。不限速时，`kitewake` 的帧间隔 p50 为 4.8 和 4.1 毫秒，`echoes-beneath-ice` 为 6.2 和 5.8 毫秒。在 1440×810 的窗口中，`kitewake`、`echoes-beneath-ice` 和 `inkfeather-seven` 在两个后端上都能用 WASD、J 和 Shift 玩，每帧 16.6 毫秒，p99 约 17.4 毫秒，阴影边缘干净，湖面、冰面和池塘的倒影清楚。长帧出现在第一帧创建管线时（FXC 下 278 到 657 毫秒）和开始游戏加载场景时。在 Intel 核显上（`--power low`），每个窗口都在第 151 帧退回按输出尺寸绘制舞台。为对比而构建的离屏变体显示，在两倍于输出的舞台上，加倍的阴影图集每帧约多 3 毫秒，放大的镜面图像和各向异性过滤都在噪声范围内，所以 PC 设置不是那块显卡退回的原因。《雾港借火人》最小化四秒期间没有出帧，混音停止，恢复后游戏显示自己的暂停菜单。经 ANGLE 时，3D 游戏在启动时停止，窗口 1.3 秒后关闭，原因只写在标准错误里；上面所说的说明和对话框就是为此加的。记录见 [`desktop-host-world3d-windows-20261221.json`](../../verification/devices/desktop-host-world3d-windows-20261221.json)。下一轮复测中，经 ANGLE 运行 `echoes-beneath-ice` 时窗口始终没有显示：启动约 1.2 秒后弹出带那段说明的对话框，关闭后退出码为 1，加 `--no-dialog` 则不弹框。《雾港借火人》和 `kitewake` 在 D3D12 和 Vulkan 上共跑八次，窗口都只以 1440×810 打开一次，48 次截屏没有失败；但 `kitewake` 在 D3D12 上窗口有约 300 毫秒是白的，直到给出尺寸 326 毫秒后才出第一帧，所以现在窗口要等这一帧画好再显示。记录见 [`desktop-host-start-failure-windows-20261221.json`](../../verification/devices/desktop-host-start-failure-windows-20261221.json)。
 
 宿主在进入游戏之前就建好 World3D 管线。一旦知道舞台格式（在脚本加载之前），宿主就打开管线库 `src/pipelines.rs`。后台线程（硬件线程数的四分之一，一到四个）建好 World3D 一帧可能用到的每条管线，后期链开启时共 83 条：先是主 pass 的受光表面、阴影、mip、后期链和天空，然后是水面、薄玻璃和镜面 pass，最后是镜像绕序和少用的深度写入组合。一帧要用的管线已经建好就直接取用，有线程正在建就等它，还没有线程开始就自己建。管线库比 World3D 渲染器活得久：某一帧不画 3D 世界时渲染器会被释放，但游戏回到 2D 菜单再进入游戏时不必重新编译管线。`--warm-pipelines off` 按原来的方式，在某帧第一次需要时由渲染线程创建；报告的 `worldPipelines` 统计预先建成和现场建成的管线数、等待次数和创建耗时。GL 后端不绘制 World3D，不打开管线库。2026-12-21 在开发用 Mac 上，五个模板离屏运行，不限速和按 60 Hz 各一组，第 120 帧点击开始。打开管线库时，83 条管线全部预先建成，没有一帧需要现场创建或等待；Metal 着色器缓存里已有着色器时，后台线程在管线库打开后 17–22 毫秒内建完；缓存未命中的那次运行在 243 毫秒时建完，共用了 729 毫秒，单条最长 221 毫秒。不用管线库时，渲染线程从缓存建 9 到 17 条，用 6–12 毫秒。缓存为冷时——玩家第一次运行、驱动更新之后，以及在 D3D12 上（DXC 每次运行都要重新编译着色器）——之前的构建录制 `cloudlight-watch`、`echoes-beneath-ice` 和 `last-fogbell` 的第一帧用了 205–260 毫秒，上文进入游戏的第一帧最长 546 毫秒，其中录制占 355 毫秒。截图的 SHA-256 与之前的记录相同，峰值常驻内存在两种模式之间相差 −32 到 +27 MiB，没有一致的方向。点击开始时剩下的是游戏自己的工作：模板在开始按钮的处理函数里搭建关卡，这几次运行中用了 102–229 毫秒，有一次 453 毫秒；`inkfeather-seven` 在下一帧的定时器里还要 140–149 毫秒。V8 的 `--no-lazy-feedback-allocation` 没有让它变短。记录见 [`desktop-host-pipelines-macos-20261221.json`](../../verification/devices/desktop-host-pipelines-macos-20261221.json)。
+2026-12-21 在 Windows 开发机上，五个模板用预构建宿主打包后按打包的样子运行：离屏、不限速，第 120 帧点击开始，分别在 D3D12 加 FXC、D3D12 加 DXC 1.10.2611 和 Vulkan 上，每组先开管线库、再关管线库各跑一次。打开管线库时，83 条管线都预先建成，只有 FXC 下有一两条在现场用 1.1–2.7 毫秒建成，没有一帧等待。由于 D3D12 每个进程都要重新编译 HLSL，后台线程用 DXC 时 0.56–0.82 秒建完，用 FXC 时 1.07–1.37 秒；Vulkan 上用 0.88–1.12 秒，那时大多数管线还不在驱动缓存里，而驱动已缓存其管线的 `kitewake` 只用了 23 毫秒。不用管线库时，渲染线程在头几帧现场建 9 到 17 条：FXC 用 327–779 毫秒，DXC 用 102–258 毫秒，Vulkan 用 9–16 毫秒。在 D3D12 加 FXC 的窗口中（这正是玩家启动游戏的方式），第一帧本身打开管线库时用 53–76 毫秒，关闭时用 336–868 毫秒；从进程启动算起，测过的三个模板首帧都早了 73–682 毫秒。离屏时，五个模板中有四个，后台线程也拖慢了与它们同时进行的启动步骤：FXC 下脚本启动从 65–72 毫秒变为 142–197 毫秒，渲染器步骤从 153–177 毫秒变为 275–323 毫秒；Vulkan 上建 2D 管线的渲染器步骤从 6–7 毫秒变为 155–301 毫秒。从管线库打开到第一帧，FXC 下五个模板有四个更快，Vulkan 上有四个更慢。从进程启动算起，15 组里有 11 组更慢，但每个模板都是先跑打开管线库的那次，而在管线库打开之前就完成的打开设备一步，在这些先跑的运行中有 12 次更慢。
+
+峰值常驻内存在打开管线库时高 4–141 MiB，中位数约 100 MiB，而在 Mac 上两种模式之间没有一致的差别。FXC、DXC 和 Windows 显卡驱动都在游戏进程里编译，这里是四个线程同时编译，Metal 则在系统服务里编译，所以多出的内存很可能是编译器的工作内存；报告只记录峰值，没有记录线程建完之后的内存。2D 游戏也会建这 83 条管线：不画 3D 世界的 `tidelight` 在 D3D12 和 Vulkan 上同样建了。开不开管线库，截图和输入摘要都相同。记录见 [`desktop-host-pipelines-windows-20261221.json`](../../verification/devices/desktop-host-pipelines-windows-20261221.json)。
+
 
 ## 网络
 
@@ -296,6 +306,8 @@ node runtime-sdk/desktop/verify-network.mjs --host <egret-desktop> --egs <egs> \
 它生成一个测试证书机构和一张 127.0.0.1 的证书，启动一个 TLS 前端：前端把 HTTP 和 WebSocket 升级转发给 EGS，并代替业务后端提供一次性登录。然后让第二名玩家直接连上 EGS，把抢答示例的一份副本指向这个前端。宿主离屏运行，按脚本点击：开局、抢答，依次尝试每个选项，保证有一个答对。第二名玩家看到宿主得分后，前端突然切断连接；抢答示例自行重连之后，再点击四次，在新连接上出招。连接没有关闭帧就结束时，宿主报为关闭码 1006；连接被网络重置时，报为 `NETWORK_SOCKET_FAILED`，iOS 播放器对所有突然断开都这样报。两种情况下抢答示例都会重连，脚本也都接受。授权凭据、服务端密钥和管理员密钥只留在脚本的内存里，不会进入安装包、日志或输出目录。`--public` 另外运行一次，经系统信任访问一个公开网页。
 
 2026-12-21 在开发用 Mac 上，用本目录树构建的 EGS 0.8.0，在 Metal 上运行通过。经过前端的有 TLS 1.3、一次登录、两次用授权凭据换取入场票据和两次 WebSocket 升级。抢答示例得了分，连接切断后 245 毫秒重连，并在新连接上出了招。宿主统计到三次 HTTP 请求、两个套接字、收 28 个包、发 15 个包、一次 1006 关闭，没有失败。经 macOS 的系统信任访问 example.com 返回 200。记录见 [`desktop-host-network-egs-macos-20261221.json`](../../verification/devices/desktop-host-network-egs-macos-20261221.json)。
+2026-12-21 在 Windows 开发机上，用本目录树构建的 EGS 0.8.0，在预构建宿主中于 D3D12、Vulkan 和经 ANGLE 的 GL 上运行，全部通过。每次运行都经前端完成五次 TLS 1.3 握手，测试证书颁发机构只对回环地址生效；统计到的 HTTP 请求、套接字、收发包和关闭与 Mac 上相同；连接切断后分别在 281、235 和 235 毫秒重连。经 Windows 证书库访问 example.com，在每个后端都返回 200，系统信任里也没有加入任何东西。记录见 [`desktop-host-network-egs-windows-20261221.json`](../../verification/devices/desktop-host-network-egs-windows-20261221.json)。
+
 
 ## 验证
 
@@ -434,12 +446,12 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 
 - 在真实 GPU 上运行 Linux、在其他厂商的 GPU 上运行 Windows，以及在 Windows 和 Edge 上做浏览器对比。
 - PC 画质档的其余部分：World3D 内部的多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
-- World3D 在 Linux 上运行，`cloudlight-watch` 和 `last-fogbell` 的窗口测试，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在 Windows 上测量（D3D12 每次运行都要编译着色器），也没有在窗口中测量；模板仍在点击开始的那一帧搭建关卡。
+- World3D 在 Linux 上运行，`last-fogbell` 的窗口测试，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在 Vulkan 驱动缓存为冷时和 Intel 显卡上测量。2D 游戏也会建这 83 条 World3D 管线，在 Windows 上会让四个线程忙一秒左右、峰值内存多约 100 MiB：场景可以告诉宿主它画不画 3D 世界。模板仍在点击开始的那一帧搭建关卡。
 - Windows 兼容档在显卡只有 Direct3D 11 驱动的机器上的表现，以及 macOS 和 Linux 上启动失败时的对话框；编码 HUD 和保留图层 HUD。
 - 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。
-- 代码签名与公证、在一个系统上为另一个系统打包、用 steamcmd 真正上传（需要 Steamworks 给的 App ID），以及 Wing 的 PC 构建在真实 Windows 和 Linux 机器上的运行；CI 只在托管运行器上跑过。
+- 代码签名与公证、在一个系统上为另一个系统打包、用 steamcmd 真正上传（需要 Steamworks 给的 App ID），以及 Wing 的 PC 构建在真实 Linux 机器上的运行；在 Linux 上 CI 只在托管运行器上跑过。
 - Intel 芯片 Mac 以及 ARM 版 Windows 和 Linux 的预构建宿主、签名的宿主，以及在 Steam Runtime 的 SDK 里构建的 Linux 宿主：已发布的 Linux 宿主在 Ubuntu 22.04 上构建，需要 glibc 2.35 或更新版本。
-- `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 上与游戏服务器联调过，密钥交换也还不是后量子的。
+- `Intl` 所需的 ICU 数据、静态图层、原生文本编辑和 Steam 服务。网络只在 macOS 和 Windows 上与同一台机器上的游戏服务器联调过，密钥交换也还不是后量子的。
