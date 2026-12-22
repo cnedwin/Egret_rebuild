@@ -241,7 +241,14 @@ async function findingsOf(page, index) {
     )
   );
   const model = (Array.isArray(read) ? read : []).find(item => Array.isArray(item?.parts));
-  if (!model) return { problems: [], notes: ["It has too many triangles for Wing's model check, which left it out."] };
+  if (!model) {
+    // A model of lines and points has nothing to check.
+    const omitted = Array.isArray(read) && read.some(item => item?.omitted);
+    return {
+      problems: [],
+      notes: omitted ? ["It has too many triangles for Wing's model check, which left it out."] : []
+    };
+  }
   const { problems } = checkModel(model);
   return {
     problems: problems.map(({ code, parts, message }) => ({

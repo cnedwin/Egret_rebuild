@@ -483,7 +483,7 @@ function inspect(model) {
 }
 
 /** The parts as they are told: those of one name as one line, with how many they are. */
-function partsTold(parts) {
+function partsTold({ parts, notes }) {
   const told = new Map();
   for (const part of parts) {
     const known = told.get(part.name);
@@ -495,7 +495,11 @@ function partsTold(parts) {
       known.pieces += pieces;
     } else told.set(part.name, { name: part.name, triangles, size: sizeOf(part.box), count: 1, pieces });
   }
-  return [...told.values()];
+  if (told.size <= PARTS) return [...told.values()];
+  notes.push(
+    `It has ${told.size.toLocaleString('en-US')} parts with a name of their own: the ${PARTS} largest are listed.`
+  );
+  return [...told.values()].sort((a, b) => b.triangles - a.triangles).slice(0, PARTS);
 }
 
 /** What went wrong, for Wing to tell: the message, with where it was thrown and where each error behind it was. */
@@ -556,7 +560,7 @@ async function make(request) {
         draws: model.draws,
         materials: model.materials,
         buildMs: model.buildMs,
-        parts: partsTold(model.parts).slice(0, PARTS),
+        parts: partsTold(model),
         clips: model.clips.map(clip => ({ name: String(clip.name), duration: clip.duration })),
         notes: [...(model.kit?.notes ?? []).map(String), ...model.notes]
       })),

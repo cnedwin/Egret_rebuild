@@ -115,6 +115,23 @@ export function crate() {
   return new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
 }
 `,
+  'src/models/many.ts': `import { createBoxGeometry3D, createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A strip of studs, each with a name of its own, and one ball at its end. */
+export function studs() {
+  const root = new Object3D();
+  const material = createStandardMaterial3D();
+  const box = createBoxGeometry3D({ width: 0.1, height: 0.1, depth: 0.1 });
+  for (let i = 0; i < 260; i++) {
+    const last = i === 259;
+    const stud = new Mesh3D(last ? createSphereGeometry3D({ radius: 0.1 }) : box, material);
+    stud.name = last ? 'knob' : 'stud ' + i;
+    stud.setPosition((i % 20) * 0.15, 0.1, Math.floor(i / 20) * 0.15);
+    root.addChild(stud);
+  }
+  return root;
+}
+export const line = () => new Mesh3D(createGeometry3D({ positions: [0, 0, 0, 1, 1, 1], topology: 'lines' }), createStandardMaterial3D());
+`,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
 `,
@@ -504,6 +521,20 @@ test(
     assert.match(flat.error, /^src\/models\/kits\.ts:7:\d+: model3d: /);
   }
 );
+
+test('what a look leaves out of its lists it says, and only that', options, async () => {
+  const seen = await look({ model: 'src/models/many.ts', name: 'studs' }, { picture: false });
+  assert.equal(seen.ok, true, seen.error);
+  const [studs] = seen.models;
+  assert.equal(studs.parts.length, 200);
+  // The largest are the ones that stay.
+  assert.ok(studs.parts.some(part => part.name === 'knob'));
+  assert.ok(studs.notes.includes('It has 260 parts with a name of their own: the 200 largest are listed.'));
+  const line = await look({ model: 'src/models/many.ts', name: 'line' }, { picture: false });
+  assert.equal(line.ok, true, line.error);
+  assert.equal(line.models[0].triangles, 0);
+  assert.doesNotMatch(describeLook(line), /too many triangles/);
+});
 
 test('a class is not called as a function, and a debugger line does not hold the look', options, async () => {
   const crate = await look({ model: 'src/models/classes.ts' }, { picture: false });
