@@ -135,6 +135,7 @@ function sameFile(one, other) {
 function putBack(dir, keep = new Set()) {
   const copy = path.join(dir, COPY);
   const before = new Set(openedWith(dir));
+  // Without the list every file of the game would count as added, and go.
   if (!before.size) throw new Error('打磨前的副本不见了，没有东西可以改回');
   const held = [];
   const each = (names, act) => {
@@ -168,9 +169,9 @@ function putBack(dir, keep = new Set()) {
   return [...added, ...changed];
 }
 
-/** Puts back the round a build was in when Wing was closed; nothing without one. */
+/** Puts back the round a build was in when Wing was closed; nothing without one, or when its copy was cleared away. */
 export function putBackOpenRound(dir) {
-  if (openedWith(dir)) putBack(dir);
+  if (openedWith(dir) && fs.existsSync(path.join(dir, COPY))) putBack(dir);
   closeRound(dir);
 }
 

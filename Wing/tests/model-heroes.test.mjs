@@ -472,13 +472,21 @@ test('an agent that searches the game during a round finds the game, and not the
 
 test('a copy that an agent cleared away takes none of the game with it', async t => {
   const dir = folder(t);
-  const cleared = () => {
-    fs.rmSync(path.join(dir, '.wing/studio/heroes/before/src'), { recursive: true });
+  const cleared = name => () => {
+    fs.rmSync(path.join(dir, '.wing/studio/heroes', name), { recursive: true });
     return { ok: false, error: 'exit 3' };
   };
-  const done = await polish(t, [cleared], { dir });
-  assert.deepEqual(filesOf(dir), done.before);
-  assert.match(done.model.end, /没能改回原样/);
+  const before = filesOf(dir);
+  assert.match((await polish(t, [cleared('before/src')], { dir })).model.end, /没能改回原样/);
+  assert.deepEqual(filesOf(dir), before);
+  assert.match((await polish(t, [cleared('')], { dir })).model.end, /打磨前的副本不见了/);
+  assert.deepEqual(filesOf(dir), before);
+
+  // Closed with the whole copy gone, a build can still be taken up again.
+  write(dir, { '.wing/studio/heroes/round-open': JSON.stringify(Object.keys(GAME)) });
+  putBackOpenRound(dir);
+  assert.deepEqual(filesOf(dir), before);
+  assert.equal(fs.existsSync(path.join(dir, '.wing/studio/heroes/round-open')), false);
 });
 
 test('a build that is stopped stops the rounds: no reviewer or builder is asked again', async t => {
